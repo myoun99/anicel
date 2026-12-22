@@ -10,12 +10,14 @@ import '../../core/build_stamp.dart';
 import '../../services/persistence/app_support_path.dart';
 import 'measurement_mode.dart';
 
-/// Where a playing run stands as the app draws a frame
-/// ([PlayheadTrace.follow]): whether it plays, the frame its playhead is on
-/// — the run's, and the cut's own the timeline's head is drawn at —,
-/// whether that frame's picture is there, and the frames it dropped.
+/// Where the playhead stands as the app draws a frame
+/// ([PlayheadTrace.follow]): whether a run plays, whether a hand drags it,
+/// the frame it is on — the run's, and the cut's own the timeline's head is
+/// drawn at —, whether the run's frame's picture is there, and the frames it
+/// dropped.
 typedef PlayheadNow = ({
   bool playing,
+  bool dragged,
   int? head,
   int cutFrame,
   bool whole,
@@ -40,9 +42,9 @@ typedef UpTook = ({
 });
 
 /// 🔬THE PLAYHEAD BESIDE THE PICTURE, FRAME BY FRAME, ON ONE CLOCK: written
-/// to [path] while the debug window is up and a run plays — nothing is
-/// gathered and nothing written while it is down
-/// ([MeasurementMode.debugWindow]).
+/// to [path] while the debug window is up and a run plays or a hand drags
+/// the playhead along a ruler — nothing is gathered and nothing written
+/// while it is down ([MeasurementMode.debugWindow]).
 ///
 /// 🔬Card the-playhead-cell-draws-a-frame-or-two-behind-the-camera-view-in-
 /// playback (검증/서피스 12-15 20:59, a 24-frame loop at 67.73%): the head
@@ -59,8 +61,8 @@ typedef UpTook = ({
 /// Every time is `Timeline.now`'s, the clock Flutter stamps its own frame
 /// timings on (the performance counter on Windows). The lines, tab apart:
 ///
-///  * `F` a frame drawn while the run plays: its number, when it was drawn,
-///    the head's frame (the run's, the cut's), whether the head's frame's
+///  * `F` a frame drawn while the playhead goes: its number, when it was
+///    drawn, the head's frame (the run's, the cut's), whether the run's frame's
 ///    picture is there, the drop count, and each frame screen painted in it
 ///    ([screenPainted]) as `screen:cut:frame:shows:asked:up` — the screen,
 ///    the frame it was handed, whether what it lays is that frame's
@@ -76,6 +78,11 @@ typedef UpTook = ({
 ///  * `W` a step of the playhead ([stepped]): from, to, whether it wrapped,
 ///    the frames gone over, whether the frame it left had its picture, and
 ///    the drop count after.
+///  * `H` a hand's move along a ruler ([dragged]): the cut's frame, asked
+///    for (0) and stood on (1) — apart where the playhead waits for that
+///    frame's picture. ⚠️Card a-jumped-to-frame-reaches-the-canvas-90-ms-
+///    after-the-hand: from the 0 to the `T` of the first `F` showing the
+///    frame is what the hand waits, stage by stage.
 ///  * `L` a picture landed ([landed]): its cut and the cut's frame.
 ///  * `U` a screen's frame put up ([screenWentUp]): the screen, the number
 ///    it was asked by, whether it went up in the paint that asked for it,
@@ -124,8 +131,11 @@ abstract final class PlayheadTrace {
     }
   }
 
-  static bool get _gathering =>
-      windowUp && (_now?.call().playing ?? false);
+  static bool get _gathering => windowUp && _goes(_now?.call());
+
+  /// Whether the playhead goes: a run plays, or a hand drags it.
+  static bool _goes(PlayheadNow? now) =>
+      now != null && (now.playing || now.dragged);
 
   /// Whether the debug window is up — all the trace gathers anything for,
   /// a screen's paint ([screenPainted]) as much as a run: what a paint asks
@@ -213,6 +223,14 @@ abstract final class PlayheadTrace {
     ]);
   }
 
+  /// A hand dragging the playhead asks for the cut's [frame], or — [stood] —
+  /// has it stood there.
+  static void dragged(int frame, {required bool stood}) {
+    if (_gathering) {
+      _line('H', [Timeline.now, frame, _bit(stood)]);
+    }
+  }
+
   /// A picture of [cut]'s [frame] landed.
   static void landed({required String cut, required int frame}) {
     if (_gathering) {
@@ -229,14 +247,14 @@ abstract final class PlayheadTrace {
       debugFrameNumberOverride?.call() ??
       PlatformDispatcher.instance.frameData.frameNumber;
 
-  /// A frame drawn: its `F` line, where the run plays. By its draw the
+  /// A frame drawn: its `F` line, where the playhead goes. By its draw the
   /// frame's number is its own (`FilmFrames.changed`).
   static void _drew() {
     if (!windowUp) {
       return;
     }
     final now = _now?.call();
-    if (now != null && now.playing) {
+    if (now != null && _goes(now)) {
       final number = _frameNumber();
       _drawn.add(number);
       while (_drawn.length > _drawnKept) {
@@ -299,6 +317,7 @@ abstract final class PlayheadTrace {
       'screen:cut:frame:shows:asked:up,…\n'
       '# T number vsync buildStart buildFinish rasterStart rasterFinish\n'
       '# W at from to wrapped passed leftShown dropped\n'
+      '# H at cutFrame stood\n'
       '# L at cut frame\n'
       '# U at screen asked inItsPaint draw finish show '
       'queued polled heard together\n';

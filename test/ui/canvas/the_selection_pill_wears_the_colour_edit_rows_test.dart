@@ -192,7 +192,7 @@ void main() {
   ) async {
     final session = await selectOnTheCanvas(tester);
     final rows = rowsOf(tester, session);
-    expect(rows, hasLength(9), reason: '⛔premise: the list\'s nine');
+    expect(rows, hasLength(10), reason: '⛔premise: the list\'s ten');
 
     var left = tester.getRect(find.byKey(const ValueKey(antiAlias))).left;
     for (final row in rows) {

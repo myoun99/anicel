@@ -46,7 +46,7 @@ use crate::kernels::export::abi::{
     gpu_engine_export_shown_free, gpu_engine_readout_free,
 };
 use crate::kernels::export::{Picture, Shown};
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::fill::{gpu_engine_fill_free, gpu_engine_fill_new};
 use crate::kernels::flood::abi::{
     FloodRead, gpu_engine_flood_read_free, gpu_engine_flood_picture_free,
@@ -59,8 +59,8 @@ use crate::kernels::letters::abi::{
 };
 use crate::kernels::letters::glyphs_tests::file;
 use crate::kernels::mask::abi::{
-    gpu_engine_run_contours_free, gpu_engine_selection_masks_free, gpu_engine_selection_masks_new,
-    gpu_engine_selection_runs_free,
+    gpu_engine_mask_plate_free, gpu_engine_mask_plate_new, gpu_engine_run_contours_free,
+    gpu_engine_selection_masks_free, gpu_engine_selection_masks_new, gpu_engine_selection_runs_free,
 };
 use crate::kernels::mask::contours::RunContours;
 use crate::kernels::mask::runs::SelectionRuns;
@@ -111,7 +111,7 @@ fn composited() -> Composited {
 }
 
 /// Each free, by its name, and a box of its own made and let go of.
-fn frees() -> [(&'static str, fn(&'static str)); 44] {
+fn frees() -> [(&'static str, fn(&'static str)); 45] {
     [
         ("gpu_engine_close", |name| {
             gives_back(name, first_engine().clone().boxed(), gpu_engine_close)
@@ -239,6 +239,12 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
             let made = unsafe { gpu_engine_selection_masks_new(first_engine()) };
             gives_back(name, made, gpu_engine_selection_masks_free)
         }),
+        ("gpu_engine_mask_plate_free", |name| {
+            let ring = [0.0, 0.0, 9.0, 0.0, 9.0, 9.0];
+            // SAFETY: the ring holds three points and the tiles four words.
+            let made = unsafe { gpu_engine_mask_plate_new(ring.as_ptr(), 3, 0, [0, 0, 1, 1].as_ptr()) };
+            gives_back(name, made, gpu_engine_mask_plate_free)
+        }),
         ("gpu_engine_selection_runs_free", |name| {
             let runs = SelectionRuns { offsets: vec![0, 0], ends: Vec::new() };
             gives_back(name, hands_bytes(runs), gpu_engine_selection_runs_free)
@@ -312,7 +318,8 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
         ("gpu_engine_word_free", |name| gives_back(name, gpu_engine_word_new(), gpu_engine_word_free)),
         ("gpu_engine_plugin_made_free", |name| {
             let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
-            let made = first_engine().hands(PluginMade { rect, tiles: Lent::alone(composited().out), far: 0 });
+            let made = PluginMade { rect, tiles: Lent::alone(composited().out), far: 0, hands: Hands::Tiles };
+            let made = made.handed(first_engine());
             gives_back_unwaited(name, made, gpu_engine_plugin_made_free)
         }),
         ("gpu_engine_plugin_free", |name| {

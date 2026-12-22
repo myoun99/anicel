@@ -35,6 +35,7 @@ import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart'
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
 import 'package:anicel/src/ui/media/viewer_page_loading.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
@@ -49,6 +50,7 @@ import 'package:gpu_engine/gpu_engine.dart'
     show GpuComposite, debugKernelsCompiledHere;
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_canvas_whose_frame_is_told.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/a_shown_surface.dart';
 import '../../helpers/an_effect_sampled.dart';
@@ -286,6 +288,7 @@ void main() {
     bool penOnABlankCel = false,
     bool parked = false,
     bool justOpened = false,
+    CanvasStand Function()? stood,
   }) async {
     final cels = BrushFrameStore();
     keepInAFile(cels, {
@@ -393,6 +396,7 @@ void main() {
                   floatOverlay: null,
                   liftedRows: const {},
                 ),
+                stood: stood?.call(),
               ),
       ),
     );
@@ -485,20 +489,27 @@ void main() {
     });
   }
 
-  /// A canvas standing on a frame that waits for a plugin, its picture
-  /// made, over [store].
+  /// A canvas standing on a frame that waits for a plugin — or for
+  /// [effect]'s step, where it is handed one —, its picture made, over
+  /// [store]; and the screen it is on.
   Future<
     ({
+      GlobalKey screen,
       ActiveStrokeOverlayModel overlay,
       Future<void> Function([List<CompositeNode<CanvasStackRow>>? nodes])
       handAnew,
     })
   >
-  standingMade(WidgetTester tester, _WritesWhenLet store) async {
+  standingMade(
+    WidgetTester tester,
+    _WritesWhenLet store, [
+    ResolvedLayerEffect? effect,
+  ]) async {
+    final screen = GlobalKey();
     final (picture: picture, :overlay, :handAnew, store: _) = await standOn(
       tester,
-      GlobalKey(),
-      inAFolder([aPlugin(ShiftingFxPlugin(by: 2))]),
+      screen,
+      inAFolder([effect ?? aPlugin(ShiftingFxPlugin(by: 2))]),
       laidBy: store,
     );
     expect(
@@ -507,14 +518,17 @@ void main() {
       reason: 'LIVENESS: the frame\'s picture is made',
     );
     await lendBothClocks(tester, rounds: 2);
-    return (overlay: overlay, handAnew: handAnew);
+    return (screen: screen, overlay: overlay, handAnew: handAnew);
   }
 
   testWidgets('a frame that waits for a plugin: one write at a time, the '
       'steps meanwhile going in together, in the next', (tester) async {
     final store = _WritesWhenLet();
     addTearDown(store.dispose);
-    final (:overlay, handAnew: _) = await standingMade(tester, store);
+    final (:overlay, handAnew: _, screen: _) = await standingMade(
+      tester,
+      store,
+    );
 
     await aStep(tester, overlay, TileCoord(x: 0, y: 0));
     expect(store.asked, hasLength(1), reason: 'the first is on its way');
@@ -540,28 +554,165 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a frame that waits for a plugin: a step whose frame stands no '
-      'more once its plugin has run does not go in', (tester) async {
-    final store = _WritesWhenLet();
-    addTearDown(store.dispose);
-    final (:overlay, :handAnew) = await standingMade(tester, store);
+  // 🚨A WRITE THAT HAS RUN GOES IN THOUGH THE FRAME MOVED ON MEANWHILE
+  // (관제 12-19 03:2x, I-132-Q34 a's 「직전 완성 그림」), a plug-in's step and a
+  // lens's alike — ↩️it went in nowhere, and a hand that drew again before
+  // a lens blur had run saw none of its strokes till it stopped (🔬Galaxy
+  // Tab, 12-19). No older one goes in over a newer.
+  for (final (what, step, another) in [
+    (
+      'a plugin',
+      () => aPlugin(ShiftingFxPlugin(by: 2)),
+      () => aPlugin(ShiftingFxPlugin(by: 3)),
+    ),
+    (
+      'a camera lens blur',
+      () => fx(EffectKind.cameraLensBlur, {'blurRadius': 5}),
+      () => fx(EffectKind.cameraLensBlur, {'blurRadius': 6}),
+    ),
+  ]) {
+    testWidgets('a frame that waits for $what: a write the pen moved on '
+        'from while it ran goes in, shown as the canvas\'s own till the '
+        'next, which takes all that moved since', (tester) async {
+      final store = _WritesWhenLet();
+      addTearDown(store.dispose);
+      final (:screen, :overlay, :handAnew) = await standingMade(
+        tester,
+        store,
+        step(),
+      );
 
-    await aStep(tester, overlay, TileCoord(x: 0, y: 0));
-    expect(store.asked, hasLength(1), reason: '⛔premise: on its way');
-    // The pen's row handed anew before it goes in: the frame the step was
-    // drawn by stands no more.
-    await handAnew();
+      await aStep(tester, overlay, TileCoord(x: 0, y: 0));
+      expect(store.asked, hasLength(1), reason: '⛔premise: on its way');
+      // The pen's row handed anew and stepped on again before it goes in:
+      // the frame it was asked for stands no more.
+      await handAnew();
+      await aStep(tester, overlay, TileCoord(x: 2, y: 2));
+      final before = await shotOf(tester, screen);
 
-    store.letOneGo();
-    expect(
-      await settleAsync(tester, () => store.went.isNotEmpty),
-      isTrue,
-      reason: 'LIVENESS: answered',
-    );
-    expect(store.went, [false]);
-    store.letAllGo();
-    await tester.pumpWidget(const SizedBox());
-  });
+      store.letOneGo();
+      expect(
+        await settleAsync(tester, () => store.went.isNotEmpty),
+        isTrue,
+        reason: 'LIVENESS: answered',
+      );
+      expect(store.went, [true], reason: 'newer than the picture shown');
+      expect(
+        store.lastTo!.standingFor,
+        isNotNull,
+        reason: 'the canvas\'s own: the frame\'s key answers with the '
+            'frame alone',
+      );
+      await lendBothClocks(tester, rounds: 2);
+      expect(
+        differences(before, await shotOf(tester, screen)),
+        isNotEmpty,
+        reason: 'shown before the next has run',
+      );
+      expect(
+        await settleAsync(tester, () => store.asked.length == 2),
+        isTrue,
+        reason: 'the next goes once it is in',
+      );
+      expect(
+        store.asked.last.rect.contains(
+          const Offset(tileSize * 2.5, tileSize * 2.5),
+        ),
+        isTrue,
+        reason: 'what moved meanwhile',
+      );
+      store.letAllGo();
+      await lendBothClocks(tester, rounds: 2);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a frame that waits for $what: a write whose stroke was '
+        'taken back while it ran goes in as the canvas\'s own, the frame\'s '
+        'key answering with the frame once the next is in', (tester) async {
+      final store = _WritesWhenLet();
+      addTearDown(store.dispose);
+      final (:overlay, handAnew: _, screen: _) = await standingMade(
+        tester,
+        store,
+        step(),
+      );
+
+      await aStep(tester, overlay, TileCoord(x: 0, y: 0));
+      expect(store.asked, hasLength(1), reason: '⛔premise: on its way');
+      // The live rows show nothing no cel stores now: what the write went
+      // through is no picture of the frame.
+      overlay.reset();
+      await tester.pump();
+
+      store.letOneGo();
+      expect(
+        await settleAsync(tester, () => store.went.isNotEmpty),
+        isTrue,
+        reason: 'LIVENESS: answered',
+      );
+      expect(store.went, [true]);
+      expect(store.lastTo!.standingFor, isNotNull, reason: 'the canvas\'s own');
+      expect(
+        await settleAsync(tester, () => store.asked.length == 2),
+        isTrue,
+        reason: 'the stroke taken back goes in the next',
+      );
+      store.letOneGo();
+      expect(
+        await settleAsync(tester, () => store.went.length == 2),
+        isTrue,
+        reason: 'LIVENESS: answered',
+      );
+      expect(store.went.last, isTrue);
+      expect(
+        store.lastTo!.standingFor,
+        isNull,
+        reason: 'nothing moved since it was asked: the frame\'s',
+      );
+      store.letAllGo();
+      await lendBothClocks(tester, rounds: 2);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a frame that waits for $what: a write whose canvas took a '
+        'newer picture meanwhile goes in nowhere', (tester) async {
+      final store = _WritesWhenLet();
+      addTearDown(store.dispose);
+      final (:screen, :overlay, :handAnew) = await standingMade(
+        tester,
+        store,
+        step(),
+      );
+
+      await aStep(tester, overlay, TileCoord(x: 0, y: 0));
+      expect(store.asked, hasLength(1), reason: '⛔premise: on its way');
+      final before = await shotOf(tester, screen);
+      await handAnew(inAFolder([another()]));
+      expect(
+        await settleAsync(
+          tester,
+          () async =>
+              differences(before, await shotOf(tester, screen)).isNotEmpty,
+        ),
+        isTrue,
+        reason: '⛔premise: the frame\'s newer picture taken',
+      );
+      final newer = await shotOf(tester, screen);
+
+      store.letOneGo();
+      expect(
+        await settleAsync(tester, () => store.went.isNotEmpty),
+        isTrue,
+        reason: 'LIVENESS: answered',
+      );
+      expect(store.went.first, isFalse);
+      await lendBothClocks(tester, rounds: 2);
+      expect(differences(newer, await shotOf(tester, screen)), isEmpty);
+      store.letAllGo();
+      await lendBothClocks(tester, rounds: 2);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   // 🚨A ROW THE PEN IS NOT ON IS THE SAME PICTURE AT EVERY STEP (float-warp-
   // resamples-in-the-c-engine (2) ⓒ, 관제 2026-11-11): the frame is recorded
@@ -1354,19 +1505,29 @@ void main() {
     final screen = GlobalKey();
     final store = StoreLayingNothing(tools: () async => tools);
     await itsToolsOpen(tester, store);
+    final canvas = FrameOnCanvas();
+    addTearDown(canvas.dispose);
+    Object playhead = 'before';
     final (store: _, picture: _, overlay: _, :handAnew) = await standOn(
       tester,
       screen,
       inAFolder(const []),
       laidBy: store,
+      stood: () => (canvas: canvas, stand: playhead),
     );
     await tester.pump();
     final before = await shotOf(tester, screen);
     expect(onlyTheScreen(before), isFalse, reason: '⛔premise: it is shown');
 
+    playhead = 'after';
     await handAnew(inAFolder([blurs]));
 
     expect(differences(before, await shotOf(tester, screen)), isEmpty);
+    expect(
+      standsOn(canvas),
+      ('before', onItsWay: true),
+      reason: 'and the playhead with it (D7-2-Q4, `FrameOnCanvas`)',
+    );
     expect(
       await settleAsync(
         tester,
@@ -1376,6 +1537,7 @@ void main() {
       isTrue,
       reason: 'LIVENESS: the frame handed is shown once they are compiled',
     );
+    expect(standsOn(canvas), ('after', onItsWay: false));
     expect(debugKernelsCompiledHere, built);
     await tester.pumpWidget(const SizedBox());
   });
@@ -2021,12 +2183,10 @@ class _WritesWhenLet extends EngineFramePictureStore<FramePictureKey> {
   }
 
   @override
-  Future<bool> patchThrough({
-    required FramePictureKey from,
-    required FramePictureKey to,
+  Future<FramePictureKey?> patchThrough({
+    required ({FramePictureKey from, FramePictureKey to})? Function() into,
     required Rect rect,
     required StackedFrame frame,
-    required bool Function() stands,
     EngineChainHolds? holds,
   }) async {
     final go = Completer<void>();
@@ -2036,17 +2196,13 @@ class _WritesWhenLet extends EngineFramePictureStore<FramePictureKey> {
     }
     await go.future;
     final did = await super.patchThrough(
-      from: from,
-      to: to,
+      into: into,
       rect: rect,
       frame: frame,
-      stands: stands,
       holds: holds,
     );
-    went.add(did);
-    if (did) {
-      lastTo = to;
-    }
+    went.add(did != null);
+    lastTo = did ?? lastTo;
     return did;
   }
 }

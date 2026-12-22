@@ -71,12 +71,12 @@ void main() {
 
   group('CutMetadata scope', () {
     test('CutMetadata holds memos by page, and none of the old memo kinds', () {
-      const metadata = CutMetadata(pageNotes: ['General note']);
+      const metadata = CutMetadata(memo: 'General note');
 
       expect(metadata.toJson(), {
         'pageNotes': ['General note'],
       });
-      expect(metadata.toString(), contains('pageNotes: [General note]'));
+      expect(metadata.toString(), contains('memo: General note'));
       expect(metadata.toJson().containsKey('actionMemo'), isFalse);
       expect(metadata.toJson().containsKey('dialogueMemo'), isFalse);
     });

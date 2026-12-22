@@ -670,6 +670,10 @@ class CanvasSelectionCommands extends ChangeNotifier {
   /// Whether a TVP-style move session awaits its confirm (R16-①).
   bool get movePending => _movePending?.call() ?? false;
 
+  /// Whether anything is open that a landing ends: the transform box, the
+  /// move session it rides.
+  bool get isOpen => transformActive || movePending;
+
   /// Whether every float the open box carries shows the resample its
   /// values ask for now ([FloatResamplePreview.caughtUp]), and the landing
   /// of where it is ([FloatLandsOn.landingCaughtUp]) — what a test

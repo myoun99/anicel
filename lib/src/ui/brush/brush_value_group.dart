@@ -177,6 +177,7 @@ class BrushValueBars extends StatelessWidget {
     // size panel's rack, as it is — as the user has it now (I-170), which
     // is why [build] listens for it.
     stops: AppInput.settings.value.toolSizes,
+    stopsFollow: AppText.strings.stepsFollowToolSizes,
     // 🗣️I-125-Q1 (유저 2026-10-23): in the pill, 「px는 필요없어보임」 — and
     // its readout over it writes 「20.0」 (I-135).
     unit: stand.layout.stood ? '' : ' px',

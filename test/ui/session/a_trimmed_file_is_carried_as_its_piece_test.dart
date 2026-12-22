@@ -511,15 +511,22 @@ void main() {
     /// Eight movie frames at [fps], each its own flat red, over a sound —
     /// the size and sound the other encoder fixtures use (the OS encoder
     /// turns tiny frames away). False where this run has no encoder.
-    bool writeMovie(String path, ({int numerator, int denominator}) fps) =>
-        writeEncodedMovie(
-          path,
-          frames: 8,
-          fps: fps,
-          picture: (frame, _) =>
-              (red: 20 + frame * redStep, green: 0, blue: 0),
-          sound: (sample) => (sample * 37) % 20000 - 10000,
-        );
+    Future<bool> writeMovie(
+      WidgetTester tester,
+      String path,
+      ({int numerator, int denominator}) fps,
+    ) async =>
+        await tester.runAsync(
+          () => writeEncodedMovie(
+            path,
+            frames: 8,
+            fps: fps,
+            picture: (frame, _) =>
+                (red: 20 + frame * redStep, green: 0, blue: 0),
+            sound: (sample) => (sample * 37) % 20000 - 10000,
+          ),
+        ) ??
+        false;
 
     /// Cuts IN 3 .. OUT 8 of such a movie in a project whose sounds play at
     /// [speed], holds the piece against what the project showed — the span
@@ -546,7 +553,7 @@ void main() {
       final rate = s.projectSettings.projectFrameRate;
       final source = inTemp('take3.mp4');
       watch.step('asking for the encoder and writing the take');
-      if (!writeMovie(source, fps)) {
+      if (!await writeMovie(tester, source, fps)) {
         return null;
       }
 
@@ -638,7 +645,7 @@ void main() {
       final watch = await watched(tester, 'a frame comes back its colour');
       final source = inTemp('colours.mp4');
       watch.step('asking for the encoder and writing the take');
-      if (!writeMovie(source, (numerator: 12, denominator: 1))) {
+      if (!await writeMovie(tester, source, (numerator: 12, denominator: 1))) {
         return;
       }
       final decoder = osVideoDecoderOrSkip();
@@ -740,17 +747,19 @@ void main() {
         const take = ProjectFrameRate.ntsc(24);
         final starts = take.frameToSample(484, rate);
         watch.step('asking for the encoder and writing the take');
-        final written = writeEncodedMovie(
-          source,
-          frames: 496,
-          fps: ntsc,
-          sampleRate: rate,
-          sound: (sample) => sample < starts
-              ? 0
-              : (12000 * math.sin(2 * math.pi * 1000 * sample / rate))
-                    .round(),
+        final written = await tester.runAsync(
+          () => writeEncodedMovie(
+              source,
+              frames: 496,
+              fps: ntsc,
+              sampleRate: rate,
+              sound: (sample) => sample < starts
+                  ? 0
+                  : (12000 * math.sin(2 * math.pi * 1000 * sample / rate))
+                        .round(),
+          ),
         );
-        if (!written) {
+        if (written != true) {
           return;
         }
 
@@ -829,7 +838,7 @@ void main() {
         final s = session();
         final source = inTemp('take.mp4');
         watch.step('asking for the encoder and writing the take');
-        if (!writeMovie(source, ntsc)) {
+        if (!await writeMovie(tester, source, ntsc)) {
           return;
         }
 
@@ -887,7 +896,7 @@ void main() {
         final s = session();
         final source = inTemp('take.mp4');
         watch.step('asking for the encoder and writing the take');
-        if (!writeMovie(source, (numerator: 12, denominator: 1))) {
+        if (!await writeMovie(tester, source, (numerator: 12, denominator: 1))) {
           return;
         }
 
@@ -936,7 +945,7 @@ void main() {
         final s = session();
         final source = inTemp('take.mp4');
         watch.step('asking for the encoder and writing the take');
-        if (!writeMovie(source, (numerator: 24, denominator: 1))) {
+        if (!await writeMovie(tester, source, (numerator: 24, denominator: 1))) {
           return;
         }
 

@@ -16,6 +16,7 @@ import '../../models/canvas_size.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/rgba_image_bytes.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngine;
+import '../../native/app_kernels_ahead.dart' show onceTheAppIsLetGo;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/lost_screen.dart';
 import '../../services/brush_dab_interpolator.dart';
@@ -75,9 +76,9 @@ class BrushStrokePreviewCache {
   Future<void> _lastBake = Future<void>.value();
 
   /// Through once every bake asked for so far has come back ([_lastBake]):
-  /// each lands on the engine as a finished stroke does, a waited landing
-  /// (`EngineTileLedger.debugLandingsWaited`), and a test that counts
-  /// those waits for the brush list's before it counts.
+  /// each lands on the engine as a finished stroke does, waited for, and a
+  /// test that counts the waits here (`debugWaitsHere`) waits for the brush
+  /// list's before it counts.
   @visibleForTesting
   Future<void> get debugEveryBakeThrough => _lastBake;
 
@@ -125,14 +126,27 @@ class BrushStrokePreviewCache {
     int height,
   ) => _rasterize(settings, width, height);
 
+  /// 🚨NONE BEGINS WHILE THE APP GETS ITS ENGINE READY ([onceTheAppIsLetGo]),
+  /// as no frame's picture is shown till then (🗣️gpu-canonical-store-Q15
+  /// 유저 2026-11-11 「준비가 끝난 뒤에 그림을 띄운다」): a launch's brush list
+  /// asks a few frames after its first, its engine's kernels still being
+  /// compiled. ↩️From 2026-12-17 (1baad1a21, a swatch baked on the engine)
+  /// to 2026-12-20 a bake began there and then: the thread the frames are
+  /// built on waited for a stroke's kernels, then for the composite's — and
+  /// opened the engine itself where it was not open yet. 🔬An Android
+  /// emulator of four cores drawing in software, the app started thirteen
+  /// times: the system said 「isn't responding」 in six, each time with that
+  /// thread in `gpu_engine_stroke_new` or `gpu_engine_stroke_land` for five
+  /// seconds and more (card
+  /// an-android-start-holds-its-main-thread-while-kernels-compile).
   Future<BrushStrokeSample> _rasterize(
     BrushSettings settings,
     int width,
     int height,
   ) async {
-    final baked = _lastBake.then(
-      (_) => bakeBrushStrokeSample(settings, width, height),
-    );
+    final baked = _lastBake
+        .then((_) => onceTheAppIsLetGo())
+        .then((_) => bakeBrushStrokeSample(settings, width, height));
     _lastBake = baked.then<void>((_) {}, onError: (Object _) {});
     final rgba = await baked;
     return BrushStrokeSample(
@@ -274,10 +288,12 @@ BrushDabSequence brushStrokeSampleDabs(
   // The canvas's own step for this size and spacing — the preview draws by
   // the canvas's law (R20-B), and a floor of its own (0.02) stood here
   // while the canvas clamped at 0.05.
-  final spacing = const BrushDabInterpolator().spacingForBrushSize(
+  final interpolator = BrushDabInterpolator.of(settings.shape);
+  final spacing = interpolator.spacingForBrushSize(
     baseSize,
     BrushToolState.clampSpacing(settings.spacing),
   );
+  final stride = interpolator.strideForBrushSize(baseSize, spacing);
   final margin = baseSize * 0.5 + 1;
   final run = width - margin * 2;
   final swing = height * 0.18;
@@ -306,6 +322,7 @@ BrushDabSequence brushStrokeSampleDabs(
   );
   double? previousX;
   double? previousY;
+  BrushDab? previousDab;
   var pendingDistance = double.infinity;
   var sequence = 0;
   final dynamics = BrushStrokeDynamics(
@@ -326,7 +343,7 @@ BrushDabSequence brushStrokeSampleDabs(
     }
     previousX = x;
     previousY = y;
-    if (pendingDistance < spacing) {
+    if (pendingDistance < stride) {
       continue;
     }
     // The stretch since the dab before, which is what this one stands for
@@ -359,6 +376,7 @@ BrushDabSequence brushStrokeSampleDabs(
         angleDegrees: settings.angleDegrees,
         tipMask: settings.tipMask,
         dual: settings.shape.dualView,
+        keepsDarkest: settings.keepsDarkestDab,
         textureMask: settings.textureMask,
         textureScale: settings.textureScale,
         textureDensity: settings.textureDensity,
@@ -374,10 +392,22 @@ BrushDabSequence brushStrokeSampleDabs(
         pathStep: settings.adjustsFlowBySpacing && stretch.isFinite
             ? stretch
             : null,
+        sweep: previousDab == null
+            ? null
+            : interpolator.sweepBetween(
+                previousDab.center,
+                point,
+                stretch: stretch,
+                spacing: spacing,
+              ),
       ),
       shape: settings.shape,
     );
-    final curved = inAndOut.taper([read]).single;
+    final curved = sweptFromSizeToSize(
+      inAndOut.taper([read]),
+      previous: previousDab,
+    ).single;
+    previousDab = curved;
     // The curve's own heading here: the canvas reads the pen's last move,
     // and its opening dab waits for the first (H43) — which is this.
     final heading = strokeDirectionDegrees(

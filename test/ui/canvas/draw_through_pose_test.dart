@@ -8,22 +8,33 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
+import 'package:anicel/src/ui/canvas/draw_through_transform.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/services/layer_pose_paint.dart';
 import '../../helpers/blank_cel.dart';
 import '../../helpers/placement_reading.dart';
 
 /// The draw-through wrap (R3 ⑩): wrapping the interactive view in
-/// `Transform(layerPoseViewportWrapMatrix(...))` shows the active layer
-/// POSED while pointer input inverse-maps through the same matrix, so
+/// `DrawThroughTransform(placementViewportWrapMatrix(...))` shows the active
+/// layer POSED while pointer input inverse-maps through the same matrix, so
 /// strokes land in ORIGINAL artwork coordinates.
+///
+/// ⚠️The wrap alone, held by this file: that the canvas and the sheets wrap
+/// their views in it is asked of them
+/// (`a_row_moved_far_takes_the_pen_at_every_zoom_test`,
+/// `a_picture_takes_the_pen_into_its_blocks_cel_test`). ↩️Asked here alone,
+/// it was green on 2026-12-22 with no view of the app's wrapped.
 const _anchorKey = ValueKey<String>('draw-through-anchor');
 const _canvasSize = CanvasSize(width: 8, height: 8);
 
+/// The view over [canvas] (the 8 × 8 one unless said), in a box of the
+/// canvas's own size unless [box] says how much of it the screen shows.
 Future<void> _pumpPosedView(
   WidgetTester tester, {
   required TransformPose pose,
   required ValueChanged<List<BrushDab>> onResult,
+  CanvasSize canvas = _canvasSize,
+  Size? box,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -35,15 +46,15 @@ Future<void> _pumpPosedView(
           // same way BrushCanvasPanel wraps it.
           child: SizedBox(
             key: _anchorKey,
-            width: _canvasSize.width.toDouble(),
-            height: _canvasSize.height.toDouble(),
-            child: Transform(
+            width: box?.width ?? canvas.width.toDouble(),
+            height: box?.height ?? canvas.height.toDouble(),
+            child: DrawThroughTransform(
               transform: placementViewportWrapMatrix(
-                placedBy(pose, _canvasSize),
+                placedBy(pose, canvas),
                 CanvasViewport(),
               ),
               child: InteractiveBrushEditCanvasView(
-                celNow: blankCel(_canvasSize, tileSize: 128),
+                celNow: blankCel(canvas, tileSize: 128),
                 layerId: const LayerId('layer-a'),
                 frameId: const FrameId('frame-a'),
                 inputSettings: BrushEditCanvasInputSettings.new,
@@ -110,18 +121,42 @@ void main() {
       expect(dab.center.y, closeTo(2, 0.01));
     });
 
-    testWidgets('taps outside the POSED artwork never start a stroke '
-        '(hit testing follows the shown footprint)', (tester) async {
+    // 🗣️F-737 (유저 2026-12-20): 「변형fx로 이동함 … 25%에서는 선
+    // 그려지는데 50%에서는 안그려짐」. The screen shows the left half of a
+    // 16 × 16 canvas, and the row is moved 8 to the left: what shows at
+    // (4, 4) is its pixel (12, 4), whose own place is off the screen. A
+    // `Transform` asked the view there, outside its box, and the pen drew
+    // nothing — further out the closer the zoom.
+    testWidgets('🚨a row moved so that its own place is off the screen takes '
+        'the pen where its picture shows', (tester) async {
       final results = <List<BrushDab>>[];
-      // Shrink to half size about the center: the artwork occupies
-      // (2,2)-(6,6) on screen.
       await _pumpPosedView(
         tester,
-        pose: TransformPose.uniform(center: CanvasPoint(x: 4, y: 4), zoom: 0.5),
+        canvas: const CanvasSize(width: 16, height: 16),
+        box: const Size(8, 8),
+        pose: TransformPose(center: CanvasPoint(x: 0, y: 8)),
         onResult: results.add,
       );
 
-      await _tapAtScreen(tester, const Offset(1, 1));
+      await _tapAtScreen(tester, const Offset(4, 4));
+
+      expect(results, hasLength(1));
+      final dab = results.single.single;
+      expect(dab.center.x, closeTo(12, 0.01));
+      expect(dab.center.y, closeTo(4, 0.01));
+    });
+
+    testWidgets('a press past the box that holds the wrap is not the row\'s, '
+        'wherever the row lies', (tester) async {
+      final results = <List<BrushDab>>[];
+      await _pumpPosedView(
+        tester,
+        pose: TransformPose(center: CanvasPoint(x: 9, y: 4)),
+        onResult: results.add,
+      );
+
+      // Its picture's own pixel (4, 4) would show there.
+      await _tapAtScreen(tester, const Offset(9, 4));
 
       expect(results, isEmpty);
     });

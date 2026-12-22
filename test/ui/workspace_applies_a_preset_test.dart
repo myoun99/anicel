@@ -24,7 +24,7 @@ import 'package:anicel/src/ui/shortcuts/brush_actions.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
-import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
+import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import '../helpers/brush_values_on_strip.dart';
@@ -859,18 +859,19 @@ void main() {
     expect(curveOf(back), jsonEncode(curve.toJson()));
   });
 
-  // ↩️It stood left of the wrench under the panel's rows, and is the tool
-  // settings' ⋮'s first row now (I-212-Q1).
-  group('🗣️I-148: the row that puts the brush back', () {
-    Future<PanelFlyoutItem> row(WidgetTester tester) =>
-        readPanelSetting(tester, 'tool-settings', 'brush-reset-button');
+  // Left of the wrench under the panel's rows (F-724). ↩️The first row of a
+  // ⋮ on the tab's sill, 12-10 to 12-19 (I-212-Q1).
+  group('🗣️I-148: the button left of the wrench', () {
+    final resetButton = find.byKey(
+      const ValueKey<String>('brush-reset-button'),
+    );
 
-    /// Whether the row takes a press.
-    Future<bool> held(WidgetTester tester) async =>
-        (await row(tester)).enabled;
+    /// What the button holds: null is a dead one.
+    VoidCallback? held(WidgetTester tester) =>
+        tester.widget<AppIconButtonFace>(resetButton).onPressed;
 
     Future<void> press(WidgetTester tester) =>
-        pickPanelSetting(tester, 'tool-settings', 'brush-reset-button');
+        tapRolledTo(tester, resetButton);
 
     // 🗣️F-580 (유저 2026-11-10): 「브러시 가져오기 버튼등이 있는 브러시
     // 라이브러리, 단축키로 있을 필요없어보이니 해당 항목 깔끔하게 삭제」 — the
@@ -881,8 +882,18 @@ void main() {
       await pumpWithPresets(tester);
       await openBrushSettings(tester);
 
-      expect(await held(tester), isFalse);
-      expect((await row(tester)).shortcuts, isEmpty);
+      expect(held(tester), isNull);
+      expect(
+        tester
+            .widget<AppIconButton>(
+              find.ancestor(
+                of: resetButton,
+                matching: find.byType(AppIconButton),
+              ),
+            )
+            .shortcuts,
+        isEmpty,
+      );
     });
 
     testWidgets('a brush goes back to the values it came with, whole — and '
@@ -902,7 +913,7 @@ void main() {
           antiAlias: BrushAntiAlias.none,
         ),
       );
-      expect(await held(tester), isTrue);
+      expect(held(tester), isNotNull);
 
       await press(tester);
 
@@ -911,12 +922,12 @@ void main() {
       expect(back.flow, own.flow);
       expect(back.antiAlias, own.antiAlias);
       expect(curveOf(back), curveOf(own));
-      expect(await held(tester), isFalse, reason: 'at its values again');
+      expect(held(tester), isNull, reason: 'at its values again');
 
       await pick(tester, shown[1]);
       await pick(tester, shown[0]);
       expect(settings(tester).state.size, own.size);
-      expect(await held(tester), isFalse);
+      expect(held(tester), isNull);
     });
 
     testWidgets('a brush the user saved goes back to what was saved', (

@@ -5,13 +5,16 @@ import '../../models/layer.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart'
     show canTurnInto, layerKindHolds;
+import '../../models/layer_mark.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_reference.dart';
 import '../../models/movie_cel.dart' show isMovieReference;
 import '../../models/project.dart';
 import '../../models/property_track.dart';
+import '../../models/revise_letters.dart';
 import '../../models/se_take_placement.dart' show placedSoundBlockOf;
 import '../../models/timeline_exposure.dart';
+import '../import/placed_names.dart';
 import '../import/raster_cel_import.dart' show fitPose;
 import '../project_lookup.dart'
     show requireCut, requireLayer, requireLayerAnywhere;
@@ -62,10 +65,15 @@ typedef MediaSyncPreset = ({
 /// in what the placement counts — the start and the length are the first
 /// and the count of [MediaPreset.spanOf], what the file's door lands with
 /// (`ProjectImportDoors`, `kept.first` · `kept.count`); the kind is the
-/// pool's ([placedKindOf]); the row's name the one a landing gives it
-/// ([mediaAssetNameFor]); the name tag and the words are what
+/// pool's ([placedKindOf]); the row's name the one a landing gives a row
+/// wearing [mark] ([placedNamesOf]); the name tag and the words are what
 /// [placedSoundBlockOf] names a new sound block.
-MediaSyncPreset syncPresetOf(MediaAsset entry, {required int? length}) {
+MediaSyncPreset syncPresetOf(
+  MediaAsset entry, {
+  required int? length,
+  LayerMark mark = LayerMark.none,
+  ReviseLetters letters = ReviseLetters.standard,
+}) {
   final block = placedSoundBlockOf(entry, named: entry.name);
   final kept = length == null || length < 1
       ? null
@@ -75,7 +83,13 @@ MediaSyncPreset syncPresetOf(MediaAsset entry, {required int? length}) {
     length: kept?.count,
     fit: entry.preset.fit,
     kind: placedKindOf(entry),
-    layerName: mediaAssetNameFor(entry, entry.path),
+    layerName: placedNamesOf(
+      entry.path,
+      name: entry.name,
+      pictures: entry.pictures,
+      mark: mark,
+      letters: letters,
+    ).row,
     nameTag: block.seName,
     words: block.words,
   );
@@ -210,7 +224,6 @@ List<MediaSyncPlace> syncPlacesOf(
 }) {
   final file = normalizedMediaPath(entry.path);
   final sound = syncPresetOf(entry, length: lengths.sound);
-  final pictures = syncPresetOf(entry, length: lengths.pictures);
   return [
     for (final use in mediaAssetUsesOf(project, file))
       ?switch (use) {
@@ -220,7 +233,7 @@ List<MediaSyncPlace> syncPlacesOf(
           file,
           sound,
         ),
-        RowMediaUse() => _rowPlaceOf(project, entry, use, pictures),
+        RowMediaUse() => _rowPlaceOf(project, entry, use, lengths.pictures),
         _ => null,
       },
   ];
@@ -250,19 +263,26 @@ MediaSyncPlace _soundPlaceOf(
   );
 }
 
-/// A row showing [entry]: its picture's size and, where a sync sets it, its
-/// kind; a movie's row its start in the file and its blocks' length too.
+/// A row showing [entry], [length] long: its picture's size and, where a
+/// sync sets it, its kind; a movie's row its start in the file and its
+/// blocks' length too.
 MediaSyncPlace? _rowPlaceOf(
   Project project,
   MediaAsset entry,
   RowMediaUse use,
-  MediaSyncPreset placed,
+  int? length,
 ) {
   final row = requireLayer(project, cutId: use.cutId, layerId: use.layerId);
   final reference = row.mediaReference;
   if (reference == null) {
     return null;
   }
+  final placed = syncPresetOf(
+    entry,
+    length: length,
+    mark: row.mark,
+    letters: project.labelWords.letters,
+  );
   final movie = isMovieReference(row);
   return MediaSyncPlace(
     use: use,

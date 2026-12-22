@@ -47,6 +47,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/merge_layer_rows.dart';
 
 import '../../helpers/cel_text_fixture.dart' show pixelOf;
+import '../../helpers/a_bake_drawn.dart';
 import '../../helpers/a_cel_away_a_moment.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart';
@@ -316,7 +317,11 @@ void main() {
         ground: const Color(0x00000000),
       );
       try {
-        final (:frame, :over) = (await renderer.frameOver(cut, 0, wall.rect))!;
+        final (:frame, :over) = (await renderer.frameOver(
+          asItStands(cut),
+          0,
+          wall.rect,
+        ))!;
         frame.free();
         return (over: over, size: (frame.width, frame.height));
       } finally {

@@ -8,7 +8,7 @@ use super::*;
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::composite::tests::{assert_same_at, mix, pixel_at, rig, surface, surface_on};
 use crate::kernels::composite::kept::tests::A_REST_S_FOLDS;
-use crate::kernels::composite::{NO_TILE, TILE, TILE_TEXELS, TileAt};
+use crate::kernels::composite::{Compiled, NO_TILE, TILE, TILE_TEXELS, TileAt};
 use crate::kernels::fold::Fold;
 use crate::kernels::mask::tests::masked;
 use crate::kernels::pool::folded_tests::{self, scrubbed, settled};
@@ -121,6 +121,9 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
         gpu_engine_plan_open(plan, true);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, -1, OVER.as_ptr(), 1.0, NEAREST, 3 * TILE, TILE, 30000, MULTIPLY), 1);
         gpu_engine_plan_close_atop(plan);
+        gpu_engine_plan_open(plan, false);
+        assert_eq!(gpu_engine_plan_row(plan, 1, -1, -1, -1, OVER.as_ptr(), 1.0, NEAREST, 3 * TILE, TILE, 65535, NORMAL), 1);
+        gpu_engine_plan_close_matte(plan, true, false);
         gpu_engine_plan_close(plan, 50000, NORMAL, 1, -1);
     }
     let sets = [
@@ -149,6 +152,9 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
         Step::OpenOpaque,
         row(0, map(OVER, ResampleMode::Nearest), None, 30000, MULTIPLY),
         Step::CloseAtop,
+        Step::Open,
+        row(1, map(OVER, ResampleMode::Nearest), None, 65535, NORMAL),
+        Step::CloseMatte { luminance: true, inverted: false },
         Step::Close { opacity: 50000, mode: NORMAL, matrix: Some(1), chain: None },
     ];
     let matrices = [matrix_words(&contrast).expect("held"), matrix_words(&warm).expect("held")];
@@ -373,15 +379,16 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         }
         let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, paper.as_ptr(), 2, 0);
         assert_eq!(lensed, 0);
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 0), 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 0, -1), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 1);
         let past = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 4, wide.as_ptr());
         assert_eq!(past, -1, "an edge past the menu's four");
         let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 3, wide.as_ptr());
         assert_eq!(across, 0);
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1), 0);
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 1), -1, "a mix past whole");
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 2), -1, "against neither");
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1, 0), 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1, 7), -1, "a map the plan has not");
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 1, 0), -1, "a mix past whole");
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 2, 0), -1, "against neither");
         gpu_engine_plan_open(plan, false);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, 0, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 60000, MULTIPLY), 1);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, 0, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 50000, SCREEN), 1);
@@ -427,7 +434,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                     lens: lens_of(&lens, true, Some(Paper { rect: paper, edge: Edge::Reflect })),
                     map: Some(drawn),
                 },
-                Op::Mix { mix: 30000, against: Against::Op },
+                Op::Mix { mix: 30000, against: Against::Op, by: None },
             ],
             rect: TileRect { x0: 0, y0: 0, columns: 2, rows: 1 },
             held: None,
@@ -439,7 +446,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 picture: wide,
                 edge: Edge::Wrap,
                 puts: wide,
-            }), Op::Mix { mix: 40000, against: Against::Head }],
+            }), Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
         },
@@ -993,7 +1000,7 @@ fn a_read_and_a_put_name_the_plans_tile_sets() {
         assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, [set, set + 1].as_ptr(), 2, -1, false), -1);
         assert_eq!(last_error(), "no tile set 1 of 1");
         match &(&(*plan).chains)[0].ops[..] {
-            [(Op::Read { rows, .. }, None), (Op::Put(put), None)] => {
+            [(Op::Read { rows, .. }, None), (Op::Put(Put::Landed(put)), None)] => {
                 assert_eq!(rows, &[set, set]);
                 assert_eq!(*put, set);
             }
@@ -1141,9 +1148,10 @@ fn screens_composed_of_the_same_hold_one_tile_weighed_once() {
     }
 }
 
-// The effect chains made ready measure the engine's pace too: a chain's
-// first lens blur, in a body handed over unwaited, waits for no probe of
-// it (`gpu_engine_composite_chains`). On an engine of its own: the tests'
+// The effect chains made ready measure the engine's pace too, and what a
+// step costs the pass that takes any plan — by that pass, no plan's own
+// asked for: a chain's first lens blur, in a body handed over unwaited,
+// waits for no probe of either (`gpu_engine_composite_chains`). On an engine of its own: the tests'
 // one is measured by whichever test asks first.
 #[test]
 fn the_chains_made_ready_measure_the_engines_pace() {
@@ -1153,6 +1161,9 @@ fn the_chains_made_ready_measure_the_engines_pace() {
     // SAFETY: both are live through the call.
     unsafe { gpu_engine_composite_chains(&composite, &engine) };
     assert!(engine.plugin_pace.get().is_some(), "{}", last_error());
+    let full = Compiled::full(None, composite.pages.per_pass());
+    assert!(composite.passes.charges(full).is_some_and(|charges| charges > 0), "{}", last_error());
+    assert!(composite.passes.asked_for().is_empty(), "{:?}", composite.passes.asked_for());
 }
 
 // A plan's chains run alone keep what a plug-in's read of them keeps as a

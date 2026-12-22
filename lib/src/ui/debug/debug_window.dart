@@ -830,7 +830,9 @@ List<String> engineLines({GpuAllocatorBlocks? blocks}) {
 
 /// Every line the window shows, as text — what its copy button takes:
 /// the head's, then each column's as the column says it, the inspector's
-/// panel's as it writes them ([InputInspectorPanel.textLines]).
+/// panel's as it writes them ([InputInspectorPanel.textLines]) — and the
+/// newest stroke point by point, which no column shows
+/// ([InputInspector.strokeLines]).
 List<String> everyLine(DebugReading reading) => [
   bottleneckWords(reading.stats),
   ...timeLines(reading),
@@ -840,6 +842,7 @@ List<String> everyLine(DebugReading reading) => [
   ...reading.press,
   ...reading.caught,
   ...cacheLines(reading),
+  ...InputInspector.strokeLines(),
 ];
 
 /// The time column's lines: the frame clock's, the screens', the GPU's,

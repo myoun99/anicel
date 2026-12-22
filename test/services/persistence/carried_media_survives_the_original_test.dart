@@ -137,7 +137,7 @@ void main() {
     // And what the next save streams: found, so the save does not refuse.
     final sources = projectMediaSources(
       project: reopened.repository.requireProject(),
-      projectFilePath: projectPath,
+      projectFile: () => projectFileAsRead(projectPath),
       mediaInFile: reopened.projectFile.mediaInFile,
     );
     expect(sources[carryIn(reopened, path)]!.storedIsFramed, isTrue);

@@ -46,10 +46,12 @@ void main() {
       );
     });
 
-    test('the timeline opens at half a tall window', () {
+    // 🗣️the-bottom-panel-jumps-on-its-first-pull-Q1 (유저 2026-12-20): a
+    // third. ↩️Half (D37).
+    test('the timeline opens at a third of a tall window', () {
       expect(
-        EditorWorkspace.bottomDockHeightFallbackFor(1400, grid),
-        closeTo(700, 0.5),
+        EditorWorkspace.bottomDockHeightFallbackFor(1500, grid),
+        closeTo(500, 0.5),
       );
     });
 

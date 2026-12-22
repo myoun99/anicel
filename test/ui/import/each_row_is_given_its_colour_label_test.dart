@@ -141,9 +141,43 @@ void main() {
     final added = await place(tester, s);
     LayerMark landed(String name) =>
         added.singleWhere((layer) => layer.name == name).mark;
-    expect(landed('A1s'), keyCorrected);
-    expect(landed('B1'), keyDrawing);
+    // Its s is in the label, so not in the name (유저 2026-12-20).
+    expect(landed('A'), keyCorrected);
+    expect(landed('B'), keyDrawing);
     expect(landed('_BG'), layoutPicture);
+  });
+
+  // 🗣️F-392 (유저 2026-10-17): 「숫자뒤 s가 붙은거끼리 이어져야함」 · 유저
+  // 2026-12-20: 「라벨로 표시하는게 우리 컨셉이니 심플하게 A만 두는거야」.
+  testWidgets('🎯A1 · A2 and A1s · A2s are two rows of one name, and the '
+      'label tells them apart', (tester) async {
+    final paths = (await tester.runAsync(() async {
+      final folder = await Directory(
+        '${tempDir.path}${Platform.pathSeparator}csm_13_085_gen',
+      ).create();
+      return [
+        for (final (index, name) in ['A1', 'A2', 'A1s', 'A2s'].indexed)
+          await writeSolidPng(
+            folder,
+            '$name.png',
+            rgba: 0x10203000 + index * 0x10 + 0xF,
+          ),
+      ];
+    }))!;
+    final s = await open(tester, [paths[0], paths[2]]);
+
+    final added = await place(tester, s);
+
+    expect(
+      [
+        for (final layer in added)
+          (layer.name, layer.mark, '${[for (final f in layer.frames) f.name]}'),
+      ],
+      unorderedEquals([
+        ('A', keyDrawing, '[1, 2]'),
+        ('A', keyCorrected, '[1, 2]'),
+      ]),
+    );
   });
 
   testWidgets('a label picked on a selected row is picked for the selection '
@@ -166,9 +200,10 @@ void main() {
 
     final added = await place(tester, s);
     expect({for (final layer in added) layer.name: layer.mark}, {
-      'A1s': LayerMark.none,
-      'B1': LayerMark.none,
-      'C1': keyDrawing,
+      // With no label to say it, the s is the name's.
+      'As': LayerMark.none,
+      'B': LayerMark.none,
+      'C': keyDrawing,
       '_BG': layoutPicture,
     });
   });

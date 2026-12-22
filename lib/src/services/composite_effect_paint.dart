@@ -55,6 +55,8 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
       return null;
     }
     switch (_paintPartOf(effect)) {
+      case _ColourPart(ofWhatShows: true) when matrix != null:
+        return null;
       case _ColourPart(:final next):
         matrix = matrix == null ? next : composeColorMatrices(next, matrix);
       case _NoPart():
@@ -71,7 +73,8 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
 /// over its run's input ([resolveCompositeEffectPlan]'s runs — the keys
 /// standing together), and the spatial ones skipped: one pixel cannot
 /// reach its neighbours, and dropping the colour with them would be
-/// strictly worse.
+/// strictly worse. Its masks have cut the pixel it is handed
+/// (`maskedShareAt`).
 ///
 /// ↩️The eyedropper ran every key first and every matrix after, which read
 /// a key under a colour effect as if it stood above it — and every key of
@@ -127,9 +130,15 @@ sealed class _PaintPart {
 }
 
 final class _ColourPart extends _PaintPart {
-  const _ColourPart(this.next);
+  const _ColourPart(this.next, {this.ofWhatShows = false});
 
   final List<double> next;
+
+  /// Whether it recolours the pixels as they SHOW — what the effects before
+  /// it made, cut to what a pixel holds. Such a colour is never folded onto
+  /// the one before: the fold carries a brightening past white, and white
+  /// itself came out past the sub colour ([EffectKind.layerColor]).
+  final bool ofWhatShows;
 }
 
 /// The part a paint carries past colour: a Gaussian.
@@ -220,6 +229,13 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
         lightness: effect.parameter('lightness'),
       ),
     ),
+    EffectKind.layerColor => _ColourPart(
+      layerColorMatrix(
+        main: effect.color('layerColorMain'),
+        sub: effect.color('layerColorSub'),
+      ),
+      ofWhatShows: true,
+    ),
     EffectKind.blur => _blurPart(effect),
     EffectKind.directionalBlur => _directionalBlurPart(effect),
     EffectKind.radialBlur => _radialBlurPart(effect, paper),
@@ -241,6 +257,13 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.celNumber => const _SplitPart(
       'A cel number splits the chain before a paint is resolved — see '
       'celNumberedRow.',
+    ),
+    // ⛔AND SO MUST A MASK: it cuts the picture before a chain runs on it,
+    // and is laid by what lays that picture (`masksOf`,
+    // composite_tree_plan.dart) — [resolveCompositeEffectPlan] passes it
+    // by.
+    EffectKind.mask => const _SplitPart(
+      'Masks cut the picture before its chain runs — see masksOf.',
     ),
     // 🗣️I-132-Q34 a (유저 2026-10-30): 「어디에 걸어도 돌고」 — a plugin,
     // at the head of a cel's chain or past anything, runs over the picture
@@ -283,7 +306,7 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     // reach is drawn by none; a route that draws it as if off is told it
     // reads as far as any plugin may, never less than this one will (0
     // would cut what it reads at the row's own extent,
-    // [rowExtentWithItsReach]).
+    // [extentWithItsReach]).
     return _PluginPart(reach: across);
   }
   final values = fxPluginValuesOf(
@@ -418,8 +441,9 @@ final class PaintedMix extends PaintedEffect {
 /// What [effects] — a run of a chain's painted effects, which a draw
 /// carries ([CompositeEffectPlan.finalEffects], a step's `then`) — paint,
 /// in their order: each Gaussian, and the colour between them folded into
-/// one matrix; nothing for an effect that changes no pixel. The engine
-/// lays each (composite_tree_plan.dart).
+/// one matrix — but a colour of what shows ([_ColourPart.ofWhatShows]),
+/// which stands after it; nothing for an effect that changes no pixel. The
+/// engine lays each (composite_tree_plan.dart).
 List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
   final painted = <PaintedEffect>[];
   for (final effect in effects) {
@@ -437,8 +461,9 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
         );
       case _NoPart():
         break;
-      case _ColourPart(:final next):
-        if (painted.lastOrNull case PaintedColour(:final matrix)) {
+      case _ColourPart(:final next, :final ofWhatShows):
+        if (painted.lastOrNull case PaintedColour(:final matrix)
+            when !ofWhatShows) {
           painted.last = PaintedColour(composeColorMatrices(next, matrix));
         } else {
           painted.add(PaintedColour(next));
@@ -771,6 +796,10 @@ class CompositeEffectPlan {
 /// as far past its input as the paper's corners lie from its centre
 /// ([_radialBlurPart]), so every route that grows a buffer by the plan
 /// says where its paper is.
+///
+/// 🚨THE MASKS ARE NO STEP OF IT: they cut the picture the chain runs on
+/// ([EffectKind.standsFirst]), and take nothing past it — a chain of masks
+/// alone is none.
 CompositeEffectPlan resolveCompositeEffectPlan(
   List<ResolvedLayerEffect> effects, {
   required ui.Rect paper,
@@ -781,6 +810,9 @@ CompositeEffectPlan resolveCompositeEffectPlan(
   final runs = <List<ResolvedLayerEffect>>[<ResolvedLayerEffect>[]];
   var outset = 0.0;
   for (final effect in effects) {
+    if (effect.kind.standsFirst) {
+      continue;
+    }
     final key = CelColorKey.fromResolved(effect);
     if (key == null) {
       final (lead, reach) = switch (_paintPartOf(effect, paper: paper)) {
@@ -873,10 +905,11 @@ ui.Rect effectBufferBounds(ui.Rect bounds, double outsetPixels) {
   return bounds.inflate(outsetPixels);
 }
 
-/// The rect a row STANDS FOR — [content], all it holds and draws, in its
-/// own space — grown by how far its own chain [effects] paints past it, as
-/// a folder's buffer is ([effectBufferBounds]): what a frame's world, a
-/// folder's buffer and the row's own chain take it to be.
+/// The rect a row, a folder or an adjustment STANDS FOR — [content], all it
+/// holds and draws, a row's in its own space — grown by how far its own
+/// chain [effects] paints past it ([effectBufferBounds]): what a frame's
+/// world, the buffer of what holds it and its own chain take it to be. One
+/// that holds nothing stands for nothing, whatever its chain reaches.
 ///
 /// 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08 19:56): 「행
 /// 범위에 그 행의 번짐을 넣는다」. ↩️A row stood for its content alone: a
@@ -884,11 +917,11 @@ ui.Rect effectBufferBounds(ui.Rect bounds, double outsetPixels) {
 /// differed there between a float held and the float landed — and a
 /// plug-in at the head of a cel's chain, a step of it now, had its reach
 /// cut so (float-warp-resamples-in-the-c-engine (2) ⓑ, 2026-11-11).
-ui.Rect rowExtentWithItsReach(
+ui.Rect extentWithItsReach(
   ui.Rect content,
   List<ResolvedLayerEffect> effects, {
   required ui.Rect paper,
-}) => effects.isEmpty
+}) => effects.isEmpty || content.isEmpty
     ? content
     : effectBufferBounds(
         content,

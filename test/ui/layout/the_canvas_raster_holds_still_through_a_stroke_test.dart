@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/chrome_drawn_at.dart';
 import '../../helpers/scaled_test_binding.dart';
 import '../../helpers/settle_async.dart';
 
@@ -31,13 +32,14 @@ import '../../helpers/settle_async.dart';
 /// (`bypass_raster_cache_wiring_test.dart`, R12).
 void main() {
   ScaledTestBinding.ensureInitialized();
-  tearDown(() => AppUiScale.value.value = AppUiScale.defaultScale);
+  setUp(() => drawChromeAt(1));
+  tearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
 
   Widget shell() => ValueListenableBuilder<double>(
-    valueListenable: AppUiScale.value,
-    builder: (context, scale, _) => MaterialApp(
+    valueListenable: AppUiScale.stop,
+    builder: (context, _, _) => MaterialApp(
       builder: (context, child) => EffectiveDevicePixelRatioScope(
-        uiScale: scale,
+        uiScale: AppUiScale.drawn,
         child: child ?? const SizedBox.shrink(),
       ),
       home: const HomePage(),

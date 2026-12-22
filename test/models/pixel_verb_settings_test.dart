@@ -13,6 +13,8 @@ void main() {
         binarizeThreshold: 179,
         deleteColourTolerance: 4,
         keepColourTolerance: 9,
+        targetColour: 0xFFC8280A,
+        replaceTargetTolerance: 12,
       ),
       PixelVerbSettings.fromJson,
     );
@@ -27,6 +29,8 @@ void main() {
         binarizeThreshold: 255,
         deleteColourTolerance: 255,
         keepColourTolerance: 255,
+        replaceTargetTolerance: 255,
+        targetColour: 0xFFFFFFFF,
       ),
     ]) {
       expect(PixelVerbSettings.fromJson(settings.toJson()), settings);
@@ -40,6 +44,8 @@ void main() {
         'binarizeThreshold': 0,
         'deleteColourTolerance': 256,
         'keepColourTolerance': '9',
+        'targetColour': 0x1FFFFFFFF,
+        'replaceTargetTolerance': -1,
       }),
       const PixelVerbSettings(),
     );
@@ -56,5 +62,6 @@ void main() {
     expect(defaults.binarizeThreshold, 128);
     expect(defaults.deleteColourTolerance, 0);
     expect(defaults.keepColourTolerance, 0);
+    expect(defaults.replaceTargetTolerance, 0);
   });
 }

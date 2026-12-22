@@ -7,69 +7,69 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 
 import '../helpers/brush_canvas_fixture.dart';
 
+/// Whether the canvas's one editing view takes a stroke.
+bool editable(WidgetTester tester) => tester
+    .widget<InteractiveBrushEditCanvasView>(
+      find.byType(InteractiveBrushEditCanvasView),
+    )
+    .editable;
+
 void main() {
-  testWidgets(
-    'production host without selection shows the blank canvas, not brush input',
-    (tester) async {
+  testWidgets('with no cel stood on, the editing view is there and stands '
+      'down — and its stack and the door of its edits are handed up as the '
+      'canvas is built', (tester) async {
+    final stacks = <BrushFrameEditingCoordinator>[];
+    final doors = <bool Function(Iterable<BrushFrameKey> cels)>[];
+    Future<void> build({BrushFrameKey? on}) async {
       await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: MainCanvasBrushHost())),
-      );
-      await tester.pumpAndSettle();
-
-      // The panel (and its paper) stays visible so the canvas never goes
-      // blank, but there is no editable brush view — drawing needs a frame.
-      expect(find.byType(BrushCanvasPanel), findsOneWidget);
-      expect(
-        find.byKey(
-          const ValueKey<String>('main-canvas-brush-host-blank-canvas'),
-        ),
-        findsOneWidget,
-      );
-      expect(find.byType(InteractiveBrushEditCanvasView), findsNothing);
-      expect(
-        find.byKey(const ValueKey<String>('brush-canvas-view')),
-        findsNothing,
-      );
-    },
-  );
-
-  testWidgets('no editable frame keeps the composited underlay VISIBLE — '
-      'the blank content must not paint paper over it', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: MainCanvasBrushHost(
-            // No selection: the active layer has no frame at the playhead,
-            // but the other layers' composite (the underlay) must show.
-            viewportUnderlayBuilder: (context, viewport, _, _) => const ColoredBox(
-              key: ValueKey<String>('underlay-probe'),
-              color: Colors.red,
+        MaterialApp(
+          home: Scaffold(
+            body: MainCanvasBrushHost(
+              activeFrameKey: on,
+              onCoordinatorMade: stacks.add,
+              onEditDoor: doors.add,
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+    }
 
+    await build();
+    expect(find.byType(BrushCanvasPanel), findsOneWidget);
+    expect(editable(tester), isFalse, reason: 'drawing needs a cel');
+    expect((stacks.length, doors.length), (1, 1));
+    final stack = stacks.single;
     expect(
-      find.byKey(const ValueKey<String>('underlay-probe')),
-      findsOneWidget,
+      stack.frameStore.frameOrNull(stack.activeFrameKey),
+      isNull,
+      reason: 'no cel is made for it to stand on',
     );
-    final blank = tester.widget(
-      find.byKey(const ValueKey<String>('main-canvas-brush-host-blank-canvas')),
+
+    const key = BrushFrameKey(
+      projectId: ProjectId('project-real'),
+      trackId: TrackId('track-real'),
+      cutId: CutId('cut-real'),
+      layerId: LayerId('layer-real'),
+      frameId: FrameId('frame-real'),
     );
+    await build(on: key);
+    expect(editable(tester), isTrue);
+    expect(stack.activeFrameKey, key);
+
+    await build();
+    expect(editable(tester), isFalse);
     expect(
-      blank,
-      isA<SizedBox>(),
-      reason:
-          'with an underlay the blank content stays transparent — an '
-          'opaque paper here buried the layers below the active one',
+      (stacks.length, doors.length),
+      (1, 1),
+      reason: 'one stack for as long as the canvas is there',
     );
   });
 
@@ -88,7 +88,7 @@ void main() {
       const MaterialApp(home: Scaffold(body: MainCanvasBrushHost())),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(InteractiveBrushEditCanvasView), findsNothing);
+    expect(editable(tester), isFalse);
 
     await tester.pumpWidget(
       const MaterialApp(
@@ -103,10 +103,7 @@ void main() {
       find.byType(InteractiveBrushEditCanvasView),
     );
     expect(view.frameId, const FrameId('frame-real'));
-    expect(
-      find.byKey(const ValueKey<String>('main-canvas-brush-host-blank-canvas')),
-      findsNothing,
-    );
+    expect(view.editable, isTrue);
   });
 
   testWidgets(

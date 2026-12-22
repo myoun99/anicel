@@ -17,6 +17,7 @@ import 'dialogs/app_progress_dialog.dart' show runWithAppProgress;
 import 'dialogs/behind_the_wait_window.dart' show stepBehindTheWaitWindow;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
+import 'dialogs/pen_trial_canvas.dart';
 import 'dialogs/launch_notice_window.dart' show showLaunchNoticeIfDue;
 import 'dialogs/usage_stats_question.dart' show askUsageStatsIfUnanswered;
 import '../services/flutter_test_run.dart';
@@ -37,6 +38,7 @@ import '../services/brush_tip_library_service.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
+import '../services/layer_color_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/last_stroke_slot.dart';
 import '../services/launch_notice.dart';
@@ -54,11 +56,13 @@ import '../services/persistence/app_camera_look_settings_store.dart';
 import '../services/persistence/app_frame_grid_settings_store.dart';
 import '../services/persistence/app_onion_skin_settings_store.dart';
 import '../services/persistence/app_pixel_verb_settings_store.dart';
+import '../services/persistence/app_layer_color_settings_store.dart';
 import '../services/persistence/app_ui_scale_store.dart';
 import '../services/persistence/app_workspace_colors_store.dart';
 import '../services/persistence/app_input_settings_store.dart';
 import '../services/persistence/app_save_settings.dart';
 import '../services/persistence/app_save_settings_store.dart';
+import '../services/persistence/app_sheet_laying_settings_store.dart';
 import '../services/persistence/app_gpu_settings_store.dart';
 import '../services/persistence/app_memory_settings_store.dart';
 import '../services/persistence/recent_projects.dart';
@@ -74,6 +78,7 @@ import '../services/persistence/project_autosave_service.dart';
 import '../services/color_palette_file_service.dart';
 import '../services/project_repository.dart';
 import 'brush/brush_library_keys.dart';
+import 'brush/brush_preset_library.dart' show handBeforeTheLibrary;
 import 'brush/brush_tool_state.dart';
 import 'brush/brush_value_group.dart';
 import 'brush/confirm_verb.dart';
@@ -82,6 +87,7 @@ import 'brush/temporary_tool.dart';
 import 'brush/paint_tool_state_notifier.dart';
 import 'brush/tool_press.dart';
 import 'brush/transform_tool_options.dart';
+import 'color/palette_file_import.dart' show paletteShelf;
 import 'debug/debug_window.dart';
 import 'debug/input_inspector.dart';
 import 'input/contact_census.dart';
@@ -96,10 +102,15 @@ import 'brush/canvas_traces.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/canvas_view_commands.dart';
 import 'cut_command_group.dart' show landCanvasAdjust, newCutPress;
+import 'dialogs/fx_preset_window.dart' show fxPresetShelf;
+import 'dialogs/layer_color_preset_window.dart' show layerColorPresetShelf;
+import 'dialogs/preset_file_doors.dart' show PresetShelf, PresetShelvesScope;
+import 'dialogs/sheet_form_doors.dart' show sheetFormShelf;
 import 'editor_session_manager.dart';
 import 'editor_workspace.dart';
 import 'gpu_started_again_message.dart';
 import 'menu/editor_top_strip.dart';
+import 'menu/mac_menu_bar.dart';
 import 'menu/project_open_door.dart';
 import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
@@ -115,6 +126,7 @@ import 'shortcuts/editor_key_holds.dart';
 import 'shortcuts/editor_shortcut_bindings.dart';
 import 'shortcuts/editor_shortcut_scope.dart';
 import 'shortcuts/panel_keys.dart';
+import 'shortcuts/shortcut_file_import.dart' show shortcutPresetShelf;
 import 'shortcuts/shortcut_settings_store.dart';
 import 'timeline/frame_panel_transport.dart' show panelTransportFor;
 import 'timeline/instance_editor_commands.dart'
@@ -127,6 +139,8 @@ import 'timeline/frame_pill_windows.dart'
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
 import 'text/app_strings.dart';
+import 'text/label_words_scope.dart';
+import 'dialogs/label_words_window.dart';
 import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
 import 'layout/device_grid.dart';
@@ -175,6 +189,7 @@ class HomePage extends StatefulWidget {
     this.fxPlugins,
     this.sheetForms,
     this.fxPresets,
+    this.layerColorPresets,
     this.languageSettingsStore,
     this.launchNotice,
     this.usageStatsStore,
@@ -226,6 +241,10 @@ class HomePage extends StatefulWidget {
   /// The fx presets this device keeps — null keeps the app's own, as
   /// [fxPlugins] says.
   final FxPresetLibrary? fxPresets;
+
+  /// The layer colour presets this device keeps — null keeps the app's own,
+  /// as [fxPlugins] says.
+  final LayerColorPresetLibrary? layerColorPresets;
 
   /// Where the program language is restored from, beside the two services
   /// above. Null reads the saved file outside tests and nothing inside them.
@@ -316,6 +335,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final FxPresetLibrary _fxPresets =
       widget.fxPresets ?? FxPresetLibrary();
 
+  /// The layer colour presets this device keeps — one for every open
+  /// project, as [_fxPresets] is.
+  late final LayerColorPresetLibrary _layerColorPresets =
+      widget.layerColorPresets ?? LayerColorPresetLibrary();
+
   /// The tool a temporary hold sprang from — the app's, beside the tool
   /// ([ToolHoldMemory]).
   final ToolHoldMemory _toolHold = ToolHoldMemory();
@@ -346,6 +370,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     frameCountSettingsStore: _unlessTesting(AppFrameCountSettingsStore.new),
     cameraPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.new),
     pixelVerbSettingsStore: _unlessTesting(AppPixelVerbSettingsStore.new),
+    sheetLayingSettingsStore: _unlessTesting(AppSheetLayingSettingsStore.new),
+    layerColorSettingsStore: _unlessTesting(AppLayerColorSettingsStore.new),
     usageStatsStore: _usageStatsStore,
     usageStatsClient: widget.usageStatsClient,
   )..restore();
@@ -364,7 +390,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// remember their own preset/settings). A press brings a tool once the
   /// canvas has landed what its box holds (F-615-Q2).
   late final PaintToolStateNotifier _brushTool = PaintToolStateNotifier(
-    BrushToolState.defaults,
+    handBeforeTheLibrary,
     landsFirst: _canvasSelectionCommands.landPendingMoveThen,
   );
 
@@ -416,6 +442,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _colorPalette.value = next;
     unawaited(_paletteService?.save(next));
   }
+
+  /// The workspace's place: what stands in it finds there what is handed
+  /// down to it ([PresetShelvesScope]), and so must a key that presses a
+  /// row of its bars ([_act]).
+  ///
+  /// 🔬A key's row was built in this page's own place, over the shelves, so
+  /// the key of a preset window threw where the row opened it (12-20).
+  final GlobalKey _workspaceKey = GlobalKey(debugLabel: 'workspace');
+
+  /// Where the app keeps each kind of preset a preset file brings
+  /// ([PresetShelf]) — the one list of them: a new kind is a line here.
+  List<PresetShelf> _presetShelves() => [
+    paletteShelf(_colorPalette, _setColorPalette),
+    shortcutPresetShelf(_shortcuts),
+    sheetFormShelf(_session.sheetForms),
+    fxPresetShelf(_session.fxPresets),
+    layerColorPresetShelf(_session.layerColorPresets),
+    labelWordsShelf(_session.projectSettings),
+  ];
+
+  /// The work on screen's 「색 라벨 설정」 — the label list's gear.
+  void _openLabelWords() => unawaited(
+    showLabelWordsWindow(
+      context,
+      settings: _session.projectSettings,
+      workName: _session.repository.requireProject().name,
+      shelves: _presetShelves,
+    ),
+  );
 
   /// Recent colours record on COMMITTED work (P4): the colour actually drawn
   /// with, not every wheel drag sample. That is why it hangs off the history
@@ -574,11 +629,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// The window's: it follows the stroke of the project on screen.
   late final EditorKeyHolds _keyHolds = EditorKeyHolds(
     bindings: _shortcuts,
-    temporaryTool: TemporaryTool(
-      memory: _toolHold,
-      current: () => _brushTool.value,
-      bring: _brushTool.bringTool,
-    ),
+    temporaryTool: TemporaryTool.over(_brushTool, memory: _toolHold),
     strokeLive: _session.brushInputActive,
   );
 
@@ -656,6 +707,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_fxPlugins.load());
     unawaited(_sheetForms.load());
     unawaited(_fxPresets.load());
+    unawaited(_layerColorPresets.load());
     // Before anything is made that is named in the program language: on a
     // first launch, that language is picked in the first settings window
     // ([EditorAppSettings.languageDecided]).
@@ -855,7 +907,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       try {
         await _askAboutLeftSaves();
         if (widget.firstLaunch && mounted) {
-          await showFirstRunSettings(context, _session);
+          await showFirstRunSettings(
+            context,
+            _session,
+            paper: PenTrialCanvas(
+              brushToolState: _brushTool,
+              colorBackground: _colorWheelBackground,
+              toolHold: _toolHold,
+            ),
+          );
         }
       } finally {
         // The language is picked — or no window will pick it, and what
@@ -895,6 +955,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       fxPlugins: _fxPlugins,
       sheetForms: _sheetForms,
       fxPresets: _fxPresets,
+      layerColorPresets: _layerColorPresets,
       // The library the workspace lists its fonts from, so a project is
       // saved with the files a person sees in that list.
       fontLibrary: widget.fontLibraryService,
@@ -1208,8 +1269,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           AppLifecycleState.paused ||
           AppLifecycleState.detached:
         unawaited(_appSettings.usageStats.reportAway());
+      // Another window has the front — where the picture of the last copy
+      // may be asked for ([OutgoingPicture]).
       case AppLifecycleState.inactive:
-        break;
+        unawaited(_clipboard.outgoing.putOut());
     }
   }
 
@@ -1415,6 +1478,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (widget.fxPresets == null) {
       _fxPresets.dispose();
     }
+    if (widget.layerColorPresets == null) {
+      _layerColorPresets.dispose();
+    }
     _panelsMenu.removeListener(_showPanelsToShortcuts);
     _panelsMenu.dispose();
     _brushTool.dispose();
@@ -1538,10 +1604,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (definition?.menuRow ?? false) {
       pressFlyoutRow([
         ..._topStrip().menuRows(context),
-        ...TimelineBarMenus(
-          session: _session,
-          panel: _workingPanel,
-        ).rows(context),
+        if (_workspaceKey.currentContext case final place?)
+          ...TimelineBarMenus(
+            session: _session,
+            panel: _workingPanel,
+          ).rows(place),
         // The rail legend's, as that panel's header opens them — counted
         // on the rows it shows (RailLegends).
         ..._session.railLegends.rowsOf(_session.workingPanel),
@@ -1918,6 +1985,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       trace.abandonTrace();
       return;
     }
+    // A mask's 「作成」 still waiting for its shape is let go of, as the
+    // outline half traced for it is above.
+    if (_session.maskDrawing.now != null) {
+      _session.maskDrawing.letGo();
+      return;
+    }
     // R9-rest: Esc lets go of a text held by its box — what a click away
     // does (the press table 유저 took on 2026-10-06). Held by its letters
     // the key is the field's, and lets go of those.
@@ -1934,7 +2007,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => PlaybackStillness(
     playing: _session.playbackRig.playback.isActiveListenable,
-    child: _editor(context),
+    // The work on screen's own label words, for every label it writes.
+    child: LabelWordsScope(
+      changes: Listenable.merge([_session, _session.historyManager]),
+      read: () => _session.projectSettings.labelWords,
+      openSettings: _openLabelWords,
+      child: _editor(context),
+    ),
   );
 
   Widget _editor(BuildContext context) {
@@ -2090,46 +2169,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     ]),
                                     builder: (context, _) => StillRaster(
                                       debugLabel: 'top-strip',
-                                      child: LiveSheet(child: _topStrip()),
+                                      // The app's menus and, on a Mac, the
+                                      // screen's: one place for both.
+                                      child: MacMenuBar(
+                                        invoke: _invokeAction,
+                                        child: LiveSheet(child: _topStrip()),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                               Expanded(
-                                child: EditorWorkspace(
-                                  session: _session,
-                                  onOpenProjects: _openProjectPicks,
-                                  projects: _projects,
-                                  layoutStore: widget.layoutStore,
-                                  presetFileService: widget.presetFileService,
-                                  tipLibraryService: widget.tipLibraryService,
-                                  fontLibraryService:
-                                      widget.fontLibraryService,
-                                  keepFontFiles: _keepFontFiles,
-                                  panelsMenu: _panelsMenu,
-                                  brushTool: _brushTool,
-                                  transformOptions: _transformOptions,
-                                  colorBackground: _colorWheelBackground,
-                                  colorPalette: _colorPalette,
-                                  onColorPaletteChanged: _setColorPalette,
-                                  canvasViewCommands: _canvasViewCommands,
-                                  canvasNavigationRegionKey:
-                                      _canvasNavigationRegionKey,
-                                  canvasSelectionCommands:
-                                      _canvasSelectionCommands,
-                                  viewerSelections: _viewerSelections,
-                                  canvasTraces: _traces,
-                                  canvasTextCommands: _canvasTextCommands,
-                                  lastStroke: _lastStroke,
-                                  toolHold: _toolHold,
-                                  confirm: _confirm,
-                                  history: _history,
-                                  layerNav: _timelineLayerNav,
-                                  barCommands: _workspaceBar,
-                                  doorCommands: _workspaceDoor,
-                                  flipHud: _flipHud,
-                                  brushKeys: _brushKeys,
-                                  onInvokeAction: _invokeAction,
+                                child: PresetShelvesScope(
+                                  shelves: _presetShelves,
+                                  child: EditorWorkspace(
+                                    key: _workspaceKey,
+                                    session: _session,
+                                    onOpenProjects: _openProjectPicks,
+                                    projects: _projects,
+                                    layoutStore: widget.layoutStore,
+                                    presetFileService: widget.presetFileService,
+                                    tipLibraryService: widget.tipLibraryService,
+                                    fontLibraryService:
+                                        widget.fontLibraryService,
+                                    keepFontFiles: _keepFontFiles,
+                                    panelsMenu: _panelsMenu,
+                                    brushTool: _brushTool,
+                                    transformOptions: _transformOptions,
+                                    colorBackground: _colorWheelBackground,
+                                    colorPalette: _colorPalette,
+                                    onColorPaletteChanged: _setColorPalette,
+                                    canvasViewCommands: _canvasViewCommands,
+                                    canvasNavigationRegionKey:
+                                        _canvasNavigationRegionKey,
+                                    canvasSelectionCommands:
+                                        _canvasSelectionCommands,
+                                    viewerSelections: _viewerSelections,
+                                    canvasTraces: _traces,
+                                    canvasTextCommands: _canvasTextCommands,
+                                    lastStroke: _lastStroke,
+                                    toolHold: _toolHold,
+                                    confirm: _confirm,
+                                    history: _history,
+                                    layerNav: _timelineLayerNav,
+                                    barCommands: _workspaceBar,
+                                    doorCommands: _workspaceDoor,
+                                    flipHud: _flipHud,
+                                    brushKeys: _brushKeys,
+                                    onInvokeAction: _invokeAction,
+                                  ),
                                 ),
                               ),
                             ],

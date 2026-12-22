@@ -15,6 +15,7 @@ library;
 import 'dart:math' as math;
 
 import 'alike_maths.dart';
+import 'argb_channels.dart';
 
 /// The 4×5 identity — "this effect changes nothing".
 const List<double> identityColorMatrix = <double>[
@@ -201,6 +202,29 @@ List<double> lightnessMatrix(double lightness) {
     0,     0,     scale, 0, offset,
     0,     0,     0,     1, 0,
     // dart format on
+  ];
+}
+
+/// LAYER COLOUR — black to [main], white to [sub], opaque ARGB both, and
+/// what lies between to the mix of the two its luminance says: how CLIP
+/// STUDIO's レイヤーカラー shows a layer. Alpha is left as it is.
+List<double> layerColorMatrix({required int main, required int sub}) {
+  List<double> channel(int from, int to) {
+    final reach = (to - from) / 255;
+    return [
+      reach * luminanceR,
+      reach * luminanceG,
+      reach * luminanceB,
+      0,
+      from.toDouble(),
+    ];
+  }
+
+  return <double>[
+    ...channel(argbRed(main), argbRed(sub)),
+    ...channel(argbGreen(main), argbGreen(sub)),
+    ...channel(argbBlue(main), argbBlue(sub)),
+    0, 0, 0, 1, 0, //
   ];
 }
 

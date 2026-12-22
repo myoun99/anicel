@@ -184,6 +184,19 @@ class HistoryManager extends ChangeNotifier {
 
   bool get canRedo => _redoStack.isNotEmpty;
 
+  /// What the ↶ button shows: [canUndo] — but as it stood before the step
+  /// filed last, while that one is still to be told what it changed
+  /// ([_toBeTold]): told it changed nothing it goes, and a button lit for
+  /// it would have blinked (🗣️유저 2026-08-12: 「한프레임 보이는건
+  /// 무조건걸리고 싫어」).
+  ///
+  /// ⛔Not what a press asks: a step not told yet is undone as any other.
+  bool get showsUndo => _toBeTold?.couldUndo ?? canUndo;
+
+  /// What the ↷ button shows: [canRedo], as [showsUndo] is [canUndo] —
+  /// the steps the last edit let go of may come back with it.
+  bool get showsRedo => canRedo || (_toBeTold?.undone.isNotEmpty ?? false);
+
   int get undoCount => _undoStack.length;
 
   int get redoCount => _redoStack.length;
@@ -302,15 +315,26 @@ class HistoryManager extends ChangeNotifier {
     _file(command, _made.run(command.execute));
   }
 
-  void _push(Command command) {
+  /// [command] onto the stack — [underWay] where it was an undo already, as
+  /// the line of a gesture ([canUndo]).
+  void _push(Command command, {bool underWay = false}) {
     places.stamp(command);
     windows.stamp(command);
+    final couldUndo = underWay || _undoStack.isNotEmpty;
     _undoStack.add(command);
-    _tidyOnceTold(command);
     gestures._pushed += 1;
     gestures._pushedAt[command] = gestures._pushed;
     _dropPastTheCap();
-    _anEdit();
+    // ⚠️The cast is not ceremony — see [_parkDeepEnd].
+    final told = command is TidiesOnceTold
+        ? (command as TidiesOnceTold).toldAfter
+        : null;
+    if (told == null) {
+      _anEdit();
+    } else {
+      _anEdit(toBeTold: (step: command, couldUndo: couldUndo));
+      unawaited(told.then((_) => _onceTold(command)));
+    }
     _trimRetainedBytes();
     _revision += 1;
     notifyListeners();
@@ -328,45 +352,96 @@ class HistoryManager extends ChangeNotifier {
     return true;
   }
 
-  /// Has [step] take the told picture in its after's place
-  /// ([TidiesOnceTold]) once the tiles pen-up handed it are told — if it is
-  /// this stack's top then, nothing is undone and no gesture's line is being
-  /// written: the one place its after is no other step's before, so that
-  /// nothing but the cel and it holds what it lets go.
+  /// The step filed last, while what it changed is still to be told
+  /// ([TidiesOnceTold.toldAfter]), with how the history stood without it:
+  /// whether there was an undo, and the undone steps it let go of — given
+  /// back where it turns out to be no edit ([_onceTold]), let go of for good
+  /// at anything that moves the history on ([_letTheUndoneGo]).
+  ///
+  /// ⚠️The undone steps are not on the books ([retainedBytes]): they are RAM
+  /// for the few frames till the tiles are told, and were within the budget
+  /// as they stood on the redo side. ⏳The oldest step, where the cap let go
+  /// of it for this one ([maxEntries]), is not among what comes back.
+  ({Command step, bool couldUndo, List<Command> undone})? _toBeTold;
+
+  /// The undone steps kept for a step that is still to be told, let go of.
+  void _letTheUndoneGo() {
+    dropPayloadsOf(_toBeTold?.undone ?? const []);
+    _toBeTold = null;
+  }
+
+  /// [step]'s tiles, handed to it at pen-up, are told: it takes the told
+  /// picture in its after's place ([TidiesOnceTold]) — and where that says
+  /// it changed nothing, it goes, and the history stands as it stood
+  /// without it ([_toBeTold]).
+  ///
+  /// Only as this stack's top, with nothing undone and no gesture's line
+  /// being written: the one place its after is no other step's before, so
+  /// that nothing but the cel and it holds what it lets go.
   ///
   /// 🗣️관제 2026-11-24 (card the-start-of-every-stroke-stalls-on-the-galaxy-
   /// tab ③-1 ㉠): 「되돌리기 단계는 안 만든다」 — a step that is not the top
   /// by then keeps its picture as it was taken.
-  void _tidyOnceTold(Command step) {
-    // ⚠️The cast is not ceremony — see [_parkDeepEnd].
-    if (step is! TidiesOnceTold) {
-      return;
+  ///
+  /// 🗣️F-666 (유저 2026-12-08: 「지우개로 아무것도 없는곳 지워도 …」): a stroke
+  /// that changes nothing is no edit — no step of it, and the redo before it
+  /// stands. One known so at pen-up makes none
+  /// (`BrushStrokeHistoryCommand.of`); pen-up never waits for the GPU
+  /// (유저 12-08: 「gpu가 기다리게된다하면 오히려 안좋아지잖아」), so one known
+  /// so later goes here (card a-stroke-told-the-same-keeps-its-undo-step).
+  void _onceTold(Command step) {
+    final shown = (showsUndo, showsRedo);
+    var undone = const <Command>[];
+    if (_toBeTold case final waited? when identical(waited.step, step)) {
+      undone = waited.undone;
+      _toBeTold = null;
     }
-    final tidies = step as TidiesOnceTold;
-    final told = tidies.toldAfter;
-    if (told == null) {
-      return;
+    final goes = _tidiedToNothing(step);
+    if (goes) {
+      dropPayloadsOf([_undoStack.removeLast()]);
+      _redoStack.addAll(undone);
+    } else {
+      dropPayloadsOf(undone);
     }
-    unawaited(
-      told.then((_) {
-        if (identical(_undoStack.lastOrNull, step) &&
-            _redoStack.isEmpty &&
-            gestures._held.isEmpty) {
-          tidies.tidyAfter();
-        }
-      }),
-    );
+    // ⚠️Told at every pen-up, and said only where it shows: whoever hears
+    // this history works at each word of it.
+    if (goes || (showsUndo, showsRedo) != shown) {
+      _changed();
+    }
+  }
+
+  /// Has [step] take the told picture where it may ([_onceTold]): whether
+  /// it turns out to have changed nothing.
+  bool _tidiedToNothing(Command step) {
+    if (!identical(_undoStack.lastOrNull, step) ||
+        _redoStack.isNotEmpty ||
+        gestures._held.isNotEmpty) {
+      return false;
+    }
+    final tidies = step as TidiesOnceTold..tidyAfter();
+    return tidies.changedNothing && _made.nothingBy(step);
   }
 
   /// What an edit does to the history around it — the first step of a
-  /// gesture's line as much as an entry pushed.
-  void _anEdit() {
+  /// gesture's line as much as an entry pushed. The steps undone before it
+  /// go — kept aside where what it changed is still [toBeTold]
+  /// ([_toBeTold]).
+  void _anEdit({({Command step, bool couldUndo})? toBeTold}) {
+    _letTheUndoneGo();
     // ⚠️REDO GOES FIRST, and the order is not cosmetic any more: a new
     // edit throws the redo stack away, so trimming before the clear
     // measured bytes that were about to leave on their own — and now
     // that the trim SPILLS rather than deletes, it would have written
     // those bytes to disk on the way out.
-    dropPayloadsOf(_redoStack);
+    if (toBeTold == null) {
+      dropPayloadsOf(_redoStack);
+    } else {
+      _toBeTold = (
+        step: toBeTold.step,
+        couldUndo: toBeTold.couldUndo,
+        undone: List.of(_redoStack),
+      );
+    }
     _redoStack.clear();
     // A fresh entry is fresh evidence that the room may be writable
     // again — the same re-arming `BrushFrameStore` does on a new edit.
@@ -386,6 +461,7 @@ class HistoryManager extends ChangeNotifier {
     if (!_budget.respondToMemoryPressure()) {
       return; // Pressure only ever lowers.
     }
+    _letTheUndoneGo();
     // ⚠️THE RELIEF IS NO LONGER INSTANT, and that is the trade the room
     // buys: an over-budget entry is now WRITTEN OUT rather than deleted,
     // so the bytes come back a spill pass later instead of on this line.
@@ -771,6 +847,7 @@ class HistoryManager extends ChangeNotifier {
     BrushFrameKey cel, {
     BrushFrameKey Function(BrushFrameKey key)? canonical,
   }) {
+    _letTheUndoneGo();
     final named = canonical ?? (BrushFrameKey key) => key;
     final cut = [
       ..._cutOf(_undoStack, named(cel), named),
@@ -890,6 +967,7 @@ class HistoryManager extends ChangeNotifier {
   /// Every entry let go of, and what each parked in the room with it.
   void _emptyStacks() {
     gestures._drop();
+    _letTheUndoneGo();
     dropPayloadsOf(_undoStack);
     dropPayloadsOf(_redoStack);
     _undoStack.clear();
@@ -989,7 +1067,7 @@ class HistoryGestures {
     // Already executed, as a group's are: this files them, it runs nothing
     // a second time.
     final step = oneStepOf(line.description, steps)!;
-    _history._push(step);
+    _history._push(step, underWay: true);
     _history.windows.fold(step, steps);
     _history._made.fold(step, steps);
   }
@@ -1147,6 +1225,9 @@ final class _MadeBySteps {
   /// Files [made] as what [step] made — nothing, when it made nothing.
   void keep(Command step, List<Object> made) =>
       _of[step] = made.isEmpty ? null : made;
+
+  /// Whether [step] made nothing its own undo leaves behind.
+  bool nothingBy(Command step) => _of[step] == null;
 
   void undo(Command step) {
     final scope = this.scope;

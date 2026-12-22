@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/ui/text/word_condensation.dart';
 
+import '../../helpers/chrome_drawn_at.dart';
 import '../../helpers/scaled_test_binding.dart';
 import '../../helpers/word_bakes.dart';
 
@@ -16,15 +17,15 @@ import '../../helpers/word_bakes.dart';
 /// wears the production override, so the root matrix is the real one.
 void main() {
   ScaledTestBinding.ensureInitialized();
-  tearDown(() => AppUiScale.value.value = AppUiScale.defaultScale);
+  tearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
 
-  testWidgets('at 125% on a 1.0 monitor the bake is cut at 1.25', (
+  testWidgets('drawn at 125% on a 1.0 monitor the bake is cut at 1.25', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(1000, 800);
     addTearDown(tester.view.reset);
-    AppUiScale.value.value = 1.25;
+    drawChromeAt(1.25);
     await tester.pumpWidget(const SizedBox());
 
     final word = TextPainter(

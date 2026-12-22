@@ -175,6 +175,23 @@ void main() {
       );
     });
 
+    // 🗣️유저 2026-12-20: 「레이어이름 B 프레임이름 1 이런식으로」 · 「심플하게
+    // A만 두는거야」 — and 「끄는 동안 보이는 것은 놓았을 때 생길 것이다」.
+    test('🎯its name is the one the landing gives the row: A3e.png is A, its '
+        'e the label\'s', () {
+      final s = session();
+      const path = 'C:/media/cuts/A3e.png';
+
+      s.showLayerPlacement(
+        s.requireActiveCut.layers,
+        0,
+        (held: path, files: [path]),
+      );
+
+      final preview = s.dragPreview.value as MediaPlacementPreview?;
+      expect(preview?.silhouetteRows.singleOrNull?.name, 'A');
+    });
+
     // 🗣️유저 2026-11-17 (card 「파일마다 배치 기본값」-Q4): a picture's
     // preset says what kind of layer it comes in as, and the window it
     // opens starts the row from it.

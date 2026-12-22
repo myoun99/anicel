@@ -320,6 +320,86 @@ void main() {
     expectPlaysBack(poses, camera);
   });
 
+  group('🚨where the file stands still, what is keyed does '
+      '(a-held-camera-read-from-a-sheet-stays-still)', () {
+    double tenths(double value) => (value * 10).roundToDouble() / 10;
+    double smooth(double t) => t * t * (3 - 2 * t);
+
+    Set<CameraPose> shownOn(CutCamera camera, Iterable<int> frames) => {
+      for (final frame in frames)
+        resolveCameraPoseAt(
+          camera: camera,
+          canvasSize: canvas,
+          frameIndex: frame,
+        ),
+    };
+
+    test('a pan that stops before its key stands from where it stopped — and '
+        'one that leaves late stands till it leaves', () {
+      // Out of speed at once at the end, and at once at speed at the start.
+      double stops(double t) => 1 - (1 - t) * (1 - t);
+      final ends = baked(19, (f) {
+        final way = stops(math.min(1, f / 12));
+        return pose(tenths(100 + 44 * way), tenths(80 + 26 * way));
+      });
+      final camera = keyed(
+        ends,
+        keyedOn: (position: [0, 18], zoom: [0], rotation: [0]),
+      );
+      expect(
+        shownOn(camera, Iterable.generate(7, (i) => 12 + i)),
+        hasLength(1),
+      );
+      expect(camera.track.position.keys.keys, [0, 12, 18]);
+      expectPlaysBack(ends, camera);
+
+      final starts = baked(19, (f) => ends[18 - f]!);
+      final late = keyed(
+        starts,
+        keyedOn: (position: [0, 18], zoom: [0], rotation: [0]),
+      );
+      expect(shownOn(late, Iterable.generate(7)), hasLength(1));
+      expect(late.track.position.keys.keys, [0, 6, 18]);
+      expectPlaysBack(starts, late);
+    });
+
+    test('🎯a move so slow that the file rounds its frames alike is no stand: '
+        'its two ends', () {
+      final poses = baked(144, (f) {
+        final way = smooth(f / 143);
+        return pose(tenths(100 + 10 * way), tenths(80 + 6 * way));
+      });
+      expect(poses[141], poses[143], reason: 'premise: three alike');
+      expect(
+        keyed(
+          poses,
+          keyedOn: (position: [0, 143], zoom: [0], rotation: [0]),
+        ).track.position.keys.keys,
+        [0, 143],
+      );
+    });
+
+    test('two frames alike where a way turns back are the turn, no stand', () {
+      final poses = baked(
+        10,
+        (f) => pose(100 + 50 * math.sin(math.pi * f / 9), 80),
+      );
+      expect(
+        poses[4]!.center.x,
+        closeTo(poses[5]!.center.x, 1e-9),
+        reason: 'premise: the two either side of the turn',
+      );
+      poses[5] = poses[4]!;
+      expect(
+        keyed(
+          poses,
+          keyedOn: (position: [0, 9], zoom: [0], rotation: [0]),
+        ).track.position.keys.keys,
+        [0, 9],
+      );
+    });
+  });
+
   test('where one ease does not play the file\'s way, keys stand where it '
       'stops — each of them still on the file\'s, and every frame within a '
       'pixel', () {

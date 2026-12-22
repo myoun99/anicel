@@ -20,7 +20,10 @@ void main() {
 
         expect(
           state.toInputSettings(),
-          BrushEditCanvasInputSettings(size: 10, spacing: 0.05),
+          BrushEditCanvasInputSettings(
+            size: 10,
+            spacing: BrushShape.generalSpacing,
+          ),
         );
       },
     );
@@ -404,6 +407,16 @@ void main() {
 
     expect(state.toBrushSettings().adjustsFlowBySpacing, isFalse);
     expect(state.toInputSettings().shape.adjustsFlowBySpacing, isFalse);
+  });
+
+  test('a brush that keeps its darkest dab keeps that through the tool', () {
+    final state = BrushToolState.fromBrushSettings(
+      BrushSettings(keepsDarkestDab: true, dualKeepsDarkestDab: true),
+    ).copyWith(size: 30);
+
+    expect(state.toBrushSettings().keepsDarkestDab, isTrue);
+    expect(state.toInputSettings().shape.keepsDarkestDab, isTrue);
+    expect(state.toInputSettings().shape.dualKeepsDarkestDab, isTrue);
   });
 
   group('ground-colour mixing', () {

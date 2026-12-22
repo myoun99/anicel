@@ -5,7 +5,6 @@ import '../../models/cut.dart';
 import '../../models/dirty_region.dart';
 import '../../models/drawing_guide.dart' show SymmetryShape;
 import '../../models/layer_id.dart';
-import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/engine_frame_tools.dart';
 import '../../services/canvas_flood_fill.dart';
 import '../../services/canvas_read_source.dart';
@@ -13,6 +12,7 @@ import '../../services/cut_frame_composite_plan.dart' show rowAsRead;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/playback/frame_demand.dart';
 import '../canvas/canvas_layer_stack_view.dart';
+import '../canvas/fx_plugin_stages.dart';
 import '../editor_session_manager.dart';
 import '../session/editing_canvas.dart';
 import 'frame_pictures.dart';
@@ -66,12 +66,18 @@ Future<FillRange?> fillRangeOn(
 /// [space], the artwork of the row the dab lands on where that is posed:
 /// the frame as the canvas shows it standing still, drawn of its cels as
 /// they are stored now ([FramePictures.drawingNow]), kept on the engine
-/// ([fillPictureOf]). Null where there is none to read now: a frame whose
-/// effect chains' kernels are still to be compiled — one the canvas does
-/// not show yet either ([FrameKernelsToCome]). Asked while the engine's
-/// tools are not open, it throws: before the engine opens, once it would
-/// not, and after its device was lost till the new one opens
+/// ([fillPictureOf]). Asked while the engine's tools are not open, it
+/// throws: before the engine opens, once it would not, and after its device
+/// was lost till the new one opens
 /// ([EngineFramePictureStore.letGoWithItsTools]).
+///
+/// 🗣️lens-blur-sends-every-band-in-one-submit-Q3 b (유저 2026-12-18):
+/// 「켠 채 읽는다(화면과 같은 그림)」 — each step run apart in it, a plug-in's
+/// and a lens blur's, as it shows: recorded through them
+/// ([FxPluginStages.recordedThrough]), a step kept or held answering at
+/// once and one still to run waited for, as the effect chains' kernels
+/// still to be compiled are. ↩️Drawn as if off, and null — nothing read —
+/// while the kernels were compiling: a press could wait for nothing.
 ///
 /// 🚨NO PAPER UNDER IT (board F-416, 🗣️유저 2026-10-20: 「레이어에 그린것도
 /// 흰색일때 … 캔버스 전체를 칠해버리는거같음. 그림부분만 칠해야하는데」): the
@@ -96,7 +102,7 @@ Future<FillRange?> fillRangeOn(
 /// was composed tile by tile as the flood reached them (R11-③: an eager
 /// full-canvas compose on the CPU froze the tap for seconds on big
 /// canvases); on the GPU the whole frame is one run of the executor.
-GpuFloodPicture? fillPictureOver(
+Future<GpuFloodPicture> fillPictureOver(
   DirtyRegion box, {
   required FramePictures pictures,
   required EditingCanvas canvas,
@@ -124,35 +130,35 @@ GpuFloodPicture? fillPictureOver(
     ],
   };
   final page = pictures.pageOf(shown);
-  try {
-    return fillPictureOf(
-      // A cel that cannot be read is drawn without, as the canvas shows the
-      // frame — which said why when it drew it. ⛔Not as a screen LOOKS at
-      // it (I-213 — 「표시」 of the finishing panel): a fill reads the rows'
-      // own colours.
-      pictures
-          .drawingNow(
-            nodes,
-            shown,
-            page: (
-              canvasSize: page.canvasSize,
-              pasteboardReach: page.pasteboardReach,
-              paintPaper: page.paintPaper,
-              paperBackground: page.paperBackground,
-              look: null,
-            ),
-          )
-          .frame,
+  // A cel that cannot be read is drawn without, as the canvas shows the
+  // frame — which said why when it drew it. ⛔Not as a screen LOOKS at it
+  // (I-213 — 「표시」 of the finishing panel): a fill reads the rows' own
+  // colours.
+  final frame = pictures
+      .drawingNow(
+        nodes,
+        shown,
+        page: (
+          canvasSize: page.canvasSize,
+          pasteboardReach: page.pasteboardReach,
+          paintPaper: page.paintPaper,
+          paperBackground: page.paperBackground,
+          look: null,
+        ),
+      )
+      .frame;
+  return FxPluginStages.recordedThrough(
+    () => fillPictureOf(
+      frame,
       tools.composite,
       tools.letters,
       box,
       space: space,
       // What the frame's chains put for the canvas is what they put here.
       holds: pictures.heldNodes,
-    );
-  } on FrameKernelsToCome {
-    return null;
-  }
+    ),
+    discard: (picture) => picture.free(),
+  );
 }
 
 /// The engine's tools a fill reads [pictures] with — or a failure by name

@@ -34,14 +34,13 @@ void main() {
       UpdateCutNoteCommand(
         repository: repository,
         cutId: targetCut.id,
-        page: 0,
         note: 'General note',
       ).execute();
 
       final updatedCut = requireCut(repository.requireProject(), targetCut.id);
       expect(
         updatedCut,
-        targetCut.copyWith(metadata: const CutMetadata(pageNotes: ['General note'])),
+        targetCut.copyWith(metadata: const CutMetadata(memo: 'General note')),
       );
       expect(updatedCut.id, targetCut.id);
       expect(updatedCut.name, targetCut.name);
@@ -69,7 +68,6 @@ void main() {
         UpdateCutNoteCommand(
           repository: repository,
           cutId: targetCut.id,
-          page: 0,
           note: 'General note',
         ),
       );
@@ -95,7 +93,6 @@ void main() {
         UpdateCutNoteCommand(
           repository: repository,
           cutId: targetCut.id,
-          page: 0,
           note: 'General note',
         ),
       );
@@ -103,7 +100,7 @@ void main() {
       historyManager.redo();
 
       expect(
-        requireCut(repository.requireProject(), targetCut.id).metadata.noteOf(0),
+        requireCut(repository.requireProject(), targetCut.id).metadata.memo,
         'General note',
       );
       expect(editingSession.activeCutId, targetCut.id);
@@ -113,7 +110,7 @@ void main() {
       final targetCut = _cut(
         id: 'cut-target',
         name: 'Target',
-        metadata: const CutMetadata(pageNotes: ['Old note']),
+        metadata: const CutMetadata(memo: 'Old note'),
       );
       final repository = ProjectRepository(
         initialProject: _project(
@@ -128,20 +125,19 @@ void main() {
         UpdateCutNoteCommand(
           repository: repository,
           cutId: targetCut.id,
-          page: 0,
           note: 'New note',
         ),
       );
 
       expect(
-        requireCut(repository.requireProject(), targetCut.id).metadata.noteOf(0),
+        requireCut(repository.requireProject(), targetCut.id).metadata.memo,
         'New note',
       );
 
       historyManager.undo();
 
       expect(
-        requireCut(repository.requireProject(), targetCut.id).metadata.noteOf(0),
+        requireCut(repository.requireProject(), targetCut.id).metadata.memo,
         'Old note',
       );
     });
@@ -158,7 +154,6 @@ void main() {
       final command = UpdateCutNoteCommand(
         repository: repository,
         cutId: const CutId('missing'),
-        page: 0,
         note: 'General note',
       );
       final beforeJson = repository.requireProject().toJson();

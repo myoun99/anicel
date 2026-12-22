@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart'
 
 import '../../models/attached_layer_resolve.dart' show attachedRowAsShown;
 import '../../models/bitmap_surface.dart';
-import '../../models/bitmap_tile.dart' show inkBoundsOfWords;
+import '../../models/bitmap_tile.dart' show inkBoundsIn;
 import '../../models/brush_blend_mode.dart';
 import '../../models/brush_frame_key.dart';
+import '../../models/brush_stamp_image.dart';
+import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_piece.dart';
@@ -16,13 +18,13 @@ import '../../models/frame_id.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/pixel_clipboard_verb.dart';
 import '../../models/pixel_verb_settings.dart';
 import '../../models/pixel_verb_subject.dart';
+import '../../native/os_clipboard.dart';
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
-import '../../services/brush_frame_editing_coordinator.dart'
-    show BrushFrameEditingCoordinator;
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
@@ -44,6 +46,8 @@ import '../../services/cut_piece_lift.dart'
 import '../../services/cut_piece_stamp.dart' show buildCutPasteDab;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/media/viewer_document.dart' show cropStraightRgba;
+import '../../services/import/raster_cel_import.dart'
+    show decodeImageFrames, fitPose;
 import '../../services/piece_landing.dart';
 import '../../services/project_lookup.dart' show cutWritingRow;
 import '../../services/selection_nudge.dart';
@@ -180,6 +184,11 @@ class PixelVerbs {
   ///
   /// 🚨The colour's ALPHA is ignored downstream — RGB only (유저 확정).
   PixelVerbCanvas Function()? pixelVerbCanvas;
+
+  /// The colour a press would work with now ([_commandFor]) — what 대상 색
+  /// 변환's colour window copies in by 「현재 색 반영」, so a colour the
+  /// eyedropper took off the canvas becomes the target.
+  int get currentArgb => pixelVerbCanvas?.call().argb ?? 0xFF000000;
 
   /// WHICH cels the PIXEL verbs would act on — see [PixelVerbSubject].
   PixelVerbSubject get pixelVerbSubject => _subjectOn(_holdsADrawing);
@@ -1008,15 +1017,12 @@ class PixelVerbs {
   static CanvasSelectionRegion? _inkOf(
     ({int width, int height, Uint8List rgba}) picture,
   ) {
-    final ink = inkBoundsOfWords(
-      picture.rgba.buffer.asUint32List(
-        picture.rgba.offsetInBytes,
-        picture.width * picture.height,
-      ),
+    final ink = inkBoundsIn(
+      picture.rgba,
       width: picture.width,
       height: picture.height,
     );
-    if (ink.rightExclusive <= ink.left) {
+    if (ink == null) {
       return null;
     }
     return CanvasSelectionRegion.shape(
@@ -1054,10 +1060,19 @@ class PixelVerbs {
         PixelClipboardVerb.pasteBelow => _cellsTheLadderNames(),
       };
 
+  /// Whether [verb] lays the picture copied elsewhere: a paste, and that was
+  /// copied after the board's own piece ([PixelBoard.outside]).
+  bool laysTheOutsidePicture(PixelClipboardVerb verb) =>
+      switch (verb) {
+        PixelClipboardVerb.cut || PixelClipboardVerb.copy => false,
+        PixelClipboardVerb.pasteAbove || PixelClipboardVerb.pasteBelow => true,
+      } &&
+      _pixelBoard.outside.inHand;
+
   /// Both pastes' one gate: something on the board, and a cel the ladder
   /// names — a blank one will do.
   bool get _canPastePixels =>
-      _pixelBoard.piece != null &&
+      (_pixelBoard.piece != null || _pixelBoard.outside.inHand) &&
       _pixelEditing.coordinator != null &&
       _cellsTheLadderNames().isNotEmpty;
 
@@ -1073,9 +1088,69 @@ class PixelVerbs {
     return switch (verb) {
       PixelClipboardVerb.cut => _copyPixels(takeWhatItCopies: true),
       PixelClipboardVerb.copy => _copyPixels(),
-      PixelClipboardVerb.pasteAbove => _pastePixels(BrushBlendMode.color),
-      PixelClipboardVerb.pasteBelow => _pastePixels(BrushBlendMode.behind),
+      PixelClipboardVerb.pasteAbove => _paste(BrushBlendMode.color),
+      PixelClipboardVerb.pasteBelow => _paste(BrushBlendMode.behind),
     };
+  }
+
+  /// What was copied last, in this board or elsewhere, laid in [blend]'s
+  /// order.
+  PressedStep _paste(BrushBlendMode blend) => _pixelBoard.outside.inHand
+      ? _pasteOutsidePicture(blend)
+      : _pastePixels(blend);
+
+  /// 픽셀 위 / 아래 붙여넣기 of the picture copied elsewhere: laid on the
+  /// canvas where an import stands one ([fitPose] — its own size, in the
+  /// middle), over or under what the cels hold.
+  ///
+  /// ⚠️The step lays what was read AHEAD of it, and nothing without: a door
+  /// that takes it waits for all of that (`workAheadBehindTheWaitWindow`).
+  PressedStep _pasteOutsidePicture(BrushBlendMode blend) {
+    final canvas = _project.requireActiveCut.canvasSize;
+    PressedStep? lay;
+    return (
+      ahead: (report) async {
+        final frames = await decodeImageFrames(
+          await OsClipboard.here.takePicture(),
+        );
+        final picture = frames.first.picture;
+        try {
+          lay = canvasPictureStep(
+            _standingOn(canvas, picture.size, await picture.straightRgba()),
+            description: 'Paste pixels',
+            blend: blend,
+          );
+        } finally {
+          for (final frame in frames) {
+            frame.picture.dispose();
+          }
+        }
+        await lay?.ahead?.call(report);
+      },
+      step: () => lay?.step(),
+    );
+  }
+
+  static CutPiece _standingOn(
+    CanvasSize canvas,
+    CanvasSize picture,
+    Uint8List rgba,
+  ) {
+    final centre = fitPose(
+      picture: picture,
+      canvas: canvas,
+      fit: MediaFitMode.born,
+    ).center;
+    return CutPiece(
+      image: BrushStampImage(
+        id: 'outside-${DateTime.now().microsecondsSinceEpoch}',
+        width: picture.width,
+        height: picture.height,
+        rgba: rgba,
+      ),
+      originLeft: (centre.x - picture.width / 2).round(),
+      originTop: (centre.y - picture.height / 2).round(),
+    );
   }
 
   /// 픽셀 복사: the standing cel onto the pixel board — through the marquee
@@ -1149,15 +1224,18 @@ class PixelVerbs {
   ///
   /// The press, as [pixelVerbStep]'s: the step that lays it, and each cel's
   /// landing to work out ahead of it.
+  ///
+  /// [blend] is the order, as the paste's is: over what is there, or under.
   PressedStep canvasPictureStep(
     CutPiece picture, {
     required String description,
+    BrushBlendMode blend = BrushBlendMode.color,
   }) {
     final dab = buildCutPasteDab(picture);
     return _land(
       PieceStamp(
         onTheRow: (placement) => stampInArtwork(dab, placement),
-        blend: BrushBlendMode.color,
+        blend: blend,
         description: description,
       ),
     );
@@ -1167,60 +1245,57 @@ class PixelVerbs {
   /// ([pieceGround]), as one undo — the press: its landings named as it is
   /// pressed, the step that lands them, and each cel's landing worked out
   /// ahead of it (`BrushLiftMoveHistoryCommand.workAhead`, 🗣️F-615).
+  /// No step where no canvas is up to land them.
   PressedStep _land(PieceStamp stamp) {
-    return _landAsOne(
-      stamp.description,
-      (coordinator, ground) => [
-        for (final cel in pieceLandings(
-          coordinator: coordinator,
-          ground: ground,
-          stamp: stamp,
-          // Without the hub the canvas keeps the old composite until you
-          // leave the frame (see [pixelVerbStep]).
-          cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-        ).values)
-          cel.landing,
-      ],
-    );
-  }
-
-  /// 🗣️I-200 (유저 2026-12-08, through 관제): the selection pill's ▲▼◀▶ —
-  /// the picture inside the marquee slid by [dx], [dy] on every cel the
-  /// press names, as one undo, the marquee staying where it is
-  /// ([selectionNudgeLandings]: 「창처럼 — 개미행렬 안에서만 그림이
-  /// 미끄러진다」).
-  ///
-  /// Its ground is the paste's ([pieceGround]): a range, a posed row and a
-  /// marquee's softness answer here as they answer there (절대명령 2).
-  PressedStep nudgeStep({required int dx, required int dy}) => _landAsOne(
-    'Nudge selection',
-    (coordinator, ground) => selectionNudgeLandings(
-      coordinator: coordinator,
-      ground: ground,
-      by: (dx: dx, dy: dy),
-      cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-    ).values,
-  );
-
-  /// What [landings] lay on the cels the press names ([pieceGround]), as
-  /// ONE step named [description] — a paste's and a nudge's (I-200) — and
-  /// no step where no canvas is up to land them.
-  PressedStep _landAsOne(
-    String description,
-    Iterable<Command> Function(
-      BrushFrameEditingCoordinator coordinator,
-      PieceGround ground,
-    )
-    landings,
-  ) {
     final coordinator = _pixelEditing.coordinator;
     final ground = pieceGround();
     // Every cel it lands on is asked first ([PixelEditing.mayEdit]).
     return _pressOf(
       coordinator == null || !_pixelEditing.mayEdit(ground.cels)
           ? null
-          : oneStepOf(description, [...landings(coordinator, ground)]),
+          : oneStepOf(stamp.description, [
+              for (final cel in pieceLandings(
+                coordinator: coordinator,
+                ground: ground,
+                stamp: stamp,
+                // Without the hub the canvas keeps the old composite until
+                // you leave the frame (see [pixelVerbStep]).
+                cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+              ).values)
+                cel.landing,
+            ]),
     );
+  }
+
+  /// 🗣️I-200 (유저 2026-12-08, through 관제): the selection pill's ▲▼◀▶ —
+  /// the picture inside the marquee slid by [dx], [dy] on every cel the
+  /// press names, as one undo, the marquee staying where it is
+  /// ([SelectionNudge]: 「창처럼 — 개미행렬 안에서만 그림이
+  /// 미끄러진다」), each cel lifted ahead of the step.
+  ///
+  /// Its ground is the paste's ([pieceGround]): a range, a posed row and a
+  /// marquee's softness answer here as they answer there (절대명령 2).
+  PressedStep nudgeStep({required int dx, required int dy}) {
+    final coordinator = _pixelEditing.coordinator;
+    final ground = pieceGround();
+    // Every cel it lands on is asked first ([PixelEditing.mayEdit]).
+    final nudge = coordinator == null || !_pixelEditing.mayEdit(ground.cels)
+        ? null
+        : SelectionNudge.of(
+            coordinator: coordinator,
+            ground: ground,
+            by: (dx: dx, dy: dy),
+            cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+          );
+    return nudge == null
+        ? (ahead: null, step: () {})
+        : (
+            ahead: nudge.workAhead,
+            step: () => _project.historyManager.executeAsOneStep(
+              'Nudge selection',
+              nudge.landings(),
+            ),
+          );
   }
 
   /// [landing] as a press: the step that executes it, and the work it can

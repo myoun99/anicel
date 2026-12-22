@@ -146,7 +146,7 @@ const ON_THEIR_CALLERS: [(&str, &str); 25] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
     (
         "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
          screen throws it on the UI's thread at each show, where a frame is built",
@@ -193,6 +193,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_composited_bytes",
             "gpu_engine_crc32_update",
             "gpu_engine_mix_ground",
+            "gpu_engine_plugin_reads_anicel",
             "gpu_engine_rub_ground",
         ],
     ),
@@ -220,6 +221,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_stroke_bytes",
             "gpu_engine_blurs_bytes",
             "gpu_engine_flood_bytes",
+            "gpu_engine_plugin_made_bytes",
         ],
     ),
     (
@@ -235,6 +237,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_held_bytes_of",
             "gpu_engine_plan_steps",
             "gpu_engine_plan_weighed",
+            "gpu_engine_plugin_made_bytes_of",
             "gpu_engine_plugin_reads_the_moment",
             "gpu_engine_screen_bytes",
             "gpu_engine_shown_bytes",
@@ -266,6 +269,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_plan_close",
             "gpu_engine_plan_close_row",
             "gpu_engine_plan_close_atop",
+            "gpu_engine_plan_close_matte",
             "gpu_engine_plan_solid",
             "gpu_engine_plan_mask",
             "gpu_engine_plan_mark",
@@ -275,6 +279,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_plan_chain_held",
             "gpu_engine_plan_chain_read",
             "gpu_engine_plan_chain_put",
+            "gpu_engine_plan_chain_made",
             "gpu_engine_plan_chain_step_held",
             "gpu_engine_plan_chain_matrix",
             "gpu_engine_plan_chain_mix",
@@ -287,6 +292,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_letters_pass",
             "gpu_engine_letters_run",
             "gpu_engine_letters_rect",
+            "gpu_engine_letters_contours",
             "gpu_engine_word_run",
         ],
     ),
@@ -307,6 +313,11 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
         &["gpu_engine_readout_rows"],
     ),
     ("the plug-in's reach, run on the CPU (fx_wgsl's `Kernel::reach`)", &["gpu_engine_plugin_reach"]),
+    (
+        "reads what a mask's shape was laid out as where it was called (`MaskPlate`): the tiles it \
+         lies on and what each holds, bytes on its caller's heap",
+        &["gpu_engine_mask_plate_rect", "gpu_engine_mask_plate_kinds"],
+    ),
     (
         "copies a face's file into the faces being handed, on its caller's heap, or maps it \
          there: no device is asked till they are set up (`gpu_engine_faces_of`)",

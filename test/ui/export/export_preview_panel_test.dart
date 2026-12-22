@@ -14,6 +14,7 @@ import 'package:anicel/src/ui/export/export_preview_panel.dart';
 import 'package:anicel/src/ui/export/offscreen_raster.dart';
 import 'package:anicel/src/ui/media/viewer_render_tier.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/ui/widgets/page_turn_bar.dart';
 import 'package:anicel/src/ui/widgets/transport_bar.dart';
 
 import '../../helpers/export_preview_probe.dart';
@@ -175,7 +176,16 @@ void main() {
           as ViewportPagesPainter;
 
   group('the panel wears what its document is', () {
-    testWidgets('🚨one that runs stands on its player, a book on its page '
+    test('a file of pages is turned through; one of one page, as a picture, '
+      'has no turner', () {
+    PageTurnBar? turner(TurnedPage? page) =>
+        exportPageTurner(page, onTurnTo: (_) {});
+    expect(turner(viewerPage(0, 2)), isNotNull);
+    expect(turner(viewerPage(0, 1)), isNull);
+    expect(turner(viewerPage(0, 0)), isNull);
+  });
+
+  testWidgets('🚨one that runs stands on its player, a book on its page '
         'turner in the same band; a single picture on a still\'s', (
       tester,
     ) async {

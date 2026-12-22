@@ -55,15 +55,32 @@ void main() {
     expect(area, 433893163);
   });
 
-  test('🚨a dock\'s packing reads each skyline step once a piece', () {
-    final packing = debugStrataPacking(_dock(16));
+  test('🚨a packing reads each skyline step once a piece', () {
+    var steps = 0;
+    for (var seed = 0; seed < 300; seed += 1) {
+      steps += debugStrataPacking(_parts(Random(seed))).stepsRead;
+    }
+    expect(steps, greaterThan(0), reason: 'LIVENESS: the steps are counted');
+    // Read again at every place a piece was tried, the 300 packings above
+    // read 32,235,787 steps; once a piece, 1,174,480 (12-13); a width that
+    // cannot win given up too, 319,212 (12-19).
+    expect(steps, lessThanOrEqualTo(319212));
+  });
+
+  /// 🔬Card a-still-layer-gap-capture-takes-a-timer-turn-after-every-cut-
+  /// stand (관제 12-18): S5_BA cut 352's 68 rows held the Surface's UI
+  /// thread 6–12 ms a cut stand, nearly all of it packing. A dock packs at
+  /// its widest part's width; every wider one is given up once its image
+  /// can no longer be the smaller.
+  test('🚨a dock\'s packing gives up a width once it cannot win', () {
+    final packing = debugStrataPacking(_dock(68));
     expect(
       packing.pieces.expand((pieces) => pieces),
-      hasLength(greaterThanOrEqualTo(33)),
+      hasLength(137),
       reason: 'LIVENESS: every part is laid',
     );
-    // Read again at every place a piece was tried, the 300 packings above
-    // read 32,235,787 steps; once a piece, 1,174,480 (12-13).
-    expect(packing.stepsRead, lessThanOrEqualTo(15129));
+    expect(packing.size, const Size(1600, 2076), reason: 'laid as before');
+    // Every width packed to its last piece read 1,073,823 steps (12-19).
+    expect(packing.stepsRead, lessThanOrEqualTo(5023));
   });
 }

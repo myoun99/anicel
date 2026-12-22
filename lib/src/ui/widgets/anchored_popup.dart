@@ -136,7 +136,8 @@ class AnchoredPopupHeader extends StatelessWidget {
 /// Anything you touch outside it closes it: right for a pick-one-and-go
 /// list. It lands right-aligned under the anchor, flipped above when there
 /// is no room below, clamped into the overlay either way
-/// ([_placeAnchoredPopup]).
+/// ([_placeAnchoredPopup]). [passesBy] names the presses outside that are
+/// for what is under it instead.
 ///
 /// 🪦A second, PINNED kind stood here (`PinnedAnchoredPopup`), for the
 /// colour window: it stayed while you worked the canvas underneath, so a
@@ -153,6 +154,7 @@ Future<T?> showAnchoredPopup<T>(
   required String label,
   required double width,
   required double height,
+  PressPassesBy? passesBy,
   required AnchoredPopupBuilder builder,
 }) {
   final placement = _placeAnchoredPopup(
@@ -186,6 +188,7 @@ Future<T?> showAnchoredPopup<T>(
     pageBuilder: (context, _, _) {
       return PressOutsideCloses(
         keyPrefix: label,
+        passesBy: passesBy,
         child: Stack(
           children: [
             Positioned(

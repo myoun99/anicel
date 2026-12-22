@@ -17,6 +17,7 @@ import 'dart:io';
 
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/export_cel_kind.dart';
 import 'package:anicel/src/models/export_spec.dart' show ExportTab;
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_process.dart';
@@ -28,6 +29,8 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/brush/tool_press.dart' show RailToolPress;
 import 'package:anicel/src/ui/editor_workspace.dart' show EditorWorkspace;
 import 'package:anicel/src/ui/export/export_preset_rail.dart';
+import 'package:anicel/src/ui/export/export_settings_modules.dart'
+    show exportCelKindLabel;
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds, toolActionIdFor;
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
@@ -35,7 +38,7 @@ import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
-    show layerKindDisplayName;
+    show layerKindDisplayName, layerStepLabel;
 
 import '../helpers/rail_group_button.dart';
 import 'guide_shortcut_table.dart' show guideHtml;
@@ -86,11 +89,28 @@ String _layerMark() => AppText.strings.tlLayerMark;
 String Function() _stage(LayerProcess stage) =>
     () => stage.labelFor(AppText.language);
 
+String Function() _revise(LayerRevise correction) =>
+    () => layerStepLabel(correction);
+
 String Function() _kind(LayerKind kind) => () => layerKindDisplayName(kind);
 
 String _project() => AppText.strings.topStripProject;
 
 String _export() => editorActionLabel(EditorActionIds.fileExport);
+
+/// The three clicks that end in the file window: the project menu's open,
+/// and its first row.
+final List<String Function()> _openFiles = [
+  _project,
+  () => editorActionLabel(EditorActionIds.fileOpen),
+  () => AppText.strings.menuLabel('file-open', 'Files'),
+];
+
+/// The import window's answer for pictures that go on the timeline.
+final List<String Function()> _intoNewLayer = [
+  () => AppText.strings.imInto,
+  () => AppText.strings.imIntoNewLayer,
+];
 
 String Function() _exportTab(ExportTab tab) =>
     () => ExportPresetRail.tabLabel(tab);
@@ -136,6 +156,99 @@ final _subViewerButton = railGroupButtonKey(
   EditorWorkspace.railGroupId(right: true, slot: 5),
 );
 
+/// A picture or a sheet looked at beside the drawing, in the sub viewer.
+GuideStep _inTheSubViewer(String id) => GuideStep(
+  id,
+  icon: _subViewerButton,
+  paths: [
+    [_subViewer, () => AppText.strings.mediaViewerOpenFile],
+  ],
+  see: 'media-pool',
+);
+
+/// A correction's label — the stage's own correction, on a row or in the
+/// export window's filter.
+List<String Function()> _labelOf(LayerProcess stage, LayerRevise by) => [
+  _stage(stage),
+  _revise(by),
+];
+
+/// The cut's length, from the cut pill.
+final _cutLength = GuideStep(
+  'cut-length',
+  icon: 'cut-menu-button',
+  paths: [
+    [_cut, () => editorActionLabel(EditorActionIds.cutEndLine)],
+  ],
+  see: 'timeline',
+);
+
+/// Every block of the row stood on, selected.
+final _wholeRow = <String Function()>[
+  () => AppText.strings.tlFrame,
+  () => editorActionLabel(EditorActionIds.frameSelectRowSpan),
+];
+
+/// Every block of the row stood on, set to one length.
+GuideStep _wholeRowOnThrees(String id) => GuideStep(
+  id,
+  icon: 'set-comma-3-button',
+  paths: [
+    _wholeRow,
+    [() => editorActionLabel(EditorActionIds.timelineComma3)],
+  ],
+  see: 'timeline',
+);
+
+/// A synced attach layer over the row stood on, wearing [label]: the
+/// corrections' and the keys' alike.
+///
+/// 🗣️유저 2026-12-20 (the-work-pages-lean-on-sync-attach-rows): 「어태치
+/// 싱크 레이어 만들어서 거기에 그림 옮기도록 … 기본적으로는 싱크레이어
+/// 활용이야. 6 수정보며 원화도 똑같아」.
+GuideStep _syncedAbove(String id, List<String Function()> label) => GuideStep(
+  id,
+  icon: 'add-layer-attach-above',
+  under: _addLayerMenu,
+  paths: [
+    [
+      _addLayer,
+      () => editorActionLabel(EditorActionIds.layerAttachSyncedAbove),
+    ],
+    [_layerMark, ...label],
+  ],
+  see: 'attach-layers',
+);
+
+/// The director's corrections' layer over the layout — drawn on by the one
+/// who corrects, filled with what came by the one who draws the keys.
+final _correctionLayer = _syncedAbove(
+  'correction-layer',
+  _labelOf(LayerProcess.layout, LayerRevise.direction),
+);
+
+/// A row left with nothing on it, deleted.
+final _emptyRow = GuideStep(
+  'empty-row',
+  icon: 'shared-delete-button',
+  paths: [
+    [() => editorActionLabel(EditorActionIds.editDelete)],
+  ],
+  see: 'layers',
+);
+
+/// Every drawing of the row stood on, named by its number — what a cel
+/// export asks of it: a drawing with no name is the in-between mark.
+GuideStep _wholeRowNamed(String id) => GuideStep(
+  id,
+  icon: 'shared-auto-name-button',
+  paths: [
+    _wholeRow,
+    [() => editorActionLabel(EditorActionIds.editAutoName)],
+  ],
+  see: 'timeline',
+);
+
 /// The conte made from the Conte row's ＋ on the storyboard — the same step
 /// on both pages.
 final _conteLayer = GuideStep(
@@ -148,7 +261,17 @@ final _conteLayer = GuideStep(
   see: 'conte-layer',
 );
 
-/// The workflow pages, in the guide's order.
+/// The workflow pages, in the guide's order — the order the work goes.
+///
+/// 🗣️유저 2026-12-20 (the-guide-shows-a-director-how-material-comes-in):
+/// 「작업순서항목 개편해서 그냥 원화작업도 나눠서 레이아웃작업으로 지정하고,
+/// 작업을 위에서부터 순서대로. 맨위에 콘티작업. 다음 레이아웃작업(지금이랑 같은
+/// 내용으로 문제없음). 다음 수정작업(방금말한 소재 불러와서 타임라인 배치), 다음
+/// 원화작업(LO인 상태의 프로젝트에 수정작업의 그림을 타임라인에 불러와서 배치.
+/// 어태치레이어같은거 활용하면서.)」. ↩️Key animation · conte: the key page's
+/// steps are the layout page's now — with one more, the drawings' names,
+/// without which none of them went out as a cel — and the key page holds
+/// new ones under its old address.
 ///
 /// 🗣️I-196-Q1 (유저 2026-12-09): 「큰 항목 기능설명/작업순서 이렇게 나누고
 /// 작업순서안에 원화작업/콘티작업 이렇게 두는식」.
@@ -181,112 +304,6 @@ final _conteLayer = GuideStep(
 /// alone, a Conte cell stood on picks that cut's conte layer for the brush,
 /// and the conte sheet's ACTION cell takes text with its brush off.
 final guideWorkflows = [
-  GuideWorkflow('workflow-key', [
-    GuideStep(
-      'paper-layer',
-      icon: 'top-strip-project-button',
-      paths: [
-        [
-          _project,
-          () => editorActionLabel(EditorActionIds.fileOpen),
-          () => AppText.strings.menuLabel('file-open', 'Files'),
-        ],
-        [
-          () => AppText.strings.imInto,
-          () => AppText.strings.imIntoNewLayer,
-          () => AppText.strings.imImport,
-        ],
-        [
-          _layerMark,
-          _stage(LayerProcess.paper),
-          _stage(LayerProcess.layout),
-        ],
-      ],
-      see: 'layer-labels',
-    ),
-    // 🗣️the-key-workflow-page-starts-from-the-conte (유저 2026-12-15): 「1
-    // 용지불러오기 2. 작업할 콘티를 뷰어에서 확인 / 콘티레이어 만들어서
-    // 뷰어에서 콘티 코마 잘라내서 배치 3. 컷 길이 조정 … 2번을 항목 나누는건
-    // 문제없어. 저런 내용만 들어가면되」. The koma is cut in the viewer at its
-    // own size and stamped on the canvas (I-14 — 「그걸 캔버스에 배치하는
-    // 용도」), so the sub viewer, beside the drawing, is the one it opens in.
-    GuideStep(
-      'conte-viewer',
-      icon: _subViewerButton,
-      paths: [
-        [_subViewer, () => AppText.strings.mediaViewerOpenFile],
-      ],
-      see: 'media-pool',
-    ),
-    _conteLayer,
-    GuideStep(
-      'conte-koma',
-      icon: 'tool-cut-button',
-      paths: [
-        [() => AppText.strings.panelStoryboard, () => conteRowBornName],
-        [_cutTool, _subViewer],
-        [() => AppText.strings.panelCanvas],
-      ],
-      see: 'tools',
-    ),
-    GuideStep(
-      'cut-length',
-      icon: 'cut-menu-button',
-      paths: [
-        [_cut, () => editorActionLabel(EditorActionIds.cutEndLine)],
-      ],
-      see: 'timeline',
-    ),
-    GuideStep(
-      'se-line',
-      icon: _seKind,
-      under: _addLayerMenu,
-      paths: [
-        [_addLayer, _kind(LayerKind.se)],
-        [_newFrame],
-        [_edit, () => AppText.strings.seDialogueLabel],
-      ],
-      see: 'sound-layers',
-    ),
-    GuideStep(
-      'cel-layer',
-      icon: 'timeline-toolbar-add-layer-button',
-      paths: [
-        [_addLayer],
-        [_layerMark, _stage(LayerProcess.layout)],
-      ],
-      see: 'animation-layers',
-    ),
-    GuideStep(
-      'book-layer',
-      icon: 'add-layer-kind-image',
-      under: _addLayerMenu,
-      paths: [
-        [_addLayer, _kind(LayerKind.image)],
-        [_layerMark, _stage(LayerProcess.art)],
-      ],
-      see: 'image-layers',
-    ),
-    GuideStep(
-      'sheet-panel',
-      icon: 'panel-tab-timesheet',
-      paths: [
-        [() => AppText.strings.panelTimesheet],
-        [() => AppText.strings.sheetBrushAllow],
-      ],
-      see: 'sheets',
-    ),
-    GuideStep(
-      'cel-export',
-      icon: 'top-strip-project-button',
-      paths: [
-        [_project, _export, _exportTab(ExportTab.cels)],
-        [() => AppText.strings.exLabel, _stage(LayerProcess.layout)],
-        [() => AppText.strings.exApply, () => AppText.strings.exPaperLabel],
-      ],
-      see: 'export',
-    ),
-  ]),
   GuideWorkflow('workflow-conte', [
     _conteLayer,
     GuideStep(
@@ -331,6 +348,206 @@ final guideWorkflows = [
       icon: 'top-strip-project-button',
       paths: [
         [_project, _export, _exportTab(ExportTab.conte)],
+      ],
+      see: 'export',
+    ),
+  ]),
+  GuideWorkflow('workflow-layout', [
+    GuideStep(
+      'paper-layer',
+      icon: 'top-strip-project-button',
+      paths: [
+        _openFiles,
+        [..._intoNewLayer, () => AppText.strings.imImport],
+        [
+          _layerMark,
+          _stage(LayerProcess.paper),
+          _stage(LayerProcess.layout),
+        ],
+      ],
+      see: 'layer-labels',
+    ),
+    // 🗣️the-key-workflow-page-starts-from-the-conte (유저 2026-12-15): 「1
+    // 용지불러오기 2. 작업할 콘티를 뷰어에서 확인 / 콘티레이어 만들어서
+    // 뷰어에서 콘티 코마 잘라내서 배치 3. 컷 길이 조정 … 2번을 항목 나누는건
+    // 문제없어. 저런 내용만 들어가면되」. The koma is cut in the viewer at its
+    // own size and stamped on the canvas (I-14 — 「그걸 캔버스에 배치하는
+    // 용도」), so the sub viewer, beside the drawing, is the one it opens in.
+    _inTheSubViewer('conte-viewer'),
+    _conteLayer,
+    GuideStep(
+      'conte-koma',
+      icon: 'tool-cut-button',
+      paths: [
+        [() => AppText.strings.panelStoryboard, () => conteRowBornName],
+        [_cutTool, _subViewer],
+        [() => AppText.strings.panelCanvas],
+      ],
+      see: 'tools',
+    ),
+    _cutLength,
+    GuideStep(
+      'se-line',
+      icon: _seKind,
+      under: _addLayerMenu,
+      paths: [
+        [_addLayer, _kind(LayerKind.se)],
+        [_newFrame],
+        [_edit, () => AppText.strings.seDialogueLabel],
+      ],
+      see: 'sound-layers',
+    ),
+    GuideStep(
+      'cel-layer',
+      icon: 'timeline-toolbar-add-layer-button',
+      paths: [
+        [_addLayer],
+        [_layerMark, _stage(LayerProcess.layout)],
+      ],
+      see: 'animation-layers',
+    ),
+    GuideStep(
+      'book-layer',
+      icon: 'add-layer-kind-image',
+      under: _addLayerMenu,
+      paths: [
+        [_addLayer, _kind(LayerKind.image)],
+        [_layerMark, _stage(LayerProcess.art)],
+      ],
+      see: 'image-layers',
+    ),
+    GuideStep(
+      'sheet-panel',
+      icon: 'panel-tab-timesheet',
+      paths: [
+        [() => AppText.strings.panelTimesheet],
+        [() => AppText.strings.sheetBrushAllow],
+      ],
+      see: 'sheets',
+    ),
+    _wholeRowNamed('cel-names'),
+    GuideStep(
+      'cel-export',
+      icon: 'top-strip-project-button',
+      paths: [
+        [_project, _export, _exportTab(ExportTab.cels)],
+        [() => AppText.strings.exLabel, _stage(LayerProcess.layout)],
+        [() => AppText.strings.exApply, () => AppText.strings.exPaperLabel],
+      ],
+      see: 'export',
+    ),
+  ]),
+  GuideWorkflow('workflow-correction', [
+    GuideStep(
+      'cut-size',
+      icon: 'cut-menu-button',
+      paths: [
+        [_cut, () => editorActionLabel(EditorActionIds.cutCanvasSize)],
+      ],
+      see: 'canvas-size',
+    ),
+    GuideStep(
+      'material-folder',
+      icon: 'top-strip-project-button',
+      paths: [
+        [_project, () => editorActionLabel(EditorActionIds.fileOpenFolder)],
+      ],
+      see: 'media-pool',
+    ),
+    GuideStep(
+      'material-files',
+      icon: 'top-strip-project-button',
+      paths: [_openFiles],
+      see: 'media-pool',
+    ),
+    GuideStep(
+      'import-window',
+      icon: 'top-strip-project-button',
+      paths: [
+        _intoNewLayer,
+        [_layerMark],
+        [() => AppText.strings.imImport],
+      ],
+      see: 'media-pool',
+    ),
+    _emptyRow,
+    _wholeRowOnThrees('timing'),
+    _cutLength,
+    GuideStep(
+      'play',
+      icon: 'playback-play-button',
+      paths: [
+        [() => editorActionLabel(EditorActionIds.playbackToggle)],
+      ],
+      see: 'playback',
+    ),
+    _correctionLayer,
+    const GuideStep(
+      'correction-draw',
+      icon: 'tool-brush-button',
+      paths: [
+        [_brush],
+      ],
+      see: 'brushes',
+    ),
+    GuideStep(
+      'correction-export',
+      icon: 'top-strip-project-button',
+      paths: [
+        [_project, _export, _exportTab(ExportTab.cels)],
+        [
+          () => AppText.strings.exLabel,
+          ..._labelOf(LayerProcess.layout, LayerRevise.direction),
+        ],
+        [
+          () => AppText.strings.exKinds,
+          () => exportCelKindLabel(ExportCelKind.timesheet),
+        ],
+      ],
+      see: 'export',
+    ),
+  ]),
+  GuideWorkflow('workflow-key', [
+    GuideStep(
+      'open-project',
+      icon: 'top-strip-project-button',
+      paths: [_openFiles],
+      see: 'files',
+    ),
+    GuideStep(
+      'corrections-in',
+      icon: 'top-strip-project-button',
+      paths: [
+        _openFiles,
+        [..._intoNewLayer, () => AppText.strings.imImport],
+      ],
+      see: 'media-pool',
+    ),
+    _correctionLayer,
+    _emptyRow,
+    _syncedAbove('key-layer', [_stage(LayerProcess.key)]),
+    GuideStep(
+      'key-onion',
+      icon: 'rail-onion-skin-button',
+      paths: [
+        [() => editorActionLabel(EditorActionIds.onionSkinToggle)],
+      ],
+      see: 'onion-skin',
+    ),
+    const GuideStep(
+      'key-draw',
+      icon: 'tool-brush-button',
+      paths: [
+        [_brush],
+      ],
+      see: 'brushes',
+    ),
+    GuideStep(
+      'key-export',
+      icon: 'top-strip-project-button',
+      paths: [
+        [_project, _export, _exportTab(ExportTab.cels)],
+        [() => AppText.strings.exLabel, _stage(LayerProcess.key)],
       ],
       see: 'export',
     ),

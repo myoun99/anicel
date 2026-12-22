@@ -18,6 +18,7 @@ import 'frame.dart';
 import 'frame_id.dart';
 import 'fx_basis.dart';
 import 'layer_blend_mode.dart';
+import 'layer_color.dart';
 import 'layer_effect.dart';
 import 'layer_id.dart';
 import 'layer_kind.dart';
@@ -31,6 +32,7 @@ import 'storyboard_coverage.dart' show storyboardConteStart;
 import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 import 'timeline_run_behavior.dart';
+import 'track_matte.dart';
 import 'transform_track.dart';
 import 'unread_json.dart';
 
@@ -61,6 +63,8 @@ class Layer {
     this.onTimesheet = true,
     this.mark = LayerMark.none,
     this.clipsToBelow = false,
+    this.matte,
+    this.layerColor,
     this.mediaReference,
     this.seNameTag,
     TransformTrack? transformTrack,
@@ -94,7 +98,9 @@ class Layer {
        // top to bottom, and a colour key UNDER a blur keys the blurred
        // result. The composite honours that by taking a raster per key
        // (`resolveCompositeEffectPlan`) instead of reordering the list.
-       effects = frozenList(effects),
+       // ⚠️But a mask, which stands before the rest (🗣️fx-masks-and-mattes
+       // -Q2, 유저 2026-12-18: 「늘 맨 앞(AE 와 같게)」).
+       effects = frozenList(effectsInTheirOrder(effects)),
        expandedLaneGroups = frozenSet(expandedLaneGroups),
        baseFrameLinks = frozenMap(baseFrameLinks),
        unreadEntries = unreadEntries.isEmpty
@@ -235,6 +241,15 @@ class Layer {
   /// until I-92: 「그런버튼 삭제하고 … 포토샵이나 클튜에서 사용하는
   /// 마스크기능이 되면 됨」.
   final bool clipsToBelow;
+
+  /// The row this one is shown through ([TrackMatte]) — null for none; the
+  /// law is `trackMatteOf`'s.
+  final TrackMatte? matte;
+
+  /// The one colour the row shows in ([LayerColor], CLIP STUDIO's
+  /// レイヤーカラー) — null for a row none was ever given. What it draws is
+  /// `layerColorShownBy`'s to say: the colour on, on a row that takes one.
+  final LayerColor? layerColor;
 
   /// Non-null makes this a REFERENCE layer showing an external media
   /// asset (§6-z23's second axis): the brush refuses
@@ -380,6 +395,8 @@ class Layer {
     bool? onTimesheet,
     LayerMark? mark,
     bool? clipsToBelow,
+    Object? matte = copyWithSentinel,
+    Object? layerColor = copyWithSentinel,
     TransformTrack? transformTrack,
     bool? transformEnabled,
     FxBasis? transformBasis,
@@ -415,6 +432,14 @@ class Layer {
       onTimesheet: onTimesheet ?? this.onTimesheet,
       mark: mark ?? this.mark,
       clipsToBelow: clipsToBelow ?? this.clipsToBelow,
+      matte: identical(matte, copyWithSentinel)
+          ? this.matte
+          : matte as TrackMatte?,
+      // Sentinel: a row whose colour is baked into its pictures, or undone
+      // to before it had one, has none — null must be expressible.
+      layerColor: identical(layerColor, copyWithSentinel)
+          ? this.layerColor
+          : layerColor as LayerColor?,
       transformTrack: transformTrack ?? this.transformTrack,
       transformEnabled: transformEnabled ?? this.transformEnabled,
       transformBasis: transformBasis ?? this.transformBasis,
@@ -451,6 +476,32 @@ class Layer {
       unreadEntries: unreadEntries,
     );
   }
+
+  /// The rows it names beside where it stands, whose pictures its own reads:
+  /// those its effects read ([LayerEffect.layers]), the one it is shown
+  /// through ([matte]).
+  Set<LayerId> get rowsRead => {
+    for (final effect in effects) ...effect.layers.values.nonNulls,
+    ?matte?.row,
+  };
+
+  /// This row with every one of those ([rowsRead]) put through [rowOf]: a
+  /// copy's, whose rows are the copies of its source's (a duplicated cut's,
+  /// a linked cut's). What [rowOf] answers null for, it names none.
+  ///
+  /// ⛔ONE WAY a copied row re-names them, beside the attach pointer and the
+  /// folder ([attachedToLayerId], [folderId]) each site that copies rows
+  /// re-names itself.
+  Layer namingRows(LayerId? Function(LayerId row) rowOf) => copyWith(
+    effects: effectsWithRowsRenamed(effects, rowOf),
+    matte: switch (matte) {
+      final matte? => switch (rowOf(matte.row)) {
+        final row? => matte.copyWith(row: row),
+        null => null,
+      },
+      null => null,
+    },
+  );
 
   Map<String, dynamic> toJson() => switch (unread) {
     // A row of a kind this build has no word for goes back as the file
@@ -518,6 +569,8 @@ class Layer {
     'onTimesheet': onTimesheet,
     'mark': mark.toJson(),
     if (clipsToBelow) 'clipToBelow': true,
+    if (matte case final matte?) 'matte': matte.toJson(),
+    if (layerColor case final color?) 'layerColor': color.toJson(),
     if (mediaReference != null) 'mediaReference': mediaReference!.toJson(),
     if (seNameTag != null) 'seNameTag': seNameTag!.toJson(),
     if (folderId != null) 'folderId': folderId!.toJson(),
@@ -624,6 +677,10 @@ class Layer {
           ? LayerMark.fromJson(json['mark'])
           : LayerMark.none,
       clipsToBelow: json['clipToBelow'] as bool? ?? false,
+      matte: json['matte'] == null
+          ? null
+          : TrackMatte.fromJson(json['matte'] as Map<String, dynamic>),
+      layerColor: LayerColor.fromJson(json['layerColor']),
       mediaReference: json['mediaReference'] == null
           ? null
           : MediaReference.fromJson(
@@ -697,6 +754,8 @@ class Layer {
           other.onTimesheet == onTimesheet &&
           other.mark == mark &&
           other.clipsToBelow == clipsToBelow &&
+          other.matte == matte &&
+          other.layerColor == layerColor &&
           other.mediaReference == mediaReference &&
           other.seNameTag == seNameTag &&
           other.transformTrack == transformTrack &&
@@ -754,7 +813,13 @@ class Layer {
     onTimesheet,
     mark,
     // Folded with clipsToBelow: Object.hash caps at 20 positional args.
-    Object.hash(clipsToBelow, mediaReference, seNameTag),
+    Object.hash(
+      clipsToBelow,
+      matte,
+      layerColor,
+      mediaReference,
+      seNameTag,
+    ),
     // Folded with transformTrack: Object.hash caps at 20 positional args.
     Object.hash(
       transformTrack,
@@ -1060,6 +1125,56 @@ bool laneHoldsOnePictureAtMost(Layer layer) {
     }
   }
   return true;
+}
+
+/// Whether the sheet writes a lane of [entries] — its exposures in frame
+/// order — 止め (UI-R11 #15): it DISPLAYS as one cel held from its first
+/// frame — a single authored block whose visual start is frame 0 (its own
+/// start, or a front-hold lead-in reaching 0) — and its end hold holds
+/// that cel on. A cel held of its own length, with no hold after it, is
+/// written as a cel and its held rows.
+///
+/// 🚨ONE LAW for the sheet, which prints its hold word there, and a cel
+/// number, which writes that word after the cel (F-735, 유저 2026-12-20:
+/// 「타임시트에서 … 토메 라고 표기하는데, 그거랑 기준이 부합한다면. 법이나
+/// 규칙 통일할수있으면 통일」).
+bool laneIsWrittenHeld(Iterable<MapEntry<int, TimelineExposure>> entries) {
+  var authoredBlockCount = 0;
+  var heldOn = false;
+  for (final MapEntry(value: exposure) in entries) {
+    if (!exposure.ghost) {
+      authoredBlockCount += 1;
+    }
+    if (exposure.ghostOf case TimelineRunEdgeGhost(
+      mode: TimelineRunEdgeMode.hold,
+      side: TimelineRunEdgeSide.end,
+    )) {
+      heldOn = true;
+    }
+  }
+  return authoredBlockCount == 1 &&
+      heldOn &&
+      entries.isNotEmpty &&
+      entries.first.key == 0;
+}
+
+/// The cel [layer]'s lane shows last for the first time — the last of its
+/// sheets, the drawings in the order they first come in (a cut's cels are
+/// numbered so: 「A25end」) —, or null where it shows none. A block that
+/// shows a cel again, by hand or as a repeat, brings no new one.
+FrameId? lastCelShownFirstIn(Layer layer) {
+  final shown = <FrameId>{};
+  FrameId? last;
+  for (final exposure in layer.timeline.values) {
+    final cel = exposure.frameId;
+    if (exposure.isDrawing &&
+        !exposure.ghost &&
+        cel != null &&
+        shown.add(cel)) {
+      last = cel;
+    }
+  }
+  return last;
 }
 
 /// Whether [layer] is a PICTURE row with no picture — an image row whose

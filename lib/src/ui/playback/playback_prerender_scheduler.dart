@@ -8,6 +8,7 @@ import '../../models/cut_id.dart';
 import '../../models/cut_warm_extent.dart';
 import '../../models/onion_skin_settings.dart';
 import '../../services/playback/frame_demand.dart';
+import '../../services/step_aside.dart' show TurnOfWork;
 import '../../core/dev_profile.dart';
 import '../debug/playhead_trace.dart';
 import '../debug/warm_steps.dart';
@@ -56,6 +57,17 @@ abstract interface class PictureRoom {
   /// letting go of pictures wanted LATER than it — never of one wanted
   /// sooner, nor of one a screen shows. False when that leaves no room.
   bool makeRoomFor({required int bytes, required int step});
+
+  /// Reads what [makeRoomFor] and [letGoPastTheWindow] go by, over turns,
+  /// [aside] between two — the steps wanted as far as the room could hold
+  /// them, a picture still to come from [from] on weighed as [bytes]: asked
+  /// before a walk asks either, they find it read. False where [aside] said
+  /// to stop.
+  Future<bool> readAhead({
+    required int bytes,
+    required int from,
+    required Future<bool> Function() aside,
+  });
 
   /// Where the room holds less than every step wanted: lets go of every
   /// picture past the window it holds — the steps from the playhead on as
@@ -481,11 +493,6 @@ class PlaybackPrerenderScheduler {
     _handOn.dispose();
   }
 
-  /// How many steps a walk passes over before it lets interactive work in:
-  /// a step that is already there costs a lookup, and a window is hundreds
-  /// of them.
-  static const int _walkBurst = 32;
-
   /// How many steps of a demand [length] long the walk makes from [lead]
   /// on: as far as the run wants and no further than [stepsAhead] from the
   /// playhead — but the step the walk starts on, whatever: a run that waits
@@ -505,6 +512,9 @@ class PlaybackPrerenderScheduler {
     var walkedBytes = 0;
     final weighed = <Object>{};
     var startedAhead = 0;
+    // Whether the frames the room is asked by are read ([PictureRoom
+    // .readAhead]) — once a walk, and again where it starts over.
+    var readAhead = false;
     final askedAhead = _AskedAhead(this, generation, demand);
     while (true) {
       if (demand.yieldsToEditing) {
@@ -541,6 +551,7 @@ class PlaybackPrerenderScheduler {
       if (_startOver ||
           lead != startedAhead ||
           (reached > 0 && !has(at(0) ?? const []))) {
+        readAhead = readAhead && !_startOver;
         _startOver = false;
         startedAhead = lead;
         reached = 0;
@@ -550,9 +561,13 @@ class PlaybackPrerenderScheduler {
         weighed.clear();
       }
 
+      // A step that is already there costs a lookup, one read for the first
+      // time a frame's reading: passed over a turn's work at a time.
+      // ↩️Thirty-two steps at a time, whatever they cost.
       DemandedPicture? missing;
       var ended = false;
-      for (var burst = 0; burst < _walkBurst; burst += 1) {
+      final turn = TurnOfWork();
+      do {
         final shown = at(reached);
         if (shown == null) {
           ended = true;
@@ -566,9 +581,9 @@ class PlaybackPrerenderScheduler {
           walkedBytes += pictures.weighNew(shown.first, weighed);
         }
         reached += 1;
-      }
+      } while (!turn.isSpent);
       if (missing == null && !ended) {
-        // A burst's worth walked over: let interactive work in, walk on.
+        // A turn's worth walked over: let interactive work in, walk on.
         await _yield();
         continue;
       }
@@ -633,6 +648,20 @@ class PlaybackPrerenderScheduler {
       }
       if (_isStale(generation)) {
         return;
+      }
+      if (!readAhead) {
+        readAhead = await _roomReadAhead(
+          generation,
+          demand,
+          bytes: pictureBytes,
+          from: lead,
+        );
+        if (_isStale(generation)) {
+          return;
+        }
+        if (!readAhead) {
+          continue; // A hand came down: the gate, and the walk from there.
+        }
       }
       final step = (lead + reached) % length;
       // 🗣️WHAT LIES PAST THE WINDOW IS LET GO AS IT FALLS PAST IT, THE ROOM
@@ -708,6 +737,26 @@ class PlaybackPrerenderScheduler {
       await _yield();
     }
   }
+
+  /// What the room is asked by read over turns ([PictureRoom.readAhead]):
+  /// false where the walk went stale or a hand it stands aside for came
+  /// down before it was.
+  Future<bool> _roomReadAhead(
+    int generation,
+    FrameDemand demand, {
+    required int bytes,
+    required int from,
+  }) async =>
+      await room?.readAhead(
+        bytes: bytes,
+        from: from,
+        aside: () async {
+          await _yield();
+          return !_isStale(generation) &&
+              (!demand.yieldsToEditing || _isQuietNow());
+        },
+      ) ??
+      true;
 
   /// [picture] given up on, as [error] threw making it: noted, so the walk
   /// passes it at the content it has now, and reported.
@@ -880,6 +929,9 @@ final class _AskedAhead {
   /// before it waits.
   static const int _most = 2;
 
+  /// How many steps past where it stands it looks for them.
+  static const int _furthest = 32;
+
   final PlaybackPrerenderScheduler _scheduler;
   final int _generation;
   final FrameDemand _demand;
@@ -953,7 +1005,7 @@ final class _AskedAhead {
     for (var look = from;
         ahead() < _most &&
             scheduler.pictures.roomToAskAhead &&
-            look < from + PlaybackPrerenderScheduler._walkBurst;
+            look < from + _furthest;
         look += 1) {
       final shown = pass.at(look);
       if (shown == null) {

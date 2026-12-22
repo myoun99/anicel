@@ -92,8 +92,8 @@ void main() {
       await frames(tester, 12);
       expect(thumb.shown, isNot(thumb.rest), reason: 'premise: $label lit');
       expect(
-        region.debugDrawnFrom,
-        isNotNull,
+        region.debugDrawnFromImage,
+        isTrue,
         reason: '$label, on the thumb at ${centreOf(thumb)}',
       );
       await mouse.moveTo(_away);

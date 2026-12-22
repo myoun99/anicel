@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:anicel/src/models/effect_parameter_spec.dart';
@@ -38,7 +39,7 @@ void main() {
         '${folder.path}/$fxPluginDescriptionEntry',
       ).readAsStringSync();
       expect(
-        FxPluginDescription.read(said)?.id,
+        FxPluginDescription.fromJson(jsonDecode(said))?.id,
         'com.example.${names[index]}',
         reason: said,
       );
@@ -51,7 +52,7 @@ void main() {
     final said = File(
       '$fxPluginExamples/iris/$fxPluginDescriptionEntry',
     ).readAsStringSync();
-    final specs = FxPluginDescription.read(said)!.parameters;
+    final specs = FxPluginDescription.fromJson(jsonDecode(said))!.parameters;
     expect(
       [for (final spec in specs) (spec.id, spec.unit)],
       [
@@ -77,11 +78,11 @@ void main() {
   test('the Shadow the command packed opens as its example', () {
     final bundle = readFxPluginBundle(
       File('test/fixtures/fx/shadow.anifx').readAsBytesSync(),
-    );
-    expect(bundle?.source, fxPluginExample('shadow'));
-    expect(bundle?.description.name, 'Shadow');
+    ).bundle!;
+    expect(bundle.source, fxPluginExample('shadow'));
+    expect(bundle.description.name, 'Shadow');
     expect(
-      [for (final spec in bundle!.description.parameters) spec.label],
+      [for (final spec in bundle.description.parameters) spec.label],
       ['Offset X', 'Offset Y', 'Color'],
     );
   });

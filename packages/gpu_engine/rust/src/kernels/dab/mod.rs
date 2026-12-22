@@ -41,6 +41,8 @@ pub(crate) mod stamp;
 pub(crate) mod stroke;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod pile_cost;
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -62,7 +64,7 @@ use crate::kernels::shared::{
 const TILE: i32 = 128;
 const HEAD_WORDS: usize = 7;
 const TILE_WORDS: usize = 8;
-const DAB_WORDS: usize = 33;
+const DAB_WORDS: usize = 39;
 const SUMMED_WGSL: &str = include_str!("summed.wgsl");
 
 #[cfg(test)]
@@ -91,6 +93,7 @@ const ROUND: u32 = 2;
 const THRESHOLD: u32 = 32;
 const EDGE_HELD: u32 = 128;
 const SECOND: u32 = 256;
+const DARKEST: u32 = 512;
 
 /// A scale is kept under this, so a distance under 2^15 times it stays in
 /// u32 (1a 보탬 기하).
@@ -290,12 +293,45 @@ pub(crate) enum Shape<'a> {
 
 /// The paper a stroke is drawn on (`BrushDab.texture*`): its texture,
 /// tiled from the canvas's origin at `scale` px a texel, and how a dab
-/// meets it — 高さ, its height cutting the coverage (dab.wgsl `dab_source`),
-/// or else multiplying it.
+/// meets it, by its mode's id (dab.wgsl `dab_papered`) — a blend mode's, or
+/// one of [`paper_mode`]'s.
 pub(crate) struct Paper<'a> {
     pub(crate) texture: &'a Texture,
     pub(crate) scale: f64,
-    pub(crate) height: bool,
+    pub(crate) mode: u32,
+}
+
+/// The ways a dab meets its paper that are no blend mode, as dab.wgsl names
+/// them (`PAPER_*`) — the ones Rust names, all but two in tests alone.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) mod paper_mode {
+    pub(crate) const NORMAL: u32 = 32;
+    pub(crate) const OUTLINE: u32 = 33;
+    pub(crate) const HARD_MIX: u32 = 34;
+    pub(crate) const CLIP_HEIGHT: u32 = 35;
+    pub(crate) const HEIGHT: u32 = 36;
+    pub(crate) const PS_SUBTRACT: u32 = 37;
+    pub(crate) const PS_OVERLAY: u32 = 38;
+    pub(crate) const PS_DODGE: u32 = 39;
+    pub(crate) const PS_BURN: u32 = 40;
+    pub(crate) const PS_HARD_MIX: u32 = 41;
+    pub(crate) const PS_HEIGHT: u32 = 42;
+    pub(crate) const PS_LINEAR_HEIGHT: u32 = 43;
+}
+
+/// Whether a dab meets a paper by `id`: any other would be laid as a blend
+/// nobody asked for.
+fn meets_a_paper(id: u32) -> bool {
+    matches!(
+        id,
+        mode::DARKEN
+            | mode::MULTIPLY
+            | mode::COLOR_BURN
+            | mode::COLOR_DODGE
+            | mode::OVERLAY
+            | mode::LINEAR_BURN
+            | paper_mode::NORMAL..=paper_mode::PS_LINEAR_HEIGHT
+    )
 }
 
 /// A stroke's second tip (`BrushSecondStroke`, `dualViewAlpha`): the
@@ -340,6 +376,51 @@ pub(crate) enum Edge {
     Contrast(f64),
 }
 
+/// The stretch of the stroke a dab sweeps (`BrushDab.sweep` — dab.wgsl's
+/// `dab_source` has the law).
+#[derive(Clone, Copy)]
+pub(crate) struct Sweep {
+    /// Where it starts, from the dab's centre.
+    pub(crate) back: [f64; 2],
+    /// The size it starts at, as a share of the dab's: over 0, two at most.
+    pub(crate) start_size: f64,
+    /// How many stamps are laid along it, as far apart as the first is from
+    /// where it starts, the last at the centre.
+    pub(crate) stamps: u32,
+}
+
+impl Sweep {
+    /// Its words of a record, from `DAB_STAMPS` on (dab.wgsl) — or nothing,
+    /// for one of no stamps, or of a size past the kernel's.
+    fn words(&self) -> Option<[u32; 5]> {
+        let Sweep { back, start_size, stamps } = *self;
+        if stamps == 0 {
+            return fail("a sweep of no stamps");
+        }
+        if !(start_size > 0.0 && start_size <= 2.0) {
+            return fail(format!("a sweep from {start_size} of its dab's size"));
+        }
+        let apart = (f64::from(1u32 << 23) / f64::from(stamps)).round() as u32;
+        let [x, y] = back.map(|back| (back * 256.0).round() as i32 as u32);
+        let size = (start_size * 32768.0).round().max(1.0) as u32;
+        Some([stamps, x, y, apart, size])
+    }
+
+    /// The most a distance in the tip's own frame changes from one of its
+    /// stamps to the next, `unit`s a pixel there, its minor axis stretched
+    /// by what `roundness` squeezed it and its major reaching `major`
+    /// (dab.wgsl's `DAB_MOVES`): how far a stamp lies from the next, how much
+    /// its edge grows, and what the kernel's rounding takes of either — the
+    /// place's and the turn's, each on the scale of the smallest stamp.
+    fn moves(&self, unit: f64, roundness: f64, major: u32) -> u32 {
+        let stamps = f64::from(self.stamps);
+        let step = libm::hypot(self.back[0], self.back[1]) / stamps * unit;
+        let grown = (1.0 - self.start_size).abs() / stamps * f64::from(major);
+        const ROUNDED: f64 = 8.0;
+        (((step + ROUNDED) / roundness + grown) / self.start_size.min(1.0)).ceil() as u32
+    }
+}
+
 /// A dab as the app has it (`BrushDabPlan`).
 #[derive(Clone, Copy)]
 pub(crate) struct Dab<'a> {
@@ -357,6 +438,9 @@ pub(crate) struct Dab<'a> {
     /// Whether it is the second tip's (`BrushDab.second`): it piles on the
     /// second plane, and never erases.
     pub(crate) second: bool,
+    /// Whether the stroke keeps the darkest of such dabs at a pixel, none
+    /// piling on another (`BrushDab.keepsDarkest`).
+    pub(crate) darkest: bool,
     pub(crate) shape: Shape<'a>,
     pub(crate) turn: Turn,
     /// The table it lays its share through, [`EVENING_ENTRIES`] entries, or
@@ -366,6 +450,8 @@ pub(crate) struct Dab<'a> {
     /// has paper — or none, a dab with no texture: a second tip's
     /// (`BrushSecondStroke` gives it none).
     pub(crate) density: Option<f64>,
+    /// The stretch it sweeps, or none: it stands where it is.
+    pub(crate) sweep: Option<Sweep>,
 }
 
 /// A tile of the stroke: its column and row on the canvas's grid, and where
@@ -896,6 +982,9 @@ fn planned(
     let paper = match paper {
         None => None,
         Some(paper) if paper.texture.summed => return fail("a summed table as the paper"),
+        Some(paper) if !meets_a_paper(paper.mode) => {
+            return fail(format!("a paper met by {}, which is no way to", paper.mode));
+        }
         Some(paper) => Some((paper, paper_step(paper)?)),
     };
     let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, NO_TABLE, 0];
@@ -904,7 +993,7 @@ fn planned(
             placed[&paper.texture.kept.id],
             paper.texture.side,
             step,
-            u32::from(paper.height),
+            paper.mode,
         ]);
     }
     if let Some(second) = second {
@@ -1020,6 +1109,7 @@ fn record(dab: &Dab, placed: &HashMap<u64, u32>) -> Option<[u32; DAB_WORDS]> {
         | if dab.erase { ERASE } else { 0 }
         | if dab.edge_held { EDGE_HELD } else { 0 }
         | if dab.second { SECOND } else { 0 }
+        | if dab.darkest { DARKEST } else { 0 }
         | if matches!(dab.shape, Shape::Round(_)) { ROUND } else { 0 };
     let mut words = [0u32; DAB_WORDS];
     words[..13].copy_from_slice(&[
@@ -1039,6 +1129,11 @@ fn record(dab: &Dab, placed: &HashMap<u64, u32>) -> Option<[u32; DAB_WORDS]> {
     ]);
     words[26] = NO_TABLE;
     words[28] = dab.density.map_or(NO_TABLE, sixteen_bit);
+    words[33..38].copy_from_slice(&match dab.sweep {
+        None => [1, 0, 0, 0, 32768],
+        Some(_) if matches!(dab.shape, Shape::Square) => return fail("a square dab swept"),
+        Some(sweep) => sweep.words()?,
+    });
     // How far from the centre anything is laid, and the major axis's reach.
     let (extent, major) = match dab.shape {
         Shape::Square => return Some(words),
@@ -1072,6 +1167,7 @@ fn record(dab: &Dab, placed: &HashMap<u64, u32>) -> Option<[u32; DAB_WORDS]> {
         major,
         minor,
     ]);
+    words[38] = dab.sweep.map_or(1, |sweep| sweep.moves(unit, dab.turn.roundness, major));
     if let Shape::Tip { texture, radius, across, down } = dab.shape {
         if major == 0 {
             return fail(format!("a tip of radius {radius} reaches no unit"));
@@ -1086,7 +1182,7 @@ fn record(dab: &Dab, placed: &HashMap<u64, u32>) -> Option<[u32; DAB_WORDS]> {
         if boxed {
             let [half_across, half_down] = [across, down].map(box_half);
             let area = 4 * u64::from(half_across) * u64::from(half_down);
-            words[29..].copy_from_slice(&[half_across, half_down, area as u32, (area >> 32) as u32]);
+            words[29..33].copy_from_slice(&[half_across, half_down, area as u32, (area >> 32) as u32]);
         }
     }
     if let Shape::Round(profile) = dab.shape {

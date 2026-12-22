@@ -259,4 +259,4 @@ Layer fitTo(Layer layer, int duration) {
 /// writes.
 Cut withSheetMemo(Cut cut, CutSheet sheet) => sheet.memo.isEmpty
     ? cut
-    : cut.copyWith(metadata: cut.metadata.withPageNote(0, sheet.memo));
+    : cut.copyWith(metadata: cut.metadata.withMemo(sheet.memo));

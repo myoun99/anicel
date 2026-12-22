@@ -27,7 +27,7 @@ import 'brush_dab_dirty_region.dart';
 import 'brush_dab_kernel.dart';
 import 'selection_clip.dart';
 import 'brush_stroke_blend.dart'
-    show engineBlendModeOf, separableBlendModeNativeId;
+    show engineBlendModeOf, paperModeNativeId, separableBlendModeNativeId;
 
 /// A pre-blended overlay tile — the bytes the door ([pictureOf]) turns
 /// into the coordinate's picture — and the stroke [revision] they were
@@ -477,7 +477,14 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       return const [];
     }
     final stroke = _engineStroke!;
-    return EngineTileLedger.instance.land(
+    final ledger = EngineTileLedger.instance;
+    var landed = const <LandedTile>[];
+    void unput() {
+      _unput(asks);
+      ledger.notPut([for (final one in landed) ?one.tile]);
+    }
+
+    return landed = ledger.land(
       asks,
       ofTheHand: true,
       // A stroke on its way waits for no turn of the engine's: its frame
@@ -486,8 +493,8 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       // ([promoteStrokeTiles]). One made again compares, which waits for
       // the GPU ([StrokeLandsAgain]).
       by: _blurBase == null
-          ? _landsLaid(stroke, mode, compared: compared)
-          : _landsBlurred(stroke, compared: compared),
+          ? _landsLaid(stroke, mode, compared: compared, unput: unput)
+          : _landsBlurred(stroke, compared: compared, unput: unput),
       tellsInk: compared,
       again: again,
     );
@@ -498,7 +505,12 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   int get _ceiling => (strokeOpacity * 65535).round();
 
   /// How [_landOnEngine] lands a stroke that lays its dabs.
-  LandedBy _landsLaid(GpuStroke stroke, int mode, {required bool compared}) {
+  LandedBy _landsLaid(
+    GpuStroke stroke,
+    int mode, {
+    required bool compared,
+    required void Function() unput,
+  }) {
     final opacity = _ceiling;
     final mask = _selectionMask();
     return (pool, cel, asked) => compared
@@ -520,12 +532,16 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
             opacity: opacity,
             mode: mode,
             mask: mask,
-            unput: () => _unput(asked),
+            unput: unput,
           );
   }
 
   /// How [_landOnEngine] lands a blur.
-  LandedBy _landsBlurred(GpuStroke stroke, {required bool compared}) {
+  LandedBy _landsBlurred(
+    GpuStroke stroke, {
+    required bool compared,
+    required void Function() unput,
+  }) {
     final opacity = _ceiling;
     final mask = _selectionMask();
     return (pool, cel, asked) => compared
@@ -547,7 +563,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
             asked,
             opacity: opacity,
             mask: mask,
-            unput: () => _unput(asked),
+            unput: unput,
           );
   }
 
@@ -555,9 +571,10 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// each tile [asked] forgotten as shown — at a revision past the one its
   /// picture carries, which pen-up then hands to no committed tile — and
   /// landed again where a dab next moves it, as the letters' plate not put
-  /// is made again (`EngineLetters._plateOf`). Why it was not is the
-  /// engine's to tell, by the next done (`Pool::lands_unwaited`).
-  void _unput(List<GpuTileAsk> asked) {
+  /// is made again (`EngineLetters._plateOf`). One pen-up handed over
+  /// already the ledger makes again ([EngineTileLedger.notPut]). Why it was
+  /// not is the engine's to tell, by the next done (`Pool::lands_unwaited`).
+  void _unput(List<TileAsk> asked) {
     _aStepWasNotPut = true;
     for (final (:column, :row, under: _) in asked) {
       final key = _tileKey(column, row);
@@ -649,6 +666,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       edgeHeld: plan.edgeHeld,
       erase: plan.erase,
       second: plan.second,
+      keepsDarkest: plan.keepsDarkest,
       round: profile == null
           ? null
           : (
@@ -673,6 +691,15 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       evening: plan.evening,
       density: plan.textureMask == null ? null : plan.textureDensity,
       mixStep: mixStep,
+      sweep: switch (plan.sweep) {
+        null => null,
+        final sweep => (
+          backX: sweep.backX,
+          backY: sweep.backY,
+          startSize: sweep.startSize,
+          stamps: plan.stamps,
+        ),
+      },
     );
   }
 
@@ -699,7 +726,9 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
           _engineDabs,
           paper: paper,
           paperScale: first?.textureScale ?? 1,
-          paperHeight: first?.textureMode == BrushTextureMode.height,
+          paperMode: paperModeNativeId(
+            first?.textureMode ?? BrushTextureMode.multiply,
+          ),
           secondMode: dual == null
               ? null
               : separableBlendModeNativeId(dual.compositeMode),
@@ -749,7 +778,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
         ]),
         paper: paper,
         paperScale: first.textureScale,
-        paperHeight: first.textureMode == BrushTextureMode.height,
+        paperMode: paperModeNativeId(first.textureMode),
       ),
     );
   }

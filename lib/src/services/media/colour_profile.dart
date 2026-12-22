@@ -19,6 +19,7 @@ library;
 
 import 'dart:typed_data';
 
+import '../../core/byte_needle.dart';
 import '../../core/srgb_byte.dart';
 import 'png_reading.dart';
 
@@ -366,15 +367,8 @@ bool startsLikeJpeg(Uint8List bytes) =>
     bytes.length >= 4 && bytes[0] == 0xff && bytes[1] == 0xd8;
 
 /// Whether the `APP2` payload at [start] begins `ICC_PROFILE\0`.
-bool _saysIccProfile(Uint8List bytes, int start) {
-  const said = 'ICC_PROFILE';
-  for (var i = 0; i < said.length; i += 1) {
-    if (bytes[start + i] != said.codeUnitAt(i)) {
-      return false;
-    }
-  }
-  return bytes[start + said.length] == 0;
-}
+bool _saysIccProfile(Uint8List bytes, int start) =>
+    bytesAreAt(bytes, 'ICC_PROFILE\u0000'.codeUnits, start);
 
 // Curves -------------------------------------------------------------------
 

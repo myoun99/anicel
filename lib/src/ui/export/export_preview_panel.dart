@@ -268,8 +268,9 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
 
   /// The band under the document: the transport of one that runs
   /// ([_player]), the page turner of a book, a still's under one picture
-  /// ([exportStillBand]) — each its place kept, empty, while there is
-  /// nothing to write ([ExportPreviewShape]).
+  /// ([exportStillBand]) — the turner in it, under a file of pages among
+  /// pictures — each its place kept, empty, while there is nothing to write
+  /// ([ExportPreviewShape]).
   CanvasTransportBand _transport(
     BuildContext context,
     ExportPreviewDocument? document,
@@ -285,6 +286,14 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
       context,
       widget.session,
       range: widget.range,
+    ),
+    ExportPreviewShape.turned => exportStillBand(
+      context,
+      widget.session,
+      turner: exportPageTurner(
+        viewerPage(_page, document?.pageCount ?? 0),
+        onTurnTo: widget.enabled ? turnToPage : null,
+      ),
     ),
   };
 
@@ -401,13 +410,18 @@ class _AskedDocument implements ViewerDocument {
 /// has no run at all — so the bar is told one frame and nothing to move
 /// (검증/메인PC 2026-12-16 asked which). A third such bar makes it the
 /// bar's own.
+///
+/// [turner] stands in it under a file of pages ([exportPageTurner]): the
+/// place is the still's, so turning to such a file and off it moves nothing
+/// either.
 CanvasTransportBand exportStillBand(
   BuildContext context,
   EditorSessionManager session, {
   TransportRange? range,
+  PageTurnBar? turner,
 }) => CanvasTransportBand(
   height: TransportBar.heightIn(context, range: range != null),
-  child: TransportBar(
+  child: turner ?? TransportBar(
     keyPrefix: 'export-transport',
     frameCount: 1,
     framesPerSecond: session.projectSettings.projectFrameRate.countingBase,
@@ -420,3 +434,17 @@ CanvasTransportBand exportStillBand(
     range: range,
   ),
 );
+
+/// The page turner under a file of pages the Cels list stands on, [page]
+/// the one shown of it — the books' own ([PageTurnBar]) — or none, for a
+/// file that is one picture or one page.
+PageTurnBar? exportPageTurner(
+  TurnedPage? page, {
+  required ValueChanged<int>? onTurnTo,
+}) => page == null || page.count <= 1
+    ? null
+    : PageTurnBar(
+        keyPrefix: 'export-preview',
+        page: page,
+        onTurnTo: onTurnTo,
+      );

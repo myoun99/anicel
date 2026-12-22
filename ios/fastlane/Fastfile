@@ -176,12 +176,18 @@ end
 # 자동화얘기 제안대로」): a promoted build goes to review from the round —
 # its version made if App Store Connect has none, the round's build (already
 # uploaded by TestFlight's or the Mac App Store's run) chosen, its notes in
-# five languages (tool/store_notes.dart, from what's new), and released BY
-# HAND: ⛔no lane here releases. The release button stays the user's
-# (card the-round-submits-to-the-stores-itself), and an update goes out by
-# Apple's seven-day phased release (Q2 = staged). The export question is
-# answered in Info.plist (ITSAppUsesNonExemptEncryption), and said again
-# here for a review that asks it anyway.
+# five languages (tool/store_notes.dart, from what's new). Card
+# the-round-submits-to-the-stores-itself.
+# 🗣️유저 2026-12-20 (a-store-releases-an-update-once-its-review-passes):
+# 「업데이트는 심사되면 바로 출시하는 설정으로. 자동출시.」 — the review passed
+# IS the release. ↩️Released by hand, the user's button, until then
+# (Q7's other half). ⛔So a submission is a release: nothing starts one by
+# itself, the user's one 「게시」 does.
+# An update still goes out by Apple's seven-day phased release (Q2 =
+# staged): who asks the store for it has it at once, and what is phased is
+# the updates that install themselves. The export question is answered in
+# Info.plist (ITSAppUsesNonExemptEncryption), and said again here for a
+# review that asks it anyway.
 # Read from the environment: BUILD_NUMBER, APP_VERSION and STORE_NOTES, the
 # folder tool/store_notes.dart wrote — only release_notes.txt is in it, so
 # no other field of the listing is touched.
@@ -196,7 +202,7 @@ def submit_for_review(platform:)
     skip_binary_upload: true,
     skip_screenshots: true,
     submit_for_review: true,
-    automatic_release: false,
+    automatic_release: true,
     phased_release: true,
     submission_information: {
       export_compliance_uses_encryption: false,

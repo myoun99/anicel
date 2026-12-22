@@ -25,8 +25,8 @@ typedef _RailRoom = ({
 /// whether the active row wears its onion, and whether the active layer is
 /// soloed.
 typedef _RailAnswers = ({
-  bool canUndo,
-  bool canRedo,
+  bool showsUndo,
+  bool showsRedo,
   bool onionOn,
   bool canToggleOnion,
   bool hasMarquee,
@@ -253,8 +253,8 @@ class _WorkspaceRail {
       slice: () {
         final layer = session.activeLayer;
         return (
-          canUndo: history?.canUndo ?? false,
-          canRedo: history?.canRedo ?? false,
+          showsUndo: history?.showsUndo ?? false,
+          showsRedo: history?.showsRedo ?? false,
           // Onion is PER LAYER (the per-layer model retired the master
           // switch), so this button is the active row's onion — the same
           // thing the `O` action toggles, not the legend's bulk sweep.
@@ -286,7 +286,7 @@ class _WorkspaceRail {
               shortcuts: const [EditorActionIds.undo],
               icon: editorActionGlyph(EditorActionIds.undo)!,
               selected: false,
-              onPressed: history != null && answers.canUndo
+              onPressed: history != null && answers.showsUndo
                   ? () => scheduleMicrotask(history.undo)
                   : null,
             ),
@@ -297,7 +297,7 @@ class _WorkspaceRail {
               shortcuts: const [EditorActionIds.redo],
               icon: editorActionGlyph(EditorActionIds.redo)!,
               selected: false,
-              onPressed: history != null && answers.canRedo
+              onPressed: history != null && answers.showsRedo
                   ? () => scheduleMicrotask(history.redo)
                   : null,
             ),
@@ -971,7 +971,7 @@ class _WorkspaceRail {
       EditorWorkspace.railWidthKey(right: room.right),
       room.right ? -delta : delta,
       fallback: room.width,
-      minExtent: _state._railWidthFloor(right: room.right),
+      least: EditorWorkspace.sideDockLeastWidth,
       maxExtent: room.dragCeiling,
     );
     return room.right ? -used : used;

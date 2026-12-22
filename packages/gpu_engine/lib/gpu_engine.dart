@@ -879,6 +879,10 @@ class GpuEngine {
   bool doneWithin(Duration bound) =>
       !_closed && rust.doneWithin(_engine, bound.inMicroseconds);
 
+  /// Told how each wait on this isolate went as the GPU finished it
+  /// ([done]), whoever asked it and on whichever engine.
+  static void Function(GpuWaited waited)? heardDone;
+
   /// How the wait [wait] went where it finished — taken
   /// (rust/src/device.rs, `gpu_engine_done_waited`).
   GpuWaited? _waitedOf(int wait) => _closed
@@ -901,7 +905,11 @@ class GpuEngine {
         finished,
       ) {
         if (finished) {
-          asked.ended.complete(asked.engine._waitedOf(wait));
+          final waited = asked.engine._waitedOf(wait);
+          asked.ended.complete(waited);
+          if (waited != null) {
+            heardDone?.call(waited);
+          }
         } else {
           asked.ended.completeError(GpuRefused(asked.engine._whyNotDone(wait)));
         }
@@ -1785,6 +1793,7 @@ final class GpuDab {
     this.edgeHeld = false,
     this.erase = false,
     this.second = false,
+    this.keepsDarkest = false,
     this.round,
     this.tip,
     this.radius = 0,
@@ -1796,6 +1805,7 @@ final class GpuDab {
     this.evening,
     this.density,
     this.mixStep,
+    this.sweep,
   });
 
   final double centreX;
@@ -1849,6 +1859,10 @@ final class GpuDab {
 
   /// Whether it piles on the stroke's second plane.
   final bool second;
+
+  /// Whether it raises the stroke to its own height and no further, none of
+  /// its kind piling on another (dab.wgsl `dab_stamped`).
+  final bool keepsDarkest;
   final GpuRoundTip? round;
   final GpuDabTexture? tip;
   final double radius;
@@ -1874,7 +1888,21 @@ final class GpuDab {
   /// The mixing step whose colour it lays in place of [colour]
   /// ([GpuMixStep] — the stroke's chain, from 0), or none.
   final int? mixStep;
+
+  /// The stretch of the stroke it sweeps, or none: it stands where it is.
+  final GpuDabSweep? sweep;
 }
+
+/// The stretch of the stroke a dab sweeps (rust `Sweep`; dab.wgsl's
+/// `dab_source` has the law): where it starts from the dab's centre, the
+/// size it starts at as a share of the dab's, and how many stamps are laid
+/// along it, the last at the centre — [GpuDab.evening] one's share.
+typedef GpuDabSweep = ({
+  double backX,
+  double backY,
+  double startSize,
+  int stamps,
+});
 
 /// A mixing brush's step as the stroke runs it
 /// (rust/src/kernels/dab/mix.rs `Step`): where its dab reads the ground
@@ -2290,6 +2318,9 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
       ..density = dab.density ?? 0
       ..across = dab.across
       ..down = dab.down
+      ..backX = dab.sweep?.backX ?? 0
+      ..backY = dab.sweep?.backY ?? 0
+      ..startSize = dab.sweep?.startSize ?? 1
       ..texture = dab.tip?._texture ?? nullptr
       ..coverage = round == null ? nullptr : _tableOf(round.coverage)
       ..pile = round == null ? nullptr : _tableOf(round.pile)
@@ -2300,13 +2331,15 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
           (dab.edgeHeld ? 2 : 0) |
           (dab.erase ? 4 : 0) |
           (dab.second ? 8 : 0) |
-          (dab.density != null ? 16 : 0)
+          (dab.density != null ? 16 : 0) |
+          (dab.keepsDarkest ? 32 : 0)
       ..left = dab.left
       ..top = dab.top
       ..right = dab.right
       ..bottom = dab.bottom
       ..colour = dab.colour
-      ..mix = dab.mixStep ?? _noStep;
+      ..mix = dab.mixStep ?? _noStep
+      ..stamps = dab.sweep?.stamps ?? 0;
   }
   return specs;
 }
@@ -2371,7 +2404,7 @@ class GpuStroke {
   int get bytes => rust.strokeBytes(_stroke);
 
   /// Piles [dabs], in their order, over [paper] — at [paperScale] px a
-  /// texel, 高さ where [paperHeight] — with a second tip shown by
+  /// texel, met by [paperMode] — with a second tip shown by
   /// [secondMode] at [secondDensity] where the stroke has one. Hands the
   /// work to the engine's thread, waiting for none of it
   /// (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_pile`, has why): a
@@ -2386,7 +2419,7 @@ class GpuStroke {
     List<GpuDab> dabs, {
     GpuDabTexture? paper,
     double paperScale = 1,
-    bool paperHeight = false,
+    int paperMode = 0,
     int? secondMode,
     double secondDensity = 1,
     GpuMixing? mixing,
@@ -2401,7 +2434,7 @@ class GpuStroke {
       dabs.length,
       paper?._texture ?? nullptr,
       paperScale,
-      paperHeight,
+      paperMode,
       secondMode ?? -1,
       secondDensity,
       ground?.steps ?? nullptr,
@@ -2478,7 +2511,7 @@ class GpuStroke {
     under,
     GpuDabTexture? paper,
     double paperScale = 1,
-    bool paperHeight = false,
+    int paperMode = 0,
   }) => using((arena) {
     final specs = _specsOf(arena, [for (final rub in rubs) rub.dab]);
     final radii = arena<Uint32>(_held(rubs.length));
@@ -2509,7 +2542,7 @@ class GpuStroke {
       rubs.length,
       paper?._texture ?? nullptr,
       paperScale,
-      paperHeight,
+      paperMode,
     );
   });
 
@@ -3100,34 +3133,75 @@ class GpuStampLanding {
     GpuMask? mask,
   }) => _landed(
     asks,
-    (arena, coordinates, under, places, changes, inks) {
-      final (l, t, r, b) = within;
-      final box = arena<Int32>(4);
-      box[0] = l;
-      box[1] = t;
-      box[2] = r;
-      box[3] = b;
-      return rust.stampLand(
-        _landing,
-        _engine._engine,
-        _engine._its(composite)._composite,
-        _engine._its(pool)._pool,
-        cel,
-        _engine._its(picture)._picture,
-        left,
-        top,
-        box,
-        coordinates,
-        under,
-        asks.length,
-        opacity,
-        mode,
-        mask == null ? nullptr : _engine._its(mask)._mask,
-        places,
-        changes,
-        inks,
-      );
-    },
+    (arena, coordinates, under, places, changes, inks) => rust.stampLand(
+      _landing,
+      _engine._engine,
+      _engine._its(composite)._composite,
+      _engine._its(pool)._pool,
+      cel,
+      _engine._its(picture)._picture,
+      left,
+      top,
+      _rect(arena, within),
+      coordinates,
+      under,
+      asks.length,
+      opacity,
+      mode,
+      mask == null ? nullptr : _engine._its(mask)._mask,
+      places,
+      changes,
+      inks,
+    ),
+  );
+
+  /// [land] unasked what each result is — each [GpuChange.inked], in a
+  /// fresh slot — with no wait for the engine's turn: the slots are given
+  /// here, and the picture laid in them on the engine's thread
+  /// (rust/src/kernels/dab/abi.rs, `gpu_engine_stamp_land_unwaited`, has
+  /// why), as a stroke's step is ([GpuStroke.landOnItsWay]). [unput] is
+  /// called where its picture was not put.
+  List<GpuLanded> landOnItsWay(
+    GpuComposite composite,
+    GpuPool pool,
+    int cel,
+    GpuStampPicture picture, {
+    required int left,
+    required int top,
+    required (int, int, int, int) within,
+    required List<GpuTileAsk> asks,
+    int opacity = 65535,
+    required int mode,
+    GpuMask? mask,
+    required void Function() unput,
+  }) => _landed(
+    asks,
+    (arena, coordinates, under, places, changes, inks) =>
+        _putsOnTheirWay.handing(
+          unput,
+          (number) => rust.stampLandUnwaited(
+            _landing,
+            _engine._engine,
+            _engine._its(composite)._composite,
+            _engine._its(pool)._pool,
+            cel,
+            _engine._its(picture)._picture,
+            left,
+            top,
+            _rect(arena, within),
+            coordinates,
+            under,
+            asks.length,
+            opacity,
+            mode,
+            mask == null ? nullptr : _engine._its(mask)._mask,
+            places,
+            changes,
+            inks,
+            _putsOnTheirWay.told,
+            number,
+          ),
+        ),
   );
 
   /// Lays [coverage] under [paint] on the tiles [asks], as [land] lays a
@@ -3191,12 +3265,6 @@ class GpuStampLanding {
   }) => GpuFinished._of(
     _engine,
     (out, told, number) => using((arena) {
-      final (l, t, r, b) = within;
-      final box = arena<Int32>(4);
-      box[0] = l;
-      box[1] = t;
-      box[2] = r;
-      box[3] = b;
       final (:coordinates, :under) = _asked(arena, asks);
       rust.stampFinishUnwaited(
         _landing,
@@ -3206,7 +3274,7 @@ class GpuStampLanding {
         _engine._its(picture)._picture,
         left,
         top,
-        box,
+        _rect(arena, within),
         coordinates,
         under,
         asks.length,
@@ -3514,9 +3582,11 @@ class GpuPlan implements _OfAnEngine {
 
   /// Adds to effect chain [chain] its mix: what the op before put laid
   /// against what that op was handed — or, where [head], what the chain
-  /// was: an adjustment's — at [mix] (65535 whole).
-  void chainMix(int chain, int mix, {bool head = false}) =>
-      _checked(rust.planChainMix(_plan, chain, mix, head ? 1 : 0));
+  /// was: an adjustment's — at [mix] (65535 whole), and at each pixel as
+  /// much of it as the picture of map [by] ([mapDrawn]) covers it, where
+  /// one is named: an adjustment layer's masks.
+  void chainMix(int chain, int mix, {bool head = false, int? by}) =>
+      _checked(rust.planChainMix(_plan, chain, mix, head ? 1 : 0, by ?? -1));
 
   /// Adds to effect chain [chain] the runs of key chain [keys], every key
   /// against the alpha of what the op reads.
@@ -3573,6 +3643,19 @@ class GpuPlan implements _OfAnEngine {
   /// pool: a plan names them.
   void chainPut(int chain, int made) =>
       _checked(rust.planChainPut(_plan, chain, made));
+
+  /// Adds to effect chain [chain] what a lens blur run apart made, as it
+  /// made it — [made], of this plan's engine ([GpuComposite.lensRendered])
+  /// — in place of what the ops before it put: handed the op after it
+  /// unrounded where that takes a plane, rounded to tiles where it takes
+  /// tiles or none follows. The plan holds it from here on, and copies none
+  /// of it, as [chainPut] names what landed.
+  ///
+  /// 🗣️lens-blur-sends-every-band-in-one-submit-Q2 a (유저 2026-12-18):
+  /// 「16비트로 넘긴다(법 그대로 · 메모리 2배)」. ↩️Landed in the pool and put
+  /// by [chainPut] as a plug-in's till then, rounded at the lens's boundary.
+  void chainMade(int chain, GpuPluginMade made) =>
+      _checked(rust.planChainMade(_plan, chain, _engine._its(made)._made));
 
   /// Adds to effect chain [chain] a step run apart — a plug-in's, a lens
   /// blur's — that the hold [chain] is named by ([chainHeld]) keeps the
@@ -3900,6 +3983,13 @@ class GpuPlan implements _OfAnEngine {
 
   /// Closes a clip's scope onto its base by the base's alpha.
   void closeAtop() => rust.planCloseAtop(_plan);
+
+  /// Closes a matte's picture onto the buffer it cuts, whose alpha stays
+  /// where the matte leaves it: at the matte's alpha, or with [luminance] at
+  /// how bright it is — nothing where nothing is drawn —, or with [inverted]
+  /// at what that leaves of whole.
+  void closeMatte({required bool luminance, required bool inverted}) =>
+      rust.planCloseMatte(_plan, luminance, inverted);
 
   /// Lays [colour] — straight RGBA8, A<<24|B<<16|G<<8|R — over the canvas
   /// pixels [[left], [top], [right], [bottom]) in normal.
@@ -4269,27 +4359,42 @@ class GpuComposite implements _OfAnEngine {
 
   /// fx Camera Lens Blur by [lens] over [picture], run apart over what
   /// [read] kept of a chain — a read for a lens ([GpuPlan.chainRead],
-  /// `unrounded`, its blur map with it): the chain's rectangle of tiles on
-  /// the device as the lens in the chain would put them, told once its
-  /// last batch is through — or why not, as [GpuRefused]: an edge none of
+  /// `unrounded`, its blur map with it): the chain's rectangle on the
+  /// device as the lens in the chain would hand it on — unrounded where a
+  /// binding holds it —, told once its last batch is through — or why
+  /// not, as [GpuRefused]: an edge none of
   /// the menu's or not the paper's, no plan ran through the read, or the
   /// device failed. Laid against what it read at [mix] (65535 whole), its
   /// effect's own mix — the chain's [GpuPlan.chainMix] after the lens. Waits
   /// for none of it, and nor does the engine's thread
   /// (rust/src/kernels/composite/abi.rs,
   /// `gpu_engine_lens_render_read_unwaited`): it and [read] are its
-  /// caller's to keep till it is told. What it made lands as a plug-in's
-  /// does ([GpuPluginMade.land]).
+  /// caller's to keep till it is told. What it made is put by the plans as
+  /// it is ([GpuPlan.chainMade]).
+  ///
+  /// [since] what a run of the same lens over the same picture made, and
+  /// the tiles changed under it since: it puts again only what its iris
+  /// reaches from them, over what that made (the engine's `LensSince`).
   Future<GpuPluginMade> lensRendered(
     GpuChainRead read,
     (int, int, int, int) picture,
     GpuLens lens, {
     int mix = 65535,
+    GpuLensSince? since,
   }) {
     final over = _engine._its(read)._read;
-    return GpuPlugin._ranApart(
-      _engine,
-      (arena, run, number) => rust.lensRenderReadUnwaited(
+    // Held through the hand-over (Finalizable), which takes it as it is.
+    final made = since?.made;
+    final under = made == null
+        ? nullptr.cast<rust.PluginMade>()
+        : _engine._its(made)._made;
+    return GpuPlugin._ranApart(_engine, (arena, run, number) {
+      final changed = switch (since) {
+        null => nullptr.cast<Int32>(),
+        (made: _, changed: (:final x0, :final y0, :final columns, :final rows)) =>
+          arena<Int32>(4)..asTypedList(4).setAll(0, [x0, y0, columns, rows]),
+      };
+      return rust.lensRenderReadUnwaited(
         _composite,
         _engine._engine,
         over,
@@ -4300,12 +4405,14 @@ class GpuComposite implements _OfAnEngine {
         _rectOrNull(arena, lens.paper?.rect),
         (lens.paper?.edge ?? GpuEdge.black).id,
         mix,
+        under,
+        changed,
         run.rect,
         run.out,
         GpuPlugin._runs.told,
         number,
-      ),
-    );
+      );
+    });
   }
 
   /// Test seam: the compile [compileChains] waits for, in place of the
@@ -5663,6 +5770,93 @@ class GpuInk {
     return _walkedIn(out.asTypedList(capacity), walked);
   });
 
+  /// [run] with no wait: the cel's tiles read where [pool] holds them now,
+  /// the scan handed to the engine's thread, and each tile's ink told once
+  /// the GPU has written it (rust/src/kernels/cel_pixel/abi.rs,
+  /// `gpu_engine_ink_run_unwaited`). Fails as [GpuRefused] where the scan
+  /// failed.
+  ///
+  /// 🗣️관제 2026-11-12 (the UI never waits for the GPU) — card
+  /// the-ui-isolate-still-waits-for-the-gpu-in-places. ↩️Gone from
+  /// 2026-11-24, a landing telling its own tiles' boxes, till a cel taken
+  /// up as a look thawed it asked for it (2026-12-19).
+  Future<List<GpuTileInk>> scanned(
+    GpuPool pool,
+    int x0,
+    int y0,
+    int columns,
+    int rows,
+    List<GpuTile?> tiles,
+  ) {
+    final told = Completer<List<GpuTileInk>>();
+    final capacity = tiles.nonNulls.length * _tileInkWords;
+    final out = malloc<Int32>(_held(capacity));
+    final walked = malloc<IntPtr>();
+    try {
+      _scans.handing(
+        (
+          told: told,
+          engine: _engine,
+          out: out,
+          walked: walked,
+          capacity: capacity,
+        ),
+        (number) => using((arena) {
+          rust.inkRunUnwaited(
+            _ink,
+            _engine._engine,
+            _engine._its(pool)._pool,
+            x0,
+            y0,
+            columns,
+            rows,
+            _tileWords(arena, columns, rows, tiles),
+            out,
+            capacity,
+            walked,
+            _scans.told,
+            number,
+          );
+          return 1;
+        }),
+      );
+    } catch (_) {
+      // Handed nothing: nothing tells, so nothing frees them but this.
+      malloc
+        ..free(out)
+        ..free(walked);
+      rethrow;
+    }
+    return told.future;
+  }
+
+  /// The scans on their way ([scanned]), each told by its number once the
+  /// GPU has written its boxes — or that it failed —, how many tiles it
+  /// walked written first.
+  static final _scans =
+      _Told<
+        ({
+          Completer<List<GpuTileInk>> told,
+          GpuEngine engine,
+          Pointer<Int32> out,
+          Pointer<IntPtr> walked,
+          int capacity,
+        })
+      >((_, scan, scanned) {
+        final (:told, :engine, :out, :walked, :capacity) = scan;
+        try {
+          if (scanned) {
+            told.complete(_walkedIn(out.asTypedList(capacity), walked.value));
+          } else {
+            told.completeError(_toldRefused(engine, 'an ink scan failed'));
+          }
+        } finally {
+          malloc
+            ..free(out)
+            ..free(walked);
+        }
+      });
+
   void free() => rust.inkFree(_given.letGo());
 }
 
@@ -6305,6 +6499,81 @@ final class GpuFloods {
   void free() => rust.floodsFree(_given.letGo());
 }
 
+/// What a tile of a mask's picture holds ([GpuMaskPlate.kinds]), by the
+/// engine's id (`TileKind`, rust/src/kernels/mask/plate.rs).
+enum GpuMaskTile {
+  /// None of it is covered.
+  nothing,
+
+  /// Pixels of its own, which [GpuSelectionMasks.land] makes.
+  part,
+
+  /// White whole.
+  whole,
+}
+
+/// A mask drawn on a row, as a picture: white where its outline holds the
+/// pixel, its alpha how much of it, moved out or in (AE's Mask Expansion).
+///
+/// 🚨ONLY THE TILES ITS OUTLINE PASSES THROUGH ARE MADE ([GpuMaskTile
+/// .part]): the rest are all in, or all out, and need no picture of their
+/// own ([kinds]).
+final class GpuMaskPlate {
+  GpuMaskPlate._(this._given);
+
+  /// The shape [ring] draws — x then y, on the canvas, the last joined to
+  /// the first, the even-odd rule saying what is in it — moved out
+  /// [expansion] 256ths of a pixel (in, below 0), over the tiles of
+  /// [within]. Null where it covers none of them. The CPU's work, on this
+  /// isolate.
+  static GpuMaskPlate? laid(
+    Float64List ring, {
+    required int expansion,
+    required ({int x0, int y0, int columns, int rows}) within,
+  }) => using((arena) {
+    final box = arena<Int32>(4)
+      ..asTypedList(4).setAll(0, [
+        within.x0,
+        within.y0,
+        within.columns,
+        within.rows,
+      ]);
+    final plate = rust.maskPlateNew(
+      _doubles(arena, ring),
+      ring.length ~/ 2,
+      expansion,
+      box,
+    );
+    return plate == nullptr
+        ? null
+        : GpuMaskPlate._(_Held(plate, 'a mask\'s picture'));
+  });
+
+  Pointer<rust.MaskPlate> get _plate => _given.ofIt;
+  final _Held<rust.MaskPlate> _given;
+
+  /// The tiles it lies on: the first's column and row, and how many columns
+  /// and rows.
+  late final ({int x0, int y0, int columns, int rows}) rect = using((arena) {
+    final rect = arena<Int32>(4);
+    rust.maskPlateRect(_plate, rect);
+    final [x0, y0, columns, rows] = rect.asTypedList(4).toList();
+    return (x0: x0, y0: y0, columns: columns, rows: rows);
+  });
+
+  /// What each tile of [rect] holds, row by row.
+  late final List<GpuMaskTile> kinds = using((arena) {
+    final count = rect.columns * rect.rows;
+    final kinds = arena<Uint8>(_held(count));
+    rust.maskPlateKinds(_plate, kinds);
+    return [
+      for (final kind in kinds.asTypedList(count)) GpuMaskTile.values[kind],
+    ];
+  });
+
+  void free() => rust.maskPlateFree(_given.letGo());
+}
+
 /// A selection's mask made on the engine (rust/src/kernels/mask/abi.rs):
 /// its hard mask's passes and its finishing's, one set for every
 /// selection.
@@ -6370,6 +6639,38 @@ final class GpuSelectionMasks {
     });
     return GpuMask._kept(_engine, mask, width * height);
   }
+
+  /// Gives each tile of [plate] that [asks] names a fresh slot of [cel] of
+  /// [pool], and hands the drawing of them and their putting there to the
+  /// engine's thread, as [GpuLetters.land] does a picture of letters: the
+  /// plate may be freed once this returns. [unput] is called where they
+  /// were not put.
+  List<GpuLanded> land(
+    GpuMaskPlate plate,
+    GpuPool pool,
+    int cel,
+    List<GpuTileAsk> asks, {
+    required void Function() unput,
+  }) => _landed(
+    asks,
+    (_, coordinates, _, places, changes, inks) => _putsOnTheirWay.handing(
+      unput,
+      (number) => rust.maskPlateLand(
+        _masks,
+        _engine._engine,
+        plate._plate,
+        _engine._its(pool)._pool,
+        cel,
+        coordinates,
+        asks.length,
+        places,
+        changes,
+        inks,
+        _putsOnTheirWay.told,
+        number,
+      ),
+    ),
+  );
 
   /// [mask] cut by the selection [by] — a fill's range as its mark shows
   /// it under a selection: whole where both take any of the pixel, nothing
@@ -6769,6 +7070,32 @@ class GpuLetters {
       rust.lettersRect(_letters, _floats(arena, _six(at)), _rect(arena, rect)),
     ),
   );
+
+  /// Adds to the pass begun last a shape the letters wear — [contours],
+  /// closed polygons of corners, each x and y 64ths of a px — covered by
+  /// their winding, standing in the layout where [at] puts its own space.
+  void contours(List<double> at, List<List<(int, int)>> contours) =>
+      using((arena) {
+        final count = contours.fold(0, (sum, each) => sum + each.length);
+        final corners = arena<Uint32>(_held(contours.length))
+          ..asTypedList(contours.length).setAll(0, [
+            for (final contour in contours) contour.length,
+          ]);
+        final points = arena<Int32>(_held(2 * count))
+          ..asTypedList(2 * count).setAll(0, [
+            for (final contour in contours)
+              for (final (x, y) in contour) ...[x, y],
+          ]);
+        _done(
+          rust.lettersContours(
+            _letters,
+            _floats(arena, _six(at)),
+            points,
+            corners,
+            contours.length,
+          ),
+        );
+      });
 
   /// The letters set in [faces] and laid on the grid by [toGrid] — the
   /// layout's space to the grid's —, on this isolate's thread, the CPU's
@@ -8154,6 +8481,18 @@ class GpuPlugin {
     )).orRefused,
   );
 
+  /// Whether this build reads a plugin that needs the Anicel [version]
+  /// names — `1.0.1`, as the SDK's `anicel-fx pack` writes it — by the
+  /// SDK's own table; null where [version] names none. No device is asked.
+  static bool? readsAnicel(String version) => using((arena) {
+    final text = utf8.encode(version);
+    return switch (rust.pluginReadsAnicel(_bytes(arena, text), text.length)) {
+      1 => true,
+      0 => false,
+      _ => null,
+    };
+  });
+
   /// The open of [source]'s bytes on [on], as [cut] says.
   static Pointer<rust.Plugin> _opened(
     Pointer<rust.Engine> on,
@@ -8361,6 +8700,15 @@ typedef GpuPluginSince = ({
   int far,
 });
 
+/// What a lens blur run apart is run since ([GpuComposite.lensRendered]):
+/// what a run of the same lens over the same picture [made], and the tiles
+/// under [changed] since, as a plug-in's ([GpuPluginSince]) — how far it
+/// reads its own to say.
+typedef GpuLensSince = ({
+  GpuPluginMade made,
+  ({int x0, int y0, int columns, int rows}) changed,
+});
+
 /// A plug-in's run on its way ([GpuPlugin.rendered]): what it is told by,
 /// the engine it is on, and where what it made, its rectangle of tiles and
 /// how far its picture read are written.
@@ -8372,18 +8720,52 @@ typedef _PluginRun = ({
   Pointer<Uint32> far,
 });
 
-/// What a plug-in made over a chain's tiles: the straight RGBA8 tiles of
-/// [rect] — the chain's rectangle, or of it the tiles a run since another
-/// drew again; its first tile's column and row, and how many columns and
-/// rows of tiles it spans — on the GPU.
-class GpuPluginMade {
-  GpuPluginMade._(
+/// What a step run apart made over a chain's rectangle, on the GPU: a
+/// plug-in's straight RGBA8 tiles of [rect] — the chain's rectangle, or of
+/// it the tiles a run since another drew again — to [land]; a lens blur's
+/// picture over it, unrounded where a binding holds it, for the plans to
+/// put as it is ([GpuPlan.chainMade]). [rect] is its first tile's column
+/// and row, and how many columns and rows of tiles it spans.
+///
+/// Freed by [free], or with the object where nothing freed it: a lens
+/// blur's lives as long as the step that keeps it (the app's
+/// `FxPluginStages`), and each plan that puts it holds it apart.
+class GpuPluginMade implements _OfAnEngine, Finalizable {
+  factory GpuPluginMade._(
+    GpuEngine engine,
+    Pointer<rust.PluginMade> made,
+    ({int x0, int y0, int columns, int rows}) rect,
+    int far,
+  ) {
+    final it = GpuPluginMade._of(engine, made, rect, far);
+    _freed.attach(
+      it,
+      made.cast(),
+      detach: it,
+      externalSize: rust.pluginMadeBytesOf(made),
+    );
+    return it;
+  }
+
+  GpuPluginMade._of(
     this._engine,
     Pointer<rust.PluginMade> made,
     this.rect,
     this.far,
   ) : _given = _Held(made, 'what a plugin made');
 
+  static final NativeFinalizer _freed = NativeFinalizer(
+    Native.addressOf<NativeFunction<Void Function(Pointer<rust.PluginMade>)>>(
+      rust.pluginMadeFree,
+    ).cast(),
+  );
+
+  /// The bytes of what every step run apart made and none freed yet,
+  /// counted by the engine where it hands one over and frees it — a
+  /// plug-in's freed as it lands, a lens blur's kept.
+  static int get liveBytes => rust.pluginMadeBytes();
+
+  @override
   final GpuEngine _engine;
   Pointer<rust.PluginMade> get _made => _given.ofIt;
   final _Held<rust.PluginMade> _given;
@@ -8393,15 +8775,17 @@ class GpuPluginMade {
   /// across or down — what a run since it is told ([GpuPluginSince]).
   final int far;
 
-  /// The engine that made it — what the app asks before it lands it
-  /// (`isTheAppsEngine`): what an engine the app let go made lands nowhere.
+  /// The engine that made it — what the app asks before it lands or puts
+  /// it (`isTheAppsEngine`): what an engine the app let go made lands
+  /// nowhere, and no plan puts it.
   GpuEngine get engine => _engine;
 
   /// Puts each of its tiles [asks] names — by their column and row on the
   /// grid, in [rect] — in a fresh slot of [cel] of [pool], as a landing
   /// puts what it made: the engine's alone, with no wait for the GPU. Each
   /// landed is [GpuChange.inked]. As many of [asks], the first, as [pool]
-  /// has room for.
+  /// has room for. A lens blur's lands nowhere: a plan puts it as it is
+  /// ([GpuPlan.chainMade]).
   List<GpuLanded> land(GpuPool pool, int cel, List<GpuTileAsk> asks) =>
       _landed(
         asks,
@@ -8418,5 +8802,11 @@ class GpuPluginMade {
         ),
       );
 
-  void free() => rust.pluginMadeFree(_given.letGo());
+  /// Lets go of it now, on its engine's thread, waiting for none of it —
+  /// its finalizer detached.
+  void free() {
+    final made = _given.letGo();
+    _freed.detach(this);
+    rust.pluginMadeFree(made);
+  }
 }

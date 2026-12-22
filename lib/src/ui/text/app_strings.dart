@@ -19,8 +19,8 @@ import '../audio/sound_cannot_play.dart' show SoundCannotPlay;
 /// The session restores and persists this; it is never disposed, because
 /// it outlives any one session (tests build several).
 abstract final class AppText {
-  static final ValueNotifier<AppLanguageSettings> settings =
-      ValueNotifier<AppLanguageSettings>(const AppLanguageSettings());
+  static ValueNotifier<AppLanguageSettings> get settings =>
+      AppLanguageSettings.settings;
 
   /// The PROGRAM-language table, read at call time.
   static AppStrings get strings =>
@@ -99,6 +99,10 @@ enum AppStrings {
   /// the label it was given.
   String menuLabel(String id, String fallback) =>
       _values['menuAction.$id'] ?? fallback;
+
+  /// The OS's clipboard, as the list that opens a picture off it names it —
+  /// and as the row a pasted one comes in on is named.
+  String get clipboardName => menuLabel('file-open-clipboard', 'Clipboard');
 
   /// 색 라벨의 공정·수정 이름과 축약어(I-4).
   ///
@@ -224,6 +228,14 @@ enum AppStrings {
   String get launchNoticeTitle => _s('launchNoticeTitle');
   String get launchNoticeDontShowAgain => _s('launchNoticeDontShowAgain');
 
+  /// The button that opens the what's-new on the site, where its pictures
+  /// are.
+  String get launchNoticeSeePictures => _s('launchNoticeSeePictures');
+
+  /// A page of ours no browser would open: where it is.
+  String pageNotOpened(String address) =>
+      _s('pageNotOpenedTemplate').replaceAll('{address}', address);
+
   /// The usage statistics' one switch (I-70), in Preferences ▸ System, and
   /// what it sends, as its tooltip.
   String get usageStatsSend => _s('usageStatsSend');
@@ -242,6 +254,9 @@ enum AppStrings {
   String get firstRunTitle => _s('firstRunTitle');
   String get firstRunChangeLater => _s('firstRunChangeLater');
   String get firstRunStart => _s('firstRunStart');
+  String get firstRunPenHeading => _s('firstRunPenHeading');
+  String get firstRunTabletStandard => _s('firstRunTabletStandard');
+  String get firstRunPaperGoes => _s('firstRunPaperGoes');
 
   /// The timeline/timesheet gap empty state.
   String get noCutSelected => _s('noCutSelected');
@@ -290,6 +305,17 @@ enum AppStrings {
 
 
   String get tlSharedColourEdit => _s('tlSharedColourEdit');
+
+  /// The layer colour's last row: the row's two colours kept as the ones a
+  /// row is first shown in.
+  String get tlLayerColorKeepAsDefault => _s('tlLayerColorKeepAsDefault');
+
+  /// The window the layer colour presets are kept in, its add, and what
+  /// bringing one in says.
+  String get layerColorPresetsTitle => _s('layerColorPresetsTitle');
+  String get layerColorPresetAdd => _s('layerColorPresetAdd');
+  String layerColorPresetBrought(String name) =>
+      _s('layerColorPresetBroughtTemplate').replaceAll('{name}', name);
 
   /// R27 #31: the export window's empty state — the project has no cuts
   /// at all (standing in a GAP is not this; that anchors on the first cut).
@@ -433,7 +459,6 @@ enum AppStrings {
   String get renameGuideEmpty => _s('renameGuideEmpty');
 
   /// The cut's note — empty is allowed, it CLEARS the note.
-  String get editNoteAction => _s('editNoteAction');
 
   /// A conte panel's words — the sheet's content column (I-219).
   String get editConteWordsAction => _s('editConteWordsAction');
@@ -780,6 +805,10 @@ enum AppStrings {
   String get holdReturnToTool => _s('holdReturnToTool');
   String get holdKeep => _s('holdKeep');
 
+  // --- The Mac's menu bar (MacMenuBar) ---
+  String get macMenuHide => _s('macMenuHide');
+  String get macMenuQuit => _s('macMenuQuit');
+
   // --- Preferences ---
   String get prefsTitle => _s('prefsTitle');
   String get prefsInput => _s('prefsInput');
@@ -910,6 +939,8 @@ enum AppStrings {
   String get unreadCelFileBusy => _s('unreadCelFileBusy');
   String get unreadCelRoomGone => _s('unreadCelRoomGone');
   String get unreadCelRoomBusy => _s('unreadCelRoomBusy');
+  String get unreadCelMovieGone => _s('unreadCelMovieGone');
+  String get unreadCelMovieUnread => _s('unreadCelMovieUnread');
 
   /// Its ways out, each with what pressing it leaves behind — what is lost,
   /// and whether Undo brings it back.
@@ -1354,16 +1385,35 @@ enum AppStrings {
   /// the library's name, as the settings file's row reads it — its buttons,
   /// the name a preset is asked for under, and what bringing one says.
   String get fxPresetsTitle => _s('fxPresetsTitle');
-  String get fxPresetSave => _s('fxPresetSave');
-  String get fxPresetNameEmpty => _s('fxPresetNameEmpty');
-  String get fxPresetRename => _s('fxPresetRename');
-  String get fxPresetExport => _s('fxPresetExport');
-  String get fxPresetImport => _s('fxPresetImport');
-  String get fxPresetDelete => _s('fxPresetDelete');
-  String fxPresetDeleteBody(String name) =>
-      _s('fxPresetDeleteTemplate').replaceAll('{name}', name);
+  String get fxPresetAdd => _s('fxPresetAdd');
+  String get keptPresetNameEmpty => _s('keptPresetNameEmpty');
+  String get keptPresetRename => _s('keptPresetRename');
+  String get keptPresetExport => _s('keptPresetExport');
+  String get keptPresetImport => _s('keptPresetImport');
+  String get keptPresetDelete => _s('keptPresetDelete');
+  String keptPresetDeleteBody(String name) =>
+      _s('keptPresetDeleteTemplate').replaceAll('{name}', name);
   String fxPresetBrought(String name) =>
       _s('fxPresetBroughtTemplate').replaceAll('{name}', name);
+
+  /// A preset file (`.anipreset`): the kind in its name — its extension says
+  /// only that it holds presets — and what is said of one that holds what
+  /// this build reads as no preset.
+  String get presetKindPalette => _s('presetKindPalette');
+  String get presetKindShortcuts => _s('presetKindShortcuts');
+  String get presetKindSheetForm => _s('presetKindSheetForm');
+  String get presetKindFx => _s('presetKindFx');
+  String get labelWordsTitle => _s('labelWordsTitle');
+  String get labelWordsLanguage => _s('labelWordsLanguage');
+  String get labelWordsStages => _s('labelWordsStages');
+  String get labelWordsCorrections => _s('labelWordsCorrections');
+  String get labelWordsShortForm => _s('labelWordsShortForm');
+  String get labelWordsResetAll => _s('labelWordsResetAll');
+  String get labelWordsBrought => _s('labelWordsBrought');
+  String get labelWordsSuffixLettersOnly => _s('labelWordsSuffixLettersOnly');
+  String get labelWordsSuffixTaken => _s('labelWordsSuffixTaken');
+  String presetsUnread(String name) =>
+      _s('presetsUnreadTemplate').replaceAll('{name}', name);
   String get tlAddEffectTemplate => _s('tlAddEffectTemplate');
   String get tlDropIntoFolderTemplate => _s('tlDropIntoFolderTemplate');
   String get tlDropOutOfFolder => _s('tlDropOutOfFolder');
@@ -1399,6 +1449,7 @@ enum AppStrings {
   String get tlMergeChanges => _s('tlMergeChanges');
   String get tlMergeChangeBlend => _s('tlMergeChangeBlend');
   String get tlMergeChangeClip => _s('tlMergeChangeClip');
+  String get tlMergeChangeReadBy => _s('tlMergeChangeReadBy');
   String get tlMergeChangeFolder => _s('tlMergeChangeFolder');
   String get tlMergeChangeRiderOver => _s('tlMergeChangeRiderOver');
   String get tlMergeChangeRiderUnder => _s('tlMergeChangeRiderUnder');
@@ -1482,7 +1533,8 @@ enum AppStrings {
   /// 말만 엔드라인으로」 — the length is the cut length (カット尺), and only
   /// the line on the rulers is the end line. ↩️It read 「엔드라인」.
   String get cutEndLine => _s('cutEndLine');
-  String get cutSettingsTitle => _s('cutSettingsTitle');
+  /// The cut's own answer beside the work's ([WorkAndCutSettingField]).
+  String get cutOwnSetting => _s('cutOwnSetting');
 
   // --- The media pool ---
   String get mediaActions => _s('mediaActions');
@@ -1549,6 +1601,10 @@ enum AppStrings {
   String get mediaEnd => _s('mediaEnd');
   String mediaPages(int count) =>
       _s('mediaPagesTemplate').replaceAll('{n}', '$count');
+
+  /// What a mask's Path lane reads: how many corners it has.
+  String maskPathCorners(int count) =>
+      _s('maskPathCornersTemplate').replaceAll('{n}', '$count');
   String get mediaMono => _s('mediaMono');
   String get mediaStereo => _s('mediaStereo');
   String mediaChannels(int count) =>
@@ -1595,6 +1651,14 @@ enum AppStrings {
   String get mediaViewerCannotDisplay => _s('mediaViewerCannotDisplay');
   String get mediaViewerNoPdfRenderer => _s('mediaViewerNoPdfRenderer');
   String get mediaViewerNoVideoDecoder => _s('mediaViewerNoVideoDecoder');
+
+  /// A movie whose [codec] nothing on this device decodes, and what opens it
+  /// (`viewerCouldNotOpen`).
+  String mediaViewerNoCodec(String codec) =>
+      _s('mediaViewerNoCodecTemplate').replaceAll('{codec}', codec);
+
+  /// Under [mediaViewerNoCodec], of an H.265 movie on Windows.
+  String get mediaViewerHevcExtension => _s('mediaViewerHevcExtension');
 
   /// Sound the viewer cannot read. ⚠️Its own sentence rather than the
   /// generic 「이 종류는 표시할 수 없다」, for the reason the video one has
@@ -1906,6 +1970,8 @@ enum AppStrings {
   String get exPresetNameEmpty => _s('exPresetNameEmpty');
   String get exBaseName => _s('exBaseName');
   String get exSuffix => _s('exSuffix');
+  String get exSuffixLabel => _s('exSuffixLabel');
+  String get exSuffixTip => _s('exSuffixTip');
   String get exPrefix => _s('exPrefix');
 
   /// The Cels list's band: what is laid over the drawing shown (F-289).
@@ -1928,6 +1994,12 @@ enum AppStrings {
   String get exApplyLayerFx => _s('exApplyLayerFx');
   String get exMuxSeMix => _s('exMuxSeMix');
   String get exXdtsInk => _s('exXdtsInk');
+  String get exTdtsNewFile => _s('exTdtsNewFile');
+  String get exTdtsAsTab => _s('exTdtsAsTab');
+  String get exTabTakenTitle => _s('exTabTakenTitle');
+  String exTabTakenBody(String tab) =>
+      _s('exTabTakenBody').replaceAll('{tab}', tab);
+  String get exTabAddAnother => _s('exTabAddAnother');
 
   /// A sheet of the XDTS Viewer's, as the export and the timesheet's paper
   /// name it — the viewer's name, its paper and the seconds a page holds
@@ -2352,6 +2424,10 @@ enum AppStrings {
       _s('fxPluginInstalledTemplate').replaceAll('{name}', name);
   String fxPluginUnreadable(String file) =>
       _s('fxPluginUnreadableTemplate').replaceAll('{file}', file);
+  String fxPluginNeedsAnicel(String file, String version) =>
+      _s('fxPluginNeedsAnicelTemplate')
+          .replaceAll('{file}', file)
+          .replaceAll('{version}', version);
   String fxPluginUnopened(String file, String why) =>
       _s('fxPluginUnopenedTemplate')
           .replaceAll('{file}', file)
@@ -2478,6 +2554,11 @@ enum AppStrings {
   String get brHardness => _s('brHardness');
   String get stepUp => _s('stepUp');
   String get stepDown => _s('stepDown');
+
+  /// What the brush size's ± go by, under their own words (🗣️the-size-steps-
+  /// say-what-they-follow, 유저 2026-12-20).
+  String get stepsFollowToolSizes =>
+      _s('stepsFollowToolSizesTemplate').replaceAll('{panel}', panelToolSize);
   String get brEdgeNone => _s('brEdgeNone');
   String get brSpacing => _s('brSpacing');
   String get brAngle => _s('brAngle');
@@ -2543,7 +2624,16 @@ enum AppStrings {
   String get brBlendMode => _s('brBlendMode');
   String get brDualBlend => _s('brDualBlend');
   String get brTextureMode => _s('brTextureMode');
+  String get brTextureModeCompare => _s('brTextureModeCompare');
+  String get brTextureModeOutline => _s('brTextureModeOutline');
   String get brTextureModeHeight => _s('brTextureModeHeight');
+  String get brTextureModeGentleHeight => _s('brTextureModeGentleHeight');
+  String get brTextureModeLinearHeight => _s('brTextureModeLinearHeight');
+
+  /// A way of a paper that is Photoshop's, beside the one of the same
+  /// [name] that is Clip Studio's.
+  String brTextureModeOfPhotoshop(String name) =>
+      _s('brTextureModeOfPhotoshopTemplate').replaceAll('{name}', name);
   String get brEditGroup => _s('brEditGroup');
   String get brFolderIcon => _s('brFolderIcon');
   String get brFolderName => _s('brFolderName');
@@ -2618,6 +2708,29 @@ enum AppStrings {
   String get imIntoSettings => _s('imIntoSettings');
   String get imSettingsGoInPlace => _s('imSettingsGoInPlace');
   String get imSettingsUnreadable => _s('imSettingsUnreadable');
+
+  /// A digital timesheet's sheets in the import window (🗣️유저 2026-12-19:
+  /// 「임포트시 같이있으면 반영 옵션항목 두고 기본값 반영」): the cuts a sheet
+  /// may be laid on — the open one, and the one of its number — and what
+  /// becomes of the rows it does not name, which a picture on one keeps from
+  /// being deleted.
+  String get settingsRowSheetLaying => _s('settingsRowSheetLaying');
+  String get imOntoOpenCut => _s('imOntoOpenCut');
+  String get imOntoNumberedCut => _s('imOntoNumberedCut');
+  String imOntoCutNamed(String name) =>
+      _s('imOntoCutNamedTemplate').replaceAll('{name}', name);
+  String get imRowsNotOnSheetLeave => _s('imRowsNotOnSheetLeave');
+  String get imRowsNotOnSheetHide => _s('imRowsNotOnSheetHide');
+  String get imRowsNotOnSheetDelete => _s('imRowsNotOnSheetDelete');
+  String get imRowsNotOnSheetHoldPictures => _s('imRowsNotOnSheetHoldPictures');
+
+  /// The sounds a laid sheet has no line for, by their files.
+  String imSheetSoundsLost(String sheet, String sounds) => _s(
+    'imSheetSoundsLostTemplate',
+  ).replaceAll('{name}', sheet).replaceAll('{sounds}', sounds);
+
+  /// A sheet whose camera has a frame of another size, its moves read as
+  /// words alone.
   String brExportNotWritten(Object error) =>
       _s('brExportNotWrittenTemplate').replaceAll('{error}', '$error');
   String brExportedOne(String name) =>
@@ -2685,6 +2798,7 @@ enum AppStrings {
   String get tlSoloColor => _s('tlSoloColor');
   String get tlSoloTake => _s('tlSoloTake');
   String get tlSoloClips => _s('tlSoloClips');
+  String get tlSoloMattes => _s('tlSoloMattes');
   String get tlSoloFxOnRows => _s('tlSoloFxOnRows');
   String get tlSoloSheetOnRows => _s('tlSoloSheetOnRows');
   String get tlApplyAllFx => _s('tlApplyAllFx');
@@ -2694,6 +2808,7 @@ enum AppStrings {
   String get tlClearMarkFilter => _s('tlClearMarkFilter');
   String get tlClearTakeFilter => _s('tlClearTakeFilter');
   String get tlClearAllClips => _s('tlClearAllClips');
+  String get tlClearAllMattes => _s('tlClearAllMattes');
   String get tlColVisibility => _s('tlColVisibility');
   String get tlColLayerKind => _s('tlColLayerKind');
   String get tlColOnionSkin => _s('tlColOnionSkin');
@@ -2703,6 +2818,7 @@ enum AppStrings {
   String get tlColMark => _s('tlColMark');
   String get tlColTake => _s('tlColTake');
   String get tlColClip => _s('tlColClip');
+  String get tlColMatte => _s('tlColMatte');
   String get tlColTimesheet => _s('tlColTimesheet');
   String get tlShowXSheet => _s('tlShowXSheet');
   String get tlShowTimeline => _s('tlShowTimeline');
@@ -2757,6 +2873,10 @@ enum AppStrings {
   String get laneGraphSnapOn => _s('laneGraphSnapOn');
   String get railClipOn => _s('railClipOn');
   String get railClip => _s('railClip');
+  String get railMatte => _s('railMatte');
+  String get railMatteByLuminance => _s('railMatteByLuminance');
+  String get railMatteByAlpha => _s('railMatteByAlpha');
+  String get railMatteInverted => _s('railMatteInverted');
   String get tlLayerMark => _s('tlLayerMark');
 
   /// 색 라벨이 안 붙은 상태. ⚠️「수정 없음」이 아니라 라벨 자체가 없는 것 —
@@ -2811,6 +2931,9 @@ enum AppStrings {
     'launchProgressRunning': 'Preparing…',
     'launchNoticeTitle': 'About this build',
     'launchNoticeDontShowAgain': "Don't show again",
+    'launchNoticeSeePictures': 'See it in pictures',
+    'pageNotOpenedTemplate':
+        'No browser could be opened. The page is here:\n{address}',
     'usageStatsSend': 'Send usage statistics',
     'usageStatsHelp':
         'When on, the app sends anonymously, when it opens, every 55 '
@@ -2834,6 +2957,9 @@ enum AppStrings {
     'firstRunTitle': 'Getting started',
     'firstRunChangeLater': 'You can change these any time in Preferences.',
     'firstRunStart': 'Start',
+    'firstRunPenHeading': 'Pen',
+    'firstRunTabletStandard': 'Standard',
+    'firstRunPaperGoes': 'What you draw is gone when you close this window.',
     'programLanguageLabel': 'Program language',
     'notationLanguageLabel': 'Notation language',
     'programLanguageHelp': 'Menus, panels and labels.',
@@ -2857,6 +2983,11 @@ enum AppStrings {
         'The app closed while {name} was being saved. Open it?',
     'commonNotice': 'Notice',
     'tlSharedColourEdit': 'Color Edit',
+    'tlLayerColorKeepAsDefault': 'Save as default',
+    'layerColorPresetsTitle': 'Layer color presets',
+    'layerColorPresetAdd': 'Add a preset of these colors',
+    'layerColorPresetBroughtTemplate':
+        'Added the layer color preset "{name}".',
     'exportNoCuts': 'This project has no cuts to export yet.',
     'exportQueueEmpty': 'No jobs queued',
     'exportPresetsEmpty': 'No presets',
@@ -2928,7 +3059,6 @@ enum AppStrings {
     'commonPreview': 'Preview',
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': 'Edit name',
-    'editNoteAction': 'Edit note',
     'editConteWordsAction': 'Edit action',
     'renameLayerEmpty': 'Layer name cannot be empty.',
     'renameCutEmpty': 'Cut name cannot be empty.',
@@ -3184,6 +3314,8 @@ enum AppStrings {
     'mapRedo': 'Redo',
     'holdReturnToTool': 'Return to tool',
     'holdKeep': 'Keep',
+    'macMenuHide': 'Hide Anicel',
+    'macMenuQuit': 'Quit Anicel',
     'prefsTitle': 'Preferences',
     'prefsInput': 'Input',
     'prefsAutosave': 'Autosave',
@@ -3389,6 +3521,12 @@ enum AppStrings {
         'The copy of this drawing the app had set aside in its own working '
         'folder while memory was full is there, but it does not read, even '
         'read again.',
+    'unreadCelMovieGone':
+        'This picture is a frame of a movie, and the movie file is gone — '
+        'deleted or moved.',
+    'unreadCelMovieUnread':
+        'This picture is a frame of a movie this device cannot read. Opened '
+        'in the media viewer, the movie says why.',
     'unreadCelReadAgain': 'Read again',
     'unreadCelReadAgainToDraw':
         'Nothing is lost. If it reads, this window closes and you draw on the '
@@ -3642,7 +3780,7 @@ enum AppStrings {
         'Which implementation each subsystem is running right now. Fallback paths keep the app working but usually run slower — the names are searchable if you want the details.',
     'cutCommands': 'Cut commands',
     'cutEndLine': 'Cut length',
-    'cutSettingsTitle': 'Cut settings',
+    'cutOwnSetting': 'Cut settings',
     'mediaActions': 'Media actions',
     'mediaPoolEmpty': 'No media',
     'mediaRename': 'Rename media',
@@ -3675,6 +3813,7 @@ enum AppStrings {
     'mediaStart': 'Start',
     'mediaEnd': 'End',
     'mediaPagesTemplate': '{n} pp.',
+    'maskPathCornersTemplate': '{n} points',
     'mediaPresetMenu': 'Placement preset',
     'mediaPresetSpan': 'Start · End',
     'mediaPresetTitleTemplate': 'Placement preset — {name}',
@@ -3710,6 +3849,12 @@ enum AppStrings {
         'No PDF renderer in this build — PDF pages cannot be shown.',
     'mediaViewerNoVideoDecoder':
         'No video decoder in this build — movies cannot be shown.',
+    'mediaViewerNoCodecTemplate':
+        'This movie is {codec}, which nothing on this device can read. '
+        'Converted to an H.264 MP4 (4:2:0, 8-bit), it opens.',
+    'mediaViewerHevcExtension':
+        'Installing “HEVC Video Extensions” from the Microsoft Store opens it '
+        'too.',
     'mediaViewerNoAudioDecoder':
         'This sound could not be read — no waveform to show.',
     'unsupportedFileTitle': 'Unsupported file',
@@ -3837,7 +3982,7 @@ enum AppStrings {
     'shortcutPresetRename': 'Rename preset',
     'shortcutPresetDuplicate': 'Duplicate preset',
     'shortcutPresetExport': 'Export preset',
-    'shortcutPresetBroughtTemplate': 'Added the preset "{name}".',
+    'shortcutPresetBroughtTemplate': 'Added the shortcut preset "{name}".',
     'shortcutPresetDeleteTemplate': 'Delete the preset "{name}"?',
     'shortcutFileUnreadableTemplate':
         '{name}: no shortcuts could be read out of this file.',
@@ -3918,6 +4063,10 @@ enum AppStrings {
     'exPresetNameEmpty': 'Preset name cannot be empty.',
     'exBaseName': 'Base name',
     'exSuffix': 'Suffix',
+    'exSuffixLabel': 'Process label',
+    'exSuffixTip':
+        'What the file name ends in. By the process label, each correction has '
+        'its own letters and a material none. e.g. A1e.png, A1.png',
     'exPrefix': 'Prefix',
     'exLayDirection': 'Lay direction on this drawing',
     'exLayGuides': 'Guides',
@@ -3935,6 +4084,12 @@ enum AppStrings {
     'exApplyLayerFx': 'Layer FX',
     'exMuxSeMix': 'Mux the SE mix into the video',
     'exXdtsInk': 'Ink output',
+    'exTdtsNewFile': 'New file',
+    'exTdtsAsTab': 'Tab in an existing file',
+    'exTabTakenTitle': 'A tab of that name is there',
+    'exTabTakenBody':
+        'The file picked already has a tab called "{tab}". Replace it, or add another?',
+    'exTabAddAnother': 'Add another',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds} sec',
     'exLabel': 'Label',
     'exApply': 'Apply',
@@ -4264,6 +4419,7 @@ enum AppStrings {
     'brHardness': 'Hardness',
     'stepUp': 'Step up',
     'stepDown': 'Step down',
+    'stepsFollowToolSizesTemplate': 'Follows the sizes in the {panel} panel.',
     'brEdgeNone': 'None',
     'brSpacing': 'Spacing',
     'brAngle': 'Angle',
@@ -4327,7 +4483,12 @@ enum AppStrings {
     'brBlendMode': 'Brush blend mode',
     'brDualBlend': 'Dual blend',
     'brTextureMode': 'Texture mode',
+    'brTextureModeCompare': 'Compare',
+    'brTextureModeOutline': 'Outline',
     'brTextureModeHeight': 'Height',
+    'brTextureModeGentleHeight': 'Height (Gentle)',
+    'brTextureModeLinearHeight': 'Linear Height',
+    'brTextureModeOfPhotoshopTemplate': '{name} (Photoshop)',
     'brEditGroup': 'Edit group',
     'brFolderIcon': 'Folder icon',
     'brFolderName': 'Folder name',
@@ -4383,6 +4544,17 @@ enum AppStrings {
         'What goes into Settings replaces what is there now — '
         'the current ones will be gone.',
     'imSettingsUnreadable': 'Unreadable',
+    'settingsRowSheetLaying': 'Laying a timesheet',
+    'imOntoOpenCut': 'Current cut',
+    'imOntoNumberedCut': 'Cut of its number',
+    'imOntoCutNamedTemplate': 'Cut {name}',
+    'imRowsNotOnSheetLeave': 'Leave other layers',
+    'imRowsNotOnSheetHide': 'Hide other layers',
+    'imRowsNotOnSheetDelete': 'Delete other layers',
+    'imRowsNotOnSheetHoldPictures': 'Delete (has drawings)',
+    'imSheetSoundsLostTemplate':
+        '{name}: no line on the sheet for these sounds, so they came off — '
+        '{sounds}',
     'brExportNotWrittenTemplate': 'Could not write the brush file: {error}',
     'brExportedOneTemplate': 'Exported "{name}".',
     'brExportedManyTemplate': 'Exported {count} brushes.',
@@ -4399,6 +4571,8 @@ enum AppStrings {
     'fxPluginInstalledTemplate': 'Installed the FX plugin "{name}".',
     'fxPluginUnreadableTemplate':
         '"{file}" is not an FX plugin this app can read.',
+    'fxPluginNeedsAnicelTemplate':
+        'The FX plugin "{file}" needs Anicel {version} or later.',
     'fxPluginUnopenedTemplate':
         '"{file}" could not be opened as an FX plugin on this device: {why}',
     'fxPluginsOfDevice': 'Plugins on this device',
@@ -4458,6 +4632,7 @@ enum AppStrings {
     'tlSoloColor': 'Solo color',
     'tlSoloTake': 'Solo take',
     'tlSoloClips': 'Solo clipped layers',
+    'tlSoloMattes': 'Solo layers with a track matte',
     'tlSoloFxOnRows': 'Solo fx-on rows',
     'tlSoloSheetOnRows': 'Solo sheet-on rows',
     'tlApplyAllFx': 'Apply all fx',
@@ -4467,6 +4642,7 @@ enum AppStrings {
     'tlClearMarkFilter': 'Clear mark filter',
     'tlClearTakeFilter': 'Clear take solo',
     'tlClearAllClips': 'Release all clipping',
+    'tlClearAllMattes': 'Release all track mattes',
     'tlColVisibility': 'Visibility column',
     'tlColLayerKind': 'Layer kind column',
     'tlColOnionSkin': 'Onion skin column',
@@ -4476,6 +4652,7 @@ enum AppStrings {
     'tlColMark': 'Mark column',
     'tlColTake': 'Take column',
     'tlColClip': 'Clipping column',
+    'tlColMatte': 'Track matte column',
     'tlColTimesheet': 'Timesheet column',
     'tlShowXSheet': 'Show X-sheet',
     'tlShowTimeline': 'Show timeline',
@@ -4524,6 +4701,10 @@ enum AppStrings {
     'laneGraphSnapOn': 'Snap (on)',
     'railClipOn': 'Clip to layer below (on)',
     'railClip': 'Clip to layer below',
+    'railMatte': 'Track matte',
+    'railMatteByLuminance': 'Cut by luminance',
+    'railMatteByAlpha': 'Cut by alpha',
+    'railMatteInverted': 'Invert',
     'tlLayerMark': 'Layer mark',
     'tlLayerMarkNone': 'No label',
     'tlLayerMarkSource': 'Material',
@@ -4608,14 +4789,29 @@ enum AppStrings {
     'tlEffectsOfSound': 'Audio',
     'tlEffectsOfPicture': 'Video',
     'fxPresetsTitle': 'Effect presets',
-    'fxPresetSave': 'Save selected effects',
-    'fxPresetNameEmpty': 'Preset name cannot be empty.',
-    'fxPresetRename': 'Rename preset',
-    'fxPresetExport': 'Export…',
-    'fxPresetImport': 'Import…',
-    'fxPresetDelete': 'Delete preset',
-    'fxPresetDeleteTemplate': 'Delete the preset "{name}"?',
-    'fxPresetBroughtTemplate': 'Added the preset "{name}".',
+    'fxPresetAdd': 'Add a preset of the selected effects',
+    'keptPresetNameEmpty': 'Preset name cannot be empty.',
+    'keptPresetRename': 'Rename preset',
+    'keptPresetExport': 'Export…',
+    'keptPresetImport': 'Import from a file…',
+    'keptPresetDelete': 'Delete preset',
+    'keptPresetDeleteTemplate': 'Delete the preset "{name}"?',
+    'fxPresetBroughtTemplate': 'Added the effect preset "{name}".',
+    'presetKindPalette': 'Palette',
+    'presetKindShortcuts': 'Shortcuts',
+    'presetKindSheetForm': 'Company paper',
+    'presetKindFx': 'Effects',
+    'labelWordsTitle': 'Colour label settings',
+    'labelWordsLanguage': 'Language',
+    'labelWordsStages': 'Stages',
+    'labelWordsCorrections': 'Corrections',
+    'labelWordsShortForm': 'Short form',
+    'labelWordsResetAll': 'Reset all',
+    'labelWordsBrought': 'Brought in the colour label settings.',
+    'labelWordsSuffixLettersOnly': 'A suffix is letters a–z only.',
+    'labelWordsSuffixTaken': 'Another correction has this suffix.',
+    'presetsUnreadTemplate':
+        '{name}: holds a preset this version of Anicel cannot read.',
     'tlAddEffectTemplate': 'Add {name}',
     'tlDropIntoFolderTemplate': 'into {name}',
     'tlDropOutOfFolder': 'out of the folder',
@@ -4632,6 +4828,8 @@ enum AppStrings {
         'A layer blends in its own mode — the merged layer is Normal',
     'tlMergeChangeClip':
         'A selected layer and one not selected are joined by clipping',
+    'tlMergeChangeReadBy':
+        'A layer not selected uses a selected one as its matte or blur map',
     'tlMergeChangeFolder':
         "The merged layer's folder lays its look over layers from outside it",
     'tlMergeChangeRiderOver': 'An attached layer comes to cover other pictures',
@@ -4691,6 +4889,8 @@ enum AppStrings {
     'launchProgressRunning': '準備中…',
     'launchNoticeTitle': 'ご案内',
     'launchNoticeDontShowAgain': '次回から表示しない',
+    'launchNoticeSeePictures': '画像で見る',
+    'pageNotOpenedTemplate': 'ブラウザーを開けませんでした。ページのアドレス:\n{address}',
     'usageStatsSend': '利用統計を送信',
     'usageStatsHelp':
         'オンにすると、アプリを開いたとき・使っている間の55分ごと・離れたときに、使用中であることを'
@@ -4708,6 +4908,9 @@ enum AppStrings {
     'firstRunTitle': 'はじめの設定',
     'firstRunChangeLater': '環境設定でいつでも変更できます。',
     'firstRunStart': 'はじめる',
+    'firstRunPenHeading': 'ペン',
+    'firstRunTabletStandard': '標準',
+    'firstRunPaperGoes': 'ウィンドウを閉じると、描いたものは消えます。',
     'programLanguageLabel': 'プログラム言語',
     'notationLanguageLabel': '表記言語',
     'programLanguageHelp': 'メニュー・パネル・ラベルの言語。',
@@ -4730,6 +4933,10 @@ enum AppStrings {
     'leftSaveAskTemplate': '{name} の保存中にアプリが終了しました。開きますか？',
     'commonNotice': 'お知らせ',
     'tlSharedColourEdit': '色編集',
+    'tlLayerColorKeepAsDefault': 'デフォルトに設定',
+    'layerColorPresetsTitle': 'レイヤーカラープリセット',
+    'layerColorPresetAdd': '今の色でプリセットを追加',
+    'layerColorPresetBroughtTemplate': 'レイヤーカラープリセット「{name}」を追加しました。',
     'exportNoCuts': 'このプロジェクトには書き出せるカットがありません。',
     'exportQueueEmpty': 'キューにジョブがありません',
     'exportPresetsEmpty': 'プリセットがありません',
@@ -4798,7 +5005,6 @@ enum AppStrings {
     'commonPreview': 'プレビュー',
     'windowTitleTemplate': '{action}（{target}）',
     'editNameAction': '名前の編集',
-    'editNoteAction': 'メモの編集',
     'editConteWordsAction': '内容の編集',
     'renameLayerEmpty': 'レイヤー名を空にはできません。',
     'renameCutEmpty': 'カット名を空にはできません。',
@@ -4974,6 +5180,7 @@ enum AppStrings {
     'shortcutAction.file-open-folder': 'フォルダを開く',
     'shortcutAction.file-open-photos': 'フォトライブラリから開く',
     'shortcutAction.file-open-camera': 'カメラで撮って開く',
+    'shortcutAction.file-open-clipboard': 'クリップボードから開く',
     'shortcutAction.file-export': '書き出し',
     'shortcutAction.edit-keyboard-shortcuts': 'キーボードショートカット',
     'shortcutAction.edit-preferences': '環境設定',
@@ -4982,6 +5189,7 @@ enum AppStrings {
     'menuAction.file-open': 'ファイル',
     'menuAction.file-open-photos': 'フォトライブラリ',
     'menuAction.file-open-camera': 'カメラ',
+    'menuAction.file-open-clipboard': 'クリップボード',
     'menuAction.project-settings': 'プロジェクト設定',
     'shortcutAction.cut-create-linked': '兼用カットを作成',
     'shortcutAction.cut-convert-linked': '兼用カットに変換',
@@ -5087,6 +5295,8 @@ enum AppStrings {
     'mapRedo': 'やり直す',
     'holdReturnToTool': 'ツールに戻る',
     'holdKeep': '保持',
+    'macMenuHide': 'Anicel を隠す',
+    'macMenuQuit': 'Anicel を終了',
     'prefsTitle': '環境設定',
     'prefsInput': '入力',
     'prefsAutosave': '自動保存',
@@ -5252,6 +5462,9 @@ enum AppStrings {
         'メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたこの絵のコピーがありません。',
     'unreadCelRoomBusy':
         'メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたこの絵のコピーはありますが、読み直しても読めません。',
+    'unreadCelMovieGone': 'この絵は動画の1コマですが、その動画ファイルがありません — 削除されたか移動されました。',
+    'unreadCelMovieUnread':
+        'この絵は動画の1コマですが、この端末ではその動画を読めません。メディアビューアで開くと理由が表示されます。',
     'unreadCelReadAgain': '読み直す',
     'unreadCelReadAgainToDraw':
         '失うものはありません。読めればこの画面が閉じ、その絵にそのまま描けます。読めなければ画面は残ります。',
@@ -5560,6 +5773,8 @@ enum AppStrings {
     'shortcutAction.timeline-comma-n': 'Nコマに設定',
     'shortcutAction.frame-new-drawing': '新規フレーム',
     'shortcutAction.layer-add': '新規レイヤー',
+    'shortcutAction.layer-color-toggle': 'レイヤーカラー',
+    'shortcutAction.layer-color-presets-manage': 'レイヤーカラープリセットを管理',
     'shortcutAction.frame-blank-exposure': '空にする',
     'shortcutAction.frame-toggle-mark-one': '中割りマーク1',
     'shortcutAction.frame-toggle-mark': '中割りマーク2',
@@ -5581,7 +5796,8 @@ enum AppStrings {
     'shortcutAction.edit-delete': '削除',
     'shortcutAction.edit-duplicate': '複製',
     'shortcutAction.edit-merge': '結合',
-    'shortcutAction.edit-replace-colour': '色変換',
+    'shortcutAction.edit-replace-target-colour': '対象色変換',
+    'shortcutAction.edit-replace-colour': '全体色変換',
     'shortcutAction.edit-clear-pixels': 'ピクセル消去',
     'shortcutAction.edit-binarize': '2値化',
     'shortcutAction.edit-delete-colour': '色削除',
@@ -5631,6 +5847,8 @@ enum AppStrings {
     'effectKind.radialBlur': 'ブラー（放射状）',
     'effectKind.cameraLensBlur': 'ブラー（カメラレンズ）',
     'effectKind.linearColorKey': 'リニアカラーキー',
+    'effectKind.mask': 'マスク',
+    'effectKind.layerColor': 'レイヤーカラー',
     'effectKind.celNumber': 'セル番号',
     'effectKind.equalizer': 'イコライザー',
     'effectKind.compressor': 'コンプレッサー',
@@ -5658,6 +5876,8 @@ enum AppStrings {
     'effectParameter.blurLength': 'ブラーの長さ',
     'effectParameter.keyColor': 'キー色',
     'effectParameter.ink': '色',
+    'effectParameter.layerColorMain': 'レイヤーカラー',
+    'effectParameter.layerColorSub': 'サブカラー',
     'effectParameter.tolerance': '許容値',
     'effectParameter.amount': '適用量',
     'effectParameter.keyOperation': 'キー操作',
@@ -5688,6 +5908,18 @@ enum AppStrings {
     'effectParameter.release': 'リリース',
     'effectParameter.makeup': 'メイクアップ',
     'effectParameter.effectOpacity': 'エフェクトの不透明度',
+    'effectParameter.maskShape': '作成タイプ',
+    'effectParameter.maskDraw': '作成',
+    'effectParameter.maskMode': 'モード',
+    'effectParameter.maskInverted': '反転',
+    'effectParameter.maskCenter': '中心',
+    'effectParameter.maskWidth': '幅',
+    'effectParameter.maskHeight': '高さ',
+    'effectParameter.maskRotation': '回転',
+    'effectParameter.maskPath': 'パス',
+    'effectParameter.maskFeather': 'マスクの境界のぼかし',
+    'effectParameter.maskOpacity': 'マスクの不透明度',
+    'effectParameter.maskExpansion': 'マスクの拡張',
     'effectChoice.keyColors': 'キーカラー',
     'effectChoice.keepColors': 'カラー維持',
     'effectChoice.horizontalAndVertical': '水平および垂直',
@@ -5708,6 +5940,14 @@ enum AppStrings {
     'effectChoice.heptagon': '七角形',
     'effectChoice.octagon': '八角形',
     'effectChoice.nonagon': '九角形',
+    'effectChoice.rect': '長方形',
+    'effectChoice.ellipse': '楕円形',
+    'effectChoice.regularPolygon': '正多角形',
+    'effectChoice.polygon': '多角形',
+    'effectChoice.lasso': '投げ縄',
+    'effectChoice.add': '加算',
+    'effectChoice.subtract': '減算',
+    'effectChoice.intersect': '交差',
     'effectChoice.decagon': '十角形',
     'effectChoice.luminance': '輝度',
     'effectChoice.red': '赤',
@@ -5727,11 +5967,10 @@ enum AppStrings {
     'cutEndLine': 'カット尺',
     'shortcutAction.cut-new': '新規カット',
     'shortcutAction.cut-rename': 'カット名を変更',
-    'shortcutAction.cut-edit-note': 'カットメモを編集',
-    'shortcutAction.cut-settings': 'カット設定',
+    'shortcutAction.cut-settings': 'カットスタッフ',
     'shortcutAction.effect-presets-manage': 'プリセットを管理',
     'shortcutAction.cut-end-line': 'カット尺',
-    'cutSettingsTitle': 'カット設定',
+    'cutOwnSetting': 'カット設定',
     'mediaActions': 'メディア操作',
     'mediaPoolEmpty': 'メディアがありません',
     'mediaRename': 'メディア名を変更',
@@ -5764,6 +6003,7 @@ enum AppStrings {
     'mediaStart': '開始',
     'mediaEnd': '終了',
     'mediaPagesTemplate': '{n}ページ',
+    'maskPathCornersTemplate': '{n}点',
     'mediaPresetMenu': '配置プリセット',
     'mediaPresetSpan': '開始 · 終了',
     'mediaPresetTitleTemplate': '配置プリセット — {name}',
@@ -5794,6 +6034,9 @@ enum AppStrings {
     'mediaViewerCannotDisplay': 'この種類のメディアはまだ表示できません。',
     'mediaViewerNoPdfRenderer': 'このビルドにはPDFレンダラーがありません — PDFページを表示できません。',
     'mediaViewerNoVideoDecoder': 'このビルドには動画デコーダーがありません — 動画を表示できません。',
+    'mediaViewerNoCodecTemplate':
+        'この動画は {codec} のため、この端末では読み込めません。H.264（4:2:0・8ビット）のMP4に変換すると開けます。',
+    'mediaViewerHevcExtension': 'Microsoft Storeの「HEVC ビデオ拡張機能」を入れても開けます。',
     'mediaViewerNoAudioDecoder': 'この音声を読み込めませんでした — 波形を表示できません。',
     'mediaViewerSwap': 'もう一方のビューアと入れ替え',
     'unsupportedFileTitle': 'サポートされていないファイル',
@@ -5918,7 +6161,7 @@ enum AppStrings {
     'shortcutPresetRename': 'プリセット名を変更',
     'shortcutPresetDuplicate': 'プリセットを複製',
     'shortcutPresetExport': 'プリセットを書き出し',
-    'shortcutPresetBroughtTemplate': 'プリセット「{name}」を追加しました。',
+    'shortcutPresetBroughtTemplate': 'ショートカットプリセット「{name}」を追加しました。',
     'shortcutPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
     'shortcutFileUnreadableTemplate':
         '{name}: このファイルから読めるショートカットがありません。',
@@ -5998,6 +6241,10 @@ enum AppStrings {
     'exPresetNameEmpty': 'プリセット名を空にはできません。',
     'exBaseName': 'ベース名',
     'exSuffix': '接尾辞',
+    'exSuffixLabel': '工程ラベル',
+    'exSuffixTip':
+        'ファイル名の最後に付く文字です。工程ラベルにすると修正ごとの文字が付き、'
+        '素材には付きません。例: A1e.png、A1.png',
     'exPrefix': '接頭辞',
     'exLayDirection': 'この絵にディレクションを適用',
     'exLayGuides': 'ガイド',
@@ -6014,6 +6261,12 @@ enum AppStrings {
     'exApplyLayerFx': 'レイヤーFX',
     'exMuxSeMix': 'SEミックスを動画に多重化',
     'exXdtsInk': 'インク出力',
+    'exTdtsNewFile': '新規ファイル',
+    'exTdtsAsTab': '既存ファイルのタブ',
+    'exTabTakenTitle': '同じ名前のタブがあります',
+    'exTabTakenBody':
+        '選んだファイルには「{tab}」タブがすでにあります。置き換えますか、新しく追加しますか？',
+    'exTabAddAnother': '新しく追加',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}秒',
     'exLabel': 'ラベル',
     'exApply': '適用',
@@ -6085,13 +6338,25 @@ enum AppStrings {
     'importWarning.clippingNotApplied': '{name}: クリッピングマスクは適用しませんでした。',
     'importWarning.layerEffectsNotApplied': '{name}: レイヤー効果は適用しませんでした。',
     'importWarning.layerMaskNotApplied': '{name}: レイヤーマスクは適用しませんでした。',
+    'importWarning.trackMatteNotApplied': '{name}: トラックマットは適用しませんでした。',
     'importWarning.lockNotImported': '{name}: ロックを外して読み込みました。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: 境界の種類の反射・ラップアラウンドは After Effects にないため、「エッジピクセルを繰り返す」で書き出しました。',
     'importWarning.borderTypeAsBlack':
         '{name}: After Effects のブラー（方向）・ブラー（放射状）には境界の種類がないため、ブラックで書き出しました。',
-    'importWarning.blendAsNearest':
-        '{name}: 描画モード「{mode}」は After Effects にないため、「{nearest}」で書き出しました。',
+    'importWarning.maskModeAsItOpens':
+        '{name}: After Effects ではマスクのモードと反転にキーを打てないため、最初のフレームの値で書き出しました。',
+    'importWarning.tdtsHasNoSuchTerm': '{name}: 指示「{term}」は TDTS に番号がないため、書き出していません。',
+    'importWarning.tdtsHasTermByStrength':
+        '{name}: 「{term}」は TDTS では強さ（弱・中・強）ごとの指示のため、強さを選んでいないものは書き出していません。',
+    'importWarning.tdtsHasNoWritingBeside':
+        '{name}: 指示に添えた文字と A→B は TDTS に書く欄がないため、書き出していません。',
+    'importWarning.tdtsHandedOverLacks':
+        '{name}: 選んだファイルにこのカットのシートがないため、新規ファイルとして書き出しました。',
+    'importWarning.xdtsTermToeiLacks':
+        '{name}: 指示「{term}」は東映デジタルタイムシートの一覧にないため、そのアプリでは名前のないフェードのように表示されます。',
+    'importWarning.xdtsTermToeiHasByStrength':
+        '{name}: 「{term}」は東映デジタルタイムシートでは強さ（弱・中・強）ごとの指示のため、強さを選んでいないものは、そのアプリでは名前のないフェードのように表示されます。',
     'importWarning.psdBlend': '{name}: 描画モード「{mode}」に相当するものがありません — 通常にしました。',
     'importWarning.folderNoCutNumber': 'フォルダー名にカット番号が見つかりません。',
     'importWarning.tvpMuted': '{file}: トラックはミュートでした — 音はそのまま繋いでいます。',
@@ -6139,15 +6404,6 @@ enum AppStrings {
         'このブラシファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
         'このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackEmpty': 'このブラシファイルにはブラシが入っていません。',
-    'importWarning.sheetFormNotOurs': 'このファイルは Anicel の用紙ファイルではありません。',
-    'importWarning.sheetFormNewer':
-        'この用紙ファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
-        'このビルドが読めるのは {readable} までです。',
-    'importWarning.fxPresetNotOurs':
-        'このファイルは Anicel のエフェクトプリセットファイルではありません。',
-    'importWarning.fxPresetNewer':
-        'このエフェクトプリセットファイルは新しいバージョンの Anicel で書かれています'
-        '（形式 {version}）。このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackDamaged': 'このブラシファイルは壊れていて読み込めませんでした。',
     'importWarning.abrTooShort': 'ABR ファイルとしては短すぎます。',
     'importWarning.abrOldVersion':
@@ -6430,6 +6686,7 @@ enum AppStrings {
     'brHardness': '硬さ',
     'stepUp': '1目盛り上げる',
     'stepDown': '1目盛り下げる',
+    'stepsFollowToolSizesTemplate': '{panel}パネルにあるサイズの順に変わります。',
     'brEdgeNone': 'なし',
     'brSpacing': '間隔',
     'brAngle': '角度',
@@ -6494,7 +6751,12 @@ enum AppStrings {
     'brBlendMode': 'ブラシの合成モード',
     'brDualBlend': 'デュアルの合成',
     'brTextureMode': 'テクスチャ合成',
+    'brTextureModeCompare': '比較',
+    'brTextureModeOutline': '輪郭',
     'brTextureModeHeight': '高さ',
+    'brTextureModeGentleHeight': '高さ（ゆるやか）',
+    'brTextureModeLinearHeight': '高さ（リニア）',
+    'brTextureModeOfPhotoshopTemplate': '{name}（Photoshop）',
     'brEditGroup': 'グループを編集',
     'brFolderIcon': 'フォルダーのアイコン',
     'brFolderName': 'フォルダー名',
@@ -6663,6 +6925,16 @@ enum AppStrings {
     'imIntoSettings': '設定',
     'imSettingsGoInPlace': '「設定」に入れる項目は、今の設定が消えます。',
     'imSettingsUnreadable': '読めません',
+    'settingsRowSheetLaying': 'タイムシートの反映',
+    'imOntoOpenCut': '現在のカット',
+    'imOntoNumberedCut': '番号のカット',
+    'imOntoCutNamedTemplate': 'カット {name}',
+    'imRowsNotOnSheetLeave': '他のレイヤーはそのまま',
+    'imRowsNotOnSheetHide': '他のレイヤーを非表示',
+    'imRowsNotOnSheetDelete': '他のレイヤーを削除',
+    'imRowsNotOnSheetHoldPictures': '削除(絵があります)',
+    'imSheetSoundsLostTemplate':
+        '{name}: シートに対応するセリフがないため、音声が外れました — {sounds}',
     'brExportNotWrittenTemplate': 'ブラシファイルを書き込めませんでした: {error}',
     'brExportedOneTemplate': '「{name}」を書き出しました。',
     'brExportedManyTemplate': 'ブラシを{count}個書き出しました。',
@@ -6677,6 +6949,8 @@ enum AppStrings {
     'fxPluginReplacesTemplate': 'この端末のバージョン {version} と置き換わります。',
     'fxPluginInstalledTemplate': 'FXプラグイン「{name}」をインストールしました。',
     'fxPluginUnreadableTemplate': '「{file}」は読み込めるFXプラグインではありません。',
+    'fxPluginNeedsAnicelTemplate':
+        'FXプラグイン「{file}」にはAnicel {version}以降が必要です。',
     'fxPluginUnopenedTemplate':
         '「{file}」をこの端末でFXプラグインとして開けませんでした: {why}',
     'fxPluginsOfDevice': 'このデバイスのプラグイン',
@@ -6735,6 +7009,7 @@ enum AppStrings {
     'tlSoloColor': '色をソロ',
     'tlSoloTake': 'テイクをソロ',
     'tlSoloClips': 'クリッピングをソロ',
+    'tlSoloMattes': 'トラックマットをソロ',
     'tlSoloFxOnRows': 'FXオンの行をソロ',
     'tlSoloSheetOnRows': 'シートオンの行をソロ',
     'tlApplyAllFx': 'FXをすべて適用',
@@ -6744,6 +7019,7 @@ enum AppStrings {
     'tlClearMarkFilter': 'マークフィルターを解除',
     'tlClearTakeFilter': 'テイクソロを解除',
     'tlClearAllClips': 'クリッピングをすべて解除',
+    'tlClearAllMattes': 'トラックマットをすべて解除',
     'tlColVisibility': '表示列',
     'tlColLayerKind': 'レイヤー種類列',
     'tlColOnionSkin': 'オニオンスキン列',
@@ -6753,6 +7029,7 @@ enum AppStrings {
     'tlColMark': 'マーク列',
     'tlColTake': 'テイク列',
     'tlColClip': 'クリッピング列',
+    'tlColMatte': 'トラックマット列',
     'tlColTimesheet': 'タイムシート列',
     'tlShowXSheet': 'Xシートで表示',
     'tlShowTimeline': 'タイムラインで表示',
@@ -6801,6 +7078,10 @@ enum AppStrings {
     'laneGraphSnapOn': 'スナップ（オン）',
     'railClipOn': '下のレイヤーでクリッピング（オン）',
     'railClip': '下のレイヤーでクリッピング',
+    'railMatte': 'トラックマット',
+    'railMatteByLuminance': 'ルミナンスで抜く',
+    'railMatteByAlpha': 'アルファで抜く',
+    'railMatteInverted': '反転',
     'tlLayerMark': 'レイヤーマーク',
     'tlLayerMarkNone': 'ラベルなし',
     'tlLayerMarkSource': '上がり',
@@ -6924,14 +7205,29 @@ enum AppStrings {
     'tlEffectsOfSound': '音声',
     'tlEffectsOfPicture': '映像',
     'fxPresetsTitle': 'エフェクトプリセット',
-    'fxPresetSave': '選んだエフェクトを保存',
-    'fxPresetNameEmpty': 'プリセット名を空にはできません。',
-    'fxPresetRename': 'プリセット名を変更',
-    'fxPresetExport': '書き出し…',
-    'fxPresetImport': '読み込み…',
-    'fxPresetDelete': 'プリセットを削除',
-    'fxPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
-    'fxPresetBroughtTemplate': 'プリセット「{name}」を追加しました。',
+    'fxPresetAdd': '選んだエフェクトでプリセットを追加',
+    'keptPresetNameEmpty': 'プリセット名を空にはできません。',
+    'keptPresetRename': 'プリセット名を変更',
+    'keptPresetExport': '書き出し…',
+    'keptPresetImport': 'ファイルから読み込み…',
+    'keptPresetDelete': 'プリセットを削除',
+    'keptPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
+    'fxPresetBroughtTemplate': 'エフェクトプリセット「{name}」を追加しました。',
+    'presetKindPalette': 'パレット',
+    'presetKindShortcuts': 'ショートカット',
+    'presetKindSheetForm': '会社用紙',
+    'presetKindFx': 'エフェクト',
+    'labelWordsTitle': 'カラーラベル設定',
+    'labelWordsLanguage': '言語',
+    'labelWordsStages': '工程',
+    'labelWordsCorrections': '修正',
+    'labelWordsShortForm': '略称',
+    'labelWordsResetAll': 'すべてリセット',
+    'labelWordsBrought': 'カラーラベル設定を読み込みました。',
+    'labelWordsSuffixLettersOnly': '接尾辞は英字 a–z のみです。',
+    'labelWordsSuffixTaken': 'ほかの修正と同じ接尾辞です。',
+    'presetsUnreadTemplate':
+        '{name}: このバージョンの Anicel では読めないプリセットが入っています。',
     'tlAddEffectTemplate': '{name}を追加',
     'tlDropIntoFolderTemplate': '{name} の中へ',
     'tlDropOutOfFolder': 'フォルダの外へ',
@@ -6947,6 +7243,7 @@ enum AppStrings {
     'tlMergeChanges': '変わるもの',
     'tlMergeChangeBlend': '通常以外の合成モードが含まれています — 結合したレイヤーは通常になります',
     'tlMergeChangeClip': '選んだレイヤーと選んでいないレイヤーがクリッピングでつながっています',
+    'tlMergeChangeReadBy': '選んだレイヤーを、選んでいないレイヤーがマットやブラーマップに使っています',
     'tlMergeChangeFolder': '結合したレイヤーが入るフォルダーの効果が、フォルダーの外から来たレイヤーにもかかります',
     'tlMergeChangeRiderOver': 'アタッチレイヤーがほかの絵を覆うようになります',
     'tlMergeChangeRiderUnder': 'アタッチレイヤーがほかの絵の下に入ります',
@@ -7004,6 +7301,8 @@ enum AppStrings {
     'launchProgressRunning': '준비 중…',
     'launchNoticeTitle': '안내',
     'launchNoticeDontShowAgain': '다음부터 표시 안 함',
+    'launchNoticeSeePictures': '그림으로 보기',
+    'pageNotOpenedTemplate': '브라우저를 열지 못했습니다. 페이지 주소:\n{address}',
     'usageStatsSend': '사용 통계 보내기',
     'usageStatsHelp':
         '켜 두면 앱을 열 때 · 쓰는 동안 55분마다 · 앱을 떠날 때, 쓰고 있다는 것을 '
@@ -7022,6 +7321,9 @@ enum AppStrings {
     'firstRunTitle': '처음 설정',
     'firstRunChangeLater': '환경설정에서 언제든 바꿀 수 있습니다.',
     'firstRunStart': '시작',
+    'firstRunPenHeading': '펜',
+    'firstRunTabletStandard': '표준',
+    'firstRunPaperGoes': '창을 닫으면 그린 것은 사라집니다.',
     'programLanguageLabel': '프로그램 언어',
     'notationLanguageLabel': '표기용 언어',
     'programLanguageHelp': '메뉴·패널·라벨의 언어.',
@@ -7044,6 +7346,10 @@ enum AppStrings {
     'leftSaveAskTemplate': '{name}을(를) 저장하던 중 앱이 종료되었습니다. 열겠습니까?',
     'commonNotice': '알림',
     'tlSharedColourEdit': '색 편집',
+    'tlLayerColorKeepAsDefault': '기본색으로 저장',
+    'layerColorPresetsTitle': '레이어 컬러 프리셋',
+    'layerColorPresetAdd': '지금 색으로 프리셋 추가',
+    'layerColorPresetBroughtTemplate': '「{name}」 레이어 컬러 프리셋을 추가했습니다.',
     'exportNoCuts': '이 프로젝트에는 출력할 컷이 없습니다.',
     'exportQueueEmpty': '큐에 작업이 없습니다',
     'exportPresetsEmpty': '프리셋이 없습니다',
@@ -7112,7 +7418,6 @@ enum AppStrings {
     'commonPreview': '미리보기',
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': '이름 편집',
-    'editNoteAction': '메모 편집',
     'editConteWordsAction': '내용 편집',
     'renameLayerEmpty': '레이어 이름은 비울 수 없습니다.',
     'renameCutEmpty': '컷 이름은 비울 수 없습니다.',
@@ -7288,6 +7593,7 @@ enum AppStrings {
     'shortcutAction.file-open-folder': '폴더 열기',
     'shortcutAction.file-open-photos': '사진 보관함에서 열기',
     'shortcutAction.file-open-camera': '카메라로 찍어 열기',
+    'shortcutAction.file-open-clipboard': '클립보드에서 열기',
     'shortcutAction.file-export': '내보내기',
     'shortcutAction.edit-keyboard-shortcuts': '키보드 단축키',
     'shortcutAction.edit-preferences': '환경설정',
@@ -7296,6 +7602,7 @@ enum AppStrings {
     'menuAction.file-open': '파일',
     'menuAction.file-open-photos': '사진 보관함',
     'menuAction.file-open-camera': '카메라',
+    'menuAction.file-open-clipboard': '클립보드',
     'menuAction.project-settings': '프로젝트 설정',
     'shortcutAction.cut-create-linked': '겸용컷 만들기',
     'shortcutAction.cut-convert-linked': '겸용컷으로 변환',
@@ -7397,6 +7704,8 @@ enum AppStrings {
     'mapRedo': '다시 실행',
     'holdReturnToTool': '도구로 복귀',
     'holdKeep': '유지',
+    'macMenuHide': 'Anicel 가리기',
+    'macMenuQuit': 'Anicel 종료',
     'prefsTitle': '환경설정',
     'prefsInput': '입력',
     'prefsAutosave': '자동 저장',
@@ -7563,6 +7872,9 @@ enum AppStrings {
     'unreadCelRoomGone': '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본이 없습니다.',
     'unreadCelRoomBusy':
         '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본은 있지만, 다시 읽어도 읽히지 않습니다.',
+    'unreadCelMovieGone': '이 그림은 동영상의 한 장인데, 그 동영상 파일이 없습니다 — 지워지거나 옮겨졌습니다.',
+    'unreadCelMovieUnread':
+        '이 그림은 동영상의 한 장인데, 이 기기에서 그 동영상을 읽지 못합니다. 미디어 뷰어에서 열면 이유가 나옵니다.',
     'unreadCelReadAgain': '다시 읽기',
     'unreadCelReadAgainToDraw':
         '잃는 것은 없습니다. 읽히면 창이 닫히고 그 그림에 그대로 그립니다. 안 읽히면 창이 남습니다.',
@@ -7879,6 +8191,8 @@ enum AppStrings {
     'shortcutAction.timeline-comma-n': 'N코마로 설정',
     'shortcutAction.frame-new-drawing': '새 프레임',
     'shortcutAction.layer-add': '새 레이어',
+    'shortcutAction.layer-color-toggle': '레이어 컬러',
+    'shortcutAction.layer-color-presets-manage': '레이어 컬러 프리셋 관리',
     'shortcutAction.frame-blank-exposure': '비우기',
     'shortcutAction.frame-toggle-mark-one': '중간나누기 마크1',
     'shortcutAction.frame-toggle-mark': '중간나누기 마크2',
@@ -7900,7 +8214,8 @@ enum AppStrings {
     'shortcutAction.edit-delete': '삭제',
     'shortcutAction.edit-duplicate': '복제',
     'shortcutAction.edit-merge': '병합',
-    'shortcutAction.edit-replace-colour': '색 변환',
+    'shortcutAction.edit-replace-target-colour': '대상 색 변환',
+    'shortcutAction.edit-replace-colour': '전체 색 변환',
     'shortcutAction.edit-clear-pixels': '픽셀 비우기',
     'shortcutAction.edit-binarize': '2치화',
     'shortcutAction.edit-delete-colour': '색 삭제',
@@ -7950,6 +8265,8 @@ enum AppStrings {
     'effectKind.radialBlur': '방사형 흐림',
     'effectKind.cameraLensBlur': '카메라 렌즈 흐림',
     'effectKind.linearColorKey': '선형 색상 키',
+    'effectKind.mask': '마스크',
+    'effectKind.layerColor': '레이어 컬러',
     'effectKind.celNumber': '셀 번호',
     'effectKind.equalizer': '이퀄라이저',
     'effectKind.compressor': '컴프레서',
@@ -7977,6 +8294,8 @@ enum AppStrings {
     'effectParameter.blurLength': '흐림 길이',
     'effectParameter.keyColor': '키 색',
     'effectParameter.ink': '잉크',
+    'effectParameter.layerColorMain': '레이어 컬러',
+    'effectParameter.layerColorSub': '서브 컬러',
     'effectParameter.tolerance': '허용차',
     'effectParameter.amount': '적용량',
     'effectParameter.keyOperation': '키 작업',
@@ -8007,6 +8326,18 @@ enum AppStrings {
     'effectParameter.release': '릴리즈',
     'effectParameter.makeup': '메이크업',
     'effectParameter.effectOpacity': '효과 불투명도',
+    'effectParameter.maskShape': '작성 타입',
+    'effectParameter.maskDraw': '작성',
+    'effectParameter.maskMode': '모드',
+    'effectParameter.maskInverted': '반전',
+    'effectParameter.maskCenter': '중심',
+    'effectParameter.maskWidth': '너비',
+    'effectParameter.maskHeight': '높이',
+    'effectParameter.maskRotation': '회전',
+    'effectParameter.maskPath': '패스',
+    'effectParameter.maskFeather': '마스크 페더',
+    'effectParameter.maskOpacity': '마스크 불투명도',
+    'effectParameter.maskExpansion': '마스크 확장',
     'effectChoice.keyColors': '키 색상',
     'effectChoice.keepColors': '색상 유지',
     'effectChoice.horizontalAndVertical': '가로 및 세로',
@@ -8027,6 +8358,14 @@ enum AppStrings {
     'effectChoice.heptagon': '칠각형',
     'effectChoice.octagon': '팔각형',
     'effectChoice.nonagon': '구각형',
+    'effectChoice.rect': '사각형',
+    'effectChoice.ellipse': '타원',
+    'effectChoice.regularPolygon': '정다각형',
+    'effectChoice.polygon': '다각형',
+    'effectChoice.lasso': '올가미',
+    'effectChoice.add': '더하기',
+    'effectChoice.subtract': '빼기',
+    'effectChoice.intersect': '교차',
     'effectChoice.decagon': '십각형',
     'effectChoice.luminance': '광도',
     'effectChoice.red': '빨강',
@@ -8048,11 +8387,10 @@ enum AppStrings {
     'cutEndLine': '컷 길이',
     'shortcutAction.cut-new': '새 컷',
     'shortcutAction.cut-rename': '컷 이름 변경',
-    'shortcutAction.cut-edit-note': '컷 메모 편집',
-    'shortcutAction.cut-settings': '컷 설정',
+    'shortcutAction.cut-settings': '컷 스태프',
     'shortcutAction.effect-presets-manage': '프리셋 관리',
     'shortcutAction.cut-end-line': '컷 길이',
-    'cutSettingsTitle': '컷 설정',
+    'cutOwnSetting': '컷 설정',
     'mediaActions': '미디어 작업',
     'mediaPoolEmpty': '미디어가 없습니다',
     'mediaRename': '미디어 이름 변경',
@@ -8085,6 +8423,7 @@ enum AppStrings {
     'mediaStart': '시작',
     'mediaEnd': '끝',
     'mediaPagesTemplate': '{n}쪽',
+    'maskPathCornersTemplate': '점 {n}개',
     'mediaPresetMenu': '배치 프리셋',
     'mediaPresetSpan': '시작 · 끝',
     'mediaPresetTitleTemplate': '배치 프리셋 — {name}',
@@ -8114,6 +8453,9 @@ enum AppStrings {
     'mediaViewerCannotDisplay': '이 종류의 미디어는 아직 표시할 수 없습니다.',
     'mediaViewerNoPdfRenderer': '이 빌드에는 PDF 렌더러가 없습니다 — PDF 페이지를 표시할 수 없습니다.',
     'mediaViewerNoVideoDecoder': '이 빌드에는 비디오 디코더가 없습니다 — 동영상을 표시할 수 없습니다.',
+    'mediaViewerNoCodecTemplate':
+        '이 동영상은 {codec} 형식이라 이 기기에서 읽지 못합니다. H.264(4:2:0 · 8비트) MP4로 바꾸면 열립니다.',
+    'mediaViewerHevcExtension': 'Microsoft Store의 「HEVC 비디오 확장」을 설치해도 열립니다.',
     'mediaViewerNoAudioDecoder': '이 소리를 읽지 못했습니다 — 파형을 표시할 수 없습니다.',
     'mediaViewerSwap': '반대쪽 뷰어와 맞바꾸기',
     'unsupportedFileTitle': '지원하지 않는 파일',
@@ -8238,7 +8580,7 @@ enum AppStrings {
     'shortcutPresetRename': '프리셋 이름 바꾸기',
     'shortcutPresetDuplicate': '프리셋 복제',
     'shortcutPresetExport': '프리셋 내보내기',
-    'shortcutPresetBroughtTemplate': '「{name}」 프리셋을 추가했습니다.',
+    'shortcutPresetBroughtTemplate': '「{name}」 단축키 프리셋을 추가했습니다.',
     'shortcutPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
     'shortcutFileUnreadableTemplate':
         '{name}: 이 파일에서 읽을 단축키가 없습니다.',
@@ -8316,6 +8658,10 @@ enum AppStrings {
     'exPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
     'exBaseName': '기본 이름',
     'exSuffix': '접미사',
+    'exSuffixLabel': '공정 라벨',
+    'exSuffixTip':
+        '파일 이름 끝에 붙는 글자입니다. 공정 라벨이면 수정마다 제 글자가 붙고 '
+        '소재에는 붙지 않습니다. 예: A1e.png, A1.png',
     'exPrefix': '접두사',
     'exLayDirection': '이 그림에 디렉션 적용',
     'exLayGuides': '가이드',
@@ -8332,6 +8678,12 @@ enum AppStrings {
     'exApplyLayerFx': '레이어 FX',
     'exMuxSeMix': 'SE 믹스를 영상에 먹싱',
     'exXdtsInk': '잉크 출력',
+    'exTdtsNewFile': '새 파일',
+    'exTdtsAsTab': '기존 파일에 탭으로',
+    'exTabTakenTitle': '같은 이름의 탭이 있습니다',
+    'exTabTakenBody':
+        '고른 파일에 「{tab}」 탭이 이미 있습니다. 바꿀까요, 새로 더할까요?',
+    'exTabAddAnother': '새로 더하기',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}초',
     'exLabel': '라벨',
     'exApply': '적용',
@@ -8403,13 +8755,25 @@ enum AppStrings {
     'importWarning.clippingNotApplied': '{name}: 클리핑 마스크는 적용하지 않았습니다.',
     'importWarning.layerEffectsNotApplied': '{name}: 레이어 효과는 적용하지 않았습니다.',
     'importWarning.layerMaskNotApplied': '{name}: 레이어 마스크는 적용하지 않았습니다.',
+    'importWarning.trackMatteNotApplied': '{name}: 트랙 매트는 적용하지 않았습니다.',
     'importWarning.lockNotImported': '{name}: 잠금을 푼 채로 가져왔습니다.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: Border Type 의 Reflect · Wrap Around 는 After Effects 에 없어 「가장자리 픽셀 반복」으로 내보냈습니다.',
     'importWarning.borderTypeAsBlack':
         '{name}: After Effects 의 방향 흐림 · 방사형 흐림에는 Border Type 이 없어 Black 으로 내보냈습니다.',
-    'importWarning.blendAsNearest':
-        '{name}: 블렌드 모드 "{mode}" 는 After Effects 에 없어 "{nearest}" 로 내보냈습니다.',
+    'importWarning.maskModeAsItOpens':
+        '{name}: After Effects 에서는 마스크의 모드와 반전에 키를 줄 수 없어, 첫 프레임의 값으로 내보냈습니다.',
+    'importWarning.tdtsHasNoSuchTerm': '{name}: "{term}" 지시는 TDTS 에 번호가 없어 적지 않았습니다.',
+    'importWarning.tdtsHasTermByStrength':
+        '{name}: "{term}" 는 TDTS 에 세기(약 · 중 · 강)로만 있어, 세기를 고르지 않은 것은 적지 않았습니다.',
+    'importWarning.tdtsHasNoWritingBeside':
+        '{name}: 지시 옆의 글과 A→B 는 TDTS 에 적을 자리가 없어 적지 않았습니다.',
+    'importWarning.tdtsHandedOverLacks':
+        '{name}: 고른 파일에 이 컷의 시트가 없어 새 파일로 내보냈습니다.',
+    'importWarning.xdtsTermToeiLacks':
+        '{name}: "{term}" 지시는 도에이 디지털 타임시트의 목록에 없어, 그 앱에서는 이름 없이 페이드처럼 보입니다.',
+    'importWarning.xdtsTermToeiHasByStrength':
+        '{name}: "{term}" 는 도에이 디지털 타임시트에 세기(약 · 중 · 강)로만 있어, 세기를 고르지 않은 것은 그 앱에서 이름 없이 페이드처럼 보입니다.',
     'importWarning.psdBlend': '{name}: 블렌드 모드 "{mode}" 에 해당하는 것이 없습니다 — 보통으로 설정했습니다.',
     'importWarning.folderNoCutNumber': '폴더 이름에서 컷 번호를 찾지 못했습니다.',
     'importWarning.tvpMuted': '{file}: 트랙이 뮤트 상태였습니다 — 소리는 그대로 연결합니다.',
@@ -8456,14 +8820,6 @@ enum AppStrings {
         '이 브러시 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
         '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackEmpty': '이 브러시 파일에는 브러시가 없습니다.',
-    'importWarning.sheetFormNotOurs': '이 파일은 Anicel 용지 파일이 아닙니다.',
-    'importWarning.sheetFormNewer':
-        '이 용지 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
-        '이 빌드는 {readable} 까지 읽습니다.',
-    'importWarning.fxPresetNotOurs': '이 파일은 Anicel 이펙트 프리셋 파일이 아닙니다.',
-    'importWarning.fxPresetNewer':
-        '이 이펙트 프리셋 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
-        '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackDamaged': '이 브러시 파일은 손상되어 읽지 못했습니다.',
     'importWarning.abrTooShort': 'ABR 파일이라기엔 너무 짧습니다.',
     'importWarning.abrOldVersion':
@@ -8741,6 +9097,7 @@ enum AppStrings {
     'brHardness': '경도',
     'stepUp': '한 걸음 올리기',
     'stepDown': '한 걸음 내리기',
+    'stepsFollowToolSizesTemplate': '{panel} 패널에 있는 크기 순서를 따릅니다.',
     'brEdgeNone': '없음',
     'brSpacing': '간격',
     'brAngle': '각도',
@@ -8805,7 +9162,12 @@ enum AppStrings {
     'brBlendMode': '브러시 합성 모드',
     'brDualBlend': '듀얼 합성',
     'brTextureMode': '텍스처 합성',
+    'brTextureModeCompare': '비교',
+    'brTextureModeOutline': '윤곽',
     'brTextureModeHeight': '높이',
+    'brTextureModeGentleHeight': '높이 (완만)',
+    'brTextureModeLinearHeight': '선형 높이',
+    'brTextureModeOfPhotoshopTemplate': '{name} (포토샵)',
     'brEditGroup': '그룹 편집',
     'brFolderIcon': '폴더 아이콘',
     'brFolderName': '폴더 이름',
@@ -8975,6 +9337,16 @@ enum AppStrings {
     'imIntoSettings': '설정',
     'imSettingsGoInPlace': '「설정」에 넣는 항목은 지금 것이 사라집니다.',
     'imSettingsUnreadable': '읽을 수 없음',
+    'settingsRowSheetLaying': '타임시트 반영',
+    'imOntoOpenCut': '현재 컷',
+    'imOntoNumberedCut': '번호의 컷',
+    'imOntoCutNamedTemplate': '컷 {name}',
+    'imRowsNotOnSheetLeave': '나머지 레이어 그대로',
+    'imRowsNotOnSheetHide': '나머지 레이어 숨기기',
+    'imRowsNotOnSheetDelete': '나머지 레이어 지우기',
+    'imRowsNotOnSheetHoldPictures': '지우기(그림이 있음)',
+    'imSheetSoundsLostTemplate':
+        '{name}: 시트에 맞는 대사가 없어 소리가 빠졌습니다 — {sounds}',
     'brExportNotWrittenTemplate': '브러시 파일을 쓰지 못했습니다: {error}',
     'brExportedOneTemplate': '브러시 「{name}」 내보냈습니다.',
     'brExportedManyTemplate': '브러시 {count}개를 내보냈습니다.',
@@ -8988,6 +9360,8 @@ enum AppStrings {
     'fxPluginReplacesTemplate': '이 기기의 {version} 버전을 대신합니다.',
     'fxPluginInstalledTemplate': 'FX 플러그인 「{name}」을(를) 설치했습니다.',
     'fxPluginUnreadableTemplate': '「{file}」은(는) 읽을 수 있는 FX 플러그인이 아닙니다.',
+    'fxPluginNeedsAnicelTemplate':
+        'FX 플러그인 「{file}」은(는) Anicel {version} 이상이 필요합니다.',
     'fxPluginUnopenedTemplate':
         '「{file}」을(를) 이 기기에서 FX 플러그인으로 열 수 없습니다: {why}',
     'fxPluginsOfDevice': '이 기기의 플러그인',
@@ -9046,6 +9420,7 @@ enum AppStrings {
     'tlSoloColor': '색 솔로',
     'tlSoloTake': '테이크 솔로',
     'tlSoloClips': '클리핑 솔로',
+    'tlSoloMattes': '트랙 매트 솔로',
     'tlSoloFxOnRows': 'FX 켜진 행 솔로',
     'tlSoloSheetOnRows': '시트 켜진 행 솔로',
     'tlApplyAllFx': 'FX 모두 적용',
@@ -9055,6 +9430,7 @@ enum AppStrings {
     'tlClearMarkFilter': '마크 필터 해제',
     'tlClearTakeFilter': '테이크 솔로 지우기',
     'tlClearAllClips': '클리핑 모두 해제',
+    'tlClearAllMattes': '트랙 매트 모두 해제',
     'tlColVisibility': '표시 열',
     'tlColLayerKind': '레이어 종류 열',
     'tlColOnionSkin': '어니언 스킨 열',
@@ -9064,6 +9440,7 @@ enum AppStrings {
     'tlColMark': '마크 열',
     'tlColTake': '테이크 열',
     'tlColClip': '클리핑 열',
+    'tlColMatte': '트랙 매트 열',
     'tlColTimesheet': '타임시트 열',
     'tlShowXSheet': 'X시트로 보기',
     'tlShowTimeline': '타임라인으로 보기',
@@ -9112,6 +9489,10 @@ enum AppStrings {
     'laneGraphSnapOn': '스냅 (켜짐)',
     'railClipOn': '아래 레이어로 클리핑 (켜짐)',
     'railClip': '아래 레이어로 클리핑',
+    'railMatte': '트랙 매트',
+    'railMatteByLuminance': '루미넌스로 자르기',
+    'railMatteByAlpha': '알파로 자르기',
+    'railMatteInverted': '반전',
     'tlLayerMark': '레이어 마크',
     'tlLayerMarkNone': '라벨 없음',
     'tlLayerMarkSource': '소재',
@@ -9236,14 +9617,29 @@ enum AppStrings {
     'tlEffectsOfSound': '오디오',
     'tlEffectsOfPicture': '영상',
     'fxPresetsTitle': '이펙트 프리셋',
-    'fxPresetSave': '고른 이펙트 저장',
-    'fxPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
-    'fxPresetRename': '프리셋 이름 바꾸기',
-    'fxPresetExport': '내보내기…',
-    'fxPresetImport': '불러오기…',
-    'fxPresetDelete': '프리셋 삭제',
-    'fxPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
-    'fxPresetBroughtTemplate': '「{name}」 프리셋을 추가했습니다.',
+    'fxPresetAdd': '고른 이펙트로 프리셋 추가',
+    'keptPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
+    'keptPresetRename': '프리셋 이름 바꾸기',
+    'keptPresetExport': '내보내기…',
+    'keptPresetImport': '파일에서 불러오기…',
+    'keptPresetDelete': '프리셋 삭제',
+    'keptPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
+    'fxPresetBroughtTemplate': '「{name}」 이펙트 프리셋을 추가했습니다.',
+    'presetKindPalette': '팔레트',
+    'presetKindShortcuts': '단축키',
+    'presetKindSheetForm': '회사 용지',
+    'presetKindFx': '이펙트',
+    'labelWordsTitle': '색 라벨 설정',
+    'labelWordsLanguage': '언어',
+    'labelWordsStages': '공정',
+    'labelWordsCorrections': '수정',
+    'labelWordsShortForm': '축약어',
+    'labelWordsResetAll': '모두 초기화',
+    'labelWordsBrought': '색 라벨 설정을 불러왔습니다.',
+    'labelWordsSuffixLettersOnly': '접미사는 영문자 a–z 만 쓸 수 있습니다.',
+    'labelWordsSuffixTaken': '다른 수정과 같은 접미사입니다.',
+    'presetsUnreadTemplate':
+        '{name}: 이 버전의 Anicel 에서 읽지 못하는 프리셋이 들어 있습니다.',
     'tlAddEffectTemplate': '{name} 추가',
     'tlDropIntoFolderTemplate': '{name} 안으로',
     'tlDropOutOfFolder': '폴더 밖으로',
@@ -9259,6 +9655,7 @@ enum AppStrings {
     'tlMergeChanges': '달라지는 것',
     'tlMergeChangeBlend': '표준이 아닌 합성 모드가 섞여 있습니다 — 병합한 레이어는 표준이 됩니다',
     'tlMergeChangeClip': '고른 레이어와 고르지 않은 레이어가 클리핑으로 이어져 있습니다',
+    'tlMergeChangeReadBy': '고른 레이어를 고르지 않은 레이어가 매트나 흐림 맵으로 쓰고 있습니다',
     'tlMergeChangeFolder': '병합한 레이어가 놓일 폴더의 효과가 그 폴더 밖에서 온 레이어에도 걸립니다',
     'tlMergeChangeRiderOver': '어태치 레이어가 다른 그림을 덮게 됩니다',
     'tlMergeChangeRiderUnder': '어태치 레이어가 다른 그림 밑으로 들어갑니다',
@@ -9317,6 +9714,9 @@ enum AppStrings {
     'launchProgressRunning': 'Préparation…',
     'launchNoticeTitle': 'À propos de cette version',
     'launchNoticeDontShowAgain': 'Ne plus afficher',
+    'launchNoticeSeePictures': 'Voir en images',
+    'pageNotOpenedTemplate':
+        "Aucun navigateur n'a pu être ouvert. Adresse de la page :\n{address}",
     'usageStatsSend': "Envoyer des statistiques d'utilisation",
     'usageStatsHelp':
         "Activé, l'app envoie de façon anonyme, à son ouverture, toutes les "
@@ -9343,6 +9743,10 @@ enum AppStrings {
     'firstRunChangeLater':
         'Vous pouvez les changer à tout moment dans les Préférences.',
     'firstRunStart': 'Commencer',
+    'firstRunPenHeading': 'Stylet',
+    'firstRunTabletStandard': 'Standard',
+    'firstRunPaperGoes':
+        'Ce que vous dessinez disparaît quand vous fermez cette fenêtre.',
     'programLanguageLabel': 'Langue du programme',
     'notationLanguageLabel': 'Langue de notation',
     'programLanguageHelp': 'Menus, panneaux et libellés.',
@@ -9367,6 +9771,11 @@ enum AppStrings {
         "L'ouvrir ?",
     'commonNotice': 'Avis',
     'tlSharedColourEdit': 'Édition couleur',
+    'tlLayerColorKeepAsDefault': 'Enregistrer par défaut',
+    'layerColorPresetsTitle': 'Préréglages de couleur du calque',
+    'layerColorPresetAdd': 'Ajouter un préréglage de ces couleurs',
+    'layerColorPresetBroughtTemplate':
+        'Préréglage de couleur du calque « {name} » ajouté.',
     'exportNoCuts': 'Ce projet ne contient aucun plan à exporter.',
     'exportQueueEmpty': 'Aucune tâche dans la file',
     'exportPresetsEmpty': 'Aucun préréglage',
@@ -9439,7 +9848,6 @@ enum AppStrings {
     'commonPreview': 'Aperçu',
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': 'Modifier le nom',
-    'editNoteAction': 'Modifier la note',
     'editConteWordsAction': "Modifier l'action",
     'renameLayerEmpty': 'Le nom du calque ne peut pas être vide.',
     'renameCutEmpty': 'Le nom du plan ne peut pas être vide.',
@@ -9623,6 +10031,7 @@ enum AppStrings {
     'shortcutAction.file-open-folder': 'Ouvrir un dossier',
     'shortcutAction.file-open-photos': 'Ouvrir depuis la photothèque',
     'shortcutAction.file-open-camera': "Ouvrir depuis l'appareil photo",
+    'shortcutAction.file-open-clipboard': 'Ouvrir depuis le presse-papiers',
     'shortcutAction.file-export': 'Exporter',
     'shortcutAction.edit-keyboard-shortcuts': 'Raccourcis clavier',
     'shortcutAction.edit-preferences': 'Préférences',
@@ -9631,6 +10040,7 @@ enum AppStrings {
     'menuAction.file-open': 'Fichiers',
     'menuAction.file-open-photos': 'Photothèque',
     'menuAction.file-open-camera': 'Appareil photo',
+    'menuAction.file-open-clipboard': 'Presse-papiers',
     'menuAction.project-settings': 'Réglages du projet',
     'shortcutAction.cut-create-linked': 'Créer un plan lié',
     'shortcutAction.cut-convert-linked': 'Convertir en plan lié',
@@ -9741,6 +10151,8 @@ enum AppStrings {
     'mapRedo': 'Rétablir',
     'holdReturnToTool': "Revenir à l'outil",
     'holdKeep': 'Conserver',
+    'macMenuHide': 'Masquer Anicel',
+    'macMenuQuit': 'Quitter Anicel',
     'prefsTitle': 'Préférences',
     'prefsInput': 'Saisie',
     'prefsAutosave': 'Sauvegarde auto',
@@ -9941,6 +10353,12 @@ enum AppStrings {
         "La copie de ce dessin que l'application avait mise de côté dans son "
         'propre dossier de travail quand la mémoire était pleine est là, mais '
         'elle ne se lit pas, même relue.',
+    'unreadCelMovieGone':
+        "Ce dessin est une image d'un film dont le fichier a disparu — "
+        'supprimé ou déplacé.',
+    'unreadCelMovieUnread':
+        "Ce dessin est une image d'un film que cet appareil ne peut pas "
+        'lire. Ouvert dans la visionneuse, le film dit pourquoi.',
     'unreadCelReadAgain': 'Relire',
     'unreadCelReadAgainToDraw':
         "Rien n'est perdu. S'il se lit, cette fenêtre se ferme et vous "
@@ -10283,6 +10701,9 @@ enum AppStrings {
     'shortcutAction.timeline-comma-n': 'Régler sur N commas',
     'shortcutAction.frame-new-drawing': 'Nouvelle image',
     'shortcutAction.layer-add': 'Nouveau calque',
+    'shortcutAction.layer-color-toggle': 'Couleur du calque',
+    'shortcutAction.layer-color-presets-manage':
+        'Gérer les préréglages de couleur du calque',
     'shortcutAction.frame-blank-exposure': 'Vider',
     'shortcutAction.frame-toggle-mark-one': "Repère d'intervalle 1",
     'shortcutAction.frame-toggle-mark': "Repère d'intervalle 2",
@@ -10306,7 +10727,8 @@ enum AppStrings {
     'shortcutAction.edit-delete': 'Supprimer',
     'shortcutAction.edit-duplicate': 'Dupliquer',
     'shortcutAction.edit-merge': 'Fusionner',
-    'shortcutAction.edit-replace-colour': 'Remplacer la couleur',
+    'shortcutAction.edit-replace-target-colour': 'Remplacer la couleur cible',
+    'shortcutAction.edit-replace-colour': 'Remplacer toutes les couleurs',
     'shortcutAction.edit-clear-pixels': 'Effacer les pixels',
     'shortcutAction.edit-binarize': 'Binariser',
     'shortcutAction.edit-delete-colour': 'Supprimer la couleur',
@@ -10356,6 +10778,8 @@ enum AppStrings {
     'effectKind.radialBlur': 'Flou radial',
     'effectKind.cameraLensBlur': 'Flou objectif appareil photo',
     'effectKind.linearColorKey': 'Masquage linéaire par couleur',
+    'effectKind.mask': 'Masque',
+    'effectKind.layerColor': 'Couleur du calque',
     'effectKind.celNumber': 'Numéro de cellulo',
     'effectKind.equalizer': 'Égaliseur',
     'effectKind.compressor': 'Compresseur',
@@ -10383,6 +10807,8 @@ enum AppStrings {
     'effectParameter.blurLength': 'Longueur du flou',
     'effectParameter.keyColor': 'Couleur de la clé',
     'effectParameter.ink': 'Encre',
+    'effectParameter.layerColorMain': 'Couleur du calque',
+    'effectParameter.layerColorSub': 'Couleur secondaire',
     'effectParameter.tolerance': 'Tolérance',
     'effectParameter.amount': 'Quantité',
     'effectParameter.keyOperation': 'Opération',
@@ -10413,6 +10839,18 @@ enum AppStrings {
     'effectParameter.release': 'Relâchement',
     'effectParameter.makeup': 'Gain de compensation',
     'effectParameter.effectOpacity': "Opacité de l'effet",
+    'effectParameter.maskShape': 'Type de forme',
+    'effectParameter.maskDraw': 'Tracer',
+    'effectParameter.maskMode': 'Mode',
+    'effectParameter.maskInverted': 'Inversé',
+    'effectParameter.maskCenter': 'Centre',
+    'effectParameter.maskWidth': 'Largeur',
+    'effectParameter.maskHeight': 'Hauteur',
+    'effectParameter.maskRotation': 'Rotation',
+    'effectParameter.maskPath': 'Tracé',
+    'effectParameter.maskFeather': 'Contour progressif du masque',
+    'effectParameter.maskOpacity': 'Opacité du masque',
+    'effectParameter.maskExpansion': 'Extension du masque',
     'effectChoice.keyColors': 'Masquer',
     'effectChoice.keepColors': 'Conserver',
     'effectChoice.horizontalAndVertical': 'Horizontale et verticale',
@@ -10433,6 +10871,14 @@ enum AppStrings {
     'effectChoice.heptagon': 'Heptagone',
     'effectChoice.octagon': 'Octogone',
     'effectChoice.nonagon': 'Ennéagone',
+    'effectChoice.rect': 'Rectangle',
+    'effectChoice.ellipse': 'Ellipse',
+    'effectChoice.regularPolygon': 'Polygone régulier',
+    'effectChoice.polygon': 'Polygone',
+    'effectChoice.lasso': 'Lasso',
+    'effectChoice.add': 'Addition',
+    'effectChoice.subtract': 'Soustraction',
+    'effectChoice.intersect': 'Intersection',
     'effectChoice.decagon': 'Décagone',
     'effectChoice.luminance': 'Luminance',
     'effectChoice.red': 'Rouge',
@@ -10452,11 +10898,10 @@ enum AppStrings {
     'cutEndLine': 'Durée du plan',
     'shortcutAction.cut-new': 'Nouveau plan',
     'shortcutAction.cut-rename': 'Renommer le plan',
-    'shortcutAction.cut-edit-note': 'Modifier la note du plan',
-    'shortcutAction.cut-settings': 'Réglages du plan',
+    'shortcutAction.cut-settings': 'Équipe du plan',
     'shortcutAction.effect-presets-manage': 'Gérer les préréglages',
     'shortcutAction.cut-end-line': 'Durée du plan',
-    'cutSettingsTitle': 'Réglages du plan',
+    'cutOwnSetting': 'Réglages du plan',
     'mediaActions': 'Actions média',
     'mediaPoolEmpty': 'Aucun média',
     'mediaRename': 'Renommer le média',
@@ -10488,6 +10933,7 @@ enum AppStrings {
     'mediaStart': 'Début',
     'mediaEnd': 'Fin',
     'mediaPagesTemplate': '{n} p.',
+    'maskPathCornersTemplate': '{n} points',
     'mediaPresetMenu': 'Préréglage de placement',
     'mediaPresetSpan': 'Début · Fin',
     'mediaPresetTitleTemplate': 'Préréglage de placement — {name}',
@@ -10522,6 +10968,12 @@ enum AppStrings {
     'mediaViewerNoVideoDecoder':
         'Pas de décodeur vidéo dans cette version — les films ne peuvent '
         'pas être affichés.',
+    'mediaViewerNoCodecTemplate':
+        'Ce film est en {codec}, que rien sur cet appareil ne sait lire. '
+        'Converti en MP4 H.264 (4:2:0, 8 bits), il s’ouvre.',
+    'mediaViewerHevcExtension':
+        'Installer « Extensions vidéo HEVC » depuis le Microsoft Store '
+        'l’ouvre aussi.',
     'mediaViewerNoAudioDecoder':
         'Ce son n\'a pas pu être lu — aucune forme d\'onde à afficher.',
     'unsupportedFileTitle': 'Fichier non pris en charge',
@@ -10654,7 +11106,8 @@ enum AppStrings {
     'shortcutPresetRename': 'Renommer le préréglage',
     'shortcutPresetDuplicate': 'Dupliquer le préréglage',
     'shortcutPresetExport': 'Exporter le préréglage',
-    'shortcutPresetBroughtTemplate': 'Préréglage « {name} » ajouté.',
+    'shortcutPresetBroughtTemplate':
+        'Préréglage de raccourcis « {name} » ajouté.',
     'shortcutPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
     'shortcutFileUnreadableTemplate':
         '{name} : aucun raccourci lisible dans ce fichier.',
@@ -10738,6 +11191,10 @@ enum AppStrings {
     'exPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
     'exBaseName': 'Nom de base',
     'exSuffix': 'Suffixe',
+    'exSuffixLabel': 'Étiquette',
+    'exSuffixTip':
+        'Ce qui termine le nom du fichier. Par l\'étiquette, chaque correction '
+        'a ses lettres et un original aucune. Ex. : A1e.png, A1.png',
     'exPrefix': 'Préfixe',
     'exLayDirection': 'Poser une direction sur ce dessin',
     'exLayGuides': 'Repères',
@@ -10755,6 +11212,12 @@ enum AppStrings {
     'exApplyLayerFx': 'FX de calque',
     'exMuxSeMix': 'Intégrer le mixage SE dans la vidéo',
     'exXdtsInk': "Sortie de l'encre",
+    'exTdtsNewFile': 'Nouveau fichier',
+    'exTdtsAsTab': 'Nouvel onglet',
+    'exTabTakenTitle': 'Un onglet de ce nom existe',
+    'exTabTakenBody':
+        'Le fichier choisi a déjà un onglet « {tab} ». Le remplacer, ou en ajouter un autre ?',
+    'exTabAddAnother': 'En ajouter un autre',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds} s',
     'exLabel': 'Étiquette',
     'exApply': 'Appliquer',
@@ -10843,13 +11306,26 @@ enum AppStrings {
     'importWarning.clippingNotApplied': '{name} : masque d\'écrêtage non appliqué.',
     'importWarning.layerEffectsNotApplied': '{name} : effets de calque non appliqués.',
     'importWarning.layerMaskNotApplied': '{name} : masque de fusion non appliqué.',
+    'importWarning.trackMatteNotApplied': '{name} : cache par piste non appliqué.',
     'importWarning.lockNotImported': '{name} : importé déverrouillé.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name} : Border Type Reflect et Wrap Around n\'existent pas dans After Effects — exportés en « Répéter les pixels du contour ».',
     'importWarning.borderTypeAsBlack':
         '{name} : Flou directionnel et Flou radial d\'After Effects n\'ont pas de Border Type — exportés en Black.',
-    'importWarning.blendAsNearest':
-        '{name} : le mode de fusion « {mode} » n\'existe pas dans After Effects — exporté en « {nearest} ».',
+    'importWarning.maskModeAsItOpens':
+        '{name} : After Effects ne peut pas animer le Mode ni l\'option Inversé d\'un masque — exportés avec la valeur de la première image.',
+    'importWarning.tdtsHasNoSuchTerm':
+        '{name} : l\'instruction « {term} » n\'a pas de numéro dans le TDTS — non écrite.',
+    'importWarning.tdtsHasTermByStrength':
+        '{name} : le TDTS n\'a « {term} » que par intensité — non écrit là où aucune n\'est choisie.',
+    'importWarning.tdtsHasNoWritingBeside':
+        '{name} : le TDTS n\'a pas de place pour le texte et le A → B d\'une instruction — non écrits.',
+    'importWarning.tdtsHandedOverLacks':
+        '{name} : aucun des fichiers choisis n\'a de feuille de ce plan — exporté dans un nouveau fichier.',
+    'importWarning.xdtsTermToeiLacks':
+        '{name} : la feuille numérique de Toei n\'a pas l\'instruction « {term} » — elle y apparaît comme un fondu sans nom.',
+    'importWarning.xdtsTermToeiHasByStrength':
+        '{name} : la feuille numérique de Toei n\'a « {term} » que par intensité — sans intensité choisie, elle y apparaît comme un fondu sans nom.',
     'importWarning.psdBlend':
         '{name} : le mode de fusion « {mode} » n\'a pas d\'équivalent — réglé '
         'sur normal.',
@@ -10941,18 +11417,6 @@ enum AppStrings {
         '{readable}.',
     'importWarning.brushPackEmpty':
         'Ce fichier de pinceaux ne contient aucun pinceau.',
-    'importWarning.sheetFormNotOurs':
-        'Ce fichier n’est pas un fichier de papier Anicel.',
-    'importWarning.sheetFormNewer':
-        'Ce fichier de papier a été écrit par une version plus récente '
-        'd’Anicel (format {version}) ; cette version lit jusqu’au format '
-        '{readable}.',
-    'importWarning.fxPresetNotOurs':
-        'Ce fichier n’est pas un fichier de préréglage d’effets Anicel.',
-    'importWarning.fxPresetNewer':
-        'Ce fichier de préréglage d’effets a été écrit par une version plus '
-        'récente d’Anicel (format {version}) ; cette version lit jusqu’au '
-        'format {readable}.',
     'importWarning.brushPackDamaged':
         'Ce fichier de pinceaux est endommagé et n’a pas pu être lu.',
     'importWarning.abrTooShort':
@@ -11253,6 +11717,7 @@ enum AppStrings {
     'brHardness': 'Dureté',
     'stepUp': 'Monter d’un cran',
     'stepDown': 'Baisser d’un cran',
+    'stepsFollowToolSizesTemplate': 'Suit les tailles du panneau {panel}.',
     'brEdgeNone': 'Aucun',
     'brSpacing': 'Espacement',
     'brAngle': 'Angle',
@@ -11281,7 +11746,12 @@ enum AppStrings {
     'brTexture': 'Texture',
     'brTextureDensity': 'Densité',
     'brTextureMode': 'Mode de texture',
+    'brTextureModeCompare': 'Comparaison',
+    'brTextureModeOutline': 'Contour',
     'brTextureModeHeight': 'Hauteur',
+    'brTextureModeGentleHeight': 'Hauteur (douce)',
+    'brTextureModeLinearHeight': 'Hauteur linéaire',
+    'brTextureModeOfPhotoshopTemplate': '{name} (Photoshop)',
     'brAddTipImage': 'Ajouter une pointe depuis une image',
     'brRenameTip': 'Renommer la pointe',
     'brDeleteTip': 'Supprimer la pointe',
@@ -11498,6 +11968,17 @@ enum AppStrings {
     'imSettingsGoInPlace':
         'Ce qui va dans Préférences remplace l’actuel — il sera perdu.',
     'imSettingsUnreadable': 'Illisible',
+    'settingsRowSheetLaying': 'Application d\'une feuille de temps',
+    'imOntoOpenCut': 'Plan actuel',
+    'imOntoNumberedCut': 'Plan de ce numéro',
+    'imOntoCutNamedTemplate': 'Plan {name}',
+    'imRowsNotOnSheetLeave': 'Laisser les autres calques',
+    'imRowsNotOnSheetHide': 'Masquer les autres calques',
+    'imRowsNotOnSheetDelete': 'Supprimer les autres calques',
+    'imRowsNotOnSheetHoldPictures': 'Supprimer (avec dessins)',
+    'imSheetSoundsLostTemplate':
+        '{name} : aucune réplique de la feuille pour ces sons, ils ont été '
+        'retirés — {sounds}',
     'brExportNotWrittenTemplate':
         'Impossible d’écrire le fichier de pinceaux : {error}',
     'brExportedOneTemplate': 'Pinceau exporté : « {name} ».',
@@ -11516,6 +11997,9 @@ enum AppStrings {
     'fxPluginInstalledTemplate': 'Plug-in FX « {name} » installé.',
     'fxPluginUnreadableTemplate':
         '« {file} » n’est pas un plug-in FX lisible par cette application.',
+    'fxPluginNeedsAnicelTemplate':
+        'Le plug-in FX « {file} » nécessite Anicel {version} ou une version '
+        'ultérieure.',
     'fxPluginUnopenedTemplate':
         '« {file} » n’a pas pu être ouvert comme plug-in FX sur cet '
         'appareil : {why}',
@@ -11568,6 +12052,7 @@ enum AppStrings {
     'tlSoloColor': 'Solo par couleur',
     'tlSoloTake': 'Solo par prise',
     'tlSoloClips': 'Solo des calques écrêtés',
+    'tlSoloMattes': 'Solo des calques à cache par piste',
     'tlSoloFxOnRows': 'Solo des lignes avec FX',
     'tlSoloSheetOnRows': 'Solo des lignes sur la feuille',
     'tlApplyAllFx': 'Appliquer tous les FX',
@@ -11577,6 +12062,7 @@ enum AppStrings {
     'tlClearMarkFilter': 'Effacer le filtre de repères',
     'tlClearTakeFilter': 'Effacer le solo de prise',
     'tlClearAllClips': 'Libérer tous les masques d’écrêtage',
+    'tlClearAllMattes': 'Libérer tous les caches par piste',
     'tlColVisibility': 'Colonne visibilité',
     'tlColLayerKind': 'Colonne type de calque',
     'tlColOnionSkin': "Colonne pelure d'oignon",
@@ -11586,6 +12072,7 @@ enum AppStrings {
     'tlColMark': 'Colonne repère',
     'tlColTake': 'Colonne prise',
     'tlColClip': 'Colonne masque d’écrêtage',
+    'tlColMatte': 'Colonne cache par piste',
     'tlColTimesheet': 'Colonne feuille de temps',
     'tlShowXSheet': "Afficher en feuille d'exposition",
     'tlShowTimeline': 'Afficher en timeline',
@@ -11635,6 +12122,10 @@ enum AppStrings {
     'laneGraphSnapOn': 'Magnétisme (activé)',
     'railClipOn': 'Masque d’écrêtage sur le calque inférieur (activé)',
     'railClip': 'Masque d’écrêtage sur le calque inférieur',
+    'railMatte': 'Cache par piste',
+    'railMatteByLuminance': 'Découper par luminance',
+    'railMatteByAlpha': 'Découper par alpha',
+    'railMatteInverted': 'Inverser',
     'tlLayerMark': 'Repère de calque',
     'tlLayerMarkNone': 'Aucune étiquette',
     'tlLayerMarkSource': 'Matériel',
@@ -11742,14 +12233,30 @@ enum AppStrings {
     'tlEffectsOfSound': 'Audio',
     'tlEffectsOfPicture': 'Vidéo',
     'fxPresetsTitle': 'Préréglages d’effets',
-    'fxPresetSave': 'Enregistrer les effets choisis',
-    'fxPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
-    'fxPresetRename': 'Renommer le préréglage',
-    'fxPresetExport': 'Exporter…',
-    'fxPresetImport': 'Importer…',
-    'fxPresetDelete': 'Supprimer le préréglage',
-    'fxPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
-    'fxPresetBroughtTemplate': 'Préréglage « {name} » ajouté.',
+    'fxPresetAdd': 'Ajouter un préréglage des effets choisis',
+    'keptPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
+    'keptPresetRename': 'Renommer le préréglage',
+    'keptPresetExport': 'Exporter…',
+    'keptPresetImport': 'Importer un fichier…',
+    'keptPresetDelete': 'Supprimer le préréglage',
+    'keptPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
+    'fxPresetBroughtTemplate': 'Préréglage d’effets « {name} » ajouté.',
+    'presetKindPalette': 'Palette',
+    'presetKindShortcuts': 'Raccourcis',
+    'presetKindSheetForm': 'Papier de studio',
+    'presetKindFx': 'Effets',
+    'labelWordsTitle': 'Réglages des étiquettes de couleur',
+    'labelWordsLanguage': 'Langue',
+    'labelWordsStages': 'Étapes',
+    'labelWordsCorrections': 'Corrections',
+    'labelWordsShortForm': 'Abréviation',
+    'labelWordsResetAll': 'Tout réinitialiser',
+    'labelWordsBrought': 'Réglages des étiquettes de couleur importés.',
+    'labelWordsSuffixLettersOnly': 'Un suffixe ne prend que les lettres a–z.',
+    'labelWordsSuffixTaken': 'Une autre correction a ce suffixe.',
+    'presetsUnreadTemplate':
+        '{name} : contient un préréglage que cette version d’Anicel ne peut '
+        'pas lire.',
     'tlAddEffectTemplate': 'Ajouter {name}',
     'tlDropIntoFolderTemplate': 'dans {name}',
     'tlDropOutOfFolder': 'hors du dossier',
@@ -11768,6 +12275,8 @@ enum AppStrings {
         'Un calque a son propre mode de fusion — le résultat sera Normal',
     'tlMergeChangeClip':
         'Un écrêtage relie un calque choisi à un calque non choisi',
+    'tlMergeChangeReadBy':
+        'Un calque non choisi utilise un calque choisi comme cache ou carte',
     'tlMergeChangeFolder':
         "Le dossier du résultat s'applique à des calques venus d'ailleurs",
     'tlMergeChangeRiderOver':
@@ -11873,6 +12382,8 @@ enum AppStrings {
     'launchProgressRunning': '正在准备…',
     'launchNoticeTitle': '本版本说明',
     'launchNoticeDontShowAgain': '不再显示',
+    'launchNoticeSeePictures': '看图了解',
+    'pageNotOpenedTemplate': '无法打开浏览器。网页地址：\n{address}',
     'usageStatsSend': '发送使用统计',
     'usageStatsHelp':
         '开启后，会在打开应用时、使用期间每 55 分钟一次以及离开应用时，匿名发送“正在使用”，'
@@ -11889,6 +12400,9 @@ enum AppStrings {
     'firstRunTitle': '初始设置',
     'firstRunChangeLater': '可随时在偏好设置中更改。',
     'firstRunStart': '开始',
+    'firstRunPenHeading': '笔',
+    'firstRunTabletStandard': '标准',
+    'firstRunPaperGoes': '关闭窗口后，所画的内容会消失。',
     'programLanguageLabel': '程序语言',
     'notationLanguageLabel': '标注语言',
     'programLanguageHelp': '菜单、面板与标签的语言。',
@@ -11911,6 +12425,10 @@ enum AppStrings {
     'leftSaveAskTemplate': '保存 {name} 时应用已关闭。要打开吗？',
     'commonNotice': '提示',
     'tlSharedColourEdit': '颜色编辑',
+    'tlLayerColorKeepAsDefault': '存为默认颜色',
+    'layerColorPresetsTitle': '图层颜色预设',
+    'layerColorPresetAdd': '用当前颜色添加预设',
+    'layerColorPresetBroughtTemplate': '已添加图层颜色预设“{name}”。',
     'exportNoCuts': '此项目暂无可导出的镜头。',
     'exportQueueEmpty': '队列中没有任务',
     'exportPresetsEmpty': '没有预设',
@@ -11977,7 +12495,6 @@ enum AppStrings {
     'commonPreview': '预览',
     'windowTitleTemplate': '{action}（{target}）',
     'editNameAction': '编辑名称',
-    'editNoteAction': '编辑备注',
     'editConteWordsAction': '编辑内容',
     'renameLayerEmpty': '图层名称不能为空。',
     'renameCutEmpty': '镜头名称不能为空。',
@@ -12143,6 +12660,7 @@ enum AppStrings {
     'shortcutAction.file-open-folder': '打开文件夹',
     'shortcutAction.file-open-photos': '从照片图库打开',
     'shortcutAction.file-open-camera': '用相机拍摄并打开',
+    'shortcutAction.file-open-clipboard': '从剪贴板打开',
     'shortcutAction.file-export': '导出',
     'shortcutAction.edit-keyboard-shortcuts': '键盘快捷键',
     'shortcutAction.edit-preferences': '偏好设置',
@@ -12151,6 +12669,7 @@ enum AppStrings {
     'menuAction.file-open': '文件',
     'menuAction.file-open-photos': '照片图库',
     'menuAction.file-open-camera': '相机',
+    'menuAction.file-open-clipboard': '剪贴板',
     'menuAction.project-settings': '项目设置',
     'shortcutAction.cut-create-linked': '创建链接镜头',
     'shortcutAction.cut-convert-linked': '转换为链接镜头',
@@ -12236,6 +12755,8 @@ enum AppStrings {
     'mapRedo': '重做',
     'holdReturnToTool': '返回原工具',
     'holdKeep': '保持',
+    'macMenuHide': '隐藏 Anicel',
+    'macMenuQuit': '退出 Anicel',
     'prefsTitle': '偏好设置',
     'prefsInput': '输入',
     'prefsAutosave': '自动保存',
@@ -12393,6 +12914,8 @@ enum AppStrings {
     'unreadCelFileBusy': '存放此画面的项目文件仍在，但重新读取也无法读取。',
     'unreadCelRoomGone': '内存不足时应用移到自己工作文件夹里的此画面的副本已不存在。',
     'unreadCelRoomBusy': '内存不足时应用移到自己工作文件夹里的此画面的副本仍在，但重新读取也无法读取。',
+    'unreadCelMovieGone': '此画面是影片中的一帧，但该影片文件已不存在——已被删除或移动。',
+    'unreadCelMovieUnread': '此画面是影片中的一帧，但本设备无法读取该影片。在媒体查看器中打开可查看原因。',
     'unreadCelReadAgain': '重新读取',
     'unreadCelReadAgainToDraw': '不会丢失任何内容。读取成功则关闭此窗口，可在该画面上照常绘制；读取失败则窗口保留。',
     'unreadCelReadAgainToExport': '不会丢失任何内容。读取成功则带上该画面继续导出；读取失败则窗口保留。',
@@ -12665,6 +13188,8 @@ enum AppStrings {
     'shortcutAction.timeline-comma-n': '设为 N 格',
     'shortcutAction.frame-new-drawing': '新建帧',
     'shortcutAction.layer-add': '新建图层',
+    'shortcutAction.layer-color-toggle': '图层颜色',
+    'shortcutAction.layer-color-presets-manage': '管理图层颜色预设',
     'shortcutAction.frame-blank-exposure': '清空',
     'shortcutAction.frame-toggle-mark-one': '中间画标记1',
     'shortcutAction.frame-toggle-mark': '中间画标记2',
@@ -12686,7 +13211,8 @@ enum AppStrings {
     'shortcutAction.edit-delete': '删除',
     'shortcutAction.edit-duplicate': '创建副本',
     'shortcutAction.edit-merge': '合并',
-    'shortcutAction.edit-replace-colour': '替换颜色',
+    'shortcutAction.edit-replace-target-colour': '替换目标颜色',
+    'shortcutAction.edit-replace-colour': '全部替换颜色',
     'shortcutAction.edit-clear-pixels': '清空像素',
     'shortcutAction.edit-binarize': '二值化',
     'shortcutAction.edit-delete-colour': '删除颜色',
@@ -12736,6 +13262,8 @@ enum AppStrings {
     'effectKind.radialBlur': '径向模糊',
     'effectKind.cameraLensBlur': '摄像机镜头模糊',
     'effectKind.linearColorKey': '线性颜色键',
+    'effectKind.mask': '蒙版',
+    'effectKind.layerColor': '图层颜色',
     'effectKind.celNumber': '赛璐珞编号',
     'effectKind.equalizer': '均衡器',
     'effectKind.compressor': '压缩器',
@@ -12763,6 +13291,8 @@ enum AppStrings {
     'effectParameter.blurLength': '模糊长度',
     'effectParameter.keyColor': '键色',
     'effectParameter.ink': '颜色',
+    'effectParameter.layerColorMain': '图层颜色',
+    'effectParameter.layerColorSub': '辅助颜色',
     'effectParameter.tolerance': '容差',
     'effectParameter.amount': '数量',
     'effectParameter.keyOperation': '主要操作',
@@ -12793,6 +13323,18 @@ enum AppStrings {
     'effectParameter.release': '释放时间',
     'effectParameter.makeup': '补偿增益',
     'effectParameter.effectOpacity': '效果不透明度',
+    'effectParameter.maskShape': '创建类型',
+    'effectParameter.maskDraw': '创建',
+    'effectParameter.maskMode': '模式',
+    'effectParameter.maskInverted': '反转',
+    'effectParameter.maskCenter': '中心',
+    'effectParameter.maskWidth': '宽度',
+    'effectParameter.maskHeight': '高度',
+    'effectParameter.maskRotation': '旋转',
+    'effectParameter.maskPath': '路径',
+    'effectParameter.maskFeather': '蒙版羽化',
+    'effectParameter.maskOpacity': '蒙版不透明度',
+    'effectParameter.maskExpansion': '蒙版扩展',
     'effectChoice.keyColors': '主色',
     'effectChoice.keepColors': '保持颜色',
     'effectChoice.horizontalAndVertical': '水平和垂直',
@@ -12813,6 +13355,14 @@ enum AppStrings {
     'effectChoice.heptagon': '七边形',
     'effectChoice.octagon': '八边形',
     'effectChoice.nonagon': '九边形',
+    'effectChoice.rect': '矩形',
+    'effectChoice.ellipse': '椭圆',
+    'effectChoice.regularPolygon': '正多边形',
+    'effectChoice.polygon': '多边形',
+    'effectChoice.lasso': '套索',
+    'effectChoice.add': '相加',
+    'effectChoice.subtract': '相减',
+    'effectChoice.intersect': '交集',
     'effectChoice.decagon': '十边形',
     'effectChoice.luminance': '明亮度',
     'effectChoice.red': '红色',
@@ -12832,11 +13382,10 @@ enum AppStrings {
     'cutEndLine': '镜头时长',
     'shortcutAction.cut-new': '新建镜头',
     'shortcutAction.cut-rename': '重命名镜头',
-    'shortcutAction.cut-edit-note': '编辑镜头备注',
-    'shortcutAction.cut-settings': '镜头设置',
+    'shortcutAction.cut-settings': '镜头人员',
     'shortcutAction.effect-presets-manage': '管理预设',
     'shortcutAction.cut-end-line': '镜头时长',
-    'cutSettingsTitle': '镜头设置',
+    'cutOwnSetting': '镜头设置',
     'mediaActions': '媒体操作',
     'mediaPoolEmpty': '没有媒体',
     'mediaRename': '重命名媒体',
@@ -12868,6 +13417,7 @@ enum AppStrings {
     'mediaStart': '开始',
     'mediaEnd': '结束',
     'mediaPagesTemplate': '{n}页',
+    'maskPathCornersTemplate': '{n} 个点',
     'mediaPresetMenu': '放置预设',
     'mediaPresetSpan': '开始 · 结束',
     'mediaPresetTitleTemplate': '放置预设 — {name}',
@@ -12897,6 +13447,9 @@ enum AppStrings {
     'mediaViewerCannotDisplay': '此类媒体暂时无法查看。',
     'mediaViewerNoPdfRenderer': '此版本没有 PDF 渲染器 — 无法显示 PDF 页面。',
     'mediaViewerNoVideoDecoder': '此版本没有视频解码器 — 无法显示影片。',
+    'mediaViewerNoCodecTemplate':
+        '此影片为 {codec} 格式，本设备无法读取。转换为 H.264（4:2:0、8 位）的 MP4 后即可打开。',
+    'mediaViewerHevcExtension': '安装 Microsoft Store 中的“HEVC 视频扩展”后也可打开。',
     'mediaViewerNoAudioDecoder': '无法读取此声音 — 没有可显示的波形。',
     'mediaViewerSwap': '与另一个查看器互换',
     'unsupportedFileTitle': '不支持的文件',
@@ -13019,7 +13572,7 @@ enum AppStrings {
     'shortcutPresetRename': '重命名预设',
     'shortcutPresetDuplicate': '复制预设',
     'shortcutPresetExport': '导出预设',
-    'shortcutPresetBroughtTemplate': '已添加预设“{name}”。',
+    'shortcutPresetBroughtTemplate': '已添加快捷键预设“{name}”。',
     'shortcutPresetDeleteTemplate': '要删除预设“{name}”吗？',
     'shortcutFileUnreadableTemplate': '{name}：此文件中没有可读取的快捷键。',
     'shortcutResetToDefault': '恢复默认',
@@ -13094,6 +13647,10 @@ enum AppStrings {
     'exPresetNameEmpty': '预设名称不能为空。',
     'exBaseName': '基础名称',
     'exSuffix': '后缀',
+    'exSuffixLabel': '工序标签',
+    'exSuffixTip':
+        '文件名末尾的字符。选工序标签时，每种修正加上各自的字母，'
+        '原素材不加。例：A1e.png、A1.png',
     'exPrefix': '前缀',
     'exLayDirection': '在此画上应用指示',
     'exLayGuides': '参考线',
@@ -13110,6 +13667,12 @@ enum AppStrings {
     'exApplyLayerFx': '图层 FX',
     'exMuxSeMix': '将 SE 混音封装进视频',
     'exXdtsInk': '墨迹输出',
+    'exTdtsNewFile': '新文件',
+    'exTdtsAsTab': '现有文件的标签页',
+    'exTabTakenTitle': '已有同名标签页',
+    'exTabTakenBody':
+        '所选文件中已有“{tab}”标签页。要替换它，还是另外添加？',
+    'exTabAddAnother': '另外添加',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}秒',
     'exLabel': '标签',
     'exApply': '应用',
@@ -13181,13 +13744,25 @@ enum AppStrings {
     'importWarning.clippingNotApplied': '{name}：未应用剪贴蒙版。',
     'importWarning.layerEffectsNotApplied': '{name}：未应用图层效果。',
     'importWarning.layerMaskNotApplied': '{name}：未应用图层蒙版。',
+    'importWarning.trackMatteNotApplied': '{name}：未应用轨道遮罩。',
     'importWarning.lockNotImported': '{name}：已解除锁定后导入。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}：After Effects 中没有 Border Type 的 Reflect 与 Wrap Around，已按“重复边缘像素”导出。',
     'importWarning.borderTypeAsBlack':
         '{name}：After Effects 的定向模糊与径向模糊没有 Border Type，已按 Black 导出。',
-    'importWarning.blendAsNearest':
-        '{name}：After Effects 中没有混合模式“{mode}”，已按“{nearest}”导出。',
+    'importWarning.maskModeAsItOpens':
+        '{name}：After Effects 无法为蒙版的模式与反转设置关键帧，已按第一帧的值导出。',
+    'importWarning.tdtsHasNoSuchTerm': '{name}：TDTS 中没有指示“{term}”的编号，未写入。',
+    'importWarning.tdtsHasTermByStrength':
+        '{name}：TDTS 中的“{term}”只按强度（弱・中・强）区分，未选强度的没有写入。',
+    'importWarning.tdtsHasNoWritingBeside':
+        '{name}：TDTS 没有位置写指示旁的文字与 A→B，未写入。',
+    'importWarning.tdtsHandedOverLacks':
+        '{name}：所选文件中没有该镜头的摄影表，已导出为新文件。',
+    'importWarning.xdtsTermToeiLacks':
+        '{name}：东映数字摄影表的列表中没有指示“{term}”，在该软件中会显示为没有名称的淡入淡出。',
+    'importWarning.xdtsTermToeiHasByStrength':
+        '{name}：东映数字摄影表中的“{term}”只按强度（弱・中・强）区分，未选强度的在该软件中会显示为没有名称的淡入淡出。',
     'importWarning.psdBlend': '{name}：混合模式“{mode}”没有对应项——已设为正常。',
     'importWarning.folderNoCutNumber': '文件夹名中找不到镜头编号。',
     'importWarning.tvpMuted': '{file}：该轨道处于静音——声音仍然链接。',
@@ -13227,12 +13802,6 @@ enum AppStrings {
     'importWarning.brushPackNewer':
         '此画笔文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackEmpty': '此画笔文件中没有画笔。',
-    'importWarning.sheetFormNotOurs': '此文件不是 Anicel 用纸文件。',
-    'importWarning.sheetFormNewer':
-        '此用纸文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
-    'importWarning.fxPresetNotOurs': '此文件不是 Anicel 效果预设文件。',
-    'importWarning.fxPresetNewer':
-        '此效果预设文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackDamaged': '此画笔文件已损坏，无法读取。',
     'importWarning.abrTooShort': '文件太短，不是 ABR 文件。',
     'importWarning.abrOldVersion':
@@ -13502,6 +14071,7 @@ enum AppStrings {
     'brHardness': '硬度',
     'stepUp': '增加一级',
     'stepDown': '减少一级',
+    'stepsFollowToolSizesTemplate': '按“{panel}”面板中的大小依次变化。',
     'brEdgeNone': '无',
     'brSpacing': '间距',
     'brAngle': '角度',
@@ -13530,7 +14100,12 @@ enum AppStrings {
     'brTexture': '纹理',
     'brTextureDensity': '浓度',
     'brTextureMode': '纹理合成',
+    'brTextureModeCompare': '比较',
+    'brTextureModeOutline': '轮廓',
     'brTextureModeHeight': '高度',
+    'brTextureModeGentleHeight': '高度（平缓）',
+    'brTextureModeLinearHeight': '线性高度',
+    'brTextureModeOfPhotoshopTemplate': '{name}（Photoshop）',
     'brAddTipImage': '从图像添加笔尖',
     'brRenameTip': '重命名笔尖',
     'brDeleteTip': '删除笔尖',
@@ -13731,6 +14306,16 @@ enum AppStrings {
     'imIntoSettings': '设置',
     'imSettingsGoInPlace': '放入“设置”的项目会替换当前设置，当前设置将丢失。',
     'imSettingsUnreadable': '无法读取',
+    'settingsRowSheetLaying': '摄影表的应用',
+    'imOntoOpenCut': '当前镜头',
+    'imOntoNumberedCut': '该编号的镜头',
+    'imOntoCutNamedTemplate': '镜头 {name}',
+    'imRowsNotOnSheetLeave': '保留其他图层',
+    'imRowsNotOnSheetHide': '隐藏其他图层',
+    'imRowsNotOnSheetDelete': '删除其他图层',
+    'imRowsNotOnSheetHoldPictures': '删除（有画面）',
+    'imSheetSoundsLostTemplate':
+        '{name}：摄影表中没有对应的台词，声音已移除 — {sounds}',
     'brExportNotWrittenTemplate': '无法写入画笔文件：{error}',
     'brExportedOneTemplate': '已导出画笔“{name}”。',
     'brExportedManyTemplate': '已导出 {count} 个画笔。',
@@ -13744,6 +14329,7 @@ enum AppStrings {
     'fxPluginReplacesTemplate': '它将替换此设备上的 {version} 版本。',
     'fxPluginInstalledTemplate': '已安装 FX 插件“{name}”。',
     'fxPluginUnreadableTemplate': '“{file}”不是可读取的 FX 插件。',
+    'fxPluginNeedsAnicelTemplate': 'FX 插件“{file}”需要 Anicel {version} 或更高版本。',
     'fxPluginUnopenedTemplate': '无法在此设备上将“{file}”作为 FX 插件打开：{why}',
     'fxPluginsOfDevice': '此设备的插件',
     'fxPluginDelete': '删除插件',
@@ -13801,6 +14387,7 @@ enum AppStrings {
     'tlSoloColor': '按颜色独奏',
     'tlSoloTake': '按镜次独奏',
     'tlSoloClips': '独奏剪贴图层',
+    'tlSoloMattes': '独奏轨道遮罩图层',
     'tlSoloFxOnRows': '独奏已开 FX 的行',
     'tlSoloSheetOnRows': '独奏已上表的行',
     'tlApplyAllFx': '应用全部 FX',
@@ -13810,6 +14397,7 @@ enum AppStrings {
     'tlClearMarkFilter': '清除标记筛选',
     'tlClearTakeFilter': '清除镜次独奏',
     'tlClearAllClips': '释放所有剪贴',
+    'tlClearAllMattes': '释放所有轨道遮罩',
     'tlColVisibility': '可见性列',
     'tlColLayerKind': '图层类型列',
     'tlColOnionSkin': '洋葱皮列',
@@ -13819,6 +14407,7 @@ enum AppStrings {
     'tlColMark': '标记列',
     'tlColTake': '镜次列',
     'tlColClip': '剪贴列',
+    'tlColMatte': '轨道遮罩列',
     'tlColTimesheet': '摄影表列',
     'tlShowXSheet': '以摄影表显示',
     'tlShowTimeline': '以时间轴显示',
@@ -13867,6 +14456,10 @@ enum AppStrings {
     'laneGraphSnapOn': '吸附（开）',
     'railClipOn': '用下一图层剪贴（开）',
     'railClip': '用下一图层剪贴',
+    'railMatte': '轨道遮罩',
+    'railMatteByLuminance': '按亮度抠像',
+    'railMatteByAlpha': '按 Alpha 抠像',
+    'railMatteInverted': '反转',
     'tlLayerMark': '图层标记',
     'tlRepeat': '重复',
     'tlRepeatSelection': '重复所选',
@@ -13953,14 +14546,29 @@ enum AppStrings {
     'tlEffectsOfSound': '音频',
     'tlEffectsOfPicture': '视频',
     'fxPresetsTitle': '效果预设',
-    'fxPresetSave': '保存所选效果',
-    'fxPresetNameEmpty': '预设名称不能为空。',
-    'fxPresetRename': '重命名预设',
-    'fxPresetExport': '导出…',
-    'fxPresetImport': '导入…',
-    'fxPresetDelete': '删除预设',
-    'fxPresetDeleteTemplate': '要删除预设“{name}”吗？',
-    'fxPresetBroughtTemplate': '已添加预设“{name}”。',
+    'fxPresetAdd': '用所选效果添加预设',
+    'keptPresetNameEmpty': '预设名称不能为空。',
+    'keptPresetRename': '重命名预设',
+    'keptPresetExport': '导出…',
+    'keptPresetImport': '从文件导入…',
+    'keptPresetDelete': '删除预设',
+    'keptPresetDeleteTemplate': '要删除预设“{name}”吗？',
+    'fxPresetBroughtTemplate': '已添加效果预设“{name}”。',
+    'presetKindPalette': '调色板',
+    'presetKindShortcuts': '快捷键',
+    'presetKindSheetForm': '公司用纸',
+    'presetKindFx': '效果',
+    'labelWordsTitle': '颜色标签设置',
+    'labelWordsLanguage': '语言',
+    'labelWordsStages': '工序',
+    'labelWordsCorrections': '修改',
+    'labelWordsShortForm': '缩写',
+    'labelWordsResetAll': '全部重置',
+    'labelWordsBrought': '已导入颜色标签设置。',
+    'labelWordsSuffixLettersOnly': '后缀只能使用字母 a–z。',
+    'labelWordsSuffixTaken': '另一个修改已使用此后缀。',
+    'presetsUnreadTemplate':
+        '{name}：其中有此版本的 Anicel 无法读取的预设。',
     'tlAddEffectTemplate': '添加{name}',
     'tlDropIntoFolderTemplate': '移入 {name}',
     'tlDropOutOfFolder': '移出文件夹',
@@ -13976,6 +14584,7 @@ enum AppStrings {
     'tlMergeChanges': '会改变的内容',
     'tlMergeChangeBlend': '含有非正常的混合模式 — 合并后的图层为正常',
     'tlMergeChangeClip': '选中的图层与未选中的图层之间有剪贴关系',
+    'tlMergeChangeReadBy': '未选中的图层把选中的图层用作遮罩或模糊图',
     'tlMergeChangeFolder': '合并后图层所在文件夹的效果也会作用于来自文件夹外的图层',
     'tlMergeChangeRiderOver': '附属图层会盖住其他画面',
     'tlMergeChangeRiderUnder': '附属图层会被压到其他画面下面',

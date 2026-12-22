@@ -104,6 +104,14 @@ class UndoSurfacePair {
     _measure(was, told);
   }
 
+  /// Whether [after] is [before] held again ([_areOnePicture]) — false
+  /// unless both halves are here: nothing says so then.
+  bool get holdsOnePicture {
+    final was = before.heldHere;
+    final now = after.heldHere;
+    return was != null && now != null && _areOnePicture(was, now);
+  }
+
   /// The half the cel is NOT currently showing — see
   /// [RetainedBytesCommand.estimatedRetainedBytes] for why the question
   /// needs [undone] and for the 11.5-vs-18.5 MiB that says so.
@@ -133,6 +141,25 @@ class UndoSurfacePair {
     after.dropReadAhead();
   }
 }
+
+/// Whether [one] and [other] keep the very same tiles, each in its place,
+/// under the very same texts and photos, on a canvas of one size behind one
+/// wall.
+///
+/// ⛔Not `==`: that compares the pixels of two tiles that are not one
+/// object, and a tile the engine alone holds answers it by waiting for the
+/// GPU. Two pictures alike in every pixel but made apart are two here.
+bool _areOnePicture(BitmapSurface one, BitmapSurface other) =>
+    one.canvasSize == other.canvasSize &&
+    one.pasteboardReach == other.pasteboardReach &&
+    one.tileSize == other.tileSize &&
+    one.laidBounds == other.laidBounds &&
+    identical(one.texts, other.texts) &&
+    identical(one.photos, other.photos) &&
+    one.tiles.length == other.tiles.length &&
+    one.tiles.entries.every(
+      (entry) => identical(other.tileAt(entry.key), entry.value),
+    );
 
 /// One text of a picture as a snapshot pins it: which text, and what it
 /// says. Its plate is kept with the picture's other tiles.

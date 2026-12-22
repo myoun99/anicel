@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+import 'package:flutter/gestures.dart' show DragGestureRecognizer;
 import 'package:flutter/material.dart';
 
 import '../../core/set_toggle.dart';
@@ -13,11 +14,12 @@ import '../../models/brush_shape.dart' show BrushMaskSlot;
 import '../../models/brush_tip_entry.dart';
 import '../../models/brush_tip_order.dart';
 import '../../models/brush_texture_mode.dart';
+import '../../models/layer_blend_mode.dart';
 import '../../models/separable_blend_mode.dart';
 import '../panels/editor_panel_frame.dart';
-import '../panels/panel_sill.dart' show PanelSettingsMenu;
 import '../timeline/layer_label_controls.dart'
     show LayerVisibilityToggleButton;
+import '../widgets/app_icon_button.dart';
 import '../widgets/app_window.dart';
 import '../widgets/content_scrollbar.dart';
 import '../widgets/floating_app_window.dart';
@@ -77,7 +79,6 @@ class BrushSettingsPanel extends StatefulWidget {
     this.onDeleteTip,
     this.detailAt,
     this.onResetBrush,
-    this.settings,
   });
 
   final BrushToolState state;
@@ -111,10 +112,6 @@ class BrushSettingsPanel extends StatefulWidget {
   /// lives.
   final ValueNotifier<Offset?>? detailAt;
 
-  /// Where this panel hands its ⋮ list to its sill ([PanelSettingsMenu],
-  /// I-212) — this tool's, while the panel stands.
-  final PanelSettingsMenu? settings;
-
   // The `language` parameter left with the blend row: it existed only for
   // the blend labels (ja = CSP terms), and the rest of the panel reads its
   // wording from `AppText.strings`.
@@ -130,7 +127,6 @@ class BrushSettingsPanel extends StatefulWidget {
     end: _PanelSlider.endReach,
     controls: [
       ToolSettingChoiceRow.widthIn(context, _AntiAliasRow.answers),
-      ToolSettingChoiceRow.widthIn(context, _TextureModeRow.answers),
       ToolSettingChoiceRow.widthIn(context, _MixingMethodRow.answers),
       ToolSettingChoiceRow.widthIn(context, _SteadyingBySpeedRow.answers),
     ],
@@ -221,23 +217,7 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
   static const Size _detailSize = Size(480, 400);
 
   @override
-  void initState() {
-    super.initState();
-    widget.settings?.attach(this, _settingsEntries);
-  }
-
-  @override
-  void didUpdateWidget(BrushSettingsPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.settings != oldWidget.settings) {
-      oldWidget.settings?.detach(this);
-      widget.settings?.attach(this, _settingsEntries);
-    }
-  }
-
-  @override
   void dispose() {
-    widget.settings?.detach(this);
     _ownDetailAt?.dispose();
     super.dispose();
   }
@@ -344,18 +324,6 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
   // brush library's buttons off the shortcut list.
   @override
   Widget build(BuildContext context) {
-    // The panel is what the detail window lives and dies with: its ⋮ opens
-    // it ([_settingsEntries]).
-    return FloatingAppWindow(
-      controller: _detail,
-      at: _detailAt,
-      size: _detailSize,
-      window: _detailWindow,
-      child: _panel(context),
-    );
-  }
-
-  Widget _panel(BuildContext context) {
     return EditorPanelFrame(
       title: AppText.strings.brushSettingsTitle,
       // H35: the tool settings panel's content keeps its bar in view.
@@ -378,6 +346,10 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
               _built(state.shown.contains),
             ))
               KeyedSubtree(key: ValueKey<BrushSettingsRow>(row), child: built),
+            KeyedSubtree(
+              key: const ValueKey<String>('brush-detail-bar'),
+              child: _detailBar(context),
+            ),
             // ⛔THE AUTO-FRAME TOGGLE IS NOT HERE ANY MORE (F-61, 유저:
             // 「프레임 자동생성 버튼 툴 설정에 있는데, **왜 이딴식으로
             // 결정한거지? 내가 분명 타임라인 헤더쪽에 두라하지않았나?** 프레임
@@ -395,30 +367,59 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
     );
   }
 
-  /// The panel's ⋮ on its sill: what puts the brush back to its own values
-  /// (I-148), dead until the hand has changed one, and the brush detail
-  /// window, opened and closed again.
+  /// The wrench under the rows, at the panel's end, over a hairline — what
+  /// opens the brush detail window and closes it again — and left of it what
+  /// puts the brush back to its own values (I-148), dead until the hand has
+  /// changed one.
   ///
-  /// 🗣️I-212-Q1 (유저 2026-12-10: 「표대로」 — 도구 설정은 둘 다 설정 안).
-  /// ↩️The two stood under the rows at the panel's end, over a hairline,
-  /// the wrench last.
-  List<PanelFlyoutEntry> _settingsEntries() => [
-    PanelFlyoutItem(
-      keyValue: 'brush-reset-button',
-      label: AppText.strings.brResetHeldBrush,
-      icon: Icons.restart_alt,
-      enabled: widget.onResetBrush != null,
-      resets: true,
-      onSelected: widget.onResetBrush,
+  /// 🗣️F-724 (유저 2026-12-19): 「도구설정패널의 설정버튼이랑 리셋버튼은
+  /// 전처럼 문턱말고 아래에 두도록」. ⛔Not on the tab's sill with the other
+  /// panels' buttons: ↩️the two were entries of a ⋮ there from 12-10
+  /// (I-212-Q1 「표대로」), and this panel's alone came back — it has nothing
+  /// else for a sill, so its ⋮ went with them.
+  Widget _detailBar(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 2),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Divider(
+          height: 1,
+          thickness: 1,
+          color: Theme.of(context).colorScheme.outlineVariant,
+        ),
+        const SizedBox(height: ToolSettingsSection.rowGap),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            AppIconButton(
+              keyValue: 'brush-reset-button',
+              tooltip: AppText.strings.brResetHeldBrush,
+              icon: const Icon(Icons.restart_alt),
+              outlined: true,
+              onPressed: widget.onResetBrush,
+              resets: true,
+            ),
+            const SizedBox(width: ToolSettingColumns.gap),
+            FloatingAppWindow(
+              controller: _detail,
+              at: _detailAt,
+              size: _detailSize,
+              window: _detailWindow,
+              child: AppIconButton(
+                keyValue: 'brush-detail-button',
+                tooltip: AppText.strings.brDetailTitle,
+                icon: const Icon(Icons.build_outlined),
+                outlined: true,
+                isSelected: _detail.isShowing,
+                onPressed: () => setState(_detail.toggle),
+              ),
+            ),
+          ],
+        ),
+      ],
     ),
-    PanelFlyoutItem(
-      keyValue: 'brush-detail-button',
-      label: AppText.strings.brDetailTitle,
-      icon: Icons.build_outlined,
-      checked: _detail.isShowing,
-      onSelected: () => setState(_detail.toggle),
-    ),
-  ];
+  );
 
   /// The brush detail window: the groups down its left side, as the brush
   /// library's are (I-141-Q4 「클튜처럼 왼쪽에 두자. 브러시그룹/브러시목록이랑
@@ -427,12 +428,12 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
   Widget _detailWindow(
     BuildContext context,
     Size size,
-    GestureDragUpdateCallback onTitleDrag,
+    void Function(DragGestureRecognizer recognizer) titleGrip,
   ) => AppWindow(
     windowKey: const ValueKey<String>('brush-detail-window'),
     title: AppText.strings.brDetailTitle,
     onClose: () => setState(_detail.hide),
-    onTitleDrag: onTitleDrag,
+    titleGrip: titleGrip,
     width: size.width,
     height: size.height,
     scrollBody: false,
@@ -1215,36 +1216,79 @@ class _AntiAliasRow extends StatelessWidget {
   );
 }
 
-/// テクスチャの合成モード — the paper multiplied into the coverage, or its
-/// HEIGHT cutting the silhouette ([BrushTextureMode], F-451). There only
-/// with a texture to meet, as the texture's sliders above it (F-478-Q2).
+/// テクスチャの合成モード — how the paper meets the coverage
+/// ([BrushTextureMode]): Clip Studio's ten in its menu's order and words,
+/// this app's own height after them, and Photoshop's seven last, each said
+/// to be Photoshop's (🗣️유저 2026-12-20, card photoshops-ten-texture-modes-
+/// have-their-laws-Q1: 「메뉴 아래에 「(포토샵)」을 붙여 일곱을 더한다」).
+/// There only with a texture to meet, as the texture's sliders above it
+/// (F-478-Q2).
+///
+/// A menu, as the dual mask's blend is ([_DualBlendRow]). ↩️Two segments
+/// while it had two answers.
 class _TextureModeRow extends StatelessWidget {
   const _TextureModeRow({required this.state, required this.onChanged});
 
   final BrushToolState state;
   final ValueChanged<BrushToolState> onChanged;
 
-  static String _labelFor(BrushTextureMode mode) => switch (mode) {
-    BrushTextureMode.multiply => SeparableBlendMode.multiply.labelFor(
-      AppText.language,
-    ),
-    BrushTextureMode.height => AppText.strings.brTextureModeHeight,
-  };
-
-  static List<({BrushTextureMode value, String key, String label})>
-  get answers => [
-    for (final mode in BrushTextureMode.values)
-      (value: mode, key: mode.name, label: _labelFor(mode)),
-  ];
+  static String _labelFor(BrushTextureMode mode) {
+    final (language, strings) = (AppText.language, AppText.strings);
+    String photoshops(BrushTextureMode named) =>
+        strings.brTextureModeOfPhotoshop(_labelFor(named));
+    return switch (mode) {
+      BrushTextureMode.normal => LayerBlendMode.normal.labelFor(language),
+      BrushTextureMode.multiply => SeparableBlendMode.multiply.labelFor(
+        language,
+      ),
+      BrushTextureMode.subtract => SeparableBlendMode.subtract.labelFor(
+        language,
+      ),
+      BrushTextureMode.compare => strings.brTextureModeCompare,
+      BrushTextureMode.outline => strings.brTextureModeOutline,
+      BrushTextureMode.overlay => SeparableBlendMode.overlay.labelFor(language),
+      BrushTextureMode.colorDodge => SeparableBlendMode.colorDodge.labelFor(
+        language,
+      ),
+      BrushTextureMode.colorBurn => SeparableBlendMode.colorBurn.labelFor(
+        language,
+      ),
+      BrushTextureMode.hardMix => SeparableBlendMode.hardMix.labelFor(language),
+      BrushTextureMode.clipHeight => strings.brTextureModeHeight,
+      BrushTextureMode.height => strings.brTextureModeGentleHeight,
+      BrushTextureMode.photoshopSubtract => photoshops(
+        BrushTextureMode.subtract,
+      ),
+      BrushTextureMode.photoshopOverlay => photoshops(BrushTextureMode.overlay),
+      BrushTextureMode.photoshopColorDodge => photoshops(
+        BrushTextureMode.colorDodge,
+      ),
+      BrushTextureMode.photoshopColorBurn => photoshops(
+        BrushTextureMode.colorBurn,
+      ),
+      BrushTextureMode.photoshopHardMix => photoshops(BrushTextureMode.hardMix),
+      BrushTextureMode.photoshopHeight => photoshops(
+        BrushTextureMode.clipHeight,
+      ),
+      BrushTextureMode.photoshopLinearHeight =>
+        strings.brTextureModeOfPhotoshop(strings.brTextureModeLinearHeight),
+    };
+  }
 
   @override
-  Widget build(BuildContext context) => ToolSettingChoiceRow<BrushTextureMode>(
-    tool: 'brush-tool',
-    name: 'texture-mode',
+  Widget build(BuildContext context) => ToolSettingRow(
     label: AppText.strings.brTextureMode,
-    current: state.textureMode,
-    answers: answers,
-    onPick: (mode) => () => onChanged(state.copyWith(textureMode: mode)),
+    child: PanelFlyoutButton(
+      key: const ValueKey<String>('brush-tool-texture-mode-menu-button'),
+      label: _labelFor(state.textureMode),
+      expand: true,
+      entriesBuilder: () => BrushTextureMode.values.asFlyoutChoices(
+        current: state.textureMode,
+        keyPrefix: 'brush-tool-texture-mode-',
+        labelOf: _labelFor,
+        onPicked: (mode) => onChanged(state.copyWith(textureMode: mode)),
+      ),
+    ),
   );
 }
 

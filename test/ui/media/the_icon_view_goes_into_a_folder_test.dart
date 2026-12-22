@@ -6,7 +6,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/media_folder.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/media/media_drop_verdict.dart';
+import 'package:anicel/src/ui/widgets/drop_verdict.dart';
 import 'package:anicel/src/ui/media/media_pool_folder_doors.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
@@ -45,7 +45,7 @@ void main() {
           body: SizedBox(
             width: 400,
             height: 600,
-            child: MediaDropVerdictScope(
+            child: DropVerdictScope(
               verdict: verdict,
               child: ListenableBuilder(
                 listenable: Listenable.merge([session, view]),

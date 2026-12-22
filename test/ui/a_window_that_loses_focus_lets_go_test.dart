@@ -71,11 +71,19 @@ void main() {
     await tester.pump();
 
     await awayAndBack(tester);
+    // ↩️The window's middle was the bottom panel's till it opened at a third
+    // of it (2026-12-20): pressed there, the pen drew nothing.
+    expect(
+      session.historyManager.undoCount,
+      edits + 1,
+      reason: 'the premise: the pen was down on the canvas, and what it drew '
+          'is a step once the press is let go of',
+    );
     await pressUndo(tester);
 
     expect(
       session.historyManager.undoCount,
-      edits - 1,
+      edits,
       reason: '🪦the stroke waited for a lift that went elsewhere, and a '
           'stroke in flight refuses every undo',
     );

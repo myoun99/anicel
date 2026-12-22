@@ -277,7 +277,7 @@ class _LayerGridRailRows {
               // them, told where the frozen rows stand (F-689).
               child: RowFreezeScope(
                 freeze: _state._rowFreeze,
-                child: Stack(
+                child: _matteEntrance(Stack(
                   children: [
                     window.laid((window) => _windowedRailRows(rows, window)),
                     // The section ZONES over the
@@ -347,7 +347,7 @@ class _LayerGridRailRows {
                         case final entrance?)
                       Positioned.fill(child: entrance),
                   ],
-                ),
+                )),
               ),
             ),
           ),
@@ -355,6 +355,20 @@ class _LayerGridRailRows {
       ),
     );
   }
+
+  /// [rows] as the place a matte is drawn onto; themselves where the host
+  /// hands no matte's hands.
+  Widget _matteEntrance(Widget rows) =>
+      switch (_state.widget.hooks.layerMatte) {
+        null => rows,
+        final hands => LayerMatteEntrance(
+          key: const ValueKey<String>('timeline-layer-matte-entrance'),
+          rowAxis: Axis.vertical,
+          rows: () => (rows: _state._dragRows, edges: _state._dragEdges),
+          hands: hands,
+          child: rows,
+        ),
+      };
 
   /// The frozen rows' rail (F-689) — their rows as the window lays rows,
   /// their section zones and their selection bands — laid over all of the

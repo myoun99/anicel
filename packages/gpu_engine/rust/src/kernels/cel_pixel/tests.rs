@@ -238,6 +238,35 @@ fn a_recolour_takes_the_ink_and_keeps_its_alpha() {
     assert_tile(&out, 0, (0, 0), &scene, &changed);
 }
 
+/// 대상 색 변환: of the ink, what the selector names takes the new colour and
+/// the rest keeps its own — and all of it is in the recipe, so the undo finds
+/// it by its alpha, though the pixels written are no longer named.
+#[test]
+fn a_recolour_of_one_colour_leaves_the_other_ink_and_comes_back() {
+    let scene = [
+        ((0, 0), INK | 200 << 24),
+        ((1, 0), OTHER | 255 << 24),
+        ((2, 0), INK),
+        ((3, 0), rgba(1, 2, 3, 90)),
+        ((4, 0), INK | 7 << 24),
+    ];
+    let key = tables([10, 20, 30], 0);
+    let one_colour = Verb { selector: Some(selector(&key, false)), ..recolour(&[1, 2, 3]) };
+    let (passed, out) = run(&one(&scene), &one_colour, None).expect("run");
+    assert_eq!(passed.touched, [4]);
+    let changed = [((0, 0), rgba(1, 2, 3, 200)), ((4, 0), rgba(1, 2, 3, 7))];
+    assert_tile(&out, 0, (0, 0), &scene, &changed);
+
+    let recipe = [10, 20, 30, 50, 60, 70, 1, 2, 3, 10, 20, 30];
+    let undo = Verb {
+        incoming: Incoming::Recipe { bytes: &recipe, step: 3, count: 4 },
+        selector: Some(selector(&key, false)),
+        ..recolour(&[1, 2, 3])
+    };
+    let (_, back) = run(&after(&passed, &out), &undo, None).expect("undo");
+    assert_tile(&back, 0, (0, 0), &scene, &[]);
+}
+
 /// 픽셀 비우기 takes every pixel and empties it, its colour left under the
 /// alpha of 0 — and 색 삭제 after it still names those pixels by that
 /// colour, as the stored bytes hold it.

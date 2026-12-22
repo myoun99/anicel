@@ -70,7 +70,7 @@ ClipPicture? clipPictureOf(ClipLayer layer) {
 typedef ClipBakedMask = ({ClipPictureSource source, int left, int top});
 
 /// The mask [layer]'s picture is baked through, by the law Photoshop's is
-/// ([applyMaskToAlpha]): a stored picture's or a vector layer's mask that
+/// ([applyMaskToAlphaRow]): a stored picture's or a vector layer's mask that
 /// is on. Null for a layer with none on — and for one whose mask cannot be
 /// baked, which the import names (`layerMaskNotApplied`): a folder's or a
 /// text layer's, whose own picture is not baked here; one the file does not
@@ -140,20 +140,21 @@ AnicelLaidCel? clipCelLaid(
   ClipStoredMask? mask,
 }) {
   final shape = parseClipOffscreenAttribute(attribute);
-  final rgba = clipColourRgba(shape, clipBlocksOf(blocks));
-  if (rgba == null) {
+  if (!shape.isColour) {
     return null;
   }
-  final picture = (rgba: rgba, width: shape.width, height: shape.height);
-  if (mask != null) {
-    _bakeMask(picture, target, mask);
-  }
-  return _laidBehindWall(picture, target);
+  return _laidBehindWall(
+    shape,
+    clipBlocksOf(blocks),
+    target,
+    mask: mask == null ? null : _layerMaskOf(mask),
+  );
 }
 
-/// [picture] — straight RGBA, its own to change — laid on [target]'s cel
-/// at its alpha: the part of it inside the cel's pasteboard wall, cut into
-/// the cel's tiles by the cutter every picture a file holds is cut by
+/// The picture [shape] and [blocks] store laid on [target]'s cel through
+/// [mask] and at its alpha, a row at a time as the blocks hand them on
+/// ([clipRgbaRows]): the part of it inside the cel's pasteboard wall, cut
+/// into the cel's tiles by the cutter every picture a file holds is cut by
 /// ([TileCutter]). What falls past the wall is not laid, and a tile with no
 /// ink is not there at all — the shape the drawing store gives an empty
 /// tile.
@@ -170,9 +171,11 @@ AnicelLaidCel? clipCelLaid(
 /// wall: a picture CLIP STUDIO kept past the paper was not on the
 /// pasteboard, and moving the layer did not bring it back.
 AnicelLaidCel _laidBehindWall(
-  ({Uint8List rgba, int width, int height}) picture,
-  ClipCelTarget target,
-) {
+  ClipOffscreenShape shape,
+  Map<int, Uint8List?> blocks,
+  ClipCelTarget target, {
+  required LayerMask? mask,
+}) {
   final size = target.tileSize;
   final wall = target.wall;
   final layout = (
@@ -184,8 +187,8 @@ AnicelLaidCel _laidBehindWall(
   final on = DirtyRegion.fromXYWH(
     x: target.left,
     y: target.top,
-    width: picture.width,
-    height: picture.height,
+    width: shape.width,
+    height: shape.height,
   ).intersection(wall.region);
   if (on == null) {
     return laidCelOf(layout, []);
@@ -195,17 +198,19 @@ AnicelLaidCel _laidBehindWall(
   return laidCelOf(
     layout,
     TileCutter.cutting(cut, width, (row) {
-      for (var y = on.top; y < on.bottomExclusive; y += 1) {
-        final from =
-            ((y - target.top) * picture.width + on.left - target.left) * 4;
-        final pixels = Uint8List.sublistView(
-          picture.rgba,
-          from,
-          from + width * 4,
-        );
+      clipRgbaRows(shape, blocks, (y, rgba) {
+        final top = target.top + y;
+        if (top < on.top || top >= on.bottomExclusive) {
+          return;
+        }
+        final from = (on.left - target.left) * 4;
+        final pixels = Uint8List.sublistView(rgba, from, from + width * 4);
+        if (mask != null) {
+          applyMaskToAlphaRow(pixels, left: on.left, top: top, mask: mask);
+        }
         _atAlpha(pixels, target.alpha);
-        row(y - on.top, pixels);
-      }
+        row(top - on.top, pixels);
+      });
     }),
   );
 }
@@ -228,34 +233,22 @@ void _atAlpha(Uint8List pixels, double alpha) {
   }
 }
 
-/// [mask] multiplied into [picture]'s alpha where the picture stands on
-/// [target] — nothing for a mask that is not one byte a pixel, which
-/// [clipBakedMaskOf] never hands on.
-void _bakeMask(
-  ({Uint8List rgba, int width, int height}) picture,
-  ClipCelTarget target,
-  ClipStoredMask mask,
-) {
+/// [mask] as a picture's rows are baked through it ([applyMaskToAlphaRow])
+/// — null for a mask that is not one byte a pixel, which [clipBakedMaskOf]
+/// never hands on.
+LayerMask? _layerMaskOf(ClipStoredMask mask) {
   final shape = parseClipOffscreenAttribute(mask.attribute);
   final plane = clipMaskPlane(shape, clipBlocksOf(mask.blocks));
-  if (plane == null) {
-    return;
-  }
-  applyMaskToAlpha(
-    picture.rgba,
-    layerLeft: target.left,
-    layerTop: target.top,
-    layerWidth: picture.width,
-    layerHeight: picture.height,
-    mask: (
-      plane: plane,
-      left: mask.left,
-      top: mask.top,
-      width: shape.width,
-      height: shape.height,
-      defaultColor: shape.maskOutside,
-    ),
-  );
+  return plane == null
+      ? null
+      : (
+          plane: plane,
+          left: mask.left,
+          top: mask.top,
+          width: shape.width,
+          height: shape.height,
+          defaultColor: shape.maskOutside,
+        );
 }
 
 /// A layer mask's coverage as the engine lays a picture under one: a byte a
@@ -272,8 +265,8 @@ typedef ClipMaskPlane = ({
 /// [mask] as the engine lays a picture under it ([ClipMaskPlane]) wherever
 /// that picture stands — [within], canvas pixels [left, top, right, bottom)
 /// — or null for a mask that is not one byte a pixel, which
-/// [clipBakedMaskOf] never hands on: what [_bakeMask] multiplies a stored
-/// picture's alpha by, for a vector layer's picture the engine drew.
+/// [clipBakedMaskOf] never hands on: what [_layerMaskOf] is to a stored
+/// picture's alpha, for a vector layer's picture the engine drew.
 ///
 /// Pure, so it runs on a worker: the byte lists are all it is given.
 ///

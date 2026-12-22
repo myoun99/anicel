@@ -7,6 +7,7 @@ import '../models/app_language.dart';
 import '../models/canvas_viewport.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
+import '../models/cut_edges.dart';
 import '../models/inbetween_mark.dart';
 import '../models/layer.dart';
 import '../models/rows_as_printed.dart';
@@ -24,6 +25,7 @@ import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_book.dart';
 import 'brush/canvas_stage.dart' show StandsOnTheStage;
 import 'dialogs/dialog_verb.dart';
+import 'dialogs/preset_file_doors.dart' show PresetShelvesScope;
 import 'dialogs/timesheet_format_window.dart';
 import 'editor_session_manager.dart';
 import 'widgets/app_icon_button.dart';
@@ -136,6 +138,7 @@ typedef _Printed = ({
   AppLanguage notation,
   ByIdentity<Object> instructionSet,
   AsPrinted<List<Layer>> trackSe,
+  CutEdges cutEdges,
   AsPrinted<Layer> transition,
   ByList<String> linkedCuts,
   int fps,
@@ -219,6 +222,10 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
         session.activeTrack.seLayers,
         (rows) => ByList(rowsAsPrinted(rows, eye)),
       ),
+      // What their lines are shared out at (F-729): the next cut trimmed
+      // moves the letters of a line that runs on into it, and neither the
+      // printed cut nor the rows.
+      cutEdges: CutEdges.of(session.activeTrack.cuts),
       // Same story for the transition row: track-owned, so an edit there
       // changes the track's identity rather than the cut's. It is keyed as
       // it PRINTS (F-229): an O.L writes the cuts it joins and the word of
@@ -376,11 +383,13 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
   Future<void> _editSheetFormat() {
     final session = widget.session;
     final cut = session.cutUnderPlayhead.resolve()?.cut;
+    final shelves = PresetShelvesScope.of(context);
     return askThenCommit<TimesheetFormat>(
       context,
       dialog: (_) => TimesheetFormatWindow(
         initialInfo: session.timesheetInfo,
         papers: session.sheetForms,
+        shelves: shelves,
         fitting: (
           hold: session.projectFile.holdFileBytes,
           notation: session.languageSettings.value.notationLanguage,
@@ -683,8 +692,8 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
   }
 }
 
-/// The current sheet playhead frame: the playing local frame during
-/// playback, the editing playhead otherwise — and, since F-90, a live
-/// scrub's parked frame inside the cut the sheet prints.
+/// The current sheet playhead frame: the one the playhead is drawn on —
+/// the frame the canvas shows, as on the timeline
+/// ([PlayheadCursors.cutFrame]).
 int _resolvePlayheadFrame(EditorSessionManager session) =>
-    session.cutUnderPlayhead.localFrame;
+    session.playheadCursors.cutFrame.value;

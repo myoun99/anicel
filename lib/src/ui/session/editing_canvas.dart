@@ -5,7 +5,7 @@ import '../../models/brush_frame_key.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
-import '../../models/frame_id.dart';
+
 import '../../models/fx_plugin_binding.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
@@ -521,23 +521,10 @@ class EditingCanvas {
     // edits the source cel — the light-table workflow. Delete alone
     // stays refused on ghosts.
     final selectedFrame = _selection.selectedFrame;
-    return selectedFrame == null
-        ? null
-        : brushEditorSelectionFor(selectedFrame.id);
-  }
-
-  /// The active layer's brush target at [frameId] — every gate a stroke
-  /// target answers (the row takes brush input, it is shown, there is a
-  /// cut), asked in ONE place whether the cel exists yet or not.
-  ///
-  /// 🚨F-171: [activeBrushEditorSelection] asks it for the cel under the
-  /// playhead; the canvas asks it for the cel a press there WOULD make
-  /// (`AutoFrameForStroke.frameIdForNextCel`), so the editing stack can
-  /// stand before the first cel exists — and a hidden or data row gets no
-  /// stack to stand, for the same reasons it gets no stroke.
-  BrushEditorSelection? brushEditorSelectionFor(FrameId frameId) {
     final activeLayer = _selection.activeLayer;
-    if (activeLayer == null || activeRowStrokeRefusal != null) {
+    if (selectedFrame == null ||
+        activeLayer == null ||
+        activeRowStrokeRefusal != null) {
       return null;
     }
     final cutId = _timeline.editingSession.activeCutId;
@@ -549,7 +536,7 @@ class EditingCanvas {
       trackId: _selection.selectedTrackId,
       cutId: cutId,
       layerId: activeLayer.id,
-      frameId: frameId,
+      frameId: selectedFrame.id,
     );
   }
 
@@ -560,7 +547,7 @@ class EditingCanvas {
   /// 메시지 띄워주기」. The cursor notice chose its words from a second copy
   /// of these gates that knew two answers — 「not drawable」 and 「no
   /// frame」 — so a cel on a hidden row was reported MISSING. The gates are
-  /// asked here once: [brushEditorSelectionFor] refuses on any answer, and
+  /// asked here once: [activeBrushEditorSelection] refuses on any answer, and
   /// the notice names the answer it got.
   StrokeRefusal? get activeRowStrokeRefusal {
     final activeLayer = _selection.activeLayer;

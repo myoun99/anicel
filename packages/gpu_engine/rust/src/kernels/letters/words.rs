@@ -44,7 +44,7 @@ pub(crate) fn whole(faces: &Faces, shapes: &[Placed]) -> bool {
             .iter()
             .flat_map(|cluster| cluster.text.chars())
             .all(|letter| faces.having(letter, run.weight, run.italic).is_some()),
-        Shape::Rect(_) => true,
+        Shape::Rect(_) | Shape::Contours(_) => true,
     })
 }
 

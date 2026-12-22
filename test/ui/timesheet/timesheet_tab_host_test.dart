@@ -195,7 +195,6 @@ void main() {
       await pumpHost(tester, brushAllowed: false);
       session.cutVerbs.updateCutNote(
         cutId: session.requireActiveCut.id,
-        page: 0,
         note: 'LEFT',
       );
       await tester.pumpAndSettle();
@@ -214,12 +213,12 @@ void main() {
       await tester.pumpAndSettle();
 
       final written = session.requireActiveCut.metadata;
-      expect(written.noteOf(0, side: SheetMemoSide.right), 'RIGHT');
-      expect(written.noteOf(0), 'LEFT');
+      expect(written.memoOn(SheetMemoSide.right), 'RIGHT');
+      expect(written.memo, 'LEFT');
 
       session.undo();
       expect(
-        session.requireActiveCut.metadata.noteOf(0, side: SheetMemoSide.right),
+        session.requireActiveCut.metadata.memoOn(SheetMemoSide.right),
         '',
       );
     });
@@ -238,13 +237,13 @@ void main() {
       await tester.tapAt(paperOrigin + const Offset(5, 5));
       await tester.pumpAndSettle();
 
-      expect(session.cutVerbs.activeCutNoteOf(0), 'カットO.L');
+      expect(session.requireActiveCut.metadata.memo, 'カットO.L');
     });
 
     // 🗣️I-112 (유저 2026-10-19): 「원화 이름 클릭해서 변경가능하게. 변경한게
     // 러프원화 스태프 이름에 연동? … 동기화되있는듯한?」.
     testWidgets('🎯the name box types the cut\'s 러프원화 worker — Enter '
-        'lands it, and 컷 설정 reads the same name', (tester) async {
+        'lands it, and 컷 스태프 reads the same name', (tester) async {
       await pumpHost(tester, brushAllowed: false);
 
       await tester.tap(
@@ -263,7 +262,7 @@ void main() {
       expect(
         session.cutVerbs.addressedCutMetadata?.staffNameFor(sheetArtistMark),
         '大川',
-        reason: 'one name — the one 컷 설정 shows',
+        reason: 'one name — the one 컷 스태프 shows',
       );
     });
 

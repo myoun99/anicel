@@ -11,72 +11,44 @@ import 'package:anicel/src/models/layer_section_defaults.dart';
 
 void main() {
   group('CutMetadata', () {
-    test('empty metadata has no memo on any page', () {
+    test('empty metadata has no memo', () {
       const metadata = CutMetadata.empty();
 
-      expect(metadata.pageNotes, isEmpty);
-      expect(metadata.noteOf(0), '');
-      expect(metadata.noteOf(3), '');
-    });
-
-    // 🗣️F-301 (유저 2026-10-05): 「타임시트의 메모란은 페이지별로 다름 …
-    // 페이지별로 독립」.
-    test('🚨a memo is its page\'s: writing one page leaves the others as they '
-        'are, and a later page can be written before an earlier one', () {
-      final second = const CutMetadata.empty().withPageNote(1, 'Two');
-      expect(second.noteOf(0), '', reason: 'the first page is not written');
-      expect(second.noteOf(1), 'Two');
-
-      final both = second.withPageNote(0, 'One');
-      expect(both.pageNotes, ['One', 'Two']);
-
-      expect(
-        both.withPageNote(1, '').pageNotes,
-        ['One'],
-        reason: 'a blank last page is no memo — the same value as never '
-            'written',
-      );
+      expect(metadata.memo, '');
+      expect(metadata.rightMemo, '');
+      expect(metadata.writtenMemo, '');
     });
 
     // 🗣️F-542 (유저 2026-11-02): 「타임시트 메모란, 텍스트 공간 왼쪽 오른쪽
     // 두개로 나누자」 · Q1: 「둘 다 동일한 메모」.
-    test('🚨each side of a page has a memo of its own, by the one law', () {
+    test('🚨each side has a memo of its own, by the one law', () {
       const right = SheetMemoSide.right;
       final written = const CutMetadata.empty()
-          .withPageNote(1, 'Left')
-          .withPageNote(1, 'Right', side: right);
-      expect(written.noteOf(1), 'Left');
-      expect(written.noteOf(1, side: SheetMemoSide.left), 'Left');
-      expect(written.noteOf(1, side: right), 'Right');
-      expect(written.noteOf(0, side: right), '');
-      expect(written.noteOf(-1, side: right), '');
-      expect(written.noteOf(2, side: right), '');
-      expect(written.pageNotes, ['', 'Left']);
-      expect(written.rightPageNotes, ['', 'Right']);
-
-      expect(
-        written.withPageNote(1, '', side: right).rightPageNotes,
-        isEmpty,
-        reason: 'a blank last page is no memo, on the right as on the left',
-      );
-      expect(written.withPageNote(1, '', side: right).noteOf(1), 'Left');
+          .withMemo('Left')
+          .withMemo('Right', side: right);
+      expect(written.memo, 'Left');
+      expect(written.memoOn(SheetMemoSide.left), 'Left');
+      expect(written.memoOn(right), 'Right');
+      expect(written.rightMemo, 'Right');
+      expect(written.writtenMemo, 'Left\nRight', reason: 'the left first');
+      expect(written.withMemo('', side: right).rightMemo, '');
+      expect(written.withMemo('', side: right).memo, 'Left');
 
       final saved = written.toJson();
-      expect(saved['rightPageNotes'], ['', 'Right']);
+      expect(saved['rightPageNotes'], ['Right']);
       expect(CutMetadata.fromJson(saved), written);
       expect(
         const CutMetadata.empty().toJson(),
         isNot(contains('rightPageNotes')),
       );
 
-      const one = CutMetadata(rightPageNotes: ['a']);
-      expect(one, const CutMetadata(rightPageNotes: ['a']));
-      expect(one.hashCode, const CutMetadata(rightPageNotes: ['a']).hashCode);
-      expect(one, isNot(const CutMetadata(rightPageNotes: ['b'])));
-      expect(one, isNot(const CutMetadata(pageNotes: ['a'])));
-      expect(one.copyWith(pageNotes: const ['b']).rightPageNotes, ['a']);
-      expect(one.toString(), contains('rightPageNotes: [a]'));
-      expect(const CutMetadata.empty().rightPageNotes, isEmpty);
+      const one = CutMetadata(rightMemo: 'a');
+      expect(one, const CutMetadata(rightMemo: 'a'));
+      expect(one.hashCode, const CutMetadata(rightMemo: 'a').hashCode);
+      expect(one, isNot(const CutMetadata(rightMemo: 'b')));
+      expect(one, isNot(const CutMetadata(memo: 'a')));
+      expect(one.copyWith(memo: 'b').rightMemo, 'a');
+      expect(one.toString(), contains('rightMemo: a'));
     });
 
     test('🗣️the colour label is part of the value — metadata differing only '
@@ -89,42 +61,51 @@ void main() {
       expect(labelled.hashCode, const CutMetadata(mark: key).hashCode);
     });
 
-    test('value equality uses the page memos', () {
-      const metadata = CutMetadata(pageNotes: ['Check expression.']);
-      const sameMetadata = CutMetadata(pageNotes: ['Check expression.']);
-      const differentMetadata = CutMetadata(pageNotes: ['FX-heavy cut.']);
+    test('value equality uses the memos', () {
+      const metadata = CutMetadata(memo: 'Check expression.');
+      const sameMetadata = CutMetadata(memo: 'Check expression.');
+      const differentMetadata = CutMetadata(memo: 'FX-heavy cut.');
 
       expect(metadata, sameMetadata);
       expect(metadata.hashCode, sameMetadata.hashCode);
       expect(metadata, isNot(differentMetadata));
     });
 
-    test('withPageNote changes that page\'s memo only', () {
-      const metadata = CutMetadata(pageNotes: ['Original note']);
+    test('withMemo changes that side\'s memo only', () {
+      const metadata = CutMetadata(memo: 'Original note', rightMemo: 'R');
 
       expect(
-        metadata.withPageNote(0, 'Updated note'),
-        const CutMetadata(pageNotes: ['Updated note']),
+        metadata.withMemo('Updated note'),
+        const CutMetadata(memo: 'Updated note', rightMemo: 'R'),
       );
     });
 
-    test('toJson writes the page memos, and nothing when there are none', () {
-      const metadata = CutMetadata(pageNotes: ['General', '', 'Third']);
-
-      expect(metadata.toJson(), {
-        'pageNotes': ['General', '', 'Third'],
+    test('toJson writes the memo as the first page\'s, and nothing when '
+        'there is none', () {
+      // A build that keeps a memo by page reads it on the page it is on.
+      expect(const CutMetadata(memo: 'General').toJson(), {
+        'pageNotes': ['General'],
       });
       expect(const CutMetadata.empty().toJson(), isEmpty);
     });
 
-    test('fromJson reads the page memos', () {
-      final metadata = CutMetadata.fromJson({
-        'pageNotes': ['General', '', 'Third'],
-      });
-
+    // 🗣️F-740 (유저 2026-12-21): 「우리앱도 첫번째 페이지에만 메모란
+    // 작성가능하게. 두번째부턴 삭제」 — a file a build of F-301 wrote may
+    // have memos on later pages: they are kept, on the first page's.
+    test('🚨fromJson reads a memo written on later pages as the first '
+        'page\'s, a line each in page order — none lost, no blank lines', () {
       expect(
-        metadata,
-        const CutMetadata(pageNotes: ['General', '', 'Third']),
+        CutMetadata.fromJson({
+          'pageNotes': ['General', '', 'Third'],
+          'rightPageNotes': ['', 'R2'],
+        }),
+        const CutMetadata(memo: 'General\nThird', rightMemo: 'R2'),
+      );
+      expect(
+        CutMetadata.fromJson({
+          'pageNotes': ['General'],
+        }),
+        const CutMetadata(memo: 'General'),
       );
     });
 
@@ -185,7 +166,7 @@ void main() {
 
     test('copyWith updates metadata and preserves other fields', () {
       final cut = _cut();
-      const metadata = CutMetadata(pageNotes: ['FX-heavy cut.']);
+      const metadata = CutMetadata(memo: 'FX-heavy cut.');
 
       final updatedCut = cut.copyWith(metadata: metadata);
 
@@ -199,7 +180,7 @@ void main() {
 
     test('round-trips non-empty metadata through JSON', () {
       final cut = _cut().copyWith(
-        metadata: const CutMetadata(pageNotes: ['FX-heavy cut.']),
+        metadata: const CutMetadata(memo: 'FX-heavy cut.'),
       );
 
       final restoredCut = Cut.fromJson(cut.toJson());
@@ -223,14 +204,14 @@ void main() {
     test('equality includes metadata', () {
       final cut = _cut();
       final cutWithMetadata = cut.copyWith(
-        metadata: const CutMetadata(pageNotes: ['Camera shakes after impact.']),
+        metadata: const CutMetadata(memo: 'Camera shakes after impact.'),
       );
 
       expect(cutWithMetadata, isNot(cut));
       expect(
         cutWithMetadata,
         _cut().copyWith(
-          metadata: const CutMetadata(pageNotes: ['Camera shakes after impact.']),
+          metadata: const CutMetadata(memo: 'Camera shakes after impact.'),
         ),
       );
     });

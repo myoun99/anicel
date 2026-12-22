@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
     show RailPlateButton;
 
 import '../../helpers/home_page_probes.dart';
+import '../../helpers/the_bottom_panel_up.dart';
 
 /// F-587 (유저 2026-11-13): 「타임라인 버튼들, 프레임알약이나 그런거 전부.
 /// 재생할때 프레임 상태에 따라 갱신되서 바뀌는데 그냥 구조 변경. 재생중에는
@@ -126,6 +127,9 @@ void main() {
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
     await tester.pumpAndSettle();
+    // Every row of the conte in view: in a lower panel its foot stands
+    // frozen, with a playhead of its own.
+    await pullTheBottomPanelUp(tester);
     final session = tester
         .widget<EditorCanvasArea>(find.byType(EditorCanvasArea))
         .session;

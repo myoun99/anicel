@@ -13,10 +13,12 @@ import '../../services/persistence/app_frame_grid_settings_store.dart';
 import '../../services/persistence/app_gpu_settings_store.dart';
 import '../../services/persistence/app_onion_skin_settings_store.dart';
 import '../../services/persistence/app_pixel_verb_settings_store.dart';
+import '../../services/persistence/app_layer_color_settings_store.dart';
 import '../../services/persistence/app_input_settings_store.dart';
 import '../../services/persistence/app_language_settings_store.dart';
 import '../../services/persistence/app_save_settings.dart';
 import '../../services/persistence/app_save_settings_store.dart';
+import '../../services/persistence/app_sheet_laying_settings_store.dart';
 import '../../services/persistence/app_memory_settings_store.dart';
 import '../../services/persistence/app_memory_settings.dart';
 import '../../services/persistence/app_ui_scale_store.dart';
@@ -37,6 +39,8 @@ import '../../models/app_frame_grid_settings.dart';
 import '../../models/app_gpu_settings.dart';
 import '../../models/onion_skin_settings.dart';
 import '../../models/pixel_verb_settings.dart';
+import '../../models/sheet_laying_settings.dart';
+import '../../models/layer_color_settings.dart';
 import '../theme/app_theme.dart' show AppColors;
 import '../../models/app_workspace_colors.dart';
 import '../ui_scale.dart';
@@ -80,6 +84,8 @@ class EditorAppSettings {
     AppFrameCountSettingsStore? frameCountSettingsStore,
     AppCameraPathSettingsStore? cameraPathSettingsStore,
     AppPixelVerbSettingsStore? pixelVerbSettingsStore,
+    AppSheetLayingSettingsStore? sheetLayingSettingsStore,
+    AppLayerColorSettingsStore? layerColorSettingsStore,
     UsageStatsStore? usageStatsStore,
     AptabaseClient? usageStatsClient,
     Iterable<String> Function()? deviceLanguageCodes,
@@ -100,6 +106,8 @@ class EditorAppSettings {
        _frameCountSettingsStore = frameCountSettingsStore,
        _cameraPathSettingsStore = cameraPathSettingsStore,
        _pixelVerbSettingsStore = pixelVerbSettingsStore,
+       _sheetLayingSettingsStore = sheetLayingSettingsStore,
+       _layerColorSettingsStore = layerColorSettingsStore,
        _usageStatsStore = usageStatsStore,
        _usageStatsClient = usageStatsClient;
 
@@ -123,6 +131,8 @@ class EditorAppSettings {
     unawaited(_restoreFrameCountSettings());
     unawaited(_restoreCameraPathSettings());
     unawaited(_restorePixelVerbSettings());
+    unawaited(_restoreSheetLayingSettings());
+    unawaited(_restoreLayerColorSettings());
     unawaited(usageStats.restore());
   }
 
@@ -155,7 +165,7 @@ class EditorAppSettings {
   /// privacy policy changed beside it. ⛔Never Preferences whole: a path
   /// setting carries the PC's user name.
   static Map<String, Object> _usageSettings() => {
-    'uiScale': AppUiScale.label(AppUiScale.value.value),
+    'uiScale': AppUiScale.label(AppUiScale.stop.value),
     'accent': colorHexOf(AppColors.accentSettings.value.accent.toARGB32()),
     'autosave': switch (AppSave.settings.value.periodicSnapshotMinutes) {
       null => 'off',
@@ -285,6 +295,46 @@ class EditorAppSettings {
     _pixelVerbSettingsStore?.save,
   );
 
+  // --- Laying a digital timesheet -------------------------------------------
+
+  /// Injectable persistence; null (tests) keeps the in-memory defaults.
+  final AppSheetLayingSettingsStore? _sheetLayingSettingsStore;
+
+  /// The LIVE value lives app-wide on [SheetLayingSettings.settings] — the
+  /// import window offers it; the session only restores/persists.
+  Future<void> _restoreSheetLayingSettings() => _restore(
+    SheetLayingSettings.settings,
+    _sheetLayingSettingsStore?.load,
+    const SheetLayingSettings(),
+  );
+
+  void setSheetLayingSettings(SheetLayingSettings settings) => _publish(
+    SheetLayingSettings.settings,
+    settings,
+    _sheetLayingSettingsStore?.save,
+  );
+
+  // --- Layer colour (a-row-shows-in-one-colour) -----------------------------
+
+  /// Injectable persistence; null (tests) keeps the in-memory defaults.
+  final AppLayerColorSettingsStore? _layerColorSettingsStore;
+
+  /// The LIVE value lives app-wide on [LayerColorSettings.settings] — the
+  /// button reads it at its press; the session only restores/persists.
+  Future<void> _restoreLayerColorSettings() async {
+    await _restore(
+      LayerColorSettings.settings,
+      _layerColorSettingsStore?.load,
+      const LayerColorSettings(),
+    );
+  }
+
+  void setLayerColorSettings(LayerColorSettings settings) => _publish(
+    LayerColorSettings.settings,
+    settings,
+    _layerColorSettingsStore?.save,
+  );
+
   // --- Onion skin (F-150) ---------------------------------------------------
 
   /// Injectable persistence; null (tests) keeps the in-memory defaults.
@@ -409,17 +459,17 @@ class EditorAppSettings {
   ///
   /// Snapped on the way in: the value has to be one the settings row can
   /// show as selected.
-  void setUiScale(double scale) =>
-      _publish(AppUiScale.value, AppUiScale.snap(scale), _uiScaleStore?.save);
+  void setUiScale(double stop) =>
+      _publish(AppUiScale.stop, AppUiScale.snap(stop), _uiScaleStore?.save);
 
   /// The UI scale read again from its file — the one read after `main()`'s:
   /// a settings file's put in place (I-142), where the jump the start avoids
   /// is what was asked for.
   Future<void> rereadUiScale() =>
       _restore(
-        AppUiScale.value,
+        AppUiScale.stop,
         _uiScaleStore?.load,
-        AppUiScale.firstRunScaleHere(),
+        AppUiScale.firstRunStopHere(),
       );
 
   // --- Language settings (UI-R10 #7) ----------------------------------------

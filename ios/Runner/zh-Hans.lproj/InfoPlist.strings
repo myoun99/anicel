@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "将参考语音录制到时间轴。";
+"NSCameraUsageDescription" = "拍摄画稿并导入镜头。";
+"NSPhotoLibraryUsageDescription" = "将照片图库中的图片导入镜头。";

@@ -99,12 +99,19 @@ class PaintToolStateNotifier extends ValueNotifier<BrushToolState> {
   /// canvas holds one, and a press runs at once.
   final void Function(VoidCallback then)? _landsFirst;
 
-  /// The press waiting for that landing — the LAST one pressed.
-  VoidCallback? _waiting;
+  /// The press waiting for that landing — the LAST one pressed — and the
+  /// tool it brings.
+  ({CanvasTool to, VoidCallback press})? _waiting;
+
+  /// The tool in hand once every press made so far has run: the one a
+  /// press waiting for its landing brings, else the one in hand.
+  CanvasTool get pressed => _waiting?.to ?? value.tool;
 
   /// A PRESS that brings [to] to hand — a rail button, a tile, a tool's or
-  /// a brush's key, a brush group's tab or row, a held key or button and
-  /// its letting go: [press] is what it writes, and it runs through here.
+  /// a brush's key, a brush group's tab or row, a held button let go with
+  /// its tool kept: [press] is what it writes, and it runs through here.
+  /// ⛔Not a key or button as it is HELD, nor its letting go: that is
+  /// [spring].
   ///
   /// 🗣️F-615-Q2 (유저 2026-11-19, 「착지하고 나서 바꾼다」): with a range
   /// moved in the box and not confirmed, a tool that takes the box away
@@ -119,11 +126,10 @@ class PaintToolStateNotifier extends ValueNotifier<BrushToolState> {
   /// the open box rather than landing it (`pressTool`).
   ///
   /// A press pressed while one waits takes its place — the last press is
-  /// the hand's: a held key let go before its tool came never held it
-  /// (`TemporaryTool`).
+  /// the hand's.
   void bring(CanvasTool to, VoidCallback press) {
     if (_waiting != null) {
-      _waiting = press;
+      _waiting = (to: to, press: press);
       return;
     }
     final land = _landsFirst;
@@ -131,16 +137,16 @@ class PaintToolStateNotifier extends ValueNotifier<BrushToolState> {
       press();
       return;
     }
-    _waiting = press;
+    _waiting = (to: to, press: press);
     land(() {
-      final pressed = _waiting;
+      final waiting = _waiting;
       _waiting = null;
       // A landing told once the hand is let go of brings nothing: a project
       // closed with its step under way lands that first (StepUnderWay).
       if (_letGo) {
         return;
       }
-      pressed?.call();
+      waiting?.press();
     });
   }
 
@@ -152,11 +158,37 @@ class PaintToolStateNotifier extends ValueNotifier<BrushToolState> {
     super.dispose();
   }
 
-  /// [bring] for a press that brings [tool] and nothing else — a held key
-  /// or button, the stamp a cut arms: the tool taken up on the state in
-  /// hand when it comes, as a switch of the tool alone.
-  void bringTool(CanvasTool tool) =>
-      bring(tool, () => value = value.copyWith(tool: tool));
+  /// [bring] for a press that brings [tool] and nothing else — a hold let
+  /// go with its tool kept, the stamp a cut arms: the tool taken up on the
+  /// state in hand when it comes, as a switch of the tool alone.
+  void bringTool(CanvasTool tool) => bring(tool, () => _switchTo(tool));
+
+  /// [tool] in hand for as long as an input is held, or back from that
+  /// (`TemporaryTool`): the tool alone, at once — nothing lands for it.
+  ///
+  /// 🗣️a-lone-alt-tap-leaves-the-held-range-deaf-Q1 (유저 2026-12-11):
+  /// 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다」. What the tool it
+  /// springs from holds open stays, so F-615-Q2's landing is not asked.
+  ///
+  /// ⚠️A press waiting for its landing is the hand's before this is: the
+  /// hold follows it, so the tool picked is not lost to one that came
+  /// while it landed.
+  void spring(CanvasTool tool) {
+    final waiting = _waiting;
+    if (waiting == null) {
+      _switchTo(tool);
+      return;
+    }
+    _waiting = (
+      to: tool,
+      press: () {
+        waiting.press();
+        _switchTo(tool);
+      },
+    );
+  }
+
+  void _switchTo(CanvasTool tool) => value = value.copyWith(tool: tool);
 
   /// True while [holdBrush] is assigning — the one assignment the setter
   /// must not read as a pure switch.

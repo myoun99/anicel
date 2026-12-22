@@ -22,9 +22,12 @@ import 'progress_share.dart';
 final class PieceRead {
   /// A read of [length] bytes, [onRead] told none of them is in yet.
   PieceRead(int length, {void Function(double fraction)? onRead})
-    : bytes = Uint8List(length),
-      _onRead = onRead {
-    onRead?.call(doneShare(0, length));
+    : this.into(Uint8List(length), onRead: onRead);
+
+  /// A read of as many bytes as [bytes] holds, into it.
+  PieceRead.into(this.bytes, {void Function(double fraction)? onRead})
+    : _onRead = onRead {
+    onRead?.call(doneShare(0, bytes.length));
   }
 
   /// How much one piece asks for — the size of one arrival.

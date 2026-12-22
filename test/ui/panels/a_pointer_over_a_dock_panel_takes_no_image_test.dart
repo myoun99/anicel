@@ -182,8 +182,8 @@ void main() {
       await mouse.moveTo(box.localToGlobal(box.size.center(Offset.zero)));
       await frames(tester, 3);
       expect(
-        region.debugDrawnFrom,
-        isNotNull,
+        region.debugDrawnFromImage,
+        isTrue,
         reason: '${region.debugLabel}, on ${box.localToGlobal(Offset.zero)}',
       );
       await mouse.moveTo(_away);

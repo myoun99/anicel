@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use super::super::tests::{along, filled, grain, radial, soft, square, texture, words};
+use crate::kernels::blend::mode::MULTIPLY;
 use super::super::{Dab, Paper, StrokeTile};
 use super::{Blurs, Cover, MOST_STRIPS_RADIUS, Route, Ways, Window};
 use crate::kernels::composite::{Composite, TileAt, TileSet};
@@ -480,7 +481,7 @@ fn every_device_blurs_the_pinned_strokes() {
     let plain = blurred(&tiles, hashed, &rubbed, None).unwrap();
     assert_pinned("dab/blur-planes", &plain.bytes());
     let grain = texture(&grain(), 32);
-    let paper = Paper { texture: &grain, scale: 0.7, height: false };
+    let paper = Paper { texture: &grain, scale: 0.7, mode: MULTIPLY };
     // An eraser's dab, every third, and an opacity under one: what a blur
     // dab lays is measured not erasing.
     let papered: Vec<(Dab, u32)> = along(&profile, 24, |k, dab| {

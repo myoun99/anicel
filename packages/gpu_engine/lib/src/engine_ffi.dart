@@ -154,6 +154,12 @@ final class DabSpec extends Struct {
   external double across;
   @Double()
   external double down;
+  @Double()
+  external double backX;
+  @Double()
+  external double backY;
+  @Double()
+  external double startSize;
   external Pointer<DabTexture> texture;
   external Pointer<DabTable> coverage;
   external Pointer<DabTable> pile;
@@ -174,6 +180,8 @@ final class DabSpec extends Struct {
   external int colour;
   @Uint32()
   external int mix;
+  @Uint32()
+  external int stamps;
 }
 
 /// `StepSpec` (rust/src/kernels/dab/abi.rs), field by field.
@@ -764,6 +772,15 @@ external int planCloseRow(
 @Native<Void Function(Pointer<Planned>)>(symbol: 'gpu_engine_plan_close_atop')
 external void planCloseAtop(Pointer<Planned> plan);
 
+@Native<Void Function(Pointer<Planned>, Bool, Bool)>(
+  symbol: 'gpu_engine_plan_close_matte',
+)
+external void planCloseMatte(
+  Pointer<Planned> plan,
+  bool luminance,
+  bool inverted,
+);
+
 @Native<Void Function(Pointer<Planned>, Uint32, Int32, Int32, Int32, Int32)>(
   symbol: 'gpu_engine_plan_solid',
 )
@@ -830,6 +847,66 @@ external int selectionMasksBytes(Pointer<SelectionMasks> masks);
   symbol: 'gpu_engine_selection_masks_let_go',
 )
 external void selectionMasksLetGo(Pointer<SelectionMasks> masks);
+
+/// What a mask drawn on a row covers, and which of its tiles are made
+/// (rust/src/kernels/mask/plate.rs).
+final class MaskPlate extends Opaque {}
+
+@Native<
+  Pointer<MaskPlate> Function(Pointer<Double>, Size, Int32, Pointer<Int32>)
+>(symbol: 'gpu_engine_mask_plate_new')
+external Pointer<MaskPlate> maskPlateNew(
+  Pointer<Double> ring,
+  int count,
+  int expansion,
+  Pointer<Int32> within,
+);
+
+@Native<Void Function(Pointer<MaskPlate>)>(
+  symbol: 'gpu_engine_mask_plate_free',
+)
+external void maskPlateFree(Pointer<MaskPlate> plate);
+
+@Native<Void Function(Pointer<MaskPlate>, Pointer<Int32>)>(
+  symbol: 'gpu_engine_mask_plate_rect',
+)
+external void maskPlateRect(Pointer<MaskPlate> plate, Pointer<Int32> rect);
+
+@Native<Void Function(Pointer<MaskPlate>, Pointer<Uint8>)>(
+  symbol: 'gpu_engine_mask_plate_kinds',
+)
+external void maskPlateKinds(Pointer<MaskPlate> plate, Pointer<Uint8> kinds);
+
+@Native<
+  IntPtr Function(
+    Pointer<SelectionMasks>,
+    Pointer<Engine>,
+    Pointer<MaskPlate>,
+    Pointer<Pool>,
+    Uint32,
+    Pointer<Int32>,
+    Size,
+    Pointer<Uint32>,
+    Pointer<Uint8>,
+    Pointer<Int32>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_mask_plate_land')
+external int maskPlateLand(
+  Pointer<SelectionMasks> masks,
+  Pointer<Engine> engine,
+  Pointer<MaskPlate> plate,
+  Pointer<Pool> pool,
+  int cel,
+  Pointer<Int32> asks,
+  int count,
+  Pointer<Uint32> places,
+  Pointer<Uint8> changes,
+  Pointer<Int32> inks,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
 
 @Native<
   Pointer<MaskPlane> Function(
@@ -1123,10 +1200,16 @@ external int planChainMatrix(
   Pointer<Double> matrix,
 );
 
-@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32)>(
+@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Int32)>(
   symbol: 'gpu_engine_plan_chain_mix',
 )
-external int planChainMix(Pointer<Planned> plan, int chain, int mix, int head);
+external int planChainMix(
+  Pointer<Planned> plan,
+  int chain,
+  int mix,
+  int head,
+  int by,
+);
 
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32)>(
   symbol: 'gpu_engine_plan_chain_keys',
@@ -1168,6 +1251,15 @@ external int planChainRead(
   symbol: 'gpu_engine_plan_chain_put',
 )
 external int planChainPut(Pointer<Planned> plan, int chain, int set);
+
+@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<PluginMade>)>(
+  symbol: 'gpu_engine_plan_chain_made',
+)
+external int planChainMade(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<PluginMade> made,
+);
 
 @Native<Int32 Function(Pointer<Planned>, Uint32)>(
   symbol: 'gpu_engine_plan_chain_step_held',
@@ -1978,6 +2070,39 @@ external int inkRun(
   int capacity,
 );
 
+@Native<
+  Void Function(
+    Pointer<Ink>,
+    Pointer<Engine>,
+    Pointer<Pool>,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Pointer<Int32>,
+    Size,
+    Pointer<IntPtr>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_ink_run_unwaited')
+external void inkRunUnwaited(
+  Pointer<Ink> ink,
+  Pointer<Engine> engine,
+  Pointer<Pool> pool,
+  int x0,
+  int y0,
+  int columns,
+  int rows,
+  Pointer<Uint32> tiles,
+  Pointer<Int32> out,
+  int capacity,
+  Pointer<IntPtr> walked,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
 @Native<Pointer<CelPixels> Function(Pointer<Engine>)>(
   symbol: 'gpu_engine_cel_pixels_new',
 )
@@ -2425,6 +2550,23 @@ external bool lettersRect(
 @Native<
   Bool Function(
     Pointer<Lettering>,
+    Pointer<Float>,
+    Pointer<Int32>,
+    Pointer<Uint32>,
+    Size,
+  )
+>(symbol: 'gpu_engine_letters_contours')
+external bool lettersContours(
+  Pointer<Lettering> letters,
+  Pointer<Float> at,
+  Pointer<Int32> points,
+  Pointer<Uint32> corners,
+  int count,
+);
+
+@Native<
+  Bool Function(
+    Pointer<Lettering>,
     Pointer<Faces>,
     Pointer<Float>,
     Pointer<Int32>,
@@ -2477,6 +2619,11 @@ external Pointer<Plugin> pluginOpen(
   int length,
   bool cut,
 );
+
+@Native<Int32 Function(Pointer<Uint8>, Size)>(
+  symbol: 'gpu_engine_plugin_reads_anicel',
+)
+external int pluginReadsAnicel(Pointer<Uint8> version, int length);
 
 @Native<Void Function(Pointer<Plugin>)>(symbol: 'gpu_engine_plugin_free')
 external void pluginFree(Pointer<Plugin> plugin);
@@ -2558,6 +2705,8 @@ external bool pluginRenderReadUnwaited(
     Pointer<Int32>,
     Uint32,
     Uint32,
+    Pointer<PluginMade>,
+    Pointer<Int32>,
     Pointer<Int32>,
     Pointer<Pointer<PluginMade>>,
     Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
@@ -2575,6 +2724,8 @@ external bool lensRenderReadUnwaited(
   Pointer<Int32> paper,
   int edge,
   int mix,
+  Pointer<PluginMade> since,
+  Pointer<Int32> changed,
   Pointer<Int32> rect,
   Pointer<Pointer<PluginMade>> out,
   Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
@@ -2610,6 +2761,14 @@ external int pluginMadeLand(
   symbol: 'gpu_engine_plugin_made_free',
 )
 external void pluginMadeFree(Pointer<PluginMade> made);
+
+@Native<Uint64 Function(Pointer<PluginMade>)>(
+  symbol: 'gpu_engine_plugin_made_bytes_of',
+)
+external int pluginMadeBytesOf(Pointer<PluginMade> made);
+
+@Native<Uint64 Function()>(symbol: 'gpu_engine_plugin_made_bytes')
+external int pluginMadeBytes();
 
 @Native<Size Function(Pointer<Uint8>, Size)>(symbol: 'gpu_engine_last_error')
 external int lastError(Pointer<Uint8> buffer, int capacity);
@@ -2954,7 +3113,7 @@ external bool strokeHolds(
     Size,
     Pointer<DabTexture>,
     Double,
-    Bool,
+    Uint32,
     Int32,
     Double,
     Pointer<StepSpec>,
@@ -2974,7 +3133,7 @@ external void strokePile(
   int count,
   Pointer<DabTexture> paper,
   double paperScale,
-  bool paperHeight,
+  int paperMode,
   int secondMode,
   double secondDensity,
   Pointer<StepSpec> steps,
@@ -3226,7 +3385,7 @@ external int rubGround(
     Size,
     Pointer<DabTexture>,
     Double,
-    Bool,
+    Uint32,
   )
 >(symbol: 'gpu_engine_stroke_rub')
 external void strokeRub(
@@ -3243,7 +3402,7 @@ external void strokeRub(
   int count,
   Pointer<DabTexture> paper,
   double paperScale,
-  bool paperHeight,
+  int paperMode,
 );
 
 @Native<
@@ -3485,6 +3644,53 @@ external int stampLand(
   Pointer<Uint32> places,
   Pointer<Uint8> changes,
   Pointer<Int32> inks,
+);
+
+@Native<
+  IntPtr Function(
+    Pointer<StampLanding>,
+    Pointer<Engine>,
+    Pointer<Composite>,
+    Pointer<Pool>,
+    Uint32,
+    Pointer<StampPicture>,
+    Int32,
+    Int32,
+    Pointer<Int32>,
+    Pointer<Int32>,
+    Pointer<Uint32>,
+    UintPtr,
+    Uint32,
+    Uint32,
+    Pointer<MaskPlane>,
+    Pointer<Uint32>,
+    Pointer<Uint8>,
+    Pointer<Int32>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_stamp_land_unwaited')
+external int stampLandUnwaited(
+  Pointer<StampLanding> landing,
+  Pointer<Engine> engine,
+  Pointer<Composite> composite,
+  Pointer<Pool> pool,
+  int cel,
+  Pointer<StampPicture> picture,
+  int left,
+  int top,
+  Pointer<Int32> within,
+  Pointer<Int32> asks,
+  Pointer<Uint32> under,
+  int count,
+  int opacity,
+  int mode,
+  Pointer<MaskPlane> mask,
+  Pointer<Uint32> places,
+  Pointer<Uint8> changes,
+  Pointer<Int32> inks,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
 );
 
 @Native<

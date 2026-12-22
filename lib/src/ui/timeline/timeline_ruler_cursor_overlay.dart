@@ -14,6 +14,7 @@ import 'timeline_frame_geometry.dart'
         timelineFrameDrawing,
         timelineFrameWindowed;
 import 'timeline_frame_window.dart';
+import '../present_pacing.dart' show tellWithTheFilm;
 import '../repaint_props.dart';
 import '../theme/app_theme.dart' show AppColors;
 import '../widgets/tick_layer.dart';
@@ -364,7 +365,9 @@ class TimelineRulerCursorOverlayPainter extends CustomPainter
 /// the whole timeline on every frame (17–21 ms of raster against 4–5).
 /// Each tick now re-reads the runs and asks for a paint only when they
 /// differ from the runs last DRAWN — not the runs last read, or a read
-/// that no paint followed would leave the screen stale.
+/// that no paint followed would leave the screen stale. While a run's clock
+/// goes they are read, and drawn, with the film ([tellWithTheFilm]): its
+/// playhead repaints the strip then whatever they say.
 class TimelineRulerCursorOverlay extends StatefulWidget {
   const TimelineRulerCursorOverlay({
     super.key,
@@ -408,21 +411,29 @@ class _TimelineRulerCursorOverlayState
   @override
   void initState() {
     super.initState();
-    widget.repaintSignal?.addListener(_gate.recheck);
+    widget.repaintSignal?.addListener(_readinessMoved);
   }
 
   @override
   void didUpdateWidget(covariant TimelineRulerCursorOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repaintSignal != widget.repaintSignal) {
-      oldWidget.repaintSignal?.removeListener(_gate.recheck);
-      widget.repaintSignal?.addListener(_gate.recheck);
+      oldWidget.repaintSignal?.removeListener(_readinessMoved);
+      widget.repaintSignal?.addListener(_readinessMoved);
+    }
+  }
+
+  void _readinessMoved() => tellWithTheFilm(_recheck);
+
+  void _recheck() {
+    if (mounted) {
+      _gate.recheck();
     }
   }
 
   @override
   void dispose() {
-    widget.repaintSignal?.removeListener(_gate.recheck);
+    widget.repaintSignal?.removeListener(_readinessMoved);
     _gate.dispose();
     super.dispose();
   }

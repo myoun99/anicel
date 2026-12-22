@@ -93,7 +93,6 @@ class CameraFrameOverlay extends StatelessWidget {
   /// rather than as a second piece of geometry.
   static const double centerCrossArm = 4;
 
-  static const double minZoom = 0.01;
   static const double maxZoom = 100;
 
   final CameraPose pose;
@@ -168,7 +167,7 @@ class CameraFrameBox extends StatelessWidget {
   final List<RowBoxTangent> tangents;
 
   static double _zoomOf(double frameScale) => (1 / frameScale).clamp(
-    CameraFrameOverlay.minZoom,
+    CameraPose.minZoom,
     CameraFrameOverlay.maxZoom,
   );
 

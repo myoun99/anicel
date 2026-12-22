@@ -9,7 +9,10 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../canvas/canvas_drag_in_flight.dart';
 import '../canvas/canvas_under_the_hand.dart';
+import '../canvas/draw_through_transform.dart';
 import '../canvas/shown_cels.dart';
+import '../canvas/frame_on_canvas.dart' show StandShown;
+import '../canvas/shown_with_the_picture.dart';
 import '../canvas/stroke_in_flight.dart';
 import '../canvas/view_hand.dart';
 import '../timeline/memo_token.dart'
@@ -22,8 +25,7 @@ import '../../services/input/pen_pose.dart';
 import '../../services/input/pen_sidecars.dart';
 import '../../services/cel_source_effect_pass.dart';
 import '../../services/cel_surface_as_shown.dart';
-import '../../services/cel_text_laying.dart'
-    show celSurfaceWithTextsLaid, celSurfaceWithTextsLaidOnceTold;
+import '../../services/cel_text_laying.dart' show celSurfaceWithTextsLaid;
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds, celTextPlateSurface, rememberInkOf;
 import '../../services/bitmap_surface_brush_commit.dart'
@@ -33,6 +35,7 @@ import '../../services/brush_stroke_blend.dart'
     show bitmapSurfaceRegionPixels;
 import '../../services/brush_stroke_commit_data.dart';
 import '../../services/undo_surface_snapshot.dart';
+import '../../services/wait_window.dart' show StepUnderWay;
 import '../../models/layer_effect.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
@@ -45,6 +48,8 @@ import '../../models/brush_dab_sequence.dart';
 import '../../models/brush_edit_canvas_input_settings.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/dirty_region.dart';
+import '../../services/canvas_color_sampler.dart'
+    show CanvasColourSampler, HeldCels;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_paint_clip.dart';
 import '../../services/canvas_read_source.dart';
@@ -78,6 +83,7 @@ import '../../services/cache_invalidation_executor.dart';
 import '../../services/history_manager.dart';
 import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/active_stroke_overlay.dart';
+import '../canvas/a_row_as_it_is_held.dart';
 import '../canvas/canvas_selection_layer.dart';
 import '../canvas/canvas_touch_contacts.dart' show CanvasTouchContacts;
 import '../widgets/ellipsis_text.dart';
@@ -85,6 +91,7 @@ import 'promoted_touch_aim_policy.dart' show aimIsPromotedTouch;
 import '../canvas/canvas_zoom_scale.dart';
 import '../canvas/selection_ants_painter.dart';
 import '../canvas/landing_preview.dart';
+import '../canvas/lent_eyedropper.dart' show LentEyedropper;
 import '../canvas/selection_float_overlay.dart';
 import '../session/pixel_verb_preview.dart';
 import '../canvas/canvas_line_hold.dart';
@@ -132,7 +139,8 @@ import '../canvas/selection_drag.dart'
         guideCarriesOf;
 import '../../services/layer_pose_paint.dart';
 import '../../services/pen_tips_made_ahead.dart';
-import '../../services/layer_pose_matrix.dart' show placedRectBounds;
+import '../../services/layer_pose_matrix.dart'
+    show placedRectBounds, placementUndone;
 import 'brush_canvas_defaults.dart';
 import 'brush_tool_state.dart';
 import 'temporary_tool.dart' show ToolHoldMemory;
@@ -368,6 +376,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.viewport,
     this.viewportController,
     this.onViewportChanged,
+    this.standShown,
     this.viewportOverlayBuilder,
     this.viewportControlsBuilder,
     this.viewportUnderlayBuilder,
@@ -418,6 +427,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.shapeFillRangeFor,
     this.runsAskedAhead,
     this.onSelectionMaskOptionsChanged,
+    this.shapeAsked,
     this.selectionPillRows,
     this.selectionNudge,
     this.transformOptions,
@@ -440,6 +450,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.toolInputEnabled = true,
     this.hasContentToView = true,
     this.panbars = CanvasPanbars.both,
+    this.pill = true,
     this.oneToOneOnPill = false,
     this.bottomBarLeading = const <Widget>[],
     this.bottomBarSettings = const <PanelFlyoutEntry>[],
@@ -769,6 +780,17 @@ class BrushCanvasPanel extends StatefulWidget {
   /// for a file that has since joined the pool).
   final Object? bottomBarHostToken;
 
+  /// Where the playhead stands, and for which of its stands the canvas's
+  /// picture is up: what the tools lay over the canvas by the cel stood on
+  /// — the box at rest on its ink, its texts' boxes — is shown as it was
+  /// laid for that one ([ShownWithThePicture]). Null where no playhead moves
+  /// what the panel shows.
+  ///
+  /// ⛔Not asked for [viewportOverlayBuilder]'s and
+  /// [viewportControlsBuilder]'s: whoever builds those lays them so itself,
+  /// and a run's layer is shown as it is.
+  final ValueListenable<StandShown>? standShown;
+
   /// Optional layer stacked over the canvas inside the editor viewport,
   /// receiving the live viewport so it can transform canvas coordinates
   /// (e.g. the camera frame overlay, layers above the active one).
@@ -933,7 +955,7 @@ class BrushCanvasPanel extends StatefulWidget {
 
   /// Samples the VISIBLE composite color at a canvas point (P5); null
   /// disables the eyedropper tool and Alt-picks.
-  final int? Function(CanvasPoint point)? sampleColorAt;
+  final CanvasColourSampler? sampleColorAt;
 
   /// R28 #9: the surface colors and their commit handlers. The paper is
   /// the PROJECT's (it goes out in exports); the pasteboard is the working
@@ -1026,9 +1048,10 @@ class BrushCanvasPanel extends StatefulWidget {
 
   /// The app's one memory of a tool held — by a key, a mapped button, the
   /// pen's tail — and of what it sprang from ([ToolHoldMemory]): a tool in
-  /// hand only while it is held is not a tool put down, so the trace and
-  /// the range held for a gradient stay through it. Null = no hold reaches
-  /// this host, and every tool that comes is put down.
+  /// hand only while it is held is not a tool put down, so what the one put
+  /// down holds open stays through it ([_BrushCanvasPanelState._putDown]).
+  /// Null = no hold reaches this host, and every tool that comes is put
+  /// down.
   final ToolHoldMemory? toolHold;
 
   /// PEN-7b: control-mode touch slots — the flip action funnel and the
@@ -1090,6 +1113,10 @@ class BrushCanvasPanel extends StatefulWidget {
   /// each select tile its own (I-190-Q8), read at lift. Null: that button
   /// is refused.
   final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
+
+  /// A shape the canvas is asked for, whatever tool is in hand — a mask's
+  /// (fx-masks-and-mattes).
+  final CanvasShapeAsked? shapeAsked;
 
   /// The rows the pill under a finished selection lays out right of its own
   /// four ([CanvasSelectionLayer.pillRows]) — the 색 편집 list's on the
@@ -1262,6 +1289,15 @@ class BrushCanvasPanel extends StatefulWidget {
   /// Which panbars the view wears. With none its lanes go with them, and
   /// so does what they hid of the window ([CanvasStage]).
   final CanvasPanbars panbars;
+
+  /// Whether the view wears its pill. Without it the band it floats in goes
+  /// too, and the artwork has the whole window ([_framingInsets]).
+  ///
+  /// The one canvas with none is the first launch's, to try the pen on:
+  /// drawn for the user as white paper and nothing on it, and settled so
+  /// (🗣️유저 2026-12-20, the-first-run-window-tries-the-pen: 「좋아
+  /// 그렇게하자」).
+  final bool pill;
 
   /// Whether the pill keeps its 1:1 out where it is seen, as the floor's
   /// does — folded only for room — instead of behind the gear.
@@ -1619,8 +1655,24 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   void _rebuild(VoidCallback fn) => setState(fn);
 
   /// The brush in hand NOW — see [BrushCanvasPanel.brushToolState].
-  BrushToolState get _brush =>
+  BrushToolState get _inHand =>
       widget.brushToolState?.value ?? BrushToolState.defaults;
+
+  /// The brush the canvas WORKS WITH: the one in hand — or, while a shape is
+  /// asked of it ([BrushCanvasPanel.shapeAsked]), that shape's tile of the
+  /// select tool, whatever is in hand. So the shape is traced as a selection
+  /// is, under its cursor and over its content, with every tool's own layer
+  /// out of its way; only what a finished outline is for is the asker's
+  /// ([_selectionLayer]).
+  BrushToolState get _brush => switch (_shapeAsked) {
+    null => _inHand,
+    final shape => _inHand.copyWith(
+      tool: CanvasTool.select,
+      selectShape: shape,
+    ),
+  };
+
+  CanvasShapeKind? get _shapeAsked => widget.shapeAsked?.shape();
 
   /// The gradient knobs of the fill in hand and the colour behind they may
   /// run to (I-160) — the fill tool's, or the shape tool's own (I-190-Q6,
@@ -1691,8 +1743,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// the first CHANGE, and a lazy one would take the new brush as the old.
   late (CanvasTool, CanvasShapeKind?) _builtFor;
 
-  /// The tool and shape last PUT DOWN in hand — what the open trace and a
-  /// range held for a gradient belong to. A tool in hand only while it is
+  /// The tool and shape last PUT DOWN in hand — what the open trace, a
+  /// range held for a gradient, the transform box and the text in hand
+  /// belong to, and so whose layer the deck mounts
+  /// ([_CanvasPanelSelection.selectionLayerMounted],
+  /// [_CanvasPanelText.layerMounted]). A tool in hand only while it is
   /// held ([BrushCanvasPanel.toolHold]) puts nothing down: under a live
   /// hold this stays as it was ([_followStructure]) — ⛔not read off the
   /// brush then, which a sheet hands as none under a tool it does not run —
@@ -1703,8 +1758,107 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다 — 범위 · 다각형이 남는다」.
   /// Alt tapped alone over a held range brought the eyedropper and took it
   /// back, and the range went with that switch: the next drag picked a new
-  /// range instead of laying the gradient.
+  /// range instead of laying the gradient. ↩️The layers were mounted by the
+  /// tool in hand, so that same tap took an open box's layer away and
+  /// landed the box — and a text being typed with it (card
+  /// an-alt-tap-lands-an-open-transform-box).
   late (CanvasTool, CanvasShapeKind?) _putDown;
+
+  /// The tool and shape whose layer the deck mounts: the one put down
+  /// ([_putDown]) — or, while a shape is asked of the canvas, the one that
+  /// traces it ([_brush]), whatever is in hand or held.
+  (CanvasTool, CanvasShapeKind?) get _standing => _shapeAsked == null
+      ? _putDown
+      : BrushCanvasPanel.structureOf(_brush);
+
+  /// [layer], that of the tool that stands ([_standing]), hearing the
+  /// pointer while that tool is the one in hand: under a hold it stands,
+  /// drawn, and every press is the held tool's.
+  ///
+  /// ⚠️Read at the build, not at the hit test: the held tool's own layer
+  /// comes with the same build, so there is no moment a press falls through
+  /// both to the drawing view.
+  Widget _heardInHand(Widget layer) =>
+      IgnorePointer(ignoring: _brush.tool != _standing.$1, child: layer);
+
+  /// Whether a mark may begin on the cel this panel stands on
+  /// ([_anEditMayBegin]). What is open over the cel lands first — the
+  /// transform box, the text in hand — and the mark goes on the cel as that
+  /// leaves it: a tool PICKED landed it as it came (F-615-Q2), so only one
+  /// that is held, the eraser of the pen's tail or of a button, finds
+  /// anything open here (「누르는 동안 쥔 도구로 캔버스를 눌렀을 때는 그
+  /// 도구의 일이 먼저다」, the cost 유저 took with
+  /// a-lone-alt-tap-leaves-the-held-range-deaf-Q1).
+  ///
+  /// 🗣️F-615-Q1 (유저 2026-11-19, 「누름은 착지만」): a box over a range
+  /// lands behind the wait window, which takes the pointer — that press has
+  /// landed it, and marks nothing.
+  bool _aMarkMayBegin() {
+    if (widget.selectionCommands case final selection? when selection.isOpen) {
+      selection.landPendingMoveThen(() {});
+      StepUnderWay.instance.settle();
+      if (selection.isOpen) {
+        return false;
+      }
+    }
+    _text.tool.confirm();
+    return _anEditMayBegin();
+  }
+
+  /// [BrushCanvasPanel.sampleColorAt] with the cels as this panel shows
+  /// them ([_celsAsShown]) — null where nothing samples.
+  int? Function(CanvasPoint point)? get _colourAt =>
+      switch (widget.sampleColorAt) {
+        null => null,
+        final sample => (point) => sample(point, _celsAsShown()),
+      };
+
+  /// The cels this panel draws itself, as it draws them — read off what it
+  /// hands the composite: the row in hand's painter with what floats over
+  /// it (a lift's float, the text in hand), and the rows a lift holds beside
+  /// it ([_CanvasPanelLift.liftedRows]).
+  ///
+  /// The row's colour keys are none here: its chain runs over the pixel a
+  /// pick reads, as over a stored cel's.
+  ///
+  /// ⛔Nor is the colour edit list's preview ([PixelVerbPreview]): it is what
+  /// a row WOULD do. 대상 색 변환's own window picks the target while that
+  /// row's preview is up (I-235), and a colour read off the preview is the
+  /// one the target had just turned into — the next move of the same drag
+  /// would take that for the target, and the one after it the first again.
+  ///
+  /// ⚠️What floats is asked of a row as the pick comes to it, not of every
+  /// row held: a row that shows its landing makes the first one waited
+  /// ([_CanvasPanelLift.landingShownOn], H108), and one whose eye is off
+  /// has made none.
+  HeldCels _celsAsShown() {
+    RowFloat? floating(BrushFrameKey key, SelectionFloatPaint? float) =>
+        float?.shownOn(const [], canvasToRow: _lift.canvasToRowOf(key));
+    final own = widget.coordinator?.activeFrameKey;
+    final painter = _memoActiveSurfacePainter;
+    final previewed = widget.pixelVerbPreview?.cels()[own];
+    final beside = {
+      for (final MapEntry(:key, :value) in _lift.liftedRows.entries)
+        key.cel: (key: key, held: value),
+    };
+    return (row, cel) {
+      if (own != null && painter != null && own.cel == (row, cel)) {
+        if (identical(painter.surface, previewed)) {
+          return null;
+        }
+        return shownWith(
+          painter.surface,
+          painter.floatsOver(floating(own, _selectionFloat.value)),
+        );
+      }
+      return switch (beside[(row, cel)]) {
+        null => null,
+        (:final key, :final held) => shownWith(held.surface, [
+          ?floating(key, held.float?.value),
+        ]),
+      };
+    };
+  }
 
   /// A brush change reaches the tree only when the tool or its shape moved.
   void _handleBrushChanged() {
@@ -1730,13 +1884,18 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// trace is drawn: that layer does not mount for the painting tools, so
   /// on "polygon half-drawn, user picks the brush" it is being disposed
   /// rather than updated and a check inside it never runs.
+  ///
+  /// And so is a shape asked of the canvas let go of
+  /// ([BrushCanvasPanel.shapeAsked]): it is waited for as the open trace is.
   bool _followStructure() {
-    final structure = BrushCanvasPanel.structureOf(_brush);
-    if (widget.toolHold?.sprangFrom == null && structure != _putDown) {
-      _putDown = structure;
+    final inHand = BrushCanvasPanel.structureOf(_inHand);
+    if (widget.toolHold?.sprangFrom == null && inHand != _putDown) {
+      _putDown = inHand;
       widget.selectionCommands?.abandonTrace();
       _rangeHold.now?.letGo();
+      widget.shapeAsked?.letGo();
     }
+    final structure = BrushCanvasPanel.structureOf(_brush);
     if (structure == _builtFor) {
       return false;
     }
@@ -1744,14 +1903,13 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     return true;
   }
 
-  /// [BrushCanvasPanel.onTemporaryToolRelease] for everything under this
-  /// panel that holds a tool. A hold let go with its tool KEPT (the
-  /// mapping's 「keep」) is a switch, the tool it held put down — and no
-  /// brush change says so, the tool being in hand already.
-  void _releaseHeldTool({required bool keep}) {
-    widget.onTemporaryToolRelease?.call(keep: keep);
-    if (keep) {
-      _followStructure();
+  /// A shape was asked of the canvas, or is waited for no more: what was
+  /// being traced is neither the tool's nor the asker's now.
+  void _onShapeAsked() {
+    widget.selectionCommands?.abandonTrace();
+    _rangeHold.now?.letGo();
+    if (_followStructure() && mounted) {
+      setState(() {});
     }
   }
 
@@ -1775,9 +1933,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _builtFor = BrushCanvasPanel.structureOf(_brush);
     final sprangFrom = widget.toolHold?.sprangFrom;
     _putDown = sprangFrom == null
-        ? _builtFor
-        : BrushCanvasPanel.structureOf(_brush.copyWith(tool: sprangFrom));
+        ? BrushCanvasPanel.structureOf(_inHand)
+        : BrushCanvasPanel.structureOf(_inHand.copyWith(tool: sprangFrom));
     widget.brushToolState?.addListener(_handleBrushChanged);
+    widget.shapeAsked?.changes.addListener(_onShapeAsked);
     // Its small circles' tables, made ahead of its first stroke: the brush
     // in hand changing makes them for the next ([_handleBrushChanged]).
     penTipsMadeAhead(_brush.shape);
@@ -1870,7 +2029,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _lane = _onFloor
         ? AppScrollbarLane.thick
         : AppScrollbarLaneScope.of(context);
-    _pillBand = _CanvasEditorPanelShell.pillBandIn(context);
+    _pillBand = widget.pill ? _CanvasEditorPanelShell.pillBandIn(context) : 0;
     // ⛔Nothing here answers a RATIO change any more, deliberately. Holding
     // the percentage across one used to take a remembered scale, a re-zoom
     // around a chosen anchor, a value held through the build that noticed
@@ -1970,6 +2129,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // quiet.
     _text.dispose();
     widget.brushToolState?.removeListener(_handleBrushChanged);
+    widget.shapeAsked?.changes.removeListener(_onShapeAsked);
     _selectionSeat.unbindSelectionHistoryRecorder();
     // Leave no verb pointing at a dead State: the buttons must go dead
     // with the canvas rather than throw when pressed after it is gone.
@@ -2260,6 +2420,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       widget.brushToolState,
       _handleBrushChanged,
     );
+    rebindListener(
+      oldWidget.shapeAsked?.changes,
+      widget.shapeAsked?.changes,
+      _onShapeAsked,
+    );
     _followStructure();
     _selectionSeat.bindSelectionHistoryRecorder();
     _syncIdleAnts();
@@ -2329,6 +2494,13 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     return _PanelBuild(this).build(context);
   }
 
+  /// [over], shown with the picture of the frame it is laid for, where a
+  /// playhead moves the picture ([BrushCanvasPanel.standShown]).
+  Widget _withThePicture(Widget over) => switch (widget.standShown) {
+    final shown? => ShownWithThePicture(shown: shown, child: over),
+    null => over,
+  };
+
   Positioned _idleSelectionAnts(CanvasSelectionRegion? idleSelection) {
     return Positioned.fill(
       key: const ValueKey<String>(
@@ -2389,6 +2561,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
 
   Positioned _selectionLayer() {
     return Positioned.fill(
+      // Keyed: a tool held lays its own layer under this one, and a box
+      // open here must not lose its State as that comes and goes.
+      key: const ValueKey<String>('the-selection-layers-place'),
       // A range held for its gradient takes the next press, whatever this
       // layer would trace with it (I-160-Q5 「그냥 클릭시작하면 조작임」): the
       // drawing view under it drags the gradient. ⚠️Asked AT THE HIT TEST,
@@ -2398,7 +2573,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         admits: (_) => !_aRangeIsHeld,
         // What a lift takes up is heard here as well as at the panel's
         // build ([BrushCanvasPanel.transformCelsUnderfootChanges], F-564).
-        child: _asideForTheContent(ListenableBuilder(
+        child: _heardInHand(
+          _asideForTheContent(_withThePicture(ListenableBuilder(
         listenable: Listenable.merge([
           widget.transformCelsUnderfootChanges,
           _viewShownMoves,
@@ -2414,7 +2590,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               transformOptions,
               _,
             ) => CanvasSelectionLayer(
-              tool: switch (_brush.tool) {
+              tool: _shapeAsked != null
+                  ? CanvasSelectionTool.drawMask
+                  : switch (_standing.$1) {
                 CanvasTool.move =>
                   CanvasSelectionTool
                       .move,
@@ -2440,7 +2618,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               // to enumerate the
               // other.
               shapeKind:
-                  _brush.activeShapeKind ??
+                  _standing.$2 ??
                   CanvasShapeKind
                       .rect,
               onShapeCommitted:
@@ -2454,6 +2632,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   widget.oneFingerAction,
               onFillOutline:
                   _fillDrawnOutline,
+              onDrawMask: widget.shapeAsked?.drawn,
               onDrawShape:
                   _drawTracedShape,
               onDrawShapeDragged:
@@ -2549,7 +2728,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               antsTold: _antsTold,
             ),
         ),
-      ))),
+      ))))),
     );
   }
 
@@ -2594,14 +2773,12 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       inputSettings: _inputSettingsNow,
       viewport: _viewportState._viewport,
       onPressNeedsCel: widget.onPressNeedsCel,
-      anEditMayBegin: _anEditMayBegin,
+      anEditMayBegin: _aMarkMayBegin,
       markMakesItsOwnCel: widget.markMakesItsOwnCel,
       // The pen's tail and a button mapped to the eraser — the holds that
       // DRAW. A held pick and the history verbs are [_mappedButtons]'.
       onTemporaryToolHold: widget.onTemporaryToolHold,
-      onTemporaryToolRelease: widget.onTemporaryToolRelease == null
-          ? null
-          : _releaseHeldTool,
+      onTemporaryToolRelease: widget.onTemporaryToolRelease,
       toolHolds: _toolHolds,
       onSourceStrokeCommitted: _handleSourceStrokeCommitted,
       // R22-A: the FILL tool runs through the view's stroke pipeline
@@ -2663,15 +2840,15 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // matrix, so the active layer draws posed and pointers inverse-map to
     // artwork coordinates in lockstep (R3 ⑩ — always-applied transforms).
     //
-    // ⛔ALWAYS a Transform — the identity while the row stands unposed. The
+    // ⛔ALWAYS wrapped — by the identity while the row stands unposed. The
     // wrap used to come and go with the pose, and a view that changes parent
     // is a view mounted again: the expensive half of a flip. Since F-195 the
     // canvas follows a handle drag as it goes, so an unposed row paid that
     // mount on the first step of every drag and again when a drag went away.
-    // An identity Transform paints its child in place (a translation by
+    // An identity transform paints its child in place (a translation by
     // zero: no layer), so standing still costs nothing.
     final placement = widget.interactiveContentPose;
-    final posedView = Transform(
+    final posedView = DrawThroughTransform(
       transform: placement == null
           ? Matrix4.identity()
           : placementViewportWrapMatrix(placement, _viewportState._viewport),
@@ -2745,7 +2922,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   }
 
   /// [_CanvasEditorPanelShell.pillBandIn], measured where the words it is
-  /// sized by are known — and again whenever they change.
+  /// sized by are known — and again whenever they change. Nothing where the
+  /// view wears no pill ([BrushCanvasPanel.pill]).
   late double _pillBand;
 
   /// Whether the left pill stood past the left rail when it was last laid
@@ -4216,7 +4394,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     required this.panbars,
   });
 
-  final Widget bottomBar;
+  /// The pill — null where the view wears none ([BrushCanvasPanel.pill]).
+  final Widget? bottomBar;
   final Widget rightStripBar;
 
   /// Whether this panel is the FLOOR under the others — the canvas or the
@@ -4387,41 +4566,42 @@ class _CanvasEditorPanelShell extends StatelessWidget {
               // NOT the timeline's edge, for the old reason — that edge
               // moves on every resize and every threshold switch, and
               // 좌우반전 gets pressed dozens of times an hour.
-              Positioned(
-                left: _capsuleMargin,
-                top: _capsuleMargin,
-                right: _capsuleMargin,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  // BOUNDED on purpose: an unbounded pill would offer itself
-                  // everything, keep every control and overflow. The
-                  // shedding is the whole reason it is measured. The bound
-                  // is the two edges it is pinned between — the Align hands
-                  // the pill what they leave, and nothing more.
-                  //
-                  // 🚨I-57 (10-13): it was a LayoutBuilder measuring the
-                  // window to bound the pill a second time with the same
-                  // number. A builder runs again whenever the panel is
-                  // built, and its layout repainted the whole shell — the
-                  // pill, its swatches and readouts, the panbars — on every
-                  // notify and every cut crossed, for a pill that had not
-                  // changed. (The bound was the builder's job when the pill
-                  // sat in a Row, which hands its children no width.)
-                  //
-                  // There is no floor under which the pill disappears.
-                  // There used to be — below 190px it stood down, on the
-                  // reading that a capsule around an empty row says
-                  // nothing. With the docked bar gone the row is never
-                  // empty: Fit is in it at every width, and the panel narrow
-                  // enough to have lost the pill is the one that needed it
-                  // most.
-                  child: CanvasCapsule(
-                    keyValue: 'canvas-view-pill',
-                    height: _CanvasViewportBottomBar.heightIn(context),
-                    child: bottomBar,
+              if (bottomBar case final pill?)
+                Positioned(
+                  left: _capsuleMargin,
+                  top: _capsuleMargin,
+                  right: _capsuleMargin,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    // BOUNDED on purpose: an unbounded pill would offer itself
+                    // everything, keep every control and overflow. The
+                    // shedding is the whole reason it is measured. The bound
+                    // is the two edges it is pinned between — the Align hands
+                    // the pill what they leave, and nothing more.
+                    //
+                    // 🚨I-57 (10-13): it was a LayoutBuilder measuring the
+                    // window to bound the pill a second time with the same
+                    // number. A builder runs again whenever the panel is
+                    // built, and its layout repainted the whole shell — the
+                    // pill, its swatches and readouts, the panbars — on every
+                    // notify and every cut crossed, for a pill that had not
+                    // changed. (The bound was the builder's job when the pill
+                    // sat in a Row, which hands its children no width.)
+                    //
+                    // There is no floor under which the pill disappears.
+                    // There used to be — below 190px it stood down, on the
+                    // reading that a capsule around an empty row says
+                    // nothing. With the docked bar gone the row is never
+                    // empty: Fit is in it at every width, and the panel narrow
+                    // enough to have lost the pill is the one that needed it
+                    // most.
+                    child: CanvasCapsule(
+                      keyValue: 'canvas-view-pill',
+                      height: _CanvasViewportBottomBar.heightIn(context),
+                      child: pill,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

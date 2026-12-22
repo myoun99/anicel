@@ -9,6 +9,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/se_sound.dart';
@@ -453,6 +454,39 @@ void main() {
           widestMove(blurriness, blurrinessOf(out), doubleKeySpace, number),
           lessThanOrEqualTo(1e-6 * 30),
         );
+      }
+    });
+
+    test('a mask\'s corners, and what it is drawn as', () {
+      MaskPath corners(double reach) => MaskPath([
+        CanvasPoint(x: -0.5, y: -0.5),
+        CanvasPoint(x: reach, y: -0.5),
+        CanvasPoint(x: 0, y: 0.5),
+      ]);
+      final path = PropertyTrack<MaskPath>.empty()
+          .withKey(4, corners(0))
+          .withKey(50, corners(0.46));
+      final mask = LayerEffect(
+        id: const EffectId('fx-mask'),
+        kind: EffectKind.mask,
+        drawn: MaskShape.polygon,
+        paths: {maskPathId: path},
+      );
+
+      for (final out in [
+        window.cutOut(seRow(effects: [mask]), newFrameId: mint).effects,
+        window.cutOutEffects([mask]),
+      ]) {
+        expect(out.single.drawn, MaskShape.polygon);
+        final cut = out.single.paths[maskPathId]!;
+        expectEveryKeyInside(cut);
+        for (var frame = 0; frame < 28; frame += 1) {
+          expect(
+            maskPathAt(cut, frame.toDouble()).points[1].x,
+            closeTo(maskPathAt(path, frame + 12.0).points[1].x, 1e-6),
+            reason: 'frame $frame',
+          );
+        }
       }
     });
 

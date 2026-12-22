@@ -93,6 +93,15 @@ class HistoryVerbs {
 
   bool get canRedo => _redo() != null;
 
+  /// What the ↶ button shows — [canUndo], with the document's own answer as
+  /// its button shows it ([HistoryManager.showsUndo]).
+  bool get showsUndo =>
+      _undoOfWhatIsOpen() != null || session.historyManager.showsUndo;
+
+  /// What the ↷ button shows ([HistoryManager.showsRedo]).
+  bool get showsRedo =>
+      _redoOfWhatIsOpen() != null || session.historyManager.showsRedo;
+
   void undo() {
     if (contactIsDown()) {
       KeyTrace.refusedUnderAContact('undo');
@@ -109,6 +118,11 @@ class HistoryVerbs {
     _redo()?.call();
   }
 
+  /// What is open first, the document last ([_undoOfWhatIsOpen]).
+  VoidCallback? _undo() =>
+      _undoOfWhatIsOpen() ??
+      (session.canUndo ? () => _stepTheDocument(undo: true) : null);
+
   /// Undo means the thing the user is in the MIDDLE of, if there is one.
   ///
   /// While a polygon outline is open, it takes that trace's last vertex
@@ -122,7 +136,7 @@ class HistoryVerbs {
   /// becomes a dead key just because something was open a moment ago. And
   /// the document is LAST: asked first, it would land an open session and
   /// undo somebody else's edit while the user was still transforming.
-  VoidCallback? _undo() {
+  VoidCallback? _undoOfWhatIsOpen() {
     // 🗣️F-377 (유저 2026-10-17): 「변형 상태는 모두 기본적으로 그걸
     // 따르도록」 — a canvas or the camera's frame adjusted on the canvas
     // (I-79 · I-80) takes undo a grab at a time, as the open box below
@@ -165,20 +179,24 @@ class HistoryVerbs {
     if (text.canUndoLetters) {
       return text.undoLetters;
     }
-    return session.canUndo ? () => _stepTheDocument(undo: true) : null;
+    return null;
   }
 
-  /// The mirror of [_undo]: a vertex the trace took back is put back before
-  /// the document's redo. A transform box has no redo of its own — 유저 asked
-  /// for its undo only.
-  VoidCallback? _redo() {
+  VoidCallback? _redo() =>
+      _redoOfWhatIsOpen() ??
+      (session.canRedo ? () => _stepTheDocument(undo: false) : null);
+
+  /// The mirror of [_undoOfWhatIsOpen]: a vertex the trace took back is put
+  /// back before the document's redo. A transform box has no redo of its own
+  /// — 유저 asked for its undo only.
+  VoidCallback? _redoOfWhatIsOpen() {
     if (traces.toRedo case final trace?) {
       return trace.redoPolygonPoint;
     }
     if (text.canRedoLetters) {
       return text.redoLetters;
     }
-    return session.canRedo ? () => _stepTheDocument(undo: false) : null;
+    return null;
   }
 
   /// The document's own undo — or, with [undo] false, redo — behind the

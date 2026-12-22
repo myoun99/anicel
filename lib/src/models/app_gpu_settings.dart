@@ -22,7 +22,9 @@ enum AppGpuPreference {
 
 /// What each pixel of a GPU fx plugin's run may spend on this machine — a
 /// count of the plugin's instructions, the same on every device; a run one
-/// of whose pixels spends it is cut and shown as failed.
+/// of whose pixels spends it is cut and shown as failed. The most one may:
+/// a plugin that says its pixels spend less is held to what it says
+/// (fx_wgsl's `Kernel::held`).
 ///
 /// 🗣️an-endless-plugin-stalls-the-app-Q3 (유저 2026-11-08): 「설정에 두고
 /// 유저가 바꾼다」 · -Q13: 열 배씩 고르는 칸 · -Q19 (11-10 16:36): 「화소

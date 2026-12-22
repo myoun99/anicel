@@ -14,6 +14,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -52,6 +53,7 @@ void main() {
     List<String> vectorData = const [],
     int? mainColour,
     bool effects = false,
+    LayerColor? color,
     bool clipped = false,
     ClipLayerMask? mask,
     bool locked = false,
@@ -77,6 +79,7 @@ void main() {
       vectorData: vectorData,
       mainColour: mainColour,
       effectsOn: effects,
+      layerColor: color,
       clipped: clipped,
       mask: mask,
       locked: locked,
@@ -95,6 +98,7 @@ void main() {
     bool animation = false,
     ClipPlacement? camera,
     bool effects = false,
+    LayerColor? color,
     bool clipped = false,
     ClipLayerMask? mask,
     bool locked = false,
@@ -119,6 +123,7 @@ void main() {
       originalTransform: null,
       camera: camera,
       effectsOn: effects,
+      layerColor: color,
       clipped: clipped,
       mask: mask,
       locked: locked,
@@ -131,6 +136,7 @@ void main() {
     List<ClipLayer> cels, {
     int composite = 2,
     bool effects = false,
+    LayerColor? color,
     bool locked = false,
   }) => folder(
     name,
@@ -138,6 +144,7 @@ void main() {
     animation: true,
     composite: composite,
     effects: effects,
+    color: color,
     locked: locked,
   );
 
@@ -1477,6 +1484,103 @@ void main() {
     );
     expect(result.warnings.first, layerEffectsNotApplied('tinted'));
     expect(result.warnings[5], clippingNotApplied('A / 2'));
+  });
+
+  // a-row-shows-in-one-colour: CLIP STUDIO's layer colour is a row's own
+  // here. ↩️It was said as an effect not applied, till a row had one.
+  group('a layer colour', () {
+    const red = LayerColor(main: 0xFFFF0000);
+    const blue = LayerColor(main: 0xFF0000FF, sub: 0xFFFFFF00);
+
+    test('🎯comes in on the row it was on — a layer and a folder outside the '
+        'cels, and an animation folder over its rows — and is said by '
+        'nothing', () {
+      final a = animation('A', [layer('1')], color: blue);
+      final result = plan(
+        root([
+          layer('trace', color: red),
+          folder('LO', [layer('line')], color: blue),
+          a,
+        ]),
+        [
+          timeline([
+            keyed(a, [(0, '1')]),
+          ]),
+        ],
+      );
+      final cut = result.cuts.single;
+
+      expect(row(cut, 'trace').layerColor, red);
+      expect(row(cut, 'LO').layerColor, blue);
+      expect(row(cut, 'line').layerColor, isNull);
+      final [base, folderRow] = [
+        for (final layer in cut.layers)
+          if (layer.name == 'A') layer,
+      ];
+      expect((base.layerColor, folderRow.layerColor), (null, blue));
+      expect(result.warnings, isEmpty);
+    });
+
+    test('🎯inside the cels stands on its line\'s row: two colours under one '
+        'name are two rows, as two blends are', () {
+      final a = animation('A', [
+        folder('1', [layer('trace', color: red), layer('line')]),
+        folder('2', [layer('trace', color: red), layer('line')]),
+        folder('3', [layer('trace', color: blue), layer('line')]),
+      ]);
+      final result = plan(root([a]), [
+        timeline([
+          keyed(a, [(0, '1'), (3, '2'), (6, '3')]),
+        ]),
+      ]);
+      final cut = result.cuts.single;
+
+      expect(
+        [
+          for (final layer in cut.layers)
+            if (layer.attachedToLayerId != null) layer.layerColor,
+        ],
+        unorderedEquals([red, blue]),
+      );
+      expect(
+        cut.layers
+            .singleWhere(
+              (layer) => layer.name == 'A' && layer.kind != LayerKind.folder,
+            )
+            .layerColor,
+        isNull,
+        reason: 'the base is the lines',
+      );
+    });
+
+    test('a folder inside a cel hands its colour to what it holds — a '
+        'coloured layer in it shows as the folder shows it', () {
+      final a = animation('A', [
+        folder('1', [
+          folder('inner', [layer('plain')], color: blue),
+        ]),
+      ]);
+      final b = animation('B', [
+        folder('1', [
+          folder('inner', [layer('red', color: red)], color: blue),
+        ]),
+      ]);
+      final cut = plan(root([a, b]), [
+        timeline([
+          keyed(a, [(0, '1')]),
+          keyed(b, [(0, '1')]),
+        ]),
+      ]).cuts.single;
+      LayerColor? baseOf(String name) => cut.layers
+          .singleWhere(
+            (layer) => layer.name == name && layer.kind != LayerKind.folder,
+          )
+          .layerColor;
+
+      expect(baseOf('A'), blue);
+      expect(baseOf('B'), red.shownIn(blue));
+      expect(baseOf('B')!.main, isNot(blue.main));
+    });
   });
 
   test('a layer and a folder outside every cel come in clipped to the layer '

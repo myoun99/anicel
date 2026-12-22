@@ -8,6 +8,8 @@ import '../../models/attached_layer_resolve.dart'
 import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_color.dart';
+import '../../models/layer_color_settings.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/track_row_twirls.dart';
@@ -20,6 +22,7 @@ import '../timeline/layer_label_controls.dart'
     show LayerMarkEdit, layerKindShowsOpacityControl, layerRowWearsFxSwitch;
 import '../timeline/lane_graph.dart'
     show LaneGraph, LaneGraphMode, LaneGraphVerbs;
+import '../timeline/layer_matte_link.dart' show LayerMatteHands;
 import '../timeline/layer_rail_columns.dart'
     show LayerKindMenu, layerRailEyeIsOn;
 import '../timeline/property_lane_model.dart'
@@ -85,6 +88,40 @@ class SessionRowButtonPresses {
         description: 'Toggle clip to layer below',
       );
 
+  /// The track matte's button, its list and a drag out of it: a pick made
+  /// on every row a press acts on, as one step — each shown through the one
+  /// row picked, which is never shown through itself. Every one asks of the
+  /// layer a press on the row acts on ([RowSelection.layerActedOn]), as the
+  /// type button's kinds do.
+  LayerMatteHands get matteHands => (
+    matteOf: (pressed) => session.layerSwitches.layerMatteOf(
+      session.rowSelectionVerbs.layerActedOn(pressed),
+    ),
+    rowsFor: (pressed) => session.layerSwitches.matteRowsFor(
+      session.rowSelectionVerbs.layerActedOn(pressed),
+    ),
+    carried: (pressed) => [
+      for (final id in session.rowSelectionVerbs.layersActedOnBy(pressed))
+        if (_row(id) case final layer? when layer.kind.joinsMatte) layer,
+    ],
+    pick: (pressed, lent) => session.rowSelectionVerbs.pickAcross(
+      pressed,
+      (id) => session.layerSwitches.setLayerMatteRow(id, lent),
+      description: 'Set track matte',
+    ),
+    read: (pressed, {byLuminance, inverted}) =>
+        session.rowSelectionVerbs.pickAcross(
+          pressed,
+          (id) => session.layerSwitches.setLayerMatteReading(
+            id,
+            byLuminance: byLuminance,
+            inverted: inverted,
+          ),
+          description: 'Set track matte',
+        ),
+    over: session.layerRowDragVerbs.showMatteRow,
+  );
+
   /// The fx master reads as the tap flips it: a mixed row is ON — a tap
   /// turns it off (`EffectsAndFx.toggleLayerFx`). A row wearing its base's
   /// switch has none of its own ([layerRowWearsFxSwitch]).
@@ -143,6 +180,44 @@ class SessionRowButtonPresses {
       description: 'Change layer kind',
     ),
   );
+
+  /// The colours [pressed]'s row shows in or waits with — the first ones,
+  /// for a row never given any.
+  LayerColor colorOf(LayerId pressed) =>
+      _row(session.rowSelectionVerbs.layerActedOn(pressed))?.layerColor ??
+      LayerColorSettings.settings.value.first;
+
+  /// The one colour the rows show in, on or off.
+  void toggleColor(LayerId pressed) =>
+      session.rowSelectionVerbs.pressAcross(
+        pressed,
+        valueOf: (id) => _ifRow(
+          id,
+          (layer) => layer.kind.takesLayerColor,
+          session.layerColors.isLayerInItsColor,
+        ),
+        flip: session.layerColors.toggleLayerColor,
+        description: 'Toggle layer color',
+      );
+
+  /// The rows shown in a colour its window's wheel passes, not written.
+  void previewColor(LayerId pressed, {int? main, int? sub}) =>
+      session.layerColors.previewLayersColor(
+        session.rowSelectionVerbs.layersActedOnBy(pressed),
+        main: main,
+        sub: sub,
+      );
+
+  /// A colour picked for the rows to show in: black's [main], or white's
+  /// [sub] — each row keeps its other one.
+  void pickColor(LayerId pressed, {int? main, int? sub}) {
+    session.rowSelectionVerbs.pickAcross(
+      pressed,
+      (id) => session.layerColors.pickLayerColor(id, main: main, sub: sub),
+      description: 'Set layer color',
+    );
+    session.layerColors.endLayerColorPreview();
+  }
 
   void pickBlendMode(LayerId pressed, LayerBlendMode mode) =>
       session.layerSwitches.setBlendModeForLayers(

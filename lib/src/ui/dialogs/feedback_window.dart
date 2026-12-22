@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/build_stamp.dart';
 import '../../native/device_description.dart';
@@ -10,23 +9,18 @@ import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import 'open_page.dart';
 
 /// Opens [FeedbackWindow]; the chosen form opens through [open] — the
 /// system browser unless a test hands its own.
 Future<void> showFeedbackWindow(
   BuildContext context, {
-  Future<void> Function(Uri) open = openInBrowser,
+  PageOpener open = openInBrowser,
   DeviceDescription Function() describe = DeviceDescriptions.read,
 }) => showDialog<void>(
   context: context,
   builder: (context) => FeedbackWindow(open: open, describe: describe),
 );
-
-/// The system browser, not a view inside the app: Google refuses its
-/// sign-in in an embedded view, and the file form needs one.
-Future<void> openInBrowser(Uri link) async {
-  await launchUrl(link, mode: LaunchMode.externalApplication);
-}
 
 /// 🗣️I-139-Q2 (유저 2026-10-28): 「의견 보내기」 is ONE row, and this window
 /// chooses between the two forms — text alone, or with screenshots and
@@ -35,15 +29,20 @@ Future<void> openInBrowser(Uri link) async {
 class FeedbackWindow extends StatelessWidget {
   const FeedbackWindow({super.key, required this.open, required this.describe});
 
-  final Future<void> Function(Uri) open;
+  final PageOpener open;
   final DeviceDescription Function() describe;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppText.strings;
     void choose(FeedbackForm form) {
+      // What stays when this window goes, for the notice a page that does
+      // not open is told in.
+      final under = Navigator.of(context).context;
       Navigator.of(context).pop();
-      unawaited(open(form.prefilled(describe(), buildStamp)));
+      unawaited(
+        openPage(under, form.prefilled(describe(), buildStamp), open: open),
+      );
     }
 
     return AppWindow(

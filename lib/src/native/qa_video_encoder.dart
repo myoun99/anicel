@@ -8,7 +8,9 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'encoder_patience.dart';
 import 'gpu_engine_asset.dart';
 import 'native_scratch.dart';
 import 'qa_video_decoder.dart' show MovieColours, QaVideoDocument;
@@ -73,6 +75,9 @@ external int _audioLead();
   symbol: 'qa_video_export_write_lead',
 )
 external int _writeLead(Pointer<Int16> interleaved, int frames);
+
+@Native<Int32 Function()>(symbol: 'qa_video_export_takes')
+external int _takes();
 
 @Native<Int32 Function()>(symbol: 'qa_video_export_finish')
 external int _finish();
@@ -158,12 +163,35 @@ final class QaVideoEncoder {
         0;
   });
 
+  /// What the open writer says of the next write — the engine's own answer,
+  /// or a test's for an encoder that is busy or has stopped, which no test
+  /// machine's is when asked to be.
+  EncoderStep _asksTheWriter() =>
+      debugTakes?.call() ?? EncoderStep.values[_takes()];
+
+  /// See [_asksTheWriter]. Null is the writer's own.
+  @visibleForTesting
+  EncoderStep Function()? debugTakes;
+
+  /// What [finish] is answered in the writer's stead, as [debugTakes] is.
+  @visibleForTesting
+  EncoderStep Function()? debugFinishes;
+
+  /// [handed], and the encoder ready for what comes next — each write below
+  /// ends here, so none is handed on top of another
+  /// ([untilTheEncoderIsDone], which [leaveOff] is for).
+  Future<bool> _andTaken(bool handed, bool Function()? leaveOff) async =>
+      handed && await untilTheEncoderIsDone(_asksTheWriter, leaveOff: leaveOff);
+
   /// Writes one top-down RGBA frame of the size [open] was given, to a
   /// ProRes writer, which converts it itself: H.264 and H.265 refuse it,
   /// and say so — they take [writeNv12]'s. ↩️Till 2026-11-15 they took RGBA
   /// too, made NV12 on the CPU (board trimmed-movie-decodes-to-nv12-Q2).
-  bool writeFrame(Uint8List rgba) =>
-      withNativeBytes(rgba, (buffer) => _writeFrame(buffer) != 0);
+  Future<bool> writeFrame(Uint8List rgba, {bool Function()? leaveOff}) =>
+      _andTaken(
+        withNativeBytes(rgba, (buffer) => _writeFrame(buffer) != 0),
+        leaveOff,
+      );
 
   /// The frame the open writer takes as NV12 ([writeNv12]) — the encoder's,
   /// padded even — or none where it takes RGBA ([writeFrame]). Every
@@ -180,13 +208,22 @@ final class QaVideoEncoder {
   /// Writes one frame as the engine made it NV12: [nv12Frame]'s height of
   /// Y rows, then half of it of CbCr rows, each [stride] bytes after the
   /// last.
-  bool writeNv12(Uint8List bytes, {required int stride}) =>
-      withNativeBytes(bytes, (buffer) => _writeNv12(buffer, stride) != 0);
+  Future<bool> writeNv12(
+    Uint8List bytes, {
+    required int stride,
+    bool Function()? leaveOff,
+  }) => _andTaken(
+    withNativeBytes(bytes, (buffer) => _writeNv12(buffer, stride) != 0),
+    leaveOff,
+  );
 
   /// Writes interleaved int16 PCM ([frames] per channel) — call in chunks
   /// alongside the frames so neither side buffers the whole track.
-  bool writeAudio(Int16List interleaved, int frames) =>
-      _hand(interleaved, frames, _writeAudio);
+  Future<bool> writeAudio(
+    Int16List interleaved,
+    int frames, {
+    bool Function()? leaveOff,
+  }) => _andTaken(_hand(interleaved, frames, _writeAudio), leaveOff);
 
   /// The frames of sound this build's writer puts before the mix, for the
   /// caller to fill ([writeLead]) — 0 where it puts none. Windows' writer
@@ -198,8 +235,8 @@ final class QaVideoEncoder {
   /// interleaved as the mix is, before any [writeAudio]. Silence goes there
   /// when none is handed; false, with [lastError] readable, for any other
   /// count or once sound has gone in.
-  bool writeLead(Int16List interleaved, int frames) =>
-      _hand(interleaved, frames, _writeLead);
+  Future<bool> writeLead(Int16List interleaved, int frames) =>
+      _andTaken(_hand(interleaved, frames, _writeLead), null);
 
   /// THE copy of int16 sound into the engine's reach, for whichever call
   /// [take]s it (`native_scratch.dart`: the Int16 copy stays here until
@@ -220,7 +257,18 @@ final class QaVideoEncoder {
 
   /// Finalizes the MP4 — a cancelled run finalizes a playable partial,
   /// matching the ffmpeg path's behavior.
-  bool finish() => _finish() != 0;
+  ///
+  /// Waited for as a write is, and told by nothing to leave off: a Cancel
+  /// leads here, to the part that is kept. One given up is let go of.
+  Future<bool> finish() async {
+    final done = await untilTheEncoderIsDone(
+      () => debugFinishes?.call() ?? EncoderStep.values[_finish()],
+    );
+    if (!done) {
+      abort();
+    }
+    return done;
+  }
 
   /// Discards an export that failed partway.
   void abort() => _abort();

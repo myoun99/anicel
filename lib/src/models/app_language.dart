@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// The languages the app speaks (UI-R10 #7) — used TWICE, independently:
 /// the PROGRAM language (menus, panels, labels) and the NOTATION language
 /// (what prints on submission artifacts like the timesheet). An American
@@ -127,4 +129,13 @@ class AppLanguageSettings {
   String toString() =>
       'AppLanguageSettings(program: ${programLanguage.name}, '
       'notation: ${notationLanguage.name})';
+
+  /// The LIVE app-wide choice (the frame grid's idiom,
+  /// `AppFrameGridSettings.settings`): `AppText.settings` is this same
+  /// object. Here with the models because a model writes in the notation
+  /// as it writes — a cel number's hold word (F-735) —, as a drawing's head
+  /// reads the unnamed mark (`unnamedDrawingMark`). The session restores
+  /// and persists it.
+  static final ValueNotifier<AppLanguageSettings> settings =
+      ValueNotifier<AppLanguageSettings>(const AppLanguageSettings());
 }

@@ -12,6 +12,7 @@ import 'property_track_cut.dart'
         LaneValues,
         colourValues,
         flagValues,
+        maskPathValues,
         numberValues,
         placeValues,
         sameNumber,
@@ -375,6 +376,10 @@ class TrackSeWindow {
             for (final MapEntry(key: id, value: track)
                 in effect.points.entries)
               id: _transformTaken(track, lane),
+          },
+          paths: {
+            for (final MapEntry(key: id, value: keys) in effect.paths.entries)
+              id: _taken(keys, maskPathValues, lane),
           },
           stand: _transformTaken(effect.stand, lane),
         ),

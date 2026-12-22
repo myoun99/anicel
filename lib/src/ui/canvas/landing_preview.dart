@@ -1,7 +1,10 @@
 import 'dart:ui';
 
+import 'package:vector_math/vector_math_64.dart' show Matrix4;
+
 import '../../models/bitmap_tile.dart';
 import '../../models/tile_coord.dart';
+import '../../services/guide_geometry.dart' show GuideTransform;
 
 /// What a pending landing will put over a surface, drawn over that
 /// surface's coordinates before it lands — a selection's lifted float.
@@ -36,6 +39,27 @@ typedef HeldTiles = ({
   double dy,
   HeldLaying laying,
 });
+
+/// Where a pixel of the row lies in the tiles [held] holds — [canvasToRow]
+/// takes the space of its preview into the row, none where the two are one
+/// (`RowFloat`).
+///
+/// ⛔One spelling: the engine lays what a hand holds by it, and a pick reads
+/// a pixel of that by it.
+GuideTransform rowToHeld(HeldTiles held, Matrix4? canvasToRow) {
+  final rowToPreview = (canvasToRow == null
+          ? Matrix4.identity()
+          : Matrix4.inverted(canvasToRow))
+      .storage;
+  return GuideTransform(
+    rowToPreview[0],
+    rowToPreview[1],
+    rowToPreview[4],
+    rowToPreview[5],
+    rowToPreview[12] - held.dx,
+    rowToPreview[13] - held.dy,
+  );
+}
 
 /// How held pixels lie over what is under them.
 sealed class HeldLaying {

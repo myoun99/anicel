@@ -9,6 +9,8 @@ import '../../models/key_mark.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
+import '../../models/mask_outline.dart';
+import '../../models/property_track.dart';
 import '../../models/string_id.dart';
 import '../../models/transform_track.dart' show TransformPose;
 import '../../services/fx_plugins/fx_plugin_outcomes.dart';
@@ -80,6 +82,11 @@ String effectLaneId(EffectId effectId, String parameterId) =>
 /// its header, its first point's. Its colours and numbers, and every lane
 /// of any other effect, declare none. Null for every other lane.
 ///
+/// A MASK declares its shape's box on its header and on every lane of it,
+/// once it is drawn (🗣️fx-masks-and-mattes, 유저 2026-12-17: 「한번
+/// 작성되면 거기 서있을땐 마스크에 관한 편집」): there is no picture of its
+/// own the box would cover up.
+///
 /// 🗣️F-477 (유저 2026-10-26): 「fx헤더에 서있으면 트랜스폼처럼 조작할수있는거
 /// 캔버스에 뜨고 조작가능하고, 키에 서도 해당 키 조작가능한거면 가능할수
 /// 있게」. ↩️Only the transform's lanes declared one, so a cel number's
@@ -95,6 +102,11 @@ String effectLaneId(EffectId effectId, String parameterId) =>
   for (final effect in effects) {
     if (effect.id != address.effectId) {
       continue;
+    }
+    if (effect.kind == EffectKind.mask) {
+      return effect.enabled && effect.drawn != null
+          ? (effect: effect, lane: maskCenterId)
+          : null;
     }
     final lane =
         address.parameterId ??
@@ -253,7 +265,11 @@ List<PropertyLaneRow> effectPropertyLanes(
     if (effect.kind.drawsItsOwnPicture) {
       rows.addAll(_standLanes(effect, standAt, shown));
     }
+    final shownLanes = effect.lanes.toSet();
     for (final (index, spec) in effect.specs.indexed) {
+      if (!shownLanes.contains(spec.id)) {
+        continue;
+      }
       // A point is a Position of its own: the transform's row of it.
       if (effect.points[spec.id] case final point?) {
         final lane = spec.id;
@@ -272,6 +288,14 @@ List<PropertyLaneRow> effectPropertyLanes(
       }
       if (effect.layers.containsKey(spec.id)) {
         rows.add(_rowLane(effect, spec, cutRows));
+        continue;
+      }
+      if (spec.unit == EffectParameterUnit.command) {
+        rows.add(_commandLane(effect, spec));
+        continue;
+      }
+      if (effect.paths[spec.id] case final path?) {
+        rows.add(_pathLane(effect, spec, path, shown));
         continue;
       }
       // A colour's keys are its own ([LayerEffect.colors]); a number's its
@@ -358,6 +382,40 @@ PropertyLaneRow _rowLane(
     valueLabel: (_) => named?.name ?? none,
   );
 }
+
+/// The lane of command [spec] of [effect] ([EffectParameterUnit.command]):
+/// its button, reading its name, and no key to walk to.
+PropertyLaneRow _commandLane(LayerEffect effect, EffectParameterSpec spec) {
+  final label = spec.labelFor(AppText.language);
+  return PropertyLaneRow(
+    laneId: effectLaneId(effect.id, spec.id),
+    label: label,
+    keyMarks: const {},
+    showsKeyNavigator: false,
+    valueKind: PropertyLaneValueKind.command,
+    valueLabel: (_) => label,
+  );
+}
+
+/// The lane of path [spec] of [effect] ([EffectParameterUnit.path]): its
+/// keys, and how many corners stand at the frame it is read at ([shown]'s
+/// of one read by a basis) — the canvas is where they are moved.
+PropertyLaneRow _pathLane(
+  LayerEffect effect,
+  EffectParameterSpec spec,
+  PropertyTrack<MaskPath> path,
+  int Function(int frame)? shown,
+) => PropertyLaneRow(
+  laneId: effectLaneId(effect.id, spec.id),
+  label: spec.labelFor(AppText.language),
+  keyMarks: keyMarksOf(path),
+  keyLineStretches: keyLineStretchesOf(path),
+  keyNames: path.namedKeysByFrame,
+  valueKind: PropertyLaneValueKind.readout,
+  valueLabel: (frame) => AppText.strings.maskPathCorners(
+    maskPathAt(path, (shown?.call(frame) ?? frame).toDouble()).points.length,
+  ),
+);
 
 /// The row of [rows] that [row] names — null for none, and for a row that
 /// is not among them: deleted, or named in another cut, it reads as none,
@@ -466,8 +524,12 @@ String formatEffectLaneValue(EffectParameterSpec spec, double value) {
     EffectParameterUnit.flag => flagLaneWord(effectFlagIsOn(value)),
     // A point prints as the transform's Position does, on its own row
     // ([transformPositionLane]) — it is no number to print here; a row by
-    // its name ([_rowLane]).
-    EffectParameterUnit.point || EffectParameterUnit.layer => '',
+    // its name ([_rowLane]), a path by its corners ([_pathLane]) and a
+    // command by its own ([_commandLane]).
+    EffectParameterUnit.point ||
+    EffectParameterUnit.layer ||
+    EffectParameterUnit.path ||
+    EffectParameterUnit.command => '',
   };
 }
 

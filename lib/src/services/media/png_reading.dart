@@ -21,6 +21,7 @@ library;
 import 'dart:io' show ZLibDecoder;
 import 'dart:typed_data';
 
+import '../../core/byte_needle.dart';
 import '../../core/rgba_premultiply.dart';
 import 'png_writing.dart'
     show pngHeaderType, pngIndexed, pngPaeth, pngRgb, pngRgba, pngSignature;
@@ -41,7 +42,7 @@ typedef PngHeader = ({
 
 /// The header of [bytes], or null when they are not a PNG.
 PngHeader? readPngHeader(Uint8List bytes) {
-  if (!_startsLikePng(bytes) || bytes.length < 33) {
+  if (!bytesAreAt(bytes, pngSignature) || bytes.length < 33) {
     return null;
   }
   final data = ByteData.sublistView(bytes);
@@ -140,18 +141,6 @@ Uint8List? _inflatedProfile(Uint8List chunk) {
   } on FormatException {
     return null;
   }
-}
-
-bool _startsLikePng(Uint8List bytes) {
-  if (bytes.length < pngSignature.length) {
-    return false;
-  }
-  for (var i = 0; i < pngSignature.length; i += 1) {
-    if (bytes[i] != pngSignature[i]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 int _type(String name) =>

@@ -85,7 +85,7 @@ const kTestConfig = 'test/flutter_test_config.dart';
 const kFlakyCard = 'flaky-tests';
 
 /// The records in [machineCacheFolder]: the green files and the flaky files,
-/// each by the key of what it read ([ResultCache.keyFor]).
+/// each by the keys of what it read ([ResultCache.keyFor], [withKey]).
 File? greenRecord(Map<String, String> environment) =>
     _record(environment, 'test_greens.tsv');
 
@@ -276,6 +276,37 @@ List<String> nulSeparated(String output) => [
     if (part.isNotEmpty) part,
 ];
 
+/// How many keys a record holds of one file ([withKey]).
+const kKeysOfAFile = 8;
+
+/// The keys a record holds of a file — [held] is its line there — the
+/// latest first.
+List<String> _keysIn(String? held) => held == null ? const [] : held.split(' ');
+
+/// [held] with [key] laid first, the oldest gone past [kKeysOfAFile].
+///
+/// 🚨A FILE HAS A KEY FOR EACH CHECKOUT IT RAN IN. The record is the whole
+/// machine's, and lanes that run side by side run the same files on
+/// different bytes. ↩️It held one key a file, so each lane's green took the
+/// other's out. 🔬2026-12-20: a run stopped and started again found 10 of
+/// the 17 files it had green gone to other lanes' keys.
+String withKey(String? held, String key) => [
+  key,
+  for (final other in _keysIn(held))
+    if (other != key) other,
+].take(kKeysOfAFile).join(' ');
+
+/// [held] without [key], or null where no key is left — or none says which
+/// of them to take out.
+String? _withoutKey(String? held, String? key) {
+  if (key == null) return null;
+  final left = [
+    for (final other in _keysIn(held))
+      if (other != key) other,
+  ];
+  return left.isEmpty ? null : left.join(' ');
+}
+
 /// The test files among [files] the [greens] record holds under the key
 /// [keys] gives them now.
 Set<String> stillGreen(
@@ -284,11 +315,12 @@ Set<String> stillGreen(
   String? Function(String file) keys,
 ) => {
   for (final file in files)
-    if (greens[file] case final kept? when kept == keys(file)) file,
+    if (_keysIn(greens[file]).contains(keys(file))) file,
 };
 
 /// The green record after a run: every file [runs] says was green kept
-/// under its key now, and every one it says was red dropped.
+/// under its key now, and that key dropped of every one it says was red —
+/// what the file did on other bytes stands.
 Map<String, String> greensAfter(
   Map<String, String> greens,
   List<SuiteRun> runs,
@@ -298,9 +330,11 @@ Map<String, String> greensAfter(
   for (final run in runs) {
     final key = keys(run.path);
     if (run.green == true && key != null) {
-      after[run.path] = key;
+      after[run.path] = withKey(after[run.path], key);
     } else if (run.green == false) {
-      after.remove(run.path);
+      if (_withoutKey(after.remove(run.path), key) case final left?) {
+        after[run.path] = left;
+      }
     }
   }
   return after;
@@ -335,7 +369,7 @@ bool quarantined(
   String file,
   Map<String, String> flaky,
   String? Function(String file) keys,
-) => flaky[file] != null && flaky[file] == keys(file);
+) => _keysIn(flaky[file]).contains(keys(file));
 
 /// [greenAgain] — files red in a run and green when run once more — told
 /// apart by whether what each reads was the same when the run began
@@ -444,6 +478,6 @@ class ResultCache {
   /// Quarantines [files] under the key of what they read now.
   void quarantine(Iterable<String> files) => updatePairs(flaky, (known) => {
     ...known,
-    for (final file in files) file: keyFor(file),
+    for (final file in files) file: withKey(known[file], keyFor(file)),
   });
 }

@@ -6,10 +6,9 @@ import 'package:anicel/src/models/media_asset.dart'
     show audioFileExtensions, imageFileExtensions, videoFileExtensions;
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/brush_pack_file.dart';
-import 'package:anicel/src/services/fx_preset_file.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
-import 'package:anicel/src/services/sheet_form_file.dart';
+import 'package:anicel/src/services/preset_file.dart';
 
 /// PICK-1. Two of these assertions are unusual and deliberate: they read the
 /// Apple Info.plists off disk and compare them to the Dart constants.
@@ -198,11 +197,12 @@ void main() {
       // out every such file the user just exported.
       for (final (uti, extension) in [
         (anicelBrushUti, anicelBrushExtension),
-        (anicelPaletteUti, anicelPaletteExtension),
-        (anicelShortcutUti, anicelShortcutExtension),
+        (anicelPresetUti, anicelPresetExtension),
         (anicelSettingsUti, anicelSettingsExtension),
-        (anicelSheetFormUti, anicelSheetFormExtension),
-        (anicelFxPresetUti, anicelFxPresetExtension),
+        // What 1.0.0 wrote presets under, which still opens.
+        ('com.myoun.anicel.palette', anicelPaletteExtension),
+        ('com.myoun.anicel.shortcut', anicelShortcutExtension),
+        ('com.myoun.anicel.sheetform', anicelSheetFormExtension),
       ]) {
         test('$platform exports $uti too — a type we own', () {
           final contents = plist('$platform/Runner/Info.plist');

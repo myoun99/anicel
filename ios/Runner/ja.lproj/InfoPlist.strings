@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "ガイド用のボイスをタイムラインに録音します。";
+"NSCameraUsageDescription" = "描いた絵を撮影して、カットに読み込みます。";
+"NSPhotoLibraryUsageDescription" = "写真ライブラリの画像をカットに読み込みます。";

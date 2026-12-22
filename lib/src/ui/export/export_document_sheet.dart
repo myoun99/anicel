@@ -8,6 +8,9 @@ import '../timeline/layer_label_controls.dart' show layerStepAbbrev;
 import 'export_list_sheet.dart';
 import 'export_plan.dart' show sanitizeExportFileComponent;
 
+/// Page [page], from 0, of the timesheet of the cut [of].
+typedef ExportSheetPage = ({Cut of, int page});
+
 /// ONE DOCUMENT FILE of a cut the Cels tab writes beside its cels: a page of
 /// its timesheet (or the sheet's digital file), its cut envelope, or its
 /// film (I-151).
@@ -24,6 +27,7 @@ class ExportDocumentSheet extends ExportListSheet {
     required this.pageCount,
     required this.fileName,
     this.half,
+    this.holds = const [],
     this.skipped = false,
   });
 
@@ -56,11 +60,31 @@ class ExportDocumentSheet extends ExportListSheet {
   /// other document.
   final XdtsSheetHalf? half;
 
-  /// The page of its cut's timesheet the block shows: its own — or, for a
-  /// digital sheet file, which has no picture of its own, the sheet's first.
-  /// 🗣️F-618 ④ (유저 2026-11-19): 동화 picked showed a blank screen — its
-  /// half's place ([page] 1) was asked of a sheet one page long.
-  int get sheetPage => half == null ? page : 0;
+  /// The cuts whose timesheets a DIGITAL sheet file holds whole, in the
+  /// file's order: a TDTS's every cut of the 겸용 group, an XDTS's its own
+  /// — none for a document that is a picture.
+  final List<Cut> holds;
+
+  /// Whether this is the sheet's digital file, which is data and no picture.
+  bool get digital => holds.isNotEmpty;
+
+  /// The timesheet pages the window shows of this file, [pagesOf] a cut as
+  /// many as its sheet stands on: a picture's own — or, for a digital sheet
+  /// file, which has no picture of its own, every page of every sheet it
+  /// holds, turned through under the preview as a book's are.
+  ///
+  /// 🗣️F-730 (유저 2026-12-20): 「출력탭에서 다른 겸용컷의 시트 확인불가한데
+  /// (출력리스트의 블록이 하나라서.) … 미리보기창 밑에 남는줄에 페이지 넘길수있게
+  /// 한다던가? pdf랑 같은규칙이기도하니까」. ↩️The first page of one cut's
+  /// sheet stood for the whole file (F-618 ④, 유저 2026-11-19: 동화 picked
+  /// showed a blank screen).
+  List<ExportSheetPage> pagesShown(int Function(Cut cut) pagesOf) => digital
+      ? [
+          for (final cut in holds)
+            for (var page = 0; page < pagesOf(cut); page += 1)
+              (of: cut, page: page),
+        ]
+      : [(of: of, page: page)];
 
   @override
   final String fileName;

@@ -451,22 +451,11 @@ String paletteSettingsFile(NamedPalette palette) => encodeSettingsFile({
   ),
 });
 
-/// The palettes the settings file [source] holds, read as the palette store
-/// reads its own file — null where it holds none.
-List<NamedPalette>? palettesInSettingsFile(String source) {
-  final document = decodeSettingsFile(
-    source,
-  )?[ColorPaletteFileService.fileName];
-  if (document == null) {
-    return null;
-  }
-  try {
-    return liftVersionedSettingsDocument(
-      document,
+/// The palettes [file] holds — null where it holds none this build reads.
+List<NamedPalette>? palettesInSettingsFile(SettingsFile file) =>
+    readStoreDocument(
+      file,
+      ColorPaletteFileService.fileName,
       version: ColorPaletteFileService.version,
-      fromJson: ColorPaletteState.fromJson,
+      read: ColorPaletteState.fromJson,
     )?.palettes;
-  } on Object {
-    return null;
-  }
-}

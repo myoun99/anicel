@@ -1,6 +1,8 @@
 import '../../models/brush_frame_key.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/layer.dart' show LayerStackQueries;
+import '../../models/movie_cel.dart' show movieCelOf;
 import '../../services/brush_frame_editing_coordinator.dart'
     show CelThatWouldNotReadDoors;
 import '../dialogs/unread_cel_window.dart' show UnreadPictures;
@@ -18,13 +20,16 @@ final class UnreadPicturesOf implements UnreadPictures {
     required Cut? Function(CutId id) cutById,
     required RenderCaches caches,
     required PixelEditing pixelEditing,
+    required Future<bool> Function(String path) movieOpensReadAgain,
   }) : _cutById = cutById,
        _caches = caches,
-       _pixelEditing = pixelEditing;
+       _pixelEditing = pixelEditing,
+       _movieOpensReadAgain = movieOpensReadAgain;
 
   final Cut? Function(CutId id) _cutById;
   final RenderCaches _caches;
   final PixelEditing _pixelEditing;
+  final Future<bool> Function(String path) _movieOpensReadAgain;
 
   @override
   String nameOf(BrushFrameKey cel) => unreadPictureNamed(
@@ -40,8 +45,18 @@ final class UnreadPicturesOf implements UnreadPictures {
   /// the canvas told — else by the store alone. ↩️A take's read again went
   /// to the store alone: the cel read, and the canvas went on showing it as
   /// nothing, its coordinator still holding the miss.
+  ///
+  /// A movie's by its movie, opened again (`MovieCelHydrator`): no store
+  /// keeps bytes of it.
   @override
   Future<bool> readAgain(BrushFrameKey cel) {
+    if (movieCelOf(cel.frameId) != null) {
+      final row = _cutById(cel.cutId)?.layers.byId(cel.layerId);
+      return switch (row?.mediaReference?.assetPath) {
+        final path? => _movieOpensReadAgain(path),
+        null => Future.value(false),
+      };
+    }
     if (_caches.sheetInkStoreFor(cel) case final ink?) {
       return ink.readAgain(cel);
     }

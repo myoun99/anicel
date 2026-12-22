@@ -6,13 +6,15 @@ import 'package:flutter/material.dart';
 
 import '../models/app_camera_look_settings.dart';
 import '../models/app_frame_grid_settings.dart';
+import '../models/app_language.dart' show AppLanguageSettings;
 import '../models/attached_layer_resolve.dart'
     show attachRowWearsBaseComposite;
 import '../models/brush_frame_key.dart';
-import '../models/cel_number_letters.dart' show celNumberText;
+import '../models/cel_number_letters.dart' show celNumberWriting;
 import '../models/layer_effect.dart';
 import '../services/cel_numbered_row.dart' show celNumberLettersOf;
 import 'text/cel_number_paint.dart' show celNumberBox;
+import 'timeline/effect_lane_editing.dart' show maskKeyedAt;
 import 'timeline/effect_lane_policy.dart'
     show effectBoxedOn, effectLaneId;
 import '../models/camera_path_settings.dart';
@@ -25,6 +27,7 @@ import '../models/pasteboard_bounds.dart';
 import '../models/canvas_viewport.dart';
 import '../models/layer_id.dart';
 import '../models/key_path_walk.dart' show KeyPathKnob, keyPathKnobs;
+import '../models/mask_outline.dart' show MaskPath;
 import '../models/project_background.dart';
 import '../models/property_track.dart' show PropertyTrack;
 import '../services/canvas_color_sampler.dart';
@@ -39,10 +42,14 @@ import '../services/playback/frame_demand.dart'
 import '../services/playback/playback_frame_mapping.dart'
     show TrackStackContribution;
 import '../services/last_stroke_slot.dart';
+import '../services/mask_cut.dart' show masksOf;
+import '../services/mask_drawing.dart'
+    show MaskOnCanvas, maskDrawnOnCanvas, maskOnCanvas;
 import '../services/se_name_tag_plan.dart';
 import 'brush/brush_editor_selection.dart';
 import 'brush/brush_tool_state.dart';
 import 'brush/brush_value_group.dart' show BrushValueBars;
+import 'brush/paint_tool_state_notifier.dart';
 import 'brush/temporary_tool.dart';
 import '../core/collection_equality.dart' show listsMatch;
 import '../core/dev_profile.dart';
@@ -86,7 +93,10 @@ import '../models/drawing_guide.dart';
 import 'canvas/guide_overlay.dart';
 import 'canvas/canvas_layer_stack_view.dart';
 import 'canvas/canvas_look.dart';
+import 'canvas/canvas_selection_layer.dart' show CanvasShapeAsked;
+import 'canvas/lent_eyedropper.dart';
 import 'canvas/row_transform_box.dart';
+import 'canvas/shown_with_the_picture.dart';
 import 'editor_session_manager.dart';
 import 'playback/camera_shot.dart';
 import 'playback/canvas_track_stack_view.dart';
@@ -167,6 +177,7 @@ typedef _TrackStackMount = ({
   List<TrackStackContribution> Function(int globalFrame) positionsOf,
   bool cameraView,
   TrackStackRun? run,
+  TrackStackStands? stands,
   Key key,
 });
 
@@ -195,6 +206,15 @@ typedef _TrackEdit =
 typedef _EffectLanding =
     RowBoxLanding<T> Function<T>(
       _TrackEdit Function(T value) editOf, {
+      required String description,
+    });
+
+/// How a mask's box hands what a handle's drag makes of the mask to its
+/// lanes ([_EditorCanvasAreaState._maskBox]) — [_EffectLanding]'s of a whole
+/// effect.
+typedef _MaskLanding =
+    RowBoxLanding<T> Function<T>(
+      LayerEffect Function(LayerEffect mask, int frame, T value) editOf, {
       required String description,
     });
 
@@ -248,7 +268,7 @@ class EditorCanvasArea extends StatefulWidget {
     required this.cameraViewEnabled,
     required this.cameraDimOpacity,
     this.onBrushToolStateChanged,
-    this.bringTool,
+    this.tools,
     this.navigationRegionKey,
     this.canvasSelectionCommands,
     this.canvasTextCommands,
@@ -283,9 +303,10 @@ class EditorCanvasArea extends StatefulWidget {
   /// the sampled color (and return to the painting tool) through here.
   final ValueChanged<BrushToolState>? onBrushToolStateChanged;
 
-  /// Where a held button or the pen's tail brings its tool — as a press
-  /// brings one (`TemporaryTool.bring`); null where there is none.
-  final void Function(CanvasTool tool)? bringTool;
+  /// The app's tool in hand, whose tool a held button and the pen's tail
+  /// switch (`TemporaryTool.over`); null where there is none, and neither
+  /// holds one.
+  final PaintToolStateNotifier? tools;
 
   /// D13: attached to the canvas panel's container so the playback
   /// actuation gate can measure the navigation region (pan/zoom keep
@@ -437,6 +458,17 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// See [EditorCanvasArea.toolHold].
   late final ToolHoldMemory _toolHold = widget.toolHold ?? ToolHoldMemory();
 
+  /// This canvas's eyedropper, for a colour window to take up
+  /// ([LentEyedropper]).
+  late final EyedropperLender? _lender = switch (widget.tools) {
+    null => null,
+    final tools => EyedropperLender(
+      tools: tools,
+      memory: _toolHold,
+      context: context,
+    ),
+  };
+
   /// The frame the canvas was last turned to ([_FrameRetargetScope]): what
   /// shows the frame hears it ([_InteractiveCanvasBuild._followingDragAndRun])
   /// where a step hands the host back as it was.
@@ -556,12 +588,18 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     super.initState();
     final playback = widget.session.playbackRig.playback;
     playback.globalFrameIndexListenable.addListener(_followTheRun);
+    if (_lender case final lender?) {
+      LentEyedropper.lendFrom(lender);
+    }
   }
 
   @override
   void dispose() {
     final playback = widget.session.playbackRig.playback;
     playback.globalFrameIndexListenable.removeListener(_followTheRun);
+    if (_lender case final lender?) {
+      LentEyedropper.stopLendingFrom(lender);
+    }
     _activeStrokeOverlay.dispose();
     _frameTurnedTo.dispose();
     super.dispose();
@@ -698,9 +736,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         widget.cameraViewEnabled,
         widget.cameraDimOpacity,
         ?widget.expandedLaneLayerIds,
-        // The mark an unnamed drawing's cel number writes (F-489): the
-        // letters ride the editing stack, which a pick does not notify.
+        // The mark an unnamed drawing's cel number writes (F-489), and the
+        // notation its hold word is in (F-735): the letters ride the
+        // editing stack, which a pick does not notify.
         AppFrameGridSettings.settings,
+        AppLanguageSettings.settings,
         // How a run seen through the camera view lands (F-652-Q2): the
         // camera shot reads it as the canvas builds.
         AppCameraLookSettings.settings,
@@ -790,6 +830,10 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     positionsOf: session.rowSpans.trackStackContributionsAt,
     cameraView: ofTheRun && widget.cameraViewEnabled.value,
     run: ofTheRun ? (frameIsThere: session.playbackRig.frameIsThere) : null,
+    stands: (
+      canvas: session.playheadCursors.canvas,
+      stand: () => session.playheadCursors.stand,
+    ),
     key: const ValueKey<String>('canvas-track-stack-view'),
   ));
 
@@ -805,6 +849,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     positionsOf: (_) => partners,
     cameraView: throughCamera,
     run: null,
+    stands: null,
     key: const ValueKey<String>('canvas-ol-partner'),
   );
 
@@ -846,6 +891,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       cameraPoseOf: session.camera.cameraPoseForCut,
       cameraLanding: session.camera.shotLanding,
       run: mount.run,
+      stands: mount.stands,
       viewport: viewport,
       background: session.playbackRig.paperShown,
       backdropArgb: planes.backdrop.argb,
@@ -1477,7 +1523,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 
   /// The box an effect declares while the lane [_HostFrame.effectBox]
   /// names is stood on ([effectBoxedOn]) — over the picture it draws
-  /// ([_effectPictureBox]) or a point's cross ([_effectPointBox]) — on the
+  /// ([_effectPictureBox]), a mask's shape ([_maskBox]) or a point's cross
+  /// ([_effectPointBox]) — on the
   /// row whose value the lanes show: a track-SE row's at the global frame
   /// (F-102). Each grab writes ONE key at the playhead, one undo, through
   /// the lane's own keys ([LaneVerbs.editEffectKeysAtPlayhead]), as the
@@ -1499,20 +1546,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     if (boxed == null) {
       return const SizedBox.shrink();
     }
-    final verbs = session.laneVerbs;
-    RowBoxLanding<T> landing<T>(
-      _TrackEdit Function(T value) editOf, {
-      required String description,
-    }) => _landedThrough(
-      editOf,
-      preview: (edit) => verbs.previewEffectKeysAtPlayhead(row.id, laneId, edit),
-      write: (edit) => verbs.editEffectKeysAtPlayhead(
-        row.id,
-        laneId,
-        edit,
-        description: description,
-      ),
-    );
+    final landing = _effectLandings(session, row.id, laneId);
     final space = _shownThrough(
       session.frameVerbs.layerCanvasPoseSample(row.id),
     );
@@ -1523,6 +1557,17 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       worn: (owner: row.id, wearer: row.id),
     );
     final name = '${row.name} ${boxed.effect.label}';
+    if (resolved.drawn != null) {
+      return _maskBox(
+        frame,
+        viewport,
+        canvasSize,
+        row: row,
+        mask: resolved,
+        space: space,
+        name: name,
+      );
+    }
     return boxed.effect.kind.drawsItsOwnPicture
         ? _effectPictureBox(
             frame,
@@ -1545,6 +1590,28 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
           );
   }
 
+  /// What a handle's drag makes of the keys of effect lane [laneId] of row
+  /// [layerId]: shown while it moves, written once it lets go
+  /// ([_landedThrough]).
+  _EffectLanding _effectLandings(
+    EditorSessionManager session,
+    LayerId layerId,
+    String laneId,
+  ) {
+    final verbs = session.laneVerbs;
+    return <T>(editOf, {required description}) => _landedThrough<T>(
+      editOf,
+      preview: (edit) =>
+          verbs.previewEffectKeysAtPlayhead(layerId, laneId, edit),
+      write: (edit) => verbs.editEffectKeysAtPlayhead(
+        layerId,
+        laneId,
+        edit,
+        description: description,
+      ),
+    );
+  }
+
   /// The box of an effect that draws its own picture — a cel number's
   /// letters (F-477) — while its header or where it stands is stood on
   /// ([effectBoxedOn]): the inside moves the letters, a corner or an edge's
@@ -1565,11 +1632,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     final session = frame.session;
     final letters = celNumberLettersOf(
       number,
-      text: celNumberText(
-        rowName: row.name,
-        drawing: session.selectedFrame,
-        kind: row.kind,
-      ),
+      writing: celNumberWriting(row: row, drawing: session.selectedFrame),
       paper: canvasSize,
     );
     final stand = effectStandPose(number.stand!, canvasSize);
@@ -1596,6 +1659,156 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       scale: RowBoxTwoScales(
         landing<CanvasPoint>(_scaledTo, description: 'Scale $name'),
       ),
+    );
+  }
+
+  /// The box of a MASK (fx-masks-and-mattes), about its shape where the
+  /// canvas shows it, on the row laid where it is: the inside and the cross
+  /// move it, a corner or an edge's middle sizes it, outside on stage turns
+  /// it — the transform tool's grabs (🗣️유저 2026-12-17: 「사각형 꼭짓점
+  /// 이동이나 바깥은 회전이나 그런 변형도구 규칙 그대로?」) — and a corner of
+  /// a shape of corners is carried alone. Each keys the lanes it says at the
+  /// playhead, one undo.
+  Widget _maskBox(
+    _HostFrame frame,
+    CanvasViewport viewport,
+    CanvasSize canvasSize, {
+    required Layer row,
+    required ResolvedLayerEffect mask,
+    required _ShownSpace space,
+    required String name,
+  }) {
+    final session = frame.session;
+    final landing = _maskLandings(session, row.id, frame.effectBox!.effect.id);
+    final outline = masksOf(
+      [mask],
+      paper:
+          Offset.zero &
+          Size(canvasSize.width.toDouble(), canvasSize.height.toDouble()),
+    ).single.outline;
+    final shown = maskOnCanvas(outline, shownBy: space.placement);
+    final move = landing<CanvasPoint>(
+      (mask, frame, dropped) =>
+          maskKeyedAt(mask, frame, center: space.fromCanvas(dropped)),
+      description: 'Move $name',
+    );
+    final center = space.toCanvas(outline.center);
+    return RowTransformBox(
+      corners: shown.box,
+      outline: shown.outline,
+      points: _maskCorners(
+        shown,
+        path: outline.drawn.path,
+        landing: landing,
+        name: name,
+      ),
+      // What its handles scale is its size: a ratio of it is the size.
+      pose: TransformPose(
+        center: center,
+        scaleX: outline.width,
+        scaleY: outline.height,
+        rotationDegrees: outline.rotation,
+      ),
+      pasteboard: session.pasteboardOf(canvasSize),
+      viewport: viewport,
+      presses: frame.boxPresses,
+      onCancelled: session.laneVerbs.endLaneEditPreview,
+      move: move,
+      scale: RowBoxTwoScales(
+        landing<CanvasPoint>((mask, frame, size) {
+          // An edge sizes its one way, and keys that lane alone.
+          final held = maskSizeAt(mask, frame.toDouble());
+          return maskKeyedAt(
+            mask,
+            frame,
+            width: size.x == held.width ? null : size.x.abs(),
+            height: size.y == held.height ? null : size.y.abs(),
+          );
+        }, description: 'Size $name'),
+      ),
+      turnSpace: space.fromCanvas,
+      turn: landing<double>(
+        (mask, frame, degrees) => maskKeyedAt(mask, frame, rotation: degrees),
+        description: 'Rotate $name',
+      ),
+      cross: (at: center, value: center, landing: move),
+    );
+  }
+
+  /// The corners of a mask [shown] on the canvas, each carried alone
+  /// ([_maskBox]) — none of a shape that has none of its own ([MaskOnCanvas
+  /// .pathPointAt]).
+  static List<RowBoxKnob> _maskCorners(
+    MaskOnCanvas shown, {
+    required MaskPath path,
+    required _MaskLanding landing,
+    required String name,
+  }) {
+    final pathPointAt = shown.pathPointAt;
+    return [
+      if (pathPointAt != null)
+        for (final (index, at) in shown.corners.indexed)
+          (
+            at: at,
+            landing: landing<CanvasPoint>(
+              (mask, frame, dropped) => maskKeyedAt(
+                mask,
+                frame,
+                path: path.withPoint(index, pathPointAt(dropped)),
+              ),
+              description: 'Move $name Corner',
+            ),
+          ),
+    ];
+  }
+
+  /// What a handle's drag makes of mask [id] of row [layerId] — several of
+  /// its lanes at once — shown while it moves, written once it lets go.
+  _MaskLanding _maskLandings(
+    EditorSessionManager session,
+    LayerId layerId,
+    EffectId id,
+  ) {
+    final verbs = session.laneVerbs;
+    return <T>(editOf, {required description}) => (
+      changed: (value) => verbs.previewEffectAtPlayhead(
+        layerId,
+        id,
+        (mask, frame) => editOf(mask, frame, value),
+      ),
+      committed: (value) => verbs.editEffectAtPlayhead(
+        layerId,
+        id,
+        (mask, frame) => editOf(mask, frame, value),
+        description: description,
+      ),
+    );
+  }
+
+  /// The shape the canvas is asked for while a mask's 「作成」 waits
+  /// ([MaskDrawing]) — drawn on the canvas, kept in the space of the row it
+  /// cuts.
+  static CanvasShapeAsked _maskAsked(EditorSessionManager session) {
+    final drawing = session.maskDrawing;
+    return (
+      changes: drawing,
+      shape: () => drawing.shape?.drawnBy,
+      drawn: (outline, box) {
+        final (waits, shape) = (drawing.now, drawing.shape);
+        if (waits == null || shape == null) {
+          return;
+        }
+        drawing.drawn(
+          maskDrawnOnCanvas(
+            shape: shape,
+            outline: outline.points,
+            box: box,
+            shownBy: session.frameVerbs.layerCanvasPoseSample(waits.row),
+          ),
+          description: 'Draw Mask',
+        );
+      },
+      letGo: drawing.letGo,
     );
   }
 

@@ -1044,8 +1044,36 @@ import '../../tool/refactor/clone_scan.dart';
 /// above. The band a row takes part in is one object (`_StoryboardBand`),
 /// made once where the row is made; a row holds it whole, and its facts
 /// are the band's.
+/// 76 → 72 (2026-12-20, clip-pictures-go-by-rows). 🔬`clones.dart` on the
+/// lane over surface11/map-under-a-pose (`72173b277`, at 72 — the ceiling
+/// stood four over): one gone, none added — `clipColourRgba |
+/// clipMaskPlane`, the 🔜 of 88 → 89 above. A CLIP STUDIO picture's blocks
+/// are walked in one place (`_eachBlockOf`), and its colour and its mask
+/// say what they put. One over what the lane counts: surface11's lanes on
+/// their way over the same tree bring one (`9204eb906`, at 73).
+/// 72 → 73 (2026-12-20, a-digital-timesheet-comes-in-and-goes-out-whole).
+/// 🔬`clones.dart` on the lane over master (`55b1e588f`): one added —
+/// `tdtsTimeSheet | buildXdtsContent`, the two writers naming the same facts
+/// of a cut as they hand them to the one reader of each; what they reckon is
+/// shared already (`digitalSheetCameraworks`). 🔜 The lane
+/// on its way (sheet-columns) writes a TDTS's columns apart.
+/// 73 → 71 (2026-12-20, one-file-type-for-every-preset). 🔬`clones.dart` on
+/// the lane over the one above: two gone, none added — the two pairs
+/// of 80 → 78 above, `pickFxPresetFiles | pickSheetFormFiles` and
+/// `bringFxPresetFile | bringSheetFormFile`: the palettes and the shortcut
+/// presets came to the same door and made it four, so a preset file has one
+/// way in (`bringPresetFile`).
+/// 71 → 69 (2026-12-21, clip-studios-ten-papers). 🔬`clones.dart` on the
+/// lane over master (`7c14b9f39`), 69 — of them one gone, none added here:
+/// `_textureModeOf | _textureModeOf`, the pair the near copies tell of
+/// below.
+/// 69 → 70 (2026-12-21, photoshops-ways-of-a-paper). 🔬`clones.dart` on
+/// the lane over a-stroke-keeps-its-darkest-dab: that pair again —
+/// `_textureModeOf | _textureModeOf`: all ten of Photoshop's ways are
+/// measured, so its reader too is a table, as Clip Studio's is. ⛔Not
+/// merged, by the rule of three, as their comments say.
 void main() {
-  const ceiling = 76;
+  const ceiling = 70;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1557,8 +1585,66 @@ final _bodies = cloneBodies('lib');
 /// _RenderWritingBox.performLayout` (72%): a box that lays one child out
 /// and stands it. A bar's writing is set once for each stretch of its
 /// ground now, so its box lays out as many.
+///
+/// 200 → 197 (2026-12-19, text-plates-land-no-wait). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`1b6f86a16`): three gone, none
+/// added — `stampLaidOver`, `celTilesWithPlatesLaid` and
+/// `celSurfaceWithTextsLaid`, each beside its `…OnceTold` (85–89%): a
+/// text's plate goes on its way with no wait for the GPU, so the door told
+/// later, which a hand's preview alone asked, went.
+///
+/// 197 → 196 (2026-12-19, mask-fx). 🔬`near_clones.dart --top 400` on the
+/// lane over the matte's: one gone, none added — `_sameLengths |
+/// _sameValue` (84%): two lists told alike entry by entry. The After
+/// Effects script's is Flutter's own `listEquals`, as a mask's is.
+///
+/// 196 → 195 (2026-12-20, clip-pictures-go-by-rows). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`c55d81b4e`): one gone, none added
+/// — `applyMaskToAlpha | eachRgbaRow` (71%): a mask's bake over a picture
+/// held whole. No picture a file holds is held whole any more, so the bake
+/// is a row's alone (`applyMaskToAlphaRow`).
+///
+/// 195 → 190 (2026-12-20, directory-without-cels). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`ce41a92f1`): six gone, one added —
+/// `looksLikeConform`, `_startsLikePng` and `looksLikePsdBytes`, each beside
+/// the other two and beside `listsMatch` (73–88%), ask `bytesAreAt` now; it
+/// is the one added, beside `listsMatch` (75%): two lists equal throughout
+/// is another question than one standing in the other at a place.
+///
+/// 190 → 189 (2026-12-20, a-row-shows-in-one-colour). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`89870d90a`): one gone, none added
+/// — `fxPresetShelf | sheetFormShelf` (70%): an fx preset's and a layer
+/// colour's kinds go out and come in through the one window's doors, so
+/// what each shelf still says is its own library and its own words.
+/// 189 → 188 (2026-12-21, clip-studios-ten-papers). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`7c14b9f39`): one gone, none
+/// added — `_textureModeOf | _textureModeOf` (78%), the Photoshop
+/// reader's and the Clip Studio one's. Clip Studio's ways of a paper are
+/// the app's own by number now, and Photoshop's say which of them were not
+/// compared, so the two are no more alike; both keep their ⛔SECOND
+/// comment, the law being one still.
+///
+/// 188 → 189 (2026-12-21, photoshops-ways-of-a-paper). 🔬`near_clones.dart
+/// --top 1000` on the lane over a-stroke-keeps-its-darkest-dab: that pair
+/// again (81%) — all ten of Photoshop's ways are measured, so its reader
+/// too is a table and a word for a mode it has not. ⛔Not merged, by the
+/// rule of three, as their comments say.
+///
+/// 189 → 190 (2026-12-22, a-moved-row-takes-the-pen-anywhere). 🔬
+/// `near_clones.dart --top 1000` on the lane over master: one added, none
+/// gone — `RenderDrawThrough.hitTestChildren |
+/// RenderShiftedChildHitTest.hitTestChildren` (73%): alike in shape, not
+/// one algorithm — the shift hits its child through an offset where the
+/// press lands, the draw-through through a matrix at the nearest point of
+/// the child's box (F-737). Not shared.
+///
+/// 190 → 189 (2026-12-22, each-labels-short-form-and-suffix-are-set-from-
+/// its-list). 🔬`near_clones.dart --top 1000` on the lane over master
+/// (`385c2c390`): one gone, none added — `abbreviationFor | labelFor` of
+/// the model's vocabulary: a label's short form asks the work's own words
+/// first, which its whole name has none of.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 200;
+  const ceiling = 189;
 
   test(
     'near-miss copies across bodies do not grow past their count',

@@ -25,8 +25,10 @@ const liftedFolder = LayerId('lifted-folder');
 const liftedRowA = LayerId('row-a');
 const liftedRowB = LayerId('row-b');
 
-/// Two drawing rows inside [liftedFolder], each with two cels.
-Project _folderProject() {
+/// Two drawing rows inside [liftedFolder], each with two cels — the first
+/// rows of their cut, which it opens on: or, [openedOffThem], with a row
+/// before them that is hidden, and so takes no stroke.
+Project _folderProject({required bool openedOffThem}) {
   final base = createDefaultProject();
   final track = base.tracks.first;
   final cut = track.cuts.first;
@@ -49,6 +51,7 @@ Project _folderProject() {
         cuts: [
           cut.copyWith(
             layers: [
+              if (openedOffThem) row.copyWith(isVisible: false),
               member(liftedRowA),
               member(liftedRowB),
               createFolderLayer(id: liftedFolder, name: 'F'),
@@ -89,14 +92,19 @@ BitmapSurface _blockOn(
 
 /// The app on a cut whose [liftedFolder] holds [liftedRowA] and
 /// [liftedRowB] — A's ink at (20..60, 20..40), B's at (70..110, 70..90), on
-/// both of each row's cels — the canvas stood on the folder at frame 0.
+/// both of each row's cels — the canvas stood on the folder at frame 0,
+/// come from a drawing row as a user arrives at one; or, not [fromACel],
+/// from a hidden row, no cel to draw on stood on since the cut opened.
 Future<EditorSessionManager> pumpAFolderOfTwoInkedRows(
-  WidgetTester tester,
-) async {
+  WidgetTester tester, {
+  bool fromACel = true,
+}) async {
   await tester.binding.setSurfaceSize(const Size(1700, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
-    MaterialApp(home: HomePage(initialProject: _folderProject())),
+    MaterialApp(
+      home: HomePage(initialProject: _folderProject(openedOffThem: !fromACel)),
+    ),
   );
   await tester.pumpAndSettle();
   final session = tester
@@ -122,8 +130,15 @@ Future<EditorSessionManager> pumpAFolderOfTwoInkedRows(
       _blockOn(session, left: 70, top: 70, right: 110, bottom: 90),
     );
   }
-  // The canvas edits a drawing row first, as a user arrives at a folder.
-  session.selectLayer(liftedRowA);
+  if (fromACel) {
+    session.selectLayer(liftedRowA);
+  } else {
+    expect(
+      session.editingCanvas.activeBrushEditorSelection,
+      isNull,
+      reason: '⛔fixture premise: the cut opened with no cel to draw on',
+    );
+  }
   session.selectFrameIndex(0);
   await tester.pumpAndSettle();
   session.selectLayer(liftedFolder);

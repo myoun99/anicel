@@ -16,6 +16,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
@@ -48,11 +49,13 @@ import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_key_funnel.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_paper.dart';
+import 'package:anicel/src/ui/widgets/page_turn_bar.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_screen_shows_ink.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/export_format_pick.dart';
 import '../../helpers/export_preview_probe.dart';
 import '../../helpers/paper_editing_kit.dart';
 import '../../helpers/the_tree_goes_first.dart';
@@ -537,6 +540,196 @@ void main() {
     expect(find.byType(ExportPaperPanel), findsNothing);
     expect(find.byType(ExportPreviewPanel), findsOneWidget);
     expect(keyed('export-cel-brush-toggle-button'), findsNothing);
+  });
+
+  /// 301 and 302, 겸용: their rows A one. 301's sheet is two pages long,
+  /// 302's one.
+  EditorSessionManager pair() {
+    final session = film();
+    session.repository.updateProject((project) {
+      final track = project.tracks.single;
+      final first = track.cuts.single;
+      return project.copyWith(
+        linkRegistry: LayerLinkRegistry(
+          groups: [
+            LayerLinkGroup(
+              id: 'pair',
+              members: [
+                for (final (cut, row) in [('cut', 'a'), ('cut-b', 'b')])
+                  LayerLinkMember(
+                    trackId: track.id,
+                    cutId: CutId(cut),
+                    layerId: LayerId(row),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        tracks: [
+          track.copyWith(
+            cuts: [
+              first.copyWith(duration: 200),
+              first.copyWith(
+                id: const CutId('cut-b'),
+                name: '302',
+                layers: [
+                  first.layers.first.copyWith(id: const LayerId('b')),
+                  createCameraLayer(cutId: const CutId('cut-b')),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+    });
+    return session;
+  }
+
+  // 🗣️F-730 (유저 2026-12-20): 「겸용컷도 tdts로 잘 출력되나? 지금보니 출력탭에서
+  // 다른 겸용컷의 시트 확인불가한데(출력리스트의 블록이 하나라서.) … 미리보기창
+  // 밑에 남는줄(아마 영상있으면 그거 재생용 줄인거같은데)에 페이지 넘길수있게
+  // 한다던가? pdf랑 같은규칙이기도하니까」.
+  for (final edited in [true, false]) {
+    testWidgets('🎯a 겸용 pair\'s TDTS is turned through, every page of both '
+        'cuts\' sheets, under the '
+        '${edited ? 'paper edited' : 'picture shown'} — in the place a '
+        'cel\'s band keeps', (tester) async {
+      final session = pair();
+      addTearDown(session.dispose);
+      await pumpCels(
+        tester,
+        session,
+        editing: edited ? paperEditingKit(session) : null,
+        spec: everything.copyWith(sheetFormat: ExportTimesheetFormat.tdts),
+      );
+      final band = keyed('canvas-transport');
+      final next = keyed('export-preview-next-page-button');
+      final previous = keyed('export-preview-previous-page-button');
+
+      await standOn(tester, 'a');
+      expect(next, findsNothing, reason: 'a cel is one picture');
+      final place = tester.getRect(band);
+
+      await standOn(tester, 'document-timesheet');
+      expect(
+        find.byType(ExportPaperPanel),
+        edited ? findsOneWidget : findsNothing,
+        reason: '⛔premise',
+      );
+      /// The page shown, as `cut page · its place`.
+      String shown() {
+        final turned = tester.widget<PageTurnBar>(find.byType(PageTurnBar)).page;
+        final at = '${turned.index + 1}/${turned.count}';
+        if (!edited) {
+          return at;
+        }
+        final paper = paperShown(tester) as ExportTimesheetPage;
+        return '${session.cutById(paper.cutId)!.name} ${paper.page} · $at';
+      }
+
+      final turned = [shown()];
+      for (var turn = 0; turn < 2; turn += 1) {
+        await press(tester, 'export-preview-next-page-button');
+        turned.add(shown());
+      }
+      expect(
+        turned,
+        edited
+            ? ['301 0 · 1/3', '301 1 · 2/3', '302 0 · 3/3']
+            : ['1/3', '2/3', '3/3'],
+      );
+      expect(tester.appIconButton(next).onPressed, isNull, reason: 'the last');
+      await press(tester, 'export-preview-previous-page-button');
+      expect(shown(), turned[1]);
+      expect(previous, findsOneWidget);
+      expect(tester.getRect(band), place, reason: 'nothing moves');
+
+      // A file of one page keeps the place, and has nothing to turn.
+      await standOn(tester, 'document-envelope');
+      expect(next, findsNothing);
+      expect(tester.getRect(band), place);
+    });
+  }
+
+  testWidgets('an XDTS\'s two files are each turned through, the cut\'s own '
+      'sheet alone — from one to the other the page stays', (tester) async {
+    final session = pair();
+    addTearDown(session.dispose);
+    await pumpCels(
+      tester,
+      session,
+      editing: paperEditingKit(session),
+      spec: everything.copyWith(sheetFormat: ExportTimesheetFormat.xdts),
+    );
+    await standOn(tester, 'document-timesheet');
+    (CutId, int, String?) shown() {
+      final paper = paperShown(tester) as ExportTimesheetPage;
+      return (paper.cutId, paper.page, paper.inFile?.spell(paper.inFile!.index));
+    }
+
+    expect(shown(), (cutId, 0, '1 / 2'));
+    await press(tester, 'export-preview-next-page-button');
+    expect(shown(), (cutId, 1, '2 / 2'));
+    await press(tester, 'export-cels-next');
+    expect(shown(), (cutId, 1, '2 / 2'), reason: 'the other half');
+  });
+
+  testWidgets('the page turned to is the file\'s: a shorter one of the same '
+      'cut stands on its last, another cut\'s opens at its first', (
+    tester,
+  ) async {
+    final session = pair();
+    addTearDown(session.dispose);
+    // 303, of no group, its sheet three pages long.
+    session.repository.updateProject((project) {
+      final track = project.tracks.single;
+      return project.copyWith(
+        tracks: [
+          track.copyWith(
+            cuts: [
+              ...track.cuts,
+              track.cuts.first.copyWith(
+                id: const CutId('cut-c'),
+                name: '303',
+                duration: 400,
+                layers: [
+                  track.cuts.first.layers.first.copyWith(
+                    id: const LayerId('c'),
+                  ),
+                  createCameraLayer(cutId: const CutId('cut-c')),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+    });
+    await pumpCels(
+      tester,
+      session,
+      editing: paperEditingKit(session),
+      spec: everything.copyWith(
+        sheetFormat: ExportTimesheetFormat.tdts,
+        scope: ExportScopeKind.project,
+      ),
+    );
+    await standOn(tester, 'document-timesheet');
+    String shown() {
+      final paper = paperShown(tester) as ExportTimesheetPage;
+      final at = paper.inFile!;
+      return '${session.cutById(paper.cutId)!.name} '
+          '${at.index + 1}/${at.count}';
+    }
+
+    await press(tester, 'export-preview-next-page-button');
+    await press(tester, 'export-preview-next-page-button');
+    expect(shown(), '302 3/3');
+    await pickPaperFormat(tester, 'export-tsformat', 'xdts');
+    expect(shown(), '301 2/2', reason: 'its 원화 file has no 302');
+
+    await press(tester, 'export-cels-folder-cut-cut-c');
+    await standOn(tester, 'document-timesheet');
+    expect(shown(), '303 1/3');
   });
 
   // 🗣️H92-Q1 「자리는 남기고 비운다」 (card a-still-picture-preview-shows-no-

@@ -33,6 +33,7 @@ void main() {
     'legend-sheet': 'legend-filter-sheet',
     'legend-fx': 'legend-filter-fx',
     'legend-clip': 'legend-filter-clip',
+    'legend-matte': 'legend-filter-matte',
     'legend-eye': 'legend-eye-solo',
   };
 

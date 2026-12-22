@@ -50,6 +50,17 @@ abstract interface class CelShells {
   /// 쪽에 그으면 획만 사라지고」).
   void readWhatWasLetGo(BitmapSurface surface);
 
+  /// Has the engine say where those of [surface]'s tiles that it holds hold
+  /// ink ([BitmapTile.inkBounds]), where they do not know — with no wait:
+  /// each knows it once the engine has said, and one asked before then is
+  /// found as it always was.
+  ///
+  /// 🗣️관제 2026-11-12 (the UI never waits for the GPU; card
+  /// the-ui-isolate-still-waits-for-the-gpu-in-places, the ink box): asked
+  /// as a use takes up what a look left on the engine, whose thaw asked no
+  /// box (`LaidSpan`).
+  void tellInkOf(BitmapSurface surface);
+
   /// Has the engine's tiles come to rest before long, where no rest is
   /// asked for already: bytes came here that a rest lets go of, and
   /// nothing stored on the engine since would bring one.

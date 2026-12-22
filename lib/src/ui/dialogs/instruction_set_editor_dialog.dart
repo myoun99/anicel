@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../../models/camera_instruction.dart';
 import '../timeline/instruction_icon_palette.dart';
-import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes;
+import '../theme/app_theme.dart' show AppCursors, AppShapes;
 import '../widgets/app_window.dart';
+import '../widgets/glyph_text_button.dart';
 import 'app_prompt_dialog.dart';
 import 'dialog_verb.dart';
 import '../text/app_strings.dart';
@@ -140,21 +141,12 @@ class _InstructionSetEditorDialogState
                 },
               ),
             ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const ValueKey<String>('instruction-def-add-button'),
-                onPressed: _addDef,
-                // 「＋가 있는 모든 곳, 공통적으로」 — the glyph only. The
-                // label beside it stays the button's own colour, which is
-                // what "＋라는 아이콘에만" means when there is a label.
-                icon: Icon(
-                  Icons.add,
-                  size: 16,
-                  color: AppColors.addGlyph(enabled: true),
-                ),
-                label: Text(strings.instructionAddButton),
-              ),
+            GlyphTextButton(
+              keyValue: 'instruction-def-add-button',
+              glyph: Icons.add,
+              adds: true,
+              label: strings.instructionAddButton,
+              onPressed: _addDef,
             ),
           ],
         ),

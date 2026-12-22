@@ -4,6 +4,7 @@ import 'package:gpu_engine/gpu_engine.dart'
     show
         GpuFloods,
         GpuMask,
+        GpuPluginMade,
         GpuReadout,
         GpuSheets,
         GpuStampPicture,
@@ -443,7 +444,11 @@ MemoryCensus collectMemoryCensus(Iterable<EditorSessionManager> sessions) {
     // does what a plug-in's step made, kept on the cel it ran over
     // (관제 2026-11-11, (2) ⓒ): its tiles are the pool's since 2026-11-15
     // (a-plugin-step-goes-through-the-cpu-and-back) — ↩️a row of its own
-    // till then, `pluginSteps`, a picture in the app's memory.
+    // till then, `pluginSteps`, a picture in the app's memory. And what a
+    // lens blur's step made, held on the engine as it made it — twice a
+    // tile's bytes a pixel where it is unrounded (🗣️lens-blur-sends-every-
+    // band-in-one-submit-Q2 a, 유저 2026-12-18: 「메모리 2배」) — the
+    // engine's count, so once.
     MemoryCensusItem.ofParts(
       id: 'tileImages',
       parts: [
@@ -462,6 +467,7 @@ MemoryCensus collectMemoryCensus(Iterable<EditorSessionManager> sessions) {
         // one-debug-window-shows-everything): they lay in the rest.
         (name: 'readouts', bytes: GpuReadout.liveBytes),
         (name: 'fills', bytes: GpuFloods.liveBytes),
+        (name: 'steps held', bytes: GpuPluginMade.liveBytes),
       ],
     ),
     // 🚨THE ONE HOLDER THAT IS NOT OURS AT ALL. Flutter's own image cache

@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/chrome_drawn_at.dart';
 import '../../helpers/scaled_test_binding.dart';
 import '../../helpers/settings_flyout.dart';
 
@@ -51,7 +52,8 @@ void main() {
   // `physicalSize` itself. `setSurfaceSize` stays forbidden here.
   ScaledTestBinding.ensureInitialized();
 
-  tearDown(() => AppUiScale.value.value = AppUiScale.defaultScale);
+  setUp(() => drawChromeAt(1));
+  tearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
 
   /// The app shell, wired to the scale the way `main.dart` wires it — the
   /// binding reads [AppUiScale] and so does the scope, from one listener,
@@ -61,10 +63,10 @@ void main() {
   /// and it let a case set the widget half while leaving the binding at
   /// 100% — which is exactly the hole this file grew.
   Widget shell() => ValueListenableBuilder<double>(
-    valueListenable: AppUiScale.value,
-    builder: (context, scale, _) => MaterialApp(
+    valueListenable: AppUiScale.stop,
+    builder: (context, _, _) => MaterialApp(
       builder: (context, child) => EffectiveDevicePixelRatioScope(
-        uiScale: scale,
+        uiScale: AppUiScale.drawn,
         child: child ?? const SizedBox.shrink(),
       ),
       home: const HomePage(),
@@ -171,7 +173,7 @@ void main() {
     tester.view.physicalSize = const Size(1600 * monitor, 1000 * monitor);
     addTearDown(tester.view.reset);
 
-    AppUiScale.value.value = scale;
+    drawChromeAt(scale);
     await tester.pumpWidget(shell());
     await tester.pumpAndSettle();
     expect(
@@ -394,7 +396,7 @@ void main() {
       // rebuilds the app from above. Both halves hang off this one value —
       // the binding relays out the window, the scope re-publishes the
       // ratio — so writing it is the only way to exercise the pair.
-      AppUiScale.value.value = 0.9;
+      drawChromeAt(0.9);
       // `pump` renders exactly one frame — the frame OF the change.
       await tester.pump();
       // ⚠️Asserted explicitly, because at THIS surface size the chain lands

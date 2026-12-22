@@ -23,6 +23,7 @@ import '../timeline/layer_row_drag.dart'
         LayerRowDragState,
         LayerRowDragSubject,
         LayerRowSubject,
+        MatteLinkSubject,
         MediaPlacementSubject;
 import 'attach_fx_confirm.dart';
 import 'session_roles.dart';
@@ -365,10 +366,29 @@ class LayerRowDrag {
     );
   }
 
-  /// The file left the layer area, or was let go: its caret goes — and
-  /// only its caret, never a row drag's.
-  void clearPlacementCaret() {
-    if (inFlight.value?.subject is MediaPlacementSubject) {
+  /// The file left the layer area, or was let go: its caret goes.
+  void clearPlacementCaret() => _clearWhatIs<MediaPlacementSubject>();
+
+  /// A matte drawn out of its button over the row [lent], which can take it:
+  /// the row lights, as one a drop goes into does — null where it is over
+  /// none, or was let go.
+  void showMatteRow(LayerId? lent) {
+    if (lent == null) {
+      _clearWhatIs<MatteLinkSubject>();
+      return;
+    }
+    inFlight.value = LayerRowDragState(
+      subject: const MatteLinkSubject(),
+      caretSlot: 0,
+      legal: true,
+      onRowTarget: lent,
+    );
+  }
+
+  /// What a drag of no row raised on the rail goes — and only that, never a
+  /// row drag's.
+  void _clearWhatIs<S extends LayerRowDragSubject>() {
+    if (inFlight.value?.subject is S) {
       inFlight.value = null;
     }
   }

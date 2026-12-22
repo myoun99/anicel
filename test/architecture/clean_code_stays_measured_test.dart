@@ -1477,7 +1477,79 @@ void main() {
   /// and where the hand stands — the select, the sweep and the rows a move
   /// walks are the band's. 🔬`clean_code_diff` over master (`5a100701c`)
   /// names that one gone and none added.
-  const wideSignatures = 484;
+  ///
+  /// 484 → 483 on 2026-12-19, one gone (card the-ui-isolate-still-waits-
+  /// for-the-gpu-in-places): `_picture` (six) is handed the picture as it
+  /// is laid, one `_PictureLaid` — the engine's two doors and the one put
+  /// on its way each lay the same. 🔬`clean_code_diff` over master
+  /// (`1b6f86a16`) names that one gone and none added.
+  ///
+  /// 483 → 485 on 2026-12-19, two named (fx-masks-and-mattes-Q4, a row's
+  /// track matte): `cutByItsMatte` (five) is the one law by which the
+  /// screen, a ghost and a layered file cut a row — the cut, the row, the
+  /// picture to cut, and where its matte is read: the frame and the row
+  /// live there. `asFlyoutSwitch` (five) took `enabled`: which side of a
+  /// matte is read is out while the row has none. 🔬`clean_code_diff` over
+  /// master (`87d55350f`) names those two added and nothing gone.
+  ///
+  /// 485 → 486 on 2026-12-19, one named (a-folders-blur-is-cut-at-the-
+  /// papers-edge): `subtreeBufferBounds` (five) took the `paper` a folder's
+  /// own chain is measured on, beside the two answers of a row it asks for
+  /// and what reads the buffer — a folder stands for as far as its chain
+  /// spreads, a row's law. 🔬`clean_code_diff` over the lane it stands on
+  /// names that one added and nothing gone.
+  ///
+  /// 486 → 491 on 2026-12-19, five named (fx-masks-and-mattes, a mask drawn
+  /// on a row): `maskKeyedAt` (nine) is the ONE writer of a mask's keys —
+  /// the drag that draws it keys all it says, a corner, an edge, the turn
+  /// and the middle each its own —, so each lane is a name left out where
+  /// it is not keyed. `_maskBox` (seven) is the third box an effect is held
+  /// by and takes what the two beside it take. `_throughAdjustment` (five,
+  /// the eyedropper's) reads its masks at the point that is picked,
+  /// `AeScriptWriter._channel` (five) takes how a value is written as its
+  /// property takes it, and `TileLaying.lay` (five) the chain and the
+  /// strength a mask's plate is laid through.
+  /// 🔬`clean_code_diff` over the folder's lane names those five added and
+  /// nothing gone.
+  ///
+  /// 491 → 493 on 2026-12-20, two named (a digital timesheet comes in and
+  /// goes out whole): `layCelColumns` (nine) lays a
+  /// sheet's columns on the rows of their names — the columns and the block
+  /// they are of, the cut's rows and those that came in with the sheet, how
+  /// long the cut plays and how long it is drawn, the mark an unnamed
+  /// drawing wears, and what makes a row's id and a frame's.
+  /// `digitalSheetCameraworks` (seven) is the ONE camerawork field of both
+  /// formats: the cut, the frame its camera looks through, its transition
+  /// row, its directions, the sheet's length, and the two ways a format
+  /// writes — an event, and one of the Toei's words. 🔬`clean_code_diff`
+  /// over master (`2d24278c8`) names those two added and nothing
+  /// gone. ⛔Not bundled to fit: what did travel together is one value now
+  /// (the cut a camerawork is read for, a cut on its track's row).
+  ///
+  /// 493 → 494 on 2026-12-21, one named (a-picture-copied-elsewhere-pastes-
+  /// into-the-canvas): `ColourEditRows._behindTheWaitWindow` (five) took
+  /// `outside` — a paste of the picture copied in another program has
+  /// nothing to lay till that is read, so it waits for all of what is ahead,
+  /// where the other rows wait by the blocks they land on.
+  /// 🔬`clean_code_diff` over master (`7c14b9f39`) names that one added
+  /// and nothing gone.
+  ///
+  /// 494 → 495 on 2026-12-22, one named (F-729, a line's letters sharing
+  /// their cut's room): `dialogueGlyphSlots` (five) took the frames a cut
+  /// begins or ends on inside the block, beside how many letters, how many
+  /// frames, how long they run and the spacing they were given. ⛔Not
+  /// folded into the frames: a sheet, a row and a ruler's marker each count
+  /// those of their own block, and the last has no cut to say.
+  /// 🔬`clean_code_diff` over master (`ebad3880d`) names that one added and
+  /// nothing gone.
+  ///
+  /// 495 → 497 on 2026-12-22, two named (each-labels-short-form-and-suffix-
+  /// are-set-from-its-list): `parseCutFolder` (five) and `placedNamesOf`
+  /// (five) took `letters` — the work's own table a correction's letters
+  /// are read by, so a picture comes into a work by the letters that work
+  /// files its pictures under. 🔬`clean_code_diff` over master
+  /// (`4fdc57852`) names those two added and nothing gone.
+  const wideSignatures = 497;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1990,7 +2062,23 @@ void main() {
   /// presets came beside the fx plug-ins and the sheet forms, a line of
   /// the list it hands on. 🔬`clean_code_diff` over master (`93f7eabc3`,
   /// the lane rebased on it) names that one added and nothing gone.
-  const longBodies = 398;
+  ///
+  /// ⚠️398 → 400 on 2026-12-20, three named (a digital timesheet comes in
+  /// and goes out whole), one of them the place that stood free:
+  /// `_sheetOf` reads one sheet of either format into the one model, a field
+  /// after another; `laySheetLines` lays its dialogue on the track's rows; and
+  /// `readCameraworks` tells each camerawork whose it is — the camera's, the
+  /// transition row's or a direction's. 🔬`clean_code_diff` over master
+  /// (`55b1e588f`), the lane rebased on it, names those three and nothing gone.
+  ///
+  /// ⚠️400 → 401 on 2026-12-22, two named, one of them the place that stood
+  /// free: `ColourEditRows.pixelVerbRow` (I-235) got a sixth verb, a line in
+  /// each of its tables; and `_LabelWordsWindowState._row` (each-labels-
+  /// short-form-and-suffix-are-set-from-its-list) lays one label's name, its
+  /// fields and its ↺ on one line, read left to right. 🔬`clean_code_diff`
+  /// over master (`7eab5d265`), the lane rebased on it, names those two and
+  /// nothing gone.
+  const longBodies = 401;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
@@ -2612,7 +2700,37 @@ void main() {
   /// against master (`0ce781ab1`) names this one and no other class. ⛔Not
   /// split to fit: the two layouts are the board's, beside the viewports
   /// and scrolls it owns.
-  const longClasses = 100;
+  ///
+  /// ⚠️100 → 101 on 2026-12-19, ONE name: `EngineFramePictureStore` crossed
+  /// (599 → 602) when a write through a frame's steps came to go in though
+  /// the frame moved on while they ran (관제 12-19 03:2x, I-132-Q34 a's
+  /// 「직전 완성 그림」 — a lens blur of 34 s on the Galaxy Tab): the store
+  /// asks its writer at each round where the write goes (`patchThrough`'s
+  /// `into`) and finds the picture under the key it lies at then. Its
+  /// history went to the canvas's note, beside the law it keeps.
+  /// 🔬`clean_code_diff` against the lane's last commit (`7ccc58f76`) names
+  /// this one and no other class. ⛔Not split to fit: the round's lookup is
+  /// the store's, beside the patch it lays.
+  ///
+  /// ⚠️101 → 103 on 2026-12-19, TWO names, each carried over by the track
+  /// matte's column (fx-masks-and-mattes-Q4): `TimelineLayerControlsHeader`
+  /// by the column's heading (`_buildMatte`, beside its siblings'), and
+  /// `_WorkspaceCollapsedRows` by the two lines its folded row says of it.
+  /// 🔬`clean_code_diff` against master (`87d55350f`) names these and no
+  /// other class. ⛔Not split to fit: a rail's headings are one list in the
+  /// columns' order, and the folded row is told every column its panel
+  /// shows.
+  ///
+  /// ⚠️103 → 104 on 2026-12-20, ONE name: `EditorAppSettings` crossed
+  /// (600 → 622) when how a digital timesheet is laid came to be kept (card
+  /// a-digital-timesheet-comes-in-and-goes-out-whole): an app setting more,
+  /// with what each has there — its store, its restore, its setter.
+  /// 🔬`clean_code_diff` against the lane's base (`520462ffc`) names this
+  /// one and no other class. ⛔Not split to fit: the object is the stores
+  /// and the one path into them — a setting kept elsewhere would be a second
+  /// room of them (`settings_live_in_one_room_test`). The colours a row is
+  /// first shown in (a-row-shows-in-one-colour) are one more the same day.
+  const longClasses = 104;
 
   late CleanCodeScan scan;
   setUpAll(() {

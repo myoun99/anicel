@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/canvas/tile_picture_budget.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../helpers/census_where_textures_are_ram.dart';
+import '../helpers/poll_until.dart';
 import '../helpers/tiles_on_the_engine.dart';
 
 /// The app's tiles get their slots on the engine through the ledger
@@ -680,6 +681,112 @@ void main() {
 
     expect(tile.inkBoundsKnown, isTrue);
     expect(tile.hasInk, isTrue);
+  });
+
+  // Card the-ui-isolate-still-waits-for-the-gpu-in-places, the ink box: a
+  // use that takes up what a look left here asks its tiles' boxes ahead.
+  group('what the engine finds of a surface\'s tiles is told them once it '
+      'has said', () {
+    BitmapTile inkedAt(int x, int y) => BitmapTile(
+      size: gpuTileSide,
+      pixels: Uint8List(BitmapTile.bytesFor(gpuTileSide))
+        ..[(y * gpuTileSide + x) * 4] = 90
+        ..[(y * gpuTileSide + x) * 4 + 3] = 255,
+    );
+    BitmapSurface surfaceOf(List<BitmapTile> tiles) => BitmapSurface(
+      canvasSize: CanvasSize(
+        width: gpuTileSide * tiles.length,
+        height: gpuTileSide,
+      ),
+      tileSize: gpuTileSide,
+      tiles: {
+        for (final (at, tile) in tiles.indexed) TileCoord(x: at, y: 0): tile,
+      },
+    );
+
+    test('🚨each that lies here knows its box, this thread waiting for no '
+        'GPU — and one with no slot here is stored for none', () async {
+      final ledger = EngineTileLedger(appGpuEngine);
+      final (first, last, loose) = (inkedAt(2, 1), inkedAt(9, 7), tileOf(3));
+      ledger.held((hold) => hold.slotsOf(a, [first, last]));
+      final (slots, scans, waits) = (
+        ledger.slotCount,
+        ledger.debugInkScans,
+        debugWaitsHere,
+      );
+      expect(slots, 2, reason: '⛔premise: two lie here');
+      final surface = surfaceOf([first, loose, last]);
+
+      ledger.tellInkOf(surface);
+      expect(first.inkBoundsKnown, isFalse, reason: 'till it is told');
+      expect(
+        await pollUntil(() => first.inkBoundsKnown && last.inkBoundsKnown),
+        isTrue,
+      );
+
+      expect(first.inkBounds, (
+        left: 2,
+        top: 1,
+        rightExclusive: 3,
+        bottomExclusive: 2,
+      ));
+      expect(last.inkBounds, (
+        left: 9,
+        top: 7,
+        rightExclusive: 10,
+        bottomExclusive: 8,
+      ));
+      expect(loose.inkBoundsKnown, isFalse, reason: 'none asked of it');
+      expect(ledger.slotCount, slots, reason: 'nor stored to be asked');
+      expect(ledger.debugInkScans, scans);
+      expect(debugWaitsHere - waits, 0, reason: 'nothing waited for');
+    });
+
+    test('a tile whose slot went while it was asked is told nothing — what '
+        'was said may be of pixels that are gone', () async {
+      final ledger = EngineTileLedger(appGpuEngine);
+      final (stays, goes) = (inkedAt(2, 1), inkedAt(9, 7));
+      ledger.held((hold) => hold.slotsOf(a, [stays, goes]));
+
+      final told = ledger.rememberInkOnceTold([stays, goes]);
+      ledger.retire(goes);
+      await patiently(told);
+
+      expect(stays.inkBoundsKnown, isTrue);
+      expect(goes.inkBoundsKnown, isFalse);
+    });
+
+    test('where every one knows its box, nothing is asked: it is done '
+        'before the engine could answer', () async {
+      final ledger = EngineTileLedger(appGpuEngine);
+      final tile = inkedAt(2, 1);
+      ledger.held((hold) => hold.slotsOf(a, [tile]));
+      expect(tile.inkBounds, isNotNull, reason: '⛔premise: it knows');
+
+      var done = false;
+      unawaited(
+        ledger.rememberInkOnceTold([tile]).then((_) => done = true),
+      );
+      // The engine's word is an event of its own: no microtask hears it.
+      for (var turn = 0; turn < 8; turn += 1) {
+        await null;
+      }
+
+      expect(done, isTrue);
+    });
+
+    test('where the engine cannot say, none is told and nothing is '
+        'thrown', () async {
+      final engine = GpuEngine.onFirstAdapter();
+      final ledger = EngineTileLedger(engine);
+      final tile = inkedAt(2, 1);
+      ledger.held((hold) => hold.slotsOf(a, [tile]));
+      engine.debugLose();
+
+      await patiently(ledger.rememberInkOnceTold([tile]));
+
+      expect(tile.inkBoundsKnown, isFalse);
+    });
   });
 
   test('a hold is asked inside the call it was handed to', () {

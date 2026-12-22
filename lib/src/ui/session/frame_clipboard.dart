@@ -7,6 +7,7 @@ import '../../models/attach_picture_paste.dart';
 import '../../models/attached_layer_resolve.dart';
 import '../../models/audio_clip.dart';
 import '../../models/bitmap_surface.dart';
+import '../../models/brush_stamp_image.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart' show Cut;
@@ -29,8 +30,11 @@ import '../../models/track_projection_row.dart'
 import '../../models/transition_geometry.dart'
     show TransitionSpan, transitionEditableInCut, transitionSpanFires;
 import '../../models/working_panel.dart';
+import '../../services/canvas_selection_region.dart';
+import '../../services/canvas_selection_shape.dart';
+import '../../services/cut_piece_lift.dart' show readCutPieceAhead;
 import '../../services/bitmap_surface_geometry.dart'
-    show resizeBitmapSurfaceCanvas;
+    show bitmapSurfaceContentBounds, resizeBitmapSurfaceCanvas;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cel_picture_replace_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
@@ -2858,6 +2862,33 @@ class FrameBoard {
 
   /// Lets go of what it holds: the hand took a copy of the other kind.
   void letGo() => _copy = null;
+
+  /// The picture of the copy for the other programs: the cel it was made
+  /// standing on — of several, the first that holds a drawing. Null where
+  /// none does.
+  Future<BrushStampImage?> Function()? get pictureForOthers {
+    final copy = _copy;
+    final standing = copy?.rows
+        .where((row) => row.layerId == copy.layerId)
+        .firstOrNull;
+    final picture =
+        standing?.pictures[copy?.frameId] ?? heldPictures.firstOrNull;
+    if (picture == null) {
+      return null;
+    }
+    return () async {
+      final read = await readCutPieceAhead(
+        region: CanvasSelectionRegion.shape(
+          CanvasSelectionShape.wholePicture(
+            picture.pasteboard,
+            bitmapSurfaceContentBounds(picture),
+          ),
+        ),
+        surface: picture,
+      );
+      return read?.piece.image;
+    };
+  }
 
   /// The pictures the copy holds, every swept row's — the memory census's
   /// to weigh.

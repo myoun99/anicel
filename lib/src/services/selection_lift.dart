@@ -804,6 +804,24 @@ final _tilesTakenWholeOf = Expando<Map<(TileCoord, bool), bool>>();
 @visibleForTesting
 int debugSelectionLiftsBuilt = 0;
 
+/// How many of them [buildSelectionLiftDabs] built, its caller waiting for
+/// the GPU — what a test counts where a lift is to be told of ahead
+/// ([buildSelectionLiftDabsOnceTold]).
+@visibleForTesting
+int debugSelectionLiftsWaited = 0;
+
+/// How a lift pair is asked for, whatever its answer comes as: at once, the
+/// GPU waited for ([buildSelectionLiftDabs]), or told later
+/// ([buildSelectionLiftDabsOnceTold]). Who lifts ahead of a step as the
+/// step itself would asks both through one of these.
+typedef SelectionLiftDoor<T> =
+    T Function({
+      required CanvasSelectionRegion region,
+      required BitmapSurface surface,
+      required String liftId,
+      SelectionMaskOptions options,
+    });
+
 /// The lift pair for [region] over [surface]: the erase that takes what
 /// the selection takes ([selectionEraseDab]), and the stamp carrying it —
 /// gathered over the ink under it ([_toTheInk]). Null when the selection
@@ -815,6 +833,7 @@ SelectionLiftDabs? buildSelectionLiftDabs({
   SelectionMaskOptions options = SelectionMaskOptions.none,
 }) {
   debugSelectionLiftsBuilt += 1;
+  debugSelectionLiftsWaited += 1;
   final read = _readOf(region, surface, options);
   final lifted = read == null
       ? null

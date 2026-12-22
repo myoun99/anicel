@@ -146,6 +146,15 @@ class DeviceGrid {
     return (device - slack).ceilToDouble() / ratio;
   }
 
+  /// [room] with each side at its [position] — padding that leaves what it
+  /// holds on the grid.
+  EdgeInsets insets(EdgeInsets room) => EdgeInsets.fromLTRB(
+    position(room.left),
+    position(room.top),
+    position(room.right),
+    position(room.bottom),
+  );
+
   /// 🚨THE ONE ROUNDING A PAINTED EDGE GOES THROUGH: the on-grid logical
   /// position NEAREST [logical], where a fill, a rule or a picture drawn
   /// in a box whose top-left is on the grid puts its edge. Two shapes that

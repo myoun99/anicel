@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/export_spec.dart';
 import '../../services/persistence/app_export_settings.dart'
     show ExportDestination;
+import 'tdts_handed_over.dart';
 
 /// A queued export: the SPEC snapshot plus the output location. The job
 /// renders against the project state AT RUN TIME (잡 클릭=복원 편집 —
@@ -28,7 +29,7 @@ class ExportJob {
     required this.spec,
     required this.destination,
     required this.typedName,
-    required this.createdAt,
+    this.tdtsInto,
     this.status = ExportJobStatus.queued,
     this.completed = 0,
     this.total = 0,
@@ -51,7 +52,10 @@ class ExportJob {
   /// (stills, cels, sheets).
   final String? typedName;
 
-  final DateTime createdAt;
+  /// The TDTS files its timesheets go into as a tab each, asked when the job
+  /// was queued as its place was — null where they are files of their own.
+  final TdtsHandedOver? tdtsInto;
+
   final ExportJobStatus status;
   final int completed;
   final int total;
@@ -78,7 +82,7 @@ class ExportJob {
     typedName: identical(typedName, _unset)
         ? this.typedName
         : typedName as String?,
-    createdAt: createdAt,
+    tdtsInto: tdtsInto,
     status: status ?? this.status,
     completed: completed ?? this.completed,
     total: total ?? this.total,
@@ -113,14 +117,14 @@ class ExportQueueModel extends ChangeNotifier {
     required ExportTabSpec spec,
     required ExportDestination destination,
     String? typedName,
-    DateTime Function() now = DateTime.now,
+    TdtsHandedOver? tdtsInto,
   }) {
     final job = ExportJob(
       id: _nextId,
       spec: spec,
       destination: destination,
       typedName: typedName,
-      createdAt: now(),
+      tdtsInto: tdtsInto,
     );
     _nextId += 1;
     _jobs.add(job);

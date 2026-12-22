@@ -27,7 +27,7 @@ import 'vertical_writing_text.dart';
 /// own [wordCondensation] (F-93), only past those.
 ///
 /// [topCenter] is the top of the column on its centre line and [extent]
-/// how far down its [frames] rows run; [style] carries the whole look, so
+/// how far down its [frames] rows run, cut at [edges]; [style] carries the whole look, so
 /// the screen's w600 12pt and the sheet's regular 9pt are values rather
 /// than two placers. `style.fontSize` must be set — the vertical cell
 /// sizes against it. [setWord] is how the host sets a glyph
@@ -45,6 +45,7 @@ void paintDialogueFitColumn(
   required double extent,
   required int frames,
   required SeDialogueSpacing spacing,
+  List<int> edges = const [],
   required TextStyle style,
   required WordSetter setWord,
   double maxCrossExtent = double.infinity,
@@ -57,6 +58,7 @@ void paintDialogueFitColumn(
     frames: frames,
     mainExtent: extent,
     spacing: spacing,
+    edges: edges,
   );
   final shown = dialogueGlyphsShownIn(slots, from: shownFrom, to: shownTo);
   final fontSize = style.fontSize!;

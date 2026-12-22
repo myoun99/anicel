@@ -14,6 +14,7 @@ import '../../models/conte/conte_camera_lines.dart';
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/cut.dart';
+import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
 import '../../models/key_range_move.dart' show transformKeyAgreedNames;
 import '../../models/layer.dart';
@@ -791,16 +792,19 @@ List<ConteDialogueLine> _dialogueOf(Track track, _CutPanels cut) {
             cut.panels.first.span.start,
             cut.panels.last.span.end,
           ))
-            ..._partsOf(layer, block, cut),
+            ..._partsOf(layer, block, cut, CutEdges.of(track.cuts)),
   ]..sort((a, b) => a.startFrame.compareTo(b.startFrame));
 }
 
 /// What [cut]'s panels write of the line [block] of [layer] carries — each
-/// the glyphs whose frame it holds, at the frame its first one stands on.
+/// the glyphs whose frame it holds, at the frame its first one stands on:
+/// where the panels that show the block have them, shared out at
+/// [cutEdges] (F-729).
 Iterable<ConteDialogueLine> _partsOf(
   Layer layer,
   TimelineDrawingBlock block,
   _CutPanels cut,
+  CutEdges cutEdges,
 ) sync* {
   final frame = layer.frameById(block.frameId);
   final glyphs = (frame?.name ?? '').characters.toList(growable: false);
@@ -812,6 +816,7 @@ Iterable<ConteDialogueLine> _partsOf(
     frames: block.length,
     mainExtent: block.length.toDouble(),
     spacing: frame.seSpacing,
+    edges: cutEdges.within(block.startIndex, block.endIndexExclusive),
   );
   final delivery = frame.seTypes.inCut(cut.id);
 

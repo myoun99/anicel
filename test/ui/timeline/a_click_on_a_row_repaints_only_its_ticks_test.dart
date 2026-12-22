@@ -26,6 +26,7 @@ import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/repaint_strays.dart';
+import '../../helpers/the_bottom_panel_up.dart';
 
 /// 🚨A CLICK THAT MOVES THE STAND REPAINTS TICKS, AND NOTHING ELSE OF THE
 /// REGION IT IS IN (a-row-pick-breaks-the-timeline-dock-image, 11-06).
@@ -129,6 +130,7 @@ void main() {
       await tester.tap(find.byKey(ValueKey<String>(toggle)));
       await tester.pumpAndSettle();
     }
+    await pullTheBottomPanelUp(tester);
     return tester.renderObject<RenderStillRaster>(
       find
           .ancestor(
@@ -389,6 +391,7 @@ void main() {
         await tester.tap(find.byKey(ValueKey<String>(toggle)));
         await tester.pumpAndSettle();
       }
+      await pullTheBottomPanelUp(tester);
       final session = tester
           .widget<EditorWorkspace>(find.byType(EditorWorkspace))
           .session;

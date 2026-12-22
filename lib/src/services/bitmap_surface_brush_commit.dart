@@ -393,14 +393,14 @@ _Laying _layingOf(
   return (
     landing: landing,
     lays: (clip, mask) => ofMask == null
-        ? _picture(
-            EngineStampPictures.of(stamp),
-            landing,
-            clip,
+        ? _picture((
+            picture: EngineStampPictures.of(stamp),
+            landing: landing,
+            clip: clip,
             opacity: opacity,
             mode: mode,
             mask: mask,
-          )
+          ))
         : _ofMask(
             ofMask,
             opacity: opacity,
@@ -604,51 +604,69 @@ List<PlacedTile> _placedOf(
       ),
 ];
 
-/// [picture], its top-left pixel at [landing]'s, what of it lies within
-/// [clip], as the engine lays it at [opacity] (65535 whole) in [mode],
-/// under [mask] if any.
-_Lays _picture(
+/// A [picture], its top-left pixel at [landing]'s, what of it lies within
+/// [clip], as it is laid: at [opacity] (65535 whole) in [mode], under
+/// [mask] if any.
+typedef _PictureLaid = ({
   GpuStampPicture picture,
   DirtyRegion landing,
-  DirtyRegion clip, {
-  required int opacity,
-  required int mode,
-  required GpuMask? mask,
-}) {
-  final within = (
-    clip.left,
-    clip.top,
-    clip.rightExclusive,
-    clip.bottomExclusive,
-  );
-  return (
-    waited: (pool, cel, asked) => appGpuStampLanding.land(
+  DirtyRegion clip,
+  int opacity,
+  int mode,
+  GpuMask? mask,
+});
+
+/// [clip] as the engine takes it: (left, top, right, bottom).
+(int, int, int, int) _withinOf(DirtyRegion clip) =>
+    (clip.left, clip.top, clip.rightExclusive, clip.bottomExclusive);
+
+/// [laid] as the engine lays it, by either of its doors.
+_Lays _picture(_PictureLaid laid) => (
+  waited: (pool, cel, asked) => appGpuStampLanding.land(
+    appGpuComposite,
+    pool,
+    cel,
+    laid.picture,
+    left: laid.landing.left,
+    top: laid.landing.top,
+    within: _withinOf(laid.clip),
+    asks: asked,
+    opacity: laid.opacity,
+    mode: laid.mode,
+    mask: laid.mask,
+  ),
+  told: (pool, asked) => appGpuStampLanding.finished(
+    appGpuComposite,
+    pool,
+    laid.picture,
+    left: laid.landing.left,
+    top: laid.landing.top,
+    within: _withinOf(laid.clip),
+    asks: asked,
+    opacity: laid.opacity,
+    mode: laid.mode,
+    mask: laid.mask,
+  ),
+);
+
+/// [laid] put on its way, with no wait for the engine's turn and nothing
+/// told of what it made (`GpuStampLanding.landOnItsWay`); [unput] is
+/// called where it was not put.
+LandedBy _pictureOnItsWay(_PictureLaid laid, void Function() unput) =>
+    (pool, cel, asked) => appGpuStampLanding.landOnItsWay(
       appGpuComposite,
       pool,
       cel,
-      picture,
-      left: landing.left,
-      top: landing.top,
-      within: within,
+      laid.picture,
+      left: laid.landing.left,
+      top: laid.landing.top,
+      within: _withinOf(laid.clip),
       asks: asked,
-      opacity: opacity,
-      mode: mode,
-      mask: mask,
-    ),
-    told: (pool, asked) => appGpuStampLanding.finished(
-      appGpuComposite,
-      pool,
-      picture,
-      left: landing.left,
-      top: landing.top,
-      within: within,
-      asks: asked,
-      opacity: opacity,
-      mode: mode,
-      mask: mask,
-    ),
-  );
-}
+      opacity: laid.opacity,
+      mode: laid.mode,
+      mask: laid.mask,
+      unput: unput,
+    );
 
 /// A stamp [made] of a mask ([EngineStampPictures.ofMask]) — its box made
 /// to the wall — as the engine lays it under its paint at [opacity] (65535
@@ -700,47 +718,54 @@ typedef PlacedStamp = ({BrushStampImage stamp, int left, int top});
 /// reaches: a caller that already knows what the others become (the texts'
 /// pairs of tiles, cel_text_laying.dart) would otherwise have them laid a
 /// second time over what they became.
+///
+/// Where [unput] is given, the stamp is PUT ON ITS WAY, as a stroke's step
+/// is (`GpuStroke.landOnItsWay`): no wait for the GPU, so nothing is told
+/// of what it made — each coordinate becomes a tile of its own, one no
+/// byte of which changed too, and its ink is for who asked to say
+/// ([BitmapTile.toldInk]) — and [unput] is called where it was not put
+/// after all. Laid again on the next engine as the other is
+/// ([StampLandsAgain]).
+///
+/// ↩️Till 2026-12-19 every plate of a cel's texts waited for the GPU —
+/// under the pen a tile at a time, and at the first build after each
+/// commit and undo (card the-ui-isolate-still-waits-for-the-gpu-in-places)
+/// —, and a hand's preview of a landing asked a door told later (H108),
+/// which answers no build: it has no tile to show till the GPU has said.
 Map<TileCoord, BitmapTile?> stampLaidOver(
   BitmapSurface grid,
   PlacedStamp at, {
   required Map<TileCoord, BitmapTile?> unders,
+  void Function()? unput,
 }) {
   final over = _stampOver(grid, at, unders);
   if (over == null) {
     return {...unders};
   }
-  return _placedOver(unders, over.lands._land(over.asks, kept: true));
-}
-
-/// [stampLaidOver] with no wait for the GPU ([StampLandsAgain.
-/// _landOnceTold]): a landing a hand's preview asks for at every place it
-/// is carried to, which waiting would stand behind all the GPU was handed
-/// before it (H108). [unput] is called where its tiles were not put after
-/// all.
-///
-/// ⚠️NOT A SECOND WAY TO THE PIXELS: asked ([_stampOver]) and placed
-/// ([_placedOver]) as the waited road asks and places them — the engine's
-/// door alone differs, as [materializeStampOnceTold]'s does.
-Future<Map<TileCoord, BitmapTile?>> stampLaidOverOnceTold(
-  BitmapSurface grid,
-  PlacedStamp at, {
-  required Map<TileCoord, BitmapTile?> unders,
-  required void Function() unput,
-}) async {
-  final over = _stampOver(grid, at, unders);
-  if (over == null) {
-    return {...unders};
-  }
+  final (:lands, :onItsWay, :asks) = over;
   return _placedOver(
     unders,
-    await over.lands._landOnceTold(over.asks, unput: unput),
+    unput == null
+        ? lands._land(asks, kept: true)
+        : EngineTileLedger.instance.land(
+            asks,
+            by: onItsWay(unput),
+            // As [_stampOver]'s: a picture made as its frame is.
+            ofTheHand: false,
+            again: lands,
+          ),
   );
 }
 
 /// What [stampLaidOver] asks of the engine: [at]'s stamp as a picture
 /// stamped there lands, over the part of it the pasteboard's wall leaves,
 /// on each of [unders]' coordinates — null where none of it is left.
-({StampLandsAgain lands, List<TileAsk> asks})? _stampOver(
+({
+  StampLandsAgain lands,
+  LandedBy Function(void Function() unput) onItsWay,
+  List<TileAsk> asks,
+})?
+_stampOver(
   BitmapSurface grid,
   PlacedStamp at,
   Map<TileCoord, BitmapTile?> unders,
@@ -757,16 +782,18 @@ Future<Map<TileCoord, BitmapTile?>> stampLaidOverOnceTold(
   if (clip == null) {
     return null;
   }
+  _PictureLaid laidIn(DirtyRegion clip, GpuMask? mask) => (
+    picture: EngineStampPictures.of(stamp),
+    landing: landing,
+    clip: clip,
+    opacity: 65535,
+    mode: engineBlendModeOf(BrushBlendMode.color, erase: false),
+    mask: mask,
+  );
   return (
+    onItsWay: (unput) => _pictureOnItsWay(laidIn(clip, null), unput),
     lands: StampLandsAgain._(
-      (clip, mask) => _picture(
-        EngineStampPictures.of(stamp),
-        landing,
-        clip,
-        opacity: 65535,
-        mode: engineBlendModeOf(BrushBlendMode.color, erase: false),
-        mask: mask,
-      ),
+      (clip, mask) => _picture(laidIn(clip, mask)),
       clip,
       null,
       laid: stamp,
@@ -841,14 +868,14 @@ BrushSurfaceMaterialization compositeStrokePixelsOntoBitmapSurface({
     surface,
     (
       landing: bounds,
-      lays: (clip, mask) => _picture(
-        GpuStampPicture(appGpuEngine, strokePixels, width, height),
-        bounds,
-        clip,
+      lays: (clip, mask) => _picture((
+        picture: GpuStampPicture(appGpuEngine, strokePixels, width, height),
+        landing: bounds,
+        clip: clip,
         opacity: 65535,
         mode: engineBlendModeOf(blendMode, erase: erase),
         mask: mask,
-      ),
+      )),
       laid: null,
     ),
     selection,

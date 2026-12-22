@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/settings_flyout.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/the_bottom_panel_up.dart';
 
 const _default = StoryboardPanel.defaultTrackLaneHeight;
 const _key = 'storyboardTrackLaneHeight';
@@ -61,6 +62,8 @@ Future<void> _openStoryboard(
     find.byKey(const ValueKey<String>('timeline-mode-storyboard-button')),
   );
   await tester.pumpAndSettle();
+  // The rows' edges clear of the view's foot, where a pull pans the rows.
+  await pullTheBottomPanelUp(tester);
 }
 
 /// Every V row's label height — one number, however many there are.

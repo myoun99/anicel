@@ -35,7 +35,7 @@ void main() {
               tool: CanvasTool.brush,
               size: 40,
             )),
-            sampleColorAt: (_) => 0x336699,
+            sampleColorAt: (_, _) => 0x336699,
             onEyedropperPick: (_) {},
           ),
         ),

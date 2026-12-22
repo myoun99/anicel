@@ -49,6 +49,7 @@ import '../../services/persistence/folder_grant.dart'
 import '../../services/persistence/provider_documents.dart'
     show ProviderDocuments;
 import '../../services/persistence/session_scratch.dart';
+import '../../services/persistence/worker_file_reads.dart' show ReadBlock;
 import '../text/cel_text_bake.dart' show setCelTextPlate;
 import '../text/place_lines.dart' show drawingNoticesSaid;
 import 'media_pool.dart';
@@ -292,7 +293,7 @@ typedef _ClipWork = ({
   PasteboardWall wall,
   _ClipSource source,
   List<ClipPlace> places,
-  ({ClipBakedMask mask, ClipPlace place})? mask,
+  _PlacedMask? mask,
 });
 
 /// What a bake's pixels come out of.
@@ -414,7 +415,9 @@ final class ClipImportDoor {
   /// Every picture [read] planned, decoded out of its file and baked into
   /// the drawings' store — read by offset, so the file is never held whole
   /// (the .tvpp door's reasons: a worker copies what it is given, and a
-  /// resident file scales with the FILE rather than with the work).
+  /// resident file scales with the FILE rather than with the work): a
+  /// stored picture by the worker that decodes it ([_laidOf]), a vector
+  /// layer's strokes here, where they are kept ([ClipLayerLandsAgain]).
   Future<void> _bakeEveryCel(
     ClipProjectRead read, {
     required List<ImportWarning> warnings,
@@ -437,18 +440,11 @@ final class ClipImportDoor {
       await decodeEach(
         work,
         atOnce: workersFor(Platform.numberOfProcessors, ceiling: 8),
-        decoded: (item) async {
-          final (bytes, mask) = await reading.run(
-            () async => (
-              [for (final place in item.places) await bytesAt(place)],
-              switch (item.mask) {
-                final mask? => await bytesAt(mask.place),
-                null => null,
-              },
-            ),
-          );
-          return _decodeOne(item, bytes, mask);
-        },
+        decoded: (item) => _decodeOne(
+          item,
+          source.path,
+          (place) => reading.run(() => bytesAt(place)),
+        ),
         landed: (item, decoded) async {
           await _bakeDecoded(decoded, item, warnings);
           baked += 1;
@@ -596,7 +592,7 @@ final class ClipImportDoor {
   /// The mask [bake]'s picture is baked through ([clipBakedMaskOf]) and
   /// where its blocks are — said, and the picture baked without it, where
   /// the file does not hold them.
-  ({ClipBakedMask mask, ClipPlace place})? _maskOf(
+  _PlacedMask? _maskOf(
     ClipCelBake bake,
     ClipContainer container,
     List<ImportWarning> warnings,
@@ -613,14 +609,14 @@ final class ClipImportDoor {
     return (mask: mask, place: place);
   }
 
-  /// [item] decoded on a worker of its own out of [bytes] — its blocks, or
-  /// its texts' pictures; its strokes planned there and laid here
-  /// ([_drawn]) — through its mask's [maskBlocks].
+  /// [item] decoded out of the file at [path] on a worker of its own — its
+  /// blocks, or its texts' pictures —, its strokes, read by [bytesAt],
+  /// planned there and laid here ([_drawn]): each through its mask.
   Future<Object?> _decodeOne(
     _ClipWork item,
-    List<Uint8List> bytes,
-    Uint8List? maskBlocks,
-  ) {
+    String path,
+    Future<Uint8List> Function(ClipPlace place) bytesAt,
+  ) async {
     ClipCelTarget at(int left, int top) => (
       left: left,
       top: top,
@@ -628,41 +624,40 @@ final class ClipImportDoor {
       alpha: item.bake.alpha,
       tileSize: defaultCelTileSize,
     );
-    final bake = item.bake;
-    final mask = switch ((item.mask?.mask, maskBlocks)) {
-      (final baked?, final blocks?) => (
-        attribute: baked.source.attribute,
-        blocks: blocks,
-        left: baked.left,
-        top: baked.top,
-      ),
-      _ => null,
-    };
-    return switch (item.source) {
-      _StoredPicture(:final picture) => _decodeOnWorker(
-        bytes.single,
-        picture.source.attribute,
-        at(picture.left, picture.top),
-        mask,
-      ),
-      _Strokes() => _drawn(
-        bytes,
-        (x: bake.source.offsetX, y: bake.source.offsetY),
-        at(0, 0),
-        mask,
-      ),
-      _Letters(:final pictures) when pictures.isEmpty => Future.value(
-        const <Object?>[],
-      ),
-      _Letters(:final pictures) => _readOnWorker(
-        bytes,
-        [for (final one in pictures) one.picture.attribute],
-        [
-          for (final one in pictures)
-            at(bake.texts[one.text].left, bake.texts[one.text].top),
-        ],
-      ),
-    };
+    final ClipCelBake(:source, :texts) = item.bake;
+    switch (item.source) {
+      case _StoredPicture(:final picture):
+        return _decodeOnWorker(path, [
+          (
+            attribute: picture.source.attribute,
+            blocks: item.places.single,
+            target: at(picture.left, picture.top),
+            mask: item.mask,
+          ),
+        ]).then((read) => read.single);
+      case _Strokes():
+        return _drawn(
+          [for (final place in item.places) await bytesAt(place)],
+          (x: source.offsetX, y: source.offsetY),
+          at(0, 0),
+          switch (item.mask) {
+            (:final mask, :final place) => _maskAs(mask, await bytesAt(place)),
+            null => null,
+          },
+        );
+      case _Letters(pictures: []):
+        return const <Object?>[];
+      case _Letters(:final pictures):
+        return _decodeOnWorker(path, [
+          for (final (i, (:text, :picture)) in pictures.indexed)
+            (
+              attribute: picture.attribute,
+              blocks: item.places[i],
+              target: at(texts[text].left, texts[text].top),
+              mask: null,
+            ),
+        ]);
+    }
   }
 
   /// Lands one decoded picture, or says why it could not be landed. No
@@ -832,50 +827,72 @@ final class ClipImportDoor {
   );
 }
 
-/// One picture decoded on a worker of its own — its cel, null for a
-/// picture that is not colour, or the reason it would not decode.
+/// A mask as a picture is baked through it, and where the file holds its
+/// blocks.
+typedef _PlacedMask = ({ClipBakedMask mask, ClipPlace place});
+
+/// [mask], its [blocks] read.
+ClipStoredMask _maskAs(ClipBakedMask mask, Uint8List blocks) => (
+  attribute: mask.source.attribute,
+  blocks: blocks,
+  left: mask.left,
+  top: mask.top,
+);
+
+/// One stored picture: what it is, where the file holds its blocks, where
+/// it is baked and through what.
+typedef _StoredWork = ({
+  Uint8List attribute,
+  ClipPlace blocks,
+  ClipCelTarget target,
+  _PlacedMask? mask,
+});
+
+/// [pictures] of the file at [path] decoded on a worker of its own, in
+/// their order — each its cel, null for a picture that is not colour, or
+/// the reason it would not decode.
 ///
 /// ⛔ITS OWN FUNCTION, given plain values: the worker is built where
 /// nothing but its inputs is in scope (`Isolate.run` copies the closure's
 /// whole context chain — the .tvpp door's measured lesson).
-Future<Object?> _decodeOnWorker(
-  Uint8List blocks,
-  Uint8List attribute,
-  ClipCelTarget target,
-  ClipStoredMask? mask,
-) => Isolate.run<Object?>(
-  () => _laidOf(attribute, blocks, target, mask: mask),
+Future<List<Object?>> _decodeOnWorker(
+  String path,
+  List<_StoredWork> pictures,
+) => Isolate.run(
+  () => [for (final picture in pictures) _laidOf(path, picture)],
 );
 
-/// Several pictures — a text layer's — decoded on one worker of its own,
-/// each as [_decodeOnWorker] answers for one. Its own function for the same
-/// reason.
-Future<Object?> _readOnWorker(
-  List<Uint8List> blocks,
-  List<Uint8List> attributes,
-  List<ClipCelTarget> targets,
-) => Isolate.run<Object?>(
-  () => [
-    for (var k = 0; k < blocks.length; k += 1)
-      _laidOf(attributes[k], blocks[k], targets[k]),
-  ],
-);
+/// The cel [picture] of the file at [path] lays — null for a picture that
+/// is not colour, or the reason it would not decode.
+///
+/// 🚨ITS BLOCKS ARE READ HERE, INTO MEMORY THAT IS NONE OF THE COLLECTOR'S
+/// ([ReadBlock] has what it costs where they are; card opening-a-clip-
+/// stalls-the-ui-at-its-two-ends). ↩️Till 2026-12-20 they were read on the
+/// app's isolate into a list, and crossed here as a second.
+Object? _laidOf(String path, _StoredWork picture) {
+  final read = <ReadBlock>[];
+  Uint8List bytesAt(ClipPlace place) {
+    final block = ReadBlock.readHere(path, place.offset, place.length);
+    read.add(block);
+    return block.bytes;
+  }
 
-/// The cel a picture's [attribute] and [blocks] lay on [target] through
-/// [mask] — null for a picture that is not colour, or the reason it would
-/// not decode.
-Object? _laidOf(
-  Uint8List attribute,
-  Uint8List blocks,
-  ClipCelTarget target, {
-  ClipStoredMask? mask,
-}) {
+  final (:attribute, :blocks, :target, :mask) = picture;
   try {
-    return clipCelLaid(attribute, blocks, target, mask: mask);
+    return clipCelLaid(
+      attribute,
+      bytesAt(blocks),
+      target,
+      mask: mask == null ? null : _maskAs(mask.mask, bytesAt(mask.place)),
+    );
   } on ClipFormatException catch (error) {
     return error;
   } on FormatException catch (error) {
     return error;
+  } finally {
+    for (final block in read) {
+      block.giveBack();
+    }
   }
 }
 

@@ -414,7 +414,7 @@ void main() {
     Future<String?> sixFrames(WidgetTester tester) =>
         tester.runAsync<String?>(() async {
           final path = '${tempDir.path}${Platform.pathSeparator}take.mp4';
-          return writeEncodedMovie(
+          return await writeEncodedMovie(
                 path,
                 frames: 6,
                 fps: (numerator: 24000, denominator: 1001),

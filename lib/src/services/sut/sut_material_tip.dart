@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../core/byte_needle.dart';
 import '../brush_tip_coverage.dart';
 import '../import/clip_offscreen.dart';
 
@@ -111,10 +112,8 @@ const _pageSizes = [1024, 4096, 512, 2048, 8192, 16384, 32768];
 /// ciphered chunks, then one plain.
 ({Uint8List bytes, int skipped})? _plainTailOf(Uint8List layer) {
   const magic = [0x89, 0x43, 0x32, 0x46];
-  for (var i = 0; i < magic.length; i += 1) {
-    if (layer[i] != magic[i]) {
-      return null;
-    }
+  if (!bytesAreAt(layer, magic)) {
+    return null;
   }
   const cipherHead = 10;
   const plainHead = 2;
@@ -291,9 +290,7 @@ SutTipCoverage? _coverageOf(
   if (shape.isSingleChannel) {
     coverage = clipMaskPlane(shape, blocks);
   } else {
-    final rgba = shape.isGray
-        ? clipGrayRgba(shape, blocks)
-        : clipColourRgba(shape, blocks);
+    final rgba = clipRgba(shape, blocks);
     coverage = rgba == null ? null : brushTipCoverageOfRgba(rgba);
   }
   if (coverage == null || coverage.every((value) => value == 0)) {

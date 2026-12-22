@@ -11,7 +11,8 @@ import '../sheet/paper_editing.dart';
 import '../timesheet/timesheet_document_painter.dart'
     show TimesheetDocumentLayout;
 import '../timesheet/timesheet_paper.dart';
-import 'export_preview_panel.dart' show exportStillBand;
+import '../widgets/page_turn_bar.dart' show TurnedPage;
+import 'export_preview_panel.dart' show exportPageTurner, exportStillBand;
 
 /// Which of a cut's papers a page of the Cels list is, as it is ruled.
 sealed class ExportPaper {
@@ -24,11 +25,17 @@ final class ExportTimesheetPage extends ExportPaper {
     required this.cutId,
     required this.layout,
     required this.page,
+    this.inFile,
   });
 
   final CutId cutId;
   final TimesheetDocumentLayout layout;
   final int page;
+
+  /// Where it stands in the digital sheet file it is a page of, which holds
+  /// as many as are turned through (`ExportDocumentSheet.pagesShown`); null
+  /// for a page that is a file.
+  final TurnedPage? inFile;
 }
 
 /// [owner]'s cut envelope, its form ruled onto the paper the export writes
@@ -64,6 +71,7 @@ class ExportPaperPanel extends StatefulWidget {
     required this.session,
     required this.editing,
     required this.paper,
+    this.onTurnTo,
     this.fileName,
     this.fileAbsent = false,
     this.enabled = true,
@@ -75,6 +83,10 @@ class ExportPaperPanel extends StatefulWidget {
   final PaperEditing editing;
 
   final ExportPaper paper;
+
+  /// Turns to a page of the file [paper] is one of
+  /// ([ExportTimesheetPage.inFile]).
+  final ValueChanged<int>? onTurnTo;
 
   /// The file the page is written to ([SheetCanvasPanel.documentName]).
   final String? fileName;
@@ -164,7 +176,14 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       fitFocusRect: paper,
       viewLimit: paper,
       brushSwitch: _brushSwitch(allowed, 'export-timesheet'),
-      transport: exportStillBand(context, widget.session),
+      transport: exportStillBand(
+        context,
+        widget.session,
+        turner: exportPageTurner(
+          page.inFile,
+          onTurnTo: widget.enabled ? widget.onTurnTo : null,
+        ),
+      ),
       documentName: widget.fileName,
       documentAbsent: widget.fileAbsent,
       oneToOneOnPill: true,

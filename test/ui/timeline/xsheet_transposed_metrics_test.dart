@@ -143,6 +143,8 @@ void main() {
       // 그대로(+22)」). And it keeps the 58 the rail's names gave up (F-409,
       // 유저 2026-10-19: 「x시트는 … 총 길이는 유지해도됨」) — the length it
       // had, below — and the 20 the rail gave the blend column back (I-177).
+      // And the track matte's column, as the rail has it
+      // (fx-masks-and-mattes-Q4).
       const carried = timelineLayerControlsWidth +
           78 -
           layerLaneValueHandsWidth +
@@ -155,7 +157,7 @@ void main() {
         ),
         carried,
       );
-      expect(carried, 443 + 22 + 2);
+      expect(carried, 443 + 22 + 2 + layerMatteSlotWidth);
       // A host that declines the optional columns costs exactly them less
       // — the legend beside the headers sizes from the same call, so the
       // two cannot part.
@@ -471,6 +473,7 @@ void main() {
         'legend-kind',
         'legend-layer',
         'legend-clip',
+        'legend-matte',
         'legend-fx',
         'legend-eye',
       ]) {

@@ -6,7 +6,9 @@
 //
 // A pixel takes part where its coverage is not 0 and, with a selector, the
 // selector's key names its colour other than as the verb keeps; without
-// one, where it has ink or the verb takes empty pixels too. A pixel taking
+// one, where it has ink or the verb takes empty pixels too. ⛔A colour verb's
+// selector (대상 색 변환) says which of its ink is WRITTEN instead, and all
+// of it takes part (`cel_leaves`). A pixel taking
 // part takes the incoming bytes on its channel's bytes — 0 where 2치화's cut
 // is above its own byte —, blended by its coverage going forward, assigned
 // as they are on an undo. What it held before goes out as runs, in walk
@@ -118,18 +120,30 @@ fn cel_value(texel: u32) -> u32 {
   return value;
 }
 
+// Whether the selector takes `texel` by its colour.
+fn cel_selected(texel: u32) -> bool {
+  let rgb = vec3<u32>(texel & 0xffu, (texel >> 8u) & 0xffu, (texel >> 16u) & 0xffu);
+  // The run's one key: named or not, against what the verb keeps.
+  let named = (key_naming(pass_.tables_at, rgb) & 1u) != 0u;
+  return named != (pass_.keeps_matches != 0u);
+}
+
 // `celPixelParticipates`: whether `texel` under `coverage` takes part.
 fn cel_takes_part(texel: u32, coverage: u32) -> bool {
   if (coverage == 0u) {
     return false;
   }
-  if (pass_.selects != 0u) {
-    let rgb = vec3<u32>(texel & 0xffu, (texel >> 8u) & 0xffu, (texel >> 16u) & 0xffu);
-    // The run's one key: named or not, against what the verb keeps.
-    let named = (key_naming(pass_.tables_at, rgb) & 1u) != 0u;
-    return named != (pass_.keeps_matches != 0u);
+  if (pass_.selects != 0u && pass_.takes_empty != 0u) {
+    return cel_selected(texel);
   }
   return pass_.takes_empty != 0u || (texel >> 24u) != 0u;
+}
+
+// `celPixelIsLeft`: whether `texel`, taking part, keeps its bytes going
+// forward — a colour verb's selector not taking it.
+fn cel_leaves(texel: u32) -> bool {
+  return pass_.selects != 0u && pass_.takes_empty == 0u && pass_.is_undo == 0u
+    && !cel_selected(texel);
 }
 
 // The incoming byte `at`.
@@ -170,6 +184,9 @@ fn cel_run_of(index: u32) -> u32 {
 // its global walk index, `run` the value of the recipe's run it is in, by
 // runs.
 fn cel_written(texel: u32, coverage: u32, index: u32, run: u32) -> u32 {
+  if (cel_leaves(texel)) {
+    return texel;
+  }
   var out = texel;
   for (var i = 0u; i < pass_.bytes; i++) {
     let shift = cel_shift(i);

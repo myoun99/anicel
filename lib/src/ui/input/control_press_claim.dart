@@ -99,7 +99,18 @@ enum PressFire {
 /// mounted by the rails' rows for [PressFire.down] — the layer row, the
 /// lane row and the storyboard's label shell, swipe columns and all — and
 /// by the sheets' cell layers for [PressFire.upInsideOrPan], and nowhere
-/// else; everything outside one is 「그 외 버튼」 by default.
+/// else but for the ONE button below; everything outside one is 「그 외
+/// 버튼」 by default.
+///
+/// 🗣️ONE RAIL-ROW BUTTON WAITS FOR THE LIFT: the track matte's
+/// (`LayerMatteButton`), [PressFire.upInside] inside its row's scope. 유저
+/// 2026-12-19 (board `fx-masks-and-mattes-Q4`): 「ae는 버튼 드래그해서 다른
+/// 행에 두는식으로 마스크 연결 가능하잖아. 그거도 두고싶음. 즉 드래그랑 일반
+/// 클릭(버튼 안에서 손 떼면?) 이렇게 두가지로」. The two are told apart only
+/// by where the hand goes next — out of the button, or up inside it — so a
+/// list opened on the press would stand in the way of every drag. It is no
+/// swipe column either: there is no value for a sweep to spread. ⛔A rail
+/// button with ONE answer keeps the press.
 class PressFireScope extends InheritedWidget {
   const PressFireScope({super.key, required this.fireOn, required super.child});
 

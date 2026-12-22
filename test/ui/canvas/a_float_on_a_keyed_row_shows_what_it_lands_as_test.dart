@@ -6,10 +6,13 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceWhose;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -21,12 +24,15 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_stamp_pictures.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/models/transform_values.dart';
+import 'package:anicel/src/services/bitmap_surface_brush_commit.dart'
+    show stampLaidOver;
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart'
@@ -1136,6 +1142,8 @@ void main() {
             walk(children);
           case CompositeClip(:final children):
             walk(children);
+          case CompositeMatte(:final children):
+            walk(children);
           case CompositeReadsRows(:final children):
             walk(children);
           case CompositeLeaf():
@@ -1406,20 +1414,22 @@ void main() {
           isTrue,
           reason: 'the brush list\'s swatches came back from the engine',
         );
-        final ledger = EngineTileLedger.instance;
-        final waited = ledger.debugLandingsWaited;
+        appGpuEngine.timesItsPlaces(true);
+        addTearDown(() => appGpuEngine.timesItsPlaces(false));
+        final ofALanding = _whereALandingIsWaitedFor();
+        Set<String> landingsWaited() => _askedAt().intersection(ofALanding);
         await carryBy(46, 34);
         await pumpFrames(tester, 2);
 
         expect(
-          ledger.debugLandingsWaited - waited,
-          0,
+          landingsWaited(),
+          isEmpty,
           reason: 'no landing of where it was carried was waited for',
         );
         await settle(tester);
         expect(
-          ledger.debugLandingsWaited - waited,
-          0,
+          landingsWaited(),
+          isEmpty,
           reason: 'nor of where it stopped, its texts laid over it',
         );
         expect(
@@ -1446,6 +1456,40 @@ void main() {
       });
     }
   }
+}
+
+/// Where in the engine's sources a call was waited for since last asked —
+/// its turn on the engine's thread, or the GPU behind it.
+Set<String> _askedAt() => {
+  for (final took in appGpuEngine.took())
+    if (took.whose == GpuPlaceWhose.ask) took.place,
+};
+
+/// Where a landing that waits is asked, as one made here says it: what a
+/// float that waits for none of its own asks nowhere. ⛔Not every wait of
+/// the step: the hand's selection is asked its runs, and a test's window
+/// reads its screens back.
+Set<String> _whereALandingIsWaitedFor() {
+  final grid = BitmapSurface(canvasSize: const CanvasSize(width: 8, height: 8));
+  final at = (
+    stamp: BrushStampImage(
+      id: 'a-landing-waited-for',
+      width: 1,
+      height: 1,
+      rgba: Uint8List.fromList([10, 20, 30, 255]),
+    ),
+    left: 0,
+    top: 0,
+  );
+  void landed() =>
+      stampLaidOver(grid, at, unders: {TileCoord(x: 0, y: 0): null});
+  // Once for its picture, made the first time it lands.
+  landed();
+  _askedAt();
+  landed();
+  final places = _askedAt();
+  expect(places, isNotEmpty, reason: '⛔premise: it was waited for');
+  return places;
 }
 
 /// How many pixels of [a] and [b] are apart at all.

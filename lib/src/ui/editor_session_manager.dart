@@ -8,10 +8,12 @@ import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_plugin_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
+import '../services/layer_color_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/media_staging_store.dart';
 import '../services/persistence/open_project_file.dart';
+import '../services/persistence/session_scratch.dart';
 import '../services/media/sheet_photo_edits.dart';
 import '../services/project_lookup.dart'
     show
@@ -22,12 +24,14 @@ import '../services/project_lookup.dart'
         rowPoseSpace;
 import '../models/attached_layer_resolve.dart' show layerBlocksMove;
 import '../models/attached_placement.dart';
+import '../models/app_frame_grid_settings.dart';
 import '../models/app_language.dart';
 import '../services/persistence/app_save_settings.dart';
 import '../services/persistence/app_memory_settings.dart';
 import '../models/app_input_settings.dart';
 import 'session/drags/media_placement_drag.dart';
 import 'canvas/after_frame_once.dart';
+
 import 'session/attach_fx_confirm.dart';
 import 'session/canvas_adjust.dart';
 import 'session/unread_cels_read_again.dart';
@@ -45,6 +49,7 @@ import '../models/brush_frame_key.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/canvas_viewport.dart';
+import '../models/cel_number_letters.dart' show celNumberReadsNow;
 import '../models/conte_group.dart' show conteHeadFamiliesOf;
 import '../models/cut.dart';
 import '../models/transform_track.dart';
@@ -141,6 +146,7 @@ import 'session/media_fingerprint_ledger.dart';
 import 'session/media_grant_ledger.dart';
 import 'media/media_pool_picks.dart' show MediaPoolPicks;
 import 'session/media_pool.dart';
+import 'session/digital_sheet_laying.dart';
 import 'session/import_landing.dart';
 import 'session/project_import_doors.dart';
 import 'session/tvpp_import_door.dart';
@@ -176,6 +182,7 @@ import 'session/onion_skin.dart';
 import 'shiage/shiage_view.dart';
 import 'session/effects_and_fx.dart';
 import 'session/lane_verbs.dart';
+import 'session/mask_drawing.dart';
 import 'session/auto_frame_for_stroke.dart';
 import 'session/track_se_display.dart';
 import 'session/storyboard_cursor.dart';
@@ -219,6 +226,7 @@ import 'session/track_axis_walk.dart';
 import 'session/standing.dart';
 import 'session/cut_move_drag.dart';
 import 'session/trimmed_pieces.dart';
+import 'session/layer_color_verbs.dart';
 import 'session/layer_switch_verbs.dart';
 import 'session/editing_canvas.dart';
 import 'track_effect_paint_policy.dart' show trackEffectsAt;
@@ -250,6 +258,7 @@ class EditorSessionManager extends ChangeNotifier
     InstalledFxPlugins? fxPlugins,
     SheetFormLibrary? sheetForms,
     FxPresetLibrary? fxPresets,
+    LayerColorPresetLibrary? layerColorPresets,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
     AppClipboard? appClipboard,
@@ -271,6 +280,8 @@ class EditorSessionManager extends ChangeNotifier
        _ownsSheetForms = sheetForms == null,
        fxPresets = fxPresets ?? FxPresetLibrary(),
        _ownsFxPresets = fxPresets == null,
+       layerColorPresets = layerColorPresets ?? LayerColorPresetLibrary(),
+       _ownsLayerColorPresets = layerColorPresets == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
        repository = ProjectRepository(initialProject: initialProject) {
     historyManager = HistoryManager()
@@ -305,6 +316,7 @@ class EditorSessionManager extends ChangeNotifier
     // it.
     editingFrameCursor.addListener(_hydrateShownMovieCels);
     addListener(_hydrateShownMovieCels);
+    playbackRig.playback.isActiveListenable.addListener(_hydrateShownMovieCels);
     // The lane span's cut-window view follows the span itself; the other
     // half of its input (which cut is open) republishes on cut switch.
     laneRangeSelection.addListener(_publishCutLocalLaneRange);
@@ -403,19 +415,21 @@ class EditorSessionManager extends ChangeNotifier
     // after the cut follow above, so a tick that crosses into another cut
     // is answered against the cut it landed in. A scrub move fires the
     // editing cursor WITHOUT a session notify, so [playheadMoved], which
-    // carries it, is what keeps the playhead glued to the pointer.
+    // carries it, is what takes the playhead after the pointer — as the
+    // canvas shows each frame it goes to ([PlayheadCursors]).
     playhead.addListener(playheadCursors.sync);
     playheadMoved.addListener(playheadCursors.sync);
     addListener(playheadCursors.sync);
     PlayheadTrace.follow(_playheadNow);
   }
 
-  /// Where the run stands, for the debug window's playhead trace.
+  /// Where the playhead stands, for the debug window's trace of it.
   PlayheadNow _playheadNow() {
     final playback = playbackRig.playback;
     final head = playback.globalFrameIndexListenable.value;
     return (
       playing: playback.isActive,
+      dragged: frameScrub.active.value,
       head: head,
       cutFrame: playheadCursors.cutFrame.value,
       whole: head == null || playbackRig.frameIsThere(head),
@@ -467,6 +481,13 @@ class EditorSessionManager extends ChangeNotifier
   /// Whether [fxPresets] is this session's own to let go of.
   final bool _ownsFxPresets;
 
+  /// The layer colour presets this device keeps — the app's one, or this
+  /// session's own, as [fxPresets] is.
+  final LayerColorPresetLibrary layerColorPresets;
+
+  /// Whether [layerColorPresets] is this session's own to let go of.
+  final bool _ownsLayerColorPresets;
+
   /// The program + notation languages — a value-only channel (widgets
   /// subscribe where they read strings; no whole-session notify).
   ValueNotifier<AppLanguageSettings> get languageSettings =>
@@ -483,7 +504,7 @@ class EditorSessionManager extends ChangeNotifier
   void setAccentSettings(AppAccentSettings settings) =>
       appSettings.setAccentSettings(settings);
 
-  /// R11: the chrome's scale. Reading it is [AppUiScale.value], app-wide
+  /// R11: the chrome's scale. Reading it is [AppUiScale.stop], app-wide
   /// like the accents — this is only the write half.
   void setUiScale(double scale) => appSettings.setUiScale(scale);
 
@@ -795,6 +816,9 @@ class EditorSessionManager extends ChangeNotifier
     // frame read — ~10k keys signed a crossing on the Surface's 1500-cut
     // test file, 52,129 in 10 s of the conte playback (2026-12-03, card
     // conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+    // And of the program's own settings, what a cel number writes by: the
+    // unnamed head's mark and the notation (F-735) — a frame kept over a
+    // pick would play the letters of the one before.
     // What else of the session the trees read moves the project (the
     // solo's eyes are written to the rows) or a cel the frame stacks (a
     // movie's picture laid), which a frame kept asks itself.
@@ -814,6 +838,7 @@ class EditorSessionManager extends ChangeNotifier
       ByIdentity(onionSkin.layerIds.value),
       onionSkin.settings.value,
       shiageView.value,
+      celNumberReadsNow(),
     ),
     // The track's SE rows join the frames of the cut stood in alone, and
     // its camera follows a drag in flight ([EditingCanvas.playedStackAt],
@@ -1113,6 +1138,8 @@ class EditorSessionManager extends ChangeNotifier
     conteLineOf: (band, row) => rangeSelections.conteLinePieces(band, row),
   );
   late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, mediaBytesOf: projectFile.mediaByteSourceFor, staging: mediaStagingStore, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
+  /// The mask the canvas waits for a shape of — its 「作成」 pressed.
+  late final MaskDrawing maskDrawing = MaskDrawing(laneVerbs: laneVerbs, standing: standing.currentRowListenable);
   late final KeyClipboard keyClipboard = KeyClipboard(board: _appClipboard.keys, laneVerbs: laneVerbs, changes: this);
   late final EffectClipboard effectClipboard = EffectClipboard(board: _appClipboard.effects, laneVerbs: laneVerbs, effectsAndFx: effectsAndFx, changes: this);
   late final TextClipboard textClipboard = TextClipboard(
@@ -1196,6 +1223,8 @@ class EditorSessionManager extends ChangeNotifier
     dragPreview: dragPreview,
     soundCannotPlay: (filePath) => playbackRig.soundCannotPlay(filePath),
     soundsMoved: () => playbackRig.soundsMoved,
+    movieDoesNotOpen: (filePath) => movieCels.doesNotOpen(filePath),
+    movieOpensMoved: () => movieCels.opensMoved,
     selectedLayers: () => rowSelectionVerbs.selectedLayerIds,
   );
 
@@ -1739,6 +1768,7 @@ class EditorSessionManager extends ChangeNotifier
     cutById: cutById,
     caches: renderCaches,
     pixelEditing: pixelEditing,
+    movieOpensReadAgain: (path) => movieCels.opensReadAgain(path),
   );
 
   /// The cels a screen could not read, read again by the app while any is
@@ -2114,13 +2144,22 @@ class EditorSessionManager extends ChangeNotifier
   /// clean cels read from (a copy a save moved them onto). The process holds
   /// a file per open project (I-7), and a tab that closed has no reason to
   /// keep its file undeletable.
+  ///
+  /// A save a run that ended left behind goes with it, its work saved
+  /// elsewhere or thrown away ([ProjectFile.workIsSettled]): no launch asks
+  /// about it again. ⛔Not where nothing was settled — a tab that never
+  /// showed, an app torn down unasked — for there it is still the work.
   void _letGoOfTheFilesItHolds() {
     final files = {
       ?projectFile.path,
       for (final store in renderCaches.celStores) ...store.filesReadFrom,
     };
+    final settled = projectFile.workIsSettled;
     for (final path in files) {
       OpenProjectFile.instance.releaseFor(path);
+      if (settled && SessionScratch.isLeftSave(path)) {
+        SessionScratch.discardLeftSave(path);
+      }
     }
   }
 
@@ -2179,9 +2218,13 @@ class EditorSessionManager extends ChangeNotifier
     () => removeListener(playheadCursors.sync),
     () => PlayheadTrace.unfollow(_playheadNow),
     playheadCursors.dispose,
+
     // The guard in [_hydrateShownMovieCels] is the belt and this the braces
     // — the same pair as the lane range above.
     () => editingFrameCursor.removeListener(_hydrateShownMovieCels),
+    () => playbackRig.playback.isActiveListenable.removeListener(
+      _hydrateShownMovieCels,
+    ),
     () => historyManager.removeListener(projectFile.markDirty),
     () => historyManager.removeListener(refreshLiveAudioSchedule),
     () => historyManager.removeListener(_railFollowsTheDocument),
@@ -2217,6 +2260,9 @@ class EditorSessionManager extends ChangeNotifier
       if (_ownsFxPresets) {
         fxPresets.dispose();
       }
+      if (_ownsLayerColorPresets) {
+        layerColorPresets.dispose();
+      }
     },
     editingFrameCursor.dispose,
     frameScrub.dispose,
@@ -2245,6 +2291,8 @@ class EditorSessionManager extends ChangeNotifier
     timelineZoom.dispose,
     historyPictures.dispose,
     () => unawaited(movieCels.dispose()),
+    // Listens to the standing row while a mask is being drawn: before it.
+    maskDrawing.dispose,
     standing.dispose,
     _letGoOfTheFilesItHolds,
     // After the files: that reads what the stores read from (F-505).
@@ -2292,7 +2340,7 @@ class EditorSessionManager extends ChangeNotifier
 
   /// The fonts a person brought to this device (R9-rest) — asked, at a save
   /// and whenever a font this project carries is read, where the file the
-  /// project registered is kept (`ProjectFile.fontsToStore`).
+  /// project registered is kept (`ProjectFile.carriesToStore`).
   ///
   /// The shell hands every open project the library its font list is read
   /// from. A session built without one reads the app's own folder — which
@@ -2942,6 +2990,9 @@ class EditorSessionManager extends ChangeNotifier
   // The layer switches (Round 6): eye, mute, audio, blend mode, target kind.
   late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo);
 
+  // The one colour a row shows in: its switch, its colours, their preview.
+  late final LayerColorVerbs layerColors = LayerColorVerbs(project: this, changes: this, controllers: activeCutControllers, dragPreview: dragPreview);
+
   /// AUDIO-PRO R3: mid-run schedule refresh, fired by the history
   /// listener — every mix switch is an edit and undoes (mute, the Total,
   /// the keyed volume and the pan). ↩️The SE solo bypassed history and
@@ -3013,6 +3064,7 @@ class EditorSessionManager extends ChangeNotifier
     // cut — never finds one. These are the doors `landSound` itself uses.
     seRowFor: trackSeGlobalLayerById,
     seWindow: () => trackSe.trackSeWindow,
+    letters: () => projectSettings.labelWords.letters,
   );
 
   /// Where files being dragged stand on a row — the answer the silhouette
@@ -3202,7 +3254,6 @@ class EditorSessionManager extends ChangeNotifier
   // would be a second name for the same verb (round 8, G4).
   late final Instructions instructionVerbs = Instructions(
     project: this,
-    selection: this,
     changes: this,
     frameIds: this,
     controllers: activeCutControllers,
@@ -3256,6 +3307,20 @@ class EditorSessionManager extends ChangeNotifier
     layerIds: layerIds,
     acceptsPlacedFrames: acceptsPlacedFrames,
     placement: cutPlacement,
+  );
+
+  /// A digital timesheet laid on a cut ([DigitalSheetLaying]).
+  late final DigitalSheetLaying digitalSheets = DigitalSheetLaying(
+    project: this,
+    changes: this,
+    frameIds: this,
+    layerIds: layerIds,
+    hide: (rows) => activeCutControllers.layerController.setLayersVisible(
+      layerIds: rows,
+      visible: false,
+    ),
+    holdsAPicture: layerStack.rowHoldsAPicture,
+    unnamedMark: () => AppFrameGridSettings.settings.value.unnamedMark,
   );
 
   /// A trimmed file carried in as only its span ([TrimmedPieces]).
@@ -3763,7 +3828,30 @@ class EditorSessionManager extends ChangeNotifier
       movieCels.letGo(this);
       return;
     }
-    unawaited(movieCels.hydrate(cut, editingFrameCursor.value, keeps: this));
+    unawaited(
+      movieCels.hydrate(
+        cut,
+        editingFrameCursor.value,
+        keeps: this,
+        fills: !_aRunShowsItsPicture,
+      ),
+    );
+  }
+
+  /// Whether a run plays and the frame under its playhead is shown by the
+  /// picture made of it: nothing reads its movies' pictures then. The
+  /// warmer fills a frame it makes by itself ([PlaybackRig]'s
+  /// `beforeCompose`), and the frame a run stops on is asked for as it
+  /// stops ([_hydrateShownMovieCels]).
+  ///
+  /// 🔬A loop longer than the movie pictures memory holds had each decoded
+  /// again every time round, under frames made long before (card
+  /// a-movie-row-decodes-all-the-while-its-frames-are-already-baked,
+  /// 2026-12-19, Galaxy Tab S9 Ultra: 240 frames of 1080p, 23.8–24.0
+  /// decodes a second for as long as it ran, no frame made).
+  bool get _aRunShowsItsPicture {
+    final head = playbackRig.playback.globalFrameIndexListenable.value;
+    return head != null && (playbackRig.pictureIsThere(head) ?? false);
   }
 
   void _publishCutLocalLaneRange() {

@@ -171,12 +171,20 @@ CanvasViewport viewportOfTheShot(CanvasViewport view, LayerPlacement shot) =>
 /// ⛔ONE INVERSE. The eyedropper's pick (R28 #7), a region restated in a
 /// posed layer's pixels, the guides the pen draws against and the fill's
 /// raster (I-36) each inverted the pose on their own; they ask this.
-GuideTransform? canvasToArtwork(LayerPlacement placement) {
-  final matrix = placementMatrix(placement);
-  if (matrix.invert() == 0) {
+GuideTransform? canvasToArtwork(LayerPlacement placement) =>
+    switch (placementUndone(placement)) {
+      null => null,
+      final back => _planeOf(back),
+    };
+
+/// [canvasToArtwork] as the matrix a `Canvas` takes — none for an unplaced
+/// row too, whose artwork's space IS the canvas's.
+Matrix4? placementUndone(LayerPlacement? placement) {
+  if (placement == null) {
     return null;
   }
-  return _planeOf(matrix);
+  final matrix = placementMatrix(placement);
+  return matrix.invert() == 0 ? null : matrix;
 }
 
 /// The space a stroke on a row placed by [placement] is drawn in, for

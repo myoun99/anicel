@@ -44,6 +44,10 @@ import UniformTypeIdentifiers
     self.grantPayload(for: url)
   })
 
+  /// The pictures copied in other apps, and here for them — held for the
+  /// channel's sake.
+  private var osClipboard: OsClipboardWire?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -161,6 +165,9 @@ import UniformTypeIdentifiers
         result(FlutterMethodNotImplemented)
       }
     }
+    let clipboardRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "AnicelOsClipboard")
+    osClipboard = OsClipboardWire(messenger: clipboardRegistrar!.messenger())
     // I-103-Q1: the battery the top strip shows — the one question
     // DeviceBattery asks every platform.
     let batteryRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "AnicelBattery")
@@ -899,6 +906,122 @@ final class HandedFilesDoor: NSObject, FlutterSceneLifeCycleDelegate {
       handedFiles?.invokeMethod(openHanded, arguments: items)
     }
     return true
+  }
+}
+
+/// a-picture-copied-elsewhere-pastes-into-the-canvas (user 2026-12-20): the
+/// pictures other apps copy, and the ones this one copies for them
+/// (lib/src/native/os_clipboard.dart says what is asked of every runner).
+///
+/// iPadOS tells an app of its own copies alone: the pasteboard counts every
+/// one, and that count is looked at once a second — beside this app in Split
+/// View another one copies with this one in front all the while.
+///
+/// ⛔Nothing but `read` reads: iPadOS asks the person whether the app may
+/// paste from the other one, and `hasImages` and the count ask nothing.
+///
+/// UNVERIFIED-ON-DEVICE like the rest of this file.
+@MainActor
+final class OsClipboardWire: NSObject {
+  private let channel: FlutterMethodChannel
+  private var told = -1
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(
+      name: "anicel/os_clipboard", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      // Answered whatever happens: a call never answered leaves Dart
+      // waiting for good.
+      guard let self else {
+        result(nil)
+        return
+      }
+      self.handle(call, result)
+    }
+    let look = Timer.scheduledTimer(
+      timeInterval: 1, target: self, selector: #selector(tellOfACopy),
+      userInfo: nil, repeats: true)
+    look.tolerance = 0.2
+  }
+
+  @objc private func tellOfACopy() {
+    if UIPasteboard.general.changeCount != told {
+      channel.invokeMethod("changed", arguments: state())
+    }
+  }
+
+  private func state() -> [String: Any] {
+    let pasteboard = UIPasteboard.general
+    told = pasteboard.changeCount
+    return ["change": told, "picture": pasteboard.hasImages]
+  }
+
+  private func handle(
+    _ call: FlutterMethodCall, _ result: @escaping FlutterResult
+  ) {
+    switch call.method {
+    case "state":
+      result(state())
+    case "read":
+      read(result)
+    case "put":
+      guard let png = call.arguments as? FlutterStandardTypedData else {
+        result(nil)
+        return
+      }
+      UIPasteboard.general.setData(
+        png.data, forPasteboardType: UTType.png.identifier)
+      result(state())
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  /// The picture handed over once the person has answered, and nothing where
+  /// they refused.
+  private func read(_ result: @escaping FlutterResult) {
+    let providers = UIPasteboard.general.itemProviders
+    guard
+      let provider = providers.first(where: {
+        $0.canLoadObject(ofClass: UIImage.self)
+      })
+    else {
+      result(nil)
+      return
+    }
+    let png = UTType.png.identifier
+    if provider.hasItemConformingToTypeIdentifier(png) {
+      provider.loadDataRepresentation(forTypeIdentifier: png) { data, _ in
+        OsClipboardWire.answer(data, result)
+      }
+    } else {
+      provider.loadObject(ofClass: UIImage.self) { picture, _ in
+        let picture = picture as? UIImage
+        OsClipboardWire.answer(
+          picture.flatMap(OsClipboardWire.uprightPng(of:)), result)
+      }
+    }
+  }
+
+  /// [picture] as a PNG, which has no word for which way is up: a photo
+  /// taken on its side is drawn upright first.
+  nonisolated private static func uprightPng(of picture: UIImage) -> Data? {
+    if picture.imageOrientation == .up {
+      return picture.pngData()
+    }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = picture.scale
+    return UIGraphicsImageRenderer(size: picture.size, format: format)
+      .pngData { _ in picture.draw(at: .zero) }
+  }
+
+  nonisolated private static func answer(
+    _ png: Data?, _ result: @escaping FlutterResult
+  ) {
+    DispatchQueue.main.async {
+      result(png.map { FlutterStandardTypedData(bytes: $0) })
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../core/argb_channels.dart';
@@ -57,11 +58,14 @@ class BrushDabPlan {
     required this.dabFlow,
     required this.erase,
     required this.second,
+    required this.keepsDarkest,
     required this.dual,
     required this.textureMask,
     required this.textureDensity,
     required this.textureMode,
     required this.textureScale,
+    required this.sweep,
+    required this.stamps,
     required this.evening,
   });
 
@@ -121,6 +125,9 @@ class BrushDabPlan {
   /// the tile's second plane and moves no byte — the view does.
   final bool second;
 
+  /// See [BrushDab.keepsDarkest].
+  final bool keepsDarkest;
+
   /// The stroke's view of its two planes ([BrushDab.dual]), or null for a
   /// stroke with one tip.
   final BrushDualView? dual;
@@ -135,8 +142,13 @@ class BrushDabPlan {
   /// Canvas pixels a texel of the paper — see [BrushDab.textureScale].
   final double textureScale;
 
-  /// The table the dab lays its share through ([evenedLaid]), or null where
-  /// it lays whole — the law is beside [stampShareOf].
+  /// The stretch the dab sweeps ([BrushDab.sweep]), and how many stamps the
+  /// engine lays for it ([stampsLaidFor]).
+  final BrushDabSweep? sweep;
+  final int stamps;
+
+  /// The table each stamp lays its share through ([evenedLaid]), or null
+  /// where it lays whole — the law is beside [stampShareOf].
   final Float64List? evening;
 
   /// Resolves [dab] against the pasteboard, or null when it paints nothing.
@@ -166,6 +178,7 @@ class BrushDabPlan {
 
     final tip = brushDabTipGeometry(dab);
     final edge = brushDabEdgeLaw(dab);
+    final stamps = stampsLaidFor(dab, tip);
 
     final clip = region.intersection(wall.region);
     if (clip == null) {
@@ -197,12 +210,72 @@ class BrushDabPlan {
       dabFlow: dab.flow,
       erase: erase,
       second: dab.second,
+      keepsDarkest: dab.keepsDarkest,
       dual: dab.dual,
       textureMask: dab.textureMask,
       textureDensity: dab.textureDensity,
       textureMode: dab.textureMode,
       textureScale: dab.textureScale,
-      evening: eveningTableOf(dab),
+      sweep: dab.sweep,
+      stamps: stamps,
+      evening: eveningTableOf(dab, stamps: stamps),
     );
   }
+}
+
+/// How many stamps the engine lays for the ones the spacing lays along
+/// [dab]'s sweep: each stands for as many of them as the next, at the share
+/// those lay together ([stampShareOf]) — as many as it takes for a step
+/// between two to be half of what the tip rises over at its edge, or a
+/// hundredth of its size where that is longer, and no more than there are.
+///
+/// 🚨THE PICTURE IS THE SPACING'S, TO THE LAST STAMP: what is laid fewer
+/// times is the same ink read off fewer points of a slope too long to tell
+/// them apart — a soft 100 px tip rises over 50 px, and fifty stamps a tenth
+/// of a pixel apart read one number off it fifty times.
+///
+/// 📏WHY HALF (2026-12-19): against a dab at every step of the finest
+/// spacing, along the middle of a line of one size, 8 to 200 px, hard, soft
+/// and chalk tips stand 5 levels of 255 off at the most, and 2 at a quarter
+/// of the rise; a picture that is all edges 11, 8 at a quarter and 21 at the
+/// whole of it — dabs 5% apart stood 27 off. Where a line swells by its
+/// pressure the half and the quarter stand off alike. The rest of a
+/// difference is at a line's two ends, half a step of them.
+///
+/// 📏AND WHY A HUNDREDTH: each stamp of a big tip is so small a part of
+/// what lies on a pixel that a longer step reads the same — to a level at
+/// 300 px. A dab that does not grow is five stamps then, at any size: half
+/// a pixel apart a 300 px one was thirty, and a frame of its line three
+/// times the Galaxy Tab's for dabs of one.
+int stampsLaidFor(BrushDab dab, BrushDabTipGeometry tip) {
+  final sweep = dab.sweep;
+  if (sweep == null) {
+    return 1;
+  }
+  if (dab.pathStep == null && !dab.keepsDarkest) {
+    // Each lays whole: none of them is a part of another.
+    return sweep.stamps;
+  }
+  final grown = tip.radius * (1.0 - sweep.startSize).abs();
+  final step = math.min(
+    math.max(_slopeOf(tip) / 2, dab.size / 100),
+    stampStepFor(dab.size * math.min(1.0, sweep.startSize)),
+  );
+  return ((sweep.length + grown) / step).ceil().clamp(1, sweep.stamps);
+}
+
+/// Over how many canvas pixels [tip]'s coverage rises where it rises
+/// fastest: a round one's ramp, a picture's texel or the box it is read
+/// under — across its narrow axis, and a pixel at the least, which is what
+/// shows it.
+double _slopeOf(BrushDabTipGeometry tip) {
+  final narrow = tip.minorRadius / tip.radius;
+  final profile = tip.profile;
+  final mask = tip.tipMask;
+  final rise = profile != null
+      ? tip.reach - math.max(profile.inner, 0.0)
+      : mask == null
+      ? 0.0
+      : 2.0 * tip.radius / mask.size * math.max(1.0, tip.boxAcross);
+  return math.max(1.0, rise * narrow);
 }

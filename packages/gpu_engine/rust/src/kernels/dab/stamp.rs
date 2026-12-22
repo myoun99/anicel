@@ -428,6 +428,26 @@ impl StampLanding {
         landing::land(engine, (composite, pool, cel), over, asked, laid, Some(&self.write))
     }
 
+    /// What `source` makes of the tiles `asked` over the cel, tile after
+    /// tile in their order, as [`Self::land`] lays them before it puts them
+    /// — `pages` the pool's as they stood where this was asked. Encoded on
+    /// `encoding`, on the engine's thread, so what puts it, or compares it,
+    /// is submitted with it ([`landing::made_on`]).
+    pub(crate) fn made_on(
+        &self,
+        encoding: &mut Encoding,
+        engine: &Engine,
+        (composite, pages): (&Composite, &[wgpu::Buffer]),
+        source: &Source,
+        asked: &[Asked],
+        laid: &Laid,
+    ) -> Option<wgpu::Buffer> {
+        let Stamped { pages: stamped, set } =
+            self.stamps.stamp_on(encoding, engine, source, pages.len() as u16)?;
+        let over = Over { pages: &stamped, set };
+        landing::made_on(encoding, engine, composite, pages, over, asked, laid).map(|made| made.out)
+    }
+
     /// [`Self::land`] as far as it asks the GPU, with no wait and no slot
     /// taken: `source` laid on the tiles `asked` over the cel's on
     /// `pool` — its pages as they stood where this was asked —, and
@@ -443,12 +463,7 @@ impl StampLanding {
         then: impl FnOnce(Option<Finished>) + Send + 'static,
     ) {
         let mut encoding = Encoding::new(engine);
-        let stamped = self.stamps.stamp_on(&mut encoding, engine, source, pool.len() as u16);
-        let made = stamped.and_then(|Stamped { pages, set }| {
-            let over = Over { pages: &pages, set };
-            landing::made_on(&mut encoding, engine, composite, pool, over, asked, laid)
-        });
-        let out = made.map(|made| made.out);
+        let out = self.made_on(&mut encoding, engine, (composite, pool), source, asked, laid);
         landing::finished_then_on(&mut encoding, engine, pool, out, asked, &self.write, then);
     }
 }

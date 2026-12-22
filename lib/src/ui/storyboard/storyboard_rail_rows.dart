@@ -701,6 +701,9 @@ class _StoryboardRailRows {
             fxEnabled: fxEnabledFromState(
               _in.layerFxStateOf?.call(head.id),
             ),
+            // No picture of its own is the camera's or the transition's
+            // ([LayerKind.joinsMatte]).
+            matted: false,
           );
   }
 
@@ -789,6 +792,8 @@ class _StoryboardRailRows {
           standing: _in.sparedRow == LayerRowAddress(layer.id),
           fxEnabled:
               fxEnabledFromState(_in.layerFxStateOf?.call(layer.id)),
+          // A track's S row is in no cut's stack.
+          matted: false,
         );
   }
 
@@ -4150,7 +4155,9 @@ class _StoryboardRailRows {
       trackIndex: index,
       slot: slot,
       layer: layer,
+      cutEdges: CutEdges.of(track.cuts),
       height: _seExtent(track, slot),
+      big: _standsBig(_trackSeAt(track, slot)),
       projectFrameRate: _state.widget.projectFrameRate,
       frameGeometry: _state._windowedFrameGeometry,
       windowIsStill: true,

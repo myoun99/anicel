@@ -49,8 +49,6 @@ void createActiveInstance(EditorSessionManager session) {
       session.camera.setCameraKeyframeAtCurrentFrame(session.camera.cameraPoseAtCurrentFrame);
     case LayerKind.se:
       session.seEntries.createSeEntryAtCurrentFrame(name: '', lengthFrames: 1);
-    case LayerKind.instruction:
-      session.instructionVerbs.createDefaultInstructionEventAtCurrentFrame();
     case LayerKind.folder:
     case LayerKind.adjustment:
     case LayerKind.unread:
@@ -63,7 +61,13 @@ void createActiveInstance(EditorSessionManager session) {
       // span is written on the global row by the storyboard's own verb; the
       // cut view only refuses where its projection already shows a mark.
       session.transitions.createTransitionSpanInCut();
-    case LayerKind.animation || LayerKind.storyboard || LayerKind.image:
+    // A direction row's block too (F-739): a new one says nothing till the
+    // Edit Instance window tells it something (🗣️I-72-block-without-
+    // instruction, 유저 2026-10-08: 「생성시 기본값 없음」).
+    case LayerKind.animation ||
+        LayerKind.storyboard ||
+        LayerKind.image ||
+        LayerKind.instruction:
       session.createDrawingAtCurrentFrame();
   }
 }

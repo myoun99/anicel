@@ -1022,6 +1022,7 @@ class _InteractiveBrushEditCanvasViewState
       // The second tip is a stroke of its own ([_secondStroke]); every dab
       // of the stroke carries how the two show.
       dual: settings.shape.dualView,
+      keepsDarkest: settings.shape.keepsDarkestDab,
       textureMask: settings.textureMask,
       textureScale: settings.textureScale,
       textureDensity: settings.textureDensity,

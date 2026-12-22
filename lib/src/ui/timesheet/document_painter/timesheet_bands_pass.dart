@@ -227,9 +227,9 @@ class _TimesheetBandsPass {
 
   /// The Direction memo band under the header: COMPLETELY open handwriting
   /// space, exactly like the reference forms (R7-⑥ — the band outline and
-  /// the top-right memo box frame are both retired). The page's Direction
-  /// memo types into its top left, spanning the full width (F-301: each
-  /// page its own).
+  /// the top-right memo box frame are both retired). The Direction memos
+  /// type into the first page's alone ([TimesheetDocument.holdsMemos],
+  /// F-740); every page's band keeps its room.
   void paintMemoBand(Canvas canvas, int pageIndex) {
     for (final side in SheetMemoSide.values) {
       _paintFixedLines(canvas, pageIndex, side);

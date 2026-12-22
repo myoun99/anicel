@@ -5,8 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/fx_preset.dart';
+import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_color_preset.dart';
 import 'package:anicel/src/native/handed_files.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
+import 'package:anicel/src/services/layer_color_preset_library.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
 import 'package:anicel/src/services/persistence/settings_room_file.dart'
     show settingsRoomPath;
@@ -23,37 +26,45 @@ import '../../helpers/wait_window.dart';
 
 /// 🗣️I-142-Q3 (유저 2026-10-29): 「전부 갈아끼운다」 — THE DEVICE'S OWN
 /// LIBRARIES a settings file puts in place are read again, as the others
-/// are: the company papers (I-197) and the fx presets (I-224), one law
+/// are: the company papers (I-197), the fx presets (I-224) and the layer
+/// colour presets (a-row-shows-in-one-colour), one law
 /// (`EditorWorkspace._readAgain`), through the whole app — from the file
 /// handed in to the lists the open project reads.
 void main() {
   opensTheEnginesScreens();
 
-  testWidgets('a file that brings an fx preset and puts the papers at their '
-      'defaults leaves the presets it brought and no paper', (tester) async {
-    // The room's own places, so what the import puts in the room is what
-    // the libraries read again.
-    final papers = SheetFormLibrary(
-      service: SheetFormLibraryService(
-        directoryPath: settingsRoomPath('sheet_forms'),
-      ),
-    );
-    final presets = FxPresetLibrary(
-      filePath: settingsRoomPath('fx_presets.json'),
-    );
-    addTearDown(papers.dispose);
-    addTearDown(presets.dispose);
+  testWidgets('a file that brings an fx preset and a layer colour and puts '
+      'the papers at their defaults leaves the presets it brought and no '
+      'paper', (tester) async {
+    // Kept on the device by the run before this one. ↩️Kept through the
+    // libraries the app is handed, they were in its lists already, and an
+    // app that read nothing as it started passed the CONTROL below.
+    final before = _librariesOfTheRoom();
     await tester.runAsync(() async {
-      await papers.keep(
+      await before.papers.keep(
         aCompanyPaper.form,
         picture: Uint8List.fromList([1, 2, 3]),
       );
-      await presets.keep(
+      await before.presets.keep(
         const FxPreset(id: 'mine', name: 'mine', effects: []),
+      );
+      await before.colours.keep(
+        const LayerColorPreset(
+          id: 'mine',
+          name: 'mine',
+          color: LayerColor(main: 0xFF102030),
+        ),
       );
     });
 
+    final (:papers, :presets, :colours) = _librariesOfTheRoom();
+
     const brought = FxPreset(id: 'brought', name: 'brought', effects: []);
+    const broughtColour = LayerColorPreset(
+      id: 'brought',
+      name: 'brought',
+      color: LayerColor(main: 0xFF304050),
+    );
     final folder = Directory.systemTemp.createTempSync('qa_put_back_');
     deleteAfterSessionEnds(folder);
     final path = '${folder.path.replaceAll(r'\', '/')}/Mine.anisettings';
@@ -64,6 +75,10 @@ void main() {
             'version': FxPresetLibrary.version,
             'presets': [brought.toJson()],
           },
+          'layer_color_presets.json': {
+            'version': LayerColorPresetLibrary.version,
+            'presets': [broughtColour.toJson()],
+          },
         },
         atDefaults: {'sheet_forms'},
       ),
@@ -73,20 +88,30 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
-        home: HomePage(sheetForms: papers, fxPresets: presets),
+        home: HomePage(
+          sheetForms: papers,
+          fxPresets: presets,
+          layerColorPresets: colours,
+        ),
       ),
     );
     await tester.pumpAndSettle();
     List<String> presetIds() => [
       for (final preset in presets.presets) preset.id,
     ];
+    List<String> colourIds() => [
+      for (final preset in colours.presets) preset.id,
+    ];
     expect(
       await settleAsync(
         tester,
-        () => presetIds().contains('mine') && papers.forms.isNotEmpty,
+        () =>
+            presetIds().contains('mine') &&
+            colourIds().contains('mine') &&
+            papers.forms.isNotEmpty,
       ),
       isTrue,
-      reason: 'CONTROL: the app read both libraries as it started',
+      reason: 'CONTROL: the app read the three libraries as it started',
     );
 
     // As the platform hands the running app a file — a double-click on it.
@@ -105,17 +130,46 @@ void main() {
 
     await settleAsync(
       tester,
-      () => presetIds().contains('brought') && papers.forms.isEmpty,
+      () =>
+          presetIds().contains('brought') &&
+          colourIds().contains('brought') &&
+          papers.forms.isEmpty,
     );
     expect(
       presetIds(),
       ['brought'],
       reason: 'the presets the file brought, read again',
     );
+    expect(colourIds(), ['brought'], reason: 'the layer colours with them');
     expect(
       papers.forms,
       isEmpty,
       reason: 'no paper in the room is none, read again',
     );
   });
+}
+
+/// The three libraries of the room's own places, nothing read yet — so what
+/// the import puts in the room is what they read again.
+({
+  SheetFormLibrary papers,
+  FxPresetLibrary presets,
+  LayerColorPresetLibrary colours,
+})
+_librariesOfTheRoom() {
+  final papers = SheetFormLibrary(
+    service: SheetFormLibraryService(
+      directoryPath: settingsRoomPath('sheet_forms'),
+    ),
+  );
+  final presets = FxPresetLibrary(
+    filePath: settingsRoomPath('fx_presets.json'),
+  );
+  final colours = LayerColorPresetLibrary(
+    filePath: settingsRoomPath('layer_color_presets.json'),
+  );
+  addTearDown(papers.dispose);
+  addTearDown(presets.dispose);
+  addTearDown(colours.dispose);
+  return (papers: papers, presets: presets, colours: colours);
 }

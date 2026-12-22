@@ -837,6 +837,96 @@ void main() {
     });
   });
 
+  group('what goes on beside a run is told with its film', () {
+    final clock = Object();
+    tearDown(() => clockStopped(clock));
+
+    testWidgets('🚨in the look that changes what the clock shows, once — and '
+        'at once where no clock runs', (tester) async {
+      var told = 0;
+      void tell() => told += 1;
+      tellWithTheFilm(tell);
+      expect(told, 1, reason: 'no clock runs');
+
+      clockStarted(clock);
+      tellWithTheFilm(tell);
+      tellWithTheFilm(tell);
+      expect(told, 1);
+      lookChangedWhatItShows();
+      expect(told, 2, reason: 'asked for twice, told once');
+      lookChangedWhatItShows();
+      expect(told, 2, reason: 'nothing owed since');
+    });
+
+    testWidgets('as the last clock stops', (tester) async {
+      var told = 0;
+      final other = Object();
+      clockStarted(clock);
+      clockStarted(other);
+      tellWithTheFilm(() => told += 1);
+      clockStopped(other);
+      expect(told, 0, reason: 'one goes on');
+
+      clockStopped(clock);
+      expect(told, 1);
+    });
+
+    testWidgets('and where the film stands — its ticker silenced, a lap of '
+        'one frame — once it has stood a while', (tester) async {
+      var told = 0;
+      clockStarted(clock);
+      tellWithTheFilm(() => told += 1);
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(told, 0);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(told, 1);
+
+      tellWithTheFilm(() => told += 1);
+      await tester.pump(const Duration(milliseconds: 60));
+      lookChangedWhatItShows();
+      expect(told, 2);
+      tellWithTheFilm(() => told += 1);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(told, 2, reason: 'a while from when it was owed');
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(told, 3);
+    });
+
+    testWidgets('outside the build, where the clock stops in one', (
+      tester,
+    ) async {
+      final shown = ValueNotifier<int>(0);
+      addTearDown(shown.dispose);
+      Widget page({required bool stops}) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Column(
+          children: [
+            ValueListenableBuilder<int>(
+              valueListenable: shown,
+              builder: (context, value, child) => Text('$value'),
+            ),
+            Builder(
+              builder: (context) {
+                if (stops) {
+                  clockStopped(clock);
+                }
+                return const SizedBox();
+              },
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(page(stops: false));
+      clockStarted(clock);
+      tellWithTheFilm(() => shown.value += 1);
+
+      await tester.pumpWidget(page(stops: true));
+      expect(tester.takeException(), isNull);
+      await tester.pump();
+      expect(find.text('1'), findsOneWidget);
+    });
+  });
+
   group('the quiet between held frames', () {
     /// The run's clock: a quiet is kept only while one is running.
     final clock = Object();

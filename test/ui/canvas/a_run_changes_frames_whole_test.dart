@@ -22,10 +22,12 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 
+import '../../helpers/a_canvas_whose_frame_is_told.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/settle_async.dart';
@@ -173,6 +175,7 @@ void main() {
     String cel, {
     CanvasViewport? viewport,
     bool paintPaper = true,
+    CanvasStand? stood,
   }) => pumpScreen(
     tester,
     FramePictureView(
@@ -181,6 +184,7 @@ void main() {
       nodes: frameOf(cel),
       viewport: viewport ?? CanvasViewport(),
       landing: PictureLanding.fitted,
+      stood: stood,
     ),
   );
 
@@ -268,21 +272,60 @@ void main() {
     final pictures = picturesOver(cache);
     final (:run, :landings) = runOver(pictures);
     await makePicture(tester, pictures, 'blue');
+    final canvas = FrameOnCanvas();
+    addTearDown(canvas.dispose);
 
-    await pumpRun(tester, run, 'blue');
+    await pumpRun(tester, run, 'blue', stood: (canvas: canvas, stand: 'blue'));
     expect(await middle(tester), blue, reason: '⛔premise: blue is up');
+    expect(standsOn(canvas), ('blue', onItsWay: false));
 
-    await pumpRun(tester, run, 'red');
+    await pumpRun(tester, run, 'red', stood: (canvas: canvas, stand: 'red'));
     expect(
       await middle(tester),
       blue,
       reason: 'red is not made yet: the whole frame before it stays',
+    );
+    expect(
+      standsOn(canvas),
+      ('blue', onItsWay: true),
+      reason: 'and the playhead with it (D7-2-Q4, `FrameOnCanvas`)',
     );
 
     await makePicture(tester, pictures, 'red');
     landings.value += 1;
     await tester.pump();
     expect(await middle(tester), red, reason: 'it landed: the frame goes up');
+    expect(standsOn(canvas), ('red', onItsWay: false));
+  });
+
+  /// 🔬The walk makes the pictures of the frames ahead one after another,
+  /// under a run and with nothing playing, and each landing built the
+  /// canvas again and drew a frame of it as it stood (Surface Pro 11,
+  /// 12-20: 627 frames drawn in ten seconds of film at 24 a second).
+  testWidgets('🚨a picture landing for another frame draws nothing: not '
+      'where the frame is up, nor where it is still waited for', (
+    tester,
+  ) async {
+    final cache = images();
+    addTearDown(cache.dispose);
+    final pictures = picturesOver(cache);
+    final (:run, :landings) = runOver(pictures);
+    await makePicture(tester, pictures, 'blue');
+    await pumpRun(tester, run, 'blue');
+    expect(await middle(tester), blue, reason: '⛔premise: blue is up');
+
+    await makePicture(tester, pictures, 'empty');
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+    landings.value += 1;
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await pumpRun(tester, run, 'red');
+    await tester.pump();
+    expect(await middle(tester), blue, reason: '⛔premise: red is waited for');
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+    landings.value += 1;
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('🚨under a run the view makes nothing — the run\'s maker does',

@@ -7,6 +7,7 @@ import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../../models/camera_instruction.dart';
+import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
 import '../../models/fx_basis.dart';
 import '../../models/layer_blend_mode.dart';
@@ -45,6 +46,8 @@ import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_grid_metrics.dart';
 import 'layer_label_controls.dart' show LayerMarkEdit;
+import 'layer_matte_link.dart' show LayerMatteHands;
+import 'layer_color_dots.dart' show LayerColorOpener;
 import 'layer_rail_columns.dart' show LayerKindMenu;
 import '../widgets/app_icon_button.dart';
 import 'timeline_command_bar.dart';
@@ -119,8 +122,10 @@ class TimelinePanel extends StatefulWidget {
     this.onLayerOpacityChangeEnd,
     required this.onToggleLayerTimesheet,
     this.onToggleLayerClip,
+    this.layerMatte,
     required this.onLayerMarkSelected,
     this.layerKindMenu,
+    this.onOpenLayerColor,
     this.layerFxStateOf,
     this.layerLinkPartnersOf,
     this.layerSyncPartnersOf,
@@ -199,6 +204,7 @@ class TimelinePanel extends StatefulWidget {
     this.dragPreview,
     this.spillInLeadFrames = const {},
     this.cutId,
+    this.cutEdges = CutEdges.none,
     this.cutEndDrag,
     this.rulerMarkers,
     this.substrateGeneration = '',
@@ -239,6 +245,9 @@ class TimelinePanel extends StatefulWidget {
 
   /// The cut the rows are seen in — [TimelineGridHooks.cutId].
   final CutId? cutId;
+
+  /// The track's cut edges — [TimelineGridHooks.cutEdges].
+  final CutEdges cutEdges;
 
   /// The frame cursor (editing playhead / playback position). Only the
   /// cursor-driven widgets subscribe — a tick never rebuilds the panel or
@@ -388,11 +397,19 @@ class TimelinePanel extends StatefulWidget {
 
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;
+
+  /// The matte button's hands ([TimelineGridHooks.layerMatte]); null hides
+  /// it.
+  final LayerMatteHands? layerMatte;
   final void Function(LayerId layerId, LayerMarkEdit edit) onLayerMarkSelected;
 
   /// What a row's type button turns it with (F-613); null leaves every
   /// row's press a pick of the row.
   final LayerKindMenu? layerKindMenu;
+
+  /// What a press on one of a row's two colours opens, both orientations
+  /// (`LayerColorDots`); null leaves them pictures.
+  final LayerColorOpener? onOpenLayerColor;
 
   /// The AE-style layer fx MASTER (R8: persisted, tri-state), both
   /// orientations;
@@ -835,12 +852,14 @@ class _TimelinePanelState extends State<TimelinePanel> {
       attachArrowPlacementOf: (layerId) => attachArrows[layerId],
       attachGroups: attachGroups,
       onToggleLayerClip: widget.onToggleLayerClip,
+      layerMatte: widget.layerMatte,
       onToggleLayerVisibility: widget.onToggleLayerVisibility,
       onLayerOpacityChanged: widget.onLayerOpacityChanged,
       onLayerOpacityChangeEnd: widget.onLayerOpacityChangeEnd,
       onToggleLayerTimesheet: widget.onToggleLayerTimesheet,
       onLayerMarkSelected: widget.onLayerMarkSelected,
       layerKindMenu: widget.layerKindMenu,
+      onOpenLayerColor: widget.onOpenLayerColor,
       layerFxStateOf: widget.layerFxStateOf,
       layerLinkPartnersOf: widget.layerLinkPartnersOf,
       layerSyncPartnersOf: widget.layerSyncPartnersOf,
@@ -895,6 +914,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       opacityDragPreview: widget.opacityDragPreview,
       spillInLeadFrames: widget.spillInLeadFrames,
       cutId: widget.cutId,
+      cutEdges: widget.cutEdges,
       cutEndDrag: widget.cutEndDrag,
       rulerMarkers: widget.rulerMarkers,
       substrateGeneration: widget.substrateGeneration,

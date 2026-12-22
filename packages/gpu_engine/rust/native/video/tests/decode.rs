@@ -27,7 +27,7 @@ use video::colour;
 use video::export::{
     qa_video_export_abort, qa_video_export_error, qa_video_export_finish, qa_video_export_nv12_shape,
     qa_video_export_open, qa_video_export_probe, qa_video_export_write_audio, qa_video_export_write_frame,
-    qa_video_export_write_nv12,
+    qa_video_export_takes, qa_video_export_write_nv12,
 };
 
 /// What `info` answers: the shown size, the frame count and the rate.
@@ -208,6 +208,21 @@ fn hand(feed: Feed, paint: &impl Fn(usize, usize, usize, usize) -> Vec<u8>, widt
     unsafe { qa_video_export_write_nv12(nv12.as_ptr(), stride as i64) }
 }
 
+/// `ask` asked till its step is over, as the app asks
+/// (`lib/src/native/encoder_patience.dart`): what it came to — 2 where
+/// nothing moved for ten thousand naps.
+fn settled(ask: extern "C" fn() -> i32) -> i32 {
+    let mut still = 0;
+    loop {
+        match ask() {
+            2 if still < 10_000 => still += 1,
+            3 => still = 0,
+            over => return over,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 /// `frames` pictures `paint` makes (`width`, `height`, `stride`, frame) as the movie
 /// `asked` this build's export writes, each handed as `feed` says, and the
 /// file, gone when it drops — None where it does not write it. Under
@@ -250,10 +265,12 @@ fn write_movie(
     let sound = |samples: usize| {
         let pcm = vec![0i16; samples * channels as usize];
         assert_eq!(unsafe { qa_video_export_write_audio(pcm.as_ptr(), samples as i32) }, 1, "{}", export_error());
+        assert_eq!(settled(qa_video_export_takes), 1, "sound taken: {}", export_error());
     };
     let per_frame = (rate * fps.1 / fps.0) as usize;
     for k in 0..frames {
         assert_eq!(hand(feed, &paint, width, height, k), 1, "frame {k}: {}", export_error());
+        assert_eq!(settled(qa_video_export_takes), 1, "frame {k} taken: {}", export_error());
         if channels > 0 {
             sound(per_frame);
         }
@@ -261,7 +278,7 @@ fn write_movie(
     if channels > 0 && sound_past > 0 {
         sound(sound_past);
     }
-    assert_eq!(qa_video_export_finish(), 1, "finish: {}", export_error());
+    assert_eq!(settled(qa_video_export_finish), 1, "finish: {}", export_error());
     let bytes = std::fs::read(path.path()).expect("the movie written");
     Some((path, bytes))
 }
@@ -608,8 +625,9 @@ fn write_named(name: &str, (width, height): (usize, usize), colours: [i32; 4], f
     for (k, nv12) in frames.iter().enumerate() {
         let written = unsafe { qa_video_export_write_nv12(nv12.as_ptr(), i64::from(width)) };
         assert_eq!(written, 1, "{name} frame {k}: {}", export_error());
+        assert_eq!(settled(qa_video_export_takes), 1, "{name} frame {k} taken: {}", export_error());
     }
-    assert_eq!(qa_video_export_finish(), 1, "{name}: {}", export_error());
+    assert_eq!(settled(qa_video_export_finish), 1, "{name}: {}", export_error());
     path
 }
 

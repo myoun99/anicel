@@ -113,7 +113,7 @@ void main() {
     var hovered = 0;
     for (final MapEntry(key: region, value: inIt) in faces.entries) {
       final label = region.debugLabel;
-      expect(region.debugDrawnFrom, isNotNull, reason: '$label, at rest');
+      expect(region.debugDrawnFromImage, isTrue, reason: '$label, at rest');
       // Its ground is around it: no part of its image is one colour.
       final key = ValueKey<String>(label.substring('capsule:'.length));
       final grounds = tester.renderObjectList<RenderDecoratedBox>(
@@ -131,8 +131,8 @@ void main() {
           hovered += 1;
         }
         expect(
-          region.debugDrawnFrom,
-          isNotNull,
+          region.debugDrawnFromImage,
+          isTrue,
           reason: '${region.debugLabel}, on ${face.runtimeType} at '
               '${face.localToGlobal(Offset.zero)}',
         );
@@ -164,7 +164,7 @@ void main() {
       final before = region.debugCaptureCount;
       await mouse.moveTo(swatch.localToGlobal(swatch.size.center(Offset.zero)));
       await frames(tester, 2);
-      expect(region.debugDrawnFrom, isNotNull, reason: '$name, on it');
+      expect(region.debugDrawnFromImage, isTrue, reason: '$name, on it');
       await mouse.moveTo(_away);
       await frames(tester, 30);
       expect(region.debugCaptureCount, before, reason: name);

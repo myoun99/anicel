@@ -153,15 +153,6 @@ class LayerMark {
   /// at the widget and again at the test.
   static const List<int> takeChoices = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-  /// What the chip writes: the stage's abbreviation, and the correction's
-  /// after it. 유저: 「공정이름+공정수정이름인데 축약어로」.
-  ///
-  /// ⚠️The chip stacks these vertically with the STAGE on the right, because
-  /// Japanese vertical writing reads right to left (유저 2026-08-27). The
-  /// widget does that with two columns; this getter only says what text.
-  String get processText => process?.abbreviation ?? '';
-  String get stepText => shownStep?.abbreviation ?? '';
-
   /// The unabbreviated reading, for tooltips and the flyout.
   String get displayName {
     final stage = process;
@@ -308,7 +299,7 @@ List<LayerMark> labelsOf(LayerProcess process) => switch (process) {
 /// [staff] — who does each stage's work, by its label's [LayerMark.keySlug]
 /// — with [mark]'s name set to [name]; an empty one drops the entry, so the
 /// map never holds a blank. ONE rule for the work's staff (작품 설정) and a
-/// cut's own (컷 설정).
+/// cut's own (컷 스태프).
 Map<String, String> staffWithName(
   Map<String, String> staff,
   LayerMark mark,
@@ -328,7 +319,7 @@ enum StaffHolder {
   /// The work (작품 설정): the conte — one book for the whole work.
   work,
 
-  /// Each cut (컷 설정): every other stage with staff, whose people change
+  /// Each cut (컷 스태프): every other stage with staff, whose people change
   /// from cut to cut.
   cut,
 }

@@ -16,10 +16,11 @@ use super::{
     Finished, StampLanding, StampPicture, Stroke, gpu_engine_finished_changes, gpu_engine_finished_free,
     gpu_engine_finished_inks,
     gpu_engine_finished_land_unwaited, gpu_engine_stamp_finish_mask_unwaited, gpu_engine_stamp_finish_unwaited,
-    gpu_engine_stamp_land, gpu_engine_stamp_land_mask, gpu_engine_stamp_landing_free,
+    gpu_engine_stamp_land, gpu_engine_stamp_land_mask, gpu_engine_stamp_land_unwaited, gpu_engine_stamp_landing_free,
     gpu_engine_stamp_landing_new, gpu_engine_stamp_picture_carried, gpu_engine_stamp_picture_free,
     gpu_engine_stamp_picture_meshed, gpu_engine_stamp_picture_new, gpu_engine_stamp_picture_read,
     gpu_engine_stroke_free, gpu_engine_stroke_new, gpu_engine_stroke_tiles_told_unwaited,
+    kept_unlaid, picture_bytes,
 };
 use crate::device::{Engine, gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::{ERASE, NORMAL};
@@ -166,6 +167,56 @@ unsafe fn landed(own: &Own, picture: *const StampPicture, under: &[u32]) -> (Vec
     (places, changes, inks)
 }
 
+/// A picture whose body failed: what reads it fails too, by its why.
+///
+/// # Safety
+/// `own` came from [`open`].
+unsafe fn broken_picture(own: &Own) -> *mut StampPicture {
+    let size = (SIDE, SIDE);
+    // SAFETY: see the function's contract.
+    let (picture, pixels) = kept_unlaid(unsafe { &*own.engine }, size, picture_bytes(size));
+    assert!(pixels.set(Err("its body failed".into())).is_ok(), "⛔premise: nothing laid it");
+    picture
+}
+
+/// [`landed`]'s landing with no wait ([`gpu_engine_stamp_land_unwaited`]),
+/// told by `number`: the places given, and what each is said to be.
+///
+/// # Safety
+/// As [`landed`]'s.
+unsafe fn on_its_way(own: &Own, picture: *const StampPicture, under: &[u32], number: u64) -> (Vec<u32>, Vec<u8>) {
+    let (asks, within) = asked(under.len());
+    let (mut places, mut changes) = (vec![NO_TILE; under.len()], vec![9u8; under.len()]);
+    let mut inks = vec![0i32; 4 * under.len()];
+    // SAFETY: see the function's contract; each list holds a tile's each.
+    let count = unsafe {
+        gpu_engine_stamp_land_unwaited(
+            own.landing,
+            own.engine,
+            own.composite,
+            own.pool,
+            own.cel,
+            picture,
+            0,
+            0,
+            within.as_ptr(),
+            asks.as_ptr(),
+            under.as_ptr(),
+            under.len(),
+            WHOLE,
+            NORMAL,
+            std::ptr::null(),
+            places.as_mut_ptr(),
+            changes.as_mut_ptr(),
+            inks.as_mut_ptr(),
+            Listener::of(told),
+            number,
+        )
+    };
+    assert_eq!(count, under.len() as isize, "{}", last_error());
+    (places, changes)
+}
+
 /// Where a telling writes what it made: live till it is told, and unlike
 /// a null till it is written.
 fn out_of<T>() -> Box<*mut T> {
@@ -284,6 +335,57 @@ unsafe fn read(own: &Own, word: u32) -> Vec<u8> {
 
 fn pixel(bytes: &[u8], x: usize, y: usize) -> [u8; 4] {
     bytes[(y * SIDE as usize + x) * 4..][..4].try_into().unwrap()
+}
+
+// A stamp landed on its way waits for no turn of the engine's thread: it
+// returns while that thread stands still, its slots told and its picture
+// not yet put; once the thread goes on it is told put, and holds the bytes
+// a waited landing lands — over the cel's tile, over none, and where the
+// picture reaches nothing, the tile as it was.
+#[test]
+fn a_stamp_on_its_way_waits_for_no_turn_and_lands_the_bytes_a_waited_one_lands() {
+    // SAFETY: the engine is this test's own, live till its close; the
+    // picture is let go of after the last use.
+    unsafe {
+        let own = open();
+        let under = [stored(&own, UNDER), NO_TILE, stored(&own, OTHER)];
+        // Over the first tile whole and half the second: the third it does
+        // not reach.
+        let wide = picture(&own, INK, SIDE + SIDE / 2, SIDE);
+        let (waited, changes, _) = landed(&own, wide, &under);
+        assert_eq!(changes, [1, 1, 0], "⛔premise: inked, inked, the same");
+        let number = numbered();
+        let stand = gpu_engine_stand_hold(own.engine);
+        let (places, changes) = on_its_way(&own, wide, &under, number);
+        assert_eq!(changes, [1, 1, 1], "each said inked: nothing asked the GPU");
+        assert_eq!(told_within(number, Duration::ZERO), None, "told before its picture was laid");
+        assert!(gpu_engine_stand_let(stand), "the landing waited for the engine's thread");
+        assert_eq!(told_within(number, LONG), Some(true), "{}", last_error());
+        for at in 0..2 {
+            assert!(read(&own, places[at]) == read(&own, waited[at]), "the waited landing's bytes, tile {at}");
+        }
+        assert!(read(&own, places[2]) == read(&own, under[2]), "past the picture, the tile as it was");
+        gpu_engine_stamp_picture_free(wide);
+        close(own);
+    }
+}
+
+// A stamp on its way whose picture cannot be read is told not put, and the
+// caller's next done says why.
+#[test]
+fn a_stamp_on_its_way_that_is_not_put_is_told_so() {
+    // SAFETY: as the test above's.
+    unsafe {
+        let own = open();
+        let broken = broken_picture(&own);
+        let number = numbered();
+        let (_, changes) = on_its_way(&own, broken, &[NO_TILE], number);
+        assert_eq!(changes, [1], "its slot given before anything knew");
+        assert_eq!(told_within(number, LONG), Some(false));
+        assert!(done_here(&*own.engine).is_err(), "the next done says it");
+        gpu_engine_stamp_picture_free(broken);
+        close(own);
+    }
 }
 
 // A finish says of each tile what a waited landing says, and what it

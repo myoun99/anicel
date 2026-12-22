@@ -16,6 +16,7 @@ import '../../models/layer_kind_choices.dart' show turnsBetweenKinds;
 import '../../models/layer_id.dart';
 import '../../models/movie_cel.dart' show isMovieReference;
 import '../../models/timeline_row_address.dart';
+import '../../services/cut_frame_composite_plan.dart' show layerColorShownBy;
 import '../../models/app_input_settings.dart' show AppInput;
 import '../widgets/field_slider.dart';
 import '../widgets/instant_tap_region.dart';
@@ -25,9 +26,12 @@ import 'lane_graph.dart' show LaneGraphVerbs;
 import 'lane_graph_seats.dart' show laneGraphHeadedBy;
 import 'lane_graph_toggle.dart';
 import 'layer_label_controls.dart';
+import 'layer_matte_button.dart';
+import 'layer_matte_link.dart' show LayerMatteFace, LayerMatteHands;
 import 'layer_opacity_field.dart';
 import 'axis_turn.dart';
 import 'berth_row.dart';
+import 'layer_color_dots.dart';
 import 'layer_rail_columns.dart';
 import 'press_menu_scope.dart';
 import 'rail_eyes.dart';
@@ -120,6 +124,7 @@ final class ControlsRowFace {
             a.collapsed == b.collapsed &&
             setEquals(a.foldedAttaches, b.foldedAttaches) &&
             a.clipsToBelow == b.clipsToBelow &&
+            layerColorShownBy(a) == layerColorShownBy(b) &&
             isAttachedLayer(a) == isAttachedLayer(b) &&
             a.attachedPlacement == b.attachedPlacement &&
             _isReference(a) == _isReference(b) &&
@@ -146,6 +151,7 @@ final class ControlsRowFace {
     layer.collapsed,
     Object.hashAllUnordered(layer.foldedAttaches),
     layer.clipsToBelow,
+    layerColorShownBy(layer),
     isAttachedLayer(layer),
     layer.attachedPlacement,
     _isReference(layer),
@@ -185,7 +191,10 @@ class TimelineLayerControlsRow extends StatelessWidget {
     this.onToggleLayerTimesheet,
     required this.onLayerMarkSelected,
     this.kindMenu,
+    this.onOpenLayerColor,
     this.onToggleLayerClip,
+    this.matteFace,
+    this.matte,
     this.onToggleLayerMute,
     this.onLayerTotalVolumeChangeEnd,
     this.onOpenLayerReference,
@@ -282,8 +291,17 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// null leaves every row's press a pick of the row.
   final LayerKindMenu? kindMenu;
 
+  /// What a press on one of the row's two colours opens
+  /// ([LayerColorDots]); null leaves them pictures.
+  final LayerColorOpener? onOpenLayerColor;
+
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;
+
+  /// The matte the row is shown through now — null for none — and the hands
+  /// of its button ([LayerMatteButton]); null hides it.
+  final LayerMatteFace? matteFace;
+  final LayerMatteHands? matte;
 
   /// An S row's speaker, a mute toggle ([_speaker], F-577); null hides
   /// it.
@@ -830,9 +848,11 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// can turn into; any other still picks the row, as every row's did while
   /// the button had no verb of its own (R26 #30-1 moved the blend list
   /// away; 「tap selects for now」).
+  ///
+  /// A row shown in one colour wears its two on it ([LayerColorDots]).
   Widget _typeButton(BuildContext context) {
     final menu = kindMenu;
-    return LayerTypeButton(
+    final button = LayerTypeButton(
       keyPrefix: keyPrefix,
       idValue: '${layer.id}',
       kind: layer.kind,
@@ -846,6 +866,21 @@ class TimelineLayerControlsRow extends StatelessWidget {
               menu: menu,
             ),
     );
+    return switch (layerColorShownBy(layer)) {
+      final shown? => LayerColorDots(
+        axis: axis,
+        keyPrefix: keyPrefix,
+        idValue: '${layer.id}',
+        color: shown,
+        onOpen: switch (onOpenLayerColor) {
+          final open? => (anchor, ofThePair) =>
+              open(anchor, layerIdNow(context, layer.id), ofThePair),
+          null => null,
+        },
+        child: button,
+      ),
+      null => button,
+    };
   }
 
   // ── nesting and the name ──────────────────────────────────────────────
@@ -1224,6 +1259,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
       blend: onLayerBlendModeSelected != null,
     ),
     clip: _clipToggle(context),
+    matte: _matteButton(),
     fx: _fxSwitch(context),
     onion: _onionToggle(context, colorScheme),
     visibility: _visibilityToggle(),
@@ -1255,6 +1291,26 @@ class TimelineLayerControlsRow extends StatelessWidget {
           iconSize: 16,
         ),
         onPressed: () => onToggle(layerIdNow(context, layer.id)),
+      ),
+    );
+  }
+
+  /// The track matte's button: every row that can have one
+  /// ([LayerKind.joinsMatte]), the slot kept on the others as the clip's is.
+  /// No toggle column: it opens a list, or is drawn onto a row.
+  Widget? _matteButton() {
+    final hands = matte;
+    if (hands == null || !layer.kind.joinsMatte) return null;
+    return LayerMatteButton(
+      keyPrefix: keyPrefix,
+      layer: layer,
+      face: matteFace,
+      hands: hands,
+      size: railSlotBox(
+        axis,
+        slot: layerMatteSlotWidth,
+        across: 26,
+        iconSize: 16,
       ),
     );
   }

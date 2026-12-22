@@ -429,6 +429,19 @@ final class MarqueeDrag extends SelectionDrag {
     return outline == null ? null : (points: outline.points, closed: true);
   }
 
+  /// The box the shape is drawn in — between the two corners, whose whole
+  /// it says ([canvasShapeSpansABox]): a regular polygon stands in one its
+  /// own bounds fall short of. Null for a shape that spans none, and while
+  /// there is nothing to draw.
+  Rect? get box => !canvasShapeSpansABox(shapeKind) || _degenerate
+      ? null
+      : _spanned;
+
+  Rect get _spanned => Rect.fromPoints(
+    Offset(_corner.x, _corner.y),
+    Offset(_current.x, _current.y),
+  );
+
   /// The path traced so far, for the ants to draw while the drag runs.
   /// Empty for the shapes that are read from their corners instead — but
   /// for the line, whose two ends are all there is to draw.
@@ -473,10 +486,7 @@ final class MarqueeDrag extends SelectionDrag {
   /// [ShapeDrawnAs.corners] inscribed in that ellipse — the box and the
   /// polygon rounded as the shape is drawn ([ShapeDrawnAs.roundness]).
   CanvasSelectionShape _inTheBox() {
-    final box = Rect.fromPoints(
-      Offset(_corner.x, _corner.y),
-      Offset(_current.x, _current.y),
-    );
+    final box = _spanned;
     return switch (shapeKind) {
       CanvasShapeKind.rect => CanvasSelectionShape.roundedRect(
         box,

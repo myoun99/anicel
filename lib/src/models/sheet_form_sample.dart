@@ -46,7 +46,7 @@ typedef SheetSampleWords = ({String name, String dialogue, String memo});
     canvasSize: _canvas,
     metadata: CutMetadata(
       sheetKind: CompanySheet(form),
-      pageNotes: [words.memo],
+      memo: words.memo,
     ),
     camera: _sampleCamera(starts),
     layers: [

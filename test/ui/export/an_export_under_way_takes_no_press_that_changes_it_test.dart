@@ -404,6 +404,34 @@ void main() {
             'export-timesheet-brush-toggle-button',
           ],
         ),
+        // F-730: a TDTS is turned through, page by page.
+        'the Cels tab standing on its digital timesheet': (
+          setUp: (tester) async {
+            // Two pages of it: one is turned nowhere.
+            final project = tester
+                .widget<ExportDialog>(find.byType(ExportDialog))
+                .session
+                .repository;
+            project.updateProject(
+              (film) => film.copyWith(
+                tracks: [
+                  film.tracks.first.copyWith(
+                    cuts: [
+                      film.tracks.first.cuts.first.copyWith(duration: 200),
+                      ...film.tracks.first.cuts.skip(1),
+                    ],
+                  ),
+                  ...film.tracks.skip(1),
+                ],
+              ),
+            );
+            await tapKey(tester, 'export-tab-cels');
+            await unfoldEverything(tester);
+            await pickPaperFormat(tester, 'export-tsformat', 'tdts');
+            await tapKey(tester, 'export-cels-stand-document-timesheet');
+          },
+          offers: ['export-preview-next-page-button'],
+        ),
         'the Conte Sheet tab': (
           setUp: (tester) async {
             await tapKey(tester, 'export-tab-conte');

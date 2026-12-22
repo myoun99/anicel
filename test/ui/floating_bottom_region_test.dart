@@ -405,9 +405,9 @@ void main() {
       // left the bar hanging in the middle of nothing.
       //
       // ⚠️A TALLER window than the rest of the file, and that is the point
-      // of this case rather than a workaround. D37 opens the bottom region
+      // of this case rather than a workaround. D37 opened the bottom region
       // at half the window, so at 1000 tall the rail column and the bar's
-      // row are both squeezed into the same short band and no amount of
+      // row were both squeezed into the same short band and no amount of
       // shrinking a group gets the column clear of the bar — measured, the
       // bar sat at y∈[203,364] inside a column running y∈[56,519]. The
       // claim here is about a rail beside the bar, not about a short

@@ -28,6 +28,11 @@ enum ExportPreviewShape {
   /// ([TransportBar] of one frame). The pictures beside it are turned by
   /// the list they stand in, not by the band.
   single,
+
+  /// One file of several pages among those pictures — a digital timesheet,
+  /// of every sheet it holds: the still's place under it, with the book's
+  /// page turner in it (F-730).
+  turned,
 }
 
 /// THE FILE THE WINDOW WOULD WRITE, AS A DOCUMENT — its pages asked for one

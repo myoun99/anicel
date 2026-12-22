@@ -57,6 +57,7 @@ class StandOnReorderList extends StatefulWidget {
     required this.onReorderItem,
     this.scrollController,
     this.header,
+    this.footer,
     this.padding,
   });
 
@@ -81,6 +82,9 @@ class StandOnReorderList extends StatefulWidget {
 
   /// What stands above the rows and never moves.
   final Widget? header;
+
+  /// What stands under the last row and never moves.
+  final Widget? footer;
   final EdgeInsets? padding;
 
   @override
@@ -146,6 +150,7 @@ class _StandOnReorderListState extends State<StandOnReorderList> {
     physics: _reordering ? const NeverScrollableScrollPhysics() : null,
     padding: widget.padding,
     header: widget.header,
+    footer: widget.footer,
     buildDefaultDragHandles: false,
     itemCount: widget.itemCount,
     onReorderStart: (_) {

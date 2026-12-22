@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart' show MatrixUtils, Rect;
 
 import '../../models/composite_tree.dart';
+import '../../services/composite_effect_paint.dart' show extentWithItsReach;
 import '../../services/layer_pose_matrix.dart'
     show LayerPlacement, placementMatrix;
 import '../text/cel_number_paint.dart' show celNumberExtent;
@@ -8,7 +9,15 @@ import '../text/cel_number_paint.dart' show celNumberExtent;
 /// The CANVAS-SPACE rect a buffer for [node] covers: what of it lies
 /// [within] what reads the buffer — the rect each of its rows stands for
 /// ([extentOf]) under the row's own placement ([placementOf]), a folder's
-/// or an adjustment's the union of its children's.
+/// or an adjustment's the union of its children's, grown by how far its own
+/// chain paints past them on [paper] ([extentWithItsReach], a row's law).
+///
+/// 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08): 「행 범위에 그
+/// 행의 번짐을 넣는다」 — of a folder and an adjustment too. ↩️Theirs was
+/// the union alone till 2026-12-19, and only what drew the folder itself
+/// grew it: a folder's blur was cut on the pasteboard at the paper's edge,
+/// and in another folder's chain at its rows' edge — within the paper, where
+/// they lay smaller than it (a-folders-blur-is-cut-at-the-papers-edge).
 ///
 /// [within] is the view at the top, and under a folder that folder's own
 /// buffer: a blur on the folder reads its buffer past the view, so what
@@ -36,39 +45,45 @@ Rect subtreeBufferBounds<T>(
   required Rect within,
   required Rect Function(T row) extentOf,
   required LayerPlacement? Function(T row) placementOf,
-}) => within.intersect(_subtreeExtent(node, extentOf, placementOf));
-
-Rect _subtreeExtent<T>(
-  CompositeNode<T> node,
-  Rect Function(T row) extentOf,
-  LayerPlacement? Function(T row) placementOf,
-) {
-  switch (node) {
-    case CompositeLeaf(:final payload):
-      return _placed(extentOf(payload), placementOf(payload));
+  required Rect paper,
+}) {
+  Rect standsFor(CompositeNode<T> node) => switch (node) {
+    CompositeLeaf(:final payload) => _placed(
+      extentOf(payload),
+      placementOf(payload),
+    ),
     // The letters where they stand on their row's paper, laid as it lies.
-    case CompositeCelNumber(:final on, :final letters):
-      return _placed(celNumberExtent(letters), placementOf(on.payload));
-    // What clips is cut to the base: the base's rect is all of it.
-    case CompositeClip(base: final of):
-    case CompositeOpaque(:final of):
+    CompositeCelNumber(:final on, :final letters) => _placed(
+      celNumberExtent(letters),
+      placementOf(on.payload),
+    ),
+    // What clips is cut to the base: the base's rect is all of it. And a
+    // row its matte cuts shows nowhere past the row.
+    CompositeClip(base: final of) ||
+    CompositeMatte(node: final of) ||
+    CompositeOpaque(:final of) ||
     // What it reads of a row is read, not drawn: its own rect is all.
-    case CompositeReadsRows(node: final of):
-      return _subtreeExtent(of, extentOf, placementOf);
-    case CompositeGroup(:final children):
-    case CompositeAdjustment(:final children):
-    case CompositeBackdropBlend(:final children):
-      var union = Rect.zero;
-      for (final child in children) {
-        final rect = _subtreeExtent(child, extentOf, placementOf);
-        if (rect.isEmpty) {
-          continue;
-        }
-        union = union.isEmpty ? rect : union.expandToInclude(rect);
-      }
-      return union;
-  }
+    CompositeReadsRows(node: final of) => standsFor(of),
+    CompositeBackdropBlend(:final children) => _union(children.map(standsFor)),
+    CompositeGroup(:final children, :final effects) ||
+    CompositeAdjustment(:final children, :final effects) => extentWithItsReach(
+      _union(children.map(standsFor)),
+      effects,
+      paper: paper,
+    ),
+  };
+  return within.intersect(standsFor(node));
 }
+
+/// [rects] in one, an empty one adding nothing.
+Rect _union(Iterable<Rect> rects) => rects.fold(
+  Rect.zero,
+  (union, rect) => rect.isEmpty
+      ? union
+      : union.isEmpty
+      ? rect
+      : union.expandToInclude(rect),
+);
 
 /// [extent] on a row's paper as the canvas holds it, the row lying at
 /// [placement].

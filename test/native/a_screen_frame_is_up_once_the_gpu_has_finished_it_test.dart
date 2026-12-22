@@ -847,7 +847,7 @@ void main() {
       // A run plays: what goes up is written as it goes (`U`), on the
       // screen the paints name.
       PlayheadNow playing() =>
-          (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+          (playing: true, dragged: false, head: 0, cutFrame: 0, whole: true, dropped: 0);
       PlayheadTrace.follow(playing);
       addTearDown(() => PlayheadTrace.unfollow(playing));
       final screen = PlayheadTrace.debugScreensPainted.last.split(':').first;
@@ -879,7 +879,7 @@ void main() {
       addTearDown(PlayheadTrace.debugReset);
       MeasurementMode.debugWindow.value = false;
       PlayheadNow playing() =>
-          (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+          (playing: true, dragged: false, head: 0, cutFrame: 0, whole: true, dropped: 0);
       PlayheadTrace.follow(playing);
       addTearDown(() => PlayheadTrace.unfollow(playing));
       final seenThrough = await standOver(tester, float);
@@ -905,7 +905,7 @@ void main() {
       addTearDown(PlayheadTrace.debugReset);
       MeasurementMode.debugWindow.value = true;
       PlayheadNow playing() =>
-          (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+          (playing: true, dragged: false, head: 0, cutFrame: 0, whole: true, dropped: 0);
       PlayheadTrace.follow(playing);
       addTearDown(() => PlayheadTrace.unfollow(playing));
       final seenThrough = await standOver(tester, float);

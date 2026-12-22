@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/home_folded.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
@@ -13,14 +15,18 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_preview.dart';
 import 'package:anicel/src/ui/media/document_preview_panel.dart';
 import 'package:anicel/src/ui/media/open_viewer_document.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/empty_state_text.dart';
 import 'package:anicel/src/ui/widgets/transport_bar.dart';
 
+import '../../helpers/app_faces.dart';
 import '../../helpers/fake_video_backend.dart';
 import '../../helpers/import_preview_probe.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
+import '../../helpers/text_finders.dart';
 import '../../helpers/the_file_itself.dart';
 
 /// The import window's preview zone — nothing named it (2026-09-05).
@@ -52,13 +58,16 @@ void main() {
     WidgetTester tester, {
     String? path,
     bool rangeEditable = true,
+    Size size = const Size(320, 240),
+    ThemeData? theme,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: theme,
         home: Scaffold(
           body: SizedBox(
-            width: 320,
-            height: 240,
+            width: size.width,
+            height: size.height,
             child: ImportPreview(
               session: session,
               path: path,
@@ -250,6 +259,57 @@ void main() {
     await pump(tester);
     expect(refused, findsNothing, reason: 'nothing selected says nothing');
   });
+
+  testWidgets('the longest of those sentences — an HEVC movie\'s, with what '
+      'opens it — stands whole in the well as narrow as the window makes it, '
+      'in every language', (tester) async {
+    await tester.runAsync(loadTheAppFaces);
+    debugVideoDecodeBackend = FakeVideoBackend(
+      refusal: "no decoder on this device for this codec (HEVC 'HEVC')",
+    );
+    final before = AppText.settings.value;
+    addTearDown(() {
+      debugVideoDecodeBackend = null;
+      AppText.settings.value = before;
+    });
+    final dir = await tester.runAsync(
+      () => Directory.systemTemp.createTemp('anicel-preview'),
+    );
+    deleteAfterSessionEnds(dir!);
+    for (final language in AppLanguage.values) {
+      AppText.settings.value = AppLanguageSettings(
+        programLanguage: language,
+        notationLanguage: language,
+      );
+      final movie = '${dir.path}/${language.name}.mp4';
+      await tester.runAsync(() => File(movie).writeAsBytes(const [0, 0, 0, 0]));
+      // The window's table yields till the picture has 200
+      // (`ImportDialog._twoZones`); half a laptop's screen is its height.
+      await pump(
+        tester,
+        path: movie,
+        size: const Size(200, 400),
+        theme: buildAppTheme(),
+      );
+      await settleLoadedPages(tester);
+      final said = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('import-preview-refused')),
+          matching: find.anyRichText(),
+        ),
+      );
+      expect(
+        said.text.toPlainText(),
+        contains(AppText.strings.mediaViewerHevcExtension),
+        reason: 'premise',
+      );
+      expect(
+        said.textSize.height,
+        lessThanOrEqualTo(said.size.height),
+        reason: '${language.name}: no line of it is cut',
+      );
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   // 🗣️Card the-failed-copy-picker-and-file-errors-show-the-users-folder
   // (유저 2026-12-16: 「사용자가 보고 판단하는 그런 창들은 투명하게 경로

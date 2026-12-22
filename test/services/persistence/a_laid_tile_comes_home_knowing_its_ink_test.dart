@@ -36,7 +36,7 @@ void main() {
 
   group('laid as a copy (LaidPixels.copyOf — a cel a worker thaws)', () {
     test('ink comes home known, its bytes unread', () {
-      final laid = LaidPixels.copyOf(inked());
+      final laid = LaidPixels.copyOf(inked(), tileSize: side);
       expect(laid, isA<LaidBlock>());
       bytesOf(laid).fillRange(0, length, 0);
 
@@ -45,7 +45,7 @@ void main() {
 
     test('nothing shows comes home known too — colour bytes left behind '
         'are no ink', () {
-      final laid = LaidPixels.copyOf(clearButColoured());
+      final laid = LaidPixels.copyOf(clearButColoured(), tileSize: side);
       expect(laid, isA<LaidBlock>());
       bytesOf(laid)[3] = 255;
 
@@ -62,7 +62,11 @@ void main() {
 
     test('ink comes home known, its bytes unread', () {
       final block = blockOf(inked());
-      final laid = LaidPixels.keeping(block, block.asTypedList(length));
+      final laid = LaidPixels.keeping(
+        block,
+        block.asTypedList(length),
+        tileSize: side,
+      );
       expect(laid, isA<LaidBlock>());
       bytesOf(laid).fillRange(0, length, 0);
 
@@ -71,7 +75,11 @@ void main() {
 
     test('nothing shows comes home known too', () {
       final block = blockOf(clearButColoured());
-      final laid = LaidPixels.keeping(block, block.asTypedList(length));
+      final laid = LaidPixels.keeping(
+        block,
+        block.asTypedList(length),
+        tileSize: side,
+      );
       expect(laid, isA<LaidBlock>());
       bytesOf(laid)[3] = 255;
 
@@ -83,9 +91,50 @@ void main() {
       '(anyInkIn, the one asker)', () {
     for (final pixels in [inked(), clearButColoured()]) {
       expect(
-        LaidPixels.copyOf(pixels).adopted(side).hasInk,
+        LaidPixels.copyOf(pixels, tileSize: side).adopted(side).hasInk,
         BitmapTile(size: side, pixels: pixels).hasInk,
       );
     }
+  });
+
+  // Card the-ui-isolate-still-waits-for-the-gpu-in-places, the ink box: a
+  // block is a cel's that is stood on or edited, and a transform asks its
+  // box at once; a span is a look's, which asks none.
+  group('and the box its ink fills (inkBoundsIn)', () {
+    /// Ink at (1, 4) and (3, 2): a box from (1, 2) to past (3, 4).
+    Uint8List boxed() => Uint8List(length)
+      ..[(4 * side + 1) * 4 + 3] = 9
+      ..[(2 * side + 3) * 4 + 3] = 255;
+    const box = (left: 1, top: 2, rightExclusive: 4, bottomExclusive: 5);
+
+    test('a block comes home knowing it, its bytes unread', () {
+      final copied = LaidPixels.copyOf(boxed(), tileSize: side);
+      final block = TileBlocks.alloc(length);
+      final bytes = block.asTypedList(length)..setAll(0, boxed());
+      final kept = LaidPixels.keeping(block, bytes, tileSize: side);
+      for (final laid in [copied, kept]) {
+        bytesOf(laid).fillRange(0, length, 0);
+        final tile = laid.adopted(side);
+        expect(tile.inkBoundsKnown, isTrue);
+        expect(tile.inkBounds, box);
+      }
+    });
+
+    test('a span comes home knowing whether it shows anything alone', () {
+      final bytes = TileBlocks.alloc(length);
+      addTearDown(() => TileBlocks.free(bytes));
+      for (final (pixels, shows) in [
+        (boxed(), true),
+        (clearButColoured(), false),
+      ]) {
+        final lying = bytes.asTypedList(length)..setAll(0, pixels);
+        final laid = LaidPixels.inPlace(lying, bytes.address);
+        expect(laid, isA<LaidSpan>());
+        lying.fillRange(0, length, 0);
+        final tile = laid.adopted(side);
+        expect(tile.hasInk, shows);
+        expect(tile.inkBoundsKnown, !shows, reason: 'none to know of');
+      }
+    });
   });
 }

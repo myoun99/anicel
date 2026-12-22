@@ -112,12 +112,7 @@ void paintHeadRing(Canvas canvas, InbetweenMark ring, Rect box, Color color) {
         canvas.drawRRect(shape, paint);
       }
     case InbetweenMark.two:
-      final (:tip, :left, :right) = headTriangleIn(box);
-      final outer = Path()
-        ..moveTo(tip.dx, tip.dy)
-        ..lineTo(right.dx, right.dy)
-        ..lineTo(left.dx, left.dy)
-        ..close();
+      final outer = Path()..addPolygon(_cornersOf(headTriangleIn(box)), true);
       final inner = _triangleIn(box, inbetweenMarkRingWidth);
       canvas.drawPath(
         inner == null
@@ -125,16 +120,20 @@ void paintHeadRing(Canvas canvas, InbetweenMark ring, Rect box, Color color) {
             : (Path()
                 ..fillType = PathFillType.evenOdd
                 ..addPath(outer, Offset.zero)
-                ..addPath(inner, Offset.zero)),
+                ..addPolygon(_cornersOf(inner), true)),
         paint,
       );
   }
 }
 
+/// [triangle]'s corners from its tip, round the way a box's run.
+List<Offset> _cornersOf(({Offset tip, Offset left, Offset right}) triangle) =>
+    [triangle.tip, triangle.right, triangle.left];
+
 /// The triangle [box]'s mark 2 ring leaves inside its line: each side
 /// [line] in, the one triangle the three sides moved in make — or null
 /// where the line fills it.
-Path? _triangleIn(Rect box, double line) {
+({Offset tip, Offset left, Offset right})? _triangleIn(Rect box, double line) {
   final half = box.width / 2;
   final high = box.height;
   // The circle the three sides touch: the inner triangle is the outer one
@@ -147,12 +146,77 @@ Path? _triangleIn(Rect box, double line) {
   final scale = (inradius - line) / inradius;
   Offset toward(Offset corner) => centre + (corner - centre) * scale;
   final (:tip, :left, :right) = headTriangleIn(box);
-  final (a, b, c) = (toward(tip), toward(right), toward(left));
-  return Path()
-    ..moveTo(a.dx, a.dy)
-    ..lineTo(b.dx, b.dy)
-    ..lineTo(c.dx, c.dy)
-    ..close();
+  return (tip: toward(tip), left: toward(left), right: toward(right));
+}
+
+/// The line of the head ring a word of [line] wears where it is set at a
+/// size of its own — a cel number's letters on the canvas (F-735): the
+/// share of its word's line the ring's is on the timeline,
+/// [inbetweenMarkRingWidth] round a word of 12 px (`timelineBlockNameFontSize`),
+/// so the ring is the timeline's ring scaled with its word.
+double headRingLineFor(double line) => line * inbetweenMarkRingWidth / 12;
+
+/// The box a word of [word] takes inside its head ring where it is set at
+/// a size of its own ([headRingLineFor]): [headRingBoxSize]'s, scaled with
+/// its word.
+Size headRingBoxScaledTo(Size word) {
+  final scale = headRingLineFor(word.height) / inbetweenMarkRingWidth;
+  return headRingBoxSize(word / scale) * scale;
+}
+
+/// How many sides a quarter of a round end takes as a polygon
+/// ([headRingContours]): a ring 200 px high stands under a 20th of a pixel
+/// off its round.
+const int _quarterSides = 24;
+
+/// [ring] in [box], its line [line] wide, as closed contours of corners —
+/// its outside the way a box runs, and its inside the other way, so that
+/// what they wind round is the line alone: the shapes [paintHeadRing]
+/// draws, for an engine that covers shapes by their winding (a cel
+/// number's letters, F-735). A round end is a polygon of [_quarterSides]
+/// sides a quarter.
+List<List<Offset>> headRingContours(
+  InbetweenMark ring,
+  Rect box,
+  double line,
+) {
+  switch (ring) {
+    case InbetweenMark.one:
+      final radius = box.shortestSide / 2;
+      final hole = box.deflate(line);
+      return [
+        _stadiumCorners(box, radius),
+        if (hole.width > 0 && hole.height > 0)
+          _stadiumCorners(hole, radius - line).reversed.toList(),
+      ];
+    case InbetweenMark.two:
+      return [
+        _cornersOf(headTriangleIn(box)),
+        if (_triangleIn(box, line) case final inner?)
+          _cornersOf(inner).reversed.toList(),
+      ];
+  }
+}
+
+/// [box] rounded by [radius] at its four corners, as the corners of a
+/// polygon run as a box's: from its top's left, right, down and back.
+List<Offset> _stadiumCorners(Rect box, double radius) {
+  final round = math.max(0.0, math.min(radius, box.shortestSide / 2));
+  final centres = [
+    Offset(box.right - round, box.top + round),
+    Offset(box.right - round, box.bottom - round),
+    Offset(box.left + round, box.bottom - round),
+    Offset(box.left + round, box.top + round),
+  ];
+  return [
+    for (var corner = 0; corner < 4; corner += 1)
+      for (var side = 0; side <= _quarterSides; side += 1)
+        centres[corner] +
+            Offset.fromDirection(
+              (corner - 1 + side / _quarterSides) * math.pi / 2,
+              round,
+            ),
+  ];
 }
 
 /// A word of [word] in its head ring, the two centred in [room] and

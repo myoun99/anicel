@@ -505,9 +505,10 @@ void main() {
       expect(clean, lessThan(at(land, 'gated_at')));
     });
 
-    test('🚨is not measured a second time ONLY when both hold: its stamp '
-        'names its very commit, and the trunk has not moved from under '
-        'it — everything else is rebased and measured, as before', () {
+    test('🚨is not measured a second time ONLY when all three hold: its '
+        'stamp names its very commit, the trunk has not moved from under '
+        'it, and it sits on no lane the trunk does not hold — everything '
+        'else is rebased and measured, as before', () {
       // 유저 2026-10-08, as the 관제 session wrote it down: 「다 권하는대로
       // 하자. 낭비없애자고」 — four of seven sent lanes had been measured a
       // second time on the commit their machine measured them on.
@@ -515,15 +516,22 @@ void main() {
       final stamped = at(land, r'if [ "$(gated_at "$name")" = "$head" ] \');
       final onTrunk = at(
         land,
-        r'&& git -C "$p" merge-base --is-ancestor "$TRUNK" HEAD; then',
+        r'&& git -C "$p" merge-base --is-ancestor "$TRUNK" HEAD \',
       );
-      expect([read, stamped, onTrunk], everyElement(isNot(-1)));
+      // 12-20, card a-green-half-waits-for-the-whole-search: what a bundle
+      // laid it on and never landed was measured with it, and not asked for.
+      final alone = at(
+        land,
+        r'&& git -C "$p" merge-base --is-ancestor "$below" "$TRUNK"; then',
+      );
+      expect([read, stamped, onTrunk, alone], everyElement(isNot(-1)));
       expect(read, lessThan(stamped));
-      expect(onTrunk, stamped + 1, reason: 'one `if`, both conditions');
+      expect(onTrunk, stamped + 1, reason: 'one `if`, every condition');
+      expect(alone, onTrunk + 1);
 
       final otherwise = land.indexWhere((line) => line.trim() == 'else');
       final done = land.indexWhere((line) => line.trim() == 'fi', otherwise);
-      expect(otherwise, inExclusiveRange(onTrunk, rebase));
+      expect(otherwise, inExclusiveRange(alone, rebase));
       expect(
         done,
         inExclusiveRange(
@@ -534,7 +542,7 @@ void main() {
             'else — the merge is after both',
       );
       expect(
-        land.sublist(onTrunk + 1, otherwise).join('\n'),
+        land.sublist(alone + 1, otherwise).join('\n'),
         isNot(contains('git ')),
         reason: 'the stamped road does nothing to the lane on its way to '
             'the merge',

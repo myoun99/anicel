@@ -26,7 +26,7 @@ void main() {
     final entries = [for (final row in settingsRows) ...row.entries];
     expect(entries.toSet(), travellingSettingsEntries.toSet());
     expect(entries, hasLength(travellingSettingsEntries.length));
-    expect({for (final row in settingsRows) row.id}, hasLength(19 + 1));
+    expect({for (final row in settingsRows) row.id}, hasLength(22 + 1));
   });
 
   test('a row a setting — but the brushes\' three, which name each other, '
@@ -57,6 +57,7 @@ void main() {
         'brushes': SettingsReader.brushes,
         'sheet_forms': SettingsReader.sheetForms,
         'fx_presets.json': SettingsReader.fxPresets,
+        'layer_color_presets.json': SettingsReader.layerColorPresets,
       },
     );
   });

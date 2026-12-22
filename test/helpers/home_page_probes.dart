@@ -326,59 +326,6 @@ Future<void> renameCurrentFrame(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> openCutNoteDialog(WidgetTester tester) async {
-  await tapCutCommandButton(
-    tester,
-    const ValueKey<String>('edit-cut-note-button'),
-  );
-}
-
-Future<void> saveCutNote(WidgetTester tester, String note) async {
-  await openCutNoteDialog(tester);
-  await tester.enterText(
-    find.byKey(const ValueKey<String>('cut-note-text-field')),
-    note,
-  );
-  await tapCutNoteSaveButton(tester);
-}
-
-Future<void> tapCutNoteSaveButton(WidgetTester tester) async {
-  final saveButton = find.byKey(const ValueKey<String>('save-cut-note-button'));
-  await tester.ensureVisible(saveButton);
-  await tester.pumpAndSettle();
-  await tester.tap(saveButton);
-  await tester.pumpAndSettle();
-  await showTimelinePanel(tester);
-}
-
-Future<void> tapCutNoteCancelButton(WidgetTester tester) async {
-  final cancelButton = find.byKey(
-    const ValueKey<String>('cancel-cut-note-button'),
-  );
-  await tester.ensureVisible(cancelButton);
-  await tester.pumpAndSettle();
-  await tester.tap(cancelButton);
-  await tester.pumpAndSettle();
-  await showTimelinePanel(tester);
-}
-
-String cutNoteFieldText(WidgetTester tester) {
-  return tester
-          .widget<TextField>(
-            find.byKey(const ValueKey<String>('cut-note-text-field')),
-          )
-          .controller
-          ?.text ??
-      '';
-}
-
-Future<String> currentCutNoteFromDialog(WidgetTester tester) async {
-  await openCutNoteDialog(tester);
-  final note = cutNoteFieldText(tester);
-  await tapCutNoteCancelButton(tester);
-  return note;
-}
-
 /// Opens the cut rename window through the one door every entrance takes —
 /// the storyboard's Edit on a cut, a cut block's double click
 /// ([renameActiveCutWithDialog]). ↩️It tapped the cut menu's 「컷 이름

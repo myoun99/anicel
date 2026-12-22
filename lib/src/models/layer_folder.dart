@@ -116,9 +116,12 @@ extension LayerFolderQueries on List<Layer> {
   }
 
   /// Whether every folder in the chain is visible (a hidden ancestor hides
-  /// the whole subtree).
-  bool subtreeVisible(LayerId? folderId) {
+  /// the whole subtree) — of those [within] a folder, where one is named.
+  bool subtreeVisible(LayerId? folderId, {LayerId? within}) {
     for (final folder in ancestryOf(folderId)) {
+      if (folder.id == within) {
+        return true;
+      }
       if (!folder.isVisible) {
         return false;
       }
@@ -129,14 +132,18 @@ extension LayerFolderQueries on List<Layer> {
   /// 🚨WHETHER [layer] IS SHOWN AT ALL — its own eye AND every folder it
   /// lives in. This is the question, and callers must ask it here.
   ///
+  /// [within] a folder it lives in: whether it is in that folder's picture,
+  /// the folder's own eye and those above it not asked — a folder that
+  /// lends its shape with its eye off has its rows in it all the same.
+  ///
   /// [subtreeVisible] answers only half of it (the ancestors), which is why
   /// it sat in this file with zero callers while seven places re-derived the
   /// other half as a bare `layer.isVisible` and got the folders wrong:
   /// artwork went on being drawn into a hidden folder, onion ghosts kept
   /// showing, and cel export kept writing files for rows the user had
   /// switched off. A predicate nobody can reach is not a law.
-  bool rowVisible(Layer layer) =>
-      layer.isVisible && subtreeVisible(layer.folderId);
+  bool rowVisible(Layer layer, {LayerId? within}) =>
+      layer.isVisible && subtreeVisible(layer.folderId, within: within);
 
   /// Whether any ancestor is collapsed (the row hides in the list).
   bool subtreeCollapsed(LayerId? folderId) {
@@ -165,8 +172,8 @@ extension LayerFolderQueries on List<Layer> {
 /// away — it is a cache of a value, so it must not outlive the stack it
 /// indexed.
 class LayerFolderIndex {
-  LayerFolderIndex(this._layers) {
-    for (final layer in _layers) {
+  LayerFolderIndex(this.layers) {
+    for (final layer in layers) {
       if (layer.kind.groupsLayers) {
         // First wins, matching folderById's scan order (a stack with
         // duplicate folder ids is already rejected by
@@ -176,7 +183,8 @@ class LayerFolderIndex {
     }
   }
 
-  final List<Layer> _layers;
+  /// The stack it indexes.
+  final List<Layer> layers;
   final Map<LayerId, Layer> _folderById = <LayerId, Layer>{};
   final Map<LayerId?, List<Layer>> _ancestry = <LayerId?, List<Layer>>{};
   Map<LayerId, List<Layer>>? _subtrees;
@@ -222,7 +230,7 @@ class LayerFolderIndex {
   List<Layer> subtreeMembersOf(LayerId folderId) {
     final subtrees = _subtrees ??= () {
       final built = <LayerId, List<Layer>>{};
-      for (final layer in _layers) {
+      for (final layer in layers) {
         for (final folder in ancestryOf(layer.folderId)) {
           (built[folder.id] ??= <Layer>[]).add(layer);
         }

@@ -21,6 +21,7 @@ import 'timeline/frame_ruler_view.dart';
 import 'timeline/instance_editor_commands.dart';
 import 'timeline/marker_commands.dart'
     show blockMarkerVerbsOf, rulerMarkerHooksOf;
+import 'timeline/layer_color_window.dart';
 import 'timeline/layer_name_commands.dart';
 import 'timeline/rail_column_swipe.dart' show RailSweepHistory;
 import 'timeline/timeline_action_toolbar.dart';
@@ -1253,6 +1254,13 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     onLayerOpacityChangeEnd: _rowPresses.commitOpacity,
                     onLayerMarkSelected: _rowPresses.pickMark,
                     layerKindMenu: _rowPresses.kindMenu,
+                    onOpenLayerColor: (anchorContext, rowId, ofThePair) =>
+                        openLayerColorWindow(
+                          anchorContext,
+                          _session,
+                          rowId,
+                          ofThePair,
+                        ),
                     // B5③ (ordered twice): the timeline rows' sheet toggle on
                     // this rail too — the same session verb.
                     onToggleLayerTimesheet: _rowPresses.toggleTimesheet,

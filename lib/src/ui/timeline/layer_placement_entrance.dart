@@ -77,26 +77,37 @@ class LayerPlacementEntrance extends StatelessWidget {
     },
   );
 
-  /// This widget's box is the strip from [lead] on — the window's spacers
-  /// stand for whole rows — so a local offset along [rowAxis], [lead]
-  /// added, is the strip position [nearestLayerGap] counts in.
   ({List<Layer> layers, int slot}) _gapAt(
     BuildContext context,
     Offset globalPosition,
   ) {
     final drawn = rows();
-    final box = context.findRenderObject();
-    final local = box is RenderBox && box.hasSize
-        ? box.globalToLocal(globalPosition)
-        : Offset.zero;
     return (
       layers: [for (final row in layerRowsOf(drawn.rows)) row.layer],
-      // F-689: over the band, a gap among the frozen rows.
       slot: nearestLayerGap(
         drawn.rows,
-        frozenRowsShownAt(context, lead + partAlong(rowAxis, local)),
+        stripPlaceAt(context, rowAxis, globalPosition, lead: lead),
         drawn.edges,
       ),
     );
   }
+}
+
+/// Where along a strip of rows [globalPosition] stands, for an entrance
+/// laid over it — the widget at [context], its box the strip from [lead]
+/// on: the window's spacers stand for whole rows, so a local offset along
+/// [rowAxis], [lead] added, is the place the rows' edges count in.
+///
+/// F-689: over the band, a place among the frozen rows.
+double stripPlaceAt(
+  BuildContext context,
+  Axis rowAxis,
+  Offset globalPosition, {
+  double lead = 0,
+}) {
+  final box = context.findRenderObject();
+  final local = box is RenderBox && box.hasSize
+      ? box.globalToLocal(globalPosition)
+      : Offset.zero;
+  return frozenRowsShownAt(context, lead + partAlong(rowAxis, local));
 }

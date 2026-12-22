@@ -22,6 +22,10 @@
 #      `readSignal` is in the stock engine's strings already (🔬release
 #      libflutter.so of 06a2e2a1, every ABI, two hits; the getter's name,
 #      none).
+#   ④ no ABI but those android/abis names, whichever library brings it: Play
+#      offers the app to every device whose ABI has a folder in the bundle,
+#      and a 32-bit one would install an app with no engine in it (유저
+#      2026-11-05, gpu-engine-feasibility-Q2: 64-bit only).
 #
 # Ends `check_android_release: ok — …` (exit 0), or names every miss (exit 1).
 #
@@ -137,6 +141,15 @@ while IFS= read -r lib; do
 done < <(find "$scratch" -path '*/lib/*/libflutter.so' | sort)
 [ -n "$(find "$scratch" -name libflutter.so)" ] ||
   miss "no libflutter.so in $bundle"
+
+# Every folder of natives, not only those that hold libflutter.so: the one a
+# dependency alone fills is the one that slips through.
+ships=" $(tr -d '\r\n' < "$here/../../android/abis") "
+while IFS= read -r abi; do
+  [ -z "$abi" ] || [[ "$ships" == *" $abi "* ]] ||
+    miss "$abi is in the release, and the app ships for${ships}alone"
+done < <(unzip -Z1 "$bundle" 2>/dev/null |
+  sed -nE 's#^(base/)?lib/([^/]+)/.*\.so$#\2#p' | sort -u)
 
 if [ "${#misses[@]}" -gt 0 ]; then
   for miss in "${misses[@]}"; do

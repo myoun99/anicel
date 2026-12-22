@@ -8,7 +8,6 @@ import 'cut_id.dart';
 import 'cut_sync.dart';
 import 'envelope/cut_envelope_ink_keys.dart' show envelopeInkKeyOfCut;
 import 'layer.dart';
-import 'layer_effect.dart' show effectsWithRowsRenamed;
 import 'layer_id.dart';
 import 'layer_kind.dart';
 import 'layer_link_registry.dart';
@@ -47,12 +46,11 @@ Cut syncedCopy(
           id: id,
           folderId: across(row.folderId),
           attachedToLayerId: across(row.attachedToLayerId),
-          effects: effectsWithRowsRenamed(row.effects, across),
           conteKey: switch (held[id]) {
             null => row.conteKey,
             final own => own.conteKey,
           },
-        ),
+        ).namingRows(across),
   ];
   final cameAcross = rowOf.values.toSet();
   for (final (index, layer) in onto.layers.indexed) {

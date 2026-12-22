@@ -352,6 +352,29 @@ void main() {
     expect(undoActivators.single.trigger, LogicalKeyboardKey.keyW);
   });
 
+  // 🗣️유저 2026-12-20: 「컷 설정」 became 「컷 스태프」, and 「컷 메모 편집」
+  // went with its window.
+  test('a key 1.0.0 saved on 컷 설정 is on 컷 스태프, and one saved on 컷 메모 '
+      '편집 is let go', () async {
+    final directory = await Directory.systemTemp.createTemp('shortcuts-test');
+    deleteAfterSessionEnds(directory);
+    final path = '${directory.path}/overrides.json';
+    File(path).writeAsStringSync(
+      '{"version":1,"overrides":{'
+      '"cut-edit-note":[{"key":${LogicalKeyboardKey.keyQ.keyId}}],'
+      '"cut-settings":[{"key":${LogicalKeyboardKey.keyW.keyId}}]}}',
+    );
+    final bindings = EditorShortcutBindings(
+      store: ShortcutSettingsStore(filePath: path),
+    );
+    await bindings.restore();
+    expect(
+      bindings.primaryActivatorFor(EditorActionIds.cutStaff)?.trigger,
+      LogicalKeyboardKey.keyW,
+    );
+    expect(bindings.definitionFor('cut-edit-note'), isNull);
+  });
+
   test('activator codec round-trips and labels read naturally', () {
     const activator = SingleActivator(
       LogicalKeyboardKey.keyZ,

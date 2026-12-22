@@ -13,6 +13,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_folder.dart' show createFolderLayer;
 import 'package:anicel/src/models/layer_id.dart';
@@ -29,7 +30,10 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_run_behavior.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/cut_frame_composite_plan.dart'
+    show CutApart, layerPlacementAt;
 import 'package:anicel/src/services/editing/layer_merge_plan.dart';
 
 import '../../helpers/run_edge_fixtures.dart';
@@ -162,10 +166,13 @@ void main() {
   Layer rowOf(List<Layer> layers, String id) =>
       layers.firstWhere((row) => row.id.value == id);
 
-  /// The cut the result's pictures are drawn from.
-  Cut bakedOf(LayerMergePlan plan) => plan.pictures
+  /// What the result's pictures are drawn of, apart from its cut.
+  CutApart apartOf(LayerMergePlan plan) => plan.pictures
       .firstWhere((picture) => picture.rowId == plan.result.id)
       .from;
+
+  /// The cut the result's pictures are drawn from.
+  Cut bakedOf(LayerMergePlan plan) => apartOf(plan).cut;
 
   /// A SYNCED attach row named [id] riding [base], its cel `R<n>` showing
   /// wherever [base]'s cel `<n>` does.
@@ -273,6 +280,194 @@ void main() {
       )!;
 
       expect(blocksOf(plan.result), {0: (2, 'A1'), 6: (2, 'B1')});
+    });
+  });
+
+  // 🗣️fx-masks-and-mattes-Q1 (유저 2026-12) · I-132-Q16: a row's picture
+  // reads other rows — its track matte, its blur map — and a merge bakes
+  // what the row shows, so it bakes what those make of it.
+  group('a row whose picture reads another that is not taken', () {
+    Layer readingM(Layer row, {required bool matte}) => matte
+        ? row.copyWith(matte: const TrackMatte(row: LayerId('m')))
+        : row.copyWith(
+            effects: [
+              LayerEffect.defaults(
+                    id: const EffectId('lens'),
+                    kind: EffectKind.cameraLensBlur,
+                  )
+                  .withParameter('blurRadius', EffectParameter(value: 6))
+                  .withLayer('blurMapLayer', const LayerId('m')),
+            ],
+          );
+
+    for (final matte in [true, false]) {
+      final what = matte ? 'a track matte' : 'a blur map';
+      test('$what: that one stands by it hidden in what is baked — to be '
+          'named: it is read of the cut as it stands —, parts the pictures '
+          'where it shows another, and stays as it is in the cut', () {
+        final m = row('m', {0: 'M1', 2: 'M2'});
+        final cut = cutOf([
+          row('b', {0: 'B1'}, lastLength: 4),
+          readingM(row('a', {0: 'A1'}, lastLength: 4), matte: matte),
+          m,
+        ]);
+        final plan = merge(cut, ['a', 'b'])!;
+
+        expect(apartOf(plan).of.layers, cut.layers);
+        final baked = bakedOf(plan);
+        expect(
+          [for (final row in baked.layers) (row.id.value, row.isVisible)],
+          [('b', true), ('a', true), ('m', false)],
+        );
+        expect(
+          rowOf(baked.layers, 'a').rowsRead,
+          {const LayerId('m')},
+        );
+        expect(blocksOf(plan.result), {0: (2, 'A1'), 2: (2, 'A1-2')});
+        expect(plan.result.rowsRead, isEmpty);
+        expect(rowOf(plan.layers, 'm'), m);
+        expect(plan.changes, isEmpty);
+      });
+
+      test('$what in folders of its own is named out of them', () {
+        Layer folder(String id, {String? inside}) => createFolderLayer(
+          id: LayerId(id),
+          name: id,
+        ).copyWith(folderId: inside == null ? null : LayerId(inside));
+        final baked = bakedOf(
+          merge(
+            cutOf([
+              row('b', {0: 'B1'}, inside: 'all'),
+              readingM(row('a', {0: 'A1'}, inside: 'all'), matte: matte),
+              row('m', {0: 'M1'}, inside: 'own'),
+              folder('own', inside: 'all'),
+              folder('all'),
+            ]),
+            ['a', 'b'],
+          )!,
+        );
+        expect(
+          [
+            for (final row in baked.layers)
+              (row.id.value, row.folderId?.value),
+          ],
+          [('b', null), ('a', null), ('m', null)],
+        );
+      });
+    }
+
+    test('what is drawn lies where the result stands: in the folder it does, '
+        'at each frame — and on the canvas where it stands in none', () {
+      final moving = TransformTrack.empty().copyWith(
+        position: PropertyTrack<CanvasPoint>.empty()
+            .withKey(0, CanvasPoint(x: 40, y: 18))
+            .withKey(1, CanvasPoint(x: 50, y: 18)),
+      );
+      final folder = createFolderLayer(
+        id: const LayerId('f'),
+        name: 'f',
+      ).copyWith(transformTrack: moving);
+      final inside = cutOf([
+        row('b', {0: 'B1'}, inside: 'f'),
+        row('a', {0: 'A1'}, inside: 'f'),
+        folder,
+      ]);
+      final (:space, cut: _, of: _) = apartOf(merge(inside, ['a', 'b'])!);
+      for (final frame in [0, 1]) {
+        expect(
+          space(frame),
+          layerPlacementAt(
+            cut: inside,
+            layer: inside.layers.first,
+            frameIndex: frame,
+          ),
+          reason: 'a row of that folder, of no pose of its own',
+        );
+      }
+      expect(space(0), isNot(space(1)));
+
+      final leaving = cutOf([
+        row('b', {0: 'B1'}, inside: 'f'),
+        folder,
+        row('a', {0: 'A1'}),
+      ]);
+      final left = apartOf(merge(leaving, ['a', 'b'])!);
+      expect(left.space(0), isNull);
+      expect(rowOf(left.cut.layers, 'b').folderId, const LayerId('f'));
+    });
+
+    test('the folder the rows stand in, read by one of them, hides none of '
+        'the rows taken', () {
+      final baked = bakedOf(
+        merge(
+          cutOf([
+            row('b', {0: 'B1'}, inside: 'm'),
+            readingM(row('a', {0: 'A1'}, inside: 'm'), matte: true),
+            row('x', {0: 'X1'}, inside: 'm'),
+            createFolderLayer(id: const LayerId('m'), name: 'm'),
+          ]),
+          ['a', 'b'],
+        )!,
+      );
+      expect(
+        [
+          for (final row in baked.layers)
+            (row.id.value, row.folderId?.value, row.isVisible),
+        ],
+        [
+          ('b', null, true),
+          ('a', null, true),
+          ('m', null, false),
+        ],
+      );
+    });
+
+    test('taken from under a row that reads it, the merge says so', () {
+      for (final matte in [true, false]) {
+        final plan = merge(
+          cutOf([
+            row('b', {0: 'B1'}),
+            row('m', {0: 'M1'}),
+            readingM(row('a', {0: 'A1'}), matte: matte),
+          ]),
+          ['m', 'b'],
+        )!;
+        expect(plan.changes, {LayerMergeChange.readBy});
+      }
+      expect(
+        merge(
+          cutOf([
+            row('b', {0: 'B1'}),
+            row('m', {0: 'M1'}),
+            readingM(row('a', {0: 'A1'}), matte: true),
+          ]),
+          ['a', 'm', 'b'],
+        )!.changes,
+        isEmpty,
+        reason: 'all of them taken',
+      );
+    });
+
+    test('a rider\'s own matte stays on it — its pictures are drawn without '
+        'it, and cut by it once as before', () {
+      final base = row('a', {0: 'A1'});
+      final rider = synced(
+        'r',
+        base,
+      ).copyWith(matte: const TrackMatte(row: LayerId('m')));
+      final plan = merge(
+        cutOf([row('b', {0: 'B1'}), base, rider, row('m', {0: 'M1'})]),
+        ['a', 'b'],
+      )!;
+      expect(
+        rowOf(plan.layers, 'r').matte,
+        const TrackMatte(row: LayerId('m')),
+      );
+      final ridden = plan.pictures
+          .firstWhere((picture) => picture.rowId == const LayerId('r'))
+          .from
+          .cut;
+      expect(rowOf(ridden.layers, 'r').matte, isNull);
     });
   });
 
@@ -460,22 +655,40 @@ void main() {
       expect(plan.changes, isEmpty);
     });
 
-    test('a row from outside the folder the result stands in is warned of '
-        'when that folder lays a look', () {
-      final plan = merge(
-        cutOf([
-          row('b', {0: 'B1'}),
-          row('a', {0: 'A1'}, inside: 'P'),
-          createFolderLayer(
-            id: const LayerId('P'),
-            name: 'P',
-          ).copyWith(opacity: 0.5),
-        ]),
-        ['a', 'b'],
-      )!;
+    const red = LayerColor(main: 0xFFFF0000);
+    for (final (what, look, changes) in <
+      (String, Layer Function(Layer), Set<LayerMergeChange>)
+    >[
+      (
+        'its strength',
+        (folder) => folder.copyWith(opacity: 0.5),
+        {LayerMergeChange.folder},
+      ),
+      (
+        'the colour it shows in',
+        (folder) => folder.copyWith(layerColor: red),
+        {LayerMergeChange.folder},
+      ),
+      (
+        'a colour that is off — none',
+        (folder) => folder.copyWith(layerColor: red.copyWith(isOn: false)),
+        const {},
+      ),
+    ]) {
+      test('a row from outside the folder the result stands in is warned of '
+          'when that folder lays a look: $what', () {
+        final plan = merge(
+          cutOf([
+            row('b', {0: 'B1'}),
+            row('a', {0: 'A1'}, inside: 'P'),
+            look(createFolderLayer(id: const LayerId('P'), name: 'P')),
+          ]),
+          ['a', 'b'],
+        )!;
 
-      expect(plan.changes, {LayerMergeChange.folder});
-    });
+        expect(plan.changes, changes);
+      });
+    }
   });
 
   group('an attach row the merge does not take rides the result (Q8)', () {
@@ -492,6 +705,7 @@ void main() {
             opacity: 0.5,
             blendMode: LayerBlendMode.multiply,
             clipsToBelow: true,
+            layerColor: const LayerColor(main: 0xFFFF0000),
           ),
         ]),
         ['a', 'b'],
@@ -506,8 +720,20 @@ void main() {
       expect(rider.attachedToLayerId, const LayerId('a'));
       expect(rider.timeline, isEmpty, reason: 'it rides the result');
       expect(
-        [rider.isVisible, rider.opacity, rider.blendMode, rider.clipsToBelow],
-        [false, 0.5, LayerBlendMode.multiply, true],
+        [
+          rider.isVisible,
+          rider.opacity,
+          rider.blendMode,
+          rider.clipsToBelow,
+          rider.layerColor,
+        ],
+        [
+          false,
+          0.5,
+          LayerBlendMode.multiply,
+          true,
+          const LayerColor(main: 0xFFFF0000),
+        ],
         reason: 'what is its own stays on its row',
       );
       expect(
@@ -530,18 +756,19 @@ void main() {
       expect([for (final picture in drawn) picture.frameIndex], [0, 2, 4]);
       expect(
         [
-          for (final row in drawn.first.from.layers)
+          for (final row in drawn.first.from.cut.layers)
             (
               row.id.value,
               row.isVisible,
               row.opacity,
               row.blendMode,
               row.clipsToBelow,
+              row.layerColor,
             ),
         ],
         [
-          ('a', false, 1.0, LayerBlendMode.normal, false),
-          ('r', true, 1.0, LayerBlendMode.normal, false),
+          ('a', false, 1.0, LayerBlendMode.normal, false, null),
+          ('r', true, 1.0, LayerBlendMode.normal, false, null),
         ],
         reason: 'and is laid on the pictures as it was, so none of it is '
             'baked',
@@ -796,6 +1023,29 @@ void main() {
       expect(plan.result.folderId, isNull);
     });
 
+    test('and is drawn where it stands — not in the folder the one chosen '
+        'stood in', () {
+      final base = row('base', {0: '1'});
+      final plan = merge(
+        cutOf([
+          row('c', {0: 'C1'}),
+          base,
+          synced('r', base).copyWith(folderId: const LayerId('O')),
+          createFolderLayer(id: const LayerId('O'), name: 'O').copyWith(
+            transformTrack: TransformTrack.empty().copyWith(
+              position: PropertyTrack<CanvasPoint>.empty().withKey(
+                0,
+                CanvasPoint(x: 40, y: 18),
+              ),
+            ),
+          ),
+        ]),
+        ['c', 'r'],
+      )!;
+      expect(plan.result.folderId, isNull, reason: '⛔premise');
+      expect(apartOf(plan).space(0), isNull);
+    });
+
     test('one taken below the topmost row goes as any row does', () {
       final base = row('base', {0: '1'});
       final plan = merge(
@@ -840,6 +1090,36 @@ void main() {
     /// [row] as it is seen from another cut: [id], its cels its own.
     Layer self(Layer row, String id, {Map<int, TimelineExposure>? timeline}) =>
         row.copyWith(id: LayerId(id), timeline: timeline);
+
+    test('🎯and what they read is one picture in each cut that shows it — a '
+        'cel for it, however each cut names the row read', () {
+      final b = row('b', {0: 'B1'});
+      final m = row('m', {0: 'M1'});
+      Layer reading(Layer row, String matte) =>
+          row.copyWith(matte: TrackMatte(row: LayerId(matte)));
+      LayerMergePlan merged({required bool oneMatte}) => merge(
+        cutOf([b, reading(row('a', {0: 'A1'}), 'm'), m]),
+        ['a', 'b'],
+        elsewhere: [
+          cutOf(id: 'd', [
+            self(b, 'b2'),
+            reading(self(row('a', {0: 'A1'}), 'a2'), 'm2'),
+            if (oneMatte) self(m, 'm2') else row('m2', {0: 'N1'}),
+          ]),
+        ],
+        links: [
+          ['c/b', 'd/b2'],
+          ['c/a', 'd/a2'],
+          if (oneMatte) ['c/m', 'd/m2'],
+        ],
+      )!;
+      expect(merged(oneMatte: true).result.frames, hasLength(1));
+      expect(
+        merged(oneMatte: false).result.frames,
+        hasLength(2),
+        reason: 'another picture read there is another cel',
+      );
+    });
 
     test('🎯each cut merges the rows of its own that are the ones taken — '
         'one alone too — and the results are ONE layer: one name, one bank '
@@ -1759,7 +2039,7 @@ void main() {
         {
           for (final picture in plan.pictures)
             if (picture.rowId == plan.result.id)
-              picture.frameId: picture.from.id,
+              picture.frameId: picture.from.cut.id,
         }[shownAt(there, s2, 0)],
         const CutId('d'),
         reason: 'the cel the cut d shows is drawn of what the cut d showed',

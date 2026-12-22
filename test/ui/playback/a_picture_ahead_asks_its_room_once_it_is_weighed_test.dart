@@ -7,6 +7,7 @@ import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/services/playback/playback_lap.dart';
+import 'package:anicel/src/services/step_aside.dart';
 import 'package:anicel/src/ui/playback/playback_pictures.dart';
 import 'package:anicel/src/ui/playback/playback_prerender_scheduler.dart';
 import 'package:anicel/src/ui/quiet_turns.dart';
@@ -42,11 +43,17 @@ final class _WeighedPictures implements PlaybackPictures {
   Set<Object> partsToMake(DemandedPicture picture) =>
       has(picture) ? const {} : {picture.frameIndex};
 
+  /// How many times a frame was asked where it stands.
+  int stood = 0;
+
   @override
-  PictureStanding standingOf(DemandedPicture picture) => (
-    state: has(picture) ? PictureState.there : PictureState.toCome,
-    cannotRead: false,
-  );
+  PictureStanding standingOf(DemandedPicture picture) {
+    stood += 1;
+    return (
+      state: has(picture) ? PictureState.there : PictureState.toCome,
+      cannotRead: false,
+    );
+  }
 
   @override
   void noteFailure(DemandedPicture picture) => failed.add(picture.frameIndex);
@@ -109,6 +116,23 @@ final class _Room implements PictureRoom {
     return has(step);
   }
 
+  /// Whether it is read through, each time it is asked to read ahead.
+  bool Function() readsThrough = () => true;
+
+  /// What the walk handed it to step aside by, the last time.
+  late Future<bool> Function() stepsAside;
+
+  @override
+  Future<bool> readAhead({
+    required int bytes,
+    required int from,
+    required Future<bool> Function() aside,
+  }) async {
+    asks.add((ask: 'read', once: walking()));
+    stepsAside = aside;
+    return readsThrough();
+  }
+
   @override
   void letGoPastTheWindow({
     required int bytes,
@@ -133,10 +157,13 @@ void main() {
     layers: const [],
   );
 
-  (_WeighedPictures, _Room) walking() {
-    final pictures = _WeighedPictures();
+  /// The warmer [walking] made last.
+  late PlaybackPrerenderScheduler walker;
+
+  (_WeighedPictures, _Room) walking({Set<int> made = const {}}) {
+    final pictures = _WeighedPictures()..made.addAll(made);
     final room = _Room()..walking = () => pictures.walking;
-    final scheduler = PlaybackPrerenderScheduler(
+    final scheduler = walker = PlaybackPrerenderScheduler(
       pictures: pictures,
       resolveCut: (_) => cut,
       room: room,
@@ -206,10 +233,114 @@ void main() {
     await pumpEventQueue();
     pictures.weigh(0, 10);
     await pumpEventQueue();
-    expect(room.asks.take(2).toList(), [
+    expect(room.asks.skip(1).take(2).toList(), [
       (ask: 'past', once: true),
       (ask: 'room', once: true),
     ]);
+  });
+
+  // opening-a-cut-holds-the-ui-before-the-band-starts (2026-12-19): what the
+  // room goes by is read over turns before it is asked — once a walk, for
+  // each reading walks the whole window again.
+  test('🚨what the room goes by is read ahead before it is asked, once a '
+      'walk — and again where the walk starts over', () async {
+    final (pictures, room) = walking();
+    final scheduler = walker;
+    int asked(String what) => room.asks.where((ask) => ask.ask == what).length;
+
+    /// [frame], asked for ahead, not weighed: the walk comes to it as
+    /// [before] lands, and asks for it as its own.
+    Future<void> itsOwnAfter(int before, int frame) async {
+      pictures._weighs.remove(frame)!.completeError(StateError('not weighed'));
+      await pumpEventQueue();
+      pictures.land(before);
+      await pumpEventQueue();
+      pictures.weigh(frame, 3);
+      await pumpEventQueue();
+    }
+
+    await pumpEventQueue();
+    pictures.weigh(0, 10);
+    await pumpEventQueue();
+    expect(room.asks.first, (ask: 'read', once: false));
+    expect((asked('read'), asked('past')), (1, 1));
+
+    await itsOwnAfter(0, 1);
+    expect((asked('read'), asked('past')), (1, 2));
+
+    scheduler.wake(fromTheStart: true);
+    await itsOwnAfter(1, 2);
+    expect((asked('read'), asked('past')), (2, 3));
+  });
+
+  test('🚨a room whose reading was stopped is not asked: the walk comes '
+      'round, and reads again before it asks', () async {
+    final (pictures, room) = walking();
+    final answers = [false, true].iterator;
+    room.readsThrough = () => (answers..moveNext()).current;
+    await pumpEventQueue();
+    pictures.weigh(0, 10);
+    await pumpEventQueue();
+    expect(room.asks, [(ask: 'read', once: false)]);
+    expect(pictures.making, isEmpty);
+
+    pictures.weigh(0, 10);
+    await pumpEventQueue();
+    expect(
+      [for (final (:ask, once: _) in room.asks.take(4)) ask],
+      ['read', 'read', 'past', 'room'],
+    );
+    expect(pictures.making, [0]);
+  });
+
+  test('🚨a reading for the hand\'s own cut stops as a hand comes down; a '
+      'run\'s goes on; and either stops once the walk is over', () async {
+    final (pictures, room) = walking();
+    final scheduler = walker;
+    await pumpEventQueue();
+    pictures.weigh(0, 10);
+    await pumpEventQueue();
+    scheduler.beginInputHold();
+    expect(await room.stepsAside(), isTrue, reason: 'a run that plays');
+    scheduler
+      ..endInputHold()
+      ..cancel();
+    expect(await room.stepsAside(), isFalse, reason: 'the run is over');
+
+    room.asks.clear();
+    scheduler.requestWarmCut(cutId: cut.id);
+    for (var turn = 0; room.asks.isEmpty && turn < 400; turn += 1) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      if (pictures.weighing.contains(0)) {
+        pictures.weigh(0, 10);
+      }
+    }
+    expect(room.asks.first.ask, 'read', reason: '⛔premise: the warm asked');
+    expect(await room.stepsAside(), isTrue);
+    scheduler.beginInputHold();
+    expect(await room.stepsAside(), isFalse, reason: 'a hand is down');
+    scheduler.endInputHold();
+  });
+
+  test('🚨a walk over pictures already there passes a turn\'s work of them '
+      'at a time', () async {
+    final was = aTurnsWork;
+    aTurnsWork = Duration.zero;
+    addTearDown(() => aTurnsWork = was);
+    final (pictures, _) = walking(
+      made: {for (var frame = 0; frame < 8; frame += 1) frame},
+    );
+    var stood = pictures.stood;
+    final turns = <int>[];
+    for (var turn = 0; turn < 24; turn += 1) {
+      await Future<void>.delayed(Duration.zero);
+      turns.add(pictures.stood - stood);
+      stood = pictures.stood;
+    }
+    expect(turns.reduce((a, b) => a + b), greaterThanOrEqualTo(8));
+    // The step it stands on and the one the walk starts on, twice at most
+    // between two of these.
+    expect(turns.every((asked) => asked <= 4), isTrue, reason: '$turns');
   });
 
   test('🚨weighed once the walk\'s own has landed, a picture ahead asks '

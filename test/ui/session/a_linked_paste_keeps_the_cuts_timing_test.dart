@@ -19,6 +19,7 @@ import 'package:anicel/src/services/commands/link_mirror.dart'
     show linkedCutSiblings;
 import 'package:anicel/src/services/editing/default_cut_helpers.dart'
     show defaultCutDuration;
+import 'package:anicel/src/ui/editor_command_actions.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
@@ -142,7 +143,7 @@ void main() {
     }
     s.selectGlobalFrame(0);
     s.selectLayer(directionOf(ten).id);
-    s.instructionVerbs.createDefaultInstructionEventAtCurrentFrame();
+    createActiveInstance(s);
     expect(
       directionOf(cutNamed(s, '10')).instructions,
       isNotEmpty,

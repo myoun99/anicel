@@ -16,6 +16,8 @@ import '../theme/app_theme.dart';
 import '../theme/layer_mark_palette.dart';
 import '../widgets/panel_flyout.dart';
 import '../text/app_strings.dart';
+import '../../models/label_words.dart';
+import '../text/label_words_scope.dart';
 import '../text/model_vocabulary.dart';
 import '../text/text_measure.dart';
 // The fit math the band shares with the renderer (㉑): the cells a label
@@ -282,6 +284,11 @@ const double layerLaneToggleSlotWidth = 16;
 /// twirl's box, right of the opacity bar.
 const double layerBlendStepSlotWidth = layerLaneToggleSlotWidth;
 const double layerClipSlotWidth = 22;
+
+/// The track matte's button, beside the clip it is kin to
+/// (🗣️fx-masks-and-mattes-Q4, 유저 2026-12-19 「그림대로 만든다」). The rails
+/// are its 22 the wider (`timelineLayerControlsWidth`).
+const double layerMatteSlotWidth = 22;
 const double layerFxSlotWidth = 22;
 const double layerVisibilitySlotWidth = 22;
 
@@ -1280,7 +1287,7 @@ class LayerMarkChip extends StatelessWidget {
       // ⛔The revise list is not copied per process either: [revisesFor]
       // answers from the ONE [LayerRevise] set, so renaming a revise renames
       // it everywhere and 원화 can drop 동화검사 without the others noticing.
-      entriesBuilder: () => layerMarkFlyoutEntries(
+      entriesBuilder: () => layerMarkFlyoutList(
         onSelected: (option) => onMarkSelected(
           layerIdNow(context, layerId),
           (_) => option,
@@ -1296,6 +1303,26 @@ class LayerMarkChip extends StatelessWidget {
   }
 }
 
+/// The colour-label flyout as a list of its own: [layerMarkFlyoutEntries]
+/// under a head row whose gear opens the work's 「색 라벨 설정」 (each-labels-
+/// short-form-and-suffix-are-set-from-its-list: 「색라벨리스트팝오버에서
+/// 설정버튼」).
+List<PanelFlyoutEntry> layerMarkFlyoutList({
+  required void Function(LayerMark mark) onSelected,
+}) => [
+  PanelFlyoutHeader(
+    AppText.strings.tlLayerMark,
+    action: PanelFlyoutRowAction(
+      keyValue: 'layer-mark-settings',
+      icon: Icons.settings_outlined,
+      tooltip: AppText.strings.labelWordsTitle,
+      enabled: LabelWordsScope.settingsOnScreen != null,
+      onPressed: () => LabelWordsScope.settingsOnScreen?.call(),
+    ),
+  ),
+  ...layerMarkFlyoutEntries(onSelected: onSelected),
+];
+
 /// The colour-label flyout's rows — 「라벨 없음」, then every stage, each
 /// opening its 上がり and corrections as a second level (유저 설계 I-4:
 /// 「호버하면 추가로 앵커팝오버로 수정라벨이 뜨도록. 즉 축으로서 2가지가
@@ -1305,6 +1332,10 @@ class LayerMarkChip extends StatelessWidget {
 /// label picker both open THIS (유저 2026-09-09: 「타임라인에서 색라벨 고르는
 /// 피커창 … 그거 그대로 공용화해서 재사용」); each hands in only what to do
 /// with the pick.
+///
+/// These are its rows, and all a list one level down has of it — the cut
+/// menu's 「색 라벨」. A list of its own has a head over them
+/// ([layerMarkFlyoutList]).
 List<PanelFlyoutEntry> layerMarkFlyoutEntries({
   required void Function(LayerMark mark) onSelected,
 }) => [
@@ -1472,7 +1503,11 @@ class LayerMarkPlate extends LeafRenderObjectWidget {
         null => null,
       },
     );
-    final (:process, :step) = layerMarkChipText(mark, writtenOut: writtenOut);
+    final (:process, :step) = layerMarkChipText(
+      mark,
+      writtenOut: writtenOut,
+      own: LabelWordsScope.of(context),
+    );
     return [
       for (final text in [process, step])
         if (text.isNotEmpty)
@@ -1903,8 +1938,8 @@ class LayerTakeText extends LeafRenderObjectWidget {
 /// would be the one place that never translates.
 String layerStepLabel(LabelStep step) => step.labelFor(AppText.language);
 
-String layerStepAbbrev(LabelStep step) =>
-    step.abbreviationFor(AppText.language);
+String layerStepAbbrev(LabelStep step, [LabelWords? own]) =>
+    step.abbreviationFor(AppText.language, own ?? LabelWordsScope.onScreen);
 
 /// What the chip writes, translated — the pair the plate stacks.
 ///
@@ -1921,8 +1956,10 @@ String layerStepAbbrev(LabelStep step) =>
 ({String process, String step}) layerMarkChipText(
   LayerMark mark, {
   bool writtenOut = false,
+  LabelWords? own,
 }) {
-  final word = writtenOut ? layerStepLabel : layerStepAbbrev;
+  String word(LabelStep step) =>
+      writtenOut ? layerStepLabel(step) : layerStepAbbrev(step, own);
   return (
     process: mark.process == null ? '' : word(mark.process!),
     step: switch (mark.shownStep) {

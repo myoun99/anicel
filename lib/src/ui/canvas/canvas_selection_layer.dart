@@ -228,6 +228,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onShapeCommitted,
     this.onCutOutline,
     this.onFillOutline,
+    this.onDrawMask,
     this.onDrawShape,
     this.onDrawShapeDragged,
     this.shapeOptions = _noShapeOptions,
@@ -368,6 +369,12 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// not touched. The undo it leaves behind is the fill itself, arriving
   /// through the stroke funnel like any other mark.
   final ValueChanged<CanvasSelectionRegion>? onFillOutline;
+
+  /// A finished MASK shape: its outline, and the box it was drawn in — a
+  /// regular polygon's reaches past its corners, every other shape's is its
+  /// bounds. The one the hand drew alone: a mask is one outline, so the
+  /// symmetry guide makes no copy of it.
+  final void Function(CanvasSelectionShape outline, Rect box)? onDrawMask;
 
   /// A finished SHAPE-TOOL drag (I-69): the path the host draws as the
   /// tool is set to — a stroke of the brush in hand, the tool's own plain
@@ -565,7 +572,25 @@ enum CanvasSelectionTool {
   /// Hands the finished drag's PATH to [CanvasSelectionLayer.onDrawShape]
   /// to be stroked, and leaves the selection alone (I-69, the shape tool).
   drawShape,
+
+  /// Hands the finished outline to [CanvasSelectionLayer.onDrawMask] — a
+  /// mask's shape, its 「作成」 pressed — and leaves the selection alone. The
+  /// one verb no tool holds: the canvas takes it whatever is in hand
+  /// ([CanvasShapeAsked]).
+  drawMask,
 }
+
+/// A shape the canvas is asked for whatever tool is in hand — a mask's, its
+/// 「作成」 pressed (fx-masks-and-mattes): what to trace ([shape], null while
+/// none is asked for; [changes] tells it was asked for, or is no more),
+/// where the finished outline goes ([drawn],
+/// [CanvasSelectionLayer.onDrawMask]), and what lets go of the asking.
+typedef CanvasShapeAsked = ({
+  Listenable changes,
+  CanvasShapeKind? Function() shape,
+  void Function(CanvasSelectionShape outline, Rect box) drawn,
+  VoidCallback letGo,
+});
 
 /// Why a move session ended. ⛔Not a flag: the three are three different
 /// things to tell the HOST, and the whole of F-164 was one of them being
@@ -1525,7 +1550,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // switch that matters most it is being DISPOSED rather than updated
     // and would never see it. The panel above watches the tool instead.
     // A TOOL CHANGE CANNOT CARRY THE EDIT, so it lands it — the second of
-    // the two answers, through the one door.
+    // the two answers, through the one door. A tool only HELD changes none
+    // here: the panel builds this layer for the tool put down
+    // (`_BrushCanvasPanelState._putDown`).
     //
     // ⚠️Deferred post-frame because history commands must never run inside
     // the build phase, not because anything here is optional.
@@ -3993,6 +4020,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     _commitDrawnOutline(
       drag.shape(),
+      box: drag.box,
       before: drag.before,
       combine: _foldedAtTheLift(
         drag.combine,
@@ -4073,9 +4101,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// differs between shapes; what a finished outline MEANS is the verb's.
   ///
   /// [combine] is the mode read where the outline began ([_foldModeNow]);
-  /// a trace that began with none folds under the tool's own.
+  /// a trace that began with none folds under the tool's own. [box] is the
+  /// one the outline was dragged out in, where it was ([MarqueeDrag.box]).
   void _commitDrawnOutline(
     CanvasSelectionShape? drawn, {
+    Rect? box,
     required CanvasSelectionRegion? before,
     required SelectionCombineMode? combine,
   }) {
@@ -4096,6 +4126,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       final outline = _outlineWithCopies(drawn);
       if (outline != null) {
         widget.onFillOutline?.call(outline);
+      }
+      return;
+    }
+    if (widget.tool == CanvasSelectionTool.drawMask) {
+      if (drawn != null) {
+        widget.onDrawMask?.call(drawn, box ?? _boundsOf(drawn));
       }
       return;
     }
@@ -4183,7 +4219,15 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// The carries this layer's guide makes its copies by
   /// ([guideCopiesOf], [drawnCopiesOf]) — the first the identity; none
   /// without a guide.
-  List<GuideTransform> get _guideCarries => guideCarriesOf(widget.guides);
+  /// None for a mask's: it is one outline ([CanvasSelectionLayer.onDrawMask]).
+  List<GuideTransform> get _guideCarries => guideCarriesOf(
+    widget.tool == CanvasSelectionTool.drawMask ? null : widget.guides,
+  );
+
+  static Rect _boundsOf(CanvasSelectionShape drawn) {
+    final bounds = CanvasSelectionRegion.shape(drawn).selectedBounds;
+    return Rect.fromLTRB(bounds.left, bounds.top, bounds.right, bounds.bottom);
+  }
 
   /// Adopts a committed region — called by the selection history command
   /// on execute/undo/redo (and directly without a history host).

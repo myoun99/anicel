@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models/brush_dab.dart';
 import '../models/brush_dab_sequence.dart';
 import '../models/brush_tip_shape.dart';
+import '../models/canvas_point.dart';
 import '../models/dirty_region.dart';
 import '../models/dirty_tile_set.dart';
 
@@ -20,6 +21,23 @@ DirtyRegion? dirtyRegionForBrushDab(BrushDab dab) {
   final stamp = dab.stamp;
   if (stamp != null) {
     return stamp.landingRect(dab.center);
+  }
+
+  final sweep = dab.sweep;
+  if (sweep != null) {
+    // The stretch's two ends: every stamp between them lies between.
+    final stamp = dab.copyWith(sweep: null);
+    final start = dirtyRegionForBrushDab(
+      stamp.copyWith(
+        center: CanvasPoint(
+          x: dab.center.x + sweep.backX,
+          y: dab.center.y + sweep.backY,
+        ),
+        size: dab.size * sweep.startSize,
+      ),
+    );
+    final end = dirtyRegionForBrushDab(stamp);
+    return start == null || end == null ? start ?? end : start.union(end);
   }
 
   final radius = dab.size / 2.0;

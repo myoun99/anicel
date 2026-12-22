@@ -10,6 +10,7 @@ import 'package:anicel/src/ui/storyboard_tab_host.dart';
 
 import '../../helpers/app_shortcuts.dart';
 import '../../helpers/home_page_probes.dart';
+import '../../helpers/the_bottom_panel_up.dart';
 import '../../helpers/until_the_panel_pictures_land.dart';
 
 /// 🗣️H76 (card no-conte-layer-shows-the-add-button): 「콘티에서 콘티
@@ -37,6 +38,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
+    await pullTheBottomPanelUp(tester);
     await useAnicelKeys(tester);
     final session = sessionOf(tester);
     await showStoryboardPanel(tester);

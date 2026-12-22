@@ -1,8 +1,15 @@
 import 'dart:collection';
 
+import '../../models/canvas_point.dart';
+import '../../core/argb_channels.dart';
 import '../../models/canvas_size.dart';
+import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
+import '../../models/mask_outline.dart';
+import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../../models/timeline_exposure.dart';
+import '../guide_geometry.dart' show GuideTransform;
+import '../mask_cut.dart';
 import 'ae_script.dart';
 
 /// [effect] as the After Effects effect nearest it, over a comp [frames]
@@ -45,7 +52,10 @@ AeEffect? aeEffectOf(
     EffectKind.radialBlur => kin.radialBlur(),
     EffectKind.cameraLensBlur => kin.cameraLensBlur(),
     EffectKind.colorKey => kin.linearColorKey(),
+    // After Effects' masks are its layer's own, no effect of it: [aeMaskOf].
+    EffectKind.mask ||
     EffectKind.celNumber ||
+    EffectKind.layerColor ||
     EffectKind.plugin ||
     EffectKind.equalizer ||
     EffectKind.compressor ||
@@ -53,6 +63,49 @@ AeEffect? aeEffectOf(
     EffectKind.unread => null,
   };
 }
+
+/// [mask], a mask drawn, as the After Effects mask it is, over a comp
+/// [frames] long on [paper] — After Effects' own kind of thing, by its own
+/// names: a path, a mode, Inverted, Mask Feather, Mask Opacity and Mask
+/// Expansion, each what it is in the app (fx-masks-and-mattes).
+///
+/// Its path is keyed in the layer's own pixels, its box's middle, size and
+/// turn in it: After Effects has no box of a mask to key. One switched off
+/// is there in mode None, its path kept.
+AeMask aeMaskOf(
+  LayerEffect mask, {
+  required int frames,
+  required CanvasSize paper,
+  required SplayTreeMap<int, TimelineExposure>? blocks,
+}) => _AeKin(mask, frames: frames, paper: paper, blocks: blocks).mask();
+
+/// The colour a row shows in, as After Effects' Tint — Map Black To its
+/// main colour and Map White To its sub, all of it: what it is there, laid
+/// after every other effect of the layer as the app lays it.
+AeEffect aeLayerColorOf(LayerColor color) => AeEffect(
+  matchName: 'ADBE Tint',
+  values: {
+    'ADBE Tint-0001': AeChannel.still(_aeColor(color.main)),
+    'ADBE Tint-0002': AeChannel.still(_aeColor(color.sub)),
+    'ADBE Tint-0003': const AeChannel.still([100]),
+  },
+);
+
+/// What a layer shows, in its whole colour: After Effects' Shift Channels
+/// with Take Alpha From at Full On, its ninth — a clipping group's base as
+/// the rows clipped to it blend with it (I-92, `CompositeOpaque`).
+const aeWholeAlpha = AeEffect(
+  matchName: 'ADBE Shift Channels',
+  values: {'ADBE Shift Channels-0001': AeChannel.still([9])},
+);
+
+/// [argb] as After Effects holds a colour: each channel 0…1, opaque.
+List<double> _aeColor(int argb) => [
+  argbRed(argb) / 255,
+  argbGreen(argb) / 255,
+  argbBlue(argb) / 255,
+  1,
+];
 
 /// After Effects' Gaussian Blurriness for the app's: AE's sigma is 0.284
 /// of its Blurriness (10, 30, 60 and 100 alike), the app's a third.
@@ -151,20 +204,71 @@ class _AeKin {
   AeEffect linearColorKey() => _ae(
     'ADBE Linear Color Key2',
     {
-      '0003': _channel((at) {
-        final argb = at.color('keyColor');
-        return [
-          ((argb >> 16) & 0xFF) / 255,
-          ((argb >> 8) & 0xFF) / 255,
-          (argb & 0xFF) / 255,
-          1,
-        ];
-      }),
+      '0003': _channel((at) => _aeColor(at.color('keyColor'))),
       '0005': _number((at) => at.parameter('tolerance') / 2.55),
       '0006': const AeChannel.still([0]),
       '0007': _menu('keyOperation'),
     },
   );
+
+  AeMask mask() {
+    final cuts = masksOf(samples, paper: paper.canvasRect);
+    AeChannel number(double Function(MaskCut cut) value) =>
+        AeChannel.sampled(frames, (frame) => [value(cuts[frame])]);
+    // After Effects keys neither: what they are as the comp opens.
+    final MaskCut(:mode, :inverted) = cuts.first;
+    return AeMask(
+      mode: effect.enabled ? mode : null,
+      inverted: inverted,
+      path: AeChannel.sampled(frames, (frame) => _corners(cuts[frame].outline)),
+      feather: number((cut) => cut.feather),
+      opacity: number((cut) => cut.opacity * 100),
+      expansion: number((cut) => cut.expansion),
+      nearer: {
+        if (cuts.any((cut) => cut.mode != mode || cut.inverted != inverted))
+          AeNearer.maskHeldAsItOpens,
+      },
+    );
+  }
+
+  /// [outline]'s corners as After Effects' path takes them ([AeMask.path]):
+  /// a box's four, an ellipse's four points with the handles that round
+  /// them ([_roundness]), every other shape's own. One of no three corners
+  /// covers nothing: its box's middle, three times.
+  static List<double> _corners(MaskOutline outline) {
+    final box = maskBoxPlacement(outline);
+    List<double> corner(CanvasPoint at, {double dx = 0, double dy = 0}) {
+      final GuideTransform(:a, :b, :c, :d) = box;
+      final there = box.apply(at);
+      final (x, y) = (a * dx + c * dy, b * dx + d * dy);
+      return [there.x, there.y, -x, -y, x, y];
+    }
+
+    const r = _roundness / 2;
+    return switch (outline.drawn) {
+      (shape: MaskShape.rect, path: _, laid: _) => [
+        for (final (x, y) in const [
+          (-0.5, -0.5),
+          (0.5, -0.5),
+          (0.5, 0.5),
+          (-0.5, 0.5),
+        ])
+          ...corner(CanvasPoint(x: x, y: y)),
+      ],
+      (shape: MaskShape.ellipse, path: _, laid: _) => [
+        ...corner(CanvasPoint(x: 0, y: -0.5), dx: r),
+        ...corner(CanvasPoint(x: 0.5, y: 0), dy: r),
+        ...corner(CanvasPoint(x: 0, y: 0.5), dx: -r),
+        ...corner(CanvasPoint(x: -0.5, y: 0), dy: -r),
+      ],
+      (shape: _, :final path, laid: _) when path.points.length >= 3 => [
+        for (final at in path.points) ...corner(at),
+      ],
+      _ => [
+        for (var at = 0; at < 3; at += 1) ...corner(CanvasPoint(x: 0, y: 0)),
+      ],
+    };
+  }
 
   /// [matchName]'s effect of [values], at its effect opacity where its kind
   /// takes one ([EffectKind.takesEffectOpacity]) — AE's Compositing Options
@@ -218,6 +322,10 @@ class _AeKin {
     ))
       AeNearer.edgeAsRepeated,
   };
+
+  /// How long a handle rounds a quarter of a circle of radius 1: 4⁄3·(√2 −
+  /// 1), out by less than a 3,000th of the radius.
+  static const double _roundness = 0.5522847498307936;
 
   /// Any Border Type but Black taken as Black, where a frame of the comp
   /// reads one: AE's Directional and Radial Blur read nothing past the

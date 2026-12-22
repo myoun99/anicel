@@ -146,22 +146,6 @@ List<CanvasPoint> cornersOfStampRect(StampRect rect) {
   );
 }
 
-/// The selected dabs through [affine] (the Ctrl+T commit): centers map
-/// exactly, the scalar dab size scales by √|sx·sy| (the plan's mapping —
-/// non-uniform scale approximates through the area factor) and the tip
-/// angle turns with the rotation. Brush properties otherwise untouched.
-List<BrushDab> transformDabs(List<BrushDab> dabs, SelectionAffine affine) {
-  final sizeScale = math.sqrt((affine.sx * affine.sy).abs());
-  return [
-    for (final dab in dabs)
-      dab.copyWith(
-        center: affine.apply(dab.center),
-        size: math.max(dab.size * sizeScale, 0.01),
-        angleDegrees: dab.angleDegrees + affine.rotationDegrees,
-      ),
-  ];
-}
-
 /// The selection region through [affine] — the ants follow the transform.
 CanvasSelectionShape transformShape(
   CanvasSelectionShape shape,

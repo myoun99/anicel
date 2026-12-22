@@ -34,8 +34,8 @@ void main() {
   /// one they all say (`brush_import_result.dart`) — and
   /// `unsupportedLayerKind` ·
   /// `layerEffectsNotApplied` · `clippingNotApplied` · `layerMaskNotApplied`
-  /// · `lockNotImported` every decoder's one word for each
-  /// (`import_warning.dart`).
+  /// · `lockNotImported` every decoder's one word for each, and
+  /// `trackMatteNotApplied` the layered files' (`import_warning.dart`).
   const keys = [
     'psdBitDepth',
     'psdVectorMask',
@@ -84,8 +84,6 @@ void main() {
     'brushPackNewer',
     'brushPackEmpty',
     'brushPackDamaged',
-    'sheetFormNotOurs',
-    'sheetFormNewer',
     'abrTooShort',
     'abrOldVersion',
     'abrUnknownVersion',
@@ -99,8 +97,14 @@ void main() {
     'layerEffectsNotApplied',
     'clippingNotApplied',
     'layerMaskNotApplied',
+    'trackMatteNotApplied',
     'lockNotImported',
     'celLeftOutUnread',
+    'tdtsHasNoSuchTerm',
+    'tdtsHasTermByStrength',
+    'tdtsHasNoWritingBeside',
+    'xdtsTermToeiLacks',
+    'xdtsTermToeiHasByStrength',
   ];
 
   for (final language in translated) {

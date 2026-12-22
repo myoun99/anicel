@@ -3,6 +3,7 @@ import 'camera_instruction.dart';
 import 'camera_moves.dart';
 import 'camera_work_marks.dart' show cameraKeyLabel;
 import 'cut.dart';
+import 'cut_edges.dart';
 import 'cut_id.dart';
 import 'exposure_instruction.dart' show StrengthWords;
 import 'frame.dart'
@@ -359,6 +360,7 @@ class TimesheetColumn {
     this.previewCellsBuilder,
     this.crossesCutEnd = false,
     this.spillInLeadFrames,
+    this.cutEdges = CutEdges.none,
   });
 
   final TimesheetColumnKind kind;
@@ -397,6 +399,10 @@ class TimesheetColumn {
   /// lays its words out from that head and shows its own part (F-358).
   final int? spillInLeadFrames;
 
+  /// SE columns: where the track's cuts begin and end on the sheet's rows,
+  /// which a line crossing them is shared out at (F-729).
+  final CutEdges cutEdges;
+
   /// SE columns: whether a sound from an earlier cut spills into row 0 —
   /// the timeline's start-side `~`, printed at the column's first row.
   bool get spillsInAtStart => spillInLeadFrames != null;
@@ -433,8 +439,8 @@ class TimesheetDocument {
     required this.episode,
     required this.artist,
     required this.printedLogo,
-    required this.pageMemos,
-    required this.rightPageMemos,
+    required this.memo,
+    required this.rightMemo,
     required this.pageFixedLines,
     required this.visibleHeaderFields,
     required this.exposureBarThreshold,
@@ -472,6 +478,9 @@ class TimesheetDocument {
     // cut; [cutStartFrame] is the cut's global start on its track.
     List<Layer> trackSeLayers = const [],
     int cutStartFrame = 0,
+    // Where that track's cuts begin and end, on its own frames: what a line
+    // crossing them is shared out at (F-729).
+    CutEdges cutEdges = CutEdges.none,
     // The track's transition spans on the GLOBAL axis. Only the ones that
     // CROSS one of this cut's boundaries matter, and what they buy the
     // sheet is のりしろ: the frames drawn outside the conte 尺 so the two
@@ -516,6 +525,7 @@ class TimesheetDocument {
     final sources = SheetSources.of(
       cut: cut,
       trackSeLayers: trackSeLayers,
+      cutEdges: cutEdges,
       cutStartFrame: cutStartFrame,
       transitionSpans: transitionSpans,
     );
@@ -607,6 +617,7 @@ class TimesheetDocument {
           playbackFrameCount,
           dataSheet,
           sources.clipToSheet,
+          cutEdges: sources.cutEdges,
           drawnFrameCount: drawnFrameCount,
           sheetOf: cut.id,
           unnamedMark: unnamedMark,
@@ -628,8 +639,8 @@ class TimesheetDocument {
       episode: info.episode,
       artist: cut.metadata.staffNameFor(sheetArtistMark),
       printedLogo: xdtsForm == null ? null : info.logoAssetPath,
-      pageMemos: cut.metadata.pageNotes,
-      rightPageMemos: cut.metadata.rightPageNotes,
+      memo: cut.metadata.memo,
+      rightMemo: cut.metadata.rightMemo,
       pageFixedLines:
           fixedLinesOfPages?.call((
             count: pageCount,
@@ -673,6 +684,7 @@ class TimesheetDocument {
     int playbackFrameCount,
     bool dataSheet,
     Layer Function(Layer displayClone) clipToSheet, {
+    required CutEdges cutEdges,
     required int drawnFrameCount,
     required CutId sheetOf,
     required InbetweenMark unnamedMark,
@@ -694,6 +706,7 @@ class TimesheetDocument {
       spillInLeadFrames: slot < seSlots.length
           ? seSlots[slot].spillInLeadFrames
           : null,
+      cutEdges: cutEdges,
       cells: slot < seSlots.length
           ? timesheetLayerCells(
               layer: seSlots[slot].layer,
@@ -755,23 +768,30 @@ class TimesheetDocument {
   /// XDTS sheet (I-162-Q5); none on one of our own or in a work with none.
   final String? printedLogo;
 
-  /// The Direction memo printed in each page's memo band, by page
-  /// ([CutMetadata.pageNotes]) — editable in place on the sheet, the
-  /// person's alone. ↩️A new direction wrote its shorthand into it
-  /// (R5-⑥) until I-72 took that out.
-  final List<String> pageMemos;
+  /// The Direction memo printed in the first page's memo band
+  /// ([CutMetadata.memo]) — editable in place on the sheet, the person's
+  /// alone. ↩️A new direction wrote its shorthand into it (R5-⑥) until I-72
+  /// took that out.
+  final String memo;
 
-  /// The memo on the right of each page's band ([CutMetadata.rightPageNotes]).
-  final List<String> rightPageMemos;
+  /// The memo on the right of the first page's band
+  /// ([CutMetadata.rightMemo]).
+  final String rightMemo;
 
-  /// The memo on [side] of page [page], empty where none is written (F-301).
-  String memoTextOf(int page, {SheetMemoSide side = SheetMemoSide.left}) {
-    final memos = switch (side) {
-      SheetMemoSide.left => pageMemos,
-      SheetMemoSide.right => rightPageMemos,
-    };
-    return page >= 0 && page < memos.length ? memos[page] : '';
-  }
+  /// Whether page [page] holds the memos: the first alone. The pages after
+  /// it keep their band — its fixed lines and the ink on it — with no memo
+  /// to print or type (🗣️F-740, [CutMetadata.memo]).
+  static bool holdsMemos(int page) => page == 0;
+
+  /// The memo on [side] of page [page], empty on a page that holds none
+  /// ([holdsMemos]).
+  String memoTextOf(int page, {SheetMemoSide side = SheetMemoSide.left}) =>
+      !holdsMemos(page)
+      ? ''
+      : switch (side) {
+          SheetMemoSide.left => memo,
+          SheetMemoSide.right => rightMemo,
+        };
 
   /// What each page writes of itself over its memos, by page: a conte cell's
   /// fixed lines (`SheetFixedLines`, F-542), never in a memo.
@@ -1162,19 +1182,8 @@ class _LayerCellsPass {
   /// TIMELINE keeps the authored position untouched).
   final mergedBlockStarts = <int>{};
 
-  /// The 止め condition (UI-R11 #15): the layer DISPLAYS as one cel held
-  /// from row 1 — a single authored block whose visual start is frame 0
-  /// (its own start, or a front-hold lead-in reaching 0).
-  late final bool singleCelDisplay = () {
-    var authoredBlockCount = 0;
-    for (final entry in entries) {
-      if (!entry.value.ghost) {
-        authoredBlockCount += 1;
-      }
-    }
-    final displaysFromRowZero = entries.isNotEmpty && entries.first.key == 0;
-    return authoredBlockCount == 1 && displaysFromRowZero;
-  }();
+  /// The 止め condition (UI-R11 #15, [laneIsWrittenHeld]).
+  late final bool writtenHeld = laneIsWrittenHeld(entries);
 
   /// Every entry in row order: a ghost chain prints as one shape, a
   /// merged block prints nothing of its own, an authored block prints its
@@ -1246,7 +1255,7 @@ class _LayerCellsPass {
           chainEndExclusive: chainEndExclusive,
           rowsEnd: rowsEnd,
         );
-      } else if (singleCelDisplay && !dataSheet) {
+      } else if (writtenHeld && !dataSheet) {
         _writeHoldWord(rowsEnd: rowsEnd);
       } else {
         // 🗣️F-647 ③ (유저 2026-12-04): the NOTATION sheet held a layer's

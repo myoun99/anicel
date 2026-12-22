@@ -26,7 +26,7 @@ use super::landing::{self, Asked, Finished, Laid, Landed, Over};
 use super::mix::{Ground, Step, ground_of};
 use super::stamp::{Gradient, Paint, Shape as GradientShape, Source, StampLanding};
 use super::stroke::{Stroke, ground_of_rubs};
-use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Table, Texture, Turn};
+use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Sweep, Table, Texture, Turn};
 use crate::device::{
     Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
 };
@@ -47,6 +47,7 @@ const EDGE_HELD: u32 = 2;
 const ERASE: u32 = 4;
 const SECOND: u32 = 8;
 const PAPER: u32 = 16;
+const DARKEST: u32 = 32;
 
 /// A dab as the app hands one over, field by field `Dab`'s: a round tip
 /// where `coverage` is not null, a bitmap one where `texture` is not, else
@@ -76,6 +77,9 @@ pub struct DabSpec {
     /// and down its columns, in texels — 0 for none.
     across: f64,
     down: f64,
+    // The stretch it sweeps (`Sweep`), where `stamps` is not 0.
+    back: [f64; 2],
+    start_size: f64,
     texture: *const Texture,
     coverage: *const Table,
     pile: *const Table,
@@ -88,6 +92,7 @@ pub struct DabSpec {
     /// The mixing step whose colour it lays in place of `colour`
     /// (`Mixing`), [`NO_STEP`] for none.
     mix: u32,
+    stamps: u32,
 }
 
 /// `DabSpec::mix` of a dab that lays its own colour.
@@ -175,11 +180,17 @@ unsafe fn dab_of<'a>(spec: &'a DabSpec, profile: Option<&'a RoundProfile<'a>>) -
         edge_held: has(EDGE_HELD),
         erase: has(ERASE),
         second: has(SECOND),
+        darkest: has(DARKEST),
         shape,
         turn: Turn { cos: spec.cos, sin: spec.sin, roundness: spec.roundness },
         // SAFETY: see the function's contract.
         evening: unsafe { spec.evening.as_ref() },
         density: has(PAPER).then_some(spec.density),
+        sweep: (spec.stamps != 0).then_some(Sweep {
+            back: spec.back,
+            start_size: spec.start_size,
+            stamps: spec.stamps,
+        }),
     }
 }
 
@@ -539,7 +550,7 @@ unsafe fn told_of(
 }
 
 /// Piles `dabs`, `count` of them, in their order, over the paper — `paper`,
-/// null for none, at `paper_scale` px a texel, 高さ where `paper_height` —
+/// null for none, at `paper_scale` px a texel, met by `paper_mode` —
 /// with a second tip shown by `second_mode` at `second_density` where that
 /// is not -1. Where `under` is not null the pile is a mixing brush's: its
 /// `steps`, `step_count` of them, `first` the first's place in the stroke's
@@ -580,7 +591,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     count: usize,
     paper: *const Texture,
     paper_scale: f64,
-    paper_height: bool,
+    paper_mode: u32,
     second_mode: i32,
     second_density: f64,
     steps: *const StepSpec,
@@ -621,7 +632,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
         // nothing elsewhere reads more of it than its count, which any
         // thread may (`Stroke::bytes_at`).
         let stroke = unsafe { &mut *stroke };
-        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, height: paper_height });
+        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, mode: paper_mode });
         let ground = match &mixing {
             None => None,
             Some((steps, told, pages)) => match under_steps(stroke, steps, first, told) {
@@ -812,7 +823,7 @@ pub unsafe extern "C" fn gpu_engine_blurs_let_go(blurs: *mut Blurs) {
 
 /// Rubs `dabs`, `count` of them, each at its box radius of `radii`, into
 /// `stroke`'s picture, over the paper — `paper`, null for none, at
-/// `paper_scale` px a texel, 高さ where `paper_height` —: each tile their
+/// `paper_scale` px a texel, met by `paper_mode` —: each tile their
 /// blur reads that the stroke has not read yet made first of the cel's,
 /// which `ground` coordinates tell of (`coordinates` their column and row,
 /// `under` the cel's tile at each as a tile set names one, the app
@@ -850,7 +861,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
     count: usize,
     paper: *const Texture,
     paper_scale: f64,
-    paper_height: bool,
+    paper_mode: u32,
 ) {
     // SAFETY: see the function's contract.
     let (engine, specs, radii) = unsafe {
@@ -873,7 +884,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
         // contract); and nothing elsewhere reads more of the stroke than its
         // count, which any thread may (`Stroke::bytes_at`).
         let (stroke, blurs, composite) = unsafe { (&mut *stroke, &mut *blurs, &*composite) };
-        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, height: paper_height });
+        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, mode: paper_mode });
         let tools = (blurs, composite, pages.as_slice());
         // SAFETY: the specs point at what `piled` holds.
         let rubbed = unsafe {
@@ -984,9 +995,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_blur_unwaited(
     // SAFETY: what `put` holds is let go of on the engine's thread, after
     // it; `told` is one any thread may call (the function's contract).
     let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
-    let landed = given.into_iter().map(|at| (Change::Inked, Some(at), None)).collect();
     // SAFETY: see the function's contract.
-    unsafe { reported(Some(landed), places, changes, inks) }
+    unsafe { reported_on_their_way(given, places, changes, inks) }
 }
 
 /// Lays `stroke` on the `count` tiles asked — `asks` their column and row,
@@ -1088,9 +1098,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_unwaited(
     // SAFETY: what `put` holds is let go of on the engine's thread, after
     // it; `told` is one any thread may call (the function's contract).
     let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
-    let landed = given.into_iter().map(|at| (Change::Inked, Some(at), None)).collect();
     // SAFETY: see the function's contract.
-    unsafe { reported(Some(landed), places, changes, inks) }
+    unsafe { reported_on_their_way(given, places, changes, inks) }
 }
 
 /// What each of the `count` tiles a stroke's landings put — `tiles`, each
@@ -1262,6 +1271,26 @@ pub(crate) unsafe fn reported(
         }
     }
     landed.len() as isize
+}
+
+/// [`reported`] of the places a landing with no wait was given
+/// ([`Pool::lands_unwaited`]): each inked, and where its ink lies not said
+/// — nothing has asked the GPU.
+///
+/// 🚨ONE TAIL (rule of three, 공통 2026-12-19): a stroke's step, a blur's
+/// and the letters' plate each spelled it, and a stamp's came.
+///
+/// # Safety
+/// As [`reported`]'s.
+pub(crate) unsafe fn reported_on_their_way(
+    given: Vec<TileAt>,
+    places: *mut u32,
+    changes: *mut u8,
+    inks: *mut i32,
+) -> isize {
+    let landed = given.into_iter().map(|at| (Change::Inked, Some(at), None)).collect();
+    // SAFETY: see the function's contract.
+    unsafe { reported(Some(landed), places, changes, inks) }
 }
 
 /// A change as the app reads one: 0 the same, 1 inked, 2 cleared.
@@ -1715,6 +1744,73 @@ pub unsafe extern "C" fn gpu_engine_stamp_land(
         // SAFETY: see the function's contract.
         unsafe { reported(landed, places, changes, inks) }
     })
+}
+
+/// [`gpu_engine_stamp_land`] unasked whether a result is the tile under it,
+/// with no wait for its caller, as [`gpu_engine_stroke_land_unwaited`] lands
+/// a stroke's step: the places are booked here, and the picture over them
+/// made and put on the engine's thread ([`Pool::lands_unwaited`], which says
+/// how `told` is called with `number`). Writes each one's `places` and
+/// `changes` — inked, every one — and returns how many it gave a slot, the
+/// first of them.
+///
+/// 🚨WHY UNWAITED (card the-ui-isolate-still-waits-for-the-gpu-in-places,
+/// 2026-12-19): a cel's texts are laid over it as it is drawn — under the
+/// pen a tile at a time, and again at the first build after each commit —,
+/// and each plate waited for the GPU there. The finish told of later
+/// ([`gpu_engine_stamp_finish_unwaited`]) answers no build: it has no tile
+/// to show till the GPU has said.
+///
+/// # Safety
+/// As [`gpu_engine_stamp_land`]'s, `landing`, `composite`, `picture` and
+/// `mask` let go of after this; `told` is one any thread may call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gpu_engine_stamp_land_unwaited(
+    landing: *const StampLanding,
+    engine: *const Engine,
+    composite: *const Composite,
+    pool: *mut Pool,
+    cel: u32,
+    picture: *const StampPicture,
+    left: i32,
+    top: i32,
+    within: *const i32,
+    asks: *const i32,
+    under: *const u32,
+    count: usize,
+    opacity: u32,
+    mode: u32,
+    mask: *const MaskPlane,
+    places: *mut u32,
+    changes: *mut u8,
+    inks: *mut i32,
+    told: Listener,
+    number: u64,
+) -> isize {
+    // SAFETY: see the function's contract.
+    let asked = unsafe { asked_of(asks, under, count, &*pool) };
+    // SAFETY: see the function's contract.
+    let (engine, pool, within) = unsafe { (&*engine, &mut *pool, *within.cast::<[i32; 4]>()) };
+    let put = move |engine: &Engine, writing: &Writing| {
+        // SAFETY: each is let go of on this thread, after this (the
+        // function's contract).
+        let (landing, composite, picture, mask) = unsafe { (&*landing, &*composite, &*picture, mask.as_ref()) };
+        let mask = mask.map(MaskPlane::mask);
+        let laid = Laid { opacity, mode, mask: mask.as_ref() };
+        let boxed = picture.boxed()?;
+        let source = Source::Picture { picture: &boxed, at: (left, top), within };
+        let mut encoding = Encoding::new(engine);
+        let out = landing.made_on(&mut encoding, engine, (composite, writing.pages()), &source, &asked, &laid)?;
+        let put = writing.put_from_on(&mut encoding, engine, &out, 0..asked.len());
+        encoding.submit();
+        put
+    };
+    // SAFETY: what `put` holds is let go of on the engine's thread, after
+    // it; `told` is one any thread may call (the function's contract).
+    let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
+    // SAFETY: see the function's contract.
+    unsafe { reported_on_their_way(given, places, changes, inks) }
 }
 
 /// What a finish is told by: its landing finished, or nothing.

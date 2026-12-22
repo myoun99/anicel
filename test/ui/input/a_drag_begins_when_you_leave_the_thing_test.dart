@@ -136,10 +136,15 @@ void main() {
         // I-131: a palette's place is stood on too — a press picks its
         // colour, or fills it — and a drag moves it to another place.
         'lib/src/ui/color/color_palettes.dart',
+        // 🗣️유저 2026-12-19: 「드래그랑 일반 클릭(버튼 안에서 손 떼면?)
+        // 이렇게 두가지로」 — a row's matte button is stood on: let go of
+        // inside it opens its list, and a drag out of it links the row.
+        'lib/src/ui/timeline/layer_matte_button.dart',
       ]),
       reason:
-          '⛔the brush cell, the group tab and the palette place are the '
-          'drag sources you must first STAND on. A fourth name here is '
+          '⛔the brush cell, the group tab, the palette place and the matte '
+          'button are the '
+          'drag sources you must first STAND on. A fifth name here is '
           'either a new standing '
           'surface — say so at the site — or F-126 quietly coming undone '
           'somewhere it was never the question',

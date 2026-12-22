@@ -106,8 +106,12 @@ void main() {
       ),
     );
     expect(
-      ofItsOwn.where((layer) => layer.name == 'A1s').map((l) => l.mark),
-      [given],
+      [
+        for (final layer in ofItsOwn)
+          if (layer.frames.any((frame) => frame.name == '1'))
+            (layer.name, layer.mark),
+      ],
+      [('A', given)],
       reason: 'the new cut\'s row of the file',
     );
   });

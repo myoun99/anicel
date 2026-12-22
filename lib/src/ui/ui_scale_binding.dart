@@ -70,7 +70,7 @@ mixin UiScaleViewConfiguration on RendererBinding {
         view.physicalConstraints,
       ),
       rawDevicePixelRatio: view.devicePixelRatio,
-      uiScale: AppUiScale.value.value,
+      uiScale: AppUiScale.drawn,
     );
   }
 
@@ -115,7 +115,7 @@ mixin UiScaleViewConfiguration on RendererBinding {
     // test binding cannot wear a copy of it. It used to, and that made the
     // wire untestable: deleting the production `addListener` left every
     // test green because the test binding had its own.
-    AppUiScale.value.addListener(handleUiScaleChanged);
+    AppUiScale.stop.addListener(handleUiScaleChanged);
   }
 
   /// Mirrors `GestureBinding`'s own queue, whose field is private. Without
@@ -128,7 +128,7 @@ mixin UiScaleViewConfiguration on RendererBinding {
     if (raw == null) {
       return null;
     }
-    final scale = AppUiScale.value.value;
+    final scale = AppUiScale.drawn;
     return raw * (scale.isFinite && scale > 0 ? scale : 1.0);
   }
 

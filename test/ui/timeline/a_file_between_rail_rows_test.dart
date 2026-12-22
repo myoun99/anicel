@@ -17,7 +17,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/import/import_layer_spot.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
-import 'package:anicel/src/ui/media/media_drop_verdict.dart';
+import 'package:anicel/src/ui/widgets/drop_verdict.dart';
 import 'package:anicel/src/ui/timeline/layer_drop_policy.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart';
 import 'package:anicel/src/ui/timeline/layer_timeline_display_adapter.dart';
@@ -234,7 +234,7 @@ void main() {
         home: Scaffold(
           body: verdict == null
               ? body
-              : MediaDropVerdictScope(verdict: verdict, child: body),
+              : DropVerdictScope(verdict: verdict, child: body),
         ),
       ),
     );

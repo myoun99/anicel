@@ -91,6 +91,7 @@ class _TimesheetSePass {
     Canvas canvas, {
     required TimesheetCell cell,
     required int lead,
+    required CutEdges cutEdges,
     required int row,
     required int rowCount,
     required double columnLeft,
@@ -139,6 +140,7 @@ class _TimesheetSePass {
       start: cell,
       spanOffset: 0,
       lead: lead,
+      cutEdges: cutEdges,
       row: row,
       rowCount: rowCount,
       centerX: centerX,
@@ -243,6 +245,13 @@ class _TimesheetSePass {
   /// keep (`_paintInstructionMarkSlice`): the geometry derives from the
   /// cell's place in its span, and each half paints only its own rows.
   ///
+  /// 🗣️F-729-Q1 (유저 2026-12-20): where the words are too many for the
+  /// span's rows, the ones across one of [cutEdges] — the track's, on this
+  /// half's rows — are of one side of it, and each side's share its rows
+  /// evenly. Mine (타임라인/콘티, 관제's word on the card: 「용지의 단 · 쪽
+  /// 경계에 걸린 글자도 같은 법으로 볼 것」): this half's own ends are edges
+  /// too, so no glyph prints across the foot of a column.
+  ///
   /// ↩️F-78 (09-11) pinned 「the half it runs on into keeps NONE of its
   /// writing」 — to kill a mutant of the culling walk, not by any decision
   /// about the page; F-165 is the decision, and it is the opposite.
@@ -251,6 +260,7 @@ class _TimesheetSePass {
     required TimesheetCell start,
     required int spanOffset,
     required int lead,
+    required CutEdges cutEdges,
     required int row,
     required int rowCount,
     required double centerX,
@@ -278,6 +288,11 @@ class _TimesheetSePass {
       extent: spanBottom - spanTop,
       frames: frames,
       spacing: start.seSpacing ?? SeDialogueSpacing.standard,
+      edges: [
+        -first,
+        ...cutEdges.within(first, first + frames),
+        rowCount - first,
+      ]..sort(),
       shownFrom: top - spanTop,
       shownTo: bottom - spanTop,
       style: styleInked(

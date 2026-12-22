@@ -17,7 +17,7 @@ import '../persistence/app_support_path.dart';
 /// silent kill is one that writes BEFORE the kill.
 ///
 /// So this leaves a breadcrumb around the work most likely to be the
-/// last thing the app ever does, flushed to disk as it goes. At the next
+/// last thing the app ever does, written out as it goes. At the next
 /// launch an unclosed entry says two things a crash report would have:
 /// that the app died in the middle of that work, and how big it had
 /// grown when it did.
@@ -63,9 +63,17 @@ abstract final class MemoryBlackBox {
 
   /// Notes that [what] is starting, and how much room there was.
   ///
-  /// Synchronous and flushed on purpose: an async write that is still
-  /// queued when the process is killed records nothing, which is the one
-  /// outcome this must not have.
+  /// Synchronous on purpose: an async write that is still queued when the
+  /// process is killed records nothing, which is the one outcome this must
+  /// not have.
+  ///
+  /// ⛔And not flushed to the disk. A line written is the OS's, and the
+  /// process's death does not take it (🔬20 of 20 processes killed right
+  /// after the write left theirs, Surface, 2026-12-19) — only the machine's
+  /// does, and that is no memory kill. ↩️Each line was flushed till that
+  /// day, and a save's two held the UI isolate for as long as the disk had
+  /// other work: 2 to 56 ms each beside another program's writing, 1 ms
+  /// unflushed (card keep-every-save-light-and-every-file-small).
   static void begin(String what) => _append('BEGIN $what');
 
   /// Notes that [what] finished. An entry with no END is the signature of
@@ -83,7 +91,6 @@ abstract final class MemoryBlackBox {
       file.writeAsStringSync(
         '$stamp $line footprint=$footprint available=$available\n',
         mode: FileMode.append,
-        flush: true,
       );
     } on Object {
       // A diagnostic that can fail a save is worse than no diagnostic.

@@ -35,7 +35,7 @@ use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, TILE_WGSL, encode, encode_cleared, fits, flat, pipeline, pipeline_unzeroed,
+    Encoded, ISQRT_WGSL, Laid, TILE_WGSL, encode, encode_laid, fits, flat, pipeline, pipeline_unzeroed,
     plane, whole, words_buffer,
 };
 
@@ -94,6 +94,21 @@ impl TileRect {
             && right <= grid[2]
             && bottom <= grid[3]
     }
+
+    /// Whether each of its tiles is one of `outer`'s.
+    pub(crate) fn lies_in(&self, outer: TileRect) -> bool {
+        let ([left, top, right, bottom], grid) = (self.pixels(), outer.pixels());
+        left >= grid[0] && top >= grid[1] && right <= grid[2] && bottom <= grid[3]
+    }
+}
+
+/// Of a run's rectangle, the `tiles` it puts again, what it puts lying
+/// first as `under` holds it — what a run before put over the same
+/// rectangle, laid out as this one puts — or as nothing where none is.
+#[derive(Clone, Copy)]
+pub(crate) struct Again<'a> {
+    pub(crate) tiles: TileRect,
+    pub(crate) under: Option<&'a wgpu::Buffer>,
 }
 
 /// What a chain's op hands the next (`kernels::chain`): the tiles,
@@ -387,8 +402,9 @@ fn plane_turns(dispatches: &[Dispatch]) -> Vec<[Option<usize>; 2]> {
 
 /// Runs `dispatches` of `pipeline` over `tiles` — what is handed in over
 /// `rect` (`hands[0]`) — with planes of `plane` bytes between them, on
-/// bindings of `room` bytes, and `taps` bound fifth where given; returns
-/// what the last one put, as `hands[1]` says, nothing where it put none.
+/// bindings of `room` bytes, and `more` bound from the fifth on; returns
+/// what the last one put, as `hands[1]` says: where it put none, nothing
+/// — or what `under` holds there, where given ([`Again`]).
 /// Submits the work; the caller waits. The dispatches may be a picture's
 /// bands one after another ([`bands`]), each reading what is handed in
 /// first and putting what it hands out last: the planes go to each in
@@ -403,7 +419,7 @@ fn run(
     (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
     (plane_bytes, room): (u64, u64),
     dispatches: &[Dispatch],
-    taps: Option<&wgpu::Buffer>,
+    (more, under): (&[&wgpu::Buffer], Option<&wgpu::Buffer>),
 ) -> Option<Lent> {
     let groups = dispatches.iter().map(|d| d.groups);
     checked(engine, tiles, (rect, hands, room), &[plane_bytes], groups)?;
@@ -416,7 +432,8 @@ fn run(
     let turns = plane_turns(dispatches);
     let held = turns.iter().flatten().flatten().max().map_or(0, |&last| last + 1);
     let planes: Vec<Lent> = (0..held).map(|_| engine.spares.of(engine, plane_bytes)).collect();
-    // Nothing outside the pixels a blur puts: zeroed with the passes.
+    // Nothing outside the pixels a blur puts — or what lies under it there:
+    // laid with the passes.
     let put_bytes = hands[1].bytes(rect);
     let out = engine.spares.of(engine, put_bytes);
     let uniforms: Vec<[wgpu::Buffer; 2]> = dispatches
@@ -437,7 +454,7 @@ fn run(
             let from = read.map_or(tiles, |plane| planes[plane].buffer());
             let to = put.map_or(out.buffer(), |plane| planes[plane].buffer());
             let mut bound = vec![(0, held), (1, from), (2, to), (3, own)];
-            bound.extend(taps.map(|taps| (4, taps)));
+            bound.extend((4..).zip(more.iter().copied()));
             Encoded {
                 pipeline,
                 bound: whole(&bound),
@@ -445,6 +462,6 @@ fn run(
             }
         })
         .collect();
-    encode_cleared(engine, &[(out.buffer(), put_bytes)], &encoded);
+    encode_laid(engine, &[Laid { buffer: out.buffer(), bytes: put_bytes, under }], &encoded);
     Some(out)
 }

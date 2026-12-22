@@ -57,7 +57,6 @@ import 'color/color_palettes.dart' show paletteSettingsEntries;
 import 'color/color_panels.dart'
     show ColorPickerKind, ColorPickerPanel, ColorPickerView, colorViewEntries;
 import 'color/color_slot_pair.dart';
-import 'color/palette_file_import.dart';
 import 'theme/app_theme.dart';
 import 'brush/brush_hand_settings_store.dart';
 import 'brush/brush_preset_panel.dart';
@@ -102,8 +101,10 @@ import 'menu/project_open_door.dart' show ProjectPick;
 import '../services/import/import_layer_spot.dart';
 import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
-import 'media/media_drop_verdict.dart';
+import 'widgets/drop_verdict.dart';
 import 'media/media_pool_chooser.dart';
+import 'paste_outside_picture.dart'
+    show bringInTheOutsidePicture, bringTheOutsidePicture;
 import 'playback/playback_clock_mount.dart';
 import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
@@ -127,8 +128,7 @@ import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
 import 'dialogs/fx_plugin_install_flow.dart';
-import 'dialogs/fx_preset_doors.dart' show bringFxPresetFile;
-import 'dialogs/sheet_form_doors.dart' show bringSheetFormFile;
+import 'dialogs/preset_file_doors.dart';
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'dialogs/app_confirm_dialog.dart'
     show
@@ -203,6 +203,8 @@ import 'timeline/timeline_lane_rows.dart' show TimelineLaneFrameRow;
 import 'timeline/timeline_layer_controls_row.dart'
     show TimelineLayerControlsRow;
 import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
+import 'timeline/layer_matte_link.dart'
+    show idleLayerMatteHands, layerMatteFaceOf;
 import 'timeline/layer_rail_window.dart';
 import 'canvas/flip_hud_controller.dart';
 import 'canvas/flip_hud_model.dart';
@@ -460,8 +462,10 @@ class EditorWorkspace extends StatefulWidget {
   /// size sees no change; it is the far ends that move.
   static const double sideDockWidthFraction = 0.18;
 
-  /// Half the window (유저 원문: 「타임라인 세로 = 화면 절반」).
-  static const double bottomDockHeightFraction = 0.5;
+  /// A third of the window (🗣️the-bottom-panel-jumps-on-its-first-pull-Q1,
+  /// 유저 2026-12-20). ↩️Half of it (D37, 유저 원문: 「타임라인 세로 = 화면
+  /// 절반」): 「처음으로 앱 기동시 아래 타임라인패널 되게 위까지 있어서」.
+  static const double bottomDockHeightFraction = 1 / 3;
 
   /// 🚨결정 8 (유저 확정 2026-08-22) — **A RAIL'S CEILING IS A SHARE OF THE
   /// WINDOW, AND OF NOTHING ELSE.**
@@ -493,6 +497,28 @@ class EditorWorkspace extends StatefulWidget {
   static const double bottomPanelHeight = 350;
   static const double sideDockWidth = 260;
 
+  /// How narrow a side dock may be dragged — the least the narrowest panel
+  /// there is, the brush library, is laid whole at.
+  ///
+  /// 🗣️F-723 (유저 2026-12-19: 「더 줄일수있게 … 아무튼 최대한 줄게」). ONE
+  /// number for a rail, whichever side it is on and whatever it holds: what
+  /// a panel needs past it is its own to say, and it scrolls sideways on
+  /// that floor ([EditorPanelTab.minContentWidth]).
+  ///
+  /// 🗣️every-rail-narrows-alike (유저 2026-12-20): 「왼쪽띠의 패널만 이상한
+  /// 제한있는데 띠 구분없이 하자. 통일해서.」 ↩️A rail that held the tool
+  /// settings, open or shut, stopped at what they need — 290 in Korean — by
+  /// the user's own 11-17 and 11-18 (tool-settings-segments-overlap-at-the-
+  /// narrowest-Q1 · Q3), and they stand on the left one as the app opens.
+  /// ↩️160, every dock's on either axis.
+  static const double sideDockLeastWidth = BrushPresetPanel.leastWidth;
+
+  /// The least width a panel drawn for a rail of 160 is laid at — the least
+  /// every rail had until F-723. A rail dragged under it scrolls the panel
+  /// sideways ([EditorPanelTab.minContentWidth]), where its rows would run
+  /// over their own ends.
+  static const double panelLeastWidth = 160;
+
   /// The side dock's opening width for a window [availableWidth] wide,
   /// landed on the device grid.
   ///
@@ -518,8 +544,8 @@ class EditorWorkspace extends StatefulWidget {
   /// landed on the device grid.
   ///
   /// ⚠️Floored the same way and for the same reason as
-  /// [sideDockWidthFor] — half of a short window is less than the timeline
-  /// needs to show a row of blocks.
+  /// [sideDockWidthFor] — a third of a short window is less than the
+  /// timeline needs to show a row of blocks.
   static double bottomDockHeightFallbackFor(
     double availableHeight,
     DeviceGrid grid,
@@ -717,7 +743,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// What the place entrance under a dragged pool file says of it — the
   /// chip's ban (「불가능 = 칩의 금지 표시」). One per workspace, because one
   /// drag is in flight at a time.
-  final ValueNotifier<bool?> _mediaDropVerdict = ValueNotifier<bool?>(null);
+  final ValueNotifier<bool?> _dropVerdict = ValueNotifier<bool?>(null);
 
   /// How the media pool shows its files — a line each or big pictures, each
   /// as it is or as its preset places it (🗣️asset-placement-presets Q4 ·
@@ -1483,6 +1509,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       openFiles: () => unawaited(_pickAndOpen()),
       openPhotos: () => unawaited(_takePhotosIn(PhotoSource.library)),
       openCamera: () => unawaited(_takePhotosIn(PhotoSource.camera)),
+      openClipboard: () => unawaited(_takeTheOutsidePictureIn()),
       openFolder: () => unawaited(_pickFolderAndOpen()),
       openHanded: (handed) => unawaited(_door.open(context, handed)),
       paperEditing: () {
@@ -2064,7 +2091,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   void dispose() {
     _unbindSession(widget.session);
     _foldedStoryboard.dispose();
-    _mediaDropVerdict.dispose();
+    _dropVerdict.dispose();
     _mediaPoolView.dispose();
     _stopwatch.dispose();
     _brushTool.removeListener(_brushPresets.followBrushTool);
@@ -2312,9 +2339,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// reach: an unbounded parent, or a dock too small to pay every section's
   /// floor at once.
   // No panel insists on a WIDTH any more — see [_defaultRegionMinWidth] for
-  // the two decisions (R3 #11, scrollbar-unify-Q1) that took it off. The
-  // tool settings' RAIL does ([_railWidthFloor]): the rail stops, and the
-  // panel still draws at its slot's width.
+  // the two decisions (R3 #11, scrollbar-unify-Q1) that took it off, and
+  // [EditorWorkspace.sideDockLeastWidth] for the rails'.
 
   double? _minContentHeightFor(String tabId) => switch (tabId) {
     // NOT one number for this tab: the x-sheet is the timeline toggled on
@@ -2350,29 +2376,31 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     return panelGroupFloorExtent([for (final tabId in tabs) _tabs.tabFor(tabId)]);
   }
 
-  /// The width a rail is neither dragged nor drawn under while one of its
-  /// groups holds the tool settings — what they need
-  /// ([ToolSettingsPanel.minPanelWidthIn]) and the splitter's band their
-  /// group keeps them off ([DockSplitterEdges]). Null for a rail without
-  /// them.
+  /// How wide a rail no hand has dragged opens: its share of the window
+  /// ([EditorWorkspace.sideDockWidthFor]), and where one of its groups holds
+  /// the tool settings no less than they are laid whole at
+  /// ([ToolSettingsPanel.minPanelWidthIn]) beside the splitter's band their
+  /// group keeps them off ([DockSplitterEdges]) — in ANY group, open or
+  /// shut, so that opening or picking them does not move the rail.
   ///
-  /// 🗣️tool-settings-segments-overlap-at-the-narrowest-Q1 (유저 2026-11-17):
-  /// 「도구 설정이 든 레일은 설정 칸이 서는 폭보다 좁아지지 않게 한다」 —
-  /// ⛔held in ANY group of the rail, open or shut, shown or behind another
-  /// tab: opening or picking it must not move the rail (Q3, 유저 11-18:
-  /// 「닫혀 있어도 건다 — 그 레일은 늘 바닥 이상」).
-  double? _railWidthFloor({required bool right}) {
+  /// ⛔An opening and no floor: a hand takes the rail on down to
+  /// [EditorWorkspace.sideDockLeastWidth], as it does every other.
+  double _railOpening(double availableWidth, {required bool right}) {
+    final grid = DeviceGrid.of(context);
+    final share = EditorWorkspace.sideDockWidthFor(availableWidth, grid);
     const tabId = EditorWorkspace.brushSettingsTabId;
     final at = _layout.locateTab(tabId);
     if (at == null || !_rail._railGroups(right: right).contains(at.dockId)) {
-      return null;
+      return share;
     }
-    final grid = DeviceGrid.of(context);
     final spared = _tabs.tabFor(tabId).sparesSplitters
         ? grid.position(DockEdgeSplitter.thickness)
         : 0.0;
-    // A floor the words need is a clearance: landing short cuts one.
-    return grid.clearance(ToolSettingsPanel.minPanelWidthIn(context) + spared);
+    // A width the words need is a clearance: landing short cuts one.
+    return math.max(
+      share,
+      grid.clearance(ToolSettingsPanel.minPanelWidthIn(context) + spared),
+    );
   }
 
   bool _bottomDockCollapsed = false;
@@ -2639,7 +2667,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 
   /// THE ONE DOOR, with what this workspace holds for it (F-282): the
   /// shell's Open door for projects, the import window, the brush library,
-  /// the fonts, the shortcut presets, the palettes and the fx plugins.
+  /// the fonts, the shortcut presets, the preset shelves and the fx
+  /// plugins.
   OpenedFilesDoor get _door => OpenedFilesDoor(
     openProjects: widget.onOpenProjects,
     // Into the window that stands, when one does (H81) — its 「파일 추가」
@@ -2666,24 +2695,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       final bindings? => importShortcutFiles(bindings, files),
       null => const [],
     },
-    bringPalettes: (name, bytes) async {
-      final current = widget.colorPalette?.value;
-      final change = widget.onColorPaletteChanged;
-      if (current == null || change == null) {
-        return null;
-      }
-      final (:palettes, :said) = importPaletteFile(current, name, bytes);
-      if (palettes != null) {
-        change(palettes);
-      }
-      return said;
-    },
+    bringPresets: (name, bytes) =>
+        bringPresetFile(PresetShelvesScope.of(context), name, bytes),
     bringFxPlugins: (name, bytes) =>
         installFxPluginFile(context, widget.session.fxPlugins, name, bytes),
-    bringSheetForms: (name, bytes) =>
-        bringSheetFormFile(widget.session.sheetForms, name, bytes),
-    bringFxPresets: (name, bytes) =>
-        bringFxPresetFile(widget.session.fxPresets, name, bytes),
   );
 
   /// The top strip's 「파일 열기」 — and the media panel's ＋, which
@@ -2724,6 +2739,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     if (pick.photos.isNotEmpty) {
       await _door.open(context, pick.photos);
     }
+  }
+
+  /// 「파일 열기 ▸ 클립보드」: the picture on the OS's clipboard, through the
+  /// one door as any file — where the import window asks where it goes, a
+  /// new project of its size too.
+  Future<void> _takeTheOutsidePictureIn() async {
+    final copy = await bringTheOutsidePicture(
+      context,
+      () => bringBehindTheWaitWindow(context, bringInTheOutsidePicture),
+    );
+    if (copy == null) {
+      return;
+    }
+    if (!mounted) {
+      SessionScratch.letOpenedCopyGo(copy);
+      return;
+    }
+    await _door.open(context, [handedPath(copy)]);
   }
 
   /// The top strip's 「폴더 열기」: a folder, through the one door as the
@@ -2771,6 +2804,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       openFiles: () => unawaited(_pickAndOpen()),
       openPhotos: () => unawaited(_takePhotosIn(PhotoSource.library)),
       openCamera: () => unawaited(_takePhotosIn(PhotoSource.camera)),
+      openClipboard: () => unawaited(_takeTheOutsidePictureIn()),
       openFolder: () => unawaited(_pickFolderAndOpen()),
       initialPaths: initialPaths,
       picked: picked,
@@ -2841,6 +2875,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         await widget.session.sheetForms.load();
       case SettingsReader.fxPresets:
         await widget.session.fxPresets.load();
+      case SettingsReader.layerColorPresets:
+        await widget.session.layerColorPresets.load();
     }
   }
 
@@ -2888,8 +2924,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         },
         // Every place entrance and the pool are in here: the chip's answer
         // travels between them.
-        child: MediaDropVerdictScope(
-          verdict: _mediaDropVerdict,
+        child: DropVerdictScope(
+          verdict: _dropVerdict,
           // A run's clock ticks here, whatever lies on the floor (Q4,
           // [PlaybackClockMount]).
           child: PlaybackClockMount(
@@ -3035,20 +3071,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // D37: the OPENING width is a fraction of this window.
     // A dock the user has sized keeps its pixels; only a
     // dock that has never been dragged reads this.
-    final opening = EditorWorkspace.sideDockWidthFor(
-      constraints.maxWidth,
-      grid,
-    );
     var leftWidth = room.hasLeftDock
         ? _layout.dockExtent(
             EditorWorkspace.railWidthKey(right: false),
-            fallback: opening,
+            fallback: _railOpening(constraints.maxWidth, right: false),
           )
         : 0.0;
     var rightWidth = room.hasRightDock
         ? _layout.dockExtent(
             EditorWorkspace.railWidthKey(right: true),
-            fallback: opening,
+            fallback: _railOpening(constraints.maxWidth, right: true),
           )
         : 0.0;
     // The gap between the strip and the panel floating
@@ -3073,16 +3105,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       gaps: gaps,
       minCentreWidth: minCenterWidth,
     );
-    // The tool settings' floor before the ceiling: a window too narrow for
-    // both gives the canvas its room first.
-    leftWidth = math.min(
-      math.max(leftWidth, _railWidthFloor(right: false) ?? 0),
-      ceiling,
-    );
-    rightWidth = math.min(
-      math.max(rightWidth, _railWidthFloor(right: true) ?? 0),
-      ceiling,
-    );
+    leftWidth = math.min(leftWidth, ceiling);
+    rightWidth = math.min(rightWidth, ceiling);
     // ⛔The proportional squeeze that stood here is GONE.
     // It scaled BOTH sides by one factor whenever the pair
     // overflowed, which is the other half of 「한쪽을
@@ -3548,14 +3572,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // is on the bottom.
       onTop ? delta : -delta,
       // ↩️It fell back on the fixed 350 while the region is DRAWN at its
-      // D37 opening (half the window), so the first pull of a region
-      // nobody had sized jumped it to 350 and moved on from there — 125px
-      // the wrong way on a 1000px window (found by I-60's corner, which is
-      // this edge). The same opening the drawing reads.
-      fallback: EditorWorkspace.bottomDockHeightFallbackFor(
-        constraints.maxHeight,
-        DeviceGrid.of(context),
-      ),
+      // D37 opening, so the first pull of a region nobody had sized jumped
+      // it to 350 and moved on from there — 125px the wrong way on a 1000px
+      // window (found by I-60's corner, which is this edge). The same
+      // opening the drawing reads.
+      fallback: _docks.bottomDockOpening(constraints.maxHeight),
       // The splitter stops where the
       // panels stop shrinking, and
       // never banks height past what
@@ -3568,18 +3589,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         _verticalDockMinimumExtent(EditorWorkspace.bottomGroupId),
         _docks.bottomDockCeiling(constraints.maxHeight),
       ),
-      // The model's own 640 still
-      // applies here — the region
-      // has always had it, and
-      // lifting it is a separate
-      // decision from fixing the
-      // banking.
-      // 결정 8: the HAND stops at
-      // half the window.
-      maxExtent: math.min(
-        EditorPanelLayoutModel.maxDockExtent,
-        _docks.bottomDockDragCeiling(constraints.maxHeight),
-      ),
+      // 결정 8: the HAND stops at half the window, and at nothing else.
+      // ↩️And at 640, the model's own for a width: a region opening above
+      // it came down to it under the first pixel of a pull
+      // (the-bottom-panel-jumps-on-its-first-pull, 유저 2026-12-20).
+      maxExtent: _docks.bottomDockDragCeiling(constraints.maxHeight),
     );
     return onTop ? used : -used;
   };

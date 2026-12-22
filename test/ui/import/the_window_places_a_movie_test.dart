@@ -662,7 +662,7 @@ void main() {
     Future<String?> sixFrames(WidgetTester tester) =>
         tester.runAsync<String?>(() async {
           final path = '${tempDir.path}${Platform.pathSeparator}take.mp4';
-          return writeEncodedMovie(path, frames: 6) ? path : null;
+          return await writeEncodedMovie(path, frames: 6) ? path : null;
         });
 
     testWidgets('🎯registered, the window names the encode and counts its '
@@ -740,7 +740,7 @@ void main() {
     Future<String?> sixFrames(WidgetTester tester) =>
         tester.runAsync<String?>(() async {
           final path = '${tempDir.path}${Platform.pathSeparator}take.mp4';
-          return writeEncodedMovie(
+          return await writeEncodedMovie(
                 path,
                 frames: 6,
                 sound: (sample) => (sample * 37) % 20000 - 10000,

@@ -32,6 +32,7 @@ import 'layer_label_controls.dart'
         layerBlendSlotWidth,
         layerLaneValueHandsWidth,
         layerLaneValueSlotWidth,
+        layerMatteSlotWidth,
         layerOpacitySlotWidth,
         layerRailColumnWidthsAtOne,
         layerRailColumnWidthsIn,
@@ -139,7 +140,12 @@ double timelineLayerRowGrowthIn(BuildContext context) {
 /// took the 8 gap after the label and 8 of every row's name (143 → 135) —
 /// a row's own buttons take their room out of its name (I-89 Q1, above).
 /// ⚠️That the name gives the 8 is this lane's reading, not their word.
-const double timelineLayerControlsWidth = 365 + layerLaneValueHandsWidth;
+/// 441 → 463 (fx-masks-and-mattes-Q4, 유저 2026-12-19): the track matte's
+/// column — 「그림대로 만든다」, asked with 「행 머리 매트 칸 22px … 모든 행이
+/// 자리를 가진다(타임라인 · X시트 열 · 콘티 패널 레일), 레일이 22px 넓어진다」:
+/// no name gives anything up.
+const double timelineLayerControlsWidth =
+    365 + layerLaneValueHandsWidth + layerMatteSlotWidth;
 
 /// [timelineLayerControlsWidth] with [columns] in place of the 1× ones —
 /// the rail pays for its word-holding columns' growth

@@ -7,6 +7,16 @@ import '../core/collection_equality.dart';
 class OnionPeg {
   const OnionPeg({required this.opacity});
 
+  /// A peg as it comes on, [away] steps past the one nearest the drawing,
+  /// which shows at [first]: the fainter the farther, an eighth of [first]
+  /// a step, so the farthest of [OnionSkinSettings.maxPegs] still shows.
+  ///
+  /// The ONE fall-off: what a peg turned on starts at, whatever turns it
+  /// on, and what the defaults are made of
+  /// (the-onion-skin-count-is-there-but-not-found-Q1).
+  const OnionPeg.fading(double first, {required int away})
+    : opacity = first * (1 - away / OnionSkinSettings.maxPegs);
+
   /// 0 = this peg ghosts nothing.
   final double opacity;
 
@@ -74,23 +84,32 @@ class OnionSkinSettings {
 
   static const OnionPeg _off = OnionPeg(opacity: 0);
 
+  /// What the nearest drawing before and after starts at.
+  static const double defaultFirstBefore = 0.4;
+  static const double defaultFirstAfter = 0.3;
+
   /// Every slot exists from the start (the panel shows all of them at
-  /// once): one drawing each way, the rest silent.
+  /// once): four drawings each way, fading, the rest silent.
+  ///
+  /// 🗣️the-onion-skin-count-is-there-but-not-found-Q1 (유저 2026-12-19):
+  /// 「처음을 자연스럽게 앞4장 뒤4장까지 보이도록 기본값 변경」. ↩️One each way
+  /// and seven empty bars, which a first user took for all there was
+  /// (「어니언 스킨의 장 수를 조절할 수 있으면」).
   static const List<OnionPeg> defaultBeforePegs = [
-    OnionPeg(opacity: 0.4),
-    _off,
-    _off,
-    _off,
+    OnionPeg.fading(defaultFirstBefore, away: 0),
+    OnionPeg.fading(defaultFirstBefore, away: 1),
+    OnionPeg.fading(defaultFirstBefore, away: 2),
+    OnionPeg.fading(defaultFirstBefore, away: 3),
     _off,
     _off,
     _off,
     _off,
   ];
   static const List<OnionPeg> defaultAfterPegs = [
-    OnionPeg(opacity: 0.3),
-    _off,
-    _off,
-    _off,
+    OnionPeg.fading(defaultFirstAfter, away: 0),
+    OnionPeg.fading(defaultFirstAfter, away: 1),
+    OnionPeg.fading(defaultFirstAfter, away: 2),
+    OnionPeg.fading(defaultFirstAfter, away: 3),
     _off,
     _off,
     _off,
@@ -156,8 +175,9 @@ class OnionSkinSettings {
     );
   }
 
-  /// [maxPegs] pegs, whatever the file holds: missing ones take the
-  /// default's, extra ones are dropped.
+  /// [maxPegs] pegs, whatever the file holds: missing ones are silent — a
+  /// file that keeps its pegs shows those and no more —, extra ones are
+  /// dropped. [fallback] for a file that keeps none.
   static List<OnionPeg> _pegsFrom(Object? raw, List<OnionPeg> fallback) {
     if (raw is! List) {
       return fallback;
@@ -167,7 +187,7 @@ class OnionSkinSettings {
         if (i < raw.length && raw[i] is num)
           OnionPeg(opacity: (raw[i] as num).toDouble().clamp(0.0, 1.0))
         else
-          fallback[i],
+          _off,
     ];
   }
 

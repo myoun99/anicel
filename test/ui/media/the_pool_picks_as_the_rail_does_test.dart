@@ -11,8 +11,8 @@ import 'package:anicel/src/models/timeline_selection_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_asset_kind_icon.dart'
     show mediaFolderIcon;
-import 'package:anicel/src/ui/media/media_drop_verdict.dart';
-import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
+import 'package:anicel/src/ui/widgets/drop_verdict.dart';
+import 'package:anicel/src/ui/widgets/answered_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_folder_doors.dart';
 import 'package:anicel/src/ui/media/media_pool_icons.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
@@ -76,7 +76,7 @@ void main() {
               SizedBox(
                 width: width,
                 height: 600,
-                child: MediaDropVerdictScope(
+                child: DropVerdictScope(
                   verdict: verdict,
                   child: ListenableBuilder(
                     listenable: Listenable.merge([session, view]),
@@ -196,7 +196,7 @@ void main() {
       'folder it is let go on', (tester) async {
     final session = await pumpPool(tester);
     final hand = await drag(tester, line(one), tester.getCenter(line(three)));
-    expect(find.byType(MediaPoolDragChip), findsNothing, reason: 'no lift');
+    expect(find.byType(AnsweredDragChip), findsNothing, reason: 'no lift');
     expect(picked(session), files([one, two, three]));
     await hand.up();
     await tester.pumpAndSettle();
@@ -209,7 +209,7 @@ void main() {
       line(two),
       tester.getCenter(key('media-folder-name-${folder.value}')),
     );
-    expect(find.byType(MediaPoolDragChip), findsOneWidget, reason: 'lifted');
+    expect(find.byType(AnsweredDragChip), findsOneWidget, reason: 'lifted');
     expect(verdict.value, isTrue);
     await carry.up();
     await tester.pumpAndSettle();
@@ -227,7 +227,7 @@ void main() {
     final names = <String>[];
     for (var index = 0; ; index += 1) {
       final chip = find.descendant(
-        of: find.byType(MediaPoolDragChip),
+        of: find.byType(AnsweredDragChip),
         matching: key('drag-chip-$index'),
       );
       if (chip.evaluate().isEmpty) {

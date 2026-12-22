@@ -90,6 +90,6 @@ void main() {
   });
 
   test('the page\'s memo is the sample\'s', () {
-    expect(printed().pageMemos, [words.memo]);
+    expect(printed().memo, words.memo);
   });
 }

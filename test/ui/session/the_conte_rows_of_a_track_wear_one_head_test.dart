@@ -7,6 +7,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color_settings.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -219,6 +220,12 @@ void main() {
       }, LayerBlendMode.multiply),
       read: (row) => row.blendMode,
       written: LayerBlendMode.multiply,
+    ),
+    'the colour it shows in': (
+      write: (session, row) =>
+          session.layerColors.toggleLayerColor(row),
+      read: (row) => row.layerColor,
+      written: const LayerColorSettings().first,
     ),
     'the static opacity': (
       write: (session, row) =>

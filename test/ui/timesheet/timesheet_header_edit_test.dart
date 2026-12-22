@@ -10,13 +10,14 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_metadata.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/sheet_memo_side.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/timesheet_info.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_header_edit_layer.dart';
 
 TimesheetDocument _document({
-  List<String> notes = const [],
+  String memo = '',
   int duration = 24,
 }) {
   return TimesheetDocument.fromCut(
@@ -27,7 +28,7 @@ TimesheetDocument _document({
       duration: duration,
       canvasSize: const CanvasSize(width: 1280, height: 720),
       metadata: CutMetadata(
-        pageNotes: notes,
+        memo: memo,
       ).withStaffName(const LayerMark(process: LayerProcess.roughKey), '大川'),
     ),
     projectName: 'Project',
@@ -39,7 +40,7 @@ TimesheetDocument _document({
 const _editorKey = ValueKey<String>('timesheet-header-edit-field');
 
 void main() {
-  late List<(int, String)> committedMemos;
+  late List<(SheetMemoSide, String)> committedMemos;
   late List<(TimesheetHeaderField, String)> committedHeads;
   late TimesheetDocumentLayout layout;
   late Offset layerOrigin;
@@ -54,14 +55,14 @@ void main() {
 
   Future<void> pumpLayer(
     WidgetTester tester, {
-    List<String> notes = const [],
+    String memo = '',
     int duration = 24,
     Set<TimesheetHeaderField> roads = edited,
   }) async {
     committedMemos = [];
     committedHeads = [];
     layout = TimesheetDocumentLayout(
-      document: _document(notes: notes, duration: duration),
+      document: _document(memo: memo, duration: duration),
     );
     final documentSize = layout.documentSize;
 
@@ -81,8 +82,8 @@ void main() {
               child: TimesheetHeaderEditLayer(
                 layout: layout,
                 viewport: CanvasViewport(),
-                onMemoCommitted: (page, side, memo) =>
-                    committedMemos.add((page, memo)),
+                onMemoCommitted: (side, memo) =>
+                    committedMemos.add((side, memo)),
                 headerCommits: {
                   for (final field in roads)
                     field: (text) => committedHeads.add((field, text)),
@@ -97,9 +98,9 @@ void main() {
   }
 
   group('TimesheetHeaderEditLayer', () {
-    testWidgets('tapping the memo band edits the page\'s memo; tapping away '
+    testWidgets('tapping the memo band edits the memo; tapping away '
         'commits it', (tester) async {
-      await pumpLayer(tester, notes: ['カットO.L']);
+      await pumpLayer(tester, memo: 'カットO.L');
 
       await tester.tap(
         find.byKey(const ValueKey<String>('timesheet-memo-edit-p0')),
@@ -114,32 +115,31 @@ void main() {
       await tester.tapAt(layerOrigin + const Offset(5, 5));
       await tester.pumpAndSettle();
 
-      expect(committedMemos, [(0, 'A⋈B O.L')]);
+      expect(committedMemos, [(SheetMemoSide.left, 'A⋈B O.L')]);
       expect(find.byKey(_editorKey), findsNothing);
     });
 
-    // 🗣️F-301 (유저 2026-10-05): 「타임시트의 메모란은 페이지별로 다름 …
-    // 페이지별로 독립」.
-    testWidgets('🚨each page\'s band edits that page\'s memo — the second '
-        'shows its own and commits for itself', (tester) async {
-      await pumpLayer(tester, notes: ['One', 'Two'], duration: 200);
+    // 🗣️F-740 (유저 2026-12-21): 「우리앱도 첫번째 페이지에만 메모란
+    // 작성가능하게. 두번째부턴 삭제」. ↩️F-301 gave every page a memo.
+    testWidgets('🚨the first page alone has the memo fields: a later page\'s '
+        'band types no memo', (tester) async {
+      await pumpLayer(tester, memo: 'One', duration: 200);
+      expect(layout.pageIndexes, [0, 1], reason: '⛔전제: two pages');
 
-      await tester.tap(
-        find.byKey(const ValueKey<String>('timesheet-memo-edit-p1')),
+      for (final key in ['timesheet-memo-edit', 'timesheet-memo-right-edit']) {
+        expect(find.byKey(ValueKey<String>('$key-p0')), findsOneWidget);
+        expect(find.byKey(ValueKey<String>('$key-p1')), findsNothing);
+      }
+      await tester.tapAt(
+        layerOrigin + layout.memoBandRect(1).center,
       );
       await tester.pumpAndSettle();
-      final editor = tester.widget<TextField>(find.byKey(_editorKey));
-      expect(editor.controller!.text, 'Two', reason: 'its own, not page 1\'s');
-
-      await tester.enterText(find.byKey(_editorKey), 'Two!');
-      await tester.tapAt(layerOrigin + const Offset(5, 5));
-      await tester.pumpAndSettle();
-
-      expect(committedMemos, [(1, 'Two!')]);
+      expect(find.byKey(_editorKey), findsNothing);
+      expect(committedMemos, isEmpty);
     });
 
     testWidgets('submitting unchanged text commits nothing', (tester) async {
-      await pumpLayer(tester, notes: ['カットO.L']);
+      await pumpLayer(tester, memo: 'カットO.L');
 
       await tester.tap(
         find.byKey(const ValueKey<String>('timesheet-memo-edit-p0')),

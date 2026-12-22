@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/services/export/ae_effects.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
@@ -224,6 +226,198 @@ void main() {
     expect(ae.enabled, isFalse);
     final frames = ae.values['ADBE Gaussian Blur 2-0001']!.frames!;
     expect(frames.map((value) => value.single), [0, 10 * 1.17, 20 * 1.17]);
+  });
+
+  // fx-masks-and-mattes: a mask is AE's own kind of thing — its layer's,
+  // by its own names. That After Effects draws them so is to be seen there.
+  group('a mask is one of After Effects\' own', () {
+    EffectParameter keyed(Map<int, double> values) => EffectParameter(
+      track: PropertyTrack<double>(
+        keys: {
+          for (final MapEntry(key: frame, :value) in values.entries)
+            frame: PropertyKey<double>(value),
+        },
+      ),
+    );
+
+    /// A mask drawn as [drawn], 20 × 10 about the paper's middle, (20, 10).
+    LayerEffect maskOf(
+      MaskShape drawn, {
+      Map<String, EffectParameter> parameters = const {},
+      Map<int, MaskPath> path = const {},
+      bool enabled = true,
+    }) => LayerEffect(
+      id: const EffectId('m'),
+      kind: EffectKind.mask,
+      enabled: enabled,
+      drawn: drawn,
+      parameters: {
+        maskShapeId: EffectParameter(value: drawn.index.toDouble()),
+        maskWidthId: EffectParameter(value: 20),
+        maskHeightId: EffectParameter(value: 10),
+        ...parameters,
+      },
+      paths: {
+        maskPathId: PropertyTrack<MaskPath>(
+          keys: {
+            for (final MapEntry(key: frame, value: corners) in path.entries)
+              frame: PropertyKey<MaskPath>(corners),
+          },
+        ),
+      },
+    );
+
+    AeMask aeMask(LayerEffect mask, {int frames = 1}) =>
+        aeMaskOf(mask, frames: frames, paper: paper, blocks: null);
+
+    /// Where the corners of a path's value lie.
+    List<List<double>> cornersOf(List<double> path) => [
+      for (var at = 0; at < path.length; at += 6) [path[at], path[at + 1]],
+    ];
+
+    /// The handles of a path's value, in and out of each corner.
+    List<List<double>> handlesOf(List<double> path) => [
+      for (var at = 0; at < path.length; at += 6) path.sublist(at + 2, at + 6),
+    ];
+
+    Matcher near(List<List<double>> corners) => equals([
+      for (final corner in corners)
+        [for (final number in corner) closeTo(number, 1e-9)],
+    ]);
+
+    test('a rectangle is its four corners, straight between, as it is '
+        'turned', () {
+      final still = aeMask(maskOf(MaskShape.rect)).path.value!;
+      expect(
+        cornersOf(still),
+        near([
+          [10, 5],
+          [30, 5],
+          [30, 15],
+          [10, 15],
+        ]),
+      );
+      expect(handlesOf(still).expand((of) => of).every((n) => n == 0), isTrue);
+
+      final turned = aeMask(
+        maskOf(
+          MaskShape.rect,
+          parameters: {maskRotationId: EffectParameter(value: 90)},
+        ),
+      ).path.value!;
+      expect(
+        cornersOf(turned),
+        near([
+          [25, 0],
+          [25, 20],
+          [15, 20],
+          [15, 0],
+        ]),
+        reason: 'clockwise, as After Effects turns',
+      );
+    });
+
+    test('an ellipse is four points and the handles that round it', () {
+      final path = aeMask(maskOf(MaskShape.ellipse)).path.value!;
+      expect(
+        cornersOf(path),
+        near([
+          [20, 5],
+          [30, 10],
+          [20, 15],
+          [10, 10],
+        ]),
+      );
+      const rx = 10 * 0.5522847498;
+      const ry = 5 * 0.5522847498;
+      expect(handlesOf(path), [
+        for (final (x, y) in const [(rx, 0.0), (0.0, ry), (-rx, 0.0), (0.0, -ry)])
+          [
+            closeTo(-x, 1e-6),
+            closeTo(-y, 1e-6),
+            closeTo(x, 1e-6),
+            closeTo(y, 1e-6),
+          ],
+      ]);
+    });
+
+    test('a polygon is its corners as they walk, in its box — and of no '
+        'three it covers nothing', () {
+      MaskPath corners(double top) => MaskPath([
+        CanvasPoint(x: 0, y: top),
+        CanvasPoint(x: 0.5, y: 0.5),
+        CanvasPoint(x: -0.5, y: 0.5),
+      ]);
+      final walked = aeMask(
+        maskOf(
+          MaskShape.polygon,
+          path: {0: corners(-0.5), 2: corners(0.3)},
+        ),
+        frames: 3,
+      ).path.frames!;
+      expect(
+        [for (final at in walked) cornersOf(at).first],
+        near([
+          [20, 5],
+          [20, 9],
+          [20, 13],
+        ]),
+      );
+      expect(cornersOf(walked.last).last, [10, 15]);
+
+      final bare = aeMask(maskOf(MaskShape.lasso)).path.value!;
+      expect(cornersOf(bare), List.filled(3, [20, 10]));
+    });
+
+    test('its mode, Inverted, feather, opacity and expansion are AE\'s '
+        'under the same names, a switched-off one in mode None', () {
+      final ae = aeMask(
+        maskOf(
+          MaskShape.rect,
+          parameters: {
+            maskModeId: EffectParameter(
+              value: MaskMode.subtract.index.toDouble(),
+            ),
+            maskInvertedId: EffectParameter(value: 1),
+            maskFeatherId: keyed({0: 0, 2: 12}),
+            maskOpacityId: EffectParameter(value: 40),
+            maskExpansionId: EffectParameter(value: -3),
+          },
+        ),
+        frames: 3,
+      );
+      expect((ae.mode, ae.inverted), (MaskMode.subtract, true));
+      expect(ae.feather.frames, [
+        [0],
+        [6],
+        [12],
+      ]);
+      expect(ae.opacity.value!.single, closeTo(40, 1e-9));
+      expect(ae.expansion.value, [-3]);
+      expect(ae.nearer, isEmpty);
+      expect(aeMask(maskOf(MaskShape.rect, enabled: false)).mode, isNull);
+    });
+
+    test('a mode or Inverted that changes is what it is as the comp opens, '
+        'and said', () {
+      for (final (lane, values) in [
+        (maskModeId, {0: 1.0, 2: 2.0}),
+        (maskInvertedId, {0: 1.0, 2: 0.0}),
+      ]) {
+        final ae = aeMask(
+          maskOf(MaskShape.rect, parameters: {lane: keyed(values)}),
+          frames: 4,
+        );
+        expect(
+          (ae.mode, ae.inverted),
+          (
+            lane == maskModeId ? MaskMode.subtract : MaskMode.add,
+            lane == maskInvertedId,
+          ),
+        );
+        expect(ae.nearer, {AeNearer.maskHeldAsItOpens}, reason: lane);
+      }
+    });
   });
 
   test('a kind After Effects has none of is not carried — nor one this '

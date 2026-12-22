@@ -6,6 +6,7 @@ import 'package:anicel/src/models/brush_anti_alias.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_dab_sequence.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
+import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -214,10 +215,11 @@ void main() {
     final first = at(from, 0);
     final dabs = [
       first,
-      ...const BrushDabInterpolator().interpolate(
+      ...const BrushDabInterpolator(sweeps: true).interpolate(
         previous: first,
         nextRaw: at(from + 40, 1),
         firstSequence: 1,
+        spacingRatio: BrushShape.generalSpacing,
       ),
     ];
     final surface = materializeBrushDabSequenceOnBitmapSurface(

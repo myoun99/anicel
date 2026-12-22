@@ -1,4 +1,5 @@
 import 'brush_tool_state.dart';
+import 'paint_tool_state_notifier.dart';
 
 /// Switches the tool while an input is HELD, and back when it lets go.
 ///
@@ -8,6 +9,14 @@ import 'brush_tool_state.dart';
 /// key are ONE law, so they are one piece of code: this. The canvas's mapped
 /// holds and the shell's held keys both come here.
 ///
+/// 🗣️A HOLD PUTS NOTHING DOWN (a-lone-alt-tap-leaves-the-held-range-deaf-Q1,
+/// 유저 2026-12-11: 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다」): what
+/// the tool it sprang from holds open — the trace, the range held for a
+/// gradient, the transform box, the text in hand — stays through it, so the
+/// tool is only [spring]ed to and back. ↩️It came as a press does (F-615-Q2,
+/// 「착지하고 나서 바꾼다」, which was asked of a tool PICKED): Alt pressed
+/// and let go over an open box landed the box, past Esc's reach.
+///
 /// The tool it replaced lives in a [ToolHoldMemory] rather than here, so a
 /// panel that remounts mid-hold still springs back. `??=` keeps the FIRST
 /// original when two holds overlap — the later release then has nothing to
@@ -15,36 +24,49 @@ import 'brush_tool_state.dart';
 final class TemporaryTool {
   const TemporaryTool({
     required this.memory,
-    required this.current,
+    required this.pressed,
+    required this.spring,
     required this.bring,
   });
 
+  /// A hold over [tools], the app's tool in hand.
+  TemporaryTool.over(PaintToolStateNotifier tools, {required this.memory})
+    : pressed = (() => tools.pressed),
+      spring = tools.spring,
+      bring = tools.bringTool;
+
   final ToolHoldMemory memory;
 
-  /// The tool state in hand now.
-  final BrushToolState Function() current;
+  /// The tool in hand, or on its way there
+  /// ([PaintToolStateNotifier.pressed]).
+  final CanvasTool Function() pressed;
+
+  /// Puts a tool in hand and nothing down
+  /// ([PaintToolStateNotifier.spring]).
+  final void Function(CanvasTool tool) spring;
 
   /// Brings a tool to hand as a press brings one
-  /// (`PaintToolStateNotifier.bringTool`); null = nowhere to switch it (a
-  /// host without the tool channel).
-  ///
-  /// 🗣️F-615-Q2: a hold is a press, so it lands what the box holds first,
-  /// and its tool comes once that is done. ⛔The TOOL, not a state worked
-  /// out at the press: a pick's colour written while the hold waits would
-  /// be undone by it (↩️`change`, a whole state, was what this took).
-  final void Function(CanvasTool tool)? bring;
+  /// ([PaintToolStateNotifier.bringTool]) — a hold let go with its tool
+  /// KEPT, which is that tool picked.
+  final void Function(CanvasTool tool) bring;
 
   void hold(CanvasTool tool) {
-    memory.sprangFrom ??= current().tool;
-    bring?.call(tool);
+    memory.sprangFrom ??= pressed();
+    spring(tool);
   }
 
-  /// [keep] leaves the held tool in hand — a mapping's 「keep」 release.
+  /// [keep] leaves the held tool in hand — a mapping's 「keep」 release: the
+  /// hold let go, and its tool picked.
   void release({required bool keep}) {
     final original = memory.sprangFrom;
     memory.sprangFrom = null;
-    if (!keep && original != null) {
-      bring?.call(original);
+    if (original == null) {
+      return;
+    }
+    final held = pressed();
+    spring(original);
+    if (keep) {
+      bring(held);
     }
   }
 }

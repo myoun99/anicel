@@ -43,6 +43,7 @@ void main() {
         'legend-kind',
         'legend-layer',
         'legend-clip',
+        'legend-matte',
         'legend-fx',
         'legend-eye',
         'legend-opacity',

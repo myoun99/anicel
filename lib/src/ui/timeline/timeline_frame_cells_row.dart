@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../../models/cut_edges.dart';
 import '../../models/timeline_empty_gaps.dart' show emptyGapsBetween;
 import '../../models/attached_layer_resolve.dart';
 import '../../models/camera_instruction.dart';
@@ -87,6 +88,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
     this.runEdit,
     this.spillInLeadFrames,
     this.cutId,
+    this.cutEdges = CutEdges.none,
     this.windowBucket,
     this.nextPage,
     this.stepsUntilShown,
@@ -283,6 +285,9 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// its delivery there (F-496).
   final CutId? cutId;
 
+  /// Where an SE row's lines are shared out ([BerthWorld.cutEdges]).
+  final CutEdges cutEdges;
+
   /// What the row draws now ([BerthRow.shows]) — the row as it was built,
   /// where no berth stands above it.
   _Shows _showsAt(BuildContext context) {
@@ -298,6 +303,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
             drawnFrameCount: drawnFrameCount,
             spillInLeadFrames: spillInLeadFrames,
             cutId: cutId,
+            cutEdges: cutEdges,
             coverageIdentity: ByIdentity(coverageIdentity),
             seAudioPeaks: const ByList([]),
             seSoundsCannotPlay: const ByList([]),
@@ -581,6 +587,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
         readings: TimelineGridLaw.seLinesReadOf(context),
         spillInLeadFrames: spillInLeadFrames,
         cutId: shows.world.cutId,
+        cutEdges: shows.world.cutEdges,
         keyPrefix: keyPrefix,
       ),
       ...timelineRowSeContinuationMarks(

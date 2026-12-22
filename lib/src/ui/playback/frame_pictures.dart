@@ -22,6 +22,7 @@ import '../../services/cel_content_notes.dart';
 import '../../services/cel_looks.dart';
 import '../../services/playback/cut_frame_composite_signature.dart';
 import '../../services/playback/frame_demand.dart';
+import '../../services/step_aside.dart' show TurnOfWork;
 import '../canvas/canvas_layer_stack_view.dart';
 import '../quiet_turns.dart';
 import 'engine_frame_picture_store.dart';
@@ -1686,7 +1687,7 @@ class FramePictures implements PlaybackPictures {
 
   /// Whether a step of [demand] wants [key]'s picture within the window
   /// [room] holds — [wantedAt] of the one picture, the same walk ended at
-  /// the first step that shows it ([_walk]'s `until`).
+  /// the first step that shows it ([_Walk]'s `until`).
   ///
   /// 🔬Walked whole for each picture a shot let go (`PlaybackCacheBudget
   /// .letGoUnwanted`): over the Surface's 1500-cut test file, whose cuts
@@ -1713,6 +1714,60 @@ class FramePictures implements PlaybackPictures {
         ),
       )(key) !=
       null;
+
+  /// Reads the frames a walk of [demand] within [room] goes by, a turn's
+  /// work ([TurnOfWork]) at a time, [aside] between two — so that the walk
+  /// asked after it finds them read: [wantedAt]'s, or [wantedWithin]'s of
+  /// the one picture [until]. [windowOf]'s goes no further: what is held
+  /// takes of its room too. False where [aside] said to stop.
+  ///
+  /// 🚨A CUT'S FRAMES ARE NOT READ FOR THE FIRST TIME IN ONE TURN (card
+  /// opening-a-cut-holds-the-ui-before-the-band-starts): a frame read is
+  /// its tree stacked and signed, and a window is hundreds of frames —
+  /// every one of them unread where a cut is stood on first, and again
+  /// where an edit moved the tree ([_readUnder]). ↩️The walk read them as it
+  /// went: 🔬main PC, profile, S5_BA cuts 352 · 353 · 354 stood on
+  /// (2026-12-19), the event loop stopped 42–49 ms as the quiet came and
+  /// the warmer asked the room for its first picture.
+  ///
+  /// Where the tree moves between two turns the reading ends: what was read
+  /// is let go of with it, and the walk reads what it finds. Where a cel
+  /// alone does — made, or read in, as the turns go by — the frames of the
+  /// turns to come are read under the cels as they stand then. ↩️They were
+  /// read under the first turn's to the end: a frame kept from before was
+  /// handed out by the cel it had stood on (2026-12-20, card
+  /// reading-a-cuts-frames-ahead-goes-by-the-cels-of-its-first-turn).
+  Future<bool> readAhead(
+    FrameDemand demand, {
+    required int room,
+    required ({int bytes, int from}) toCome,
+    required Future<bool> Function() aside,
+    FramePictureKey? until,
+  }) async {
+    var cels = _readUnder();
+    if (cels == null) {
+      return true; // Nothing read is kept.
+    }
+    final under = _stoodUnder;
+    final walk = _Walk(
+      _firstShownUnder(demand, () => cels),
+      room: room,
+      weighs: _weighsToCome(toCome.bytes, madeFrom: toCome.from),
+      until: until,
+    );
+    final turn = TurnOfWork();
+    while (!walk.goOn(enough: () => turn.isSpent)) {
+      if (!await aside()) {
+        return false;
+      }
+      cels = _readUnder();
+      if (_stoodUnder != under) {
+        return true;
+      }
+      turn.anew();
+    }
+    return true;
+  }
 
   /// What a picture still to come takes of a room ([_toCome]) as [wantedAt]
   /// and [wantedWithin] weigh it.
@@ -1772,40 +1827,18 @@ class FramePictures implements PlaybackPictures {
       ? weighs
       : 0;
 
-  /// THE ONE WALK of a demand within a room: its steps from the playhead
-  /// on, in its one order, each picture once, as far as what [weighs] says
-  /// they take fits [room]. Answers what it walked by ([_FirstShown]) and
-  /// the last step that fit — null where every step did ([_wantedWithin]).
-  /// Asked [until] a picture, it ends at the step that shows it, that step
-  /// its last.
-  ///
-  /// Walked by the steps that show a picture first: a step whose pictures
-  /// were all shown before takes nothing of the room.
-  ({_FirstShown shown, int? last}) _walk(
+  /// [_Walk] of [demand] to its end.
+  _Walk _walk(
     FrameDemand demand, {
     required int room,
     required int Function(FramePictureKey key, int step) weighs,
     FramePictureKey? until,
-  }) {
-    final shown = _firstShownOf(demand);
-    var left = room;
-    for (var at = 0; shown.reaches(at); at += 1) {
-      final step = shown.stepAt(at);
-      final keys = shown.keysAt(at);
-      var taken = 0;
-      for (final key in keys) {
-        taken += weighs(key, step);
-      }
-      if (taken > left) {
-        return (shown: shown, last: step - 1);
-      }
-      left -= taken;
-      if (until != null && keys.contains(until)) {
-        return (shown: shown, last: step);
-      }
-    }
-    return (shown: shown, last: null);
-  }
+  }) => _Walk(
+    _firstShownOf(demand),
+    room: room,
+    weighs: weighs,
+    until: until,
+  )..goOn();
 
   /// The soonest step each picture is wanted at within [walked] — none for
   /// one past where it ended, though what it walked by was read further
@@ -1816,10 +1849,8 @@ class FramePictures implements PlaybackPictures {
   /// played the Surface's 1500-cut test file — besides the one what it
   /// walked by keeps (2026-12-04, card conte-view-playback-costs-three-
   /// times-the-cpu-on-a-1500-cut-file).
-  static int? Function(FramePictureKey key) _wantedWithin(
-    ({_FirstShown shown, int? last}) walked,
-  ) {
-    final (:shown, :last) = walked;
+  static int? Function(FramePictureKey key) _wantedWithin(_Walk walked) {
+    final _Walk(:shown, :last) = walked;
     return (key) => switch (shown.stepOf(key)) {
       final step? when last == null || step <= last => step,
       _ => null,
@@ -1863,14 +1894,70 @@ class FramePictures implements PlaybackPictures {
       return held;
     }
     final cels = _readUnder();
-    final shown = _FirstShown(
-      demand,
-      (picture) => _standingUnder(picture, cels).key,
-    );
+    final shown = _firstShownUnder(demand, () => cels);
     if (_walkingOnce) {
       _shownOnce = shown;
     }
     return shown;
+  }
+
+  /// [demand]'s steps that show a picture first, each read under what [cels]
+  /// answers as it is read: one answer for a walk that runs through, each
+  /// turn's own for one that rests between two ([readAhead]).
+  _FirstShown _firstShownUnder(
+    FrameDemand demand,
+    _CelsStamp? Function() cels,
+  ) => _FirstShown(
+    demand,
+    (picture) => _standingUnder(picture, cels()).key,
+  );
+}
+
+/// THE ONE WALK of a demand within a room: its steps from the playhead on,
+/// in its one order, each picture once, as far as what [weighs] says they
+/// take fits the room. It goes by [shown], and once at its end ([goOn])
+/// [last] is the last step that fit — null where every step did
+/// ([FramePictures._wantedWithin]). Asked [until] a picture, it ends at the
+/// step that shows it, that step its last.
+///
+/// Walked by the steps that show a picture first: a step whose pictures
+/// were all shown before takes nothing of the room.
+final class _Walk {
+  _Walk(this.shown, {required int room, required this.weighs, this.until})
+    : _left = room;
+
+  final _FirstShown shown;
+  final int Function(FramePictureKey key, int step) weighs;
+  final FramePictureKey? until;
+  int _left;
+  int _at = 0;
+  int? last;
+
+  /// Walks on to the end — or till [enough] says so, asked after each step:
+  /// false then, and the next goes on from there.
+  bool goOn({bool Function()? enough}) {
+    for (; shown.reaches(_at, enough: enough); _at += 1) {
+      final step = shown.stepAt(_at);
+      final keys = shown.keysAt(_at);
+      var taken = 0;
+      for (final key in keys) {
+        taken += weighs(key, step);
+      }
+      if (taken > _left) {
+        last = step - 1;
+        return true;
+      }
+      _left -= taken;
+      if (until != null && keys.contains(until)) {
+        last = step;
+        return true;
+      }
+      if (enough != null && enough()) {
+        _at += 1;
+        return false;
+      }
+    }
+    return shown.isReadWhole;
   }
 }
 
@@ -1896,11 +1983,15 @@ final class _FirstShown {
   final _keys = <List<FramePictureKey>>[];
   var _read = 0;
 
+  /// Whether every step is read.
+  bool get isReadWhole => _read >= _length;
+
   /// Whether there is an [at]th step that shows a picture first — reading
-  /// on as far as it.
-  bool reaches(int at) {
+  /// on as far as it, or till [enough] says so after a step that shows
+  /// none: false then too, with more to read ([isReadWhole]).
+  bool reaches(int at, {bool Function()? enough}) {
     while (_steps.length <= at) {
-      if (_read >= _length) {
+      if (isReadWhole) {
         return false;
       }
       final step = _read;
@@ -1917,6 +2008,8 @@ final class _FirstShown {
       if (first != null) {
         _steps.add(step);
         _keys.add(first);
+      } else if (enough != null && enough()) {
+        return false;
       }
     }
     return true;

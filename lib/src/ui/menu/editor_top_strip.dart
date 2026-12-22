@@ -366,6 +366,7 @@ class EditorTopStrip extends StatelessWidget {
         files: door?.openFiles,
         photos: door?.openPhotos,
         camera: door?.openCamera,
+        clipboard: door?.openClipboard,
       ),
     ),
     menuItem(

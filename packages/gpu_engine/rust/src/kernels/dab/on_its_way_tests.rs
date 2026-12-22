@@ -70,6 +70,8 @@ fn square(region: [i32; 4], colour: [u8; 4]) -> DabSpec {
         density: 1.0,
         across: 0.0,
         down: 0.0,
+        back: [0.0, 0.0],
+        start_size: 1.0,
         texture: std::ptr::null(),
         coverage: std::ptr::null(),
         pile: std::ptr::null(),
@@ -79,6 +81,7 @@ fn square(region: [i32; 4], colour: [u8; 4]) -> DabSpec {
         region,
         colour: u32::from_le_bytes(colour),
         mix: NO_STEP,
+        stamps: 0,
     }
 }
 
@@ -151,7 +154,7 @@ unsafe fn pile(own: &Own, dabs: &[DabSpec]) {
             dabs.len(),
             null(),
             1.0,
-            false,
+            0,
             -1,
             1.0,
             null(),
@@ -515,7 +518,7 @@ unsafe fn rub(own: &Own, blurs: *mut Blurs, region: [i32; 4], under: u32, told: 
             1,
             std::ptr::null(),
             1.0,
-            false,
+            0,
         );
     }
 }
@@ -704,7 +707,7 @@ unsafe fn pile_steps(own: &Own, steps: &[StepSpec], first: u32, under: u32, told
             0,
             std::ptr::null(),
             1.0,
-            false,
+            0,
             -1,
             1.0,
             steps.as_ptr(),

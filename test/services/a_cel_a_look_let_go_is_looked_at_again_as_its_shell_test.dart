@@ -372,6 +372,9 @@ final class _Shells implements CelShells {
   @override
   void standsOn(Object looks, Iterable<BitmapTile> Function() tiles) {}
 
+  @override
+  void tellInkOf(BitmapSurface surface) {}
+
   // A look's thaw is adopted whole, as where there is no engine: these
   // look at what is kept of one let go.
   @override

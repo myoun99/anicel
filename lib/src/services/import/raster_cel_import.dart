@@ -809,7 +809,7 @@ CutTiles laidTogether(CutTiles one, CutTiles other) {
     together[(tile.x, tile.y)] = (
       x: tile.x,
       y: tile.y,
-      pixels: LaidPixels.keeping(into, bytes),
+      pixels: LaidPixels.keeping(into, bytes, tileSize: gpuTileSide),
     );
   }
   return [...together.values];

@@ -10,6 +10,7 @@ import '../models/cut.dart';
 import '../models/pasteboard_bounds.dart';
 import '../services/camera_frame_corners.dart'
     show CameraView, cameraViewOver, pictureView;
+import '../services/cut_frame_composite_plan.dart' show layerColorOfRow;
 import '../services/playback/frame_demand.dart';
 import 'canvas/canvas_layer_stack_view.dart'
     show CanvasStackRow, celAsItself;
@@ -200,6 +201,12 @@ class PanelPictures {
   /// (`ProjectSettings.shownPlanes`), clear where the paper is off, and the
   /// checker under it shows there. ↩️Q8 was read as no paper at all.
   ///
+  /// In the one colour its row shows in ([layerColorOfRow]) — CLIP STUDIO's
+  /// thumbnail of a row whose レイヤーカラー is on, so a row tells its colour
+  /// by its picture (a-row-shows-in-one-colour; 유저 2026-12-20 「판단
+  /// 알아서 클튜기준으로 해줘」). ⛔Nothing else the row is laid with: Q8
+  /// stands for its fx, its strength and its blend.
+  ///
   /// Shot as a panel is, so a picture made for this shot alone is let go
   /// with it (`PlaybackCacheBudget.letGoUnwanted`).
   ///
@@ -241,7 +248,7 @@ class PanelPictures {
       shoot: () => frameOnTheEngine(
         session,
         pictures: session.playbackRig.framePictures,
-        nodes: [celAsItself(cel)],
+        nodes: [celAsItself(cel, shownIn: layerColorOfRow(cut, cel.layerId))],
         frame: panelFrame(cut, frameIndex),
         view: view,
         output: view.frameSize.scaledToWidth(width),

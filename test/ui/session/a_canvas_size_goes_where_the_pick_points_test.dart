@@ -147,7 +147,7 @@ void main() {
     expect(sizeOf(s, 'cut-3'), wide);
   });
 
-  test('the window opens on the first cut the pick points at, as 컷 설정 '
+  test('the window opens on the first cut the pick points at, as 컷 스태프 '
       'does', () {
     final s = session();
     expect(s.cutVerbs.addressedCut?.id, s.activeCutId, reason: 'no range');

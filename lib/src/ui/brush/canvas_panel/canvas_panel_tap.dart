@@ -85,10 +85,10 @@ class _CanvasPanelTap {
   /// path captured at the DOWN) — as the selection and text layers do in its
   /// stead. ↩️F-171 (「그 가장 처음 상태만 선이 안그어짐 … 다른 규칙 두지말고
   /// 법 완벽통일」): a project with no editing stack yet made its block here
-  /// and the stroke did not start. The stack stands on the cel the press
-  /// will make now (`MainCanvasBrushHost.standingFrameKeyOf`), so this speaks
-  /// only where nothing can stand — a host that makes no cels, a row that
-  /// takes no strokes.
+  /// and the stroke did not start. The stack is there as long as the canvas
+  /// is now (`_MainCanvasBrushHostState._coordinator`), so this speaks only
+  /// on a row that takes no strokes — and in a panel with no stack of its
+  /// own.
   ///
   /// ⛔The TOOL question is not asked here: it lives inside
   /// [BrushCanvasPanel.onPressNeedsCel], so the view's press and this one get
@@ -388,7 +388,7 @@ class _CanvasPanelTap {
   /// artwork, and was carried back out through the pose; read by the panel
   /// it is on the canvas to begin with.
   void Function(CanvasPoint point)? eyedropperPick() {
-    final sample = _state.widget.sampleColorAt;
+    final sample = _state._colourAt;
     final pick = _state.widget.onEyedropperPick;
     if (sample == null || pick == null) {
       return null;

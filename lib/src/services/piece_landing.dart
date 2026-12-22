@@ -192,7 +192,7 @@ Map<BrushFrameKey, PieceLanding> pieceLandings({
 ///
 /// ⛔ONE WALK for every road a range lands by: the paste's ([pieceDabs]),
 /// the transform's confirm (`_ConfirmRange._rangeRows`) and the nudge's
-/// (`selectionNudgeLandings`, I-200) — the third asker merged the three.
+/// (`SelectionNudge`, I-200) — the third asker merged the three.
 Iterable<({int index, BrushFrameKey key, BrushFrameKey cel})> keysByTheirCel(
   Iterable<BrushFrameKey> keys, {
   required BrushFrameKey Function(BrushFrameKey key) celOf,

@@ -746,12 +746,12 @@ void _warnOfTiltStretch(
 /// How a Photoshop brush lays its texture on its coverage — the
 /// `textureBlendMode` its Texture section's Mode menu writes.
 ///
-/// 高さ (`Hght`) is this engine's height mode, whose own comment names
-/// Photoshop's; a file without the key is an older one, multiplied as it
-/// drew. The rest (Color Burn, Linear Height …) have no equivalent yet and
-/// come in multiplied, saying which — as the Clip Studio reader says of its
-/// own. ↩️The key went unread: every texture came in multiplied and nothing
-/// said so (brush-readers-drop-settings-the-app-has, 12-12).
+/// All ten were measured in Photoshop itself (12-20, card photoshops-ten-
+/// texture-modes-have-their-laws): three lay what one of Clip Studio's
+/// does — Linear Burn its 減算, which is no Subtract — and are read as it.
+/// A file without the key is an older one, multiplied as it drew. ↩️The key
+/// went unread: every texture came in multiplied and nothing said so
+/// (brush-readers-drop-settings-the-app-has, 12-12).
 ///
 /// ⛔SECOND: the Clip Studio reader's `_textureModeOf` is the same law in
 /// its own vocabulary. Two, so not merged (the rule of three) — a third
@@ -761,32 +761,28 @@ BrushTextureMode _textureModeOf(
   required String label,
   required List<String> warnings,
 }) {
-  final mode = value is PsEnum ? value.value : null;
-  if (mode == null || mode == 'Mltp') {
-    return BrushTextureMode.multiply;
+  final name = value is PsEnum ? value.value : null;
+  final mode = switch (name) {
+    null || 'Mltp' => BrushTextureMode.multiply,
+    'Sbtr' => BrushTextureMode.photoshopSubtract,
+    'Drkn' => BrushTextureMode.compare,
+    'Ovrl' => BrushTextureMode.photoshopOverlay,
+    'CDdg' => BrushTextureMode.photoshopColorDodge,
+    'CBrn' => BrushTextureMode.photoshopColorBurn,
+    'linearBurn' => BrushTextureMode.subtract,
+    'hardMix' => BrushTextureMode.photoshopHardMix,
+    'Hght' => BrushTextureMode.photoshopHeight,
+    'linearHeight' => BrushTextureMode.photoshopLinearHeight,
+    _ => null,
+  };
+  if (mode == null) {
+    warnings.add(
+      'Brush "$label": paper texture at $name has no equivalent yet; '
+      'imported as Multiply.',
+    );
   }
-  if (mode == 'Hght') {
-    return BrushTextureMode.height;
-  }
-  warnings.add(
-    'Brush "$label": paper texture at ${_textureModeName(mode)} has no '
-    'equivalent yet; imported as Multiply.',
-  );
-  return BrushTextureMode.multiply;
+  return mode ?? BrushTextureMode.multiply;
 }
-
-/// The Texture section's Mode menu entry [mode] names, for warnings.
-String _textureModeName(String mode) => switch (mode) {
-  'Sbtr' => 'Subtract',
-  'Drkn' => 'Darken',
-  'Ovrl' => 'Overlay',
-  'CDdg' => 'Color Dodge',
-  'CBrn' => 'Color Burn',
-  'linearBurn' => 'Linear Burn',
-  'hardMix' => 'Hard Mix',
-  'linearHeight' => 'Linear Height',
-  _ => mode,
-};
 
 BrushSettings _settingsForTip(
   BrushTipMask? mask, {

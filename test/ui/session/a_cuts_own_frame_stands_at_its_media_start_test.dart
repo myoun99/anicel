@@ -271,7 +271,7 @@ void main() {
 
       final shown = session.cutUnderPlayhead.resolve()!;
       expect((shown.cut.id, shown.startFrame, shown.localFrame), (b, 24, 12));
-      expect(session.cutUnderPlayhead.localFrame, 12);
+      expect(session.cutUnderPlayhead.resolve()?.localFrame, 12);
 
       session.frameScrub.commitFrameScrub();
       expect((session.activeCutId, session.currentFrameIndex), (b, 12));
@@ -601,7 +601,7 @@ void main() {
       expect(session.playbackRig.playback.position?.cutId, b, reason: 'fix');
       expect(session.playheadCursors.cutFrameNow(), 12);
       expect(session.playheadCursors.trackFrameNow(), 30);
-      expect(session.cutUnderPlayhead.localFrame, 12);
+      expect(session.cutUnderPlayhead.resolve()?.localFrame, 12);
       final shown = session.cutUnderPlayhead.resolve()!;
       expect((shown.cut.id, shown.startFrame, shown.localFrame), (b, 24, 12));
     });
@@ -654,7 +654,7 @@ void main() {
       addTearDown(session.playbackRig.playback.stop);
 
       expect(session.playheadCursors.cutFrameNow(), 12);
-      expect(session.cutUnderPlayhead.localFrame, 12);
+      expect(session.cutUnderPlayhead.resolve()?.localFrame, 12);
       expect(
         session.playheadCursors.trackFrameNow(),
         30,

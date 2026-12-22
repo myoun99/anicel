@@ -5,22 +5,18 @@ import '../command.dart';
 import '../project_lookup.dart';
 import '../project_repository.dart';
 
-/// Writes the memo on one side of one page of a cut's timesheet
-/// ([CutMetadata.pageNotes] · [CutMetadata.rightPageNotes]).
+/// Writes the memo on one side of a cut's timesheet ([CutMetadata.memo] ·
+/// [CutMetadata.rightMemo]).
 class UpdateCutNoteCommand implements Command {
   UpdateCutNoteCommand({
     required this.repository,
     required this.cutId,
-    required this.page,
     required this.note,
     this.side = SheetMemoSide.left,
   });
 
   final ProjectRepository repository;
   final CutId cutId;
-
-  /// The page the memo is written on, 0-based.
-  final int page;
   final String note;
   final SheetMemoSide side;
 
@@ -28,7 +24,7 @@ class UpdateCutNoteCommand implements Command {
   bool _hasExecuted = false;
 
   @override
-  String get description => 'Update cut note $cutId p$page';
+  String get description => 'Update cut note $cutId';
 
   @override
   void execute() {
@@ -38,7 +34,7 @@ class UpdateCutNoteCommand implements Command {
     ).metadata;
     repository.updateCutMetadata(
       cutId: cutId,
-      metadata: _previousMetadata!.withPageNote(page, note, side: side),
+      metadata: _previousMetadata!.withMemo(note, side: side),
     );
     _hasExecuted = true;
   }

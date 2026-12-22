@@ -98,9 +98,8 @@ const ledger = <String, Why>{
   "color/color_palettes.dart | 'palette-rename'": Why.declined,
   // A panel's ⋮ on its sill (I-212, 유저 2026-12-10) took the buttons that
   // stood in the panel, and each row keeps the answer its button had in
-  // the buttons' ledger: F-580's 「패널 안 항목」 declined (the brush's
-  // reset, the palettes' ＋, the size rack's delete — I-170 11-14) …
-  "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
+  // the buttons' ledger: F-580's 「패널 안 항목」 declined (the palettes' ＋,
+  // the size rack's delete — I-170 11-14) …
   "color/color_palettes.dart | 'palette-new'": Why.declined,
   'panels/tool_size_preset_panel.dart | deleteKey': Why.declined,
   // … the pool's presets (asset-placement-presets Q6) — a way of looking at
@@ -108,12 +107,8 @@ const ledger = <String, Why>{
   "media/media_pool_panel.dart | 'media-view-presets'": Why.declined,
   // … its sort by name (F-702 ⑤ — ⚠️MY READING of F-580's 「패널 안 항목」,
   // not a question of its own: a row of the panel's own ⋮, as the presets
-  // are) …
+  // are).
   "media/media_pool_panel.dart | 'media-sort-by-name'": Why.declined,
-  // … and the brush's wrench (I-141), which opens the detail window and
-  // runs nothing.
-  "brush/brush_settings_panel.dart | 'brush-detail-button'":
-      Why.aSecondLevel,
   // A way of looking that is one of two, as one row (F-691,
   // `asFlyoutSwitch`): the palettes' compact and cards, a choice before it,
   // and the pool's list and icons, declined with its presets above — no
@@ -125,6 +120,10 @@ const ledger = <String, Why>{
   'timeline/timeline_bar_menus.dart | '
           "'add-effect-plugin-\${description.id}'":
       Why.declined,
+  // A row's matte (fx-masks-and-mattes-Q4): which row it is shown through,
+  // one out of the list — none of them the first —, and which side of it
+  // stays. Its ALPHA ↔ LUMINANCE is the one row above (`asFlyoutSwitch`).
+  "timeline/layer_matte_button.dart | '\$key-inverted'": Why.aChoice,
   // 🗣️I-40-Q3 (유저 2026-10-09, two viewers — which one would a key take?):
   // 「안만들기로했음」.
   "media/media_viewer_tab_host.dart | _key('register-asset-button')":
@@ -192,6 +191,17 @@ const ledger = <String, Why>{
   // the ruler markers' six; the button itself is the action.
   "timeline/timeline_pill_buttons.dart | 'block-marker-color-\${color.name}'":
       Why.aChoice,
+  // a-row-shows-in-one-colour: the two colours at the layer colour row's ▸
+  // end, each a value its window picks; the row itself is the action.
+  // ⚠️MY READING of I-40-Q2's answer for the pair kept as the default, as a
+  // palette's is above — and of Q5's for a row per preset this device keeps,
+  // as the fx presets' is.
+  "timeline/layer_color_rows.dart | 'layer-color-\${ofThePair.name}'":
+      Why.aChoice,
+  "timeline/layer_color_rows.dart | 'layer-color-keep-as-default'":
+      Why.declined,
+  "timeline/layer_color_rows.dart | 'layer-color-preset-\${preset.id}'":
+      Why.declined,
   // Every stage opens its labels — 用紙 too since F-578.
   "timeline/layer_label_controls.dart | 'layer-mark-stage-\${process.jsonValue}'":
       Why.aSecondLevel,
@@ -259,7 +269,7 @@ final second = PanelFlyoutItem(label: 'keyless too');
       'and the ones that are not', () {
     expect(
       rows.named,
-      contains("cut_command_group.dart | 'edit-cut-note-button'"),
+      contains("cut_command_group.dart | 'cut-staff-button'"),
     );
     expect(
       rows.named,

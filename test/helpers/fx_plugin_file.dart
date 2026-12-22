@@ -27,11 +27,13 @@ const fxSdkCopy = 'test/fixtures/fx/sdk';
 /// Where the SDK's examples lie, each a plugin's folder.
 const fxPluginExamples = '$fxSdkCopy/examples';
 
-/// A plugin's file as fx spec 2 has it: [source] and [description]'s text,
-/// either left out where told [withoutSource] or [withoutDescription].
+/// A plugin's file as fx spec 2 has it: [source] and [description]'s text —
+/// or [said], where a test writes the text itself —, either left out where
+/// told [withoutSource] or [withoutDescription].
 Uint8List fxPluginFileOf(
   FxPluginDescription description, {
   String source = '',
+  String? said,
   bool withoutSource = false,
   bool withoutDescription = false,
 }) {
@@ -43,12 +45,20 @@ Uint8List fxPluginFileOf(
     archive.add(
       ArchiveFile.bytes(
         fxPluginDescriptionEntry,
-        utf8.encode(jsonEncode(description.toJson())),
+        utf8.encode(said ?? jsonEncode(description.toJson())),
       ),
     );
   }
   return ZipEncoder().encodeBytes(archive);
 }
+
+/// [description]'s text as `anicel-fx pack` writes it: the Anicel the
+/// plugin needs, [version], said last in it.
+String fxPluginSaidNeeding(FxPluginDescription description, String version) =>
+    jsonEncode({...description.toJson(), 'anicel': version});
+
+/// An Anicel no build is.
+const laterAnicel = '4000000000.0.0';
 
 /// A description of the spec this app speaks for [id] — named [name], or
 /// its id, made by [vendor] — its [params] as the file says them.

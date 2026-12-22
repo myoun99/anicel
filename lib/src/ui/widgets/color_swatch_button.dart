@@ -5,11 +5,15 @@ import 'package:flutter/material.dart';
 import '../input/control_press_claim.dart';
 
 import '../color/color_status_bar.dart' show ColorStatusBar;
+import '../canvas/lent_eyedropper.dart';
 import '../color/color_wheel_panel.dart' show ColorWheel;
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
+import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
 import 'anchored_popup.dart';
+import 'app_icon_button.dart' show AppIconButton;
 import 'field_slider.dart';
 import 'icon_button_box.dart' show AppIconButtonSize, resetWearsAccent;
 import 'pill_strip.dart' show TogglePill;
@@ -121,7 +125,8 @@ class ColorSwatchButton extends StatelessWidget {
   /// and whether it is there, in its window (I-109). Null in every other
   /// window, which is then the window it always was.
   final Widget? hostRow;
-  static const double _diameter = 18;
+  /// The swatch's width and height — what a row reserves for it.
+  static const double diameter = 18;
 
   /// 🚨A CLEAR PLATE, as a list's door is ([PanelFlyoutTrigger]): its
   /// hover fills its shape under the swatch, laid on the sheet where one is
@@ -139,10 +144,10 @@ class ColorSwatchButton extends StatelessWidget {
       onPressed: () => _open(anchorContext),
       // The app's superellipse, round as the swatch (no circular corner —
       // `app_shapes_coverage_test`).
-      shape: AppShapes.container(_diameter / 2),
+      shape: AppShapes.container(diameter / 2),
       child: SizedBox(
-        width: _diameter,
-        height: _diameter,
+        width: diameter,
+        height: diameter,
         child: CustomPaint(
           painter: _SwatchPainter(color: none ? null : color, mixed: mixed),
         ),
@@ -266,6 +271,7 @@ Future<void> showColorPickerPopup(
             : 0) +
         (hostRow == null ? 0 : _noneRowHeight) +
         ColorStatusBar.heightIn(anchorContext),
+    passesBy: LentEyedropper.reaches,
     builder: (context, _) => _ColorPickerBody(
       initialColor: color,
       onChanged: onChanged,
@@ -277,7 +283,7 @@ Future<void> showColorPickerPopup(
       lead: lead,
       hostRow: hostRow,
     ),
-  );
+  ).whenComplete(LentEyedropper.putDown);
 }
 
 /// The 「없음」 row's own height, counted into the window so the wheel keeps
@@ -442,21 +448,22 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
                 // ([_actionsWidthIn]).
                 child: Row(
                   children: [
-                    if (widget.lead case final lead?)
+                    if (widget.lead case final lead?) ...[
                       Expanded(
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: lead,
                         ),
                       ),
-                    if (_actions(currentColorOf) case final actions
-                        when actions.isNotEmpty)
+                      // The name keeps all the row but these.
+                      ..._actions(currentColorOf),
+                    ] else
                       Expanded(
                         child: Align(
                           alignment: Alignment.centerRight,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
-                            children: actions,
+                            children: _actions(currentColorOf),
                           ),
                         ),
                       ),
@@ -574,10 +581,31 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
     );
   }
 
-  /// The top row's buttons, left to right: 「현재 색 반영」 where there is a
-  /// tool colour, and 「초기화」 right of it where the host has a default
+  /// 스포이트, in every colour window ([LentEyedropper], I-235-Q1): lit while it is the tool in hand, and a
+  /// press again puts it down. Dim where no canvas is there to pick from.
+  Widget _eyedropper() => ValueListenableBuilder<bool>(
+    valueListenable: LentEyedropper.out,
+    builder: (context, out, _) => AppIconButton(
+      keyValue: 'color-picker-eyedropper',
+      tooltip: AppText.strings.toolEyedropper,
+      icon: Icon(editorActionIcon(EditorActionIds.toolEyedropper)),
+      size: AppIconButtonSize.micro,
+      isSelected: out,
+      onPressed: !LentEyedropper.canLend
+          ? null
+          : out
+          ? LentEyedropper.putDown
+          : () => LentEyedropper.takeUp(
+              (argb) => _apply(HSVColor.fromColor(Color(argb))),
+            ),
+    ),
+  );
+
+  /// The top row's buttons, left to right: 스포이트, 「현재 색 반영」 where
+  /// there is a tool colour, and 「초기화」 right of it where the host has a default
   /// (🗣️I-193 「현재색반영 오른쪽에 리셋버튼」).
   List<Widget> _actions(int Function()? currentColorOf) => [
+    _eyedropper(),
     if (currentColorOf != null)
       _action(
         keyValue: 'color-picker-use-current',
@@ -593,8 +621,8 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
       ),
   ];
 
-  /// The top row's words laid out in full on one line each, the window's
-  /// margins included — what the window must at least give them
+  /// The top row's words laid out in full on one line each, the eyedropper
+  /// and the window's margins included — what the window must at least give them
   /// ([showColorPickerPopup]).
   static double _actionsWidthIn(
     BuildContext context, {
@@ -609,6 +637,7 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
         Theme.of(context).textTheme.labelLarge;
     final words = TextMeasure(context, face ?? const TextStyle());
     return AnchoredPopupText.bodyPadding.horizontal +
+        AppIconButtonSize.micro.maxWidth +
         [
           if (useCurrent) AppText.strings.colorUseCurrent,
           if (reset) AppText.strings.commonReset,

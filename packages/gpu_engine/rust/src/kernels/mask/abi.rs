@@ -11,23 +11,29 @@
 mod tests;
 
 use super::contours::{RunContours, runs_hold, walked};
+use super::plate::{MaskPlate, MaskPlates};
 use super::region::{Combine, Operand, RegionMask, Step};
 use super::runs::{MaskRuns, SelectionRuns};
 use super::within::MaskWithin;
 use super::{Finish, Mask, MaskBox, MaskPasses, Part};
 use crate::device::{Engine, Sent, hands_bytes, let_go, let_go_bytes, on_thread_of};
-use crate::kernels::dab::abi::told_body;
+use crate::kernels::dab::abi::{reported, told_body};
 use crate::fail;
 use crate::kernels::composite::abi::MaskPlane;
+use crate::kernels::effects::blur::TileRect;
+use crate::kernels::pool::{Cel, Pool, Writing};
+use crate::kernels::write::Change;
 use crate::told::Listener;
 
-/// The selection's passes — its hard mask's and its finishing's —, compiled
-/// together: what the app compiles once.
+/// The selection's passes — its hard mask's and its finishing's — and the
+/// picture of a mask drawn on a row, which is laid from the same bits,
+/// compiled together: what the app compiles once.
 pub struct SelectionMasks {
     region: RegionMask,
     passes: MaskPasses,
     within: MaskWithin,
     runs: MaskRuns,
+    plates: MaskPlates,
 }
 
 /// The selection's kernels, compiled.
@@ -43,7 +49,8 @@ pub unsafe extern "C" fn gpu_engine_selection_masks_new(
     engine.on_thread(|| {
         let (region, passes) = (RegionMask::new(engine), MaskPasses::new(engine));
         let (within, runs) = (MaskWithin::new(engine), MaskRuns::new(engine));
-        engine.hands(SelectionMasks { region, passes, within, runs })
+        let plates = MaskPlates::new(engine);
+        engine.hands(SelectionMasks { region, passes, within, runs, plates })
     })
 }
 
@@ -550,6 +557,125 @@ fn masked(
         return Some(hard);
     }
     masks.passes.selection(engine, &hard, size, finish)
+}
+
+/// The shape the ring of `count` points at `ring` — x then y, on the
+/// canvas — draws, its outline moved out `expansion` 256ths of a pixel (in,
+/// below 0), over the tiles of `within`: a first tile's column and row, and
+/// how many columns and rows ([`MaskPlate::laid`]). The CPU's work, where
+/// it is called: which tiles it fills, and which its outline passes
+/// through. Null where it covers none of them.
+///
+/// # Safety
+/// `ring` holds `2 × count` and `within` four.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_mask_plate_new(
+    ring: *const f64,
+    count: usize,
+    expansion: i32,
+    within: *const i32,
+) -> *mut MaskPlate {
+    // SAFETY: see the function's contract.
+    let (ring, &[x0, y0, columns, rows]) =
+        unsafe { (std::slice::from_raw_parts(ring, 2 * count), &*within.cast::<[i32; 4]>()) };
+    let ring: Vec<[f64; 2]> = ring.chunks_exact(2).map(|point| [point[0], point[1]]).collect();
+    let within = TileRect { x0, y0, columns: columns.max(0) as u32, rows: rows.max(0) as u32 };
+    match MaskPlate::laid(&ring, expansion, within) {
+        Some(plate) => hands_bytes(plate),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// # Safety
+/// `plate` came from `gpu_engine_mask_plate_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_mask_plate_free(plate: *mut MaskPlate) {
+    // SAFETY: see the function's contract.
+    unsafe { let_go_bytes(plate) };
+}
+
+/// Writes to `rect` the tiles `plate` lies on — a first tile's column and
+/// row, and how many columns and rows.
+///
+/// # Safety
+/// `plate` is live and `rect` holds four.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_mask_plate_rect(plate: *const MaskPlate, rect: *mut i32) {
+    // SAFETY: see the function's contract.
+    unsafe {
+        let TileRect { x0, y0, columns, rows } = (*plate).rect;
+        *rect.cast::<[i32; 4]>() = [x0, y0, columns as i32, rows as i32];
+    }
+}
+
+/// Writes to `kinds` what each tile of `plate`'s rectangle holds, row by
+/// row: 0 nothing, 1 pixels of its own, which
+/// [`gpu_engine_mask_plate_land`] makes, 2 white whole.
+///
+/// # Safety
+/// `plate` is live and `kinds` holds as many as its rectangle has tiles.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_mask_plate_kinds(plate: *const MaskPlate, kinds: *mut u8) {
+    // SAFETY: see the function's contract.
+    unsafe {
+        for (at, &kind) in (*plate).kinds.iter().enumerate() {
+            *kinds.add(at) = kind as u8;
+        }
+    }
+}
+
+/// Gives each tile of `plate` that `asks` names — its column and row on
+/// the grid, `count` of them — a fresh slot of `cel`, and hands the drawing
+/// of them by `masks` and their putting there to the engine's thread, as
+/// [`gpu_engine_letters_land`] does a picture of letters: what it writes,
+/// returns and tells is that verb's. Nothing is kept of `plate`, which may
+/// be freed once this returns.
+///
+/// [`gpu_engine_letters_land`]: crate::kernels::letters::abi::gpu_engine_letters_land
+///
+/// # Safety
+/// Every pointer is live, the pool and the masks made on `engine` and the
+/// pool its caller's alone (`gpu_engine_pool_new`); the masks are let go of
+/// on the engine's thread, behind this in turn. `asks` holds `2 × count`,
+/// `places` and `changes` `count` and `inks` `4 × count`, and `told` is one
+/// any thread may call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gpu_engine_mask_plate_land(
+    masks: *const SelectionMasks,
+    engine: *const Engine,
+    plate: *const MaskPlate,
+    pool: *mut Pool,
+    cel: u32,
+    asks: *const i32,
+    count: usize,
+    places: *mut u32,
+    changes: *mut u8,
+    inks: *mut i32,
+    told: Listener,
+    number: u64,
+) -> isize {
+    // SAFETY: see the function's contract.
+    let (engine, plate, pool, asks) =
+        unsafe { (&*engine, &*plate, &mut *pool, std::slice::from_raw_parts(asks, 2 * count)) };
+    let tiles = asks.chunks_exact(2).map(|tile| plate.rect.index_of(tile[0], tile[1]));
+    let Some(tiles) = tiles.collect::<Option<Vec<usize>>>() else {
+        return -1;
+    };
+    let pass = plate.pass_over(&tiles);
+    let put = move |engine: &Engine, writing: &Writing| {
+        // SAFETY: live till let go of, behind this (the function's
+        // contract).
+        let masks = unsafe { &*masks };
+        let picture = masks.plates.drawn(engine, &masks.region, &pass)?;
+        writing.put_from(engine, &picture, 0..count)
+    };
+    // SAFETY: what `put` holds is let go of on the engine's thread, behind
+    // it; `told` is one any thread may call (the function's contract).
+    let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
+    let landed = given.into_iter().map(|at| (Change::Inked, Some(at), None)).collect();
+    // SAFETY: see the function's contract.
+    unsafe { reported(Some(landed), places, changes, inks) }
 }
 
 /// The steps of a selection as the app spells them (`engine_selection_mask`

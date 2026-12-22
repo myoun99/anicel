@@ -283,7 +283,7 @@ void main() {
           'add-effect-brightnessContrast',
           'add-effect-hueSaturation',
         ],
-        'fx-category-keying': ['add-effect-linearColorKey'],
+        'fx-category-keying': ['add-effect-linearColorKey', 'add-effect-mask'],
         'fx-category-text': ['add-effect-celNumber'],
       },
     );

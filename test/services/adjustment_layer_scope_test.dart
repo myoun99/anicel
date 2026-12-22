@@ -97,6 +97,7 @@ void main() {
       case CompositeAdjustment<CutFrameCompositeRow>(:final children):
       case CompositeBackdropBlend<CutFrameCompositeRow>(:final children):
       case CompositeClip<CutFrameCompositeRow>(:final children):
+      case CompositeMatte<CutFrameCompositeRow>(:final children):
       case CompositeOpaque<CutFrameCompositeRow>(:final children):
       case CompositeCelNumber<CutFrameCompositeRow>(:final children):
         return [for (final child in children) ...idsUnder(child)];

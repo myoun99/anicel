@@ -164,14 +164,7 @@ class _WorkspaceBrushGroups {
   /// Each paint tool's library's ⋮ list, which that tool's panel hands over
   /// while it stands — one a tool, since the panels of the tools not held
   /// are kept, and the sill asks the held tool's (I-212).
-  late final Map<CanvasTool, PanelSettingsMenu> librarySettingsOf =
-      _aMenuEachPaintTool();
-
-  /// Each paint tool's settings panel's ⋮ list, as [librarySettingsOf].
-  late final Map<CanvasTool, PanelSettingsMenu> toolSettingsOf =
-      _aMenuEachPaintTool();
-
-  static Map<CanvasTool, PanelSettingsMenu> _aMenuEachPaintTool() => {
+  late final Map<CanvasTool, PanelSettingsMenu> librarySettingsOf = {
     for (final tool in CanvasTool.values)
       if (canvasToolPaints(tool)) tool: PanelSettingsMenu(),
   };

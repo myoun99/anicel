@@ -1,7 +1,16 @@
+import 'dart:ui' show PlatformDispatcher, Size;
+
 import 'package:flutter/foundation.dart';
 
 /// The app's UI scale: how large the CHROME draws, independent of the
 /// monitor's own device-pixel ratio.
+///
+/// ## Two numbers, and each has its name
+///
+/// [stop] is what the person picks and what the file holds: 100%, 70%.
+/// [drawn] is what the pixels are made by: [stop] times [base], the size
+/// 100% stands for. What turns logical pixels into the display's reads
+/// [drawn]; what shows, picks or keeps the setting reads [stop].
 ///
 /// ## What it does and does not cover (유저 확정 2026-08-21)
 ///
@@ -14,8 +23,7 @@ import 'package:flutter/foundation.dart';
 ///
 /// ## ⛔ It is a LADDER, not a slider
 ///
-/// 유저 확정: "배율을 사다리로". Six stops clustered around 100 because that
-/// is where a hand actually lands; a continuous control would multiply the
+/// 유저 확정: "배율을 사다리로". A continuous control would multiply the
 /// monitor ratio into an unbounded set of effective ratios, and every pin in
 /// the quantization round would then assert about a grid nobody can
 /// enumerate.
@@ -25,19 +33,30 @@ import 'package:flutter/foundation.dart';
 /// The scale multiplies into the ROOT DEVICE MATRIX (see
 /// `AnicelBinding.createViewConfigurationFor`), so a logical pixel simply
 /// becomes larger — nothing below has to know. That is also why
-/// `EffectiveDevicePixelRatio` (ui) exists: once this is not 1.0,
+/// `EffectiveDevicePixelRatio` (ui) exists: once [drawn] is not 1.0,
 /// `MediaQuery.devicePixelRatioOf` no longer answers "how many device pixels
 /// is one logical pixel", and every site that quantizes has to read the
 /// product instead.
 class AppUiScale {
   const AppUiScale._();
 
+  /// How large 100% draws the chrome, against the monitor's own ratio.
+  ///
+  /// 🗣️유저 2026-12-20 (the-ui-size-counts-from-todays-80-percent):
+  /// 「솔직히 UI크기 100%으로 하는사람 아무도 없을정도로 너무큰데 이 기준을
+  /// 지금의 80%를 100%기준으로 할수있나?」 — the 80% of before is what 100%
+  /// is now. One number here, not every size in the app made smaller: 100%
+  /// is then the picture 80% was, to the pixel.
+  static const double base = 0.8;
+
   /// The stops, ascending: 50% to 150% in steps of ten.
   ///
   /// 🗣️유저 2026-10-29 (I-144-Q1): 「배율 더 넣어서 50부터 10단위로
-  /// 150까지」 — eleven stops, 80% among them for the first-run default
-  /// below. ↩️Seven stops tight around 100 (90/110) and wider further out
-  /// (75/125), on the reasoning that a hand lands near 100.
+  /// 150까지」 — eleven stops. ↩️Seven stops tight around 100 (90/110) and
+  /// wider further out (75/125), on the reasoning that a hand lands near
+  /// 100. 🗣️And the same stops once 100% was [base] (유저 2026-12-20):
+  /// 「기존의 150%같은건 없어질텐데 문제없어. 새롭게 생긴 기준대로 50%나
+  /// 150%까지 만듬」.
   ///
   /// 🆕50% (유저 2026-08-29, I-11): 「**50%같은 더 낮은수도 넣어도
   /// 괜찮을거같은데.** 데스크톱은 쓰기 힘들지만 dpr높은 디바이스는
@@ -58,12 +77,18 @@ class AppUiScale {
     1.5,
   ];
 
-  static const double defaultScale = 1.0;
+  static const double defaultStop = 1.0;
 
-  /// Where an Android device and a phone start (I-144-Q2).
-  static const double handheldScale = 0.8;
+  /// Where a phone starts.
+  static const double phoneStop = 0.7;
 
-  /// The scale a device starts on when NOTHING HAS EVER BEEN CHOSEN.
+  /// The shortest side under which a screen is a phone's, in the monitor's
+  /// own logical pixels: Android's own line between a phone and a tablet
+  /// (`sw600dp`). The widest iPhone is 440 across and the smallest iPad 744.
+  static const double phoneShortestSide = 600;
+
+  /// The stop a device starts on when NOTHING HAS EVER BEEN CHOSEN, on a
+  /// [screen] in the monitor's own logical pixels.
   ///
   /// 유저 2026-08-29 (I-11): 「폰에서 보니까 **75% ui로 봐도 문제없고
   /// 쾌적**해서 dpr값에 따라 ui초기값 배율 다르게하는게 좋을까싶어」, and
@@ -75,41 +100,87 @@ class AppUiScale {
   /// eventually overwrite a scale the user chose by hand, and there is no
   /// undo for a setting that changes itself.
   ///
-  /// ⛔AND IT ONLY KNOWS WHAT THE USER TOLD IT. 🗣️유저 2026-10-29
-  /// (I-144-Q2 a): 「안드로이드기준 80%해도 될거같은데」 — every Android
-  /// device, its tablets too, starts at [handheldScale]; a phone elsewhere
-  /// (a ratio of 2.5 and up) starts there as well, where the 75% of 08-29
-  /// stood before the ladder lost it. A desktop and an iPad (2.0) keep the
-  /// 100% they have always had, because nobody said otherwise.
-  static double firstRunScaleFor(
-    double devicePixelRatio, {
-    required bool android,
+  /// ⛔AND IT ONLY KNOWS WHAT THE USER TOLD IT. 🗣️유저 2026-12-20: 「폰은
+  /// 50%까지 내려도 좋다고생각. 즉 바뀐 기준대로라면 70%가 될거같은데」 — a
+  /// phone starts at [phoneStop], and every other device at 100%. ↩️The
+  /// 80% every Android device and every phone started at (I-144-Q2): a
+  /// tablet there draws as it did, now called 100%, and a phone smaller.
+  ///
+  /// A phone is told by how narrow its screen is, not by its ratio: a
+  /// tablet and a phone share 2.5 and up. A window on a desktop can be as
+  /// narrow, and is no phone.
+  static double firstRunStopFor(
+    Size screen, {
+    required TargetPlatform platform,
   }) {
-    if (android) {
-      return handheldScale;
-    }
-    return devicePixelRatio.isFinite && devicePixelRatio >= 2.5
-        ? handheldScale
-        : defaultScale;
+    final held =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    return held && !screen.isEmpty && screen.shortestSide < phoneShortestSide
+        ? phoneStop
+        : defaultStop;
   }
 
-  /// [firstRunScaleFor] the device this runs on — where the settings hold
+  /// [firstRunStopFor] the device this runs on — where the settings hold
   /// no scale: the launch that finds none (`main()`), and a settings file
   /// that put the scale back at its defaults (I-142), which the next launch
   /// would find so.
-  static double firstRunScaleHere() => firstRunScaleFor(
-    PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0,
-    android: defaultTargetPlatform == TargetPlatform.android,
+  static double firstRunStopHere() => firstRunStopFor(
+    screenSaidBy(PlatformDispatcher.instance),
+    platform: defaultTargetPlatform,
   );
 
-  /// The LIVE scale. App-wide rather than session-owned for the same reason
+  /// The device's screen as [dispatcher] says it, in its own logical
+  /// pixels — empty where nothing does.
+  ///
+  /// The DISPLAY's before the window's: an iPad's window beside another
+  /// app's is as narrow as a phone. ⚠️And the window's size may not be told
+  /// yet this early, which reads as empty.
+  static Size screenSaidBy(PlatformDispatcher dispatcher) {
+    for (final display in dispatcher.displays) {
+      if (!display.size.isEmpty && display.devicePixelRatio > 0) {
+        return display.size / display.devicePixelRatio;
+      }
+    }
+    final view = dispatcher.implicitView;
+    return view == null || view.devicePixelRatio <= 0
+        ? Size.zero
+        : view.physicalSize / view.devicePixelRatio;
+  }
+
+  /// The LIVE stop. App-wide rather than session-owned for the same reason
   /// the accents are: widgets holding no session read it, and it outlives
   /// any one project.
   ///
   /// Writing it is what changes the root matrix — `AnicelBinding` listens.
-  static final ValueNotifier<double> value = ValueNotifier<double>(
-    defaultScale,
+  static final ValueNotifier<double> stop = ValueNotifier<double>(
+    defaultStop,
   );
+
+  /// What the monitor's own ratio is multiplied by, now. The root matrix,
+  /// the pointers that come in, the `MediaQuery` the app reads and the
+  /// places it tells the platform all read THIS one: one of them left on
+  /// [stop] puts the press beside what is drawn.
+  static double get drawn => stop.value * base;
+
+  /// The stop of before [base] as one of now: 「100%로 두던 사람은 새
+  /// 100%로, 나머지는 보이는 크기 그대로」 (유저 2026-12-20, -Q1) — 100%
+  /// stays 100%, and every other goes to the stop that draws nearest to it.
+  /// 🗣️Of two as near, the larger — letters get no smaller (60% → 80%) —
+  /// and what is past the ladder's end lands on its last, shown as a table
+  /// and settled: 「좋아 그렇게하자」.
+  ///
+  /// In whole percents: 0.6 / 0.8 falls a hair under the half way between
+  /// 0.7 and 0.8 it is.
+  static double fromBeforeTheBase(double before) {
+    if (before == defaultStop) {
+      return defaultStop;
+    }
+    final percent = (before * 100).round() / base;
+    double apart(double stop) => ((stop * 100).round() - percent).abs();
+    return ladder.reduce(
+      (best, stop) => apart(stop) <= apart(best) ? stop : best,
+    );
+  }
 
   /// The nearest ladder stop to [scale].
   ///
@@ -120,7 +191,7 @@ class AppUiScale {
   /// show no stop as selected.
   static double snap(double scale) {
     if (!scale.isFinite || scale <= 0) {
-      return defaultScale;
+      return defaultStop;
     }
     var best = ladder.first;
     var bestDistance = (scale - best).abs();
@@ -132,12 +203,6 @@ class AppUiScale {
       }
     }
     return best;
-  }
-
-  /// The stop [steps] away from the current one, clamped at both ends.
-  static double stepped(double from, int steps) {
-    final index = ladder.indexOf(snap(from));
-    return ladder[(index + steps).clamp(0, ladder.length - 1)];
   }
 
   /// "125%" — the label, with no trailing `.0`.

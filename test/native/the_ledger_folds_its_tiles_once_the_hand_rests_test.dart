@@ -552,7 +552,8 @@ void main() {
     expect(
       said(
         'lib/src/native/engine_tile_ledger.dart',
-        'Map<TileCoord, BitmapTile> landWhole(',
+        // What is landed whole, and a mask's tiles.
+        'Map<TileCoord, BitmapTile> landMade(',
       ),
       'false',
     );

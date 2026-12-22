@@ -20,6 +20,7 @@ import 'ellipsis_text.dart';
 import 'keyboard_press.dart';
 import 'press_outside_closes.dart';
 import 'rail_glyph_button.dart';
+import 'swatch_dot.dart';
 
 /// One entry of a [showPanelFlyout] list.
 ///
@@ -230,10 +231,17 @@ class PanelFlyoutKnob {
 /// A colour row's leading dot ([PanelFlyoutItem.swatch]): its [color], or
 /// — null — the dot's place kept with nothing drawn in it (a colour label's
 /// 「라벨 없음」, F-665: 「버튼은 있지만 그림 없게」).
+///
+/// A list about a PAIR of colours has two places in every row
+/// ([PanelFlyoutSwatch.pair]), each colour in its own of the two — so a row
+/// of one of them stands under the rows of both.
 final class PanelFlyoutSwatch {
-  const PanelFlyoutSwatch(this.color);
+  const PanelFlyoutSwatch(this.color) : second = null, isPair = false;
+  const PanelFlyoutSwatch.pair(this.color, this.second) : isPair = true;
 
   final Color? color;
+  final Color? second;
+  final bool isPair;
 }
 
 /// A selectable command.
@@ -465,6 +473,7 @@ extension PanelFlyoutSwitch<T> on (T, T) {
     required T now,
     required ({String label, IconData? icon}) Function(T way) faceOf,
     required ValueChanged<T> onSwitched,
+    bool enabled = true,
   }) {
     final other = now == $1 ? $2 : $1;
     final face = faceOf(other);
@@ -472,6 +481,7 @@ extension PanelFlyoutSwitch<T> on (T, T) {
       keyValue: keyValue,
       label: face.label,
       icon: face.icon,
+      enabled: enabled,
       onSelected: () => onSwitched(other),
     );
   }
@@ -2051,17 +2061,16 @@ void _runAtOnce(PanelFlyoutRowAction action) => action.onPressed();
 /// the gap after either — nothing at all for a row with neither.
 List<Widget> _leadingMark(PanelFlyoutItem entry) => [
   if (entry.swatch case final swatch?) ...[
-    // 14 rather than the glyph's 16: the same circle the rail draws for
-    // the same mark, so the list and the row it was opened from show one
-    // size of dot.
-    switch (swatch.color) {
-      final color? => Container(
-        width: 14,
-        height: 14,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-      ),
-      null => const SizedBox.square(dimension: 14),
-    },
+    for (final (place, color) in [
+      swatch.color,
+      if (swatch.isPair) swatch.second,
+    ].indexed) ...[
+      if (place > 0) const SizedBox(width: SwatchDot.pairGap),
+      switch (color) {
+        final color? => SwatchDot(color),
+        null => const SizedBox.square(dimension: SwatchDot.listExtent),
+      },
+    ],
     const SizedBox(width: 8),
   ] else if (entry.glyph case final glyph?) ...[
     IconTheme.merge(

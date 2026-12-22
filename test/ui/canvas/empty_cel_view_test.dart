@@ -315,14 +315,15 @@ void main() {
     );
     expect(layer().frames, isEmpty, reason: 'premise: never drawn on');
     final frame = session.currentFrameIndex;
-    // The editing view is already there to hear the press, standing down on
-    // the cel the press will make — and that stack is not the session's
-    // until the cel exists (nothing its verbs could act on).
+    // The editing view is already there to hear the press, standing down —
+    // the stack is there as long as the canvas is, whatever it stands on.
     expect(canvasView, findsOneWidget, reason: 'the view stands from the start');
-    final standingOn = tester
-        .widget<InteractiveBrushEditCanvasView>(canvasView)
-        .frameId;
-    expect(session.pixelEditing.coordinator, isNull);
+    expect(
+      tester.widget<InteractiveBrushEditCanvasView>(canvasView).editable,
+      isFalse,
+    );
+    final stack = session.pixelEditing.coordinator;
+    expect(stack, isNotNull, reason: 'and its stack is the session\'s');
 
     final press = await tester.startGesture(
       visibleCanvasPoint(tester),
@@ -347,15 +348,15 @@ void main() {
       reason: '「그 가장 처음 상태만 선이 안그어짐」 — the first stroke lands too',
     );
     expect(
+      tester.widget<InteractiveBrushEditCanvasView>(canvasView).frameId,
       layer().frames.single.id,
-      standingOn,
-      reason: 'the press made the very cel the view stood on — no stack is '
-          'left standing on a name nothing uses',
+      reason: 'the view stands on the cel the press made',
     );
+    expect(session.pixelEditing.coordinator, same(stack));
     expect(
-      session.pixelEditing.coordinator?.activeFrameKey.frameId,
-      standingOn,
-      reason: 'and the stack is the session\'s once it stands on a cel',
+      stack!.activeFrameKey.frameId,
+      layer().frames.single.id,
+      reason: 'and so does its stack, the one there from the start',
     );
   });
 

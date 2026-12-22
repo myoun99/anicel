@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/services/whats_new_text.dart'
+    show isPictureLine, kChangedByFeedbackHeadings;
+
 import '../../tool/store_notes.dart';
 import '../helpers/project_scratch_folder.dart';
 
@@ -47,7 +50,12 @@ void main() {
 
   test('notes that fit are every head and item, with no pointer to the '
       'updates page', () {
-    final notes = storeNotes(sample, limit: 4000, more: 'All changes');
+    final notes = storeNotes(
+      sample,
+      platform: WhatsNewPlatform.apple,
+      limit: 4000,
+      more: 'All changes',
+    );
     expect(
       notes,
       'New\n'
@@ -62,11 +70,162 @@ void main() {
 
   test('notes that do not fit stop at the last item that does, and send '
       'the reader to the updates page — within the limit', () {
-    final notes = storeNotes(sample, limit: 120, more: 'All changes');
+    final notes = storeNotes(
+      sample,
+      platform: WhatsNewPlatform.apple,
+      limit: 120,
+      more: 'All changes',
+    );
     expect(notes.length, lessThanOrEqualTo(120));
     expect(notes, startsWith('New\n• A keyboard in the window\n'));
     expect(notes, endsWith('\n\nAll changes: $kUpdatesPage'));
     expect(notes, isNot(contains('Fixed')));
+  });
+
+  test("an item whose head names another platform is left out of a store's "
+      'notes, and a section left with none has no head', () {
+    const platforms = '''
+## What's new in this version
+
+## New
+
+- **Open a .anicel from Windows Explorer** — From the Microsoft Store.
+
+## Fixed
+
+- On Android, a movie now shows. It used to show blank, as on iPad.
+- On Galaxy Tab, blurs come out the same.
+- On Linux, such sounds play.
+- The permission text on iPhone, iPad and Mac follows the language.
+- A window closes as you press outside. It did not on Android.
+- Machines are no platform.
+''';
+    expect(
+      storeNotes(
+        platforms,
+        platform: WhatsNewPlatform.apple,
+        limit: 4000,
+        more: 'All changes',
+      ),
+      'Fixed\n'
+      '• The permission text on iPhone, iPad and Mac follows the language.\n'
+      '• A window closes as you press outside.\n'
+      '• Machines are no platform.',
+    );
+    expect(
+      storeNotes(
+        platforms,
+        platform: WhatsNewPlatform.windows,
+        limit: 4000,
+        more: 'All changes',
+      ),
+      'New\n'
+      '• Open a .anicel from Windows Explorer\n'
+      '\n'
+      'Fixed\n'
+      '• A window closes as you press outside.\n'
+      '• Machines are no platform.',
+    );
+  });
+
+  test('it runs where no package has been got: the submitting workflow '
+      'has none', () {
+    final tool = File('tool/store_notes.dart').readAsStringSync();
+    final rule = File(
+      'lib/src/services/whats_new_text.dart',
+    ).readAsStringSync();
+    expect(
+      RegExp("^(?:import|export) '(.+?)'", multiLine: true)
+          .allMatches(tool)
+          .map((line) => line[1]),
+      [
+        'dart:io',
+        '../lib/src/services/whats_new_text.dart',
+        '../lib/src/services/whats_new_text.dart',
+      ],
+    );
+    expect(rule, isNot(matches(RegExp('^import ', multiLine: true))));
+  });
+
+  test('every language leaves the same items out for a platform: a head '
+      'that says one by chance parts from the others', () {
+    const languages = {
+      'ja': 'assets/launch/ja/whats_new.md',
+      'ko': 'assets/launch/ko/whats_new.md',
+      'en': 'assets/launch/en/whats_new.md',
+      'fr': 'assets/launch/fr/whats_new.md',
+      'zhHans': 'assets/launch/zhHans/whats_new.md',
+    };
+    for (final platform in WhatsNewPlatform.values) {
+      final told = {
+        for (final MapEntry(key: language, value: path) in languages.entries)
+          language: [
+            for (final section in notesSections(File(path).readAsStringSync()))
+              [for (final item in section.items) platform.tells(item)],
+          ],
+      };
+      for (final language in languages.keys) {
+        expect(
+          told[language],
+          told['ja'],
+          reason: '$language, ${platform.name}',
+        );
+      }
+    }
+  });
+
+  // 🗣️유저 2026-12-19 (whats-new-opens-on-what-feedback-changed): 「맨 위에
+  // 유저 피드백 항목만들어서」.
+  test("what people's feedback changed is the first thing told, in every "
+      'language or in none', () {
+    const feedback = {
+      'assets/launch/ja/whats_new.md': 'お寄せいただいたご意見で変わったこと',
+      'assets/launch/ko/whats_new.md': '보내 주신 의견으로 바뀐 것',
+      'assets/launch/en/whats_new.md': 'Changed thanks to your feedback',
+      'assets/launch/fr/whats_new.md': 'Changé grâce à vos retours',
+      'assets/launch/zhHans/whats_new.md': '根据大家的反馈作出的改变',
+    };
+    expect(
+      kChangedByFeedbackHeadings,
+      feedback.values.toSet(),
+      reason: 'the launch window finds the section by these',
+    );
+    final places = {
+      for (final MapEntry(key: path, value: head) in feedback.entries)
+        path: [
+          for (final section in notesSections(File(path).readAsStringSync()))
+            section.head,
+        ].indexOf(head),
+    };
+    expect(places.values.toSet(), anyOf({0}, {-1}), reason: '$places');
+  });
+
+  // 🗣️유저 2026-12-20 (the-news-shows-pictures-and-a-draft-the-user-
+  // publishes): 「최대한 그림자료로도 보여주고싶거든?」.
+  test('every language shows the same pictures under the same items', () {
+    Map<int, List<String>> picturesOf(String language) {
+      final pictures = <int, List<String>>{};
+      var item = 0;
+      for (final line in File(
+        'assets/launch/$language/whats_new.md',
+      ).readAsLinesSync()) {
+        if (line.startsWith('- ')) {
+          item += 1;
+        } else if (isPictureLine(line)) {
+          (pictures[item] ??= []).add(line.split('](').last);
+        }
+      }
+      return pictures;
+    }
+
+    final languages = kStoreLanguages.keys.toList();
+    for (final language in languages.skip(1)) {
+      expect(
+        picturesOf(language),
+        picturesOf(languages.first),
+        reason: language,
+      );
+    }
   });
 
   test("what the round writes from every language's own what's new fits "
@@ -98,16 +257,51 @@ void main() {
     deleteAfterSessionEnds(out);
     writeStoreNotes(out.path);
     for (final MapEntry(key: language, value: path) in paths.entries) {
-      final head = notesSections(File(path).readAsStringSync()).first.head;
+      final whatsNew = File(path).readAsStringSync();
       final store = kStoreLanguages[language]!.appStore;
-      for (final (file, limit) in [
-        ('${out.path}/$store/release_notes.txt', appStore),
-        ('${out.path}/microsoft/$language.txt', partnerCenter),
+      for (final (file, limit, platform) in [
+        (
+          '${out.path}/$store/release_notes.txt',
+          appStore,
+          WhatsNewPlatform.apple,
+        ),
+        (
+          '${out.path}/microsoft/$language.txt',
+          partnerCenter,
+          WhatsNewPlatform.windows,
+        ),
       ]) {
         final notes = File(file).readAsStringSync();
         expect(notes.length, lessThanOrEqualTo(limit), reason: file);
         expect(notes, isNot(contains('**')), reason: file);
-        expect(notes.split('\n').first, head, reason: file);
+        expect(
+          notes.split('\n').first,
+          notesSections(platform.toldOf(whatsNew)).first.head,
+          reason: file,
+        );
+      }
+      // App Review Guidelines 2.3.10 bars another mobile platform or store
+      // from the App Store's; a store's own readers have no use for either.
+      // ↩️Till the mutants of 2026-12-19 the App Store's alone was read, and
+      // Microsoft's drawn as Apple's stayed green.
+      for (final (file, others) in [
+        (
+          '${out.path}/$store/release_notes.txt',
+          ['Android', 'Galaxy', 'Google Play', 'Microsoft', 'Windows', 'Linux'],
+        ),
+        (
+          '${out.path}/microsoft/$language.txt',
+          ['Android', 'Galaxy', 'Google Play', 'iPhone', 'iPad', 'Mac', 'Linux'],
+        ),
+      ]) {
+        final notes = File(file).readAsStringSync();
+        for (final other in others) {
+          expect(
+            notes,
+            isNot(matches(RegExp('(?<![A-Za-z])$other(?![A-Za-z])'))),
+            reason: file,
+          );
+        }
       }
     }
   });

@@ -189,42 +189,28 @@ String shortcutPresetSettingsFile(
   ),
 });
 
-/// The presets the settings file [source] holds, read as the shortcut store
-/// reads its own file — an action [keeps] declines dropped; null where it
-/// holds none.
+/// The presets [file] holds — an action [keeps] declines dropped; null
+/// where it holds none this build reads.
 List<UserShortcutPreset>? shortcutPresetsInSettingsFile(
-  String source, {
+  SettingsFile file, {
   required bool Function(String actionId) keeps,
-}) {
-  final document = decodeSettingsFile(
-    source,
-  )?[ShortcutSettingsStore.fileName];
-  if (document == null) {
-    return null;
-  }
-  try {
-    final lifted = liftVersionedSettingsDocument(
-      document,
-      version: ShortcutSettingsStore.version,
-      fromJson: ShortcutSettingsStore._inThisShape,
-    );
-    final listed = lifted?['presets'];
-    if (listed is! List) {
-      return null;
-    }
+}) => readStoreDocument(
+  file,
+  ShortcutSettingsStore.fileName,
+  version: ShortcutSettingsStore.version,
+  read: (json) {
+    final lifted = ShortcutSettingsStore._inThisShape(json);
     return [
-      for (final json in listed)
+      for (final preset in lifted['presets']! as List<dynamic>)
         ?_userPresetFromJson(
-          json,
+          preset,
           recordedById: const {},
           keeps: keeps,
           pressed: pressedHere(lifted),
         ),
     ];
-  } on Object {
-    return null;
-  }
-}
+  },
+);
 
 Map<String, Object?> _keysToJson(Map<String, List<SingleActivator>> keys) => {
   for (final MapEntry(key: actionId, value: activators) in keys.entries)

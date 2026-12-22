@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'camera_pose.dart';
 import 'canvas_point.dart';
 import 'canvas_size.dart';
@@ -110,6 +112,13 @@ class TransformPose {
   /// Scale lane keys one number into both scales (`OneZoom`), so the two
   /// are the same here — asserted, because a camera read off a pose with
   /// two would silently drop one.
+  ///
+  /// 🚨The zoom is at least [CameraPose.minZoom]: an ease between two keys
+  /// may swing under both of them — a layer's scale past zero, which is its
+  /// flip — and no camera looks through a zoom of nothing. ↩️It threw, and
+  /// the cut was not drawn (card a-camera-ease-pulled-under-zero-breaks-
+  /// the-cut, 2026-12-20). ⛔Not the handle that is held: the ease keeps
+  /// the shape it was pulled to, and a track's own numbers are untouched.
   CameraPose toCameraPose() {
     assert(
       scaleX == scaleY,
@@ -117,7 +126,7 @@ class TransformPose {
     );
     return CameraPose(
       center: center,
-      zoom: scaleX,
+      zoom: max(scaleX, CameraPose.minZoom),
       rotationDegrees: rotationDegrees,
     );
   }

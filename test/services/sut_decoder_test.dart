@@ -301,6 +301,8 @@ void main() {
         DualSpraySize REAL, DualSprayDensity INTEGER,
         BrushMixColorEffector BLOB, BrushMixAlphaEffector BLOB,
         BrushAdjustFlowByInterval INTEGER, TextureCompositeMode INTEGER,
+        BrushBlendPatternByDarken INTEGER, DualBlendPatternByDarken INTEGER,
+        DualBlendPatternByDarken2 INTEGER,
         TextureDensityEffector BLOB,
         BrushUseIn INTEGER, BrushUseOut INTEGER, BrushInLength REAL,
         BrushOutLength REAL, BrushInLengthUnit INTEGER,
@@ -818,6 +820,58 @@ void main() {
     test('1 lays its share, as a file without the column does', () async {
       expect(await adjustsFlow(1), isTrue);
       expect(await adjustsFlow(null), isTrue);
+    });
+  });
+
+  group('ブラシ先端同士を比較暗で合成', () {
+    Future<BrushSettings> read(
+      Map<String, int?> columns, {
+      bool dual = false,
+    }) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        dualPng: dual ? await blackPng(10, 10) : null,
+      );
+      final database = sqlite3.open(path);
+      for (final MapEntry(key: column, :value) in columns.entries) {
+        database.execute('UPDATE Variant SET $column = ?', [value]);
+      }
+      database.close();
+      final result = await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      );
+      return result.presets.first.settings;
+    }
+
+    test('a brush that asks for it keeps its darkest dab', () async {
+      for (final (stored, keeps) in [(1, true), (0, false), (null, false)]) {
+        final settings = await read({'BrushBlendPatternByDarken': stored});
+        expect(settings.keepsDarkestDab, keeps, reason: '$stored');
+        expect(settings.dualKeepsDarkestDab, isFalse, reason: '$stored');
+      }
+    });
+
+    test('its second tip has its own say, the later column over the '
+        'first', () async {
+      for (final (first, later, keeps) in [
+        (1, null, true),
+        (0, 1, true),
+        (1, 0, false),
+        (null, null, false),
+      ]) {
+        final settings = await read({
+          'DualBlendPatternByDarken': first,
+          'DualBlendPatternByDarken2': later,
+        }, dual: true);
+        expect(settings.dualMask, isNotNull, reason: 'fixture premise');
+        expect(
+          settings.dualKeepsDarkestDab,
+          keeps,
+          reason: '$first, then $later',
+        );
+        expect(settings.keepsDarkestDab, isFalse);
+      }
     });
   });
 
@@ -1706,14 +1760,25 @@ void main() {
     BrushTextureMode modeOf(BrushImportResult result) =>
         result.presets.first.settings.textureMode;
 
-    test('乗算 and 高さ come in as themselves and say nothing', () async {
-      final multiplied = await papered(1);
-      expect(modeOf(multiplied), BrushTextureMode.multiply);
-      expect(noted(multiplied), isEmpty);
-
-      final heights = await papered(9);
-      expect(modeOf(heights), BrushTextureMode.height);
-      expect(noted(heights), isEmpty);
+    test('each of the menu\'s ten comes in as itself and says nothing — 高さ '
+        'as Clip Studio\'s, not this app\'s own', () async {
+      const menu = [
+        BrushTextureMode.normal,
+        BrushTextureMode.multiply,
+        BrushTextureMode.subtract,
+        BrushTextureMode.compare,
+        BrushTextureMode.outline,
+        BrushTextureMode.overlay,
+        BrushTextureMode.colorDodge,
+        BrushTextureMode.colorBurn,
+        BrushTextureMode.hardMix,
+        BrushTextureMode.clipHeight,
+      ];
+      for (final (at, mode) in menu.indexed) {
+        final result = await papered(at);
+        expect(modeOf(result), mode, reason: '$at');
+        expect(noted(result), isEmpty, reason: '$at');
+      }
     });
 
     test('a file without the column lays its paper as it drew', () async {
@@ -1722,26 +1787,13 @@ void main() {
       expect(noted(result), isEmpty);
     });
 
-    test('a mode with no kernel comes in as 乗算 and says which', () async {
-      const names = {
-        0: '通常',
-        2: '減算',
-        3: '比較',
-        4: '輪郭',
-        5: 'オーバーレイ',
-        6: '覆い焼きカラー',
-        7: '焼き込みカラー',
-        8: 'ハードミックス',
-        12: '#12',
-      };
-      for (final MapEntry(key: mode, value: name) in names.entries) {
-        final result = await papered(mode);
-        expect(modeOf(result), BrushTextureMode.multiply, reason: name);
-        expect(noted(result), [
-          'Brush "테스트 브러시": paper texture at $name has no equivalent '
-              'yet; imported as 乗算.',
-        ]);
-      }
+    test('a mode past the menu comes in as 乗算 and says which', () async {
+      final result = await papered(12);
+      expect(modeOf(result), BrushTextureMode.multiply);
+      expect(noted(result), [
+        'Brush "테스트 브러시": paper texture at #12 has no equivalent yet; '
+            'imported as 乗算.',
+      ]);
     });
 
     test('a brush with no paper says nothing of how it would lay one', () async {

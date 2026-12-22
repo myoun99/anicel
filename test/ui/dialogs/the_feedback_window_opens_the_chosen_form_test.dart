@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anicel/src/core/build_stamp.dart';
 import 'package:anicel/src/services/feedback/feedback_forms.dart';
 import 'package:anicel/src/ui/dialogs/feedback_window.dart';
@@ -14,7 +16,11 @@ void main() {
     osVersion: '11 25H2 (26200.6899)',
   );
 
-  Future<List<Uri>> choose(WidgetTester tester, String key) async {
+  Future<List<Uri>> choose(
+    WidgetTester tester,
+    String key, {
+    FutureOr<bool> opens = true,
+  }) async {
     final opened = <Uri>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -22,7 +28,10 @@ void main() {
           builder: (context) => TextButton(
             onPressed: () => showFeedbackWindow(
               context,
-              open: (link) async => opened.add(link),
+              open: (link) async {
+                opened.add(link);
+                return opens;
+              },
               describe: () => device,
             ),
             child: const Text('open'),
@@ -53,5 +62,27 @@ void main() {
     expect(await choose(tester, 'feedback-with-files'), [
       FeedbackForm.files.prefilled(device, buildStamp),
     ]);
+    expect(find.byKey(const ValueKey('app-notice-close')), findsNothing);
+  });
+
+  testWidgets('a form nothing opens is told where it is, without what the '
+      'device answered — and told though the window is gone by then', (
+    tester,
+  ) async {
+    final answer = Completer<bool>();
+    final [form] = await choose(
+      tester,
+      'feedback-text-only',
+      opens: answer.future,
+    );
+    expect(find.byKey(const ValueKey('app-notice-close')), findsNothing);
+    answer.complete(false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('app-notice-close')), findsOneWidget);
+    expect(
+      find.textContaining('${form.origin}${form.path}'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('?'), findsNothing);
   });
 }

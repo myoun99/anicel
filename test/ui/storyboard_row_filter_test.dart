@@ -34,19 +34,19 @@ void main() {
     test('mark', () {
       final filter = TimelineRowFilter(markColors: {const LayerMark(process: LayerProcess.layout)});
       expect(
-        filter.allowsLayerRow(layer(mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true),
+        filter.allowsLayerRow(layer(mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true, matted: false),
         isTrue,
       );
       expect(
-        filter.allowsLayerRow(layer(mark: const LayerMark(process: LayerProcess.conte)), standing: false, fxEnabled: true),
+        filter.allowsLayerRow(layer(mark: const LayerMark(process: LayerProcess.conte)), standing: false, fxEnabled: true, matted: false),
         isFalse,
       );
     });
 
     test('fx — the one facet a TRACK also carries', () {
       const filter = TimelineRowFilter(fxOnly: true);
-      expect(filter.allowsLayerRow(layer(), standing: false, fxEnabled: true), isTrue);
-      expect(filter.allowsLayerRow(layer(), standing: false, fxEnabled: false), isFalse);
+      expect(filter.allowsLayerRow(layer(), standing: false, fxEnabled: true, matted: false), isTrue);
+      expect(filter.allowsLayerRow(layer(), standing: false, fxEnabled: false, matted: false), isFalse);
       // Same chip, same answer, on a row with nothing but fx.
       expect(filter.allowsFacets(fxEnabled: true), isTrue);
       expect(filter.allowsFacets(fxEnabled: false), isFalse);
@@ -96,12 +96,12 @@ void main() {
       fxOnly: true,
     );
     expect(
-      filter.allowsLayerRow(layer(mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: false),
+      filter.allowsLayerRow(layer(mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: false, matted: false),
       isFalse,
       reason: 'the mark passes, the fx does not',
     );
     expect(
-      filter.allowsLayerRow(layer(mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true),
+      filter.allowsLayerRow(layer(mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true, matted: false),
       isTrue,
     );
     expect(TimelineRowFilter.none.isActive, isFalse);
@@ -115,7 +115,7 @@ void main() {
     );
     final row = layer(mark: const LayerMark(process: LayerProcess.layout), onTimesheet: false);
     expect(
-      filter.allowsLayerRow(row, standing: false, fxEnabled: true),
+      filter.allowsLayerRow(row, standing: false, fxEnabled: true, matted: false),
       filter.allowsFacets(
         mark: row.mark,
         kind: row.kind,

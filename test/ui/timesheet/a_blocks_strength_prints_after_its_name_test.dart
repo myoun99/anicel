@@ -28,8 +28,9 @@ import 'package:anicel/src/ui/timesheet/cut_sheet_document.dart';
 /// 🗣️I-225-Q3 (유저 2026-12-15): 「이름 뒤 괄호, 시트 표기 언어로」 — a
 /// direction block whose effect was given a strength writes it after its
 /// name: 「DF(強)」 where the sheets are written in Japanese, 「DF(강)」 in
-/// Korean, and 「DF」 as before with none — on the block, the sheet and the
-/// XDTS alike, in the NOTATION language whatever the program speaks.
+/// Korean, and 「DF」 as before with none — on the block and the sheet alike,
+/// in the NOTATION language whatever the program speaks. An XDTS writes the
+/// level as the Toei's timesheet names it (`digital_sheet_terms.dart`).
 void main() {
   const directionRow = LayerId('dir');
 
@@ -128,15 +129,16 @@ void main() {
         as String;
   }
 
-  test('🎯the sheet and the XDTS write 「DF(強)」 in a Japanese notation and '
-      '「DF(강)」 in a Korean one, though the program speaks English', () {
+  test('🎯the sheet writes 「DF(強)」 in a Japanese notation and '
+      '「DF(강)」 in a Korean one, though the program speaks English — the '
+      'XDTS the Toei\'s word for it in either', () {
     final ja = session(InstructionStrength.strong);
     expect(sheetWrites(ja), (atRest: 'DF(強)', inFlight: 'DF(強)'));
-    expect(xdtsWrites(ja), 'DF(強)');
+    expect(xdtsWrites(ja), 'DF3');
 
     final ko = session(InstructionStrength.weak, notation: AppLanguage.ko);
     expect(sheetWrites(ko), (atRest: 'DF(약)', inFlight: 'DF(약)'));
-    expect(xdtsWrites(ko), 'DF(약)');
+    expect(xdtsWrites(ko), 'DF1');
   });
 
   test('a block with no strength writes its name alone, as it did', () {

@@ -34,7 +34,8 @@ class Track {
        seLayers = frozenList(seLayers),
        // ⛔NOT NORMALIZED, the same as a row — order is free and it means
        // what it says.
-       effects = frozenList(effects),
+       // Its masks before the rest, as a row's are ([Layer.effects]).
+       effects = frozenList(effectsInTheirOrder(effects)),
        transitionLayer = transitionLayer ?? createTrackTransitionLayer(id),
        conte = conte ?? TrackConte.none,
        expandedLaneGroups = frozenSet(expandedLaneGroups);

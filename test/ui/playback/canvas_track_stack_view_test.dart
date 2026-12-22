@@ -34,6 +34,7 @@ import 'package:anicel/src/services/viewport_transform_matrix.dart'
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/playhead_trace.dart';
@@ -182,6 +183,7 @@ void main() {
     CameraPose Function(Cut cut, int frameIndex)? cameraPoseOf,
     List<CompositeNode<CanvasStackRow>> Function(Cut cut, int frameIndex)?
     tagsOf,
+    TrackStackStands? stands,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -212,6 +214,7 @@ void main() {
               ),
               null => null,
             },
+            stands: stands,
             pasteboardArgb: 0xff123456,
             backdropNone: backdropNone,
             pasteboardNone: pasteboardNone,
@@ -602,6 +605,49 @@ void main() {
       ['cut-a@3', 'cut-c@1'],
       reason: 'a frame already whole goes up as it is asked for',
     );
+  });
+
+  // D7-2-Q4 (유저 2026-12-19, `FrameOnCanvas`): the playhead is drawn for
+  // the frame the canvas shows — the film's, where it shows the film.
+  testWidgets('🚨the film says where the playhead stood for the frame it '
+      'shows, and that it waits for the one asked for', (tester) async {
+    final f = fixture();
+    final landings = ValueNotifier<int>(0);
+    addTearDown(landings.dispose);
+    final canvas = FrameOnCanvas();
+    addTearDown(canvas.dispose);
+    final there = {1};
+    Object playhead = 'on 1';
+    Future<void> film() => pumpView(
+      tester,
+      frame: f.frame,
+      layout: f.layout,
+      run: (landings: landings, frameIsThere: there.contains),
+      stands: (canvas: canvas, stand: () => playhead),
+    );
+    f.frame.value = 1;
+    await film();
+    expect(canvas.screen?.standHanded, 'on 1');
+    expect(canvas.awaitsTheFilm, isFalse);
+
+    playhead = 'on 2';
+    f.frame.value = 2;
+    // Built again meanwhile, it is the frame shown whose stand is told.
+    await film();
+    expect(canvas.screen?.standHanded, 'on 1');
+    expect(canvas.awaitsTheFilm, isTrue);
+
+    there.add(2);
+    landings.value += 1;
+    await tester.pump();
+    expect(canvas.screen?.standHanded, 'on 2');
+    expect(canvas.awaitsTheFilm, isFalse);
+
+    f.frame.value = 3;
+    expect(canvas.awaitsTheFilm, isTrue, reason: '⛔premise: 3 is not there');
+    await tester.pumpWidget(const SizedBox());
+    expect(canvas.awaitsTheFilm, isFalse, reason: 'a film gone waits for none');
+    expect(canvas.screen, isNull);
   });
 
   // card the-playhead-cell-draws-a-frame-or-two-behind-the-camera-view-in-

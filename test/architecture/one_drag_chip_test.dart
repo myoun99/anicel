@@ -8,16 +8,19 @@ import '../helpers/dart_sources.dart';
 ///
 /// A behaviour test cannot hold this: two chips that happen to look alike
 /// today pass it and drift tomorrow. So the source is read — every
-/// `feedback:` a `Draggable` is given in lib must BE the chip (or the pool's
+/// `feedback:` a `Draggable` is given in lib must BE the chip (or its one
 /// wrapper, whose only addition is the verdict it listens to), unless it is
 /// in the ledger with the reason it is not.
 void main() {
-  const chips = ['feedback: DragChip(', 'feedback: MediaPoolDragChip('];
+  const chips = ['feedback: DragChip(', 'feedback: AnsweredDragChip('];
 
   /// A drag whose feedback is its subject, carried live — the user's own
   /// line between the two: 「프레임블록은 애초에 라이브로 보여주니
-  /// 필요없음. 라이브로 안보여주는것만 적용」.
+  /// 필요없음. 라이브로 안보여주는것만 적용」 — or one that carries nothing.
   const live = {
+    'lib/src/ui/timeline/layer_matte_button.dart':
+        'a LINK (F-734): a line from the button to the pointer, since the '
+        'row stays where it is and is only tied to another',
     'lib/src/ui/brush/brush_preset_reorder_grid.dart':
         'the preset CELL itself, lifted — the grid shows what moves by '
         'moving it',

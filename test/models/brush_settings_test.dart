@@ -127,6 +127,35 @@ void main() {
       expect(whole, isNot(BrushSettings()));
     });
 
+    test('a brush that keeps its darkest dab keeps that through the round '
+        'trip, its second tip\'s beside it, and every other writes nothing '
+        'for either', () {
+      final first = BrushSettings(keepsDarkestDab: true);
+      final second = BrushSettings(dualKeepsDarkestDab: true);
+
+      for (final (brush, one, other) in [
+        (first, true, false),
+        (second, false, true),
+      ]) {
+        for (final kept in [
+          BrushSettings.fromJson(brush.toJson()),
+          brush.copyWith(size: 30),
+        ]) {
+          expect(kept.keepsDarkestDab, one);
+          expect(kept.dualKeepsDarkestDab, other);
+        }
+        final unmasked = brush.shape.withMask(BrushMaskSlot.texture, null);
+        expect(unmasked.keepsDarkestDab, one);
+        expect(unmasked.dualKeepsDarkestDab, other);
+        expect(brush, isNot(BrushSettings()));
+      }
+      expect(first, isNot(second));
+      expect(
+        BrushSettings().toJson().keys,
+        isNot(anyOf(contains('keepsDarkestDab'), contains('dualKeepsDarkestDab'))),
+      );
+    });
+
     test('the paper\'s height survives the round trip, and a multiplied '
         'paper writes nothing new (F-451)', () {
       final brush = BrushSettings(textureMode: BrushTextureMode.height);

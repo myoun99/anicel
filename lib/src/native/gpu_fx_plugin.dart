@@ -8,7 +8,8 @@ import '../models/effect_parameter_spec.dart';
 import '../models/fx_plugin_description.dart';
 import '../models/fx_plugin_run.dart';
 import 'app_gpu_engine.dart';
-import 'plan_plugins.dart' show EngineFxPluginInput, landedApart;
+import 'plan_plugins.dart'
+    show EngineFxPluginInput, engineTilesOf, landedApart;
 
 /// What opening a plugin's WGSL came to: the plugin, or the engine's words
 /// of why not.
@@ -16,8 +17,9 @@ typedef GpuFxPluginOpened = ({GpuFxPlugin? plugin, String? refusal});
 
 /// A GPU fx plugin (fx spec 2) opened on the app's engine: its reach run
 /// on the CPU, its picture on the GPU, each pixel of a run cut once it
-/// spends this machine's share ([AppGpuSettings.pluginShare]) — or, opened
-/// not to be cut, no run cut on the device.
+/// spends this machine's share ([AppGpuSettings.pluginShare]), or what the
+/// plugin says one spends where that is less (the engine's to ask) — or,
+/// opened not to be cut, no run cut on the device.
 ///
 /// ⚠️Asked by one isolate at a time — its runs told by the engine, each
 /// waited for by none ([render]); [close] lets it go once none is on its
@@ -75,6 +77,10 @@ final class GpuFxPlugin implements FxPluginRunner {
     ]),
     refusal: null,
   );
+
+  /// Whether this build reads a plugin that needs the Anicel [version]
+  /// names ([GpuPlugin.readsAnicel]) — null where it names none.
+  static bool? readsAnicel(String version) => GpuPlugin.readsAnicel(version);
 
   GpuPlugin? _plugin;
   final List<GpuPluginValue> _kinds;
@@ -201,19 +207,7 @@ final class GpuFxPlugin implements FxPluginRunner {
 /// columns and rows from it, and how far the run before read.
 GpuPluginSince? _sinceOf(FxPluginSince? since) => switch (since) {
   null => null,
-  (
-    changed: (:final firstX, :final lastX, :final firstY, :final lastY),
-    :final far,
-  ) =>
-    (
-      changed: (
-        x0: firstX,
-        y0: firstY,
-        columns: lastX - firstX + 1,
-        rows: lastY - firstY + 1,
-      ),
-      far: far,
-    ),
+  (:final changed, :final far) => (changed: engineTilesOf(changed), far: far),
 };
 
 /// How a value of [unit] reaches the plugin — the doubles
@@ -232,4 +226,6 @@ GpuPluginValue _kindOf(EffectParameterUnit unit) => switch (unit) {
   EffectParameterUnit.choice ||
   EffectParameterUnit.flag ||
   EffectParameterUnit.layer => GpuPluginValue.whole,
+  EffectParameterUnit.path || EffectParameterUnit.command =>
+    throw ArgumentError.value(unit, 'unit', 'no plugin declares one'),
 };

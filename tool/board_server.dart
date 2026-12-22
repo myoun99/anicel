@@ -230,21 +230,45 @@ bool _sourceMoved() {
 /// hooks sat in that folder. They are in the repository now
 /// (`tool/session_hooks/`, so a second machine runs the same ones), and the
 /// folder the records are in is what the script is handed.
-Never _relaunch() {
-  final up = File('$_gitRoot/tool/session_hooks/board_up.sh');
-  if (up.existsSync()) {
-    // ⚠️A bare `bash`, not [bashExecutable]: through the shell, cmd walks
-    // PATH itself, and it cuts a quoted path with a space at the space —
-    // `C:\Program Files\…` would start nothing (measured 2026-10-24).
-    unawaited(Process.start(
-      'bash',
-      [up.path, File(_recordsPath).parent.path],
-      mode: ProcessStartMode.detached,
-      runInShell: true,
-    ));
-  }
-  exit(0);
+///
+/// One for however many tabs ask: each would start a launcher of its own.
+final Future<Never> _relaunched = stepAside(
+  File('$_gitRoot/tool/session_hooks/board_up.sh'),
+  File(_recordsPath).parent.path,
+);
+
+/// Starts the launcher [up] on [folder], then ends this process.
+///
+/// 🚨THE START IS WAITED FOR. dart:io starts a process on a turn AFTER the
+/// one that asked (`Timer.run` in its `_start`), so an `exit` on the next
+/// line came first and no launcher ever ran: the board stayed down until
+/// some session's Stop hook found it so. Measured 2026-12-20: 0 of 3 started
+/// that way and 3 of 3 waited for, and the board had been gone from 14:56 to
+/// 15:03.
+///
+/// [start] and [end] are dart:io's by default; a test hands its own, since
+/// what it asks is the order of the two.
+Future<Never> stepAside(
+  File up,
+  String folder, {
+  Future<Object?> Function(List<String> arguments) start = _bashDetached,
+  Never Function() end = _endHere,
+}) async {
+  if (up.existsSync()) await start([up.path, folder]);
+  end();
 }
+
+/// ⚠️A bare `bash`, not [bashExecutable]: through the shell, cmd walks PATH
+/// itself, and it cuts a quoted path with a space at the space —
+/// `C:\Program Files\…` would start nothing (measured 2026-10-24).
+Future<Process> _bashDetached(List<String> arguments) => Process.start(
+  'bash',
+  arguments,
+  mode: ProcessStartMode.detached,
+  runInShell: true,
+);
+
+Never _endHere() => exit(0);
 
 /// The one page a stale board serves: it says what is happening and comes back
 /// on its own when the new build answers. ⚠️Self-contained — the CSS and JS of
@@ -1003,7 +1027,7 @@ Future<void> _handle(HttpRequest req) async {
       ..headers.set('Cache-Control', 'no-store')
       ..write(_rebuildingPage());
     await req.response.close();
-    _relaunch();
+    await _relaunched;
   }
   final boot = await _boardJson();
   req.response
@@ -1773,9 +1797,6 @@ bool _isCard(BoardCard e) =>
 /// by search ([_find]); a list of every card ever finished is not a list.
 const _doneShows = Duration(days: 14);
 
-bool _ended(BoardStatus s) =>
-    s == BoardStatus.done || s == BoardStatus.canceled;
-
 /// 분류 대기 receives different arrivals, and which one a row is decides what
 /// I do with it. The chip says so on the row (유저 2026-08-26: 「분류전으로
 /// 옮기고 대답 태그 붙이면」). ⚠️Plain feedback and ideas already carry their
@@ -1968,7 +1989,7 @@ Map<String, Object?>? _rowOf(
   if (held != null && held.key == key) return held.row;
   final at = DateTime.tryParse(e.updated);
   final gone =
-      _ended(statusOf(e)) && (at == null || at.isBefore(since));
+      hasEnded(statusOf(e)) && (at == null || at.isBefore(since));
   final row = gone ? null : _headOf(e, openPrs);
   _rows[e] = (key: key, row: row);
   return row;
@@ -2048,7 +2069,7 @@ List<Map<String, Object?>> _find(String query) {
   final since = DateTime.now().subtract(_doneShows);
   final out = <Map<String, Object?>>[];
   for (final e in entries.where(_isCard).toList().reversed) {
-    if (!_ended(statusOf(e))) continue;
+    if (!hasEnded(statusOf(e))) continue;
     final at = DateTime.tryParse(e.updated);
     if (at != null && !at.isBefore(since)) continue;
     final hay = '${e.id} ${e.title} ${e.tags.join(' ')}'.toLowerCase();
@@ -2169,7 +2190,7 @@ String renderCards(List<BoardCard> entries) {
   _prepare(entries, gh);
   return [
     for (final e in entries.where(_isCard))
-      if (!_ended(statusOf(e))) _article(e, const {}),
+      if (!hasEnded(statusOf(e))) _article(e, const {}),
   ].join('\n');
 }
 
@@ -2243,7 +2264,7 @@ Map<int, String> _prState = const {};
 /// ⛔This used to be the whole of `_askPanel`, a panel of its own with its own
 /// head and its own row in 답할 것. Splitting the body out is what let one
 /// subject stop being two rows.
-String _askBody(BoardCard d, {required bool answered}) {
+String _askBody(BoardCard d) {
   final b = StringBuffer();
   if (d.where.isNotEmpty) {
     b.writeln('<p class="d"><b>화면에서</b> — ${_esc(d.where)}</p>');
@@ -2267,12 +2288,20 @@ String _askBody(BoardCard d, {required bool answered}) {
   // ⚠️An ANSWERED question keeps its options on screen but loses the form:
   // the answer is already an entry further down the story, and a live radio
   // beside it would invite a second answer to a settled question.
-  if (answered) {
+  if (d.answer != null) {
     final picked = d.options.firstWhere(
       (o) => '${o['key']}' == d.answer,
       orElse: () => <String, dynamic>{'label': d.answer},
     );
     b.writeln('<p class="d"><b>→ ${_esc('${picked['label']}')}</b></p>');
+    return b.toString();
+  }
+  // Nor has one taken back a form — and it says so in the writer's words, not
+  // with the arrow that marks the user's.
+  if (withdrawn(d)) {
+    final why = d.log.where((l) => l.ask == null && !l.byUser).lastOrNull;
+    b.writeln('<p class="d"><b>거둠 — 답이 아닙니다</b>'
+        '${why == null ? '' : '<br>${_esc(why.text)}'}</p>');
     return b.toString();
   }
   for (final o in d.options) {
@@ -2306,7 +2335,7 @@ String _askBody(BoardCard d, {required bool answered}) {
 String _askCardBody(BoardCard d) => [
       _care(d),
       _recordPanels(d),
-      _askBody(d, answered: d.answer != null),
+      _askBody(d),
     ].join('\n');
 
 /// A card in 검증 — waiting to be tried on a device.
@@ -2573,7 +2602,15 @@ String _entryRow(BoardCard e, int i, {required bool open}) {
   final leftover = mine == '남은 것';
   final live = leftover && lastSection(e) == '남은 것' && _lastIsThis(e, i);
   final ask = entry.ask;
-  final answered = ask?.answer != null;
+  // 답함 is the user's word and 거둠 the writer's: a question taken back was
+  // never answered ([withdrawn]).
+  final asked = ask != null && stillAsked(ask);
+  final askChip = switch (ask) {
+    null => '',
+    _ when asked => '<span class="chip run">대기</span>',
+    BoardCard(answer: _?) => '<span class="chip ok">답함</span>',
+    _ => '<span class="chip">거둠</span>',
+  };
   // 🆕유저 2026-10-02: 「실기확인 눈에 안띄니까 질문처럼 답함 대기 이런 태그
   // 붙이고싶어」 — a hands-on check wears the question's chip, in the
   // question's place: 확인함 once ticked, 대기 until then.
@@ -2585,14 +2622,13 @@ String _entryRow(BoardCard e, int i, {required bool open}) {
   // that were meant to stand open did not.
   b.writeln('<details class="lg'
       '${entry.byUser || mine.startsWith('유저') ? ' says' : ''}'
-      '${ask != null && !answered ? ' q' : ''}'
+      '${asked ? ' q' : ''}'
       '${live ? ' todo' : ''}${leftover && !live ? ' done' : ''}"'
       '${open ? ' open' : ''}'
       '${ask == null ? '' : ' id="c-${_esc(ask.id)}" data-kind="decision"'}>');
   b.writeln('<summary><span class="lgk">${_esc(mine)}</span>'
       '<span class="lgp">${_esc(peek)}</span>'
-      '${ask == null ? '' : '<span class="chip ${answered ? 'ok' : 'run'}">'
-          '${answered ? '답함' : '대기'}</span>'}'
+      '$askChip'
       '${!check ? '' : '<span class="chip ${checked ? 'ok' : 'run'}">'
           '${checked ? '확인함' : '대기'}</span>'}'
       '${!entry.isLetter ? '' : _letterChips(entry)}'
@@ -2615,7 +2651,7 @@ String _entryRow(BoardCard e, int i, {required bool open}) {
     // one row whose title is the whole point of it was the one row where the
     // title could only ever be read half-way.
     b.writeln('<p class="d qt"><b>${_esc(entry.text)}</b></p>');
-    b.writeln(_askBody(ask, answered: answered));
+    b.writeln(_askBody(ask));
   }
   if (entry.how.isNotEmpty) {
     b.writeln('<p class="d"><b>이렇게 확인한다</b> — ${_esc(entry.how)}</p>');
@@ -3435,6 +3471,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .top{flex:none;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
 padding:10px 16px;border-bottom:1px solid var(--line)}
 .top h1{margin:0;font-size:16px;letter-spacing:-.01em}
+.top a{color:var(--ink2)}
 #q{flex:1;min-width:200px;max-width:460px;border:1px solid var(--line2);
 background:var(--card);border-radius:6px;padding:6px 10px}
 .stamp{font-size:12px;color:var(--ink3)}

@@ -124,6 +124,7 @@ void main() {
         sheetInk: true,
         viewerSheet: XdtsViewerSheet.ponocSixSeconds,
         xdtsHalves: const {XdtsSheetHalf.douga},
+        tdtsAsTab: true,
       );
       final restored = CelsExportSpec.fromJson(spec.toJson());
       expect(restored, spec);
@@ -131,6 +132,7 @@ void main() {
       expect(restored.sheetInk, isTrue);
       expect(restored.viewerSheet, XdtsViewerSheet.ponocSixSeconds);
       expect(restored.xdtsHalves, {XdtsSheetHalf.douga});
+      expect(restored.tdtsAsTab, isTrue);
       // Neither half written stays neither, not both again (F-618 ③).
       expect(
         CelsExportSpec.fromJson(
@@ -192,6 +194,27 @@ void main() {
             .copyWith(viewerSheet: XdtsViewerSheet.b4ThreeSeconds)
             .viewerSheetFor(TimesheetSheetKind.sixSeconds),
         XdtsViewerSheet.b4ThreeSeconds,
+      );
+    });
+
+    test('🗣️the suffix\'s source is kept beside what was typed, the typed '
+        'one the default — and one this version does not know is the typed',
+        () {
+      const naming = ExportCelNaming(
+        suffix: '_v2',
+        suffixFrom: ExportCelSuffix.label,
+      );
+      final json = naming.toJson();
+      expect(json, {'suffix': '_v2', 'suffixFrom': 'label'});
+      expect(ExportCelNaming.fromJson(json), naming);
+      final typed = naming.copyWith(suffixFrom: ExportCelSuffix.custom);
+      expect(typed, const ExportCelNaming(suffix: '_v2'));
+      expect(typed, isNot(naming));
+      expect(typed.hashCode, isNot(naming.hashCode));
+      expect(typed.toJson(), {'suffix': '_v2'});
+      expect(
+        ExportCelNaming.fromJson({'suffix': '_v2', 'suffixFrom': 'take'}),
+        typed,
       );
     });
 

@@ -1,8 +1,7 @@
 /// The Microsoft Store submission a promoted build makes, from the one
 /// Partner Center clones off the last published (tool/ms_store_submit.sh
 /// asks for it and sends this back) — card the-round-submits-to-the-stores-
-/// itself (🗣️유저 12-14 Q7 = submit: the round submits the review, the user
-/// presses 「지금 게시」).
+/// itself (🗣️유저 12-14 Q7 = submit: the round submits the review).
 ///
 /// ```
 /// dart tool/ms_store_submission.dart \
@@ -15,8 +14,12 @@
 /// What changes, and nothing else (유저 12-14 실측: a submission that only
 /// swaps its packages keeps the listing — screenshots and words): the
 /// packages before go, the round's come in; each listing's 「what's new」
-/// is the version's notes in its language; and it waits for the user's
-/// hand once certified (`targetPublishMode: Manual`).
+/// is the version's notes in its language; and it is published once it is
+/// certified (`targetPublishMode: Immediate`).
+/// 🗣️유저 2026-12-20 (a-store-releases-an-update-once-its-review-passes):
+/// 「업데이트는 심사되면 바로 출시하는 설정으로. 자동출시.」 ↩️`Manual`, the
+/// user's 「지금 게시」, until then. ⚠️Said here each time: a clone keeps the
+/// mode of the publish before it.
 library;
 
 import 'dart:convert';
@@ -34,8 +37,8 @@ const kListingLanguages = {
 
 /// [cloned] made the round's submission: [packages] (file names) in place
 /// of its packages, each listing's notes from [notes] by its language —
-/// one with no notes of its language is left as it was — and published by
-/// hand.
+/// one with no notes of its language is left as it was — and published once
+/// certified.
 Map<String, Object?> nextSubmission(
   Map<String, Object?> cloned, {
   required List<String> packages,
@@ -64,7 +67,7 @@ Map<String, Object?> nextSubmission(
         ?.cast<String, Object?>();
     if (base != null) base['releaseNotes'] = said;
   }
-  next['targetPublishMode'] = 'Manual';
+  next['targetPublishMode'] = 'Immediate';
   return next;
 }
 

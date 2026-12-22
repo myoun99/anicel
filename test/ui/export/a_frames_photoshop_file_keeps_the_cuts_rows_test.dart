@@ -29,6 +29,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/import/media_import_planner.dart'
@@ -165,11 +166,14 @@ void main() {
 
   /// A film of the one cut, its cels drawn: a black dot on 「A」, a blue one
   /// on 「B」, a red one on 「C」, a green one on 「D」 — 「A」's and 「B」's
-  /// one over the other.
+  /// one over the other. [mattes] are its rows', by their ids; the row
+  /// [numbered] names wears a cel number.
   EditorSessionManager film({
     bool effects = true,
     bool posed = false,
     bool clipped = false,
+    Map<String, TrackMatte> mattes = const {},
+    String? numbered,
   }) {
     final session = EditorSessionManager(
       initialProject: Project(
@@ -187,11 +191,24 @@ void main() {
                 name: 'CUT',
                 duration: 1,
                 canvasSize: size,
-                layers: rows(
-                  effects: effects,
-                  posed: posed,
-                  clipped: clipped,
-                ),
+                layers: [
+                  for (final row in rows(
+                    effects: effects,
+                    posed: posed,
+                    clipped: clipped,
+                  ))
+                    row.copyWith(
+                      matte: mattes[row.id.value],
+                      effects: [
+                        ...row.effects,
+                        if (row.id.value == numbered)
+                          LayerEffect.defaults(
+                            id: const EffectId('number'),
+                            kind: EffectKind.celNumber,
+                          ),
+                      ],
+                    ),
+                ],
               ),
             ],
           ),
@@ -419,6 +436,98 @@ void main() {
           reason: '$name: one to the right, as its folder stands',
         );
         expect(row.pixels, rgba, reason: name);
+      }
+    });
+  });
+
+  testWidgets('a row\'s matte is in its picture — cut where the row it names '
+      'lies, that one\'s eye off; a folder\'s no row of the file holds, so '
+      'the folder is whole and said', (tester) async {
+    const throughA = TrackMatte(row: LayerId('a'));
+    await tester.runAsync(() async {
+      // 「B」's dot lies on 「A」's, 「C」's on none of it.
+      final (read, leftOut) = await written(
+        film(mattes: {'b': throughA, 'c': throughA, 'f': throughA}),
+        psdSpec(),
+      );
+      expect(rowNamed(read, 'B').pixels, blue);
+      expect(rowNamed(read, 'C').pixels, isNull, reason: 'nothing left of it');
+      expect(leftOut, [
+        trackMatteNotApplied('F'),
+        unsupportedLayerKind('FX'),
+        layerEffectsNotApplied('G'),
+      ]);
+    });
+    await tester.runAsync(() async {
+      final (read, _) = await written(
+        film(
+          mattes: {
+            'b': throughA.copyWith(inverted: true),
+            'c': throughA.copyWith(inverted: true),
+          },
+        ),
+        psdSpec(),
+      );
+      expect(rowNamed(read, 'B').pixels, isNull);
+      expect(rowNamed(read, 'C').pixels, red, reason: 'a hidden row\'s too');
+    });
+    await tester.runAsync(() async {
+      // 「A」's dot is black: by how bright it is it cuts all away.
+      final (read, _) = await written(
+        film(mattes: {'b': throughA.copyWith(byLuminance: true)}),
+        psdSpec(),
+      );
+      expect(rowNamed(read, 'B').pixels, isNull);
+    });
+  });
+
+  testWidgets('a numbered row\'s matte cuts the row and its letters as the '
+      'one picture they are', (tester) async {
+    await tester.runAsync(() async {
+      final session = film(
+        mattes: const {'b': TrackMatte(row: LayerId('a'))},
+        numbered: 'b',
+      );
+      // 「B」 inked all over, and 「A」 at half all over.
+      for (final (row, rgba) in [
+        ('a', const [0, 0, 0, 128]),
+        ('b', blue),
+      ]) {
+        session.renderCaches.brushFrameStore.storeBakedSurface(
+          session.brushFrameKeyForCut(
+            session.requireActiveCut,
+            LayerId(row),
+            FrameId('$row-1'),
+          ),
+          BitmapSurface(
+            canvasSize: size,
+            tileSize: defaultCelTileSize,
+            tiles: {
+              TileCoord(x: 0, y: 0): BitmapTile(
+                size: defaultCelTileSize,
+                pixels: only({
+                  for (var y = 0; y < size.height; y += 1)
+                    for (var x = 0; x < size.width; x += 1) (x, y): rgba,
+                }),
+              ),
+            },
+          ),
+        );
+      }
+      final (read, _) = await written(session, psdSpec());
+      final row = rowNamed(read, 'B');
+      final pixels = row.pixels!;
+      final paints = <String>{};
+      final shares = <int>{};
+      for (var at = 0; at < pixels.length; at += 4) {
+        paints.add('${pixels[at]},${pixels[at + 1]},${pixels[at + 2]}');
+        shares.add(pixels[at + 3]);
+      }
+      expect(paints.length, greaterThan(1), reason: 'the letters are on it');
+      // ⛔Cut each by itself, the half-cut letters over the half-cut row
+      // lay three quarters.
+      for (final share in shares) {
+        expect(share, closeTo(128, 1));
       }
     });
   });

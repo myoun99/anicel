@@ -12,10 +12,12 @@ import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../theme/app_theme.dart';
 import '../timeline/layer_label_controls.dart'
-    show layerMarkChipText, layerStepLabel;
+    show layerStepLabel;
 import '../widgets/app_window.dart';
 import '../widgets/number_pad.dart' show NumberPadField;
 import '../text/app_strings.dart';
+import '../text/label_words_scope.dart';
+import '../text/model_vocabulary.dart' show LayerMarkWords;
 import '../text/pixel_size_label.dart';
 import '../text/text_measure.dart';
 import '../input/control_press_claim.dart';
@@ -206,11 +208,13 @@ enum ExportCaption {
   layerFx,
   cameraLook,
   target,
+  file,
   folders,
   projectFolderName,
   cutFolderName,
   nameParts,
-  prefix;
+  prefix,
+  suffix;
 
   String wordsIn(AppStrings strings) => switch (this) {
     format => strings.exFormat,
@@ -231,11 +235,13 @@ enum ExportCaption {
     layerFx => strings.exApplyLayerFx,
     cameraLook => strings.cameraLookLabel,
     target => strings.exTarget,
+    file => strings.exFileLabel,
     folders => strings.exFolders,
     projectFolderName => strings.exProject,
     cutFolderName => strings.exCut,
     nameParts => strings.exNameParts,
     prefix => strings.exPrefix,
+    suffix => strings.exSuffix,
   };
 }
 
@@ -405,13 +411,9 @@ class _ListButtons extends StatelessWidget {
 /// How the export names a colour label in a button or a summary: the
 /// plate's two abbreviations as one reading (「원화 작감」), 「라벨 없음」 for
 /// none. The rail's plate writes the same two texts in its two columns.
-String exportCelLabelText(LayerMark label) {
-  if (label.isNone) {
-    return AppText.strings.tlLayerMarkNone;
-  }
-  final chip = layerMarkChipText(label);
-  return [chip.process, chip.step].where((t) => t.isNotEmpty).join(' ');
-}
+String exportCelLabelText(LayerMark label) => label.isNone
+    ? AppText.strings.tlLayerMarkNone
+    : label.abbreviationFor(AppText.language, LabelWordsScope.onScreen);
 
 /// The 선택 filters that are on, read as one line — 「기준 · 어태치」,
 /// 「어태치 · 시트」 — for a preset's summary. A dash when none is on (the
@@ -1644,6 +1646,28 @@ class ExportCelNamingModule extends StatelessWidget {
     );
   }
 
+  /// Whose the suffix is: what the user types, or each label's own
+  /// ([ExportCelSuffix]).
+  PillStrip _suffixChoice() {
+    final strings = AppText.strings;
+    return PillStrip(
+      items: [
+        for (final (from, label) in [
+          (ExportCelSuffix.custom, strings.exSelCustom),
+          (ExportCelSuffix.label, strings.exSuffixLabel),
+        ])
+          PillItem(
+            keyValue: 'export-cel-suffix-${from.name}',
+            label: label,
+            selected: naming.suffixFrom == from,
+            onTap: enabled
+                ? () => onChanged(naming.copyWith(suffixFrom: from))
+                : null,
+          ),
+      ],
+    );
+  }
+
   /// [folder]'s prefix and suffix, on a row of their own under 「폴더 생성」.
   ///
   /// 🗣️I-153 (유저 2026-11-04): 「폴더생성에서 컷이나 프로젝트 누르면
@@ -1759,6 +1783,11 @@ class ExportCelNamingModule extends StatelessWidget {
           caption: ExportCaption.prefix,
           child: _prefixFields(),
         ),
+        ExportModuleRow.strip(
+          caption: ExportCaption.suffix,
+          help: AppText.strings.exSuffixTip,
+          strip: _suffixChoice(),
+        ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -1778,7 +1807,10 @@ class ExportCelNamingModule extends StatelessWidget {
                 label: AppText.strings.exSuffix,
                 fieldKey: const ValueKey<String>('export-cel-suffix-field'),
                 controller: suffixController,
-                enabled: enabled,
+                // Its seat stays, locked, where the labels say the suffix:
+                // what was typed is there for when they no longer do.
+                enabled:
+                    enabled && naming.suffixFrom == ExportCelSuffix.custom,
                 onChanged: (value) =>
                     onChanged(naming.copyWith(suffix: value.trim())),
               ),

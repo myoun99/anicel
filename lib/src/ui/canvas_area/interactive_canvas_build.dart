@@ -17,11 +17,10 @@ class _InteractiveCanvasBuild {
 
   /// The held-tool road (PEN-7a, I-15) over this canvas's tool channel —
   /// the same [TemporaryTool] the shell's held keys switch through.
-  TemporaryTool get _temporaryTool => TemporaryTool(
-    memory: _state._toolHold,
-    current: () => _state.widget.brushToolState.value,
-    bring: _state.widget.bringTool,
-  );
+  TemporaryTool? get _temporaryTool => switch (_state.widget.tools) {
+    null => null,
+    final tools => TemporaryTool.over(tools, memory: _state._toolHold),
+  };
 
   late final bool _isPlaybackActive;
 
@@ -281,7 +280,11 @@ class _InteractiveCanvasBuild {
             valueListenable: _state.widget.brushToolState,
             slice: BrushCanvasPanel.structureOf,
             builder: (context, _) => ListenableBuilder(
-              listenable: session.standing.currentRowListenable,
+              listenable: Listenable.merge([
+                session.standing.currentRowListenable,
+                // Its box steps aside for the shape the canvas waits for.
+                session.maskDrawing,
+              ]),
               builder: (context, _) => _host(
                 context,
                 session,
@@ -307,7 +310,13 @@ class _InteractiveCanvasBuild {
     // A `final` local: the null check inside it promotes `activeLayer`
     // for the gates below, which a field never could.
     final canPoseActiveLayer = _canPoseActiveLayer && activeLayer != null;
-    final tool = _state.widget.brushToolState.value.tool;
+    // While the canvas waits for a mask's shape the press is the shape's,
+    // whatever is in hand: no box stands over it, and the tool is the
+    // select tool here as it is in the panel ([BrushCanvasPanel.shapeAsked]).
+    final waitsForAShape = session.maskDrawing.shape != null;
+    final tool = waitsForAShape
+        ? CanvasTool.select
+        : _state.widget.brushToolState.value.tool;
     final planes = session.projectSettings;
     // D12 × R6q2 (유저 확정 08-18): playback fit is the CAMERA
     // VIEW's — toggle ON frames the camera's output frame at the
@@ -325,7 +334,9 @@ class _InteractiveCanvasBuild {
     // published without a session notify, so a manipulator gate
     // computed above would answer the row you left. Same trap the
     // stroke gate two lines down was written to avoid.
-    final standing = session.standing.currentRowListenable.value;
+    final standing = waitsForAShape
+        ? null
+        : session.standing.currentRowListenable.value;
     final standingLane =
         canPoseActiveLayer &&
             standing is LaneRowAddress &&
@@ -433,21 +444,7 @@ class _InteractiveCanvasBuild {
       // Camera mode still needs artwork on screen: fall
       // back to the first drawn layer at the playhead.
       selection: _selection,
-      // 🚨F-171: where the editing stack stands before the first cel — the
-      // cel a press would make, through the SAME gates a stroke target
-      // answers. The camera's backdrop and a gap make no cel.
-      standingFrameKeyOf: _inGap || isCameraLayerActive
-          ? null
-          : () {
-              final layerId = session.activeLayerId;
-              return layerId == null
-                  ? null
-                  : session.editingCanvas
-                        .brushEditorSelectionFor(
-                          session.autoFrame.frameIdForNextCel(layerId),
-                        )
-                        ?.toBrushFrameKey();
-            },
+
       canvasSize: _canvasSize,
       // The cut's guides reach the stroke pipeline through here;
       // the panel maps them into the active layer's artwork space
@@ -457,7 +454,7 @@ class _InteractiveCanvasBuild {
       cacheInvalidationSink: session.renderCaches.cacheInvalidationHub,
       // The pixel verbs are pressed on the timeline and write cel
       // surfaces; every surface write goes through this coordinator.
-      onCoordinatorChanged: (coordinator) =>
+      onCoordinatorMade: (coordinator) =>
           session.pixelEditing.coordinator = coordinator,
       // ...and ask before they write whether those cels read.
       onEditDoor: (door) => session.pixelEditing.anEditMayBegin = door,
@@ -565,10 +562,13 @@ class _InteractiveCanvasBuild {
       // silently reading as paper.
       // Lazy: only reachable with an editable _selection, which a
       // gap state never offers (requireActiveCut = backstop).
-      sampleColorAt: (point) => sampleCompositeColor(
+      // A cel the canvas holds something open over reads as it shows it —
+      // held, not landed, while a held eyedropper picks ([HeldCels]).
+      sampleColorAt: (point, held) => sampleCompositeColor(
         cut: session.requireActiveCut,
         frameIndex: session.currentFrameIndex,
         surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
+        held: held,
         point: point,
         paperColor: planes.shownPlanes.paper.paintedArgb,
         source:
@@ -637,17 +637,20 @@ class _InteractiveCanvasBuild {
         none: true,
       )),
       onStagePlanesSettled: planes.writeShownPlanes,
-      onEyedropperPick: (color) => _state.widget.onBrushToolStateChanged?.call(
-        _state.widget.brushToolState.value.copyWith(color: color),
-      ),
+      onEyedropperPick: (color) => switch (LentEyedropper.taker) {
+        final window? => window(color),
+        null => _state.widget.onBrushToolStateChanged?.call(
+          _state.widget.brushToolState.value.copyWith(color: color),
+        ),
+      },
       // PEN-7a: the mapped hold temporarily switches the TOOL —
       // the user's design: reuse the one tool-switch path so the
       // cursor, panels and per-tool settings memory all follow.
       // Release springs back (default) or keeps the switched
       // tool, per the mapping. I-15: a held KEY switches through
       // the same [TemporaryTool] from the shell.
-      onTemporaryToolHold: _temporaryTool.hold,
-      onTemporaryToolRelease: _temporaryTool.release,
+      onTemporaryToolHold: _temporaryTool?.hold,
+      onTemporaryToolRelease: _temporaryTool?.release,
       toolHold: _state._toolHold,
       // PEN-7b: the control-mode touch slots — the flip funnel
       // comes from the shell; the brush-size drag lands here
@@ -665,6 +668,7 @@ class _InteractiveCanvasBuild {
       // I-191: the pill under a finished selection wears the 색 편집 list's
       // rows as buttons — the menu's own rows, on the session whose verbs
       // already work on the canvas selection.
+      shapeAsked: _EditorCanvasAreaState._maskAsked(session),
       selectionPillRows: (
         rows: colourEdit.rows,
         closed: colourEdit.closed,
@@ -754,6 +758,7 @@ class _InteractiveCanvasBuild {
       // with a drag it hears for itself ([_overlay]), and a slot that came
       // and went with the SE tags or the fade would be the area's to rebuild
       // for every drag that moved them.
+      standShown: session.playheadCursors.shown,
       viewportOverlayBuilder: _isPlaybackActive && !_canvasPlays
           ? null
           : (context, viewport) => _overlay(context, viewport, frame),
@@ -1037,6 +1042,10 @@ class _InteractiveCanvasBuild {
       // step to, where the ghosts lie in place.
       drawnLive: drawnLive,
       carriesTheOverlays: panelsView == null,
+      stood: (
+        canvas: session.playheadCursors.canvas,
+        stand: session.playheadCursors.stand,
+      ),
       around: _state._laidWith(planes, (
         canvasSize: _canvasSize,
         shot: shot,
@@ -1044,6 +1053,25 @@ class _InteractiveCanvasBuild {
         devicePixelRatio: EffectiveDevicePixelRatio.of(context),
       )),
       over: [
+        // The shot's name tags over the frame — on the frame their own
+        // picture is ([_nameTagsOver]), whose edge is the shot's.
+        if (_inGap
+            ? null
+            : _nameTagsOver(
+                session,
+                nameTagsPictureOf(cut, session.currentFrameIndex),
+                panelsViewport,
+                shot,
+              )
+            case final tags?)
+          ShownGuest(tags, around: (picture, _) => [?picture]),
+        // 🚨THE GHOSTS OVER THE NAME TAGS (🗣️유저 2026-11-13, card
+        // the-flutter-fx-chain-is-a-second-chain-Q2: the onion's 「위에
+        // 겹치기」 lays its ghosts over an SE row's tag too), under the fade,
+        // which thins the cut they stand on. ↩️The tags lay over them from
+        // 2026-12-12, when they left the frame's picture for the shot's own
+        // (F-651) — 「완성된 카메라 위에」 says the shot under a tag, and a
+        // ghost is no part of the shot (관제 2026-12-19).
         // ⛔Standing with no ghost too: the cel the canvas drew live is read
         // off the widget the next build replaces ([FramePictureView.
         // drawnLive]) — mounted with the step, the ghosts' view would show
@@ -1064,19 +1092,6 @@ class _InteractiveCanvasBuild {
               if (picture != null) StackedGroup([picture], within: cutTo),
             ],
           ),
-        // The shot's name tags over all the frame shows — the ghosts too —
-        // under the fade, which thins the cut they stand on: on the frame
-        // their own picture is ([_nameTagsOver]), whose edge is the shot's.
-        if (_inGap
-            ? null
-            : _nameTagsOver(
-                session,
-                nameTagsPictureOf(cut, session.currentFrameIndex),
-                panelsViewport,
-                shot,
-              )
-            case final tags?)
-          ShownGuest(tags, around: (picture, _) => [?picture]),
         if (fade != null)
           ..._state._cutFadeOver(
             panelsViewport,
@@ -1104,8 +1119,8 @@ class _InteractiveCanvasBuild {
   };
 
   /// 🚨WHERE THEY LIE ON TOP (`OnionSkinPlacement.onTop`), THE ONION GHOSTS
-  /// LIE OVER THE FRAME'S ONE PICTURE — over its paper and every row, at
-  /// their tint and opacity as before (one-picture-per-frame-Q1 = a, 유저
+  /// LIE OVER THE FRAME'S ONE PICTURE — over its paper, every row and the
+  /// shot's name tags, at their tint and opacity as before (one-picture-per-frame-Q1 = a, 유저
   /// 2026-10-24 「한 장 위에 얹는다」), and a scrub shows them as it crosses
   /// frames. In place, they are in the frame's picture itself
   /// (`EditingCanvas.stackWithItsGhosts`, onion-ghosts-in-place).
@@ -1135,6 +1150,8 @@ class _InteractiveCanvasBuild {
     CanvasViewport viewport, {
     required Set<BrushFrameKey> drawnLive,
   }) => FramePictureView(
+    // Told apart from the tags' view under it, which comes and goes.
+    key: const ValueKey<String>('canvas-ghosts'),
     run: (
       landings: session.playbackRig.prerenderScheduler.landings,
       pictures: session.playbackRig.framePictures,
@@ -1202,13 +1219,19 @@ class _InteractiveCanvasBuild {
   /// tools ([_controls]). It follows a drag, and a run the canvas plays,
   /// itself ([_followingDragAndRun]): the tags, the fade and the frame are
   /// asked afresh at each of its builds.
+  ///
+  /// On the screen it changes frames with the picture under it
+  /// ([ShownWithThePicture]), as the row's box does.
   Widget _overlay(
     BuildContext context,
     CanvasViewport viewport,
     _HostFrame frame,
-  ) => _followingDragAndRun(
-    frame.session,
-    (context) => _overlayStack(context, viewport, frame),
+  ) => ShownWithThePicture(
+    shown: frame.session.playheadCursors.shown,
+    child: _followingDragAndRun(
+      frame.session,
+      (context) => _overlayStack(context, viewport, frame),
+    ),
   );
 
   /// The cut's guides, and the layer their handles are pressed on while
@@ -1342,27 +1365,30 @@ class _InteractiveCanvasBuild {
     BuildContext context,
     CanvasViewport viewport,
     _HostFrame frame,
-  ) => Stack(
-    fit: StackFit.expand,
-    children: [
-      ListenableBuilder(
-        listenable: Listenable.merge([
-          frame.session.canvasAdjust,
-          CameraPathSettings.settings,
-        ]),
-        builder: (context, _) =>
-            _canvasAdjust(context, viewport, frame) ??
-            _followingDragAndRun(
-              frame.session,
-              (context) => _rowBox(viewport, frame),
-            ),
-      ),
-      UnreadCelsPill(
-        session: frame.session,
-        viewport: viewport,
-        canvasSize: _canvasSize,
-      ),
-    ],
+  ) => ShownWithThePicture(
+    shown: frame.session.playheadCursors.shown,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            frame.session.canvasAdjust,
+            CameraPathSettings.settings,
+          ]),
+          builder: (context, _) =>
+              _canvasAdjust(context, viewport, frame) ??
+              _followingDragAndRun(
+                frame.session,
+                (context) => _rowBox(viewport, frame),
+              ),
+        ),
+        UnreadCelsPill(
+          session: frame.session,
+          viewport: viewport,
+          canvasSize: _canvasSize,
+        ),
+      ],
+    ),
   );
 
   /// What is adjusted on the canvas, when it is open on the cut this canvas

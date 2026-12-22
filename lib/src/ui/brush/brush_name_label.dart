@@ -37,25 +37,30 @@ class BrushNameLabel extends StatelessWidget {
   /// ⚠️12 until F-82 — 「글자크기는 지금보다 더 작아도될듯」.
   static const double fontSize = 10;
 
+  /// Off the stroke's ends, on either side of the name — its line keeps it
+  /// (`NameLine.inset`).
+  static const EdgeInsets inset = EdgeInsets.symmetric(horizontal: _inset);
+  static const double _inset = 5;
+
+  /// The narrowest a letter of a name shows in.
+  static const double leastWidth = _inset * 2 + fontSize;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      child: Align(
-        // ⛔LEFT, which is where the bare-name row has always written it.
-        // Centring it under the stroke would read better in that one view
-        // and would be a placement nobody asked for in the other — 「편의
-        // 규칙을 발명하지 말 것」. One band, one alignment.
-        alignment: Alignment.centerLeft,
-        child: EllipsisText(
-          name,
-          maxLines: 1,
-          textAlign: TextAlign.left,
-          style: TextStyle(
-            fontSize: fontSize,
-            color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
-          ),
+    return Align(
+      // ⛔LEFT, which is where the bare-name row has always written it.
+      // Centring it under the stroke would read better in that one view
+      // and would be a placement nobody asked for in the other — 「편의
+      // 규칙을 발명하지 말 것」. One band, one alignment.
+      alignment: Alignment.centerLeft,
+      child: EllipsisText(
+        name,
+        maxLines: 1,
+        textAlign: TextAlign.left,
+        style: TextStyle(
+          fontSize: fontSize,
+          color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
         ),
       ),
     );

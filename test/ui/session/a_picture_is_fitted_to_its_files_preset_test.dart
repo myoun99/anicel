@@ -10,6 +10,8 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/media_reference.dart';
 import 'package:anicel/src/models/project.dart';
@@ -222,6 +224,49 @@ void main() {
     );
     expect(row.kind, LayerKind.animation);
     expect(row.mediaReference!.pose.scale, CanvasPoint(x: 0.5, y: 0.5));
+  });
+
+  // 🗣️유저 2026-12-20: 「레이어이름 B 프레임이름 1 이런식으로 … 법 통일」: the
+  // row the pool's 「B12e」 made is B, so the sync holds it to B.
+  test('the layer name synced is the one a landing gives the row — its '
+      'picture\'s number its frame\'s, and the letters of the correction it '
+      'wears its label\'s', () {
+    List<String> namesIn({required LayerMark mark}) {
+      final project = _project();
+      final [track] = project.tracks;
+      final [cut] = track.cuts;
+      return [
+        for (final place in _placesIn(
+          project.copyWith(
+            mediaAssets: [project.mediaAssets.single.copyWith(name: 'B12e')],
+            tracks: [
+              track.copyWith(
+                cuts: [
+                  cut.copyWith(
+                    layers: [
+                      for (final layer in cut.layers)
+                        layer.copyWith(mark: mark),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ))
+          place.placed.layerName,
+      ];
+    }
+
+    expect(namesIn(mark: LayerMark.none), ['Be', 'Be']);
+    expect(
+      namesIn(
+        mark: const LayerMark(
+          process: LayerProcess.layout,
+          revise: LayerRevise.direction,
+        ),
+      ),
+      ['B', 'B'],
+    );
   });
 
   // 🗣️F-705 (유저 2026-12-13): 「이름 바꿨을때 이름 동기화가 없음」 and its

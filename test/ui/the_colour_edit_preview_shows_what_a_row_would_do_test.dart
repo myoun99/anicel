@@ -39,6 +39,10 @@ void main() {
   const b = LayerId('row-b');
   const knobs = [
     (
+      bar: 'shared-replace-target-colour-tolerance',
+      ring: '${EditorActionIds.editReplaceTargetColour}-preview',
+    ),
+    (
       bar: 'shared-binarize-cut',
       ring: '${EditorActionIds.editBinarize}-preview',
     ),
@@ -190,7 +194,7 @@ void main() {
     return session;
   }
 
-  testWidgets('the rows a number runs — 2치화 · 색 삭제 · 색 유지 — carry a '
+  testWidgets('the rows a number runs — 대상 색 변환 · 2치화 · 색 삭제 · 색 유지 — carry a '
       'preview right of a short bar, and no other row does', (tester) async {
     await openTheList(tester);
 

@@ -175,33 +175,43 @@ void main() {
   });
 
   group('the texture\'s Mode', () {
-    test('Height is the paper\'s height', () async {
-      final (:settings, :warnings) = await _read([
-        ..._paper,
-        _textureMode('Hght'),
-      ]);
-      expect(settings.textureMode, BrushTextureMode.height);
-      expect(warnings, isEmpty);
+    test('each is read as the way it was measured to lay, in silence — three '
+        'as Clip Studio\'s of the same law, seven as Photoshop\'s own', () async {
+      const measured = {
+        'Mltp': BrushTextureMode.multiply,
+        'Drkn': BrushTextureMode.compare,
+        'linearBurn': BrushTextureMode.subtract,
+        'Sbtr': BrushTextureMode.photoshopSubtract,
+        'Ovrl': BrushTextureMode.photoshopOverlay,
+        'CDdg': BrushTextureMode.photoshopColorDodge,
+        'CBrn': BrushTextureMode.photoshopColorBurn,
+        'hardMix': BrushTextureMode.photoshopHardMix,
+        'Hght': BrushTextureMode.photoshopHeight,
+        'linearHeight': BrushTextureMode.photoshopLinearHeight,
+      };
+      for (final MapEntry(key: name, value: mode) in measured.entries) {
+        final (:settings, :warnings) = await _read([
+          ..._paper,
+          _textureMode(name),
+        ]);
+        expect(settings.textureMode, mode, reason: name);
+        expect(warnings, isEmpty, reason: name);
+      }
     });
 
-    test('Multiply, or no Mode at all, multiplies in silence', () async {
-      for (final items in [
-        [..._paper, _textureMode('Mltp')],
-        _paper,
-      ]) {
-        final (:settings, :warnings) = await _read(items);
-        expect(settings.textureMode, BrushTextureMode.multiply);
-        expect(warnings, isEmpty);
-      }
+    test('no Mode at all multiplies in silence', () async {
+      final (:settings, :warnings) = await _read(_paper);
+      expect(settings.textureMode, BrushTextureMode.multiply);
+      expect(warnings, isEmpty);
     });
 
     test('a Mode this app has not got multiplies, saying which', () async {
       final (:settings, :warnings) = await _read([
         ..._paper,
-        _textureMode('CBrn'),
+        _textureMode('pinLight'),
       ]);
       expect(settings.textureMode, BrushTextureMode.multiply);
-      expect(warnings.single, contains('Color Burn'));
+      expect(warnings.single, contains('pinLight'));
     });
   });
 

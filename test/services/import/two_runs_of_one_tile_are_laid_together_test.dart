@@ -29,7 +29,10 @@ void main() {
     for (var at = from * side * 4; at < to * side * 4; at += 1) {
       bytes[at] = rgba[at % 4];
     }
-    return LaidBlock(block.address, hasInk: anyInkIn(bytes));
+    return LaidBlock(
+      block.address,
+      ink: inkBoundsIn(bytes, width: side, height: side),
+    );
   }
 
   /// What [rows] lays, as bytes.

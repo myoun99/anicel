@@ -25,6 +25,8 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/timeline_coverage.dart'
+    show TimelineBlockEdge;
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -166,6 +168,86 @@ void main() {
       identical(strata(tester).layout, before.layout),
       isFalse,
       reason: 'the sheet\'s title is printed on it',
+    );
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+  });
+
+  // F-729: a line too long for its block is shared out at the cuts' edges,
+  // so the next cut trimmed moves its letters on this one's sheet — and no
+  // row of this cut, nor the sound's own, is written anew.
+  testWidgets('the next cut trimmed reprints a line that runs on into it — '
+      'renamed, it rebuilds none of it', (tester) async {
+    Cut cut(String id) => Cut(
+      id: CutId(id),
+      name: id,
+      duration: 24,
+      canvasSize: const CanvasSize(width: 640, height: 360),
+      layers: [Layer(id: LayerId('$id-cel'), name: 'A', frames: const [])],
+    );
+    final session = await pumpSheet(
+      tester,
+      project: Project(
+        id: const ProjectId('a-line-across'),
+        name: 'P',
+        createdAt: DateTime.utc(2026, 12, 20),
+        tracks: [
+          Track(
+            id: const TrackId('t'),
+            name: 'V',
+            cuts: [cut('one'), cut('two'), cut('three')],
+            seLayers: [
+              Layer(
+                id: const LayerId('se'),
+                name: 'S1',
+                kind: LayerKind.se,
+                frames: [
+                  Frame(
+                    id: const FrameId('line'),
+                    duration: 60,
+                    name: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+                  ),
+                ],
+                timeline: const {
+                  4: TimelineExposure.drawing(FrameId('line'), length: 60),
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final before = strata(tester);
+    final row = session.activeTrack.seLayers.single;
+
+    session.cutVerbs.renameCut(const CutId('two'), 'B');
+    await tester.pump();
+    expect(session.cutById(const CutId('two'))!.name, 'B');
+    expect(
+      identical(strata(tester).layout, before.layout),
+      isTrue,
+      reason: 'the next cut\'s name is nothing this sheet prints',
+    );
+
+    session.edgeDrag
+      ..beginCutEdgeDrag(
+        cutId: const CutId('two'),
+        edge: TimelineBlockEdge.end,
+      )
+      ..updateCutEdgeDrag(-6)
+      ..endCutEdgeDrag();
+    await tester.pump();
+    expect(session.cutById(const CutId('two'))!.duration, 18);
+    expect(
+      identical(session.activeTrack.seLayers.single, row),
+      isTrue,
+      reason: '⛔premise: the sound is the very row it was',
+    );
+    expect(
+      identical(strata(tester).layout, before.layout),
+      isFalse,
+      reason: 'the line\'s letters are shared out at the cut\'s new end',
     );
 
     await tester.pump(const Duration(seconds: 1));

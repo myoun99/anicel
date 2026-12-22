@@ -132,7 +132,7 @@ List<MediaLeftBehind> entriesLeftBehind(
   Set<String> left, {
   required String under,
 }) {
-  final layout = left.isEmpty ? null : readableAnicelLayout(projectFilePath);
+  final layout = left.isEmpty ? null : carriedAnicelLayout(projectFilePath);
   if (layout == null) {
     return const [];
   }
@@ -163,7 +163,9 @@ String? mediaEntryNameIn(Set<String> entryNames, MediaCarry carry) {
 bool mediaEntryHeld(Set<String> entryNames, MediaCarry carry) =>
     mediaEntryNameIn(entryNames, carry) != null;
 
-/// The layout of the project file at [projectFilePath] as a reader should
+/// Where what the project file at [projectFilePath] carries lies in it
+/// ([readAnicelCarriedLayoutFile] — its media, conforms and fonts, and no
+/// cel) as a reader should
 /// see it — its tail's directory, or the last one that committed when a
 /// crash tore the tail — or null when there is nothing to read.
 ///
@@ -175,21 +177,34 @@ bool mediaEntryHeld(Set<String> entryNames, MediaCarry carry) =>
 /// media-less archive over the file that still physically held the bytes:
 /// for an asset whose import original was gone (the whole reason carrying
 /// exists), that was silent, permanent loss. The recovery finds what the
-/// torn tail no longer names ([readAnicelZipLayoutFile] — the open reads the
+/// torn tail no longer names ([readAnicelCarriedLayoutFile] — the open reads the
 /// file the same way).
-AnicelZipLayout? readableAnicelLayout(String? projectFilePath) {
+AnicelZipLayout? carriedAnicelLayout(String? projectFilePath) {
   if (projectFilePath == null || !File(projectFilePath).existsSync()) {
     return null;
   }
   debugLayoutReadsOnThisIsolate += 1;
   try {
-    return readAnicelZipLayoutFile(projectFilePath);
+    return readAnicelCarriedLayoutFile(projectFilePath);
   } on Object {
     return null;
   }
 }
 
-/// How many directories [readableAnicelLayout] has read on THIS isolate —
+/// A project file as it is read NOW: where it is, and the layout its
+/// entries lie in. One thing, because neither means anything without the
+/// other — an entry's place is a place in THAT file, as it stood at THAT
+/// read.
+typedef ProjectFileAsRead = ({String path, AnicelZipLayout layout});
+
+/// The project file at [path] as it reads now — null when there is none to
+/// read ([carriedAnicelLayout]).
+ProjectFileAsRead? projectFileAsRead(String? path) {
+  final layout = carriedAnicelLayout(path);
+  return layout == null ? null : (path: path!, layout: layout);
+}
+
+/// How many directories [carriedAnicelLayout] has read on THIS isolate —
 /// an instrument because a static does not cross an isolate, as
 /// `debugIdentityReadsOnThisIsolate` is: what a batch of questions costs in
 /// reads of the file (`ProjectFile.withOneReadOfTheFile`).
@@ -221,7 +236,7 @@ int debugLayoutReadsOnThisIsolate = 0;
 /// file is known to hold.
 Map<MediaCarry, MediaByteSource> projectMediaSources({
   required Project project,
-  required String? projectFilePath,
+  required ProjectFileAsRead? Function() projectFile,
   required Set<String> mediaInFile,
   MediaStagingStore? staging,
 }) {
@@ -229,16 +244,15 @@ Map<MediaCarry, MediaByteSource> projectMediaSources({
   if (wanted.isEmpty) {
     return const {};
   }
-  // The archive's current layout, read once for the whole walk. Tail-only,
-  // so this costs a central-directory read rather than a pass over the
-  // project.
-  final layout = readableAnicelLayout(projectFilePath);
+  // The archive as it reads now, read once for the whole walk — and not at
+  // all for a project that carries nothing.
+  final archive = projectFile();
   final sources = <MediaCarry, MediaByteSource>{};
   for (final carry in wanted) {
     final (:stored, :at) = storedMediaBytesFor(
       carry,
-      layout: layout,
-      archivePath: projectFilePath,
+      layout: archive?.layout,
+      archivePath: archive?.path,
       staging: staging,
     );
     // The staged copy goes in AS IT IS; the original only while it is there.
@@ -309,7 +323,7 @@ ProjectConforms projectConformSources({
   required int sampleRate,
   required int speedNumerator,
   required int speedDenominator,
-  String? projectFilePath,
+  required ProjectFileAsRead? Function() projectFile,
 }) {
   bool keepsItsConform(MediaCarry carry) => switch (sounds[carry]) {
     final stored? => !conformIsItsSound(
@@ -324,12 +338,12 @@ ProjectConforms projectConformSources({
   if (carries.isEmpty) {
     return const ProjectConforms.none();
   }
-  // The archive's layout, read once and the way every reader reads it
-  // ([readableAnicelLayout]): a conform already inside is where its bytes
+  // The archive as it reads now, read once and the way every reader reads it
+  // ([carriedAnicelLayout]): a conform already inside is where its bytes
   // are — a torn tail's last committed ones included. 🪦This parsed the
   // tail alone, so after a crash every carried conform was rebuilt while
   // the media beside it were carried forward (audit 09-25).
-  final layout = readableAnicelLayout(projectFilePath);
+  final archive = projectFile();
 
   MapEntry<String, MediaByteSource>? conformOf(String path) {
     final names = anicelConformEntryNames(
@@ -364,14 +378,14 @@ ProjectConforms projectConformSources({
     // and on one whose cache was emptied. Handing the archive's own bytes
     // back is what lets a full rewrite (Save As, a compaction) keep them
     // instead of dropping what it was not given.
-    if (layout != null) {
+    if (archive != null) {
       for (final name in names) {
-        final entry = layout.entryNamed(name);
+        final entry = archive.layout.entryNamed(name);
         if (entry != null) {
           return MapEntry(
             name,
             MediaArchiveBytes.ofEntry(
-              archivePath: projectFilePath!,
+              archivePath: archive.path,
               entry: entry,
             ),
           );

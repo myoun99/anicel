@@ -9,6 +9,7 @@ import '../models/frame_id.dart';
 import '../models/fx_basis.dart';
 import '../models/layer.dart';
 import '../models/layer_blend_mode.dart';
+import '../models/layer_color.dart';
 import '../models/layer_id.dart';
 import '../models/layer_kind.dart';
 import '../services/command.dart';
@@ -18,6 +19,7 @@ import '../services/commands/link_mirror.dart' show eyeMirrorRows;
 import '../services/commands/update_layer_blend_mode_command.dart';
 import '../services/commands/update_layer_attach_folds_command.dart';
 import '../services/commands/update_layer_collapsed_command.dart';
+import '../services/commands/update_layer_color_command.dart';
 import '../services/commands/update_layer_display_command.dart';
 import '../services/commands/update_layer_opacity_command.dart';
 import '../services/commands/update_layer_transform_basis_command.dart';
@@ -495,6 +497,21 @@ class LayerController {
       cutId: cutId,
       layerId: layerId,
       blendMode: blendMode,
+    ),
+  );
+
+  /// The colour the layer shows in ([Layer.layerColor]) — the LINK GROUP'S,
+  /// as its blend is ([UpdateLayerColorCommand]).
+  void setLayerColor({
+    required LayerId layerId,
+    required LayerColor? layerColor,
+  }) => _executeInItsCut(
+    layerId,
+    (cutId) => UpdateLayerColorCommand(
+      repository: _repository,
+      cutId: cutId,
+      layerId: layerId,
+      layerColor: layerColor,
     ),
   );
 

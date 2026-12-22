@@ -270,6 +270,7 @@ LayerLegendCallbacks _legend(List<Object> heard) => LayerLegendCallbacks(
   onClearMarkFilter: () {},
   onClearTakeFilter: () => heard.add('clear takes'),
   onClearAllClips: () {},
+  onClearAllMattes: () {},
   onBypassAllFx: () {},
   onEnableAllFx: () {},
   onToggleMarkFilter: (_) {},
@@ -278,6 +279,7 @@ LayerLegendCallbacks _legend(List<Object> heard) => LayerLegendCallbacks(
   onToggleSheetOnlyFilter: () {},
   onToggleFxOnlyFilter: () {},
   onToggleClippedOnlyFilter: () {},
+  onToggleMattedOnlyFilter: () {},
   onPreviewLayersOpacity: (_, _) {},
   onCommitLayersOpacity: (_, _) {},
 );

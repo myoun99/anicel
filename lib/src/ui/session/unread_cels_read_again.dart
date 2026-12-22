@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../models/brush_frame_key.dart';
+import '../../models/movie_cel.dart' show movieCelOf;
 import '../../services/brush_frame_store.dart' show BrushFrameStore;
 import '../../services/cel_content_notes.dart' show UnreadableCels;
 import '../../services/flutter_test_run.dart';
@@ -64,9 +65,14 @@ final class UnreadCelsReadAgain {
   final BrushFrameStore _store;
   final UnreadPictures _unread;
 
-  /// Every cel that could not be read, as of now.
+  /// Every cel that could not be read, as of now — but a movie's: what a
+  /// movie that did not open turned out to be is remembered, and its file
+  /// asked again only where the hand asks (`MovieCelHydrator.readAgain`,
+  /// 「갱신」). Opened again every two seconds, one this PC has no decoder
+  /// of would cost a try of it for ever.
   Set<BrushFrameKey> get _unreadNow => {
-    ..._noted.noted,
+    for (final cel in _noted.noted)
+      if (movieCelOf(cel.frameId) == null) cel,
     ..._store.celsRefusedThisMoment,
   };
 

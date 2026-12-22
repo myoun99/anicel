@@ -5,9 +5,12 @@ import '../../services/input/wintab_pen_service.dart';
 import '../canvas/canvas_zoom_scale.dart';
 import '../editor_session_manager.dart';
 import '../../models/app_input_settings.dart';
+import '../../models/brush_pressure_curve.dart';
 import '../widgets/drag_value_label.dart';
 import '../widgets/panel_flyout.dart';
-import '../widgets/pressure_curve_popup.dart' show PenResponseButton;
+import '../widgets/pill_strip.dart';
+import '../widgets/pressure_curve_popup.dart'
+    show PenResponseButton, PressureCurveGraph;
 import '../widgets/settings_rows.dart';
 import '../text/app_strings.dart';
 
@@ -40,11 +43,8 @@ class InputSettingsSection extends StatelessWidget {
               control: PenResponseButton(
                 keyValue: 'settings-pressure-curve',
                 curve: settings.pressureCurve,
-                onChanged: (curve) => AppInput.settings.value =
-                    AppInput.settings.value.copyWith(pressureCurve: curve),
-                onChangeEnd: (curve) => session.setInputSettings(
-                  AppInput.settings.value.copyWith(pressureCurve: curve),
-                ),
+                onChanged: _followPenResponse,
+                onChangeEnd: (curve) => _keepPenResponse(session, curve),
               ),
             ),
             // ↩️No 速度 row: the speed a 速度 curve reads as full is the
@@ -102,16 +102,7 @@ class InputSettingsSection extends StatelessWidget {
                 settings.copyWith(touchIgnored: ignored),
               ),
             ),
-            settingsEnumPickerRow(
-              keyValue: 'settings-touch-slot-1',
-              label: strings.inputDragOneFinger,
-              value: settings.touchDragOneFinger,
-              values: CanvasTouchDragAction.values,
-              labelOf: _dragActionLabel,
-              onPicked: (action) => session.setInputSettings(
-                settings.copyWith(touchDragOneFinger: action),
-              ),
-            ),
+            OneFingerDragRow(session: session),
             settingsEnumPickerRow(
               keyValue: 'settings-touch-slot-2',
               label: strings.inputDragTwoFingers,
@@ -222,9 +213,7 @@ class InputSettingsSection extends StatelessWidget {
                   settings.copyWith(zoomCeiling: lock.firstOrNull),
               most: 1,
             ),
-            // The CSP-style tablet service switch (PEN-2) — Windows
-            // only: other platforms have a single native pen path.
-            if (defaultTargetPlatform == TargetPlatform.windows) ...[
+            if (tabletServiceIsPicked) ...[
               const Divider(height: 16),
               SettingsSectionHeading(label: strings.inputTabletHeading),
               // 🚨THE PICK-ONE GROUP 유저 named twice (guide-sym ⑥⑧): as the
@@ -256,34 +245,182 @@ class InputSettingsSection extends StatelessWidget {
                   settings.copyWith(tabletService: TabletService.wintab),
                 ),
               ),
-              // Why the choice reverted on its own: the guard only fires
-              // when the Wintab context took the window's pointer input
-              // away, and silently undoing a user's setting without
-              // saying so is its own bug.
-              ValueListenableBuilder<bool>(
-                valueListenable: WintabPenService.instance.autoDemoted,
-                builder: (context, demoted, _) => demoted
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          strings.inputTabletAutoDemoted,
-                          key: const ValueKey<String>(
-                            'settings-tablet-auto-demoted',
-                          ),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
+              const _TabletDemotedNote(),
             ],
           ],
         );
       },
     );
   }
+}
+
+/// The pen response follows the hand that moves it ([_followPenResponse])
+/// and is written down when the hand lets go ([_keepPenResponse], F-191).
+void _followPenResponse(BrushPressureCurve curve) => AppInput.settings.value =
+    AppInput.settings.value.copyWith(pressureCurve: curve);
+
+void _keepPenResponse(
+  EditorSessionManager session,
+  BrushPressureCurve curve,
+) => session.setInputSettings(
+  AppInput.settings.value.copyWith(pressureCurve: curve),
+);
+
+/// Whether this device has two ways to read a pen, and so a tablet service
+/// to pick (PEN-2) — Windows alone: other platforms have a single native
+/// pen path.
+bool get tabletServiceIsPicked =>
+    defaultTargetPlatform == TargetPlatform.windows;
+
+/// Why the choice reverted on its own: the guard only fires when the Wintab
+/// context took the window's pointer input away, and silently undoing a
+/// user's setting without saying so is its own bug.
+class _TabletDemotedNote extends StatelessWidget {
+  const _TabletDemotedNote();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: WintabPenService.instance.autoDemoted,
+    builder: (context, demoted, _) => demoted
+        ? Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              AppText.strings.inputTabletAutoDemoted,
+              key: const ValueKey<String>('settings-tablet-auto-demoted'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          )
+        : const SizedBox.shrink(),
+  );
+}
+
+/// What a person sees to of their pen in the first launch's window: the
+/// tablet service where there is one to pick ([tabletServiceIsPicked]), and
+/// the pressure response — the two settings Preferences ▸ Input has.
+///
+/// 🗣️유저 2026-12-20 (the-first-run-window-tries-the-pen): 「태블릿서비스
+/// 표준/윈탭 항목도 첫설정창에 있으면 좋겟는데. 왜냐면 딱 켰을때 필압
+/// 안먹어서 윈탭으로 바꿔서 됫다는 얘기가 있었어서 … 그러고 필압곡선 항목도
+/// 두고」 — the service on one two-part button, and the curve's graph in its
+/// place, as drawn for the user and settled (「좋아 그렇게하자」).
+class PenSettingsRows extends StatelessWidget {
+  const PenSettingsRows({super.key, required this.session});
+
+  final EditorSessionManager session;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<AppInputSettings>(
+        valueListenable: AppInput.settings,
+        builder: (context, settings, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (tabletServiceIsPicked) ...[
+              _tabletServiceRow(settings),
+              const _TabletDemotedNote(),
+            ],
+            _pressureRow(settings),
+          ],
+        ),
+      );
+
+  /// How big the graph stands where the other rows have their values, and
+  /// how far down, for the row's name to stand at its top line — as drawn.
+  static const double _graphSide = 72;
+  static const double _graphTop = 12;
+
+  /// ⚠️The graph stands beside the tile, not in it: a tile holds what is at
+  /// its end to 48 high.
+  Widget _pressureRow(AppInputSettings settings) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: SettingsRow(
+          label: AppText.strings.inputPressureCurve,
+          control: const SizedBox.shrink(),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: _graphTop, bottom: 8),
+        child: SizedBox.square(
+          dimension: _graphSide,
+          child: PressureCurveGraph(
+            key: const ValueKey<String>('settings-pressure-graph'),
+            points: settings.pressureCurve.points,
+            onChanged: (points) =>
+                _followPenResponse(BrushPressureCurve(points)),
+            onChangeEnd: () => _keepPenResponse(
+              session,
+              AppInput.settings.value.pressureCurve,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _tabletServiceRow(AppInputSettings settings) {
+    final strings = AppText.strings;
+    PillItem service(TabletService service, String label, String help) =>
+        PillItem(
+          keyValue: 'settings-tablet-${service.name}',
+          label: label,
+          tooltip: help,
+          selected: settings.tabletService == service,
+          onTap: () => session.setInputSettings(
+            settings.copyWith(tabletService: service),
+          ),
+        );
+    return SettingsRow(
+      label: strings.inputTabletHeading,
+      control: SizedBox(
+        width: SettingsPickerRow.width,
+        child: PillStrip.even(
+          items: [
+            service(
+              TabletService.standard,
+              strings.firstRunTabletStandard,
+              strings.inputTabletStandardHelp,
+            ),
+            service(
+              TabletService.wintab,
+              strings.inputTabletWintab,
+              strings.inputTabletWintabHelp,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What a one-finger drag on the canvas does — the one touch slot that can
+/// draw. Under 「Canvas touch」 here and in the first launch's window
+/// (🗣️유저 2026-12-19: 「처음 앱 켰을때 뜨는 첫 설정창에 항목 넣자. 1핑거
+/// 드래그 조작 설정하는 그 항목」).
+class OneFingerDragRow extends StatelessWidget {
+  const OneFingerDragRow({super.key, required this.session});
+
+  final EditorSessionManager session;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<AppInputSettings>(
+        valueListenable: AppInput.settings,
+        builder: (context, settings, _) => settingsEnumPickerRow(
+          keyValue: 'settings-touch-slot-1',
+          label: AppText.strings.inputDragOneFinger,
+          value: settings.touchDragOneFinger,
+          values: CanvasTouchDragAction.values,
+          labelOf: _dragActionLabel,
+          onPicked: (action) => session.setInputSettings(
+            settings.copyWith(touchDragOneFinger: action),
+          ),
+        ),
+      );
 }
 
 /// What a drag of two fingers or three may do. Drawing is single-finger by
@@ -582,47 +719,65 @@ class _CanvasMappingRow extends StatelessWidget {
     final holdsTool =
         mapping.action == CanvasPointerAction.eyedropper ||
         mapping.action == CanvasPointerAction.eraser;
-    return SettingsRow(
-      label: label,
-      control: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: SettingsPickerRow.width,
-            child: PanelFlyoutButton(
-              key: ValueKey<String>('$keyPrefix-action'),
-              label: _actionLabel(mapping.action),
-              expand: true,
-              entriesBuilder: () =>
-                  CanvasPointerAction.values.asFlyoutChoices(
-                    current: mapping.action,
-                    keyPrefix: '$keyPrefix-action-',
-                    labelOf: _actionLabel,
-                    onPicked: (action) =>
-                        onChanged(mapping.copyWith(action: action)),
-                  ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: SettingsPickerRow.width,
-            child: PanelFlyoutButton(
-              key: ValueKey<String>('$keyPrefix-release'),
-              label: _releaseLabel(mapping.release),
-              expand: true,
-              enabled: holdsTool,
-              entriesBuilder: () =>
-                  CanvasPointerRelease.values.asFlyoutChoices(
-                    current: mapping.release,
-                    keyPrefix: '$keyPrefix-release-',
-                    labelOf: _releaseLabel,
-                    onPicked: (release) =>
-                        onChanged(mapping.copyWith(release: release)),
-                  ),
-            ),
-          ),
-        ],
+    final action = SizedBox(
+      width: SettingsPickerRow.width,
+      child: PanelFlyoutButton(
+        key: ValueKey<String>('$keyPrefix-action'),
+        label: _actionLabel(mapping.action),
+        expand: true,
+        entriesBuilder: () => CanvasPointerAction.values.asFlyoutChoices(
+          current: mapping.action,
+          keyPrefix: '$keyPrefix-action-',
+          labelOf: _actionLabel,
+          onPicked: (action) => onChanged(mapping.copyWith(action: action)),
+        ),
       ),
     );
+    final release = SizedBox(
+      width: SettingsPickerRow.width,
+      child: PanelFlyoutButton(
+        key: ValueKey<String>('$keyPrefix-release'),
+        label: _releaseLabel(mapping.release),
+        expand: true,
+        enabled: holdsTool,
+        entriesBuilder: () => CanvasPointerRelease.values.asFlyoutChoices(
+          current: mapping.release,
+          keyPrefix: '$keyPrefix-release-',
+          labelOf: _releaseLabel,
+          onPicked: (release) => onChanged(mapping.copyWith(release: release)),
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          constraints.maxWidth >= _besideEachOther
+          ? SettingsRow(
+              label: label,
+              control: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [action, const SizedBox(width: _gap), release],
+              ),
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SettingsRow(label: label, control: action),
+                SettingsRow(label: '', control: release),
+              ],
+            ),
+    );
   }
+
+  static const double _gap = 8;
+
+  /// The narrowest row that holds both its pickers beside its name: one
+  /// that leaves the name a picker's width, about what it has beside one
+  /// picker on a phone. In a narrower one the release takes a row of its
+  /// own under the action, in the column every picker of the tab stands in
+  /// ([SettingsPickerRow.width]).
+  ///
+  /// 🗣️관제 2026-12-20 (card preferences-input-names-squeeze-on-a-phone):
+  /// beside two pickers the name had 38 pixels on a phone 411 wide, and
+  /// none on one 375 wide — a row of some twenty lines.
+  static const double _besideEachOther = SettingsPickerRow.width * 3 + _gap;
 }

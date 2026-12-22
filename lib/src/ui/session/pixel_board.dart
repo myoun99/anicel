@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/cut_piece.dart';
 import '../../native/engine_stamp_pictures.dart';
+import 'outgoing_picture.dart';
+import 'outside_picture.dart';
 
 /// 픽셀 복사's board (I-55): the pixels the last 픽셀 복사 — or 픽셀 잘라내기
 /// (I-90) — read, at the cel coordinates they were read from.
@@ -17,13 +19,23 @@ import '../../native/engine_stamp_pictures.dart';
 /// Pasting leaves it full (유저 2026-08-12: 「붙여넣는다고 들고있는거
 /// 삭제시키지않음 … 여기 붙여넣고 저기 또 붙여넣고」).
 class PixelBoard extends ChangeNotifier {
+  PixelBoard(this._outgoing);
+
+  final OutgoingPicture _outgoing;
+
   CutPiece? _piece;
 
   CutPiece? get piece => _piece;
 
+  /// The picture copied elsewhere, where that came after this board's last
+  /// copy: what a pixel paste lays then, in place of [piece].
+  final OutsidePicture outside = OutsidePicture();
+
   /// Replaces what the board holds — the whole of 「copy again」.
   void hold(CutPiece piece) {
     _piece = piece;
+    outside.letGo();
+    _outgoing.copied(() async => piece.image);
     notifyListeners();
   }
 

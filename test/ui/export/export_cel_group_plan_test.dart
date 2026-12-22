@@ -23,6 +23,7 @@ import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/revise_letters.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_run_behavior.dart';
@@ -889,6 +890,165 @@ void main() {
         reason: 'the ghost says nothing — walked first, it named the file '
             '`_Camera`',
       );
+    });
+  });
+
+  group('🗣️the suffix by the label (유저 2026-12-20: 「LO면 A1.png이고 '
+      'Lo연출이면 A1e.png … 동화도 시아게도 뒤에 안붙임. 동화검사는 '
+      '붙이는식」)', () {
+    const byLabel = ExportCelNaming(suffixFrom: ExportCelSuffix.label);
+
+    /// The files of a run about [label], of a row A wearing it: the row
+    /// itself where the label is a material's, and where it is a
+    /// correction's one riding the material it corrects.
+    List<String> filesAbout(
+      LayerMark label, {
+      ExportCelNaming naming = byLabel,
+    }) {
+      final material = base(
+        'a',
+        'A',
+        [frame('f1'), frame('f2')],
+        mark: LayerMark(process: label.process),
+      );
+      return files(
+        plan([
+          material,
+          if (label.revise != null)
+            Layer(
+              id: const LayerId('a-c'),
+              name: 'A+1',
+              frames: [frame('d1'), frame('d2')],
+              mark: label,
+              attachedToLayerId: material.id,
+              attachedMode: AttachedMode.synced,
+              baseFrameLinks: {
+                const FrameId('f1'): const FrameId('d1'),
+                const FrameId('f2'): const FrameId('d2'),
+              },
+            ),
+        ], spec: celsAlone.copyWith(label: label, naming: naming)),
+      );
+    }
+
+    test('🎯a correction\'s cels wear its letters, and a material\'s none — '
+        'of LO, 原画, 動画 and 仕上げ alike', () {
+      for (final process in [
+        LayerProcess.layout,
+        LayerProcess.key,
+        LayerProcess.inbetween,
+        LayerProcess.finish,
+      ]) {
+        expect(
+          filesAbout(LayerMark(process: process)),
+          ['A1.png', 'A2.png'],
+          reason: process.jsonValue,
+        );
+        for (final revise in revisesFor(process)) {
+          final letters = ReviseLetters.standard.of(revise);
+          expect(
+            filesAbout(LayerMark(process: process, revise: revise)),
+            ['A1$letters.png', 'A2$letters.png'],
+            reason: '${process.jsonValue} ${revise.jsonValue}',
+          );
+        }
+      }
+      expect(
+        filesAbout(
+          const LayerMark(
+            process: LayerProcess.layout,
+            revise: LayerRevise.direction,
+          ),
+        ),
+        ['A1e.png', 'A2e.png'],
+      );
+    });
+
+    test('what was typed waits while the labels say it, and the label says '
+        'nothing while what was typed does', () {
+      const check = LayerMark(
+        process: LayerProcess.inbetween,
+        revise: LayerRevise.inbetweenCheck,
+      );
+      const typed = ExportCelNaming(suffix: '_v2');
+      expect(filesAbout(check, naming: typed), ['A1_v2.png', 'A2_v2.png']);
+      expect(
+        filesAbout(
+          check,
+          naming: typed.copyWith(suffixFrom: ExportCelSuffix.label),
+        ),
+        ['A1dk.png', 'A2dk.png'],
+      );
+    });
+
+    /// [by]'s correction of LO, riding the row A.
+    Layer correctionOfA(LayerRevise by) => Layer(
+      id: LayerId('a-${by.jsonValue}'),
+      name: 'A+${by.jsonValue}',
+      frames: [frame('${by.jsonValue}1', name: '1')],
+      mark: LayerMark(process: LayerProcess.layout, revise: by),
+      attachedToLayerId: const LayerId('a'),
+      attachedMode: AttachedMode.synced,
+      baseFrameLinks: {const FrameId('f1'): FrameId('${by.jsonValue}1')},
+    );
+
+    /// The files of [rows] with the rows of [picked] ticked by hand.
+    List<String> filesPicking(
+      Map<LayerId, bool> picked,
+      List<Layer> rows, {
+      LayerMark label = layout,
+    }) => files(
+      plan(
+        rows,
+        spec: celsAlone.copyWith(label: label, naming: byLabel),
+        overrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(layerOverrides: picked),
+          },
+        ),
+      ),
+    );
+
+    test('one file of a material and its corrections is the topmost\'s', () {
+      final a = base('a', 'A', [frame('f1')], mark: layout);
+      final direction = correctionOfA(LayerRevise.direction);
+      final director = correctionOfA(LayerRevise.animationDirector);
+      final both = {direction.id: true, director.id: true};
+      expect(filesPicking(both, [a, direction]), ['A1e.png']);
+      expect(filesPicking(both, [a, direction, director]), ['A1s.png']);
+      expect(filesPicking(both, [a, director, direction]), ['A1e.png']);
+    });
+
+    test('🚨a correction\'s paper under a material makes no correction of '
+        'it', () {
+      const corrected = LayerMark(
+        process: LayerProcess.layout,
+        revise: LayerRevise.direction,
+      );
+      final a = base('a', 'A', [frame('f1')], mark: layout);
+      final paperRow = base(
+        'p',
+        '용지',
+        [frame('p1')],
+        mark: const LayerMark.paper(LayerRevise.direction),
+      );
+      final made = plan(
+        [paperRow, a],
+        spec: celsAlone.copyWith(label: corrected, naming: byLabel),
+        overrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(
+              layerOverrides: {a.id: true},
+            ),
+          },
+        ),
+      );
+      expect(
+        names(made.cels.single.members),
+        ['용지', 'A'],
+        reason: 'the fixture: the paper lies under it',
+      );
+      expect(files(made), ['A1.png']);
     });
   });
 
@@ -2339,26 +2499,49 @@ void main() {
       }
     });
 
-    test('🗣️F-618 ④: a digital sheet\'s block shows the sheet\'s first page '
-        'whichever half it is — a picture\'s block its own page', () {
-      final digital = paged(
-        3,
-        spec: documents.copyWith(sheetFormat: ExportTimesheetFormat.xdts),
+    /// The pages the window shows of each timesheet of [built], the cuts'
+    /// sheets as long as [pages] says.
+    List<String> pagesShown(
+      ExportCelGroupPlan built,
+      Map<String, int> pages,
+    ) => [
+      for (final sheet in built.documents)
+        if (sheet.kind == ExportCelKind.timesheet)
+          [
+            for (final (:of, :page) in sheet.pagesShown(
+              (cut) => pages[cut.name]!,
+            ))
+              '${of.name}-$page',
+          ].join(' '),
+    ];
+
+    // 🗣️F-730 (유저 2026-12-20): 「미리보기창 밑에 남는줄에 페이지 넘길수있게
+    // 한다던가? pdf랑 같은규칙이기도하니까」. ↩️The sheet's first page stood
+    // for the file (F-618 ④).
+    test('🎯a digital sheet file shows every page of the sheets it holds, '
+        'whichever half it is — a picture\'s block its own page alone', () {
+      const pages = {'CUT1': 3};
+      expect(
+        pagesShown(
+          paged(
+            3,
+            spec: documents.copyWith(sheetFormat: ExportTimesheetFormat.xdts),
+          ),
+          pages,
+        ),
+        ['CUT1-0 CUT1-1 CUT1-2', 'CUT1-0 CUT1-1 CUT1-2'],
       );
       expect(
-        [
-          for (final sheet in digital.documents)
-            if (sheet.kind == ExportCelKind.timesheet) sheet.sheetPage,
-        ],
-        [0, 0],
+        pagesShown(
+          paged(
+            3,
+            spec: documents.copyWith(sheetFormat: ExportTimesheetFormat.tdts),
+          ),
+          pages,
+        ),
+        ['CUT1-0 CUT1-1 CUT1-2'],
       );
-      expect(
-        [
-          for (final sheet in paged(3).documents)
-            if (sheet.kind == ExportCelKind.timesheet) sheet.sheetPage,
-        ],
-        [0, 1, 2],
-      );
+      expect(pagesShown(paged(3), pages), ['CUT1-0', 'CUT1-1', 'CUT1-2']);
     });
 
     test('each document is written in its OWN format, behind its own prefix '

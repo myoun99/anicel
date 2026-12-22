@@ -25,6 +25,7 @@ import '../helpers/drawn_shapes.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/settings_flyout.dart';
 import '../helpers/rail_group_button.dart';
+import '../helpers/the_bottom_panel_up.dart';
 
 /// A rail button is a GROUP of panels, and the rail is a column of them.
 ///
@@ -719,6 +720,13 @@ void main() {
     final media = EditorWorkspace.railGroupId(right: true, slot: 3);
     final onion = EditorWorkspace.railGroupId(right: true, slot: 4);
 
+    /// The surface with its bottom panel pulled up: a rail's window that the
+    /// first two groups fill.
+    Future<void> pumpTheSurface(WidgetTester tester) async {
+      await pumpApp(tester, size: surface);
+      await pullTheBottomPanelUp(tester);
+    }
+
     Rect bodyOf(WidgetTester tester, String railId) => tester.getRect(
       find.byKey(ValueKey<String>('rail-group-body-$railId')),
     );
@@ -746,7 +754,7 @@ void main() {
 
     testWidgets('its button never lights over nothing: the third group of a '
         'rail whose first two fill the window', (tester) async {
-      await pumpApp(tester, size: surface);
+      await pumpTheSurface(tester);
       await press(tester, EditorWorkspace.rightGroupId);
       // The colours and the sheets already run past the window's end.
       expect(
@@ -764,7 +772,7 @@ void main() {
 
     testWidgets('by the least scroll — its far edge comes to the window\'s, '
         'and no further', (tester) async {
-      await pumpApp(tester, size: surface);
+      await pumpTheSurface(tester);
       await press(tester, EditorWorkspace.rightGroupId);
       await press(tester, onion);
       // Back at the top, with room left to scroll past the media pool once
@@ -814,7 +822,7 @@ void main() {
 
     testWidgets('it is the group asked for that comes, not another the '
         'window does not show', (tester) async {
-      await pumpApp(tester, size: surface);
+      await pumpTheSurface(tester);
       await press(tester, EditorWorkspace.rightGroupId);
       await press(tester, media);
       await press(tester, onion);
@@ -848,7 +856,7 @@ void main() {
     testWidgets('a group already in view leaves the rail where it was', (
       tester,
     ) async {
-      await pumpApp(tester, size: surface);
+      await pumpTheSurface(tester);
       await press(tester, EditorWorkspace.rightGroupId);
       await press(tester, media);
       // The sheets, between the colours and the media pool: all of them in
@@ -873,7 +881,7 @@ void main() {
         'the rail is not brought back to it once scrolled away from', (
       tester,
     ) async {
-      await pumpApp(tester, size: surface);
+      await pumpTheSurface(tester);
       await press(tester, EditorWorkspace.rightGroupId);
       await press(tester, media);
       railPosition(tester, right: true).jumpTo(0);
@@ -908,7 +916,7 @@ void main() {
 
     testWidgets('a panel put back into a CLOSED group below the window is '
         'on screen', (tester) async {
-      await pumpApp(tester, size: surface);
+      await pumpTheSurface(tester);
       await press(tester, EditorWorkspace.rightGroupId);
       expect(find.byType(MediaPoolPanel), findsNothing);
 
@@ -923,7 +931,7 @@ void main() {
 
     testWidgets('a panel put back into an OPEN group scrolled out of the '
         'window is on screen', (tester) async {
-      await pumpApp(tester, size: surface);
+      await pumpTheSurface(tester);
       await press(tester, EditorWorkspace.rightGroupId);
       await press(tester, media);
       // The rail went down to the media pool, and the colours left the
@@ -943,7 +951,7 @@ void main() {
     });
 
     testWidgets('a rail still moving stops for it', (tester) async {
-      await pumpApp(tester, size: surface);
+      await pumpTheSurface(tester);
       await press(tester, EditorWorkspace.rightGroupId);
       await tester.pumpAndSettle();
       // On its way back to the top from as far down as two groups let it go.

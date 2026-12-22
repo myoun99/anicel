@@ -102,15 +102,9 @@ void main() {
       // ↩️F-171: an empty row — the app as it opened then — used to show a
       // BLANK CANVAS here, with no editing view at all — and so the first
       // press, which makes the first cel, had nothing to draw it (「그 가장
-      // 처음 상태만 선이 안그어짐」). The editing view stands on the cel a
-      // press would make now, standing DOWN: mounted to hear the press,
-      // taking no stroke until a cel is under it.
-      expect(
-        find.byKey(
-          const ValueKey<String>('main-canvas-brush-host-blank-canvas'),
-        ),
-        findsNothing,
-      );
+      // 처음 상태만 선이 안그어짐」). The editing view stands DOWN there
+      // now: mounted to hear the press, taking no stroke until a cel is
+      // under it.
       expect(mainCanvasView(), findsOneWidget);
       expect(
         tester.widget<InteractiveBrushEditCanvasView>(mainCanvasView()).editable,

@@ -15,6 +15,7 @@ import '../models/layer.dart';
 import '../models/layer_id.dart';
 import '../models/project_background.dart';
 import '../native/qa_memory.dart';
+import '../services/cut_frame_composite_plan.dart' show layerColorOfRow;
 import '../services/playback/editor_cache_invalidation_hub.dart';
 import 'debug/row_picture_steps.dart';
 import 'media/shown_rasters.dart';
@@ -408,9 +409,9 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// The cached picture of [cel] of [cut] for a surface drawing it
   /// [shownHeight] device pixels tall, seen at [frameIndex] — as
   /// [thumbnailFor] answers a panel's: asked for again when the cel was
-  /// drawn on, or its canvas or its paper changed, the stale picture
-  /// meanwhile, and
-  /// another width of it until this one lands.
+  /// drawn on, or its canvas, its paper or the colour its row shows in
+  /// ([layerColorOfRow]) changed, the stale picture meanwhile, and another
+  /// width of it until this one lands.
   ui.Image? celPictureFor(
     Cut cut,
     BrushFrameKey cel,
@@ -430,6 +431,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
       canvas.width,
       canvas.height,
       _paper(),
+      layerColorOfRow(cut, cel.layerId),
     );
     _pictures
       ..want(key, madeOf, () => _renderedCel(cut, key, frameIndex))
@@ -594,12 +596,21 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         // re-render (was signature-blind — R4-⑩).
         ..write(':')
         ..write(layer.transformTrack.hashCode)
-        // Same rule for the blend and the R6 effect chain: both change the
+        // Same rule for the blend, the R6 effect chain, the colour a row
+        // shows in, its clip and the folder it stands in: each changes the
         // composited pixels and nothing else in this signature would move.
+        // ↩️The clip and the folder were not told: a row clipped, or put in
+        // a hidden folder, left its cut's panels as they stood.
         ..write(':')
         ..write(layer.blendMode.name)
         ..write(':')
         ..write(Object.hashAll(layer.effects))
+        ..write(':')
+        ..write(layer.layerColor.hashCode)
+        ..write(':')
+        ..write(layer.clipsToBelow)
+        ..write(':')
+        ..write(layer.folderId?.value ?? '')
         // Which frame is EXPOSED at the thumbnail index is timeline data;
         // exposure-only edits used to leave a stale thumb (documented gap,
         // now closed). Deterministic fold over the entries — Map itself

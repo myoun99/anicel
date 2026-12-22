@@ -3,14 +3,21 @@ import 'dart:async';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/native/qa_tablet_bridge.dart';
+import 'package:anicel/src/services/input/raw_pen_input_service.dart';
 import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_tool.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/playback/playback_transport_controls.dart';
 import 'package:anicel/src/ui/text/cel_text_bake.dart';
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kSecondaryButton;
+    show
+        PointerDeviceKind,
+        PointerHoverEvent,
+        kPrimaryButton,
+        kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1053,12 +1060,137 @@ void main() {
     expect(textToolOf(tester).hold, CelTextHold.letters);
   });
 
+  /// 🗣️a-lone-alt-tap-leaves-the-held-range-deaf-Q1 (유저 2026-12-11):
+  /// 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다」. ↩️The text's layer
+  /// went with the tool in hand, so a button's pick landed the text being
+  /// typed, and Alt pressed and let go let go of the one held by its box.
+  group('🗣️a tool in hand only while it is held puts no text down', () {
+    const green = 0xFF00AA33;
+
+    /// One mouse the whole test over, that has begun a text at [c] by a
+    /// click and rests [c]'s text under it.
+    Future<TestGesture> textBegun(WidgetTester tester, Offset c) async {
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: onScreen(tester, c.dx, c.dy));
+      addTearDown(mouse.removePointer);
+      await mouse.down(onScreen(tester, c.dx, c.dy));
+      await tester.pump();
+      await mouse.up();
+      await pumpFrames(tester);
+      await typeText(tester, 'hi');
+      await mouse.moveTo(onScreen(tester, c.dx + 10, c.dy + 10));
+      await tester.pump();
+      return mouse;
+    }
+
+    testWidgets('🚨Alt pressed and let go over a text held by its box: it '
+        'is in hand still', (tester) async {
+      final c = await textToolInHand(tester);
+      final brush = toolsInHand(tester);
+      await textBegun(tester, c);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await pumpFrames(tester);
+      final tool = textToolOf(tester);
+      expect(tool.hold, CelTextHold.box, reason: '⛔premise');
+      final held = tool.session;
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await pumpFrames(tester);
+      expect(brush.value.tool, CanvasTool.eyedropper, reason: '⛔premise');
+      expect(tool.session, same(held), reason: 'while Alt is down');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await pumpFrames(tester);
+
+      expect(brush.value.tool, CanvasTool.text);
+      expect(tool.hold, CelTextHold.box);
+      expect(tool.session, same(held));
+    });
+
+    testWidgets('🚨a held button picks the text as it is shown, not yet on '
+        'its cel — and the typing goes on', (tester) async {
+      final c = await textToolInHand(tester);
+      final brush = toolsInHand(tester);
+      brush.value = brush.value.copyWith(color: green);
+      await textBegun(tester, c);
+      final tool = textToolOf(tester);
+      final steps = sessionOf(tester).historyManager.undoCount;
+
+      brush.value = brush.value.copyWith(color: 0xFF123456);
+      final pen = await tester.startGesture(
+        onScreen(tester, c.dx + 10, c.dy + 10),
+        kind: PointerDeviceKind.stylus,
+        buttons: kPrimaryButton | kSecondaryButton,
+      );
+      await pumpFrames(tester);
+      expect(
+        (brush.value.tool, brush.value.color),
+        (CanvasTool.eyedropper, green),
+      );
+      expect(tool.hold, CelTextHold.letters, reason: 'while it is held');
+      await pen.up();
+      await pumpFrames(tester);
+
+      expect(brush.value.tool, CanvasTool.text);
+      expect(tool.hold, CelTextHold.letters);
+      expect(tool.session!.shown.content.text, 'hi');
+      expect(celOf(tester).texts, isEmpty, reason: 'nothing landed');
+      expect(sessionOf(tester).historyManager.undoCount, steps);
+
+      await typeText(tester, 'hit');
+      expect(tool.session!.shown.content.text, 'hit');
+    });
+
+    testWidgets('the pen\'s tail touched down erases the cel with the text '
+        'landed on it', (tester) async {
+      final c = await textToolInHand(tester);
+      await clickAt(tester, c.dx, c.dy);
+      await typeText(tester, 'hi');
+      final raw = RawPenInputService.instance;
+      addTearDown(raw.debugReset);
+      raw.debugPollOverride = () => null;
+      raw.start();
+      raw.debugInjectState(const QaPenRawState(flags: 0x08, sequence: 1));
+      final at = onScreen(tester, c.dx + 10, c.dy + 10);
+      tester.binding.handlePointerEvent(
+        PointerHoverEvent(kind: PointerDeviceKind.stylus, position: at),
+      );
+      await pumpFrames(tester);
+      expect(
+        toolsInHand(tester).value.tool,
+        CanvasTool.eraser,
+        reason: '⛔premise',
+      );
+      final tool = textToolOf(tester);
+      expect(tool.hold, CelTextHold.letters, reason: 'turned over: it stays');
+
+      raw.debugInjectState(
+        const QaPenRawState(flags: 0x08 | 0x04, sequence: 2),
+      );
+      final tail = await tester.startGesture(
+        at,
+        kind: PointerDeviceKind.stylus,
+      );
+      await tester.pump();
+      await tail.moveBy(const Offset(20, 0));
+      await tester.pump();
+      await tail.up();
+      await pumpFrames(tester);
+      expect(tool.session, isNull, reason: 'the tail\'s work comes first');
+      expect(celOf(tester).texts.single.content.text, 'hi');
+    });
+  });
+
   test('the text tool is a tool that puts something on a cel', () {
     expect(canvasToolMarksCel(CanvasTool.text), isTrue);
     expect(canvasToolPaints(CanvasTool.text), isFalse);
     expect(canvasToolSelects(CanvasTool.text), isFalse);
   });
 }
+
+/// The app's tool in hand.
+ValueNotifier<BrushToolState> toolsInHand(WidgetTester tester) => tester
+    .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+    .brushTool!;
 
 /// A walk off where the text was typed, as a door or a drag makes it.
 typedef _Walk =

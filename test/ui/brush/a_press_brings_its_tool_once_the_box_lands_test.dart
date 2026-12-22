@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
+import 'package:anicel/src/ui/brush/temporary_tool.dart';
 import 'package:anicel/src/ui/brush/tool_press.dart';
 import 'package:anicel/src/ui/brush/transform_tool_options.dart';
 
@@ -55,25 +56,25 @@ void main() {
     expect(tools.value.tool, CanvasTool.eraser);
   });
 
-  test('a press pressed while one waits takes its place: a hold let go '
-      'before its tool came never held it', () {
+  test('a press pressed while one waits takes its place', () {
     final door = _Door();
     final tools = toolsOn(door);
     final ran = <String>[];
 
-    tools.bring(CanvasTool.eyedropper, () {
-      ran.add('hold');
-      tools.value = tools.value.copyWith(tool: CanvasTool.eyedropper);
+    tools.bring(CanvasTool.eraser, () {
+      ran.add('first');
+      tools.value = tools.value.copyWith(tool: CanvasTool.eraser);
     });
-    tools.bring(CanvasTool.move, () {
-      ran.add('let go');
-      tools.value = tools.value.copyWith(tool: CanvasTool.move);
+    tools.bring(CanvasTool.brush, () {
+      ran.add('last');
+      tools.value = tools.value.copyWith(tool: CanvasTool.brush);
     });
     expect(door.waiting, hasLength(1), reason: 'one landing for the two');
+    expect(tools.pressed, CanvasTool.brush);
 
     door.open();
-    expect(ran, ['let go']);
-    expect(tools.value.tool, CanvasTool.move);
+    expect(ran, ['last']);
+    expect(tools.value.tool, CanvasTool.brush);
 
     tools.bring(CanvasTool.eraser, () => ran.add('next'));
     expect(
@@ -83,8 +84,74 @@ void main() {
     );
   });
 
-  test('a held tool is taken up on the state in hand when it comes: a '
-      'colour picked while it waits stays', () {
+  /// 🗣️a-lone-alt-tap-leaves-the-held-range-deaf-Q1 (유저 2026-12-11):
+  /// 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다」.
+  group('🗣️a hold puts nothing down', () {
+    TemporaryTool holdOn(PaintToolStateNotifier tools) =>
+        TemporaryTool.over(tools, memory: ToolHoldMemory());
+
+    test('🚨held and let go, it asks the door nothing: the tool comes and '
+        'goes at once', () {
+      final door = _Door();
+      final tools = toolsOn(door);
+      final held = holdOn(tools)..hold(CanvasTool.eyedropper);
+      expect(tools.value.tool, CanvasTool.eyedropper);
+      held.release(keep: false);
+      expect(tools.value.tool, CanvasTool.move);
+      expect(door.waiting, isEmpty);
+    });
+
+    test('let go with its tool KEPT, it is that tool picked: the door is '
+        'asked then, and the tool comes once it opens', () {
+      final door = _Door();
+      final tools = toolsOn(door);
+      final held = holdOn(tools)..hold(CanvasTool.eraser);
+      expect(door.waiting, isEmpty);
+
+      held.release(keep: true);
+      expect(door.waiting, hasLength(1));
+      expect(
+        tools.value.tool,
+        CanvasTool.move,
+        reason: 'whose box it is, till it has landed',
+      );
+      door.open();
+      expect(tools.value.tool, CanvasTool.eraser);
+    });
+
+    test('🚨held while a brush picked waits for its landing, it follows that '
+        'brush — and gives it back as it was picked, not the one before '
+        'it', () {
+      for (final letGoFirst in [false, true]) {
+        final door = _Door();
+        final tools = toolsOn(door);
+        tools.bring(
+          CanvasTool.brush,
+          () => tools.holdBrush(
+            tools.value.copyWith(tool: CanvasTool.brush, size: 77),
+          ),
+        );
+        final held = holdOn(tools)..hold(CanvasTool.eyedropper);
+        expect(tools.value.tool, CanvasTool.move, reason: 'all waits');
+        if (letGoFirst) {
+          held.release(keep: false);
+          door.open();
+        } else {
+          door.open();
+          expect(tools.value.tool, CanvasTool.eyedropper);
+          held.release(keep: false);
+        }
+        expect(
+          (tools.value.tool, tools.value.size),
+          (CanvasTool.brush, 77),
+          reason: 'let go first: $letGoFirst',
+        );
+      }
+    });
+  });
+
+  test('a tool is taken up on the state in hand when it comes: a colour '
+      'picked while it waits stays', () {
     final door = _Door();
     final tools = toolsOn(door);
 

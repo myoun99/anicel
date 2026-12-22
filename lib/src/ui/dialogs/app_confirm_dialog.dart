@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../native/lost_screen.dart';
+import '../../native/os_clipboard.dart' show ClipboardGaveNoPicture;
 import '../../services/persistence/anicel_project_archive.dart'
     show AnicelFormatRefused, anicelOldestReadFormatVersion;
 import '../text/app_strings.dart';
@@ -403,6 +404,9 @@ String fileErrorWords(Object error) => switch (error) {
   AnicelFormatRefused(:final saved) => AppText.strings.openOlderFormat(
     saved,
     anicelOldestReadFormatVersion,
+  ),
+  ClipboardGaveNoPicture() => AppText.strings.imCouldNotImport(
+    AppText.strings.clipboardName,
   ),
   _ => '$error',
 };

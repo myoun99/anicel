@@ -1,6 +1,8 @@
-import 'dart:io' show ZLibDecoder;
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../../core/inflate_into.dart';
+import '../../core/zero_bytes.dart';
 import 'clip_container.dart' show ClipFormatException;
 
 /// What a CLIP STUDIO PAINT picture is made of before its pixels: its size,
@@ -90,7 +92,9 @@ ClipOffscreenShape parseClipOffscreenAttribute(Uint8List attribute) {
 }
 
 /// The blocks an offscreen's external data holds, by block number — each
-/// inflated, or null for a block stored empty.
+/// the zlib stream it is stored as, where it lies in [data], or null for a
+/// block stored empty. None is inflated here: a picture's are as its rows
+/// come to them, one at a time ([_eachBlockOf]).
 ///
 /// A block record: `u32 record size · u32 19 · "BlockDataBeginChunk"
 /// (UTF-16BE) · u32 block number · u32 inflated size · u32 256 · u32 256 ·
@@ -121,10 +125,10 @@ Map<int, Uint8List?> clipBlocksOf(Uint8List data) {
       if (zlibAt + zlibLength > at + recordSize) {
         throw ClipFormatException('block $number runs past its record');
       }
-      blocks[number] = Uint8List.fromList(
-        ZLibDecoder().convert(
-          Uint8List.sublistView(data, zlibAt, zlibAt + zlibLength),
-        ),
+      blocks[number] = Uint8List.sublistView(
+        data,
+        zlibAt,
+        zlibAt + zlibLength,
       );
     }
     at += recordSize;
@@ -132,69 +136,112 @@ Map<int, Uint8List?> clipBlocksOf(Uint8List data) {
   return blocks;
 }
 
-/// A colour picture ([ClipOffscreenShape.isColour]) as straight RGBA,
-/// [ClipOffscreenShape.width] × [ClipOffscreenShape.height] — or null for a
-/// picture of another channel bundle, which this reader does not turn into
-/// colour.
+/// The rows of a picture of colour ([ClipOffscreenShape.isColour]) or gray
+/// ([ClipOffscreenShape.isGray]), top to bottom, as straight RGBA
+/// [ClipOffscreenShape.width] across, each handed to [row] with its index —
+/// a buffer this goes on writing into, so what [row] keeps it copies.
+/// Whether it is such a picture: none is handed on of another channel
+/// bundle, which this reader does not turn into colour.
 ///
 /// A block inflates to an alpha plane (one byte a pixel, not premultiplied)
-/// followed by the colour (B · G · R · unused). Block n stands at column
-/// `n mod columns`, row `n ÷ columns`. A block that is not there, or holds
-/// another size than a whole block, is transparent.
-Uint8List? clipColourRgba(
-  ClipOffscreenShape shape,
-  Map<int, Uint8List?> blocks,
-) => shape.isColour
-    ? _straightRgba(shape, blocks, stride: 4, rgb: const [2, 1, 0])
-    : null;
-
-/// A picture of an alpha and a gray plane ([ClipOffscreenShape.isGray]) as
-/// straight RGBA, [ClipOffscreenShape.width] × [ClipOffscreenShape.height];
-/// null for a picture of another channel bundle.
+/// followed by the colour (B · G · R · unused) or the gray (one byte).
 ///
-/// A block inflates to the alpha plane followed by the gray one, and stands
-/// where a colour picture's does.
-Uint8List? clipGrayRgba(
+/// 🚨NEVER HELD WHOLE, and a row with no block on it is not handed on: it is
+/// clear. ↩️Till 2026-12-20 every block was inflated into a list of its own
+/// and the picture laid out of them whole, for its rows to be read off it —
+/// some nineteen bytes a pixel the collector's, where this is one block and
+/// a strip of them a picture (card opening-a-clip-stalls-the-ui-at-its-two-
+/// ends).
+bool clipRgbaRows(
   ClipOffscreenShape shape,
   Map<int, Uint8List?> blocks,
-) => shape.isGray
-    ? _straightRgba(shape, blocks, stride: 1, rgb: const [0, 0, 0])
-    : null;
-
-/// [blocks] as straight RGBA, a block being its alpha plane and then
-/// [stride] bytes a pixel with its red, green and blue at the places [rgb]
-/// gives.
-Uint8List _straightRgba(
-  ClipOffscreenShape shape,
-  Map<int, Uint8List?> blocks, {
-  required int stride,
-  required List<int> rgb,
-}) {
+  void Function(int y, Uint8List rgba) row,
+) {
+  final places = switch (shape) {
+    ClipOffscreenShape(isColour: true) => (stride: 4, red: 2, green: 1, blue: 0),
+    ClipOffscreenShape(isGray: true) => (stride: 1, red: 0, green: 0, blue: 0),
+    _ => null,
+  };
+  if (places == null) {
+    return false;
+  }
+  final (:stride, :red, :green, :blue) = places;
   const side = clipBlockSide;
   const plane = side * side;
   final width = shape.width;
-  final height = shape.height;
-  final rgba = Uint8List(width * height * 4);
-  final [red, green, blue] = rgb;
-  blocks.forEach((number, block) {
-    if (block == null || block.length != plane * (1 + stride)) {
-      return;
-    }
-    final left = (number % shape.columns) * side;
-    final top = (number ~/ shape.columns) * side;
-    for (var y = 0; y < side && top + y < height; y += 1) {
-      for (var x = 0; x < side && left + x < width; x += 1) {
-        final pixel = y * side + x;
-        final colour = plane + pixel * stride;
-        final out = ((top + y) * width + left + x) * 4;
-        rgba[out] = block[colour + red];
-        rgba[out + 1] = block[colour + green];
-        rgba[out + 2] = block[colour + blue];
-        rgba[out + 3] = block[pixel];
+  final block = Uint8List(plane * (1 + stride));
+  final strip = Uint8List(width * side * 4);
+  for (var top = 0; top < shape.height; top += side) {
+    zeroBytes(strip);
+    final any = _eachBlockOf(shape, blocks, top, block, (left, columns, rows) {
+      for (var y = 0; y < rows; y += 1) {
+        for (var x = 0; x < columns; x += 1) {
+          final pixel = y * side + x;
+          final colour = plane + pixel * stride;
+          final out = (y * width + left + x) * 4;
+          strip[out] = block[colour + red];
+          strip[out + 1] = block[colour + green];
+          strip[out + 2] = block[colour + blue];
+          strip[out + 3] = block[pixel];
+        }
       }
+    });
+    for (var y = 0; any && y < math.min(side, shape.height - top); y += 1) {
+      row(
+        top + y,
+        Uint8List.sublistView(strip, y * width * 4, (y + 1) * width * 4),
+      );
     }
-  });
-  return rgba;
+  }
+  return true;
+}
+
+/// The picture [clipRgbaRows] hands on, whole — null where it hands on none
+/// for its channel bundle: what a brush tip's coverage is read off.
+Uint8List? clipRgba(ClipOffscreenShape shape, Map<int, Uint8List?> blocks) {
+  final stride = shape.width * 4;
+  final rgba = Uint8List(stride * shape.height);
+  final laid = clipRgbaRows(
+    shape,
+    blocks,
+    (y, row) => rgba.setRange(y * stride, (y + 1) * stride, row),
+  );
+  return laid ? rgba : null;
+}
+
+/// The blocks of the grid row whose first pixel row is [top], left to
+/// right: each inflated into [block], and [put] told the picture's column
+/// its first pixel is in and how many columns and rows of it lie inside the
+/// picture. Whether there was one.
+///
+/// Block n stands at column `n mod columns`, row `n ÷ columns` of
+/// [shape]'s grid. One that is not there, or holds another size than
+/// [block]'s — a whole one of the picture's channels — is none.
+bool _eachBlockOf(
+  ClipOffscreenShape shape,
+  Map<int, Uint8List?> blocks,
+  int top,
+  Uint8List block,
+  void Function(int left, int columns, int rows) put,
+) {
+  const side = clipBlockSide;
+  var any = false;
+  for (var column = 0; column < shape.columns; column += 1) {
+    final left = column * side;
+    final stored = blocks[top ~/ side * shape.columns + column];
+    if (stored == null ||
+        left >= shape.width ||
+        inflateInto(stored, block) != block.length) {
+      continue;
+    }
+    put(
+      left,
+      math.min(side, shape.width - left),
+      math.min(side, shape.height - top),
+    );
+    any = true;
+  }
+  return any;
 }
 
 /// A one-channel picture ([ClipOffscreenShape.isSingleChannel]) — a layer
@@ -217,17 +264,14 @@ Uint8List? clipMaskPlane(
   final height = shape.height;
   final plane = Uint8List(width * height)
     ..fillRange(0, width * height, shape.maskOutside);
-  blocks.forEach((number, block) {
-    if (block == null || block.length != side * side) {
-      return;
-    }
-    final left = (number % shape.columns) * side;
-    final top = (number ~/ shape.columns) * side;
-    for (var y = 0; y < side && top + y < height; y += 1) {
-      for (var x = 0; x < side && left + x < width; x += 1) {
-        plane[(top + y) * width + left + x] = block[y * side + x];
+  final block = Uint8List(side * side);
+  for (var top = 0; top < height; top += side) {
+    _eachBlockOf(shape, blocks, top, block, (left, columns, rows) {
+      for (var y = 0; y < rows; y += 1) {
+        final out = (top + y) * width + left;
+        plane.setRange(out, out + columns, block, y * side);
       }
-    }
-  });
+    });
+  }
   return plane;
 }

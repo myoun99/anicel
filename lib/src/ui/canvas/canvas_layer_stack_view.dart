@@ -34,6 +34,7 @@ import '../../models/brush_frame_key.dart';
 import '../../models/composite_tree.dart';
 import '../../models/fx_plugin_run.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
@@ -219,9 +220,18 @@ class CanvasLayerImageRequest extends CanvasStackRow {
 /// normal blend at full strength, where its pixels lie, no tint, no chain.
 /// What a block merge lays as the one cel the cels become
 /// (`ExportFrameRenderer.frameOfCels`), and what a cel's picture shows
-/// (`PanelPictures.cel`, I-187).
-CompositeLeaf<CanvasStackRow> celAsItself(BrushFrameKey cel) =>
-    CompositeLeaf(CanvasLayerImageRequest(frameKey: cel, opacity: 1));
+/// (`PanelPictures.cel`, I-187) — there in the one colour its row shows in,
+/// [shownIn].
+CompositeLeaf<CanvasStackRow> celAsItself(
+  BrushFrameKey cel, {
+  LayerColor? shownIn,
+}) => CompositeLeaf(
+  CanvasLayerImageRequest(
+    frameKey: cel,
+    opacity: 1,
+    effects: [if (shownIn != null) layerColorStep(shownIn)],
+  ),
+);
 
 /// An onion row's GHOST — one of its cels before or after the frame, at its
 /// peg's strength and tint — laid in the frame's own tree directly under
@@ -1234,8 +1244,9 @@ final class _FrameRows {
       // lands and nowhere else, so only what the row passes through decides.
       case CompositeBackdropBlend():
       // So does a clip: the base's alpha cuts pixel by pixel, and the base
-      // made opaque is the base's own pixels.
+      // made opaque is the base's own pixels. And a matte, which cuts so too.
       case CompositeClip():
+      case CompositeMatte():
         return inside();
       case final CompositeReadsRows<_PaintRow> reads:
         return _whereReadShows(reads, rect, isRow, paper: paper);
@@ -1291,6 +1302,7 @@ final class _FrameRows {
     CompositeLeaf() ||
     CompositeBackdropBlend() ||
     CompositeClip() ||
+    CompositeMatte() ||
     CompositeOpaque() ||
     CompositeCelNumber() ||
     CompositeReadsRows() => null,

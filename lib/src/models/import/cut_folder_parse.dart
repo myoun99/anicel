@@ -31,6 +31,7 @@ import '../layer_kind.dart';
 import '../layer_mark.dart';
 import '../layer_process.dart';
 import '../media_asset.dart' show MediaAssetKind, mediaAssetKindForPath;
+import '../revise_letters.dart';
 import 'import_warning.dart';
 
 /// How the folder NAME is read (rule I: studios differ).
@@ -411,15 +412,6 @@ final RegExp _celFilePattern = RegExp(
   r'^([A-Za-z]+)(\d+)([A-Za-z]*)((?:_+[A-Za-z]*)*)$',
 );
 
-/// Rule N's corrections — the letters a file name says whose correction a
-/// drawing is, read as the colour label's revise.
-const Map<String, LayerRevise> _corrections = {
-  'e': LayerRevise.direction,
-  's': LayerRevise.animationDirector,
-  'ss': LayerRevise.chiefAnimationDirector,
-  'k': LayerRevise.director,
-};
-
 /// A correction written after an underscore (`A1_s`, `B1_ss` — the CSM
 /// spelling), and the revision underscores after it.
 final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
@@ -428,18 +420,23 @@ final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
 /// is, and the revision marks left — `A1s` · `A1_s` are 작감 of cel 1,
 /// `G3a` is the insertion 3a, `A2__` is cel 2's second revision.
 ///
-/// ⚠️ONE correction letter run, exactly — `A1es` names none and stays the
-/// insertion it always read as (rule N's `A1esk` was never seen, 07-29).
+/// ⚠️ONE correction letter run, exactly ([ReviseLetters.read]) — `A1es`
+/// names none and stays the insertion it always read as (rule N's `A1esk`
+/// was never seen, 07-29).
+///
+/// By [table] — the work's letters over the trade's ([LabelWords.letters]):
+/// a picture is read by the letters its work files one under.
 ({String insertion, LayerRevise? correction, String marks}) _readSuffix(
   String letters,
   String marks,
+  ReviseLetters table,
 ) {
-  final lettered = _corrections[letters];
+  final lettered = table.read(letters);
   if (lettered != null) {
     return (insertion: '', correction: lettered, marks: marks);
   }
   final underscored = _underscoredCorrection.firstMatch(marks);
-  final correction = _corrections[underscored?.group(1)];
+  final correction = table.read(underscored?.group(1) ?? '');
   if (underscored != null && correction != null) {
     return (
       insertion: letters,
@@ -448,6 +445,28 @@ final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
     );
   }
   return (insertion: letters, correction: null, marks: marks);
+}
+
+/// What stands after a cel's number in its name: letters, then marks.
+final RegExp _celSuffix = RegExp(r'^([A-Za-z]*)((?:_+[A-Za-z]*)*)$');
+
+/// [suffix] — what stands after the number in a picture's name — without
+/// the letters that say whose correction it is ([_readSuffix]): `s` of
+/// `A1s` leaves nothing, `a_s` of `G3a_s` leaves `a`. Null where none of it
+/// says one, by [table].
+String? suffixWithoutCorrection(String suffix, ReviseLetters table) {
+  final match = _celSuffix.firstMatch(suffix);
+  if (match == null) {
+    return null;
+  }
+  final (:insertion, :correction, :marks) = _readSuffix(
+    match.group(1)!.toLowerCase(),
+    match.group(2)!.toLowerCase(),
+    table,
+  );
+  return correction == null
+      ? null
+      : '${suffix.substring(0, insertion.length)}$marks';
 }
 
 /// Every mark character deepens the revision.
@@ -581,10 +600,15 @@ List<ParsedCelLayer> _buildLayers(Map<_CelSlot, List<ParsedCel>> bySlot) {
 /// rather than guessed at. Reading it top to bottom IS the specification,
 /// so it stays one run of tests rather than a tree.
 class _EntryBins {
-  _EntryBins({required this.config, required this.excluded});
+  _EntryBins({
+    required this.config,
+    required this.excluded,
+    required this.letters,
+  });
 
   final CutFolderParseConfig config;
   final List<ParsedExclusion> excluded;
+  final ReviseLetters letters;
 
   /// Each cel's place → its revisions seen, top-level cel grammar.
   final celFiles = <_CelSlot, List<ParsedCel>>{};
@@ -723,6 +747,7 @@ class _EntryBins {
         final (:insertion, :correction, :marks) = _readSuffix(
           match.group(3)!.toLowerCase(),
           match.group(4)!.toLowerCase(),
+          letters,
         );
         if (!config.insertionLetters && insertion.isNotEmpty) {
           excluded.add(
@@ -845,6 +870,7 @@ CutFolderParseResult parseCutFolder({
   required List<CutFolderEntry> entries,
   CutFolderParseConfig config = const CutFolderParseConfig(),
   String? parentFolderName,
+  ReviseLetters letters = ReviseLetters.standard,
 }) {
   final warnings = <ImportWarning>[];
   final excluded = <ParsedExclusion>[];
@@ -858,7 +884,11 @@ CutFolderParseResult parseCutFolder({
   );
 
   // --- Entry classification ------------------------------------------------
-  final bins = _EntryBins(config: config, excluded: excluded);
+  final bins = _EntryBins(
+    config: config,
+    excluded: excluded,
+    letters: letters,
+  );
   for (final entry in entries) {
     bins.take(entry);
   }
@@ -905,11 +935,13 @@ CutFolderParseResult parseCutFolder({
 LayerMark labelOfPickedPicture(
   String fileName, {
   required String? folderName,
+  required ReviseLetters letters,
   bool inARun = false,
 }) {
   final parsed = parseCutFolder(
     folderName: folderName ?? '',
     entries: [CutFolderEntry(fileName)],
+    letters: letters,
   );
   if (parsed.pictures.isNotEmpty) {
     return LayerMark.bornOfKind(LayerKind.bornOfOnePicture);

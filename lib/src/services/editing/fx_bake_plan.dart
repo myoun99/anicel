@@ -12,12 +12,14 @@ import '../../models/fx_basis.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
+import '../../models/mask_outline.dart' show MaskPath;
 import '../../models/project.dart';
 import '../../models/property_track.dart' show PropertyTrack;
 import '../../models/property_track_cut.dart'
     show
         LaneValues,
         colourValues,
+        maskPathValues,
         numberValues,
         placeValues,
         sameNumber,
@@ -27,7 +29,12 @@ import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../models/transform_track.dart';
 import '../commands/link_mirror.dart'
     show existenceMirrorTargets, headMirrorTargets;
-import '../cut_frame_composite_plan.dart' show exposedCelIdAt;
+import '../cut_frame_composite_plan.dart'
+    show
+        CutApart,
+        exposedCelIdAt,
+        layerParentPlacementAt,
+        layerReferenceSpaceAt;
 import '../playback/cut_frame_composite_signature.dart'
     show BrushFrameRevisionResolver, CutFrameCompositeSignature;
 import '../playback/cut_frame_composite_spans.dart';
@@ -39,6 +46,7 @@ import 'layer_merge_plan.dart'
         LayerMergePicture,
         drawnBare,
         kindShowingCelsAt,
+        namedAlone,
         rowsKeyedAcrossCuts,
         runsByPicture,
         tailedName;
@@ -491,14 +499,19 @@ _Shown _shownOf(
   _Baking baking,
   BrushFrameRevisionResolver revisionOf,
 ) {
-  final cut = _wearingOnly(use.cut, use.row, baking);
+  final apart = _apartFrom(
+    use,
+    baking,
+    use.row,
+    _wearingOnly(use.cut, use.row, baking),
+  );
   return (
     into: use.cut,
     row: use.row,
-    cut: cut,
+    apart: apart,
     runs: runsByPicture(
-      cut,
-      [cut.layers.byId(use.row.id)!],
+      apart,
+      [apart.cut.layers.byId(use.row.id)!],
       revisionOf,
       keys: use.keys,
     ),
@@ -865,14 +878,29 @@ bool _oneEach(Map<int, FrameId> by, Map<int, FrameId> cels) {
   );
 }
 
+/// [cut], made of [use]'s to draw [row] of it alone — the row it bakes, or
+/// one riding that: drawn under no folder, and in none of the pose it wears
+/// but where that is [baking], so seen from where that has it lie — its
+/// folders' poses alone where its own is in the picture.
+CutApart _apartFrom(_Use use, _Baking baking, Layer row, Cut cut) => (
+  cut: cut,
+  of: use.cut,
+  space: (frameIndex) =>
+      (baking.transform ? layerParentPlacementAt : layerReferenceSpaceAt)(
+        cut: use.cut,
+        layer: row,
+        frameIndex: frameIndex,
+      ),
+);
+
 /// A use of a bank as a bake draws it: the [row] as the cut [into] holds
-/// it, the [cut] it is drawn of, the [runs] of frames it shows one picture
+/// it, drawn [apart] from that, the [runs] of frames it shows one picture
 /// over there ([runsByPicture]), and the frames [baked] of them — none for
 /// a use it leaves.
 typedef _Shown = ({
   Cut into,
   Layer row,
-  Cut cut,
+  CutApart apart,
   List<List<CutFrameCompositeSpan>> runs,
   BakedFrames? baked,
 });
@@ -930,7 +958,7 @@ _Bank _bankOf(
         into: uses[use].into,
         rowId: uses[use].row.id,
         frameId: made.id,
-        from: uses[use].cut,
+        from: uses[use].apart,
         frameIndex: spans.first.start,
       ));
     }
@@ -1004,7 +1032,7 @@ _bakedRuns(_Shown shown) {
   final celAt = <int, FrameId>{};
   for (final spans in shown.runs) {
     final cel = exposedCelIdAt(
-      cut: shown.cut,
+      cut: shown.apart.cut,
       layerId: shown.row.id,
       frameIndex: spans.first.start,
     );
@@ -1162,11 +1190,16 @@ _Shown _riderShown(
 ) {
   final use = taking.uses[riding.use];
   final rider = riding.rider;
-  final alone = _ridingOnly(use, taking.baking, rider);
+  final alone = _apartFrom(
+    use,
+    taking.baking,
+    rider,
+    _ridingOnly(use, taking.baking, rider),
+  );
   return (
     into: use.cut,
     row: rider,
-    cut: alone,
+    apart: alone,
     runs: isSyncedAttachedLayer(rider)
         ? ridden.runs
         : runsByPicture(
@@ -1219,11 +1252,11 @@ Map<FrameId, FrameId> _linksAfter(Layer rider, _Held base, _Held own) => {
 /// [cut] holding [row] alone as it is drawn into its cels: shown, laying
 /// nothing of its own over them — no strength, blend, clip or folder — and
 /// wearing what it is [baking] alone: its fx, and the transform where it
-/// bakes it. The rows the fx reads (a lens blur's map) stand by it hidden,
-/// read as they are (🗣️I-132-Q23 「꺼도 맵으로 읽는다」) — and so does the
-/// base of a row that rides one and wears fx of its own: the conte (I-99),
-/// which lays nothing on it but makes it a row of the conte's — wearing
-/// its own — and whose cels a synced one's ride.
+/// bakes it. The rows the fx reads (a lens blur's map) stand by it to be
+/// named ([namedAlone]) — and so does the base of a row that rides one and
+/// wears fx of its own: the conte (I-99), which lays nothing on it but
+/// makes it a row of the conte's — wearing its own — and whose cels a
+/// synced one's ride.
 Cut _wearingOnly(Cut cut, Layer row, _Baking baking) {
   final fx = [
     for (final effect in row.effects)
@@ -1237,7 +1270,7 @@ Cut _wearingOnly(Cut cut, Layer row, _Baking baking) {
     layers: [
       for (final layer in cut.layers)
         if (read.contains(layer.id))
-          layer.copyWith(isVisible: false, folderId: null)
+          namedAlone(layer)
         else if (layer.id == row.id)
           drawnBare(row).copyWith(
             folderId: null,
@@ -1528,6 +1561,11 @@ LayerEffect _effectKept(LayerEffect fx, _Keeping keeping) {
       for (final MapEntry(key: id, value: keys) in fx.points.entries)
         id: _transformKept(keys, keeping),
     },
+    paths: {
+      for (final MapEntry(key: id, value: keys) in fx.paths.entries)
+        id: keeping.lane(keys, maskPathValues, rest: MaskPath.none),
+    },
+    drawn: fx.drawn,
     layers: every ? null : fx.layers,
     stand: _transformKept(fx.stand, keeping),
   );

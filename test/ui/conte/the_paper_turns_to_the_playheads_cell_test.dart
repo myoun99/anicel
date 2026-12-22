@@ -25,6 +25,8 @@ import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/sheet/sheet_playhead.dart';
 
+import '../../helpers/a_canvas_whose_frame_is_told.dart';
+
 /// 🗣️conte-paper-follows-the-active-cut-and-the-playhead (유저 2026-12-14,
 /// 관제 전달): Q1 = 3 「쪽 단위로만 — 타임시트와 같은 코드」 · Q2 = 「타임시트
 /// 처럼 위에 반투명으로 덮는다」 — the paper turns to the page of the cell the
@@ -306,6 +308,40 @@ void main() {
 
     // The conte's 12 is its own 18 — where the press lands, on that cell.
     expect(session.cutUnderPlayhead.resolve()?.localFrame, 18);
+    expect(washOn(tester, 2), endsOfCell(cells.last, pages[2].metrics));
+  });
+
+  // D7-2-Q4 (유저 2026-12-19): 「눈금자가 캔버스를 따라간다」.
+  testWidgets('🚨the wash goes to another cell as the canvas shows its frame', (
+    tester,
+  ) async {
+    final (session, pages) = await pump(tester, of: arrivedInto());
+    final cells = [
+      for (final cell in pages[2].cells)
+        if (cell.cutId == '2') cell,
+    ];
+    session.selectCut(const CutId('2'));
+    session.selectFrameIndex(15);
+    await tester.pumpAndSettle();
+    final screen = aCanvasToldOf(session);
+
+    session.frameScrub.scrubFrameIndex(27);
+    screen
+      ..standHanded = session.playheadCursors.stand
+      ..isOnItsWay = true;
+    await tester.pump();
+    expect(session.currentFrameIndex, 27, reason: '⛔전제: it stands there');
+    expect(
+      washOn(tester, 2),
+      endsOfCell(cells.first, pages[2].metrics),
+      reason: 'the canvas shows frame 15 still',
+    );
+
+    screen
+      ..standUp = session.playheadCursors.stand
+      ..isOnItsWay = false;
+    session.playheadCursors.canvas.moved();
+    await tester.pump();
     expect(washOn(tester, 2), endsOfCell(cells.last, pages[2].metrics));
   });
 }

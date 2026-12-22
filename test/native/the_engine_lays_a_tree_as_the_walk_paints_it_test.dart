@@ -143,6 +143,26 @@ void main() {
     ),
   );
 
+  /// The cel that is [picture], straight pixels of the canvas.
+  BitmapSurface pictured(Uint8List picture) => BitmapSurface(
+    canvasSize: canvas,
+    tileSize: side,
+    tiles: {
+      for (final column in const [0, 1])
+        TileCoord(x: column, y: 0): BitmapTile(
+          size: side,
+          pixels: Uint8List.fromList([
+            for (var y = 0; y < side; y++)
+              ...Uint8List.sublistView(
+                picture,
+                (y * canvas.width + column * side) * 4,
+                (y * canvas.width + (column + 1) * side) * 4,
+              ),
+          ]),
+        ),
+    },
+  );
+
   /// [nodes] each in an advanced blend composed over its backdrop, as the
   /// plans lay them ([composeOverTheirBackdrops]).
   List<CompositeNode<CutFrameCompositeLayer>> lawful(
@@ -935,7 +955,7 @@ void main() {
 
   // 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08): 「행 범위에 그
   // 행의 번짐을 넣는다」 — a row stands for as far as its chain spreads
-  // (`rowExtentWithItsReach`), so clear tiles stored round it to the end of
+  // (`extentWithItsReach`), so clear tiles stored round it to the end of
   // its blur are nothing to it. ↩️It was laid as the walk painted it, kept
   // as a print of 11-10: cut to what it stood for — its canvas, where that
   // reached past its tiles — and so the blur there, read past that edge,
@@ -1243,6 +1263,74 @@ void main() {
     expect(reds.where((red) => red.isEven), isNotEmpty);
   });
 
+  // a-folders-blur-is-cut-at-the-papers-edge (2026-12-19): the picture an
+  // outer chain runs on holds as far as a folder in it spreads — so an
+  // empty row beside that folder, which stands for the whole paper, is
+  // nothing to it. ↩️It held the folder's rows alone, and cut the inner
+  // blur at their edge: WITHIN the paper, where they lie smaller than it.
+  final scopes = <String, CompositeNode<CutFrameCompositeLayer> Function(
+    List<CompositeNode<CutFrameCompositeLayer>> children,
+    List<ResolvedLayerEffect> effects,
+  )>{
+    'a folder': (children, effects) => CompositeGroup(
+      children: children,
+      opacity: 1,
+      blendMode: LayerBlendMode.normal,
+      effects: effects,
+    ),
+    'an adjustment': (children, effects) =>
+        CompositeAdjustment(children: children, effects: effects, mix: 1),
+  };
+  // Chains that read their picture and nothing past it: a blur and a line
+  // to the pixel, and a key to the tile — a colour no blur of these cels
+  // comes near (theirs is about grey).
+  final readers = {
+    'a blur': gaussian(4),
+    'a line': along,
+    'a key': fx(EffectKind.colorKey, {
+      'keyColor': 0xFF00FF00,
+      'tolerance': 1,
+    }),
+  };
+  for (final MapEntry(key: inner, value: spread) in scopes.entries) {
+    for (final MapEntry(key: outer, value: around) in scopes.entries) {
+      for (final MapEntry(key: name, value: reads) in readers.entries) {
+        test('$inner blurred within $outer wearing $name is cut nowhere on '
+            'the paper', () {
+          Uint8List shown({required bool beside}) => laid([
+            around([
+              spread([
+                // It ends where a tile does, halfway over the paper.
+                row(1, columns: [0], width: side, placement: moved(0, -40)),
+              ], [gaussian(40)]),
+              if (beside) row(2, columns: const []),
+            ], [reads]),
+          ], clear);
+
+          final picture = shown(beside: false);
+          expect(picture, shown(beside: true));
+          expect(
+            [
+              for (var y = 0; y < side; y += 1)
+                picture[(y * canvas.width + side + 24) * 4 + 3],
+            ],
+            contains(greaterThan(0)),
+            reason: 'LIVENESS: 24 past where the row ends',
+          );
+        });
+      }
+    }
+  }
+
+  test('a folder that holds nothing is blurred to nothing', () {
+    for (final scope in scopes.values) {
+      expect(
+        laid([row(1), scope(const [], [gaussian(20), key()])], clear),
+        laid([row(1)], clear),
+      );
+    }
+  });
+
   // 🗣️I-132-Q14: with Repeat Edge Pixels on, artwork on the pasteboard
   // stays out of sight — where the canvas shows past its paper, a row
   // half on it and a folder off it show nothing there, and what lies there
@@ -1302,9 +1390,10 @@ void main() {
   group('a cel number', () {
     setUpAll(loadTheAppFaces);
 
-    /// The animation row 「A」 of [surface], its drawing unnamed, numbered
-    /// in a blue ink where its own stand puts the letters — but where
-    /// [number] is false — and placed by [transform] where one is given.
+    /// The animation row 「A」 of [surface], its drawing unnamed and not the
+    /// row's last — which writes its end (F-735) —, numbered in a blue ink
+    /// where its own stand puts the letters — but where [number] is false —
+    /// and placed by [transform] where one is given.
     List<CompositeNode<CutFrameCompositeLayer>> numbered(
       BitmapSurface surface, {
       TransformTrack? transform,
@@ -1314,7 +1403,7 @@ void main() {
         id: const CutId('cut'),
         name: 'Cut',
         canvasSize: canvas,
-        duration: 1,
+        duration: 2,
         layers: [
           Layer(
             id: const LayerId('a'),
@@ -1322,9 +1411,11 @@ void main() {
             kind: LayerKind.animation,
             frames: [
               Frame(id: const FrameId('f'), duration: 1),
+              Frame(id: const FrameId('after'), duration: 1),
             ],
             timeline: {
               0: const TimelineExposure.drawing(FrameId('f'), length: 1),
+              1: const TimelineExposure.drawing(FrameId('after'), length: 1),
             },
             transformTrack: transform,
             effects: [
@@ -1478,25 +1569,117 @@ void main() {
     });
   });
 
-  // ⏳What the engine lays no step for yet is refused, never dropped: a
-  // tree laid without it would show a picture with a row missing.
-  // ⏳A folder's chain in the blur map a posed row reads: the walk spreads
-  // it on the canvas's grid, laid under the row's pose undone.
-  test('a tree holding what the engine cannot lay yet is refused — a '
-      'folder\'s chain in the map a moved row reads', () async {
-    final reading = CompositeReadsRows(
-      node: row(1, placement: moved(20, 10), effects: [lens(reads: {})]),
-      rows: {
-        depth: [
-          CompositeGroup(
-            children: [row(5)],
-            opacity: 1,
-            blendMode: LayerBlendMode.normal,
-            effects: [along],
-          ),
-        ],
-      },
+  /// What a folder and an adjustment wear in the map of a posed row runs
+  /// where the canvas lays them: the row reads the picture the canvas
+  /// shows of them. ↩️A chain there was refused and no frame shown
+  /// (a-moved-row-cannot-read-a-folder-wearing-an-fx-as-its-map).
+  group('🎯a posed row reads as its map what the canvas shows of', () {
+    // Its ink off the canvas's edge by more than a blur reaches, so what
+    // the canvas shows of it is all of it.
+    final inner = row(5, margin: 30);
+    CompositeGroup<CutFrameCompositeLayer> folder(
+      List<ResolvedLayerEffect> effects, {
+      double opacity = 1,
+      LayerBlendMode blendMode = LayerBlendMode.normal,
+      CompositeNode<CutFrameCompositeLayer>? child,
+    }) => CompositeGroup(
+      children: [child ?? inner],
+      opacity: opacity,
+      blendMode: blendMode,
+      effects: effects,
     );
-    await expectLater(laidApart([reading], clear), throwsUnsupportedError);
+    CompositeLeaf<CutFrameCompositeLayer> asARow(
+      CompositeNode<CutFrameCompositeLayer> shown, {
+      LayerBlendMode blendMode = LayerBlendMode.normal,
+    }) => CompositeLeaf(
+      CutFrameCompositeLayer(
+        surface: pictured(laid([shown], clear)),
+        opacity: 1,
+        blendMode: blendMode,
+      ),
+    );
+    Future<Uint8List> through(
+      List<CompositeNode<CutFrameCompositeLayer>> map,
+      GuideTransform placement,
+    ) => laidApart([
+      CompositeReadsRows(
+        node: row(1, placement: placement, effects: [lens(reads: {})]),
+        rows: {depth: map},
+      ),
+    ], clear);
+    for (final MapEntry(key: name, value: buffer)
+        in <String, CompositeNode<CutFrameCompositeLayer>>{
+          'a folder under a blur': folder([gaussian(4)]),
+          'a folder under a blur and a colour': folder([gaussian(4), colour]),
+          'a folder in a colour, half there': folder([colour], opacity: 0.5),
+          'a folder in a folder under a blur': CompositeGroup(
+            children: [
+              folder([gaussian(4)]),
+            ],
+            opacity: 0.5,
+            blendMode: LayerBlendMode.normal,
+          ),
+          'an adjustment that blurs': CompositeAdjustment(
+            children: [inner],
+            effects: [gaussian(4)],
+            mix: 1,
+          ),
+          'an adjustment that blurs by half': CompositeAdjustment(
+            children: [inner],
+            effects: [gaussian(4), colour],
+            mix: 0.5,
+          ),
+        }.entries) {
+      for (final MapEntry(key: how, value: placement) in {
+        'moved': moved(20, 10),
+        'turned': quarter,
+        'half as large again': const GuideTransform(1.5, 0, 0, 1.5, -40, -20),
+      }.entries) {
+        test('$name, $how', () async {
+          final read = await through([buffer], placement);
+          expect(read, await through([asARow(buffer)], placement));
+          expect(
+            read,
+            isNot(await through([inner], placement)),
+            reason: '⛔premise: what it wears is read',
+          );
+        });
+      }
+    }
+
+    const place = GuideTransform(1.5, 0, 0, 1.5, -40, -20);
+
+    test('a folder under a blur, between two rows, in its own blend', () async {
+      final blurred = [gaussian(4)];
+      final (under, over) = (row(2, margin: 8), row(7, margin: 50));
+      const screen = LayerBlendMode.screen;
+      final read = await through([
+        under,
+        folder(blurred, blendMode: screen),
+        over,
+      ], place);
+      expect(
+        read,
+        await through([
+          under,
+          asARow(folder(blurred), blendMode: screen),
+          over,
+        ], place),
+      );
+      expect(
+        read,
+        isNot(await through([under, folder(blurred), over], place)),
+        reason: '⛔premise: the blend is read',
+      );
+    });
+
+    test('a folder that wears nothing: its rows, laid by their own places '
+        'once', () async {
+      final within = row(5, margin: 30, placement: moved(3.25, 1.5));
+      expect(
+        await through([folder(const [], child: within)], place),
+        await through([within], place),
+      );
+    });
   });
 }

@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/services/launch_notice.dart';
 import 'package:anicel/src/services/persistence/launch_notice_store.dart';
+import 'package:anicel/src/services/whats_new_text.dart';
 import 'package:anicel/src/ui/dialogs/launch_notice_window.dart';
+import 'package:anicel/src/ui/dialogs/open_page.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds;
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
@@ -59,6 +61,9 @@ final _feedbackWindow = find.byKey(const ValueKey<String>('feedback-window'));
 final _whatsNewFold = find.byKey(
   const ValueKey<String>('launch-notice-whats-new'),
 );
+final _seePictures = find.byKey(
+  const ValueKey<String>('launch-notice-see-pictures'),
+);
 
 /// What the window says, inside its own scrolling lane.
 final _body = find.descendant(
@@ -80,6 +85,7 @@ void main() {
     WidgetTester tester,
     _MemoryStore store, {
     LaunchNoticeContent Function()? content,
+    PageOpener open = openInBrowser,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -95,6 +101,7 @@ void main() {
                   store: store,
                   content: () async => (content ?? _content)(),
                 ),
+                open: open,
               ),
               child: const Text('launch'),
             ),
@@ -245,6 +252,159 @@ void main() {
     expect(heading, findsOneWidget, reason: 'drawn once, as the fold\'s words');
   });
 
+  // 🗣️유저 2026-12-20 (whats-new-opens-on-what-feedback-changed-Q1): 「의견
+  // 묶음만 밖에 보인다」.
+  for (final heading in kChangedByFeedbackHeadings) {
+    testWidgets('🎯what feedback changed stands open right under the button '
+        'that sends it, the rest folded, and nothing is told twice — '
+        '$heading', (tester) async {
+      await pumpHost(
+        tester,
+        _MemoryStore(),
+        content: () => _content(
+          whatsNew:
+              '## What changed\n\n## $heading\n\nWe were told.\n\n'
+              '- It was asked for.\n\n'
+              '## New\n\n- One thing is new.\n',
+        ),
+      );
+      await launch(tester);
+
+      expect(find.text('We were told.'), findsOneWidget);
+      expect(find.text('It was asked for.'), findsOneWidget);
+      expect(find.text('One thing is new.'), findsNothing);
+      final asked = tester.getRect(find.text('It was asked for.'));
+      expect(asked.top, greaterThan(tester.getRect(_sendFeedback).bottom));
+      expect(asked.bottom, lessThan(tester.getRect(_whatsNewFold).top));
+
+      await tester.tap(_whatsNewFold);
+      await tester.pumpAndSettle();
+      expect(find.text('One thing is new.'), findsOneWidget);
+      expect(find.text('We were told.'), findsOneWidget);
+      expect(find.text('It was asked for.'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SettingsSectionHeading && widget.label == heading,
+        ),
+        findsOneWidget,
+      );
+    });
+  }
+
+  // 🗣️유저 2026-12-20 (the-news-shows-pictures-and-a-draft-the-user-
+  // publishes-Q1): 「추천대로」 — the window is told the words, and a button
+  // over them opens the site, where the pictures are.
+  group('the pictures', () {
+    const pictured =
+        '## What changed\n\n## New\n\n- One thing is new.\n'
+        '  ![How it looks](how-it-looks.png)\n';
+
+    Future<List<Uri>> pressIn(
+      WidgetTester tester,
+      AppLanguage language, {
+      required bool opens,
+    }) async {
+      AppText.settings.value = AppLanguageSettings(programLanguage: language);
+      final asked = <Uri>[];
+      await pumpHost(
+        tester,
+        _MemoryStore(),
+        content: () => _content(whatsNew: pictured),
+        open: (page) async {
+          asked.add(page);
+          return opens;
+        },
+      );
+      await launch(tester);
+      expect(_seePictures, findsNothing, reason: 'folded with the words');
+      await tester.tap(_whatsNewFold);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(_seePictures).bottom,
+        lessThan(tester.getRect(find.text('One thing is new.')).top),
+      );
+      expect(find.textContaining('how-it-looks'), findsNothing);
+      await tester.tap(_seePictures);
+      await tester.pumpAndSettle();
+      return asked;
+    }
+
+    for (final language in AppLanguage.values) {
+      testWidgets('🎯open on the site at this build, in ${language.name}', (
+        tester,
+      ) async {
+        expect(await pressIn(tester, language, opens: true), [
+          Uri.parse(
+            'https://myoun99.github.io/anicel-site/updates.html'
+            '?lang=${language.name}#build-1091',
+          ),
+        ]);
+        expect(_window, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('app-notice-close')),
+          findsNothing,
+        );
+      });
+    }
+
+    testWidgets('a page nothing opens is told where it is', (tester) async {
+      await pressIn(tester, AppLanguage.en, opens: false);
+      expect(
+        find.byKey(const ValueKey<String>('app-notice-close')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'https://myoun99.github.io/anicel-site/updates.html',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('have no button where the news has none', (tester) async {
+      await pumpHost(
+        tester,
+        _MemoryStore(),
+        content: () => _content(whatsNew: '## What changed\n\n- A thing.\n'),
+      );
+      await launch(tester);
+      await tester.tap(_whatsNewFold);
+      await tester.pumpAndSettle();
+      expect(find.text('A thing.'), findsOneWidget);
+      expect(_seePictures, findsNothing);
+    });
+  });
+
+  testWidgets('a build no feedback changed keeps no place for it', (
+    tester,
+  ) async {
+    Future<double> fromButtonToFold(String whatsNew) async {
+      await pumpHost(
+        tester,
+        _MemoryStore(),
+        content: () => _content(whatsNew: whatsNew),
+      );
+      await launch(tester);
+      final gap =
+          tester.getRect(_whatsNewFold).top -
+          tester.getRect(_sendFeedback).bottom;
+      await tester.tap(_close);
+      await tester.pumpAndSettle();
+      return gap;
+    }
+
+    expect(
+      await fromButtonToFold('## What changed\n\n## New\n\n- A thing.\n'),
+      await fromButtonToFold('## What changed\n\n- A thing.\n'),
+    );
+    expect(
+      await fromButtonToFold('## What changed\n\n- A thing.\n'),
+      lessThan(32),
+      reason: "the divider's own room and nothing more",
+    );
+  });
+
   // 🗣️유저 2026-11-16 (board launch-notice-says-debug-build): 「디버그에서만
   // 앱에서 내역 내리는거고」.
   testWidgets('🎯a build no round stamped has no what\'s-new — not even its '
@@ -380,8 +540,10 @@ void main() {
           home: LaunchNoticeWindow(content: content, onDontShowAgain: () {}),
         ),
       );
-      // The what's-new starts folded; its words are drawn once opened.
+      // The what's-new starts folded; its words are drawn once opened. What
+      // feedback changed stands over it, as long as a release makes it.
       if (content.showsWhatsNew) {
+        await tester.ensureVisible(_whatsNewFold);
         await tester.tap(_whatsNewFold);
         await tester.pumpAndSettle();
       }

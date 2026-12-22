@@ -353,6 +353,10 @@ class _TimesheetCellsPass {
       // an earlier cut's (F-358).
       int leadOf(int blockStart) =>
           blockStart == 0 ? spec.spillInLeadFrames ?? 0 : 0;
+      // Where the track's cuts begin and end on this half's rows (F-729).
+      final cutEdges = spec.cutEdges.seenFrom(
+        spec.cutEdges.origin + startFrame,
+      );
       final reach = _columnRows(
         cells,
         kind: spec.kind,
@@ -387,6 +391,7 @@ class _TimesheetCellsPass {
           kind: spec.kind,
           stretchOver: _painter.document.stretchLineOver(spec.kind),
           lead: leadOf(frame),
+          cutEdges: cutEdges,
         );
         _paintCellOfKind(
           canvas,
@@ -402,6 +407,7 @@ class _TimesheetCellsPass {
             start: cells[from],
             spanOffset: frame - from,
             lead: leadOf(from),
+            cutEdges: cutEdges,
             row: row,
             rowCount: rowsShown,
             centerX: centerX,
@@ -423,6 +429,7 @@ class _TimesheetCellsPass {
         canvas,
         cell: slot.cell,
         lead: slot.lead,
+        cutEdges: slot.cutEdges,
         row: slot.row,
         rowCount: rowCount,
         columnLeft: slot.columnLeft,
@@ -820,10 +827,15 @@ class _CellSlot {
     required this.kind,
     required this.stretchOver,
     required this.lead,
+    required this.cutEdges,
   });
 
   final TimesheetCell cell;
   final int row;
+
+  /// Where the track's cuts begin and end on the half's rows — what an SE
+  /// entry's words are shared out at (F-729).
+  final CutEdges cutEdges;
 
   /// The rows of the half page the cell is printed on.
   final TimesheetRows rows;

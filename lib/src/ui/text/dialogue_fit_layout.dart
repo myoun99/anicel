@@ -4,8 +4,9 @@ import '../../models/se_dialogue_spacing.dart';
 
 /// Where ONE glyph of an SE block's dialogue stands along the block: a
 /// block word ([timelineBlockWordLayout]) with the glyph for its word —
-/// [cellStart] and [cellExtent] the frame it stands on, [roomExtent] how far
-/// from [cellStart] it may run before it narrows.
+/// [cellStart] and [cellExtent] the frame it stands on, or a frame's length
+/// of its share, [roomExtent] how far from [cellStart] it may run before it
+/// narrows.
 typedef DialogueGlyphSlot = ({
   double cellStart,
   double cellExtent,
@@ -29,27 +30,30 @@ typedef DialogueGlyphSlot = ({
 /// block, each centred in an equal share of it — the paper sheet's
 /// justified SE column.
 ///
-/// [frames] is how many frames the block runs over [mainExtent]. Glyphs
-/// too many for the frames after the offset share those evenly, each its
-/// cell no longer than its share, as every glyph shared the block before;
-/// an offset past the block stands on its last frame — 「알아서 맡김」, then
-/// 🗣️F-496-Q2 (유저 2026-10-29): 「오프셋은 그대로, 남은 코마를 나눠
-/// 갖기」 over shrinking the offset with them. Zero glyphs, or a block of
-/// no frames, have no slots.
+/// [frames] is how many frames the block runs over [mainExtent]. An offset
+/// past the block stands on its last frame — 「알아서 맡김」, then 🗣️F-496-Q2
+/// (유저 2026-10-29): 「오프셋은 그대로, 남은 코마를 나눠 갖기」 over
+/// shrinking the offset with the koma. Zero glyphs, or a block of no
+/// frames, have no slots.
 ///
-/// 🗣️F-496-Q3 · Q4 (유저 2026-12-18): 「글자는 늘 한 코마 위에」 — 「모든
-/// 글자」. A share of a koma or more stands its glyph on the first whole
-/// koma inside it, as a frame block's glyph stands on its frame, and the
-/// glyph has the koma up to the next one's to grow into: eleven koma to
-/// four glyphs stand them on the 1st, 4th, 7th and 10th, the last with two.
-/// ↩️Each stood where its share began, between two koma — a glyph across a
-/// cut's edge read in neither cut, and the paper printed it across its
-/// row's line (F-496, 서피스 10-29). Shares under a koma still split one.
+/// 🗣️F-729-Q1 (유저 2026-12-20, 「se는 추천대로」, after 「한 칸에 위치시키면서
+/// 줄이는거 보기 이상하고 굳이 그럴 이유가 없어서 전처럼 부족하기 시작하면
+/// 그냥 바로 비율대로 줄이도록 … 컷 넘어갈때 등 그런 경우만 한쪽 칸으로
+/// 떨구는 방식」): the moment the glyphs' koma do not all fit the frames
+/// after the offset, they share those evenly, every one the same width.
+/// Where [edges] — the frames into the block a cut begins or ends on
+/// ([CutEdges.within]), and on paper a half of the sheet, in order — cut it,
+/// a glyph is of the side the middle of its share is on, and each side's
+/// glyphs share that side's frames evenly: none lies across an edge.
+/// ↩️Q3 · Q4 (12-18 「글자는 늘 한 코마 위에」) stood each on the first whole
+/// koma of its share, so ten koma to seven glyphs gave them two, one, two,
+/// one … to narrow into.
 List<DialogueGlyphSlot> dialogueGlyphSlots({
   required int glyphCount,
   required int frames,
   required double mainExtent,
   required SeDialogueSpacing spacing,
+  List<int> edges = const [],
 }) {
   if (glyphCount <= 0 || frames <= 0) {
     return const [];
@@ -57,32 +61,43 @@ List<DialogueGlyphSlot> dialogueGlyphSlots({
   final frame = mainExtent / frames;
   final start = math.min(spacing.offset, frames - 1);
   final room = frames - start;
-  if (room < glyphCount) {
-    final share = room / glyphCount;
+  final koma = spacing.komaPerGlyph;
+  if (koma * glyphCount <= room) {
     return [
       for (var i = 0; i < glyphCount; i += 1)
         (
-          cellStart: (start + i * share) * frame,
-          cellExtent: share * frame,
-          roomExtent: share * frame,
+          cellStart: (start + koma * i) * frame,
+          cellExtent: frame,
+          roomExtent: koma * frame,
         ),
     ];
   }
-  final koma = spacing.komaPerGlyph;
-  // The first whole koma of glyph [i]'s share, counted from [start]: its
-  // own koma times [i] while they all fit, else the share's start rounded
-  // up — in whole numbers, so no share lands a hair past its koma.
-  int standsOn(int i) => koma * glyphCount <= room
-      ? koma * i
-      : (i * room + glyphCount - 1) ~/ glyphCount;
-  return [
-    for (var i = 0; i < glyphCount; i += 1)
-      (
-        cellStart: (start + standsOn(i)) * frame,
-        cellExtent: frame,
-        roomExtent: (standsOn(i + 1) - standsOn(i)) * frame,
-      ),
-  ];
+  final slots = <DialogueGlyphSlot>[];
+  var from = start;
+  for (final to in [
+    for (final edge in edges)
+      if (edge > start && edge < frames) edge,
+    frames,
+  ]) {
+    // The glyphs whose share's middle lies before [to] — in whole numbers,
+    // so one on the edge itself is the next side's, whatever the share.
+    final first = slots.length;
+    var end = first;
+    while (end < glyphCount &&
+        (2 * end + 1) * room < 2 * glyphCount * (to - start)) {
+      end += 1;
+    }
+    final share = (to - from) / (end - first);
+    for (var i = first; i < end; i += 1) {
+      slots.add((
+        cellStart: (from + (i - first) * share) * frame,
+        cellExtent: math.min(1.0, share) * frame,
+        roomExtent: share * frame,
+      ));
+    }
+    from = to;
+  }
+  return slots;
 }
 
 /// The glyphs of [slots] a WINDOW `[from, to)` along their block shows, as
@@ -97,7 +112,9 @@ List<DialogueGlyphSlot> dialogueGlyphSlots({
 /// frames it had left.
 ///
 /// A glyph shows whole, in the one window holding the frame it stands on —
-/// no window prints half a glyph, and none prints one twice.
+/// no window prints half a glyph, and none prints one twice. A window that
+/// opens and closes on edges the glyphs were shared at ([dialogueGlyphSlots])
+/// holds that side's glyphs, all of them and no other.
 ({int first, int end}) dialogueGlyphsShownIn(
   List<DialogueGlyphSlot> slots, {
   double from = double.negativeInfinity,

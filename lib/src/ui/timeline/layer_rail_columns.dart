@@ -338,6 +338,7 @@ List<Widget> layerRailLeadingCells({
   bool includeSectionSlot = true,
   Widget? sectionBand,
   Widget? bigRow,
+
   Widget? laneToggle,
   Widget? timesheet,
   Widget? mark,
@@ -497,6 +498,7 @@ List<Widget> layerRailTrailingCells({
   required LayerRailColumnWidths columns,
   required LayerRailOptionalColumns optionalColumns,
   Widget? clip,
+  Widget? matte,
   Widget? fx,
   Widget? onion,
   Widget? visibility,
@@ -513,6 +515,7 @@ List<Widget> layerRailTrailingCells({
       trailingRegion != null && blend != null && optionalColumns.blend;
   return [
     layerRailSlot(axis, layerClipSlotWidth, clip),
+    layerRailSlot(axis, layerMatteSlotWidth, matte),
     layerRailSlot(axis, layerFxSlotWidth, fx),
     // R5 #7: everything AFTER fx as ONE region instead of its columns — a
     // group header has no eye and, but for a basis chip, no blend, so the
@@ -572,6 +575,7 @@ double layerRailPlateLength(double column) => column - layerControlChipGap;
 /// widths in a comment — see [layerRailTrailingWidth].
 enum LayerRailTrailingSlot {
   clip,
+  matte,
   fx,
   onion,
   visibility,
@@ -622,6 +626,7 @@ double _trailingSlotWidth(
   LayerRailColumnWidths columns,
 ) => switch (slot) {
   LayerRailTrailingSlot.clip => layerClipSlotWidth,
+  LayerRailTrailingSlot.matte => layerMatteSlotWidth,
   LayerRailTrailingSlot.fx => layerFxSlotWidth,
   LayerRailTrailingSlot.onion => layerOnionSlotWidth,
   LayerRailTrailingSlot.visibility => layerVisibilitySlotWidth,

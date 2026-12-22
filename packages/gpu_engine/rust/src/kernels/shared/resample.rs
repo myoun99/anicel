@@ -372,6 +372,14 @@ impl ResampleModes {
         self.0.count_ones()
     }
 
+    /// The one of these a pixel costs the most to read in — a tent walked
+    /// before a pixel picked — none where a pass reads copies alone.
+    pub(crate) fn dearest(self) -> Option<ResampleMode> {
+        [ResampleMode::Blend, ResampleMode::Bilinear, ResampleMode::Nearest, ResampleMode::Pick]
+            .into_iter()
+            .find(|&mode| self.0 & 1 << mode as u32 != 0)
+    }
+
     /// Whether a pass compiled for these reads every map of `other`'s
     /// modes, to the byte: Blend and Bilinear are the one tent compiled in
     /// ([`ResampleModes::constants`]' `resample_with_blend`), so a pass of

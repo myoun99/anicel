@@ -9,7 +9,7 @@
 // cut to the paper. What is gathered is stored through the light
 // (light.wgsl), as the sums read it.
 //
-// Needs shared/wide.wgsl, shared/premultiply.wgsl, light.wgsl, held.wgsl
+// Needs shared/wide.wgsl, shared/luma.wgsl, shared/premultiply.wgsl, light.wgsl, held.wgsl
 // (the tiles in and out) and edge.wgsl.
 
 // The gather's own words: the light; the picture and the paper,
@@ -170,7 +170,7 @@ fn gather_level(x: i32, y: i32) -> u32 {
   let word = premultiply8(gather_map[held_tile_word(x, y)]);
   let bytes = vec4<u32>(word & 0xffu, (word >> 8u) & 0xffu, (word >> 16u) & 0xffu, word >> 24u);
   if (gather.channel == MAP_LUMA) {
-    return light_luma(bytes.xyz);
+    return luma(bytes.xyz);
   }
   return bytes[gather.channel];
 }

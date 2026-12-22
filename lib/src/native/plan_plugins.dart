@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../models/bitmap_tile.dart';
@@ -36,8 +37,9 @@ abstract interface class PluginStepInput implements StepInput, FxPluginInput {}
 ///
 /// 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
 /// 「렌즈도 플러그인처럼 따로 돈다(항상)」 — a step as a plug-in's is, met by
-/// the same stages (`FxPluginStages`) and landed by the same door
-/// ([landedApart]).
+/// the same stages (`FxPluginStages`). -Q2 a (the same day): 「16비트로
+/// 넘긴다(법 그대로 · 메모리 2배)」 — what it made is held as it made it
+/// ([HeldStep]). ↩️Landed by a plug-in's door ([landedApart]) till then.
 ///
 /// ⚠️Freed only once its run has ended, as a plug-in's input is.
 final class LensStepInput implements StepInput {
@@ -55,39 +57,100 @@ final class LensStepInput implements StepInput {
   final GpuLens lens;
   final int mix;
 
-  /// What the lens made of what [read] kept, landed ([landedApart]).
-  Future<FxPluginMade?> rendered() => landedApart(
-    () => composite.lensRendered(read, picture, lens, mix: mix),
-  );
+  /// What the lens made of what [read] kept, held as it made it
+  /// ([HeldStep]); null where the run was cut or failed. Run [since] one
+  /// over the same picture, it puts again only what its iris reaches of the
+  /// tiles changed under that, over what that held
+  /// (`GpuComposite.lensRendered`).
+  Future<HeldStep?> rendered({(HeldStep under, TileRange changed)? since}) async {
+    debugRunSince?.call(since?.$2);
+    final made = await _madeApart(
+      () => composite.lensRendered(
+        read,
+        picture,
+        lens,
+        mix: mix,
+        since: switch (since) {
+          null => null,
+          (final under, final changed) => (
+            made: under.made,
+            changed: engineTilesOf(changed),
+          ),
+        },
+      ),
+    );
+    return made == null ? null : HeldStep(made);
+  }
 
   @override
   void free() => read.free();
+
+  /// Test seam: hears the tiles each lens blur run apart is told changed
+  /// since the one before it — null where it is run whole ([rendered]):
+  /// what it puts is the same either way.
+  @visibleForTesting
+  static void Function(TileRange? changed)? debugRunSince;
 }
 
-/// What a step run apart made — a plug-in's ([GpuPlugin.rendered]), a lens
-/// blur's ([GpuComposite.lensRendered]) — each tile in a slot of the
-/// engine's pool, by where it lies on the canvas's grid
-/// ([EngineTileLedger.landWhole]), and how far it read: on the device, with
-/// no wait for the GPU, as a stroke's lands. Null where the run was cut or
-/// failed ([StateError]).
-///
-/// ⚠️What a run made on an engine the app let go meanwhile lands nowhere —
-/// the next one's pool is not its (a-lost-gpu-device-keeps-the-unsaved-
-/// tiles (C3) ④). Asked of the engine that made it ([isTheAppsEngine]) —
-/// ⛔not of `appGpuEngineOpen`, which says nothing of an engine opened
-/// without a word (`appGpuEngine`): none before, none after, and so the
-/// same.
-Future<FxPluginMade?> landedApart(Future<GpuPluginMade> Function() run) async {
+/// [range] as the engine names a run's tiles: the first's column and row,
+/// and how many columns and rows from it — what a step run since another
+/// is told changed, a plug-in's (`GpuPluginSince`) or a lens blur's
+/// (`GpuLensSince`).
+({int x0, int y0, int columns, int rows}) engineTilesOf(TileRange range) => (
+  x0: range.firstX,
+  y0: range.firstY,
+  columns: range.lastX - range.firstX + 1,
+  rows: range.lastY - range.firstY + 1,
+);
+
+/// What a step run apart made, as the plans put it in its chain
+/// (`GpuPlan.chainPut`, `GpuPlan.chainMade`) and the step after it reads
+/// it made of ([PluginStepSource]): a plug-in's tiles landed in the pool,
+/// or a lens blur's picture held on the engine. Whether the app's engine
+/// still holds it is [stands].
+sealed class StepMade {
+  /// Whether the app's engine holds it: a picture held on an engine the
+  /// app let go meanwhile is no one's to put, and its step runs again.
+  bool get stands;
+}
+
+/// A plug-in's step's picture: its tiles landed in the engine's pool, by
+/// where they lie on the canvas's grid ([landedApart]) — tiles the next
+/// engine's pool has too (a-lost-gpu-device-keeps-the-unsaved-tiles (C3)
+/// ④).
+final class LandedStep implements StepMade {
+  LandedStep(this.tiles);
+
+  final FxPluginTiles tiles;
+
+  @override
+  bool get stands => true;
+}
+
+/// A lens blur's step's picture, held on [made]'s engine as the lens made
+/// it — unrounded where a binding holds it — for the plans to put as it is
+/// (`GpuPlan.chainMade`), for as long as this lives: it frees it with
+/// itself ([GpuPluginMade]).
+final class HeldStep implements StepMade {
+  HeldStep(this.made);
+
   final GpuPluginMade made;
-  try {
-    made = await run();
-  } on StateError {
+
+  @override
+  bool get stands => isTheAppsEngine(made.engine);
+}
+
+/// What a step run apart made — a plug-in's ([GpuPlugin.rendered]) — each
+/// tile in a slot of the engine's pool, by where it lies on the canvas's
+/// grid ([EngineTileLedger.landWhole]), and how far it read: on the device,
+/// with no wait for the GPU, as a stroke's lands. Null where the run was
+/// cut or failed ([_madeApart]).
+Future<FxPluginMade?> landedApart(Future<GpuPluginMade> Function() run) async {
+  final made = await _madeApart(run);
+  if (made == null) {
     return null;
   }
   try {
-    if (!isTheAppsEngine(made.engine)) {
-      return null;
-    }
     return (
       tiles: EngineTileLedger.instance.landWhole(made.rect, by: made.land),
       far: made.far,
@@ -95,6 +158,29 @@ Future<FxPluginMade?> landedApart(Future<GpuPluginMade> Function() run) async {
   } finally {
     made.free();
   }
+}
+
+/// What [run] made, where the app's engine made it; null where the run was
+/// cut or failed ([StateError]).
+///
+/// ⚠️What a run made on an engine the app let go meanwhile lands nowhere,
+/// and no plan puts it — the next one's pool is not its
+/// (a-lost-gpu-device-keeps-the-unsaved-tiles (C3) ④). Asked of the engine
+/// that made it ([isTheAppsEngine]) — ⛔not of `appGpuEngineOpen`, which
+/// says nothing of an engine opened without a word (`appGpuEngine`): none
+/// before, none after, and so the same.
+Future<GpuPluginMade?> _madeApart(Future<GpuPluginMade> Function() run) async {
+  final GpuPluginMade made;
+  try {
+    made = await run();
+  } on StateError {
+    return null;
+  }
+  if (!isTheAppsEngine(made.engine)) {
+    made.free();
+    return null;
+  }
+  return made;
 }
 
 /// A step's input where the engine holds it: what [read] keeps of the
@@ -136,7 +222,7 @@ final class EngineFxPluginInput implements PluginStepInput {
 typedef PluginStepRow = ({Object lineage, Map<TileCoord, BitmapTile> tiles});
 
 /// What a step's input is made of, where a plan can say: [source] — the
-/// row's own surface, or what the plug-in before it made — and the
+/// row's own surface, or what the step before it made ([StepMade]) — and the
 /// effects run over it since, [before], which paint [reach] pixels past
 /// it (`CompositeEffectPlan.outsetPixels`): where a tile of the source
 /// changed, the input changed that far round it (`FxPluginSince`).
@@ -159,19 +245,28 @@ typedef PluginStepSource = ({
 abstract interface class PluginSteps {
   /// What [effect]'s step made of [input] — its plug-in's, or its lens's
   /// ([LensStepInput]) —, [width] × [height] with [paper] where the paper
-  /// lies in its pixels — tiles of the canvas's grid where [input] lies,
-  /// on the engine: `ran` false where it is still to be run, [input] kept
-  /// until it is; `made` null where it ran and failed — drawn as if off.
+  /// lies in its pixels — over the canvas's grid where [input] lies
+  /// ([StepMade]), on the engine: `ran` false where it is still to be run,
+  /// [input] kept until it is; `made` null where it ran and failed — drawn
+  /// as if off.
+  ///
+  /// [shown] is what the node whose chain the step is in shows
+  /// ([ChainHolding.shownBy]), null where nothing holds it: which step of
+  /// the round before it is, told by that and its place among the steps met
+  /// in that. ⛔Not by its place among them all: those of a picture held
+  /// since are met by none ([held]).
+  ///
   /// [from] says what [input] is made of, where the plan can say — and
   /// what the step makes is kept on that past the plan where the plan is
   /// [ofThePensFrame] ([PlanPlugins]), by no other.
-  ({bool ran, FxPluginTiles? made}) stepOf(
+  ({bool ran, StepMade? made}) stepOf(
     ResolvedLayerEffect effect,
     StepInput input, {
     required int width,
     required int height,
     required ui.Rect paper,
     required bool ofThePensFrame,
+    required Object? shown,
     PluginStepSource? from,
   });
 

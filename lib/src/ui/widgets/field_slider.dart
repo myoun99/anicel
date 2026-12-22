@@ -109,6 +109,7 @@ class FieldSlider extends StatefulWidget implements NamesItself {
     this.scale = FieldSliderScale.linear,
     this.divisions,
     this.stops,
+    this.stopsFollow,
     this.fillOrigin,
     this.height = defaultHeight,
     this.axis = Axis.horizontal,
@@ -144,6 +145,10 @@ class FieldSlider extends StatefulWidget implements NamesItself {
        assert(
          stops == null || divisions == null,
          'a step is the next stop or the next division, not both',
+       ),
+       assert(
+         stopsFollow == null || stops != null,
+         'a bar says what its stops are, and it has none',
        );
 
   /// **A settings GRID's bar** ([ToolSettingRow.bar]): its name stands in
@@ -175,6 +180,7 @@ class FieldSlider extends StatefulWidget implements NamesItself {
        color = null,
        restingAccent = null,
        stops = null,
+       stopsFollow = null,
        levels = null,
        floor = null,
        setElsewhere = false,
@@ -254,6 +260,7 @@ class FieldSlider extends StatefulWidget implements NamesItself {
        max = percents / 100,
        divisions = percents,
        stops = null,
+       stopsFollow = null,
        levels = null,
        floor = null,
        setElsewhere = false,
@@ -316,6 +323,7 @@ class FieldSlider extends StatefulWidget implements NamesItself {
        scale = FieldSliderScale.linear,
        divisions = null,
        stops = null,
+       stopsFollow = null,
        fillOrigin = null,
        height = defaultHeight,
        axis = Axis.horizontal,
@@ -437,6 +445,9 @@ class FieldSlider extends StatefulWidget implements NamesItself {
   /// the rack the tool size panel shows. ⚠️「그대로」: the stops ARE the
   /// step, so Shift asks for no finer one on a bar that has them.
   final List<double>? stops;
+
+  /// Where [stops] come from, for the ± to say ([ValueSteps.follows]).
+  final String? stopsFollow;
 
   /// The value the filled bar grows FROM; null means [min], which is what a
   /// quantity wants (a fader reads "how much"). A BALANCE — pan, a signed
@@ -1379,7 +1390,13 @@ class _FieldSliderState extends State<FieldSlider> {
     final hands = keptWhileSame(
       _hands,
       FieldSlider,
-      (widget.reachAcross, widget.axis, _enabled, widget.readout == null),
+      (
+        widget.reachAcross,
+        widget.axis,
+        _enabled,
+        widget.readout == null,
+        widget.stopsFollow,
+      ),
       () => Flex(
         direction: widget.axis,
         mainAxisSize: MainAxisSize.min,
@@ -1389,6 +1406,7 @@ class _FieldSliderState extends State<FieldSlider> {
             height: widget.reachAcross,
             enabled: _enabled,
             onStep: _stepBy,
+            follows: widget.stopsFollow,
             axis: widget.axis,
           ),
           if (widget.readout == null)

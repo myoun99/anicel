@@ -39,6 +39,8 @@ import '../../models/working_panel.dart';
 import '../../services/commands/cut_command_input_planner.dart'
     show nextFolderName;
 import '../../services/commands/track_se_layer_commands.dart';
+import '../../services/cut_frame_composite_plan.dart'
+    show resolveExposedFrameAt;
 import '../../services/editing/default_layer_helpers.dart';
 import '../timeline/layer_drop_policy.dart'
     show layerDragRun, resolveLayerDropOnRow, selectionLandingIn;
@@ -79,6 +81,8 @@ class LayerStack {
     required ValueListenable<TimelineDragPreview?> dragPreview,
     required SoundCannotPlay? Function(String filePath) soundCannotPlay,
     required Listenable Function() soundsMoved,
+    required bool Function(String filePath) movieDoesNotOpen,
+    required Listenable Function() movieOpensMoved,
     required List<LayerId> Function() selectedLayers,
   }) : _project = project,
        _selection = selection,
@@ -94,6 +98,8 @@ class LayerStack {
        _dragPreview = dragPreview,
        _soundCannotPlay = soundCannotPlay,
        _soundsMoved = soundsMoved,
+       _movieDoesNotOpen = movieDoesNotOpen,
+       _movieOpensMoved = movieOpensMoved,
        _selectedLayers = selectedLayers;
 
   final ProjectAccess _project;
@@ -125,6 +131,16 @@ class LayerStack {
   /// (`PlaybackRig.soundsMoved`) — asked for at [attach], once the rig is
   /// there to give it.
   final Listenable Function() _soundsMoved;
+
+  /// Whether the movie at a path did not open here
+  /// (`MovieCelHydrator.doesNotOpen`).
+  final bool Function(String filePath) _movieDoesNotOpen;
+
+  /// The notifier of those answers moving — watched as [_soundsMoved] is.
+  final Listenable Function() _movieOpensMoved;
+
+  /// What [_movieOpensMoved] answered in [attach] — heard till [dispose].
+  Listenable? _movieOpensMovedHeard;
 
   /// The rows the row selection holds, as the layers its verbs act on
   /// (`RowSelection.selectedLayerIds`) — what a new folder holds (F-563).
@@ -475,15 +491,25 @@ class LayerStack {
     if (soundCannotPlayAt(layer, frameIndex) != null) {
       return true;
     }
+    if (_showsAMovieThatDoesNotOpen(layer)) {
+      return _celAt(layer, frameIndex) != null;
+    }
     // Asked at every cell a row paints, and no cel is noted in all but a
     // damaged file: which cel a cell shows is not looked up for that (I-22,
     // 1 ms a frame on a wheel at 8px a frame, in profile).
     if (_renderCaches.layerFrameImageCache.unreadable.isEmpty) {
       return false;
     }
-    final cel = _celAt(layer, frameIndex);
+    final cel = _celShownAt(layer, frameIndex);
     return cel != null && celCannotBeRead(cel.cut, layer.id, cel.frameId);
   }
+
+  /// Whether [layer] shows a movie this device did not open
+  /// ([_movieDoesNotOpen]) — known of the whole of it as the cut opens its
+  /// movies, so its blocks are red where nobody has looked yet too.
+  bool _showsAMovieThatDoesNotOpen(Layer layer) =>
+      isMovieReference(layer) &&
+      _movieDoesNotOpen(layer.mediaReference!.assetPath);
 
   /// Why a sound the block [layer] stands at [frameIndex] carries cannot be
   /// played — null where every one there can, or is on its way, and where
@@ -536,6 +562,18 @@ class LayerStack {
     return (cut: cut, frameId: frame.id);
   }
 
+  /// [_celAt], by the cel whose picture shows there: a movie row's, the
+  /// movie cel of that position ([resolveExposedFrameAt]).
+  ({Cut cut, FrameId frameId})? _celShownAt(Layer layer, int frameIndex) {
+    final cel = _celAt(layer, frameIndex);
+    return cel == null || !isMovieReference(layer)
+        ? cel
+        : (
+            cut: cel.cut,
+            frameId: resolveExposedFrameAt(layer, frameIndex)!.id,
+          );
+  }
+
   /// Whether [row]'s cel [cel] in [cut] holds a picture — the fact of the
   /// unworked-block tint (R26 #44), for one cel of any cut: the active
   /// cut's rows ask it through [celHasContentForLayer], and the conte row
@@ -552,6 +590,11 @@ class LayerStack {
       pixels.cel,
     );
   }
+
+  /// Whether any of [row]'s cels in [cut] holds a picture
+  /// ([celHoldsAPicture]).
+  bool rowHoldsAPicture(Cut cut, Layer row) =>
+      row.frames.any((cel) => celHoldsAPicture(cut, row.id, cel.id));
 
   /// Whether a live stroke is drawing [row]'s cel [cel] in the cut [cut] —
   /// a cel that counts as drawn from pen-down, to the block's tint
@@ -597,7 +640,7 @@ class LayerStack {
     }
     return [
       for (final layer in cut.layers)
-        if (_celAt(layer, frameIndex) case final cel?)
+        if (_celShownAt(layer, frameIndex) case final cel?)
           if (_keyOfPixels(cel.cut, layer.id, cel.frameId) case final key
               when unreadable.has(key) || store.isRefusedThisMoment(key))
             key,
@@ -808,8 +851,9 @@ class LayerStack {
   }
 
   /// The two events that can flip [celHasContentForLayer]'s answer, and the
-  /// two that can flip [celCannotBeReadForLayer]'s: a cel found unreadable,
-  /// and a sound's answer moving ([_soundsMoved]) — and a drag hanging a
+  /// three that can flip [celCannotBeReadForLayer]'s: a cel found
+  /// unreadable, a sound's answer moving ([_soundsMoved]), and a movie's
+  /// ([_movieOpensMoved]) — and a drag hanging a
   /// cel's pixels somewhere else, which can flip both
   /// ([_bumpWhereTheDragHangsPixels]).
   ///
@@ -832,6 +876,8 @@ class LayerStack {
       _bumpCelTintRevision,
     );
     _soundsMovedHeard = _soundsMoved()..addListener(_bumpCelTintRevision);
+    _movieOpensMovedHeard = _movieOpensMoved()
+      ..addListener(_bumpCelTintRevision);
     _dragPreview.addListener(_bumpWhereTheDragHangsPixels);
   }
 
@@ -845,6 +891,7 @@ class LayerStack {
       _bumpCelTintRevision,
     );
     _soundsMovedHeard?.removeListener(_bumpCelTintRevision);
+    _movieOpensMovedHeard?.removeListener(_bumpCelTintRevision);
     celTintRevision.dispose();
   }
 }

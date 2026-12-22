@@ -289,15 +289,15 @@ void main() {
 
     expect(
       [for (final layer in added) (layer.name, layer.frames.length)],
-      unorderedEquals([('A', 2), ('A', 2), ('A3', 1)]),
+      unorderedEquals([('A', 2), ('A', 2), ('A', 1)]),
     );
     expect(
       [
-        for (final layer in added)
-          if (layer.name == 'A') [for (final frame in layer.frames) frame.name],
+        for (final layer in added) [for (final frame in layer.frames) frame.name],
       ],
       unorderedEquals([
         ['1', '2'],
+        ['3'],
         ['4', '5'],
       ]),
     );
@@ -586,8 +586,10 @@ void main() {
     final added = await place(tester, s);
 
     expect(added, hasLength(1));
-    expect(added.single.name, 'A2', reason: 'the picture\'s own layer');
-    expect(added.single.frames, hasLength(1));
+    // Named as the run would name it. ↩️「A2」, its file's whole name, until
+    // 유저 2026-12-20 (`pictureNamesOf`).
+    expect(added.single.name, 'A');
+    expect([for (final frame in added.single.frames) frame.name], ['2']);
     final project = s.repository.requireProject();
     expect(
       project.mediaAssetByPath(normalizedMediaPath(files['A2']!)),
@@ -873,25 +875,35 @@ void main() {
     expect(added.single.frames, hasLength(5));
   });
 
+  /// A picture picked from Drive on Android: a working copy, in a folder of
+  /// the app's own named by the moment it was made
+  /// ([ProviderDocuments.adoptAsWorkingCopy]). ⚠️Inside `runAsync`.
+  Future<String> copied(String name, int rgba) async {
+    final staged = await writeSolidPng(tempDir, '$name.png', rgba: rgba);
+    final copy = ProviderDocuments.adoptAsWorkingCopy(
+      ProviderDocument(uri: 'content://drive/$name', name: '$name.png'),
+      staged,
+    );
+    addTearDown(() => ProviderDocuments.letGo(copy));
+    return copy;
+  }
+
   // 🗣️H71 (유저 2026-11-24): 「안드 파일임포트시 a1만열리고 그 뒤 a2부터
   // a18까지 연결임포트가 안됨 … 이는 전플랫폼 통일」 — Drive's documents
-  // are read through copies, each in a folder of its own.
+  // are read through copies, each in a folder of its own. ↩️The copies were
+  // stood in for by folders of the person's, which are what tells pictures
+  // apart since F-741 (2026-12-22).
   testWidgets('🚨pictures of one run handed in together, each alone in its '
       'folder, still stand as ONE row and come in as one layer (H71)', (
     tester,
   ) async {
-    final files = (await tester.runAsync(() async {
-      Future<String> alone(String name, int rgba) async => writeSolidPng(
-        await Directory('${tempDir.path}/$name').create(),
-        '$name.png',
-        rgba: rgba,
-      );
-      return {
-        'A1': await alone('A1', 0x112233FF),
-        'A2': await alone('A2', 0x112233FF),
-        'A3': await alone('A3', 0x445566FF),
-      };
-    }))!;
+    final files = (await tester.runAsync(
+      () async => {
+        'A1': await copied('A1', 0x112233FF),
+        'A2': await copied('A2', 0x112233FF),
+        'A3': await copied('A3', 0x445566FF),
+      },
+    ))!;
     final s = await open(
       tester,
       [files['A1']!, files['A2']!, files['A3']!],
@@ -922,20 +934,15 @@ void main() {
   testWidgets('🚨a mix handed in together, each alone in its folder, is told '
       "apart as a folder's is: each run one row, a picture alone its own "
       '(H71-Q1)', (tester) async {
-    final files = (await tester.runAsync(() async {
-      Future<String> alone(String name, int rgba) async => writeSolidPng(
-        await Directory('${tempDir.path}/$name').create(),
-        '$name.png',
-        rgba: rgba,
-      );
-      return {
-        'A1': await alone('A1', 0x112233FF),
-        'A2': await alone('A2', 0x445566FF),
-        'B1': await alone('B1', 0x778899FF),
-        'B2': await alone('B2', 0x99AABBFF),
-        'C': await alone('C', 0xCCDDEEFF),
-      };
-    }))!;
+    final files = (await tester.runAsync(
+      () async => {
+        'A1': await copied('A1', 0x112233FF),
+        'A2': await copied('A2', 0x445566FF),
+        'B1': await copied('B1', 0x778899FF),
+        'B2': await copied('B2', 0x99AABBFF),
+        'C': await copied('C', 0xCCDDEEFF),
+      },
+    ))!;
     final s = await open(
       tester,
       [for (final path in files.values) path],
@@ -971,30 +978,96 @@ void main() {
     );
   });
 
+  testWidgets('a copy picked before the files on the device still runs with '
+      'them', (tester) async {
+    final (copy, onDevice) = (await tester.runAsync(
+      () async => (
+        await copied('A1', 0x112233FF),
+        [
+          await writeSolidPng(tempDir, 'A2.png', rgba: 0x445566FF),
+          await writeSolidPng(tempDir, 'A3.png', rgba: 0x778899FF),
+        ],
+      ),
+    ))!;
+    await open(tester, [copy, ...onDevice], runs: [copy]);
+
+    expect(nameOf(tester, copy), AppText.strings.imRunSpan('A1', 'A3', 3));
+  });
+
+  // 🐛F-741 (Clip Studio's own files, 2026-12-22): it writes a layer a
+  // folder, `A/1.png` · `A/2.png` and `B/1.png`, and B's row took A's 2 and 3.
+  for (final (why, one, other, files) in [
+    (
+      'by their numbers alone',
+      'A',
+      'B',
+      const {
+        'A': ['1', '2', '3'],
+        'B': ['1', '4'],
+      },
+    ),
+    (
+      'by one letter',
+      'c001',
+      'c002',
+      const {
+        'c001': ['A1', 'A2', 'A5'],
+        'c002': ['A1', 'A3'],
+      },
+    ),
+  ]) {
+    testWidgets('🚨pictures of two folders of the person\'s, named $why, run '
+        'each with their own folder\'s, whichever was handed in first', (
+      tester,
+    ) async {
+      final at = (await tester.runAsync(
+        () async => {
+          for (final MapEntry(key: folder, value: names) in files.entries)
+            folder: [
+              for (final name in names)
+                await writeSolidPng(
+                  await Directory('${tempDir.path}/$folder').create(),
+                  '$name.png',
+                ),
+            ],
+        },
+      ))!;
+      for (final order in [
+        [one, other],
+        [other, one],
+      ]) {
+        await open(
+          tester,
+          [for (final folder in order) ...at[folder]!],
+          runs: [for (final folder in order) at[folder]!.first],
+        );
+        for (final folder in order) {
+          final names = files[folder]!;
+          expect(
+            nameOf(tester, at[folder]!.first),
+            AppText.strings.imRunSpan(names.first, names.last, names.length),
+            reason: '$folder of $order',
+          );
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+  }
+
   // 🗣️H113 (유저 2026-11-30): 「임포트시 파일이름 앞이 셀이름같은거 없이
   // 번호만 있으면 한레이어로 안묶임 … 숫자가 연결되있으면 연결되도록」 —
-  // the user's names, numbers alone, as Drive on Android hands them in:
-  // each a working copy in a folder of the app's own, named by the moment
-  // it was made ([ProviderDocuments.adoptAsWorkingCopy]).
+  // the user's names, numbers alone, as Drive on Android hands them in
+  // ([copied]).
   testWidgets('🚨H113: 0001 · 0002 · 0003 handed in from a provider run as '
       'one row and one layer, named by the picture picked — not by the '
       "working copy's folder", (tester) async {
-    final copies = (await tester.runAsync(() async {
-      Future<String> copied(String name, int rgba) async {
-        final staged = await writeSolidPng(tempDir, '$name.png', rgba: rgba);
-        return ProviderDocuments.adoptAsWorkingCopy(
-          ProviderDocument(uri: 'content://drive/$name', name: '$name.png'),
-          staged,
-        );
-      }
-
-      return [
+    final copies = (await tester.runAsync(
+      () async => [
         await copied('0001', 0x112233FF),
         await copied('0002', 0x445566FF),
         await copied('0003', 0x778899FF),
-      ];
-    }))!;
-    addTearDown(() => copies.forEach(ProviderDocuments.letGo));
+      ],
+    ))!;
     expect(
       {for (final copy in copies) mediaParentFolderName(copy)},
       hasLength(3),
@@ -1012,7 +1085,7 @@ void main() {
     expect(added.single.name, '0001');
     expect(
       [for (final frame in added.single.frames) frame.name],
-      ['0001', '0002', '0003'],
+      ['1', '2', '3'],
     );
   });
 
@@ -1124,7 +1197,7 @@ void main() {
 
       final added = await place(tester, s);
 
-      expect([for (final layer in added) layer.name], ['B1']);
+      expect([for (final layer in added) layer.name], ['B']);
     });
 
     testWidgets('a press on a selected row\'s switch speaks for the '

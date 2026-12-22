@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_edges.dart'
     show timelineRowWindowMargin;
 
 import '../../helpers/home_page_probes.dart';
+import '../../helpers/the_bottom_panel_up.dart';
 
 /// The storyboard builds NO ROW past a wheel notch beyond its viewport
 /// ([timelineRowWindowMargin]) — by the timeline's own window over the
@@ -90,6 +91,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
+    await pullTheBottomPanelUp(tester);
     final session = sessionOf(tester);
     session.selectLayer(
       session.layers.firstWhere((layer) => layer.kind == LayerKind.se).id,

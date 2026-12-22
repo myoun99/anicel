@@ -2,13 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/fx_plugins/fx_plugin_bundle.dart'
     show anicelFxPluginExtension;
-import 'package:anicel/src/services/fx_preset_file.dart'
-    show anicelFxPresetExtension;
 import 'package:anicel/src/services/persistence/file_type_groups.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
-import 'package:anicel/src/services/sheet_form_file.dart'
-    show anicelSheetFormExtension;
+import 'package:anicel/src/services/preset_file.dart'
+    show presetFileExtensions;
 import 'package:anicel/src/services/shortcuts/program_keymap.dart'
     show shortcutFileExtensions;
 
@@ -47,16 +45,17 @@ void main() {
     expect(openedAs('/work/Take3.MOV'), OpenedAs.media);
   });
 
-  test('I-142: our own settings files — a palette goes into the palettes, '
-      'a shortcut preset where every shortcut file goes', () {
-    expect(openedAs('/work/팔레트 1.$anicelPaletteExtension'), OpenedAs.palette);
-    expect(openedAs('/work/Mine.ANIPALETTE'), OpenedAs.palette);
-    expect(
-      openedAs('/work/Clip Studio based.$anicelShortcutExtension'),
-      OpenedAs.shortcuts,
-    );
-    expect(openableExtensions, contains(anicelPaletteExtension));
-    expect(openableExtensions, contains(anicelShortcutExtension));
+  // 🗣️one-file-type-for-every-preset (유저 2026-12-20).
+  test('every preset\'s file opens as one, whatever kind it holds — in any '
+      'case, and under the names 1.0.0 wrote them', () {
+    for (final extension in presetFileExtensions) {
+      expect(openedAs('/work/팔레트 1.$extension'), OpenedAs.preset);
+      expect(
+        openedAs('/work/Mine.${extension.toUpperCase()}'),
+        OpenedAs.preset,
+      );
+      expect(openableExtensions, contains(extension));
+    }
   });
 
   // 🗣️I-142-Q1: 「읽기는 「파일 열기」 하나」 · Q6: 「임포트 창에 설정 파일의
@@ -71,6 +70,16 @@ void main() {
     expect(openableExtensions, contains(anicelSettingsExtension));
   });
 
+  // 🗣️유저 2026-12-19: 「xdts같은 디지털 타임시트 포맷은 임포트시 같이있으면
+  // 반영 옵션항목 두고 기본값 반영」.
+  test('a digital timesheet opens as one, which the import window lists a row a '
+      'sheet', () {
+    for (final extension in ['xdts', 'tdts', 'XDTS']) {
+      expect(openedAs('/work/c012.$extension'), OpenedAs.timesheet);
+    }
+    expect(openableExtensions, containsAll(digitalSheetFileExtensions));
+  });
+
   test('I-132: an fx plugin\'s file is installed as one', () {
     expect(
       openedAs('/work/Invert.$anicelFxPluginExtension'),
@@ -78,24 +87,6 @@ void main() {
     );
     expect(openedAs('/work/Invert.ANIFX'), OpenedAs.fxPlugin);
     expect(openableExtensions, contains(anicelFxPluginExtension));
-  });
-
-  test("I-197: a company paper's file goes into this device's papers", () {
-    expect(
-      openedAs('/work/OO 스튜디오.$anicelSheetFormExtension'),
-      OpenedAs.sheetForm,
-    );
-    expect(openedAs('/work/Studio.ANISHEET'), OpenedAs.sheetForm);
-    expect(openableExtensions, contains(anicelSheetFormExtension));
-  });
-
-  test("I-224: an fx preset's file goes into this device's presets", () {
-    expect(
-      openedAs('/work/線画抜き.$anicelFxPresetExtension'),
-      OpenedAs.fxPreset,
-    );
-    expect(openedAs('/work/Key.ANIFXPRESET'), OpenedAs.fxPreset);
-    expect(openableExtensions, contains(anicelFxPresetExtension));
   });
 
   test('media is what the pool names a kind for — the same judgement, not a '

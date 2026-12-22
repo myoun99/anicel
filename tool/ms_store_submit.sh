@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Submits a promoted build's Store packages to Microsoft's certification,
-# published by hand — through the Microsoft Store submission API and an
-# Entra ID app that Partner Center names.
+# published once they pass it — through the Microsoft Store submission API
+# and an Entra ID app that Partner Center names.
 #
 #   bash tool/ms_store_submit.sh <key.json> <notes> <package.msix>…
 #   bash tool/ms_store_submit.sh <key.json> <notes> <package.msix>… --check
@@ -16,9 +16,11 @@
 # nothing is uploaded or committed.
 #
 # 🗣️유저 2026-12-14 (release-train-after-launch-Q7 = submit): the round
-# submits the review; 「지금 게시」 stays the user's button — the submission
-# is made `Manual` (tool/ms_store_submission.dart), and ⛔nothing here
-# publishes. Card the-round-submits-to-the-stores-itself.
+# submits the review (card the-round-submits-to-the-stores-itself).
+# 🗣️유저 2026-12-20: what passes is published, no button after it — the
+# submission is made `Immediate` (tool/ms_store_submission.dart). ⛔So the
+# commit below is a release: only the round runs this without --check,
+# after the user's 「게시」.
 # ⚠️A SUBMISSION ALREADY PENDING IN PARTNER CENTER STOPS THIS: it is the
 # user's draft, or a round's that did not end — which one is not this
 # script's to guess, and the API allows one at a time.
@@ -121,7 +123,7 @@ for _ in $(seq 1 60); do
   case "$status" in
     CommitStarted) continue ;;
     CommitFailed) die "submission $id failed its commit: $(head -c 800 "$TMP/answer.json")" ;;
-    *) echo "submission $id: $status — certification follows; it is published by hand"; exit 0 ;;
+    *) echo "submission $id: $status — certification follows, and it is published once it passes"; exit 0 ;;
   esac
 done
 die "submission $id was still committing after twenty minutes — see Partner Center"

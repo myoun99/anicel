@@ -394,11 +394,16 @@ void main() {
 
     final keys = [for (final item in _menuRows(tester)) item.keyValue];
     expect(keys.take(shared.length), shared);
-    expect(keys.sublist(shared.length, keys.length - 1), [
+    expect(keys.sublist(shared.length), [
       for (final item in nameList)
         if (!renames.contains(item.keyValue)) item.keyValue,
+      'timeline-toolbar-add-layer-button',
     ]);
-    expect(keys.last, 'timeline-toolbar-add-layer-button');
+    expect(
+      nameList.map((item) => item.keyValue),
+      contains('layer-color-button'),
+      reason: 'a-row-shows-in-one-colour: a row of the 「레이어」 list (12-20)',
+    );
     expect(session.activeLayerId, other.id);
     expect(session.rowSelection.value, [LayerRowAddress(other.id)]);
 

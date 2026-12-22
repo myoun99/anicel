@@ -111,6 +111,21 @@ void main() {
     ], reason: '↩️both cuts wrote A子「abcd」');
   });
 
+  // 🗣️F-729-Q1 (유저 2026-12-20): five glyphs of six koma in twenty-four
+  // frames. The third's share is across the cut's end and its middle on it:
+  // it is the next cut's, as the rows have it.
+  test('a line its cuts share out reads in each cut what the rows have '
+      'there', () {
+    expect(written('abcde', panels: [0]), [
+      [(0, 'A子「ab')],
+      [(0, 'cde」')],
+    ], reason: '↩️c stood on the tenth frame, in the cut before');
+    expect(written('abcde', panels: [0, 6]), [
+      [(0, 'A子「a'), (6, 'b')],
+      [(0, 'cd'), (8, 'e」')],
+    ], reason: 'two to the twelve frames before, three to the twelve after');
+  });
+
   test('two panels a cut: each panel its glyph, the speaker once, the line '
       'closed once', () {
     expect(written('abcd', panels: [0, 6]), [

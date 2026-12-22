@@ -6,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/camera_instruction.dart'
     show CameraInstructionDef;
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_edges.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart' show Frame;
 import 'package:anicel/src/models/frame_id.dart';
@@ -129,6 +132,7 @@ void main() {
     Object? cameraTrack,
     Map<LayerId, int> spillInLeadFrames = const {},
     CutId? cutId,
+    CutEdges cutEdges = CutEdges.none,
     String? seClipMarkerTooltip,
     AudioPeaks? Function(String)? peaksFor,
     SoundCannotPlay? Function(String)? cannotPlay,
@@ -160,6 +164,7 @@ void main() {
         memoAux: TimelineRowMemoAux(cameraTrack: cameraTrack ?? trackA),
         spillInLeadFrames: spillInLeadFrames,
         cutId: cutId,
+        cutEdges: cutEdges,
         seClipMarkerTooltip: seClipMarkerTooltip,
         audioPeaksFor: peaksFor ?? landedA,
         soundCannotPlay: cannotPlay,
@@ -177,6 +182,17 @@ void main() {
       keyPrefix: 'timeline',
     ),
   );
+  /// The edges of a track whose one cut is [duration] long.
+  CutEdges edgesAt(int duration) => CutEdges.of([
+    Cut(
+      id: const CutId('cut-1'),
+      name: '1',
+      duration: duration,
+      canvasSize: const CanvasSize(width: 640, height: 360),
+      layers: const [],
+    ),
+  ]);
+
   TimelineCellsRowFacts facts((TimelineDisplayRow, TimelineCellsRowGrid) of) =>
       timelineCellsRowFacts(of.$1, of.$2);
   BerthWorld world((TimelineDisplayRow, TimelineCellsRowGrid) of) =>
@@ -272,6 +288,14 @@ void main() {
     });
   }
 
+  test('a cut trimmed elsewhere on the track draws no other row again — '
+      'only an SE line is shared out at the cuts\' edges (F-729)', () {
+    expect(
+      world(told(cutEdges: edgesAt(12))),
+      world(told(cutEdges: edgesAt(16))),
+    );
+  });
+
   final worlds = <String, ((TimelineDisplayRow, TimelineCellsRowGrid),
       (TimelineDisplayRow, TimelineCellsRowGrid))>{
     'playbackFrameCount': (told(), told(playbackFrameCount: 25)),
@@ -296,6 +320,11 @@ void main() {
     'cutId': (
       told(row: se, cutId: const CutId('cut-1')),
       told(row: se, cutId: const CutId('cut-2')),
+    ),
+    // F-729: an SE line across cuts is shared out at their edges.
+    'cutEdges': (
+      told(row: se, cutEdges: edgesAt(12)),
+      told(row: se, cutEdges: edgesAt(16)),
     ),
     'seAudioPeaks': (
       told(row: se, peaksFor: landedA),

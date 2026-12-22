@@ -126,6 +126,13 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- The picture this app has on the clipboard, for the app that
+             pastes it (OsClipboardWire.kt). -->
+        <provider
+            android:name=".CopiedPicture"
+            android:authorities="${applicationId}.copied_picture"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

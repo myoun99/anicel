@@ -356,28 +356,26 @@ class _CutCommands {
 
   void updateCutNote({
     required CutId cutId,
-    required int page,
     required String note,
     SheetMemoSide side = SheetMemoSide.left,
   }) => _coordinator._executeIfChanged(
     subject: _coordinator._requireCut(cutId),
     value: note,
-    read: (cut) => cut.metadata.noteOf(page, side: side),
+    read: (cut) => cut.metadata.memoOn(side),
     command: (_) => UpdateCutNoteCommand(
       repository: _coordinator.repository,
       cutId: cutId,
-      page: page,
       note: note,
       side: side,
     ),
   );
 
-  /// 컷 설정: each stage of [names] named on [cutIds] and their 겸용
+  /// 컷 스태프: each stage of [names] named on [cutIds] and their 겸용
   /// siblings, as ONE undo step — the stages it does not name keep each
   /// cut's own, and a stage every cut already has so is no step at all —
   /// with, where the window was saved with them, the folds it opens on
   /// ([openFolds], F-291-Q4: each of [cutIds]' own).
-  void saveCutSettings({
+  void saveCutStaff({
     required List<CutId> cutIds,
     required Map<LayerMark, String> names,
     Set<LayerProcess>? openFolds,

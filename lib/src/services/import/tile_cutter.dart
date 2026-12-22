@@ -178,7 +178,11 @@ final class TileCutter {
         _done.add((
           x: _tiles.firstX + column,
           y: tileY,
-          pixels: LaidPixels.keeping(open.block, open.view),
+          pixels: LaidPixels.keeping(
+            open.block,
+            open.view,
+            tileSize: _side,
+          ),
         ));
       } else {
         TileBlocks.free(open.block);

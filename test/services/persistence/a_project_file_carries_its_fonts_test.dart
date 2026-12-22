@@ -246,7 +246,7 @@ void main() {
     ProjectFontsToStore heldInTheFile(String path, Project project) =>
         projectFontSources(
           project: project,
-          projectFilePath: path,
+          projectFile: () => projectFileAsRead(path),
           staging: null,
           deviceFontFile: (file) => null,
         );
@@ -453,7 +453,7 @@ void main() {
 
       final sources = projectFontSources(
         project: project,
-        projectFilePath: null,
+        projectFile: () => null,
         staging: null,
         deviceFontFile: (file) => null,
       );
@@ -477,7 +477,7 @@ void main() {
     test('a project that carries none is handed nothing to hold', () {
       final sources = projectFontSources(
         project: carrying(const []),
-        projectFilePath: null,
+        projectFile: () => null,
         staging: null,
         deviceFontFile: (file) => fail('nothing to ask about'),
       );
@@ -494,7 +494,7 @@ void main() {
 
       final sources = projectFontSources(
         project: carrying([registered(sansName), registered(serifName)]),
-        projectFilePath: null,
+        projectFile: () => null,
         staging: null,
         deviceFontFile: (file) {
           asked.add(file);
@@ -527,7 +527,7 @@ void main() {
 
       final sources = projectFontSources(
         project: project,
-        projectFilePath: s.path,
+        projectFile: () => projectFileAsRead(s.path),
         staging: roomKeeping(sansName, List.filled(40, 3)),
         deviceFontFile: (file) => deviceFont('second.ttf', 31000, 9),
       );
@@ -543,7 +543,7 @@ void main() {
         'read from where that save left it', () {
       final sources = projectFontSources(
         project: carrying([registered(sansName)]),
-        projectFilePath: null,
+        projectFile: () => null,
         staging: roomKeeping(sansName, List.filled(40, 3)),
         deviceFontFile: (file) => deviceFont('second.ttf', 31000, 9),
       );
@@ -575,7 +575,7 @@ void main() {
             for (final name in unsafe) registered(name),
             registered(sansName),
           ]),
-          projectFilePath: null,
+          projectFile: () => null,
           staging: roomKeeping(sansName, List.filled(40, 3)),
           deviceFontFile: (file) {
             asked.add(file);

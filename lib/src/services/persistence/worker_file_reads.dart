@@ -30,6 +30,36 @@ final class ReadBlock {
   final int address;
   final int length;
 
+  /// [length] bytes of [path] from [offset], read here, through a handle
+  /// opened here and closed here, into a block laid here — given back here
+  /// where the read throws, and the asker's once it is answered. Fewer where
+  /// the file ends first. For an isolate that may wait for a disk: the UI's
+  /// asks a worker ([WorkerFileReads.read]).
+  factory ReadBlock.readHere(String path, int offset, int length) {
+    final block = TileBlocks.alloc(math.max(length, 1));
+    try {
+      final file = File(path).openSync();
+      try {
+        file.setPositionSync(offset);
+        final into = block.asTypedList(length);
+        var read = 0;
+        while (read < length) {
+          final more = file.readIntoSync(into, read);
+          if (more == 0) {
+            break;
+          }
+          read += more;
+        }
+        return ReadBlock(block.address, read);
+      } finally {
+        file.closeSync();
+      }
+    } on Object {
+      TileBlocks.free(block);
+      rethrow;
+    }
+  }
+
   /// Its bytes, on whichever isolate asks — until it is given back, and
   /// nothing of them after: a view kept past [giveBack] reads memory that
   /// is gone.
@@ -144,33 +174,5 @@ abstract final class WorkerFileReads {
   /// alone: a closure made in [read] would carry what [read] holds
   /// (`onAWorker`'s own note on what a closure carries).
   static ReadBlock Function() _reading(String path, int offset, int length) =>
-      () => _readHere(path, offset, length);
-
-  /// [length] bytes of [path] from [offset], through a handle opened here
-  /// and closed here, into a block laid here — given back here where the
-  /// read throws, and the asker's once it is answered.
-  static ReadBlock _readHere(String path, int offset, int length) {
-    final block = TileBlocks.alloc(math.max(length, 1));
-    try {
-      final file = File(path).openSync();
-      try {
-        file.setPositionSync(offset);
-        final into = block.asTypedList(length);
-        var read = 0;
-        while (read < length) {
-          final more = file.readIntoSync(into, read);
-          if (more == 0) {
-            break;
-          }
-          read += more;
-        }
-        return ReadBlock(block.address, read);
-      } finally {
-        file.closeSync();
-      }
-    } on Object {
-      TileBlocks.free(block);
-      rethrow;
-    }
-  }
+      () => ReadBlock.readHere(path, offset, length);
 }

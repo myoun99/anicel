@@ -231,7 +231,8 @@ jobs:
   # builds the engine cold for each of the three ABIs a debug APK holds.
   # Not a climb since — fifteen runs scatter across that range — so 20 was
   # the slowest job itself, about 20 min. The deadline is 45: just over 2x
-  # it, the same rule again.
+  # it, the same rule again. (Two ABIs from 2026-12-19, 32-bit ARM gone;
+  # not measured since.)
 
   # Sharded by FILE LIST, and the distinction is the whole point.
   #
@@ -434,7 +435,9 @@ jobs:
           key: hooks-shared-android-${{ hashFiles('pubspec.lock') }}
       - run: flutter pub get
       - uses: ./.github/actions/rust-engine
-      - run: flutter build apk --debug
+      # The ABIs the app ships for (android/abis), as tool/release_build.sh
+      # builds them.
+      - run: flutter build apk --debug --target-platform android-arm64,android-x64
       - uses: actions/upload-artifact@v5
         with:
           name: app-debug-apk

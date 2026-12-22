@@ -20,19 +20,13 @@ import 'package:anicel/src/ui/timesheet/timesheet_strata.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_picture_left_behind.dart';
 import '../../helpers/until_the_panel_pictures_land.dart';
-
-/// A picture up on the paper that stands 30 px right and 20 px down of
-/// the view as it is — a frame drawn for a view the paper has left.
-final class _APictureLeftBehind implements StandingPicture {
-  @override
-  CanvasViewport standingFor(CanvasViewport now) =>
-      now.translated(dx: 30, dy: 20);
-}
 
 /// 🚨★★★WHAT A PANEL'S PAPER LAYS IS LAID WHERE ITS PICTURES STAND
 /// ([PaperWithItsPictures]); the pen and what is dropped on it, at the view
-/// as it is — the main canvas's family, on paper.
+/// as it is — the main canvas's family, on paper. (A viewer's page is pinned
+/// where its ink is: the_viewer_takes_the_brush_on_what_the_project_carries.)
 ///
 /// 🗣️F-673 (유저 2026-12-09): 「타임시트용지패널이나 콘티용지패널이나
 /// 컷봉투패널등 캔버스 베이스패널에 그린 잉크가 패널 줌 조작할때마다 위치가
@@ -51,7 +45,7 @@ void main() {
   /// Opens the sheets' [tab], its brush on — or [off] — and leaves a
   /// picture behind on its paper, found through [paper]: the paper's view
   /// as it is.
-  Future<CanvasViewport> leaveAPictureOn(
+  Future<CanvasViewport> leaveAPictureOnTab(
     WidgetTester tester,
     String tab,
     Finder paper, {
@@ -68,13 +62,7 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
-    final clock = PictureUpViewScope.paperOf(tester.element(paper.first));
-    expect(clock, isNotNull, reason: '⛔premise: $tab finds its clock');
-    clock!.clock
-      ..carriedBy(_APictureLeftBehind())
-      ..moved();
-    await tester.pump();
-    return clock.view;
+    return leaveAPictureOn(tester, paper);
   }
 
   Iterable<T> paintedBy<T extends CustomPainter>(WidgetTester tester) => [
@@ -95,10 +83,10 @@ void main() {
       'its pictures; its pen at the view as it is', (tester) async {
     await pumpApp(tester);
     final papers = find.byType(TimesheetPaper);
-    await leaveAPictureOn(tester, 'timesheet', papers);
+    await leaveAPictureOnTab(tester, 'timesheet', papers);
 
     final views = tester.widget<TimesheetPaper>(papers).views;
-    expect(views.shown, views.live.translated(dx: 30, dy: 20));
+    expect(views.shown, leftBehind(views.live));
     expect(tester.widget<TimesheetStrata>(find.byType(TimesheetStrata))
         .viewport, views.shown);
     expect(tester.widget<TimesheetHeaderEditLayer>(
@@ -114,14 +102,14 @@ void main() {
       'its pen at the view as it is', (tester) async {
     await pumpApp(tester);
     final pages = find.byType(ConteBookPage);
-    final live = await leaveAPictureOn(tester, 'conte', pages);
+    final live = await leaveAPictureOnTab(tester, 'conte', pages);
 
     final views = [
       for (final page in tester.widgetList<ConteBookPage>(pages)) page.views,
     ];
     expect(views, isNotEmpty, reason: '⛔premise: a page is on screen');
     for (final page in views) {
-      expect(page.shown, page.live.translated(dx: 30, dy: 20));
+      expect(page.shown, leftBehind(page.live));
     }
     final painted = paintedBy<ContePagePainter>(tester);
     expect(painted, isNotEmpty);
@@ -145,7 +133,7 @@ void main() {
   ) async {
     await pumpApp(tester);
     final pages = find.byType(ConteBookPage);
-    await leaveAPictureOn(tester, 'conte', pages, off: true);
+    await leaveAPictureOnTab(tester, 'conte', pages, off: true);
 
     Rect through(CanvasViewport view, Rect paper) {
       final from = view.canvasToViewport(
@@ -188,10 +176,10 @@ void main() {
       'its pen at the view as it is', (tester) async {
     await pumpApp(tester);
     final papers = find.byType(CutEnvelopePaper);
-    await leaveAPictureOn(tester, 'envelope', papers);
+    await leaveAPictureOnTab(tester, 'envelope', papers);
 
     final views = tester.widget<CutEnvelopePaper>(papers).views;
-    expect(views.shown, views.live.translated(dx: 30, dy: 20));
+    expect(views.shown, leftBehind(views.live));
     final painted = paintedBy<CutEnvelopePainter>(tester);
     expect(painted, isNotEmpty);
     for (final painter in painted) {

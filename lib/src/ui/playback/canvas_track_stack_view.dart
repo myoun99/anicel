@@ -28,6 +28,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         StackedQuad,
         StackedScreen,
         stackCornersOf;
+import '../canvas/frame_on_canvas.dart';
 import '../canvas/stage_planes_painter.dart';
 import 'camera_shot.dart';
 import 'frame_picture_view.dart';
@@ -40,6 +41,20 @@ import '../canvas/viewport_canvas_transform.dart';
 /// goes up when asked for — the question the run's clock counts the frames
 /// it leaves by (`PlaybackRig.frameIsThere`).
 typedef TrackStackRun = ({bool Function(int frame) frameIsThere});
+
+/// The canvas a track stack shows its frame on as the canvas's own, and
+/// where the playhead stands as it is asked ([CanvasStand]).
+typedef TrackStackStands = ({FrameOnCanvas canvas, Object Function() stand});
+
+/// What the first unit of a frame, whose screen the others are laid on,
+/// brings its picture's view: what its unit lays around the picture, what
+/// is over it, and where the playhead stood for the frame
+/// ([FramePictureView.stood]).
+typedef _ScreenOfTheStack = ({
+  List<ScreenStackPart> Function(StackedScreen picture) around,
+  List<ShownOver> over,
+  CanvasStand? stood,
+});
 
 /// The parked-state canvas content — the multitrack display path.
 ///
@@ -84,6 +99,7 @@ class CanvasTrackStackView extends StatelessWidget {
     required this.cameraLanding,
     this.cameraViewEnabled = true,
     this.run,
+    this.stands,
     this.viewport,
     this.background = ProjectBackground.defaultBackground,
     this.backdropArgb = defaultProjectBackdropArgb,
@@ -148,6 +164,11 @@ class CanvasTrackStackView extends StatelessWidget {
   /// worst moment.
   final TrackStackRun? run;
 
+  /// Where what this view shows is the canvas's frame: the playhead is
+  /// drawn as it goes up ([FrameOnCanvas]). Null where it is laid over
+  /// another's — an O.L partner.
+  final TrackStackStands? stands;
+
   /// The panel's live pan/zoom; identity when null.
   final CanvasViewport? viewport;
 
@@ -179,10 +200,11 @@ class CanvasTrackStackView extends StatelessWidget {
     globalFrame: globalFrame,
     landings: pictures.landings,
     run: run,
+    stands: stands,
     builder: _frame,
   );
 
-  Widget _frame(BuildContext context, int? frame) {
+  Widget _frame(BuildContext context, int? frame, CanvasStand? stood) {
     final positions = frame == null
         ? const <TrackStackContribution>[]
         : positionsOf(frame);
@@ -253,13 +275,16 @@ class CanvasTrackStackView extends StatelessWidget {
         _pictureOf(
           first,
           view,
-          around: (picture) => _laidFirst(first, view, ratio, picture),
-          over: [
-            if (_nameTagsOf(first, view) case final tags?)
-              ShownGuest(tags, around: (tags, _) => [?tags]),
-            ShownParts(_overFirst(first, view)),
-            for (final unit in rest) _shownOn(unit, view, ratio),
-          ],
+          screen: (
+            around: (picture) => _laidFirst(first, view, ratio, picture),
+            over: [
+              if (_nameTagsOf(first, view) case final tags?)
+                ShownGuest(tags, around: (tags, _) => [?tags]),
+              ShownParts(_overFirst(first, view)),
+              for (final unit in rest) _shownOn(unit, view, ratio),
+            ],
+            stood: stood,
+          ),
         ),
       ],
     );
@@ -368,13 +393,12 @@ class CanvasTrackStackView extends StatelessWidget {
   }
 
   /// [unit]'s picture, followed by its own view — kept by its cut's key in
-  /// this stack ([TrackStackPictureKey]) — laid [around] what its unit
-  /// lays with it, with what is [over] it.
+  /// this stack ([TrackStackPictureKey]) — on the [screen] the others are
+  /// laid on, or null for a guest of it.
   FramePictureView _pictureOf(
     _Unit unit,
     CanvasViewport view, {
-    List<ScreenStackPart> Function(StackedScreen picture)? around,
-    List<ShownOver> over = const [],
+    _ScreenOfTheStack? screen,
   }) {
     final cut = unit.position.cut;
     final frame = unit.position.localFrameIndex;
@@ -399,8 +423,9 @@ class CanvasTrackStackView extends StatelessWidget {
       // a cut shows its last whole frame until the next one is
       // ([FramePictureView.wholeFrames]).
       laysWhatItMisses: run == null,
-      around: around,
-      over: over,
+      around: screen?.around,
+      over: screen?.over ?? const [],
+      stood: screen?.stood,
     );
   }
 
@@ -606,6 +631,7 @@ class _WholeFilmFrames extends StatefulWidget {
     required this.globalFrame,
     required this.landings,
     required this.run,
+    required this.stands,
     required this.builder,
   });
 
@@ -614,7 +640,13 @@ class _WholeFilmFrames extends StatefulWidget {
   /// That a frame's picture landed ([StackRun.landings]).
   final Listenable landings;
   final TrackStackRun? run;
-  final Widget Function(BuildContext context, int? frame) builder;
+
+  /// [CanvasTrackStackView.stands].
+  final TrackStackStands? stands;
+
+  /// The film at [frame], and where the playhead stood for it.
+  final Widget Function(BuildContext context, int? frame, CanvasStand? stood)
+  builder;
 
   @override
   State<_WholeFilmFrames> createState() => _WholeFilmFramesState();
@@ -623,6 +655,9 @@ class _WholeFilmFrames extends StatefulWidget {
 class _WholeFilmFramesState extends State<_WholeFilmFrames> {
   /// The frame on screen: the one asked for, or the last whole one.
   late int? _shown = widget.globalFrame.value;
+
+  /// Where the playhead stood for [_shown].
+  CanvasStand? _stood;
 
   @override
   void initState() {
@@ -654,6 +689,7 @@ class _WholeFilmFramesState extends State<_WholeFilmFrames> {
   void dispose() {
     widget.globalFrame.removeListener(_look);
     widget.landings.removeListener(_look);
+    widget.stands?.canvas.awaitsTheFilm = false;
     super.dispose();
   }
 
@@ -664,11 +700,21 @@ class _WholeFilmFramesState extends State<_WholeFilmFrames> {
   /// once it is whole.
   void _look() {
     final asked = widget.globalFrame.value;
-    if (asked != _shown && _isWhole(asked)) {
+    final whole = asked == _shown || _isWhole(asked);
+    widget.stands?.canvas.awaitsTheFilm = !whole;
+    if (whole && asked != _shown) {
       setState(() => _shown = asked);
     }
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _shown);
+  Widget build(BuildContext context) {
+    if (_shown == widget.globalFrame.value) {
+      _stood = switch (widget.stands) {
+        (:final canvas, :final stand) => (canvas: canvas, stand: stand()),
+        null => null,
+      };
+    }
+    return widget.builder(context, _shown, _stood);
+  }
 }

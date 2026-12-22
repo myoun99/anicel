@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/onion_skin_settings.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/onion_skin_panel.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
+import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 
 import '../helpers/drawn_shapes.dart';
+import '../helpers/rail_group_button.dart';
 import '../helpers/vertical_text_finder.dart';
 import '../helpers/text_finders.dart';
 
@@ -20,11 +25,18 @@ void main() {
     WidgetTester tester, {
     OnionSkinSettings initial = const OnionSkinSettings(),
     double width = 260,
+    double textScale = 1,
   }) async {
     var settings = initial;
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
+        builder: (context, app) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: app!,
+        ),
         home: Scaffold(
           body: Center(
             child: SizedBox(
@@ -61,6 +73,13 @@ void main() {
         ),
       );
 
+  /// What each bar of [side] writes, nearest first.
+  List<int> opacities(WidgetTester tester, String side) => [
+    for (var index = 1; index <= OnionSkinSettings.maxPegs; index += 1)
+      (barOf(tester, side, index).value * 100).round(),
+  ];
+
+
   testWidgets('all 8 pegs a side are on screen from the start, each bar the '
       'shared slider stood up across the strip', (tester) async {
     await pumpPanel(tester);
@@ -82,29 +101,116 @@ void main() {
     expect(column.width, greaterThan(4));
   });
 
-  testWidgets('the default ghosts one drawing each way and leaves the rest '
-      'at zero — every bar writes its number, the order under it', (
+  testWidgets('the default ghosts four drawings each way, fading, and leaves '
+      'the rest at zero — every bar writes its number, the order under it', (
     tester,
   ) async {
-    final read = await pumpPanel(tester);
+    await pumpPanel(tester);
 
-    expect(read().beforePegs.first.opacity, 0.4);
-    expect(read().afterPegs.first.opacity, 0.3);
-    expect(read().beforePegs.skip(1).every((peg) => !peg.shows), isTrue);
-    expect(barOf(tester, 'before', 1).value, 0.4);
-    expect(barOf(tester, 'before', 2).value, 0);
+    expect(opacities(tester, 'before'), [40, 35, 30, 25, 0, 0, 0, 0]);
+    expect(opacities(tester, 'after'), [30, 26, 22, 19, 0, 0, 0, 0]);
 
-    // Percentages: 40, 30 and fourteen zeroes, all written standing.
+    // Percentages, all written standing.
     expect(findVerticalText('40'), findsOneWidget);
-    expect(findVerticalText('30'), findsOneWidget);
-    expect(
-      findVerticalText('0'),
-      findsNWidgets(2 * OnionSkinSettings.maxPegs - 2),
-    );
+    expect(findVerticalText('25'), findsOneWidget);
+    expect(findVerticalText('0'), findsNWidgets(8));
 
     // ... and the order row underneath.
     expect(find.text('8'), findsNWidgets(2));
     expect(find.text('●'), findsOneWidget);
+  });
+
+  // 🗣️유저 2026-12-20 (the-onion-skin-count-is-there-but-not-found): 「그냥
+  // 막대쪽 클릭하면 되는 문제라 … 그냥 어니언스킨패널은 지금대로」.
+  testWidgets('⛔the pegs are its only bars: no count stands over them', (
+    tester,
+  ) async {
+    await pumpPanel(tester);
+    expect(
+      find.byType(FieldSlider),
+      findsNWidgets(2 * OnionSkinSettings.maxPegs),
+    );
+  });
+
+  Future<double> floorIn(WidgetTester tester, {double textScale = 1}) async {
+    late double floor;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        builder: (context, app) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: app!,
+        ),
+        home: Builder(
+          builder: (context) {
+            floor = OnionSkinPanel.minContentWidthIn(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    return floor;
+  }
+
+  testWidgets('🚨on the floor it names, every bar is wide enough to be held '
+      '— and a side dock as it opens is no narrower', (tester) async {
+    final floor = await floorIn(tester);
+    expect(floor, lessThanOrEqualTo(EditorWorkspace.sideDockWidth));
+    await pumpPanel(tester, width: floor);
+
+    for (final side in ['before', 'after']) {
+      for (var index = 1; index <= OnionSkinSettings.maxPegs; index += 1) {
+        expect(
+          tester.getSize(peg(side, index)).width,
+          greaterThanOrEqualTo(12 - 1e-6),
+        );
+      }
+    }
+  });
+
+  testWidgets('with words read at twice the size its bars and its numbers '
+      'have room for them', (tester) async {
+    await pumpPanel(tester, width: await floorIn(tester));
+    final number = tester.getSize(pegSwitch('before', 1)).height;
+    await pumpPanel(
+      tester,
+      width: await floorIn(tester, textScale: 2),
+      textScale: 2,
+    );
+    final growth = FieldSlider.growthIn(tester.element(peg('before', 1)));
+    expect(growth, greaterThan(4), reason: '⛔premise: the words grew');
+    expect(
+      tester.getSize(peg('before', 1)).width,
+      greaterThanOrEqualTo(12 + growth - 1e-6),
+    );
+    expect(tester.getSize(pegSwitch('before', 1)).height, number + growth);
+  });
+
+  testWidgets('🚨on a phone held upright the panel scrolls on that floor: '
+      'its bars are held, not shared out to slivers', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(411, 891);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+    );
+    await tester.pumpAndSettle();
+    final rail = EditorWorkspace.railGroupId(right: true, slot: 4);
+    await tester.tap(railGroupButton(rail));
+    await tester.pumpAndSettle();
+
+    final panel = find.byType(OnionSkinPanel);
+    expect(panel, findsOneWidget, reason: '⛔premise: its rail is open');
+    final group = tester.getSize(
+      find.ancestor(of: panel, matching: find.byType(OverflowScrollers)).first,
+    );
+    expect(group.width, lessThan(160), reason: '⛔premise: a narrow rail');
+    expect(
+      tester.getSize(peg('before', 1)).width,
+      greaterThanOrEqualTo(12 - 1e-6),
+    );
   });
 
   /// [side]'s bar [index] filling its track, as drawn on a canvas.
@@ -163,11 +269,11 @@ void main() {
 
     final bar = tester.getRect(peg('before', 3));
     await tester.dragFrom(
-      bar.bottomCenter - const Offset(0, 20),
-      const Offset(0, -20),
+      bar.bottomCenter - const Offset(0, 40),
+      const Offset(0, -10),
     );
     await tester.pumpAndSettle();
-    expect(read().beforePegs[2].opacity, greaterThan(0.4));
+    expect(read().beforePegs[2].opacity, greaterThan(0.5));
     expect(read().beforePegs[0].opacity, 0.4, reason: 'one bar, not a side');
 
     // All the way back down to the floor.
@@ -193,7 +299,7 @@ void main() {
     await tester.tap(pegSwitch('before', 1));
     await tester.pumpAndSettle();
     expect(read().beforePegs[0].opacity, 0);
-    expect(read().beforePegs[1].opacity, 0, reason: 'that peg, not a side');
+    expect(read().beforePegs[1].shows, isTrue, reason: 'that peg, not a side');
 
     await tester.tap(pegSwitch('before', 1));
     await tester.pumpAndSettle();
@@ -203,10 +309,44 @@ void main() {
       reason: 'the second press brings the value it had, not a guess',
     );
 
-    // A peg that never had a value comes back at the house default.
+    // A peg that never had a value comes on where the fall-off has it.
     await tester.tap(pegSwitch('after', 5));
     await tester.pumpAndSettle();
-    expect(read().afterPegs[4].opacity, 0.3);
+    expect(read().afterPegs[4], const OnionPeg.fading(0.3, away: 4));
+  });
+
+  testWidgets('a drawing that comes on fades from its side\'s nearest as it '
+      'is set — and from where that one starts while it is silent', (
+    tester,
+  ) async {
+    await pumpPanel(
+      tester,
+      initial: const OnionSkinSettings(
+        beforePegs: [OnionPeg(opacity: 0)],
+        afterPegs: [OnionPeg(opacity: 0.8)],
+      ),
+    );
+    for (final side in ['after', 'before']) {
+      await tester.tap(pegSwitch(side, 3));
+      await tester.pumpAndSettle();
+    }
+    expect(opacities(tester, 'after'), [80, 0, 60, 0, 0, 0, 0, 0]);
+    expect(opacities(tester, 'before'), [0, 0, 30, 0, 0, 0, 0, 0]);
+  });
+
+  testWidgets('a drawing silenced comes back as it was, not as the fall-off '
+      'would have it', (tester) async {
+    await pumpPanel(
+      tester,
+      initial: const OnionSkinSettings(
+        afterPegs: [OnionPeg(opacity: 0.8), OnionPeg(opacity: 0.1)],
+      ),
+    );
+    for (final worth in [0, 10]) {
+      await tester.tap(pegSwitch('after', 2));
+      await tester.pumpAndSettle();
+      expect(opacities(tester, 'after'), [80, worth, 0, 0, 0, 0, 0, 0]);
+    }
   });
 
   testWidgets('the switch sits under its own bar', (tester) async {
@@ -248,7 +388,7 @@ void main() {
         .style
         ?.color;
     expect(inkOf('before', 1), AppColors.text);
-    expect(inkOf('before', 2), AppColors.textDim);
+    expect(inkOf('before', 5), AppColors.textDim);
 
     await tester.tap(pegSwitch('before', 1));
     await tester.pumpAndSettle();

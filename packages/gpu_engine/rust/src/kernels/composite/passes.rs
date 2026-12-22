@@ -64,6 +64,9 @@ pub(super) struct Passes(Mutex<Asked>);
 #[derive(Default)]
 struct Asked {
     passes: Vec<Ask>,
+    /// What a step costs each pass measured, in the pace's charges
+    /// (step_cost.rs) — none for one the device refused to time.
+    costs: Vec<(Compiled, Option<u32>)>,
     compiling: bool,
     /// What the thread that compiles apart said as it panicked, till a
     /// wait for it hears it ([`Passes::broken`]).
@@ -79,13 +82,41 @@ struct Ask {
     behind: bool,
 }
 
+impl Asked {
+    /// A plan's own pass made, and what a step costs it not measured: the
+    /// latest asked for.
+    fn untimed(&self) -> Option<Compiled> {
+        let made = self.passes.iter().rev().filter(|ask| ask.made.is_some() && !ask.behind);
+        made.map(|ask| ask.wanted).find(|made| self.costs.iter().all(|(of, _)| of != made))
+    }
+}
+
+/// What the thread that compiles passes apart does next ([`Passes::next`]).
+pub(super) enum Next {
+    Make(Compiled),
+    /// Measure what a step costs a pass it made (step_cost.rs).
+    Time(Compiled),
+}
+
 impl Passes {
     fn held(&self) -> MutexGuard<'_, Asked> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `compiled`'s pipeline, once made — asked by tests alone.
-    #[cfg(test)]
+    /// What a step costs `lays`, in the pace's charges, once measured.
+    pub(super) fn charges(&self, lays: Compiled) -> Option<u32> {
+        self.held().costs.iter().find(|(of, _)| *of == lays).and_then(|&(_, charges)| charges)
+    }
+
+    /// What a step was measured to cost `lays` — none where the device
+    /// refused, and it is not timed again.
+    pub(super) fn cost(&self, lays: Compiled, charges: Option<u32>) {
+        let mut held = self.held();
+        held.costs.retain(|(of, _)| *of != lays);
+        held.costs.push((lays, charges));
+    }
+
+    /// `compiled`'s pipeline, once made.
     pub(super) fn made(&self, compiled: Compiled) -> Option<wgpu::ComputePipeline> {
         let held = self.held();
         let asked = held.passes.iter().find(|ask| ask.wanted == compiled);
@@ -129,18 +160,19 @@ impl Passes {
 
     /// The pass to compile next — the latest asked for a plan and not made,
     /// else, where the hand `rests` (asked under this lock, so a rest that
-    /// finds this thread running finds it taking one), the latest asked
-    /// behind — or none: the thread that compiles apart ends on that word,
-    /// and runs no longer.
-    pub(super) fn next(&self, rests: impl FnOnce() -> bool) -> Option<Compiled> {
+    /// finds this thread running finds it taking one), a plan's own made
+    /// and not timed, which is cut finer till it is (step_cost.rs), then
+    /// the latest asked behind — or none: the thread that compiles apart
+    /// ends on that word, and runs no longer.
+    pub(super) fn next(&self, rests: impl FnOnce() -> bool) -> Option<Next> {
         let mut held = self.held();
         let latest = |behind: bool| {
             let to_make = held.passes.iter().rev().filter(|ask| ask.made.is_none());
             to_make.filter(|ask| ask.behind == behind).map(|ask| ask.wanted).next()
         };
         let next = match latest(false) {
-            None if rests() => latest(true),
-            next => next,
+            None if rests() => held.untimed().map(Next::Time).or_else(|| latest(true).map(Next::Make)),
+            next => next.map(Next::Make),
         };
         if next.is_none() {
             held.compiling = false;
@@ -149,11 +181,11 @@ impl Passes {
     }
 
     /// Whether the thread that compiles apart is the caller's to start as
-    /// the hand rests: where a pass is to be made and none runs.
+    /// the hand rests: where a pass is to be made or timed and none runs.
     pub(super) fn begins_at_rest(&self) -> bool {
         let mut held = self.held();
-        let to_make = held.passes.iter().any(|ask| ask.made.is_none());
-        to_make && !std::mem::replace(&mut held.compiling, true)
+        let to_do = held.passes.iter().any(|ask| ask.made.is_none()) || held.untimed().is_some();
+        to_do && !std::mem::replace(&mut held.compiling, true)
     }
 
     /// A pass made that takes `wanted`'s plans ([`Compiled::takes`]), with
@@ -169,6 +201,12 @@ impl Passes {
             .filter(|ask| ask.wanted.takes(&wanted))
             .filter_map(|ask| ask.made.clone().map(|made| (ask.wanted, made)))
             .min_by_key(|(made_for, _)| (made_for.pages, made_for.levels, made_for.modes.count()))
+    }
+
+    /// How many passes asked for are made: one more each time what stood in
+    /// for a plan's own may stand in no longer (still.rs).
+    pub(super) fn count(&self) -> usize {
+        self.held().passes.iter().filter(|ask| ask.made.is_some()).count()
     }
 
     /// `wanted`'s pipeline, made.

@@ -38,8 +38,11 @@ import 'flip_hud_controller.dart';
 ///
 /// While a brush stroke is in progress ([strokeActive]) new pans and wheel
 /// zooms are ignored so a stray wheel tick cannot re-anchor the stroke
-/// mid-draw. Two-finger touch navigation deliberately bypasses that gate:
-/// the second finger IS the cancel-and-navigate signal.
+/// mid-draw. Beside a FINGER's stroke two-finger navigation deliberately
+/// bypasses that gate: the second finger IS the cancel-and-navigate signal.
+/// Beside a pen's or a mouse's it is no such signal — that stroke goes on —
+/// so the glass waits for it as the wheel does
+/// ([_CanvasViewportGestureLayerState._glassIsTheHands]).
 class CanvasViewportGestureLayer extends StatefulWidget {
   /// One flip step per this many pixels along the locked axis — and, since
   /// H30, the distance a one-finger group must travel before it is DECIDED.
@@ -107,9 +110,10 @@ class CanvasViewportGestureLayer extends StatefulWidget {
   /// event arrives, for [strokeActive]'s reason.
   ///
   /// Separate from [strokeActive] because touch deliberately bypasses that
-  /// one — the second finger IS the cancel-and-navigate signal for a
-  /// stroke. A transform is the exception, and an exception needs its own
-  /// name or the next reader will delete it as a duplicate.
+  /// one beside a finger's stroke — the second finger IS its
+  /// cancel-and-navigate signal. A finger's transform is the exception, and
+  /// an exception needs its own name or the next reader will delete it as a
+  /// duplicate.
   final bool Function() touchLocked;
 
   static bool _never() => false;
@@ -194,6 +198,20 @@ class _CanvasViewportGestureLayerState
   /// the two-finger navigation gesture.
   final Map<int, Offset> _touchPositions = <int, Offset>{};
 
+  /// The pens and mice down on this canvas.
+  final Set<int> _handsDown = <int>{};
+
+  /// Whether what the hand holds has the glass: fingers on it neither move
+  /// the view nor flip a frame. A drag that says so itself
+  /// ([CanvasViewportGestureLayer.touchLocked]), or the stroke of a pen or a
+  /// mouse — which a finger beside it does not take back (`brush_edit_press`:
+  /// 「a pen stroke keeps drawing」), so the view would slide out from under
+  /// it (I-114 ④: a stroke under way holds the view, from the wheel and from
+  /// a pinch alike).
+  bool get _glassIsTheHands =>
+      widget.touchLocked() ||
+      (_handsDown.isNotEmpty && widget.strokeActive());
+
   /// Snaps a candidate view angle to 0° when it lands near straight.
   static double _snappedRotation(double degrees) {
     final normalized = wrapDegrees(degrees);
@@ -270,12 +288,12 @@ class _CanvasViewportGestureLayerState
 
   void _handlePointerDown(PointerDownEvent event) {
     if (event.kind == PointerDeviceKind.touch) {
-      // The one place touch does NOT get to override a busy canvas. Two
-      // fingers cancel a stroke because a stroke can be redrawn; they may
-      // not cancel a transform, so the finger has to stop short of
-      // navigating too — otherwise the box would sit still while the view
-      // slid out from under it.
-      if (widget.touchLocked()) {
+      // Where touch does NOT get to override a busy canvas. Two fingers
+      // cancel a finger's stroke because a stroke can be redrawn; they may
+      // not cancel a transform or a pen's stroke, so the finger has to stop
+      // short of navigating too — otherwise the box would sit still while
+      // the view slid out from under it.
+      if (_glassIsTheHands) {
         return;
       }
       _touchPositions[event.pointer] = event.localPosition;
@@ -286,6 +304,7 @@ class _CanvasViewportGestureLayerState
       return;
     }
 
+    _handsDown.add(event.pointer);
     if (_panPointer != null || _turnPointer != null || widget.strokeActive()) {
       return;
     }
@@ -397,6 +416,7 @@ class _CanvasViewportGestureLayerState
       _controlTouchLift(event.pointer);
       return;
     }
+    _handsDown.remove(event.pointer);
     if (event.pointer == _heldByAControl) {
       _heldByAControl = null;
     }
@@ -523,6 +543,12 @@ class _CanvasViewportGestureLayerState
 
   void _controlTouchMove(PointerMoveEvent event) {
     if (!_groupPointers.contains(event.pointer)) {
+      return;
+    }
+    // A palm that lay there first is the hand's too, from the stroke on:
+    // its group ends here, and begins again only with a finger laid anew.
+    if (_glassIsTheHands) {
+      _endGroup();
       return;
     }
     if (!_groupLocked) {
@@ -940,6 +966,10 @@ class _CanvasViewportGestureLayerState
       return;
     }
     // Any BASE finger lifting ends the gesture whole.
+    _endGroup();
+  }
+
+  void _endGroup() {
     if (_brushSizeOrigin != null) {
       widget.onBrushSizeDragEnd?.call();
     }

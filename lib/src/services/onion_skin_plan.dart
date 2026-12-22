@@ -180,5 +180,7 @@ List<OnionSkinFramePlan> planOnionSkin({
         );
 
   // Furthest ghosts paint first (bottom), nearest last, before then after.
-  return [...before.reversed, ...after];
+  // ↩️The after side went nearest first: one drawing each way from the
+  // start, no one saw the farther ones lie over it.
+  return [...before.reversed, ...after.reversed];
 }

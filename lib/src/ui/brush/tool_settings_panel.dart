@@ -22,7 +22,6 @@ import '../../services/canvas_selection_region.dart';
 import '../../services/transform_box_law.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/panel_keys.dart' show PanelKeysBinding;
-import '../panels/panel_sill.dart' show PanelSettingsMenu;
 import '../widgets/drag_value_label.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/settings_rows.dart';
@@ -91,7 +90,6 @@ class ToolSettingsPanel extends StatelessWidget {
     this.onRegisterCutPieceAsTip,
     this.onCutWhole,
     this.brushDetailAt,
-    this.brushSettings,
     this.onResetBrush,
   });
 
@@ -101,10 +99,6 @@ class ToolSettingsPanel extends StatelessWidget {
   /// Where the brush detail window stands — see
   /// [BrushSettingsPanel.detailAt].
   final ValueNotifier<Offset?>? brushDetailAt;
-
-  /// Where the brush's panel hands its ⋮ list — see
-  /// [BrushSettingsPanel.settings].
-  final PanelSettingsMenu? brushSettings;
 
   /// The active cut's guides, and which one the tool is editing. Null
   /// handler = the panel shows but cannot change them (hosts with no cut).
@@ -203,12 +197,14 @@ class ToolSettingsPanel extends StatelessWidget {
   /// widest of what each tool's section needs for its choices to read
   /// beside its names and its end column.
   ///
-  /// 🗣️tool-settings-segments-overlap-at-the-narrowest-Q1 (유저 2026-11-17):
-  /// 「도구 설정이 든 레일은 설정 칸이 서는 폭보다 좁아지지 않게 한다」 — the
-  /// rail holding this panel reads it; Q2 (11-18) 「단추마다 첫 글자는 보이는
-  /// 폭」 is what a choice needs ([PillStrip.evenWidthIn]). ⛔NOT the tool in
-  /// hand's alone: the widest of them all, so the rail does not move when
-  /// the tool changes (관제 11-17: 「가장 넓은 것을 따라 … 흔들리지 않게」).
+  /// The panel is laid at it in a rail dragged narrower, and scrolls
+  /// sideways there (`EditorPanelTab.minContentWidth`), as every panel does
+  /// (🗣️every-rail-narrows-alike, 유저 2026-12-20). 「단추마다 첫 글자는
+  /// 보이는 폭」 (tool-settings-segments-overlap-at-the-narrowest-Q2, 유저
+  /// 11-18) is what a choice needs ([PillStrip.evenWidthIn]). ⛔NOT the tool
+  /// in hand's alone: the widest of them all, so nothing moves when the tool
+  /// changes (관제 11-17: 「가장 넓은 것을 따라 … 흔들리지 않게」). ↩️The rail
+  /// holding this panel was kept from narrowing past it (Q1, 유저 11-17).
   static double minPanelWidthIn(BuildContext context) => [
     for (final tool in CanvasTool.values) minWidthOf(tool, context),
   ].reduce(math.max);
@@ -323,7 +319,6 @@ class ToolSettingsPanel extends StatelessWidget {
       onDeleteTip: onDeleteTip,
       detailAt: brushDetailAt,
       onResetBrush: onResetBrush,
-      settings: brushSettings,
     ),
     CanvasTool.fill => _FillSettings(
       options: state.fillOptions,

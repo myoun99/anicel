@@ -4,13 +4,12 @@ import '../../models/attached_layer_resolve.dart';
 import '../../models/cut.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/onion_skin_settings.dart';
 import '../../models/project.dart';
 import '../../services/commands/link_mirror.dart' show conteHeadTargets;
 import '../../services/cut_frame_composite_plan.dart'
-    show CutFrameCompositeGhost, chainBlocksOf, chainWornAs, chainWornBy;
+    show CutFrameCompositeGhost, rowEffectsAt;
 import '../../services/onion_skin_plan.dart';
 import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import '../timeline/timeline_drag_preview.dart'
@@ -277,16 +276,11 @@ class OnionSkin {
                 // the tint into the chain's matrix (`onionTintColorMatrix`)
                 // retired that constraint.
                 //
-                // Sampled at the GHOST's own frame: the chain the composite
-                // lays the row with ([chainWornBy]). ↩️A carrier rule of its
+                // Sampled at the GHOST's own frame: all the composite runs
+                // over the row ([rowEffectsAt]). ↩️A carrier rule of its
                 // own read the attach BASE's whole chain — its cel number
                 // too, which the screen never shows on an attach row.
-                effects: resolveLayerEffectsAt(
-                  effects: chainWornBy(cut, layer),
-                  frameIndex: plan.frameIndex,
-                  blocks: chainBlocksOf(cut, layer),
-                  worn: chainWornAs(cut, layer),
-                ),
+                effects: rowEffectsAt(cut, layer, plan.frameIndex),
               ),
           ],
     };

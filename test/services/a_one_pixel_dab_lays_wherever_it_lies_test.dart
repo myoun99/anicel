@@ -6,8 +6,8 @@
 // fell between them, and a line of such dabs beaded and dropped out by
 // where it lay. A round tip is read under a pixel's square now
 // (`RoundTipProfile`), its edge sets the level a stroke may come up to
-// instead of piling (dab.wgsl `dab_source`), and a small brush steps a tenth of
-// its size (`finestDabStep`) — these pin what each of the three is for.
+// instead of piling (dab.wgsl `dab_source`), and no brush steps wider than its
+// spacing says (`finestDabStep`) — these pin what each of the three is for.
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';

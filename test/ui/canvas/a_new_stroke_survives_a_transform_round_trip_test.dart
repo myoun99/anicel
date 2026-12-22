@@ -156,7 +156,11 @@ void main() {
   /// How much of the stroke [strokeAt] draws from [start] is ON SCREEN:
   /// points along the middle of its run, each read with the pixels around
   /// it. ⚠️The middle only, so a box drawn around the stroke is never read
-  /// as the stroke.
+  /// as the stroke — and clear of the very middle, where the cross of a box
+  /// around it stands: arms of 8 pixels, over the ink. ↩️Read through it
+  /// till 2026-12-22, one point of a float's 13 stood on the cross at 42 of
+  /// the 80 that is dark; the hand opened on another brush, the box closed a
+  /// pixel over, and that point read 240 with the line whole beneath it.
   ///
   /// 🚨★★★**THIS IS THE AXIS, AND [inkOn] IS NOT.** 🧪Measured 2026-09-18:
   /// with the layer letting go of a session silently — the original defect
@@ -177,7 +181,7 @@ void main() {
     final dark = await darkOnScreen(tester);
     final from = visibleCanvasPoint(tester, offset: start);
     var ink = 0;
-    for (var step = 4; step <= 16; step += 1) {
+    for (final step in const [4, 5, 6, 7, 13, 14, 15, 16]) {
       final point = from + strokeRun * (step / 20);
       final x = point.dx.round();
       final y = point.dy.round();

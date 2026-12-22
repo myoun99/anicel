@@ -249,7 +249,7 @@ void main() {
         expect(flow?.evaluate(1.0), 1.0, reason: id);
         expect(flow?.evaluate(0.0), lessThan(0.5), reason: id);
         // 유저 2026-10-30: 「연필시리즈들 간격이 너무 길어. 5%로 하자」.
-        expect(settings.spacing, BrushShape.generalSpacing, reason: id);
+        expect(settings.spacing, 0.05, reason: id);
       }
       for (final id in [
         'builtin-hard-pencil',
@@ -316,7 +316,7 @@ void main() {
         settings.textureDensity,
         byId('builtin-pencil').settings.textureDensity,
       );
-      expect(settings.spacing, BrushShape.generalSpacing);
+      expect(settings.spacing, byId('builtin-pencil').settings.spacing);
       expect(settings.antiAlias, BrushAntiAlias.low);
       final pen = byId('builtin-mechanical-pen').settings;
       expect(settings.size, pen.size);
@@ -569,13 +569,15 @@ void main() {
     );
   });
 
-  test('a general brush lays its dabs at the general step — only a brush '
-      'whose look IS the gap keeps one of its own', () {
-    // 유저 2026-10-30: 「연필시리즈들 간격이 너무 길어. 5%로 하자. 그냥 다른
-    // 프리셋도 그렇고 특별한일없으면 기본값 다 5%로해도될듯」. ↩️2026-09-24
-    // had it at the finest: 「일반적인 설정으론 최소치로 두자. 간격이 필요한
-    // 특수한거만 둬도되고」.
-    expect(BrushShape.generalSpacing, 0.05);
+  test('a general brush lays its dabs at the general step — one that deals '
+      'each dab its own at five per cent, and only a brush whose look IS the '
+      'gap keeps one of its own', () {
+    // F-725, 유저 2026-12-19: 「지금 5%고정이라 너무 점끼리 끊김」 ·
+    // 「최소 기본값만 지금이면 0.1일텐데 그거말고 1이 좋을까하는데」. ↩️5%
+    // from 2026-10-30 (「특별한일없으면 기본값 다 5%로해도될듯」), and 1%
+    // before it, 2026-09-24: 「일반적인 설정으론 최소치로 두자. 간격이
+    // 필요한 특수한거만 둬도되고」.
+    expect(BrushShape.generalSpacing, 0.01);
     const ownGap = <String, String>{
       // 📏F-511: at 5% its strokes fill to a black band; the others on a
       // grain tip kept theirs.
@@ -598,19 +600,19 @@ void main() {
     };
     for (final preset in defaultBrushPresets) {
       final why = ownGap[preset.id.value];
-      if (why == null) {
-        expect(
-          preset.settings.spacing,
-          BrushShape.generalSpacing,
-          reason: '${preset.name} is a general brush',
-        );
-      } else {
-        expect(
-          preset.settings.spacing,
-          isNot(BrushShape.generalSpacing),
-          reason: '${preset.name} keeps its gap — $why',
-        );
-      }
+      // 🗣️5% where each dab is a throw (F-511, 유저 2026-10-30:
+      // 「연필시리즈들 간격이 너무 길어. 5%로 하자」): as close as dabs go,
+      // the throws average to a band.
+      final general = preset.settings.shape.dealsEachDab
+          ? 0.05
+          : BrushShape.generalSpacing;
+      expect(
+        preset.settings.spacing,
+        why == null ? general : isNot(general),
+        reason: why == null
+            ? '${preset.name} is a general brush'
+            : '${preset.name} keeps its gap — $why',
+      );
     }
   });
 

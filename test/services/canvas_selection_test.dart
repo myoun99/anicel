@@ -1,24 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/brush_dab.dart';
-import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
 
 void main() {
-  BrushDab dab(double x, double y) => BrushDab(
-    center: CanvasPoint(x: x, y: y),
-    color: 0xFF000000,
-    size: 4,
-    opacity: 1,
-    flow: 1,
-    hardness: 1,
-    tipShape: BrushTipShape.round,
-    pressure: 1,
-    sequence: 0,
-  );
-
   group('CanvasSelectionShape', () {
     test('rect contains its interior, not its outside', () {
       final shape = CanvasSelectionShape.rect(
@@ -189,21 +175,6 @@ void main() {
       // local (5,0) → (0,5) → canvas (10,15).
       expect(mapped.x, closeTo(10, 1e-9));
       expect(mapped.y, closeTo(15, 1e-9));
-    });
-
-    test('transformDabs maps centers, scales size by √|sx·sy|, turns the '
-        'tip angle', () {
-      final affine = SelectionAffine(
-        pivot: pivot,
-        sx: 2,
-        sy: 8,
-        rotationDegrees: 30,
-      );
-      final original = dab(12, 10).copyWith(angleDegrees: 5, size: 10);
-      final mapped = transformDabs([original], affine).single;
-      expect(mapped.size, closeTo(40, 1e-9)); // 10 · √16
-      expect(mapped.angleDegrees, closeTo(35, 1e-9));
-      expect(mapped.center.x, isNot(original.center.x));
     });
 
     test('transformShape maps every vertex', () {

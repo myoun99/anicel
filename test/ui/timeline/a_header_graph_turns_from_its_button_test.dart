@@ -236,7 +236,9 @@ void main() {
   testWidgets('the X-sheet\'s stood-up headers carry the same buttons', (
     tester,
   ) async {
-    final s = await _pump(tester);
+    // 22 taller: the sheet's head took the matte's column
+    // (fx-masks-and-mattes-Q4).
+    final s = await _pump(tester, height: 568);
     await _openLanes(tester, _drawId);
     await tester.tap(
       find.byKey(const ValueKey<String>('timeline-orientation-toggle-button')),

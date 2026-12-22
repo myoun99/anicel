@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Enregistre des prises de voix guide sur la timeline.";
+"NSCameraUsageDescription" = "Photographie un dessin pour l'importer dans un plan.";
+"NSPhotoLibraryUsageDescription" = "Importe des images de la photothèque dans un plan.";

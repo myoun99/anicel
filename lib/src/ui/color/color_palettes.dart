@@ -26,11 +26,10 @@ import 'package:flutter/material.dart';
 
 import '../../models/reorder_target.dart';
 import '../../services/color_palette_file_service.dart';
-import '../../services/persistence/file_type_groups.dart' show FileTypeGroups;
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_prompt_dialog.dart';
 import '../dialogs/dialog_verb.dart';
-import '../dialogs/settings_file_export.dart';
+import '../dialogs/preset_file_doors.dart' show handPresetFileToUser;
 import '../input/control_press_claim.dart';
 import '../input/second_click_window.dart';
 import '../text/app_strings.dart' show AppText;
@@ -932,10 +931,10 @@ class _ColorPalettesPanelState extends State<ColorPalettesPanel> {
         keyValue: 'palette-export',
         label: strings.paletteExport,
         onSelected: () => unawaited(
-          handSettingsFileToUser(
+          handPresetFileToUser(
             context,
             name: palette.name,
-            type: FileTypeGroups.anicelPalette,
+            kind: strings.presetKindPalette,
             contents: () => paletteSettingsFile(palette),
           ),
         ),

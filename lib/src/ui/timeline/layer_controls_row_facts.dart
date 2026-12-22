@@ -16,6 +16,7 @@ import 'layer_label_controls.dart' show LayerRailColumnWidths;
 import 'layer_row_drag.dart' show LayerRowDragInputs;
 import 'memo_token.dart';
 import 'property_lane_model.dart' show TimelineDisplayRow;
+import 'layer_matte_link.dart' show LayerMatteFace, layerMatteFaceOf;
 import 'row_berths.dart';
 import 'timeline_drag_preview.dart' show TimelineDragPreview;
 import 'timeline_grid_hooks.dart';
@@ -74,6 +75,8 @@ typedef LayerControlsRowFacts = ({
   bool isReferenceSourceShort,
   bool isMoviePastAllowance,
   bool wearsBaseComposite,
+  // The matte the row is shown through now, as its button shows it.
+  LayerMatteFace? matteFace,
   // I-89 ③: whether the row heads a header graph — the camera row, the
   // row being its own Transform group (㉙) — and whether it stands open:
   // view state, which the Layer cannot see. Not WHICH graph: its key is
@@ -146,6 +149,7 @@ LayerControlsRowFacts layerControlsRowFacts(
     isMoviePastAllowance:
         hooks.layerMovieIsPastAllowance?.call(id) ?? false,
     wearsBaseComposite: attachRowWearsBaseComposite(row.layer, grid.layers),
+    matteFace: layerMatteFaceOf(grid.layers, row.layer),
     headsGraph: graphKey != null,
     graphOpen:
         graphKey != null && hooks.laneGraphs.open.containsKey(graphKey),
@@ -190,7 +194,10 @@ Widget layerControlsRowFrom(
     onToggleLayerOnionSkin: hooks.onToggleLayerOnionSkin,
     onLayerMarkSelected: hooks.onLayerMarkSelected,
     kindMenu: hooks.layerKindMenu,
+    onOpenLayerColor: hooks.onOpenLayerColor,
     onToggleLayerClip: hooks.onToggleLayerClip,
+    matteFace: facts.matteFace,
+    matte: hooks.layerMatte,
     onToggleLayerMute: hooks.onToggleLayerMute,
     onLayerTotalVolumeChangeEnd: hooks.onLayerTotalVolumeChangeEnd,
     onOpenLayerReference: hooks.onOpenLayerReference,

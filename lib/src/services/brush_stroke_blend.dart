@@ -7,6 +7,7 @@ import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/brush_blend_mode.dart';
 import '../models/brush_dab.dart' show BrushDualView;
+import '../models/brush_texture_mode.dart';
 import '../models/non_separable_blend_mode.dart';
 import '../models/separable_blend_mode.dart';
 import '../models/dirty_region.dart';
@@ -199,6 +200,44 @@ int separableBlendModeNativeId(SeparableBlendMode mode) {
     SeparableBlendMode.glowAdd => 27,
   };
 }
+
+/// The id the engine meets a brush's paper by (`PAPER_*`, dab.wgsl) — the
+/// blend's own where [mode] is a blend of the paper over the coverage, so
+/// six of them are laid by the one table every blend is.
+int paperModeNativeId(BrushTextureMode mode) => switch (mode) {
+  BrushTextureMode.multiply => separableBlendModeNativeId(
+    SeparableBlendMode.multiply,
+  ),
+  // C + P - 1: the paper burns the coverage linearly. ⚠️Not the blend
+  // called subtract, which takes the paper itself away.
+  BrushTextureMode.subtract => separableBlendModeNativeId(
+    SeparableBlendMode.linearBurn,
+  ),
+  BrushTextureMode.compare => separableBlendModeNativeId(
+    SeparableBlendMode.darken,
+  ),
+  BrushTextureMode.overlay => separableBlendModeNativeId(
+    SeparableBlendMode.overlay,
+  ),
+  BrushTextureMode.colorDodge => separableBlendModeNativeId(
+    SeparableBlendMode.colorDodge,
+  ),
+  BrushTextureMode.colorBurn => separableBlendModeNativeId(
+    SeparableBlendMode.colorBurn,
+  ),
+  BrushTextureMode.normal => 32,
+  BrushTextureMode.outline => 33,
+  BrushTextureMode.hardMix => 34,
+  BrushTextureMode.clipHeight => 35,
+  BrushTextureMode.height => 36,
+  BrushTextureMode.photoshopSubtract => 37,
+  BrushTextureMode.photoshopOverlay => 38,
+  BrushTextureMode.photoshopColorDodge => 39,
+  BrushTextureMode.photoshopColorBurn => 40,
+  BrushTextureMode.photoshopHardMix => 41,
+  BrushTextureMode.photoshopHeight => 42,
+  BrushTextureMode.photoshopLinearHeight => 43,
+};
 
 /// The same fixed ids for the six that mix the three channels, which have
 /// no separable row; they follow the separable table's (brush-fidelity).

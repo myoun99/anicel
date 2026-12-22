@@ -52,6 +52,7 @@ class BrushSettings {
     double dualScatterRadiusRatio = 0.0,
     int dualScatterCount = 1,
     bool dualScatterBothAxes = true,
+    bool dualKeepsDarkestDab = false,
     BrushTipMask? textureMaskSource,
     bool textureInvert = false,
     double textureBrightness = 0.0,
@@ -67,6 +68,7 @@ class BrushSettings {
     double paintDensity = 1.0,
     double colorStretch = 0.0,
     bool adjustsFlowBySpacing = true,
+    bool keepsDarkestDab = false,
     BrushCorrection correction = const BrushCorrection(),
     BrushInAndOut inAndOut = BrushInAndOut.none,
     this.shown = BrushSettingsRow.shownByDefault,
@@ -108,6 +110,7 @@ class BrushSettings {
          dualScatterRadiusRatio: dualScatterRadiusRatio,
          dualScatterCount: dualScatterCount,
          dualScatterBothAxes: dualScatterBothAxes,
+         dualKeepsDarkestDab: dualKeepsDarkestDab,
          textureMaskSource: textureMaskSource,
          textureInvert: textureInvert,
          textureBrightness: textureBrightness,
@@ -123,6 +126,7 @@ class BrushSettings {
          paintDensity: paintDensity,
          colorStretch: colorStretch,
          adjustsFlowBySpacing: adjustsFlowBySpacing,
+         keepsDarkestDab: keepsDarkestDab,
          correction: correction,
          inAndOut: inAndOut,
        ) {
@@ -195,6 +199,7 @@ class BrushSettings {
   double get dualScatterRadiusRatio => shape.dualScatterRadiusRatio;
   int get dualScatterCount => shape.dualScatterCount;
   bool get dualScatterBothAxes => shape.dualScatterBothAxes;
+  bool get dualKeepsDarkestDab => shape.dualKeepsDarkestDab;
   /// See [BrushShape.textureMaskSource] — the texture as PICKED.
   BrushTipMask? get textureMaskSource => shape.textureMaskSource;
   bool get textureInvert => shape.textureInvert;
@@ -244,6 +249,9 @@ class BrushSettings {
   /// See [BrushShape.adjustsFlowBySpacing].
   bool get adjustsFlowBySpacing => shape.adjustsFlowBySpacing;
 
+  /// See [BrushShape.keepsDarkestDab].
+  bool get keepsDarkestDab => shape.keepsDarkestDab;
+
   /// The line's correction — see [BrushShape.correction].
   BrushCorrection get correction => shape.correction;
 
@@ -287,6 +295,7 @@ class BrushSettings {
     double? dualScatterRadiusRatio,
     int? dualScatterCount,
     bool? dualScatterBothAxes,
+    bool? dualKeepsDarkestDab,
     BrushTipMask? textureMaskSource,
     bool? textureInvert,
     double? textureBrightness,
@@ -302,6 +311,7 @@ class BrushSettings {
     double? paintDensity,
     double? colorStretch,
     bool? adjustsFlowBySpacing,
+    bool? keepsDarkestDab,
     BrushCorrection? correction,
     BrushInAndOut? inAndOut,
     Set<BrushSettingsRow>? shown,
@@ -351,6 +361,7 @@ class BrushSettings {
           dualScatterRadiusRatio ?? this.dualScatterRadiusRatio,
       dualScatterCount: dualScatterCount ?? this.dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes ?? this.dualScatterBothAxes,
+      dualKeepsDarkestDab: dualKeepsDarkestDab ?? this.dualKeepsDarkestDab,
       textureMaskSource: textureMaskSource ?? this.textureMaskSource,
       textureInvert: textureInvert ?? this.textureInvert,
       textureBrightness: textureBrightness ?? this.textureBrightness,
@@ -366,6 +377,7 @@ class BrushSettings {
       paintDensity: paintDensity ?? this.paintDensity,
       colorStretch: colorStretch ?? this.colorStretch,
       adjustsFlowBySpacing: adjustsFlowBySpacing ?? this.adjustsFlowBySpacing,
+      keepsDarkestDab: keepsDarkestDab ?? this.keepsDarkestDab,
       correction: correction ?? this.correction,
       inAndOut: inAndOut ?? this.inAndOut,
       shown: shown ?? this.shown,
@@ -433,6 +445,7 @@ class BrushSettings {
     'dualScatterRadiusRatio': dualScatterRadiusRatio,
     'dualScatterCount': dualScatterCount,
     'dualScatterBothAxes': dualScatterBothAxes,
+    if (dualKeepsDarkestDab) 'dualKeepsDarkestDab': true,
     if (withMasks && textureMaskSource != null)
       'textureMaskSource': textureMaskSource!.toJson(),
     if (textureInvert) 'textureInvert': true,
@@ -456,6 +469,7 @@ class BrushSettings {
     // Off its default only, so a preset saved before it round-trips
     // byte-identically.
     if (!adjustsFlowBySpacing) 'adjustsFlowBySpacing': false,
+    if (keepsDarkestDab) 'keepsDarkestDab': true,
     // Written only off its default, as the tip order is — a preset saved
     // before the brush held its correction round-trips byte-identically.
     if (correction != const BrushCorrection())
@@ -549,6 +563,7 @@ class BrushSettings {
           (json['dualScatterRadiusRatio'] as num?)?.toDouble() ?? 0.0,
       dualScatterCount: json['dualScatterCount'] as int? ?? 1,
       dualScatterBothAxes: json['dualScatterBothAxes'] as bool? ?? true,
+      dualKeepsDarkestDab: json['dualKeepsDarkestDab'] as bool? ?? false,
       textureMaskSource: json['textureMaskSource'] == null
           ? null
           : BrushTipMask.fromJson(
@@ -567,6 +582,7 @@ class BrushSettings {
       paintDensity: (json['paintDensity'] as num?)?.toDouble() ?? 1.0,
       colorStretch: (json['colorStretch'] as num?)?.toDouble() ?? 0.0,
       adjustsFlowBySpacing: json['adjustsFlowBySpacing'] as bool? ?? true,
+      keepsDarkestDab: json['keepsDarkestDab'] as bool? ?? false,
       correction: BrushCorrection.fromJson(json['correction']),
       inAndOut: BrushInAndOut.fromJson(json['inAndOut']),
       shown: switch (json['shown']) {

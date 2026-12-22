@@ -89,6 +89,21 @@ class TextCelLayout {
     textSize.height + pad * 2,
   );
 
+  /// The box its one line's letters fill, the leading its pitch puts over
+  /// and under them ([_tagLineHeight]) taken off: [letterSize] high about
+  /// its baseline — the box the timeline sets a block's word in
+  /// (`timelineWordInkCentred`), whose middle is the letters' own. What a
+  /// head ring closes round (`cel_number_paint.dart`).
+  ui.Rect get wordBox {
+    final baseline = _letters.fill.computeLineMetrics().first.baseline;
+    return ui.Rect.fromLTWH(
+      topLeft.dx,
+      topLeft.dy + baseline * (1 - 1 / _tagLineHeight),
+      textSize.width,
+      letterSize,
+    );
+  }
+
   /// The layers [paint] draws, bottom to top, as the shapes each covers in
   /// its one paint — the box behind the letters, then the letters' own
   /// layers ([letterLayers]) — for an engine that sets the letters itself

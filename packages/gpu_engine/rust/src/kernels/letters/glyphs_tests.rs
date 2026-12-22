@@ -252,6 +252,21 @@ fn a_whole_pixel_move_moves_the_cover_whole() {
 }
 
 #[test]
+fn contours_cover_what_they_wind_round_and_leave_a_hole_wound_back() {
+    // A cel number's head ring as its contours (F-735, `headRingContours`):
+    // its outside run as a box is, its inside the other way.
+    let outside = vec![[0, 0], [6 * 64, 0], [6 * 64, 4 * 64], [0, 4 * 64]];
+    let inside = vec![[64, 64], [64, 3 * 64], [5 * 64, 3 * 64], [5 * 64, 64]];
+    let ring = filled(vec![Shape::Contours(vec![outside.clone(), inside])], IDENTITY);
+    assert_eq!(ring.at, [0, 0, 6, 4]);
+    let at = |x: usize, y: usize| ring.bytes[y * 6 + x];
+    assert_eq!((at(0, 0), at(5, 3), at(0, 2), at(3, 0)), (255, 255, 255, 255), "the line");
+    assert_eq!((at(1, 1), at(4, 2)), (0, 0), "the hole");
+    let whole = filled(vec![Shape::Contours(vec![outside])], IDENTITY);
+    assert_eq!(whole.bytes, [255; 24], "⛔premise: the outside alone covers it all");
+}
+
+#[test]
 fn a_rect_covers_its_pixels_and_a_half_pixel_by_a_byte_under_half() {
     // The winding the letters take reads a half as 127: under the hard cut.
     let cover = filled(vec![Shape::Rect([0, 0, 3 * 64 + 32, 64])], IDENTITY);

@@ -15,6 +15,7 @@ import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/tick_layer.dart';
 import 'axis_turn.dart' show alongBox;
 import 'layer_label_controls.dart';
+import 'layer_matte_button.dart' show layerMatteIcon;
 import 'layer_rail_columns.dart';
 import 'memo_token.dart' show BySet, KeptPiece;
 import 'axis_turn.dart' show sizeAlong;
@@ -454,6 +455,19 @@ class TimelineLayerControlsHeader extends KeptPiece {
     );
   }
 
+  Widget _buildMatte(TimelineLegendMenus menus, Color restColor) {
+    return _cell(
+      keyValue: 'legend-matte',
+      tooltip: AppText.strings.tlColMatte,
+      entriesBuilder: menus.matte,
+      child: _legendIcon(
+        layerMatteIcon,
+        restColor: restColor,
+        engaged: rowFilter.mattedOnly,
+      ),
+    );
+  }
+
   Widget _buildFx(BuildContext context, TimelineLegendMenus menus) {
     return _cell(
       keyValue: 'legend-fx',
@@ -644,7 +658,9 @@ class TimelineLayerControlsHeader extends KeptPiece {
                       axis: axis,
                       columns: metrics.railColumns,
                       optionalColumns: optional,
+
                       clip: _buildClip(menus, restColor),
+                      matte: _buildMatte(menus, restColor),
                       fx: _buildFx(context, menus),
                       // Onion legend (UI-R17 #5): bulk apply/clear over the
                       // displayed layers + the panel reveal. A host that

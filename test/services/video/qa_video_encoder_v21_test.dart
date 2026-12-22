@@ -87,9 +87,9 @@ void main() {
       final bytes = shape.width * shape.height * 3 ~/ 2;
       final frame = Uint8List(bytes)..fillRange(0, bytes, 0x80);
       watch.step('writing a frame');
-      expect(encoder.writeNv12(frame, stride: shape.width), isTrue);
+      expect(await encoder.writeNv12(frame, stride: shape.width), isTrue);
       watch.step('finishing the movie');
-      expect(encoder.finish(), isTrue);
+      expect(await encoder.finish(), isTrue);
       expect(File(path).lengthSync(), greaterThan(500));
     } else {
       watch.step('letting the writer go');

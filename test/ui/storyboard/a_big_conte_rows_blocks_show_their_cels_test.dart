@@ -29,6 +29,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/storyboard_host.dart' show pumpStoryboardHostOn;
+import '../../helpers/the_bottom_panel_up.dart';
 import '../../helpers/until_the_brushes_land.dart';
 import '../../helpers/until_the_panel_pictures_land.dart';
 import '../storyboard_conte_row_probe.dart'
@@ -184,6 +185,7 @@ void main() {
       find.byKey(const ValueKey<String>('timeline-mode-storyboard-button')),
     );
     await tester.pumpAndSettle();
+    await pullTheBottomPanelUp(tester);
     final panel = tester.widget<StoryboardTabHost>(
       find.byType(StoryboardTabHost),
     );

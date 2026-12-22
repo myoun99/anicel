@@ -3,6 +3,7 @@
 //! texel — each texel's tent, read linearly between texels, taken over the
 //! box —, not by the kernel's parts and summed table.
 
+use crate::kernels::blend::mode::MULTIPLY;
 use super::super::{Dab, KeptPlans, Paper, Shape, Texture, Turn};
 use super::{ONE_PAGE, on_paper, laid, new_dabs, pile_into, piled, read, tipped, tried};
 use crate::kernels::shared::le_words;
@@ -264,7 +265,7 @@ fn a_box_and_a_summed_table_go_together() {
     assert!(refused(boxed(&table, 8.0, centre, 1.0, [-1.0, 1.0])));
     assert!(refused(boxed(&table, 8.0, centre, 1.0, [f64::NAN, 1.0])));
     assert!(!refused(boxed(&table, 8.0, centre, 1.0, [1.0, 1.0])));
-    let paper = Paper { texture: &table, scale: 1.0, height: false };
+    let paper = Paper { texture: &table, scale: 1.0, mode: MULTIPLY };
     assert!(laid(&mut new_dabs(), &[(0, 0)], [0; 4], Some(&paper), &[on_paper(1.0)]).is_none());
     assert!(Texture::summed(&[], 0).is_none());
     assert!(Texture::summed(&alphas[1..], 16).is_none());

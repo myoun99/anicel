@@ -17,6 +17,7 @@ class WorkspaceDoorCommands {
   VoidCallback? _openFiles;
   VoidCallback? _openPhotos;
   VoidCallback? _openCamera;
+  VoidCallback? _openClipboard;
   VoidCallback? _openFolder;
   ValueSetter<List<FolderGrant>>? _openHanded;
   ValueGetter<PaperEditing?>? _paperEditing;
@@ -30,6 +31,7 @@ class WorkspaceDoorCommands {
     required VoidCallback openFiles,
     required VoidCallback openPhotos,
     required VoidCallback openCamera,
+    required VoidCallback openClipboard,
     required VoidCallback openFolder,
     required ValueSetter<List<FolderGrant>> openHanded,
     ValueGetter<PaperEditing?>? paperEditing,
@@ -39,6 +41,7 @@ class WorkspaceDoorCommands {
     _openFiles = openFiles;
     _openPhotos = openPhotos;
     _openCamera = openCamera;
+    _openClipboard = openClipboard;
     _openFolder = openFolder;
     _openHanded = openHanded;
     _paperEditing = paperEditing;
@@ -53,6 +56,7 @@ class WorkspaceDoorCommands {
     _openFiles = null;
     _openPhotos = null;
     _openCamera = null;
+    _openClipboard = null;
     _openFolder = null;
     _openHanded = null;
     _paperEditing = null;
@@ -78,6 +82,10 @@ class WorkspaceDoorCommands {
   /// 「파일 열기 ▸ 카메라」 (I-189): take a photo with the device's camera,
   /// and take it in as any file.
   void openCamera() => _openCamera?.call();
+
+  /// 「파일 열기 ▸ 클립보드」: take in the picture on the OS's clipboard, as
+  /// any file.
+  void openClipboard() => _openClipboard?.call();
 
   /// 「폴더 열기」: pick a folder, and take in the files directly inside it
   /// (H93).

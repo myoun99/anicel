@@ -1603,6 +1603,42 @@ void main() {
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
   });
 
+  testWidgets('🗣️접미사: what is typed or the label\'s own — the field keeps '
+      'its seat, locked, while the labels say it, and what was typed comes '
+      'back with it', (tester) async {
+    // 유저 2026-12-20: 「파일 접미사쪽에 공정라벨로 고를수있게. 즉 접미사
+    // 커스텀/공정 이렇게」.
+    final state = await pumpCels(tester, celsSession());
+    await standOn(tester, 'a');
+    await namingModule(tester);
+    final field = find.byKey(
+      const ValueKey<String>('export-cel-suffix-field'),
+    );
+    final seat = tester.getSize(field);
+    bool open() => tester.widget<TextField>(field).enabled!;
+    expect(pill(tester, 'export-cel-suffix-custom').selected, isTrue);
+    expect(open(), isTrue);
+    await tester.enterText(field, '_v2');
+    await tester.pump();
+    expect(tester.exportPreviewLine, 'A1_v2.png · 1 / 2');
+
+    await tapKey(tester, 'export-cel-suffix-label');
+    expect(state.debugSpecs.cels.naming.suffixFrom, ExportCelSuffix.label);
+    expect(pill(tester, 'export-cel-suffix-custom').selected, isFalse);
+    expect(pill(tester, 'export-cel-suffix-label').selected, isTrue);
+    expect(open(), isFalse);
+    expect(tester.getSize(field), seat);
+    expect(
+      tester.exportPreviewLine,
+      'A1.png · 1 / 2',
+      reason: 'a material wears none',
+    );
+
+    await tapKey(tester, 'export-cel-suffix-custom');
+    expect(open(), isTrue);
+    expect(tester.exportPreviewLine, 'A1_v2.png · 1 / 2');
+  });
+
   testWidgets('🗣️I-153: under 폴더 생성 the project\'s and the cut\'s names '
       'keep their seats, open as their folders are made, write what they '
       'wear, and go back with the module\'s reset', (tester) async {

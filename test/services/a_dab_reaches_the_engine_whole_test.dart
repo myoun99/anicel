@@ -55,6 +55,7 @@ void main() {
     BrushDualView? dual,
     bool second = false,
     double? pathStep,
+    bool keepsDarkest = false,
   }) => BrushDab(
     center: CanvasPoint(x: x, y: y),
     color: color,
@@ -76,6 +77,7 @@ void main() {
     dual: dual,
     second: second,
     pathStep: pathStep,
+    keepsDarkest: keepsDarkest,
   );
 
   BrushTipMask speckled(String id, int size, int seed) {
@@ -147,6 +149,28 @@ void main() {
       ],
       [dab(0, textureMask: paper, textureDensity: 0.6)],
     ),
+    // Each way of a paper against the one before it, so no two go by one id.
+    for (final mode in BrushTextureMode.values.skip(1))
+      'paper met by ${mode.name}': (
+        [
+          dab(
+            0,
+            hardness: 0.2,
+            textureMask: paper,
+            textureDensity: 0.6,
+            textureMode: mode,
+          ),
+        ],
+        [
+          dab(
+            0,
+            hardness: 0.2,
+            textureMask: paper,
+            textureDensity: 0.6,
+            textureMode: BrushTextureMode.values[mode.index - 1],
+          ),
+        ],
+      ),
     'a second tip': (
       [
         dab(0, dual: const BrushDualView()),
@@ -160,6 +184,13 @@ void main() {
         dab(0, dual: const BrushDualView()),
         dab(1, x: 100, dual: const BrushDualView(), second: true),
       ],
+    ),
+    'that the darkest is kept': (
+      [
+        dab(0, flow: 0.5, keepsDarkest: true),
+        dab(1, x: 91, flow: 0.5, keepsDarkest: true),
+      ],
+      [dab(0, flow: 0.5), dab(1, x: 91, flow: 0.5)],
     ),
     'the share a step is worth': (
       [

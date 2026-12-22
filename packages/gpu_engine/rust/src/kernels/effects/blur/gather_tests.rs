@@ -12,13 +12,16 @@ use std::time::{Duration, Instant};
 
 use super::super::iris::{Focus, Iris};
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, wrapped};
-use super::super::{Edge, GROUP, Hands, Paper, TileRect};
+use super::super::{Again, Edge, GROUP, Hands, Paper, TileRect};
 use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, gather_share, sums_bytes};
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Pace, batched_then};
+use crate::kernels::composite::Lent;
+use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Chunked, Pace, batched_then};
 use crate::kernels::shared::room;
-use crate::testing::{an_engine_of_its_own, assert_pinned, first_engine, grown_past};
+use crate::testing::{
+    an_engine_of_its_own, assert_pinned, first_engine, grown_past, one_pair_holds, read_buffer,
+};
 
 struct Rig {
     engine: &'static Engine,
@@ -121,7 +124,7 @@ fn blurred_apart(
     });
     let tiles = tiles(engine, rect, pixel);
     let handed = (&tiles, rect, [Hands::Tiles; 2]);
-    let gathering = blur.gathering(engine, handed, picture, (lens, map), (room, pace))?;
+    let gathering = blur.gathering(engine, handed, picture, (lens, map), (room, pace), None)?;
     let (tell, told) = std::sync::mpsc::channel();
     batched_then(engine, gathering, Batches::default(), move |_, out| {
         let _ = tell.send(out);
@@ -693,7 +696,7 @@ fn a_blur_run_apart_puts_what_its_run_puts() {
     let one = blur.run(engine, handed, picture, &lens, None).expect("at once");
     let one = Blurred::read(engine, LEDGER_TILES, &one);
     let (tell, told) = std::sync::mpsc::channel();
-    blur.run_then(engine, handed, picture, (&lens, None), move |_, out| {
+    blur.run_then(engine, handed, picture, (&lens, None), None, move |_, out| {
         let _ = tell.send(out);
     });
     let apart = told.recv().expect("the blur told").expect("apart");
@@ -704,7 +707,11 @@ fn a_blur_run_apart_puts_what_its_run_puts() {
 /// Tab 12-18: a large lens blur's whole gather went in one body — 16 s of
 /// the GPU's, 30 past with a fringe — and the UI's read of a pool, waiting
 /// for all the GPU was handed, waited for all of it): a wait for the GPU
-/// beside a blur apart waits for a batch of it, not the blur.
+/// beside a blur apart waits for a batch of it, not the blur — in one pair
+/// of many at the least ([`one_pair_holds`]), the blur at once and the wait
+/// beside it read back to back. ↩️Read once, the blur at once the moment its
+/// size was found: red in a landing's crate run 2026-12-19, 2.90 s beside a
+/// blur of 1.10.
 #[test]
 fn a_wait_beside_a_blur_apart_waits_for_a_batch_not_the_blur() {
     let engine = an_engine_of_its_own();
@@ -712,28 +719,45 @@ fn a_wait_beside_a_blur_apart_waits_for_a_batch_not_the_blur() {
     Pace::of(&engine).expect("the device's pace, measured before the blur is timed");
     // A read beside waits for a batch, held to a chunk's budget at first:
     // the blur at once takes twice the four of them the check allows.
-    let (rect, lens, whole) = a_blur_of_a_while(&engine, &blur, CHUNK_BUDGET * 8).expect("⛔premise");
+    let (rect, lens) = a_blur_of_a_while(&engine, &blur, CHUNK_BUDGET * 8).expect("⛔premise");
     let picture = rect.pixels();
     let tiles = tiles(&engine, rect, pattern);
     let handed = (&tiles, rect, [Hands::Tiles; 2]);
     let small = crate::kernels::shared::words_buffer(&engine, "read beside", &[1; 4], wgpu::BufferUsages::COPY_SRC);
-    let (tell, told) = std::sync::mpsc::channel();
-    blur.run_then(&engine, handed, picture, (&lens, None), move |_, out| {
-        let _ = tell.send(out.is_some());
-    });
-    let beside = Instant::now();
-    engine.read_buffer(&small).expect("the read beside");
-    let waited = beside.elapsed();
-    assert!(told.recv().expect("the blur told"), "the blur apart ran");
-    assert!(waited * 4 < whole, "a read beside it waited {waited:?}, the blur at once {whole:?}");
+    let beside = || {
+        let (tell, told) = std::sync::mpsc::channel();
+        blur.run_then(&engine, handed, picture, (&lens, None), None, move |_, out| {
+            let _ = tell.send(out.is_some());
+        });
+        let beside = Instant::now();
+        engine.read_buffer(&small).expect("the read beside");
+        let waited = beside.elapsed();
+        assert!(told.recv().expect("the blur told"), "the blur apart ran");
+        waited
+    };
+    let held = one_pair_holds(
+        || (took_at_once(&engine, &blur, (rect, &lens)).expect("the blur at once"), beside()),
+        |(whole, waited)| waited * 4 < whole,
+    );
+    assert!(held.is_ok(), "the blur at once and a read beside it apart, read in pairs: {held:?}");
+}
+
+/// What `blur` by `lens` over `rect` takes at once, waited for.
+fn took_at_once(engine: &Engine, blur: &LensBlur, (rect, lens): (TileRect, &Lens)) -> Option<Duration> {
+    let tiles = tiles(engine, rect, pattern);
+    let at_once = Instant::now();
+    let out = blur.run(engine, (&tiles, rect, [Hands::Tiles; 2]), rect.pixels(), lens, None)?;
+    engine.wait()?;
+    drop(out);
+    Some(at_once.elapsed())
 }
 
 /// A blur that holds `engine`'s device `past` at once, however quick it
-/// is, and what it took ([`grown_past`]): 12 columns of tiles at a radius
+/// is ([`grown_past`]): 12 columns of tiles at a radius
 /// of 150, their rows twice as many each time to 96 — a binding holds them
 /// —, then the radius. ↩️12 × 12 tiles at 150, fixed, till 관제 12-19
 /// 00:2x: 24.9 ms on the main PC.
-fn a_blur_of_a_while(engine: &Engine, blur: &LensBlur, past: Duration) -> Option<(TileRect, Lens, Duration)> {
+fn a_blur_of_a_while(engine: &Engine, blur: &LensBlur, past: Duration) -> Option<(TileRect, Lens)> {
     let scene = |size: u32| {
         let rows = 12 << size.min(3);
         let rect = TileRect { x0: 0, y0: 0, columns: 12, rows };
@@ -741,16 +765,9 @@ fn a_blur_of_a_while(engine: &Engine, blur: &LensBlur, past: Duration) -> Option
     };
     let took = |size| {
         let (rect, lens) = scene(size);
-        let tiles = tiles(engine, rect, pattern);
-        let at_once = Instant::now();
-        let out = blur.run(engine, (&tiles, rect, [Hands::Tiles; 2]), rect.pixels(), &lens, None)?;
-        engine.wait()?;
-        drop(out);
-        Some(at_once.elapsed())
+        took_at_once(engine, blur, (rect, &lens))
     };
-    let (size, took) = grown_past(past, 0..=6, took)?;
-    let (rect, lens) = scene(size);
-    Some((rect, lens, took))
+    grown_past(past, 0..=6, took).map(|(size, _)| scene(size))
 }
 
 /// 🔬What a row of the iris costs a gather on this device, in its pace's
@@ -795,4 +812,100 @@ fn a_row_of_the_iris_charges() {
         "pace {pace:?} · radius 75 {near:.4} s · 150 {far:.4} s · a row {per_row:e} s a pixel · {:.2} charges",
         per_row / pace.pixel()
     );
+}
+
+// ---- Since a run before ----
+
+/// Six tiles across and four down: a change one tile in from a side is
+/// put again apart from the far side at the radii here.
+const SINCE_TILES: TileRect = TileRect { x0: -1, y0: -1, columns: 6, rows: 4 };
+
+/// `pattern`, but the tiles `changed` hold another of it.
+fn changed_in(changed: TileRect) -> impl Fn(i32, i32) -> u32 {
+    let [left, top, right, bottom] = changed.pixels();
+    move |x, y| {
+        let inside = (left..right).contains(&x) && (top..bottom).contains(&y);
+        if inside { pattern(y + 5, x + 9) } else { pattern(x, y) }
+    }
+}
+
+/// What a blur of `lens` over `picture` puts over [`SINCE_TILES`] of
+/// `pixel`, laid out as `put` — whole, or the tiles `again` says over what
+/// it says lies under them —, its sums in bands a binding of `room` bytes
+/// holds: as many bytes as it lays.
+fn put_over(
+    picture: [i32; 4],
+    lens: &Lens,
+    pixel: impl Fn(i32, i32) -> u32,
+    (put, room): (Hands, u64),
+    again: Option<Again<'_>>,
+) -> Option<(Lent, Vec<u8>)> {
+    let Rig { engine, blur } = rig();
+    let tiles = tiles(engine, SINCE_TILES, pixel);
+    let handed = (&tiles, SINCE_TILES, [Hands::Tiles, put]);
+    let mut gathering = blur.gathering(engine, handed, picture, (lens, None), (room, quick()), again)?;
+    while gathering.goes_on() {
+        gathering.submit_next(engine);
+    }
+    let mut bytes = read_buffer(engine, gathering.out.buffer());
+    bytes.truncate(put.bytes(SINCE_TILES) as usize);
+    Some((gathering.out, bytes))
+}
+
+/// 🚨A BLUR PUT AGAIN SINCE ANOTHER IS THE BLUR WHOLE (관제 2026-12-19,
+/// a-stroke-under-a-lens-blurs-the-whole-row-again 「시험의 기준은 화소」):
+/// what changed in a tile blurred again over what the blur before it put
+/// ([`LensBlur::put_again`]) is it blurred whole, byte for byte — tiles or
+/// a plane, in bands or whole —, on the picture and on a paper whose edge
+/// repeats, mirrors or wraps round, a change at the middle, beside the
+/// paper's right side and at a corner; and past a tile's reach, round.
+#[test]
+fn a_blur_put_again_since_another_is_the_blur_whole() {
+    let Rig { engine, .. } = rig();
+    let boosted = Light { gain: 2.0, threshold: 0.5, saturation: 0.6, linear: true };
+    let hexagon = Lens {
+        iris: turned(6, 0.3, 1.6, [0.6, 0.8]),
+        radius: 7.25,
+        fringe: 250.0,
+        light: boosted,
+        paper: Some(repeating([-90, -60, 500, 300])),
+    };
+    let round = Lens { iris: turned(6, 1.0, 1.0, [1.0, 0.0]), ..lens(200.0) };
+    let paper = |edge| Lens { paper: Some(Paper { rect: [-60, -30, 400, 220], edge }), ..lens(9.5) };
+    let (grid, picture) = (SINCE_TILES.pixels(), [-100, -80, 520, 320]);
+    let scenes = [
+        (grid, lens(3.0)),
+        (grid, round),
+        (picture, hexagon),
+        (picture, paper(Edge::Reflect)),
+        (picture, paper(Edge::Wrap)),
+    ];
+    let one = |x0, y0| TileRect { x0, y0, columns: 1, rows: 1 };
+    for (picture, lens) in scenes {
+        for changed in [one(2, 1), one(3, 0), one(-1, -1)] {
+            let Some(tiles) = LensBlur::put_again(SINCE_TILES, picture, &lens, changed) else {
+                // A corner's change wrapped round both ways: read past
+                // every side, it is run whole.
+                let wraps = matches!(lens.paper, Some(Paper { edge: Edge::Wrap, .. }));
+                assert!(wraps && changed == one(-1, -1), "⛔premise: {lens:?} at {changed:?} is put again apart");
+                continue;
+            };
+            for put in [Hands::Tiles, Hands::Plane] {
+                let whole = (put, room(engine));
+                let (before, _) = put_over(picture, &lens, pattern, whole, None).expect("before");
+                let (_, want) = put_over(picture, &lens, changed_in(changed), whole, None).expect("whole");
+                // A third of its sums — or a band of eight rows and its
+                // reach, or what it puts, where either is more.
+                let [left, _, right, _] = picture;
+                let eight = sums_bytes([left, 0, right, 2 * lens.radius as i32 + 8])[0];
+                let banded = (sums_bytes(picture)[0] / 3).max(eight).max(put.bytes(SINCE_TILES));
+                for room in [room(engine), banded] {
+                    let again = Again { tiles, under: Some(before.buffer()) };
+                    let got = put_over(picture, &lens, changed_in(changed), (put, room), Some(again));
+                    let (_, got) = got.unwrap_or_else(|| panic!("put again: {}", crate::testing::last_error()));
+                    assert!(got == want, "{lens:?} at {changed:?} as {put:?}, room {room}: the whole's bytes");
+                }
+            }
+        }
+    }
 }

@@ -5,8 +5,8 @@ import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
 import 'package:anicel/src/ui/media/media_asset_drop_target.dart';
 import 'package:anicel/src/ui/media/media_asset_kind_icon.dart';
-import 'package:anicel/src/ui/media/media_drop_verdict.dart';
-import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
+import 'package:anicel/src/ui/widgets/drop_verdict.dart';
+import 'package:anicel/src/ui/widgets/answered_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
@@ -33,8 +33,8 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: Center(
-            child: MediaPoolDragChip(
-              items: [
+            child: AnsweredDragChip(
+              items: () => [
                 (icon: mediaAssetKindIcon(MediaAssetKind.audio), label: 'door_close.mp3'),
               ],
               verdict: verdict,
@@ -91,7 +91,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: MediaDropVerdictScope(
+            body: DropVerdictScope(
               verdict: verdict,
               child: Column(
                 children: [
@@ -190,7 +190,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: MediaDropVerdictScope(
+          body: DropVerdictScope(
             verdict: verdict,
             child: MediaPoolPanel(
               picks: MediaPoolPicks(claim: () {}),
@@ -216,8 +216,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       final chip =
           tester.widget<Draggable<MediaAssetDragData>>(row).feedback
-              as MediaPoolDragChip;
-      final icon = chip.items.single.icon;
+              as AnsweredDragChip;
+      final icon = chip.items().single.icon;
       expect(icon, mediaAssetKindIcon(asset.kind));
       expect(chip.verdict, same(verdict));
       expect(

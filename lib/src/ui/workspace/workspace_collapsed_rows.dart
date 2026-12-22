@@ -362,8 +362,11 @@ class _WorkspaceCollapsedRows {
       onToggleLayerOnionSkin: (_) {},
       onToggleLanes: (_) {},
       onToggleLayerClip: (_) {},
+      matteFace: layerMatteFaceOf(session.layers, layer),
+      matte: idleLayerMatteHands,
       onToggleLayerMute: (_) {},
       onLayerTotalVolumeChangeEnd: (_, _) {},
+      onOpenLayerColor: (_, _, _) {},
       onOpenLayerReference: (_, _) async {},
       onOpenLayerLinks: (_, _, _) async {},
       onOpenCameraPath: (_) async {},
@@ -552,6 +555,7 @@ class _WorkspaceCollapsedRows {
             spillInLeadFrames:
                 session.activeCutSpan.activeCutSpillInLeadFrames[layer.id],
             cutId: session.activeCutId,
+            cutEdges: session.trackSe.cutEdges,
             geometry: geometry,
             crossAxisExtent: collapsedRowHeight(),
             // A big row's blocks show their cels, as the open grid's and

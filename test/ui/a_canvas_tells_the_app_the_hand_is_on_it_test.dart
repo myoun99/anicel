@@ -32,7 +32,7 @@ void main() {
                       availableFrameKeys: frameKeys,
                       cacheInvalidationSink: BrushEditCacheInvalidationSink(),
                       brushToolState: ValueNotifier(BrushToolState.defaults),
-                      sampleColorAt: (_) => 0x336699,
+                      sampleColorAt: (_, _) => 0x336699,
                       onEyedropperPick: (_) {},
                     )
                   : const SizedBox.expand(),

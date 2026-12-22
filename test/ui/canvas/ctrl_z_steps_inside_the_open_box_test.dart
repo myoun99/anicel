@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/panel_finders.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 
 /// 🚨★★★**⑤CTRL+Z INSIDE AN OPEN BOX IS THE BOX'S, NOT THE DOCUMENT'S.**
@@ -150,6 +151,19 @@ void main() {
     await pen.moveBy(const Offset(24, 12));
     await tester.pump();
     await pen.up();
+    await pumpFrames(tester);
+    // The rail's ↶ lights once the engine has told what the first stroke
+    // changed (`HistoryManager.showsUndo`) — and the engine tells on the
+    // machine's clock.
+    final history = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session
+        .historyManager;
+    expect(
+      await settleAsync(tester, () => history.showsUndo),
+      isTrue,
+      reason: 'the stroke is told',
+    );
     await pumpFrames(tester);
   }
 

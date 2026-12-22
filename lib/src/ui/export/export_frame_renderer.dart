@@ -10,7 +10,7 @@ import '../../models/camera_pose.dart';
 import '../../models/camera_work_marks.dart' show CameraMarkSizes;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
-import '../../models/cel_number_letters.dart' show celNumberText;
+import '../../models/cel_number_letters.dart' show celNumberWriting;
 import '../../models/cut.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project.dart';
@@ -24,7 +24,11 @@ import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/fx_plugin_binding.dart';
 import '../../models/import/import_warning.dart'
-    show ImportWarning, layerEffectsNotApplied, unsupportedLayerKind;
+    show
+        ImportWarning,
+        layerEffectsNotApplied,
+        trackMatteNotApplied,
+        unsupportedLayerKind;
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart';
@@ -34,6 +38,7 @@ import '../../models/onion_skin_settings.dart' show OnionSkinPlacement;
 import '../../models/transition_geometry.dart'
     show TransitionSpan, TransitionVeil, cutTransitionVeilsAt;
 import '../../models/track_id.dart';
+import '../../models/track_matte_resolve.dart' show trackMatteOf;
 import '../../models/composite_tree.dart';
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/cel_content_notes.dart' show UnreadableCels;
@@ -268,7 +273,8 @@ class ExportFrameRenderer {
   /// Whether the frames drawn here go into a file that keeps the cut's rows
   /// apart — a PSD ([frameRows]). Its picture is then the one those rows
   /// lay up: what no row of the file can hold is left out of it as well —
-  /// a folder's effects, an adjustment row's filter ([leftOutOfRows]).
+  /// a folder's effects and its matte, an adjustment row's filter
+  /// ([leftOutOfRows]).
   ///
   /// 🗣️I-117-Q2 (유저 2026-10-22): 「층을 지키고 그 효과는 뺀다」 — and the
   /// cost it was chosen at: the file's picture differs from the app's by
@@ -443,7 +449,7 @@ class ExportFrameRenderer {
   Layer _layerForRender(Layer layer) {
     final output = _asOutput(layer);
     return keepsRowsApart && !output.kind.paintsArtwork
-        ? output.copyWith(effects: _switchedOff(output.effects))
+        ? output.copyWith(effects: _switchedOff(output.effects), matte: null)
         : output;
   }
 
@@ -569,9 +575,9 @@ class ExportFrameRenderer {
   /// ([frameOnTheEngine]) at [outputSize], on [ground] — this renderer's own
   /// unless another is named ([_clear]) — with [paper] laid with the rows
   /// ([_pageOf]), cut at the canvas's edge where [cutsToTheCanvas] says,
-  /// its shot's name [tags] over it ([ShotNameTags]), and [over] laid over
-  /// all of it: a frame on the engine, for the caller to free — or to read
-  /// back as a picture ([pictureOfShot]).
+  /// the [picturesOver] over it ([ShotOver]), and [over] laid over all of
+  /// it: a frame on the engine, for the caller to free — or to read back as
+  /// a picture ([pictureOfShot]).
   Future<GpuShown> _shot(
     Cut cut,
     int frameIndex,
@@ -582,7 +588,7 @@ class ExportFrameRenderer {
     ProjectBackground? paper,
     FrameGhosts ghosts = FrameGhosts.none,
     bool cutsToTheCanvas = true,
-    ShotNameTags? tags,
+    List<ShotOver> picturesOver = const [],
     CameraOverlayPass? over,
   }) {
     final on = ground ?? this.ground;
@@ -597,7 +603,7 @@ class ExportFrameRenderer {
       output: outputSize ?? view.frameSize,
       ground: on,
       cutsToTheCanvas: cutsToTheCanvas,
-      tags: tags,
+      picturesOver: picturesOver,
       over: over,
       looks: _looks,
     );
@@ -795,7 +801,10 @@ class ExportFrameRenderer {
         outputSize: outputSize,
         paper: paper,
         ghosts: _ghostsInPlace ? FrameGhosts.inPlace : FrameGhosts.none,
-        tags: _shotTagsOf(task),
+        picturesOver: [
+          _shotTagsOf(task),
+          if (!_ghostsInPlace) _ghostsOver(task),
+        ],
         over: _shownOver(task, view, guideInk),
       ),
     );
@@ -803,24 +812,18 @@ class ExportFrameRenderer {
 
   /// Whether the canvas lays the onion's ghosts each directly under its
   /// row's drawing ([OnionSkinPlacement.inPlace]) — else over the frame's
-  /// every row.
+  /// every row and its shot's name tags ([_ghostsOver]).
   bool get _ghostsInPlace =>
       session.onionSkin.settings.value.placement == OnionSkinPlacement.inPlace;
 
   /// [task]'s tree under the V row's chain, as [renderComposite] lays it,
-  /// with its onion ghosts where the canvas lays them
-  /// ([OnionSkinPlacement]): each directly under its row's drawing, or over
-  /// the frame's every row.
-  List<CompositeNode<CanvasStackRow>> _nodesAsShown(ExportFrameTask task) {
-    final inPlace = _ghostsInPlace;
-    return [
-      ...underTheCutsFx(
-        _nodesFor(task, ghosts: inPlace ? _ghostsOf(task) : null),
+  /// with each onion ghost directly under its row's drawing where the
+  /// canvas lays them there ([_ghostsInPlace]).
+  List<CompositeNode<CanvasStackRow>> _nodesAsShown(ExportFrameTask task) =>
+      underTheCutsFx(
+        _nodesFor(task, ghosts: _ghostsInPlace ? _ghostsOf(task) : null),
         _stillChainOf(task),
-      ),
-      if (!inPlace) ..._ghostsAlone(task),
-    ];
-  }
+      );
 
   /// The onion ghosts of [task]'s frame, each onion row's under its id — of
   /// the cut as this render sees it, so a chain the render leaves off
@@ -832,8 +835,12 @@ class ExportFrameRenderer {
         null,
       );
 
-  /// [task]'s onion ghosts by themselves ([ghostsAlone]).
-  List<CompositeNode<CanvasStackRow>> _ghostsAlone(ExportFrameTask task) =>
+  /// [task]'s onion ghosts by themselves ([ghostsAlone]), as the canvas
+  /// lays them over its frame where they lie on top — as this run's files
+  /// write them ([_asWritten]).
+  ShotOver _ghostsOver(ExportFrameTask task) => (
+    of: FrameGhosts.alone,
+    nodes: _asWritten(
       _stackOf(
         task,
         ghostsAlone(
@@ -841,7 +848,10 @@ class ExportFrameRenderer {
           frameIndex: task.frameIndex,
           ghosts: _ghostsOf(task).values.expand((ghosts) => ghosts),
         ),
-      );
+      ),
+    ),
+    shot: null,
+  );
 
   /// What the canvas draws over [task]'s picture on the picture's own
   /// pixels, through [view], in the order it stacks them (`_overlayStack`):
@@ -957,9 +967,9 @@ class ExportFrameRenderer {
     final over = _shownOver(task, view, guideInk);
     // The SE rows' name tags stand in the shot, over every row the file
     // keeps apart, and no row of the file holds one: shown over them and
-    // the ghosts, as the canvas lays them ([_shotTagsOf]).
+    // under the ghosts, as the canvas lays them ([_shotTagsOf]).
     final names = _shotTagsOf(task);
-    final ghosts = _ghostsAlone(task);
+    final ghosts = _ghostsOver(task).nodes;
     final store = session.renderCaches.brushFrameStore;
     if (over == null &&
         names.nodes.isEmpty &&
@@ -976,10 +986,10 @@ class ExportFrameRenderer {
         return _pixelsOfShot(_shot(
           cut,
           task.frameIndex,
-          _ghostsAlone(task),
+          const [],
           view: view,
           ground: _clear,
-          tags: names,
+          picturesOver: [names, _ghostsOver(task)],
           over: over,
         ));
       },
@@ -1091,7 +1101,8 @@ class ExportFrameRenderer {
   /// [layer]'s [drawing] in [task]'s frame by itself — whole, in no blend,
   /// its pose and its effects on it, reading the rows they name as the
   /// film reads them ([readingTheirRows]), its cel number with them
-  /// ([celNumberedRow]): the picture a layered file lays by the row's own
+  /// ([celNumberedRow]), cut by the matte it is shown through
+  /// ([cutByItsMatte]): the picture a layered file lays by the row's own
   /// strength and blend ([frameRows]). Nothing where it exposes no cel
   /// here, or one with nothing on it.
   List<CompositeNode<CanvasStackRow>> _laidAlone(
@@ -1104,33 +1115,39 @@ class ExportFrameRenderer {
     if (frame == null || !_hasArtwork(cut, layer, frame)) {
       return const [];
     }
+    // Read off the cut as the file lays it ([_cutForRender]): a folder's
+    // chain no row of the file holds is out of a map or a matte as it is out
+    // of the file — I-117-Q2 「층을 지키고 그 효과는 뺀다」.
+    final laidOut = _cutForRender(cut);
     return _stackOf(
       task,
       readingTheirRows(
-        celNumberedRow(
-          paint: _alone(drawing.render.effects),
-          rowOf: (paint) => CutFrameCompositeEntry(
-            layer: layer,
-            frame: frame,
-            opacity: paint.opacity,
-            blendMode: paint.blendMode,
-            placement: drawing.render.placement,
-            effects: paint.effects,
-          ),
-          text: celNumberText(
-            rowName: layer.name,
-            drawing: frame,
-            kind: layer.kind,
-          ),
-          paper: cut.canvasSize,
-          // By itself in its picture: the file clips the picture, not a
-          // node.
-          asOnePicture: false,
-        ),
-        // Read off the cut as the file lays it ([_cutForRender]): a
-        // folder's chain no row of the file holds is out of a map as it is
-        // out of the file — I-117-Q2 「층을 지키고 그 효과는 뺀다」.
-        cut: _cutForRender(cut),
+        [
+          for (final node in celNumberedRow(
+            paint: _alone(drawing.render.effects),
+            rowOf: (paint) => CutFrameCompositeEntry(
+              layer: layer,
+              frame: frame,
+              opacity: paint.opacity,
+              blendMode: paint.blendMode,
+              placement: drawing.render.placement,
+              effects: paint.effects,
+            ),
+            writingOf: () => celNumberWriting(row: layer, drawing: frame),
+            paper: cut.canvasSize,
+            // By itself in its picture: the file clips the picture, not a
+            // node — but its matte cuts it here, letters and all.
+            asOnePicture: trackMatteOf(laidOut.layers, layer) != null,
+          ))
+            cutByItsMatte(
+              laidOut,
+              layer,
+              node,
+              frameIndex: task.frameIndex,
+              liveLayerId: null,
+            ),
+        ],
+        cut: laidOut,
         frameIndex: task.frameIndex,
         liveLayerId: null,
       ),
@@ -1139,7 +1156,8 @@ class ExportFrameRenderer {
 
   /// What a file that keeps [task]'s rows apart leaves out of them
   /// ([keepsRowsApart]) — every adjustment row, whose filter no row of the
-  /// file holds, every folder whose effects are on here, and the V row
+  /// file holds, every folder whose effects are on here or whose matte
+  /// would cut what it holds as one, and the V row
   /// whose chain a picture of the frame would lay ([_trackChainOf]) — each
   /// said as a PSD's reader says what it could not bring in. None where the
   /// file is the picture alone.
@@ -1151,12 +1169,15 @@ class ExportFrameRenderer {
       for (final layer in task.cut.layers)
         if (layer.kind.filtersBelow)
           unsupportedLayerKind(layer.name)
-        else if (layer.kind.groupsLayers &&
-            resolveFolderEffectsAt(
-              folder: _asOutput(layer),
-              frameIndex: task.frameIndex,
-            ).isNotEmpty)
-          layerEffectsNotApplied(layer.name),
+        else if (layer.kind.groupsLayers) ...[
+          if (resolveFolderEffectsAt(
+            folder: _asOutput(layer),
+            frameIndex: task.frameIndex,
+          ).isNotEmpty)
+            layerEffectsNotApplied(layer.name),
+          if (trackMatteOf(task.cut.layers, layer) != null)
+            trackMatteNotApplied(layer.name),
+        ],
       // The V row's chain lies over the whole picture, as a folder's does
       // over what it holds ([_stillChainOf]).
       if (session.trackOwningCut(task.cut.id) case final track?
@@ -1191,16 +1212,21 @@ class ExportFrameRenderer {
   /// Drawn over what of [region] the frame's world reaches ([_shotOver]),
   /// and null where it reaches none of it.
   Future<RegionShot?> frameOver(
-    Cut cut,
+    CutApart from,
     int frameIndex,
     ui.Rect region,
   ) async {
+    assert(
+      layerFx == null && !keepsRowsApart,
+      'a picture drawn apart is the film\'s, its rows as they stand',
+    );
     _startFrame();
-    await _hydrate(cut, frameIndex);
+    final drawn = treeDrawnApart(from, frameIndex);
+    await session.movieCels.hydrateApart(from.of, drawn, keeps: this);
     return _shotOver(
-      cut,
+      from.cut,
       frameIndex,
-      _nodesFor(ExportFrameTask(cut: cut, frameIndex: frameIndex)),
+      session.editingCanvas.stackOfRows(from.cut, frameIndex, drawn),
       region,
     );
   }
@@ -1338,9 +1364,10 @@ class ExportFrameRenderer {
   /// own picture over the frame (`FrameGhosts.nameTags`, as the screens
   /// lay it — 🗣️F-651), outside the V row's chain, where the cut's camera
   /// stands on its canvas at the frame as this render sees the camera.
-  ShotNameTags _shotTagsOf(ExportFrameTask task) {
+  ShotOver _shotTagsOf(ExportFrameTask task) {
     final camera = _viewFor(task.cut, task.frameIndex, ExportSizeMode.camera);
     return (
+      of: FrameGhosts.nameTags,
       nodes: session.editingCanvas.nameTagsInTheShotAt(
         task.cut,
         task.frameIndex,
@@ -1454,7 +1481,7 @@ class ExportFrameRenderer {
     );
     final named = switch (tags) {
       null => null,
-      (:final nodes, :final shot) => (
+      (of: _, :final nodes, :final shot) => (
         pictures.keyOfStack(nodes, nameTagsPictureOf(cut, task.frameIndex)),
         shot,
       ),
@@ -1473,7 +1500,7 @@ class ExportFrameRenderer {
         outputSize: outputSize,
         ground: on,
         paper: paper,
-        tags: tags,
+        picturesOver: [?tags],
       ),
     );
   }
@@ -2051,8 +2078,13 @@ class ExportFrameRenderer {
       return null;
     }
     // The members clip as their cut clips them (I-92) — to a row of the
-    // cel's. ⚠️My call: one that clips to a row the cel does not hold
-    // shows nowhere, as over a base with no drawing here.
+    // cel's. One that clips to a row the cel does not hold is laid by
+    // itself ([_clipsPastTheCel]): that row is a cel of its own, and what
+    // lays the two clips it to it — the AE tab's clipping comp.
+    // ↩️It showed nowhere (my call 2026-10-25, 「as over a base with no
+    // drawing here」): a clipped key row's cel came out empty, and the AE
+    // tab had nothing to clip (card
+    // a-clip-goes-to-after-effects-as-preserve-transparency).
     final clips = ClipPlacing<_CelLaid>(
       blendOf: (laid) => laid.paint.blendMode,
       asClipBase: (laid) => (
@@ -2075,7 +2107,11 @@ class ExportFrameRenderer {
         ),
         asOnePicture: meetsAClip(row.cut, row.layer),
       );
-      clips.place(row.cut, row.layer, standing, into: stack);
+      if (_clipsPastTheCel(task, row)) {
+        stack.add(standing);
+      } else {
+        clips.place(row.cut, row.layer, standing, into: stack);
+      }
       // The letters over a row that neither clips nor is clipped to — so
       // [clips] laid it last in [stack].
       stack.addAll(over);
@@ -2106,6 +2142,16 @@ class ExportFrameRenderer {
       over: _laidOver([cel.guides, cel.camera]),
     ));
   }
+
+  /// Whether [row] of [task]'s cel clips to a row its cut holds and the
+  /// cel does not ([clipTargetOf]).
+  static bool _clipsPastTheCel(ExportCelGroupTask task, _CelRow row) =>
+      switch (clipTargetOf(row.cut, row.layer)) {
+        (placed: ClipPlaced.clipped, :final base?) =>
+          row.cut.id != task.cut.id ||
+              !task.members.any((member) => member.id == base.id),
+        _ => false,
+      };
 
   /// [task]'s cel as the rows a layered file keeps apart, bottom-up — the
   /// ones [renderCelGroup] lays into one picture: the ground it lays them
@@ -2228,20 +2274,16 @@ class ExportFrameRenderer {
       layer: layer,
       frame: frame,
       // R6: the members' EFFECTS are the chain each row wears in its cut
-      // ([chainWornBy] — an attached row its base's, short of the cel
+      // ([rowEffectsAt] — an attached row its base's, short of the cel
       // number), as the tab's 레이어 FX keeps it ([chainAsOutput]) — the
-      // one answer every tab reads.
+      // one answer every tab reads — and the colour the row shows in.
       //
       // The cel tab's FX used to be a hardcoded false ("cels stay raw
       // artwork"); 유저 2026-08-27 made it the tab's own choice,
-      // defaulting ON — see [CelsExportSpec.layerFx]. Blend and static
-      // opacity are display properties and stay whatever it is.
-      effects: resolveLayerEffectsAt(
-        effects: _outputChainOf(chainWornBy(cut, layer)),
-        frameIndex: frameIndex,
-        blocks: chainBlocksOf(cut, layer),
-        worn: chainWornAs(cut, layer),
-      ),
+      // defaulting ON — see [CelsExportSpec.layerFx]. Blend, static
+      // opacity and the row's colour are display properties and stay
+      // whatever it is.
+      effects: rowEffectsAt(cut, layer, frameIndex, kept: _outputChainOf),
       placement: layerPlacementAt(
         cut: _cutForRender(cut),
         layer: _layerForRender(layer),
@@ -2268,11 +2310,7 @@ class ExportFrameRenderer {
   }) => celNumberedRow(
     paint: paint,
     rowOf: (paint) => (row: row, paint: paint),
-    text: celNumberText(
-      rowName: row.layer.name,
-      drawing: row.frame,
-      kind: row.layer.kind,
-    ),
+    writingOf: () => celNumberWriting(row: row.layer, drawing: row.frame),
     paper: row.cut.canvasSize,
     asOnePicture: asOnePicture,
   );

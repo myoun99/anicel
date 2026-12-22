@@ -248,9 +248,23 @@ class _WorkspaceDocks {
     );
   }
 
-  /// 🚨결정 8: 「하단 = **화면 절반**까지」 — how far the dock may be DRAGGED,
-  /// and how tall it OPENS. The number the user gave was never in the code
-  /// as a limit; it lived only in the opening fallback.
+  /// How tall the dock opens in a window that spares it [availableExtent]
+  /// while no hand has sized it — what the drawing, the hand's first pull
+  /// and its ceiling all read.
+  double bottomDockOpening(double availableExtent) =>
+      EditorWorkspace.bottomDockHeightFallbackFor(
+        availableExtent,
+        DeviceGrid.of(_state.context),
+      );
+
+  /// 🚨결정 8: 「하단 = **화면 절반**까지」 — how far the dock may be DRAGGED.
+  /// The number the user gave was never in the code as a limit; it lived
+  /// only in the opening fallback.
+  ///
+  /// ⚠️And never less than it opens at ([bottomDockOpening]): where half a
+  /// short window is under the least it opens at, a hand that could not
+  /// hold what is on the screen brought it down under its first pixel
+  /// (the-bottom-panel-jumps-on-its-first-pull, 2026-12-20).
   ///
   /// ⚠️Deliberately NOT [bottomDockCeiling]. That one answers a different
   /// question — what the WINDOW can physically spare — and the dock's own
@@ -270,7 +284,10 @@ class _WorkspaceDocks {
     return math.max(
       0.0,
       math.min(
-        availableExtent * EditorWorkspace.bottomDockCeilingFraction,
+        math.max(
+          availableExtent * EditorWorkspace.bottomDockCeilingFraction,
+          bottomDockOpening(availableExtent),
+        ),
         bottomDockCeiling(availableExtent),
       ),
     );
@@ -315,10 +332,10 @@ class _WorkspaceDocks {
     // Clamped on the way OUT as well as on the drag: a workspace saved
     // before this floor existed, or one whose bottom dock gained a taller
     // tab since, must still open at a height its panels fit in.
-    // D37: half the window when nothing has been dragged (유저 원문:
-    // 「타임라인 세로 = 화면 절반」). A dock the user HAS sized keeps its
-    // pixels — see [sideDockWidthFraction] for why a fraction is the
-    // opening and not a binding.
+    // D37: a share of the window when nothing has been dragged
+    // ([EditorWorkspace.bottomDockHeightFraction]). A dock the user HAS
+    // sized keeps its pixels — see [sideDockWidthFraction] for why a
+    // fraction is the opening and not a binding.
     // ⛔결정 8 did NOT clamp HERE, and the attempt is left recorded because
     // it looked obviously right and was not: 「하단 = 화면 절반까지」 limits
     // the HAND, and capping this expression at a bare half changed a dock
@@ -342,10 +359,7 @@ class _WorkspaceDocks {
     final floor = _state._verticalDockMinimumExtent(
       EditorWorkspace.bottomGroupId,
     );
-    final opening = EditorWorkspace.bottomDockHeightFallbackFor(
-      availableExtent,
-      DeviceGrid.of(_state.context),
-    );
+    final opening = bottomDockOpening(availableExtent);
     // ★The half binds a DRAGGED height and nothing else, and that is the
     // whole difference between this and the attempt 결정 8 rejected. An
     // opening is already computed from the window in front of us; clamping

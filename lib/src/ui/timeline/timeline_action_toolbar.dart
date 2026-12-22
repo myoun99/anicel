@@ -357,7 +357,6 @@ class TimelineActionToolbar extends StatelessWidget {
         (mask, section) => mask | (1 << section.index),
       ),
       AppText.settings.value.programLanguage,
-      session.layerVerbs.canDeleteActiveLayer,
     ),
     zoned: true,
     builder: (context) => CommandPill.bakedWhole(

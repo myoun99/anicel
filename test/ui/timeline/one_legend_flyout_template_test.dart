@@ -27,6 +27,7 @@ void main() {
     onClearMarkFilter: () {},
     onClearTakeFilter: () {},
     onClearAllClips: () {},
+    onClearAllMattes: () {},
     onBypassAllFx: () {},
     onEnableAllFx: () {},
     onToggleMarkFilter: (_) {},
@@ -35,6 +36,7 @@ void main() {
     onToggleSheetOnlyFilter: () {},
     onToggleFxOnlyFilter: () {},
     onToggleClippedOnlyFilter: () {},
+    onToggleMattedOnlyFilter: () {},
     onPreviewLayersOpacity: (_, _) {},
     onCommitLayersOpacity: (_, _) {},
   );
@@ -84,11 +86,12 @@ void main() {
     return (items: items, dividers: dividers);
   }
 
-  /// The four cells the template covers, with the bulk item each must
+  /// The cells the template covers, with the bulk item each must
   /// always offer and the solo item each offers under it.
   const cells = <(String cell, String bulk, String solo)>[
     ('legend-sheet', 'legend-sheet-all-on', 'legend-filter-sheet'),
     ('legend-clip', 'legend-clip-clear', 'legend-filter-clip'),
+    ('legend-matte', 'legend-matte-clear', 'legend-filter-matte'),
     ('legend-fx', 'legend-fx-enable-all', 'legend-filter-fx'),
   ];
 
@@ -144,6 +147,7 @@ void main() {
                 onTimesheetOnly: true,
                 fxOnly: true,
                 clippedOnly: true,
+                mattedOnly: true,
               )
             : TimelineRowFilter.none,
         visibilitySoloEnabled: held,

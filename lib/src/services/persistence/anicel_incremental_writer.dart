@@ -24,12 +24,14 @@
 library;
 
 import 'dart:async' show Zone, runZoned;
+import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show crc32Update;
 
+import '../../core/byte_needle.dart';
 import 'anicel_project_archive.dart';
 
 /// One parsed central-directory record we care about.
@@ -315,7 +317,18 @@ int? _localZip64CompressedSize(Uint8List extraBytes) {
 /// either way, which is why it travels as one.
 typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
 
-/// One central-directory record at [cursor], and where the next one starts.
+/// What one central-directory record says, checked: its numbers, where its
+/// name and its extra field lie in its block, and where the next one starts.
+typedef _CentralRecord = ({
+  int crc32,
+  int compressedSize,
+  int localOffset,
+  ({int start, int length}) name,
+  ({int start, int length}) extraField,
+  int next,
+});
+
+/// The central-directory record at [cursor].
 ///
 /// ⛔BOUNDS FIRST, READS SECOND. A garbage length or offset behind a
 /// surviving EOCD (out-of-order page writeback, external corruption) must
@@ -325,16 +338,11 @@ typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
 ///
 /// [cursor] is in [block]'s own coordinates; [fileLength] is the archive's
 /// full length either way, because a local header offset is always
-/// absolute. [localHeaderLengths] is the one thing the two parsers
-/// genuinely do differently: one already holds the whole file, the other
-/// seeks and reads four bytes. (Both now reach it through the one
-/// `readAt` the shared parse takes, so that difference is the SOURCE's,
-/// not a second parser's.)
-({AnicelZipEntry entry, int nextCursor}) _readCentralEntry(
+/// absolute.
+_CentralRecord _recordAt(
   _CentralBlock block,
   int cursor, {
   required int fileLength,
-  required int Function(int localOffset, int nameLength) localHeaderLengths,
 }) {
   final data = block.data;
   final limit = block.limit;
@@ -343,14 +351,21 @@ typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
       data.getUint32(cursor, Endian.little) != _centralSignature) {
     throw const FormatException('Corrupt central directory.');
   }
-  final crc = data.getUint32(cursor + 16, Endian.little);
-  final nameLength = data.getUint16(cursor + 28, Endian.little);
-  final extraLength = data.getUint16(cursor + 30, Endian.little);
-  final commentLength = data.getUint16(cursor + 32, Endian.little);
-  if (cursor + 46 + nameLength + extraLength + commentLength > limit) {
+  final name = (
+    start: cursor + 46,
+    length: data.getUint16(cursor + 28, Endian.little),
+  );
+  final extraField = (
+    start: name.start + name.length,
+    length: data.getUint16(cursor + 30, Endian.little),
+  );
+  final next =
+      extraField.start +
+      extraField.length +
+      data.getUint16(cursor + 32, Endian.little);
+  if (next > limit) {
     throw const FormatException('Corrupt central directory.');
   }
-  final extraField = (start: cursor + 46 + nameLength, length: extraLength);
   final compressedSize = _centralZip64Field(
     data,
     cursor,
@@ -363,27 +378,43 @@ typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
     extraField,
     _Zip64CentralField.localOffset,
   );
-  final name = String.fromCharCodes(
-    block.bytes.sublist(cursor + 46, cursor + 46 + nameLength),
-  );
   // Local header: fixed 30 bytes + its own name/extra lengths.
   if (localOffset < 0 || localOffset + 30 > fileLength) {
     throw const FormatException('Corrupt central directory.');
   }
-  final told = _toldOf(block, extraField);
   return (
-    entry: AnicelZipEntry(
-      name: name,
-      localHeaderOffset: localOffset,
-      dataOffset:
-          localOffset +
-          30 +
-          (told?.localLengths ?? localHeaderLengths(localOffset, nameLength)),
-      length: compressedSize,
-      crc32: crc,
-      summary: told?.summary,
-    ),
-    nextCursor: cursor + 46 + nameLength + extraLength + commentLength,
+    crc32: data.getUint32(cursor + 16, Endian.little),
+    compressedSize: compressedSize,
+    localOffset: localOffset,
+    name: name,
+    extraField: extraField,
+    next: next,
+  );
+}
+
+/// The entry [record] of [block] is of.
+///
+/// [localHeaderLengths] is the one thing the two parsers genuinely do
+/// differently: one already holds the whole file, the other seeks and reads
+/// four bytes. (Both now reach it through the one `readAt` the shared parse
+/// takes, so that difference is the SOURCE's, not a second parser's.)
+AnicelZipEntry _entryOf(
+  _CentralBlock block,
+  _CentralRecord record, {
+  required int Function(int localOffset, int nameLength) localHeaderLengths,
+}) {
+  final (:start, :length) = record.name;
+  final told = _toldOf(block, record.extraField);
+  return AnicelZipEntry(
+    name: String.fromCharCodes(block.bytes.sublist(start, start + length)),
+    localHeaderOffset: record.localOffset,
+    dataOffset:
+        record.localOffset +
+        30 +
+        (told?.localLengths ?? localHeaderLengths(record.localOffset, length)),
+    length: record.compressedSize,
+    crc32: record.crc32,
+    summary: told?.summary,
   );
 }
 
@@ -451,10 +482,18 @@ AnicelZipLayout parseAnicelZipLayout(Uint8List bytes) =>
 /// still 0.46 s; read in windows, 24 s). Every record this writer writes
 /// tells that place now ([_toldExtraId]), for every reader and the open
 /// too, and the session's word for it went: two answers to one question.
-AnicelZipLayout parseAnicelZipLayoutFile(String path) => _readingFile(
-  path,
-  (length, readAt) => _parseAnicelZipLayoutFrom(length: length, readAt: readAt),
-);
+AnicelZipLayout parseAnicelZipLayoutFile(String path) =>
+    _parseFile(path, keep: null);
+
+AnicelZipLayout _parseFile(String path, {required _KeepNamed? keep}) =>
+    _readingFile(
+      path,
+      (length, readAt) => _parseAnicelZipLayoutFrom(
+        length: length,
+        readAt: readAt,
+        keep: keep,
+      ),
+    );
 
 /// [read] over the file at [path]: its length, and reads by seek — what the
 /// parse and the recovery both need from a file and nothing more.
@@ -481,6 +520,7 @@ T _readingFile<T>(String path, T Function(int length, _ReadAt readAt) read) {
 AnicelZipLayout _parseAnicelZipLayoutFrom({
   required int length,
   required _ReadAt readAt,
+  _KeepNamed? keep,
 }) {
   if (length < 22) {
     throw const FormatException('No ZIP end-of-central-directory found.');
@@ -531,25 +571,34 @@ AnicelZipLayout _parseAnicelZipLayoutFrom({
   }
 
   final central = readAt(centralOffset, centralEnd - centralOffset);
-  final data = ByteData.sublistView(central);
+  final block = (
+    data: ByteData.sublistView(central),
+    bytes: central,
+    limit: central.length,
+  );
   final entries = <AnicelZipEntry>[];
   var cursor = 0;
   for (var i = 0; i < entryCount; i += 1) {
-    final read = _readCentralEntry(
-      (data: data, bytes: central, limit: central.length),
-      cursor,
-      fileLength: length,
-      localHeaderLengths: (localOffset, nameLength) {
-        final localLengths = ByteData.sublistView(readAt(localOffset + 26, 4));
-        if (localLengths.lengthInBytes < 4) {
-          throw const FormatException('Corrupt central directory.');
-        }
-        return localLengths.getUint16(0, Endian.little) +
-            localLengths.getUint16(2, Endian.little);
-      },
+    final record = _recordAt(block, cursor, fileLength: length);
+    cursor = record.next;
+    if (keep != null &&
+        !keep(central, record.name.start, record.name.length)) {
+      continue;
+    }
+    entries.add(
+      _entryOf(
+        block,
+        record,
+        localHeaderLengths: (localOffset, nameLength) {
+          final localLengths = ByteData.sublistView(readAt(localOffset + 26, 4));
+          if (localLengths.lengthInBytes < 4) {
+            throw const FormatException('Corrupt central directory.');
+          }
+          return localLengths.getUint16(0, Endian.little) +
+              localLengths.getUint16(2, Endian.little);
+        },
+      ),
     );
-    entries.add(read.entry);
-    cursor = read.nextCursor;
   }
   return AnicelZipLayout(
     entries: entries,
@@ -601,6 +650,47 @@ AnicelZipLayout readAnicelZipLayoutFile(String path) {
     return recoverAnicelZipLayoutFile(path);
   }
 }
+
+/// What a reader of the file at [path] finds it CARRIES beside its cels and
+/// its manifest ([anicelEntryIsCarried]): the directory
+/// [readAnicelZipLayoutFile] goes by, its other entries left out.
+///
+/// 🚨ASKED ON THE SCREEN'S THREAD, AT EVERY SAVE: a project of 1500 cuts has
+/// 187,673 cels and a few dozen of these, and each cel's name and entry were
+/// made to be walked past. 🔬Two such reads — for the media, and for their
+/// conforms — were 0.20–0.25 s of every press of Save on a real one; one of
+/// this is 0.05–0.06 s (card
+/// `a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds`, 2026-12-20).
+/// A cel's record is still checked as it is passed: a directory that is
+/// broken in one is read as the recovery reads it, here as there.
+AnicelZipLayout readAnicelCarriedLayoutFile(String path) {
+  try {
+    return _parseFile(path, keep: _namesACarriedEntry);
+  } on FormatException {
+    final recovered = recoverAnicelZipLayoutFile(path);
+    return AnicelZipLayout(
+      entries: [
+        for (final entry in recovered.entries)
+          if (anicelEntryIsCarried(entry.name)) entry,
+      ],
+      centralDirectoryOffset: recovered.centralDirectoryOffset,
+    );
+  }
+}
+
+/// Whether an entry is to be read, asked of its name's bytes where they lie
+/// — [length] of them from [at] in [bytes].
+typedef _KeepNamed = bool Function(Uint8List bytes, int at, int length);
+
+/// [anicelEntryIsCarried], of a name not yet made a string.
+bool _namesACarriedEntry(Uint8List bytes, int at, int length) =>
+    _carriedPrefixes.any(
+      (prefix) => length >= prefix.length && bytesAreAt(bytes, prefix, at),
+    );
+
+final List<Uint8List> _carriedPrefixes = [
+  for (final prefix in anicelCarriedEntryPrefixes) utf8.encode(prefix),
+];
 
 /// [recoverAnicelZipLayoutFile] over bytes already in hand — the same
 /// recovery, so a test can open every state a crash can leave without a

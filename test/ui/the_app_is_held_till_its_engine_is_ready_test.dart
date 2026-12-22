@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/native/app_kernels_ahead.dart';
+import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/input/pencil_interaction_service.dart';
+import 'package:anicel/src/ui/brush/brush_stroke_preview.dart';
+import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/canvas_view_hold.dart';
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
@@ -14,6 +17,8 @@ import 'package:anicel/src/ui/media/viewer_page_loading.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/playback/frame_wait_mark.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+
+import '../helpers/settle_async.dart';
 
 /// 🗣️gpu-canonical-store-Q15 (유저 2026-11-11): 「준비가 끝난 뒤에 그림을
 /// 띄운다 — 그때까지 고리」 · 「애초에 타임라인같은거도 포함해서 고리띄우고
@@ -122,6 +127,40 @@ void main() {
     await tester.pump();
 
     expect(window, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  // Card an-android-start-holds-its-main-thread-while-kernels-compile
+  // (2026-12-20): the brush list's swatches are strokes, and a launch's
+  // list asks for them a few frames after the first.
+  testWidgets('🚨held, the app lays no stroke — the thread its frames are '
+      'built on would wait for the stroke\'s kernels — and its brushes\' '
+      'swatches once it is let go', (tester) async {
+    BrushStrokePreviewCache.instance.forgetEveryBake();
+    holdTheAppForItsEngine();
+    final laid = BrushLiveStrokeRasterizer.debugPiles;
+
+    await launch(tester);
+    await lendBothClocks(
+      tester,
+      rounds: 20,
+      step: const Duration(milliseconds: 50),
+    );
+    expect(
+      find.byType(BrushStrokePreview),
+      findsWidgets,
+      reason: '⛔premise: the list stands, and asked',
+    );
+    expect(BrushLiveStrokeRasterizer.debugPiles, laid);
+
+    debugLetTheAppGo();
+    expect(
+      await settleAsync(
+        tester,
+        () => BrushLiveStrokeRasterizer.debugPiles > laid,
+      ),
+      isTrue,
+    );
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 

@@ -114,8 +114,8 @@ void main() {
           hovered += 1;
         }
         expect(
-          region.debugDrawnFrom,
-          isNotNull,
+          region.debugDrawnFromImage,
+          isTrue,
           reason:
               '$label, on the control at '
               '${face.localToGlobal(Offset.zero)}',

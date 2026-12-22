@@ -28,7 +28,7 @@ void main() {
   );
 
   bool shows(TimelineRowFilter filter, LayerMark mark) =>
-      filter.allowsLayerRow(row('r', mark), standing: false, fxEnabled: true);
+      filter.allowsLayerRow(row('r', mark), standing: false, fxEnabled: true, matted: false);
 
   test('a solo of a label shows its rows on every take, and no other', () {
     final filter = TimelineRowFilter.none.toggledMark(layout);

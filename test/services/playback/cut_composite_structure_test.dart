@@ -97,7 +97,8 @@ void main() {
 
   /// [of]'s spans in `[start, end)` once every chunk there is learned.
   List<CutFrameCompositeSpan> learnedSpans(Cut of, int start, int end) {
-    while (learnCompositeStructureIn(of, start: start, end: end)) {}
+    while (learnCompositeStructureIn(of, start: start, end: end) !=
+        StructureLearning.nothingLeft) {}
     final (:spans, :learned) = knownCompositeStructureSpansIn(
       of,
       start: start,
@@ -234,7 +235,9 @@ void main() {
     final held = cut();
     final before = debugCompositeStructureFramesResolved;
 
-    expect(learnCompositeStructureIn(held, start: 70, end: 140), isTrue);
+    StructureLearning learnOn() =>
+        learnCompositeStructureIn(held, start: 70, end: 140);
+    expect(learnOn(), StructureLearning.aChunk);
     expect(debugCompositeStructureFramesResolved - before, 64);
     expect(
       boundsOf(
@@ -243,13 +246,38 @@ void main() {
       everyFrame(held, 70, 128),
       reason: 'chunk [64, 128) is learned; [128, 140) is not said',
     );
-    expect(learnCompositeStructureIn(held, start: 70, end: 140), isTrue);
-    expect(learnCompositeStructureIn(held, start: 70, end: 140), isFalse);
+    expect(learnOn(), StructureLearning.aChunk);
+    expect(learnOn(), StructureLearning.nothingLeft);
     expect(
       boundsOf(
         knownCompositeStructureSpansIn(held, start: 70, end: 140).spans,
       ),
       everyFrame(held, 70, 140),
+    );
+  });
+
+  // opening-a-cut-holds-the-ui-before-the-band-starts (2026-12-19): a chunk
+  // learned in one go stopped the UI thread for as long as its frames took.
+  test('🚨a learning told enough after each frame learns one frame a time, '
+      'goes on where it left off, and says nothing of the chunk till it is '
+      'whole', () {
+    final held = cut();
+    for (var learned = 1; learned <= 64; learned += 1) {
+      final before = debugCompositeStructureFramesResolved;
+      expect(
+        knownCompositeStructureSpansIn(held, start: 0, end: 64).learned,
+        isFalse,
+        reason: 'after ${learned - 1} of its frames',
+      );
+      expect(
+        learnCompositeStructureIn(held, start: 0, end: 64, enough: () => true),
+        learned < 64 ? StructureLearning.underWay : StructureLearning.aChunk,
+      );
+      expect(debugCompositeStructureFramesResolved - before, 1);
+    }
+    expect(
+      boundsOf(knownCompositeStructureSpansIn(held, start: 0, end: 64).spans),
+      everyFrame(held, 0, 64),
     );
   });
 

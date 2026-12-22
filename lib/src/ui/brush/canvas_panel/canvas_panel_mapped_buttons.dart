@@ -87,9 +87,7 @@ class _CanvasPanelMappedButtons {
   /// down with it — the moment the eraser arrives, under every tool.
   void _syncTail() => _state._toolHolds.syncPenTail(
     hold: _state.widget.onTemporaryToolHold,
-    release: _state.widget.onTemporaryToolRelease == null
-        ? null
-        : _state._releaseHeldTool,
+    release: _state.widget.onTemporaryToolRelease,
   );
 
   void hover(PointerHoverEvent event) {
@@ -301,17 +299,19 @@ class _CanvasPanelMappedButtons {
     final keep = pick.release == CanvasPointerRelease.keep;
     _pick = null;
     _state._toolHolds.pick = false;
-    _state._releaseHeldTool(keep: keep);
+    _state.widget.onTemporaryToolRelease?.call(keep: keep);
   }
 
-  /// The eyedropper's pick at [event] — made with the eyedropper in hand.
+  /// The eyedropper's pick at [event] — made with the eyedropper in hand:
+  /// none where the hold brought it nowhere (a host without the tool
+  /// channel), or where a press still waiting for its landing comes first
+  /// (`PaintToolStateNotifier.spring`).
   ///
-  /// 🗣️F-615-Q1 (유저 2026-11-19, 「누름은 착지만」): a hold is a press
-  /// that brings a tool (F-615-Q2), so over a range moved in the box and
-  /// not confirmed it lands the range behind 확정's window and its tool
-  /// comes once the window is down — the window takes the pointer, and the
-  /// press picks nothing. ↩️It picked at once, into the tool in hand while
-  /// the window stood.
+  /// ↩️Over a range moved in the box the press landed the range behind
+  /// 확정's window and picked nothing (F-615-Q1 · Q2, read as of every
+  /// press that brings a tool) — until a hold came to put nothing down
+  /// (a-lone-alt-tap-leaves-the-held-range-deaf-Q1): the box stays, and the
+  /// press picks what is shown.
   void _pickAt(PointerEvent event) {
     if (_state._brush.tool != CanvasTool.eyedropper) {
       return;

@@ -26,6 +26,7 @@ import 'package:anicel/src/native/screen_texture.dart' show ScreenTexture;
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart'
     show renderSnappedViewport;
@@ -34,6 +35,7 @@ import 'package:anicel/src/ui/engine_screen_texture.dart'
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_canvas_whose_frame_is_told.dart';
 import '../../helpers/a_shown_surface.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/settle_async.dart';
@@ -147,6 +149,7 @@ void main() {
     CanvasViewport? through,
     bool carries = false,
     Size size = viewSize,
+    CanvasStand? stood,
   }) => onAScreen(
     screen,
     size: size,
@@ -163,6 +166,7 @@ void main() {
         viewport: through ?? view,
         live: live,
         carriesTheOverlays: carries,
+        stood: stood,
       ),
     ),
   );
@@ -196,12 +200,15 @@ void main() {
     final leftUp = PicturesLeftUp();
     final first = aRunOf(fill);
     final next = aRunOf(other);
+    final canvas = FrameOnCanvas();
+    addTearDown(canvas.dispose);
     await tester.pumpWidget(
       theCanvas(
         first,
         const ValueKey('first'),
         pictureUp: pictureUp,
         leftUp: leftUp,
+        stood: (canvas: canvas, stand: 'first'),
       ),
     );
     await upIn(tester, first);
@@ -224,6 +231,7 @@ void main() {
         const ValueKey('next'),
         pictureUp: pictureUp,
         leftUp: leftUp,
+        stood: (canvas: canvas, stand: 'next'),
       ),
     );
     expect(
@@ -231,6 +239,11 @@ void main() {
       fill,
       reason: 'the screen made anew has put none up: the picture left up '
           'stands — not the floor under it',
+    );
+    expect(
+      standsOn(canvas),
+      ('first', onItsWay: true),
+      reason: 'and the playhead where it stood for it (D7-2-Q4)',
     );
     expect(
       ScreenTexture.liveBytes,
@@ -245,6 +258,7 @@ void main() {
       other,
       reason: 'up, the screen shows its own, and the picture left up goes',
     );
+    expect(standsOn(canvas), ('next', onItsWay: false));
     expect(
       ScreenTexture.liveBytes,
       oneScreen,
@@ -384,12 +398,15 @@ void main() {
     final leftUp = PicturesLeftUp();
     final first = aRunOf(fill);
     final next = aRunOf(other);
+    final canvas = FrameOnCanvas();
+    addTearDown(canvas.dispose);
     await tester.pumpWidget(
       theCanvas(
         first,
         const ValueKey('first'),
         pictureUp: pictureUp,
         leftUp: leftUp,
+        stood: (canvas: canvas, stand: 'first'),
       ),
     );
     await upIn(tester, first);
@@ -399,9 +416,11 @@ void main() {
     // it, as the app's do — and the test is its GPU: drawn, a frame is not
     // up till it lets go.
     final finished = Completer<void>();
+    final opens = Completer<void>();
     final opener = debugOpenEngineScreen;
     addTearDown(() => debugOpenEngineScreen = opener);
     debugOpenEngineScreen = (_, width, height) async {
+      await opens.future;
       final surface = shownSurfaceOf(width, height);
       final id = shownScreens.length + 1;
       shownScreens[id] = surface;
@@ -412,6 +431,14 @@ void main() {
       );
     };
     const bigger = Size(8.0 * tileSize, 2.5 * tileSize);
+    await tester.runAsync(
+      () => next.pictures.make(frameOf(paper: true), shouldAbort: () => false),
+    );
+    expect(
+      next.pictures.has(frameOf(paper: true)),
+      isTrue,
+      reason: '⛔premise: its picture is there, as a run\'s is made ahead',
+    );
     await tester.pumpWidget(
       theCanvas(
         next,
@@ -419,8 +446,16 @@ void main() {
         pictureUp: pictureUp,
         leftUp: leftUp,
         size: bigger,
+        stood: (canvas: canvas, stand: 'next'),
       ),
     );
+    expect(
+      standsOn(canvas),
+      ('first', onItsWay: true),
+      reason: 'its picture there and its texture still to open, the playhead '
+          'stands where it stood for the picture left up (D7-2-Q4)',
+    );
+    opens.complete();
     expect(
       await settleAsync(
         tester,

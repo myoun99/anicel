@@ -38,8 +38,7 @@ import '../../services/media/project_media_sources.dart'
     show
         ProjectConforms,
         mediaEntryNamesFor,
-        mediaLeftBehind,
-        projectMediaSources;
+        mediaLeftBehind;
 import '../../services/persistence/anicel_file_service.dart';
 import '../../services/persistence/anicel_incremental_writer.dart'
     show AnicelWrittenSpans;
@@ -822,23 +821,12 @@ class ProjectFileDoor {
     final saved = _solo.projectAsSaved;
     final name = projectDisplayName(namedAfter);
     final project = saved.name == name ? saved : saved.copyWith(name: name);
-    // What the readers hold is stored too, whatever the pool names now
-    // ([ProjectFile.heldCarries]) — the pool's answer for a carry it names
-    // wins, being the same bytes resolved the save's own way.
-    final mediaToStore = {
-      ..._file.heldCarries,
-      ...projectMediaSources(
-        project: project,
-        projectFilePath: _file.path,
-        mediaInFile: _file.mediaInFile,
-        staging: _staging,
-      ),
-    };
+    final (:media, :conforms, :fonts) = _file.carriesToStore(project);
     return (
       project: project,
-      mediaToStore: mediaToStore,
-      conforms: _file.conformsToStore(mediaToStore),
-      fonts: _file.fontsToStore(project),
+      mediaToStore: media,
+      conforms: conforms,
+      fonts: fonts,
       told: told,
     );
   }
@@ -1158,6 +1146,13 @@ class ProjectFileDoor {
   /// keeps its old ref, and the old file stays held while anything reads it.
   void _letGoOfTheFileItLeft(String? left, String filePath) {
     if (left == null || namesTheSameFile(left, filePath)) {
+      return;
+    }
+    if (SessionScratch.isLeftSave(left)) {
+      // The app's own copy of what is saved now: asked about by no launch,
+      // and gone once nothing reads it.
+      SessionScratch.leftSaveIsPlaced(left);
+      AnicelFileService.retireWhenUnread(left, _stores);
       return;
     }
     for (final store in _stores) {

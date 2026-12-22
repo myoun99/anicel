@@ -30,6 +30,7 @@ class LayerLegendCallbacks {
     required this.onClearMarkFilter,
     required this.onClearTakeFilter,
     required this.onClearAllClips,
+    required this.onClearAllMattes,
     required this.onBypassAllFx,
     required this.onEnableAllFx,
     required this.onToggleMarkFilter,
@@ -38,6 +39,7 @@ class LayerLegendCallbacks {
     required this.onToggleSheetOnlyFilter,
     required this.onToggleFxOnlyFilter,
     required this.onToggleClippedOnlyFilter,
+    required this.onToggleMattedOnlyFilter,
     required this.onPreviewLayersOpacity,
     required this.onCommitLayersOpacity,
     this.onToggleOnionSkinForDisplayed,
@@ -56,6 +58,7 @@ class LayerLegendCallbacks {
   final VoidCallback onClearMarkFilter;
   final VoidCallback onClearTakeFilter;
   final VoidCallback onClearAllClips;
+  final VoidCallback onClearAllMattes;
   final VoidCallback onBypassAllFx;
   final VoidCallback onEnableAllFx;
 
@@ -66,6 +69,7 @@ class LayerLegendCallbacks {
   final VoidCallback onToggleSheetOnlyFilter;
   final VoidCallback onToggleFxOnlyFilter;
   final VoidCallback onToggleClippedOnlyFilter;
+  final VoidCallback onToggleMattedOnlyFilter;
 
   /// The legend's MASTER opacity bar (R4 #6): per-move preview + one
   /// commit on release, over the rows the rail currently displays (the
@@ -224,6 +228,7 @@ class TimelineLegendMenus {
       take,
       kind,
       clip,
+      matte,
       fx,
       onion,
       visibility,
@@ -495,6 +500,28 @@ class TimelineLegendMenus {
         icon: editorActionIcon(RailLegendActionIds.soloClip),
         checked: rowFilter.clippedOnly,
         onSelected: legend.onToggleClippedOnlyFilter,
+      ),
+    ],
+  );
+
+  LegendFlyout? get matte => _bulkThenSolos(
+    (legend) => [
+      PanelFlyoutItem(
+        keyValue: 'legend-matte-clear',
+        label: AppText.strings.tlClearAllMattes,
+        shortcuts: const [RailLegendActionIds.matteClear],
+        icon: editorActionIcon(RailLegendActionIds.matteClear),
+        onSelected: legend.onClearAllMattes,
+      ),
+    ],
+    (legend) => [
+      PanelFlyoutItem(
+        keyValue: 'legend-filter-matte',
+        label: AppText.strings.tlSoloMattes,
+        shortcuts: const [RailLegendActionIds.soloMatte],
+        icon: editorActionIcon(RailLegendActionIds.soloMatte),
+        checked: rowFilter.mattedOnly,
+        onSelected: legend.onToggleMattedOnlyFilter,
       ),
     ],
   );

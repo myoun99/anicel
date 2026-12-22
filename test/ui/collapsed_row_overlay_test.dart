@@ -210,6 +210,7 @@ void main() {
     expect(rail.onToggleLayerOnionSkin, isNotNull);
     expect(rail.onToggleLanes, isNotNull);
     expect(rail.onToggleLayerClip, isNotNull);
+    expect(rail.matte, isNotNull);
     expect(rail.onLayerBlendModeSelected, isNotNull);
   });
 

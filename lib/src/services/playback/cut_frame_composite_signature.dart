@@ -8,6 +8,7 @@ import '../../models/frame_id.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
+import '../../models/track_matte.dart' show MatteReading;
 import '../cut_frame_composite_plan.dart';
 import '../layer_pose_matrix.dart' show LayerPlacement;
 import '../se_name_tag_plan.dart' show ResolvedSeNameTag;
@@ -353,6 +354,56 @@ final class CompositeClipSignature extends CompositeNodeSignature {
       'base: $base, scope: $scope)';
 }
 
+/// A row shown through its matte, as its signature: the row, what its
+/// matte's row draws there — a stroke on that is another picture — and what
+/// of it cuts.
+final class CompositeMatteSignature extends CompositeNodeSignature {
+  CompositeMatteSignature({
+    required this.node,
+    required List<CompositeNodeSignature> matte,
+    required this.by,
+    required this.opacity,
+    required this.blendMode,
+  }) : matte = List.unmodifiable(matte);
+
+  final CompositeNodeSignature node;
+  final List<CompositeNodeSignature> matte;
+  final MatteReading by;
+  final double opacity;
+  final LayerBlendMode blendMode;
+
+  @override
+  List<CompositeNodeSignature> get children => [node, ...matte];
+
+  @override
+  CompositeNodeSignature get asItsPicture => CompositeMatteSignature(
+    node: node,
+    matte: matte,
+    by: by,
+    opacity: 1,
+    blendMode: blendMode,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CompositeMatteSignature &&
+          other.opacity == opacity &&
+          other.blendMode == blendMode &&
+          other.by == by &&
+          other.node == node &&
+          listEquals(other.matte, matte);
+
+  @override
+  int get hashCode =>
+      Object.hash(opacity, blendMode, by, node, Object.hashAll(matte));
+
+  @override
+  String toString() =>
+      'CompositeMatteSignature(opacity: $opacity, blendMode: $blendMode, '
+      'by: $by, node: $node, matte: $matte)';
+}
+
 /// A clip's base made opaque, as its signature: the base it paints again.
 final class CompositeOpaqueSignature extends CompositeNodeSignature {
   const CompositeOpaqueSignature(this.of);
@@ -503,6 +554,7 @@ class CutFrameCompositeSignature {
         case CompositeAdjustmentSignature():
         case CompositeBackdropBlendSignature():
         case CompositeClipSignature():
+        case CompositeMatteSignature():
         case CompositeOpaqueSignature():
         case CompositeCelNumberSignature():
         case CompositeReadsRowsSignature():
@@ -541,9 +593,21 @@ CutFrameCompositeSignature computeCutFrameCompositeSignature({
   required Cut cut,
   required int frameIndex,
   required BrushFrameRevisionResolver revisionOf,
+}) => signatureOfTree(
+  filmTreeOf(cut, frameIndex),
+  canvasSize: cut.canvasSize,
+  revisionOf: revisionOf,
+);
+
+/// The signature of [tree] — a film's, or a picture's drawn apart from its
+/// cut ([treeDrawnApart]).
+CutFrameCompositeSignature signatureOfTree(
+  List<CompositeNode<CutFrameCompositeRow>> tree, {
+  required CanvasSize canvasSize,
+  required BrushFrameRevisionResolver revisionOf,
 }) => CutFrameCompositeSignature.of(
   mapCompositeLeaves(
-    filmTreeOf(cut, frameIndex),
+    tree,
     (row) => switch (row) {
       // R28 #13: the folder bypass rides the ENTRIES (poses and opacity
       // resolve through it), so the signature self-invalidates on a
@@ -573,7 +637,7 @@ CutFrameCompositeSignature computeCutFrameCompositeSignature({
       ),
     },
   ),
-  canvasSize: cut.canvasSize,
+  canvasSize: canvasSize,
 );
 
 /// [CutFrameCompositeSignature.of]'s walk: [tree]'s nodes as the
@@ -629,6 +693,20 @@ List<CompositeNodeSignature> _nodeSignaturesOf(
       CompositeOpaque(:final of) => CompositeOpaqueSignature(
         _nodeSignaturesOf([of]).single,
       ),
+      CompositeMatte(
+        node: final row,
+        :final matte,
+        :final by,
+        :final opacity,
+        :final blendMode,
+      ) =>
+        CompositeMatteSignature(
+          node: _nodeSignaturesOf([row]).single,
+          matte: _nodeSignaturesOf(matte),
+          by: by,
+          opacity: opacity,
+          blendMode: blendMode,
+        ),
       CompositeCelNumber(:final on, :final letters) =>
         CompositeCelNumberSignature(
           on: _nodeSignaturesOf([on]).single,

@@ -69,7 +69,7 @@ void main() {
     final asset = reopened.mediaPool.mediaAssets.single;
     final sources = projectMediaSources(
       project: reopened.repository.requireProject(),
-      projectFilePath: projectPath,
+      projectFile: () => projectFileAsRead(projectPath),
       mediaInFile: reopened.projectFile.mediaInFile,
     );
     expect(sources[asset.carry], isA<MediaArchiveBytes>());
@@ -163,7 +163,7 @@ void main() {
     final asset = reopened.mediaPool.mediaAssets.single;
     final sources = projectMediaSources(
       project: reopened.repository.requireProject(),
-      projectFilePath: second,
+      projectFile: () => projectFileAsRead(second),
       mediaInFile: reopened.projectFile.mediaInFile,
     );
     expect(sources[asset.carry], isA<MediaArchiveBytes>());

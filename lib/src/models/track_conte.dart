@@ -7,6 +7,7 @@ import 'conte_key.dart';
 import 'fx_basis.dart';
 import 'layer.dart';
 import 'layer_blend_mode.dart';
+import 'layer_color.dart';
 import 'layer_effect.dart';
 import 'layer_kind.dart';
 import 'layer_mark.dart';
@@ -220,6 +221,7 @@ final class ConteHead {
     required this.name,
     this.mark = LayerMark.none,
     this.blendMode = LayerBlendMode.normal,
+    this.layerColor,
     this.opacity = 1.0,
     this.isVisible = true,
     this.onTimesheet = true,
@@ -237,6 +239,7 @@ final class ConteHead {
     name: layer.name,
     mark: layer.mark,
     blendMode: layer.blendMode,
+    layerColor: layer.layerColor,
     opacity: layer.opacity,
     isVisible: layer.isVisible,
     onTimesheet: layer.onTimesheet,
@@ -252,6 +255,10 @@ final class ConteHead {
   final String name;
   final LayerMark mark;
   final LayerBlendMode blendMode;
+
+  /// The colour the row shows in ([Layer.layerColor]) — how it is laid, as
+  /// its blend is, so one for every cut as that is.
+  final LayerColor? layerColor;
   final double opacity;
   final bool isVisible;
 
@@ -276,6 +283,7 @@ final class ConteHead {
       row.name == name &&
       row.mark == mark &&
       row.blendMode == blendMode &&
+      row.layerColor == layerColor &&
       row.opacity == opacity &&
       row.isVisible == isVisible &&
       row.onTimesheet == onTimesheet &&
@@ -295,6 +303,7 @@ final class ConteHead {
           name: name,
           mark: mark,
           blendMode: blendMode,
+          layerColor: layerColor,
           opacity: opacity,
           isVisible: isVisible,
           onTimesheet: onTimesheet,
@@ -316,6 +325,7 @@ final class ConteHead {
       name: changed((layer) => layer.name, name),
       mark: changed((layer) => layer.mark, mark),
       blendMode: changed((layer) => layer.blendMode, blendMode),
+      layerColor: changed((layer) => layer.layerColor, layerColor),
       opacity: changed((layer) => layer.opacity, opacity),
       isVisible: changed((layer) => layer.isVisible, isVisible),
       onTimesheet: changed((layer) => layer.onTimesheet, onTimesheet),
@@ -347,6 +357,7 @@ final class ConteHead {
     'name': name,
     if (mark != LayerMark.none) 'mark': mark.toJson(),
     if (blendMode != LayerBlendMode.normal) 'blendMode': blendMode.toJson(),
+    if (layerColor case final color?) 'layerColor': color.toJson(),
     if (opacity != 1.0) 'opacity': opacity,
     if (!isVisible) 'isVisible': false,
     if (!onTimesheet) 'onTimesheet': false,
@@ -372,6 +383,7 @@ final class ConteHead {
         ? LayerMark.fromJson(json['mark'])
         : LayerMark.none,
     blendMode: LayerBlendMode.fromJson(json['blendMode']),
+    layerColor: LayerColor.fromJson(json['layerColor']),
     opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
     isVisible: json['isVisible'] as bool? ?? true,
     onTimesheet: json['onTimesheet'] as bool? ?? true,
@@ -401,6 +413,7 @@ final class ConteHead {
           other.name == name &&
           other.mark == mark &&
           other.blendMode == blendMode &&
+          other.layerColor == layerColor &&
           other.opacity == opacity &&
           other.isVisible == isVisible &&
           other.onTimesheet == onTimesheet &&
@@ -417,6 +430,7 @@ final class ConteHead {
     name,
     mark,
     blendMode,
+    layerColor,
     opacity,
     isVisible,
     onTimesheet,

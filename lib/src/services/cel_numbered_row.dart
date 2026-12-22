@@ -39,9 +39,10 @@ typedef RowPaint = ({
 /// off, and 5.8 with the groups in place (card
 /// paint-walk-redoes-the-same-work-each-step, Windows, profile).
 ///
-/// The letters say [text] ([celNumberText]) and stand where the number's
-/// keys put them on [paper] ([effectStandPose]) — unkeyed, where a row
-/// stands at rest.
+/// The letters write what [writingOf] says ([celNumberWriting]) — asked
+/// only of a row that holds a number — and stand where the number's keys
+/// put them on [paper] ([effectStandPose]) — unkeyed, where a row stands at
+/// rest.
 ///
 /// ⚠️The links after a number apply to their group, in the space a
 /// folder's do: on a row that its transform turns or scales, a blur after
@@ -57,7 +58,7 @@ typedef RowPaint = ({
 List<CompositeNode<P>> celNumberedRow<P>({
   required RowPaint paint,
   required P Function(RowPaint paint) rowOf,
-  required String text,
+  required CelNumberWriting Function() writingOf,
   required CanvasSize paper,
   required bool asOnePicture,
 }) {
@@ -69,6 +70,7 @@ List<CompositeNode<P>> celNumberedRow<P>({
   if (numbers.isEmpty) {
     return [CompositeLeaf<P>(rowOf(paint))];
   }
+  final writing = writingOf();
   final row = CompositeLeaf<P>(
     rowOf((
       opacity: 1,
@@ -91,7 +93,11 @@ List<CompositeNode<P>> celNumberedRow<P>({
       ...nodes,
       CompositeCelNumber<P>(
         on: row,
-        letters: celNumberLettersOf(effects[at], text: text, paper: paper),
+        letters: celNumberLettersOf(
+          effects[at],
+          writing: writing,
+          paper: paper,
+        ),
       ),
     ];
     if (after.isNotEmpty ||
@@ -113,19 +119,21 @@ List<CompositeNode<P>> celNumberedRow<P>({
   return List.unmodifiable(nodes);
 }
 
-/// What [number] — a resolved cel number — writes, saying [text]: the
+/// What [number] — a resolved cel number — writes, as [writing] says: the
 /// letters a row's tree lays, and the ones the canvas's box frames
 /// (F-477).
 CelNumberLetters celNumberLettersOf(
   ResolvedLayerEffect number, {
-  required String text,
+  required CelNumberWriting writing,
   required CanvasSize paper,
 }) {
   final stand = effectStandPose(number.stand!, paper);
   return CelNumberLetters(
-    text: text,
+    text: writing.text,
     color: number.color('ink'),
     center: stand.center,
     scale: stand.scale,
+    ring: writing.ring,
+    holdIn: writing.holdIn,
   );
 }

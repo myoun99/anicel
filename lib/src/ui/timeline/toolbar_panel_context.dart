@@ -18,7 +18,9 @@ import '../../models/track_transform_lane_carrier.dart'
     show trackIdOfTransformLaneCarrier;
 import '../../models/track_id.dart';
 import '../../models/working_panel.dart';
+import '../../native/os_clipboard.dart';
 import '../../services/command.dart' show WorkAhead;
+import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../dialogs/unread_cel_window.dart'
@@ -27,6 +29,7 @@ import '../editor_command_actions.dart'
     show createActiveInstance, refuseForUnreadRows;
 import '../editor_session_manager.dart';
 import '../paste_linked_asking_first.dart';
+import '../paste_outside_picture.dart';
 import '../session/block_naming.dart'
     show AutoNameCuts, AutoNamePlan, AutoNameTargets;
 import '../session/effects_and_fx.dart'
@@ -81,6 +84,14 @@ abstract class ToolbarPanelContext {
   /// the timeline panel can name.
   bool get canAddAttachedLayer;
   void addAttachedLayer(AttachedPlacement placement, {AttachedMode mode});
+
+  /// The row the LAYER COLOUR's button presses — the press spreads over the
+  /// selected rows as a row's own buttons do
+  /// (`RowSelectionVerbs.pressAcross`), so it is one of them: the one stood
+  /// on, else the first that shows in a colour at all
+  /// ([LayerKind.takesLayerColor]). With none selected, the row stood on.
+  /// Null where no such row takes one.
+  LayerId? get layerColorRow;
 
   /// Whether the session's ACTIVE-LAYER menu verbs (the layer menu, the
   /// frame menu's duplicates) are THIS panel's own subject.
@@ -179,6 +190,12 @@ abstract class ToolbarPanelContext {
   bool get canPasteIndependentFrame;
   void pasteIndependentFrame();
 
+  /// Whether an independent paste here puts down the picture copied
+  /// elsewhere, and no board of the app's ([AppClipboard.outside]) — and
+  /// that paste.
+  bool get pastesOutsidePicture;
+  void pasteTheOutsidePicture();
+
   bool get canPasteLinkedFrame;
   void pasteLinkedFrame();
 
@@ -254,7 +271,9 @@ abstract class ToolbarPanelContext {
 /// 🗣️F-551 (유저 2026-11-04): each press is taken behind the app's one wait
 /// window, under its action's name ([_behindTheWaitWindow]) — where it lands
 /// on more than one drawing (F-566). 링크 붙여넣기 puts up its own
-/// ([pasteLinkedFrame]): its question comes between two of them.
+/// ([pasteLinkedFrame]): its question comes between two of them. And so
+/// does a paste of the picture copied elsewhere ([pasteTheOutsidePicture]):
+/// it comes in as a file does, all of it a wait.
 extension ToolbarSharedPresses on ToolbarPanelContext {
   void Function()? get cutPress => canCutRun
       ? _behindTheWaitWindow(
@@ -278,14 +297,22 @@ extension ToolbarSharedPresses on ToolbarPanelContext {
         )
       : null;
 
-  void Function()? get pasteIndependentPress => canPasteIndependentFrame
-      ? _behindTheWaitWindow(
-          EditorActionIds.editPasteIndependent,
-          pasteIndependentFrame,
-          reaches: () => (blocks: drawingsPasted, ahead: null),
-          holding: () => independentPasteAhead,
-        )
-      : null;
+  /// ⚠️Which was copied last is asked as it is PRESSED: the button is built
+  /// again when it lights or dims, and it stays lit from a copy of the app's
+  /// to one made elsewhere after it.
+  void Function()? get pasteIndependentPress {
+    if (!canPasteIndependentFrame) {
+      return null;
+    }
+    final pasteTheBoard = _behindTheWaitWindow(
+      EditorActionIds.editPasteIndependent,
+      pasteIndependentFrame,
+      reaches: () => (blocks: drawingsPasted, ahead: null),
+      holding: () => independentPasteAhead,
+    );
+    return () =>
+        pastesOutsidePicture ? pasteTheOutsidePicture() : pasteTheBoard();
+  }
 
   void Function()? get pasteLinkedPress =>
       canPasteLinkedFrame ? pasteLinkedFrame : null;
@@ -642,7 +669,28 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   };
 
   @override
-  bool get canPasteIndependentFrame => _pastesCuts
+  bool get pastesOutsidePicture => session.appClipboard.outside.inHand;
+
+  /// A wait, so nothing without a place to put its window up ([waitIn]).
+  @override
+  void pasteTheOutsidePicture() {
+    if (waitIn case final context?) {
+      unawaited(
+        pasteOutsidePicture(
+          context,
+          session,
+          window: AppWaitWindow.pasting(
+            editorActionLabel(EditorActionIds.editPasteIndependent),
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  bool get canPasteIndependentFrame => pastesOutsidePicture
+      ? canPasteOutsidePicture(session)
+      : _pastesCuts
       ? session.cutClipboard.canPaste
       : _pastesRows
       ? session.layerClipboard.canPasteRows
@@ -854,12 +902,46 @@ Listenable toolbarGateNews(EditorSessionManager session) => Listenable.merge([
   // so a board that holds a piece opens the 색 편집 head over one
   // ([PixelVerbs.canOpenColourEdit]) — with no notify and no seek.
   session.appClipboard.pixels,
+  // The OS's clipboard changed: a picture copied elsewhere lights the two
+  // pastes, and one copied over dims them — while nothing here moved.
+  OsClipboard.here,
   // The rows the rail draws — a section toggle, a fold, a twirl, the filter
   // — which no notify carries; the storyboard's gates ask its rows, and its
   // host was built again on them. ⛔MUTANT SURVIVES (2026-10-24): no suite
   // folds a row under a gate that reads it; it stays for the read.
   session.railView.drawn,
 ]);
+
+/// [ToolbarPanelContext.layerColorRow] for a panel whose row stood on is
+/// [standing].
+LayerId? _layerColorRowOf(
+  EditorSessionManager session, {
+  required LayerId? standing,
+}) {
+  final project = session.repository.currentProject;
+  final verbs = session.rowSelectionVerbs;
+  final selected = [
+    for (final row in session.rowSelection.value)
+      if (row is LayerRowAddress) row.layerId,
+  ];
+  final reached = selected.isEmpty
+      ? [?standing]
+      : [
+          ...selected.where((id) => verbs.layerActedOn(id) == standing),
+          ...selected,
+        ];
+  return reached
+      .where(
+        (id) =>
+            project != null &&
+            (layerAnywhereOrNull(
+                  project,
+                  verbs.layerActedOn(id),
+                )?.kind.takesLayerColor ??
+                false),
+      )
+      .firstOrNull;
+}
 
 /// The panel being worked in ([EditorSessionManager.workingPanel]) as its
 /// pill's context: what a key presses the buttons of, and a panel with no
@@ -919,6 +1001,10 @@ class TimelineToolbarPanelContext
     AttachedPlacement placement, {
     AttachedMode mode = AttachedMode.synced,
   }) => session.folders.addAttachedLayer(placement, mode: mode);
+
+  @override
+  LayerId? get layerColorRow =>
+      _layerColorRowOf(session, standing: session.activeLayerId);
 
   @override
   bool get servesActiveLayerVerbs => true;
@@ -1190,6 +1276,13 @@ class StoryboardToolbarPanelContext
     AttachedPlacement placement, {
     AttachedMode mode = AttachedMode.synced,
   }) => _projectedCell?.addAttachedLayer(placement, mode: mode);
+
+  /// A projection row stood on is the timeline's own row ([_projectedCell]).
+  @override
+  LayerId? get layerColorRow => _layerColorRowOf(
+    session,
+    standing: _projectedCell == null ? null : session.activeLayerId,
+  );
 
   @override
   bool get servesActiveLayerVerbs => false;

@@ -32,6 +32,7 @@ import '../../models/new_row_placement.dart' show newRowPlacement;
 import '../../models/pasteboard_bounds.dart' show PasteboardSize;
 import '../../models/se_name_tag.dart';
 import '../../models/se_sound.dart';
+import '../../models/label_words.dart';
 import '../../models/project.dart';
 import '../../models/property_track.dart' show PropertyKey;
 import '../../models/project_background.dart';
@@ -40,6 +41,7 @@ import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/exposure_memo.dart';
 import '../../models/track_id.dart';
+import '../../models/track_matte.dart';
 import '../../models/track_transitions.dart';
 import '../../models/transform_track.dart';
 import '../bitmap_surface_geometry.dart' show CelTextSetter;
@@ -104,12 +106,14 @@ import 'update_layer_reference_command.dart';
 import 'update_layer_se_sound_command.dart';
 import 'update_layer_timeline_command.dart';
 import 'update_layer_transform_enabled_command.dart';
+import 'update_project_label_words_command.dart';
 import 'update_project_se_lines_read_command.dart';
 import 'update_layer_kind_command.dart';
 import 'update_layer_mark_command.dart';
 import 'update_layer_name_command.dart';
 import 'update_layer_effects_command.dart';
 import 'update_layer_clip_command.dart';
+import 'update_layer_matte_command.dart';
 import 'update_layer_timesheet_command.dart';
 import 'update_layer_transform_command.dart';
 import 'update_media_assets_command.dart';
@@ -262,15 +266,14 @@ class CutCommandCoordinator {
   );
   void updateCutNote({
     required CutId cutId,
-    required int page,
     required String note,
     SheetMemoSide side = SheetMemoSide.left,
-  }) => _cuts.updateCutNote(cutId: cutId, page: page, note: note, side: side);
-  void saveCutSettings({
+  }) => _cuts.updateCutNote(cutId: cutId, note: note, side: side);
+  void saveCutStaff({
     required List<CutId> cutIds,
     required Map<LayerMark, String> names,
     Set<LayerProcess>? openFolds,
-  }) => _cuts.saveCutSettings(
+  }) => _cuts.saveCutStaff(
     cutIds: cutIds,
     names: names,
     openFolds: openFolds,
@@ -1069,6 +1072,9 @@ class CutCommandCoordinator {
       _projectSettings.setProjectPasteboardInUse(inUse);
   void setProjectSeLinesRead(bool read) =>
       _projectSettings.setProjectSeLinesRead(read);
+
+  void setProjectLabelWords(LabelWords words) =>
+      _projectSettings.setProjectLabelWords(words);
   Future<void> cutProjectPasteboardAhead({
     PasteboardSize? size,
     bool? inUse,
@@ -1164,6 +1170,20 @@ class CutCommandCoordinator {
       cutId: cutId,
       layerId: layerId,
       clipsToBelow: clipsToBelow,
+    ),
+  );
+
+  void setLayerMatte({
+    required LayerId layerId,
+    required TrackMatte? matte,
+  }) => _executeIfChanged(
+    subject: _requireLayerAnywhere(layerId),
+    value: matte,
+    read: (layer) => layer.matte,
+    command: (_) => UpdateLayerMatteCommand(
+      repository: repository,
+      layerId: layerId,
+      matte: matte,
     ),
   );
 

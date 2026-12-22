@@ -242,7 +242,7 @@ void main() {
         reason: '⛔premise: four held, room for five',
       );
 
-      budgetOf(s).letGoUnwanted(pictures.keyOf(frame(9)));
+      await budgetOf(s).letGoUnwanted(pictures.keyOf(frame(9)));
       expect(
         held(s, cut, 9),
         isFalse,

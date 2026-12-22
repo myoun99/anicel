@@ -195,6 +195,16 @@ ImportWarning clippingNotApplied(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A row shown through a track matte the file it went to cannot show it
+/// through — a folder of a PSD; a row After Effects lays in another comp
+/// than its matte — gone there whole, and named, as what else a file could
+/// not hold is (🗣️I-117-Q2).
+ImportWarning trackMatteNotApplied(String name) => ImportWarning(
+  'trackMatteNotApplied',
+  '{name}: track matte not applied.',
+  {'name': name},
+);
+
 /// A layer whose mask, switched on, came in unapplied — a folder's (유저
 /// 10-07: 「폴더마스크는 나중에 구현할예정」), a text layer's, one this
 /// import cannot read — named, as every decoder says it. A mask that is
@@ -230,15 +240,74 @@ ImportWarning borderTypeAsBlack(String name) => ImportWarning(
   {'name': name},
 );
 
-/// A layer's blend After Effects has none of — a glow's dodge or add —
-/// written as the nearest it has, named by the layer that wears it: what an
-/// export left out, said when it ends (🗣️I-117-Q2).
-ImportWarning blendAsNearest(String name, String mode, String nearest) =>
+/// A mask whose Mode or Inverted changes along the cut, which After Effects
+/// keys neither of, written as what they are where the cut opens, named by
+/// the layer that wears it: what an export left out, said when it ends
+/// (🗣️I-117-Q2).
+ImportWarning maskModeAsItOpens(String name) => ImportWarning(
+  'maskModeAsItOpens',
+  "{name}: After Effects cannot key a mask's Mode and Inverted — written "
+      'as they are on the first frame.',
+  {'name': name},
+);
+
+/// A direction of the cut [name] whose term is none of the TDTS's, which
+/// writes a term by its number alone — S.I, a term of the user's own, a
+/// note. Not written there (🗣️a-timesheet-exports-as-tdts-Q2, 유저
+/// 2026-12-18), and said when the export ends (🗣️I-117-Q2).
+ImportWarning tdtsHasNoSuchTerm(String name, String term) => ImportWarning(
+  'tdtsHasNoSuchTerm',
+  '{name}: a TDTS has no number for the instruction "{term}" — not written.',
+  {'name': name, 'term': term},
+);
+
+/// One the TDTS has by its strength alone — a DF, a FOG, a Blur — with none
+/// picked for it ([tdtsHasNoSuchTerm]'s kin: this one is written once it is).
+ImportWarning tdtsHasTermByStrength(String name, String term) => ImportWarning(
+  'tdtsHasTermByStrength',
+  '{name}: a TDTS has "{term}" by its strength only — not written where '
+      'none was picked.',
+  {'name': name, 'term': term},
+);
+
+/// What the cut [name]'s instructions say beside their terms — a text, an
+/// A → B: a TDTS holds the term's number and nothing else.
+ImportWarning tdtsHasNoWritingBeside(String name) => ImportWarning(
+  'tdtsHasNoWritingBeside',
+  '{name}: a TDTS has no place for the text and the A → B of an '
+      'instruction — not written.',
+  {'name': name},
+);
+
+/// The timesheet of the cut [name] went to a file of its own: none of the
+/// TDTS files picked to take it as a tab has a sheet of it (I-231).
+ImportWarning tdtsHandedOverLacks(String name) => ImportWarning(
+  'tdtsHandedOverLacks',
+  '{name}: none of the files picked has a sheet of this cut — exported as a '
+      'file of its own.',
+  {'name': name},
+);
+
+/// A direction of the cut [name] whose term the Toei's program has not: it
+/// shows there as the wedge of a fade with no name on it (관제 2026-12-20,
+/// the program itself, v3.8.0). The XDTS holds its name all the same —
+/// Clip Studio writes it out — so it is said, as what a TDTS leaves out is
+/// ([tdtsHasNoSuchTerm]).
+ImportWarning xdtsTermToeiLacks(String name, String term) => ImportWarning(
+  'xdtsTermToeiLacks',
+  '{name}: the Toei digital timesheet has no instruction "{term}" — it '
+      'shows there as a fade with no name.',
+  {'name': name, 'term': term},
+);
+
+/// One the Toei's program has by its strength alone, with none picked for it
+/// ([xdtsTermToeiLacks]'s kin, as [tdtsHasTermByStrength] is the TDTS's).
+ImportWarning xdtsTermToeiHasByStrength(String name, String term) =>
     ImportWarning(
-      'blendAsNearest',
-      '{name}: blend mode "{mode}" is not in After Effects — written as '
-          '"{nearest}".',
-      {'name': name, 'mode': mode, 'nearest': nearest},
+      'xdtsTermToeiHasByStrength',
+      '{name}: the Toei digital timesheet has "{term}" by its strength only '
+          '— with none picked it shows there as a fade with no name.',
+      {'name': name, 'term': term},
     );
 
 /// A layer that was locked, come in unlocked — no row here carries a lock

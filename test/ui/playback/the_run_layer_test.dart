@@ -24,6 +24,13 @@ import 'package:anicel/src/ui/playback/playback_run_layer.dart';
 /// played on until the camera view moved onto the canvas (10-10); the
 /// picture here is a stand-in that changes as the run's frame does, and
 /// nothing else.
+/// A progress that says whether anything hears it.
+class _Heard extends ValueNotifier<PrerenderProgress> {
+  _Heard(super.value);
+
+  bool get isHeard => hasListeners;
+}
+
 void main() {
   // Under the law the app draws by: a frame that was asked for only to
   // look, and changed nothing, is not drawn.
@@ -158,6 +165,107 @@ void main() {
     await tester.pump();
   });
 
+  const barKey = ValueKey<String>('canvas-playback-progress');
+  double shownBy(WidgetTester tester) =>
+      tester.widget<LinearProgressIndicator>(find.byKey(barKey)).value!;
+
+  /// 🔬The walk lands pictures ahead of the playhead between the film's
+  /// frames, and each was a frame drawn (Surface Pro 11, 12-20: 627 in ten
+  /// seconds of film at 24 a second).
+  testWidgets('🚨and the bar moves with it: pictures landing beside the run '
+      'draw nothing of their own', (tester) async {
+    final run = controller();
+    final progress = ValueNotifier(
+      const PrerenderProgress(cached: 0, total: 100),
+    );
+    addTearDown(progress.dispose);
+    run.play(scope: PlaybackScope.activeCut);
+    await pumpLayer(tester, run, progress: progress);
+    await tester.pump();
+    final drawn = binding.drawnFrames;
+    var changes = 0;
+    var frame = run.position!.localFrameIndex;
+    for (var screen = 1; screen <= 60; screen += 1) {
+      progress.value = PrerenderProgress(cached: screen, total: 100);
+      await tester.pump(const Duration(microseconds: 16667));
+      final now = run.position!.localFrameIndex;
+      if (now != frame) {
+        changes += 1;
+        frame = now;
+        expect(
+          shownBy(tester),
+          screen / 100,
+          reason: 'in the frame the film changed in, not the one after',
+        );
+      }
+    }
+
+    expect(changes, 10, reason: '⛔premise: ten frames went by');
+    expect(binding.drawnFrames - drawn, changes);
+
+    progress.value = const PrerenderProgress(cached: 99, total: 100);
+    run.stop();
+    await tester.pump();
+    expect(shownBy(tester), 0.99, reason: 'no film to wait for');
+  });
+
+  testWidgets('a bar taken down before the film it waited for goes quietly', (
+    tester,
+  ) async {
+    final run = controller();
+    final progress = ValueNotifier(
+      const PrerenderProgress(cached: 0, total: 4),
+    );
+    addTearDown(progress.dispose);
+    run.play(scope: PlaybackScope.activeCut);
+    await pumpLayer(tester, run, progress: progress);
+
+    progress.value = const PrerenderProgress(cached: 3, total: 4);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    run.stop();
+  });
+
+  testWidgets('while a run waits for its picture the bar moves as they '
+      'come', (tester) async {
+    final run = controller()..waitsOn = (frame, {required placed}) => true;
+    final progress = ValueNotifier(
+      const PrerenderProgress(cached: 0, total: 4),
+    );
+    addTearDown(progress.dispose);
+    run.play(scope: PlaybackScope.activeCut);
+    await pumpLayer(tester, run, progress: progress);
+    expect(run.isWaiting, isTrue, reason: '⛔premise');
+
+    progress.value = const PrerenderProgress(cached: 3, total: 4);
+    await tester.pump();
+    expect(shownBy(tester), 0.75);
+
+    run.stop();
+    await tester.pump();
+  });
+
+  testWidgets('a layer given another run\'s progress shows that one, and '
+      'hears the one before no more', (tester) async {
+    final run = controller();
+    final before = _Heard(const PrerenderProgress(cached: 1, total: 4));
+    final after = _Heard(const PrerenderProgress(cached: 2, total: 4));
+    addTearDown(before.dispose);
+    addTearDown(after.dispose);
+    await pumpLayer(tester, run, progress: before);
+    await pumpLayer(tester, run, progress: after);
+    expect(shownBy(tester), 0.5);
+
+    after.value = const PrerenderProgress(cached: 3, total: 4);
+    await tester.pump();
+    expect(shownBy(tester), 0.75);
+
+    expect(before.isHeard, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    expect(after.isHeard, isFalse, reason: 'taken down');
+  });
+
   /// 유저 답 F-296-Q5 (2026-10-08): 「자리를 늘 두는 막대로 바꾼다」. ↩️It
   /// was a strip with the words 「caching N/M」 that came while pictures were
   /// being made and went when they were — 없다가 생기는 UI.
@@ -168,14 +276,10 @@ void main() {
       const PrerenderProgress(cached: 1, total: 4),
     );
     addTearDown(progress.dispose);
-    const barKey = ValueKey<String>('canvas-playback-progress');
-    double shown() =>
-        tester.widget<LinearProgressIndicator>(find.byKey(barKey)).value!;
 
-    run.play(scope: PlaybackScope.activeCut);
     await pumpLayer(tester, run, progress: progress);
 
-    expect(shown(), 0.25);
+    expect(shownBy(tester), 0.25);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey<String>('canvas-playback-view')),
@@ -188,13 +292,14 @@ void main() {
     progress.value = const PrerenderProgress(cached: 4, total: 4);
     await tester.pump();
     expect(find.byKey(barKey), findsOneWidget, reason: 'its seat is kept');
-    expect(shown(), 1);
+    expect(shownBy(tester), 1);
 
     progress.value = PrerenderProgress.none;
     await tester.pump();
-    expect(shown(), 1, reason: 'nothing asked for is nothing left to make');
-
-    run.stop();
-    await tester.pump();
+    expect(
+      shownBy(tester),
+      1,
+      reason: 'nothing asked for is nothing left to make',
+    );
   });
 }

@@ -104,17 +104,6 @@ class CutUnderPlayhead {
     );
   }
 
-  /// The playhead's frame inside the cut [resolve] names — cheap enough for
-  /// a paint per tick: playback's own local frame, the editing playhead
-  /// otherwise.
-  int get localFrame {
-    final editing = _controllers.timelineController.currentFrameIndex;
-    if (_playing) {
-      final position = _playbackRig.playback.position;
-      return position == null ? editing : _ownFrameOf(position);
-    }
-    return editing;
-  }
 
   /// A LIVE scrub's parked track frame — always a gap since I-57 ②; null
   /// when no drag in progress parks the playhead. Only a live scrub asks

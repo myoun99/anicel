@@ -312,7 +312,7 @@ void main() {
       expect(brushSpacingFor(_dab(pressure: 0.5), shape), closeTo(0.1, 1e-12));
     });
 
-    test('🚨never below the 1% floor, however low the curve goes', () {
+    test('🚨never below the finest, however low the curve goes', () {
       expect(
         brushSpacingFor(_dab(pressure: 0.0), shape),
         BrushShape.minSpacing,

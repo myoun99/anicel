@@ -17,7 +17,9 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/diagnostics/memory_black_box.dart';
+import 'package:anicel/src/services/import/clip_container.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/menu/project_open_door.dart';
@@ -88,6 +90,9 @@ void main() {
   ///
   /// [clearBg] leaves BG's picture with no ink.
   ///
+  /// [piled] puts so many plain layers more on top, each a picture of its
+  /// own.
+  ///
   /// [bgAt] is where BG's top-left stands.
   String writeClip({
     bool troubled = false,
@@ -95,6 +100,7 @@ void main() {
     bool papered = false,
     _Masked? masked,
     bool clearBg = false,
+    int piled = 0,
     (int, int) bgAt = (120, 50),
   }) {
     final attribute = offscreenAttributeBytes(
@@ -174,6 +180,8 @@ void main() {
           ? 8
           : strokes != null
           ? 11
+          : piled > 0
+          ? 1001
           : 0;
       // id, name, type, folder, composite, uuid, x, y, child, next,
       // render, animation.
@@ -193,6 +201,12 @@ void main() {
           [10, 'lost', 1, 0, 0, '', 0, 0, 0, 0, 106, 0],
         ],
         if (strokes != null) [11, 'lines', 1, 0, 0, '', 30, 40, 0, 0, 107, 0],
+        // Each is next to the one before it, the last to none.
+        for (var at = piled; at > 0; at -= 1)
+          [
+            ...[1000 + at, 'more $at', 1, 0, 0, '', 0, 0, 0],
+            ...[(1001 + at) % (1001 + piled), 2000 + at, 0],
+          ],
       ]) {
         layer.execute(row);
       }
@@ -323,6 +337,15 @@ void main() {
       for (var i = 0; i < 4; i += 1) {
         offscreen.execute([300 + i, attribute, externalId(1 + i)]);
       }
+      for (var at = 1; at <= piled; at += 1) {
+        db.execute('''
+          INSERT INTO Mipmap(MainId, BaseMipmapInfo)
+            VALUES (${2000 + at}, ${3000 + at});
+          INSERT INTO MipmapInfo(MainId, ThisScale, Offscreen, NextIndex)
+            VALUES (${3000 + at}, 100, ${4000 + at}, 0);
+        ''');
+        offscreen.execute([4000 + at, attribute, externalId(2)]);
+      }
       offscreen.close();
       final track = db.prepare(
         'INSERT INTO Track(MainId, TrackNextIndex, TrackKind, '
@@ -444,10 +467,12 @@ void main() {
     );
   });
 
-  testWidgets('🚨the open window\'s Cancel stops the bake after the picture in '
+  testWidgets('🚨the open window\'s Cancel stops the bake after the pictures in '
       'hand, and no tab opens — card clip-import-hangs-on-three-samples: it '
       'went grey and the window stood until the import ended', (tester) async {
-    final path = writeClip();
+    // More than are ever in hand at once (eight): each worker reads its own
+    // picture, so as many as there are turns come back together.
+    final path = writeClip(piled: 20);
     MemoryBlackBox.reset();
     final projects = OpenProjects(
       first: createDefaultProject(),
@@ -486,8 +511,8 @@ void main() {
         for (final fraction in told)
           if (fraction > 0.5) fraction,
       ],
-      [0.5 + 0.25 / 2],
-      reason: 'one picture of four, then the stop',
+      allOf(isNotEmpty, hasLength(lessThanOrEqualTo(8))),
+      reason: 'the pictures in hand, of 24, then the stop',
     );
     expect(told, contains(0.5), reason: 'the database read whole');
     expect(
@@ -594,6 +619,39 @@ void main() {
     expect(alphaAt(27, 37), 255);
     expect(alphaAt(19, 30), 0);
     expect(alphaAt(28, 38), 0);
+  });
+
+  // Card opening-a-clip-stalls-the-ui-at-its-two-ends: the worker that
+  // decodes a picture reads it, into memory of the process's allocator —
+  // no list the collector is told of, here or there.
+  test('🚨each picture is read where it is decoded, and what was read is '
+      'given back', () async {
+    final clip = writeClip();
+    final file = File(clip).openSync();
+    final lengths = {
+      for (final place in ClipContainer.indexOf(file).externals.values)
+        place.length,
+    };
+    file.closeSync();
+    final before = {
+      for (final length in lengths)
+        length: (
+          laid: TileBlocks.debugLaid(length),
+          held: TileBlocks.debugHeld(length),
+        ),
+    };
+
+    final opened = await openedClip(clip);
+    addTearDown(opened!.session.dispose);
+
+    final read = [
+      for (final length in lengths)
+        if (TileBlocks.debugLaid(length) > before[length]!.laid) length,
+    ];
+    expect(read, isNotEmpty, reason: 'the pictures\' blocks');
+    for (final length in read) {
+      expect(TileBlocks.debugHeld(length), before[length]!.held);
+    }
   });
 
   test('a picture with no ink leaves its cel as one never drawn on — '

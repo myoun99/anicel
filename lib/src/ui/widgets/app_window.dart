@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'app_tooltip.dart';
 import 'app_icon_button.dart';
 import 'ellipsis_text.dart';
+import 'owning_axis_grip.dart';
 import 'press_outside_closes.dart';
 import 'settings_rows.dart' show settingsHelpTooltip;
+import 'package:flutter/gestures.dart' show DragGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show
@@ -15,6 +17,9 @@ import 'package:flutter/rendering.dart'
         RenderBoxContainerDefaultsMixin,
         RenderProxyBox;
 
+import '../layout/device_grid.dart';
+import '../layout/device_grid_scroll_controller.dart';
+import '../layout/seated_on_the_grid.dart';
 import '../theme/app_scroll_behavior.dart';
 
 import '../theme/app_theme.dart';
@@ -148,7 +153,7 @@ class AppWindow extends StatelessWidget {
     this.footerBetween,
     this.footerNote,
     this.onClose,
-    this.onTitleDrag,
+    this.titleGrip,
     this.width,
     this.minWidth = 264,
     this.maxWidth = 720,
@@ -222,8 +227,15 @@ class AppWindow extends StatelessWidget {
   /// screen.
   final List<AppWindowAction> leadingActions;
 
-  /// What fills a spread footer between its two ends ([leadingActions]).
+  /// What fills a spread footer between its two ends ([leadingActions]) —
+  /// and, with no [leadingActions], stands at the footer's left with
+  /// [actions] at its right: a line the window says beside its one answer
+  /// (the first launch's window, as drawn and settled — 🗣️유저 2026-12-20,
+  /// the-first-run-window-tries-the-pen: 「좋아 그렇게하자」).
   final Widget? footerBetween;
+
+  /// Whether the footer is a SPREAD ([leadingActions], [footerBetween]).
+  bool get _spreads => leadingActions.isNotEmpty || footerBetween != null;
 
   /// A status line ABOVE the action row (export progress, a warning).
   /// It gets its own row because the actions own the footer's full width —
@@ -233,10 +245,11 @@ class AppWindow extends StatelessWidget {
   /// Null hides the close button (a window that must be answered).
   final VoidCallback? onClose;
 
-  /// Moves the window by its title bar — a window its HOST places
-  /// ([FloatingAppWindow]) rather than the dialog route, which centres it
-  /// inside its inset. Null for a window the route places.
-  final GestureDragUpdateCallback? onTitleDrag;
+  /// Moves the window by its title bar ([OwningAxisGrip]'s `configure`) — a
+  /// window its HOST places ([FloatingAppWindow]) rather than the dialog
+  /// route, which centres it inside its inset. Null for a window the route
+  /// places.
+  final void Function(DragGestureRecognizer recognizer)? titleGrip;
 
   /// A fixed width, or null to size between [minWidth] and [maxWidth].
   ///
@@ -299,6 +312,10 @@ class AppWindow extends StatelessWidget {
     );
   }
 
+  /// Whether [screen] leaves a window room to stand [width] wide.
+  static bool hasRoomFor(double width, BoxConstraints screen) =>
+      width <= _roomLeft(screen).width;
+
   /// The room the dialog leaves a window: [screen] less the dialog's own
   /// inset.
   ///
@@ -322,7 +339,12 @@ class AppWindow extends StatelessWidget {
   Widget build(BuildContext context) {
     final body = _WindowEnter(
       press: actions.where((action) => action.enters).firstOrNull?.onPressed,
-      child: Padding(padding: bodyPadding, child: this.body),
+      child: Padding(
+        padding: DeviceGrid.of(
+          context,
+        ).insets(bodyPadding.resolve(Directionality.of(context))),
+        child: this.body,
+      ),
     );
     // F-712: every window closes on a press outside it the moment the press
     // comes down, a drag as much as a click.
@@ -332,15 +354,30 @@ class AppWindow extends StatelessWidget {
     );
   }
 
+  /// 🚨On whole device pixels, in and around it ([DeviceGrid]): a window
+  /// may hold a canvas, and one between two device rows draws a line at
+  /// every edge of its tiles ([SeatsItsWindow]).
   Widget _dialog(BuildContext context, Widget body) {
     final theme = Theme.of(context);
-    return Dialog(
-      key: windowKey,
-      // A window the hand places stands where it was put, not inside the
-      // route's inset ([onTitleDrag]).
-      insetPadding: onTitleDrag == null ? null : EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
+    final inset = theme.dialogTheme.insetPadding;
+    return SeatsItsWindow(
+      child: Dialog(
+        key: windowKey,
+        // A window the hand places stands where it was put, not inside the
+        // route's inset ([titleGrip]).
+        insetPadding: titleGrip == null
+            ? inset == null
+                  ? null
+                  : DeviceGrid.of(context).insets(inset)
+            : EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: CentredOnTheGrid(child: _surface(context, theme, body)),
+      ),
+    );
+  }
+
+  Widget _surface(BuildContext context, ThemeData theme, Widget body) =>
+      ConstrainedBox(
         constraints: switch (width) {
           final least? => BoxConstraints(minWidth: least),
           null => BoxConstraints(minWidth: minWidth, maxWidth: maxWidth),
@@ -354,7 +391,8 @@ class AppWindow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _LendsNoWidth(child: _titleBar(context, theme)),
-                if (tabs.isNotEmpty) _LendsNoWidth(child: _tabBar(theme)),
+                if (tabs.isNotEmpty)
+                  _LendsNoWidth(child: _tabBar(context, theme)),
                 if (height != null)
                   Expanded(
                     child: _LendsNoWidth(
@@ -365,25 +403,21 @@ class AppWindow extends StatelessWidget {
                   Flexible(child: _LendsNoWidth(child: _scrolled(body)))
                 else
                   Flexible(child: _LendsNoWidth(child: body)),
-                if (actions.isNotEmpty ||
-                    leadingActions.isNotEmpty ||
-                    footerNote != null)
+                if (actions.isNotEmpty || _spreads || footerNote != null)
                   _footer(theme),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
 
-  Widget _scrolled(Widget body) =>
-      SingleChildScrollView(primary: false, child: body);
+
+  Widget _scrolled(Widget body) => _ScrolledBody(child: body);
 
   Widget _titleBar(BuildContext context, ThemeData theme) {
     final colorScheme = theme.colorScheme;
     return Container(
-      height: titleBarHeight,
+      height: DeviceGrid.of(context).position(titleBarHeight),
       padding: EdgeInsets.only(left: 10, right: onClose == null ? 10 : 4),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest,
@@ -420,22 +454,22 @@ class AppWindow extends StatelessWidget {
         fontWeight: FontWeight.w500,
       ),
     );
-    final onTitleDrag = this.onTitleDrag;
-    if (onTitleDrag == null) {
+    final titleGrip = this.titleGrip;
+    if (titleGrip == null) {
       return text;
     }
-    return GestureDetector(
+    return OwningAxisGrip(
       key: const ValueKey<String>('app-window-title-drag'),
-      behavior: HitTestBehavior.opaque,
-      onPanUpdate: onTitleDrag,
+      axis: null,
+      configure: titleGrip,
       child: Align(alignment: Alignment.centerLeft, child: text),
     );
   }
 
-  Widget _tabBar(ThemeData theme) {
+  Widget _tabBar(BuildContext context, ThemeData theme) {
     final colorScheme = theme.colorScheme;
     return Container(
-      height: tabBarHeight,
+      height: DeviceGrid.of(context).position(tabBarHeight),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
@@ -506,7 +540,7 @@ class AppWindow extends StatelessWidget {
             _LendsNoWidth(child: footerNote),
             if (actions.isNotEmpty) const SizedBox(height: 8),
           ],
-          if (leadingActions.isNotEmpty)
+          if (_spreads)
             _spreadActions()
           else if (actions.isNotEmpty)
             Row(
@@ -532,6 +566,37 @@ class AppWindow extends StatelessWidget {
       footerBetween ?? const SizedBox.shrink(),
       for (final action in _laidActions) AppWindowActionButton(action),
     ],
+  );
+}
+
+/// A window's body that scrolls when it outgrows it, landed on whole device
+/// pixels wherever it is scrolled to ([DeviceGridScrollBody]).
+class _ScrolledBody extends StatefulWidget {
+  const _ScrolledBody({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ScrolledBody> createState() => _ScrolledBodyState();
+}
+
+class _ScrolledBodyState extends State<_ScrolledBody> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    controller: _controller,
+    child: DeviceGridScrollBody(
+      controller: _controller,
+      axisDirection: AxisDirection.down,
+      child: widget.child,
+    ),
   );
 }
 

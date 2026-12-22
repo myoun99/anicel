@@ -25,12 +25,15 @@ class PixelVerbSettings {
     this.binarizeThreshold = 128,
     this.deleteColourTolerance = 0,
     this.keepColourTolerance = 0,
+    this.targetColour = defaultTargetColour,
+    this.replaceTargetTolerance = 0,
   }) : assert(
          binarizeThreshold >= lowestBinarizeThreshold &&
              binarizeThreshold <= 255,
        ),
        assert(deleteColourTolerance >= 0 && deleteColourTolerance <= 255),
-       assert(keepColourTolerance >= 0 && keepColourTolerance <= 255);
+       assert(keepColourTolerance >= 0 && keepColourTolerance <= 255),
+       assert(replaceTargetTolerance >= 0 && replaceTargetTolerance <= 255);
 
   /// 2치화's cut: a pixel whose alpha is at least this byte goes opaque,
   /// the rest empty. 128 is half, as the row was before it had a knob.
@@ -50,20 +53,37 @@ class PixelVerbSettings {
   /// The same reach, for 색 유지.
   final int keepColourTolerance;
 
+  /// The colour 대상 색 변환 turns into the current one, as ARGB — the chip
+  /// in its row (🗣️I-235-Q1 b: 「고른 색은 허용치처럼 설정에 남습니다」).
+  final int targetColour;
+
+  /// The line art's black, till one is picked.
+  static const int defaultTargetColour = 0xFF000000;
+
+  /// The reach of [targetColour], as [deleteColourTolerance]'s.
+  final int replaceTargetTolerance;
+
   PixelVerbSettings copyWith({
     int? binarizeThreshold,
     int? deleteColourTolerance,
     int? keepColourTolerance,
+    int? targetColour,
+    int? replaceTargetTolerance,
   }) => PixelVerbSettings(
     binarizeThreshold: binarizeThreshold ?? this.binarizeThreshold,
     deleteColourTolerance: deleteColourTolerance ?? this.deleteColourTolerance,
     keepColourTolerance: keepColourTolerance ?? this.keepColourTolerance,
+    targetColour: targetColour ?? this.targetColour,
+    replaceTargetTolerance:
+        replaceTargetTolerance ?? this.replaceTargetTolerance,
   );
 
   Map<String, dynamic> toJson() => {
     'binarizeThreshold': binarizeThreshold,
     'deleteColourTolerance': deleteColourTolerance,
     'keepColourTolerance': keepColourTolerance,
+    'targetColour': targetColour,
+    'replaceTargetTolerance': replaceTargetTolerance,
   };
 
   /// What was saved, field by field — a field missing or out of reach
@@ -82,6 +102,13 @@ class PixelVerbSettings {
       keepColourTolerance:
           within(json['keepColourTolerance'], 0) ??
           fallback.keepColourTolerance,
+      targetColour: switch (json['targetColour']) {
+        final int argb when argb >= 0 && argb <= 0xFFFFFFFF => argb,
+        _ => fallback.targetColour,
+      },
+      replaceTargetTolerance:
+          within(json['replaceTargetTolerance'], 0) ??
+          fallback.replaceTargetTolerance,
     );
   }
 
@@ -91,13 +118,17 @@ class PixelVerbSettings {
       other is PixelVerbSettings &&
           other.binarizeThreshold == binarizeThreshold &&
           other.deleteColourTolerance == deleteColourTolerance &&
-          other.keepColourTolerance == keepColourTolerance;
+          other.keepColourTolerance == keepColourTolerance &&
+          other.targetColour == targetColour &&
+          other.replaceTargetTolerance == replaceTargetTolerance;
 
   @override
   int get hashCode => Object.hash(
     binarizeThreshold,
     deleteColourTolerance,
     keepColourTolerance,
+    targetColour,
+    replaceTargetTolerance,
   );
 
   /// The LIVE app-wide value (the workspace colours' idiom): a pixel verb

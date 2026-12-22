@@ -641,7 +641,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
   }
 
   /// The where of the playhead on [pages] ([ContePlayheadIndex]): the cut
-  /// under it ([CutUnderPlayhead]) and its frame, none in a gap.
+  /// under it ([CutUnderPlayhead]) and the frame it is drawn on there
+  /// ([PlayheadCursors.cutFrame]), none in a gap.
   ContePlayheadCell? _playheadCell(List<ContePageLayout> pages) {
     final at = _session.cutUnderPlayhead.resolve();
     if (at == null) {
@@ -649,7 +650,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     }
     return _playheadIndex
         .resolve(identity: pages, build: () => ContePlayheadIndex(pages))
-        .at(at.cut, at.localFrame);
+        .at(at.cut, _session.playheadCursors.cutFrame.value);
   }
 
   // The playhead's cells by cut, memoized with the pages they index.

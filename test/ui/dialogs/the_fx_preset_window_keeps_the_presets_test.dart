@@ -3,7 +3,13 @@ import 'dart:io';
 import 'package:anicel/src/models/fx_preset.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/persistence/settings_file.dart';
+import 'package:anicel/src/ui/dialogs/app_confirm_dialog.dart';
 import 'package:anicel/src/ui/dialogs/fx_preset_window.dart';
+import 'package:anicel/src/ui/dialogs/preset_file_doors.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/widgets/app_window.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,9 +18,9 @@ import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🗣️I-224-Q1 (유저 2026-12-16): 「메뉴엔 적용만, 관리는 창 하나」 — THE
-/// ONE WINDOW the fx presets are kept in: the selected effects saved under
-/// a name, a row picked by a press and renamed or deleted, the order by a
-/// drag.
+/// ONE WINDOW the fx presets are kept in: the selected effects added under
+/// a name, each row renamed, exported and deleted by its own buttons
+/// (🗣️12-20: 「해당 항목의 오른쪽에 버튼두도록」), the order by a drag.
 void main() {
   late Directory room;
   late FxPresetLibrary presets;
@@ -51,15 +57,21 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
-        home: Builder(
-          builder: (context) => Center(
-            child: TextButton(
-              onPressed: () => showFxPresetWindow(
-                context,
-                presets: presets,
-                selected: selected,
+        home: PresetShelvesScope(
+          shelves: () => [
+            fxPresetShelf(presets),
+            (document: 'another.json', take: (_) async => const ['another']),
+          ],
+          child: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showFxPresetWindow(
+                  context,
+                  presets: presets,
+                  selected: selected,
+                ),
+                child: const Text('open'),
               ),
-              child: const Text('open'),
             ),
           ),
         ),
@@ -73,9 +85,11 @@ void main() {
     );
   }
 
-  bool lit(WidgetTester tester, String key) =>
-      tester.widget<TextButton>(find.byKey(ValueKey<String>(key))).onPressed !=
-      null;
+  Finder keyed(String part) =>
+      find.byKey(ValueKey<String>('fx-preset-$part'));
+
+  bool lit(WidgetTester tester, String part) =>
+      tester.widget<TextButton>(keyed(part)).onPressed != null;
 
   Finder rowOf(String id) => find.byKey(ValueKey<String>('fx-preset-$id'));
 
@@ -91,25 +105,41 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('the save is out while nothing is selected, and a row\'s '
-      'buttons while no row is picked — the file in never is', (tester) async {
-    await keep(tester, ['a']);
+  testWidgets('🎯every row ends in its own buttons — rename, export, delete, '
+      'as tall as the row — and under the last stand the adding and the '
+      'file in; the adding is out while nothing is selected', (tester) async {
+    await keep(tester, ['a', 'b']);
     await open(tester);
 
-    expect(rowOf('a'), findsOneWidget);
-    expect(lit(tester, 'fx-preset-save'), isFalse);
-    expect(lit(tester, 'fx-preset-rename'), isFalse);
-    expect(lit(tester, 'fx-preset-export'), isFalse);
-    expect(lit(tester, 'fx-preset-delete'), isFalse);
-    expect(lit(tester, 'fx-preset-import'), isTrue);
+    for (final id in ['a', 'b']) {
+      final row = tester.getRect(rowOf(id));
+      var left = row.left;
+      for (final does in ['rename', 'export', 'delete']) {
+        final button = tester.getRect(keyed('$id-$does'));
+        expect(button.left, greaterThan(left), reason: does);
+        expect(
+          (button.top, button.bottom),
+          (row.top, row.bottom),
+          reason: does,
+        );
+        left = button.left;
+      }
+      expect(tester.getRect(keyed('$id-delete')).right, row.right);
+    }
+    final last = tester.getRect(rowOf('b'));
+    final add = tester.getRect(keyed('add'));
+    expect(add.top, greaterThanOrEqualTo(last.bottom));
+    expect(tester.getRect(keyed('import')).top, greaterThan(add.top));
+    expect(lit(tester, 'add'), isFalse);
+    expect(lit(tester, 'import'), isTrue);
   });
 
-  testWidgets('saved, the selected effects join the list under the name '
-      'given, picked', (tester) async {
+  testWidgets('added, the selected effects join the list under the name '
+      'given', (tester) async {
     await open(tester, selected: effects);
-    expect(lit(tester, 'fx-preset-save'), isTrue);
+    expect(lit(tester, 'add'), isTrue);
 
-    await tester.tap(find.byKey(const ValueKey<String>('fx-preset-save')));
+    await tester.tap(keyed('add'));
     await tester.pumpAndSettle();
     await answer(tester, 'fx-preset-name', '線画抜き');
     expect(
@@ -123,20 +153,15 @@ void main() {
     expect(saved.effects, effects);
     expect(rowOf(saved.id), findsOneWidget);
     expect(find.text('線画抜き'), findsOneWidget);
-    expect(lit(tester, 'fx-preset-rename'), isTrue, reason: 'picked');
   });
 
-  testWidgets('a press picks a row, and its rename renames that one', (
+  testWidgets('🎯a row\'s rename renames that one — none picked before', (
     tester,
   ) async {
     await keep(tester, ['a', 'b']);
     await open(tester);
 
-    await tester.tap(rowOf('b'));
-    await tester.pump();
-    expect(lit(tester, 'fx-preset-rename'), isTrue);
-
-    await tester.tap(find.byKey(const ValueKey<String>('fx-preset-rename')));
+    await tester.tap(keyed('b-rename'));
     await tester.pumpAndSettle();
     await answer(tester, 'fx-preset-rename', 'renamed');
     expect(
@@ -151,11 +176,9 @@ void main() {
   ) async {
     await keep(tester, ['a', 'b']);
     await open(tester);
-    await tester.tap(rowOf('a'));
-    await tester.pump();
 
     Future<void> delete() async {
-      await tester.tap(find.byKey(const ValueKey<String>('fx-preset-delete')));
+      await tester.tap(keyed('a-delete'));
       await tester.pumpAndSettle();
     }
 
@@ -174,7 +197,65 @@ void main() {
     expect(ids(), ['b']);
     await tester.pumpAndSettle();
     expect(rowOf('a'), findsNothing);
-    expect(lit(tester, 'fx-preset-delete'), isFalse, reason: 'none picked');
+  });
+
+  testWidgets('a press on a row does nothing, and a drag begun on a button '
+      'is the button\'s — the row stays', (tester) async {
+    await keep(tester, ['a', 'b', 'c']);
+    await open(tester);
+
+    await tester.tap(rowOf('b'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppWindow), findsOneWidget, reason: 'none opened');
+
+    await tester.timedDragFrom(
+      tester.getCenter(keyed('c-delete')),
+      tester.getCenter(rowOf('a')) - tester.getCenter(rowOf('c')),
+      const Duration(milliseconds: 200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AppWindow), findsOneWidget, reason: 'let go outside');
+    expect(ids(), ['a', 'b', 'c']);
+  });
+
+  // 🗣️one-file-type-for-every-preset (유저 2026-12-20).
+  testWidgets('a preset file picked here goes by what it holds — an fx '
+      'preset onto the list, another kind to its own', (tester) async {
+    addTearDown(() => FolderPicker.debugFilePicker = null);
+    final path = '${room.path}/Both.anipreset';
+    File(path).writeAsStringSync(
+      encodeSettingsFile({
+        ...readSettingsFile(
+          presets.settingsFileOf(
+            FxPreset(id: 'line-art', name: '線画抜き', effects: effects),
+          ),
+        )!.documents,
+        'another.json': {'version': 1},
+      }),
+    );
+    FolderPicker.debugFilePicker =
+        ({required acceptedTypeGroups, required allowMultiple}) async => [
+          handedPath(path),
+        ];
+    await open(tester);
+
+    await tester.tap(find.byKey(const ValueKey<String>('fx-preset-import')));
+    final notice = find.byType(AppConfirmDialog);
+    expect(
+      await settleAsync(
+        tester,
+        () => notice.evaluate().isNotEmpty,
+        everyFrame: tester.pump,
+      ),
+      isTrue,
+    );
+
+    expect(
+      tester.widget<AppConfirmDialog>(notice).message,
+      '${AppText.strings.fxPresetBrought('線画抜き')}\nanother',
+    );
+    expect(ids(), ['line-art']);
+    expect(rowOf('line-art'), findsOneWidget);
   });
 
   testWidgets('a row carried up stands where it was let go', (tester) async {

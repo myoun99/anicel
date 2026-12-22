@@ -1347,8 +1347,12 @@ Rect _tilesMet(Rect where) {
 /// (`LazyCanvasRasterRgb`, till 2026-11-12), which no folder's chain or
 /// blend could follow.
 ///
-/// ⚠️A plug-in's steps are drawn as if off: a press waits for no round of
-/// them ([FxPluginStages.recordedThrough]).
+/// 🗣️lens-blur-sends-every-band-in-one-submit-Q3 b (유저 2026-12-18):
+/// 「켠 채 읽는다(화면과 같은 그림)」 — each step run apart in it, a plug-in's
+/// and a lens blur's, as it shows: the press records it through them
+/// (`fillPictureOver`, [FxPluginStages.recordedThrough]). ↩️Drawn as if
+/// off, a press waiting for no round of them: the session's rule as the
+/// fill came to the engine (2026-11-12, 6bd7706fb), never the user's.
 ///
 /// Throws [FrameKernelsToCome], nothing read, where the frame has an effect
 /// chain and the chains' kernels are not compiled yet.
@@ -1491,24 +1495,18 @@ ChainHolding? _holding(
   if (holds == null) {
     return null;
   }
-  // What [node] is held as: what it shows, on the paper.
-  Object? keyOf(CompositeNode<EngineRow> node) => switch (origins[node]) {
-    final origin? => switch (pass._pictureOf(origin)) {
-      final picture? => (picture: picture, paper: paper),
-      null => null,
-    },
-    null => null,
-  };
   return (
     held: holds.heldOf(engine),
-    idOf: (node) => switch (keyOf(node)) {
-      final key? => holds.idOf(key),
+    // What it shows, on the paper.
+    shownBy: (node) => switch (origins[node]) {
+      final origin? => switch (pass._pictureOf(origin)) {
+        final picture? => (picture: picture, paper: paper),
+        null => null,
+      },
       null => null,
     },
-    keeps: (node) => switch (keyOf(node)) {
-      final key? => holds.keeps(key),
-      null => false,
-    },
+    idOf: holds.idOf,
+    keeps: holds.keeps,
   );
 }
 
@@ -1662,24 +1660,10 @@ extension on _FrameReading {
 
 /// [held] as the engine lays it over its row, which [canvasToRow] takes the
 /// space of its preview into — none where the two are one.
-EngineHeld _engineHeldOf(HeldTiles held, Matrix4? canvasToRow) {
-  final (:tiles, :dx, :dy, :laying) = held;
-  final rowToPreview = (canvasToRow == null
-          ? Matrix4.identity()
-          : Matrix4.inverted(canvasToRow))
-      .storage;
-  return EngineHeld(
-    // A float's tiles are no cel's: kept by the tile, as long as it lives.
-    lineage: BrushFrameKey.noCel,
-    tiles: tiles,
-    toHeld: GuideTransform(
-      rowToPreview[0],
-      rowToPreview[1],
-      rowToPreview[4],
-      rowToPreview[5],
-      rowToPreview[12] - dx,
-      rowToPreview[13] - dy,
-    ),
-    laying: laying,
-  );
-}
+EngineHeld _engineHeldOf(HeldTiles held, Matrix4? canvasToRow) => EngineHeld(
+  // A float's tiles are no cel's: kept by the tile, as long as it lives.
+  lineage: BrushFrameKey.noCel,
+  tiles: held.tiles,
+  toHeld: rowToHeld(held, canvasToRow),
+  laying: held.laying,
+);

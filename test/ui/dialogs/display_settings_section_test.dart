@@ -30,12 +30,12 @@ void main() {
     // No stores: the section must work with persistence absent, which is
     // also how every widget test runs the app.
     session = EditorSessionManager(initialProject: createDefaultProject());
-    AppUiScale.value.value = AppUiScale.defaultScale;
+    AppUiScale.stop.value = AppUiScale.defaultStop;
   });
 
   tearDown(() {
     session.dispose();
-    AppUiScale.value.value = AppUiScale.defaultScale;
+    AppUiScale.stop.value = AppUiScale.defaultStop;
   });
 
   Future<void> pump(WidgetTester tester) => tester.pumpWidget(
@@ -96,11 +96,11 @@ void main() {
     testWidgets('picking a stop sets the live scale', (tester) async {
       await pump(tester);
       await pick(tester, picker, stop(1.3));
-      expect(AppUiScale.value.value, 1.3);
+      expect(AppUiScale.stop.value, 1.3);
       expect(said(tester, picker), AppUiScale.label(1.3));
 
       await pick(tester, picker, stop(0.7));
-      expect(AppUiScale.value.value, 0.7);
+      expect(AppUiScale.stop.value, 0.7);
     });
 
     testWidgets('the row follows the value it did not set', (tester) async {
@@ -118,7 +118,7 @@ void main() {
       await pump(tester);
       session.setUiScale(1.24);
       await tester.pump();
-      expect(AppUiScale.value.value, 1.2);
+      expect(AppUiScale.stop.value, 1.2);
       // ⚠️Otherwise no stop would look picked and the row would read as
       // "the scale is off".
       expect(find.text('124%'), findsNothing);

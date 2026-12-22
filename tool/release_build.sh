@@ -48,6 +48,15 @@ echo "build number: $number, commit: $commit"
 mkdir -p build && date +%s > build/.release-build
 trap 'rm -f build/.release-build' EXIT
 
+# 🗣️gpu-engine-feasibility-Q2 (유저 2026-11-05): Android ships for 64-bit
+# devices only — android/abis names the ABIs, and android/app/build.gradle.kts
+# says why its filter and this are both needed. Left to itself flutter compiles
+# the app and the engine for 32-bit ARM as well.
+if [ "$platform" = appbundle ] || [ "$platform" = apk ]; then
+  set -- --target-platform "$(tr -d '\r\n' < android/abis |
+    sed 's/arm64-v8a/android-arm64/; s/x86_64/android-x64/; s/ /,/g')" "$@"
+fi
+
 flutter build "$platform" --release \
   --build-number="$number" \
   --dart-define=ANICEL_BUILD="$number" \

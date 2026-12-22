@@ -1027,7 +1027,7 @@ void main() {
           layers: const [],
           duration: 48,
           canvasSize: const CanvasSize(width: 1280, height: 720),
-          metadata: const CutMetadata(pageNotes: ['カットO.L']),
+          metadata: const CutMetadata(memo: 'カットO.L'),
         ),
         projectName: 'Project',
         fps: 24,

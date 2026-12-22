@@ -403,6 +403,14 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
           final left = ram.cells();
           final right = vram.cells();
           assert(left.length == right.length, 'the columns are one shape');
+          // The ceilings' bars stand level where one side's name breaks and
+          // the other's does not ([_CeilingRow]).
+          Widget inRow(int row, Widget cell) => row == _MemoryColumn.ceilingRow
+              ? TableCell(
+                  verticalAlignment: TableCellVerticalAlignment.middle,
+                  child: cell,
+                )
+              : cell;
           body = Table(
             columnWidths: const {
               0: FlexColumnWidth(),
@@ -411,7 +419,13 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
             },
             children: [
               for (var row = 0; row < left.length; row++)
-                TableRow(children: [left[row], const _Rule(), right[row]]),
+                TableRow(
+                  children: [
+                    inRow(row, left[row]),
+                    const _Rule(),
+                    inRow(row, right[row]),
+                  ],
+                ),
             ],
           );
         }
@@ -597,6 +611,9 @@ class _MemoryColumn {
   final List<_Holding> holdings;
 
   final String Function(int?) format;
+
+  /// Where the [ceiling] stands among [cells].
+  static const int ceilingRow = 2;
 
   /// The column's rows, top to bottom, the holdings last — each keyed
   /// `<column>-cell-<row>`.
@@ -834,7 +851,10 @@ class _MarkDot extends StatelessWidget {
 
 /// A ceiling's row, the same in both columns: its name in a column as wide
 /// as the widest of the two, its bar, and the slot for its button — kept
-/// where it has none, so the bars end together.
+/// where it has none, so the bars end together. Where the column is too
+/// narrow for both, the name takes half and its words break: the bar is
+/// what a hand drags (a phone 375 wide left a French one none of it, and
+/// the row ran over).
 class _CeilingRow extends StatelessWidget {
   const _CeilingRow({
     required this.named,
@@ -850,19 +870,29 @@ class _CeilingRow extends StatelessWidget {
   final Widget bar;
   final Widget? button;
 
+  static const double _gap = 8;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 2),
-    child: Row(
-      children: [
-        SizedBox(width: labelWidth, child: _helpedName(named, labelStyle)),
-        const SizedBox(width: 8),
-        Expanded(child: bar),
-        SizedBox(
-          width: _buttonSlot,
-          child: button == null ? null : Center(child: button),
-        ),
-      ],
+    child: LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          SizedBox(
+            width: math.min(
+              labelWidth,
+              (constraints.maxWidth - _gap - _buttonSlot) / 2,
+            ),
+            child: _helpedName(named, labelStyle),
+          ),
+          const SizedBox(width: _gap),
+          Expanded(child: bar),
+          SizedBox(
+            width: _buttonSlot,
+            child: button == null ? null : Center(child: button),
+          ),
+        ],
+      ),
     ),
   );
 }

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/services/commands/update_layer_display_command.dart';
 import 'package:anicel/src/services/project_lookup.dart';
 import 'package:anicel/src/services/project_repository.dart';
@@ -61,6 +62,7 @@ void main() {
       (layer) => layer.copyWith(opacity: 0.25),
       (layer) => layer.copyWith(blendMode: LayerBlendMode.multiply),
       (layer) => layer.copyWith(collapsed: true),
+      (layer) => layer.copyWith(layerColor: const LayerColor(main: 0xFF000000)),
     ]) {
       final command = UpdateLayerDisplayCommand(
         repository: repository,
@@ -71,6 +73,7 @@ void main() {
       expect(command.execute, throwsAssertionError);
       expect(current().opacity, original.opacity);
       expect(current().blendMode, original.blendMode);
+      expect(current().layerColor, original.layerColor);
     }
   });
 

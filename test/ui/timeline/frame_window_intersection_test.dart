@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/cut_edges.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -75,6 +76,7 @@ void main() {
 
   test('the SE label overlays cover only the block inside the window', () {
     final overlays = timelineRowSeLabelOverlays(
+      cutEdges: CutEdges.none,
       layer: layerWith(timeline, kind: LayerKind.se),
       frameStartIndex: windowStart,
       frameEndIndexExclusive: windowEnd,

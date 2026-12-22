@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
+import 'package:anicel/src/ui/timeline/property_lane_model.dart'
+    show PropertyLaneValueKind;
 import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart';
 
@@ -58,14 +61,24 @@ void main() {
               position: placeNamedAtThree(),
             ),
         },
+        // fx-masks-and-mattes: and a mask's corners.
+        paths: {
+          for (final spec in kind.specs)
+            spec.id: PropertyTrack<MaskPath>()
+                .withKey(3, MaskPath.none)
+                .withKeyName(3, 'A'),
+        },
       );
       final lanes = effectPropertyLanes([effect], isExpanded: (_) => true);
       expect(lanes.first.isGroupHeader, isTrue, reason: '⛔전제');
       for (final lane in lanes) {
-        // 🗣️I-132-Q16 a: a row's lane keeps no keys — none to name.
-        final keyless = effect.layers.keys.any(
-          (id) => lane.laneId == effectLaneId(effect.id, id),
-        );
+        // 🗣️I-132-Q16 a: a row's lane keeps no keys — none to name — and a
+        // command is no value.
+        final keyless =
+            lane.valueKind == PropertyLaneValueKind.command ||
+            effect.layers.keys.any(
+              (id) => lane.laneId == effectLaneId(effect.id, id),
+            );
         expect(
           lane.keyNames,
           keyless ? isEmpty : {3: 'A'},

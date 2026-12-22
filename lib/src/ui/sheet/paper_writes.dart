@@ -6,7 +6,7 @@ import '../editor_session_manager.dart';
 /// Where the words typed into a paper's box land — ONE set of roads for
 /// every paper, because the papers print the same values: the work's
 /// episode and title (the values its settings show), a cut's name and its
-/// scene, and a stage's worker on a cut (the name 컷 설정 shows).
+/// scene, and a stage's worker on a cut (the name 컷 스태프 shows).
 ///
 /// 🗣️I-127-Q2 (유저 2026-10-27): 「같은 값을 찍는 칸은 전부 — 타임시트
 /// 머리와 같은 길」 — the envelope's boxes write by the roads the

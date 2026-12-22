@@ -81,12 +81,16 @@ List<ExportSimpleCel> buildExportSimpleCelsPlan({
                 cutName: cutName,
                 layerName: row.name,
                 base: celGroupFileBase(
-                  kind: kind,
                   projectName: project.name,
                   cutName: cutName,
-                  labelName: row.name,
+                  filed: (
+                    kind: kind,
+                    label: row.name,
+                    correctedBy: row.mark.revise,
+                  ),
                   celName: celName,
                   naming: naming,
+                  letters: project.labelWords.letters,
                 ),
               ),
             ),

@@ -426,6 +426,13 @@ class _Asked implements PictureRoom {
   }
 
   @override
+  Future<bool> readAhead({
+    required int bytes,
+    required int from,
+    required Future<bool> Function() aside,
+  }) async => true;
+
+  @override
   void letGoPastTheWindow({
     required int bytes,
     required int step,

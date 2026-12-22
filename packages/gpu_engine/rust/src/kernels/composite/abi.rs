@@ -21,8 +21,8 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 
 use crate::device::{Engine, Sent, let_go, let_go_unwaited, posted_of};
 use crate::fail;
-use crate::kernels::chain::{Against, ChainRead, Chained, MapTiles, Op};
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::chain::{Against, ChainRead, Chained, LensSince, MapTiles, Op, Put};
+use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::effects::blur::{Edge, Paper};
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
@@ -31,7 +31,7 @@ use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::{KEYS_PER_RUN, KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
-use crate::kernels::plugin::{Pace, PluginMade};
+use crate::kernels::plugin::PluginMade;
 use crate::kernels::pool::{Lying, Pool, Stamps, Taken, Weighs, told_by};
 use crate::kernels::shared::{Counted, ResampleMap, ResampleMode, words_buffer};
 use crate::platform::surface_format;
@@ -199,7 +199,7 @@ impl Planned {
     }
 
     /// `op`, reading map `map` of the plan's where it names one: a lens's,
-    /// or a read's for a lens run apart.
+    /// or a read's for a lens run apart — or the picture a mix goes by.
     fn mapped(&self, op: &Op<'static>, map: Option<usize>) -> Op<'_> {
         let Some(at) = map else {
             return op.clone();
@@ -210,8 +210,13 @@ impl Planned {
             MapFrom::Drawn(steps) => MapTiles::Drawn(steps),
         };
         let mut op: Op<'_> = op.clone();
-        if let Op::Lens { map, .. } | Op::Read { map, .. } = &mut op {
-            *map = Some(BlurMap { tiles, channel: *channel, focus: *focus });
+        match &mut op {
+            Op::Lens { map, .. } | Op::Read { map, .. } => {
+                *map = Some(BlurMap { tiles, channel: *channel, focus: *focus });
+            }
+            // Its alpha, whatever channel the map names.
+            Op::Mix { by, .. } => *by = Some(tiles),
+            _ => {}
         }
         op
     }
@@ -518,6 +523,23 @@ pub unsafe extern "C" fn gpu_engine_plan_close_atop(plan: *mut Planned) {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
     plan.steps.push(Step::CloseAtop);
+}
+
+/// Closes a matte's picture onto the buffer it cuts ([`Step::CloseMatte`]):
+/// by how bright it is where `luminance`, else by its alpha; and where
+/// `inverted`, by what that leaves of whole.
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_close_matte(
+    plan: *mut Planned,
+    luminance: bool,
+    inverted: bool,
+) {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    plan.steps.push(Step::CloseMatte { luminance, inverted });
 }
 
 /// Lays `colour` — straight RGBA8, A<<24|B<<16|G<<8|R — over the canvas
@@ -890,7 +912,29 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_put(plan: *mut Planned, chain: u3
     if !plan.names_sets(&[set]) {
         return -1;
     }
-    plan.op(chain, Op::Put(set), None)
+    plan.op(chain, Op::Put(Put::Landed(set)), None)
+}
+
+/// Adds to effect chain `chain` what a lens blur run apart made, as it
+/// made it ([`Put::Made`]): `made`, held by the plan from here on — the
+/// app's to free as it will —, laid over the chain's rectangle in place of
+/// what the ops before it put, unrounded to the op after it where that
+/// takes a plane. 0, or -1 where the plan has no such chain; see the last
+/// error.
+///
+/// A kept step is put by every plan so ([`gpu_engine_plan_chain_put`]):
+/// the plan names what is held, and copies none of it.
+///
+/// # Safety
+/// `plan` and `made` are live, `made` from
+/// `gpu_engine_lens_render_read_unwaited` on the engine the plan is run
+/// on.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_made(plan: *mut Planned, chain: u32, made: *const PluginMade) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, made) = unsafe { (&mut *plan, &*made) };
+    let put = Put::Made { tiles: made.tiles.clone(), rect: made.rect, hands: made.hands };
+    plan.op(chain, Op::Put(put), None)
 }
 
 /// Adds to effect chain `chain` a step run apart — a plug-in's, a lens
@@ -1055,14 +1099,22 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_matrix(plan: *mut Planned, chain:
 
 /// Adds to effect chain `chain` its mix: what the op before put laid
 /// against what that op was handed — or, where `head` is 1, what the chain
-/// was: an adjustment's — at `mix` of 65535 (I-226 ②). 0, or -1 where the
-/// plan has no such chain, the mix is past whole or `head` is neither 0
-/// nor 1; see the last error.
+/// was: an adjustment's — at `mix` of 65535 (I-226 ②), at each pixel as
+/// much of it as the plan's map `by` covers it, its alpha, where not -1 —
+/// an adjustment layer's masks. 0, or -1 where the plan has no such chain
+/// or map, the mix is past whole or `head` is neither 0 nor 1; see the
+/// last error.
 ///
 /// # Safety
 /// `plan` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_mix(plan: *mut Planned, chain: u32, mix: u32, head: u32) -> i32 {
+pub unsafe extern "C" fn gpu_engine_plan_chain_mix(
+    plan: *mut Planned,
+    chain: u32,
+    mix: u32,
+    head: u32,
+    by: i32,
+) -> i32 {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
     let against = match head {
@@ -1077,7 +1129,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_mix(plan: *mut Planned, chain: u3
         fail::<()>(format!("a mix of {mix}, past whole"));
         return -1;
     }
-    plan.op(chain, Op::Mix { mix, against }, None)
+    plan.op(chain, Op::Mix { mix, against, by: None }, named(by))
 }
 
 /// Adds to effect chain `chain` the runs of key chain `keys`, every key
@@ -1257,30 +1309,39 @@ fn lens_of(sides: u32, l: &[f64; 13], linear: bool, (paper, edge): (Option<[i32;
 /// against what it read at `mix` of 65535, its effect's own mix
 /// ([`Chain::lens_apart`]): handed over with no wait. Its sums and gather
 /// go to the device a batch at a time ([`LensBlur::run_then`]), and `told`
-/// is called with `number` once it has put its tiles — straight RGBA8 over
-/// the chain's rectangle, written to `rect` (column, row, columns, rows)
-/// and handed to `out` to land as a plug-in's are
-/// ([`gpu_engine_plugin_made_land`]) — or failed, `out` null; true then.
+/// is called with `number` once it has put its picture over the chain's
+/// rectangle — unrounded where a binding holds it, as the lens in the
+/// chain hands it on —, the rectangle written to `rect` (column, row,
+/// columns, rows) and the picture handed to `out` for the plans to put as
+/// it is ([`gpu_engine_plan_chain_made`]) — or failed, `out` null; true
+/// then.
 /// False where the lens is refused as it is asked, or the mix is past
 /// whole (the last error says): nothing is handed over, and `told` is not
 /// called.
+/// Where `since` is what a run of the same lens over the same picture made
+/// — handed to the app, and its still — and `changed` the tiles changed
+/// under it since (column, row, columns, rows), it puts again only what
+/// its iris reaches from them, over what that made ([`LensSince`]).
 ///
 /// 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
 /// 「렌즈도 플러그인처럼 따로 돈다(항상)」 — 🔬Galaxy Tab, a lens of radius
 /// 497.7 over a canvas: 16 s of the GPU's in one body, past 30 with a
 /// fringe; the UI's read of a pool waited behind it into an ANR, and the
-/// device was dropped (검증/메인PC 12-18).
+/// device was dropped (검증/메인PC 12-18). -Q2 a (the same day):
+/// 「16비트로 넘긴다(법 그대로 · 메모리 2배)」 — ↩️its tiles landed in the
+/// pool as a plug-in's till then, rounded at the lens's boundary.
 ///
 /// [`Chain::lens_apart`]: crate::kernels::chain::Chain::lens_apart
 /// [`LensBlur::run_then`]: crate::kernels::effects::blur::lens::LensBlur::run_then
-/// [`gpu_engine_plugin_made_land`]: crate::kernels::plugin::abi::gpu_engine_plugin_made_land
 ///
 /// # Safety
 /// `composite`, `engine` and `read` are live, `composite` made on `engine`,
 /// and `composite` and `read` live till `told` is called; `picture` holds
 /// four words, `lens` thirteen doubles and `paper` is null or holds four
-/// words; `rect` four writable words and `out` one, each live till `told`
-/// is called; and `told` is one any thread may call.
+/// words; `since` is null or a picture handed to the app, held through the
+/// call, and `changed` holds four words where it is not null; `rect` four
+/// writable words and `out` one, each live till `told` is called; and
+/// `told` is one any thread may call.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
@@ -1294,6 +1355,8 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
     paper: *const i32,
     edge: u32,
     mix: u32,
+    since: *const PluginMade,
+    changed: *const i32,
     rect: *mut i32,
     out: *mut *mut PluginMade,
     told: Listener,
@@ -1309,6 +1372,17 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
         fail::<()>(format!("a mix of {mix}, past whole"));
         return false;
     }
+    // Taken as the call is made: the app may let go of it after.
+    // SAFETY: see the function's contract.
+    let since = unsafe { (since.as_ref(), rect_or_none(changed)) };
+    let since = match since {
+        (Some(made), Some([x0, y0, columns, rows])) => Some(LensSince {
+            made: made.tiles.clone(),
+            rect: made.rect,
+            changed: TileRect { x0, y0, columns: columns.max(0) as u32, rows: rows.max(0) as u32 },
+        }),
+        _ => None,
+    };
     let run = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<PluginMade>) + Send>| {
         // SAFETY: each lives till `told` is called (the function's
         // contract).
@@ -1317,8 +1391,9 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
             return then(None);
         };
         let rect = kept.rect;
-        let put = move |_: &Engine, out: Option<Lent>| then(out.map(|tiles| PluginMade { rect, tiles, far: 0 }));
-        composite.chains(engine).lens_apart(engine, kept, picture, (&lens, mix), put);
+        let made = move |(tiles, hands)| PluginMade { rect, tiles, far: 0, hands };
+        let put = move |_: &Engine, out: Option<(Lent, Hands)>| then(out.map(made));
+        composite.chains(engine).lens_apart(engine, kept, picture, (&lens, mix), since, put);
     };
     let answer = move |engine: &Engine, made: Option<PluginMade>| {
         let Some(made) = made else {
@@ -1330,7 +1405,7 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
         // SAFETY: live till `told` is called (the function's contract).
         unsafe {
             *rect.cast::<[i32; 4]>() = [x0, y0, columns as i32, rows as i32];
-            *out = engine.hands(made);
+            *out = made.handed(engine);
         }
         true
     };
@@ -1443,9 +1518,10 @@ pub unsafe extern "C" fn gpu_engine_composite_showing(engine: *const Engine, bgr
 /// Makes the effect chains ready for their first run, on the calling
 /// thread: their blurs compiled if they are not — waited for where another
 /// thread is at it ([`Composite::chains`]) — and the engine's pace, which
-/// their lens blur and plug-ins cut their work by, measured if it is not
-/// ([`Pace::of`]). An app asks off the thread its frames are built on, and
-/// runs no plan that names a chain before this has returned.
+/// their lens blur, plug-ins and a walk cut their work by, measured if it
+/// is not, with what a step costs the pass that takes any plan
+/// ([`Composite::paced`]). An app asks off the thread its frames are built
+/// on, and runs no plan that names a chain before this has returned.
 ///
 /// 🚨THE PACE IS MEASURED HERE, NOT UNDER A CHAIN'S FIRST RUN (브러시/렌더링
 /// 2026-12-09, card a-frame-picture-compose-holds-the-engine-thread-300-ms):
@@ -1467,9 +1543,10 @@ pub unsafe extern "C" fn gpu_engine_composite_chains(composite: *const Composite
     let (composite, engine) = unsafe { (&*composite, &*engine) };
     engine.on_thread(|| {
         composite.chains(engine);
-        // None where the device refused the probe: a chain's run asks again
-        // and says why, as it compiles what was left uncompiled.
-        let _ = Pace::of(engine);
+        // None where the device refused a probe: a chain's run asks again
+        // and says why, as it compiles what was left uncompiled, and a walk
+        // goes in small submits (`Composite::a_submit`).
+        let _ = composite.paced(engine);
     })
 }
 

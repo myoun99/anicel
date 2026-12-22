@@ -1,9 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:anicel/src/models/user_sheet_form.dart';
-import 'package:anicel/src/services/sheet_form_file.dart';
 import 'package:anicel/src/services/sheet_form_library.dart';
 import 'package:anicel/src/services/sheet_form_library_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,8 +11,9 @@ import '../helpers/temp_dir.dart';
 
 /// 🗣️I-197-Q1 (유저 2026-12-09): 「앱 설정 라이브러리 + 쓰는 프로젝트에 사본」
 /// — THE COMPANY PAPERS THIS DEVICE KEEPS: the numbers each was fitted with,
-/// the picture they were fitted on, and the file one leaves the device in
-/// (「물론 브러시 프리셋처럼 이거도 개별로 내보내기 가능」).
+/// the picture they were fitted on. The file one leaves in
+/// (「물론 브러시 프리셋처럼 이거도 개별로 내보내기 가능」) is every preset's
+/// (`a_preset_file_goes_where_its_presets_are_kept_test.dart`).
 void main() {
   late Directory room;
   late SheetFormLibraryService service;
@@ -101,47 +100,6 @@ void main() {
     await service.saveIndex([kept, ...strays]);
     await library.load();
     expect(library.forms, [kept]);
-  });
-
-  group('the paper\'s file', () {
-    test('carries the numbers and the picture, read back as they were', () {
-      final source = encodeSheetFormFile((form: paper, picture: picture));
-      final read = decodeSheetFormFile(source);
-      expect(read.form, paper);
-      expect(read.picture, picture);
-    });
-
-    String keyOf(String source) {
-      try {
-        decodeSheetFormFile(source);
-      } on SheetFormFileException catch (refusal) {
-        return refusal.reason.key;
-      }
-      return 'read';
-    }
-
-    test('refuses a file that is not ours, and one a newer build wrote', () {
-      final ours =
-          jsonDecode(encodeSheetFormFile((form: paper, picture: picture)))
-              as Map<String, dynamic>;
-      expect(keyOf('not json'), 'sheetFormNotOurs');
-      expect(keyOf('[1]'), 'sheetFormNotOurs');
-      expect(keyOf(jsonEncode({...ours}..remove('anicelSheetForm'))),
-          'sheetFormNotOurs');
-      expect(keyOf(jsonEncode({...ours, 'picture': ''})), 'sheetFormNotOurs');
-      expect(keyOf(jsonEncode({...ours, 'picture': 7})), 'sheetFormNotOurs');
-      expect(keyOf(jsonEncode({...ours, 'form': 7})), 'sheetFormNotOurs');
-      expect(
-        keyOf(jsonEncode({...ours, 'anicelSheetForm': sheetFormFileVersion})),
-        'read',
-      );
-      expect(
-        keyOf(
-          jsonEncode({...ours, 'anicelSheetForm': sheetFormFileVersion + 1}),
-        ),
-        'sheetFormNewer',
-      );
-    });
   });
 }
 

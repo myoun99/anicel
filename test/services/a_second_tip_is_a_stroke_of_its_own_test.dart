@@ -77,6 +77,15 @@ void main() {
     );
   });
 
+  test('whether its dabs pile is the second tip\'s to say', () {
+    for (final (first, second) in [(true, false), (false, true)]) {
+      final dabs = BrushSecondStroke.of(
+        shape.copyWith(keepsDarkestDab: first, dualKeepsDarkestDab: second),
+      )!.follow([pathDab(0), pathDab(30, sequence: 1)], firstSequence: 0);
+      expect(dabs.map((dab) => dab.keepsDarkest), everyElement(second));
+    }
+  });
+
   test('the second stroke spaces its dabs by its own size and spacing', () {
     final laid = BrushSecondStroke.of(shape)!.follow([
       pathDab(0),

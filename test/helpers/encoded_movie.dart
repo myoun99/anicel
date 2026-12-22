@@ -41,7 +41,7 @@ typedef MovieColour = ({int red, int green, int blue});
 /// which drifts off where the frames end wherever a frame is no whole
 /// count of them (44.1kHz at 24 fps). ⛔A test writes its movie here;
 /// `a_movie_is_written_one_way_test` keeps it so.
-bool writeEncodedMovie(
+Future<bool> writeEncodedMovie(
   String path, {
   required int frames,
   ({int numerator, int denominator}) fps = (numerator: 24, denominator: 1),
@@ -50,7 +50,7 @@ bool writeEncodedMovie(
   int sampleRate = 44100,
   int? soundFrames,
   MovieColours? colours,
-}) {
+}) async {
   final encoder = osVideoEncoderOrSkip();
   if (encoder == null) {
     return false;
@@ -74,7 +74,7 @@ bool writeEncodedMovie(
   // parameters」 — on the Mac runner one refused frame failed three more
   // tests that way (round-1091-builds-all-stop-at-their-checks, 11-16).
   try {
-    _writeOpened(
+    await _writeOpened(
       encoder,
       frames: frames,
       fps: fps,
@@ -93,7 +93,7 @@ bool writeEncodedMovie(
 
 /// [writeEncodedMovie]'s frames and sound into the job [encoder] has open,
 /// and the job finished.
-void _writeOpened(
+Future<void> _writeOpened(
   QaVideoEncoder encoder, {
   required int frames,
   required ({int numerator, int denominator}) fps,
@@ -102,7 +102,7 @@ void _writeOpened(
   required int sampleRate,
   required int? soundFrames,
   required MovieColours? colours,
-}) {
+}) async {
   final nv12 = encoder.nv12Frame;
   expect(nv12, isNotNull, reason: 'an H.264 writer takes NV12');
   final stride = GpuExport.nv12RowBytes(nv12!.width);
@@ -115,7 +115,7 @@ void _writeOpened(
           ? engineNv12Of(_pictureOf(frame, picture), _width, _height, nv12)
           : _flatNv12Of(frame, nv12, stride);
       expect(
-        encoder.writeNv12(bytes, stride: stride),
+        await encoder.writeNv12(bytes, stride: stride),
         isTrue,
         reason: _why(encoder, 'frame $frame of $frames', running),
       );
@@ -130,7 +130,7 @@ void _writeOpened(
         pcm[(at - written) * 2 + 1] = value;
       }
       expect(
-        encoder.writeAudio(pcm, upTo - written),
+        await encoder.writeAudio(pcm, upTo - written),
         isTrue,
         reason: _why(encoder, 'the sound of frame $frame', running),
       );
@@ -138,7 +138,7 @@ void _writeOpened(
     }
   }
   expect(
-    encoder.finish(),
+    await encoder.finish(),
     isTrue,
     reason: _why(encoder, 'the finish', running),
   );

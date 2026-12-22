@@ -4,11 +4,17 @@
 
 use super::{
     Dab, Dabs, Edge, Paper, RoundProfile, Second, Shape, StrokeTile, Table, Texture, Turn, Written,
+    paper_mode,
 };
-use crate::kernels::blend::mode::{ERASE, GLOW_ADD, MULTIPLY, NORMAL, OVERLAY, SCREEN, SUBTRACT};
+use crate::kernels::blend::mode::{
+    COLOR_BURN, COLOR_DODGE, DARKEN, ERASE, GLOW_ADD, LINEAR_BURN, MULTIPLY, NORMAL, OVERLAY, SCREEN, SUBTRACT,
+};
 use crate::kernels::composite::{Composite, Plan, Step, TILE_TEXELS, TileAt, TileSet};
 use crate::kernels::shared::ResampleMap;
 use crate::testing::{assert_pinned, first_engine, read_buffer};
+
+#[path = "swept_tests.rs"]
+mod swept;
 
 #[path = "boxed_tests.rs"]
 mod boxed;
@@ -202,10 +208,12 @@ pub(super) fn square(region: [i32; 4], colour: [u8; 4], flow: f64) -> Dab<'stati
         edge_held: false,
         erase: false,
         second: false,
+        darkest: false,
         shape: Shape::Square,
         turn: Turn::STRAIGHT,
         evening: None,
         density: Some(1.0),
+        sweep: None,
     }
 }
 
@@ -644,7 +652,7 @@ fn papered(paper: &Paper, dab: Dab) -> [u32; 4] {
 #[test]
 fn the_paper_tiles_from_the_canvas_origin() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, height: false };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY };
     assert_eq!(papered(&paper, on_paper(1.0)), [ONE, 32896, 16448, 0]);
     let piled = laid(&mut new_dabs(), &[(0, 0), (-1, 0)], [0; 4], Some(&paper), &[
         on_paper(1.0),
@@ -662,7 +670,7 @@ fn the_paper_tiles_from_the_canvas_origin() {
 #[test]
 fn a_dab_takes_the_paper_by_its_density() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, height: false };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY };
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE, 49215, 40991, 32767]);
 }
 
@@ -674,11 +682,97 @@ fn a_dab_takes_the_paper_by_its_density() {
 #[test]
 fn the_papers_height_cuts_where_it_stands_below_the_dab() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, height: true };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: paper_mode::HEIGHT };
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE, 516, 0, 0]);
     let high = texture(&[0.75; 4], 2);
-    let paper = Paper { texture: &high, scale: 1.0, height: true };
+    let paper = Paper { texture: &high, scale: 1.0, mode: paper_mode::HEIGHT };
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE; 4]);
+}
+
+/// What a way lays of C, what the tip covers, over P, the paper, at d, the
+/// density.
+type Way = fn(f64, f64, f64) -> f64;
+
+/// The paper drawn towards white by what the density leaves of it.
+fn white(p: f64, d: f64) -> f64 {
+    1.0 - (1.0 - p) * d
+}
+
+fn overlaid(c: f64, p: f64) -> f64 {
+    if c < 0.5 { 2.0 * c * p } else { 1.0 - 2.0 * (1.0 - c) * (1.0 - p) }
+}
+
+// CLIP STUDIO's ten ways of a paper, as they were measured in it (board
+// clip-studios-ten-paper-modes, 12-20).
+#[test]
+fn the_paper_is_met_in_clip_studios_ten_ways() {
+    each_way_is_laid(&[
+        ("normal", paper_mode::NORMAL, |c, p, d| c * (white(p, d) + 0.5)),
+        ("multiply", MULTIPLY, |c, p, d| c * white(p, d)),
+        ("subtract", LINEAR_BURN, |c, p, d| c + white(p, d) - 1.0),
+        ("compare", DARKEN, |c, p, d| c.min(white(p, d))),
+        ("outline", paper_mode::OUTLINE, |c, p, d| c + d * (c + p - 1.0)),
+        ("overlay", OVERLAY, |c, p, d| overlaid(c, white(p, d))),
+        ("colour dodge", COLOR_DODGE, |c, p, d| if c == 0.0 { 0.0 } else { c / (1.0 - white(p, d)) }),
+        ("colour burn", COLOR_BURN, |c, p, d| if c == 1.0 { 1.0 } else { 1.0 - (1.0 - c) / white(p, d) }),
+        ("hard mix", paper_mode::HARD_MIX, |c, p, d| 2.0 * c + white(p, d) - 1.0),
+        ("height", paper_mode::CLIP_HEIGHT, |c, p, d| 10.0 * d * c - p),
+    ]);
+}
+
+// The seven of PHOTOSHOP's ways that Clip Studio has not, as they were
+// measured in it (board photoshops-ten-texture-modes-have-their-laws,
+// 12-20): its dodge and burn take 248 in 255 of the depth.
+#[test]
+fn the_paper_is_met_in_photoshops_seven_ways() {
+    const REACH: f64 = 248.0 / 255.0;
+    each_way_is_laid(&[
+        ("subtract", paper_mode::PS_SUBTRACT, |c, p, d| c - d * p),
+        ("overlay", paper_mode::PS_OVERLAY, |c, p, d| c + d * (overlaid(c, p) - c)),
+        ("colour dodge", paper_mode::PS_DODGE, |c, p, d| c / (1.0 - REACH * d * p)),
+        ("colour burn", paper_mode::PS_BURN, |c, p, d| 1.0 - (1.0 - c) / white(p, REACH * d)),
+        ("hard mix", paper_mode::PS_HARD_MIX, |c, p, d| 4.0 * c - 3.0 * (1.0 - d * p)),
+        ("height", paper_mode::PS_HEIGHT, |c, p, d| 12.0 * d * c - p),
+        ("linear height", paper_mode::PS_LINEAR_HEIGHT, |c, p, d| {
+            (12.0 * d * c - p).max(12.0 * d * c * (1.0 - p))
+        }),
+    ]);
+}
+
+/// Holds each of `ways` to what it lays, by its mode: sixteen covers down
+/// by sixteen papers across, at three densities, each within an eighth of a
+/// byte's step — a division by little grows its own rounding.
+fn each_way_is_laid(ways: &[(&str, u32, Way)]) {
+    let step = |at: usize| at as f64 / 15.0;
+    let covers: Vec<f64> = (0..256).map(|at| step(at / 16)).collect();
+    let papers: Vec<f64> = (0..256).map(|at| step(at % 16)).collect();
+    let (tip, grain) = (texture(&covers, 16), texture(&papers, 16));
+    let kernel = &mut new_dabs();
+    for &(name, mode, way) in ways {
+        let paper = Paper { texture: &grain, scale: 1.0, mode };
+        for d in [1.0, 0.5, 0.0] {
+            let dab = Dab { density: Some(d), ..tipped(&tip, 8.0, Turn::STRAIGHT, [8.0, 8.0]) };
+            let piled = laid(kernel, &[(0, 0)], [0; 4], Some(&paper), &[dab]).expect("pile");
+            for at in 0..256 {
+                let (x, y) = (at % 16, at / 16);
+                let (c, p) = (step(y), step(x));
+                let want = way(c, p, d).clamp(0.0, 1.0) * f64::from(ONE);
+                let got = f64::from(piled.at(0, x, y).0[3]);
+                assert!((got - want).abs() <= 32.0, "{name} of {p} over {c} at {d}: {got}, not {want}");
+            }
+        }
+    }
+}
+
+// A way no dab meets a paper by is refused — a blend mode the seventeen are
+// not among, and an id nothing goes by.
+#[test]
+fn a_paper_met_by_no_way_is_refused() {
+    let grain = texture(&CORNERS, 2);
+    for mode in [0, SCREEN, SUBTRACT, NORMAL, 44] {
+        let paper = Paper { texture: &grain, scale: 1.0, mode };
+        assert!(laid(&mut new_dabs(), &[(0, 0)], [0; 4], Some(&paper), &[on_paper(1.0)]).is_none(), "{mode}");
+    }
 }
 
 // A paper of any side wraps by its side, not by a power of two: three
@@ -692,7 +786,7 @@ fn the_papers_height_cuts_where_it_stands_below_the_dab() {
 fn a_paper_wraps_by_its_own_side() {
     let row = [1.0, 128.0 / 255.0, 0.0];
     let grain = texture(&[row, row, row].concat(), 3);
-    let paper = Paper { texture: &grain, scale: 2.0, height: false };
+    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY };
     let dab = Dab { region: [-400, 0, 8, 4], ..on_paper(1.0) };
     let kernel = &mut new_dabs();
     let piled = laid(kernel, &[(0, 0), (-3, 0)], [0; 4], Some(&paper), &[dab]).expect("pile");
@@ -713,7 +807,7 @@ const STRIPES: [f64; 4] = [1.0, 0.0, 1.0, 0.0];
 #[test]
 fn the_paper_runs_on_between_its_texels_and_across_the_tiles() {
     let grain = texture(&STRIPES, 2);
-    let paper = Paper { texture: &grain, scale: 2.0, height: false };
+    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY };
     let dab = Dab { region: [-4, 0, 132, 4], ..on_paper(1.0) };
     let tiles = [(0, 0), (1, 0), (-1, 0)];
     let piled = laid(&mut new_dabs(), &tiles, [0; 4], Some(&paper), &[dab]);
@@ -730,7 +824,7 @@ fn the_paper_runs_on_between_its_texels_and_across_the_tiles() {
 fn a_paper_past_what_the_integers_hold_is_refused() {
     let grain = texture(&CORNERS, 2);
     for scale in [0.0, 1e-6, 200000.0] {
-        let paper = Paper { texture: &grain, scale, height: false };
+        let paper = Paper { texture: &grain, scale, mode: MULTIPLY };
         let kernel = &mut new_dabs();
         assert!(laid(kernel, &[(0, 0)], [0; 4], Some(&paper), &[on_paper(1.0)]).is_none());
     }
@@ -745,7 +839,7 @@ fn a_paper_past_what_the_integers_hold_is_refused() {
 fn textures_stay_on_the_plan_from_pile_to_pile() {
     let small = texture(&[0.25, 0.5, 0.75, 1.0], 2);
     let large = texture(&bristles(), 32);
-    let paper = Paper { texture: &small, scale: 1.0, height: false };
+    let paper = Paper { texture: &small, scale: 1.0, mode: MULTIPLY };
     let kept = &mut new_dabs();
     for (texture, on) in [(&small, None), (&large, None), (&small, None), (&large, Some(&paper))] {
         let tip = [tipped(texture, 9.0, turn_of(1), [20.0, 20.0])];
@@ -868,7 +962,7 @@ fn a_pile_carries_on_from_the_planes_it_finds() {
 #[test]
 fn a_second_tips_dab_takes_no_paper() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, height: false };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY };
     let dabs = [on_paper(1.0), second(on_paper(1.0))];
     let at = Dual { mode: MULTIPLY, density: 1.0, level: 0 };
     let kernel = &mut new_dabs();
@@ -1143,8 +1237,8 @@ fn every_device_piles_the_pinned_strokes() {
     // the canvas's origin, where the paper's phase is taken below 0.
     let grain = texture(&grain(), 32);
     let across = [(-1, -1), (0, -1), (-1, 0), (0, 0)];
-    for (name, height) in [("paper", false), ("paper-height", true)] {
-        let paper = Paper { texture: &grain, scale: 0.7, height };
+    for (name, mode) in [("paper", MULTIPLY), ("paper-height", paper_mode::HEIGHT)] {
+        let paper = Paper { texture: &grain, scale: 0.7, mode };
         let dabs = along(&profile, 24, |k, dab| {
             dab.flow = 0.5;
             dab.edge_held = true;

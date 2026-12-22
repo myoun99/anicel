@@ -29,7 +29,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # first build of every VERSION, so each raise costs them a day. Between
 # public updates the build number carries the churn — CI passes
 # --build-number from the run number.
-version: 1.0.0+1
+version: 1.0.1+1
 
 environment:
   sdk: ^3.11.3

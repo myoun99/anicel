@@ -4,6 +4,7 @@
 //! same counted module — the CPU's is the run the chain's plan asks the
 //! reach of anyway (fx_wgsl's run.rs), and what it computes is WGSL's.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use fx_wgsl::{Cut, Frame, INPUT, Kernel, ROWS, open, open_uncut};
@@ -15,7 +16,7 @@ use crate::kernels::composite::{TILE, TILE_BYTES};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::shared::{le_bytes, le_words};
 use crate::kernels::shared::{Encoded, encode, pipeline_or_why, whole};
-use crate::testing::{a_device_of_its_own, first_engine};
+use crate::testing::{a_device_of_its_own, an_engine_of_its_own, first_engine};
 
 const INVERT: &str = fx_wgsl::sources::INVERT.wgsl;
 const BLUR: &str = fx_wgsl::sources::BLUR.wgsl;
@@ -521,10 +522,10 @@ fn probe_runs(
 
 #[test]
 fn a_probe_is_paced_by_what_its_turns_add_not_by_its_runs_own_cost() {
-    use super::pace::turn_time_of;
+    use super::pace::{MOST_TURNS, turn_time_of};
     let turn = 1e-6;
     let (runs, asked) = probe_runs(0.010, turn);
-    let paced = turn_time_of(runs, 256).expect("measured");
+    let paced = turn_time_of(runs, 256, MOST_TURNS).expect("measured");
     // ↩️Stopped once a run passed 10 ms, a doubling's 2 ms jump over 512
     // turns: 4.9 µs a turn.
     assert!((paced / turn - 1.0).abs() < 0.25, "{paced:e} s a turn, for {turn:e}");
@@ -539,10 +540,10 @@ fn a_probe_is_paced_by_what_its_turns_add_not_by_its_runs_own_cost() {
 fn a_probe_whose_turns_never_add_enough_is_paced_at_the_most_turns() {
     use super::pace::{MOST_TURNS, turn_time_of};
     let (runs, asked) = probe_runs(0.010, 0.0);
-    let paced = turn_time_of(runs, 1 << 12).expect("measured");
+    let paced = turn_time_of(runs, 1 << 12, MOST_TURNS).expect("measured");
     assert_eq!(asked.borrow().last(), Some(&MOST_TURNS));
     assert_eq!(paced, 0.012 / f64::from(MOST_TURNS), "the whole run over its turns: slower, never quicker");
-    let failed = turn_time_of(|_| None, 1 << 12);
+    let failed = turn_time_of(|_| None, 1 << 12, MOST_TURNS);
     assert_eq!(failed, None, "a run the device did not make measures nothing");
 }
 
@@ -1011,6 +1012,91 @@ fn a_run_since_another_lays_of_its_pictures_what_its_pixels_can_ask() {
         assert_eq!(apart.map(|at| ((at % area) as i32 % width, (at % area) as i32 / width, at / area)), None, "{name}: (x, y, slot)");
         assert!((0..count).any(|at| !laid_at(at) && whole[at] != 0), "⛔CONTROL: {name} laid whole holds pixels past");
     }
+}
+
+/// An engine whose pace is said, not measured: 40 groups of 16 × 16 run in
+/// the time one lane takes, as on an RTX 4080.
+///
+/// 🔬Asked of the first engine, a chunk was as many groups as the pace
+/// measured there said — and the crate's release run, over a thousand tests
+/// beside its probe, read a lane slow enough for all 256 groups to go at
+/// once: red on land, green alone (2026-12-19).
+fn a_paced_engine() -> &'static Engine {
+    static PACED: OnceLock<Engine> = OnceLock::new();
+    PACED.get_or_init(|| {
+        let engine = an_engine_of_its_own();
+        let lane = 4e-9;
+        engine.plugin_pace.set(Pace::new(lane, lane / f64::from(40 * 16 * 16))).expect("a fresh engine's pace");
+        engine
+    })
+}
+
+/// How many chunks a run of `source` over `tiles` × `tiles` of a chain's
+/// goes in with `fuel` a pixel, as the app's runs begin — or its cut.
+fn chunks_of(source: &str, cut: bool, tiles: u32, values: &[[i32; 4]], fuel: u32) -> Result<usize, Cut> {
+    let engine = a_paced_engine();
+    let kernel = if cut { open(source) } else { open_uncut(source) };
+    let plugin = Plugin::open(engine, kernel.expect("opened")).expect("compiled");
+    let rect = TileRect { x0: 0, y0: 0, columns: tiles, rows: tiles };
+    let [left, top, right, bottom] = rect.pixels();
+    let frame = Frame { fuel, ..over([left, top, right - left, bottom - top], values) };
+    let laid = laid(rect, &pictures(rect, 7));
+    let input = Tiled { tiles: &laid[0], rect };
+    match engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &[], (None, Laid::Whole))) {
+        Some(Begun::Rendering(rendering)) => Ok(rendering.chunking.left.len()),
+        Some(Begun::Cut) => Err(Cut),
+        _ => panic!("it draws"),
+    }
+}
+
+/// A render that loops ten turns and says its pixels spend what value 0
+/// holds.
+const SAYING: &str = "@compute @workgroup_size(16, 16)\nfn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {\n\
+                      var n = 0u;\nfor (var i = 0u; i < 10u; i++) { n += at.x; }\nanicel_out(n | 0xff000000u);\n}\n\
+                      fn anicel_reach() -> u32 { return 0u; }\n\
+                      fn anicel_spends() -> u32 { return u32(anicel_value(0, 0)); }\n";
+
+#[test]
+fn a_run_goes_in_chunks_of_what_a_pixel_of_it_may_run() {
+    // 🗣️a-plugin-render-makes-its-buffers-anew-each-time-Q1 (유저
+    // 2026-12-18) 「플러그인이 자기 몫을 적는다」. On the greatest share a
+    // chunk is the few groups one lane's time covers; what spends none of
+    // it, or says it spends little, goes whole.
+    let most = u32::MAX;
+    let little = [[5_000, 0, 0, 0]];
+    assert_eq!(chunks_of(INVERT, true, 2, &[], most), Ok(1), "it has no loop");
+    assert_eq!(chunks_of(SAYING, true, 2, &little, most), Ok(1), "it says it spends little");
+    assert_eq!(chunks_of(BLUR, true, 2, &[[1 << 16, 0, 0, 0]], most), Ok(1), "as Box blur says");
+    let silent = SAYING.replace("anicel_spends", "spends");
+    let whole = chunks_of(&silent, true, 2, &little, most).expect("not cut");
+    // Two of its 16 rows of 16 groups in a chunk of 40.
+    assert_eq!(whole, 8, "⛔CONTROL: one that says nothing may spend it all");
+    assert_eq!(chunks_of(SAYING, true, 2, &[[-1, 0, 0, 0]], most), Ok(whole), "as one that says as much");
+    assert_eq!(chunks_of(SAYING, false, 2, &little, most), Ok(whole), "nothing cuts an uncut one at what it says");
+}
+
+#[test]
+fn a_pixel_that_spends_more_than_its_plugin_says_is_cut_on_the_device() {
+    let ten = 10 * open(SAYING).expect("opened").loops()[0].turn as i32;
+    let given = |says: i32| Given::new([19, 7], 0, &[[says, 0, 0, 0]]);
+    assert_eq!(assert_alike("says enough", &given(ten), SAYING), Ok(()));
+    assert_eq!(assert_alike("says a charge too few", &given(ten - 1), SAYING), Err(Cut));
+}
+
+#[test]
+fn a_plugin_that_never_says_what_it_spends_is_cut_before_it_is_dispatched() {
+    let body = "var n = 0u;\nloop { n += 1u; if n == 0u { break; } }\nreturn n;";
+    let source = SAYING.replace("return u32(anicel_value(0, 0));", body);
+    assert_eq!(chunks_of(&source, true, 1, &[], 5_000), Err(Cut));
+    let mut given = Given::new([19, 7], 0, &[]);
+    given.fuel = 5_000;
+    assert_eq!(assert_alike("never says", &given, &source), Err(Cut));
+    let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
+    let tiles = laid(rect, &pictures(rect, 7));
+    let frame = Frame { fuel: 5_000, ..over([0, 0, 64, 64], &[]) };
+    let plugin = Plugin::open(first_engine(), open(&source).expect("opened")).expect("compiled");
+    let told = rendered(&plugin, first_engine(), &frame, [0, 0], Tiled { tiles: &tiles[0], rect }, &[], None);
+    assert!(matches!(told, Some(Err(Cut))), "a chain's run of it is told cut");
 }
 
 #[test]

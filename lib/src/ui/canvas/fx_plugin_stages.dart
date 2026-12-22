@@ -33,8 +33,8 @@ import '../../services/cel_text_laying.dart';
 /// step's input with these stages and goes on as if the step were off; the
 /// route that asked for the picture sees it [_missed], waits for the
 /// plugin ([_resolve]), and records the same picture
-/// again — each step met then draws what its plugin made, in the order the
-/// steps were met ([_recording]).
+/// again — each step met then draws what its plugin made, found by the
+/// place it is met at ([_MetAt], [_recording]).
 ///
 /// ⛔ONE STAGE A ROUND — AND EVERY STEP FED BY NONE WITH IT. A plugin
 /// over another's picture meets its input only once the inner one has
@@ -63,8 +63,14 @@ import '../../services/cel_text_laying.dart';
 final class FxPluginStages implements PluginSteps {
   FxPluginStages._();
 
-  final List<_Stage> _stages = [];
-  int _met = 0;
+  /// Every step these recordings met, by where they did.
+  final Map<_MetAt, _Stage> _stages = {};
+
+  /// The steps this round met, in the order it met them.
+  final List<_Stage> _met = [];
+
+  /// How many steps this round met in each thing shown ([_MetAt.nth]).
+  final Map<Object?, int> _metIn = {};
   bool _missed = false;
   int _round = 0;
 
@@ -142,6 +148,11 @@ final class FxPluginStages implements PluginSteps {
   /// the run's told words either way, 7–15 ms — the GPU's queue ahead of
   /// it, not the run.
   ///
+  /// A lens blur's step is run so too, within its iris's reach, over the
+  /// picture the last held (`LensBlur::put_again`) — ↩️whole at each write
+  /// till 관제 2026-12-19 (a-stroke-under-a-lens-blurs-the-whole-row-again
+  /// 「since 법은 플러그인과 하나로」).
+  ///
   /// By where it is worn, the source held weakly: it is the cel's picture
   /// before the write, which the undo holds — a step whose last source was
   /// let go of runs whole.
@@ -170,10 +181,12 @@ final class FxPluginStages implements PluginSteps {
     }
     final signature = (step: step, before: from.before);
     if (!ofThePensFrame) {
-      final kept = _keptSteps.keptUnder(from.source, signature);
+      final kept = _keptSteps.keptUnder(from.source, signature)?.standing;
       return (kept: kept, over: null, since: null);
     }
-    final kept = _keptSteps.resolve(from.source, signature, _KeptStep.new);
+    final kept = _keptSteps
+        .resolve(from.source, signature, _KeptStep.new)
+        .standing;
     final worn = step.effect.worn;
     if (worn == null) {
       return (kept: kept, over: null, since: null);
@@ -185,9 +198,10 @@ final class FxPluginStages implements PluginSteps {
 
   /// What [kept] — not run yet, the pen's frame's step [over] its source,
   /// [from] — is run since: the step kept on the last source at its place
-  /// under [signature], where that one made a picture; none where there is
-  /// no such step, or the two sources hold the very same tiles — [kept]
-  /// then takes what that one made.
+  /// under [signature], where that one made a picture the app's engine
+  /// still holds — a plug-in's tiles, a lens blur's picture; none where
+  /// there is no such step, or the two sources hold the very same tiles —
+  /// [kept] then takes what that one made.
   static _RunSince? _sinceTheLast(
     _WornOver over,
     PluginStepSource from,
@@ -198,9 +212,13 @@ final class FxPluginStages implements PluginSteps {
     if (kept.ran || last == null) {
       return null;
     }
-    final before = _keptSteps.keptUnder(last, signature);
+    final before = _keptSteps.keptUnder(last, signature)?.standing;
     final (tilesBefore, tiles) = (_tilesOf(last), _tilesOf(from.source));
-    if (before case _KeptStep(ran: true, :final output?, :final far)
+    if (before case _KeptStep(
+          ran: true,
+          output: final StepMade output,
+          :final far,
+        )
         when tilesBefore != null && tiles != null) {
       final changed = tileRangeApart(tilesBefore, tiles);
       if (changed != null) {
@@ -221,7 +239,7 @@ final class FxPluginStages implements PluginSteps {
   /// the plug-in before made —, none for another.
   static FxPluginTiles? _tilesOf(Object source) => switch (source) {
     final BitmapSurface surface => surface.tiles,
-    final FxPluginTiles tiles => tiles,
+    LandedStep(:final tiles) => tiles,
     _ => null,
   };
 
@@ -301,7 +319,7 @@ final class FxPluginStages implements PluginSteps {
   /// (`EngineFramePicture.tellAs`).
   FxPluginRunsTold get _told => {
     for (final worn in _drewHeld) worn: false,
-    for (final stage in _stages.take(_met))
+    for (final stage in _met)
       if (stage.effect case ResolvedLayerEffect(
         :final worn?,
         run: _?,
@@ -315,7 +333,8 @@ final class FxPluginStages implements PluginSteps {
   /// [record], each plugin's step met in it drawing what its plugin made
   /// where these stages hold it ([stepOf]).
   T _recording<T>(T Function() record) {
-    _met = 0;
+    _met.clear();
+    _metIn.clear();
     _missed = false;
     _drewHeld.clear();
     return runZoned(record, zoneValues: {_zoneKey: this});
@@ -327,7 +346,7 @@ final class FxPluginStages implements PluginSteps {
   /// by none ([_Stage.fedByNone]).
   Future<void> _resolve() async {
     var first = true;
-    for (final stage in _stages.take(_met)) {
+    for (final stage in _met) {
       if (!stage.ran && (first || stage.fedByNone)) {
         first = false;
         await stage.run();
@@ -336,7 +355,7 @@ final class FxPluginStages implements PluginSteps {
   }
 
   void _dispose() {
-    for (final stage in _stages) {
+    for (final stage in _stages.values) {
       stage.dispose();
     }
     _stages.clear();
@@ -369,16 +388,19 @@ final class FxPluginStages implements PluginSteps {
   }
 
   @override
-  ({bool ran, FxPluginTiles? made}) stepOf(
+  ({bool ran, StepMade? made}) stepOf(
     ResolvedLayerEffect effect,
     StepInput input, {
     required int width,
     required int height,
     required ui.Rect paper,
     required bool ofThePensFrame,
+    required Object? shown,
     PluginStepSource? from,
   }) {
+    final nth = _metIn.update(shown, (met) => met + 1, ifAbsent: () => 0);
     final met = _taken(
+      (shown: shown, nth: nth),
       effect,
       input,
       width: width,
@@ -395,6 +417,7 @@ final class FxPluginStages implements PluginSteps {
   /// [input] held for the run, where it is still to be. What it makes
   /// takes [from]'s place where the plan is [ofThePensFrame].
   _Stage? _taken(
+    _MetAt at,
     ResolvedLayerEffect effect,
     StepInput input, {
     required int width,
@@ -410,7 +433,6 @@ final class FxPluginStages implements PluginSteps {
       input.free();
       throw FrameKernelsToCome.forAPlugin(toCome);
     }
-    final at = _met++;
     final step = (
       effect: effect,
       width: width,
@@ -430,9 +452,10 @@ final class FxPluginStages implements PluginSteps {
       since: since,
       over: over,
     );
-    final there = at < _stages.length ? _stages[at] : null;
-    if (there != null && there.ran && there.step == step) {
+    final there = _stages[at];
+    if (there != null && there.stands && there.step == step) {
       asked.dispose();
+      _met.add(there);
       return there;
     }
     final ranBefore = kept != null && kept.ran;
@@ -442,12 +465,9 @@ final class FxPluginStages implements PluginSteps {
     }
     // Not run yet, it takes its input as this round met it: the round
     // before may have drawn a step under it as if off.
-    if (there == null) {
-      _stages.add(asked);
-    } else {
-      there.dispose();
-      _stages[at] = asked;
-    }
+    there?.dispose();
+    _stages[at] = asked;
+    _met.add(asked);
     if (ranBefore) {
       return asked;
     }
@@ -455,6 +475,23 @@ final class FxPluginStages implements PluginSteps {
     return null;
   }
 }
+
+/// Where a round meets a step: the [nth] met in what the node whose chain
+/// it is in shows ([PluginSteps.stepOf]).
+///
+/// 🚨NOT THE NTH OF THE ROUND (card two-equal-effects-show-the-first-ones-
+/// picture, 캔버스 베이스 2026-12-20): a node whose steps all drew is held
+/// from then on, and the next round meets none of them
+/// ([PluginSteps.held]) — so every step after it was met as the one before
+/// it had been. ↩️It was, from 2026-12-18 on: a second folder under an
+/// equal lens, and a row riding one under a lens with a map, took what the
+/// first's made and showed its picture for their own.
+///
+/// Two nodes that show the same are one here, and either may take what the
+/// other's made: it is the same picture. In what nothing holds — a row
+/// drawn live, the folders it stands in — every step is met each round, and
+/// the nth of them is the nth again.
+typedef _MetAt = ({Object? shown, int nth});
 
 /// A plugin's step as it is asked for: the same sample of the same effect,
 /// over a picture of the same size at the same place, is the same step.
@@ -474,8 +511,20 @@ typedef _KeptAs = ({_StepAsked step, List<ResolvedLayerEffect> before});
 /// on the engine — null where it failed —, and how far it read.
 final class _KeptStep {
   bool ran = false;
-  FxPluginTiles? output;
+  StepMade? output;
   int far = 0;
+
+  /// It, as one still to run where what it made was let go of with its
+  /// engine ([StepMade.stands]): a lens blur's picture held there, the
+  /// device lost meanwhile, is made again.
+  _KeptStep get standing {
+    if (output?.stands == false) {
+      ran = false;
+      output = null;
+      far = 0;
+    }
+    return this;
+  }
 }
 
 /// The place the pen's frame wears a step at, and the source the step is
@@ -485,7 +534,7 @@ typedef _WornOver = ({FxPluginWorn worn, Object source});
 /// A step run since the one kept on the last source at its place
 /// ([FxPluginStages._sinceTheLast]): what that one made, which what this
 /// one makes is laid over, and what this one is told.
-typedef _RunSince = ({FxPluginTiles under, FxPluginSince since});
+typedef _RunSince = ({StepMade under, FxPluginSince since});
 
 /// A step run apart as a recording met it — a plug-in's, a lens blur's:
 /// its input, held until it is run.
@@ -526,40 +575,59 @@ final class _Stage {
   /// Where the pen's frame wears it, and over what.
   final _WornOver? _over;
 
-  /// What the plugin made, its tiles in the engine's pool: every plan that
-  /// puts it names them there.
-  FxPluginTiles? output;
+  /// What it made, on the engine ([StepMade]): every plan that puts it
+  /// names it there.
+  StepMade? output;
 
   /// Whether it has been run — [output] null after it is a plugin that
   /// failed.
   bool ran = false;
 
+  /// Whether it has run, and what it made still stands
+  /// ([StepMade.stands]).
+  bool get stands => ran && output?.stands != false;
+
   Future<void> run() async {
     ran = true;
-    final Future<FxPluginMade?> running;
+    final Future<({StepMade made, int far})?> running;
     switch ((_input, effect.run)) {
       case (final LensStepInput lens, _):
-        running = lens.rendered();
+        // Since the last at its place as a plug-in is, over what it held.
+        final since = switch (_since) {
+          (under: final HeldStep under, :final since) => (under, since.changed),
+          _ => null,
+        };
+        running = lens
+            .rendered(since: since)
+            .then((held) => held == null ? null : (made: held, far: 0));
       case (final PluginStepInput input, final run?):
-        running = _ranThrough(run, input);
+        running = _ranThrough(run, input).then(_landed);
       case _:
         return;
     }
-    final made = await running;
-    final tiles = output = switch ((made, _since)) {
-      (null, _) => null,
-      (final made?, null) => made.tiles,
-      (final made?, final since?) => {...since.under, ...made.tiles},
-    };
+    final done = await running;
+    final made = output = done?.made;
     if (_kept case final kept? when !kept.ran) {
       kept
         ..ran = true
-        ..output = tiles
-        ..far = made?.far ?? 0;
+        ..output = made
+        ..far = done?.far ?? 0;
       FxPluginStages._ranOver(_over);
     }
-    effect.run?.tell(failed: tiles == null);
+    effect.run?.tell(failed: made == null);
   }
+
+  /// What a plug-in [made], laid over what the run it is run since made,
+  /// where it is one ([_since]).
+  ({StepMade made, int far})? _landed(FxPluginMade? made) =>
+      switch ((made, _since?.under)) {
+        (null, _) => null,
+        (final made?, LandedStep(tiles: final under)) => (
+          made: LandedStep({...under, ...made.tiles}),
+          far: made.far,
+        ),
+        (final made?, _) => (made: LandedStep(made.tiles), far: made.far),
+      };
 
   /// This step as it ran in a recording before ([_kept]) — its input let
   /// go of, unread — told again as a step run here is.

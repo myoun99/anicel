@@ -49,6 +49,9 @@ pub struct Reader {
     /// Where the pictures start on the reader's clock ([`pictures_start`]):
     /// frame 0's stamp, which every time asked of it is counted from.
     start: i64,
+    /// How far in the reader can be moved ([`presentation`]) — 0 where the
+    /// movie does not say how long it is, and may be moved anywhere.
+    furthest: i64,
 }
 
 /// How Media Foundation lays a decoded frame out — read again whenever the
@@ -119,20 +122,26 @@ impl Reader {
         // Foundation opening a file itself is faster and better tested than
         // anything wrapped around one. The stream exists where there is no
         // file to name.
-        let reader = match span {
-            Some((offset, length, framed)) => {
-                let span = Span::open(path, offset, length, framed).ok_or("that span does not hold a readable movie")?;
-                unsafe { MFCreateSourceReaderFromByteStream(&span_stream::open(span), &attributes) }
+        let source = || -> Result<IMFSourceReader, Why> {
+            let reader = match span {
+                Some((offset, length, framed)) => {
+                    let span =
+                        Span::open(path, offset, length, framed).ok_or("that span does not hold a readable movie")?;
+                    unsafe { MFCreateSourceReaderFromByteStream(&span_stream::open(span), &attributes) }
+                }
+                None => unsafe { MFCreateSourceReaderFromURL(PCWSTR(wide.as_ptr()), &attributes) },
             }
-            None => unsafe { MFCreateSourceReaderFromURL(PCWSTR(wide.as_ptr()), &attributes) },
-        }
-        .map_err(|_| "this file has no readable video stream")?;
-        // Only the video: audio left selected comes back from every read and
-        // is skipped past on every seek.
-        let _ = unsafe { reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false) };
-        let _ = unsafe { reader.SetStreamSelection(VIDEO, true) };
+            .map_err(|_| "this file has no readable video stream")?;
+            // Only the video: audio left selected comes back from every read
+            // and is skipped past on every seek.
+            let _ = unsafe { reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false) };
+            let _ = unsafe { reader.SetStreamSelection(VIDEO, true) };
+            Ok(reader)
+        };
+        let reader = source()?;
         // Measured while the reader has no output type: a sample read now is
         // the stored bytes, and decodes nothing.
+        let first = first_stamp(&reader);
         let presentation = presentation(&reader);
         let video_end = video_end(&reader, presentation);
         // What the FILE says its pictures are — the stored type's, which
@@ -141,11 +150,24 @@ impl Reader {
         let stored_type = unsafe { reader.GetNativeMediaType(VIDEO, 0) }.ok();
         let colours = stored_type.as_ref().map_or(Colours::NONE, colours_of);
 
-        let wanted = unsafe { MFCreateMediaType() }.map_err(|_| "MFCreateMediaType failed")?;
-        let _ = unsafe { wanted.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video) };
-        let _ = unsafe { wanted.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12) };
-        ask_for_the_stored_rate(&reader, &wanted);
-        unsafe { reader.SetCurrentMediaType(VIDEO, None, &wanted) }.map_err(|_| no_decoder(stored_type.as_ref()))?;
+        let refused = || no_decoder(stored_type.as_ref());
+        ask_for_nv12(&reader).map_err(|_| refused())?;
+        // 🚨**A DECODER THAT TAKES THE TYPE MAY STILL TURN AWAY EVERY
+        // PICTURE** (🗣️유저 2026-12-20 「mp4 임포트 … 되는지 안되는지」, card
+        // some-mp4s-open-and-then-show-no-picture-on-windows): Windows'
+        // H.264 takes 4:2:2, 4:4:4 and ten bits here and fails at the first
+        // picture (`E_FAIL`), so such a movie opened, and every frame of it
+        // was refused. One whose stored type does not promise its pictures
+        // is asked for the first of them before it is called open — of a
+        // reader of its own, which was never moved (`reading.rs`: a read
+        // after a seek back can stand for good).
+        if !stored_type.as_ref().is_some_and(promises_pictures) {
+            let trial = source()?;
+            ask_for_nv12(&trial).map_err(|_| refused())?;
+            if next_stamp(&trial).is_none() {
+                return Err(refused());
+            }
+        }
         let current =
             unsafe { reader.GetCurrentMediaType(VIDEO) }.map_err(|_| "the reader would not describe its output")?;
         let (width, height) = halves(unsafe { current.GetUINT64(&MF_MT_FRAME_SIZE) }.unwrap_or(0));
@@ -161,7 +183,7 @@ impl Reader {
         // samples say where it ends; ⛔where they do not, the presentation
         // keeps the old count rather than none. Their end is on the reader's
         // clock, and the movie runs from where its pictures start there.
-        let start = pictures_start(path, span);
+        let start = pictures_start(path, span, first);
         let length = if video_end > 0 { video_end - start } else { presentation };
         let opened = Opened {
             stored_width: width as i32,
@@ -176,7 +198,7 @@ impl Reader {
         };
         let stored = (width as usize, height as usize);
         let layout = Layout::of(&current, stored);
-        Ok((Reader { reader, stored, layout, start }, opened))
+        Ok((Reader { reader, stored, layout, start, furthest: presentation }, opened))
     }
 
     /// Moves the reader to `index`'s time on the movie's own clock — never
@@ -188,8 +210,19 @@ impl Reader {
     /// `0xC00D36E5` for 1.0417 s in a 1 s movie two frames late), and its
     /// last two frames could not be asked for. At the movie's own time the
     /// seek lands no later than the picture, a keyframe before it.
+    ///
+    /// 🚨**NOR PAST THAT LENGTH, WHICH MAY BE SHORT OF THE PICTURES**: a
+    /// fragmented movie's is where its LAST FRAGMENT STARTS, as the index at
+    /// its end (`mfra`) says it (🔬2026-12-20: 83 ms of a two-second movie
+    /// written as one fragment, 5.07 s of a six-second one). Refused, the
+    /// reader stayed where it was — at the end, in one just opened, which
+    /// measures itself to there — so every jump into the last fragment was
+    /// 「the end」 twice, and the movie answered nothing from then on (card
+    /// some-mp4s-open-and-then-show-no-picture-on-windows). Moved as far as
+    /// it goes, it walks on from there.
     pub fn reposition(&mut self, index: i64, rate: (i32, i32)) -> Result<(), Why> {
-        let position = position(ticks_at(index, TICKS, rate));
+        let asked = ticks_at(index, TICKS, rate);
+        let position = position(if self.furthest > 0 { asked.min(self.furthest) } else { asked });
         // ⚠️Its answer is not asked, as the C did not: a seek Media
         // Foundation refuses leaves the read below to walk from where it is,
         // and that walk says whether the frame was reached.
@@ -264,7 +297,7 @@ pub(super) fn no_decoder(stored: Option<&IMFMediaType>) -> Why {
     // SAFETY: a plain COM call on a live media type.
     let subtype = stored.and_then(|stored| unsafe { stored.GetGUID(&MF_MT_SUBTYPE) }.ok());
     match subtype.and_then(four_letters) {
-        Some(code) => match family_of(&code) {
+        Some(code) => match h264_pictures(stored).or(family_of(&code)) {
             Some(family) => no_decoder_for(&format!("{family} '{code}'")),
             None => no_decoder_for(&format!("'{code}'")),
         },
@@ -298,6 +331,23 @@ fn four_letters(subtype: GUID) -> Option<String> {
         .then(|| letters.iter().map(|&letter| char::from(letter)).collect())
 }
 
+/// The H.264 of `stored` by its pictures, for the ones Windows' decoder
+/// turns away — H.264 alone would be no reason to anyone whose other H.264
+/// movies open.
+fn h264_pictures(stored: Option<&IMFMediaType>) -> Option<&'static str> {
+    let stored = stored?;
+    // SAFETY (each): a plain COM call on a live media type.
+    if unsafe { stored.GetGUID(&MF_MT_SUBTYPE) }.ok()? != MFVideoFormat_H264 {
+        return None;
+    }
+    match unsafe { stored.GetUINT32(&MF_MT_MPEG2_PROFILE) }.ok()? {
+        110 => Some("H.264 4:2:0 10-bit"),
+        122 => Some("H.264 4:2:2"),
+        44 | 244 => Some("H.264 4:4:4"),
+        _ => None,
+    }
+}
+
 /// The family a codec's four letters belong to, for the ones a PC can lack
 /// a decoder for.
 fn family_of(code: &str) -> Option<&'static str> {
@@ -327,6 +377,43 @@ fn position(ticks: i64) -> PROPVARIANT {
     position
 }
 
+/// Whether `stored` is of the pictures Windows' own decoder of it is
+/// documented to take, so that it need not be tried: H.264's Baseline, Main
+/// and High — 4:2:0 of eight bits — and HEVC's Main and Main 10. These are
+/// what nearly every movie is, and a first picture is not free to ask for
+/// (🔬Surface, 2026-12-20: 20 ms at 720p, 144 at 4K).
+fn promises_pictures(stored: &IMFMediaType) -> bool {
+    // SAFETY (each): a plain COM call on a live media type.
+    let subtype = unsafe { stored.GetGUID(&MF_MT_SUBTYPE) }.unwrap_or_default();
+    let profile = unsafe { stored.GetUINT32(&MF_MT_MPEG2_PROFILE) }.unwrap_or(0);
+    (subtype == MFVideoFormat_H264 && matches!(profile, 66 | 77 | 100))
+        || (subtype == MFVideoFormat_HEVC && matches!(profile, 1 | 2))
+}
+
+/// The stamp of the next sample `reader` hands over — a picture, once it was
+/// asked for pictures ([`ask_for_nv12`]), and the stored bytes before. None
+/// when it has no more, or fails.
+fn next_stamp(reader: &IMFSourceReader) -> Option<i64> {
+    loop {
+        let (mut flags, mut stamp, mut sample) = (0, 0, None);
+        // SAFETY: a plain COM call; the out-parameters are this loop's.
+        unsafe { reader.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut stamp), Some(&mut sample)) }.ok()?;
+        if sample.is_some() {
+            return Some(stamp);
+        }
+        if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+            return None;
+        }
+    }
+}
+
+/// The stamp of the movie's first picture, as a reader not yet moved hands
+/// it over: the first one stored, which the others are drawn from. 0 when it
+/// hands none.
+fn first_stamp(reader: &IMFSourceReader) -> i64 {
+    next_stamp(reader).unwrap_or(0)
+}
+
 /// The presentation's length in 100 ns — as long as its LONGEST track,
 /// which is seldom the video. 0 when it does not say.
 fn presentation(reader: &IMFSourceReader) -> i64 {
@@ -341,11 +428,12 @@ fn presentation(reader: &IMFSourceReader) -> i64 {
 }
 
 /// Where the pictures start on the reader's clock, in 100 ns: where the
-/// video track's edit list says its media starts
-/// ([`movie_box::media_start`]). 0 where the movie says nothing, or is not
-/// an ISO or QuickTime movie.
+/// video track's edit list says its media starts ([`movie_box::edits`]), and
+/// never before `first`, the first picture's own stamp — where the movie
+/// says nothing, or is not an ISO or QuickTime movie, there.
 ///
-/// 🚨★★★**MEDIA FOUNDATION PLAYS NO EDIT LIST** (card
+/// 🚨★★★**MEDIA FOUNDATION PLAYS NO LIST OF ONE EDIT THAT SAYS HOW LONG IT
+/// LASTS** — what nearly every movie with a list has (card
 /// video-frame-count-two-past, measured 2026-11-17 on the main PC as the
 /// Surface saw it 11-07): a movie x264 wrote with its B-frames stores its
 /// first picture two frames into its media and its list says so, and every
@@ -354,16 +442,33 @@ fn presentation(reader: &IMFSourceReader) -> i64 {
 /// 118). The sound is read so too (native/audio `os/media_foundation.rs`:
 /// an edit list's 1,024 came back as 1,024 frames before the sound), and
 /// where it starts is the file's to say there as here.
-fn pictures_start(path: &CStr, span: Option<(i64, i64, bool)>) -> i64 {
+///
+/// 🚨**AND IT PLAYS EVERY OTHER** (🔬2026-12-20, Surface): told an empty edit
+/// and then one from tick 1024 — or that one alone, lasting 0, as a movie
+/// in fragments says it — its first picture is stamped 0: the first edit
+/// that plays media taken off, how long the empty one lasts asked of
+/// nobody. Taken off again here, a movie ffmpeg had only copied into a plain
+/// MP4 lost its last two frames, and each was the picture two after it
+/// (card some-mp4s-open-and-then-show-no-picture-on-windows).
+///
+/// Nothing is shown before the first picture: a fragmented movie that names
+/// no list stores it two frames in as well, and those two were counted — a
+/// frame read on was the one, and after a jump the one two before it.
+fn pictures_start(path: &CStr, span: Option<(i64, i64, bool)>, first: i64) -> i64 {
     let said = || -> Option<i64> {
         let moov = movie_box::moov_read(&mut movie_box::movie_at(path, span)?)?;
         let whole = iso_box::atom(&moov, 0, moov.len())?;
         let trak = movie_box::track(&moov, &whole, b"vide")?;
         let scale = movie_box::scale(&moov, &iso_box::find(&moov, trak.body, trak.end, &[b"mdia", b"mdhd"])?)?;
-        let ticks = i128::from(movie_box::media_start(&moov, &trak)?) * i128::from(TICKS);
+        let edits = movie_box::edits(&moov, &trak);
+        let [edit] = edits.as_slice() else { return None };
+        if edit.lasts == 0 {
+            return None;
+        }
+        let ticks = i128::from(edit.starts) * i128::from(TICKS);
         i64::try_from((ticks + i128::from(scale / 2)) / i128::from(scale)).ok()
     };
-    said().unwrap_or(0)
+    said().unwrap_or(0).max(first)
 }
 
 /// Where the VIDEO ends, in 100 ns: the end of its last sample, read from a
@@ -397,6 +502,18 @@ fn video_end(reader: &IMFSourceReader, presentation: i64) -> i64 {
     }
     // ⛔Out of reads before the end: what was read is not where it ends.
     0
+}
+
+/// Asks `reader` for its pictures as NV12, at the rate the file stores.
+fn ask_for_nv12(reader: &IMFSourceReader) -> windows::core::Result<()> {
+    // SAFETY (each): a plain COM call on live objects.
+    unsafe {
+        let wanted = MFCreateMediaType()?;
+        let _ = wanted.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video);
+        let _ = wanted.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12);
+        ask_for_the_stored_rate(reader, &wanted);
+        reader.SetCurrentMediaType(VIDEO, None, &wanted)
+    }
 }
 
 /// Asks the conversion for pictures at the rate the FILE stores, and leaves

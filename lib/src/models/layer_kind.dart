@@ -60,6 +60,7 @@ enum LayerKind {
     numbersItsDrawings: true,
     posesInTheShot: false,
     takesClipping: true,
+    joinsMatte: true,
     playsSound: false,
   ),
 
@@ -92,6 +93,7 @@ enum LayerKind {
     numbersItsDrawings: true,
     posesInTheShot: false,
     takesClipping: true,
+    joinsMatte: true,
     playsSound: false,
   ),
 
@@ -138,6 +140,7 @@ enum LayerKind {
     numbersItsDrawings: true,
     posesInTheShot: false,
     takesClipping: true,
+    joinsMatte: true,
     playsSound: false,
   ),
 
@@ -177,6 +180,7 @@ enum LayerKind {
     numbersItsDrawings: false,
     posesInTheShot: false,
     takesClipping: true,
+    joinsMatte: true,
     playsSound: false,
   ),
 
@@ -215,6 +219,7 @@ enum LayerKind {
     numbersItsDrawings: false,
     posesInTheShot: true,
     takesClipping: false,
+    joinsMatte: false,
     playsSound: true,
   ),
 
@@ -256,6 +261,7 @@ enum LayerKind {
     numbersItsDrawings: false,
     posesInTheShot: false,
     takesClipping: false,
+    joinsMatte: false,
     playsSound: false,
   ),
 
@@ -315,6 +321,7 @@ enum LayerKind {
     numbersItsDrawings: false,
     posesInTheShot: false,
     takesClipping: false,
+    joinsMatte: false,
     playsSound: false,
   ),
 
@@ -354,6 +361,7 @@ enum LayerKind {
     numbersItsDrawings: false,
     posesInTheShot: false,
     takesClipping: false,
+    joinsMatte: false,
     playsSound: false,
   ),
 
@@ -410,6 +418,7 @@ enum LayerKind {
     numbersItsDrawings: false,
     posesInTheShot: false,
     takesClipping: false,
+    joinsMatte: false,
     playsSound: false,
   ),
 
@@ -448,6 +457,7 @@ enum LayerKind {
     numbersItsDrawings: false,
     posesInTheShot: false,
     takesClipping: false,
+    joinsMatte: false,
     playsSound: false,
   );
 
@@ -477,6 +487,7 @@ enum LayerKind {
     required this.numbersItsDrawings,
     required this.posesInTheShot,
     required this.takesClipping,
+    required this.joinsMatte,
     required this.playsSound,
   });
 
@@ -794,6 +805,16 @@ enum LayerKind {
   /// (유저 2026-10-25): 「se행, 디렉션행은 아래 레이어 클리핑 버튼/기능 삭제」.
   final bool takesClipping;
 
+  /// Whether a row of this kind can stand at either end of a TRACK MATTE
+  /// ([Layer.matte]) — be shown through another, its button on the rail, or
+  /// lend another its shape: the rows with a picture and a folder, as drawn
+  /// and answered (fx-masks-and-mattes-Q4, 유저 2026-12-19).
+  ///
+  /// ⛔Its own column beside [takesClipping], alike today: whether a row is
+  /// cut by what lies under it is another question than whether a matte
+  /// joins it to a row it names.
+  final bool joinsMatte;
+
   /// Whether a row of this kind PLAYS SOUND — the S row's spans — so its
   /// effects are the sound's filters (`EffectKind.filtersSound`) and no
   /// picture's: the one fact both of a kind's gates ask
@@ -815,6 +836,14 @@ enum LayerKind {
   /// composite their MEMBERS' buffer, and ADJUSTMENT rows the stack below
   /// them — never a surface of their own.
   bool get paintsArtwork => composites && !groupsLayers && !filtersBelow;
+
+  /// Whether a row of this kind can show in one colour
+  /// ([Layer.layerColor]): every row whose picture the composite lays — its
+  /// own, or what a folder holds, as CLIP STUDIO's take it. An adjustment
+  /// row has no picture to colour, and an S row takes no picture's look:
+  /// 🗣️audio-fx-grows-like-the-pros Q3 (유저 2026-11-17) 「s행은 그냥 영상fx안붙게?
+  /// 오디오fx만 기본으로」.
+  bool get takesLayerColor => (paintsArtwork || groupsLayers) && !playsSound;
 
   /// Whether a row of this kind joins a 겸용 변경 (converting two EXISTING
   /// cuts to share) — a NARROWER question than [linksIntoLinkedCut].

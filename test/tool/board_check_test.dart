@@ -714,6 +714,124 @@ void main() {
       expect(read(lines, 'W-Q1-Q1').foldedInto, isNull);
     });
 
+    test('🚨★★★asked of a card that had ALREADY ended, it stands the same '
+        'way — the page draws that card finished', () {
+      // ⛔The 완료 comes first here, so the question is the card's last word
+      // and `state` says 답할 것 while the page reads 완료 ([statusOf]): the
+      // fold kept the question in a card drawn on no list.
+      final lines = [
+        ...board(answered: false),
+        '{"kind":"decision","id":"W-Q2","at":"질문","title":"끝난 뒤의 물음",'
+            '"where":"거기","why":"막혔다","options":[{"key":"1","label":"A"},'
+            '{"key":"2","label":"B"}],"recommend":"1","ts":"${at('11:30')}"}',
+      ];
+      for (final id in ['W-Q1', 'W-Q2']) {
+        final question = read(lines, id);
+        expect(question.foldedInto, isNull, reason: id);
+        expect(turnOf(question).user, isTrue, reason: id);
+      }
+      expect(read(lines, 'W').state, 'archived', reason: '카드는 끝난 채다');
+    });
+
+    group('🚨★★★거둔 질문은 아무에게도 묻지 않는다', () {
+      // a-withdrawn-question-still-reads-as-open (12-19): 취소 · 완료 on the
+      // question's own card ended it, and the reader asked only for an
+      // answer — I-226-Q6 · Q7 · Q9 stood open after they were taken back.
+      String word(String ending, String ts) =>
+          '{"id":"W-Q1","at":"$ending","note":"다른 카드로 옮겼다",'
+          '"ts":"${at(ts)}"}';
+
+      for (final ending in ['취소', '완료']) {
+        test('$ending 한 줄이면 살아 있는 카드의 열린 질문에서 빠진다', () {
+          final live = board(answered: false, hostAt: '하는 중');
+          expect(openQuestions(read(live, 'W')), hasLength(1),
+              reason: '⛔premise: it was asked');
+          final card = read([...live, word(ending, '11:30')], 'W');
+          expect(openQuestions(card), isEmpty);
+          expect(turnOf(card).user, isFalse);
+          expect(card.log.where((l) => l.ask != null), hasLength(1),
+              reason: '이야기에는 남는다');
+        });
+      }
+
+      test('혼자 선 질문도 같다', () {
+        final question =
+            read([...board(answered: false), word('취소', '11:30')], 'W-Q1');
+        expect(openQuestions(question), isEmpty);
+        expect(turnOf(question).user, isFalse);
+      });
+
+      test('⛔어느 카드에도 안 달린 질문도 같다 — 그 카드가 곧 질문이다', () {
+        const alone = '{"kind":"decision","id":"LONE","at":"질문",'
+            '"title":"혼자 선 물음","where":"거기","why":"막혔다","options":'
+            '[{"key":"1","label":"A"},{"key":"2","label":"B"}],'
+            '"recommend":"1","ts":"2026-08-31T02:00:00Z"}';
+        const back = '{"id":"LONE","at":"취소","note":"거둔다",'
+            '"ts":"2026-08-31T03:00:00Z"}';
+        expect(openQuestions(read([alone], 'LONE')), hasLength(1),
+            reason: '⛔premise: it was asked');
+        expect(openQuestions(read([alone, back], 'LONE')), isEmpty);
+      });
+
+      test('말 없이 state 로만 치운 옛 줄도 거둔 것이다', () {
+        // Nine on the board (12-19): F-32-Q1, F-36-Q1 …
+        final lines = [
+          ...board(answered: false, hostAt: '하는 중'),
+          '{"id":"W-Q1","state":"archived","ts":"${at('11:30')}"}',
+        ];
+        expect(openQuestions(read(lines, 'W')), isEmpty);
+      });
+
+      test('⛔거둔 질문에 달린 물음은 남의 말이다 — 거둔 것을 다시 열지 않는다', () {
+        final lines = [
+          ...board(answered: false, hostAt: '하는 중'),
+          word('취소', '11:30'),
+          '{"kind":"decision","id":"W-Q1-Q1","at":"질문","title":"그다음 물음",'
+              '"where":"거기","why":"막혔다","options":[{"key":"1",'
+              '"label":"A"},{"key":"2","label":"B"}],"recommend":"1",'
+              '"ts":"${at('11:40')}"}',
+        ];
+        expect(openQuestions(read(lines, 'W')), isEmpty);
+        expect(turnOf(read(lines, 'W-Q1-Q1')).user, isTrue);
+      });
+
+      test('⛔다시 물으면 다시 열린다 — 나중 말이 선다', () {
+        final lines = [
+          ...board(answered: false, hostAt: '하는 중'),
+          word('취소', '11:30'),
+          word('질문', '11:40'),
+        ];
+        expect(openQuestions(read(lines, 'W')).map((q) => q.id), ['W-Q1']);
+      });
+
+      test('⛔답은 거둔 것이 아니다 — 답한 뒤의 취소도 유저의 말을 지우지 않는다', () {
+        final lines = [
+          ...board(answered: true, hostAt: '하는 중'),
+          word('취소', '11:30'),
+        ];
+        expect(withdrawn(read(lines, 'W-Q1')), isFalse);
+      });
+
+      test('카드의 자리를 쥐지 않는다 — 끝난 뒤 물었다 거둔 카드는 끝난 채고, '
+          '그 안의 산 질문은 선다', () {
+        // 🧪I-226 (12-19): 완료 → Q9 → Q9 취소. Q9's line held the card in
+        // 답할 것, so Q8 — still asked — was neither folded into a card the
+        // page draws nor standing.
+        final lines = [
+          ...board(answered: false),
+          '{"kind":"decision","id":"W-Q2","at":"질문","title":"거둘 물음",'
+              '"where":"거기","why":"막혔다","options":[{"key":"1",'
+              '"label":"A"},{"key":"2","label":"B"}],"recommend":"1",'
+              '"ts":"${at('11:30')}"}',
+          '{"id":"W-Q2","at":"취소","note":"거둔다","ts":"${at('11:40')}"}',
+        ];
+        expect(lastSection(read(lines, 'W')), '완료');
+        expect(read(lines, 'W').state, 'archived');
+        expect(turnOf(read(lines, 'W-Q1')).user, isTrue);
+        expect(read(lines, 'W-Q2').foldedInto, 'W', reason: '거둔 것은 안 선다');
+      });
+    });
+
     test('⛔but an ANSWERED one is not named — it is finished, and the writer '
         'already says so (`endedCards`)', () {
       expect(

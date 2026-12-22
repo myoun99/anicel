@@ -134,7 +134,7 @@ void main() {
   });
 
   // 🗣️F-291 (유저 2026-10-28): 「항목들 기본적으로 접힌상태이도록. 디폴트가.
-  // 러프원화만 열린상태로」 — the staff's folds are 컷 설정's, one code.
+  // 러프원화만 열린상태로」 — the staff's folds are 컷 스태프's, one code.
   testWidgets('the conte\'s fold is folded at first, as every staff fold '
       'but the rough key\'s, and opens and folds on its own', (tester) async {
     await openWindow(tester, TimesheetInfo.empty, (_) {});

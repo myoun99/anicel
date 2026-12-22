@@ -70,9 +70,17 @@ void main() {
     );
     await tester.sendEventToBinding(back.hover(canvas + const Offset(70, 45)));
     await tester.pump();
+    // ↩️The window's middle was the bottom panel's till it opened at a third
+    // of it (2026-12-20): pressed there, the pen drew nothing.
+    expect(
+      session.historyManager.undoCount,
+      edits + 1,
+      reason: 'the premise: the pen was down on the canvas, and what it drew '
+          'is a step once the press is let go of',
+    );
     await pressUndo(tester);
 
-    expect(session.historyManager.undoCount, edits - 1);
+    expect(session.historyManager.undoCount, edits);
     // The lift, arriving after all: nothing is left for it to end.
     await pen.up();
     await tester.pumpAndSettle();

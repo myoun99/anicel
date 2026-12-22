@@ -14,7 +14,7 @@ import '../native/engine_tile_ledger.dart';
 import 'cel_source_effect_pass.dart';
 import 'selection_clip.dart';
 
-/// The five PIXEL VERBS the timeline's 색 편집 popover runs.
+/// The six PIXEL VERBS the timeline's 색 편집 popover runs.
 ///
 /// 🚨THE VERB IS ITS OWN FIELD, not the channel. It used to be:
 /// `runPixelVerb(CelPixelChannel)`, where `.colour` meant 색 변환 and
@@ -23,7 +23,15 @@ import 'selection_clip.dart';
 /// writes and differ only in WHICH pixels they take. One flag answering two
 /// questions is the shape this project keeps finding bugs in.
 enum CelPixelVerb {
-  /// Replace RGB with the current colour, keep alpha.
+  /// 대상 색 변환: RGB to the current colour where it is the target colour,
+  /// alpha kept.
+  ///
+  /// 🗣️I-235 (유저 2026-12-21): 「대상 색 변환버튼추가. 내용은 선택한 색만
+  /// 현재 색으로 변환함. 허용치 있고 미리보기 존재.」 — the target is a chip
+  /// in its row (I-235-Q1: 「줄에 대상 색 칩을 둔다」).
+  replaceTargetColour(CelPixelChannel.colour),
+
+  /// 전체 색 변환: replace RGB with the current colour, keep alpha.
   replaceColour(CelPixelChannel.colour),
 
   /// Empty the drawing: alpha to 0 everywhere the region covers.
@@ -50,7 +58,9 @@ enum CelPixelVerb {
 
   /// Whether this verb picks its pixels by colour.
   bool get selectsByColour =>
-      this == CelPixelVerb.deleteColour || this == CelPixelVerb.keepColour;
+      this == CelPixelVerb.replaceTargetColour ||
+      this == CelPixelVerb.deleteColour ||
+      this == CelPixelVerb.keepColour;
 
   /// Whether this verb works with the current colour — writes it (색 변환)
   /// or picks its pixels by it ([selectsByColour]). 픽셀 비우기 and 2치화
@@ -202,7 +212,12 @@ bool celPixelParticipates({
   if (maskValue == 0) {
     return false;
   }
-  if (selector != null) {
+  // ⛔A COLOUR write destroys what a selector reads, so its selector cannot
+  // say who takes part: under a soft edge a pixel comes out neither the old
+  // colour nor the new one, and no undo could name it again. All its ink
+  // takes part, and the selector says which of it is written
+  // ([_dartTileRewrite]).
+  if (selector != null && channel.takesEmptyPixels) {
     // 🚨A SELECTOR NARROWS THE ALPHA VERB, AND UNDO SURVIVES IT — which is
     // the only reason it is allowed to.
     //
@@ -1294,6 +1309,11 @@ _TileRewrite _dartTileRewrite(_Pass pass) {
     // (`a_value_checked_in_a_loop_is_read_through_a_local_test`).
     final coverage = mask;
     final recipe = restore;
+    // 대상 색 변환 going forward: the one ink a colour write is for, the rest
+    // of the walk left as it is ([celPixelParticipates]).
+    final writtenAlone = recipe == null && !channel.takesEmptyPixels
+        ? selector
+        : null;
     Uint8List? out;
     for (var pixel = 0; pixel < pixelCount; pixel += 1) {
       final maskValue = coverage == null ? 255 : coverage[pixel];
@@ -1327,6 +1347,14 @@ _TileRewrite _dartTileRewrite(_Pass pass) {
         recipe.readInto(incoming, index);
       }
       index += 1;
+      if (writtenAlone != null &&
+          !writtenAlone.erases(
+            view[offset],
+            view[offset + 1],
+            view[offset + 2],
+          )) {
+        continue;
+      }
       out ??= Uint8List.fromList(view);
       for (var byte = 0; byte < byteCount; byte += 1) {
         // 2치화: under the cut takes 0 — [overwriteCelPixels]' threshold,

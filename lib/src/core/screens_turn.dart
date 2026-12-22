@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import '../native/windows_input_waits.dart';
+
 /// The screen's turn between two stretches of work on the UI isolate:
 /// whatever it has waiting — a frame to draw, a wait window's spinner its
 /// next step, a press on Cancel — before the work takes the next stretch.
@@ -61,8 +65,27 @@ final class WalkToLetGo {
 /// [theScreensTurn] that [withdraw] takes back — for a walk no one awaits,
 /// which leaves nothing behind when it is let go of: the walk waiting on a
 /// withdrawn turn never takes its next stretch.
+///
+/// 🚨On Windows a turn of no length lets no press in. The engine wakes
+/// itself for it with a message it posts to its own window, and Windows
+/// hands a thread what is posted to it before any input: a walk whose every
+/// turn posts the next keeps the queue full, the frames go on, and the press
+/// waits for the walk to end (card cancel-goes-unheard-while-an-export-
+/// repeats-one-picture: four exports of 1000 frames alike, not one
+/// cancelled, the button under the mouse never lit). So where input waits
+/// the turn has a length, and the queue is the input's for it.
 ({Future<void> turn, void Function() withdraw}) aScreensTurnToWithdraw() {
   final turn = Completer<void>();
-  final timer = Timer(Duration.zero, turn.complete);
+  final timer = Timer(
+    (debugInputWaits ?? windowsInputWaits)() ? _forTheInput : Duration.zero,
+    turn.complete,
+  );
   return (turn: turn.future, withdraw: timer.cancel);
 }
+
+/// The shortest length a turn can have (a Dart timer counts in these).
+const Duration _forTheInput = Duration(milliseconds: 1);
+
+/// What a test says of the input that waits, in place of the machine's own.
+@visibleForTesting
+bool Function()? debugInputWaits;

@@ -533,9 +533,10 @@ List<BrushDab> clipVectorDabs(
     return const [];
   }
   final dabs = <BrushDab>[];
+  final interpolator = BrushDabInterpolator.of(_pen);
   BrushDab? previous;
   for (final point in stroke.points) {
-    final laid = const BrushDabInterpolator().interpolate(
+    final laid = interpolator.interpolate(
       previous: previous,
       nextRaw: BrushDab(
         center: CanvasPoint(x: point.x + offset.x, y: point.y + offset.y),
@@ -555,7 +556,9 @@ List<BrushDab> clipVectorDabs(
       previous = laid.last;
     }
   }
-  return BrushTipStampCache.instance.resolveDabs([
-    for (final dab in dabs) applyBrushInputDynamics(dab, shape: _pen),
-  ]);
+  return BrushTipStampCache.instance.resolveDabs(
+    sweptFromSizeToSize([
+      for (final dab in dabs) applyBrushInputDynamics(dab, shape: _pen),
+    ], previous: null),
+  );
 }

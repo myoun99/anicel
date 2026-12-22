@@ -14,18 +14,32 @@
 /// 1500. An item that opens on a bold head is that head; one without (the
 /// fixes) is its first sentence. Items that do not fit are left for the
 /// site's updates page, which the last line names.
+///
+/// ⚖️AN ITEM OF ANOTHER PLATFORM IS LEFT OUT ([WhatsNewPlatform], the rule
+/// the app's own notice is told by). App Review
+/// turns an app away whose metadata names another mobile platform or store
+/// (App Review Guidelines 2.3.10, read 2026-12-19), and what's new tells
+/// every platform's fixes in one list ("On Android, …") — true in the app
+/// and on the updates page, and of no use to a store's own readers.
 library;
 
 import 'dart:io';
+
+// By its path, not its package: the workflow that submits a build
+// (store-submit.yml) runs this with no `pub get` before it, where no
+// package has a place yet.
+// ignore: avoid_relative_lib_imports
+import '../lib/src/services/whats_new_text.dart';
+
+// ignore: avoid_relative_lib_imports
+export '../lib/src/services/whats_new_text.dart'
+    show WhatsNewPlatform, kUpdatesPage;
 
 /// App Store Connect's 「What's New in This Version」, in characters.
 const kAppStoreNotesLimit = 4000;
 
 /// Partner Center's 「What's new in this version」, in characters.
 const kMicrosoftStoreNotesLimit = 1500;
-
-/// Where every change of a version is told in full.
-const kUpdatesPage = 'https://myoun99.github.io/anicel-site/updates.html';
 
 /// The app's languages: each one's App Store locale, and the line that
 /// sends a reader to [kUpdatesPage].
@@ -63,35 +77,29 @@ List<NotesSection> notesSections(String whatsNew) {
   ];
 }
 
-/// An item's own head: its bold opening, else its first sentence — no
-/// longer than [kItemHeadLimit].
+/// [headOfItem], no longer than [kItemHeadLimit].
 String itemHead(String item) {
-  final bold = RegExp(r'^\*\*(.+?)\*\*').firstMatch(item);
-  final head = bold != null ? bold.group(1)! : firstSentence(item);
+  final head = headOfItem(item);
   return head.length <= kItemHeadLimit
       ? head
       : '${head.substring(0, kItemHeadLimit - 1).trimRight()}…';
 }
 
-/// [text] up to its first sentence's end (`. `, `。`, `！`, `？`), markdown
-/// emphasis taken out.
-String firstSentence(String text) {
-  final plain = text.replaceAll('**', '').replaceAll('`', '');
-  final end = RegExp(r'(\.\s|。|！|？)').firstMatch(plain);
-  return end == null
-      ? plain.trim()
-      : plain.substring(0, end.start + end.group(0)!.trim().length).trim();
-}
-
-/// [whatsNew] as one store's notes: each section's head, its items one a
-/// line, in [limit] characters; when they do not all fit, the last line
-/// sends the reader to [kUpdatesPage] under [more].
-String storeNotes(String whatsNew, {required int limit, required String more}) {
+/// [whatsNew] as the notes of [platform]'s store: each section's head, its
+/// items one a line — those that name another platform left out — in
+/// [limit] characters; when they do not all fit, the last line sends the
+/// reader to [kUpdatesPage] under [more].
+String storeNotes(
+  String whatsNew, {
+  required WhatsNewPlatform platform,
+  required int limit,
+  required String more,
+}) {
   final tail = '\n\n$more: $kUpdatesPage';
   final lines = <String>[];
   var length = 0;
   var cut = false;
-  for (final section in notesSections(whatsNew)) {
+  for (final section in notesSections(platform.toldOf(whatsNew))) {
     final head = lines.isEmpty ? section.head : '\n${section.head}';
     for (final (index, item) in section.items.indexed) {
       final adding = [if (index == 0) head, '• $item'];
@@ -127,13 +135,19 @@ void writeStoreNotes(String out) {
     File('$out/${store.appStore}/release_notes.txt')
       ..createSync(recursive: true)
       ..writeAsStringSync(
-        storeNotes(whatsNew, limit: kAppStoreNotesLimit, more: store.more),
+        storeNotes(
+          whatsNew,
+          platform: WhatsNewPlatform.apple,
+          limit: kAppStoreNotesLimit,
+          more: store.more,
+        ),
       );
     File('$out/microsoft/$language.txt')
       ..createSync(recursive: true)
       ..writeAsStringSync(
         storeNotes(
           whatsNew,
+          platform: WhatsNewPlatform.windows,
           limit: kMicrosoftStoreNotesLimit,
           more: store.more,
         ),

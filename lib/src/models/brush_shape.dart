@@ -73,6 +73,7 @@ class BrushShape {
     this.dualScatterRadiusRatio = 0.0,
     this.dualScatterCount = 1,
     this.dualScatterBothAxes = true,
+    this.dualKeepsDarkestDab = false,
     this.textureMaskSource,
     this.textureInvert = false,
     this.textureBrightness = 0.0,
@@ -88,27 +89,33 @@ class BrushShape {
     this.paintDensity = 1.0,
     this.colorStretch = 0.0,
     this.adjustsFlowBySpacing = true,
+    this.keepsDarkestDab = false,
     this.correction = const BrushCorrection(),
     this.inAndOut = BrushInAndOut.none,
   });
 
-  /// 🚨The finest [spacing] a brush may have: 1% of its size (유저
-  /// 2026-09-24: 「간격 최소치 너무 높지않나? 더 작게 해도 될거같은데 클튜나
-  /// 포토샵 참고해서」). Photoshop's brush spacing runs 1%–1000% of the tip,
-  /// default 25%; Clip Studio's fixed spacing is the same percent of the tip
-  /// (100 = tips touching). 5% stood here, which clamped an imported ABR
-  /// brush's 1–4% back up to 5% and left a large tip's edge scalloped. The
-  /// dab step never goes below a tenth of the size nor a quarter of a pixel
-  /// whatever this is (`finestDabStep`), so a small brush pays nothing for
-  /// it.
-  static const double minSpacing = 0.01;
+  /// 🚨The finest [spacing] a brush may have: 0.1% of its size (F-725, 유저
+  /// 2026-12-19: 「기본값 최소로 내리고 1% 밑으로 설정가능하게? 0.1%만큼?」).
+  /// The per cent is Photoshop's and Clip Studio's — of the tip, 100 = tips
+  /// touching. It is laid as it is set, down to a tenth of a pixel
+  /// (`finestDabStep`).
+  /// ↩️1% from 2026-09-24 (유저: 「간격 최소치 너무 높지않나? 더 작게 해도
+  /// 될거같은데 클튜나 포토샵 참고해서」), Photoshop's own floor; 5% before.
+  static const double minSpacing = 0.001;
 
   /// The step a brush lays its dabs at unless its look needs a gap of its
-  /// own, as a fraction of its size. 유저 2026-10-30: 「연필시리즈들 간격이
-  /// 너무 길어. 5%로 하자. 그냥 다른 프리셋도 그렇고 특별한일없으면 기본값 다
-  /// 5%로해도될듯」 — which replaces 2026-09-24's 「일반적인 설정으론 최소치로
-  /// 두자」 ([minSpacing]).
-  static const double generalSpacing = 0.05;
+  /// own: 1% (F-725, 유저 2026-12-19: 「지금 5%고정이라 너무 점끼리 끊김」 ·
+  /// 「브러시 간격은 최소 기본값만 지금이면 0.1일텐데 그거말고 1이
+  /// 좋을까하는데」 · 「프로툴들이 기본브러시 어떻게 두는지 바탕으로」).
+  /// ⛔Not [minSpacing], which answers how fine a brush may be set: 📏no
+  /// program read that day makes a brush finer than 1% by its number —
+  /// Photoshop 2027's closest, 1%; Krita's paints, 2–5%; Clip Studio's
+  /// closest, 1.5%.
+  /// ↩️5% from 2026-10-30 (유저: 「그냥 다른 프리셋도 그렇고 특별한일없으면
+  /// 기본값 다 5%로해도될듯」) — the steps of it stood in a line swelling by
+  /// its pressure. ↩️1% before that too, the finest there was (2026-09-24:
+  /// 「일반적인 설정으론 최소치로 두자」).
+  static const double generalSpacing = 0.01;
 
   /// The widest [spacing]: four tip sizes between dabs.
   static const double maxSpacing = 4.0;
@@ -253,6 +260,7 @@ class BrushShape {
   final double dualScatterRadiusRatio;
   final int dualScatterCount;
   final bool dualScatterBothAxes;
+  final bool dualKeepsDarkestDab;
 
   /// The second tip's placement as a shape of its own, under the first
   /// tip's names — what the second stroke is walked and scattered by
@@ -269,6 +277,7 @@ class BrushShape {
           scatterRadiusRatio: dualScatterRadiusRatio,
           scatterCount: dualScatterCount,
           scatterBothAxes: dualScatterBothAxes,
+          keepsDarkestDab: dualKeepsDarkestDab,
         );
 
   /// How a stroke of this shape shows its second tip, or null when it has
@@ -387,6 +396,20 @@ class BrushShape {
   /// other way round.
   final double colorStretch;
 
+  /// Whether each dab is dealt something of its own — a turn, a place, a
+  /// size off a die, the next of several tips — so that a dab is one throw
+  /// and is laid once, where it stands. Every other brush's dab sweeps the
+  /// stretch it stands for, its tip laid at each step of the spacing
+  /// ([BrushDab.sweep], F-725).
+  ///
+  /// A tip picked by the pen's lean is the pen's, not a deal's.
+  bool get dealsEachDab =>
+      angleJitter > 0.0 ||
+      scatterRadiusRatio > 0.0 ||
+      scatterCount > 1 ||
+      (tips.length > 1 && tipOrder != BrushTipOrder.lean) ||
+      curves.keys.any((key) => key.$2 == BrushInputSource.random);
+
   /// Whether this brush's dabs lay their share of a stamp (`stampShareOf`)
   /// rather than each stamp whole, however close they lie — the file's
   /// `BrushAdjustFlowByInterval` on a brush from Clip Studio.
@@ -399,6 +422,14 @@ class BrushShape {
   /// Every other brush lays its share — the law of 2026-10-01 beside
   /// `stampShareOf`.
   final bool adjustsFlowBySpacing;
+
+  /// Whether a stroke keeps the darkest of its dabs at each pixel instead of
+  /// piling them up ([BrushDab.keepsDarkest]) — Clip Studio's
+  /// 「ブラシ先端同士を比較暗で合成」, and the file's
+  /// `BrushBlendPatternByDarken`. What the file says is followed, and no
+  /// panel row is made for it: the user's word for [adjustsFlowBySpacing],
+  /// the same kind of column.
+  final bool keepsDarkestDab;
 
   /// How the line this brush draws is corrected — Clip Studio's 補正, the
   /// brush's own (F-418-Q6).
@@ -509,6 +540,7 @@ class BrushShape {
       paintDensity: paintDensity,
       colorStretch: colorStretch,
       adjustsFlowBySpacing: adjustsFlowBySpacing,
+      keepsDarkestDab: keepsDarkestDab,
       correction: correction,
       inAndOut: inAndOut,
       rotationMode: rotationMode,
@@ -528,6 +560,7 @@ class BrushShape {
       dualScatterRadiusRatio: dualScatterRadiusRatio,
       dualScatterCount: dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes,
+      dualKeepsDarkestDab: dualKeepsDarkestDab,
       textureMaskSource: slot == BrushMaskSlot.texture
           ? mask
           : textureMaskSource,
@@ -570,6 +603,7 @@ class BrushShape {
     double? dualScatterRadiusRatio,
     int? dualScatterCount,
     bool? dualScatterBothAxes,
+    bool? dualKeepsDarkestDab,
     BrushTipMask? textureMaskSource,
     bool? textureInvert,
     double? textureBrightness,
@@ -585,6 +619,7 @@ class BrushShape {
     double? paintDensity,
     double? colorStretch,
     bool? adjustsFlowBySpacing,
+    bool? keepsDarkestDab,
     BrushCorrection? correction,
     BrushInAndOut? inAndOut,
   }) {
@@ -619,6 +654,7 @@ class BrushShape {
           dualScatterRadiusRatio ?? this.dualScatterRadiusRatio,
       dualScatterCount: dualScatterCount ?? this.dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes ?? this.dualScatterBothAxes,
+      dualKeepsDarkestDab: dualKeepsDarkestDab ?? this.dualKeepsDarkestDab,
       textureMaskSource: textureMaskSource ?? this.textureMaskSource,
       textureInvert: textureInvert ?? this.textureInvert,
       textureBrightness: textureBrightness ?? this.textureBrightness,
@@ -634,6 +670,7 @@ class BrushShape {
       paintDensity: paintDensity ?? this.paintDensity,
       colorStretch: colorStretch ?? this.colorStretch,
       adjustsFlowBySpacing: adjustsFlowBySpacing ?? this.adjustsFlowBySpacing,
+      keepsDarkestDab: keepsDarkestDab ?? this.keepsDarkestDab,
       correction: correction ?? this.correction,
       inAndOut: inAndOut ?? this.inAndOut,
     );
@@ -674,6 +711,7 @@ class BrushShape {
           other.dualScatterRadiusRatio == dualScatterRadiusRatio &&
           other.dualScatterCount == dualScatterCount &&
           other.dualScatterBothAxes == dualScatterBothAxes &&
+          other.dualKeepsDarkestDab == dualKeepsDarkestDab &&
           other.textureMaskSource == textureMaskSource &&
           other.textureInvert == textureInvert &&
           other.textureBrightness == textureBrightness &&
@@ -689,6 +727,7 @@ class BrushShape {
           other.paintDensity == paintDensity &&
           other.colorStretch == colorStretch &&
           other.adjustsFlowBySpacing == adjustsFlowBySpacing &&
+          other.keepsDarkestDab == keepsDarkestDab &&
           other.correction == correction &&
           other.inAndOut == inAndOut;
 
@@ -724,6 +763,7 @@ class BrushShape {
     dualScatterRadiusRatio,
     dualScatterCount,
     dualScatterBothAxes,
+    dualKeepsDarkestDab,
     textureMaskSource,
     textureInvert,
     textureBrightness,
@@ -739,6 +779,7 @@ class BrushShape {
     paintDensity,
     colorStretch,
     adjustsFlowBySpacing,
+    keepsDarkestDab,
     correction,
     inAndOut,
   ]);

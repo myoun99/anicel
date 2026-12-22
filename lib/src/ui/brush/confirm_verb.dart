@@ -94,9 +94,7 @@ class ConfirmVerb {
     }
     // 변형도구 — or a transform still in play, whichever tool is up: a
     // session is the transform tool's work until it lands.
-    if (tool.value.tool == CanvasTool.move ||
-        selection.transformActive ||
-        selection.movePending) {
+    if (tool.value.tool == CanvasTool.move || selection.isOpen) {
       return selection.canApplyTransform ? selection.applyTransform : null;
     }
     return lastStroke.canReinput ? lastStroke.reinput : null;

@@ -357,7 +357,7 @@ void main() {
   });
 
   test('a movie this app exported comes back with its sound where it was '
-      'written — whichever OS wrote it', () {
+      'written — whichever OS wrote it', () async {
     // Windows' export puts a frame of its own before the sound and writes
     // the edit list that takes it off (유저 2026-11-10, board
     // an-mp4-reopened-loses-its-first-9-ms-of-sound-Q2), and the decode
@@ -374,7 +374,7 @@ void main() {
     final path = '${directory.path}${Platform.pathSeparator}click.mp4';
     const rate = 48000;
     const clickAt = rate ~/ 4;
-    if (!writeEncodedMovie(
+    if (!await writeEncodedMovie(
       path,
       frames: 24,
       sampleRate: rate,
@@ -409,7 +409,7 @@ void main() {
 
   test('🚨a sound that starts on the movie\'s first sample comes back whole '
       'from that sample — whichever OS wrote it (유저 11-10: 「ffmpeg처럼 '
-      '하는게 맘에들긴해. 더 좋기만 한거니까」)', () {
+      '하는게 맘에들긴해. 더 좋기만 한거니까」)', () async {
     // An AAC encoder hands back its first block faded in — nothing came
     // before it to overlap. Media Foundation writes no block before the
     // sound, so a movie this app exported came back silent for its first
@@ -421,7 +421,7 @@ void main() {
     deleteAfterSessionEnds(directory);
     final path = '${directory.path}${Platform.pathSeparator}head.mp4';
     const rate = 48000;
-    if (!writeEncodedMovie(
+    if (!await writeEncodedMovie(
       path,
       frames: 24,
       sampleRate: rate,

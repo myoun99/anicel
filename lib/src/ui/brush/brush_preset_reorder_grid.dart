@@ -117,6 +117,7 @@ class BrushPresetReorderGrid extends StatefulWidget {
     required this.cellHeight,
     this.cellTargetWidth = brushPresetCellTargetWidth,
     this.maxColumns = brushPresetMaxColumns,
+    this.cellsFillTheRow = true,
     this.scrollController,
     this.onReorder,
     this.onDragStart,
@@ -153,6 +154,17 @@ class BrushPresetReorderGrid extends StatefulWidget {
   /// panel's answer to what a cell is showing (H37).
   final double cellTargetWidth;
   final int? maxColumns;
+
+  /// Whether the cells share out what their columns leave of the width — a
+  /// stroke and a name have a use for it. Off, each is as wide as it wants
+  /// and the rest of the row is bare.
+  ///
+  /// 🐛F-726 (유저 2026-12-19: 「팁 아이콘만 남기고 패널 크기 조절하면
+  /// 조절할때마다 팁 아이콘이 살짝씩 순간이동함」): bare tips were stretched
+  /// cells too, so every pixel of a panel's edge moved the second column by
+  /// half of one, the third by two thirds — and back, each time a column
+  /// more came to fit.
+  final bool cellsFillTheRow;
 
   final ScrollController? scrollController;
 
@@ -373,7 +385,10 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
           cellWidth: widget.cellTargetWidth,
           maxColumns: widget.maxColumns,
         );
-        final cellWidth = width / columns;
+        final share = width / columns;
+        final cellWidth = widget.cellsFillTheRow
+            ? share
+            : math.min(share, widget.cellTargetWidth);
         final order = _visualOrder();
         final rows = (order.length / columns).ceil();
 

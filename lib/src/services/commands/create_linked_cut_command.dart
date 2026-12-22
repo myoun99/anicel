@@ -7,7 +7,6 @@ import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart' show effectsWithRowsRenamed;
 import '../../models/layer_id.dart';
 import '../../models/layer_link_join.dart';
 import '../../models/layer_link_registry.dart';
@@ -280,7 +279,8 @@ class CreateLinkedCutCommand implements Command {
     required int cutDuration,
     required void Function(FrameId from, FrameId panel) pictured,
   }) {
-    final copy = layer.copyWith(
+    // A row it names that does not come along, it names no more.
+    final copy = layer.namingRows((row) => layerIdMap[row]).copyWith(
       id: _requireCopyId(layer.id),
       // EMPTY timeline: the 겸용 re-exposes the shared bank.
       timeline: const {},
@@ -288,8 +288,6 @@ class CreateLinkedCutCommand implements Command {
           ? null
           : _requireCopyId(layer.attachedToLayerId!),
       folderId: layer.folderId == null ? null : layerIdMap[layer.folderId!],
-      // A row its effects name that does not come along names none.
-      effects: effectsWithRowsRenamed(layer.effects, (row) => layerIdMap[row]),
       // Sounds are per-use; drawing layers should carry none,
       // but strip defensively.
       audioClips: const [],

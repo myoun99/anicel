@@ -70,6 +70,10 @@ const _drawnNowhereOnTheCanvas = {
   'mediaFolders',
   // The timeline's and the conte's S rows': how they show a line (I-223).
   'seLinesRead',
+  // The label chips': the timeline's rows and the export window write them,
+  // and a file's name takes its suffix from them
+  // (each-labels-short-form-and-suffix-are-set-from-its-list).
+  'labelWords',
 };
 
 DrawingGuide _guide(String id) => DrawingGuide(

@@ -62,7 +62,13 @@ class MainActivity : FlutterActivity() {
         if (hasFocus && currentFocus == null) {
             findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)?.requestFocus()
         }
+        // What was copied while another app was in front.
+        if (hasFocus) {
+            osClipboard?.tell()
+        }
     }
+
+    private var osClipboard: OsClipboardWire? = null
 
     // I-104 (user 2026-10-15: 「아이패드같은거 조작안하면 화면 꺼지는데 …
     // 안꺼지도록」; I-104-Q1, 2026-10-16: on the iPad and Android, always
@@ -323,6 +329,11 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        osClipboard =
+            OsClipboardWire(
+                applicationContext,
+                flutterEngine.dartExecutor.binaryMessenger,
+            )
         wearPictureCursors(flutterEngine)
         OsInput.wire(flutterEngine)
     }

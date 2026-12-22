@@ -78,7 +78,7 @@ use crate::device::{CompilerTurn, Engine, KernelSource};
 pub(crate) use copies::{Copied, copied};
 pub(crate) use counted::Counted;
 pub(crate) use dispatch::{
-    Encoded, aligned, bands, buffer_holds, chunks, encode, encode_cleared, encode_on, fits, flat, land_storage_writes, le_bytes, le_words, passes_on_the_plan, plane, range, room,
+    Encoded, Laid, aligned, bands, buffer_holds, chunks, encode, encode_laid, encode_on, fits, flat, land_storage_writes, le_bytes, le_words, passes_on_the_plan, plane, range, room,
     rows_a_binding, tiles_a_page, tiles_a_pass, whole, words_bound, words_buffer,
 };
 pub(crate) use paged::{Given, Run, cut_by, encoded, given};
@@ -87,6 +87,8 @@ pub(crate) use resample::{CEILING, ResampleMap, ResampleMode, ResampleModes, q};
 
 /// `isqrt_round` — the blend family's soft light, the timeline's coverage.
 pub(crate) const ISQRT_WGSL: &str = include_str!("isqrt.wgsl");
+/// How bright a colour is, by the app's weights.
+pub(crate) const LUMA_WGSL: &str = include_str!("luma.wgsl");
 /// Signed 64- and 128-bit integers on u32 words.
 pub(crate) const WIDE_WGSL: &str = include_str!("wide.wgsl");
 /// R1, the integer resample — after [`WIDE_WGSL`]; its host defines
@@ -430,5 +432,13 @@ pub(crate) fn storage_format(format: wgpu::TextureFormat) -> Option<&'static str
         wgpu::TextureFormat::Bgra8Unorm => Some("bgra8unorm"),
         wgpu::TextureFormat::Rgba8Unorm => Some("rgba8unorm"),
         _ => None,
+    }
+}
+
+/// The format `token` names ([`storage_format`]).
+pub(crate) fn stored_as(token: &str) -> wgpu::TextureFormat {
+    match token {
+        "bgra8unorm" => wgpu::TextureFormat::Bgra8Unorm,
+        _ => wgpu::TextureFormat::Rgba8Unorm,
     }
 }

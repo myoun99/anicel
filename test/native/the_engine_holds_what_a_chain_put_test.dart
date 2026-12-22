@@ -9,6 +9,7 @@ import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/composite_tree.dart';
@@ -17,6 +18,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -192,10 +194,14 @@ void main() {
     revisionOf: (key) => key == inside ? revision : 1,
   );
 
-  /// The frame of the folder holding the row a pen draws on, drawn live
-  /// from [seed]'s pixels: no key says what it shows.
-  StackedFrame liveFrameOf(int seed) => stackedFrameOf(
-    nodes(const CanvasActiveLayerRow(opacity: 1)),
+  /// The frame of the folder holding the row a pen draws on — of [tree],
+  /// where given —, drawn live from [seed]'s pixels: no key says what it
+  /// shows.
+  StackedFrame liveFrameOf(
+    int seed, [
+    List<CompositeNode<CanvasStackRow>>? tree,
+  ]) => stackedFrameOf(
+    tree ?? nodes(const CanvasActiveLayerRow(opacity: 1)),
     page: pageOf(canvas),
     surfaceOf: (_) => cel(3, canvas),
     live: (
@@ -209,11 +215,24 @@ void main() {
     revisionOf: (_) => 1,
   );
 
-  /// Holds fitting [room], let go of at the test's end.
-  EngineChainHolds holdsIn(int room) {
-    final holds = EngineChainHolds(room: () => room, ofThePensFrame: true);
+  /// Holds fitting what [room] answers as they are fit, let go of at the
+  /// test's end.
+  EngineChainHolds holdsWithin(int Function() room) {
+    final holds = EngineChainHolds(room: room, ofThePensFrame: true);
     addTearDown(holds.free);
     return holds;
+  }
+
+  /// [holdsWithin] one [room].
+  EngineChainHolds holdsIn(int room) => holdsWithin(() => room);
+
+  /// How many chains [holds] keeps on the engine, each under its own
+  /// number ([EngineChainHolds.idOf], from nothing).
+  int chainsHeldIn(EngineChainHolds holds) {
+    final held = holds.heldOf(appGpuEngine);
+    return [
+      for (var id = 0; id < 16; id++) held.bytesOf(id),
+    ].where((bytes) => bytes > 0).length;
   }
 
   /// A store of pictures laid on the engine, let go of at the test's end.
@@ -320,6 +339,50 @@ void main() {
     expect(holds.heldBytes, 0);
   });
 
+  test('🚨a mask\'s faded edge is held round a row drawn live: the pen\'s '
+      'steps run it once, and another feather or another outline is its '
+      'own', () async {
+    List<CompositeNode<CanvasStackRow>> masked(double feather, double x) => [
+      CompositeLeaf(
+        CanvasActiveLayerRow(
+          opacity: 1,
+          effects: [
+            fx(
+              EffectKind.mask,
+              {maskWidthId: 120, maskHeightId: 80, maskFeatherId: feather},
+              points: {maskCenterId: CanvasPoint(x: x, y: 64)},
+              drawn: (
+                shape: MaskShape.ellipse,
+                path: MaskPath.none,
+                laid: null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+    final holds = holdsIn(1 << 30);
+    Future<void> agrees(int seed, double feather, double x) async {
+      final frame = liveFrameOf(seed, masked(feather, x));
+      expect(
+        await laidWith(holds, frame),
+        await laid(frame),
+        reason: 'feather $feather at $x',
+      );
+    }
+
+    await agrees(5, 0, 100);
+    expect(holds.heldBytes, 0, reason: 'a hard edge runs no chain');
+    await agrees(5, 40, 100);
+    final one = holds.heldBytes;
+    expect(one, greaterThan(0));
+    await agrees(9, 40, 100);
+    expect(holds.heldBytes, one, reason: 'the same mask round other pixels');
+    await agrees(9, 24, 100);
+    await agrees(9, 40, 140);
+    expect(holds.heldBytes, greaterThan(one));
+  });
+
   test('🚨a folder on another paper runs its chain there', () async {
     const narrow = CanvasSize(width: 192, height: 128);
     final tree = [
@@ -366,7 +429,21 @@ void main() {
       await laidWith(holds, frameOf(5, tree: tree)),
       await laid(frameOf(5, tree: tree)),
     );
-    expect(holds.heldBytes, weighed.heldBytes, reason: 'its map held as it');
+    expect(
+      chainsHeldIn(weighed),
+      2,
+      reason: '⛔premise: the map and the row that reads it',
+    );
+    // Counted by the chains held, not their bytes: a hold weighs the
+    // buffer it keeps, which a spare larger than its tiles may be
+    // (rust/src/kernels/composite/spares.rs) — 🔬one a lens blur run
+    // apart made, held as it made it, twice the tiles' bytes (-Q2 a of
+    // lens-blur-sends-every-band-in-one-submit).
+    expect(
+      chainsHeldIn(holds),
+      chainsHeldIn(weighed),
+      reason: 'its map held as it',
+    );
   });
 
   /// A plug-in's step — [runner]'s, telling [tells] how it went.
@@ -413,6 +490,175 @@ void main() {
     expect(runner.renders, 1, reason: 'laid from its hold');
     expect(tells, [false]);
   });
+
+  // Card two-equal-effects-show-the-first-ones-picture: the first's steps
+  // drawn, it is held, and the round after meets none of them — the
+  // second's are the first it meets. ↩️Each then took what the first's made,
+  // and showed the first's picture for its own.
+  group('🚨two under one equal step each show their own picture, the first '
+      'held before the second\'s is run —', () {
+    final lens = lensOn(inside);
+    CompositeNode<CanvasStackRow> under(
+      ResolvedLayerEffect step,
+      CompositeNode<CanvasStackRow> node,
+    ) => CompositeGroup(
+      children: [node],
+      opacity: 0.5,
+      blendMode: LayerBlendMode.normal,
+      effects: [step],
+    );
+    CompositeNode<CanvasStackRow> mapped(BrushFrameKey row) =>
+        CompositeReadsRows(
+          node: rowOf(row, opacity: 0.5, effects: [lens]),
+          rows: {
+            inside.layerId: [rowOf(inside)],
+          },
+        );
+    final shift = aStepOf(ShiftingFxPlugin(by: 1));
+    for (final MapEntry(key: what, value: tree) in {
+      'folders under a plug-in': [
+        under(shift, rowOf(inside)),
+        under(shift, rowOf(outside)),
+      ],
+      'folders under a lens blur': [
+        under(lens, rowOf(inside)),
+        under(lens, rowOf(outside)),
+      ],
+      'rows under a lens that reads one map': [
+        mapped(inside),
+        mapped(outside),
+      ],
+      'folders in one folder': [
+        CompositeGroup(
+          children: [
+            under(lens, rowOf(inside)),
+            under(lens, rowOf(outside)),
+          ],
+          opacity: 0.5,
+          blendMode: LayerBlendMode.normal,
+        ),
+      ],
+    }.entries) {
+      test(what, () async {
+        final holds = holdsIn(1 << 30);
+        expect(
+          await laidWith(holds, frameOf(5, tree: tree)),
+          await laid(frameOf(5, tree: tree)),
+        );
+        expect(
+          chainsHeldIn(holds),
+          2,
+          reason: '⛔premise: each is held, so the first was met once alone',
+        );
+      });
+    }
+
+    test('⛔premise: the two show apart', () async {
+      final (one, other) = (
+        under(lens, rowOf(inside)),
+        under(lens, rowOf(outside)),
+      );
+      expect(
+        await laid(frameOf(5, tree: [one, one])),
+        isNot(await laid(frameOf(5, tree: [one, other]))),
+      );
+    });
+
+    // In what a row drawn live is in, nothing is held: each step is the
+    // nth again.
+    test('and so does each of the folders a row drawn live stands in, after '
+        'one that is held', () async {
+      final tree = [
+        under(shift, rowOf(inside)),
+        under(
+          shift,
+          CompositeGroup(
+            children: [
+              under(
+                shift,
+                const CompositeLeaf(CanvasActiveLayerRow(opacity: 1)),
+              ),
+              rowOf(outside, opacity: 0.5),
+            ],
+            opacity: 1,
+            blendMode: LayerBlendMode.normal,
+          ),
+        ),
+      ];
+      final holds = holdsIn(1 << 30);
+      expect(
+        await laidWith(holds, liveFrameOf(5, tree)),
+        await laid(liveFrameOf(5, tree)),
+      );
+      expect(chainsHeldIn(holds), 1, reason: '⛔premise: the first alone');
+    });
+  });
+
+  // 🗣️landing-a-folder-drops-the-v-rows-same-plugin-from-the-canvas
+  // (검증/서피스 2026-12-19): a folder and the V row over it wearing one
+  // plug-in at one set of values — the folder's picture held as the V row's
+  // step ran, the round after met the V row's first and took what the
+  // folder's made for it, and the V row's hold kept that. ⚠️Its plug-in
+  // answers once the GPU has run what came before, as a device's does: one
+  // that answers at once is asked again before any hold is weighed.
+  for (final (what, under)
+      in <(
+        String,
+        CompositeNode<CanvasStackRow> Function(ResolvedLayerEffect step),
+      )>[
+        (
+          'a folder under one wearing the same step',
+          (step) => CompositeGroup(
+            children: [rowOf(inside)],
+            opacity: 1,
+            blendMode: LayerBlendMode.normal,
+            effects: [step],
+          ),
+        ),
+        // Held, what reads the map runs none of its steps.
+        (
+          'a row reading its map off one that wears the step of the folder '
+              'over it',
+          (step) => CompositeReadsRows(
+            node: rowOf(outside, effects: [lensOn(inside)]),
+            rows: {
+              inside.layerId: [
+                rowOf(inside, effects: [step]),
+              ],
+            },
+          ),
+        ),
+      ]) {
+    test('🚨$what lays what each made, each step run once', () async {
+      Future<(int, int)> laidIn(EngineChainHolds? holds) async {
+        final runner = ShiftingFxPlugin(
+          by: 0,
+          answersOnce: appGpuEngine.done,
+        );
+        final step = aStepOf(runner);
+        final tree = [
+          CompositeGroup(
+            children: [under(step), rowOf(outside, opacity: 0.5)],
+            opacity: 1,
+            blendMode: LayerBlendMode.normal,
+            effects: [step],
+          ),
+        ];
+        final shown = await laidWith(holds, frameOf(5, tree: tree));
+        return (shown, runner.renders);
+      }
+
+      final holds = holdsIn(1 << 30);
+      final asHeld = await laidIn(holds);
+      expect(asHeld, await laidIn(null), reason: 'as with nothing held');
+      expect(asHeld.$2, 2, reason: 'the one under it, and its own');
+      expect(
+        chainsHeldIn(holds),
+        greaterThan(1),
+        reason: '⛔premise: the one under it is held beside its own',
+      );
+    });
+  }
 
   // What a step that failed drew as if off is no picture to hold: the
   // next laying asks it again.
@@ -503,15 +749,20 @@ void main() {
     expect(await laidWith(holds, frameOf(9)), await laid(frameOf(9)));
   });
 
+  // The room is made a byte less than what two weigh once they are held,
+  // never out of what one weighed before: a hold weighs the buffer it keeps,
+  // and one made of a spare is larger than its tiles (rust/src/kernels/
+  // composite/spares.rs) — which are there, the tests before this one say.
   test('past the room the hold used longest ago is let go of', () async {
-    final weighed = holdsIn(1 << 30);
-    await laidWith(weighed, frameOf(5));
     final before = GpuHeldChains.liveBytes;
-    final holds = holdsIn(weighed.heldBytes);
+    var room = 1 << 30;
+    final holds = holdsWithin(() => room);
     await laidWith(holds, frameOf(5));
     await laidWith(holds, frameOf(7, revision: 2));
+    room = holds.heldBytes - 1;
+    await laidWith(holds, frameOf(7, revision: 2));
 
-    expect(holds.heldBytes, weighed.heldBytes);
+    expect(chainsHeldIn(holds), 1);
     expect(
       GpuHeldChains.liveBytes - before,
       holds.heldBytes,
@@ -530,13 +781,13 @@ void main() {
   });
 
   test('a hold laid again is the one used last', () async {
-    final weighed = holdsIn(1 << 30);
-    await laidWith(weighed, frameOf(5));
-    final holds = holdsIn(2 * weighed.heldBytes);
+    var room = 1 << 30;
+    final holds = holdsWithin(() => room);
     final first = await laidWith(holds, frameOf(5));
     await laidWith(holds, frameOf(7, revision: 2));
     await laidWith(holds, frameOf(9));
-    await laidWith(holds, frameOf(11, revision: 3));
+    room = holds.heldBytes - 1;
+    holds.fit();
 
     expect(
       await laidWith(holds, frameOf(13)),

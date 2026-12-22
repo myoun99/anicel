@@ -15,7 +15,9 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_process.dart' show LayerRevise;
 import '../../models/project.dart';
+import '../../models/revise_letters.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/xdts_sheet_half.dart';
 import '../../services/commands/link_mirror.dart'
@@ -538,6 +540,16 @@ _CelBundle _bundleOf(
   pictureIds: pictureIds,
 );
 
+/// Whose correction [bundle]'s files are: the topmost of those its PICTURES
+/// wear — null where every one of them is a material.
+///
+/// ⚠️Not the axis's: a correction rides its base and is numbered by it, so
+/// the axis of a run of LO 연출 is the LO row ([exportCelsAxisOf]).
+LayerRevise? _correctionIn(_CelBundle bundle) => [
+  for (final row in bundle.members.reversed)
+    if (bundle.pictureIds.contains(row.id)) ?row.mark.revise,
+].firstOrNull;
+
 /// A bundle as ONE cut of its 겸용 group has it: that cut, and the bundle's
 /// rows there.
 typedef _BundleIn = ({Cut cut, _CelBundle bundle});
@@ -872,11 +884,14 @@ Iterable<ExportCelSheet> _axisSheets(
         cut,
         drawing,
         fileName: cut.run.fileNameFor(
-          // A bundle is listed — so it has a kind: its axis's
-          // ([exportCelKindOf]; a lone attach row answers with its base's).
-          kind: exportCelKindOf(bundle.axis, cut.cut.layers)!,
           cutName: cut.cutName,
-          labelName: bundle.filedAs,
+          filed: (
+            // A bundle is listed — so it has a kind: its axis's
+            // ([exportCelKindOf]; a lone attach row answers with its base's).
+            kind: exportCelKindOf(bundle.axis, cut.cut.layers)!,
+            label: bundle.filedAs,
+            correctedBy: _correctionIn(bundle),
+          ),
           celName: drawing.celName,
         ),
       ),
@@ -1125,21 +1140,20 @@ typedef _NamingRun = ({
 
 extension _NamingRunFiles on _NamingRun {
   String fileNameFor({
-    required ExportCelKind kind,
     required String cutName,
-    required String labelName,
+    required CelFiledAs filed,
     required String celName,
   }) => namer.uniqueFileName(
     projectName: project.name,
     cutName: cutName,
-    layerName: labelName,
+    layerName: filed.label,
     base: celGroupFileBase(
-      kind: kind,
       projectName: project.name,
       cutName: cutName,
-      labelName: labelName,
+      filed: filed,
       celName: celName,
       naming: namer.naming,
+      letters: project.labelWords.letters,
     ),
   );
 }
@@ -1222,14 +1236,16 @@ ExportCelGroupPlan buildExportCelGroupPlan({
 
 /// One of a cut's documents before its files are counted: which, the cut it
 /// is of and the name it is called by ([ExportDocumentSheet.named]), how
-/// many files it is written as, and whether those are the digital sheet's
-/// halves ([XdtsSheetHalf]) rather than pages.
+/// many files it is written as, whether those are the digital sheet's
+/// halves ([XdtsSheetHalf]) rather than pages, and the cuts whose sheets
+/// each holds whole ([ExportDocumentSheet.holds]).
 typedef _Document = ({
   ExportCelKind kind,
   Cut of,
   String named,
   int pages,
   bool halves,
+  List<Cut> holds,
 });
 
 /// The documents the export writes beside the cels of [entry]'s cut
@@ -1237,76 +1253,76 @@ typedef _Document = ({
 /// 컷봉투탭도 셀 내부로 편입 … 기존의 범위는 셀의 범위 규칙 따라가고」): the
 /// timesheet of every cut the entry stands for, the cut envelope — ONE
 /// for a 겸용 group, which shares it ([cutEnvelopeInkOwner]) — and the film
-/// of every cut (I-151).
-///
-/// A timesheet is a file a page ([sheetPagesOf]) as pictures, two files as
-/// the XDTS — its blocks' ([XdtsSheetHalf]), those of them written
-/// ([CelsExportSpec.xdtsHalves]) — and one as the TDTS, which holds both,
-/// and every cut of a 겸용 group a sheet of it: ONE file for the group, of
-/// its owner as the envelope is, called by the group's name
-/// ([celGroupCutName]) — 🗣️a-timesheet-exports-as-tdts-Q1 (유저 2026-12-18):
-/// 「겸용컷도 있으니까 참고될거임」, the samples' `12-57.tdts`.
+/// of every cut, which runs frames of its own there too (I-151, 「셀은 컷마다
+/// 출력이니까 컷마다 영상 출력하는것임」).
 Iterable<ExportDocumentSheet> _documentsOf(
   _CutRun entry,
   ExportProjectOverrides? overrides,
   int Function(Cut cut) sheetPagesOf,
 ) sync* {
-  final (:project, :spec, namer: _, strengthWords: _) = entry.run;
-  final owner = _ownerOf(entry);
-  if (spec.kinds.contains(ExportCelKind.timesheet)) {
-    final format = spec.sheetFormat;
-    final sheets = format == ExportTimesheetFormat.tdts
-        ? [(of: owner, named: entry.cutName)]
-        : [for (final of in _cutsOf(entry)) (of: of, named: of.name)];
-    for (final (:of, :named) in sheets) {
-      yield* _filesOf(
-        (
-          kind: ExportCelKind.timesheet,
-          of: of,
-          named: named,
-          pages: switch (format) {
-            ExportTimesheetFormat.xdts => XdtsSheetHalf.values.length,
-            ExportTimesheetFormat.tdts => 1,
-            ExportTimesheetFormat.sheetImage => sheetPagesOf(of),
-          },
-          // An XDTS is a file a block.
-          halves: format == ExportTimesheetFormat.xdts,
-        ),
-        entry,
-        overrides,
-      );
-    }
+  final kinds = entry.run.spec.kinds;
+  for (final document in [
+    if (kinds.contains(ExportCelKind.timesheet))
+      ..._timesheetsOf(entry, sheetPagesOf),
+    if (kinds.contains(ExportCelKind.envelope))
+      _pictureOf(ExportCelKind.envelope, _ownerOf(entry)),
+    if (kinds.contains(ExportCelKind.video))
+      for (final of in _cutsOf(entry)) _pictureOf(ExportCelKind.video, of),
+  ]) {
+    yield* _filesOf(document, entry, overrides);
   }
-  if (spec.kinds.contains(ExportCelKind.envelope)) {
-    yield* _filesOf(
-      (
-        kind: ExportCelKind.envelope,
-        of: owner,
-        named: owner.name,
-        pages: 1,
-        halves: false,
-      ),
-      entry,
-      overrides,
-    );
-  }
-  // A film a cut, as a timesheet is: each cut of a 겸용 group runs frames
-  // of its own (I-151, 「셀은 컷마다 출력이니까 컷마다 영상 출력하는것임」).
-  if (spec.kinds.contains(ExportCelKind.video)) {
-    for (final of in _cutsOf(entry)) {
-      yield* _filesOf(
+}
+
+/// The document of [kind] that is [pages] files of [of]'s own, none of them
+/// a digital sheet's.
+_Document _pictureOf(ExportCelKind kind, Cut of, {int pages = 1}) => (
+  kind: kind,
+  of: of,
+  named: of.name,
+  pages: pages,
+  halves: false,
+  holds: const [],
+);
+
+/// The timesheets of [entry]'s cuts: a file a page ([sheetPagesOf]) as
+/// pictures, two files as the XDTS — its blocks' ([XdtsSheetHalf]), those
+/// of them written ([CelsExportSpec.xdtsHalves]) — and one as the TDTS,
+/// which holds both, and every cut of a 겸용 group a sheet of it: ONE file
+/// for the group, of its owner as the envelope is, called by the group's
+/// name ([celGroupCutName]) — 🗣️a-timesheet-exports-as-tdts-Q1 (유저
+/// 2026-12-18): 「겸용컷도 있으니까 참고될거임」, the samples' `12-57.tdts`.
+Iterable<_Document> _timesheetsOf(
+  _CutRun entry,
+  int Function(Cut cut) sheetPagesOf,
+) {
+  const kind = ExportCelKind.timesheet;
+  final cuts = _cutsOf(entry);
+  return switch (entry.run.spec.sheetFormat) {
+    ExportTimesheetFormat.sheetImage => [
+      for (final of in cuts) _pictureOf(kind, of, pages: sheetPagesOf(of)),
+    ],
+    ExportTimesheetFormat.xdts => [
+      for (final of in cuts)
         (
-          kind: ExportCelKind.video,
+          kind: kind,
           of: of,
           named: of.name,
-          pages: 1,
-          halves: false,
+          pages: XdtsSheetHalf.values.length,
+          halves: true,
+          holds: [of],
         ),
-        entry,
-        overrides,
-      );
-    }
-  }
+    ],
+    ExportTimesheetFormat.tdts => [
+      (
+        kind: kind,
+        of: _ownerOf(entry),
+        named: entry.cutName,
+        pages: 1,
+        halves: false,
+        holds: cuts,
+      ),
+    ],
+  };
 }
 
 /// The cuts [entry] stands for: every cut of its 겸용 group, in track order,
@@ -1340,7 +1356,7 @@ Iterable<ExportDocumentSheet> _filesOf(
   _CutRun entry,
   ExportProjectOverrides? overrides,
 ) sync* {
-  final (:kind, :of, :named, :pages, :halves) = document;
+  final (:kind, :of, :named, :pages, :halves, :holds) = document;
   final delta = overrides?.deltaFor(of.id);
   for (var page = 0; page < pages; page += 1) {
     final half = halves ? XdtsSheetHalf.values[page] : null;
@@ -1357,6 +1373,7 @@ Iterable<ExportDocumentSheet> _filesOf(
       page: page,
       pageCount: pages,
       half: half,
+      holds: holds,
       skipped:
           delta?.skippedPages.contains((
             document: kind,
@@ -1376,25 +1393,39 @@ Iterable<ExportDocumentSheet> _filesOf(
   }
 }
 
+/// What the file of a cel says of the row it stands on: the kind its name
+/// is led by, the name it goes under, and whose correction its picture is —
+/// null of a material.
+typedef CelFiledAs = ({
+  ExportCelKind kind,
+  String label,
+  LayerRevise? correctedBy,
+});
+
 /// `[prefix][proj_][cut_]<label><cel>[suffix]` — the bundle reading of the
 /// CSP naming options ([ExportCelNaming.includeLayerName] switches the LABEL
 /// text, the number always prints; a cel with no number keeps its label),
-/// led by what [kind]'s files start with ([ExportCelNaming.prefixOf] —
+/// led by what its kind's files start with ([ExportCelNaming.prefixOf] —
 /// `_BG1`).
 ///
 /// A DIRECTION drawing is named, not numbered ([directionCelName]): the
 /// name stands off the label by an underscore and is never padded —
 /// `Direction_T.U_A-B` (유저 2026-10-06: 「디렉션레이어는 프레임이름이랑
 /// 레이어이름사이에 _ 넣고, 지시랑 첫/끝이름 사이에 _ 넣는거지」).
+///
+/// The suffix is what was typed, or — where the naming asks the labels for
+/// it ([ExportCelSuffix.label]) — the letters of whose correction the cel's
+/// picture is by its label ([CelFiledAs.correctedBy]): `A1e` — in the
+/// work's [letters], the same table its pictures are read back by.
 String celGroupFileBase({
-  required ExportCelKind kind,
   required String projectName,
   required String cutName,
-  required String labelName,
+  required CelFiledAs filed,
   required String celName,
   required ExportCelNaming naming,
+  required ReviseLetters letters,
 }) {
-  final joined = StringBuffer(naming.prefixOf(kind));
+  final joined = StringBuffer(naming.prefixOf(filed.kind));
   if (naming.includeProjectName) {
     joined.write('${sanitizeExportFileComponent(projectName)}_');
   }
@@ -1406,17 +1437,18 @@ String celGroupFileBase({
   // with the label switched off too — else the file would have no name.
   final labelled = naming.includeLayerName || celName.isEmpty;
   if (labelled) {
-    joined.write(sanitizeExportFileComponent(labelName));
+    joined.write(sanitizeExportFileComponent(filed.label));
   }
-  if (kind != ExportCelKind.direction) {
+  if (filed.kind != ExportCelKind.direction) {
     joined.write(padFrameNumber(celName, naming.frameDigits));
   } else if (celName.isNotEmpty) {
     joined
       ..write(labelled ? '_' : '')
       ..write(sanitizeExportFileComponent(celName));
   }
-  if (naming.suffix.isNotEmpty) {
-    joined.write(naming.suffix);
-  }
+  joined.write(switch (naming.suffixFrom) {
+    ExportCelSuffix.custom => naming.suffix,
+    ExportCelSuffix.label => letters.of(filed.correctedBy),
+  });
   return joined.toString();
 }

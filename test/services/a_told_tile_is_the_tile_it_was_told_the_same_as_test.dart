@@ -132,15 +132,26 @@ void main() {
     dab(192.5, 64.5, size: 600, sequence: 1, color: 0xFF000000),
   ];
 
-  /// [dabs] erased over [base] as the canvas draws them, and the tiles
+  /// An eraser over [bare]'s bare part alone: each tile it hands over is
+  /// told the same.
+  List<BrushDab> miss() => [dab(60.5, 110.5, sequence: 1, color: 0xFF000000)];
+
+  /// A dot in the colour of the dot on [wiped], within it.
+  List<BrushDab> again() => [
+    dab(300.5, 60.5, size: 4, sequence: 1, color: 0xFF994411),
+  ];
+
+  /// [dabs] laid over [base] as the canvas draws them, and the tiles
   /// pen-up hands over — each the one its step put, or, where no step was
   /// [everShown] (a stroke over before its first frame), the one pen-up puts
   /// as its last.
-  List<PromotedStrokeTile> erased(
+  List<PromotedStrokeTile> laidOver(
     BitmapSurface base,
     List<BrushDab> dabs, {
     required bool everShown,
+    required BrushBlendMode mode,
   }) {
+    final erase = mode == BrushBlendMode.erase;
     final stroke = BrushLiveStrokeRasterizer(
       pasteboard: wall,
       tileSize: tileSize,
@@ -154,8 +165,8 @@ void main() {
         tileX: coord.x,
         tileY: coord.y,
         base: base,
-        mode: BrushBlendMode.erase,
-        erase: true,
+        mode: mode,
+        erase: erase,
       );
       if (tile != null) {
         shown[coord] = (tile: tile.landed, revision: tile.revision);
@@ -163,8 +174,8 @@ void main() {
     }
     final promoted = stroke.promoteStrokeTiles(
       base: base,
-      mode: BrushBlendMode.erase,
-      erase: true,
+      mode: mode,
+      erase: erase,
       dabs: dabs,
       shown: shown,
     );
@@ -183,7 +194,12 @@ void main() {
     BrushStrokeHistoryCommand stroke,
     _Invalidations invalidated,
   })
-  scene({List<BrushDab> Function()? dabs, bool everShown = true}) {
+  scene({
+    List<BrushDab> Function()? dabs,
+    bool everShown = true,
+    BrushBlendMode mode = BrushBlendMode.erase,
+    BitmapSurface? over,
+  }) {
     final store = BrushFrameStore();
     final coordinator = BrushFrameEditingCoordinator(
       initialFrameKey: key,
@@ -191,19 +207,19 @@ void main() {
       sessionStore: BrushFrameEditSessionStore(canvasSize: canvasSize),
       historyPolicy: const BrushHistoryPolicy(),
     );
-    final base = painted();
+    final base = over ?? painted();
     // Its bytes here: what the bill weighs (`BitmapTile.ownBytes`).
     theCopiesComeOf([base]);
     coordinator.restoreSurfaceSnapshot(key, base);
     final laid = (dabs ?? eraser)();
-    final promoted = erased(base, laid, everShown: everShown);
+    final promoted = laidOver(base, laid, everShown: everShown, mode: mode);
     final invalidated = _Invalidations();
     final stroke = BrushStrokeHistoryCommand.of(
       coordinator: coordinator,
       cacheInvalidationSink: invalidated,
       strokeData: BrushStrokeCommitData(
         sourceDabs: laid,
-        blendMode: BrushBlendMode.erase,
+        blendMode: mode,
         promotedBase: base,
         promotedTiles: [
           for (final one in promoted) (coord: one.coord, tile: one.tile),
@@ -463,6 +479,80 @@ void main() {
       );
     });
   }
+
+  // 🗣️F-666 (card a-stroke-told-the-same-keeps-its-undo-step).
+  for (final everShown in [true, false]) {
+    for (final (name, dabs, mode) in [
+      ('erased a bare part alone', miss, BrushBlendMode.erase),
+      ('laid the colour that was there', again, BrushBlendMode.color),
+    ]) {
+      test('🚨told the same all over, a stroke that $name leaves no step: the '
+          'cel at the tiles it stood at, and the redo before it back'
+          '${everShown ? '' : ' — no step of it shown'}', () async {
+        final opaque = materializeBrushDabSequenceOnBitmapSurface(
+          surface: painted(),
+          sequence: BrushDabSequence([
+            dab(300.5, 60.5, size: 30, sequence: 1, color: 0xFF994411),
+          ]),
+        ).surface;
+        final (
+          :coordinator,
+          store: _,
+          :history,
+          :base,
+          :handed,
+          :stroke,
+          invalidated: _,
+        ) = scene(dabs: dabs, everShown: everShown, mode: mode, over: opaque);
+        expect(handed, hasLength(1), reason: '⛔premise: handed over');
+        final before = _Mark();
+        history
+          ..execute(before)
+          ..undo()
+          ..execute(stroke);
+        expect(
+          (history.undoCount, history.redoCount),
+          (1, 0),
+          reason: '⛔premise: pen-up waits for no answer, and files it',
+        );
+
+        await told(handed);
+
+        expect((history.undoCount, history.redoCount), (0, 1));
+        final now = coordinator.currentSurfaceOf(key);
+        expect(now.tiles.keys.toSet(), base.tiles.keys.toSet());
+        for (final MapEntry(key: at, value: tile) in base.tiles.entries) {
+          expect(identical(now.tileAt(at), tile), isTrue, reason: '$at');
+        }
+      });
+    }
+  }
+
+  test('a stroke told ink of its own on one tile and the same on another '
+      'keeps its step', () async {
+    final (
+      coordinator: _,
+      store: _,
+      :history,
+      :base,
+      :handed,
+      :stroke,
+      invalidated: _,
+    ) = scene(dabs: () => [...miss(), ...nibble()]);
+    history.execute(stroke);
+
+    await told(handed);
+
+    expect(
+      identical(
+        EngineTileLedger.instance.toldInPlaceOf(handed[bare]!),
+        base.tileAt(bare),
+      ),
+      isTrue,
+      reason: '⛔premise: told the same there',
+    );
+    expect(history.undoCount, 1);
+  });
 
   group('⛔not taken — the cel and every step as they were', () {
     /// [before] the tiles are told, a scene whose step was taken — then,

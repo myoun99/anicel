@@ -73,6 +73,7 @@ import '../../helpers/drawn_shapes.dart';
 import '../../helpers/home_page_probes.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_twirls.dart';
+import '../../helpers/the_bottom_panel_up.dart';
 
 /// **I-89 ① — the conte panel draws the timeline's header graphs.**
 ///
@@ -1006,6 +1007,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await showStoryboardPanel(tester);
+    await pullTheBottomPanelUp(tester);
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;
@@ -1040,6 +1042,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await showStoryboardPanel(tester);
+    await pullTheBottomPanelUp(tester);
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

@@ -48,17 +48,22 @@ final class FxPluginDescription {
   /// Its parameters, in its order — the order of its values in a frame.
   final List<EffectParameterSpec> parameters;
 
-  /// [text] read as a description — null where it is not a whole one of
-  /// [specVersion] that this app can run.
-  static FxPluginDescription? read(String text) {
-    try {
-      return fromJson(jsonDecode(text));
-    } on FormatException {
-      return null;
-    }
-  }
 
-  /// [json] read as [read] reads its text.
+  /// The Anicel the description [json] says its plugin needs — the SDK's
+  /// `anicel-fx pack` writes it, by what the plugin uses — or null where it
+  /// says none, as a file packed before the command wrote one.
+  ///
+  /// Asked before the rest is read: a later Anicel's description may hold
+  /// what this one knows no word for, and is then no whole one here. ⛔Not
+  /// one of [toJson]'s: a project and the library keep a plugin this device
+  /// has read.
+  static String? anicelNeeded(Object? json) => switch (json) {
+    {'anicel': final Object? version} => '$version',
+    _ => null,
+  };
+
+  /// [json] read as a description — null where it is not a whole one of
+  /// [specVersion] that this app can run.
   static FxPluginDescription? fromJson(Object? json) {
     if (json case {
       'spec': specVersion,
@@ -279,6 +284,8 @@ final class FxPluginDescription {
         'default': spec.defaultValue.toInt(),
       },
       EffectParameterUnit.layer => {...head, 'kind': 'layer'},
+      EffectParameterUnit.path || EffectParameterUnit.command =>
+        throw ArgumentError.value(spec.unit, spec.id, 'no plugin declares one'),
     };
   }
 

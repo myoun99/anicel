@@ -395,20 +395,16 @@ class CutVerbs {
     );
   }
 
-  /// The active cut's memo on page [page] of its timesheet (F-301).
-  String? activeCutNoteOf(int page) =>
-      _project.activeCutOrNull?.metadata.noteOf(page);
-
   /// Names [cutId]'s [stage] worker — the one a paper's box prints: the
   /// timesheet's name box the 러프원화 ([sheetArtistMark]), an envelope's
   /// staff box its own stage (I-127-Q1) — on it and its 겸용 siblings, as
-  /// 컷 설정 names a stage (I-112: the box and the setting are one name).
+  /// 컷 스태프 names a stage (I-112: the box and the window are one name).
   /// The cut is the one the paper prints (I-127). A name changes no cut's
   /// shape, so — as there — the repaint is the whole of the reaction.
   void setCutStaffName(CutId cutId, LayerMark stage, String name) =>
       _activeCut.onCutQuietly(
         cutId,
-        (cutId) => _project.cutCommandCoordinator.saveCutSettings(
+        (cutId) => _project.cutCommandCoordinator.saveCutStaff(
           cutIds: [cutId],
           names: {stage: name},
         ),
@@ -421,31 +417,19 @@ class CutVerbs {
         _project.cutCommandCoordinator.setCutScene(cutId: cutId, scene: scene),
   );
 
-  void updateActiveCutNote({required int page, required String note}) =>
-      _activeCut.onActiveCut((cutId) => _writeNote(cutId, page, note));
-
-  /// [cutId]'s memo on [side] of page [page] of its timesheet — the cut the
-  /// paper prints (I-127).
+  /// [cutId]'s memo on [side] of its timesheet — the cut the paper prints
+  /// (I-127).
   void updateCutNote({
     required CutId cutId,
-    required int page,
     required String note,
     SheetMemoSide side = SheetMemoSide.left,
   }) => _activeCut.onCut(
     cutId,
-    (cutId) => _writeNote(cutId, page, note, side: side),
-  );
-
-  void _writeNote(
-    CutId cutId,
-    int page,
-    String note, {
-    SheetMemoSide side = SheetMemoSide.left,
-  }) => _project.cutCommandCoordinator.updateCutNote(
-    cutId: cutId,
-    page: page,
-    note: note,
-    side: side,
+    (cutId) => _project.cutCommandCoordinator.updateCutNote(
+      cutId: cutId,
+      note: note,
+      side: side,
+    ),
   );
 
   /// The cuts a pick in the cut button is about: the ones the storyboard's
@@ -482,13 +466,13 @@ class CutVerbs {
   }
 
   /// The first addressed cut's metadata — its own staff names and the folds
-  /// 컷 설정 opens on, what that window shows, as the cut button shows the
+  /// 컷 스태프 opens on, what that window shows, as the cut button shows the
   /// first addressed cut's 색 라벨 — or null with no cut to address, so the
   /// window stands down (the gap state).
   CutMetadata? get addressedCutMetadata => addressedCut?.metadata;
 
   /// The first addressed cut — what the canvas size window opens on, as 컷
-  /// 설정 opens on its metadata ([addressedCutMetadata]) — or null with no
+  /// 스태프 opens on its metadata ([addressedCutMetadata]) — or null with no
   /// cut to address (the gap state).
   Cut? get addressedCut {
     final cutIds = addressedCutIds;
@@ -497,8 +481,8 @@ class CutVerbs {
 
   /// Names each stage of [names] on every addressed cut — and on each one's
   /// 겸용 siblings — and opens [openFolds] on every addressed cut's own, as
-  /// ONE undo step; every other stage keeps each cut's own (컷 설정's save).
-  void saveAddressedCutSettings(
+  /// ONE undo step; every other stage keeps each cut's own (컷 스태프's save).
+  void saveAddressedCutStaff(
     Map<LayerMark, String> names, {
     Set<LayerProcess>? openFolds,
   }) {
@@ -506,7 +490,7 @@ class CutVerbs {
     if (cutIds.isEmpty) {
       return;
     }
-    _project.cutCommandCoordinator.saveCutSettings(
+    _project.cutCommandCoordinator.saveCutStaff(
       cutIds: cutIds,
       names: names,
       openFolds: openFolds,

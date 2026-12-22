@@ -9,11 +9,16 @@
 //! to, so the frame goes in as sound (`windows.rs`) and the list is written
 //! here, into the movie the sink has finished.
 //!
-//! ⚠️The roll group ffmpeg writes beside its list (`sgpd` · `sbgp`) is not
-//! written: it tells a decoder how far before a sample to start so that the
-//! sample comes out whole, and where the sound starts is the list's to say
-//! — this engine's reader asks the list alone (native/audio `start.rs`).
-
+//! And beside the list, on the same track, the roll group ffmpeg writes
+//! (`sgpd` · `sbgp`): every sample comes out whole once the one before it
+//! was decoded (ISO/IEC 14496-12, 10.1). 🚨**WITHOUT IT AFTER EFFECTS TAKES
+//! THE FRAME OFF TWICE** — by itself, where a movie's AAC has no roll group,
+//! and again as the list says: the sound came 1,024 samples early and lost
+//! its first 21 ms (관제 2026-12-19, After Effects 2027, card
+//! an-mp4s-sound-comes-21-ms-early-in-after-effects; copies of one file
+//! with one box changed at a time). ↩️Left out till then as the decoder's
+//! to know and not the list's, this engine's reader asking the list alone
+//! (native/audio `start.rs`) — as it still does.
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -24,55 +29,83 @@ use crate::movie_box::{self, length, length_field, scale, track};
 
 /// Writes into the movie at `path` that its sound starts `lead` frames in
 /// and plays `kept` frames from there — frames at `rate`. None, and nothing
-/// written, where the movie is not as the sink writer lays one.
+/// written, where the movie is not as its writer lays one: no sound in it,
+/// or one that says where it starts already.
 pub(super) fn mark_the_lead(path: &Path, rate: i64, lead: i64, kept: i64) -> Option<()> {
     let mut file = OpenOptions::new().read(true).write(true).open(path).ok()?;
     let length = file.metadata().ok()?.len();
     let (at, size) = movie_box::moov_in(length, |at, head| {
         file.seek(SeekFrom::Start(at)).is_ok() && file.read_exact(head).is_ok()
     })?;
-    // ⛔Only a movie box that closes the file grows where it stands: the
-    // sample tables say where each chunk is from the file's start (`stco`),
-    // and a movie box before the samples would push every one of them. The
-    // sink writer lays `ftyp` · `uuid` · `mdat` · `moov` (measured
-    // 2026-11-10: this export's movies and `tone_with_video.mp4`).
-    if at + size != length {
-        return None;
-    }
     let mut moov = vec![0u8; usize::try_from(size).ok()?];
     file.seek(SeekFrom::Start(at)).ok()?;
     file.read_exact(&mut moov).ok()?;
     let marked = marked(&moov, rate, lead, kept)?;
-    file.seek(SeekFrom::Start(at)).ok()?;
-    file.write_all(&marked).ok()
+    // ⛔A movie box grows where it stands only if it closes the file: the
+    // sample tables say where each chunk is from the file's start (`stco` ·
+    // `co64`), and one before the samples would push every one of them. So
+    // the sink writer's, which does (`ftyp` · `uuid` · `mdat` · `moov`,
+    // measured 2026-11-10), is written over; and AMediaMuxer's, which it
+    // keeps a place for before the samples (`ftyp` · `moov` · `free` ·
+    // `mdat`, measured 2026-12-19), goes to the end, and where it stood is
+    // free space — told last, so that the movie has one all along.
+    let last = at + size == length;
+    file.seek(SeekFrom::Start(if last { at } else { length })).ok()?;
+    file.write_all(&marked).ok()?;
+    if !last {
+        file.seek(SeekFrom::Start(at + 4)).ok()?;
+        file.write_all(b"free").ok()?;
+    }
+    Some(())
 }
 
 /// `moov` — a whole movie box — with an edit list on its sound track that
 /// takes `lead` frames off its front and plays `kept` — frames at `rate` —
 /// and the track and the movie as long as that makes them (ISO/IEC
 /// 14496-12, 8.3.2: a track with a list is as long as its edits; 8.2.2: a
-/// movie as its longest track). None where it has no sound track, the track
-/// has a list already, or a header is not there to read and write.
+/// movie as its longest track), and the roll group of its samples. None
+/// where it has no sound track, the track has a list or a group of samples
+/// already, or a header is not there to read and write.
 fn marked(moov: &[u8], rate: i64, lead: i64, kept: i64) -> Option<Vec<u8>> {
     let movie = iso_box::atom(moov, 0, moov.len())?;
     let trak = track(moov, &movie, b"soun")?;
-    if iso_box::find(moov, trak.body, trak.end, &[b"edts"]).is_some() {
+    let inside = |from: &Atom, kind: &[u8; 4]| iso_box::find(moov, from.body, from.end, &[kind]);
+    if inside(&trak, b"edts").is_some() {
         return None;
     }
-    let tkhd = iso_box::find(moov, trak.body, trak.end, &[b"tkhd"])?;
-    let movie_scale = scale(moov, &iso_box::find(moov, movie.body, movie.end, &[b"mvhd"])?)?;
-    let media_scale = scale(moov, &iso_box::find(moov, trak.body, trak.end, &[b"mdia", b"mdhd"])?)?;
+    let tkhd = inside(&trak, b"tkhd")?;
+    let mdia = inside(&trak, b"mdia")?;
+    let minf = inside(&mdia, b"minf")?;
+    let stbl = inside(&minf, b"stbl")?;
+    if inside(&stbl, b"sgpd").is_some() || inside(&stbl, b"sbgp").is_some() {
+        return None;
+    }
+    let movie_scale = scale(moov, &inside(&movie, b"mvhd")?)?;
+    let media_scale = scale(moov, &inside(&mdia, b"mdhd")?)?;
     let played = ticks(kept, movie_scale, rate)?;
     let list = edit(played, ticks(lead, media_scale, rate)?);
-    // The list goes where ffmpeg puts it: straight after the track's header.
-    let mut out = Vec::with_capacity(moov.len() + list.len());
+    let group = roll(samples(moov, &inside(&stbl, b"stsz")?)?);
+    // Each where ffmpeg puts it: the list straight after the track's
+    // header, the group at the end of its sample table.
+    let mut out = Vec::with_capacity(moov.len() + list.len() + group.len());
     out.extend_from_slice(&moov[..tkhd.end]);
     out.extend_from_slice(&list);
-    out.extend_from_slice(&moov[tkhd.end..]);
+    out.extend_from_slice(&moov[tkhd.end..stbl.end]);
+    out.extend_from_slice(&group);
+    out.extend_from_slice(&moov[stbl.end..]);
     // The movie, the track and its header start before the list, so they
-    // stand where they stood; the rest is found again.
-    iso_box::grow(&mut out, movie.at, list.len() as u64)?;
-    iso_box::grow(&mut out, trak.at, list.len() as u64)?;
+    // stand where they stood, and the boxes the group is in stand a list
+    // further; the rest is found again.
+    let (listed, grouped) = (list.len(), group.len() as u64);
+    for (at, by) in [
+        (movie.at, listed as u64 + grouped),
+        (trak.at, listed as u64 + grouped),
+        (mdia.at + listed, grouped),
+        (minf.at + listed, grouped),
+        (stbl.at + listed, grouped),
+    ] {
+        iso_box::grow(&mut out, at, by)?;
+    }
     set_length(&mut out, &tkhd, played)?;
     let movie = iso_box::atom(&out, 0, out.len())?;
     let longest = iso_box::atoms(&out, movie.body, movie.end)
@@ -82,6 +115,13 @@ fn marked(moov: &[u8], rate: i64, lead: i64, kept: i64) -> Option<Vec<u8>> {
     let mvhd = iso_box::find(&out, movie.body, movie.end, &[b"mvhd"])?;
     set_length(&mut out, &mvhd, longest)?;
     Some(out)
+}
+
+/// How many samples the size table `stsz` counts (8.7.3.2: after its
+/// version, its flags and the one size for all).
+fn samples(moov: &[u8], stsz: &Atom) -> Option<u32> {
+    let count = moov.get(stsz.body + 8..stsz.body + 12)?;
+    Some(u32::from_be_bytes(count.try_into().ok()?))
 }
 
 /// None where the header's field is too narrow to say `ticks`.
@@ -134,6 +174,18 @@ fn edit(played: u64, lead: u64) -> Vec<u8> {
     boxed(b"edts", &[&boxed(b"elst", &[&[version, 0, 0, 0], &ONE_EDIT, &times, &OWN_SPEED])])
 }
 
+/// The roll group (`sgpd` · `sbgp`) of a track of `samples`, as ffmpeg
+/// writes it of AAC: one group, its roll distance one sample back, and all
+/// of them in it.
+fn roll(samples: u32) -> Vec<u8> {
+    const ONE: [u8; 4] = [0, 0, 0, 1];
+    const TWO_BYTES: [u8; 4] = [0, 0, 0, 2];
+    const ONE_BACK: [u8; 2] = (-1i16).to_be_bytes();
+    let described = boxed(b"sgpd", &[&[1, 0, 0, 0], b"roll", &TWO_BYTES, &ONE, &ONE_BACK]);
+    let all = boxed(b"sbgp", &[&[0; 4], b"roll", &ONE, &samples.to_be_bytes(), &ONE]);
+    [described, all].concat()
+}
+
 #[cfg(test)]
 mod tests {
     use oracle::TempFile;
@@ -151,6 +203,14 @@ mod tests {
     /// and its edits.
     fn list<'a>(moov: &'a [u8], trak: &Atom) -> Option<&'a [u8]> {
         iso_box::find(moov, trak.body, trak.end, &[b"edts", b"elst"]).map(|elst| &moov[elst.body..elst.end])
+    }
+
+    /// What the two boxes of a roll group say under `trak`, one after the
+    /// other as they lie.
+    fn group(moov: &[u8], trak: &Atom) -> Option<Vec<u8>> {
+        let stbl = iso_box::find(moov, trak.body, trak.end, &[b"mdia", b"minf", b"stbl"])?;
+        let said = iso_box::atoms(moov, stbl.body, stbl.end).filter(|atom| [*b"sgpd", *b"sbgp"].contains(&atom.kind));
+        Some(said.flat_map(|atom| moov[atom.at..atom.end].to_vec()).collect::<Vec<_>>()).filter(|said| !said.is_empty())
     }
 
     fn header_length(moov: &[u8], start: usize, end: usize, kind: &[u8; 4]) -> u64 {
@@ -180,28 +240,65 @@ mod tests {
         assert_eq!(kinds, [*b"tkhd", *b"edts", *b"mdia"], "where ffmpeg puts it");
     }
 
-    // Every box still ends where the one after it starts, and nothing but
-    // the list, two sizes and two lengths is new.
+    // The group it gets is the one ffmpeg wrote into `tone.m4a` byte for
+    // byte, but for how many samples it counts — each movie's own.
     #[test]
-    fn a_marked_movie_is_the_same_movie_with_the_list_in_it() {
+    fn the_sink_writer_s_movie_gets_the_roll_group_ffmpeg_writes() {
+        let movie = fixture("tone_with_video.mp4");
+        let after = marked(moov_of(&movie), 44100, 1024, 21000).expect("it is marked");
+        let (pictures, sound) = (tracks(&after)[0], tracks(&after)[1]);
+        let said = group(&after, &sound).expect("the sound's group");
+        let ffmpeg = fixture("tone.m4a");
+        let ffmpeg_moov = moov_of(&ffmpeg);
+        let ffmpeg_track = tracks(ffmpeg_moov)[0];
+        let ffmpeg_said = group(ffmpeg_moov, &ffmpeg_track).expect("ffmpeg's group");
+        let count_of = |moov: &[u8], trak: &Atom| {
+            samples(moov, &iso_box::find(moov, trak.body, trak.end, &[b"mdia", b"minf", b"stbl", b"stsz"]).unwrap())
+        };
+        assert_eq!((said.len(), ffmpeg_said.len()), (54, 54));
+        assert_eq!(said[..46], ffmpeg_said[..46], "one group, one sample back");
+        assert_eq!(said[50..], ffmpeg_said[50..], "and the samples are of it");
+        assert_eq!(Some(u32::from_be_bytes(said[46..50].try_into().unwrap())), count_of(&after, &sound));
+        assert_eq!(Some(u32::from_be_bytes(ffmpeg_said[46..50].try_into().unwrap())), count_of(ffmpeg_moov, &ffmpeg_track));
+        assert_eq!(group(&after, &pictures), None, "the pictures get none");
+        let last = iso_box::find(&after, sound.body, sound.end, &[b"mdia", b"minf", b"stbl"])
+            .and_then(|stbl| iso_box::atoms(&after, stbl.body, stbl.end).last());
+        assert_eq!(last.map(|atom| (atom.kind, atom.end)), Some((*b"sbgp", sound.end)), "where ffmpeg puts it");
+    }
+
+    // Every box still ends where the one after it starts, and nothing but
+    // the list, the group, the sizes that hold them and two lengths is new.
+    #[test]
+    fn a_marked_movie_is_the_same_movie_with_the_list_and_the_group_in_it() {
         let movie = fixture("tone_with_video.mp4");
         let before = moov_of(&movie);
         let after = marked(before, 44100, 1024, 21000).expect("it is marked");
         let whole = iso_box::atom(&after, 0, after.len()).expect("a movie box");
-        assert_eq!((whole.end, after.len()), (before.len() + 36, before.len() + 36));
+        assert_eq!((whole.end, after.len()), (before.len() + 36 + 54, before.len() + 36 + 54));
         let (was, is) = (tracks(before), tracks(&after));
         assert_eq!(is.len(), 2);
         assert_eq!(after[is[0].at..is[0].end], before[was[0].at..was[0].end], "the pictures' track, byte for byte");
-        assert_eq!((is[1].at, is[1].end), (was[1].at, was[1].end + 36));
+        assert_eq!((is[1].at, is[1].end), (was[1].at, was[1].end + 36 + 54));
         assert_eq!(after[is[1].end..], before[was[1].end..], "what follows the sound's track");
         let tkhd = iso_box::find(&after, is[1].body, is[1].end, &[b"tkhd"]).expect("its header");
-        let mdia = iso_box::find(&after, is[1].body, is[1].end, &[b"mdia"]).expect("its media");
-        assert_eq!(after[mdia.at..mdia.end], before[mdia.at - 36..mdia.end - 36], "the sound's media, byte for byte");
         let changed: Vec<_> = (0..tkhd.end).filter(|&at| after[at] != before[at]).collect();
         let mvhd = iso_box::find(&after, whole.body, whole.end, &[b"mvhd"]).expect("the movie's header");
         let fields = [0..4, length_field(&after, &mvhd).unwrap(), is[1].at..is[1].at + 4, length_field(&after, &tkhd).unwrap()];
         assert!(changed.iter().all(|at| fields.iter().any(|field| field.contains(at))), "{changed:?} in {fields:?}");
         assert!(!changed.is_empty());
+        // The sound's media: what it was, and the group after it, in the
+        // three boxes that end where the track does.
+        let mut media = before[tkhd.end..was[1].end].to_vec();
+        let group = group(&after, &is[1]).expect("its group");
+        for path in [&[b"mdia"][..], &[b"mdia", b"minf"], &[b"mdia", b"minf", b"stbl"]] {
+            let holds = iso_box::find(before, was[1].body, was[1].end, path).expect("a box the group is in");
+            assert_eq!(holds.end, was[1].end, "the sink writer lays it last");
+            let at = holds.at - tkhd.end;
+            let size = (holds.end - holds.at + group.len()) as u32;
+            media[at..at + 4].copy_from_slice(&size.to_be_bytes());
+        }
+        media.extend_from_slice(&group);
+        assert_eq!(after[tkhd.end + 36..is[1].end], media);
     }
 
     // A track with a list is as long as its edits, and a movie as its
@@ -232,31 +329,59 @@ mod tests {
         let mut silent = moov[..pictures.end].to_vec();
         silent[..4].copy_from_slice(&(pictures.end as u32).to_be_bytes());
         assert_eq!(marked(&silent, 44100, 1024, 21000), None, "no sound track");
+        let mut grouped = moov.to_vec();
+        let sound = tracks(moov)[1];
+        let described = iso_box::find(moov, sound.body, sound.end, &[b"mdia", b"minf", b"stbl", b"stts"]).unwrap();
+        grouped[described.at + 4..described.at + 8].copy_from_slice(b"sgpd");
+        assert_eq!(marked(&grouped, 44100, 1024, 21000), None, "a group of samples is there already");
         assert_eq!(marked(moov, 0, 1024, 21000), None, "no rate to count by");
         assert_eq!(marked(moov, 44100, 1024, -1), None, "fewer frames than none");
     }
 
-    // The file: the movie box rewritten where it stood, the rest as it was
-    // — and a movie box that does not close the file not touched.
+    // The file: a movie box that closes it is rewritten where it stood, the
+    // rest as it was.
     #[test]
-    fn the_file_grows_by_the_list_and_nothing_before_the_movie_box_moves() {
+    fn the_file_grows_by_what_is_marked_and_nothing_before_the_movie_box_moves() {
         let movie = fixture("tone_with_video.mp4");
         let laid = TempFile::new("edit-list.mp4", &movie);
         let path = laid.path();
         assert_eq!(mark_the_lead(&path, 44100, 1024, 21000), Some(()));
         let written = std::fs::read(&path).unwrap();
         let moov = iso_box::find(&movie, 0, movie.len(), &[b"moov"]).unwrap();
-        assert_eq!(written.len(), movie.len() + 36);
+        assert_eq!(written.len(), movie.len() + 36 + 54);
         assert_eq!(written[..moov.at], movie[..moov.at], "everything before the movie box");
         assert_eq!(written[moov.at..], marked(moov_of(&movie), 44100, 1024, 21000).unwrap()[..]);
 
-        let mut followed = movie.clone();
-        followed.extend_from_slice(&[0, 0, 0, 8, b'f', b'r', b'e', b'e']);
-        std::fs::write(&path, &followed).unwrap();
-        assert_eq!(mark_the_lead(&path, 44100, 1024, 21000), None, "a box follows the movie box");
-        assert_eq!(std::fs::read(&path).unwrap(), followed, "and the file is as it was");
         std::fs::write(&path, &movie[..moov.at]).unwrap();
         assert_eq!(mark_the_lead(&path, 44100, 1024, 21000), None, "no movie box at all");
+        assert_eq!(std::fs::read(&path).unwrap(), movie[..moov.at], "and the file is as it was");
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    // AMediaMuxer's: what follows the movie box stays where the sample
+    // tables say it is — the marked one goes to the end, and the one before
+    // it is free space of the size it was.
+    #[test]
+    fn a_movie_box_before_the_samples_goes_to_the_end_and_they_stay() {
+        let movie = fixture("tone_with_video.mp4");
+        let moov = moov_of(&movie);
+        let mut early = movie[..24].to_vec();
+        let at = early.len();
+        early.extend_from_slice(moov);
+        let samples = early.len();
+        early.extend_from_slice(&[0, 0, 0, 12, b'm', b'd', b'a', b't', 1, 2, 3, 4]);
+        let laid = TempFile::new("edit-list-early.mp4", &early);
+        let path = laid.path();
+        assert_eq!(mark_the_lead(&path, 44100, 1024, 21000), Some(()));
+        let written = std::fs::read(&path).unwrap();
+        let marked = marked(moov, 44100, 1024, 21000).unwrap();
+        assert_eq!(written[early.len()..], marked[..], "the marked one, at the end");
+        assert_eq!(written[samples..early.len()], early[samples..], "the samples, where they were");
+        assert_eq!(written[..at + 4], early[..at + 4], "the old one's place and its size");
+        let boxes: Vec<_> = iso_box::atoms(&written, at, written.len()).map(|atom| atom.kind).collect();
+        assert_eq!(boxes, [*b"free", *b"mdat", *b"moov"], "one movie box, and it is the new one");
+        assert_eq!(mark_the_lead(&path, 44100, 1024, 21000), None, "told once");
+        assert_eq!(std::fs::read(&path).unwrap(), written);
         std::fs::remove_file(&path).unwrap();
     }
 

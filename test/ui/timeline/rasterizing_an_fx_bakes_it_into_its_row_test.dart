@@ -1,7 +1,7 @@
+import '../../helpers/a_bake_drawn.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,11 +23,13 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_folder.dart' show createFolderLayer;
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/media_reference.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -39,6 +41,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_run_behavior.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/brush_frame_store.dart' show CelRead;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart'
@@ -49,7 +52,6 @@ import 'package:anicel/src/services/editing/fx_bake_plan.dart'
 import 'package:anicel/src/services/import/raster_cel_import.dart'
     show bakeCelSurface;
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/rasterize_fx_group.dart';
 
@@ -247,64 +249,13 @@ void main() {
     return hosted;
   }
 
-  /// What [s]'s cut — [of], where given — shows on [frame], drawn as a bake
-  /// draws it: the wall's pixels row by row, straight as the engine reads
-  /// them, [width] to a row, the first at canvas ([left], [top]) — clear
-  /// past what the bake draws, where the frame's world stops.
-  Future<({List<int> rgba, int width, int left, int top})> wallAt(
+  /// What [s]'s cut — [of], where given — shows on [frame] ([wallDrawn]).
+  Future<WallDrawn> wallAt(
     WidgetTester tester,
     EditorSessionManager s,
     int frame, {
     Cut? of,
-  }) async {
-    final cut = of ?? s.requireActiveCut;
-    final wall = s.pasteboardOf(cut.canvasSize);
-    final (wide, high) = (
-      wall.rightExclusive - wall.left,
-      wall.bottomExclusive - wall.top,
-    );
-    final drawn = await tester.runAsync(() async {
-      final renderer = ExportFrameRenderer(
-        session: s,
-        ground: const ui.Color(0x00000000),
-      );
-      try {
-        final rgba = List.filled(wide * high * 4, 0);
-        final shot = await renderer.frameOver(cut, frame, wall.rect);
-        if (shot == null) {
-          return rgba;
-        }
-        final (frame: shown, :over) = shot;
-        try {
-          final drawn = shown.export
-              .straight(shown, shown.width, shown.height)
-              .take();
-          final (x, y) = (over.left.toInt(), over.top.toInt());
-          for (var row = 0; row < shown.height; row += 1) {
-            final from = row * shown.width * 4;
-            rgba.setRange(
-              ((y - wall.top + row) * wide + x - wall.left) * 4,
-              ((y - wall.top + row) * wide + x - wall.left) * 4 +
-                  shown.width * 4,
-              drawn,
-              from,
-            );
-          }
-          return rgba;
-        } finally {
-          shown.free();
-        }
-      } finally {
-        renderer.dispose();
-      }
-    });
-    return (
-      rgba: drawn!,
-      width: wide,
-      left: wall.left,
-      top: wall.top,
-    );
-  }
+  }) => wallDrawn(tester, s, of ?? s.requireActiveCut, frame);
 
   /// What [s]'s cut — [of], where given — shows at canvas ([x], [y]) on
   /// [frame] ([wallAt]).
@@ -737,6 +688,78 @@ void main() {
     expect(await seenNow(), seen);
   });
 
+  testWidgets('🎯its track matte stays on the row too, and cuts the baked '
+      'pictures as it cut the cel — once', (tester) async {
+    final s = sessionOf([
+      Layer(
+        id: const LayerId('b'),
+        name: 'B',
+        frames: [
+          Frame(id: const FrameId('b-1'), duration: 3, name: '1'),
+        ],
+        timeline: {
+          0: const TimelineExposure.drawing(FrameId('b-1'), length: 3),
+        },
+        isVisible: false,
+        // Half there: cut by it twice, a quarter would be left.
+        opacity: 0.5,
+      ),
+      rowA(
+        effects: [brightness(keyed: false)],
+      ).copyWith(matte: const TrackMatte(row: LayerId('b'))),
+    ]);
+    addTearDown(s.dispose);
+    bakeCelSurface(
+      s.renderCaches.brushFrameStore,
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        const LayerId('a'),
+        const FrameId('a-1'),
+      ),
+      inkAt([TileCoord(x: 2, y: 0), TileCoord(x: 3, y: 0)], green),
+    );
+    Future<List<List<int>>> seenNow() async => [
+      await shownAt(tester, s, 0, 36, 5),
+      await shownAt(tester, s, 0, 52, 5),
+    ];
+    final seen = await seenNow();
+    expect(seen.last[3], 0, reason: '⛔전제: cut off where b is not');
+    expect(
+      seen.first[3],
+      closeTo(128, 1),
+      reason: '⛔전제: half of it left where b is half there',
+    );
+
+    await rasterize(tester, s);
+
+    expect(a(s).matte, const TrackMatte(row: LayerId('b')));
+    expect(await seenNow(), seen);
+  });
+
+  testWidgets('🎯the colour the row shows in stays on the row, and lays the '
+      'baked pictures as it laid the cel', (tester) async {
+    const color = LayerColor(main: 0xFFFF0000, sub: 0xFF00FFFF);
+    final s = sessionOf([rowA().copyWith(layerColor: color)]);
+    addTearDown(s.dispose);
+    Future<List<List<int>>> seenNow() async => [
+      for (var frame = 0; frame < 3; frame += 1)
+        await shownAt(tester, s, frame, 36, 5),
+    ];
+    final seen = await seenNow();
+    expect(coloursOf(seen), hasLength(3), reason: '⛔전제: every frame its own');
+
+    await rasterize(tester, s);
+
+    expect(a(s).layerColor, color);
+    for (final (frame, rgba) in (await seenNow()).indexed) {
+      for (final (channel, value) in rgba.indexed) {
+        expect(value, closeTo(seen[frame][channel], 1), reason: '$rgba');
+      }
+    }
+    final [red, green_, blue, _] = celAt(s, shownCels(s).first!, 36, 5)!;
+    expect((red, green_, blue), (0, 160, 0), reason: 'the cel as drawn');
+  });
+
   testWidgets('a hold repeated past its run is made of blocks of its own '
       'where each repeat shows another picture', (tester) async {
     final s = sessionOf([rowA(timeline: repeatedHold)]);
@@ -830,6 +853,57 @@ void main() {
       ], [false, true]);
     });
 
+    test('fx-masks-and-mattes — a mask\'s corners are baked with it: none '
+        'over the band, every frame outside as it was — and a mask baked '
+        'cuts no more', () {
+      const masked = EffectId('e-mask');
+      MaskPath corners(double reach) => MaskPath([
+        CanvasPoint(x: -0.5, y: -0.5),
+        CanvasPoint(x: reach, y: -0.5),
+        CanvasPoint(x: 0, y: 0.5),
+      ]);
+      final fx = LayerEffect(
+        id: masked,
+        kind: EffectKind.mask,
+        drawn: MaskShape.polygon,
+        paths: {
+          maskPathId: PropertyTrack<MaskPath>.empty()
+              .withKey(0, corners(0))
+              .withKey(8, corners(0.48)),
+        },
+      );
+      final s = plain([
+        rowA(
+          effects: [fx],
+          timeline: {
+            0: const TimelineExposure.drawing(FrameId('a-1'), length: 9),
+          },
+        ),
+      ], duration: 9);
+
+      final baked = s.layerMerging
+          .planOfFx(const LayerId('a'), masked, band: (start: 2, end: 6))!
+          .row
+          .effects
+          .single;
+
+      List<CanvasPoint> at(LayerEffect fx, int frame) =>
+          maskPathAt(fx.paths[maskPathId]!, frame.toDouble()).points;
+      expect(baked.drawn, MaskShape.polygon);
+      expect(baked.enabled, isFalse);
+      for (final frame in [2, 3, 4, 5]) {
+        expect(at(baked, frame), isEmpty, reason: 'frame $frame');
+      }
+      for (final frame in [0, 1, 6, 7, 8]) {
+        expect(at(baked, frame), hasLength(3), reason: 'frame $frame');
+        expect(
+          at(baked, frame)[1].x,
+          closeTo(at(fx, frame)[1].x, 1e-6),
+          reason: 'frame $frame',
+        );
+      }
+    });
+
     test('a cel the row does not show stays in its bank as it is', () {
       final idle = Frame(
         id: const FrameId('a-9'),
@@ -874,7 +948,8 @@ void main() {
             .planOfFx(const LayerId('a'), const EffectId('e-lens'))!
             .pictures
             .first
-            .from;
+            .from
+            .cut;
         return (
           rows: [for (final row in from.layers) (row.id, row.isVisible)],
           worn: from.layers.byId(const LayerId('a'))!.effects,
@@ -2076,7 +2151,7 @@ void main() {
         (picture) => picture.frameId == two.id,
       );
       expect(
-        (drawn.from.id, drawn.into.id, drawn.rowId),
+        (drawn.from.cut.id, drawn.into.id, drawn.rowId),
         (cutId, cutId, const LayerId('a')),
         reason: 'drawn of the use that shows it',
       );
@@ -2462,7 +2537,7 @@ void main() {
           reason: 'one picture a cel',
         );
         expect(
-          {for (final picture in drawn) picture.from.id},
+          {for (final picture in drawn) picture.from.cut.id},
           {cutId, s.requireActiveCut.id},
           reason: 'what each cut showed is baked — neither lost',
         );

@@ -10,7 +10,10 @@ import 'package:anicel/src/models/app_frame_grid_settings.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/models/frame.dart' show InbetweenMark;
 import 'package:anicel/src/models/camera_path_settings.dart';
+import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_color_settings.dart';
 import 'package:anicel/src/models/pixel_verb_settings.dart';
+import 'package:anicel/src/models/sheet_laying_settings.dart';
 import 'package:anicel/src/services/persistence/app_accent_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_camera_path_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_frame_count_settings_store.dart';
@@ -23,15 +26,20 @@ import 'package:anicel/src/services/persistence/app_save_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_memory_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_memory_settings.dart';
 import 'package:anicel/src/services/persistence/app_onion_skin_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_layer_color_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_pixel_verb_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_sheet_laying_settings_store.dart';
 import 'package:anicel/src/models/onion_skin_settings.dart';
 import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/services/persistence/app_ui_scale_store.dart';
 import 'package:anicel/src/services/persistence/app_workspace_colors_store.dart';
 import 'package:anicel/src/services/persistence/audio_sync_settings_store.dart';
+import 'package:anicel/src/services/persistence/settings_file.dart';
+import 'package:anicel/src/services/persistence/settings_room_file.dart';
 import 'package:anicel/src/services/feedback/feedback_forms.dart';
 import 'package:anicel/src/services/usage_stats/aptabase_client.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/import/settings_rows.dart';
 import 'package:anicel/src/ui/session/editor_app_settings.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/audio_sync_settings.dart';
@@ -72,6 +80,8 @@ void main() {
     AppFrameCountSettings.settings.value = const AppFrameCountSettings();
     CameraPathSettings.settings.value = const CameraPathSettings();
     PixelVerbSettings.settings.value = const PixelVerbSettings();
+    SheetLayingSettings.settings.value = const SheetLayingSettings();
+    LayerColorSettings.settings.value = const LayerColorSettings();
   }
 
   setUp(resetAppWideDefaults);
@@ -96,6 +106,8 @@ void main() {
       'count',
       'campath',
       'pixelverbs',
+      'sheetlaying',
+      'layercolor',
     ];
     String path(String name) => '${directory.path}/$name.json';
 
@@ -129,6 +141,12 @@ void main() {
         ),
         pixelVerbSettingsStore: AppPixelVerbSettingsStore(
           filePath: path('pixelverbs'),
+        ),
+        sheetLayingSettingsStore: AppSheetLayingSettingsStore(
+          filePath: path('sheetlaying'),
+        ),
+        layerColorSettingsStore: AppLayerColorSettingsStore(
+          filePath: path('layercolor'),
         ),
       )..restore();
       addTearDown(settings.dispose);
@@ -235,6 +253,18 @@ void main() {
         binarizeThreshold: 179,
         deleteColourTolerance: 4,
         keepColourTolerance: 9,
+        targetColour: 0xFFC8280A,
+        replaceTargetTolerance: 12,
+      ),
+    );
+    appSettingsOf(first).setSheetLayingSettings(
+      const SheetLayingSettings(rowsNotOnSheet: RowsNotOnSheet.hide),
+    );
+    // The colours a row is first shown in (a-row-shows-in-one-colour) —
+    // both off their defaults.
+    appSettingsOf(first).setLayerColorSettings(
+      const LayerColorSettings(
+        first: LayerColor(main: 0xFFFF0000, sub: 0xFF00FF00),
       ),
     );
     // The saves are fire-and-forget. Waiting on the files rather than on a
@@ -283,6 +313,9 @@ void main() {
               InbetweenMark.two &&
           CameraPathSettings.settings.value.tickEvery == 6 &&
           PixelVerbSettings.settings.value.binarizeThreshold == 179 &&
+          SheetLayingSettings.settings.value.rowsNotOnSheet ==
+              RowsNotOnSheet.hide &&
+          LayerColorSettings.settings.value.first.main == 0xFFFF0000 &&
           appSettingsOf(second).audioSyncSettings.value.offset == 42,
     );
 
@@ -328,7 +361,17 @@ void main() {
         binarizeThreshold: 179,
         deleteColourTolerance: 4,
         keepColourTolerance: 9,
+        targetColour: 0xFFC8280A,
+        replaceTargetTolerance: 12,
       ),
+    );
+    expect(
+      SheetLayingSettings.settings.value.rowsNotOnSheet,
+      RowsNotOnSheet.hide,
+    );
+    expect(
+      LayerColorSettings.settings.value.first,
+      const LayerColor(main: 0xFFFF0000, sub: 0xFF00FF00),
     );
     expect(appSettingsOf(second).audioSyncSettings.value.offset, 42);
     expect(appSettingsOf(second).audioSyncSettings.value.micGainDb, 3);
@@ -484,15 +527,42 @@ void main() {
     final store = AppUiScaleStore(filePath: '${directory.path}/ui.json');
     final settings = EditorAppSettings(uiScaleStore: store);
     addTearDown(settings.dispose);
-    addTearDown(() => AppUiScale.value.value = AppUiScale.defaultScale);
+    addTearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
     await store.save(1.3);
 
     await settings.rereadUiScale();
 
-    expect(AppUiScale.value.value, 1.3);
+    expect(AppUiScale.stop.value, 1.3);
     await store.save(0.7);
     settings.setUiScale(1.3);
     expect(await store.load(), 0.7, reason: 'held as read: nothing to write');
+  });
+
+  // 🗣️유저 2026-12-20 (the-ui-size-counts-from-todays-80-percent): the stops
+  // of before 100% was made smaller go to the ones of now, once — in a file
+  // 1.0.0 exported too.
+  test('🎯a settings file of before brings its UI scale as one of now', () async {
+    final room = await Directory.systemTemp.createTemp('qa-old-settings');
+    deleteAfterSessionEnds(room);
+    String at(String entry) => '${room.path}/$entry';
+    final settings = EditorAppSettings(
+      uiScaleStore: AppUiScaleStore(filePath: at('ui_scale.json')),
+    );
+    addTearDown(settings.dispose);
+    addTearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
+    final row = settingsRows.singleWhere((row) => row.id == 'ui_scale.json');
+
+    for (final (before, now) in [(1.0, 1.0), (0.8, 1.0), (0.6, 0.8)]) {
+      final exported = readSettingsFile(
+        encodeSettingsFile({
+          'ui_scale.json': {'version': 1, 'scale': before},
+        }),
+      )!;
+      expect(row.readsIn(exported), isTrue, reason: 'the row may say 「설정」');
+      await putSettingsIntoTheRoom(exported, row.entries, at: at);
+      await settings.rereadUiScale();
+      expect(AppUiScale.stop.value, now, reason: 'from $before');
+    }
   });
 
   /// ⛔**THE PANEL MUST NOT WRITE THE NOTIFIER.** 🧪A mutant that put
@@ -568,8 +638,8 @@ void main() {
         build: '1081',
       ),
     );
-    addTearDown(() => AppUiScale.value.value = AppUiScale.defaultScale);
-    AppUiScale.value.value = 0.8;
+    addTearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
+    AppUiScale.stop.value = 0.8;
     AppColors.accentSettings.value = const AppAccentSettings(
       accent: Color(0xFFE05A47),
     );

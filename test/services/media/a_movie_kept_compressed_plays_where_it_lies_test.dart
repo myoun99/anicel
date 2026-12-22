@@ -29,11 +29,11 @@ void main() {
   /// so a frame read from the wrong place cannot pass for the right one —
   /// with a `free` box of zeros after it, so it shrinks and the writer that
   /// ships keeps it FRAMED. Null where this build cannot encode one.
-  ({String plain, String framed, int framedLength})? movie() {
+  Future<({String plain, String framed, int framedLength})?> movie() async {
     final directory = Directory.systemTemp.createTempSync('qa_framed_movie');
     deleteAfterSessionEnds(directory);
     final encoded = '${directory.path}${Platform.pathSeparator}encoded.mp4';
-    if (!writeEncodedMovie(
+    if (!await writeEncodedMovie(
       encoded,
       frames: 8,
       picture: (frame, pixel) => (
@@ -75,12 +75,12 @@ void main() {
   }
 
   test('🚨every frame of a FRAMED movie is the frame the plain file holds',
-      () {
+      () async {
     final decoder = osVideoDecoderOrSkip();
     if (decoder == null) {
       return;
     }
-    final made = movie();
+    final made = await movie();
     if (made == null) {
       return;
     }
@@ -104,12 +104,12 @@ void main() {
     }
   });
 
-  test('a framed movie INSIDE a bigger file is read from its own stretch', () {
+  test('a framed movie INSIDE a bigger file is read from its own stretch', () async {
     final decoder = osVideoDecoderOrSkip();
     if (decoder == null) {
       return;
     }
-    final made = movie();
+    final made = await movie();
     if (made == null) {
       return;
     }
@@ -139,12 +139,12 @@ void main() {
     );
   });
 
-  test('⛔the same blocks read as if they were the movie are refused', () {
+  test('⛔the same blocks read as if they were the movie are refused', () async {
     final decoder = osVideoDecoderOrSkip();
     if (decoder == null) {
       return;
     }
-    final made = movie();
+    final made = await movie();
     if (made == null) {
       return;
     }

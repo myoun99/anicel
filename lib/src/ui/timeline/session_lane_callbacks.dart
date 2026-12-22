@@ -4,14 +4,22 @@ import 'package:flutter/widgets.dart'
 import '../../models/fx_basis.dart' show FxBasis;
 import '../../models/key_side.dart' show KeySidesEdit;
 import '../../models/layer.dart' show Layer;
+import '../../models/layer_effect.dart' show EffectId;
 import '../../models/layer_id.dart' show LayerId;
 import '../../models/timeline_row_address.dart' show LaneRowAddress;
+import '../../models/working_panel.dart' show WorkingPanel;
 import '../brush/transform_tool_options.dart';
 import '../editor_session_manager.dart';
+import '../session/mask_drawing.dart' show MaskDrawing;
+import 'effect_lane_policy.dart' show parseEffectLaneId;
 import 'lane_group_reset.dart' show resetLaneGroupOf;
 import 'rasterize_fx_group.dart' show rasterizeLaneGroupOf;
 import 'property_lane_model.dart'
-    show LaneGroupPress, PropertyLaneEditCallbacks, PropertyLaneRow;
+    show
+        LaneCommand,
+        LaneGroupPress,
+        PropertyLaneEditCallbacks,
+        PropertyLaneRow;
 
 /// A rail's lane edits wired to [session] — the one wiring behind the
 /// timeline's lanes and the storyboard's S rows (F-101). [frameIsGlobal] is
@@ -32,6 +40,10 @@ PropertyLaneEditCallbacks sessionLaneEditCallbacks(
   bool scaleLinked() =>
       (transformOptions?.value ?? TransformToolOptions.defaults).scaleLinked;
   return PropertyLaneEditCallbacks(
+    command: _maskDrawCommand(
+      session,
+      panel: frameIsGlobal ? WorkingPanel.storyboard : WorkingPanel.timeline,
+    ),
     valueLink: transformOptions == null
         ? null
         : (
@@ -95,6 +107,39 @@ PropertyLaneEditCallbacks sessionLaneEditCallbacks(
       frameIndex,
       frameIsGlobal: frameIsGlobal,
     ),
+  );
+}
+
+/// A mask's 「作成」 wired to [session] — the one command a lane has: the
+/// canvas waits for the mask's shape, standing on its lane in [panel] — or
+/// lets go of it, pressed while it waits ([MaskDrawing]).
+LaneCommand _maskDrawCommand(
+  EditorSessionManager session, {
+  required WorkingPanel panel,
+}) {
+  final drawing = session.maskDrawing;
+  EffectId? maskOf(PropertyLaneRow lane) =>
+      parseEffectLaneId(lane.laneId)?.effectId;
+  bool isOn(Layer layer, PropertyLaneRow lane) {
+    final mask = maskOf(lane);
+    return mask != null && drawing.isOn(layer.id, mask);
+  }
+
+  return (
+    changes: drawing,
+    isOn: isOn,
+    toggle: (layer, lane) {
+      final mask = maskOf(lane);
+      if (mask == null) {
+        return;
+      }
+      if (isOn(layer, lane)) {
+        drawing.letGo();
+        return;
+      }
+      session.standOnRow(LaneRowAddress(layer.id, lane.laneId), panel: panel);
+      drawing.waitFor(layer.id, mask);
+    },
   );
 }
 

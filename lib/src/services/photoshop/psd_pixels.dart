@@ -1,6 +1,6 @@
-import 'dart:io';
 import 'dart:typed_data';
 
+import '../../core/inflate_into.dart';
 import '../../core/mask_into_alpha.dart';
 import '../../core/srgb_byte.dart';
 import 'photoshop_byte_reader.dart';
@@ -86,11 +86,8 @@ Uint8List readPsdChannelPlane(
       );
     case 2:
     case 3:
-      final deflated = reader.readBytes(payloadLength - 2);
-      final inflated = Uint8List.fromList(ZLibDecoder().convert(deflated));
-      raw = inflated.length >= bytesPerRow * height
-          ? Uint8List.sublistView(inflated, 0, bytesPerRow * height)
-          : (Uint8List(bytesPerRow * height)..setAll(0, inflated));
+      raw = Uint8List(bytesPerRow * height);
+      inflateInto(reader.readBytes(payloadLength - 2), raw);
       if (compression == 3) {
         _undoPrediction(
           raw,

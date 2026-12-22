@@ -17,9 +17,8 @@ use read_fonts::model::Blob;
 use crate::device::{Engine, hands_bytes, let_go_bytes, taken_bytes};
 use crate::fail;
 use crate::kernels::composite::Composite;
-use crate::kernels::dab::abi::reported;
+use crate::kernels::dab::abi::reported_on_their_way;
 use crate::kernels::pool::{Cel, Pool, Writing};
-use crate::kernels::write::Change;
 use crate::told::Listener;
 
 use super::glyphs::{Affine, Cluster, Faces, Family, Paint, Placed, Run, Shape, WEIGHTS};
@@ -504,6 +503,53 @@ pub unsafe extern "C" fn gpu_engine_letters_rect(letters: *mut Lettering, at: *c
     true
 }
 
+/// Adds to the pass begun last a shape the letters wear — `count` closed
+/// polygons, the i-th of `corners[i]` corners, their x and y one after
+/// the other in `points`, 64ths of a px, covered by their winding (a cel
+/// number's head ring, F-735) — standing in the layout where `at` puts
+/// its own space. False on failure; see the last error.
+///
+/// # Safety
+/// `letters` is live, `at` holds six floats, `corners` `count` words
+/// and `points` twice as many as they add up to.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_letters_contours(
+    letters: *mut Lettering,
+    at: *const f32,
+    points: *const i32,
+    corners: *const u32,
+    count: usize,
+) -> bool {
+    // SAFETY: see the function's contract.
+    let (letters, at) = unsafe { (&mut *letters, affine(at)) };
+    let Some(at) = at else {
+        return false;
+    };
+    // SAFETY: see the function's contract.
+    let corners = unsafe { std::slice::from_raw_parts(corners, count) };
+    let whole = corners.iter().try_fold(0usize, |sum, &each| sum.checked_add(each as usize));
+    let Some(numbers) = whole.and_then(|whole| whole.checked_mul(2)) else {
+        return refused("contours of more corners than can be counted");
+    };
+    // SAFETY: see the function's contract.
+    let points = unsafe { std::slice::from_raw_parts(points, numbers) };
+    let mut contours = Vec::with_capacity(count);
+    let mut from = 0;
+    for &each in corners {
+        let to = from + 2 * each as usize;
+        contours.push(points[from..to].chunks_exact(2).map(|xy| [xy[0], xy[1]]).collect());
+        from = to;
+    }
+    let Some(pass) = letters.last() else {
+        return false;
+    };
+    pass.shapes.push(Placed {
+        at,
+        shape: Shape::Contours(contours),
+    });
+    true
+}
+
 /// Sets `letters` in `faces` and lays them on the grid by `to_grid` — the
 /// layout's space to the grid's, six floats —: their covers, kept for
 /// [`gpu_engine_letters_land`], and their rectangle written to `rect`, its
@@ -611,7 +657,6 @@ pub unsafe extern "C" fn gpu_engine_letters_land(
     // SAFETY: what `put` holds is let go of on the engine's thread, behind
     // it; `told` is one any thread may call (the function's contract).
     let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
-    let landed = given.into_iter().map(|at| (Change::Inked, Some(at), None)).collect();
     // SAFETY: see the function's contract.
-    unsafe { reported(Some(landed), places, changes, inks) }
+    unsafe { reported_on_their_way(given, places, changes, inks) }
 }

@@ -1,3 +1,4 @@
+import 'kept_preset.dart';
 import 'layer_effect.dart';
 
 /// A BUNDLE OF EFFECTS A PERSON NAMED, to put on a row at once (I-224) —
@@ -10,22 +11,23 @@ import 'layer_effect.dart';
 /// 단순하면됨」. ⛔NO RULE OF ITS OWN: what it keeps is what a copy takes —
 /// values and keys alike — and what it puts on a row is what a paste puts
 /// (`EffectsAndFx.addEffectCopies`).
-final class FxPreset {
+final class FxPreset implements KeptPreset<FxPreset> {
   const FxPreset({required this.id, required this.name, required this.effects});
 
-  /// What the library and its file know it by — kept through a rename, and
-  /// what a file of it brought back in comes in in the place of.
+  @override
   final String id;
 
-  /// What the Fx list's プリセット level and the preset window say.
+  @override
   final String name;
 
   /// The effects, in the order the rows' chains held them.
   final List<LayerEffect> effects;
 
+  @override
   FxPreset renamed(String name) =>
       FxPreset(id: id, name: name, effects: effects);
 
+  @override
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,

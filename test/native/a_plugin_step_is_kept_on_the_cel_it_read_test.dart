@@ -13,6 +13,7 @@ import 'package:anicel/src/native/composite_tree_plan.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/native/gpu_fx_plugin.dart';
+import 'package:anicel/src/native/plan_plugins.dart' show LensStepInput;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/pixel_marks.dart' show keysKeeping;
 import 'package:gpu_engine/gpu_engine.dart';
@@ -198,7 +199,8 @@ void main() {
   // (관제 2026-11-25 07:3x · 07:4x): a write of a stroke asks the pen's
   // frame's step of a cel no step is kept on — run since the last, over
   // what changed alone, its picture held to a whole run's.
-  group("a write on the pen's frame runs its device plug-in since the "
+  group("a write on the pen's frame runs its steps apart — a device "
+      "plug-in's, a lens blur's — since the "
       'last (FxPluginStages._sinceTheLast)', () {
     const across = 3;
     const down = 2;
@@ -500,6 +502,162 @@ void main() {
         [blurredAnew, invertedAnew],
       );
       expect(made, whole);
+    });
+
+    // 🚨관제 2026-12-19 (a-stroke-under-a-lens-blurs-the-whole-row-again):
+    // 「since 법은 플러그인과 하나로 — 시험의 기준은 화소, 이어 긋기 · 지우기 ·
+    // 되돌리기 · 앞 효과가 있는 행」. A lens blur's step is run since the last
+    // at its place as a plug-in's is: what it puts is the lens run whole.
+
+    /// A camera lens blur [radius] out at [opacity] of 100, worn at a place
+    /// of its own, [at].
+    ResolvedLayerEffect lensAt(
+      String at, {
+      double radius = 9,
+      double opacity = 100,
+    }) => ResolvedLayerEffect(
+      kind: EffectKind.cameraLensBlur,
+      values: [
+        for (final spec in EffectKind.cameraLensBlur.specs)
+          switch (spec.id) {
+            'blurRadius' => radius,
+            'effectOpacity' => opacity,
+            _ => spec.defaultValue,
+          },
+      ],
+      worn: (
+        owner: const LayerId('row'),
+        effect: EffectId(at),
+        wearer: const LayerId('row'),
+      ),
+    );
+
+    /// What each lens blur run apart from here on is told changed since the
+    /// one before it — null, run whole ([LensStepInput.debugRunSince]).
+    List<TileRange?> lensRuns() {
+      final heard = <TileRange?>[];
+      LensStepInput.debugRunSince = heard.add;
+      addTearDown(() => LensStepInput.debugRunSince = null);
+      return heard;
+    }
+
+    Future<Uint8List> laid(
+      Map<TileCoord, BitmapTile> tiles,
+      List<ResolvedLayerEffect> effects,
+    ) => aRowLaidOnTheEngine(composite, letters, celOf(tiles), effects);
+
+    const tileAt10 = (firstX: 1, lastX: 1, firstY: 0, lastY: 0);
+
+    test("a lens blur's sample is worn where it is sampled, as a plug-in's "
+        "— the place its step is run since the last at —, a blur's nowhere",
+        () {
+      const row = LayerId('row');
+      ResolvedLayerEffect sampled(EffectKind kind) => sampleLayerEffectAt(
+        LayerEffect.defaults(id: const EffectId('fx'), kind: kind),
+        frameIndex: 0,
+        blocks: null,
+        worn: (owner: row, wearer: row),
+      );
+
+      expect(
+        sampled(EffectKind.cameraLensBlur).worn,
+        (owner: row, effect: const EffectId('fx'), wearer: row),
+      );
+      expect(sampled(EffectKind.blur).worn, isNull);
+    });
+
+    test('a lens blur is put again since the last, stroke after stroke: '
+        "what it puts is the lens run whole's", () async {
+      final runs = lensRuns();
+      final lens = lensAt('lens');
+      await laid(first, [lens]);
+      final once = {...first, TileCoord(x: 1, y: 0): tileOf(40)};
+      await laid(once, [lens]);
+      final twice = {...once, TileCoord(x: 0, y: 1): tileOf(41)};
+      final made = await laid(twice, [lens]);
+
+      expect(runs, [
+        null,
+        tileAt10,
+        (firstX: 0, lastX: 0, firstY: 1, lastY: 1),
+      ]);
+      expect(made, await laid(twice, [lensAt('anew')]));
+    });
+
+    test('a lens blur over what was erased is put again since the last',
+        () async {
+      final runs = lensRuns();
+      final lens = lensAt('lens');
+      await laid(first, [lens]);
+      final erased = {...first}..remove(TileCoord(x: 2, y: 1));
+      final made = await laid(erased, [lens]);
+
+      expect(runs.last, (firstX: 2, lastX: 2, firstY: 1, lastY: 1));
+      expect(made, await laid(erased, [lensAt('anew')]));
+    });
+
+    test('a lens blur after an undo is put again since the cel it came back '
+        'to', () async {
+      final runs = lensRuns();
+      final lens = lensAt('lens');
+      final last = celOf(first);
+      await aRowLaidOnTheEngine(composite, letters, last, [lens]);
+      await laid({...first, TileCoord(x: 2, y: 1): tileOf(40)}, [lens]);
+      await aRowLaidOnTheEngine(composite, letters, last, [lens]);
+      expect(runs, hasLength(2), reason: '⛔premise: back, not run');
+      final written = {...first, TileCoord(x: 1, y: 0): tileOf(41)};
+      final made = await laid(written, [lens]);
+
+      expect(runs.last, tileAt10, reason: 'what changed since that cel');
+      expect(made, await laid(written, [lensAt('anew')]));
+    });
+
+    test('a lens blur after effects that paint past the tiles written is '
+        'put again as far round them', () async {
+      final blurred = ResolvedLayerEffect(
+        kind: EffectKind.blur,
+        values: [
+          for (final spec in EffectKind.blur.parameters)
+            switch (spec.id) {
+              'blurriness' => 6,
+              'blurDimensions' => 0,
+              _ => spec.defaultValue,
+            },
+        ],
+      );
+      final runs = lensRuns();
+      await laid(first, [blurred, lensAt('lens')]);
+      final written = {...first, TileCoord(x: 1, y: 0): tileOf(40)};
+      final made = await laid(written, [blurred, lensAt('lens')]);
+
+      expect(
+        runs.last,
+        (firstX: 0, lastX: 2, firstY: -1, lastY: 1),
+        reason: 'a tile round the one written: the blur paints past it',
+      );
+      expect(made, await laid(written, [blurred, lensAt('anew')]));
+    });
+
+    test('a lens blur at less than its whole opacity is put again since the '
+        'last, mixed as it is whole', () async {
+      final runs = lensRuns();
+      final lens = lensAt('lens', opacity: 40);
+      await laid(first, [lens]);
+      final written = {...first, TileCoord(x: 1, y: 0): tileOf(40)};
+      final made = await laid(written, [lens]);
+
+      expect(runs.last, tileAt10);
+      expect(made, await laid(written, [lensAt('anew', opacity: 40)]));
+    });
+
+    test('a write that changes no tile takes what the lens blur made last: '
+        'it is not run', () async {
+      final runs = lensRuns();
+      final lens = lensAt('lens');
+      final made = await laid(first, [lens]);
+
+      expect(await laid({...first}, [lens]), made);
+      expect(runs, [null]);
     });
   });
 }

@@ -17,6 +17,7 @@ import 'package:anicel/src/ui/storyboard_panel.dart';
 import '../../helpers/a_session_of_painted_rows.dart';
 import '../../helpers/home_page_probes.dart'
     show showStoryboardPanel, tapToolbarButton;
+import '../../helpers/the_bottom_panel_up.dart';
 import '../storyboard_conte_row_probe.dart'
     show conteLayersInTheBand, conteRowRect;
 import '../timeline/timeline_cell_probe.dart' show timelineCellCenter;
@@ -50,6 +51,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: project)),
     );
     await tester.pumpAndSettle();
+    await pullTheBottomPanelUp(tester);
     return tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session;
   }
 

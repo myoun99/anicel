@@ -14,7 +14,7 @@ use super::spares::Lent;
 use super::{Budget, NO_EDGE, Over, Plan, Step, TILE_BYTES, TileSet, WHOLE, check_depth};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::tests::lens;
-use crate::kernels::chain::{Against, Chain, ChainRead, Chained, MapTiles, Op, Stored, laid_as, tiles_of};
+use crate::kernels::chain::{Against, Chain, ChainRead, Chained, MapTiles, Op, Put, Stored, laid_as, tiles_of};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
@@ -314,7 +314,7 @@ fn a_chained_buffer_lays_what_its_chain_puts_as_its_close_does() {
 /// `ops`, what they put laid against what the chain ran on at `mix`: an
 /// adjustment's chain ([`Against::Head`]).
 pub(super) fn at_a_mix<'a>(mut ops: Vec<Op<'a>>, mix: u32) -> Vec<Op<'a>> {
-    ops.push(Op::Mix { mix, against: Against::Head });
+    ops.push(Op::Mix { mix, against: Against::Head, by: None });
     ops
 }
 
@@ -334,6 +334,39 @@ fn a_buffer_chained_at_a_mix_lays_what_its_chain_put_against_its_rows() {
     assert!(got == laying.widest(&[], &[base, row(put, (0, 0), 45000, SCREEN)], None));
 }
 
+// An adjustment's mix goes by the picture its masks draw, drawn alone over
+// the chain's rectangle as a lens's map is: what they leave out is the
+// scope, ungraded. Inside a blur map too — a mask reads no row, so it is
+// no map of the map's.
+#[test]
+fn a_buffer_chained_at_a_mix_goes_by_the_picture_its_masks_draw() {
+    let mut laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let graded = [row(1, (3, -2), 50000, NORMAL)];
+    let masks = [row(2, (-5, 4), 40000, NORMAL)];
+    let by = |tiles| {
+        let mut ops = blurred();
+        ops.push(Op::Mix { mix: 50000, against: Against::Head, by: tiles });
+        ops
+    };
+    let buffer = [base, Step::Open, graded[0], chained(close(45000, SCREEN, None), 0)];
+    let chains = |tiles| [Chained { ops: by(tiles), rect: RECT, held: None }];
+    let got = laying.widest(&chains(Some(MapTiles::Drawn(&masks))), &buffer, None);
+    assert!(got != laying.widest(&chains(None), &buffer, None), "the masks");
+    let drawn = Lent::alone(laying.alone(&masks, RECT));
+    let put = laying.buffer_by_hand(&graded, RECT, &by(Some(MapTiles::Laid(&drawn))));
+    let by_hand = [base, row(put, (0, 0), 45000, SCREEN)];
+    assert!(got == laying.widest(&[], &by_hand, None));
+    // Read as a map.
+    let buffer = [base, Step::Open, graded[0], chained(close(45000, SCREEN, None), 1)];
+    let reading = [
+        Chained { ops: lensed(MapTiles::Drawn(&buffer)), rect: RECT, held: None },
+        Chained { ops: by(Some(MapTiles::Drawn(&masks))), rect: RECT, held: None },
+    ];
+    let reader = [chained(row(1, (0, 0), WHOLE, NORMAL), 0)];
+    assert!(laying.composited(&reading, &reader, None, rig().composite.widest()).is_some());
+}
+
 // A plug-in's put on an adjustment's chain at a mix lays what it put
 // against the scope, as any chain's: the scope is drawn, though no op of
 // the chain before the mix reads it.
@@ -344,7 +377,7 @@ fn a_buffer_chained_at_a_mix_lays_what_its_put_lays_against_its_rows() {
     let rows = [row(1, (3, -2), 50000, NORMAL), row(2, (-5, 4), 40000, MULTIPLY)];
     let chains = |ops| [Chained { ops, rect: RECT, held: None }];
     let buffer = [base, Step::Open, rows[0], rows[1], chained(close(45000, SCREEN, None), 0)];
-    let put = || vec![Op::Put(2)];
+    let put = || vec![Op::Put(Put::Landed(2))];
     let got = laying.widest(&chains(at_a_mix(put(), 20000)), &buffer, None);
     assert!(got != laying.widest(&chains(put()), &buffer, None), "the mix");
     let put = laying.buffer_by_hand(&rows, RECT, &at_a_mix(put(), 20000));
@@ -509,6 +542,7 @@ fn chains_run_innermost_first() {
         pages: 1,
         tiles: 1,
         levels: 2,
+        by: None,
     };
     let cut = laying.composited(&chains, &steps, None, narrowest);
     assert!(cut.as_ref() == Some(&got), "cut into passes");
@@ -689,6 +723,7 @@ fn a_buffer_closed_as_a_row_that_moves_nothing_lays_its_picture_as_the_row() {
         pages: 1,
         tiles: 1,
         levels: 2,
+        by: None,
     };
     let chains = held_chain(None, false);
     // Its own column of two; then the output's first tile alone, and its

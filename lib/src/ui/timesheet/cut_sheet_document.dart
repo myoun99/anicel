@@ -1,5 +1,8 @@
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/cut.dart';
+import '../../models/cut_edges.dart';
+import '../../models/import/import_warning.dart' show ImportWarning;
+import '../../models/layer.dart' show Layer;
 import '../../models/project.dart';
 import '../../models/sheet_sources.dart';
 import '../../models/camera_instruction.dart' show CameraInstructionSet;
@@ -10,6 +13,8 @@ import '../../models/user_sheet_form.dart';
 import '../../models/xdts_viewer_sheet.dart' show xdtsViewerFps;
 import '../../models/xdts_sheet_half.dart';
 import '../../services/commands/link_mirror.dart';
+import '../../services/export/digital_sheet_terms.dart'
+    show digitalSheetMissesOf;
 import '../../services/export/tdts_builder.dart';
 import '../../services/export/xdts_builder.dart';
 import '../conte/conte_sheet_builder.dart';
@@ -62,20 +67,14 @@ TimesheetDocument cutSheetDocument(
     strengthWords: sheetStrengthWords(session),
     trackSeLayers: track.seLayers,
     cutStartFrame: cutStartFrame,
+    cutEdges: CutEdges.of(track.cuts),
     transitionSpans: session.transitions.activeTrackTransitionSpans,
-    // D31: the transition row prints when its own timesheet flag is on —
-    // through the SESSION'S cut-view projection (one walk for the sheet and
-    // the cut timeline's row; spans re-keyed to this cut's local axis),
-    // MINUS the D26-refused crossing fades (the sheet prints only what
-    // applies — the row keeps them for the warning to sit on). Off = the
-    // slot stays blank form space, the camera column's own precedent.
-    transitionLayer: track.transitionLayer.onTimesheet
-        ? session.transitions.trackTransitionSheetLayerFor(
-            cutStart: cutStartFrame,
-            duration: cut.duration,
-            olWord: sheetOlWord(session),
-          )
-        : null,
+    transitionLayer: _transitionRowOn(
+      session,
+      cut,
+      cutStartFrame,
+      olWord: sheetOlWord(session),
+    ),
     dataSheet: dataSheet,
     unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
     fixedLinesOfPages: (pages) {
@@ -95,6 +94,26 @@ TimesheetDocument cutSheetDocument(
     linkedCuts: sheetLinkedCutNames(session.repository.requireProject(), cut),
   );
 }
+
+/// The transition row as [cut]'s sheets have it, printed or digital — D31: it
+/// prints when its own timesheet flag is on, through the SESSION'S cut-view
+/// projection (one walk for the sheet and the cut timeline's row; spans
+/// re-keyed to this cut's local axis), MINUS the D26-refused crossing fades
+/// (the sheet prints only what applies — the row keeps them for the warning
+/// to sit on). Off = the slot stays blank form space, the camera column's
+/// own precedent.
+Layer? _transitionRowOn(
+  EditorSessionManager session,
+  Cut cut,
+  int cutStartFrame, {
+  String? olWord,
+}) => session.activeTrack.transitionLayer.onTimesheet
+    ? session.transitions.trackTransitionSheetLayerFor(
+        cutStart: cutStartFrame,
+        duration: cut.duration,
+        olWord: olWord,
+      )
+    : null;
 
 /// THE sheet a company's paper is fitted under: its sample cut
 /// ([sheetFormSample], 🗣️I-197-Q4) — a cut of no project, so no track's
@@ -150,29 +169,89 @@ String cutXdtsContent(
   trackSeLayers: session.activeTrack.seLayers,
   cutStartFrame: cutStartFrame,
   transitionSpans: session.transitions.activeTrackTransitionSpans,
+  transitionRow: _transitionRowOn(session, cut, cutStartFrame),
+  cameraSize: session.repository.requireProject().cameraSize,
+);
+
+/// What [cut]'s XDTS says in words the Toei's program does not know
+/// ([xdtsMissesOf]) — its two halves write the same directions.
+Set<ImportWarning> cutXdtsMisses(
+  EditorSessionManager session, {
+  required Cut cut,
+  required int cutStartFrame,
+}) {
+  final sources = _cutSheetSources(session, cut, cutStartFrame);
+  return digitalSheetMissesOf(
+    [
+      ?_transitionRowOn(session, cut, cutStartFrame),
+      ...sources.instructionLayers,
+    ],
+    duration: sources.drawnFrameCount,
+    defById: session.camera.cameraInstructionSet.defById,
+    says: xdtsMissesOf(cut.name),
+  );
+}
+
+/// What [cut]'s sheet is projected off, with the same track rows on the same
+/// axis as its XDTS is handed them ([cutXdtsContent]).
+SheetSources _cutSheetSources(
+  EditorSessionManager session,
+  Cut cut,
+  int cutStartFrame,
+) => SheetSources.of(
+  cut: cut,
+  trackSeLayers: session.activeTrack.seLayers,
+  cutStartFrame: cutStartFrame,
+  transitionSpans: session.transitions.activeTrackTransitionSpans,
 );
 
 /// THE TDTS [cuts] export — a cut's, or its 겸용 group's in track order: one
 /// file of a sheet each ([tdtsFileContent]), both its blocks read off the
-/// projection its XDTS reads ([cutXdtsContent]), with the episode and the
-/// books its printed sheet's header and columns write ([cutSheetDocument]).
+/// projection its XDTS reads ([cutXdtsContent]), with the episode, the title
+/// and the books its printed sheet's header and columns write
+/// ([cutSheetDocument]).
+/// [onLeftOut] is told what of them the format has no place for.
 String cutsTdtsContent(
   EditorSessionManager session, {
   required List<Cut> cuts,
   required int Function(Cut cut) cutStartFrameOf,
-}) => tdtsFileContent([
+  void Function(Iterable<ImportWarning> leftOut)? onLeftOut,
+}) => tdtsFileContent(
+  cutsTdtsSheets(
+    session,
+    cuts: cuts,
+    cutStartFrameOf: cutStartFrameOf,
+    onLeftOut: onLeftOut,
+  ),
+);
+
+/// The sheets [cutsTdtsContent] writes a file of — what goes into a file
+/// handed over, each as a tab (`TdtsHandedOver`).
+List<Map<String, dynamic>> cutsTdtsSheets(
+  EditorSessionManager session, {
+  required List<Cut> cuts,
+  required int Function(Cut cut) cutStartFrameOf,
+  void Function(Iterable<ImportWarning> leftOut)? onLeftOut,
+}) => [
   for (final cut in cuts)
     tdtsTimeSheet(
       cut: cut,
       cutLabel: cut.name,
       episode: session.timesheetInfo.episode,
+      title: session.timesheetInfo.titleOr(
+        session.repository.requireProject().name,
+      ),
       unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
       bookNamesShortened: session.timesheetInfo.sheetBookNamesShortened,
+      instructionDefById: session.camera.cameraInstructionSet.defById,
       trackSeLayers: session.activeTrack.seLayers,
       cutStartFrame: cutStartFrameOf(cut),
       transitionSpans: session.transitions.activeTrackTransitionSpans,
+      transitionRow: _transitionRowOn(session, cut, cutStartFrameOf(cut)),
+      cameraSize: session.repository.requireProject().cameraSize,
+      onLeftOut: onLeftOut,
     ),
-]);
+];
 
 /// How many rows [cut]'s sheet runs — its XDTS's duration, read off the
 /// same projection with the same track rows ([cutXdtsContent]): the conte
@@ -182,9 +261,4 @@ int cutSheetFrameCount(
   EditorSessionManager session, {
   required Cut cut,
   required int cutStartFrame,
-}) => SheetSources.of(
-  cut: cut,
-  trackSeLayers: session.activeTrack.seLayers,
-  cutStartFrame: cutStartFrame,
-  transitionSpans: session.transitions.activeTrackTransitionSpans,
-).drawnFrameCount;
+}) => _cutSheetSources(session, cut, cutStartFrame).drawnFrameCount;

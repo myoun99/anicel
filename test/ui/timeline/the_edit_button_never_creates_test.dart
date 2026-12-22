@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/ui/editor_command_actions.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/cell_instances.dart';
 import 'package:anicel/src/ui/timeline/instance_editor_commands.dart';
@@ -112,7 +113,7 @@ void main() {
         reason: 'it lit on any cell at all',
       );
 
-      s.instructionVerbs.createDefaultInstructionEventAtCurrentFrame();
+      createActiveInstance(s);
       expect(cellInstancesOf(s).canEditCellInstanceAtCurrentFrame, isTrue);
     });
 

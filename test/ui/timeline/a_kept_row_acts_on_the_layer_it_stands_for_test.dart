@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart' show offsetAlong;
@@ -133,6 +134,11 @@ void main() {
           ),
           'kind ${_two.draw}',
         ),
+        'a dot of its layer colour': (
+          (tester) =>
+              tapNamed(tester, '$rail-layer-color-sub-${_two.inside}'),
+          'colour sub ${_two.inside}',
+        ),
         'a folder\'s type button': (
           (tester) =>
               tapNamed(tester, '$rail-layer-type-button-${_two.folder}'),
@@ -215,6 +221,36 @@ void main() {
           (tester) =>
               tapNamed(tester, '$rail-layer-clip-${_two.draw}'),
           'fill ${_two.draw}',
+        ),
+        'the matte button\'s list': (
+          (tester) => pick(
+            tester,
+            '$rail-layer-matte-${_two.draw}',
+            '$rail-layer-matte-none',
+          ),
+          'matte ${_two.draw}',
+        ),
+        'a matte drawn out of its button': (
+          (tester) async {
+            final from = tester.getCenter(
+              find.named('$rail-layer-matte-${_two.draw}'),
+            );
+            final hand = await tester.startGesture(from);
+            for (final at in [
+              Offset.lerp(
+                from,
+                tester.getCenter(find.named('$rail-layer-name-${_two.ref}')),
+                0.5,
+              )!,
+              tester.getCenter(find.named('$rail-layer-name-${_two.ref}')),
+            ]) {
+              await hand.moveTo(at);
+              await tester.pump();
+            }
+            await hand.up();
+            await tester.pumpAndSettle();
+          },
+          'matte ${_two.draw}',
         ),
         'the blend chip': (
           (tester) => pick(
@@ -582,7 +618,10 @@ List<Layer> _layersOf(_Cut cut) => [
     cut.inside,
     'Inside',
     LayerKind.animation,
-  ).copyWith(folderId: LayerId(cut.folder)),
+  ).copyWith(
+    folderId: LayerId(cut.folder),
+    layerColor: const LayerColor(main: 0xFF3E8CEC),
+  ),
   _row(cut.base, 'Base', LayerKind.animation),
   _row(cut.rider, 'Rider', LayerKind.animation).copyWith(
     attachedToLayerId: LayerId(cut.base),
@@ -704,11 +743,24 @@ Widget _panel(
         layerOnionSkinEnabledOf: (_) => false,
         onToggleLayerOnionSkin: (id) => hear('onion', id),
         onToggleLayerClip: (id) => hear('fill', id),
+        layerMatte: (
+          matteOf: (_) => null,
+          rowsFor: (id) => [
+            for (final row in layers ?? _layersOf(cut))
+              if (row.id != id) row,
+          ],
+          carried: (_) => const [],
+          pick: (id, _) => hear('matte', id),
+          read: (id, {byLuminance, inverted}) => hear('reading', id),
+          over: (_) {},
+        ),
         onLayerBlendModeSelected: (id, _) => hear('blend', id),
         layerKindMenu: (
           takes: (_, _) => true,
           pick: (id, _) => hear('kind', id),
         ),
+        onOpenLayerColor: (_, id, ofThePair) =>
+            hear('colour ${ofThePair.name}', id),
         layerLinkPartnersOf: (id) =>
             id.value.startsWith('draw') ? const ['Elsewhere'] : const [],
         onOpenLayerLinks: (_, id, _) async => hear('links', id),

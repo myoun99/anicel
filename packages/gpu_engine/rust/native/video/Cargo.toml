@@ -9,6 +9,9 @@ links = "anicel_ffmpeg"
 
 [dependencies]
 media = { path = "../media" }
+# The sweep an encoder's front is measured with (export/lead_heard.rs): its sin
+# and cos are the same Rust on every OS, as audio_mix's; already in the lock.
+libm = "0.2"
 
 # Media Foundation's writer and reader (the path is widened by media's
 # path); the crate is already in the lock as wgpu-hal's major. The reader

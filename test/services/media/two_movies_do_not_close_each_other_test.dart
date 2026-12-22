@@ -35,13 +35,13 @@ void main() {
   ///
   /// So they are encoded here, with the app's own encoder, in colours no
   /// comparison can confuse.
-  ({String first, String second})? twoMovies() {
+  Future<({String first, String second})?> twoMovies() async {
     final directory = Directory.systemTemp.createTempSync('qa_two');
     deleteAfterSessionEnds(directory);
 
-    String? write(String name, int red, int blue) {
+    Future<String?> write(String name, int red, int blue) async {
       final path = '${directory.path}${Platform.pathSeparator}$name';
-      return writeEncodedMovie(
+      return await writeEncodedMovie(
             path,
             frames: 8,
             picture: (frame, _) =>
@@ -51,13 +51,16 @@ void main() {
           : null;
     }
 
-    return switch ((write('red.mp4', 230, 20), write('blue.mp4', 20, 230))) {
+    return switch ((
+      await write('red.mp4', 230, 20),
+      await write('blue.mp4', 20, 230),
+    )) {
       (final first?, final second?) => (first: first, second: second),
       _ => null,
     };
   }
 
-  test('the instrument first: the two movies do NOT look alike', () {
+  test('the instrument first: the two movies do NOT look alike', () async {
     // ★The premise every assertion below stands on, checked before them.
     // The first draft of this file copied one fixture twice, and every test
     // passed with the product code turned off — because reading the wrong
@@ -66,7 +69,7 @@ void main() {
     if (decoder == null) {
       return;
     }
-    final movies = twoMovies();
+    final movies = await twoMovies();
     if (movies == null) {
       return;
     }
@@ -84,12 +87,12 @@ void main() {
     );
   });
 
-  test('a second movie does not blind the first — both keep answering', () {
+  test('a second movie does not blind the first — both keep answering', () async {
     final decoder = osVideoDecoderOrSkip();
     if (decoder == null) {
       return;
     }
-    final movies = twoMovies();
+    final movies = await twoMovies();
     if (movies == null) {
       return; // no encoder here — the fixtures cannot be made
     }
@@ -119,14 +122,14 @@ void main() {
     );
   });
 
-  test('the same frame reads the same either side of a switch', () {
+  test('the same frame reads the same either side of a switch', () async {
     // ⚠️Not just 「non-null」: a document that had been put back on the wrong
     // frame, or read out of the OTHER movie, would pass the test above.
     final decoder = osVideoDecoderOrSkip();
     if (decoder == null) {
       return;
     }
-    final movies = twoMovies();
+    final movies = await twoMovies();
     if (movies == null) {
       return;
     }
@@ -145,7 +148,7 @@ void main() {
   });
 
   test('reading one movie, then the other, then back — each answers with '
-      'ITS OWN picture every time', () {
+      'ITS OWN picture every time', () async {
     // 🚨The interleave the app actually does now: the canvas stands on one
     // movie while the warmer fills another's frames. Alternating used to
     // mean a re-open per frame; what a test can still see is that neither
@@ -154,7 +157,7 @@ void main() {
     if (decoder == null) {
       return;
     }
-    final movies = twoMovies();
+    final movies = await twoMovies();
     if (movies == null) {
       return;
     }
@@ -169,7 +172,7 @@ void main() {
     }
   });
 
-  test('closing one document leaves the other reading', () {
+  test('closing one document leaves the other reading', () async {
     // ⛔A bare close from one consumer took the other's movie with it. Each
     // handle is its own document now, so a dispose over here cannot be felt
     // over there.
@@ -177,7 +180,7 @@ void main() {
     if (decoder == null) {
       return;
     }
-    final movies = twoMovies();
+    final movies = await twoMovies();
     if (movies == null) {
       return;
     }
@@ -205,7 +208,7 @@ void main() {
   });
 
   test('every movie asked for opens, past eight — and a close hands its '
-      'place back', () {
+      'place back', () async {
     // 🗣️유저 12-10 (a-session-opens-at-most-eight-movies-Q1 = 2, and its
     // note 「칸 늘리는게 근본해결」): no count of places refuses an open —
     // the session holds the movies of the cuts being looked at, so the
@@ -216,7 +219,7 @@ void main() {
     if (decoder == null) {
       return;
     }
-    final movies = twoMovies();
+    final movies = await twoMovies();
     if (movies == null) {
       return;
     }

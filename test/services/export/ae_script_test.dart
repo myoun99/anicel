@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
 
@@ -34,6 +35,42 @@ void main() {
     frames: 11,
     layers: layers,
   );
+
+  test('a layer is shown through another by After Effects\' own track '
+      'matte, once both stand — read as it is set', () {
+    for (final (luminance, inverted, type) in const [
+      (false, false, 'ALPHA'),
+      (false, true, 'ALPHA_INVERTED'),
+      (true, false, 'LUMA'),
+      (true, true, 'LUMA_INVERTED'),
+    ]) {
+      final cut = AeLayer(
+        name: 'A',
+        source: const AeNullSource(),
+        transform: still(),
+      );
+      final by = AeLayer(
+        name: 'M',
+        source: const AeNullSource(),
+        transform: still(),
+      );
+      final script = scriptOf([
+        AeComp(
+          name: 'c1 canvas',
+          width: 8,
+          height: 8,
+          frames: 11,
+          layers: [cut, by],
+          mattes: [
+            (layer: cut, by: by, luminance: luminance, inverted: inverted),
+          ],
+        ),
+      ]);
+      final linked = script.indexOf('matte(L[0], L[1], TrackMatteType.$type);');
+      expect(linked, greaterThan(script.lastIndexOf('L[1] = ')));
+    }
+    expect(scriptOf([compOf(const [])]), isNot(contains('  matte(L')));
+  });
 
   group('a value that never changes is held, one that does is keyed', () {
     test('a still channel is one value', () {
@@ -252,6 +289,21 @@ void main() {
     expect(script, isNot(contains('L[1].guideLayer')));
   });
 
+  test('a layer that stencils what is under it is so in place of a blend',
+      () {
+    final script = scriptOf([
+      compOf(const [
+        AeLayer(name: 'B', source: AeNullSource()),
+        AeLayer(name: 'C', source: AeNullSource(), stencils: true),
+      ]),
+    ]);
+    expect(
+      script,
+      contains('L[1].blendingMode = BlendingMode.STENCIL_ALPHA;'),
+    );
+    expect(script, isNot(contains('L[0].blendingMode')));
+  });
+
   test('a sound is its file beside the script, laid as it is', () {
     final script = scriptOf([
       compOf(const [AeLayer(name: 'C1.wav', source: AeSound('C1.wav'))]),
@@ -369,6 +421,85 @@ void main() {
     );
   });
 
+  test('a layer\'s masks are After Effects\' own, each by its place among '
+      'the layer\'s, laid before its effects', () {
+    const corners = <double>[
+      ...[1, 2, 0, 0, 0, 0],
+      ...[3, 2, 0, 0, 0, 0],
+      ...[3, 4, 0, 0, 0, 0],
+    ];
+    const still = AeChannel.still([0]);
+    String scriptWith(List<AeMask> masks) => scriptOf([
+      compOf([
+        AeLayer(
+          name: 'A',
+          source: const AeNullSource(),
+          masks: masks,
+          effects: const [
+            AeEffect(matchName: 'ADBE Gaussian Blur 2', values: {}),
+          ],
+        ),
+      ]),
+    ]);
+    final script = scriptWith([
+      const AeMask(
+        mode: MaskMode.add,
+        inverted: false,
+        path: AeChannel.still(corners),
+        feather: AeChannel.still([8]),
+        opacity: AeChannel.still([40]),
+        expansion: AeChannel.still([-3]),
+      ),
+      AeMask(
+        mode: null,
+        inverted: true,
+        // Three corners, and from the third frame four: no line between.
+        path: AeChannel.sampled(
+          4,
+          (frame) => frame < 2 ? corners : [...corners, 5, 5, 0, 0, 0, 0],
+        ),
+        feather: still,
+        opacity: still,
+        expansion: still,
+      ),
+    ]);
+    const parade = '"ADBE Mask Parade"';
+    const said = '1, 2, 0, 0, 0, 0, 3, 2, 0, 0, 0, 0, 3, 4, 0, 0, 0, 0';
+    for (final line in [
+      'mask(L[0], MaskMode.ADD, false);',
+      'hold(L[0], [$parade, 1, "ADBE Mask Shape"], outline([$said]));',
+      'hold(L[0], [$parade, 1, "ADBE Mask Feather"], [8, 8]);',
+      'hold(L[0], [$parade, 1, "ADBE Mask Opacity"], 40);',
+      'hold(L[0], [$parade, 1, "ADBE Mask Offset"], -3);',
+      'mask(L[0], MaskMode.NONE, true);',
+      'keys(L[0], [$parade, 2, "ADBE Mask Shape"], [0, 1, 2, 3], '
+          '[outline([$said]), outline([$said]), '
+          'outline([$said, 5, 5, 0, 0, 0, 0]), '
+          'outline([$said, 5, 5, 0, 0, 0, 0])]);',
+    ]) {
+      expect(script, contains('  $line\n'));
+    }
+    expect(script.indexOf('mask(L[0]'), lessThan(script.indexOf('fx(L[0]')));
+    for (final (mode, word) in [
+      (MaskMode.subtract, 'SUBTRACT'),
+      (MaskMode.intersect, 'INTERSECT'),
+    ]) {
+      expect(
+        scriptWith([
+          AeMask(
+            mode: mode,
+            inverted: false,
+            path: const AeChannel.still(corners),
+            feather: still,
+            opacity: still,
+            expansion: still,
+          ),
+        ]),
+        contains('mask(L[0], MaskMode.$word, false);'),
+      );
+    }
+  });
+
   test('an adjustment row is an adjustment layer', () {
     final script = scriptOf([
       compOf(const [AeLayer(name: 'Grade', source: AeAdjustmentSource())]),
@@ -377,27 +508,26 @@ void main() {
     expect(script, contains('layer.adjustmentLayer = true;'));
   });
 
-  // 🗣️I-117-Q2: a glow's dodge or add has no blend of After Effects' own —
-  // written as the plain one, the nearest, from the one table the notice
-  // says it from; every other blend is AE's own.
-  test('a blend After Effects has none of is written as the nearest it has',
-      () {
-    expect(
-      {
-        for (final blend in LayerBlendMode.values)
-          blend: ?aeNearestBlendOf(blend),
-      },
-      {
-        LayerBlendMode.glowDodge: LayerBlendMode.colorDodge,
-        LayerBlendMode.glowAdd: LayerBlendMode.add,
-      },
-    );
+  // 관제 2026-12-22, After Effects 2027 beside the app: the two adds and the
+  // two dodges by what they draw where the picture is half there.
+  test('every blend is one of After Effects\' own, no two the same — the '
+      'adds and the dodges by what they draw', () {
     expect(
       [
-        aeBlendingModeOf(LayerBlendMode.glowDodge),
-        aeBlendingModeOf(LayerBlendMode.glowAdd),
+        for (final blend in const [
+          LayerBlendMode.add,
+          LayerBlendMode.glowAdd,
+          LayerBlendMode.colorDodge,
+          LayerBlendMode.glowDodge,
+        ])
+          aeBlendingModeOf(blend),
       ],
-      ['COLOR_DODGE', 'ADD'],
+      ['LINEAR_DODGE', 'ADD', 'COLOR_DODGE', 'CLASSIC_COLOR_DODGE'],
     );
+    final blends = [
+      for (final blend in LayerBlendMode.values)
+        if (blend != LayerBlendMode.passThrough) aeBlendingModeOf(blend),
+    ];
+    expect(blends.toSet(), hasLength(blends.length));
   });
 }

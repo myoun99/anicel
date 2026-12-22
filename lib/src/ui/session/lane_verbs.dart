@@ -28,6 +28,7 @@ import '../timeline/effect_lane_editing.dart'
     show
         effectLaneKeyCanRove,
         effectsWithBasis,
+        effectsWithEffectEdited,
         effectsWithEnabledToggled,
         effectsWithGroupReset,
         effectsWithLaneKeyToggled,
@@ -36,7 +37,7 @@ import '../timeline/effect_lane_editing.dart'
         effectsWithRemoved,
         effectsWithTransformKeysEdited;
 import '../timeline/effect_lane_policy.dart'
-    show effectLaneDisplayOrder, parseEffectLaneId;
+    show effectGroupLaneId, effectLaneDisplayOrder, parseEffectLaneId;
 import '../timeline/reference_lane_policy.dart'
     show
         laneIsReference,
@@ -988,6 +989,75 @@ class LaneVerbs {
     LayerId layerId,
     String laneId,
     TransformTrack Function(TransformTrack track, int frameIndex) edit,
+  ) => _chainEditAtPlayhead(
+    layerId,
+    laneId,
+    (effects, frame) => effectsWithTransformKeysEdited(
+      effects,
+      laneId,
+      (keys) => edit(keys, frame),
+    ),
+  );
+
+  /// Effect [effectId] of [layerId] as the project holds it, and the
+  /// playhead on the row's own axis — where [editEffectAtPlayhead] lands.
+  /// Null for a row or an effect that is gone.
+  ({LayerEffect effect, int frame})? effectAtPlayhead(
+    LayerId layerId,
+    EffectId effectId,
+  ) {
+    final effects = laneVerbLayerFor(layerId)?.effects;
+    for (final effect in effects ?? const <LayerEffect>[]) {
+      if (effect.id == effectId) {
+        return (effect: effect, frame: _laneVerbFrameFor(layerId));
+      }
+    }
+    return null;
+  }
+
+  /// Effect [effectId] of [layerId] rebuilt by [edit] at the playhead on
+  /// the row's own axis, one undo — a mask drawn on the canvas, or its box
+  /// or a corner dragged there, which keys several of its lanes at once.
+  void editEffectAtPlayhead(
+    LayerId layerId,
+    EffectId effectId,
+    LayerEffect? Function(LayerEffect effect, int frameIndex) edit, {
+    required String description,
+  }) => _commitLaneEdit(
+    _effectEditAtPlayhead(layerId, effectId, edit),
+    description: description,
+  );
+
+  /// The edit [editEffectAtPlayhead] would write at the release, shown on
+  /// the preview channel.
+  void previewEffectAtPlayhead(
+    LayerId layerId,
+    EffectId effectId,
+    LayerEffect? Function(LayerEffect effect, int frameIndex) edit,
+  ) => _previewLaneEdit(_effectEditAtPlayhead(layerId, effectId, edit));
+
+  ({Layer layer, LaneEdit edit})? _effectEditAtPlayhead(
+    LayerId layerId,
+    EffectId effectId,
+    LayerEffect? Function(LayerEffect effect, int frameIndex) edit,
+  ) => _chainEditAtPlayhead(
+    layerId,
+    effectGroupLaneId(effectId),
+    (effects, frame) => effectsWithEffectEdited(
+      effects,
+      effectId,
+      (effect) => edit(effect, frame),
+    ),
+  );
+
+  /// [edit] of [layerId]'s chain at the playhead on the row's own axis —
+  /// through the one dispatch every lane verb takes ([_laneEditAt]), by
+  /// effect lane [laneId].
+  ({Layer layer, LaneEdit edit})? _chainEditAtPlayhead(
+    LayerId layerId,
+    String laneId,
+    List<LayerEffect>? Function(List<LayerEffect> effects, int frameIndex)
+    edit,
   ) => _laneEditAt(
     layerId,
     laneId,
@@ -996,11 +1066,7 @@ class LaneVerbs {
     edits: (
       nameTag: (_, _) => null,
       sound: (_, _) => null,
-      effects: (_, effects, frame) => effectsWithTransformKeysEdited(
-        effects,
-        laneId,
-        (keys) => edit(keys, frame),
-      ),
+      effects: (_, effects, frame) => edit(effects, frame),
       transform: (_, _, _, {required reference}) => null,
     ),
   );

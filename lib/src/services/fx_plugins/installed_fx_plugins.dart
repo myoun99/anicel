@@ -51,6 +51,13 @@ final class FxPluginUnreadable extends FxPluginInstall {
   const FxPluginUnreadable();
 }
 
+/// Its file says it needs [anicel], later than any version whose plugins
+/// this build reads ([FxPluginFileRead]).
+final class FxPluginNeedsAnicel extends FxPluginInstall {
+  const FxPluginNeedsAnicel(this.anicel);
+  final String anicel;
+}
+
 /// The engine would not open its WGSL — [why], in the engine's words.
 final class FxPluginUnopened extends FxPluginInstall {
   const FxPluginUnopened(this.why);
@@ -244,7 +251,10 @@ class InstalledFxPlugins extends ChangeNotifier {
     Uint8List bytes, {
     required FxPluginConfirm confirm,
   }) async {
-    final bundle = readFxPluginBundle(bytes);
+    final (:bundle, :needs) = readFxPluginBundle(bytes);
+    if (needs != null) {
+      return FxPluginNeedsAnicel(needs);
+    }
     if (bundle == null) {
       return const FxPluginUnreadable();
     }

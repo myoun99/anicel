@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/boolean_dot_probe.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/se_name_tag_lane_editing.dart'
     show parseArgbInput;
 import 'package:anicel/src/ui/widgets/color_swatch_button.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart'
-    show PanelFlyoutButton, flyoutRowsOf;
+    show PanelFlyoutButton, PanelFlyoutChip, flyoutRowsOf;
 import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/timeline_current_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
@@ -169,6 +172,91 @@ void main() {
           'off flips to on, in the one word the parser already takes — '
           'nobody has to type it',
     );
+  });
+
+  testWidgets('fx-masks-and-mattes — a command lane is its button: pressed '
+      'it asks, and its word wears the accent while what it asked for is '
+      'waited on; a readout is words alone', (tester) async {
+    final mask = LayerEffect(
+      id: const EffectId('mask'),
+      kind: EffectKind.mask,
+      drawn: MaskShape.polygon,
+    );
+    final layer = Layer(
+      id: const LayerId('a'),
+      name: 'A',
+      frames: const [],
+      effects: [mask],
+    );
+    final waits = ValueNotifier<bool>(false);
+    addTearDown(waits.dispose);
+    final pressed = <(LayerId, String)>[];
+    final typed = <String>[];
+
+    Future<void> pumpLane(String id) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 600,
+              height: 40,
+              child: TimelineLaneControlsRow(
+                layer: layer,
+                lane: effectPropertyLanes(
+                  [mask],
+                  isExpanded: (_) => true,
+                ).singleWhere((lane) => lane.laneId == effectLaneId(mask.id, id)),
+                metrics: TimelineGridMetrics.defaults,
+                laneEdit: PropertyLaneEditCallbacks(
+                  onToggleKeyAt: (_, _, _) {},
+                  onSetValue: (_, _, _, input) => typed.add(input),
+                  command: (
+                    changes: waits,
+                    isOn: (_, _) => waits.value,
+                    toggle: (layer, lane) {
+                      pressed.add((layer.id, lane.laneId));
+                      waits.value = !waits.value;
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pumpLane(maskDrawId);
+    final button = find.byKey(
+      ValueKey<String>('timeline-lane-command-a-${effectLaneId(mask.id, maskDrawId)}'),
+    );
+    Color? word() => tester
+        .widget<PanelFlyoutChip>(
+          find.descendant(of: button, matching: find.byType(PanelFlyoutChip)),
+        )
+        .labelColor;
+    expect(word(), isNull);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(pressed, [(layer.id, effectLaneId(mask.id, maskDrawId))]);
+    expect(word(), AppColors.accent);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(word(), isNull, reason: 'pressed again, it lets go');
+
+    await pumpLane(maskPathId);
+    expect(find.byType(PanelFlyoutChip), findsNothing);
+    final readout = find.byKey(
+      ValueKey<String>(
+        'timeline-lane-value-a-${effectLaneId(mask.id, maskPathId)}',
+      ),
+    );
+    expect(readout, findsOneWidget);
+    await tester.tap(readout, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(EditableText), findsNothing);
+    expect((pressed.length, typed.length), (2, 0));
   });
 
   testWidgets('🚨a colour lane draws the shared swatch, and 「없음」 is '

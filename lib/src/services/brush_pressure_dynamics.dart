@@ -107,9 +107,8 @@ double brushInputFactor(
 /// through its curves — that reading's pressure, tilt and speed, and one
 /// throw of [random] for the ランダム row (F-176-Q2).
 ///
-/// ⚠️Never below [BrushShape.minSpacing] — the 1% floor is the user's
-/// (2026-09-24), and a curve at 0% would otherwise ask for a dab per pixel at
-/// any size.
+/// ⚠️Never below [BrushShape.minSpacing] — the floor is the user's
+/// (2026-09-24, 2026-12-19), and a curve at 0% asks for none at all.
 double brushSpacingFor(
   BrushDab reading,
   BrushShape shape, {

@@ -53,6 +53,9 @@ final Map<String, Widget> _drawn = {
   EditorActionIds.toolFill: const FillGlyphIcon(FillGlyph.tool),
   EditorActionIds.toolFillBucket: const FillGlyphIcon(FillGlyph.tool),
   EditorActionIds.editReplaceColour: const FillGlyphIcon(FillGlyph.withBar),
+  EditorActionIds.editReplaceTargetColour: const FillGlyphIcon(
+    FillGlyph.withBar,
+  ),
   EditorActionIds.selectionInvertInCanvas: const InvertGlyph(
     wall: Icons.crop_square,
   ),
@@ -188,6 +191,7 @@ final Map<String, IconData> _icons = {
   // The frame pill (timeline_pill_buttons.dart).
   EditorActionIds.frameNewDrawing: _add,
   EditorActionIds.layerAdd: _add,
+  EditorActionIds.layerColorToggle: Icons.tonality,
   EditorActionIds.frameBlankExposure: Icons.close,
   EditorActionIds.frameToggleMarkOne: inbetweenMarkIcon(InbetweenMark.one),
   EditorActionIds.frameToggleMarkTwo: inbetweenMarkIcon(InbetweenMark.two),
@@ -204,8 +208,8 @@ final Map<String, IconData> _icons = {
   // The cut pill (cut_command_group.dart).
   EditorActionIds.cutNew: _add,
   EditorActionIds.cutRename: Icons.drive_file_rename_outline,
-  EditorActionIds.cutEditNote: Icons.note_alt_outlined,
-  EditorActionIds.cutSettings: Icons.tune,
+  // ⚠️Mine: the row names people, where it wore the sliders of a setting.
+  EditorActionIds.cutStaff: Icons.people_outline,
   // ⚠️Mine (F-633): the row wore no glyph while it was a number.
   EditorActionIds.cutEndLine: Icons.last_page,
   EditorActionIds.cutCanvasSize: Icons.aspect_ratio,
@@ -227,6 +231,7 @@ final Map<String, IconData> _icons = {
   for (final preset in SoundPreset.values)
     soundPresetActionId(preset): _effect,
   EditorActionIds.effectPresetsManage: Icons.settings_outlined,
+  EditorActionIds.layerColorPresetsManage: Icons.settings_outlined,
   for (final kind in effectKindsAddedAlone) addEffectActionId(kind): _effect,
   // The layer header's legend (timeline_legend_menus.dart).
   RailLegendActionIds.pinCamera: Icons.push_pin_outlined,
@@ -241,6 +246,8 @@ final Map<String, IconData> _icons = {
   RailLegendActionIds.takeFilterClear: Icons.filter_alt_off_outlined,
   RailLegendActionIds.clipClear: Icons.layers_clear_outlined,
   RailLegendActionIds.soloClip: _solo,
+  RailLegendActionIds.matteClear: Icons.layers_clear_outlined,
+  RailLegendActionIds.soloMatte: _solo,
   RailLegendActionIds.soloFx: _solo,
   RailLegendActionIds.onionOnDisplayed: Icons.filter_none,
   RailLegendActionIds.onionOpenPanel: Icons.open_in_new,

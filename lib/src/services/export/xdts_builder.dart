@@ -1,10 +1,14 @@
 import 'dart:convert';
 
 import '../../models/camera_instruction.dart';
+import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/exposure_instruction.dart' show StrengthWords;
 import '../../models/frame.dart';
+import '../../models/import/import_warning.dart'
+    show xdtsTermToeiHasByStrength, xdtsTermToeiLacks;
 import '../../models/layer.dart';
+import '../../models/project.dart' show defaultProjectCameraSize;
 import '../../models/sheet_sources.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timesheet_document.dart';
@@ -12,6 +16,9 @@ import '../../models/transition_geometry.dart';
 import '../../models/xdts_sheet_half.dart';
 import '../../models/xdts_viewer_notation.dart';
 import '../dialogue_reader.dart';
+import 'digital_sheet_camera_side.dart';
+import 'digital_sheet_spans.dart';
+import 'digital_sheet_terms.dart';
 
 /// Builds an XDTS (exchange digital time sheet, OpenToonz/Toei) document
 /// for one cut, straight from the unified timeline model.
@@ -22,9 +29,9 @@ import '../dialogue_reader.dart';
 /// is `fieldId` + `tracks` and a track writes a value where one is written
 /// — a cel track what the XDTS sheet reads off its column, held on
 /// ([_cellTrackFrames]); a dialog's and a camerawork's at their first frame,
-/// lasting in `SYMBOL_HYPHEN` ([_trackFrames]); an empty stretch starts with
-/// `SYMBOL_NULL_CELL`. Field ids: CELL=0 (cels), DIALOG=3 (the SE/serifu
-/// column), CAMERAWORK=5 (camera instructions).
+/// lasting in `SYMBOL_HYPHEN`, and where none is nothing
+/// ([digitalSheetSpanFrames]). Field ids: CELL=0 (cels), DIALOG=3 (the
+/// SE/serifu column), CAMERAWORK=5 (camera instructions).
 const String xdtsFileIdentifier = 'exchangeDigitalTimeSheet Save Data';
 
 const int xdtsFieldCell = 0;
@@ -32,7 +39,6 @@ const int xdtsFieldDialog = 3;
 const int xdtsFieldCamerawork = 5;
 const int xdtsVersion = 5;
 const String xdtsNullCell = 'SYMBOL_NULL_CELL';
-const String xdtsHyphen = 'SYMBOL_HYPHEN';
 const String xdtsTick1 = 'SYMBOL_TICK_1';
 const String xdtsTick2 = 'SYMBOL_TICK_2';
 
@@ -88,6 +94,15 @@ String buildXdtsContent({
   /// first — that much before [cutStartFrame], and the DIALOG tracks count
   /// from there too (I-73-ol-sheet-columns).
   List<TransitionSpan> transitionSpans = const [],
+
+  /// The track's transition row as it stands on this cut's own frames — the
+  /// one its printed sheet has a column of — or null where that has none
+  /// (D31, the row's own timesheet switch).
+  Layer? transitionRow,
+
+  /// The frame the project's camera looks through, the middle of which a
+  /// camera's numbers turn about (`digitalSheetCameraworks`).
+  CanvasSize cameraSize = defaultProjectCameraSize,
 }) {
   // The SAME projection the print timesheet reads (the comment below the
   // parameter list has promised this all along).
@@ -107,7 +122,16 @@ String buildXdtsContent({
   final duration = sources.drawnFrameCount;
   final celLayers = xdtsCelLayersOf(half, sources);
   final seLayers = [for (final slot in sources.seLayers) slot.layer];
-  final instructionLayers = sources.instructionLayers;
+  final cameraworks = digitalSheetCameraworks(
+    cut,
+    cameraSize: cameraSize,
+    transitions: transitionRow,
+    directions: sources.instructionLayers,
+    duration: duration,
+    valuesOf: (event) =>
+        _instructionValues(event, instructionDefById, strengthWords),
+    written: (term) => term,
+  );
 
   // 🚨THE CEL FIELD IS WRITTEN WITH NO ROW TO HOLD as well (I-161 ④,
   // 서피스 검증 2026-11-07): XDTS Viewer v1.3.0 finds it by its id and has
@@ -126,10 +150,10 @@ String buildXdtsContent({
         'fieldId': xdtsFieldDialog,
         'names': [for (final layer in seLayers) layer.name],
       },
-    if (instructionLayers.isNotEmpty)
+    if (cameraworks.isNotEmpty)
       {
         'fieldId': xdtsFieldCamerawork,
-        'names': [for (final layer in instructionLayers) layer.name],
+        'names': [for (final track in cameraworks) track.name],
       },
   ];
 
@@ -150,37 +174,14 @@ String buildXdtsContent({
           {'trackNo': track, 'frames': celTracks[track].frames},
       ],
     },
-    if (seLayers.isNotEmpty)
-      {
-        'fieldId': xdtsFieldDialog,
-        'tracks': [
-          for (var track = 0; track < seLayers.length; track += 1)
-            {
-              'trackNo': track,
-              'frames': _dialogTrackFrames(
-                seLayers[track],
-                duration,
-                unnamedMark,
-              ),
-            },
-        ],
-      },
-    if (instructionLayers.isNotEmpty)
-      {
-        'fieldId': xdtsFieldCamerawork,
-        'tracks': [
-          for (var track = 0; track < instructionLayers.length; track += 1)
-            {
-              'trackNo': track,
-              'frames': _instructionTrackFrames(
-                instructionLayers[track],
-                duration,
-                instructionDefById,
-                strengthWords,
-              ),
-            },
-        ],
-      },
+    ?digitalSheetField(xdtsFieldDialog, [
+      for (final layer in seLayers)
+        _dialogTrackFrames(layer, duration, unnamedMark),
+    ]),
+    ?digitalSheetField(xdtsFieldCamerawork, [
+      for (final (name: _, :frames) in cameraworks)
+        _framesWritten(frames),
+    ]),
   ];
 
   final json = <String, dynamic>{
@@ -246,67 +247,38 @@ String digitalSheetRingOption(InbetweenMark ring) => switch (ring) {
   InbetweenMark.two => xdtsOptionReferenceframe,
 };
 
-/// One span a digital sheet's dialog or camerawork track writes: where it
-/// starts, where it ends, and the values its first frame carries.
-typedef DigitalSheetSpan = ({int start, int endExclusive, List<String> values});
-
-/// The frames [spans] write in a digital sheet's dialog and camerawork
-/// fields — the XDTS's and the TDTS's alike (`tdts_builder.dart`): each
-/// span's values at its start and `SYMBOL_HYPHEN` on every frame after it,
-/// to its end inside the sheet; spans starting at or past [duration] are
-/// dropped.
-///
-/// 🗣️I-161-Q3 (유저 2026-11-05): 「일단 데이터로서 내보낼수있는건 다
-/// 내보내고싶음」 — so the dialog and camerawork fields take the shape
-/// `xdtsio`'s spec gives them: 「When the line lasts for multiple frames,
-/// specify the character string "SYMBOL_HYPHEN" up to the end frame」 —
-/// and the TDTS samples write it the same (a-timesheet-exports-as-tdts-Q1).
-/// ↩️Their value was written at the start alone.
-///
-/// [spans] must arrive in start order and is walked LAZILY: the `return`
-/// stops the producer as well, so a label nobody writes is never derived.
-Iterable<({int frame, List<String> values})> digitalSheetSpanFrames(
-  Iterable<DigitalSheetSpan> spans,
-  int duration,
-) sync* {
-  for (final span in spans) {
-    if (span.start >= duration) {
-      return;
-    }
-    yield (frame: span.start, values: span.values);
-    final end = span.endExclusive < duration ? span.endExclusive : duration;
-    for (var frame = span.start + 1; frame < end; frame += 1) {
-      yield (frame: frame, values: const [xdtsHyphen]);
-    }
-  }
+/// Field [fieldId] of [tracks] (each row's frames, in the rows' order) —
+/// the TDTS's every field and the XDTS's dialog and camerawork: only the
+/// tracks that write a frame, each by its row's place; null when none does,
+/// as the TDTS samples leave out a field and a track with nothing on them.
+/// The headers name every row all the same.
+Map<String, dynamic>? digitalSheetField(
+  int fieldId,
+  List<List<Map<String, dynamic>>> tracks,
+) {
+  final written = [
+    for (var track = 0; track < tracks.length; track += 1)
+      if (tracks[track].isNotEmpty) {'trackNo': track, 'frames': tracks[track]},
+  ];
+  return written.isEmpty ? null : {'fieldId': fieldId, 'tracks': written};
 }
 
 /// The XDTS's dialog and camerawork track: [spans]' frames
-/// ([digitalSheetSpanFrames]), a `SYMBOL_NULL_CELL` opening any gap before
-/// one, and the tail past the last (or a track with no spans at all)
-/// closing with a null cell clamped inside the sheet. What closes them the
-/// spec does not say; a null cell does, as it does a cel's, so a reader
-/// that holds values forward stops where the sheet does.
-List<Map<String, dynamic>> _trackFrames(
-  Iterable<DigitalSheetSpan> spans,
-  int duration,
-) {
-  final frames = <Map<String, dynamic>>[];
-  var nextUncovered = 0;
-  for (final (:frame, :values) in digitalSheetSpanFrames(spans, duration)) {
-    if (frame > nextUncovered) {
-      frames.add(_frameEntry(nextUncovered, const [xdtsNullCell]));
-    }
-    frames.add(_frameEntry(frame, values));
-    nextUncovered = frame + 1;
-  }
-  if (nextUncovered < duration || frames.isEmpty) {
-    frames.add(
-      _frameEntry(nextUncovered.clamp(0, duration - 1), const [xdtsNullCell]),
-    );
-  }
-  return frames;
-}
+/// ([digitalSheetSpanFrames]) and nothing between them or after, as the TDTS
+/// writes them and as the Toei digital timesheet writes an XDTS itself. An
+/// empty row writes no track at all ([digitalSheetField]).
+///
+/// ↩️A `SYMBOL_NULL_CELL` opened each gap and closed the last span, on the
+/// guess that a reader holds values forward. Neither program does — the
+/// hyphens say how long a span is — and the Toei's printed the word in the
+/// dialog column (관제 2026-12-20, both programs, card our-xdts-reads-wrong-
+/// in-the-toei-timesheet-app). ⚠️A CEL's gap still starts with one: its
+/// values are held on ([_cellTrackFrames]).
+List<Map<String, dynamic>> _framesWritten(
+  Iterable<DigitalSheetFrame> frames,
+) => [
+  for (final (:frame, :values) in frames) _frameEntry(frame, values),
+];
 
 /// A cel layer's track: the values the XDTS Viewer reads off its column,
 /// each on the frame it is written on — a drawing's number or mark where it
@@ -379,18 +351,20 @@ List<({int frame, String value, InbetweenMark? ring})> digitalSheetCelColumn(
   ];
 }
 
-/// An SE layer's dialog track in the XDTS ([_trackFrames]).
+/// An SE layer's dialog track in the XDTS ([_framesWritten]).
 List<Map<String, dynamic>> _dialogTrackFrames(
   Layer layer,
   int duration,
   InbetweenMark unnamedMark,
-) => _trackFrames(
-  digitalSheetDialogSpans(
-    layer,
-    duration: duration,
-    unnamedMark: unnamedMark,
+) => _framesWritten(
+  digitalSheetSpanFrames(
+    digitalSheetDialogSpans(
+      layer,
+      duration: duration,
+      unnamedMark: unnamedMark,
+    ),
+    duration,
   ),
-  duration,
 );
 
 /// An SE layer's dialog spans as a digital sheet writes them — the XDTS's
@@ -479,58 +453,46 @@ String _xdtsValue(Object value) => switch (value) {
   _ => xdtsNullCell,
 };
 
-/// An instruction row's camerawork track: the event's writing (free text,
-/// vocabulary-name fallback; A→B appended when present) at each span's
-/// start, lasting on in hyphens, SYMBOL_NULL_CELL where a span ends into
-/// empty space — and where a span that writes nothing stands, the empty
-/// cell it shows (「(없음)」).
-List<Map<String, dynamic>> _instructionTrackFrames(
-  Layer layer,
-  int duration,
-  CameraInstructionDef? Function(String instructionId)? defById,
-  StrengthWords? strengthWords,
-) => _trackFrames(
-  digitalSheetInstructionSpans(layer, (event) {
-    final label = _instructionLabel(event, defById, strengthWords);
-    return label.isEmpty ? null : [label];
-  }),
-  duration,
-);
-
-/// An instruction row's spans as a digital sheet writes them — the XDTS's
-/// and the TDTS's alike (`tdts_builder.dart`): each event's, from its start
-/// for its length, with the values [valuesOf] writes of it; an event it
-/// writes nothing of (null) is no span.
-Iterable<DigitalSheetSpan> digitalSheetInstructionSpans(
-  Layer layer,
-  List<String>? Function(InstructionEvent event) valuesOf,
-) sync* {
-  for (final MapEntry(key: start, value: event)
-      in layer.instructions.entries) {
-    if (valuesOf(event) case final values?) {
-      yield (start: start, endExclusive: start + event.length, values: values);
-    }
-  }
-}
-
-/// An instruction event's writing: free text, vocabulary-name fallback,
-/// its strength in [strengthWords]' words after it as the printed sheet
-/// writes it (I-225-Q3), with `(A→B)` appended when either value is
-/// present.
-String _instructionLabel(
+/// An instruction event's values: the Toei's word for it, alone
+/// ([digitalSheetTermOf]), and what else it writes — its own text and its
+/// A → B — beside it; where the Toei has no word for it, its writing as the
+/// printed sheet writes it, its strength in [strengthWords]' words after it
+/// (I-225-Q3). Null where it writes nothing.
+///
+/// Read of it: the first value, by the Toei's timesheet (as a term), Clip
+/// Studio and the XDTS Viewer (as text) alike. The second neither of the
+/// first two shows or minds (관제 2026-12-20) and the viewer passes over
+/// (`XdtsFrameDataItem::getFrameData`) — it is there because 「일단
+/// 데이터로서 내보낼수있는건 다 내보내고싶음」 (🗣️I-161-Q3). ⚠️It is the
+/// place of a camera's X, so a track that writes a camera's six numbers has
+/// no room for it.
+/// ↩️The ends followed the name in one value, 「PAN (A→B)」.
+List<String>? _instructionValues(
   InstructionEvent event,
   CameraInstructionDef? Function(String instructionId)? defById,
   StrengthWords? strengthWords,
 ) {
-  final label = event.displayLabel(
-    event.defIn(defById),
-    strengthWords: strengthWords,
-  );
-  final valueA = event.valueA;
-  final valueB = event.valueB;
-  if (valueA == null && valueB == null) {
-    return label;
-  }
-  final ends = '(${valueA ?? ''}→${valueB ?? ''})';
-  return label.isEmpty ? ends : '$label $ends';
+  final def = event.defIn(defById);
+  final term = digitalSheetTermOf(event, event.displayLabel(def));
+  final written =
+      term ?? event.displayLabel(def, strengthWords: strengthWords);
+  final values = [
+    if (written.isNotEmpty) written,
+    digitalSheetWritingBeside(event, term),
+  ].where((value) => value.isNotEmpty).toList();
+  return values.isEmpty ? null : values;
 }
+
+/// What the Toei's program does not read by its name of an XDTS of the cut
+/// [cut], which holds it as the printed sheet writes it
+/// ([_instructionValues]): that program draws a word it does not know as a
+/// fade. What stands beside a term is no miss — the file holds that too.
+///
+/// 🚨(관제 2026-12-20, the program itself) ↩️A DF with no strength came out
+/// there as a nameless F.I, and nothing said so. The word stays: Clip Studio
+/// writes it out.
+DigitalSheetMisses xdtsMissesOf(String cut) => (
+  unknown: (term) => xdtsTermToeiLacks(cut, term),
+  byStrength: (term) => xdtsTermToeiHasByStrength(cut, term),
+  beside: null,
+);

@@ -37,7 +37,8 @@ void main() {
         );
         if (window.contains('addGlyph') ||
             window.contains('accent: true') ||
-            window.contains(_aFlyoutCommandThatAdds)) {
+            window.contains(_aFlyoutCommandThatAdds) ||
+            window.contains(_aGlyphButtonThatAdds)) {
           continue;
         }
         if (_allowed.any(window.contains)) {
@@ -69,6 +70,13 @@ void main() {
 /// the colour from the law, at the one place the flyout reads it — so it
 /// is read here as the accent it is, and is not an exception in [_allowed].
 const String _aFlyoutCommandThatAdds = 'does: PanelFlyoutActionDoes.adds';
+
+/// A QUIET BUTTON OF WORDS THAT ADDS. The app's one glyph-and-words button
+/// (`GlyphTextButton`) colours its own glyph with [AppColors.addGlyph] when
+/// it says it adds — and its glyph only, its words its own (pinned by
+/// `a_glyph_button_that_adds_wears_the_add_test`). Saying so is taking the
+/// colour from the law, as a flyout's command does.
+const String _aGlyphButtonThatAdds = 'adds: true';
 
 /// `\b` keeps `Icons.add_box_outlined` and friends out: they are their own
 /// glyphs, and the law is about the bare plus.

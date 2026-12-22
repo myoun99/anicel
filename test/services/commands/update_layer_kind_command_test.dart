@@ -40,7 +40,7 @@ void main() {
         final cut = _cut(
           id: 'cut-1',
           layers: [layer],
-          metadata: const CutMetadata(pageNotes: ['Cut note']),
+          metadata: const CutMetadata(memo: 'Cut note'),
         );
         final repository = ProjectRepository(initialProject: _project([cut]));
 
@@ -73,7 +73,7 @@ void main() {
         expect(updatedLayer.timeline[0]!.length, updatedCut.duration);
         expect(updatedLayer.isVisible, isFalse);
         expect(updatedLayer.opacity, 0.42);
-        expect(updatedCut.metadata, const CutMetadata(pageNotes: ['Cut note']));
+        expect(updatedCut.metadata, const CutMetadata(memo: 'Cut note'));
       },
     );
 

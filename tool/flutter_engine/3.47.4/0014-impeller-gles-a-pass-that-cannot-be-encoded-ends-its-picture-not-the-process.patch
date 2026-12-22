@@ -1,0 +1,339 @@
+[anicel 0014] impeller/gles: a pass that cannot be encoded ends its picture, not the process
+
+Board a-real-gpu-reset-ends-the-app-before-its-save-window.
+
+A GPU reset loses the OpenGL context. The app says so and offers to save
+and start again — but a pass under way at that moment, or any after it,
+met FML_CHECK(result) << "Must be able to encode GL commands without
+error." and ended the process first (2026-12-18 16:31:07, nine seconds
+after the reset, in a picture's snapshot).
+
+- A render pass and a blit pass whose commands cannot be encoded are
+  counted by the reactor (ReactorGLES::NoteOperationFailed); the
+  operations after them run.
+- A picture's snapshot any pass of which was counted has no texture
+  (DisplayListToTexture): Picture.toImage ends in the error and
+  Picture.toImageSync in the image that says "Failed to create snapshot."
+  which Flutter has for one that could not be made.
+- The Windows embedder says it carries this
+  (FlutterDesktopOutlivesALostGLContext), for the app to find by name at run
+  time: with a stock engine it draws nothing to ask whether a context still
+  stands, for the draw itself would end it.
+
+Stands on no other patch, and 0003 on none of it: where the context is
+made anew the passes after it encode again.
+
+diff --git a/engine/src/flutter/impeller/display_list/dl_dispatcher.cc b/engine/src/flutter/impeller/display_list/dl_dispatcher.cc
+index f6501c0..efb3a38 100644
+--- a/engine/src/flutter/impeller/display_list/dl_dispatcher.cc
++++ b/engine/src/flutter/impeller/display_list/dl_dispatcher.cc
+@@ -1275,6 +1275,11 @@ std::shared_ptr<Texture> DisplayListToTexture(
+     return nullptr;
+   }
+ 
++  // [anicel 0014] A pass of this picture that could not be encoded leaves a
++  // texture with nothing of it, and who asked has to hear so.
++  const size_t failed_before =
++      context.GetContext()->GetFailedOperationCount();
++
+   DlIRect cull_rect = DlIRect::MakeWH(size.width, size.height);
+   impeller::FirstPassDispatcher collector(
+       context.GetContentContext(), impeller::Matrix(), Rect::MakeSize(size));
+@@ -1303,6 +1308,10 @@ std::shared_ptr<Texture> DisplayListToTexture(
+   display_list->Dispatch(impeller_dispatcher, cull_rect);
+   impeller_dispatcher.FinishRecording();
+ 
++  if (context.GetContext()->GetFailedOperationCount() != failed_before) {
++    VALIDATION_LOG << "A pass of a picture's snapshot could not be encoded.";
++    return nullptr;
++  }
+   return target.GetRenderTargetTexture();
+ }
+ 
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/blit_pass_gles.cc b/engine/src/flutter/impeller/renderer/backend/gles/blit_pass_gles.cc
+index d26a60d..8f8a1f0 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/blit_pass_gles.cc
++++ b/engine/src/flutter/impeller/renderer/backend/gles/blit_pass_gles.cc
+@@ -85,7 +85,10 @@ bool BlitPassGLES::EncodeCommands() const {
+   return reactor_->AddOperation([blit_pass = std::move(shared_this),
+                                  label = label_](const auto& reactor) {
+     auto result = EncodeCommandsInReactor(reactor, blit_pass->commands_, label);
+-    FML_CHECK(result) << "Must be able to encode GL commands without error.";
++    if (!result) {
++      // [anicel 0014] Upstream ends the process here.
++      reactor.NoteOperationFailed();
++    }
+   });
+ }
+ 
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/context_gles.cc b/engine/src/flutter/impeller/renderer/backend/gles/context_gles.cc
+index 849e574..2bf0337 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/context_gles.cc
++++ b/engine/src/flutter/impeller/renderer/backend/gles/context_gles.cc
+@@ -174,6 +174,10 @@ bool ContextGLES::EnqueueCommandBuffer(
+   return reactor_->React();
+ }
+ 
++size_t ContextGLES::GetFailedOperationCount() const {
++  return reactor_->GetFailedOperationCount();
++}
++
+ bool ContextGLES::FinishQueue() {
+   reactor_->GetProcTable().Finish();
+   return true;
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/context_gles.h b/engine/src/flutter/impeller/renderer/backend/gles/context_gles.h
+index 1f23b76..8ba2e6a 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/context_gles.h
++++ b/engine/src/flutter/impeller/renderer/backend/gles/context_gles.h
+@@ -109,6 +109,9 @@ class ContextGLES final : public Context,
+   // |Context|
+   [[nodiscard]] bool FlushCommandBuffers() override;
+ 
++  // |Context|
++  size_t GetFailedOperationCount() const override;
++
+   // |Context|
+   [[nodiscard]] bool FinishQueue() override;
+ 
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/reactor_gles.cc b/engine/src/flutter/impeller/renderer/backend/gles/reactor_gles.cc
+index 009b1e4..12ab57d 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/reactor_gles.cc
++++ b/engine/src/flutter/impeller/renderer/backend/gles/reactor_gles.cc
+@@ -285,6 +285,14 @@ static DebugResourceType ToDebugResourceType(HandleType type) {
+   FML_UNREACHABLE();
+ }
+ 
++void ReactorGLES::NoteOperationFailed() const {
++  failed_operation_count_.fetch_add(1, std::memory_order_relaxed);
++}
++
++size_t ReactorGLES::GetFailedOperationCount() const {
++  return failed_operation_count_.load(std::memory_order_relaxed);
++}
++
+ bool ReactorGLES::ReactOnce() {
+   if (!IsValid()) {
+     return false;
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/reactor_gles.h b/engine/src/flutter/impeller/renderer/backend/gles/reactor_gles.h
+index 12e3d21..1a8a67a 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/reactor_gles.h
++++ b/engine/src/flutter/impeller/renderer/backend/gles/reactor_gles.h
+@@ -5,6 +5,7 @@
+ #ifndef FLUTTER_IMPELLER_RENDERER_BACKEND_GLES_REACTOR_GLES_H_
+ #define FLUTTER_IMPELLER_RENDERER_BACKEND_GLES_REACTOR_GLES_H_
+ 
++#include <atomic>
+ #include <functional>
+ #include <memory>
+ #include <vector>
+@@ -266,6 +267,23 @@ class ReactorGLES {
+   ///
+   [[nodiscard]] bool React();
+ 
++  //----------------------------------------------------------------------------
++  /// @brief      [anicel 0014] Says that an operation could not do what it was
++  ///             added for. The operations after it still run.
++  ///
++  ///             A pass says so when its commands cannot be encoded: once the
++  ///             context is lost no framebuffer is ever complete again, and a
++  ///             pass in flight then is no reason to end the process.
++  ///
++  void NoteOperationFailed() const;
++
++  //----------------------------------------------------------------------------
++  /// @brief      [anicel 0014] How many operations have said so since the
++  ///             reactor was made, on any thread. Who asks before and after a
++  ///             piece of work hears whether it was done.
++  ///
++  size_t GetFailedOperationCount() const;
++
+  private:
+   /// @brief Storage for either a GL handle or sync fence.
+   struct GLStorage {
+@@ -308,6 +326,8 @@ class ReactorGLES {
+   mutable std::map<WorkerID, std::weak_ptr<Worker>> workers_
+       IPLR_GUARDED_BY(workers_mutex_);
+ 
++  mutable std::atomic_size_t failed_operation_count_ = 0;
++
+   bool can_set_debug_labels_ = false;
+   bool is_valid_ = false;
+ 
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles.cc b/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles.cc
+index 9efab5e..530ca78 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles.cc
++++ b/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles.cc
+@@ -841,8 +841,10 @@ bool RenderPassGLES::OnEncodeCommands(const Context& context) const {
+             /*bound_buffers=*/render_pass->bound_buffers_,    //
+             /*tracer=*/tracer,                                //
+             /*impeller_context=*/render_pass->context_);
+-        FML_CHECK(result)
+-            << "Must be able to encode GL commands without error.";
++        if (!result) {
++          // [anicel 0014] Upstream ends the process here.
++          reactor.NoteOperationFailed();
++        }
+       },
+       /*defer=*/true);
+ }
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles_unittests.cc b/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles_unittests.cc
+index 6a7ece8..cd5b356 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles_unittests.cc
++++ b/engine/src/flutter/impeller/renderer/backend/gles/render_pass_gles_unittests.cc
+@@ -6,6 +6,7 @@
+ #include "flutter/testing/testing.h"  // IWYU pragma: keep
+ #include "gmock/gmock.h"
+ #include "gtest/gtest.h"
++#include "impeller/base/validation.h"
+ #include "impeller/core/device_buffer.h"
+ #include "impeller/core/formats.h"
+ #include "impeller/renderer/backend/gles/command_buffer_gles.h"
+@@ -231,6 +232,48 @@ TEST(RenderPassGLESTest, ResolvingMultisampleTextureCachesResolveFBO) {
+   }
+ }
+ 
++// [anicel 0014] Once the context is lost no framebuffer is made, and the pass
++// that asked for one ended the process.
++TEST(RenderPassGLESTest, APassThatCannotBeEncodedIsCountedAndEndsNothing) {
++  auto mock_gl_impl = std::make_unique<NiceMock<MockGLESImpl>>();
++  auto& mock_gl_impl_ref = *mock_gl_impl;
++  auto mock_gl =
++      MockGLES::Init(std::move(mock_gl_impl), std::nullopt, "OpenGL ES 3.0");
++
++  auto context = CreateFakeGLESContext();
++  auto dummy_worker = std::make_shared<MockWorker>();
++  context->AddReactorWorker(dummy_worker);
++  auto reactor = context->GetReactor();
++
++  auto texture = std::make_shared<TextureGLES>(
++      reactor, TextureDescriptor{.format = PixelFormat::kR8G8B8A8UNormInt,
++                                 .size = {10, 10},
++                                 .usage = TextureUsage::kRenderTarget});
++  auto render_target = RenderTarget{};
++  render_target.SetColorAttachment(
++      ColorAttachment{Attachment{.texture = texture,
++                                 .load_action = LoadAction::kClear,
++                                 .store_action = StoreAction::kStore}},
++      0);
++
++  // A lost context names nothing.
++  EXPECT_CALL(mock_gl_impl_ref, GenTextures(_, _))
++      .WillRepeatedly(SetArgPointee<1>(0));
++  EXPECT_CALL(mock_gl_impl_ref, GenFramebuffers(_, _))
++      .WillRepeatedly(SetArgPointee<1>(0));
++  EXPECT_CALL(mock_gl_impl_ref, CheckFramebufferStatus(_))
++      .WillRepeatedly(Return(0));
++
++  ScopedValidationDisable no_validation;
++  const auto command_buffer =
++      std::static_pointer_cast<Context>(context)->CreateCommandBuffer();
++  const auto render_pass = command_buffer->CreateRenderPass(render_target);
++  ASSERT_TRUE(render_pass->EncodeCommands());
++  EXPECT_EQ(context->GetFailedOperationCount(), 0u);
++  ASSERT_TRUE(reactor->React());
++  EXPECT_EQ(context->GetFailedOperationCount(), 1u);
++}
++
+ class RenderPassGLESCommandTest : public ::testing::Test {
+  protected:
+   // Builds a mock OpenGL ES context with a render pass and a minimal
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/test/reactor_unittests.cc b/engine/src/flutter/impeller/renderer/backend/gles/test/reactor_unittests.cc
+index c5e3adb..3c9f4c7 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/test/reactor_unittests.cc
++++ b/engine/src/flutter/impeller/renderer/backend/gles/test/reactor_unittests.cc
+@@ -156,6 +156,28 @@ TEST(ReactorGLES, PerThreadOperationQueues) {
+   EXPECT_TRUE(op2_called);
+ }
+ 
++// [anicel 0014]
++TEST(ReactorGLES, AnOperationThatFailsIsCountedAndTheOnesAfterItRun) {
++  auto mock_gles = MockGLES::Init();
++  ProcTableGLES::Resolver resolver = kMockResolverGLES;
++  auto proc_table = std::make_unique<ProcTableGLES>(resolver);
++  auto worker = std::make_shared<TestWorker>();
++  auto reactor = std::make_shared<ReactorGLES>(std::move(proc_table));
++  reactor->AddWorker(worker);
++
++  bool after_ran = false;
++  EXPECT_TRUE(reactor->AddOperation(
++      [](const ReactorGLES& reactor) { reactor.NoteOperationFailed(); },
++      /*defer=*/true));
++  EXPECT_TRUE(reactor->AddOperation(
++      [&](const ReactorGLES&) { after_ran = true; }, /*defer=*/true));
++  EXPECT_EQ(reactor->GetFailedOperationCount(), 0u);
++
++  EXPECT_TRUE(reactor->React());
++  EXPECT_EQ(reactor->GetFailedOperationCount(), 1u);
++  EXPECT_TRUE(after_ran);
++}
++
+ TEST(ReactorGLES, CanDeferOperations) {
+   auto mock_gles = MockGLES::Init();
+   ProcTableGLES::Resolver resolver = kMockResolverGLES;
+diff --git a/engine/src/flutter/impeller/renderer/context.cc b/engine/src/flutter/impeller/renderer/context.cc
+index 683b852..b718a13 100644
+--- a/engine/src/flutter/impeller/renderer/context.cc
++++ b/engine/src/flutter/impeller/renderer/context.cc
+@@ -39,6 +39,10 @@ bool Context::FlushCommandBuffers() {
+   return true;
+ }
+ 
++size_t Context::GetFailedOperationCount() const {
++  return 0u;
++}
++
+ std::shared_ptr<const IdleWaiter> Context::GetIdleWaiter() const {
+   return nullptr;
+ }
+diff --git a/engine/src/flutter/impeller/renderer/context.h b/engine/src/flutter/impeller/renderer/context.h
+index 270f295..e8fa0d7 100644
+--- a/engine/src/flutter/impeller/renderer/context.h
++++ b/engine/src/flutter/impeller/renderer/context.h
+@@ -245,6 +245,13 @@ class Context {
+   /// rendering a 2D workload.
+   [[nodiscard]] virtual bool FlushCommandBuffers();
+ 
++  /// @brief [anicel 0014] How many pieces of submitted work could not be done.
++  ///
++  /// A backend that encodes a pass only as it runs (OpenGL) has no other way
++  /// to say that the pass failed: submission has long succeeded. One whose
++  /// submission says it counts none.
++  virtual size_t GetFailedOperationCount() const;
++
+   virtual bool AddTrackingFence(const std::shared_ptr<Texture>& texture) const;
+ 
+   virtual std::shared_ptr<const IdleWaiter> GetIdleWaiter() const;
+diff --git a/engine/src/flutter/shell/platform/windows/flutter_windows.cc b/engine/src/flutter/shell/platform/windows/flutter_windows.cc
+index 616fcba..1cc2da3 100644
+--- a/engine/src/flutter/shell/platform/windows/flutter_windows.cc
++++ b/engine/src/flutter/shell/platform/windows/flutter_windows.cc
+@@ -375,6 +375,12 @@ UINT FlutterDesktopGetDpiForMonitor(HMONITOR monitor) {
+   return flutter::GetDpiForMonitor(monitor);
+ }
+ 
++// ANICEL — not Flutter's (patch 0014): impeller's GLES passes and the
++// reactor count what could not be encoded.
++bool FlutterDesktopOutlivesALostGLContext(void) {
++  return true;
++}
++
+ void FlutterDesktopResyncOutputStreams() {
+   FILE* unused;
+   if (freopen_s(&unused, "CONOUT$", "w", stdout)) {
+diff --git a/engine/src/flutter/shell/platform/windows/public/flutter_windows.h b/engine/src/flutter/shell/platform/windows/public/flutter_windows.h
+index 2194cca..a757c39 100644
+--- a/engine/src/flutter/shell/platform/windows/public/flutter_windows.h
++++ b/engine/src/flutter/shell/platform/windows/public/flutter_windows.h
+@@ -396,6 +396,12 @@ FLUTTER_EXPORT UINT FlutterDesktopGetDpiForHWND(HWND hwnd);
+ // See FlutterDesktopGetDpiForHWND for more information.
+ FLUTTER_EXPORT UINT FlutterDesktopGetDpiForMonitor(HMONITOR monitor);
+ 
++// ANICEL — not Flutter's (patch 0014). Whether a GL pass that cannot be
++// encoded — its context lost with the GPU — ends its picture alone, and not
++// the process. The app asks for it by name at run time: a stock engine has
++// no such export, and nothing is drawn there to ask whether a context stands.
++FLUTTER_EXPORT bool FlutterDesktopOutlivesALostGLContext(void);
++
+ // Reopens stdout and stderr and resysncs the standard library output streams.
+ // Should be called if output is being directed somewhere in the runner process
+ // (e.g., after an AllocConsole call).

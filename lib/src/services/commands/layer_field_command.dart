@@ -55,8 +55,9 @@ class LayerFieldCommand<T> implements Command {
   final T value;
   final LayerField<T> _field;
 
-  T? _previous;
-  bool _hasExecuted = false;
+  /// The value before the first write — in a record, as it may be null: a
+  /// row with no track matte.
+  ({T value})? _previous;
 
   @override
   String get description =>
@@ -65,18 +66,17 @@ class LayerFieldCommand<T> implements Command {
   @override
   void execute() {
     final layer = requireLayerAnywhere(repository.requireProject(), layerId);
-    _previous ??= _field.read(layer);
+    _previous ??= (value: _field.read(layer));
     _field.write(value);
-    _hasExecuted = true;
   }
 
   @override
   void undo() {
     final previous = _previous;
-    if (!_hasExecuted || previous == null) {
+    if (previous == null) {
       throw StateError('Command has not been executed.');
     }
     requireLayerAnywhere(repository.requireProject(), layerId);
-    _field.write(previous);
+    _field.write(previous.value);
   }
 }

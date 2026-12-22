@@ -13,6 +13,7 @@ import '../widgets/markdown_subset.dart';
 import '../widgets/settings_rows.dart' show SettingsSectionHeading;
 import 'app_confirm_dialog.dart' show Fold;
 import 'feedback_window.dart' show showFeedbackWindow;
+import 'open_page.dart';
 
 /// Opens this build's launch notice — unless it was dismissed already
 /// ([LaunchNotice.due]).
@@ -21,8 +22,9 @@ import 'feedback_window.dart' show showFeedbackWindow;
 /// 있고. 빌드당 한번기억」.
 Future<void> showLaunchNoticeIfDue(
   BuildContext context,
-  LaunchNotice notice,
-) async {
+  LaunchNotice notice, {
+  PageOpener open = openInBrowser,
+}) async {
   final content = await notice.due();
   if (content == null || !context.mounted) {
     return;
@@ -32,6 +34,7 @@ Future<void> showLaunchNoticeIfDue(
     builder: (context) => LaunchNoticeWindow(
       content: content,
       onDontShowAgain: () => unawaited(notice.dismiss(content)),
+      open: open,
     ),
   );
 }
@@ -54,12 +57,16 @@ class LaunchNoticeWindow extends StatelessWidget {
     super.key,
     required this.content,
     required this.onDontShowAgain,
+    this.open = openInBrowser,
   });
 
   final LaunchNoticeContent content;
 
   /// 「다음부터 표시 안 함」 — the window closes either way.
   final VoidCallback onDontShowAgain;
+
+  /// What opens the page with the pictures.
+  final PageOpener open;
 
   @override
   Widget build(BuildContext context) {
@@ -120,10 +127,16 @@ class LaunchNoticeWindow extends StatelessWidget {
   /// 🗣️유저 2026-12-14 (the-launch-notice-drops-the-pre-release-warning): a
   /// round's build opens on the feedback, with no place kept before it —
   /// what a build carries is its own, as the what's-new is.
+  ///
+  /// 🗣️유저 2026-12-20 (whats-new-opens-on-what-feedback-changed-Q1 「의견
+  /// 묶음만 밖에 보인다」): what people's feedback changed stands open right
+  /// under the button that sends it, and out of the fold, so that it is told
+  /// once. A build no feedback changed has no place kept for it.
   Widget _sections(BuildContext context) {
     final language = AppText.language;
-    String text(LaunchNoticeSection section) =>
-        content.textOf(language, section);
+    final whatsNew = content.showsWhatsNew
+        ? content.whatsNewIn(language)
+        : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,7 +145,9 @@ class LaunchNoticeWindow extends StatelessWidget {
           MarkdownSubset(opening),
           const Divider(height: 24),
         ],
-        MarkdownSubset(text(LaunchNoticeSection.feedback)),
+        MarkdownSubset(
+          content.textOf(language, LaunchNoticeSection.feedback),
+        ),
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
@@ -144,20 +159,46 @@ class LaunchNoticeWindow extends StatelessWidget {
             ),
           ),
         ),
-        if (content.showsWhatsNew) ...[
+        if (whatsNew?.byFeedback case final changed?) ...[
+          const SizedBox(height: 16),
+          MarkdownSubset(changed),
+        ],
+        if (whatsNew != null) ...[
           const Divider(height: 24),
-          _whatsNew(text(LaunchNoticeSection.whatsNew)),
+          _whatsNew(context, whatsNew.rest, content.picturesPageIn(language)),
         ],
       ],
     );
   }
 
-  /// The what's-new, folded under its file's own `## ` heading. A file that
-  /// opens with no heading has nothing to fold under, and stands open.
-  static Widget _whatsNew(String source) {
+  /// The what's-new, folded under its file's own `## ` heading, over it the
+  /// button to [pictures]. A file that opens with no heading has nothing to
+  /// fold under, and stands open.
+  Widget _whatsNew(BuildContext context, String source, Uri? pictures) {
     final heading = MarkdownSubset.leadingHeadingOf(source);
+    final told = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (pictures != null) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppWindowActionButton(
+              AppWindowAction(
+                label: AppText.strings.launchNoticeSeePictures,
+                actionKey: const ValueKey<String>('launch-notice-see-pictures'),
+                onPressed: () =>
+                    unawaited(openPage(context, pictures, open: open)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        MarkdownSubset(source, leadingHeading: heading == null),
+      ],
+    );
     if (heading == null) {
-      return MarkdownSubset(source);
+      return told;
     }
     return Align(
       alignment: Alignment.centerLeft,
@@ -167,7 +208,7 @@ class LaunchNoticeWindow extends StatelessWidget {
         heading: Flexible(child: SettingsSectionHeading(label: heading)),
         child: Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: MarkdownSubset(source, leadingHeading: false),
+          child: told,
         ),
       ),
     );

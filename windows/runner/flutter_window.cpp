@@ -62,6 +62,15 @@ constexpr UINT kCloseApproved = WM_APP + 0x128;
 // reads this literal and sends it to the app.
 constexpr char kScreenReaderChannel[] = "anicel/screen_reader";
 
+// 유저 2026-12-20: 「os의 클립보드의 이미지를 넣는 기능」 — a picture copied in
+// another program, or a screen capture, lights the app's paste. The app asks
+// Windows itself what is there (lib/src/native/os_clipboard.dart); this
+// channel says when to ask again. A screen capture is taken over the app's
+// own window, so nothing else would tell it.
+// test/native/a_picture_is_read_off_windows_clipboard_test.dart reads this
+// literal and sends it to the app.
+constexpr char kOsClipboardChannel[] = "anicel/os_clipboard";
+
 // 🚨★★★F-427 — A WINDOW THAT HEARS AGAIN SAYS SO.
 //
 // 유저 2026-10-21: 「펜으로는 그리거나 패널열거나 다 가능한데 마우스로 아무
@@ -233,6 +242,15 @@ constexpr wchar_t kEngineContextRestoredMessage[] =
     L"FlutterWindowsEglContextRestored";
 constexpr char kEngineToldOfALoss[] = "FlutterDesktopGLContextWasLost";
 constexpr UINT kEngineAnswersWithin = 8000;
+// 🚨WHETHER A DRAW ON A LOST CONTEXT ENDS THE DRAW ALONE, asked of the engine
+// by a name it exports: the engine Anicel builds (patch 0014), where such a
+// draw is told as a picture that could not be made. Flutter's own has no such
+// name and ends the process at it, so Dart draws its pixel there only while
+// the screen rests (lib/src/ui/screen_canary.dart, askAfterAnAnswer).
+// test/architecture/a_lost_screen_is_heard_from_the_runner_test.dart reads
+// both names.
+constexpr char kScreenOutlivesALoss[] = "outlivesALoss";
+constexpr char kEngineOutlivesALoss[] = "FlutterDesktopOutlivesALostGLContext";
 // The timer that waits for the answer.
 constexpr UINT_PTR kEngineAnswerTimer = 0x154;
 
@@ -447,17 +465,28 @@ UINT EngineContextRestoredMessage() {
   return message;
 }
 
+// What the engine exports by |name| — null where it has none: what only the
+// engine Anicel builds exports, Flutter's own has not.
+FARPROC FromTheEngine(const char* name) {
+  const HMODULE engine = ::GetModuleHandleW(L"flutter_windows.dll");
+  return engine == nullptr ? nullptr : ::GetProcAddress(engine, name);
+}
+
 // The engine's door to be told of a loss (kEngineToldOfALoss) — null where
 // the engine does not restore, Flutter's own among them.
 using TellTheEngine = void (*)();
 TellTheEngine EngineThatRestores() {
-  static const TellTheEngine tell = [] {
-    const HMODULE engine = ::GetModuleHandleW(L"flutter_windows.dll");
-    return engine == nullptr ? nullptr
-                             : reinterpret_cast<TellTheEngine>(
-                                   ::GetProcAddress(engine, kEngineToldOfALoss));
-  }();
+  static const TellTheEngine tell =
+      reinterpret_cast<TellTheEngine>(FromTheEngine(kEngineToldOfALoss));
   return tell;
+}
+
+// Whether the engine says a draw on a lost context ends that draw alone
+// (kEngineOutlivesALoss).
+bool EngineOutlivesALoss() {
+  const auto says =
+      reinterpret_cast<bool (*)()>(FromTheEngine(kEngineOutlivesALoss));
+  return says != nullptr && says();
 }
 
 // Says on |channel| by |method| that the screen went: the reason and the
@@ -547,6 +576,8 @@ bool FlutterWindow::OnCreate() {
                       LetGoWithWindows, kLetGoWithWindows,
                       reinterpret_cast<DWORD_PTR>(this));
 
+  ::AddClipboardFormatListener(GetHandle());
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     // Maximized when the last run left it so, and not full screen over it.
     ShowWindowAs(GetHandle(), show_maximized_ && !full_screen_
@@ -572,6 +603,7 @@ void FlutterWindow::OnDestroy() {
   // A window going away takes no more files.
   if (GetHandle()) {
     ::RemovePropW(GetHandle(), kRunningWindowProp);
+    ::RemoveClipboardFormatListener(GetHandle());
     SayNoPressAndHold(GetHandle(), false);
   }
   // The watch posts to this window, which is going.
@@ -681,6 +713,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+    case WM_CLIPBOARDUPDATE:
+      if (flutter_controller_) {
+        flutter_controller_->engine()->messenger()->Send(kOsClipboardChannel,
+                                                         nullptr, 0);
+      }
       break;
     case WM_COPYDATA: {
       const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
@@ -834,6 +872,11 @@ void FlutterWindow::ListenForTheScreen() {
         if (call.method_name() == kScreenStands) {
           result->Success(flutter::EncodableValue(
               screen_watch_ != nullptr && screen_watch_->Stands()));
+          return;
+        }
+        // No words: the engine, asked by what it exports.
+        if (call.method_name() == kScreenOutlivesALoss) {
+          result->Success(flutter::EncodableValue(EngineOutlivesALoss()));
           return;
         }
         const auto* said =

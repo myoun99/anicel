@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
-import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
+import 'package:anicel/src/ui/widgets/answered_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
@@ -165,7 +165,7 @@ void main() {
       await hand.moveBy(const Offset(-20, 0));
       await tester.pump();
     }
-    expect(find.byType(MediaPoolDragChip), findsNothing, reason: 'no grip');
+    expect(find.byType(AnsweredDragChip), findsNothing, reason: 'no grip');
     await hand.up();
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('cloud')), nameAt, reason: 'pinned');
@@ -183,7 +183,7 @@ void main() {
     );
     await grip.moveBy(const Offset(0, 20));
     await tester.pump();
-    expect(find.byType(MediaPoolDragChip), findsOneWidget, reason: 'grip');
+    expect(find.byType(AnsweredDragChip), findsOneWidget, reason: 'grip');
     await grip.up();
     await tester.pumpAndSettle();
   });

@@ -175,6 +175,30 @@ void main() {
     });
   });
 
+  // 🗣️a-row-shows-in-one-colour (유저 2026-12-20 「판단 알아서 클튜기준으로
+  // 해줘」): CLIP STUDIO's thumbnail of a row whose レイヤーカラー is on.
+  testWidgets('🎯a row shown in one colour shows its cel in it — its ink '
+      'alone, the paper under it the paper\'s own', (tester) async {
+    await tester.runAsync(() async {
+      final session = rows();
+      addTearDown(session.dispose);
+      session.projectSettings.showPaper(
+        const ProjectBackground.color(0xFF00C000),
+      );
+      session.layerColors.toggleLayerColor(const LayerId('a'));
+      final cel = await celOf(session);
+      expect(cel.rgbaAt(ink.x, ink.y), [0x3E, 0x8C, 0xEC, 255]);
+      expect(cel.rgbaAt(clear.x, clear.y), [0, 0xC0, 0, 255]);
+
+      session.layerColors.toggleLayerColor(const LayerId('a'));
+      expect(
+        (await celOf(session)).rgbaAt(ink.x, ink.y),
+        [0, 0, 0, 255],
+        reason: 'off: as drawn',
+      );
+    });
+  });
+
   testWidgets('🎯its clear stands on the paper the canvas shows — the '
       'colour it shows now, and clear where the paper is off (I-187-Q12)', (
     tester,

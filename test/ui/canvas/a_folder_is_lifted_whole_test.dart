@@ -59,79 +59,89 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('stood on a folder, one box moves every drawing row inside it '
-      '— as one step of undo', (tester) async {
-    final session = await pumpAFolderOfTwoInkedRows(tester);
-    expect(
-      (inked(session, a, '0', 25, 25), inked(session, b, '0', 75, 75)),
-      (true, true),
-      reason: '⛔fixture premise: both rows draw where the test reads',
-    );
-
-    // Ctrl+T arms the transform tool; the box opens on the picture.
-    await pressCtrl(tester, LogicalKeyboardKey.keyT);
-    final commands = tester
-        .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first)
-        .selectionCommands!;
-    commands.beginTransform();
-    await tester.pumpAndSettle();
-    expect(
-      commands.transformActive,
-      isTrue,
-      reason: 'a box opens on a folder',
-    );
-    final stack = tester.widget<FramePictureView>(
-      find.byType(FramePictureView).first,
-    );
-    expect(
-      {for (final key in stack.live!.liftedRows.keys) key.frameId.value},
-      {'${a.value}-0', '${b.value}-0'},
-      reason: 'while the box is open, each row shows lifted in its own '
-          'place in the composite',
-    );
-    // Each shows ITS OWN cel with its own hole: lifted whole, nothing of
-    // either picture is left in either row.
-    for (final MapEntry(:key, value: lifted) in stack.live!.liftedRows.entries) {
-      expect(
-        (
-          surfaceRgbaInPlace(lifted.surface, 25, 25) ?? 0,
-          surfaceRgbaInPlace(lifted.surface, 75, 75) ?? 0,
-        ),
-        (0, 0),
-        reason: '${key.frameId.value} is drawn from its own cel, holed',
+  for (final (how, fromACel) in [
+    ('', true),
+    // Card a-folder-stood-on-at-open-lifts-nothing: a file opened on a
+    // folder, the camera or the V row.
+    (' though no cel was stood on since the file opened', false),
+  ]) {
+    testWidgets('stood on a folder$how, one box moves every drawing row '
+        'inside it — as one step of undo', (tester) async {
+      final session = await pumpAFolderOfTwoInkedRows(
+        tester,
+        fromACel: fromACel,
       );
-    }
+      expect(
+        (inked(session, a, '0', 25, 25), inked(session, b, '0', 75, 75)),
+        (true, true),
+        reason: '⛔fixture premise: both rows draw where the test reads',
+      );
 
-    commands.editTransformValues((now) => now.copyWith(tx: 20));
-    await tester.pumpAndSettle();
-    await windowBehind(tester, () async => commands.applyTransform());
-    await tester.pumpAndSettle();
+      // Ctrl+T arms the transform tool; the box opens on the picture.
+      await pressCtrl(tester, LogicalKeyboardKey.keyT);
+      final commands = tester
+          .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first)
+          .selectionCommands!;
+      commands.beginTransform();
+      await tester.pumpAndSettle();
+      expect(
+        commands.transformActive,
+        isTrue,
+        reason: 'a box opens on a folder',
+      );
+      final stack = tester.widget<FramePictureView>(
+        find.byType(FramePictureView).first,
+      );
+      expect(
+        {for (final key in stack.live!.liftedRows.keys) key.frameId.value},
+        {'${a.value}-0', '${b.value}-0'},
+        reason: 'while the box is open, each row shows lifted in its own '
+            'place in the composite',
+      );
+      // Each shows ITS OWN cel with its own hole: lifted whole, nothing of
+      // either picture is left in either row.
+      for (final MapEntry(:key, value: lifted) in stack.live!.liftedRows.entries) {
+        expect(
+          (
+            surfaceRgbaInPlace(lifted.surface, 25, 25) ?? 0,
+            surfaceRgbaInPlace(lifted.surface, 75, 75) ?? 0,
+          ),
+          (0, 0),
+          reason: '${key.frameId.value} is drawn from its own cel, holed',
+        );
+      }
 
-    expect(
-      (inked(session, a, '0', 25, 25), inked(session, a, '0', 75, 25)),
-      (false, true),
-      reason: 'A moved right by 20',
-    );
-    expect(
-      (inked(session, b, '0', 75, 75), inked(session, b, '0', 125, 75)),
-      (false, true),
-      reason: 'B moved right by 20 with it',
-    );
-    expect(
-      (inked(session, a, '1', 25, 25), inked(session, b, '1', 75, 75)),
-      (true, true),
-      reason: 'the other frame was not in it',
-    );
+      commands.editTransformValues((now) => now.copyWith(tx: 20));
+      await tester.pumpAndSettle();
+      await windowBehind(tester, () async => commands.applyTransform());
+      await tester.pumpAndSettle();
 
-    session.historyManager.undo();
-    await tester.pumpAndSettle();
+      expect(
+        (inked(session, a, '0', 25, 25), inked(session, a, '0', 75, 25)),
+        (false, true),
+        reason: 'A moved right by 20',
+      );
+      expect(
+        (inked(session, b, '0', 75, 75), inked(session, b, '0', 125, 75)),
+        (false, true),
+        reason: 'B moved right by 20 with it',
+      );
+      expect(
+        (inked(session, a, '1', 25, 25), inked(session, b, '1', 75, 75)),
+        (true, true),
+        reason: 'the other frame was not in it',
+      );
 
-    expect(
-      (inked(session, a, '0', 25, 25), inked(session, b, '0', 75, 75)),
-      (true, true),
-      reason: 'one undo brings both rows back',
-    );
-  });
+      session.historyManager.undo();
+      await tester.pumpAndSettle();
+
+      expect(
+        (inked(session, a, '0', 25, 25), inked(session, b, '0', 75, 75)),
+        (true, true),
+        reason: 'one undo brings both rows back',
+      );
+    });
+  }
 
   /// ⑤ — the two answers to an interruption (`SessionInterruption`), for a
   /// folder's box as for a cel's: a walk CARRIES the edit to the rows there,

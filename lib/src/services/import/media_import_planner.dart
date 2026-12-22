@@ -141,6 +141,9 @@ ImageLayerImportPlan planStillImageLayer({
   MediaAssetKind assetKind = MediaAssetKind.image,
   int? pageCount,
 
+  /// The cel's NAME, when the file names its picture (`pictureNamesOf`).
+  String? frameName,
+
   /// Which picture of the file the still is — a PDF's page; what its cel
   /// records when the layer shows the file ([Frame.filePicture]).
   int picture = 0,
@@ -156,6 +159,7 @@ ImageLayerImportPlan planStillImageLayer({
       Frame(
         id: frameId,
         duration: clampedDuration,
+        name: frameName,
         filePicture: reference == null ? null : picture,
       ),
     ],
@@ -271,9 +275,9 @@ SequenceLayerImportPlan planSequenceLayer({
   int? pageCount,
   List<int>? sourceFrameIndices,
 
-  /// Each position's cel NAME, when the source names its pictures — a
-  /// numbered run's numbers (`pictureRunOf`). A folded run of duplicates
-  /// takes its first position's name.
+  /// Each position's cel NAME, when the source names its pictures — the
+  /// numbers of a run's, or of a picture alone (`pictureNamesOf`). A folded
+  /// run of duplicates takes its first position's name.
   List<String>? frameNames,
 
   /// The picture of the file the first position is — a span's IN — so the

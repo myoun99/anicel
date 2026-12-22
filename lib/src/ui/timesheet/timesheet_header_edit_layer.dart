@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/sheet_memo_side.dart';
 import '../../models/canvas_viewport.dart';
+import '../../models/timesheet_document.dart';
 import '../../models/timesheet_info.dart' show TimesheetHeaderField;
 import '../sheet/sheet_line.dart';
 import '../sheet/sheet_text_edit_layer.dart';
@@ -23,7 +24,7 @@ import 'timesheet_document_painter.dart';
 /// 변경가능하게. 변경한게 러프원화 스태프 이름에 연동? 아무튼 결과적으로
 /// 그런느낌. 동기화되있는듯한?」 — the name box prints the cut's 러프원화
 /// worker (F-291), so what is typed into it is that worker's name on the
-/// cut: ONE name, which 컷 설정 shows too. ↩️09-25 printed it unedited.
+/// cut: ONE name, which 컷 스태프 shows too. ↩️09-25 printed it unedited.
 ///
 /// 🗣️I-112 (유저 2026-10-21): 「추가로 화수,타이틀,신,이름 등 다른
 /// 변경가능한것도 변경가능하게. 타임은 안하는게 나을듯. 페이지도 자동이고.
@@ -47,9 +48,8 @@ class TimesheetHeaderEditLayer extends StatelessWidget {
   /// applies).
   final CanvasViewport viewport;
 
-  /// Commits the Direction memo edited on [side] of page [page].
-  final void Function(int page, SheetMemoSide side, String memo)
-  onMemoCommitted;
+  /// Commits the Direction memo edited on [side].
+  final void Function(SheetMemoSide side, String memo) onMemoCommitted;
 
   /// Where the words typed into a header box land, by its field. A box
   /// with no road here prints only.
@@ -60,28 +60,30 @@ class TimesheetHeaderEditLayer extends StatelessWidget {
     // The face the sheet prints in — the strata's painter reads the same
     // ambient style.
     final face = appFaceOf(DefaultTextStyle.of(context).style);
-    // Every paper page has a memo band, and memos of its own (F-301).
+    // Every paper page has a memo band; the first alone holds the memos
+    // (F-740).
     return SheetTextEditLayer(
       viewport: viewport,
       fieldKey: 'timesheet-header-edit-field',
       barrierKey: 'timesheet-header-edit-barrier',
       targets: [
         for (final page in layout.pageIndexes) ...[
-          for (final side in SheetMemoSide.values)
-            SheetTextTarget(
-              keyValue: switch (side) {
-                SheetMemoSide.left => 'timesheet-memo-edit-p$page',
-                SheetMemoSide.right => 'timesheet-memo-right-edit-p$page',
-              },
-              box: layout.memoEditBox(page, side, face: face),
-              textRect: layout.memoWordsRect(page, side, face: face),
-              text: layout.document.memoTextOf(page, side: side),
-              style: TimesheetDocumentPainter.wordsStyle(
-                face,
-                fontSize: TimesheetDocumentPainter.memoSize,
+          if (TimesheetDocument.holdsMemos(page))
+            for (final side in SheetMemoSide.values)
+              SheetTextTarget(
+                keyValue: switch (side) {
+                  SheetMemoSide.left => 'timesheet-memo-edit-p$page',
+                  SheetMemoSide.right => 'timesheet-memo-right-edit-p$page',
+                },
+                box: layout.memoEditBox(page, side, face: face),
+                textRect: layout.memoWordsRect(page, side, face: face),
+                text: layout.document.memoTextOf(page, side: side),
+                style: TimesheetDocumentPainter.wordsStyle(
+                  face,
+                  fontSize: TimesheetDocumentPainter.memoSize,
+                ),
+                onCommitted: (memo) => onMemoCommitted(side, memo),
               ),
-              onCommitted: (memo) => onMemoCommitted(page, side, memo),
-            ),
           for (final box in layout.headerFieldBoxes(page))
             if ((
                   headerCommits[box.field],

@@ -475,41 +475,44 @@ class EngineFramePictureStore<K extends Object> {
   }
 
   /// [patch] of a frame that waits for its plugins: composed in once they
-  /// have run, the picture as it is meanwhile; answers whether it went in —
-  /// not where the picture is no more [from]'s by then, or the frame no
-  /// more [stands].
-  Future<bool> patchThrough({
-    required K from,
-    required K to,
+  /// have run, the picture as it is meanwhile — from and to the keys [into]
+  /// says at each round, where it says any and a picture is under `from`
+  /// then (↩️what it was: `FramePictureView._writeThrough`). Answers the
+  /// key it went in under: none where it did not.
+  Future<K?> patchThrough({
+    required ({K from, K to})? Function() into,
     required ui.Rect rect,
     required StackedFrame frame,
-    required bool Function() stands,
     EngineChainHolds? holds,
   }) async {
-    final entry = _entries[from];
-    if (entry == null) {
-      return false;
-    }
+    ({({K from, K to}) keys, _Entry entry})? at;
     // Its plug-ins' steps run first: nothing goes in until they have
     // (🗣️I-132-Q34 a).
     FxPluginRunsTold? told;
     final made = await FxPluginStages.recordedThrough<EngineFramePicture?>(
-      () => stands() && identical(_entries[from], entry)
-          ? _stepped(entry.picture, from, to, frame, rect, holds)
-          : null,
+      () {
+        final keys = into();
+        final entry = keys == null ? null : _entries[keys.from];
+        at = entry == null ? null : (keys: keys!, entry: entry);
+        return entry == null
+            ? null
+            : _stepped(entry.picture, keys!.from, keys.to, frame, rect, holds);
+      },
       discard: (made) {
-        if (!identical(made, entry.picture)) {
+        if (!identical(made, at?.entry.picture)) {
           made?._letGo();
         }
       },
       told: (heard) => told = heard,
     );
-    if (made == null) {
-      return false;
+    final went = at;
+    if (made == null || went == null) {
+      return null;
     }
+    final (keys: (:from, :to), :entry) = went;
     made._told = {...made._told, ...?told};
     _stepTaken(entry, made, from: from, to: to);
-    return true;
+    return to;
   }
 
   /// Moves the picture of [from] to [to] as it is — the caller vouches that

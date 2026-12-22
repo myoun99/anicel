@@ -7,10 +7,12 @@ import '../../../models/cel_bank_lanes.dart';
 import '../../../models/drawing_block_move.dart';
 import '../../../models/frame.dart';
 import '../../../models/frame_id.dart';
+import '../../../models/import/cut_folder_parse.dart' show labelOfPickedPicture;
 import '../../../models/layer.dart';
 import '../../../models/layer_id.dart';
 import '../../../models/layer_kind.dart';
 import '../../../models/media_asset.dart';
+import '../../../models/revise_letters.dart';
 import '../../../models/movie_clock.dart' show ProjectClock;
 import '../../../models/timeline_coverage.dart'
     show TimelineDrawingBlock, drawingBlocks;
@@ -20,8 +22,10 @@ import '../../../models/timeline_repeat.dart' show rederiveRunBehaviors;
 import '../../../models/track_se_window.dart';
 import '../../../services/audio/audio_peaks_extractor.dart';
 import '../../../services/import/media_import_planner.dart' show placesAStill;
+import '../../../services/import/placed_names.dart';
 import '../../../services/media/media_facts.dart'
     show MediaFacts, placedPicturesOf;
+import '../../../services/persistence/session_scratch.dart';
 import '../../timeline/timeline_drag_preview.dart';
 
 /// A FILE FROM THE POOL, HELD OVER THE TIMELINE — 「끄는 동안 보이는 것은
@@ -57,6 +61,7 @@ class MediaPlacementDrag {
     required MediaFacts? Function(String path) factsOf,
     required Layer? Function(LayerId layerId) seRowFor,
     required TrackSeWindow Function() seWindow,
+    required ReviseLetters Function() letters,
   }) : _preview = preview,
        _layerById = layerById,
        _cutFrameCount = cutFrameCount,
@@ -66,7 +71,8 @@ class MediaPlacementDrag {
        _clock = clock,
        _factsOf = factsOf,
        _seRowFor = seRowFor,
-       _seWindow = seWindow;
+       _seWindow = seWindow,
+       _letters = letters;
 
   final ValueNotifier<TimelineDragPreview?> _preview;
   final Layer? Function(LayerId layerId) _layerById;
@@ -92,6 +98,9 @@ class MediaPlacementDrag {
   /// is not in it.
   final Layer? Function(LayerId layerId) _seRowFor;
   final TrackSeWindow Function() _seWindow;
+
+  /// The letters the work reads a correction in a file's name by.
+  final ReviseLetters Function() _letters;
 
   /// The files at [paths] stand over [layerId]'s frame area at [frameIndex]:
   /// draw what letting go there would make — the files one after another,
@@ -280,8 +289,20 @@ class MediaPlacementDrag {
     final count = _cellsFor(path) ?? 1;
     final kind = (_assetFor(path)?.preset ?? const MediaPreset()).pictureKind;
     final cut = _cutFrameCount();
-    // The name the landing gives the row ([mediaAssetNameFor]).
-    final name = mediaAssetNameFor(_assetFor(path), path);
+    // The name the landing gives the row ([placedNamesOf]), in the label
+    // the import window starts it with.
+    final asset = _assetFor(path);
+    final name = placedNamesOf(
+      path,
+      name: mediaAssetNameFor(asset, path),
+      pictures: asset?.pictures,
+      mark: labelOfPickedPicture(
+        mediaFileName(path),
+        folderName: SessionScratch.personsFolderOf(path),
+        letters: _letters(),
+      ),
+      letters: _letters(),
+    ).row;
     return placesAStill(count, kind, ontoFrames: false)
         ? Layer(
             id: id,

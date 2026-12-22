@@ -40,7 +40,7 @@ void main() {
     const rate = 48000;
     const perFrame = rate ~/ 24;
     const clickFrame = 6;
-    if (!writeEncodedMovie(
+    if (!await writeEncodedMovie(
       at('source.mp4'),
       frames: 12,
       sampleRate: rate,
@@ -56,7 +56,7 @@ void main() {
     }
 
     watch.step('cutting the piece');
-    final cut = writeMovieSpan(
+    final cut = await writeMovieSpan(
       at('source.mp4'),
       at('piece.mp4'),
       trim: (inFrame: 3, outFrame: 8),
@@ -106,7 +106,7 @@ void main() {
     const inFrame = 6;
     // A tone on its peak where frame 6 begins (750 Hz turns 187.5 times in
     // six frames): behind silence, the hardest first sample there is.
-    if (!writeEncodedMovie(
+    if (!await writeEncodedMovie(
       at('source.mp4'),
       frames: 18,
       sampleRate: rate,
@@ -135,7 +135,7 @@ void main() {
     }
 
     watch.step('cutting the piece');
-    final cut = writeMovieSpan(
+    final cut = await writeMovieSpan(
       at('source.mp4'),
       at('piece.mp4'),
       trim: (inFrame: inFrame, outFrame: inFrame + 6),
@@ -157,7 +157,7 @@ void main() {
     // The span's own samples as a movie of their own: nothing sounds
     // before its first.
     watch.step('writing the same samples with nothing before them');
-    writeEncodedMovie(
+    await writeEncodedMovie(
       at('alone.mp4'),
       frames: 6,
       sampleRate: rate,
@@ -188,7 +188,7 @@ void main() {
     // Read on the wall clock, the span would begin 960 samples (20 ms)
     // early: 15.4 turns of 770 Hz, so that past comes in 0.4 of a turn out
     // of step with the span's first sample.
-    if (!writeEncodedMovie(
+    if (!await writeEncodedMovie(
       at('source.mp4'),
       frames: inFrame + 8,
       fps: (numerator: 24000, denominator: 1001),
@@ -205,7 +205,7 @@ void main() {
     const pull = (numerator: 1001, denominator: 1000);
 
     watch.step('cutting the piece');
-    final cut = writeMovieSpan(
+    final cut = await writeMovieSpan(
       at('source.mp4'),
       at('piece.mp4'),
       trim: (inFrame: inFrame, outFrame: inFrame + 6),
@@ -240,7 +240,7 @@ void main() {
     watch.step('reading the sound of the piece');
     final led = headErrorOf(at('piece.mp4'));
     watch.step('writing the same samples with nothing before them');
-    writeEncodedMovie(
+    await writeEncodedMovie(
       at('alone.mp4'),
       frames: 6,
       sampleRate: rate,

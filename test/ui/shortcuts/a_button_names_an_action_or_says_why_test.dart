@@ -57,6 +57,9 @@ const ledger = <String, Why>{
   // A palette's lock (I-131, 10-28): it locks the palette whose name row it
   // stands on.
   "color/color_palettes.dart | 'palette-\${palette.id}-lock'": Why.aRow,
+  // A kept preset's rename, export and delete (I-224, 유저 2026-12-20 「각
+  // 항목마다 이름변경 삭제」): the preset whose row they end.
+  "dialogs/kept_preset_window.dart | _key('\${preset.id}-\$part')": Why.aRow,
   "menu/editor_top_strip.dart | 'project-tab-close-\$index'": Why.aRow,
   // A cut's link and sync buttons (I-150): its cut's, as the layer's
   // badges are its row's.
@@ -188,6 +191,10 @@ const ledger = <String, Why>{
   // The tool size rack's ＋ (I-170): it opens the number pad on the size in
   // hand and runs nothing — the rack takes what the pad's ✓ hands back.
   'panels/tool_size_preset_panel.dart | addKey': Why.aSecondLevel,
+  // The brush settings' wrench (I-141): it opens the brush's detail window
+  // and runs nothing.
+  "brush/brush_settings_panel.dart | 'brush-detail-button'":
+      Why.aSecondLevel,
   // A panel's ⋮ on its sill (I-212): it opens the panel's settings and
   // runs nothing.
   'panels/panel_sill.dart | keyValue': Why.aSecondLevel,
@@ -223,6 +230,10 @@ const ledger = <String, Why>{
   'dialogs/instruction_set_editor_dialog.dart | '
           "'instruction-def-edit-\${def.id}'":
       Why.inAWindow,
+  // A label's ↺ in 「색 라벨 설정」 (each-labels-short-form-and-suffix-are-
+  // set-from-its-list): a row a label, in its window.
+  "dialogs/label_words_window.dart | 'label-words-reset-\$slug'":
+      Why.inAWindow,
   "dialogs/memory_settings_section.dart | 'memory-allowance-automatic'":
       Why.inAWindow,
   // A header box's own 🗑 in the paper fitting window (I-197-Q5): a row a
@@ -242,6 +253,11 @@ const ledger = <String, Why>{
           "'shortcut-unassign-\${definition.id}'":
       Why.inAWindow,
   "widgets/app_window.dart | 'app-window-close'": Why.inAWindow,
+  // The colour window's 스포이트 (I-235-Q1). ⛔Not the eyedropper tool's
+  // action, though it takes that tool up: the tool's key picks for the
+  // brush, and this picks for the window it stands in.
+  "widgets/color_swatch_button.dart | 'color-picker-eyedropper'":
+      Why.inAWindow,
   // The number pad's keys (I-134): a window a value's pencil opens, whose
   // keys the keyboard's digits, minus, point, Enter and Escape press.
   "widgets/number_pad.dart | '\${widget.keyValue}-pad-\$name'":
@@ -284,6 +300,7 @@ const ledger = <String, Why>{
   // 패널 안의 미디어-임포트 이런식으로 패널 안 항목도 깔끔하게 삭제」 — the
   // shelves 「브러시 라이브러리」 and 「패널 안」 with every button they held
   // (I-148's reset beside the wrench was the library's too).
+  "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
   "conte/conte_tab_host.dart | 'conte-format-button'": Why.declined,
   "envelope/cut_envelope_tab_host.dart | 'envelope-format-button'":
       Why.declined,

@@ -20,10 +20,10 @@ use super::tests::{chained, matrixed, row, with_map};
 use super::{Composite, NO_EDGE, Over, Step, TILE, TILE_BYTES, WHOLE};
 use crate::device::{Engine, Sent, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
-use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op, tiles_of};
+use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op, Put, tiles_of};
 use crate::kernels::pool::Pictures;
 use crate::kernels::shared::ResampleMap;
-use crate::testing::{an_engine_of_its_own, first_engine};
+use crate::testing::{an_engine_of_its_own, first_engine, last_error};
 
 // A spare is its holders' — handed to no other while one of them lives, a
 // clone being one more — and, let go of by the last, taken again where it
@@ -310,7 +310,8 @@ impl Own<'_> {
     fn run(&self, laying: &Laying, chains: &[Chained], steps: &[Step]) -> Vec<u8> {
         let plan = laying.plan(chains, steps, None);
         let budget = self.composite.widest();
-        let done = self.composite.run(self.engine, &plan, &TILES, NO_EDGE, budget).expect("run");
+        let done = self.composite.run(self.engine, &plan, &TILES, NO_EDGE, budget);
+        let done = done.unwrap_or_else(|| panic!("run: {}", last_error()));
         self.engine.read_buffer(&done.out).expect("read back")
     }
 
@@ -497,12 +498,12 @@ fn a_chain_that_puts_makes_none_of_what_its_put_lays_over() {
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
     let chains = |ops| [Chained { ops, rect: RECT, held: None }];
     let steps = [row(0, (0, 0), WHOLE, NORMAL), chained(row(1, (0, 0), WHOLE, NORMAL), 0)];
-    let alone = own.run(&laying, &chains(vec![Op::Put(2)]), &steps);
+    let alone = own.run(&laying, &chains(vec![Op::Put(Put::Landed(2))]), &steps);
     assert_eq!(engine.spares.made(), 1, "the put's own, and no copy of the row it runs on");
     let map = [row(0, (0, 0), WHOLE, NORMAL)];
     let mut before = across();
     before.extend(lensed(MapTiles::Drawn(&map)));
-    before.push(Op::Put(2));
+    before.push(Op::Put(Put::Landed(2)));
     assert!(own.run(&laying, &chains(before), &steps) == alone, "laid as the put alone is");
     assert_eq!(engine.spares.made(), 1, "nothing of what comes before it");
 }

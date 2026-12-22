@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/native/qa_display_timing.dart';
@@ -42,6 +43,9 @@ void main() {
   late bool? Function() runnerSays;
   late bool runnerWatches;
 
+  /// Whether the engine says a draw on a lost context ends that draw alone.
+  late bool engineOutlives;
+
   /// What a context gives back for a pixel of a colour.
   late Future<Uint8List> Function(int argb) context;
 
@@ -54,6 +58,7 @@ void main() {
     now = DateTime(2026, 11, 22, 16, 47);
     runnerSays = () => true;
     runnerWatches = true;
+    engineOutlives = true;
     context = (argb) async => ScreenCanary.bytesOf(argb);
     asked = [];
     ScreenCanary.debugClockOverride = () => now;
@@ -67,14 +72,18 @@ void main() {
           asked.add(switch (call.method) {
             LostScreen.standsMethod => 'runner',
             LostScreen.pixelNotSaidMethod => 'told ${call.arguments}',
+            LostScreen.outlivesALossMethod => 'engine',
             final method => method,
           });
           if (call.method == LostScreen.pixelNotSaidMethod) {
             return null;
           }
-          return runnerWatches
-              ? runnerSays()
-              : throw MissingPluginException();
+          if (!runnerWatches) {
+            throw MissingPluginException();
+          }
+          return call.method == LostScreen.outlivesALossMethod
+              ? engineOutlives
+              : runnerSays();
         });
     addTearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -224,6 +233,69 @@ void main() {
     unawaited(ScreenCanary.ask());
     await settle();
     expect(asked, ['runner', drawOf(1)], reason: 'LIVENESS — it stopped');
+  });
+
+  // 🗣️관제 2026-12-19 19:45 (board a-real-gpu-reset-ends-the-app-before-
+  // its-save-window): 「묶음이 1.5초 넘게 안 돌아왔으면 돌아온 직후 1픽셀을 한
+  // 번 묻는다」, 「순정 엔진에서는 그 길이 아예 안 켜지게」.
+  group('as what the app handed the GPU comes back', () {
+    GpuWaited after(Duration time) =>
+        (queuedMicros: 0, polledMicros: time.inMicroseconds);
+    final tooLate = after(ScreenCanary.late);
+
+    test('late, a pixel is asked at once, frames handed over or not — and '
+        'in time, nothing is, the engine neither', () async {
+      RasterWatch.handedOver(7);
+      await ScreenCanary.askAfterAnAnswer(
+        after(ScreenCanary.late - const Duration(microseconds: 1)),
+      );
+      expect(asked, isEmpty);
+
+      // What stood in the engine's line is no work of the GPU's.
+      await ScreenCanary.askAfterAnAnswer((
+        queuedMicros: ScreenCanary.late.inMicroseconds,
+        polledMicros: 0,
+      ));
+      expect(asked, isEmpty);
+
+      await ScreenCanary.askAfterAnAnswer(tooLate);
+      expect(asked, ['engine', 'runner', drawOf(1)]);
+    });
+
+    test('⛔never of an engine a draw on a lost context would end, nor '
+        'where no runner answers for it', () async {
+      engineOutlives = false;
+      await ScreenCanary.askAfterAnAnswer(tooLate);
+      expect(asked, ['engine']);
+
+      engineOutlives = true;
+      runnerWatches = false;
+      await ScreenCanary.askAfterAnAnswer(tooLate);
+      expect(asked, ['engine', 'engine']);
+    });
+
+    test('a pixel not said back is a word of a loss, as one asked at rest '
+        'is, and no other is asked after it', () async {
+      context = (argb) async => Uint8List(4);
+      await ScreenCanary.askAfterAnAnswer(tooLate);
+      expect(ScreenCanary.notSaid.value?.instead, 'read 00000000');
+      expect(asked.last, 'told [${now.millisecondsSinceEpoch}]');
+
+      asked.clear();
+      await ScreenCanary.askAfterAnAnswer(tooLate);
+      expect(asked, ['engine']);
+    });
+
+    testWidgets('🎯it is heard from every wait on the GPU, once '
+        'installed', (tester) async {
+      ScreenCanary.install();
+      GpuEngine.heardDone!(tooLate);
+      for (var turn = 0; turn < 4; turn += 1) {
+        await tester.pump();
+      }
+      expect(asked, ['engine', 'runner', drawOf(1)]);
+      ScreenCanary.debugForget();
+    });
   });
 
   test('a screen its watch said gone is asked nothing', () async {

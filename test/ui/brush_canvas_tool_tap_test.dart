@@ -45,6 +45,7 @@ import '../helpers/brush_canvas_fixture.dart';
 import '../helpers/deck_line_ants.dart';
 import '../helpers/cel_text_fixture.dart' show textOf;
 import 'brush_canvas_test_helpers.dart';
+import '../helpers/a_hold_over.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/shown_on_the_overlay.dart';
 import '../helpers/surface_rgba_in_place.dart';
@@ -578,11 +579,7 @@ void main() {
           addTearDown(brush.dispose);
           return (
             brush: brush,
-            held: TemporaryTool(
-              memory: ToolHoldMemory(),
-              current: () => brush.value,
-              bring: (tool) => brush.value = brush.value.copyWith(tool: tool),
-            ),
+            held: holdOver(brush, memory: ToolHoldMemory()),
           );
         }
 
@@ -1757,7 +1754,7 @@ void main() {
           ),
           availableFrameKeys: frameKeys,
           cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-          sampleColorAt: (_) => 0xFF123456,
+          sampleColorAt: (_, _) => 0xFF123456,
           onEyedropperPick: (_) {},
           fillRangeAt: (_, _) async => rangeOf(),
         ),
@@ -1810,7 +1807,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.eyedropper,
           )),
-          sampleColorAt: (point) {
+          sampleColorAt: (point, _) {
             sampledPoints.add(point);
             return 0xFF123456;
           },
@@ -1852,7 +1849,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.eyedropper,
           )),
-          sampleColorAt: (point) {
+          sampleColorAt: (point, _) {
             sampled.add(point);
             return next += 1;
           },
@@ -1910,7 +1907,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.eyedropper,
           )),
-          sampleColorAt: (_) => null,
+          sampleColorAt: (_, _) => null,
           onEyedropperPick: picks.add,
         ),
       ),
@@ -1950,7 +1947,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.eyedropper,
           )),
-          sampleColorAt: (_) => 0xFF123456,
+          sampleColorAt: (_, _) => 0xFF123456,
           onEyedropperPick: picks.add,
         ),
       ),
@@ -2327,7 +2324,7 @@ void main() {
             brushToolState: ValueNotifier(
               BrushToolState.defaults.copyWith(tool: tool),
             ),
-            sampleColorAt: (_) => 0xFFAABBCC,
+            sampleColorAt: (_, _) => 0xFFAABBCC,
             onEyedropperPick: (_) {},
           ),
         ),
@@ -2355,7 +2352,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.eyedropper,
           )),
-          sampleColorAt: (_) => 0xFF123456,
+          sampleColorAt: (_, _) => 0xFF123456,
           onEyedropperPick: (_) {},
         ),
       ),
@@ -2389,7 +2386,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.eyedropper,
           )),
-          sampleColorAt: (point) {
+          sampleColorAt: (point, _) {
             samples.add(point);
             return 0xFF000000 | (point.x.round() & 0xFF);
           },
@@ -2446,7 +2443,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.eyedropper,
           )),
-          sampleColorAt: (point) {
+          sampleColorAt: (point, _) {
             sampledPoints.add(point);
             return null;
           },
@@ -2691,7 +2688,7 @@ void main() {
             brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
               tool: CanvasTool.eyedropper,
             )),
-            sampleColorAt: (_) => 0xFF123456,
+            sampleColorAt: (_, _) => 0xFF123456,
             onEyedropperPick: picks.add,
           ),
         ),

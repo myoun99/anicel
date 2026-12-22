@@ -3,12 +3,13 @@
 //! the formulas give by hand — never against a CPU copy of them
 //! (`kernels/mod.rs` has why).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use super::{
-    Batch, Budget, Compiled, Composite, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
-    STEP_CHARGES, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, compile,
-    compiles_apart, cut, tiles_a_submit,
+    Batch, Budget, Compiled, Composite, CutShort, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
+    Passes, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, UNTOLD_STEPS, WHOLE, check_depth,
+    compile, compiles_apart, cut, tiles_a_submit,
 };
 use crate::device::{Encoding, Engine};
 use crate::kernels::blend::mode::{
@@ -29,7 +30,7 @@ use crate::kernels::pool::folded_tests::{numbered, told};
 use crate::kernels::shared::tests::{Picture, premultiplied, window};
 use crate::kernels::shared::{ResampleMap, ResampleMode, ResampleModes, words_buffer};
 use crate::kernels::warp::Boxed;
-use crate::testing::{an_engine_of_its_own, assert_pinned, first_engine, read_buffer};
+use crate::testing::{an_engine_of_its_own, assert_pinned, first_engine, last_error, read_buffer};
 use crate::told::Listener;
 
 use super::abi::gpu_engine_pictures_rest;
@@ -278,6 +279,7 @@ fn within(pages: usize, tiles: usize) -> Budget {
         pages,
         tiles,
         levels: DEPTH,
+        by: None,
     }
 }
 
@@ -902,44 +904,87 @@ fn output_tiles_taken_a_few_at_a_time_composite_as_all_at_once() {
     }
 }
 
-// 🚨A walk goes in submits its device's pace holds (`tiles_a_submit`): no
-// submit of it lays more output tiles than one budget takes at their whole
-// share, and its pixels are a walk's in one — counted from what the engine
-// noted of its submits (submits.rs), on an engine of the test's own, so no
-// other test's are among them and the pace is the test's.
+/// The workgroups of each submit a walk of `scene` went in, as the engine
+/// noted them (submits.rs) — its pixels the same as a walk's in one.
+fn submits_of_a_walk(engine: &Engine, composite: &Composite, scene: &Scene) -> Vec<u64> {
+    let pages = scene.pool.upload(engine);
+    let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+    let done = composite
+        .run(engine, &scene.plan(&pages), &scene.tiles, NO_EDGE, composite.widest())
+        .expect("composite");
+    let kept = engine.queue.submits.kept_now();
+    let walks = kept
+        .iter()
+        .filter(|submit| submit.number > before && submit.dispatches > 0)
+        .filter(|submit| submit.by.file().replace('\\', "/").ends_with("composite/mod.rs"));
+    let groups = walks.map(|submit| submit.groups).collect();
+    assert_same(&read_buffer(engine, &done.out), &widest(scene), &scene.tiles, "a walk in submits");
+    groups
+}
+
+// 🚨A walk goes in submits its device's pace holds (`tiles_a_submit`), a
+// step at what it was measured to cost the pass that lays it: by the pass
+// that takes any plan, which stands in while the plan's own compiles, at
+// what that one costs — and by its own at the same till its own is measured,
+// which no number stands in for, then at that. Counted on an engine of the
+// test's own, so no other test's submits are among them and the pace is the
+// test's.
 #[test]
-fn a_walk_goes_in_submits_its_pace_holds() {
+fn a_walk_goes_in_submits_its_pace_holds_by_the_pass_that_lays_it() {
     let scene = rows();
-    let share = scene.steps.len() as f64 * f64::from(STEP_CHARGES);
+    let (dearer, own) = (4000, 1000);
+    let share = scene.steps.len() as f64 * f64::from(dearer);
     let a_tile = f64::from((TILE / 16) * (TILE / 16) * 16 * 16);
-    // Two tiles' and a half take the budget: the cut lands on two.
+    // Two tiles' and a half take the budget by the full pass: the cut lands
+    // on two.
     let pace = Pace::new(0.0, CHUNK_BUDGET.as_secs_f64() / (share * a_tile * 2.5));
-    assert_eq!(tiles_a_submit(pace, scene.steps.len()), 2, "⛔전제: two tiles a submit");
+    let holds = |charges| tiles_a_submit(pace, scene.steps.len(), charges);
+    assert_eq!(holds(dearer), 2, "⛔premise: two tiles a submit by the full pass");
+    assert!(holds(own) >= scene.tiles.len(), "⛔premise: one submit by its own");
     let engine = an_engine_of_its_own();
     engine.plugin_pace.set(pace).expect("a fresh engine's pace");
     let composite = Composite::new(&engine).expect("compile the composite");
-    let pages = scene.pool.upload(&engine);
-    let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
-    let done = composite
-        .run(&engine, &scene.plan(&pages), &scene.tiles, NO_EDGE, composite.widest())
-        .expect("composite");
-    let walked = read_buffer(&engine, &done.out);
-    let walks: Vec<u64> = engine
-        .queue
-        .submits
-        .kept_now()
-        .iter()
-        .filter(|submit| submit.number > before && submit.dispatches > 0)
-        .filter(|submit| submit.by.file().replace('\\', "/").ends_with("composite/mod.rs"))
-        .map(|submit| submit.groups)
-        .collect();
-    assert_same(&walked, &widest(&scene), &scene.tiles, "a walk in submits");
+    composite.passes.cost(Compiled::full(None, composite.pages.per_pass()), Some(dearer));
+    engine.apart.hold();
+    let stood = submits_of_a_walk(&engine, &composite, &scene);
+    engine.apart.let_go();
     let tiles = scene.tiles.len() as u64;
-    let all: u64 = walks.iter().sum();
+    let all: u64 = stood.iter().sum();
     let a_tiles_groups = all / tiles;
-    assert_eq!(all, a_tiles_groups * tiles, "every tile's passes alike: {walks:?}");
-    assert_eq!(walks.len(), scene.tiles.len().div_ceil(2), "{walks:?}");
-    assert!(walks.iter().all(|&groups| groups <= 2 * a_tiles_groups), "{walks:?}");
+    assert_eq!(all, a_tiles_groups * tiles, "every tile's passes alike: {stood:?}");
+    assert_eq!(stood.len(), scene.tiles.len().div_ceil(2), "{stood:?}");
+    assert!(stood.iter().all(|&groups| groups <= 2 * a_tiles_groups), "{stood:?}");
+    composite.settle();
+    assert_eq!(submits_of_a_walk(&engine, &composite, &scene), stood, "its own, not measured: at the full one's");
+    let [lays] = composite.passes.asked_by_plans()[..] else {
+        panic!("one pass asked for by the plan");
+    };
+    composite.passes.cost(lays, Some(own));
+    assert_eq!(submits_of_a_walk(&engine, &composite, &scene), [all], "measured, its own takes the walk whole");
+}
+
+// 🚨Where what a step costs is not known — the device's pace not measured,
+// or the pass that takes any plan not — a walk goes in small submits
+// (`UNTOLD_STEPS`), never all in one: an engine opened in place of a lost
+// one is handed pictures before it is measured.
+#[test]
+fn a_walk_whose_steps_cost_is_not_known_goes_in_small_submits() {
+    let mut scene = rows();
+    // Two tiles' steps are past what one submit holds; one's are not.
+    let times = UNTOLD_STEPS / scene.steps.len() / 2 + 1;
+    scene.steps = scene.steps.repeat(times);
+    assert_eq!(UNTOLD_STEPS / scene.steps.len(), 1, "⛔premise: a tile a submit");
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    engine.apart.hold();
+    let tiles = scene.tiles.len();
+    assert_eq!(submits_of_a_walk(&engine, &composite, &scene).len(), tiles, "nothing measured");
+    // A pace that takes the whole walk at any pass's cost.
+    engine.plugin_pace.set(Pace::new(0.0, 1e-30)).expect("a fresh engine's pace");
+    assert_eq!(submits_of_a_walk(&engine, &composite, &scene).len(), tiles, "the full pass not measured");
+    composite.passes.cost(Compiled::full(None, composite.pages.per_pass()), Some(1));
+    assert_eq!(submits_of_a_walk(&engine, &composite, &scene).len(), 1, "measured");
+    engine.apart.let_go();
 }
 
 // ---- By hand ----
@@ -1225,6 +1270,89 @@ fn a_clipped_multiply_reads_the_base_made_opaque() {
     assert_eq!(pixel_at(&plain, &[(0, 0)], 100, 1), [255, 255, 255, 128]);
     assert_eq!(pixel_at(&read, &[(0, 0)], 1, 1), [0, 0, 0, 0]);
     assert_eq!(pixel_at(&plain, &[(0, 0)], 1, 1), [0, 0, 0, 0]);
+}
+
+/// Colour `cut` everywhere, cut by the matte [`half_base`] at `alpha`
+/// draws — nothing on the left half, the grey on the right —, read so.
+fn matted(cut: u32, alpha: u32, luminance: bool, inverted: bool) -> Scene {
+    let mut pool = Pool::default();
+    let sets = vec![
+        pool.drawn(move |_, _| cut, (0, 0), (1, 1), |_, _| Some(0)),
+        pool.drawn(half_base(alpha), (0, 0), (1, 1), |_, _| Some(1)),
+    ];
+    Scene {
+        chains: Vec::new(),
+        pool,
+        sets,
+        keys: Vec::new(),
+        matrices: Vec::new(),
+        steps: vec![
+            Step::Open,
+            row(0, (0, 0), WHOLE, NORMAL),
+            Step::Open,
+            row(1, (0, 0), WHOLE, NORMAL),
+            Step::CloseMatte { luminance, inverted },
+            Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: None },
+        ],
+        tiles: vec![(0, 0)],
+    }
+}
+
+// What a matte cuts keeps its colour and as much of its alpha as the matte
+// leaves it. By hand, the matte a grey of 128 at alpha 128 over half the
+// tile: by its alpha 128 of 255; by how bright it is, 128 at 128, 64
+// (64.25); inverted, 127 and 191 (190.7) — and where the matte draws
+// nothing, nothing, or all of it. What is cut at alpha 128 itself keeps
+// half of that: 64 and 32 (32.3), 64 (63.7) and 96 (95.7), and 128.
+#[test]
+fn a_matte_leaves_what_it_cuts_where_its_own_picture_is() {
+    let cut_by = |cut: u32, luminance, inverted| {
+        let out = widest(&matted(cut, 128, luminance, inverted));
+        [10, 100].map(|x| pixel_at(&out, &[(0, 0)], x, 50))
+    };
+    let orange = |alpha: u8| if alpha == 0 { [0; 4] } else { [240, 144, 48, alpha] };
+    let whole = [(false, false, [0, 128]), (true, false, [0, 64]), (false, true, [255, 127]), (true, true, [255, 191])];
+    for (luminance, inverted, left) in whole {
+        assert_eq!(cut_by(0xff30_90f0, luminance, inverted), left.map(orange), "{luminance} {inverted}");
+    }
+    let thin = [(false, false, [0, 64]), (true, false, [0, 32]), (false, true, [128, 64]), (true, true, [128, 96])];
+    for (luminance, inverted, left) in thin {
+        assert_eq!(cut_by(0x8030_90f0, luminance, inverted), left.map(orange), "thin {luminance} {inverted}");
+    }
+}
+
+// How bright a matte is tells its colours apart as After Effects does:
+// 0.299, 0.587 and 0.114 of 255 — 76.2, 149.7 and 29.1.
+#[test]
+fn a_matte_is_as_bright_as_its_colour() {
+    let mut scene = matted(0xff00_00ff, 255, true, false);
+    for (colour, left) in [(0xff00_00ff, 76), (0xff00_ff00, 150), (0xffff_0000, 29), (0xffff_ffff, 255)] {
+        scene.sets[1] = scene.pool.drawn(move |_, _| colour, (0, 0), (1, 1), |_, _| Some(1));
+        assert_eq!(pixel_at(&widest(&scene), &[(0, 0)], 50, 50), [255, 0, 0, left], "{colour:08x}");
+    }
+}
+
+// A plan with a matte takes a pass compiled for one, the same bytes as the
+// full one's; a plan with none takes a pass without (composite.wgsl's
+// `composite_with_mattes`), and put through it a matte cuts nothing.
+#[test]
+fn a_plan_with_a_matte_alone_takes_a_pass_with_one() {
+    let rig = Rig::new();
+    let scene = matted(0xff30_90f0, 128, true, true);
+    let by_the_full = widest_on(&rig, &scene);
+    rig.composite.settle();
+    let asked = rig.composite.passes.asked_by_plans();
+    let [own] = asked[..] else { panic!("one pass asked for: {asked:?}") };
+    assert!(own.matted, "{own:?}");
+    assert!(widest_on(&rig, &scene) == by_the_full, "the same bytes by its own pass");
+    let _ = widest_on(&rig, &folders());
+    rig.composite.settle();
+    let asked = rig.composite.passes.asked_by_plans();
+    assert_eq!(asked.iter().filter(|each| !each.matted).count(), 1, "{asked:?}");
+    let composite = &rig.composite;
+    let without = Compiled { matted: false, ..own };
+    composite.passes.put(own, compile(rig.engine, (&composite.pages, &composite.onto), without));
+    assert!(widest_on(&rig, &scene) != by_the_full, "what no plan with a matte is put through");
 }
 
 /// `pixel` over `size` from canvas (0, 0), as R1's own harness takes a
@@ -1547,6 +1675,8 @@ fn a_plan_must_close_what_it_opens_and_name_its_rows() {
     assert!(check_depth(&[Step::Open], 1, 0, 0, 0).is_none());
     assert!(check_depth(&[close], 1, 0, 0, 0).is_none());
     assert!(check_depth(&[Step::CloseAtop], 1, 0, 0, 0).is_none());
+    let matte = Step::CloseMatte { luminance: false, inverted: false };
+    assert!(check_depth(&[matte], 1, 0, 0, 0).is_none());
     assert!(check_depth(&[row(1, (0, 0), WHOLE, NORMAL)], 1, 0, 0, 0).is_none());
     let keyed_by_the_second = keyed(row(0, (0, 0), WHOLE, NORMAL), 1);
     assert!(check_depth(&[keyed_by_the_second], 1, 2, 0, 0).is_some());
@@ -2204,16 +2334,18 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         // A screen's one row, laid in normal.
         normal: true,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
     let composite = &apart().composite;
-    let (taken, binds) = composite.pass(apart().engine, own, ResampleModes::default());
+    let (taken, lays) = composite.pass(apart().engine, own, ResampleModes::default());
     assert_eq!(composite.passes.asked_for().iter().filter(|asked| **asked == own).count(), 1);
     assert_eq!(composite.fulls.outputs().iter().filter(|of| **of == own.surface).count(), 1);
     assert!(composite.fulls.cell(own.surface).get().is_some());
     assert_eq!(composite.passes.made(own), Some(taken));
-    assert_eq!(binds, 1, "its own binds the one page its plan reads");
+    assert_eq!(lays, own, "its own, binding the one page its plan reads");
 }
 
 // 🚨A pass of a plan's own is not compiled while what is compiled apart is
@@ -2232,6 +2364,8 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2245,7 +2379,8 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
     }
     assert!(made().is_none(), "⛔not compiled while it is held");
     let given = composite.pass(&engine, own, ResampleModes::default());
-    assert!(given == (any.clone(), composite.pages.per_pass()), "the pass that takes any serves meanwhile");
+    let full = Compiled::full(None, composite.pages.per_pass());
+    assert!(given == (any.clone(), full), "the pass that takes any serves meanwhile");
     engine.apart.let_go();
     composite.settle();
     assert!(made().is_some_and(|its_own| its_own != any));
@@ -2274,6 +2409,8 @@ fn a_compile_apart_that_panics_says_why_and_the_next_pass_asked_is_compiled() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
+        still: false,
         pages,
         variant: 0,
     };
@@ -2290,13 +2427,13 @@ fn a_compile_apart_that_panics_says_why_and_the_next_pass_asked_is_compiled() {
     };
     let (_, begins) = composite.passes.asked(own(1));
     assert!(begins, "⛔premise: the first pass asked starts the thread");
-    compiles_apart(&engine, Arc::clone(&composite.passes), |_, _| panic!("the driver said no"));
+    compiles_apart(&engine, Arc::clone(&composite.passes), |_, _| panic!("the driver said no"), |_, _, _| Ok(None));
     heard("the driver said no");
 
     let (_, begins) = composite.passes.asked(own(2));
     assert!(begins, "another thread starts");
     let how = String::from("in words it formatted");
-    compiles_apart(&engine, Arc::clone(&composite.passes), move |_, _| panic!("the driver said no {how}"));
+    compiles_apart(&engine, Arc::clone(&composite.passes), move |_, _| panic!("the driver said no {how}"), |_, _, _| Ok(None));
     heard("the driver said no in words it formatted");
 
     let (_, begins) = composite.passes.asked(own(3));
@@ -2307,6 +2444,174 @@ fn a_compile_apart_that_panics_says_why_and_the_next_pass_asked_is_compiled() {
     for pages in [1, 2] {
         assert!(composite.passes.made(own(pages)).is_some(), "a pass those before could not make: {pages}");
     }
+}
+
+// 🚨A pass a plan asked for is measured once the hand rests, whatever it was
+// compiled for, on the thread that made it, the device's pace first where it
+// was not — none while a hand is at work, and none of one asked behind,
+// which lays no plan yet, till a plan asks for it.
+#[test]
+fn a_plans_own_pass_is_timed_once_the_hand_rests() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    assert_eq!(engine.plugin_pace.get(), None, "⛔premise: a fresh engine's is unmeasured");
+    let copies = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: true,
+        outlined: false,
+        matted: false,
+        still: false,
+        pages: 1,
+        variant: 0,
+    };
+    // On every page a pass binds: none wider is compiled behind these.
+    let read = Compiled { modes: ResampleModes::ALL, pages: composite.pages.per_pass(), ..copies };
+    let of_all = Compiled { levels: DEPTH, masked: true, windowed: true, normal: false, outlined: true, matted: true, variant: 3, ..read };
+    let shown = ["rgba8unorm", "bgra8unorm"].map(|token| Compiled { surface: Some(token), ..read });
+    let outputs = shown.into_iter().filter(|shown| {
+        shown.surface != Some("bgra8unorm") || crate::platform::stores(&engine, wgpu::TextureFormat::Bgra8Unorm)
+    });
+    for own in [copies, read, of_all].into_iter().chain(outputs) {
+        let asked = || composite.pass(&engine, own, ResampleModes::default());
+        let _ = asked();
+        composite.settle();
+        assert!(composite.passes.made(own).is_some(), "⛔premise: made");
+        assert_eq!(composite.passes.charges(own), None, "{own:?}: a hand at work");
+        engine.apart.rests(&engine);
+        composite.settle();
+        let charges = composite.passes.charges(own);
+        assert!(charges.is_some_and(|charges| charges > 0), "{own:?}: {charges:?} {}", last_error());
+    }
+    let behind = Compiled { pages: 2, ..copies };
+    assert!(composite.passes.made(behind).is_some(), "⛔premise: made behind its first");
+    assert_eq!(composite.passes.charges(behind), None, "no plan's yet");
+    let _ = composite.pass(&engine, behind, ResampleModes::default());
+    engine.apart.rests(&engine);
+    composite.settle();
+    assert!(composite.passes.charges(behind).is_some(), "a plan's now");
+}
+
+// A walk told which pass lays it (`Budget::by`) is laid by that one — and by
+// none where it is not made, or lays less than the plan asks: timed by
+// another, it would be another's cost.
+#[test]
+fn a_walk_is_laid_by_the_pass_it_is_told_or_not_at_all() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    let normal = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: true,
+        outlined: false,
+        matted: false,
+        still: false,
+        pages: composite.pages.per_pass(),
+        variant: 0,
+    };
+    let laid = |mode: u32| {
+        let mut pool = Pool::default();
+        let sets = vec![pool.set(41, (0, 0), (2, 2), |_, _| Some(0))];
+        let scene = Scene {
+            chains: Vec::new(),
+            pool,
+            sets,
+            keys: Vec::new(),
+            matrices: Vec::new(),
+            steps: vec![row(0, (3, 5), WHOLE, mode)],
+            tiles: vec![(0, 0), (1, 0), (0, 1), (1, 1)],
+        };
+        let pages = scene.pool.upload(&engine);
+        let budget = Budget { by: Some(normal), ..composite.widest() };
+        let done = composite.run(&engine, &scene.plan(&pages), &scene.tiles, NO_EDGE, budget)?;
+        Some((read_buffer(&engine, &done.out), widest(&scene), scene.tiles))
+    };
+    assert!(laid(NORMAL).is_none(), "not made");
+    let _ = composite.pass(&engine, normal, ResampleModes::default());
+    composite.settle();
+    let (got, want, tiles) = laid(NORMAL).expect("laid by it");
+    assert_same(&got, &want, &tiles, "by the pass told");
+    assert!(laid(MULTIPLY).is_none(), "it lays in normal alone");
+}
+
+// A pass being timed asks ahead of each run whether it goes on, and says it
+// was cut short where it does not — no run past the one under way.
+#[test]
+fn a_pass_being_timed_stops_where_it_goes_on_no_longer() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    let full = Compiled::full(None, composite.pages.per_pass());
+    composite.paced(&engine).expect("the pace");
+    let asked = AtomicUsize::new(0);
+    let submitted = || engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+    let before = submitted();
+    let cut = composite.charges(&engine, full, &|| asked.fetch_add(1, Ordering::SeqCst) < 2);
+    assert!(matches!(cut, Err(CutShort)), "cut short");
+    assert_eq!(asked.load(Ordering::SeqCst), 3, "asked ahead of each run, the last not made");
+    assert_eq!(submitted() - before, 2, "the two before it were");
+}
+
+// A pass is timed in the dearest way it reads a map in: a tent before a
+// pixel picked.
+#[test]
+fn a_pass_is_timed_in_the_dearest_mode_it_reads() {
+    use ResampleMode::{Bilinear, Blend, Nearest, Pick};
+    let smaller = [0.96, 0.0, 3.5, 0.0, 0.96, 2.5, 0.0, 0.0, 1.0];
+    let mut modes = ResampleModes::default();
+    assert_eq!(modes.dearest().map(|mode| mode as u32), None, "copies alone");
+    for mode in [Pick, Nearest, Bilinear, Blend] {
+        modes = modes.once_moved(&ResampleMap::new(smaller, 1.0, mode, TILE, TILE).expect("a map"));
+        assert_eq!(modes.dearest().map(|mode| mode as u32), Some(mode as u32), "the dearest so far");
+    }
+}
+
+// A hand that comes back cuts a pass's timing short, and the next rest times
+// it; one the device would not time while the hand rested is never asked of
+// it again — a walk it lays is cut by what the full one costs.
+#[test]
+fn a_timing_a_hand_cuts_short_is_the_next_rests() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    let made = composite.full(&engine, None);
+    let own = Compiled { levels: 1, pages: 1, ..Compiled::full(None, composite.pages.per_pass()) };
+    let (passes, timings) = (Arc::<Passes>::default(), Arc::new(AtomicUsize::new(0)));
+    // The thread a pass asked, or a rest, starts, run to its end: how often
+    // it timed a pass, where the hand comes back meanwhile or does not.
+    let through = |comes_back: bool| {
+        let (made, counted) = (made.clone(), Arc::clone(&timings));
+        let timed = move |engine: &Engine, _, goes_on: &dyn Fn() -> bool| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            if comes_back {
+                engine.apart.works();
+            }
+            if goes_on() { Ok(None) } else { Err(CutShort) }
+        };
+        compiles_apart(&engine, Arc::clone(&passes), move |_, _| made.clone(), timed);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while passes.compiling() {
+            assert!(std::time::Instant::now() < deadline, "the thread is still said to run");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        timings.swap(0, Ordering::SeqCst)
+    };
+    let (_, begins) = passes.asked(own);
+    assert!(begins, "⛔premise: the pass asked starts the thread");
+    assert_eq!(through(false), 0, "made with a hand at work, and not timed");
+    assert!(passes.made(own).is_some(), "⛔premise: made");
+    engine.apart.rests(&engine);
+    assert!(passes.begins_at_rest(), "the rest starts it for the timing");
+    assert_eq!(through(true), 1, "cut short");
+    engine.apart.rests(&engine);
+    assert!(passes.begins_at_rest(), "the next rest's");
+    assert_eq!(through(false), 1, "refused");
+    assert_eq!(passes.charges(own), None);
+    assert!(!passes.begins_at_rest(), "and not asked again");
 }
 
 // What the compiler made, and each pass that ran on the pass that takes
@@ -2327,9 +2632,14 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
+    // Its pace known: the kernels of the probe that measures it at a rest,
+    // before a pass is timed, are none of these.
+    engine.plugin_pace.set(Pace::new(0.0, 1e-12)).expect("a fresh engine's pace");
     let compiles = || {
         let mut into = [0u64; 6];
         // SAFETY: `engine` is live and `into` holds six words.
@@ -2353,7 +2663,7 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
     assert_eq!((under_way, stood_in), (0, 2), "its own runs now, nothing compiling");
     engine.apart.rests(&engine);
     composite.settle();
-    assert_eq!(compiles()[0], opened + 2, "at the rest, the one binding a page more");
+    assert_eq!(compiles()[0], opened + 3, "at the rest, the one binding a page more and the one laying what stands still");
 }
 
 /// How many passes ran on the full one while their own was to come
@@ -2379,6 +2689,8 @@ fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
         windowed: true,
         normal: true,
         outlined: true,
+        matted: true,
+        still: false,
         pages: 2,
         variant: 0,
     };
@@ -2389,10 +2701,12 @@ fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
     assert!(takes(more));
     assert!(takes(Compiled { windowed: false, normal: false, ..own }));
     assert!(own.takes(&Compiled { outlined: false, ..own }), "outlines, for a plan of none");
+    assert!(own.takes(&Compiled { matted: false, ..own }), "mattes, for a plan of none");
     let not = [
         ("fewer modes", Compiled { modes: ResampleModes::default(), ..own }),
         ("fewer levels", Compiled { levels: 1, ..own }),
         ("no outlines", Compiled { outlined: false, ..own }),
+        ("no mattes", Compiled { matted: false, ..own }),
         ("fewer pages", Compiled { pages: 1, ..own }),
         ("another output", Compiled { surface: Some("rgba8unorm"), ..own }),
         ("another variant", Compiled { variant: 1, ..own }),
@@ -2400,6 +2714,9 @@ fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
     for (what, pass) in not {
         assert!(!takes(pass), "{what}");
     }
+    let still = Compiled { still: true, ..own };
+    assert!(takes(still), "more than the plan asks");
+    assert!(!own.takes(&still), "none that lays what stands still");
     let plain = Compiled { masked: true, windowed: false, normal: false, ..own };
     assert!(!own.takes(&plain), "no mask, a window, normal alone: none of the plain plan's");
     assert!(!Compiled { masked: true, normal: false, ..own }.takes(&plain), "a window");
@@ -2424,6 +2741,8 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2436,15 +2755,15 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
     let before = stood_in(&engine);
     engine.apart.hold();
     let given = composite.pass(&engine, own, ResampleModes::default());
-    assert!(given == (made(two), 2), "the one binding the fewest pages");
+    assert!(given == (made(two), two), "the one binding the fewest pages");
     assert_eq!(stood_in(&engine), before, "none stands in");
     let every_mode = Compiled { modes: ResampleModes::ALL, ..own };
-    let full = (composite.full(&engine, None), most);
+    let full = (composite.full(&engine, None), Compiled::full(None, most));
     assert!(composite.pass(&engine, every_mode, ResampleModes::default()) == full, "no pass made takes it");
     assert_eq!(stood_in(&engine), before + 1);
     engine.apart.let_go();
     composite.settle();
-    assert!(composite.pass(&engine, own, ResampleModes::default()) == (made(own), 1), "its own once made");
+    assert!(composite.pass(&engine, own, ResampleModes::default()) == (made(own), own), "its own once made");
 }
 
 // A pass a surface is shown by asks, behind it, for the one like it that
@@ -2469,6 +2788,8 @@ fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2481,7 +2802,7 @@ fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
     assert_eq!(composite.passes.asked_for(), [wider, camera, shown], "behind it");
     let made = composite.passes.made(camera).expect("made");
     let bilinear = Compiled { modes: turned(ResampleMode::Bilinear), ..shown };
-    assert!(composite.pass(engine, bilinear, ResampleModes::default()) == (made, 1), "it stands in");
+    assert!(composite.pass(engine, bilinear, ResampleModes::default()) == (made, camera), "it stands in");
     let tiles = Compiled { surface: None, ..shown };
     let _ = composite.pass(engine, tiles, ResampleModes::default());
     composite.settle();
@@ -2510,6 +2831,8 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
             windowed: false,
             normal: true,
             outlined: false,
+            matted: false,
+            still: false,
             pages: 1,
             variant: 0,
         };
@@ -2522,7 +2845,7 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
         let made = composite.passes.made(grown).expect("made behind it at the rest");
         let before = stood_in(&engine);
         engine.apart.hold();
-        assert!(composite.pass(&engine, grown, ResampleModes::default()) == (made, 2), "{surface:?}: its own, made");
+        assert!(composite.pass(&engine, grown, ResampleModes::default()) == (made, grown), "{surface:?}: its own, made");
         assert_eq!(stood_in(&engine), before, "{surface:?}: none stands in");
         engine.apart.let_go();
         composite.settle();
@@ -2607,6 +2930,8 @@ fn the_app_s_rest_makes_the_passes_asked_behind() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2638,6 +2963,8 @@ fn a_pass_made_at_a_rest_then_asked_by_a_plan_is_the_plans() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2669,6 +2996,8 @@ fn a_pass_asked_behind_then_by_a_plan_comes_with_no_rest() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2695,6 +3024,8 @@ fn a_plan_on_a_pass_that_takes_it_is_the_picture_of_its_own() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 3,
         variant: 0,
     };
@@ -2773,6 +3104,8 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
+        still: false,
         pages: 3,
         variant: 0,
     };
@@ -3779,7 +4112,7 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     // modes of the two made that take it —, not the full one.
     let made_without = own.composite.passes.made(without).expect("its own without the window");
     let given = own.composite.pass(engine, with, ResampleModes::default());
-    assert!(given == (made_without, without.pages), "its own without it stands in");
+    assert!(given == (made_without, without), "its own without it stands in");
     let _asks = show();
     own.composite.settle();
     let on = show();

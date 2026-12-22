@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuEngine, GpuWaited;
 
 import '../native/lost_screen.dart';
 import 'present_pacing.dart' show aClockRuns;
@@ -49,6 +50,16 @@ typedef PixelNotSaid = ({String asked, String instead, DateTime askedAt});
 ///   screen was read for Windows.
 /// - ONCE: after a pixel not said back, no other is asked this run.
 ///
+/// 🚨AND AT ONCE, whatever the screen is at, AS THE APP'S OWN WORK COMES
+/// BACK FAR TOO LATE ([late], [askAfterAnAnswer]): a reset's first sign.
+/// Board a-real-gpu-reset-ends-the-app-before-its-save-window, 🔬main PC,
+/// 2026-12-18 19:15: the driver reset under a submit of the canvas's, which
+/// came back 1.86 s on and DONE, its device and the watch's saying nothing;
+/// the pixel of the next rest was the first word of it, 2.8 s after that.
+/// ⛔Only where a draw on a lost context ends that draw alone
+/// ([LostScreen.outlivesALoss]): with Flutter's own engine it ended the
+/// process, and this is the one pixel asked where a loss is likely.
+///
 /// 🚨A PIXEL NOT SAID BACK IS A WORD OF A LOSS
 /// ([LostScreen.sayThePixelNotSaid]): written, and said to the runner,
 /// which takes it through the door the watch's word goes through — the
@@ -67,6 +78,16 @@ abstract final class ScreenCanary {
   // is written within seconds of it, for one pixel drawn each.
   static const Duration every = Duration(seconds: 5);
 
+  /// How long the GPU was at what the app handed it, for its coming back to
+  /// be asked of with a pixel ([askAfterAnAnswer]).
+  ///
+  /// 📏Between what work takes and what a reset does: the canvas's submits
+  /// were back in 1–36 ms before that reset, and the longest single one
+  /// measured took 207 ms (Galaxy Tab, every row's ghosts in place,
+  /// 2026-12-19); the submit the reset took was back after 1.86 s — Windows
+  /// gives a GPU 2 s to answer before it resets it.
+  static const Duration late = Duration(milliseconds: 1500);
+
   /// The pixel the screen's context did not say back, once one was not
   /// this run — null till then.
   static ValueListenable<PixelNotSaid?> get notSaid => _notSaid;
@@ -81,6 +102,7 @@ abstract final class ScreenCanary {
   /// Asks for the app's lifetime: `main`, once.
   static void install() {
     _asks ??= Timer.periodic(every, (_) => unawaited(ask()));
+    GpuEngine.heardDone = (waited) => unawaited(askAfterAnAnswer(waited));
   }
 
   /// Test seam: the clock the screen's rest and a late timer are told by.
@@ -99,10 +121,27 @@ abstract final class ScreenCanary {
   /// else the runner's watch, and a pixel where it says its device stands.
   @visibleForTesting
   static Future<void> ask() async {
-    if (_asking || _notSaid.value != null || LostScreen.hasGone) {
+    if (aClockRuns() || _now().difference(RasterWatch.handedOverAt) <= rest) {
       return;
     }
-    if (aClockRuns() || _now().difference(RasterWatch.handedOverAt) <= rest) {
+    await _askWhereItMay();
+  }
+
+  /// The GPU finished what the app handed it, and it went as [waited] says:
+  /// one asking now where it was at it for [late] or longer, though the
+  /// screen does not rest.
+  @visibleForTesting
+  static Future<void> askAfterAnAnswer(GpuWaited waited) async {
+    if (waited.polledMicros < late.inMicroseconds ||
+        !await LostScreen.outlivesALoss()) {
+      return;
+    }
+    await _askWhereItMay();
+  }
+
+  /// One asking, where none is under way and the screen is not known gone.
+  static Future<void> _askWhereItMay() async {
+    if (_asking || _notSaid.value != null || LostScreen.hasGone) {
       return;
     }
     _asking = true;
@@ -199,6 +238,7 @@ abstract final class ScreenCanary {
   static void debugForget() {
     _asks?.cancel();
     _asks = null;
+    GpuEngine.heardDone = null;
     _asking = false;
     _asked = 0;
     _notSaid.value = null;

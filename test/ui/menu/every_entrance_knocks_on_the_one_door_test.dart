@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import '../../helpers/os_clipboard_stand_in.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
@@ -258,14 +259,16 @@ void main() {
       }
     });
 
+    // A2 is read through a copy of the app's own, as a picture from Drive or
+    // the phone's photos is. ↩️It was in another folder of the person's, and
+    // pictures of two of those run apart since F-741 (2026-12-22).
     testWidgets('a picture added beside one of its run joins its row', (
       tester,
     ) async {
       final a1 = await picture(tester, 'A1.png');
-      final other = Directory('${folder.path}/other')..createSync();
-      final a2 = spelled(
-        (await tester.runAsync(() => writeSolidPng(other, 'A2.png')))!,
-      );
+      final a2 = SessionScratch.freshOpenedCopy('A2.png');
+      addTearDown(() => SessionScratch.letOpenedCopyGo(a2));
+      await tester.runAsync(() => writeSolidPng(File(a2).parent, 'A2.png'));
       await openOn(tester, a1);
       pickerAnswers([granted(a2)]);
 
@@ -322,13 +325,17 @@ void main() {
 
   // 🗣️I-189-Q1 (유저 2026-12-04): 「「파일 열기 ▸」 둘째 단」 — files, the
   // photo library and the camera; the window's 「파일 추가」 opens the same
-  // three. -Q2 「흐리게(누를 수 없음)」 and -Q4 「지금은 흐리게 — 모바일
-  // 먼저」: on a desktop the photo library and the camera are dim.
-  group('「파일 열기 ▸」 and 「파일 추가」 — files, photos, camera (I-189)', () {
+  // list. -Q2 「흐리게(누를 수 없음)」 and -Q4 「지금은 흐리게 — 모바일
+  // 먼저」: on a desktop the photo library and the camera are dim. And the
+  // OS's clipboard (유저 2026-12-20: 「파일열기에 클립보드버튼 만들어서 거기
+  // 입구로」), dim while no picture is on it.
+  group('「파일 열기 ▸」 and 「파일 추가」 — files, photos, camera (I-189), '
+      'clipboard', () {
     const rows = [
       'menu-file-open',
       'menu-file-open-photos',
       'menu-file-open-camera',
+      'menu-file-open-clipboard',
     ];
     final asked = <PhotoSource>[];
 
@@ -357,10 +364,16 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(asked, isEmpty, reason: 'a dim row asks no window');
+      expect(
+        find.byKey(const ValueKey<String>('app-notice-close')),
+        findsNothing,
+        reason: 'nor does the clipboard say that it has none',
+      );
     }
 
-    testWidgets('🚨the menu\'s second level is the three — the photo library '
-        'and the camera dim on a desktop', (tester) async {
+    testWidgets('🚨the menu\'s second level is the four — the photo library '
+        'and the camera dim on a desktop, the clipboard with no picture on '
+        'it', (tester) async {
       photosAnswer(const []);
       await pumpApp(tester);
       await tapKey(tester, 'top-strip-project-button');
@@ -372,7 +385,7 @@ void main() {
       await tapTheDimRows(tester);
     });
 
-    testWidgets('🚨「파일 추가」 opens the same three over the window, dim the '
+    testWidgets('🚨「파일 추가」 opens the same four over the window, dim the '
         'same', (tester) async {
       photosAnswer(const []);
       await openOn(tester, await picture(tester, 'A1.png'));
@@ -383,6 +396,43 @@ void main() {
         expect(find.byKey(ValueKey<String>(key)), findsOneWidget, reason: key);
       }
       await tapTheDimRows(tester);
+    });
+
+    testWidgets('🚨the clipboard\'s picture comes into the window as an opened '
+        'copy, let go when it closes — and from 「파일 추가」 joins the one '
+        'that stands', (tester) async {
+      final clipboard = standInForTheOsClipboard();
+      final png = await picture(tester, 'copied.png');
+      clipboard.copiedElsewhere(
+        (await tester.runAsync(() => File(png).readAsBytes()))!,
+      );
+      await pumpApp(tester);
+
+      await tapKey(tester, 'top-strip-project-button');
+      await tapKey(tester, 'menu-file-open-from');
+      await tapToTheWindow(tester, 'menu-file-open-clipboard');
+
+      final copy = handed(tester).single!;
+      expect(SessionScratch.isOpenedCopy(copy), isTrue);
+      final row = find.byKey(
+        ValueKey<String>('import-row-${AppText.strings.clipboardName}.png'),
+      );
+      expect(row, findsOneWidget);
+
+      await tapKey(tester, 'import-add-files');
+      await tester.tap(
+        find.byKey(const ValueKey<String>('menu-file-open-clipboard')),
+      );
+      expect(
+        await settleAsync(tester, () => row.evaluate().length == 2),
+        isTrue,
+        reason: 'two copies of its one name, in the one window',
+      );
+      expect(find.byType(ImportDialog), findsOneWidget);
+      await settleLoadedPages(tester);
+
+      await tapKey(tester, 'import-cancel-button');
+      expect(File(copy).existsSync(), isFalse, reason: 'let go with it');
     });
 
     testWidgets('on a tablet the photo library\'s photos come into the window '

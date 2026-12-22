@@ -2,6 +2,7 @@ import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
 import 'camera_instruction.dart';
 import 'canvas_size.dart';
+import 'label_words.dart';
 import 'export_overrides.dart';
 import 'layer.dart';
 import 'layer_link_registry.dart';
@@ -82,6 +83,7 @@ class Project {
     this.seLinesRead = defaultProjectSeLinesRead,
     this.timesheetInfo = TimesheetInfo.empty,
     CameraInstructionSet? cameraInstructions,
+    this.labelWords = LabelWords.none,
     List<MediaAsset> mediaAssets = const [],
     int trailingFrames = 0,
     List<ProjectTimeline>? timelines,
@@ -262,6 +264,11 @@ class Project {
   /// standard 撮影 terms and is user-editable.
   final CameraInstructionSet cameraInstructions;
 
+  /// The colour labels' short forms and suffix letters where this work
+  /// writes its own (each-labels-short-form-and-suffix-are-set-from-its-
+  /// list) — none where it goes by the app's.
+  final LabelWords labelWords;
+
   /// The media pool the browser panel lists, keyed by absolute path.
   /// Loading reconciles it against every clip reference, so a project
   /// always opens with a complete pool.
@@ -351,6 +358,7 @@ class Project {
     bool? seLinesRead,
     TimesheetInfo? timesheetInfo,
     CameraInstructionSet? cameraInstructions,
+    LabelWords? labelWords,
     List<MediaAsset>? mediaAssets,
     List<MediaFolder>? mediaFolders,
     MediaViewerBookmarks? mediaViewerBookmarks,
@@ -400,6 +408,7 @@ class Project {
       seLinesRead: seLinesRead ?? this.seLinesRead,
       timesheetInfo: timesheetInfo ?? this.timesheetInfo,
       cameraInstructions: cameraInstructions ?? this.cameraInstructions,
+      labelWords: labelWords ?? this.labelWords,
       mediaAssets: mediaAssets ?? this.mediaAssets,
       mediaFolders: mediaFolders ?? this.mediaFolders,
       linkRegistry: linkRegistry ?? this.linkRegistry,
@@ -440,6 +449,7 @@ class Project {
     if (!seLinesRead) 'seLinesAsWritten': true,
     'timesheetInfo': timesheetInfo.toJson(),
     'cameraInstructions': cameraInstructions.toJson(),
+    if (!labelWords.isNone) 'labelWords': labelWords.toJson(),
     'mediaAssets': mediaAssets.map((asset) => asset.toJson()).toList(),
     // Omitted when empty: a pool of no folder keeps the JSON it had before
     // the pool had folders.
@@ -524,6 +534,7 @@ class Project {
           : CameraInstructionSet.fromJson(
               json['cameraInstructions'] as Map<String, dynamic>,
             ),
+      labelWords: LabelWords.fromJson(json['labelWords']),
       mediaAssets: reconciledMediaAssets(storedAssets, [
         for (final timeline in timelines) ...timeline.tracks,
       ]),
@@ -578,6 +589,7 @@ class Project {
           other.seLinesRead == seLinesRead &&
           other.timesheetInfo == timesheetInfo &&
           other.cameraInstructions == cameraInstructions &&
+          other.labelWords == labelWords &&
           listEquals(other.mediaAssets, mediaAssets) &&
           listEquals(other.mediaFolders, mediaFolders) &&
           other.linkRegistry == linkRegistry &&
@@ -600,7 +612,7 @@ class Project {
     background,
     _stage,
     timesheetInfo,
-    cameraInstructions,
+    (cameraInstructions, labelWords),
     Object.hashAll(mediaAssets),
     Object.hashAll(mediaFolders),
     linkRegistry,

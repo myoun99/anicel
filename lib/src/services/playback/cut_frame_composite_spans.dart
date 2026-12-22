@@ -60,46 +60,61 @@ List<CutFrameCompositeSpan> computeCutFrameCompositeSpans({
   required Cut cut,
   required ({int startIndex, int endIndexExclusive}) frames,
   required BrushFrameRevisionResolver revisionOf,
-}) {
+}) => spansBySignature(
+  frames,
+  (frameIndex) => computeCutFrameCompositeSignature(
+    cut: cut,
+    frameIndex: frameIndex,
+    revisionOf: revisionOf,
+  ),
+);
+
+/// [frames] cut into maximal runs of frames that share the one signature
+/// [signatureAt] says of each: a cut's ([computeCutFrameCompositeSpans]),
+/// or of a picture drawn apart from it.
+List<CutFrameCompositeSpan> spansBySignature(
+  ({int startIndex, int endIndexExclusive}) frames,
+  CutFrameCompositeSignature Function(int frameIndex) signatureAt,
+) {
   final spans = <CutFrameCompositeSpan>[];
-  CutFrameCompositeSignature? current;
-  var start = 0;
   for (
     var frameIndex = frames.startIndex;
     frameIndex < frames.endIndexExclusive;
     frameIndex++
   ) {
-    final signature = computeCutFrameCompositeSignature(
-      cut: cut,
-      frameIndex: frameIndex,
-      revisionOf: revisionOf,
-    );
-    if (current == null) {
-      current = signature;
-      start = frameIndex;
-      continue;
-    }
-    if (signature == current) {
-      continue;
-    }
-    spans.add(
-      CutFrameCompositeSpan(
-        start: start,
-        endExclusive: frameIndex,
-        signature: current,
-      ),
-    );
-    current = signature;
-    start = frameIndex;
-  }
-  if (current != null) {
-    spans.add(
-      CutFrameCompositeSpan(
-        start: start,
-        endExclusive: frames.endIndexExclusive,
-        signature: current,
-      ),
+    joinCompositeSpan(
+      spans,
+      start: frameIndex,
+      endExclusive: frameIndex + 1,
+      signature: signatureAt(frameIndex),
     );
   }
   return spans;
+}
+
+/// `[start, endExclusive)`, whose frames share [signature], put after
+/// [spans] — one with the last where it goes on from it: the maximal runs
+/// [computeCutFrameCompositeSpans] cuts, and a table of them keeps whatever
+/// pieces it was told in (`knownCompositeStructureSpansIn`).
+void joinCompositeSpan(
+  List<CutFrameCompositeSpan> spans, {
+  required int start,
+  required int endExclusive,
+  required CutFrameCompositeSignature signature,
+}) {
+  final last = spans.lastOrNull;
+  final goesOn =
+      last != null &&
+      last.endExclusive == start &&
+      last.signature == signature;
+  if (goesOn) {
+    spans.removeLast();
+  }
+  spans.add(
+    CutFrameCompositeSpan(
+      start: goesOn ? last.start : start,
+      endExclusive: endExclusive,
+      signature: goesOn ? last.signature : signature,
+    ),
+  );
 }

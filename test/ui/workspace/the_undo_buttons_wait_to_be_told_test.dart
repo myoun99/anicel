@@ -1,0 +1,86 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/services/command.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
+
+import '../../helpers/app_icon_button_probe.dart';
+
+/// 🚨THE RAIL'S ↶ ↷ DO NOT BLINK FOR A STROKE THAT CHANGED NOTHING (card
+/// a-stroke-told-the-same-keeps-its-undo-step): its step is filed at pen-up
+/// and goes a few frames later, once the GPU has said so — and the buttons
+/// stand as they stood till then. 🗣️유저 2026-08-12: 「한프레임 보이는건
+/// 무조건걸리고 싫어」.
+void main() {
+  for (final nothing in [true, false]) {
+    testWidgets('a step told it changed ${nothing ? 'nothing' : 'something'}',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+      );
+      await tester.pumpAndSettle();
+      final history = tester
+          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+          .session
+          .historyManager;
+      (bool, bool) lit() => (
+        _lit(tester, 'undo-button'),
+        _lit(tester, 'redo-button'),
+      );
+      expect(lit(), (false, false), reason: '⛔premise: nothing done yet');
+      history
+        ..execute(_Step())
+        ..undo();
+      await tester.pump();
+      expect(lit(), (false, true), reason: '⛔premise: one to redo');
+      final step = _Told(changedNothing: nothing);
+
+      history.execute(step);
+      await tester.pump();
+
+      expect(history.canUndo, isTrue, reason: 'LIVENESS: a press undoes it');
+      expect(lit(), (false, true), reason: 'not told yet');
+      step.telling.complete();
+      // One to be told, and one to show it.
+      await tester.pump();
+      await tester.pump();
+      expect(lit(), nothing ? (false, true) : (true, false));
+    });
+  }
+}
+
+bool _lit(WidgetTester tester, String key) =>
+    tester
+        .appIconButton(find.byKey(ValueKey<String>(key)))
+        .onPressed !=
+    null;
+
+class _Step implements Command {
+  @override
+  String get description => 'a step';
+
+  @override
+  void execute() {}
+
+  @override
+  void undo() {}
+}
+
+class _Told extends _Step implements TidiesOnceTold {
+  _Told({required this.changedNothing});
+
+  final Completer<void> telling = Completer();
+
+  @override
+  final bool changedNothing;
+
+  @override
+  Future<void>? get toldAfter => telling.future;
+
+  @override
+  void tidyAfter() {}
+}

@@ -37,104 +37,147 @@ void main() {
       // 데스크톱은 쓰기 힘들지만 dpr높은 디바이스는 쾌적하니까」.
       expect(AppUiScale.ladder, contains(0.5));
       expect(AppUiScale.ladder.first, 0.5);
-      expect(
-        AppUiScale.stepped(0.6, -1),
-        0.5,
-        reason: 'and the keyboard step reaches it like any other stop',
-      );
+    });
+
+    test('🎯100% is what 80% was, and the rest are shares of it', () {
+      // 🗣️유저 2026-12-20: 「이 기준을 지금의 80%를 100%기준으로
+      // 할수있나?」
+      addTearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
+      AppUiScale.stop.value = 1.0;
+      expect(AppUiScale.drawn, 0.8);
+      AppUiScale.stop.value = 0.7;
+      expect(AppUiScale.drawn, closeTo(0.56, 1e-9));
+      AppUiScale.stop.value = 1.5;
+      expect(AppUiScale.drawn, closeTo(1.2, 1e-9));
+    });
+
+    test('🎯a stop of before goes where the table says, each one of them', () {
+      // 🗣️The table the user was shown and settled (2026-12-20, 「좋아
+      // 그렇게하자」): 100% stays 100% — whoever never touched it too — and
+      // the rest land on the stop that draws nearest to what they had.
+      final table = {
+        0.5: 0.6,
+        0.6: 0.8,
+        0.7: 0.9,
+        0.8: 1.0,
+        0.9: 1.1,
+        1.0: 1.0,
+        1.1: 1.4,
+        1.2: 1.5,
+        1.3: 1.5,
+        1.4: 1.5,
+        1.5: 1.5,
+      };
+      expect({
+        for (final before in AppUiScale.ladder)
+          before: AppUiScale.fromBeforeTheBase(before),
+      }, table);
     });
 
     group('🚨I-11: the first-run scale', () {
-      // 유저 2026-08-29: 「폰에서 보니까 **75% ui로 봐도 문제없고 쾌적**」,
-      // and 08-31 on how often it may decide: 「**초기값은 첫 실행 때만**」.
-      // 🗣️2026-10-29 (I-144-Q2 a): 「안드로이드기준 80%해도 될거같은데」 —
-      // Android at 80% whatever its ratio, a phone elsewhere at 80% where
-      // the 75% stood.
-      test('every Android device starts at 80%, its tablets too', () {
-        for (final dpr in [1.0, 1.5, 2.0, 2.5, 3.0, 4.0]) {
-          expect(
-            AppUiScale.firstRunScaleFor(dpr, android: true),
-            0.8,
-            reason: 'dpr $dpr',
-          );
-        }
-      });
+      // 유저 2026-08-31 on how often it may decide: 「**초기값은 첫 실행
+      // 때만**」. 🗣️2026-12-20 on what it says: 「폰은 50%까지 내려도
+      // 좋다고생각. 즉 바뀐 기준대로라면 70%가 될거같은데」 — a phone at
+      // 70%, every other device at 100%.
+      const held = [TargetPlatform.android, TargetPlatform.iOS];
 
-      test('a phone-class ratio elsewhere starts at 80% too', () {
-        for (final dpr in [2.5, 2.75, 3.0, 4.0]) {
-          expect(
-            AppUiScale.firstRunScaleFor(dpr, android: false),
-            0.8,
-            reason: 'dpr $dpr',
-          );
-        }
-      });
-
-      test('⛔a desktop and an iPad keep 100% — nobody said otherwise', () {
-        // An iPad sits at 2.0. Sliding it down would be inventing a
-        // preference out of a gap in what was said.
-        for (final dpr in [1.0, 1.25, 1.5, 2.0]) {
-          expect(
-            AppUiScale.firstRunScaleFor(dpr, android: false),
-            AppUiScale.defaultScale,
-            reason: 'dpr $dpr',
-          );
-        }
-      });
-
-      test('a ratio that is not a number is the default, never a crash', () {
-        // ⛔INFINITY IS NOT 「very dense」, it is a broken reading — the same
-        // answer `snap` gives it. I wrote this case expecting 0.75 on the
-        // grounds that infinite is dense; the implementation disagreed and
-        // the implementation was right. A first run is the ONE launch that
-        // gets to decide, so a nonsense reading has to land on the value
-        // the app has always shipped rather than on a guess.
-        for (final bad in [double.nan, double.infinity, -1.0, 0.0]) {
-          expect(
-            AppUiScale.firstRunScaleFor(bad, android: false),
-            AppUiScale.defaultScale,
-            reason: '$bad',
-          );
-        }
-      });
-
-      test('⛔every answer it can give is ON the ladder', () {
-        // A first-run value off the ladder would show no stop selected in
-        // the settings row — the same bug `snap` exists to prevent.
-        for (final android in [true, false]) {
-          for (final dpr in [0.5, 1.0, 2.0, 2.5, 3.0, 4.0]) {
-            expect(
-              AppUiScale.ladder,
-              contains(AppUiScale.firstRunScaleFor(dpr, android: android)),
-              reason: 'dpr $dpr, android $android',
-            );
+      test('🎯a phone starts at 70%, upright or on its side', () {
+        for (final platform in held) {
+          for (final phone in const [
+            Size(360, 640),
+            Size(390, 844),
+            Size(440, 956),
+          ]) {
+            for (final screen in [phone, phone.flipped]) {
+              expect(
+                AppUiScale.firstRunStopFor(screen, platform: platform),
+                0.7,
+                reason: '$platform $screen',
+              );
+            }
           }
         }
+      });
+
+      test('🎯a tablet starts at 100%, Android and iPad alike', () {
+        // The ratio does not tell them apart: a Galaxy Tab and a phone
+        // share 2.5 and up.
+        for (final platform in held) {
+          for (final tablet in const [
+            Size(600, 960),
+            Size(744, 1133),
+            Size(800, 1280),
+            Size(1032, 1376),
+          ]) {
+            for (final screen in [tablet, tablet.flipped]) {
+              expect(
+                AppUiScale.firstRunStopFor(screen, platform: platform),
+                1.0,
+                reason: '$platform $screen',
+              );
+            }
+          }
+        }
+      });
+
+      test('⛔a desktop starts at 100%, however small its screen', () {
+        for (final platform in TargetPlatform.values) {
+          if (held.contains(platform)) {
+            continue;
+          }
+          expect(
+            AppUiScale.firstRunStopFor(
+              const Size(500, 400),
+              platform: platform,
+            ),
+            1.0,
+            reason: '$platform',
+          );
+        }
+      });
+
+      test('a screen nothing has told yet is no phone', () {
+        // The first launch decides once. Read before the platform says a
+        // size, an empty one is as narrow as they come.
+        for (final platform in held) {
+          expect(AppUiScale.firstRunStopFor(Size.zero, platform: platform), 1.0);
+        }
+      });
+
+      testWidgets('🎯the screen is the DISPLAY: an app beside another on an '
+          'iPad is no phone', (tester) async {
+        // Split in three, an iPad gives an app 375 of its 1024.
+        final display = tester.platformDispatcher.displays.first;
+        addTearDown(display.reset);
+        addTearDown(tester.view.reset);
+        display
+          ..size = const Size(1536, 2048)
+          ..devicePixelRatio = 2;
+        tester.view
+          ..physicalSize = const Size(750, 2048)
+          ..devicePixelRatio = 2;
+        expect(
+          AppUiScale.screenSaidBy(tester.platformDispatcher),
+          const Size(768, 1024),
+        );
+
+        // Where no display says a size, the window's is the next best.
+        display.size = Size.zero;
+        expect(
+          AppUiScale.screenSaidBy(tester.platformDispatcher),
+          const Size(375, 1024),
+        );
       });
     });
 
     test('snap refuses values that would make the ratio a bad divisor', () {
       // The scale multiplies into a number every quantizer DIVIDES by.
-      expect(AppUiScale.snap(0), AppUiScale.defaultScale);
-      expect(AppUiScale.snap(-1.25), AppUiScale.defaultScale);
-      expect(AppUiScale.snap(double.nan), AppUiScale.defaultScale);
-      expect(AppUiScale.snap(double.infinity), AppUiScale.defaultScale);
+      expect(AppUiScale.snap(0), AppUiScale.defaultStop);
+      expect(AppUiScale.snap(-1.25), AppUiScale.defaultStop);
+      expect(AppUiScale.snap(double.nan), AppUiScale.defaultStop);
+      expect(AppUiScale.snap(double.infinity), AppUiScale.defaultStop);
     });
 
-    test('stepped walks the ladder and stops at both ends', () {
-      expect(AppUiScale.stepped(1.0, 1), 1.1);
-      expect(AppUiScale.stepped(1.0, -1), 0.9);
-      expect(
-        AppUiScale.stepped(AppUiScale.ladder.last, 1),
-        AppUiScale.ladder.last,
-      );
-      expect(
-        AppUiScale.stepped(AppUiScale.ladder.first, -1),
-        AppUiScale.ladder.first,
-      );
-      // An off-ladder input snaps first rather than falling off the end.
-      expect(AppUiScale.stepped(1.03, 1), 1.1);
-    });
 
     test('label reads as a percentage with no trailing zero', () {
       expect(AppUiScale.label(1.0), '100%');

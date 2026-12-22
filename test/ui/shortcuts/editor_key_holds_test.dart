@@ -19,6 +19,8 @@ import 'package:anicel/src/ui/shortcuts/shortcut_activator_codec.dart'
     show modifiersAloneActivator;
 import 'package:anicel/src/ui/shortcuts/shortcut_presets.dart';
 
+import '../../helpers/a_hold_over.dart';
+
 /// 🗣️I-15 (유저 2026-09-11): 「단축키에 이동? 추가 … 기본값을 … 스페이스바로
 /// 이동 … 스포이드는 그대로 해서 누르는동안 툴 바뀌도록. 툴 바껴서 해당툴을
 /// 사용한다는 심플한 규칙」 — one law for every held input: while it is held
@@ -70,11 +72,7 @@ void main() {
     bindings = EditorShortcutBindings()..setPreset(ShortcutPreset.anicel);
     holds = EditorKeyHolds(
       bindings: bindings,
-      temporaryTool: TemporaryTool(
-        memory: memory,
-        current: () => tool.value,
-        bring: (held) => tool.value = tool.value.copyWith(tool: held),
-      ),
+      temporaryTool: holdOver(tool, memory: memory),
       strokeLive: strokeLive,
     );
     // The hand on a canvas, where Alt is the eyedropper (F-658-Q2).
@@ -613,11 +611,7 @@ void main() {
   ) async {
     await pumpRoad(tester);
     // PEN-7a: the barrel button mapped to the eraser, held.
-    final penButton = TemporaryTool(
-      memory: memory,
-      current: () => tool.value,
-      bring: (held) => tool.value = tool.value.copyWith(tool: held),
-    );
+    final penButton = holdOver(tool, memory: memory);
     penButton.hold(CanvasTool.eraser);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     expect(tool.value.tool, CanvasTool.eyedropper);

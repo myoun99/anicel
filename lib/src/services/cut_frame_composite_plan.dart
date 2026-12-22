@@ -1,8 +1,7 @@
-import 'dart:collection';
-
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../core/collection_equality.dart' show listEquals, listsMatch;
+import '../core/tree_nodes.dart' show preorderNodes;
 import '../models/attached_layer_resolve.dart';
 import '../models/bitmap_surface.dart';
 import '../models/canvas_point.dart';
@@ -15,16 +14,19 @@ import '../models/frame.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_blend_mode.dart';
+import '../models/layer_color.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_folder.dart';
 import '../models/layer_id.dart';
 import '../models/movie_cel.dart';
 import '../models/property_track.dart';
 import '../models/timeline_coverage.dart';
-import '../models/timeline_exposure.dart';
+import '../models/track_matte.dart';
+import '../models/track_matte_resolve.dart';
 import '../models/transform_track.dart';
-import 'layer_pose_matrix.dart' show pictureMoved;
+import 'layer_pose_matrix.dart' show canvasToArtwork, pictureMoved;
 import 'layer_pose_paint.dart';
+import 'mask_cut.dart' show withMasksLaid;
 import 'cel_numbered_row.dart';
 import 'cel_text_laying.dart';
 
@@ -150,13 +152,21 @@ double resolveLayerEffectiveOpacityAt({
 /// while the carrier's fx is on (R8). Unclamped: the composite folds the
 /// folders' strength in before it clamps ([_resolveLayerNode]).
 double _ownStrengthAt(Layer layer, Layer carrier, int frameIndex) =>
+    layer.opacity * resolveAnimatedOpacityAt(carrier, frameIndex);
+
+/// [carrier]'s animated Opacity sample at [frameIndex] — 1 while its
+/// TRANSFORM switch is off: an animated opacity is transform FX, where the
+/// STATIC one is a display property and stays.
+///
+/// What a file lays a row by whose picture holds the static one already:
+/// After Effects' layer of a row's cels (`aeCompsOf`).
+double resolveAnimatedOpacityAt(Layer carrier, int frameIndex) =>
     carrier.transformEnabled
-    ? layer.opacity *
-          resolveOpacityTrackAt(
-            carrier.transformTrack.opacity,
-            carrier.transformReadFrame(frameIndex),
-          )
-    : layer.opacity;
+    ? resolveOpacityTrackAt(
+        carrier.transformTrack.opacity,
+        carrier.transformReadFrame(frameIndex),
+      )
+    : 1.0;
 
 /// Resolves the drawable surface for a layer's frame (e.g. by replaying the
 /// brush store's paint commands); `null` when the frame has no artwork.
@@ -241,6 +251,17 @@ class CutFrameCompositeEntry extends CutFrameCompositeRow {
     placement: placement,
     effects: paint.effects,
   );
+
+  /// The same row lying at [placement].
+  CutFrameCompositeEntry lyingAt(LayerPlacement? placement) =>
+      CutFrameCompositeEntry(
+        layer: layer,
+        frame: frame,
+        opacity: opacity,
+        blendMode: blendMode,
+        placement: placement,
+        effects: effects,
+      );
 
   @override
   CutFrameCompositeEntry paintedNormal() => CutFrameCompositeEntry(
@@ -447,13 +468,14 @@ final class CutFrameCompositeGhost extends CutFrameCompositeRow {
 /// clips to, is cut or cuts as ONE picture — its members as one — even a
 /// pass-through one. Asked of the rows as they stand, never of what shows
 /// at the frame: hiding a row clipped to the folder must not change how
-/// the folder's members blend.
+/// the folder's members blend. And a MATTE, which cuts the same way: one
+/// picture ([isOnePicture]).
 bool folderNeedsCompositeBuffer({
   required Cut cut,
   required Layer folder,
   required int frameIndex,
 }) {
-  if (folder.blendMode.isolatesGroup || meetsAClip(cut, folder)) {
+  if (folder.blendMode.isolatesGroup || isOnePicture(cut, folder)) {
     return true;
   }
   if (resolveFolderEffectsAt(
@@ -473,6 +495,32 @@ bool folderNeedsCompositeBuffer({
 /// ([Layer.clipsToBelow]), on a row that can clip ([LayerKind.takesClipping]).
 bool clipsToLayerBelow(Layer layer) =>
     layer.clipsToBelow && layer.kind.takesClipping;
+
+/// The colour [layer] shows in ([Layer.layerColor]): its own, switched on,
+/// on a row that takes one ([LayerKind.takesLayerColor]) — null for a row
+/// that shows as drawn.
+LayerColor? layerColorShownBy(Layer layer) => switch (layer.layerColor) {
+  final color? when color.isOn && layer.kind.takesLayerColor => color,
+  _ => null,
+};
+
+/// [layerColorShownBy] for [row] of [cut] — none where [cut] has no such
+/// row.
+LayerColor? layerColorOfRow(Cut cut, LayerId row) =>
+    switch (cut.layers.byId(row)) {
+      final layer? => layerColorShownBy(layer),
+      null => null,
+    };
+
+/// [chain] — all that is run over [layer]'s picture — and after it the
+/// colour the row shows in ([layerColorShownBy], [layerColorStep]).
+List<ResolvedLayerEffect> _inItsColor(
+  Layer layer,
+  List<ResolvedLayerEffect> chain,
+) => switch (layerColorShownBy(layer)) {
+  final color? => [...chain, layerColorStep(color)],
+  null => chain,
+};
 
 /// What [row] clips to when it clips to the layer below — the BASE: the
 /// first row under it in its own folder that does not clip itself
@@ -499,11 +547,16 @@ Layer? clipBaseOf(Cut cut, Layer row) {
 
 /// Whether [row] is cut or cuts by the clip law (I-92) — it clips to the
 /// layer below, or one clips to it — and so meets the clip as ONE picture:
-/// a folder its members as one ([folderNeedsCompositeBuffer]), a row with
-/// its cel number's letters ([celNumberedRow]). Asked of the rows as they
-/// stand, not of what shows at a frame.
+/// [isOnePicture]. Asked of the rows as they stand, not of what shows at a
+/// frame.
 bool meetsAClip(Cut cut, Layer row) =>
     clipsToLayerBelow(row) || _isClipBase(cut, row);
+
+/// Whether [row] goes into [cut]'s picture as ONE picture: where it meets a
+/// clip ([meetsAClip]), and where a matte cuts it ([trackMatteOf]) — a
+/// folder its members as one, a row with its cel number's letters.
+bool isOnePicture(Cut cut, Layer row) =>
+    meetsAClip(cut, row) || trackMatteOf(cut.layers, row) != null;
 
 /// Whether a row clips to [row] ([clipBaseOf]): the nearest row of its
 /// folder above it, of those in the picture, clips to the layer below.
@@ -702,7 +755,8 @@ final class ClipPlacing<P> {
   }
 }
 
-/// A folder's own effect chain at [frameIndex].
+/// A folder's own effect chain at [frameIndex], and the colour it shows in
+/// after it ([_inItsColor]).
 ///
 /// R8: every effect carries its OWN switch ([LayerEffect.enabled]), so
 /// there is nothing row-wide left to ask here. The layer-label master turns
@@ -713,12 +767,33 @@ List<ResolvedLayerEffect> resolveFolderEffectsAt({
   required Layer folder,
   required int frameIndex,
 }) {
-  return resolveLayerEffectsAt(
-    effects: folder.effects,
-    frameIndex: frameIndex,
-    blocks: folder.fxBlocks,
-    worn: (owner: folder.id, wearer: folder.id),
+  return _inItsColor(
+    folder,
+    resolveLayerEffectsAt(
+      effects: folder.effects,
+      frameIndex: frameIndex,
+      blocks: folder.fxBlocks,
+      worn: (owner: folder.id, wearer: folder.id),
+    ),
   );
+}
+
+/// The chain of [row] — a folder or an adjustment layer of [cut], whose
+/// picture is the canvas's — at [frameIndex], its masks laid where the row
+/// is ([layerPlacementAt]): they move with it, as its box shows them, and
+/// the rest of its chain runs on the canvas.
+List<ResolvedLayerEffect> effectsOnTheCanvas(
+  Cut cut,
+  Layer row,
+  int frameIndex,
+) {
+  final effects = resolveFolderEffectsAt(folder: row, frameIndex: frameIndex);
+  return effects.every((effect) => effect.drawn == null)
+      ? effects
+      : withMasksLaid(
+          effects,
+          layerPlacementAt(cut: cut, layer: row, frameIndex: frameIndex),
+        );
 }
 
 /// A folder's own effective opacity at [frameIndex]: static × the animated
@@ -728,13 +803,7 @@ double resolveFolderOpacityAt({
   required Layer folder,
   required int frameIndex,
 }) {
-  return (folder.opacity *
-          (folder.transformEnabled
-              ? resolveOpacityTrackAt(
-                  folder.transformTrack.opacity,
-                  folder.transformReadFrame(frameIndex),
-                )
-              : 1.0))
+  return (folder.opacity * resolveAnimatedOpacityAt(folder, frameIndex))
       .clamp(0.0, 1.0)
       .toDouble();
 }
@@ -808,17 +877,11 @@ resolveFolderChainAt({
     // opacity — the layer fx switch's exact contract. Its static opacity
     // and blend are display properties, not FX, so they stay (matching a
     // bypassed layer, whose static opacity also survives).
-    final fxEnabled = folder.transformEnabled;
     if (!buffered) {
-      opacityFactor *=
-          (folder.opacity *
-                  (fxEnabled
-                      ? resolveOpacityTrackAt(
-                          folder.transformTrack.opacity,
-                          folder.transformReadFrame(frameIndex),
-                        )
-                      : 1.0))
-              .clamp(0.0, 1.0);
+      opacityFactor *= resolveFolderOpacityAt(
+        folder: folder,
+        frameIndex: frameIndex,
+      );
     }
     if (_folderPoseAt(folder, frameIndex, cut.canvasSize) case final pose?) {
       poses.add(pose);
@@ -1163,6 +1226,37 @@ List<CutFrameCompositeEntry> resolveCutFrameCompositeEntries({
   );
 }
 
+/// The mattes that cut [layer]'s pixels at [frameIndex], as a FLAT read
+/// takes them (beside [flatClipOf]): its own and those of the folders it
+/// stands in ([trackMatteOf]) — each as the entries its row draws there,
+/// bottom → top, and what of their picture cuts. ⚠️A folder that lends its
+/// shape is its members alone: its own strength and chain are a buffer's,
+/// which no flat read knows.
+List<({List<CutFrameCompositeEntry> drawn, MatteReading by})> flatMattesOf({
+  required Cut cut,
+  required Layer layer,
+  required int frameIndex,
+}) => [
+  for (final row in [
+    layer,
+    ..._stackOf(cut).folders.ancestryOf(layer.folderId),
+  ])
+    if (trackMatteOf(cut.layers, row) case final matte?)
+      (
+        drawn: [
+          for (final node in preorderNodes(
+            rowAsRead(cut: cut, row: matte.row, frameIndex: frameIndex) ??
+                const <CompositeNode<CutFrameCompositeRow>>[],
+          ))
+            if (node case CompositeLeaf<CutFrameCompositeRow>(
+              payload: final CutFrameCompositeEntry entry,
+            ))
+              entry,
+        ],
+        by: matte.by,
+      ),
+];
+
 /// The cel [layerId] exposes at [frameIndex] in [cut] — the one this plan
 /// composites for that row, asked before any gate (eye, opacity, folder), so
 /// it names what the row SHOWS there rather than whether it is drawn. Null
@@ -1238,20 +1332,53 @@ List<LayerEffect> chainWornBy(Cut cut, Layer layer) {
   return painting == null ? const [] : _wornChain(layer, painting.carrier);
 }
 
-/// The blocks the chain [layer] wears ([chainWornBy]) steps on where it is
-/// read by the block — its OWNER's, the base's for an attach row (I-120):
-/// the fx are the base's. Null where it wears none.
-SplayTreeMap<int, TimelineExposure>? chainBlocksOf(Cut cut, Layer layer) =>
-    _paintingRowOf(cut, layer)?.carrier.fxBlocks;
+/// All that is run over [layer]'s picture in [cut] at [frameIndex]: the
+/// chain it wears ([chainWornBy]) — of it, the links an output keeps
+/// ([kept]) — and the colour it shows in. Empty for a row that paints
+/// nothing of its own.
+///
+/// ⛔ONE answer for a route that lays a row apart from its cut's picture —
+/// a delivery cel, a ghost: ↩️each put the chain, its blocks and how it is
+/// worn together by itself, and what is laid after the chain would have had
+/// to be told to each.
+List<ResolvedLayerEffect> rowEffectsAt(
+  Cut cut,
+  Layer layer,
+  int frameIndex, {
+  List<LayerEffect> Function(List<LayerEffect> chain)? kept,
+}) => switch (_paintingRowOf(cut, layer)) {
+  (:final carrier, base: _) => _rowEffects(
+    layer,
+    carrier,
+    frameIndex,
+    kept: kept,
+  ),
+  null => const [],
+};
 
-/// How [layer] wears the chain it wears ([chainWornBy]): its OWNER's — the
-/// base's for an attach row — over its own picture. Null where it wears
-/// none.
-EffectWorn? chainWornAs(Cut cut, Layer layer) =>
-    switch (_paintingRowOf(cut, layer)) {
-      (:final carrier, base: _) => (owner: carrier.id, wearer: layer.id),
-      null => null,
-    };
+/// [rowEffectsAt], of a row whose [carrier] is known.
+///
+/// A chain read by the block steps on its OWNER's blocks — the base's, for
+/// an attach row that wears it (I-120): the fx are the base's, over the
+/// row's own picture. The colour is the ROW's, as its blend and its static
+/// opacity are: an attach row is drawn over its base in one of its own.
+List<ResolvedLayerEffect> _rowEffects(
+  Layer layer,
+  Layer carrier,
+  int frameIndex, {
+  List<LayerEffect> Function(List<LayerEffect> chain)? kept,
+}) {
+  final worn = _wornChain(layer, carrier);
+  return _inItsColor(
+    layer,
+    resolveLayerEffectsAt(
+      effects: kept == null ? worn : kept(worn),
+      frameIndex: frameIndex,
+      blocks: carrier.fxBlocks,
+      worn: (owner: carrier.id, wearer: layer.id),
+    ),
+  );
+}
 
 List<LayerEffect> _wornChain(Layer layer, Layer carrier) =>
     carrier.id == layer.id
@@ -1296,12 +1423,7 @@ List<LayerEffect> _wornChain(Layer layer, Layer carrier) =>
         layer: layer,
         frameIndex: frameIndex,
       ),
-      effects: resolveLayerEffectsAt(
-        effects: _wornChain(layer, painting.carrier),
-        frameIndex: frameIndex,
-        blocks: painting.carrier.fxBlocks,
-        worn: (owner: painting.carrier.id, wearer: layer.id),
-      ),
+      effects: _rowEffects(layer, painting.carrier, frameIndex),
     ),
   );
 }
@@ -1364,14 +1486,7 @@ CutFrameCompositeRow? _resolveLayerNode(
   // Each effect carries its own ([LayerEffect.enabled]) and the master
   // writes them all, so gating here too would make the row switch reach
   // effects it had not turned off.
-  // A chain read by the block steps on its OWNER's blocks — the base's, for
-  // an attach row that wears it (I-120): the fx are the base's.
-  final effects = resolveLayerEffectsAt(
-    effects: _wornChain(layer, fxCarrier),
-    frameIndex: frameIndex,
-    blocks: fxCarrier.fxBlocks,
-    worn: (owner: fxCarrier.id, wearer: layer.id),
-  );
+  final effects = _rowEffects(layer, fxCarrier, frameIndex);
   // The placement is [layerPlacementAt]'s: the same own part, under the
   // folder poses this walk already gathered with the chain's gates.
   final combined = placementUnderFolders(
@@ -1453,12 +1568,7 @@ _adjustmentScopeNode({
     return null;
   }
   // R8: per-effect switches gate this, like every other row's chain.
-  final effects = resolveLayerEffectsAt(
-    effects: adjustment.effects,
-    frameIndex: frameIndex,
-    blocks: adjustment.fxBlocks,
-    worn: (owner: adjustment.id, wearer: adjustment.id),
-  );
+  final effects = effectsOnTheCanvas(cut, adjustment, frameIndex);
   if (effects.isEmpty) {
     return null;
   }
@@ -1535,7 +1645,7 @@ List<CompositeNode<CutFrameCompositeRow>> resolveCutFrameCompositeTree({
 }) => _layTree(
   cut: cut,
   frameIndex: frameIndex,
-  onScreen: (live: liveLayerId, ghostsOf: ghostsOf),
+  besides: (live: liveLayerId, ghostsOf: ghostsOf, apartFrom: null),
   ownNodesOf: (layer) => _ownNodesAt(cut, layer, (
     frameIndex: frameIndex,
     foldBufferedFolders: false,
@@ -1543,13 +1653,84 @@ List<CompositeNode<CutFrameCompositeRow>> resolveCutFrameCompositeTree({
   )),
 );
 
-/// What a picture of the screen lays besides the film
-/// ([resolveCutFrameCompositeTree]): the row drawn on, and each row's
-/// ghosts — neither, for the film.
-typedef _OnScreen = ({
+/// What a tree is laid of besides its cut as the film holds it
+/// ([_layTree]): the row drawn on and each row's ghosts, for a picture of
+/// the screen ([resolveCutFrameCompositeTree]), and the cut a picture
+/// drawn apart reads ([treeDrawnApart]) — none of them, for the film.
+typedef _Besides = ({
   LayerId? live,
   List<CutFrameCompositeGhost> Function(Layer row)? ghostsOf,
+  CutApart? apartFrom,
 });
+
+/// A cut made to draw some of the rows of another by themselves — a
+/// merge's, a RASTERIZE's: the [cut] that holds them as they are drawn, and
+/// the one it is made [of], where the rows their pictures read stand — and
+/// the [space] they are drawn in: where that lies on the canvas at a frame
+/// of it, null where it is the canvas.
+///
+/// 🚨WHAT A PICTURE READS IT READS WHERE THAT IS (card an-fx-rasterized-
+/// loses-a-map-that-is-a-folder, 캔버스 베이스 2026-12-20): in the cut as it
+/// stands, as the canvas reads it ([rowAsRead]), and seen from where the
+/// picture is drawn. ↩️The cut that drew it took the rows it read along,
+/// each by itself, and a merge what those were drawn of: a blur map that is
+/// a folder was baked without what it holds, an attach row's without its
+/// base, one in a moved folder without the move — and where the row blurred
+/// was moved itself, which stays on the row and off its cels, the map lay
+/// where the canvas has it, beside the picture.
+typedef CutApart = ({
+  Cut cut,
+  Cut of,
+  LayerPlacement? Function(int frameIndex) space,
+});
+
+/// [apart]'s rows at [frameIndex] as the film composites them, what their
+/// chains and mattes read of the cut they are from ([CutApart]).
+List<CompositeNode<CutFrameCompositeRow>> treeDrawnApart(
+  CutApart apart,
+  int frameIndex,
+) => _layTree(
+  cut: apart.cut,
+  frameIndex: frameIndex,
+  besides: (live: null, ghostsOf: null, apartFrom: apart),
+  ownNodesOf: (layer) => _ownNodesAt(apart.cut, layer, (
+    frameIndex: frameIndex,
+    foldBufferedFolders: false,
+    liveLayerId: null,
+  )),
+);
+
+/// [row] at [frameIndex] as a picture drawn [apart] reads it: as the cut it
+/// is from draws it ([_rowAsRead]), each row where it lies seen from the
+/// space the picture is drawn in — a row that lies just there, at no
+/// placement at all. As the canvas has it where that space has collapsed:
+/// the picture shows nothing there.
+// ⏳Where what is read is a folder that wears masks or a chain of its own,
+// those stay the canvas's: no tree lays a folder's chain in another space
+// (composite_tree_plan's `_bufferOf` says so of a posed row's on screen).
+List<CompositeNode<CutFrameCompositeRow>>? _rowReadApart(
+  CutApart apart,
+  LayerId row,
+  int frameIndex,
+) {
+  final read = rowAsRead(cut: apart.of, row: row, frameIndex: frameIndex);
+  final space = apart.space(frameIndex);
+  final back = space == null ? null : canvasToArtwork(space);
+  if (read == null || back == null) {
+    return read;
+  }
+  return mapCompositeLeaves<CutFrameCompositeRow, CutFrameCompositeRow>(
+    read,
+    (row) => switch (row) {
+      CutFrameCompositeEntry(placement: null) => row.lyingAt(back),
+      CutFrameCompositeEntry(:final placement?) => row.lyingAt(
+        placement == space ? null : back.compose(placement),
+      ),
+      // None is of a row that is read, and drawn on by no hand.
+      CutFrameCompositeLiveRow() || CutFrameCompositeGhost() => row,
+    },
+  );
+}
 
 /// [resolveCutFrameCompositeTree], each row's own nodes as [ownNodesOf]
 /// hands them ([_ownNodesAt]) — the film's kept across an edit where the
@@ -1557,11 +1738,21 @@ typedef _OnScreen = ({
 List<CompositeNode<CutFrameCompositeRow>> _layTree({
   required Cut cut,
   required int frameIndex,
-  required _OnScreen onScreen,
+  required _Besides besides,
   required List<CompositeNode<CutFrameCompositeRow>> Function(Layer layer)
   ownNodesOf,
 }) {
   _compositeTreesLaid += 1;
+  List<CompositeNode<CutFrameCompositeRow>>? drawnAsRead(LayerId row) =>
+      switch (besides.apartFrom) {
+        final apart? => _rowReadApart(apart, row, frameIndex),
+        null => _rowAsRead(
+          cut,
+          row,
+          frameIndex: frameIndex,
+          liveLayerId: besides.live,
+        ),
+      };
   // folder id (null = top level) → the nodes gathered under it so far.
   final childrenOf = <LayerId?, List<CompositeNode<CutFrameCompositeRow>>>{};
   void addTo(LayerId? folderId, CompositeNode<CutFrameCompositeRow> node) =>
@@ -1569,14 +1760,16 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
           .add(node);
   final clips = ClipPlacing<CutFrameCompositeRow>(
     blendOf: (row) => row.blendMode,
-    asClipBase: (row) => (
-      base: row.paintedAsClipBase(),
-      opacity: row.opacity,
-      blendMode: row.blendMode,
-    ),
+    asClipBase: _asClipBase,
   );
   void place(Layer row, CompositeNode<CutFrameCompositeRow> node) =>
       clips.place(cut, row, node, into: childrenOf[row.folderId] ??= []);
+  // Cut by its matte before the clip law places it, so what clips to it is
+  // cut by what is left of it.
+  void placeCut(Layer row, CompositeNode<CutFrameCompositeRow> node) => place(
+    row,
+    _cutByItsMatte(cut, row, node, drawnAsRead),
+  );
 
   for (final layer in cut.layers) {
     if (!layer.kind.composites) {
@@ -1623,7 +1816,7 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
         }
         continue;
       }
-      place(
+      placeCut(
         layer,
         CompositeGroup<CutFrameCompositeRow>(
           children: List.unmodifiable(children),
@@ -1633,10 +1826,7 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
           blendMode: layer.blendMode.isolatesGroup
               ? layer.blendMode
               : LayerBlendMode.normal,
-          effects: resolveFolderEffectsAt(
-            folder: layer,
-            frameIndex: frameIndex,
-          ),
+          effects: effectsOnTheCanvas(cut, layer, frameIndex),
         ),
       );
       continue;
@@ -1648,14 +1838,29 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
     // clips to, cut as it is. ↩️As I-92 had `stackNodesWithGhosts` place
     // them.
     final ghosts =
-        onScreen.ghostsOf?.call(layer) ?? const <CutFrameCompositeGhost>[];
+        besides.ghostsOf?.call(layer) ?? const <CutFrameCompositeGhost>[];
     final baseAround = ghosts.isEmpty ? null : _clipBaseAround(cut, layer);
     for (final ghost in ghosts) {
       // Each as its row is laid ([_rowNodes]): a cel number split out of
-      // its chain, as the screen shows the row.
+      // its chain, as the screen shows the row — and cut by its row's matte
+      // as that stands at the frame it ghosts.
       List<CompositeNode<CutFrameCompositeRow>> laid({
         required bool asOnePicture,
-      }) => _rowNodes(cut, layer, ghost, asOnePicture: asOnePicture);
+      }) => [
+        for (final node in _rowNodes(
+          cut,
+          layer,
+          ghost,
+          asOnePicture: asOnePicture || trackMatteOf(cut.layers, layer) != null,
+        ))
+          cutByItsMatte(
+            cut,
+            layer,
+            node,
+            frameIndex: ghost.frameIndex,
+            liveLayerId: null,
+          ),
+      ];
       if (baseAround != null) {
         for (final node in laid(asOnePicture: false)) {
           addTo(baseAround.folderId, node);
@@ -1676,9 +1881,9 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
       }
     }
     if (ownNodesOf(layer) case [final standing, ...final over]) {
-      place(layer, standing);
-      // The letters over a row that neither clips nor is clipped to — so
-      // [place] laid it last in its list.
+      placeCut(layer, standing);
+      // The letters over a row that is no one picture ([isOnePicture]) — so
+      // [placeCut] laid it last in its list.
       for (final letters in over) {
         addTo(layer.folderId, letters);
       }
@@ -1687,15 +1892,14 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
   // A row in an advanced blend goes over a picture of its scope — once
   // the tree is whole, because a scope is then simply a list (the law's own
   // doc says why) — and the rows a chain reads beside it, once that is.
-  return readingTheirRows(
+  return _readingTheirRows(
     composeOverTheirBackdrops(
       childrenOf[null] ?? const <CompositeNode<CutFrameCompositeRow>>[],
       blendOf: (row) => row.blendMode,
       paintedNormal: (row) => row.paintedNormal(),
     ),
-    cut: cut,
-    frameIndex: frameIndex,
-    liveLayerId: onScreen.live,
+    cut,
+    drawnAsRead,
   );
 }
 
@@ -1727,11 +1931,18 @@ List<CompositeNode<CutFrameCompositeRow>> filmTreeOf(
   Cut cut,
   int frameIndex,
 ) {
-  if (!identical(_filmTrees.cut, cut)) {
+  // What a row's cel number reads as it writes (F-735): picked anew, no row
+  // laid with the old is carried.
+  final reads = celNumberReadsNow();
+  if (!identical(_filmTrees.cut, cut) || _filmTrees.reads != reads) {
     _filmTrees = (
       cut: cut,
+      reads: reads,
       trees: {},
-      rows: _FilmRows(cut, carried: _filmTrees.rows),
+      rows: _FilmRows(
+        cut,
+        carried: _filmTrees.reads == reads ? _filmTrees.rows : null,
+      ),
     );
   }
   final rows = _filmTrees.rows!;
@@ -1739,7 +1950,7 @@ List<CompositeNode<CutFrameCompositeRow>> filmTreeOf(
     _layTree(
       cut: cut,
       frameIndex: frameIndex,
-      onScreen: (live: null, ghostsOf: null),
+      besides: (live: null, ghostsOf: null, apartFrom: null),
       ownNodesOf: (layer) => rows.ownNodesOf(layer, frameIndex),
     ),
   );
@@ -1747,10 +1958,23 @@ List<CompositeNode<CutFrameCompositeRow>> filmTreeOf(
 
 ({
   Cut? cut,
+  Object? reads,
   Map<int, List<CompositeNode<CutFrameCompositeRow>>> trees,
   _FilmRows? rows,
 })
-_filmTrees = (cut: null, trees: {}, rows: null);
+_filmTrees = (cut: null, reads: null, trees: {}, rows: null);
+
+/// Every cel [tree] draws, what its chains and mattes read among them
+/// ([preorderNodes]).
+Iterable<CutFrameCompositeEntry> celsDrawnBy(
+  List<CompositeNode<CutFrameCompositeRow>> tree,
+) sync* {
+  for (final node in preorderNodes(tree)) {
+    if (node case CompositeLeaf(payload: final CutFrameCompositeEntry cel)) {
+      yield cel;
+    }
+  }
+}
 
 /// [cut]'s tree at [frameIndex] with [liveLayerId] drawn on and no ghosts —
 /// the editing canvas's at the playhead and a conte picture's while its
@@ -1870,7 +2094,7 @@ final class _FilmRows {
 }
 
 /// What [layer]'s own nodes in [cut] are resolved from besides the row and
-/// the frame ([_ownNodesAt]): the paper, whether it meets a clip, the base
+/// the frame ([_ownNodesAt]): the paper, whether it is one picture, the base
 /// it rides ([_paintingRowOf]) and each folder above it. Every other input
 /// is a field of one of these rows.
 ///
@@ -1884,7 +2108,7 @@ final class _FilmRows {
 /// ([folderNeedsCompositeBuffer]).
 List<Object?> _rowReads(Cut cut, Layer layer) => [
   cut.canvasSize,
-  meetsAClip(cut, layer),
+  isOnePicture(cut, layer),
   _paintingRowOf(cut, layer)?.base,
   ..._stackOf(cut).folders.ancestryOf(layer.folderId),
 ];
@@ -1953,7 +2177,7 @@ List<CompositeNode<CutFrameCompositeRow>> _ownNodesAt(
     cut,
     layer,
     row,
-    asOnePicture: meetsAClip(cut, layer),
+    asOnePicture: isOnePicture(cut, layer),
   ),
   null => const [],
 };
@@ -1977,8 +2201,8 @@ List<CompositeNode<CutFrameCompositeRow>> _rowNodes(
     },
   ),
   rowOf: row.withPaint,
-  text: celNumberText(
-    rowName: layer.name,
+  writingOf: () => celNumberWriting(
+    row: layer,
     drawing: switch (row) {
       CutFrameCompositeEntry(:final frame) => frame,
       // Drawn on where nothing is exposed yet: the drawing the pen
@@ -1987,7 +2211,6 @@ List<CompositeNode<CutFrameCompositeRow>> _rowNodes(
       // The drawing it ghosts, as the screen names it at its frame.
       CutFrameCompositeGhost(:final frameId) => layer.frameById(frameId),
     },
-    kind: layer.kind,
   ),
   paper: cut.canvasSize,
   asOnePicture: asOnePicture,
@@ -2004,7 +2227,24 @@ List<CompositeNode<CutFrameCompositeRow>> readingTheirRows(
   required Cut cut,
   required int frameIndex,
   required LayerId? liveLayerId,
-}) => withTheRowsTheyRead(
+}) => _readingTheirRows(
+  nodes,
+  cut,
+  (row) => _rowAsRead(
+    cut,
+    row,
+    frameIndex: frameIndex,
+    liveLayerId: liveLayerId,
+  ),
+);
+
+/// [readingTheirRows], each row read as [drawnAsRead] draws it — but for a
+/// ghost, which reads [cut]'s at its own frame.
+List<CompositeNode<CutFrameCompositeRow>> _readingTheirRows(
+  List<CompositeNode<CutFrameCompositeRow>> nodes,
+  Cut cut,
+  List<CompositeNode<CutFrameCompositeRow>>? Function(LayerId row) drawnAsRead,
+) => withTheRowsTheyRead(
   nodes,
   effectsOf: (row) => row.effects,
   drawnOf: (row, by) => switch (by) {
@@ -2014,12 +2254,7 @@ List<CompositeNode<CutFrameCompositeRow>> readingTheirRows(
       frameIndex: at,
       liveLayerId: null,
     ),
-    _ => _rowAsRead(
-      cut,
-      row,
-      frameIndex: frameIndex,
-      liveLayerId: liveLayerId,
-    ),
+    _ => drawnAsRead(row),
   },
 );
 
@@ -2082,9 +2317,9 @@ List<CompositeNode<CutFrameCompositeRow>>? _rowAsRead(
 /// it: what it holds composed as it composes it, its own strength and
 /// chain on that (🗣️I-132-Q25 a 「폴더는 안의 행들을 합친 그림으로 읽는다」)
 /// — and otherwise as a row is read ([_rowAsRead]): under the poses of the
-/// folders above it and none of their strength, blend, chain or eye, its
-/// own eye not asked, on nothing, so in no blend, and naming no row, it or
-/// any row it holds (one level).
+/// folders above it and none of their strength, blend, colour, chain or
+/// eye, its own eye not asked, on nothing, so in no blend, and naming no
+/// row, it or any row it holds (one level).
 ///
 /// The cut's one tree laid ([resolveCutFrameCompositeTree]) with every row
 /// but the folder's hidden: the stack's structure as it stands, so a row it
@@ -2107,9 +2342,7 @@ List<CompositeNode<CutFrameCompositeRow>> _folderAsRead(
       layer.id,
   };
   Layer alone(Layer layer) {
-    final namingNone = layer.copyWith(
-      effects: effectsWithRowsRenamed(layer.effects, (_) => null),
-    );
+    final namingNone = layer.namingRows((_) => null);
     if (layer.id == folder.id) {
       return namingNone.copyWith(
         isVisible: true,
@@ -2123,6 +2356,8 @@ List<CompositeNode<CutFrameCompositeRow>> _folderAsRead(
         opacity: 1,
         blendMode: LayerBlendMode.passThrough,
         clipsToBelow: false,
+        matte: null,
+        layerColor: null,
         effects: const [],
         transformTrack: layer.transformTrack.copyWith(
           opacity: PropertyTrack<double>(),
@@ -2159,6 +2394,53 @@ List<CompositeNode<CutFrameCompositeRow>> ghostsAlone({
   frameIndex: frameIndex,
   liveLayerId: null,
 );
+
+/// [row] as the base a clip or a matte makes one picture with.
+({CutFrameCompositeRow base, double opacity, LayerBlendMode blendMode})
+_asClipBase(CutFrameCompositeRow row) => (
+  base: row.paintedAsClipBase(),
+  opacity: row.opacity,
+  blendMode: row.blendMode,
+);
+
+/// [node] — [row]'s picture in [cut] at [frameIndex], one picture
+/// ([isOnePicture]) — cut by the matte it is shown through
+/// ([trackMatteOf]): the matte's row as a chain that reads it reads it, the
+/// row drawn on ([liveLayerId]) among them. [node] itself where none cuts
+/// it.
+CompositeNode<CutFrameCompositeRow> cutByItsMatte(
+  Cut cut,
+  Layer row,
+  CompositeNode<CutFrameCompositeRow> node, {
+  required int frameIndex,
+  required LayerId? liveLayerId,
+}) => _cutByItsMatte(
+  cut,
+  row,
+  node,
+  (matte) => _rowAsRead(
+    cut,
+    matte,
+    frameIndex: frameIndex,
+    liveLayerId: liveLayerId,
+  ),
+);
+
+/// [cutByItsMatte], the matte's row read as [drawnAsRead] draws it.
+CompositeNode<CutFrameCompositeRow> _cutByItsMatte(
+  Cut cut,
+  Layer row,
+  CompositeNode<CutFrameCompositeRow> node,
+  List<CompositeNode<CutFrameCompositeRow>>? Function(LayerId row) drawnAsRead,
+) => switch (trackMatteOf(cut.layers, row)) {
+  final matte? => mattedBy(
+    node,
+    matte: drawnAsRead(matte.row) ?? const [],
+    by: matte.by,
+    asClipBase: _asClipBase,
+  ),
+  null => node,
+};
 
 /// Row [row] of [cut] at [frameIndex] as a chain that reads it reads it
 /// ([_rowAsRead]), no row live: what a route that lays a row by itself

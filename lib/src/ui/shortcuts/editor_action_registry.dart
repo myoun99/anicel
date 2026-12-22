@@ -502,6 +502,8 @@ abstract final class RailLegendActionIds {
   static const takeFilterClear = 'rail-take-filter-clear';
   static const clipClear = 'rail-clip-clear';
   static const soloClip = 'rail-solo-clip';
+  static const matteClear = 'rail-matte-clear';
+  static const soloMatte = 'rail-solo-matte';
   static const fxEnableAll = 'rail-fx-enable-all';
   static const fxBypassAll = 'rail-fx-bypass-all';
   static const soloFx = 'rail-solo-fx';
@@ -581,6 +583,14 @@ List<EditorActionDefinition> _railLegendActions() {
     _railLegendAction(
       RailLegendActionIds.soloClip,
       (l) => s(l).tlSoloClips,
+    ),
+    _railLegendAction(
+      RailLegendActionIds.matteClear,
+      (l) => s(l).tlClearAllMattes,
+    ),
+    _railLegendAction(
+      RailLegendActionIds.soloMatte,
+      (l) => s(l).tlSoloMattes,
     ),
     _railLegendAction(
       RailLegendActionIds.fxEnableAll,
@@ -879,6 +889,7 @@ abstract final class EditorActionIds {
 
   /// The colour edit list's five verbs, in its order — every one an action
   /// (유저 2026-09-13: 「그 외 같이있는 버튼들도 다 숏컷 지정가능하게」).
+  static const editReplaceTargetColour = 'edit-replace-target-colour';
   static const editReplaceColour = 'edit-replace-colour';
   static const editDeleteColour = 'edit-delete-colour';
   static const editKeepColour = 'edit-keep-colour';
@@ -907,6 +918,10 @@ abstract final class EditorActionIds {
   /// 「파일 열기 ▸」's photo library and camera (I-189-Q1).
   static const fileOpenPhotos = 'file-open-photos';
   static const fileOpenCamera = 'file-open-camera';
+
+  /// And the picture on the OS's clipboard (a-picture-copied-elsewhere-
+  /// pastes-into-the-canvas).
+  static const fileOpenClipboard = 'file-open-clipboard';
   static const fileBackUpFailedCopy = 'file-back-up-failed-copy';
   static const fileExport = 'file-export';
   static const workSettings = 'work-settings';
@@ -954,6 +969,11 @@ abstract final class EditorActionIds {
   /// 기본값 등록하고싶음」 — the layer pill's ＋.
   static const layerAdd = 'layer-add';
 
+  /// a-row-shows-in-one-colour (유저 2026-12-20) — the layer list's layer
+  /// colour, and the window its presets are kept in.
+  static const layerColorToggle = 'layer-color-toggle';
+  static const layerColorPresetsManage = 'layer-color-presets-manage';
+
   /// 🗣️I-40 (유저 2026-09-18): 「버튼 전수감사해서 숏컷리스트에 등록. 타임라인
   /// 버튼같은거나」 — the timeline bar's menus: the cut pill's one (and its
   /// ＋), the layer pill's two, the frame pill's. Where the retired menu bar
@@ -961,8 +981,9 @@ abstract final class EditorActionIds {
   static const cutNew = 'cut-new';
   static const cutCreateLinked = 'cut-create-linked';
   static const cutRename = 'cut-rename';
-  static const cutEditNote = 'cut-edit-note';
-  static const cutSettings = 'cut-settings';
+  /// ⚠️The id is the one it had as 「컷 설정」: a key saved by 1.0.0 is kept
+  /// under it.
+  static const cutStaff = 'cut-settings';
   static const cutEndLine = 'cut-end-line';
   static const cutCanvasSize = 'cut-canvas-size';
   static const cutConvertLinked = 'cut-convert-linked';
@@ -1335,9 +1356,19 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   // 버튼이면 왠만해선 숏컷 지정 가능하게 리스트로 올리는걸 기본으로 두고
   // 싶어」 — the colour edit list's rows, in its order; Backspace is the
   // one key the list ships with.
+  // 🗣️I-235 (유저 2026-12-21): 대상 색 변환, above 색 변환 — which is
+  // 「전체 색 변환」 since. No key ships with it: none was named.
+  const EditorActionDefinition(
+    id: EditorActionIds.editReplaceTargetColour,
+    label: 'Replace Target Color',
+    shelf: ShortcutShelf.colourEdit,
+    defaultActivators: [],
+    pixelVerb: CelPixelVerb.replaceTargetColour,
+    menuRow: true,
+  ),
   const EditorActionDefinition(
     id: EditorActionIds.editReplaceColour,
-    label: 'Replace Color',
+    label: 'Replace All Colors',
     shelf: ShortcutShelf.colourEdit,
     defaultActivators: [],
     pixelVerb: CelPixelVerb.replaceColour,
@@ -1440,6 +1471,13 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.fileOpenCamera,
     label: 'Open from Camera',
+    shelf: ShortcutShelf.file,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.fileOpenClipboard,
+    label: 'Open from Clipboard',
     shelf: ShortcutShelf.file,
     defaultActivators: [],
     menuRow: true,
@@ -2171,15 +2209,8 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     menuRow: true,
   ),
   const EditorActionDefinition(
-    id: EditorActionIds.cutEditNote,
-    label: 'Edit cut note',
-    shelf: ShortcutShelf.cutPill,
-    defaultActivators: [],
-    menuRow: true,
-  ),
-  const EditorActionDefinition(
-    id: EditorActionIds.cutSettings,
-    label: 'Cut settings',
+    id: EditorActionIds.cutStaff,
+    label: 'Cut staff',
     shelf: ShortcutShelf.cutPill,
     defaultActivators: [],
     menuRow: true,
@@ -2242,6 +2273,20 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.layerDetach,
     label: 'Detach from base',
+    shelf: ShortcutShelf.layerPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.layerColorToggle,
+    label: 'Layer Color',
+    shelf: ShortcutShelf.layerPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.layerColorPresetsManage,
+    label: 'Manage layer color presets',
     shelf: ShortcutShelf.layerPill,
     defaultActivators: [],
     menuRow: true,

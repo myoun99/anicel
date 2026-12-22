@@ -9,8 +9,8 @@ use crate::told::Listener;
 
 use super::abi::{
     Asked, CHANNELS, FIXED, WHOLE, gpu_engine_plugin_free, gpu_engine_plugin_made_free, gpu_engine_plugin_made_land,
-    gpu_engine_plugin_open, gpu_engine_plugin_reach, gpu_engine_plugin_reads_the_moment,
-    gpu_engine_plugin_render_read_unwaited,
+    gpu_engine_plugin_open, gpu_engine_plugin_reach, gpu_engine_plugin_reads_anicel,
+    gpu_engine_plugin_reads_the_moment, gpu_engine_plugin_render_read_unwaited,
 };
 use super::{Plugin, PluginMade};
 use super::tests::hashed;
@@ -306,6 +306,20 @@ fn the_open_says_whether_the_plugin_reads_the_moment() {
 }
 
 #[test]
+fn a_build_says_whether_it_reads_a_plugin_of_the_anicel_it_needs() {
+    // SAFETY: the bytes are the text's.
+    let read = |version: &[u8]| unsafe { gpu_engine_plugin_reads_anicel(version.as_ptr(), version.len()) };
+    let needs = fx_wgsl::open(BLUR).expect("Box blur").needs().to_string();
+    assert_eq!(needs, "1.0.1", "LIVENESS: it says what its pixels spend");
+    for (version, said) in
+        [("1.0.0", 1), (needs.as_str(), 1), ("4000000000.0.0", 0), ("", -1), ("1.0", -1), ("later", -1)]
+    {
+        assert_eq!(read(version.as_bytes()), said, "{version:?}");
+    }
+    assert_eq!(read(&[0x31, 0xff]), -1, "no UTF-8");
+}
+
+#[test]
 fn the_moment_and_every_kind_of_value_reach_the_plugin_as_its_words() {
     let values = [-1.0, 2.0, 0.0, 1.0, 1.5, -0.25, 0.0, 100.0, 1.0, 0.5, 0.0, 128.0 / 255.0];
     let kinds = [WHOLE, FIXED, CHANNELS];
@@ -573,6 +587,12 @@ fn what_it_made_lands_tile_by_tile_where_it_lies() {
     assert_eq!(last_error(), "tile (0, 2) is off the 2 × 2 tiles at (0, 0)");
     assert_eq!(land(&mut pool, &[-1, 1]).0, -1);
     assert_eq!(last_error(), "tile (-1, 1) is off the 2 × 2 tiles at (0, 0)");
+    // A plane — a lens blur's — lands nowhere, however its tiles are asked.
+    let as_a_plane = made;
+    // SAFETY: made above, live till it is freed below.
+    unsafe { (*as_a_plane).hands = Hands::Plane };
+    assert_eq!(land(&mut pool, &asks).0, -1);
+    assert_eq!(last_error(), "a plane lands nowhere: a plan puts it as it is");
     // SAFETY: made above.
     unsafe { gpu_engine_plugin_made_free(made) };
 }

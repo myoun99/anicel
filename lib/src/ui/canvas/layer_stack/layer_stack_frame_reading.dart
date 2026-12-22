@@ -14,7 +14,7 @@ class _SurfaceSlot {
     required this.float,
     required this.keys,
     required LayerPlacement? placement,
-  }) : canvasToSlot = _undoneWrap(placement);
+  }) : canvasToSlot = placementUndone(placement);
 
   final BitmapSurfacePainter painter;
   final SelectionFloatOverlay? float;
@@ -33,14 +33,6 @@ class _SurfaceSlot {
   /// them (`stampOnCanvas`). Drawn inside the wrap as they came, the float
   /// of a row moved right by 100 showed 100 further right than its box.
   final Matrix4? canvasToSlot;
-
-  static Matrix4? _undoneWrap(LayerPlacement? placement) {
-    if (placement == null) {
-      return null;
-    }
-    final wrap = placementMatrix(placement);
-    return wrap.invert() == 0 ? null : wrap;
-  }
 
   /// The float as this row shows it ([SelectionFloatPaint.shownOn]), or
   /// null when nothing floats — read ONCE per paint, as [extent] is: on a
@@ -182,6 +174,8 @@ class _FrameReading {
         CompositeAdjustment(:final children) => _activeRowIn(children),
         CompositeBackdropBlend(:final children) => _activeRowIn(children),
         CompositeClip(:final children) => _activeRowIn(children),
+        // Its matte's row drawn on is the same row there, as one read is.
+        CompositeMatte(:final children) => _activeRowIn(children),
         // The row drawn on, read by another's chain, is the same row
         // there — its keys, where it lies — and the one place it stands
         // where its eye is off (🗣️I-132-Q23 a).
@@ -268,11 +262,12 @@ class _FrameReading {
     within: within,
     extentOf: _extentOf,
     placementOf: _placementOf,
+    paper: _canvasRect,
   );
 
   /// The rect [row] stands for.
   Rect _extentOf(_PaintRow row) => switch (row) {
-    final _PaintActiveSurface live => rowExtentWithItsReach(
+    final _PaintActiveSurface live => extentWithItsReach(
       _activeSurfaceExtent(),
       live.effects,
       paper: _canvasRect,
@@ -280,7 +275,7 @@ class _FrameReading {
     // What a row beside the live one draws — its surface, and a lift's
     // float — as the live row's extent is measured
     // ([_activeSurfaceExtent]).
-    final _SurfaceRow surface => rowExtentWithItsReach(
+    final _SurfaceRow surface => extentWithItsReach(
       _slotOf(surface).extent,
       surface.effects,
       paper: _canvasRect,

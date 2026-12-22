@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/audio_clip.dart';
+import 'package:anicel/src/models/cut_edges.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -197,6 +198,7 @@ void main() {
         tester,
         axis,
         timelineRowSeLabelOverlays(
+          cutEdges: CutEdges.none,
           layer: layer,
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
@@ -227,6 +229,7 @@ void main() {
         tester,
         axis,
         timelineRowSeLabelOverlays(
+          cutEdges: CutEdges.none,
           layer: named(0, 2),
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
@@ -252,6 +255,7 @@ void main() {
           child: SePaperSpan(axis: axis, frameCellExtent: cell, startFrame: 0),
         ),
         ...timelineRowSeLabelOverlays(
+          cutEdges: CutEdges.none,
           layer: layer,
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
@@ -305,6 +309,7 @@ void main() {
         tester,
         axis,
         timelineRowSeLabelOverlays(
+          cutEdges: CutEdges.none,
           layer: named(2, 4),
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
@@ -334,6 +339,7 @@ void main() {
         tester,
         axis,
         timelineRowSeLabelOverlays(
+          cutEdges: CutEdges.none,
           layer: named(1, 4),
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
@@ -353,6 +359,7 @@ void main() {
         tester,
         axis,
         timelineRowSeLabelOverlays(
+          cutEdges: CutEdges.none,
           layer: named(2, 4, mark: mark),
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,

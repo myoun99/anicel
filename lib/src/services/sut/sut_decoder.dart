@@ -425,6 +425,8 @@ BrushSettings _settingsFromVariant(
     // A column an older file leaves out says nothing, and the brush lays its
     // share as every other does.
     adjustsFlowBySpacing: _intOf(variant['BrushAdjustFlowByInterval']) != 0,
+    // ブラシ先端同士を比較暗で合成.
+    keepsDarkestDab: _intOf(variant['BrushBlendPatternByDarken']) == 1,
     blendMode: _blendModeOf(
       variant['CompositeMode'],
       brushName: brushName,
@@ -452,6 +454,12 @@ BrushSettings _settingsFromVariant(
     dualAngleJitter: second.angleJitter,
     dualScatterRadiusRatio: second.scatterRadiusRatio,
     dualScatterCount: second.scatterCount,
+    dualKeepsDarkestDab:
+        _intOf(
+          variant['DualBlendPatternByDarken2'] ??
+              variant['DualBlendPatternByDarken'],
+        ) ==
+        1,
   );
 }
 
@@ -723,11 +731,11 @@ String _clipStudioBlendName(int index) => switch (index) {
 /// 7 焼き込みカラー, 8 ハードミックス, 9 高さ.
 ///
 /// ↩️The column went unread: every paper came in as 乗算 and nothing said
-/// so, though the reference brushes stand at 減算 and 輪郭. ⚠️The manual gives
-/// no formulas, so the eight this engine does not draw wait on a sample
-/// (brush-fidelity-Q14) and until then come in as 乗算, saying which. 高さ
-/// is this engine's own reading of the name, not yet measured against Clip
-/// Studio's. A file without the column is an older one: 乗算, as it drew.
+/// so, though the reference brushes stand at 減算 and 輪郭. Read since
+/// 11-01, the eight the engine did not draw still came in as 乗算, and 高さ
+/// as this app's own height, till the ten were measured in Clip Studio
+/// (12-20, card clip-studios-ten-paper-modes). A file without the column is
+/// an older one: 乗算, as it drew.
 ///
 /// ⛔SECOND: the Photoshop reader's `_textureModeOf` is the same law in its
 /// own vocabulary (12-12). Two, so not merged (the rule of three) — a third
@@ -738,31 +746,28 @@ BrushTextureMode _textureModeOf(
   required List<String> warnings,
 }) {
   final index = _intOf(value);
-  if (index == null || index == 1) {
-    return BrushTextureMode.multiply;
+  final mode = switch (index) {
+    null => BrushTextureMode.multiply,
+    0 => BrushTextureMode.normal,
+    1 => BrushTextureMode.multiply,
+    2 => BrushTextureMode.subtract,
+    3 => BrushTextureMode.compare,
+    4 => BrushTextureMode.outline,
+    5 => BrushTextureMode.overlay,
+    6 => BrushTextureMode.colorDodge,
+    7 => BrushTextureMode.colorBurn,
+    8 => BrushTextureMode.hardMix,
+    9 => BrushTextureMode.clipHeight,
+    _ => null,
+  };
+  if (mode == null) {
+    warnings.add(
+      'Brush "$brushName": paper texture at #$index has no equivalent yet; '
+      'imported as 乗算.',
+    );
   }
-  if (index == 9) {
-    return BrushTextureMode.height;
-  }
-  warnings.add(
-    'Brush "$brushName": paper texture at ${_paperModeName(index)} has no '
-    'equivalent yet; imported as 乗算.',
-  );
-  return BrushTextureMode.multiply;
+  return mode ?? BrushTextureMode.multiply;
 }
-
-/// The 紙質適用方法 menu entry at [index], for warnings.
-String _paperModeName(int index) => switch (index) {
-  0 => '通常',
-  2 => '減算',
-  3 => '比較',
-  4 => '輪郭',
-  5 => 'オーバーレイ',
-  6 => '覆い焼きカラー',
-  7 => '焼き込みカラー',
-  8 => 'ハードミックス',
-  _ => '#$index',
-};
 
 /// Reads a -100..100 percentage column as a -1..1 ratio, 0 neutral.
 ///

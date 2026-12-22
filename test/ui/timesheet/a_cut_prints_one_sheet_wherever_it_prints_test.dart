@@ -20,6 +20,8 @@ import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
+import 'package:anicel/src/services/export/digital_sheet_spans.dart'
+    show xdtsHyphen;
 import 'package:anicel/src/services/export/xdts_builder.dart';
 import 'package:anicel/src/ui/editor_command_actions.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -153,6 +155,37 @@ void main() {
     final sheet = sheetOf301(s);
     expect(sheet.transitionHandles.tail, 6);
     expect(sheet.drawnFrameCount, 24 + 6);
+  });
+
+  // F-729: what a line crossing the cuts is shared out at.
+  test('each cut\'s sheet knows where the track\'s cuts begin and end on its '
+      'own rows', () {
+    final s = session(
+      seLayers: [
+        Layer(
+          id: const LayerId('s1'),
+          name: 'S1',
+          kind: LayerKind.se,
+          frames: [named('door')],
+          timeline: const {
+            12: TimelineExposure.drawing(FrameId('door'), length: 24),
+          },
+        ),
+      ],
+    );
+    addTearDown(s.dispose);
+    List<int> edgesOn(TimesheetDocument sheet) => sheet.columns
+        .firstWhere((column) => column.kind == TimesheetColumnKind.se)
+        .cutEdges
+        .within(0, 100);
+    expect(edgesOn(sheetOf301(s)), [24, 48]);
+    expect(
+      edgesOn(
+        cutSheetDocument(s, cut: s.activeTrack.cuts.last, cutStartFrame: 24),
+      ),
+      [6, 30],
+      reason: '302 is drawn from the O.L\'s start, six rows before its place',
+    );
   });
 
   test('the O.L prints in the notation language\'s word', () {

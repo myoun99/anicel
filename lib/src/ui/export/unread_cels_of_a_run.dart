@@ -2,6 +2,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
 import '../../models/brush_frame_key.dart';
 import '../../models/cut.dart';
+import '../../models/import/import_warning.dart';
 import '../../models/layer.dart' show LayerStackQueries;
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../dialogs/unread_cel_window.dart';
@@ -32,6 +33,17 @@ class UnreadCelsOfARun {
   Iterable<CelUnreadableNow> get leftOutWhy => [
     for (final cel in leftOut) ?_missed[cel],
   ];
+
+  /// What the end says of the pictures [leftOut], each as a door says one
+  /// it could not read, named as [unread] names it — a movie that did not
+  /// open once, whatever the frames of it the run went without.
+  Set<ImportWarning> leftOutSaid(UnreadPictures unread) => {
+    for (final miss in leftOutWhy)
+      ImportWarning.celUnreadable(
+        unread.nameOf(miss.cel),
+        unreadCelWhyWords([miss]),
+      ),
+  };
 
   /// [cel] would not read as a frame was made: [ask] puts the window up
   /// with its two ways — unless this export already leaves such pictures

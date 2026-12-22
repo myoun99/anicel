@@ -178,10 +178,13 @@ void main() {
     /// The name the band of a block not yet written on is written under.
     String bandOf(ContePlacedCell cell) => 'band-${cell.source.startFrame}';
 
+    /// [seen]: the panel's view of the sheet, by where its picture lies —
+    /// the sheet as it is, when null.
     Future<Offset> pump(
       WidgetTester tester,
       CameraPose pose, {
       TransformPose? rowPose,
+      CanvasViewport Function(Rect picture)? seen,
     }) async {
       final drawn = cut(rowPose: rowPose);
       page = layoutConteSheet(
@@ -236,7 +239,7 @@ void main() {
                   pages: [(page: page, at: Offset.zero)],
                   brushToolState: brush,
                   historyManager: history,
-                  viewport: CanvasViewport(),
+                  viewport: seen?.call(picture.shown) ?? CanvasViewport(),
                   strokeActive: strokeActive,
                   strokes: strokes,
                   pictures: cels,
@@ -374,6 +377,34 @@ void main() {
           isFalse,
           reason: 'unflipped, the stroke would have gone right',
         );
+      });
+
+      // 🗣️F-737 (유저 2026-12-20), on a sheet: the row lies 200 to the right
+      // of where it is drawn, and the sheet is moved so that the picture's
+      // middle stands 10 inside the panel's left edge — what shows there is
+      // the cel's pixel 120, whose own place is off the panel. ↩️Its view
+      // was asked there, outside its box, and the pen drew nothing.
+      testWidgets('🎯a row moved so that its own place is off the panel takes '
+          'the pen where its picture shows', (tester) async {
+        late Offset panned;
+        final origin = await pump(
+          tester,
+          still,
+          rowPose: TransformPose(center: CanvasPoint(x: 520, y: 180)),
+          seen: (picture) {
+            panned = Offset(10 - picture.center.dx, 0);
+            return CanvasViewport(panX: panned.dx, panY: panned.dy);
+          },
+        );
+        final pen = picture.shown.center + panned;
+        await stroke(tester, origin, [
+          pen,
+          pen + const Offset(12, 0),
+          pen + const Offset(24, 0),
+        ]);
+
+        final cel = store.bakedSurfaceOrNull(picture.window.key);
+        expect(inkAt(cel, const Offset(120, 180)), isTrue);
       });
 
       // Keyed from 100 to −100, the frame halfway is a scale of zero: the

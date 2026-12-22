@@ -25,6 +25,20 @@
 	<false/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<!-- The languages the app speaks (AppLanguage), as Apple names them:
+	     without the list the App Store page said English alone and iOS took
+	     the app for an English one (1.0.0, 2026-12-19). What the OS asks in
+	     the app's name is below in English and in each other language's
+	     InfoPlist.strings. Held to AppLanguage by
+	     every_store_names_the_languages_the_app_speaks_test.dart. -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ja</string>
+		<string>ko</string>
+		<string>fr</string>
+		<string>zh-Hans</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Anicel</string>
 	<key>CFBundleExecutable</key>
@@ -195,9 +209,9 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>com.myoun.anicel.fxpreset</string>
+			<string>com.myoun.anicel.preset</string>
 			<key>UTTypeDescription</key>
-			<string>Anicel Fx Preset</string>
+			<string>Anicel Preset</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
@@ -206,7 +220,7 @@
 			<dict>
 				<key>public.filename-extension</key>
 				<array>
-					<string>anifxpreset</string>
+					<string>anipreset</string>
 				</array>
 			</dict>
 		</dict>

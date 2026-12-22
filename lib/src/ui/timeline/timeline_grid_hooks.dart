@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../models/camera_instruction.dart';
+import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
 import '../../models/fx_basis.dart';
 import '../../models/layer_blend_mode.dart';
@@ -17,8 +18,10 @@ import '../dialogs/link_window.dart' show LinkKind;
 import '../input/two_axis_drag.dart'
     show SheetZoom, TwoAxisScrollController, sheetZoom;
 import 'layer_label_controls.dart' show LayerMarkEdit;
+import 'layer_color_dots.dart' show LayerColorOpener;
 import 'layer_rail_columns.dart'
     show LayerKindMenu, LayerRailOptionalColumns;
+import 'layer_matte_link.dart' show LayerMatteHands;
 import 'layer_row_drag.dart';
 import 'timeline_current_row.dart';
 import 'timeline_double_tap.dart' show TimelineLabelDoubleClick;
@@ -137,7 +140,9 @@ class TimelineGridHooks {
     this.onToggleLayerFx,
     required this.onLayerMarkSelected,
     this.layerKindMenu,
+    this.onOpenLayerColor,
     this.onToggleLayerClip,
+    this.layerMatte,
     this.commaDrag,
     this.rangeHooks,
     this.laneRange,
@@ -181,6 +186,7 @@ class TimelineGridHooks {
     this.opacityDragPreview,
     this.spillInLeadFrames = const {},
     this.cutId,
+    this.cutEdges = CutEdges.none,
     this.cutEndDrag,
     this.rulerMarkers,
     this.substrateGeneration = '',
@@ -502,8 +508,17 @@ class TimelineGridHooks {
   /// row's press a pick of the row.
   final LayerKindMenu? layerKindMenu;
 
+  /// What a press on one of a row's two colours opens (`LayerColorDots`);
+  /// null leaves them pictures.
+  final LayerColorOpener? onOpenLayerColor;
+
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;
+
+  /// What the matte button of every row that can have one
+  /// ([LayerKind.joinsMatte]) asks and does, and a drag out of it; null
+  /// hides it.
+  final LayerMatteHands? layerMatte;
 
   /// Comma-drag hooks for the block edge grips (shared policy with the
   /// X-sheet); null hides the grips.
@@ -706,6 +721,10 @@ class TimelineGridHooks {
   /// The cut the rows are seen in — what an SE block's delivery is read in
   /// ([SeLineTypes.inCut], F-386 · F-496). Null for a grid in no cut.
   final CutId? cutId;
+
+  /// Where the cuts of the rows' track begin and end on the rows' frames —
+  /// what an SE block's line is shared out at (F-729).
+  final CutEdges cutEdges;
 
   /// End-line drag hooks (UI-R18 #14): the red cut-end boundary grows a
   /// grip that end-trims the ACTIVE cut through the session's trim

@@ -81,6 +81,8 @@ pub(crate) struct Channel {
 /// The colour selector: a run of one key — the fx colour key's tables
 /// (`KeyRun`), from the app's one definition, `CelColorKey` — and whether
 /// the verb keeps what the key names (색 유지) rather than takes it (색 삭제).
+/// It says which pixels take part in an alpha verb, and which of the ink a
+/// colour verb writes (대상 색 변환, cel_pixel.wgsl's `cel_leaves`).
 pub(crate) struct Selector<'a> {
     pub(crate) key: KeyRun<'a>,
     pub(crate) keeps_matches: bool,
