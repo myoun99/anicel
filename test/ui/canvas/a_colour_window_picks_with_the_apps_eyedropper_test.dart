@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
 import 'package:anicel/src/ui/widgets/color_swatch_button.dart';
 import 'package:anicel/src/ui/widgets/over_the_page.dart';
 
+import '../../helpers/a_session_of_painted_rows.dart' show sweep;
 import '../../helpers/app_icon_button_probe.dart';
 import '../brush_canvas_test_helpers.dart' show eyedropperSwatchColor;
 
@@ -35,6 +36,7 @@ import '../brush_canvas_test_helpers.dart' show eyedropperSwatchColor;
 /// 색고르기창의 스포이트는 모든 색고르기창에 등장해도됨.」
 void main() {
   const a = LayerId('row-a');
+  const blank = LayerId('row-blank');
   const left = 0xFFC8280A;
   const right = 0xFF323C46;
   const inHand = 0xFF0C8CE6;
@@ -47,7 +49,16 @@ void main() {
     final track = base.tracks.first;
     final cut = track.cuts.first;
     final row = cut.layers.firstWhere(layerAcceptsBrushInput);
-    final cel = FrameId('${a.value}-0');
+    Layer drawing(LayerId id) {
+      final cel = FrameId('${id.value}-0');
+      return row.copyWith(
+        id: id,
+        name: id.value,
+        frames: [Frame(id: cel, duration: 1)],
+        timeline: {0: TimelineExposure.drawing(cel, length: 1)},
+      );
+    }
+
     return base.copyWith(
       tracks: [
         track.copyWith(
@@ -56,14 +67,10 @@ void main() {
             cut.copyWith(
               layers: [
                 for (final layer in cut.layers)
-                  if (layer.id == row.id)
-                    row.copyWith(
-                      id: a,
-                      name: a.value,
-                      frames: [Frame(id: cel, duration: 1)],
-                      timeline: {0: TimelineExposure.drawing(cel, length: 1)},
-                    )
-                  else
+                  if (layer.id == row.id) ...[
+                    drawing(a),
+                    drawing(blank),
+                  ] else
                     layer,
               ],
             ),
@@ -120,8 +127,8 @@ void main() {
       a,
       FrameId('${a.value}-0'),
     );
-    final blank = coordinator.currentSurfaceOf(cel);
-    final side = blank.tileSize;
+    final paper = coordinator.currentSurfaceOf(cel);
+    final side = paper.tileSize;
     final seen = groundOf(tester);
     final first = under(tester, seen.topLeft);
     final middle = under(tester, seen.center);
@@ -138,11 +145,11 @@ void main() {
     final halves = (inked(left), inked(right));
     coordinator.restoreSurfaceSnapshot(
       cel,
-      blank.putTiles([
+      paper.putTiles([
         for (var y = first.y ~/ side - 1; y * side < last.y; y += 1)
           for (var x = first.x ~/ side - 1; x * side < last.x; x += 1)
             if (TileCoord(x: x, y: y) case final at
-                when blank.containsTileCoord(at))
+                when paper.containsTileCoord(at))
               (
                 coord: at,
                 tile: (x + 0.5) * side < middle.x ? halves.$1 : halves.$2,
@@ -155,12 +162,21 @@ void main() {
   }
 
   /// The canvas inked ([openInked]), and 대상 색 변환's colour window open
-  /// over its list.
-  Future<EditorSessionManager> openTheWindow(WidgetTester tester) async {
+  /// over its list — over the inked row, or over a band of it and the blank
+  /// one, that one in hand ([row]).
+  Future<EditorSessionManager> openTheWindow(
+    WidgetTester tester, {
+    LayerId row = a,
+  }) async {
     addTearDown(
       () => PixelVerbSettings.settings.value = const PixelVerbSettings(),
     );
     final session = await openInked(tester);
+    if (row != a) {
+      sweep(session, row, from: 0, to: 0, over: a);
+      await tester.pumpAndSettle();
+      expect(session.activeLayerId, row, reason: '⛔premise');
+    }
     final head = find.byKey(
       const ValueKey<String>('shared-colour-edit-button'),
     );
@@ -285,49 +301,54 @@ void main() {
     expect(target(), PixelVerbSettings.defaultTargetColour);
   });
 
-  testWidgets('under its row\'s own preview it reads what the preview shows '
-      'where it was pressed — a drag on one colour stays on that colour, and '
-      'the next press is on what it turned into', (tester) async {
-    await openTheWindow(tester);
-    await tester.tapAt(const Offset(4, 4));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(
-        const ValueKey<String>(
-          '${EditorActionIds.editReplaceTargetColour}-preview',
+  for (final (name, row) in const [
+    ('its row\'s own preview', a),
+    ('the preview of a row beside the one in hand', blank),
+  ]) {
+    testWidgets('under $name it reads what the preview shows '
+        'where it was pressed — a drag on one colour stays on that colour, and '
+        'the next press is on what it turned into', (tester) async {
+      await openTheWindow(tester, row: row);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>(
+            '${EditorActionIds.editReplaceTargetColour}-preview',
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(chip));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(dropper));
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(chip));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(dropper));
+      await tester.pumpAndSettle();
 
-    final press = await tester.startGesture(
-      onCanvas(tester, 0.3),
-      kind: PointerDeviceKind.mouse,
-    );
-    await tester.pump();
-    expect(target(), left);
-    for (final across in const [0.31, 0.32, 0.33]) {
-      await press.moveTo(onCanvas(tester, across));
+      final press = await tester.startGesture(
+        onCanvas(tester, 0.3),
+        kind: PointerDeviceKind.mouse,
+      );
       await tester.pump();
-      await tester.pump();
-      expect(target(), left, reason: '$across');
-    }
-    await press.up();
-    await tester.pumpAndSettle();
+      expect(target(), left);
+      for (final across in const [0.31, 0.32, 0.33]) {
+        await press.moveTo(onCanvas(tester, across));
+        await tester.pump();
+        await tester.pump();
+        expect(target(), left, reason: '$across');
+      }
+      await press.up();
+      await tester.pumpAndSettle();
 
-    final next = await tester.startGesture(
-      onCanvas(tester, 0.32),
-      kind: PointerDeviceKind.mouse,
-    );
-    await tester.pump();
-    expect(target(), inHand, reason: 'what the preview shows there by then');
-    await next.up();
-    await tester.pumpAndSettle();
-  });
+      final next = await tester.startGesture(
+        onCanvas(tester, 0.32),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      expect(target(), inHand, reason: 'what the preview shows there by then');
+      await next.up();
+      await tester.pumpAndSettle();
+    });
+  }
 
   group('over a picture an edit in flight has turned, not yet written — a '
       'colour window\'s, open', () {
