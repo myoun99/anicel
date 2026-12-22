@@ -4714,6 +4714,27 @@ class GpuUnder implements _OfAnEngine {
   /// Nothing seen on it till it is shown on again; waited for as [show] is.
   void hide() => rust.underHide(_engine._engine, _given.ofIt);
 
+  /// Whether [picture], shown on it last, is what the app's window shows
+  /// there — a moment from now, read off this app's own window as the
+  /// compositor has it: false where something else is. True too where it
+  /// cannot be told.
+  Future<bool> look(GpuSurface picture) {
+    final seen = Completer<bool>();
+    rust.underLook(
+      _engine._engine,
+      _given.ofIt,
+      _engine._its(picture)._surface,
+      _looks.told,
+      _looks.kept(seen),
+    );
+    return seen.future;
+  }
+
+  /// The looks on their way ([look]).
+  static final _looks = _Told<Completer<bool>>(
+    (_, seen, isSeen) => seen.complete(isSeen),
+  );
+
   /// Frees it, behind what it was shown before.
   void free() {
     rust.underFree(_given.letGo());

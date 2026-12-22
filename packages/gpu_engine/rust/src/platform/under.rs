@@ -13,9 +13,45 @@
 //! (`display::Beneath`). Elsewhere there is none, and the picture goes up
 //! in the app's frames as every other does.
 
+#[cfg(windows)]
+use std::time::Duration;
+
 use super::Surface;
 use crate::device::{Engine, Sent, let_go_unwaited};
 use crate::fail;
+use crate::told::{Listener, Telling};
+
+/// The rows of a picture looked at ([`Under::look`]).
+#[cfg(windows)]
+const ROWS_LOOKED_AT: u32 = 24;
+
+/// How long a look leaves the compositor to show what it was handed: some
+/// frames of a 60 Hz screen's.
+#[cfg(windows)]
+const TILL_COMPOSED: Duration = Duration::from_millis(50);
+
+/// What a look found ([`gpu_engine_under_look`]), told once whatever becomes
+/// of it: that the picture is seen, wherever it could not tell.
+struct Looked {
+    telling: Telling,
+    number: u64,
+    seen: bool,
+}
+
+impl Looked {
+    /// ⚠️Taken whole: a closure that sets the field alone takes the field
+    /// alone, and the rest is told at once.
+    #[cfg(windows)]
+    fn finds(mut self, seen: bool) {
+        self.seen = seen;
+    }
+}
+
+impl Drop for Looked {
+    fn drop(&mut self) {
+        self.telling.tell(self.number, self.seen);
+    }
+}
 
 /// How many pictures a screen holds: the one that is seen, the one that
 /// waits for the compositor's next frame, and the one being drawn on — so
@@ -32,6 +68,8 @@ pub struct Under {
     beneath: display::Beneath,
     /// The picture it was last made for, as large and stored alike.
     made_for: Option<(wgpu::Extent3d, wgpu::TextureFormat)>,
+    /// Where the picture shown last has its corner.
+    at: (i32, i32),
 }
 
 #[cfg(windows)]
@@ -40,7 +78,7 @@ impl Under {
         let target = wgpu::SurfaceTargetUnsafe::CompositionVisual(beneath.visual());
         // SAFETY: a live visual, which the surface takes a hold of its own on.
         match unsafe { engine.instance.create_surface_unsafe(target) } {
-            Ok(screen) => Some(Self { screen, beneath, made_for: None }),
+            Ok(screen) => Some(Self { screen, beneath, made_for: None, at: (0, 0) }),
             Err(error) => fail(format!("no screen beneath the window: {error}")),
         }
     }
@@ -79,7 +117,61 @@ impl Under {
     fn show(&mut self, engine: &Engine, picture: &wgpu::Texture, at: (i32, i32)) -> Option<()> {
         let laid = self.laid(engine, picture)?;
         engine.queue.puts_up(laid);
+        self.at = at;
         self.stands(Some(at))
+    }
+
+    /// Looks whether `picture` is what the window shows where it was shown
+    /// last, and tells `looked` of it: some rows of it read as they are now,
+    /// held against what the compositor has on a thread of its own.
+    fn look(&mut self, engine: &Engine, picture: &wgpu::Texture, looked: Looked) -> Option<()> {
+        let row = picture.width() * 4;
+        let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let rows: Vec<u32> = (0..ROWS_LOOKED_AT).map(|i| picture.height() * i / ROWS_LOOKED_AT).collect();
+        let buffer = engine.device().create_buffer(&wgpu::BufferDescriptor {
+            label: Some("a look at the screen beneath"),
+            size: u64::from(padded) * rows.len() as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        for (line, y) in rows.iter().enumerate() {
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d { x: 0, y: *y, z: 0 },
+                    ..picture.as_image_copy()
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: u64::from(padded) * line as u64,
+                        bytes_per_row: Some(padded),
+                        rows_per_image: None,
+                    },
+                },
+                wgpu::Extent3d { width: picture.width(), height: 1, depth_or_array_layers: 1 },
+            );
+        }
+        engine.queue.submit([encoder.finish()]);
+        let (red, blue) = match picture.format() {
+            wgpu::TextureFormat::Bgra8Unorm => (2, 0),
+            _ => (0, 2),
+        };
+        let (window, at) = (self.beneath.window(), self.at);
+        engine.read_buffer_then(&buffer, move |texels| {
+            let Some(texels) = texels.map(<[u8]>::to_vec) else { return };
+            std::thread::spawn(move || {
+                std::thread::sleep(TILL_COMPOSED);
+                let Some(shown) = display::shown_of(window) else { return };
+                let points = rows.iter().zip(texels.chunks(padded as usize)).flat_map(|(y, line)| {
+                    line[..row as usize].chunks_exact(4).enumerate().map(move |(x, texel)| {
+                        ((at.0 + x as i32, at.1 + *y as i32), [texel[blue], texel[1], texel[red]])
+                    })
+                });
+                looked.finds(is_seen(points, &shown));
+            });
+        });
+        Some(())
     }
 
     fn stands(&mut self, at: Option<(i32, i32)>) -> Option<()> {
@@ -88,6 +180,29 @@ impl Under {
             false => fail("the compositor did not take the screen beneath the window".to_owned()),
         }
     }
+}
+
+/// Whether `points` — each a pixel of the window's and the blue, green and
+/// red a picture has there — are what the window shows: a sixteenth of them,
+/// for the docks lie over the most of the canvas in a small window — and of
+/// a picture nobody sees, next to none is.
+///
+/// ⚠️Not told by a point as good as black, which is also what the window
+/// shows where nothing is seen; too few of the others say nothing against
+/// the picture.
+#[cfg(windows)]
+fn is_seen(points: impl Iterator<Item = ((i32, i32), [u8; 3])>, shown: &display::Shown) -> bool {
+    let (mut told, mut alike) = (0usize, 0usize);
+    for ((x, y), color) in points {
+        let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) else { continue };
+        if x >= shown.width || y >= shown.height || color.iter().all(|&channel| channel < 24) {
+            continue;
+        }
+        told += 1;
+        let at = ((y * shown.width + x) * 4) as usize;
+        alike += usize::from(color.iter().zip(&shown.pixels[at..at + 3]).all(|(a, b)| a.abs_diff(*b) <= 8));
+    }
+    told < 64 || alike * 16 >= told
 }
 
 /// Elsewhere there is no screen beneath the window, and none is made.
@@ -101,6 +216,10 @@ impl Under {
     }
 
     fn stands(&mut self, _: Option<(i32, i32)>) -> Option<()> {
+        match *self {}
+    }
+
+    fn look(&mut self, _: &Engine, _: &wgpu::Texture, _: Looked) -> Option<()> {
         match *self {}
     }
 }
@@ -170,6 +289,37 @@ pub unsafe extern "C" fn gpu_engine_under_hide(engine: *const Engine, under: *mu
     });
 }
 
+/// Looks whether `surface`'s picture, shown on `under` last, is what the
+/// app's window shows there as the compositor has it a moment from now, and
+/// tells `told` so by `number`, once: false where something else is, true
+/// where the picture is — or where it could not be told. Waited for by none.
+///
+/// The app asks it once it has laid a hole over the picture: where the
+/// compositor shows none of what is beneath a window, that hole is all the
+/// user would see of the canvas.
+///
+/// # Safety
+/// As [`gpu_engine_under_show`]'s; `told` is one any thread may call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_under_look(
+    engine: *const Engine,
+    under: *mut Under,
+    surface: *const Surface,
+    told: Listener,
+    number: u64,
+) {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    let looked = Looked { telling: told.now(), number, seen: true };
+    let handed = Sent((engine.clone(), under, surface));
+    engine.posted(move || {
+        let (engine, under, surface) = handed.taken();
+        // SAFETY: as in [`gpu_engine_under_show`].
+        let (under, surface) = unsafe { (&mut *under, &*surface) };
+        under.look(&engine, &surface.texture, looked)
+    });
+}
+
 /// Lets go of `under`, behind what was handed over before.
 ///
 /// # Safety
@@ -182,13 +332,20 @@ pub unsafe extern "C" fn gpu_engine_under_free(under: *mut Under) {
 
 #[cfg(all(test, windows))]
 pub(crate) mod tests {
-    use windows::Win32::Foundation::HWND;
+    use std::ops::Range;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    use windows::Win32::Foundation::{HWND, TRUE};
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP,
+        CreateWindowExW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
+        SW_SHOWNOACTIVATE, ShowWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
     };
     use windows::core::w;
 
-    use super::Under;
+    use super::{Looked, Under, is_seen};
+    use crate::told::Listener;
     use crate::device::{Engine, storage_texture};
     use crate::testing::a_device_of_its_own;
 
@@ -196,11 +353,13 @@ pub(crate) mod tests {
     pub(crate) struct Hidden(HWND);
 
     impl Hidden {
+        /// A window that draws nothing, and is never the one in front. ⚠️One of
+        /// this class with no redirection bitmap is composed by nobody.
         fn new() -> Self {
             // SAFETY: a class of the system's, and a window of no parent.
             let made = unsafe {
                 CreateWindowExW(
-                    WINDOW_EX_STYLE(0),
+                    WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                     w!("STATIC"),
                     w!("beneath"),
                     WS_POPUP,
@@ -215,6 +374,18 @@ pub(crate) mod tests {
                 )
             };
             Self(made.expect("a window"))
+        }
+
+        /// The compositor has it from here on as any window that is up — and
+        /// keeps it off the screen, cloaked before it is.
+        fn composed_unseen(&self) {
+            let cloaked = TRUE;
+            // SAFETY: this thread's window, and a word that says true.
+            unsafe {
+                DwmSetWindowAttribute(self.0, DWMWA_CLOAK, (&raw const cloaked).cast(), size_of_val(&cloaked) as u32)
+                    .expect("cloaked: never shown to whoever is at the machine");
+                let _ = ShowWindow(self.0, SW_SHOWNOACTIVATE);
+            }
         }
     }
 
@@ -283,5 +454,77 @@ pub(crate) mod tests {
             under.stands(Some((seed as i32, 3))).expect("stands");
         }
         under.stands(None).expect("nothing seen");
+    }
+
+    /// What is asked of this thread's window answered, as the app's thread
+    /// does all the while: the compositor's print of it waits for that.
+    fn answers_its_window() {
+        let mut asked = MSG::default();
+        // SAFETY: this thread's messages, into a local.
+        while unsafe { PeekMessageW(&mut asked, None, 0, 0, PM_REMOVE) }.as_bool() {
+            // SAFETY: as it was handed over.
+            unsafe { DispatchMessageW(&asked) };
+        }
+    }
+
+    /// What each look of the tests' found, by its number.
+    static FOUND: Mutex<Vec<(u64, bool)>> = Mutex::new(Vec::new());
+
+    extern "C" fn found(number: u64, seen: bool) {
+        FOUND.lock().unwrap().push((number, seen));
+    }
+
+    /// What looks at `picture`, asked one after another as long as they say
+    /// other than `wanted`, say in the end — the window's thread, this one,
+    /// answering meanwhile. Each tells once.
+    fn found_by_looks(under: &mut Under, engine: &Engine, picture: &wgpu::Texture, numbers: Range<u64>, wanted: bool) -> bool {
+        let mut last = !wanted;
+        for number in numbers {
+            let looked = Looked { telling: Listener::of(found).now(), number, seen: true };
+            under.look(engine, picture, looked).expect("a look");
+            let end = Instant::now() + Duration::from_secs(5);
+            let told = || FOUND.lock().unwrap().iter().filter(|(of, _)| *of == number).map(|(_, seen)| *seen).collect::<Vec<_>>();
+            while told().is_empty() {
+                assert!(Instant::now() < end, "a look that tells nothing");
+                answers_its_window();
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(told().len(), 1, "told once");
+            last = told()[0];
+            if last == wanted {
+                break;
+            }
+        }
+        last
+    }
+
+    #[test]
+    fn a_look_tells_a_picture_the_window_shows_from_one_it_does_not() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let (mut under, window) = beneath_a_window(&engine);
+        window.composed_unseen();
+        let shown = picture(&engine, (64, 64), wgpu::TextureFormat::Bgra8Unorm, 90);
+        under.show(&engine, &shown, (0, 0)).expect("shown");
+        assert!(found_by_looks(&mut under, &engine, &shown, 0..20, true), "it is seen");
+
+        under.stands(None).expect("nothing beneath");
+        assert!(!found_by_looks(&mut under, &engine, &shown, 20..40, false), "nothing is");
+    }
+
+    #[test]
+    fn a_picture_is_seen_where_a_sixteenth_of_it_is() {
+        let shown = display::Shown { width: 200, height: 2, pixels: [200, 100, 50, 0].repeat(400) };
+        let points = |alike: i32, other: i32, black: i32| {
+            (0..alike).map(|x| ((x, 0), [200, 100, 50]))
+                .chain((0..other).map(|x| ((x, 1), [200, 100, 80])))
+                .chain((0..black).map(|x| ((x, 1), [0, 0, 0])))
+        };
+        assert!(is_seen(points(10, 150, 0), &shown));
+        assert!(!is_seen(points(9, 150, 0), &shown));
+        assert!(is_seen(points(10, 150, 200), &shown), "black says nothing");
+        assert!(is_seen(points(0, 60, 200), &shown), "too few to tell");
+        let off = (0..200).map(|x| ((x - 300, 0), [1, 100, 200]));
+        assert!(is_seen(off, &shown), "past the window");
     }
 }

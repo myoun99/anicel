@@ -82,6 +82,7 @@ class AppGpuSettings {
   const AppGpuSettings({
     this.preference = AppGpuPreference.auto,
     this.pluginShare = FxPluginShare.standard,
+    this.beneathTheWindow = false,
   });
 
   final AppGpuPreference preference;
@@ -89,17 +90,29 @@ class AppGpuSettings {
   /// Dart's alone: the runner reads [preference].
   final FxPluginShare pluginShare;
 
+  /// Whether a stroke's steps are seen beneath the window, where the
+  /// platform has a screen there (`BeneathTheWindow`) — the debug window's
+  /// head throws it.
+  ///
+  /// 🗣️유저 2026-12-22 (card a-stroke-trails-three-times-tvpaints): 「일단
+  /// 그럼 그대로하고, 마스터엔 별도로 착지시키거나 가능한가. pc에서 그거로
+  /// 사용하게」 — off till it is thrown, and thrown it stays.
+  final bool beneathTheWindow;
+
   AppGpuSettings copyWith({
     AppGpuPreference? preference,
     FxPluginShare? pluginShare,
+    bool? beneathTheWindow,
   }) => AppGpuSettings(
     preference: preference ?? this.preference,
     pluginShare: pluginShare ?? this.pluginShare,
+    beneathTheWindow: beneathTheWindow ?? this.beneathTheWindow,
   );
 
   Map<String, dynamic> toJson() => {
     'preference': preference.name,
     'pluginShare': pluginShare.name,
+    'beneathTheWindow': beneathTheWindow,
   };
 
   /// A name this build does not know reads as [AppGpuPreference.auto] — as
@@ -111,16 +124,18 @@ class AppGpuSettings {
     pluginShare:
         FxPluginShare.values.asNameMap()[json['pluginShare']] ??
         FxPluginShare.standard,
+    beneathTheWindow: json['beneathTheWindow'] == true,
   );
 
   @override
   bool operator ==(Object other) =>
       other is AppGpuSettings &&
       other.preference == preference &&
-      other.pluginShare == pluginShare;
+      other.pluginShare == pluginShare &&
+      other.beneathTheWindow == beneathTheWindow;
 
   @override
-  int get hashCode => Object.hash(preference, pluginShare);
+  int get hashCode => Object.hash(preference, pluginShare, beneathTheWindow);
 }
 
 /// The app-wide GPU choice, on the same idiom as `AppMemory.settings`.

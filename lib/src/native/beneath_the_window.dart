@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../models/app_gpu_settings.dart';
 import 'screen_turns.dart';
 
 /// A screen beneath the app's window, as [BeneathTheWindow] asks it: a
 /// picture seen on it with its corner at a pixel of the window's, nothing
-/// seen on it, and it let go of ([GpuUnder]).
+/// seen on it, whether the window shows the picture seen on it last, and it
+/// let go of ([GpuUnder]).
 typedef ScreenBeneath = ({
   void Function(GpuSurface picture, int x, int y) show,
   void Function() hide,
+  Future<bool> Function(GpuSurface picture) look,
   void Function() free,
 });
 
@@ -26,19 +31,35 @@ typedef ScreenBeneath = ({
 /// and 23.5.
 ///
 /// One screen's at a time: a second canvas's frames go up in the app's
-/// meanwhile, as every frame does where the platform has no such screen.
+/// meanwhile, as every frame does where the platform has no such screen —
+/// and as all do while it is not asked for
+/// ([AppGpuSettings.beneathTheWindow]): asked of each frame as it is drawn,
+/// so that thrown, it holds from the next one on.
 abstract final class BeneathTheWindow {
   static ({GpuEngine? on, ScreenBeneath? screen})? _held;
 
   /// The screen whose frames are seen on it.
   static Object? _by;
 
+  /// The picture seen on it last.
+  static GpuSurface? _picture;
+
   /// Which leave is under way ([left]) — none where null.
   static int? _leaving;
+
+  /// How many times what was seen there was left, or the screen was
+  /// another: what is seen there now is what was, as long as it is one.
   static int _leaves = 0;
 
-  /// Whether a frame put up there failed: none goes there again this run.
+  /// Whether a frame put up there failed, or the window shows none of what
+  /// is there ([holeLaid]): none goes there again this run.
   static bool _refused = false;
+
+  /// Whether a look has found there what was shown there ([holeLaid]).
+  static bool _found = false;
+
+  /// What of [_leaves] is being looked at.
+  static int? _looking;
 
   /// How a screen beneath the window is come by on an engine: null where
   /// there is none.
@@ -51,7 +72,12 @@ abstract final class BeneathTheWindow {
     }
     try {
       final under = GpuUnder(engine);
-      return (show: under.show, hide: under.hide, free: under.free);
+      return (
+        show: under.show,
+        hide: under.hide,
+        look: under.look,
+        free: under.free,
+      );
     } on GpuRefused {
       return null;
     }
@@ -59,6 +85,7 @@ abstract final class BeneathTheWindow {
 
   /// Whether a frame of [screen], drawn by [engine], can go up there now.
   static bool takes(Object screen, GpuEngine? engine) =>
+      AppGpu.settings.value.beneathTheWindow &&
       !_refused &&
       (_by == null || identical(_by, screen)) &&
       _on(engine) != null;
@@ -72,6 +99,8 @@ abstract final class BeneathTheWindow {
     _held?.screen?.free();
     final screen = debugOpen(engine);
     _held = (on: engine, screen: screen);
+    _leaves += 1;
+    _found = false;
     return screen;
   }
 
@@ -85,6 +114,7 @@ abstract final class BeneathTheWindow {
   ) {
     assert(takes(screen, engine), 'a frame goes where one can');
     _by = screen;
+    _picture = picture;
     _leaving = null;
     final (x, y) = at;
     _on(engine)!.show(picture, x, y);
@@ -98,27 +128,77 @@ abstract final class BeneathTheWindow {
     if (!identical(_by, screen) || _leaving != null) {
       return;
     }
-    _goIn(ScreenTurns.framesTillSubmitted + 1, _leaving = ++_leaves);
-  }
-
-  static void _goIn(int frames, int leave) {
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (_leaving != leave) {
-        return;
-      }
-      if (frames > 0) {
-        _goIn(frames - 1, leave);
-        return;
-      }
+    final leave = _leaving = ++_leaves;
+    _onceShown(() => _leaving == leave, () {
       _leaving = null;
       _by = null;
+      _picture = null;
       _held?.screen?.hide();
     });
   }
 
+  /// Calls [then] once Flutter has shown the frame being built, or the next,
+  /// and those it was handed before — as long as [still] says so.
+  static void _onceShown(
+    bool Function() still,
+    void Function() then, [
+    int frames = ScreenTurns.framesTillSubmitted + 1,
+  ]) => SchedulerBinding.instance.addPostFrameCallback((_) {
+    if (!still()) {
+      return;
+    }
+    if (frames > 0) {
+      _onceShown(still, then, frames - 1);
+      return;
+    }
+    then();
+  });
+
+  /// The hole over what is seen there is laid in the frame being painted.
+  ///
+  /// 🚨THE FIRST OF THEM IS LOOKED THROUGH: where the window shows none of
+  /// what lies beneath it — a driver, a session from afar —, the hole is all
+  /// the user sees of the canvas, and nothing else says so. Not seen, looked
+  /// at twice, no frame goes there again this run, and the canvas is back in
+  /// the app's frames (관제 2026-12-22, for the switch to land by: 「그림이
+  /// 안 보이면 스스로 지금 길로 돌아온다」). Twice, for all of a picture may
+  /// change while it is looked at — a fill.
+  static void holeLaid() {
+    if (_found || _looking == _leaves) {
+      return;
+    }
+    final seen = _looking = _leaves;
+    _onceShown(() => _leaves == seen, () => unawaited(_lookAt(seen)));
+  }
+
+  static Future<void> _lookAt(int seen) async {
+    for (var looks = 0; looks < 2; looks += 1) {
+      final found = await _held!.screen!.look(_picture!);
+      if (_leaves != seen) {
+        return;
+      }
+      if (found) {
+        _found = true;
+        return;
+      }
+    }
+    refused();
+    // Who shows it asks again whether it may after each frame.
+    SchedulerBinding.instance.scheduleFrame();
+  }
+
   /// A frame put up there failed — its draw or the screen, which is not
-  /// told apart.
+  /// told apart — or none of it is seen.
   static void refused() => _refused = true;
+
+  /// How it stands, in a word: the debug window's.
+  static String get inAWord => switch (_held) {
+    _ when !AppGpu.settings.value.beneathTheWindow => 'off',
+    _ when _refused => 'refused',
+    null => 'not yet',
+    (on: _, screen: null) => 'none here',
+    _ => _found ? 'seen' : 'not looked at',
+  };
 
   /// As a run begins: no screen, and none refused.
   @visibleForTesting
@@ -126,8 +206,11 @@ abstract final class BeneathTheWindow {
     _held?.screen?.free();
     _held = null;
     _by = null;
+    _picture = null;
     _leaving = null;
+    _leaves += 1;
     _refused = false;
+    _found = false;
     debugOpen = _open;
   }
 }

@@ -31,6 +31,23 @@ void main() {
     }
   });
 
+  test('strokes are seen beneath the window only where that was thrown: kept '
+      'as thrown, and off by default and by any other word', () {
+    expect(const AppGpuSettings().beneathTheWindow, isFalse);
+    const thrown = AppGpuSettings(beneathTheWindow: true);
+    expect(AppGpuSettings.fromJson(thrown.toJson()), thrown);
+    expect(thrown, isNot(const AppGpuSettings()));
+    for (final stranger in <Object?>['true', 1, null]) {
+      expect(
+        AppGpuSettings.fromJson({
+          'beneathTheWindow': stranger,
+        }).beneathTheWindow,
+        isFalse,
+        reason: '$stranger',
+      );
+    }
+  });
+
   test('a share this build does not know reads as the standard', () {
     for (final stranger in <Object?>['billion', '', 1000000, null]) {
       expect(

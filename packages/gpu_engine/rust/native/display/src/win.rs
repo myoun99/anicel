@@ -27,9 +27,11 @@ use windows::Win32::Graphics::DirectComposition::{
 };
 use windows::Win32::Graphics::Dwm::DWM_TIMING_INFO;
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
-    MONITORINFOEXW, OffsetRect,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, ClientToScreen, CreateCompatibleDC, CreateDIBSection,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR,
+    MONITORINFO, MONITORINFOEXW, OffsetRect, SelectObject,
 };
+use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PW_CLIENTONLY, PrintWindow};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::Threading::{
@@ -37,7 +39,8 @@ use windows::Win32::System::Threading::{
     SetWaitableTimer, TIMER_ALL_ACCESS, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowExW, GetClassNameW, GetClientRect, GetWindowThreadProcessId, IsWindow, IsWindowVisible,
+    EnumWindows, FindWindowExW, GA_ROOT, GetAncestor, GetClassNameW, GetClientRect,
+    GetWindowThreadProcessId, IsWindow, IsWindowVisible, PW_RENDERFULLCONTENT,
 };
 use windows::core::{BOOL, GUID, HRESULT, Interface, PCSTR, PCWSTR, s, w};
 
@@ -193,6 +196,87 @@ fn flutter_window() -> Option<HWND> {
     unsafe { FindWindowExW(Some(app_window()?), None, w!("FLUTTERVIEW"), None) }.ok()
 }
 
+/// What the compositor shows of a window: rows from the top left, a pixel's
+/// blue, green, red and a byte that says nothing.
+pub struct Shown {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// What the compositor shows where `window` — one of this process's
+/// ([`Beneath::window`]) — lies, all that is beneath and over it in it:
+/// whatever of the screen covers it left out. None where it is not told,
+/// a window gone among them.
+///
+/// ⚠️The whole of it read, 33 MB of a 4K screen, and the window's own thread
+/// asked before it is told: on a thread nobody waits for.
+pub fn shown_of(window: isize) -> Option<Shown> {
+    let window = HWND(window as *mut c_void);
+    // SAFETY: a window's own numbers, into locals.
+    let (whole, corner, size) = unsafe {
+        // Asked of the top one: a child's alone is not told.
+        let whole = GetAncestor(window, GA_ROOT);
+        let (mut of_whole, mut here, mut client) = (POINT::default(), POINT::default(), RECT::default());
+        (ClientToScreen(whole, &mut of_whole).as_bool() && ClientToScreen(window, &mut here).as_bool()).then_some(())?;
+        GetClientRect(window, &mut client).ok()?;
+        (whole, (here.x - of_whole.x, here.y - of_whole.y), (client.right, client.bottom))
+    };
+    let all = printed(whole)?;
+    let (left, top) = (u32::try_from(corner.0).ok()?, u32::try_from(corner.1).ok()?);
+    let width = u32::try_from(size.0).ok()?.min(all.width.checked_sub(left)?);
+    let height = u32::try_from(size.1).ok()?.min(all.height.checked_sub(top)?);
+    if (left, top, width, height) == (0, 0, all.width, all.height) {
+        return Some(all);
+    }
+    let row = |y: u32| ((y * all.width + left) * 4) as usize..((y * all.width + left + width) * 4) as usize;
+    let pixels = (top..top + height).flat_map(|y| &all.pixels[row(y)]).copied().collect();
+    Some(Shown { width, height, pixels })
+}
+
+/// The client area of `window`, a top one, as the compositor has it.
+fn printed(window: HWND) -> Option<Shown> {
+    // SAFETY: what is made here is let go of here; the bitmap's rows are
+    // read while it lives, as many as it was made with.
+    unsafe {
+        let mut client = RECT::default();
+        GetClientRect(window, &mut client).ok()?;
+        let (width, height) = (u32::try_from(client.right).ok()?, u32::try_from(client.bottom).ok()?);
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let asked = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: client.right,
+                // Rows from the top.
+                biHeight: -client.bottom,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let onto = CreateCompatibleDC(None);
+        let mut rows = null_mut();
+        let made = CreateDIBSection(Some(onto), &asked, DIB_RGB_COLORS, &mut rows, None, 0);
+        let shown = made.ok().and_then(|bitmap| {
+            let before = SelectObject(onto, bitmap.into());
+            let flags = PRINT_WINDOW_FLAGS(PW_CLIENTONLY.0 | PW_RENDERFULLCONTENT);
+            let told = PrintWindow(window, onto, flags).as_bool();
+            let pixels = told.then(|| {
+                std::slice::from_raw_parts(rows.cast::<u8>(), (width * height * 4) as usize).to_vec()
+            });
+            SelectObject(onto, before);
+            let _ = DeleteObject(bitmap.into());
+            pixels
+        });
+        let _ = DeleteDC(onto);
+        Some(Shown { width, height, pixels: shown? })
+    }
+}
+
 /// A place in a window beneath all the window draws itself, for a picture
 /// another draws: seen where the window draws nothing, and put up in no
 /// frame of the window's.
@@ -200,6 +284,7 @@ fn flutter_window() -> Option<HWND> {
 /// Its picture is what is set as [`Self::visual`]'s content — a swap
 /// chain, by whoever draws it —, seen once [`Self::stands`].
 pub struct Beneath {
+    window: HWND,
     device: IDCompositionDesktopDevice,
     target: IDCompositionTarget,
     visual: IDCompositionVisual2,
@@ -226,7 +311,13 @@ impl Beneath {
         let target = unsafe { device.CreateTargetForHwnd(window, false) }.ok()?;
         // SAFETY: an object of this device.
         let visual = unsafe { device.CreateVisual() }.ok()?;
-        Some(Self { device, target, visual, at: None })
+        Some(Self { window, device, target, visual, at: None })
+    }
+
+    /// The window it is beneath, as a number another thread can hold
+    /// ([`shown_of`]).
+    pub fn window(&self) -> isize {
+        self.window.0 as isize
     }
 
     /// The visual the picture is set on, live as long as this is.

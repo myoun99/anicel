@@ -17,8 +17,7 @@ import '../../models/composite_tree.dart';
 import '../../models/cut_id.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardReach;
 import '../../models/project_background.dart' show ProjectBackground;
-import '../../native/app_gpu_engine.dart'
-    show FrameKernelsToCome, appGpuEngineOpen;
+import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/app_kernels_ahead.dart' show appEngineGetsReady;
 import '../../native/beneath_the_window.dart';
 import '../../native/engine_frame_tools.dart';
@@ -2393,14 +2392,7 @@ class _RenderFrameScreen extends RenderBox
   /// [texture], is seen beneath the window ([BeneathTheWindow]): the pixel
   /// of the window's that texture's corner stands on. Null where it is seen
   /// in the app's frames, as every frame is but the canvas's own picture
-  /// drawn again where it is seen: the same cut, at the same frame, through
-  /// the same view as the one up.
-  ///
-  /// 🚨WHAT MOVES THE VIEW, OR THE PLAYHEAD, GOES UP IN THE APP'S FRAMES:
-  /// what Flutter draws over the canvas moves with those, and nothing times
-  /// the two together. A step of what is in the hand moves neither: the
-  /// first drawn after the view came to rest is the first seen there, and
-  /// each after it, till the view moves again.
+  /// at rest ([_isTheOneUpAgain]).
   (int, int)? _beneathNow(ScreenTexture texture, (int, int) corner) {
     if (_overlays == null ||
         _stood == null ||
@@ -2408,16 +2400,32 @@ class _RenderFrameScreen extends RenderBox
         _cutAtCanvas != null ||
         _panel != null ||
         _placedOnPanel != null ||
-        (texture.shownBeneath == null && !_view._showsAStep) ||
-        !texture.showsAFrame ||
-        texture.shownFor != _drawnFor(corner) ||
-        !BeneathTheWindow.takes(texture, appGpuEngineOpen.value)) {
+        !_isTheOneUpAgain(texture, corner) ||
+        !texture.goesBeneath) {
       return null;
     }
     final (cornerX, cornerY) = corner;
     final at = localToGlobal(Offset.zero) * _devicePixelRatio;
     return (at.dx.round() - cornerX, at.dy.round() - cornerY);
   }
+
+  /// Whether a frame drawn now is the one up drawn again where it is seen:
+  /// the same cut, at the same frame, through the same view — and the first
+  /// of them a step of what is in the hand.
+  ///
+  /// 🚨WHAT MOVES THE VIEW, OR THE PLAYHEAD, GOES UP IN THE APP'S FRAMES:
+  /// what Flutter draws over the canvas moves with those, and nothing times
+  /// the two together. A step of what is in the hand moves neither: the
+  /// first drawn after the view came to rest is the first seen there, and
+  /// each after it, till the view moves again.
+  ///
+  /// ⚠️THE ONE PLACE THAT SAYS SO (관제 2026-12-22, card the-under-window-
+  /// canvas-loses-its-switch-in-1-0-3, 유저 「일부 남는단게 별로같은데
+  /// 해결못해?」): a canvas always seen beneath the window is this rule gone.
+  bool _isTheOneUpAgain(ScreenTexture texture, (int, int) corner) =>
+      texture.showsAFrame &&
+      texture.shownFor == _drawnFor(corner) &&
+      (texture.shownBeneath != null || _view._showsAStep);
 
   /// Asked after each frame of the app's while a hole is laid: a box moved
   /// in the window — its hole with it, and no paint asked of it — has its
@@ -3036,6 +3044,7 @@ class _RenderFrameScreen extends RenderBox
         : null;
     _tellTheStrokes();
     if (_laidBeneath != null) {
+      BeneathTheWindow.holeLaid();
       _watchItsPlace();
     }
     if (shown == null) {

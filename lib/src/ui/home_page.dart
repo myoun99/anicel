@@ -724,6 +724,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // The debug window's census adds up every open project, and sits
     // above every route, where none is in reach.
     DebugWindow.openSessions = () => _projects.sessions;
+    DebugWindow.appSettings = _appSettings;
     _pointAtProjectOnScreen();
     widget.onRepositoryCreated?.call(_session.repository);
     unawaited(_shortcuts.restore());
@@ -1439,6 +1440,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     DebugWindow.openSessions = null;
+    DebugWindow.appSettings = null;
     // The pan flag is app-wide: a shell that goes away must not keep it.
     _keyHolds.dispose();
     PencilInteractionService.instance.onPencilTap = null;

@@ -1583,6 +1583,23 @@ external void underShow(
 )
 external void underHide(Pointer<Engine> engine, Pointer<Under> under);
 
+@Native<
+  Void Function(
+    Pointer<Engine>,
+    Pointer<Under>,
+    Pointer<Surface>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_under_look')
+external void underLook(
+  Pointer<Engine> engine,
+  Pointer<Under> under,
+  Pointer<Surface> surface,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
 @Native<Void Function(Pointer<Under>)>(symbol: 'gpu_engine_under_free')
 external void underFree(Pointer<Under> under);
 

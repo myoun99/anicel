@@ -438,6 +438,10 @@ sealed class ScreenTexture with _DrawsAhead {
   /// of the window's — null where Flutter shows it, or none is up.
   (int, int)? get shownBeneath => _frames.shown?.beneath;
 
+  /// Whether a frame begun now can be seen beneath the window
+  /// ([BeneathTheWindow]).
+  bool get goesBeneath => BeneathTheWindow.takes(this, _engine);
+
   /// [shownBeneath], of the frame begun last.
   (int, int)? get drawnLastBeneath =>
       (_frames.laying ?? _frames.shown)?.beneath;
