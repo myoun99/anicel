@@ -143,7 +143,7 @@ class _LayerMatteButtonState extends State<LayerMatteButton> {
       return;
     }
     _drag
-      ..moved = rows.scrolled
+      ..moved = rows.rowsMoved
       ..from = rows.buttonsOf(
         [for (final row in widget.hands.carried(_drag.row)) row.id],
         pressed: _drag.row,
