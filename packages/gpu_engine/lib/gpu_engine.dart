@@ -4693,8 +4693,8 @@ class GpuUnder implements _OfAnEngine {
 
   final _Held<rust.Under> _given;
 
-  /// How many are not freed: what each test asks as it ends
-  /// (test/flutter_test_config.dart).
+  /// How many are not freed: what the tests that show the app's window ask
+  /// as they end — in any other none can be made.
   @visibleForTesting
   static int get debugLive => _live;
   static int _live = 0;

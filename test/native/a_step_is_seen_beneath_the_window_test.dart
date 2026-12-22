@@ -853,7 +853,9 @@ void main() {
             expect(texturesLaid(tester), gone ? 1 : 0);
             expect(together.seenBeneath, !gone);
             await tester.pumpWidget(const SizedBox());
+            expect(GpuUnder.debugLive, 1);
             BeneathTheWindow.debugForget();
+            expect(GpuUnder.debugLive, 0);
             window.close();
           },
         );
