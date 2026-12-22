@@ -15,6 +15,7 @@ import '../../models/attached_layer_resolve.dart' show attachedGroupMembers;
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/import/cut_folder_parse.dart' show correctionLettersIn;
 import '../../models/import/digital_sheet.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/import/picture_run.dart';
@@ -75,11 +76,12 @@ import 'import_warnings_notice.dart';
 import 'movie_rate_dialog.dart';
 import 'reference_swap_words.dart';
 import 'settings_rows.dart';
+import 'suffix_memory_row.dart';
 import '../text/byte_size_label.dart';
 import '../text/pixel_size_label.dart';
 import '../widgets/app_window.dart';
 import '../widgets/dock_edge_splitter.dart';
-import '../widgets/panel_flyout.dart' show showPanelFlyout;
+import '../widgets/panel_flyout.dart' show PanelFlyoutEntry, showPanelFlyout;
 import '../widgets/pill_strip.dart' show TogglePill;
 import '../menu/open_from_rows.dart';
 import '../text/model_vocabulary.dart';
@@ -428,6 +430,16 @@ class _RunningLine implements ValueListenable<String> {
       _either.removeListener(listener);
 }
 
+/// What a row has been answered: its [settings], and what was done to the
+/// colour label its name says ([_ImportDialogState._labelOf]).
+///
+/// The label is kept as what was DONE to it, so letters the work comes to
+/// read another way are read anew on every row — one answered in another
+/// column too — and a label picked by hand stays what was picked
+/// (a-correction-is-known-by-more-than-one-suffix). ↩️A row's first answer
+/// in any column froze the label its name had said until then.
+typedef _RowAnswers = ({ImportFileSettings settings, LayerMarkEdit label});
+
 /// Which question the 「옵션」 column asks a row.
 enum _OptionAsked {
   /// A Photoshop document's: its layers kept, or merged.
@@ -506,7 +518,7 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// What a run's row answered when its run was set apart — its span, its
   /// fit, its label — answered again when it is set together.
-  final Map<String, ImportFileSettings?> _answeredTogether = {};
+  final Map<String, _RowAnswers?> _answeredTogether = {};
 
   /// Whether [path]'s row only REGISTERS — its 넣을 곳 is 「미디어」 — as
   /// its row answers ([ImportFileSettings.intoPool]), unless the context
@@ -524,7 +536,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// learn to ignore (08-12). So the row holds the two questions apart.
   bool _registersOnly(String path) =>
       widget.poolOnly ||
-      ((_settings[path] ?? _seedFor(path)).intoPool && _poolAnswers(path));
+      (_answersFor(path).intoPool && _poolAnswers(path));
 
   /// Whether 「미디어」 is still an answer for [path]: a file the pool does
   /// not hold — one it holds has nothing left to register, so it is placed
@@ -549,7 +561,14 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// One answer set per FILE. The window used to hold one for the whole
   /// batch and be wrong about at least one file most of the time.
-  final Map<String, ImportFileSettings> _settings = {};
+  final Map<String, _RowAnswers> _settings = {};
+
+  /// The colour label [path]'s row wears: what its name says, with what was
+  /// done to that by hand.
+  LayerMark _labelOf(String path) {
+    final named = _labelSaidOf(path);
+    return _settings[path]?.label(named) ?? named;
+  }
 
   /// The rows selected — a cell press inside them speaks for all of them —
   /// swept as the layer rail's are ([ImportFileTable]; 🗣️H91).
@@ -594,11 +613,11 @@ class _ImportDialogState extends State<ImportDialog> {
       ? _blankCelsFor(path) ?? widget.spot
       : widget.spot;
 
-  /// The answers [path]'s row holds — an untouched one's its seed's
-  /// ([_seedFor]) — as they were given, not yet as they stand
-  /// ([_settingsFor]).
+  /// The answers [path]'s row holds, but for its label ([_labelOf]) — an
+  /// untouched one's its seed's ([_seedFor]) — as they were given, not yet
+  /// as they stand ([_settingsFor]).
   ImportFileSettings _answersFor(String path) =>
-      _settings[path] ?? _seedFor(path);
+      _settings[path]?.settings ?? _seedFor(path);
 
   /// The blank cels of the open cut [path]'s pictures fill
   /// ([_wouldFill]) — where no others that come in do. Asked wherever they
@@ -655,12 +674,17 @@ class _ImportDialogState extends State<ImportDialog> {
     final run = _runOf(path);
     if (run == null) {
       final names = _namesOf(path);
-      final (:row, :frame) = names.inWork(names.work, mark: answers.mark);
+      final (:row, :frame) = names.inWork(names.work, mark: _labelOf(path));
       return (row: row, frames: [?frame]);
     }
     final span = importRunSpan(answers, run.pictures.length);
     return (
-      row: _rowNameOf(path, run: run, mark: answers.mark, letters: _letters),
+      row: _rowNameOf(
+        path,
+        run: run,
+        mark: _labelOf(path),
+        letters: _letters,
+      ),
       frames: [
         for (final picture in run.pictures.sublist(span.first, span.last + 1))
           picture.frame,
@@ -679,7 +703,7 @@ class _ImportDialogState extends State<ImportDialog> {
       lasting: _lasting(path),
       spot: _spotOf(path),
       runLength: _runOf(path)?.pictures.length,
-    ).copyWith(intoPool: _registersOnly(path));
+    ).copyWith(intoPool: _registersOnly(path), mark: _labelOf(path));
     // A file the pool already holds has answered the pool's question: the
     // window does not ask it again, and no answer pressed here stands in
     // for the pool's (유저 2026-09-11, 미디어 배치 라운드: 「풀에서
@@ -784,8 +808,9 @@ class _ImportDialogState extends State<ImportDialog> {
 
   void _setSettings(
     Iterable<String> paths,
-    ImportFileSettings Function(ImportFileSettings) change,
-  ) {
+    ImportFileSettings Function(ImportFileSettings) change, {
+    LayerMarkEdit? label,
+  }) {
     // A row answers for the files it brings ([_fileRows]): sent to the
     // pool, each of them is a file of the pool's again, and a row of its
     // own — as it was handed in.
@@ -797,7 +822,11 @@ class _ImportDialogState extends State<ImportDialog> {
     };
     setState(() {
       for (final path in readItself.keys) {
-        _settings[path] = change(_settings[path] ?? _seedFor(path));
+        final before = _settings[path]?.label ?? (read) => read;
+        _settings[path] = (
+          settings: change(_answersFor(path)),
+          label: label == null ? before : (read) => label(before(read)),
+        );
       }
     });
     // An answer that moves where the window reads a row — this project's
@@ -820,19 +849,17 @@ class _ImportDialogState extends State<ImportDialog> {
     spot: widget.spot,
   );
 
-  /// What an untouched row of [path] answers: [_seedOf], wearing the colour
-  /// label its name says (🗣️H96: 「s를 작감으로 한다던가 우리가 알아낸
-  /// 규칙으로 기본값」 — [labelOfPickedPicture]), with the span, the fit and
-  /// the kind of one picture the pool entry's PRESET says when the pool
-  /// holds [path] ([MediaPreset]) — a placement copies its file's preset as
-  /// it is made, and the row is where the window asks what the placement
-  /// is.
+  /// What an untouched row of [path] answers: [_seedOf], with the span, the
+  /// fit and the kind of one picture the pool entry's PRESET says when the
+  /// pool holds [path] ([MediaPreset]) — a placement copies its file's
+  /// preset as it is made, and the row is where the window asks what the
+  /// placement is.
   ImportFileSettings _seedFor(String path) {
-    final named = _seedOf(path).copyWith(mark: _labelSaidOf(path));
+    final seed = _seedOf(path);
     final preset = _poolEntryFor(path)?.preset;
     return preset == null
-        ? named
-        : named.copyWith(
+        ? seed
+        : seed.copyWith(
             inFrame: preset.inFrame,
             outFrame: preset.outFrame,
             fit: preset.fit,
@@ -841,7 +868,8 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   /// The colour label [path]'s row starts with: the one its names say
-  /// ([labelOfPickedPicture]) — and where they say none, a run's that a
+  /// (🗣️H96: 「s를 작감으로 한다던가 우리가 알아낸 규칙으로 기본값」 —
+  /// [PickedFileNames.label]) — and where they say none, a run's that a
   /// timesheet coming in with it has on its 동화 column more than on its 원화
   /// one ([_SheetRowsOfTheWindow.blockOf]), 동화.
   ///
@@ -849,7 +877,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// run is to go is said here, on its row, and changed here.
   LayerMark _labelSaidOf(String path) {
     final names = _namesOf(path);
-    // By its names: whether it is placed is the seed's own answer. A
+    // By its names: whether it is placed is the row's own answer. A
     // picture set apart from its run is a picture of its own.
     final run = names.label != LayerMark.none || _isApart(path)
         ? null
@@ -884,7 +912,7 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// Each listed picture's run once every picture of it is measured — by
   /// its pool key, as [_names] — which nothing changes after but a file
-  /// handed in ([_handIn]).
+  /// handed in ([_handIn]) and what they are read by ([_readRunsAgain]).
   final Map<String, PictureRun?> _measuredRuns = {};
 
   /// [path]'s run as the pictures beside it name it
@@ -932,6 +960,18 @@ class _ImportDialogState extends State<ImportDialog> {
     paths.forEach(_probe);
   }
 
+  /// Every listed picture's run read again after [change] to what they are
+  /// read by, as files handed in have theirs ([_handIn]) — its sizes are
+  /// already read, but for the ones a run grown back takes in.
+  void _readRunsAgain(VoidCallback change) {
+    setState(() {
+      change();
+      _names = null;
+      _measuredRuns.clear();
+    });
+    _files.forEach(_probeRun);
+  }
+
   /// The numbered run [path] is part of, when its row is placed — null for
   /// a file in none: the run stops where the size changes
   /// ([sameSizeRunOf]). While its pictures are still being measured
@@ -976,6 +1016,36 @@ class _ImportDialogState extends State<ImportDialog> {
   /// The letters the work these files come into reads a correction by.
   ReviseLetters get _letters =>
       widget.session.projectSettings.labelWords.letters;
+
+  /// [_letters] as the rows on screen were read by them — taken as the
+  /// window opens ([initState]): read at the first change instead, it would
+  /// be the letters changed to.
+  late ReviseLetters _lettersShown;
+
+  /// The work changed: the rows are read again where its letters did — from
+  /// 「색 라벨 설정」, over this window, or a suffix kept here. Their runs
+  /// too: letters that say a correction are not a cel's slipped in.
+  void _workChanged() {
+    if (_letters != _lettersShown) {
+      _readRunsAgain(() => _lettersShown = _letters);
+    }
+  }
+
+  /// The suffix the next correction picked is to be known by, while the
+  /// open label list's switch says so ([suffixMemoryRow]).
+  final ValueNotifier<String?> _suffixKept = ValueNotifier<String?>(null);
+
+  /// What the label list of [path]'s row asks with the label — its switch
+  /// off as the list opens.
+  List<PanelFlyoutEntry> _labelListHead(String path) {
+    _suffixKept.value = null;
+    return [
+      suffixMemoryRow(
+        said: correctionLettersIn(mediaFileName(path), _letters),
+        kept: _suffixKept,
+      ),
+    ];
+  }
 
   /// The run [path] is part of by the names around its number, as far as
   /// its pictures' sizes hold ([sameSizeRunOf]).
@@ -1309,6 +1379,8 @@ class _ImportDialogState extends State<ImportDialog> {
     _wait.status.addListener(_waitChanged);
     _wait.waiting.addListener(_waitChanged);
     _picked.rows.addListener(_pickedChanged);
+    _lettersShown = _letters;
+    widget.session.addListener(_workChanged);
     _takeIn(widget.initialPaths, widget.picked);
     widget.inbox?._window = _takenFromTheDoor;
   }
@@ -1369,6 +1441,8 @@ class _ImportDialogState extends State<ImportDialog> {
       widget.inbox?._window = null;
     }
     _closed.complete();
+    widget.session.removeListener(_workChanged);
+    _suffixKept.dispose();
     _factsShowing?.cancel();
     // A copy still on its way is stopped: nothing is left to take it.
     _wait.cancel();
@@ -1531,7 +1605,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// ([ImportFileSettings.imports]), given for the pictures it brings too
   /// ([_setSettings]).
   bool _fileComesIn(String path) =>
-      (_settings[path] ?? _seedFor(path)).imports;
+      _answersFor(path).imports;
 
   /// [key]'s switch ([ImportFileTable.switchOf]) — by the answer each kind
   /// of row already keeps of whether it comes in: a file's own
@@ -1570,12 +1644,21 @@ class _ImportDialogState extends State<ImportDialog> {
       _placing(path) && _placesPicture(path) && _spotOf(path)?.celsOf == null;
 
   /// [edit] made to the colour label of the rows [keys] that are asked one,
-  /// each on its own ([LayerMarkEdit]).
-  void _editRowLabels(Iterable<String> keys, LayerMarkEdit edit) =>
-      _setSettings(
-        keys.where(_asksLabel),
-        (settings) => settings.copyWith(mark: edit(settings.mark)),
+  /// each on its own ([LayerMarkEdit]) — and, where the list's switch keeps
+  /// the pressed row's suffix, the correction picked known by it from now
+  /// on: the work's own word, one undo step, which reads every row again
+  /// ([_workChanged]).
+  void _editRowLabels(Iterable<String> keys, LayerMarkEdit edit) {
+    _setSettings(keys.where(_asksLabel), (settings) => settings, label: edit);
+    final letters = _suffixKept.value;
+    final correction = edit(LayerMark.none).revise;
+    if (letters != null && correction != null) {
+      final settings = widget.session.projectSettings;
+      settings.setLabelWords(
+        settings.labelWords.knownAlsoBy(correction, letters),
       );
+    }
+  }
 
   /// Importing, or waiting on a document's bytes after a pick — either way
   /// the sources are not to be changed or run from under it.
@@ -1876,7 +1959,7 @@ class _ImportDialogState extends State<ImportDialog> {
   }) async {
     final speed = _projectAudioSpeed;
     for (final path in _listedFiles) {
-      final settings = _settings[path];
+      final settings = _settings[path]?.settings;
       if (settings == null || !settings.isTrimmed) {
         continue;
       }
@@ -3313,6 +3396,7 @@ class _ImportDialogState extends State<ImportDialog> {
     onSwitched: _switchRows,
     labelOf: _rowLabel,
     onLabelEdited: _editRowLabels,
+    labelListHead: _labelListHead,
     rows: rows,
     columns: columns,
   );
@@ -4014,17 +4098,8 @@ class _ImportDialogState extends State<ImportDialog> {
   /// Off — as the window opens — the folder's pictures come along (I-76).
   bool _onlyPicked = false;
 
-  /// Every listed picture's run read again, as files handed in have theirs
-  /// ([_handIn]) — its sizes are already read, but for the ones a run
-  /// grown back takes in.
-  void _pickedAlone(bool alone) {
-    setState(() {
-      _onlyPicked = alone;
-      _names = null;
-      _measuredRuns.clear();
-    });
-    _files.forEach(_probeRun);
-  }
+  void _pickedAlone(bool alone) =>
+      _readRunsAgain(() => _onlyPicked = alone);
 
   int _sizeOf(String path) => _fileSizes.putIfAbsent(path, () {
     try {

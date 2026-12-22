@@ -449,6 +449,15 @@ final RegExp _celFilePattern = RegExp(
   r'^([A-Za-z]+)(\d+)([A-Za-z]*)((?:_+[A-Za-z]*)*)$',
 );
 
+/// [stem] as a cel's name — null where it is none, or its symbol is longer
+/// than [config] takes for one.
+RegExpMatch? _celNamed(String stem, CutFolderParseConfig config) {
+  final match = _celFilePattern.firstMatch(stem);
+  return match != null && match.group(1)!.length <= config.maxLayerSymbolLength
+      ? match
+      : null;
+}
+
 /// A correction written after an underscore (`A1_s`, `B1_ss` — the CSM
 /// spelling), and the revision underscores after it.
 final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
@@ -522,6 +531,35 @@ ReviseLetters Function(String name) lettersAmong(
 
 /// A name up to its last number, the ONE letter after that, and marks.
 final RegExp _letterAfterANumber = RegExp(r'^(.*\d)([a-z])(?:_[a-z_]*)?$');
+
+/// The letters in the picture named [fileName] that stand where a
+/// correction's do — `sk` of `A1sk`, `A1_sk` and `G3a_sk` — and whose they
+/// are by [table], null where they are nobody's yet, in either width as a
+/// name is read. Null where the name has none, or names no cel.
+({String letters, LayerRevise? correction})? correctionLettersIn(
+  String fileName,
+  ReviseLetters table,
+) {
+  final match = _celNamed(
+    halfWidthOf(_stemOf(fileName)),
+    const CutFolderParseConfig(),
+  );
+  if (match == null) {
+    return null;
+  }
+  // As [_readSuffix] reads them: the run on the number first, and where it
+  // is nobody's the one after the underscore.
+  final onTheNumber = match.group(3)!.toLowerCase();
+  final underscored = _underscoredCorrection
+      .firstMatch(match.group(4)!.toLowerCase())
+      ?.group(1);
+  final letters = table.read(onTheNumber) == null
+      ? underscored ?? onTheNumber
+      : onTheNumber;
+  return letters.isEmpty
+      ? null
+      : (letters: letters, correction: table.read(letters));
+}
 
 /// What stands after a cel's number in its name: letters, then marks.
 final RegExp _celSuffix = RegExp(r'^([A-Za-z]*)((?:_+[A-Za-z]*)*)$');
@@ -825,9 +863,8 @@ class _EntryBins {
     }
 
     if (kind == MediaAssetKind.image) {
-      final match = _celFilePattern.firstMatch(stem);
-      if (match != null &&
-          match.group(1)!.length <= config.maxLayerSymbolLength) {
+      final match = _celNamed(stem, config);
+      if (match != null) {
         final symbol = match.group(1)!;
         final number = int.parse(match.group(2)!);
         final (:insertion, :correction, :marks) = _readSuffix(

@@ -38,6 +38,15 @@ bool setEquals<T>(Set<T> a, Set<T> b) {
   return true;
 }
 
+/// Returns `true` when [a] and [b] have the same keys, each with a list of
+/// equal elements in the same order.
+bool listsByKeyEqual<K, V>(Map<K, List<V>> a, Map<K, List<V>> b) =>
+    a.length == b.length &&
+    a.entries.every((entry) {
+      final other = b[entry.key];
+      return other != null && listEquals(entry.value, other);
+    });
+
 /// Returns `true` when [a] and [b] have the same keys mapped to equal values,
 /// using each value's own `==`.
 bool mapEquals<K, V>(Map<K, V> a, Map<K, V> b) {

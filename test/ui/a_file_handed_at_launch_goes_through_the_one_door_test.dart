@@ -450,7 +450,10 @@ void main() {
   testWidgets('🎯a preset file of every kind goes to each of them, and what '
       'opens a window that brings one finds the same shelves', (tester) async {
     final picture = Uint8List.fromList([1, 2, 3, 4]);
-    final words = LabelWords.none.withSuffix(LayerRevise.direction, 'dr');
+    final words = LabelWords.none.withSuffixes(LayerRevise.direction, const [
+      'dr',
+      'di',
+    ]);
     final files = [
       for (final text in [
         paletteSettingsFile(

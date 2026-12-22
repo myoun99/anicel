@@ -87,8 +87,12 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
   TextEditingController _suffixField(LayerRevise correction) =>
       _suffixes.putIfAbsent(
         correction,
-        () => TextEditingController(text: _words.suffixes[correction] ?? ''),
+        () => TextEditingController(text: _written(_words, correction)),
       );
+
+  /// [correction]'s own suffixes in [words] as its field writes them.
+  static String _written(LabelWords words, LayerRevise correction) =>
+      (words.suffixes[correction] ?? const []).join(', ');
 
   /// Every field as [_words] has it — after a file was brought in, or all
   /// were reset.
@@ -99,7 +103,7 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
       field.text = words.shortFormOf(step, language) ?? '';
     }
     for (final MapEntry(key: correction, value: field) in _suffixes.entries) {
-      field.text = words.suffixes[correction] ?? '';
+      field.text = _written(words, correction);
     }
   }
 
@@ -118,33 +122,40 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
     () => _words = _words.withShortForm(_language, step, _typed(text)),
   );
 
-  void _typeSuffix(LayerRevise correction, String text) => setState(
-    () => _words = _words.withSuffix(correction, _typed(text)?.toLowerCase()),
+  void _typeSuffixes(LayerRevise correction, String text) => setState(
+    () => _words = _words.withSuffixes(correction, _typedSuffixes(text)),
   );
+
+  /// The suffixes [text] writes, a comma between two — a Japanese or a
+  /// Chinese keyboard's too — each once.
+  static List<String> _typedSuffixes(String text) => {
+    for (final each in text.split(RegExp('[,，、]')))
+      ?_typed(each)?.toLowerCase(),
+  }.toList();
 
   void _resetRow(LabelStep step) => setState(() {
     _shortFormField(step).clear();
     _words = _words.withShortForm(_language, step, null);
     if (step case final LayerRevise correction) {
       _suffixField(correction).clear();
-      _words = _words.withSuffix(correction, null);
+      _words = _words.withSuffixes(correction, const []);
     }
   });
 
-  /// What is wrong with [correction]'s own suffix, if anything: a letter
-  /// the names cannot be read by, or the letters another correction files
-  /// its pictures under — a picture would come back wearing the wrong label.
+  /// What is wrong with [correction]'s own suffixes, if anything: a letter
+  /// the names cannot be read by, or letters another correction is known
+  /// by — a picture would come in wearing the wrong label.
   String? _suffixWarning(LayerRevise correction) {
     final own = _words.suffixes[correction];
     if (own == null) {
       return null;
     }
-    if (!RegExp(r'^[a-z]+$').hasMatch(own)) {
+    if (!own.every(RegExp(r'^[a-z]+$').hasMatch)) {
       return AppText.strings.labelWordsSuffixLettersOnly;
     }
     final letters = _words.letters;
     final taken = LayerRevise.values.any(
-      (other) => other != correction && letters.of(other) == own,
+      (other) => other != correction && letters.allOf(other).any(own.contains),
     );
     return taken ? AppText.strings.labelWordsSuffixTaken : null;
   }
@@ -326,9 +337,9 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
                 fieldKey: ValueKey<String>('label-words-suffix-$slug'),
                 label: null,
                 controller: _suffixField(correction),
-                hint: ReviseLetters.standard.of(correction),
+                hint: ReviseLetters.standard.allOf(correction).join(', '),
                 errorText: _suffixWarning(correction),
-                onChanged: (text) => _typeSuffix(correction, text),
+                onChanged: (text) => _typeSuffixes(correction, text),
               ),
             ),
           ],

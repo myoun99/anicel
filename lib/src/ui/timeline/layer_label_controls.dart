@@ -1177,6 +1177,7 @@ class LayerMarkChip extends StatelessWidget {
     this.axis = Axis.horizontal,
     this.isVisible = true,
     this.writtenOut = false,
+    this.listHead,
   });
 
   /// The chip for [layer]'s row: its id, its mark and its `isVisible`
@@ -1234,6 +1235,11 @@ class LayerMarkChip extends StatelessWidget {
   /// Whether the colour plate writes its words unabbreviated — a big row's
   /// chip, which stands the whole row ([LayerMarkPlate.writtenOut]).
   final bool writtenOut;
+
+  /// The rows this chip's label list has under its head, made as the list
+  /// opens ([layerMarkFlyoutList]) — the import window's own; null for a
+  /// chip whose list is the labels alone.
+  final List<PanelFlyoutEntry> Function()? listHead;
 
   @override
   Widget build(BuildContext context) {
@@ -1321,6 +1327,7 @@ class LayerMarkChip extends StatelessWidget {
       // answers from the ONE [LayerRevise] set, so renaming a revise renames
       // it everywhere and 원화 can drop 동화검사 without the others noticing.
       entriesBuilder: () => layerMarkFlyoutList(
+        underTheHead: listHead?.call() ?? const [],
         onSelected: (option) => onMarkSelected(
           layerIdNow(context, layerId),
           (_) => option,
@@ -1339,9 +1346,11 @@ class LayerMarkChip extends StatelessWidget {
 /// The colour-label flyout as a list of its own: [layerMarkFlyoutEntries]
 /// under a head row whose gear opens the work's 「색 라벨 설정」 (each-labels-
 /// short-form-and-suffix-are-set-from-its-list: 「색라벨리스트팝오버에서
-/// 설정버튼」).
+/// 설정버튼」) — and, between the two, what its opener has to ask with the
+/// label ([underTheHead]).
 List<PanelFlyoutEntry> layerMarkFlyoutList({
   required void Function(LayerMark mark) onSelected,
+  List<PanelFlyoutEntry> underTheHead = const [],
 }) => [
   PanelFlyoutHeader(
     AppText.strings.tlLayerMark,
@@ -1353,6 +1362,7 @@ List<PanelFlyoutEntry> layerMarkFlyoutList({
       onPressed: () => LabelWordsScope.settingsOnScreen?.call(),
     ),
   ),
+  ...underTheHead,
   ...layerMarkFlyoutEntries(onSelected: onSelected),
 ];
 

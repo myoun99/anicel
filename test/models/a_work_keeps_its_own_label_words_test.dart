@@ -26,13 +26,13 @@ void main() {
   final words = LabelWords.none
       .withShortForm(AppLanguage.ko, LayerProcess.key, '원')
       .withShortForm(AppLanguage.ja, LayerRevise.direction, '演')
-      .withSuffix(LayerRevise.direction, 'en');
+      .withSuffixes(LayerRevise.direction, const ['en', 'dir']);
 
   test('a word set back to the app\'s is not held', () {
     final back = words
         .withShortForm(AppLanguage.ko, LayerProcess.key, null)
         .withShortForm(AppLanguage.ja, LayerRevise.direction, null)
-        .withSuffix(LayerRevise.direction, null);
+        .withSuffixes(LayerRevise.direction, const []);
     expect(back, LabelWords.none);
     expect(back.isNone, isTrue);
     expect(back.toJson(), isEmpty);
@@ -48,6 +48,7 @@ void main() {
       'trade\'s, read both ways', () {
     expect(words.letters.of(LayerRevise.direction), 'en');
     expect(words.letters.read('en'), LayerRevise.direction);
+    expect(words.letters.read('dir'), LayerRevise.direction);
     expect(words.letters.read('e'), isNull);
     expect(
       words.letters.of(LayerRevise.animationDirector),
@@ -65,6 +66,41 @@ void main() {
     expect(back.hashCode, words.hashCode);
   });
 
+  // 🗣️a-correction-is-known-by-more-than-one-suffix (유저 2026-12-22): a
+  // file of the days a correction had one still opens, and one that has
+  // several is not the same as one that has the first of them.
+  test('a suffix written alone is read as the one it was, and every one of '
+      'several counts', () {
+    expect(
+      LabelWords.fromJson({
+        'suffixes': {'direction': 'en'},
+      }),
+      LabelWords.none.withSuffixes(LayerRevise.direction, const ['en']),
+    );
+    expect(
+      LabelWords.none.withSuffixes(LayerRevise.direction, const ['en']),
+      isNot(
+        LabelWords.none.withSuffixes(LayerRevise.direction, const [
+          'en',
+          'dir',
+        ]),
+      ),
+    );
+  });
+
+  test('a correction known by one more keeps those it had, the trade\'s '
+      'too, and goes out under the first as it did', () {
+    final also = LabelWords.none.knownAlsoBy(
+      LayerRevise.animationDirector,
+      'zz',
+    );
+    final letters = also.letters;
+    final had = ReviseLetters.standard.allOf(LayerRevise.animationDirector);
+    expect(letters.allOf(LayerRevise.animationDirector), [...had, 'zz']);
+    expect(letters.of(LayerRevise.animationDirector), had.first);
+    expect(letters.read('zz'), LayerRevise.animationDirector);
+  });
+
   test('a language, a step or a value this build does not know is left '
       'out', () {
     final back = LabelWords.fromJson({
@@ -72,13 +108,18 @@ void main() {
         'xx': {'stage:key': 'K'},
         'ko': {'stage:nothing': 'N', 'stage:key': 3, 'correction:director': '감'},
       },
-      'suffixes': {'nobody': 'n', 'director': 'kd'},
+      'suffixes': {
+        'nobody': 'n',
+        'direction': 3,
+        'cell-check': <Object>[],
+        'director': ['kd', 4, 'kt'],
+      },
     });
     expect(
       back,
       LabelWords.none
           .withShortForm(AppLanguage.ko, LayerRevise.director, '감')
-          .withSuffix(LayerRevise.director, 'kd'),
+          .withSuffixes(LayerRevise.director, const ['kd', 'kt']),
     );
   });
 

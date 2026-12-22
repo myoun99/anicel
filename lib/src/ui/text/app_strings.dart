@@ -2213,6 +2213,17 @@ enum AppStrings {
   /// NOT here — they are `commonCancel`, `commonResize`, `commonNameField`
   /// and `panelTimeline`, which already say them.
   String get imImport => _s('imImport');
+
+  /// The import window's label list, of the pressed row's suffix: the
+  /// switch that keeps it, on a row with none and on one with [letters], and
+  /// whose those are already.
+  String get imKeepSuffix => _s('imKeepSuffix');
+  String imKeepSuffixOf(String letters) =>
+      _s('imKeepSuffixOfTemplate').replaceAll('{letters}', letters);
+  String imSuffixIs(String letters, String correction) =>
+      _s('imSuffixIsTemplate')
+          .replaceAll('{letters}', letters)
+          .replaceAll('{correction}', correction);
   String get imSelectAll => _s('imSelectAll');
   String get imFile => _s('imFile');
   String get imInto => _s('imInto');
@@ -4265,6 +4276,9 @@ enum AppStrings {
     'exCanvasTemplate': 'Canvas {size}',
     'exCanvasPerCut': 'Canvas (per cut)',
     'imImport': 'Import',
+    'imKeepSuffix': 'Remember the suffix',
+    'imKeepSuffixOfTemplate': 'Remember the suffix "{letters}"',
+    'imSuffixIsTemplate': 'Suffix "{letters}" = {correction}',
     'imSelectAll': 'Select all',
     'imFile': 'File',
     'imInto': 'Into',
@@ -4870,7 +4884,7 @@ enum AppStrings {
     'labelWordsShortForm': 'Short form',
     'labelWordsResetAll': 'Reset all',
     'labelWordsBrought': 'Brought in the colour label settings.',
-    'labelWordsSuffixLettersOnly': 'A suffix is letters a–z only.',
+    'labelWordsSuffixLettersOnly': 'Suffixes are letters a–z, with a comma between two.',
     'labelWordsSuffixTaken': 'Another correction has this suffix.',
     'presetsUnreadTemplate':
         '{name}: holds a preset this version of Anicel cannot read.',
@@ -6604,6 +6618,9 @@ enum AppStrings {
     'exCanvasTemplate': 'キャンバス {size}',
     'exCanvasPerCut': 'キャンバス（カットごと）',
     'imImport': 'インポート',
+    'imKeepSuffix': '接尾辞を記憶',
+    'imKeepSuffixOfTemplate': '接尾辞「{letters}」を記憶',
+    'imSuffixIsTemplate': '接尾辞「{letters}」＝{correction}',
     'imSelectAll': 'すべて選択',
     'imFile': 'ファイル',
     'imInto': '配置先',
@@ -7347,7 +7364,7 @@ enum AppStrings {
     'labelWordsShortForm': '略称',
     'labelWordsResetAll': 'すべてリセット',
     'labelWordsBrought': 'カラーラベル設定を読み込みました。',
-    'labelWordsSuffixLettersOnly': '接尾辞は英字 a–z のみです。',
+    'labelWordsSuffixLettersOnly': '接尾辞は英字 a–z で、複数はカンマで区切ります。',
     'labelWordsSuffixTaken': 'ほかの修正と同じ接尾辞です。',
     'presetsUnreadTemplate':
         '{name}: このバージョンの Anicel では読めないプリセットが入っています。',
@@ -9081,6 +9098,9 @@ enum AppStrings {
     'exCanvasTemplate': '캔버스 {size}',
     'exCanvasPerCut': '캔버스(컷마다)',
     'imImport': '임포트',
+    'imKeepSuffix': '접미사 기억',
+    'imKeepSuffixOfTemplate': '접미사 「{letters}」 기억',
+    'imSuffixIsTemplate': '접미사 「{letters}」 = {correction}',
     'imSelectAll': '모두 선택',
     'imFile': '파일',
     'imInto': '넣을 곳',
@@ -9820,7 +9840,7 @@ enum AppStrings {
     'labelWordsShortForm': '축약어',
     'labelWordsResetAll': '모두 초기화',
     'labelWordsBrought': '색 라벨 설정을 불러왔습니다.',
-    'labelWordsSuffixLettersOnly': '접미사는 영문자 a–z 만 쓸 수 있습니다.',
+    'labelWordsSuffixLettersOnly': '접미사는 영문자 a–z 로 적고, 여럿이면 쉼표로 나눕니다.',
     'labelWordsSuffixTaken': '다른 수정과 같은 접미사입니다.',
     'presetsUnreadTemplate':
         '{name}: 이 버전의 Anicel 에서 읽지 못하는 프리셋이 들어 있습니다.',
@@ -11749,6 +11769,9 @@ enum AppStrings {
     'exCanvasTemplate': 'Canevas {size}',
     'exCanvasPerCut': 'Canevas (par plan)',
     'imImport': 'Importer',
+    'imKeepSuffix': 'Retenir le suffixe',
+    'imKeepSuffixOfTemplate': 'Retenir le suffixe « {letters} »',
+    'imSuffixIsTemplate': 'Suffixe « {letters} » = {correction}',
     'imSelectAll': 'Tout sélectionner',
     'imFile': 'Fichier',
     'imInto': 'Vers',
@@ -12501,7 +12524,7 @@ enum AppStrings {
     'labelWordsShortForm': 'Abréviation',
     'labelWordsResetAll': 'Tout réinitialiser',
     'labelWordsBrought': 'Réglages des étiquettes de couleur importés.',
-    'labelWordsSuffixLettersOnly': 'Un suffixe ne prend que les lettres a–z.',
+    'labelWordsSuffixLettersOnly': 'Les suffixes sont en lettres a–z, séparés par une virgule.',
     'labelWordsSuffixTaken': 'Une autre correction a ce suffixe.',
     'presetsUnreadTemplate':
         '{name} : contient un préréglage que cette version d’Anicel ne peut '
@@ -14186,6 +14209,9 @@ enum AppStrings {
     'exCanvasTemplate': '画布 {size}',
     'exCanvasPerCut': '画布（按镜头）',
     'imImport': '导入',
+    'imKeepSuffix': '记住后缀',
+    'imKeepSuffixOfTemplate': '记住后缀“{letters}”',
+    'imSuffixIsTemplate': '后缀“{letters}” = {correction}',
     'imSelectAll': '全选',
     'imFile': '文件',
     'imInto': '放入',
@@ -14874,7 +14900,7 @@ enum AppStrings {
     'labelWordsShortForm': '缩写',
     'labelWordsResetAll': '全部重置',
     'labelWordsBrought': '已导入颜色标签设置。',
-    'labelWordsSuffixLettersOnly': '后缀只能使用字母 a–z。',
+    'labelWordsSuffixLettersOnly': '后缀使用字母 a–z，多个之间用逗号分隔。',
     'labelWordsSuffixTaken': '另一个修改已使用此后缀。',
     'presetsUnreadTemplate':
         '{name}：其中有此版本的 Anicel 无法读取的预设。',

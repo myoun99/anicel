@@ -35,6 +35,7 @@ import '../widgets/ellipsis_text.dart';
 import '../widgets/held_row.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/overflow_scrollers.dart';
+import '../widgets/panel_flyout.dart' show PanelFlyoutEntry;
 import '../widgets/settings_rows.dart' show settingsHelpTooltip;
 import '../input/control_press_claim.dart';
 
@@ -257,6 +258,7 @@ class ImportFileTable extends StatefulWidget {
     this.onSwitched,
     this.labelOf,
     this.onLabelEdited,
+    this.labelListHead,
   });
 
   final List<ImportFileRow> rows;
@@ -303,6 +305,10 @@ class ImportFileTable extends StatefulWidget {
   /// for ([rowsActedOnWithin]).
   final void Function(Iterable<String> paths, LayerMarkEdit edit)?
   onLabelEdited;
+
+  /// What the label list of [path]'s row has under its head, made as the
+  /// list opens ([LayerMarkChip.listHead]).
+  final List<PanelFlyoutEntry> Function(String path)? labelListHead;
 
   /// The switch's slot: the timeline rail's section band, where the export
   /// window's cels list wears its own row switch.
@@ -961,6 +967,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
         mark: said.mark,
         isVisible: on && said.asked,
         onMarkSelected: (_, change) => edit?.call(targets, change),
+        listHead: () => widget.labelListHead?.call(row.path) ?? const [],
       ),
     );
   }

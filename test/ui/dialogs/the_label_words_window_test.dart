@@ -60,14 +60,19 @@ void main() {
   ) async {
     final session = await openWindow(tester);
     await type(tester, 'label-words-short-form-stage-layout', 'LYT');
-    await type(tester, 'label-words-suffix-correction-direction', 'EN');
+    // Several, a comma between two — a Japanese keyboard's too.
+    await type(
+      tester,
+      'label-words-suffix-correction-direction',
+      ' EN, dir、en ,',
+    );
     expect(session.projectSettings.labelWords, LabelWords.none,
         reason: 'nothing is the work\'s before it is saved');
     await press(tester, 'label-words-save');
 
     final words = session.projectSettings.labelWords;
     expect(words.shortFormOf(LayerProcess.layout, AppText.language), 'LYT');
-    expect(words.letters.of(LayerRevise.direction), 'en');
+    expect(words.letters.allOf(LayerRevise.direction), ['en', 'dir']);
     expect(written(tester), contains('LYT'));
 
     session.undo();
@@ -134,10 +139,22 @@ void main() {
       'cannot be saved; a row\'s reset and 「모두 초기화」 put the app\'s '
       'back', (tester) async {
     final session = await openWindow(tester);
-    // 작감's — the trade's letters of another correction than 연출.
-    final taken = LabelWords.none.letters.of(LayerRevise.animationDirector);
-    await type(tester, 'label-words-suffix-correction-direction', taken);
-    expect(find.text(AppText.strings.labelWordsSuffixTaken), findsWidgets);
+    // 작감's — the trade's letters of another correction than 연출, the
+    // second of them as the first, and beside one of 연출's own.
+    final taken = LabelWords.none.letters.allOf(LayerRevise.animationDirector);
+    expect(taken, hasLength(greaterThan(1)), reason: '⛔premise');
+    for (final each in taken) {
+      await type(
+        tester,
+        'label-words-suffix-correction-direction',
+        'e, $each',
+      );
+      expect(
+        find.text(AppText.strings.labelWordsSuffixTaken),
+        findsWidgets,
+        reason: each,
+      );
+    }
     await press(tester, 'label-words-save');
     expect(
       find.byKey(const ValueKey<String>('label-words-window')),
@@ -147,6 +164,12 @@ void main() {
 
     await press(tester, 'label-words-reset-correction-direction');
     expect(find.text(AppText.strings.labelWordsSuffixTaken), findsNothing);
+    await type(tester, 'label-words-suffix-correction-direction', 'e, 2');
+    expect(
+      find.text(AppText.strings.labelWordsSuffixLettersOnly),
+      findsOneWidget,
+      reason: 'one of several that no name can be read by',
+    );
     await type(tester, 'label-words-short-form-stage-layout', 'LYT');
     await press(tester, 'label-words-reset-all');
     await press(tester, 'label-words-save');
@@ -159,7 +182,7 @@ void main() {
     await press(tester, 'label-words-cancel');
     final words = LabelWords.none
         .withShortForm(AppLanguage.ko, LayerProcess.key, '원')
-        .withSuffix(LayerRevise.direction, 'en');
+        .withSuffixes(LayerRevise.direction, const ['en', 'dir']);
     final said = await bringPresetFile(
       [labelWordsShelf(session.projectSettings)],
       'words.anipreset',

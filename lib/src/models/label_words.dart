@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show mapEquals;
 
+import '../core/collection_equality.dart' show listsByKeyEqual;
 import 'app_language.dart';
 import 'layer_process.dart';
 import 'revise_letters.dart';
@@ -25,8 +26,9 @@ class LabelWords {
   /// By language, a step's short form where the work writes its own.
   final Map<AppLanguage, Map<LabelStep, String>> shortForms;
 
-  /// A correction's letters where the work files it under its own.
-  final Map<LayerRevise, String> suffixes;
+  /// A correction's letters where the work files it under its own — every
+  /// one its pictures are known by, the one they go out under first.
+  final Map<LayerRevise, List<String>> suffixes;
 
   bool get isNone => shortForms.isEmpty && suffixes.isEmpty;
 
@@ -63,14 +65,19 @@ class LabelWords {
   }
 
   /// These words with [correction]'s letters set to [letters] — or back to
-  /// the trade's where [letters] is null.
-  LabelWords withSuffix(LayerRevise correction, String? letters) {
+  /// the trade's where there are none.
+  LabelWords withSuffixes(LayerRevise correction, List<String> letters) {
     final own = {...suffixes}..remove(correction);
-    if (letters != null) {
+    if (letters.isNotEmpty) {
       own[correction] = letters;
     }
     return LabelWords(shortForms: shortForms, suffixes: own);
   }
+
+  /// These words with [correction] known by [letters] too, after those it
+  /// is known by already.
+  LabelWords knownAlsoBy(LayerRevise correction, String letters) =>
+      withSuffixes(correction, [...this.letters.allOf(correction), letters]);
 
   Map<String, dynamic> toJson() => {
     if (shortForms.isNotEmpty)
@@ -112,12 +119,18 @@ class LabelWords {
         }
       }
     }
-    final suffixes = <LayerRevise, String>{};
+    final suffixes = <LayerRevise, List<String>>{};
     if (json['suffixes'] case final Map byCorrection) {
       for (final MapEntry(:key, :value) in byCorrection.entries) {
+        final letters = switch (value) {
+          // As it was written while a correction had one.
+          final String one => [one],
+          final List<Object?> several => several.whereType<String>().toList(),
+          _ => const <String>[],
+        };
         if (LayerRevise.fromJson(key) case final correction?
-            when value is String) {
-          suffixes[correction] = value;
+            when letters.isNotEmpty) {
+          suffixes[correction] = letters;
         }
       }
     }
@@ -128,7 +141,7 @@ class LabelWords {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is LabelWords &&
-          mapEquals(other.suffixes, suffixes) &&
+          listsByKeyEqual(other.suffixes, suffixes) &&
           other.shortForms.length == shortForms.length &&
           shortForms.entries.every(
             (entry) => mapEquals(other.shortForms[entry.key], entry.value),
@@ -143,7 +156,7 @@ class LabelWords {
     ]),
     Object.hashAllUnordered([
       for (final MapEntry(:key, :value) in suffixes.entries)
-        Object.hash(key, value),
+        Object.hash(key, Object.hashAll(value)),
     ]),
   );
 }
