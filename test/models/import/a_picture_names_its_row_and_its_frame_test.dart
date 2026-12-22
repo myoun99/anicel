@@ -204,8 +204,9 @@ void main() {
         revise: LayerRevise.animationDirector,
       );
       expect(namesOf('A3x', mark: mark), ('A', '3x'));
-      // Two in one run of letters name none (rule N).
-      expect(namesOf('A3es', mark: mark), ('A', '3es'));
+      // Two in one run of letters name none (rule N) — and are no cel's
+      // either, which has one letter (판단 = 관제 2026-12-22).
+      expect(namesOf('A3es', mark: mark), ('Aes', '3'));
       expect(namesOf('A3 rough', mark: mark), ('A rough', '3'));
     });
   });

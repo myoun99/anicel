@@ -29,7 +29,8 @@ import 'cut_folder_parse.dart' show lettersAmong, pictureSuffixOf;
 /// letters read as the cut folder reads them ([pictureSuffixOf]), a
 /// correction's never among them. But letters that EVERY number has say
 /// another set of drawings, not one slipped in: `A1a` · `A2a` · `A3a` run
-/// apart from `A1` · `A2` · `A3` ([letters]). ↩️Whatever followed the
+/// apart from `A1` · `A2` · `A3` ([letters]). And so do two letters or
+/// more, on however many numbers ([_nameASet]). ↩️Whatever followed the
 /// number was the run's, and `A3a` came in as a row called 「Aa」.
 ///
 /// ↩️It was read with the cut folder's grammar (I-76): a layer symbol and a
@@ -80,7 +81,8 @@ typedef PictureNamed = ({String name, String? folder});
 /// The letters of a cel slipped in between two are the frame's: `3a` of
 /// `A3a` (🗣️유저 2026-12-22: 「A 레이어의 셀 3a 로」) — but where they are
 /// [runLetters], which every picture it runs with has too
-/// ([PictureRun.letters]), they are the row's.
+/// ([PictureRun.letters]), or no cel's at all ([_nameASet]), they are the
+/// row's.
 ///
 /// The frame is the number without the zeros a file name pads it with
 /// ([withoutLeadingZeros], I-206's law): 🗣️F-741 (유저 2026-12-21): 「셀
@@ -115,7 +117,7 @@ PictureNames pictureNamesOf(
   }
   final (:before, :digits, :after) = read;
   final (:insertion, :correction, :rest) = pictureSuffixOf(after, letters);
-  final ofTheRow = insertion == runLetters;
+  final ofTheRow = insertion == runLetters || _nameASet(insertion);
   final around = _trimmed(
     '$before'
     '${ofTheRow ? insertion : ''}'
@@ -232,15 +234,15 @@ final class PictureRunsAmong {
   }
 
   static Map<String, PictureRun?> _runsOf(List<_Numbered> around) {
-    final everyones = _lettersOnEveryNumber([
+    final sets = _lettersOfSets([
       for (final (file: _, :key) in around) key,
     ]);
     return {
-      for (final letters in {'', ...everyones})
+      for (final letters in {'', ...sets})
         letters: _runOf([
           for (final each in around)
             if (letters.isEmpty
-                ? !everyones.contains(each.key.insertion)
+                ? !sets.contains(each.key.insertion)
                 : each.key.insertion == letters)
               each,
         ], letters: letters),
@@ -254,11 +256,7 @@ final class PictureRunsAmong {
         : PictureRun(
             letters: letters,
             pictures: [
-              for (final (:file, :key) in run)
-                RunPicture(
-                  file: file,
-                  number: '${key.digits}${letters.isEmpty ? key.insertion : ''}',
-                ),
+              for (final (:file, :key) in run) key.pictureOf(file, letters),
             ],
           );
   }
@@ -267,10 +265,22 @@ final class PictureRunsAmong {
 /// A picture of a folder, by its name.
 typedef _Numbered = ({String file, _RunKey key});
 
-/// The letters after a number that every number of [pictures] has a picture
-/// with: another set of them, not cels slipped in ([PictureRun]). One number
-/// says nothing of that: `A1` and `A1a` are A's 1 and its 1a.
-Set<String> _lettersOnEveryNumber(List<_RunKey> pictures) {
+/// Whether [letters] after a number, a correction's to nobody, name a set of
+/// pictures whatever their numbers, and no cel slipped in: two or more.
+///
+/// 🗣️(판단 = 관제 2026-12-22) 「모르는 글자가 두 자 이상이면 낀 셀이 아니라 제
+/// 줄로 선다」 — a suffix some studio writes a correction by (`en`, `dir`),
+/// on the few numbers it corrects: read as A's 1en it left no row to say in
+/// whose it is (a-correction-is-known-by-more-than-one-suffix). Of the 191
+/// cels with letters after their number on 113 digital sheets, every one has
+/// a single letter.
+bool _nameASet(String letters) => letters.length > 1;
+
+/// The letters after a number that say another set of [pictures], not cels
+/// slipped in ([PictureRun]): the ones every number has a picture with — one
+/// number says nothing of that: `A1` and `A1a` are A's 1 and its 1a — and
+/// the ones that do of themselves ([_nameASet]).
+Set<String> _lettersOfSets(List<_RunKey> pictures) {
   final numbersOf = <String, Set<String>>{};
   for (final picture in pictures) {
     (numbersOf[picture.insertion] ??= {}).add(
@@ -278,10 +288,12 @@ Set<String> _lettersOnEveryNumber(List<_RunKey> pictures) {
     );
   }
   final numbers = numbersOf.values.expand((each) => each).toSet();
+  final everyNumber = numbers.length > 1 ? numbers.length : null;
   return {
-    if (numbers.length > 1)
-      for (final MapEntry(key: letters, value: theirs) in numbersOf.entries)
-        if (letters.isNotEmpty && theirs.length == numbers.length) letters,
+    for (final MapEntry(key: letters, value: theirs) in numbersOf.entries)
+      if (letters.isNotEmpty &&
+          (theirs.length == everyNumber || _nameASet(letters)))
+        letters,
   };
 }
 
@@ -291,13 +303,11 @@ Set<String> _lettersOnEveryNumber(List<_RunKey> pictures) {
 /// on one file.
 PictureRun? pictureRunAlone(String picked, {required ReviseLetters letters}) {
   final key = _runKeyOf(picked, letters);
-  return key == null
-      ? null
-      : PictureRun(
-          pictures: [
-            RunPicture(file: picked, number: '${key.digits}${key.insertion}'),
-          ],
-        );
+  if (key == null) {
+    return null;
+  }
+  final runs = _nameASet(key.insertion) ? key.insertion : '';
+  return PictureRun(letters: runs, pictures: [key.pictureOf(picked, runs)]);
 }
 
 /// [run] as far as [picked]'s size holds on either side of it — [sizeOf]
@@ -400,6 +410,13 @@ class _RunKey {
   final String insertion;
   final String after;
   final String extension;
+
+  /// [file] as a picture of the run whose letters are [runs]
+  /// ([PictureRun.letters]).
+  RunPicture pictureOf(String file, String runs) => RunPicture(
+    file: file,
+    number: '$digits${insertion == runs ? '' : insertion}',
+  );
 
   /// The name but for its number and the letters of a cel slipped in.
   _Around get around => (before: before, after: after, extension: extension);

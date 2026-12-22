@@ -157,9 +157,9 @@ void main() {
 
     test('and a correction\'s letters are the work\'s own: read as none, they '
         'would be a cel\'s', () {
-      const names = ['A1.png', 'A2.png', 'A3.png', 'A2zz.png'];
+      const names = ['A1.png', 'A2.png', 'A3.png', 'A2z.png'];
       final own = ReviseLetters.standard.over(const {
-        LayerRevise.animationDirector: ['s', 'zz'],
+        LayerRevise.animationDirector: ['s', 'z'],
       });
       expect(framesOf(runOf('A1.png', names, letters: own)), [
         ('A1.png', '1'),
@@ -169,9 +169,32 @@ void main() {
       expect(framesOf(runOf('A1.png', names)), [
         ('A1.png', '1'),
         ('A2.png', '2'),
-        ('A2zz.png', '2zz'),
+        ('A2z.png', '2z'),
         ('A3.png', '3'),
       ]);
+    });
+
+    // ↩️`A2sk` was A's 2sk (판단 = 관제 2026-12-22: 「모르는 글자가 두 자
+    // 이상이면 낀 셀이 아니라 제 줄로 선다」 — a suffix on the few numbers a
+    // correction has must have a row to say in whose it is).
+    test('🎯two letters or more nobody has are no cel\'s, on however few of the '
+        'numbers: a set of their own, called by them', () {
+      const names = ['A1.png', 'A2.png', 'A3.png', 'A1zz.png', 'A2zz.png'];
+      expect(framesOf(runOf('A2.png', names)), [
+        ('A1.png', '1'),
+        ('A2.png', '2'),
+        ('A3.png', '3'),
+      ]);
+      final set = runOf('A2zz.png', names);
+      expect(framesOf(set), [('A1zz.png', '1'), ('A2zz.png', '2')]);
+      expect(set!.letters, 'zz');
+
+      final alone = pictureRunAlone(
+        'A2zz.png',
+        letters: ReviseLetters.standard,
+      );
+      expect(framesOf(alone), [('A2zz.png', '2')]);
+      expect(alone!.letters, 'zz');
     });
 
     test('one number has nothing to say of the others: A1 and A1a are A\'s 1 '

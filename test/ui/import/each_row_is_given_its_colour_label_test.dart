@@ -420,9 +420,39 @@ void main() {
       expect(chip(tester, files['C1']!).mark, keyDrawing);
     });
 
-    testWidgets('🎯and which pictures run together: letters nobody has are a '
-        'cel\'s slipped in on the row of its number, and a correction\'s have '
-        'a row of their own', (tester) async {
+    testWidgets('🎯and which pictures run together: a letter nobody has is a '
+        'cel\'s slipped in on the row of its number, and a correction\'s has '
+        'a row of its own', (tester) async {
+      final files = await aFolderOfZz(tester, const [
+        'A1',
+        'A2',
+        'A3',
+        'A1z',
+        'A2z',
+      ]);
+      final s = await open(tester, files.values.toList());
+      final corrected = find.named('import-layer-mark-${files['A1z']}');
+      expect(chip(tester, files['A1']!).mark, keyDrawing);
+      expect(corrected, findsNothing, reason: 'its 1z and 2z');
+
+      s.projectSettings.setLabelWords(
+        LabelWords.none.knownAlsoBy(LayerRevise.direction, 'z'),
+      );
+      await tester.pumpAndSettle();
+      expect(corrected, findsOneWidget);
+
+      final added = await place(tester, s);
+      expect(
+        {
+          for (final layer in added)
+            (layer.name, layer.mark, layer.frames.length),
+        },
+        {('A', keyDrawing, 3), ('A', directed, 2)},
+      );
+    });
+
+    testWidgets('🎯a suffix on a few of the numbers has a row to be kept from',
+        (tester) async {
       final files = await aFolderOfZz(tester, const [
         'A1',
         'A2',
@@ -431,15 +461,9 @@ void main() {
         'A2zz',
       ]);
       final s = await open(tester, files.values.toList());
-      final corrected = find.named('import-layer-mark-${files['A1zz']}');
-      expect(chip(tester, files['A1']!).mark, keyDrawing);
-      expect(corrected, findsNothing, reason: 'its 1zz and 2zz');
-
-      s.projectSettings.setLabelWords(
-        LabelWords.none.knownAlsoBy(LayerRevise.direction, 'zz'),
-      );
-      await tester.pumpAndSettle();
-      expect(corrected, findsOneWidget);
+      await openTheList(tester, files['A1zz']!);
+      await press(tester, 'import-keep-suffix-switch');
+      await pick(tester, directed);
 
       final added = await place(tester, s);
       expect(
