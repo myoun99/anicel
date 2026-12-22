@@ -514,10 +514,6 @@ void main() {
         tester,
         home: CanvasViewport(),
       );
-      // On the frame its pan's first step drew, which holds all of its
-      // texture: it would serve the next pan, but for where it is seen.
-      await seenThrough(CanvasViewport(panX: 1));
-      await tester.pump();
       float.value = floatAt(2);
       await tester.pump();
       await tester.pump();
@@ -541,6 +537,14 @@ void main() {
       await tester.pump();
       expect(seen, hasLength(steps + 1), reason: 'at rest again');
       expect(texturesLaid(tester), 0);
+
+      // The pan's frame holds all of its texture, and so does the step's
+      // that took it from that one: it would serve a pan further, but for
+      // where it is seen.
+      await seenThrough(CanvasViewport(panX: 7));
+      await tester.pump();
+      expect(texturesLaid(tester), 1);
+      expect(seen, hasLength(steps + 1));
     });
 
     testWidgets('🚨till the moved view\'s frame is up the picture beneath, '

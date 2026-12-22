@@ -340,7 +340,8 @@ pub(crate) mod tests {
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
-        SW_SHOWNOACTIVATE, ShowWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+        SW_SHOWNOACTIVATE, ShowWindow, WINDOW_STYLE, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_POPUP, WS_VISIBLE,
     };
     use windows::core::w;
 
@@ -356,18 +357,27 @@ pub(crate) mod tests {
         /// A window that draws nothing, and is never the one in front. ⚠️One of
         /// this class with no redirection bitmap is composed by nobody.
         fn new() -> Self {
-            // SAFETY: a class of the system's, and a window of no parent.
+            Self::made(WS_POPUP, (0, 0), (100, 80), None)
+        }
+
+        /// One in this one, some way in: as Flutter's stands in the app's.
+        fn within(&self) -> Self {
+            Self::made(WS_CHILD | WS_VISIBLE, (7, 3), (80, 70), Some(self.0))
+        }
+
+        fn made(style: WINDOW_STYLE, at: (i32, i32), size: (i32, i32), parent: Option<HWND>) -> Self {
+            // SAFETY: a class of the system's, and this thread's windows.
             let made = unsafe {
                 CreateWindowExW(
                     WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                     w!("STATIC"),
                     w!("beneath"),
-                    WS_POPUP,
-                    0,
-                    0,
-                    64,
-                    64,
-                    None,
+                    style,
+                    at.0,
+                    at.1,
+                    size.0,
+                    size.1,
+                    parent,
                     None,
                     None,
                     None,
@@ -502,14 +512,28 @@ pub(crate) mod tests {
     fn a_look_tells_a_picture_the_window_shows_from_one_it_does_not() {
         let turn = a_device_of_its_own();
         let engine = turn.engine();
-        let (mut under, window) = beneath_a_window(&engine);
-        window.composed_unseen();
-        let shown = picture(&engine, (64, 64), wgpu::TextureFormat::Bgra8Unorm, 90);
-        under.show(&engine, &shown, (0, 0)).expect("shown");
-        assert!(found_by_looks(&mut under, &engine, &shown, 0..20, true), "it is seen");
+        let app = Hidden::new();
+        let flutters = app.within();
+        app.composed_unseen();
+        let beneath = display::Beneath::of(flutters.0).expect("a place beneath the window");
+        let mut under = Under::new(&engine, beneath).expect("a screen beneath the window");
+        let formats = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm];
+        for (format, numbers) in formats.into_iter().zip([0u64, 100]) {
+            let shown = picture(&engine, (48, 40), format, 90);
+            under.show(&engine, &shown, (9, 5)).expect("shown");
+            let mut looks = |from: u64, wanted| {
+                let numbers = numbers + from..numbers + from + 20;
+                found_by_looks(&mut under, &engine, &shown, numbers, wanted)
+            };
+            assert!(looks(0, true), "it is seen, in {format:?}");
+            let other = picture(&engine, (48, 40), format, 17);
+            let numbers = numbers + 40..numbers + 60;
+            assert!(!found_by_looks(&mut under, &engine, &other, numbers, false), "another is not");
+        }
 
         under.stands(None).expect("nothing beneath");
-        assert!(!found_by_looks(&mut under, &engine, &shown, 20..40, false), "nothing is");
+        let shown = picture(&engine, (48, 40), formats[1], 90);
+        assert!(!found_by_looks(&mut under, &engine, &shown, 200..220, false), "nothing is");
     }
 
     #[test]
