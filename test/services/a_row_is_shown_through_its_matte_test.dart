@@ -29,9 +29,10 @@ void main() {
   const cutId = CutId('cut');
 
   /// Row [id], showing cel `<id>0` from frame 0 and cel `<id>2` from frame 2
-  /// — none past [until].
+  /// — none past [until] — unnamed, unless [numbered].
   Layer row(
     String id, {
+    bool numbered = false,
     String? matte,
     bool byLuminance = false,
     bool inverted = false,
@@ -45,7 +46,12 @@ void main() {
     id: LayerId(id),
     name: id.toUpperCase(),
     frames: [
-      for (final at in [0, 2]) Frame(id: FrameId('$id$at'), duration: 2),
+      for (final at in [0, 2])
+        Frame(
+          id: FrameId('$id$at'),
+          name: numbered ? '$at' : null,
+          duration: 2,
+        ),
     ],
     timeline: {
       for (final at in [0, 2])
@@ -382,7 +388,7 @@ void main() {
   });
 
   /// A row with its cel number written on it, shown through row `m`.
-  final numbered = row('a', matte: 'm').copyWith(
+  final numbered = row('a', matte: 'm', numbered: true).copyWith(
     effects: [
       LayerEffect.defaults(
         id: const EffectId('number'),

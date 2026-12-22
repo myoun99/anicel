@@ -198,6 +198,13 @@ void main() {
                     clipped: clipped,
                   ))
                     row.copyWith(
+                      frames: [
+                        for (final frame in row.frames)
+                          if (row.id.value == numbered)
+                            frame.copyWith(name: '1')
+                          else
+                            frame,
+                      ],
                       matte: mattes[row.id.value],
                       effects: [
                         ...row.effects,

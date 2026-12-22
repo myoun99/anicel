@@ -34,7 +34,7 @@ void main() {
   }) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
-    frames: [Frame(id: FrameId('$id-1'), duration: 1)],
+    frames: [Frame(id: FrameId('$id-1'), name: '1', duration: 1)],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$id-1'), length: frames),
     },

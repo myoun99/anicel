@@ -1410,7 +1410,10 @@ void main() {
             name: 'A',
             kind: LayerKind.animation,
             frames: [
-              Frame(id: const FrameId('f'), duration: 1),
+              // Named what the walk wrote for a drawing with no name: the
+              // kept letters are 「A●」, which one of none writes no more
+              // (F-742).
+              Frame(id: const FrameId('f'), name: '●', duration: 1),
               Frame(id: const FrameId('after'), duration: 1),
             ],
             timeline: {
