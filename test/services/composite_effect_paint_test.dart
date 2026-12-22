@@ -358,6 +358,80 @@ void main() {
     });
   });
 
+  group('Glow', () {
+    ResolvedLayerEffect glow(Map<String, double> lanes, {double? share}) {
+      final all = fx(EffectKind.glow, lanes);
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+      );
+    }
+
+    test('is its bright part, that blurred, and the light laid with the '
+        'picture its first was handed', () {
+      final painted = paintedEffectsOf([
+        colour(brightness: 20),
+        glow(const {}),
+        colour(brightness: 10),
+      ]);
+      expect(painted, [
+        isA<PaintedColour>(),
+        isA<PaintedBright>(),
+        isA<GaussianBlur>(),
+        isA<PaintedGlow>().having((glow) => glow.back, 'back', 2),
+        isA<PaintedColour>(),
+      ]);
+      expect((painted[1] as PaintedBright).words, [0, 35209, 8224]);
+      final blurred = painted[2] as GaussianBlur;
+      expect(blurred.sigmaX, closeTo(3.92, 1e-9));
+      expect(blurred.sigmaY, closeTo(3.92, 1e-9));
+      expect(blurred.edge, BlurEdge.black);
+      expect(resolveColorOnlyMatrix([glow(const {})]), isNull);
+    });
+
+    test('of no radius has no blur, and is a glow all the same', () {
+      expect(paintedEffectsOf([glow({'glowRadius': 0})]), [
+        isA<PaintedBright>(),
+        isA<PaintedGlow>().having((glow) => glow.back, 'back', 1),
+      ]);
+      expect(planOf([glow({'glowRadius': 0})]).finalEffects, hasLength(1));
+    });
+
+    test('at a share of its opacity is mixed with what its first was '
+        'handed', () {
+      for (final (radius, back) in [(10.0, 3), (0.0, 2)]) {
+        expect(
+          paintedEffectsOf([glow({'glowRadius': radius}, share: 40)]).last,
+          isA<PaintedMix>()
+              .having((mix) => mix.share, 'share', 0.4)
+              .having((mix) => mix.back, 'back', back),
+        );
+      }
+    });
+
+    test('grows its buffer by how far its light goes, along its dimensions',
+        () {
+      expect(planOf([glow(const {})]).outsetPixels, closeTo(11.76, 1e-9));
+      (int, int) reach(double dimensions) => paintedEffectsOf([
+        glow({'glowDimensions': dimensions}),
+      ]).whereType<GaussianBlur>().single.wholeReach;
+      expect([reach(0), reach(1), reach(2)], [(12, 12), (12, 0), (0, 12)]);
+    });
+
+    test('the eyedropper reads a pixel as if there were none', () {
+      expect(
+        pixelThroughChain(
+          [glow(const {})],
+          red: 200,
+          green: 180,
+          blue: 10,
+          alpha: 90,
+        ),
+        (red: 200.0, green: 180.0, blue: 10.0, alpha: 90),
+      );
+    });
+  });
+
   // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — an effect's opacity
   // mixes what it makes over what it was handed: a colour's folded into
   // its matrix, a Gaussian's the mix after it.

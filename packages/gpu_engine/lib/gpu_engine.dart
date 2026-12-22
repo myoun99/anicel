@@ -3351,6 +3351,10 @@ abstract final class GpuBlend {
   /// Flutter's `BlendMode.plus`: an adjustment's crossfade adds its second
   /// pass onto its first by it.
   static const int plus = 30;
+
+  /// No blend at all, what lands by itself: a glow's light without its
+  /// picture laid onto it ([GpuPlan.chainGlow]).
+  static const int alone = 32;
 }
 
 /// How a row's pose samples its pixels: R1's modes, by the engine's ids.

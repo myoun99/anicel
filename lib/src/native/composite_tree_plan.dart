@@ -26,15 +26,15 @@ import '../services/composite_effect_paint.dart'
         EffectStepLead,
         GaussianBlur,
         KeyRun,
+        PaintedBright,
         PaintedChange,
         PaintedColour,
         PaintedEffect,
+        PaintedGlow,
         PaintedMix,
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
-        blurSigmaPerRadius,
-        blurSpreadForRadius,
         effectReadsRow,
         extentWithItsReach,
         onionTintColorMatrix,
@@ -635,10 +635,8 @@ class _TreePlan {
       return;
     }
     final feather = GaussianBlur(
-      sigmaX: reach * blurSigmaPerRadius,
-      sigmaY: reach * blurSigmaPerRadius,
-      reachX: blurSpreadForRadius(reach),
-      reachY: blurSpreadForRadius(reach),
+      across: reach,
+      down: reach,
       edge: BlurEdge.black,
     );
     final drawn = _pixelsOf(tileCoordsWorldRect(tiles.keys, gpuTileSide)!);
@@ -1045,9 +1043,10 @@ class _TreePlan {
     }
   }
 
-  /// The op [painted] lays on a chain: a colour or a colour change over its
-  /// tiles, a Gaussian reading [reads] and putting [puts], or a mix of what
-  /// the one before made.
+  /// The op [painted] lays on a chain: a colour, a colour change or a
+  /// bright part over its tiles, a Gaussian reading [reads] and putting
+  /// [puts], or what the one before made laid with an earlier picture — a
+  /// glow, a mix.
   void Function(int chain) _paintedOp(
     PaintedEffect painted, {
     required (int, int, int, int) reads,
@@ -1062,7 +1061,19 @@ class _TreePlan {
       reads: reads,
       puts: puts,
     ),
-    PaintedMix(:final share) => _mixed(share),
+    PaintedBright(:final words) => (chain) => plan.chainBright(chain, words),
+    PaintedGlow(:final glow, :final back) => (chain) => plan.chainGlow(
+      chain,
+      [
+        switch (glow.operation.mode) {
+          null => GpuBlend.alone,
+          final mode => _blendOf(mode),
+        },
+        ...glow.light,
+      ],
+      back: back,
+    ),
+    PaintedMix(:final share, :final back) => _mixed(share, back: back),
   };
 
   /// [blur] on [chain] — the Gaussian itself over the whole pixels each
@@ -1101,10 +1112,10 @@ class _TreePlan {
     return ops.isEmpty || share >= 1 ? ops : [...ops, _mixed(share)];
   }
 
-  /// What the op before it made laid over what it was handed at [share]
-  /// of it ([PaintedMix]).
-  void Function(int chain) _mixed(double share) =>
-      (chain) => plan.chainMix(chain, strengthOf(share));
+  /// What the op before it made laid over what the op [back] before was
+  /// handed at [share] of it ([PaintedMix]).
+  void Function(int chain) _mixed(double share, {int back = 1}) =>
+      (chain) => plan.chainMix(chain, strengthOf(share), back: back);
 
   /// The ops [lead] lays — none for none, nor where it changes no pixel
   /// there. A step run apart lays none here: it is met before, and mixes

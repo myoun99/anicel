@@ -851,6 +851,163 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// AE's Glow: the bright part of the picture — past Glow Threshold, in
+  /// its colours or its alpha as Glow Based On says — blurred by Glow
+  /// Radius and laid with the picture, in its own colours or in two, Color A
+  /// where the light is whole and round and round to Color B as it fades
+  /// (`Glow`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — the first of its second bundle. Its names, ranges and first
+  /// values are AE's, its threshold and midpoint in the percent AE shows
+  /// them in. Left out: Arbitrary Map, a curve kept in a file, and the seven
+  /// Glow Operations the app has no blend for (`GlowOperation`).
+  glow(
+    'glow',
+    label: 'Glow',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'glowBasedOn',
+        label: 'Glow Based On',
+        choices: [
+          EffectChoice(id: 'alphaChannel', label: 'Alpha Channel'),
+          EffectChoice(id: 'colorChannels', label: 'Color Channels'),
+        ],
+        defaultValue: 1,
+      ),
+      EffectParameterSpec(
+        id: 'glowThreshold',
+        label: 'Glow Threshold',
+        defaultValue: 60,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'glowRadius',
+        label: 'Glow Radius',
+        defaultValue: 10,
+        minimum: 0,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'glowIntensity',
+        label: 'Glow Intensity',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec.choice(
+        id: 'compositeOriginal',
+        label: 'Composite Original',
+        choices: [
+          EffectChoice(id: 'onTop', label: 'On Top'),
+          EffectChoice(id: 'behind', label: 'Behind'),
+          EffectChoice(id: 'none', label: 'None'),
+        ],
+        defaultValue: 1,
+      ),
+      // The words of `GlowOperation`, in order.
+      EffectParameterSpec.choice(
+        id: 'glowOperation',
+        label: 'Glow Operation',
+        choices: [
+          EffectChoice(id: 'none', label: 'None'),
+          EffectChoice(id: 'operationNormal', label: 'Normal'),
+          EffectChoice(id: 'operationAdd', label: 'Add'),
+          EffectChoice(id: 'operationMultiply', label: 'Multiply'),
+          EffectChoice(id: 'operationScreen', label: 'Screen'),
+          EffectChoice(id: 'operationOverlay', label: 'Overlay'),
+          EffectChoice(id: 'operationSoftLight', label: 'Soft Light'),
+          EffectChoice(id: 'operationHardLight', label: 'Hard Light'),
+          EffectChoice(id: 'operationDarken', label: 'Darken'),
+          EffectChoice(id: 'operationLighten', label: 'Lighten'),
+          EffectChoice(id: 'operationDifference', label: 'Difference'),
+          EffectChoice(id: 'operationHue', label: 'Hue'),
+          EffectChoice(id: 'operationSaturation', label: 'Saturation'),
+          EffectChoice(id: 'operationColor', label: 'Color'),
+          EffectChoice(id: 'operationLuminosity', label: 'Luminosity'),
+          EffectChoice(id: 'operationColorDodge', label: 'Color Dodge'),
+          EffectChoice(id: 'operationColorBurn', label: 'Color Burn'),
+          EffectChoice(id: 'operationExclusion', label: 'Exclusion'),
+        ],
+        defaultValue: 2,
+      ),
+      EffectParameterSpec.choice(
+        id: 'glowColors',
+        label: 'Glow Colors',
+        choices: [
+          EffectChoice(id: 'originalColors', label: 'Original Colors'),
+          EffectChoice(id: 'abColors', label: 'A & B Colors'),
+        ],
+      ),
+      EffectParameterSpec.choice(
+        id: 'colorLooping',
+        label: 'Color Looping',
+        choices: [
+          EffectChoice(id: 'sawtoothAB', label: 'Sawtooth A>B'),
+          EffectChoice(id: 'sawtoothBA', label: 'Sawtooth B>A'),
+          EffectChoice(id: 'triangleABA', label: 'Triangle A>B>A'),
+          EffectChoice(id: 'triangleBAB', label: 'Triangle B>A>B'),
+        ],
+        defaultValue: 2,
+      ),
+      EffectParameterSpec(
+        id: 'colorLoops',
+        label: 'Color Loops',
+        defaultValue: 1,
+        minimum: 1,
+        maximum: 127,
+      ),
+      EffectParameterSpec(
+        id: 'colorPhase',
+        label: 'Color Phase',
+        defaultValue: 0,
+        minimum: -1800,
+        maximum: 1800,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'glowMidpoint',
+        label: 'A & B Midpoint',
+        defaultValue: 50,
+        minimum: 1,
+        maximum: 99,
+      ),
+      EffectParameterSpec.color(
+        id: 'glowColorA',
+        label: 'Color A',
+        defaultValue: LayerColor.white,
+      ),
+      EffectParameterSpec.color(
+        id: 'glowColorB',
+        label: 'Color B',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec.choice(
+        id: 'glowDimensions',
+        label: 'Glow Dimensions',
+        choices: [
+          EffectChoice(
+            id: 'horizontalAndVertical',
+            label: 'Horizontal and Vertical',
+          ),
+          EffectChoice(id: 'horizontal', label: 'Horizontal'),
+          EffectChoice(id: 'vertical', label: 'Vertical'),
+        ],
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
   /// The CEL NUMBER (I-65): the row's name and its drawing's, in letters
   /// laid over the row's picture — 「A1」 — where [LayerEffect.stand] puts
   /// them ([drawsItsOwnPicture]).
@@ -1250,7 +1407,8 @@ enum EffectKind {
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
-  /// tint and the fill, which do as they are added what AE's do, the mask,
+  /// tint, the fill and the glow, which do as they are added what AE's do,
+  /// the mask,
   /// which cuts by its shape
   /// once one is drawn, and a plugin's, whose defaults are the plugin's to
   /// mean ([ResolvedLayerEffect.isNoOp]).
@@ -1319,6 +1477,7 @@ enum EffectKind {
     directionalBlur ||
     radialBlur ||
     cameraLensBlur ||
+    glow ||
     colorKey => true,
     // A mask's own Opacity is how much of the row its shape shows, AE's
     // Mask Opacity, not a share of what it makes.
@@ -1337,7 +1496,7 @@ enum EffectKind {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
     changeColor || changeToColor => false,
-    blur || directionalBlur || radialBlur => false,
+    blur || directionalBlur || radialBlur || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
@@ -1384,6 +1543,7 @@ enum EffectCategory {
   colorCorrection(label: 'Color Correction'),
   generate(label: 'Generate'),
   keying(label: 'Keying'),
+  stylize(label: 'Stylize'),
   text(label: 'Text');
 
   const EffectCategory({required this.label});

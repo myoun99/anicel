@@ -246,6 +246,63 @@ void main() {
     expect(still(to, '0002'), [0, 0, 0.2, 1]);
   });
 
+  test('Glow is AE\'s own: its threshold of 255 and its midpoint of 1 for '
+      'our hundred, each operation the number AE has it at', () {
+    final glow = aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: EffectKind.glow,
+        parameters: {
+          for (final MapEntry(:key, :value) in const {
+            'glowBasedOn': 0.0,
+            'glowThreshold': 40.0,
+            'glowRadius': 25.0,
+            'glowIntensity': 1.5,
+            'compositeOriginal': 2.0,
+            'glowOperation': 4.0,
+            'glowColors': 1.0,
+            'colorLooping': 3.0,
+            'colorLoops': 7.0,
+            'colorPhase': 45.0,
+            'glowMidpoint': 25.0,
+            'glowDimensions': 1.0,
+          }.entries)
+            key: EffectParameter(value: value),
+        },
+        colors: {
+          'glowColorA': PropertyTrack<int>(
+            keys: {0: const PropertyKey<int>(0xFF336699)},
+          ),
+          'glowColorB': PropertyTrack<int>(
+            keys: {0: const PropertyKey<int>(0xFF000033)},
+          ),
+        },
+      ),
+    );
+    expect(glow.matchName, 'ADBE Glo2');
+    expect(
+      [
+        for (final number in const [
+          '0001', '0002', '0003', '0004', '0005', '0006', //
+          '0007', '0008', '0009', '0010', '0011', '0014',
+        ])
+          still(glow, number).single,
+      ],
+      [1, closeTo(102, 1e-9), 25, 1.5, 3, 6, 2, 4, 7, 45, 0.25, 2],
+    );
+    expect(still(glow, '0012'), [0.2, 0.4, 0.6, 1]);
+    expect(still(glow, '0013'), [0, 0, 0.2, 1]);
+    // Based on the alpha, After Effects has it in A & B Colors alone.
+    List<double> colors(double basedOn) => still(
+      aeOf(effectOf(EffectKind.glow, {'glowBasedOn': basedOn})),
+      '0007',
+    );
+    expect([colors(0), colors(1)], [
+      [2],
+      [1],
+    ]);
+  });
+
   test('Radial Blur takes the app\'s values as they are, its centre at '
       'rest the paper\'s middle, Best AE\'s High', () {
     final ae = aeOf(

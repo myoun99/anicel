@@ -14,6 +14,7 @@ import 'camera_lens_blur_passes.dart';
 import 'cel_source_effect_pass.dart';
 import 'directional_blur_passes.dart';
 import 'fx_plugin_values.dart' show fxPluginRowsOf, fxPluginValuesOf;
+import 'glow.dart';
 import 'shaded_passes.dart';
 
 /// How much a blur RADIUS parameter spreads, as a Gaussian sigma. A radius
@@ -168,11 +169,13 @@ final class _ChangePart extends _PaintPart {
   final ColorChange change;
 }
 
-/// The part a paint carries past colour: a Gaussian.
+/// The part a paint carries past colour, one op after another: a Gaussian —
+/// or a glow's three, its bright part, that blurred, and the light laid
+/// with its picture.
 final class _SpatialPart extends _PaintPart {
-  const _SpatialPart(this.blur);
+  const _SpatialPart(this.made);
 
-  final GaussianBlur blur;
+  final List<PaintedEffect> made;
 }
 
 /// A sample that changes no pixel though its values are not its defaults.
@@ -306,6 +309,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.directionalBlur => _directionalBlurPart(effect),
     EffectKind.radialBlur => _radialBlurPart(effect, paper),
     EffectKind.cameraLensBlur => _cameraLensBlurPart(effect, paper),
+    EffectKind.glow => _glowPart(effect),
     // ⛔A KEY IS A LEAD OF THE PLAN, NEVER A PAINT: `resolveCompositeEffectPlan`
     // takes each into a `KeyRun` before a paint is resolved. A color key
     // changes ALPHA by a threshold test — there is no color matrix for it,
@@ -452,21 +456,30 @@ _ColourPart _colourPart(
 /// A Gaussian: a filter the composite draw carries, or a step where it
 /// reads past the paper's edge ([PaperEdgeEffect]).
 _PaintPart _blurPart(ResolvedLayerEffect effect) {
-  final radius = effect.parameter('blurriness');
-  // The words of Blur Dimensions, in order: both, across, up and down.
-  final dimensions = effect.parameter('blurDimensions').round();
-  final radiusX = dimensions == 2 ? 0.0 : radius;
-  final radiusY = dimensions == 1 ? 0.0 : radius;
-  final blur = GaussianBlur(
-    sigmaX: radiusX * blurSigmaPerRadius,
-    sigmaY: radiusY * blurSigmaPerRadius,
-    reachX: blurSpreadForRadius(radiusX),
-    reachY: blurSpreadForRadius(radiusY),
+  final blur = GaussianBlur.along(
+    effect.parameter('blurDimensions'),
+    radius: effect.parameter('blurriness'),
     edge: BlurEdge.of(effect),
   );
   return blur.edge.keepsToThePaper
       ? _PaperEdgePart(blur)
-      : _SpatialPart(blur);
+      : _SpatialPart([blur]);
+}
+
+/// A glow: its bright part, that blurred — not where its radius is none —
+/// and the light laid with the picture the bright part came of.
+_PaintPart _glowPart(ResolvedLayerEffect effect) {
+  final glow = Glow.of(effect);
+  return _SpatialPart([
+    PaintedBright(glow.bright),
+    if (glow.reach > 0)
+      GaussianBlur.along(
+        effect.parameter('glowDimensions'),
+        radius: glow.reach,
+        edge: BlurEdge.black,
+      ),
+    PaintedGlow(glow, back: glow.reach > 0 ? 2 : 1),
+  ]);
 }
 
 /// What a run of a chain's painted effects paints, one after another
@@ -498,13 +511,30 @@ final class PaintedChange extends PaintedEffect {
 /// gpu-canonical-store-Q2, composite_tree_plan.dart).
 @immutable
 final class GaussianBlur extends PaintedEffect {
-  const GaussianBlur({
-    required this.sigmaX,
-    required this.sigmaY,
-    required this.reachX,
-    required this.reachY,
+  /// One of the radius [across] and [down].
+  GaussianBlur({
+    required double across,
+    required double down,
     required this.edge,
-  });
+  }) : sigmaX = across * blurSigmaPerRadius,
+       sigmaY = down * blurSigmaPerRadius,
+       reachX = blurSpreadForRadius(across),
+       reachY = blurSpreadForRadius(down);
+
+  /// A blur of [radius] along [dimensions], the words of a menu of them in
+  /// order: both ways, across alone, up and down alone.
+  factory GaussianBlur.along(
+    double dimensions, {
+    required double radius,
+    required BlurEdge edge,
+  }) {
+    final way = dimensions.round();
+    return GaussianBlur(
+      across: way == 2 ? 0 : radius,
+      down: way == 1 ? 0 : radius,
+      edge: edge,
+    );
+  }
 
   final double sigmaX;
   final double sigmaY;
@@ -533,15 +563,34 @@ final class GaussianBlur extends PaintedEffect {
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
 }
 
-/// What the effect before it made laid over what that effect was handed at
-/// [share] of it, 0…1 ([ResolvedLayerEffect.effectOpacity]) — the engine
-/// lays it (`Op::Mix`, composite_tree_plan.dart). A colour's is folded
-/// into its matrix instead ([_colourPart]).
+/// The bright part of a picture, past the threshold of its three [words]
+/// ([Glow.bright]): what a glow's Gaussian blurs (`Op::Bright`).
+final class PaintedBright extends PaintedEffect {
+  const PaintedBright(this.words);
+
+  final List<int> words;
+}
+
+/// A glow's light — what the effect before it made — laid with the picture
+/// that the one [back] before it was handed ([Glow.light], `Op::Glow`).
+final class PaintedGlow extends PaintedEffect {
+  const PaintedGlow(this.glow, {required this.back});
+
+  final Glow glow;
+  final int back;
+}
+
+/// What the effect before it made laid over what that effect was handed —
+/// the one [back] before this, where it is made in several — at [share] of
+/// it, 0…1 ([ResolvedLayerEffect.effectOpacity]) — the engine lays it
+/// (`Op::Mix`, composite_tree_plan.dart). A colour's is folded into its
+/// matrix instead ([_colourPart]).
 @immutable
 final class PaintedMix extends PaintedEffect {
-  const PaintedMix(this.share);
+  const PaintedMix(this.share, {this.back = 1});
 
   final double share;
+  final int back;
 }
 
 /// What [effects] — a run of a chain's painted effects, which a draw
@@ -575,21 +624,23 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
           painted.add(PaintedColour(next));
         }
       case _ChangePart(:final change):
-        painted.addAll(_mixedIn(PaintedChange(change), effect));
-      case _SpatialPart(:final blur):
-        painted.addAll(_mixedIn(blur, effect));
+        painted.addAll(_mixedIn([PaintedChange(change)], effect));
+      case _SpatialPart(:final made):
+        painted.addAll(_mixedIn(made, effect));
     }
   }
   return painted;
 }
 
 /// [made] of [effect], and its mix where it lays less than all of it.
-List<PaintedEffect> _mixedIn(PaintedEffect made, ResolvedLayerEffect effect) =>
-    [
-      made,
-      if (effect.effectOpacity case final share when share < 1)
-        PaintedMix(share),
-    ];
+List<PaintedEffect> _mixedIn(
+  List<PaintedEffect> made,
+  ResolvedLayerEffect effect,
+) => [
+  ...made,
+  if (effect.effectOpacity case final share when share < 1)
+    PaintedMix(share, back: made.length),
+];
 
 /// A directional blur: a step of passes along its way.
 _PaintPart _directionalBlurPart(ResolvedLayerEffect effect) {
@@ -998,14 +1049,14 @@ double _reachOf(List<PaintedEffect> painted) => painted.fold(
   (reach, each) => each is GaussianBlur ? reach + each.reach : reach,
 );
 
-/// Whether [painted] changes a pixel: a Gaussian and a colour change do, a
-/// colour where it is not the identity — and a mix lays over what one of
-/// those made.
+/// Whether [painted] changes a pixel: a Gaussian, a colour change and a
+/// glow do, a colour where it is not the identity — a bright part is there
+/// for its glow, and a mix lays over what one of those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
-    GaussianBlur() || PaintedChange() => true,
+    GaussianBlur() || PaintedChange() || PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
-    PaintedMix() => false,
+    PaintedBright() || PaintedMix() => false,
   },
 );
 
