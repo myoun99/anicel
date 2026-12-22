@@ -4,7 +4,9 @@
 
 Suite à un retour demandant d'ouvrir une feuille de temps numérique (XDTS) avec ses dessins, nous avons revu l'ouverture comme l'export.
 
-- **Ouvrez les feuilles de temps numériques (XDTS et TDTS)** — Importées avec vos dessins, elles placent tout sur la timeline : durée du plan, dialogues, mouvements de caméra et transitions. Elles s'appliquent aussi à un plan existant.
+- **Ouvrez les feuilles de temps numériques (XDTS et TDTS)** — Importées avec vos dessins, elles placent tout sur la timeline : durée du plan, dialogues, mouvements de caméra et transitions.
+  ![Une timeline calée sur la feuille](sheet-timed.png)
+- **Ouvrez une feuille de temps seule pour recaler le plan actuel** — Sur un plan qui a déjà ses dessins, ouvrez un seul fichier XDTS ou TDTS : les dessins restent tels quels, et leur placement, la durée du plan, les dialogues et la caméra suivent la feuille. Les dessins sont reconnus par leur nom, et vous choisissez de laisser, masquer ou supprimer les calques absents de la feuille.
 - **Les feuilles de temps exportées portent la caméra et les transitions** — Les XDTS et TDTS exportés contiennent maintenant les mouvements du calque caméra et les transitions du plan (F.I, F.O, O.L). Le TDTS contient aussi le mémo de la feuille.
 - **Un XDTS exporté s'ouvre correctement dans la feuille de temps numérique de Toei Animation** — PAN et les autres indications y portent leur nom. Une indication avec un début et une fin nommés s'affichait comme un fondu, et les cases de dialogue vides imprimaient « SYMBOL_NULL_CELL ».
 - **L'onglet « Cellulos » devient « Cellulos · Feuille de temps »** — L'onglet de la fenêtre d'export nomme aussi la feuille de temps, pour trouver plus facilement l'export XDTS et TDTS. Son contenu n'a pas changé.
@@ -13,6 +15,8 @@ Suite à un retour demandant d'ouvrir une feuille de temps numérique (XDTS) ave
 Suite à un retour demandant qu’un calque attaché s’affiche dans une couleur à lui, nous avons créé la couleur du calque.
 
 - **Couleur du calque** — Affiche un calque en deux couleurs : le noir dans sa couleur du calque, le blanc dans sa couleur secondaire, sans changer le dessin. Elle s’active depuis la pilule « Calque » de la timeline, et les deux couleurs que vous utilisez souvent se gardent en préréglage pour les appliquer d’un coup. Les préréglages s’échangent en fichiers (.anipreset).
+  ![Un calque d’ombre dessiné en noir, affiché en bleu](layer-color.png)
+  ![« Couleur du calque » dans la pilule « Calque »](layer-color-menu.png)
 
 Suite à un retour demandant de coller une image copiée dans un autre logiciel, l'application partage maintenant le presse-papiers avec les autres.
 
@@ -41,7 +45,7 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - **Masques** — Tracez une forme sur un calque : seule l'image à l'intérieur s'affiche. Ajoutez « Masque » depuis le menu « Effets » › « Vidéo » › « Incrustations », choisissez le « Type de forme » (Rectangle, Ellipse, Polygone régulier, Polygone ou Lasso), appuyez sur « Tracer » et dessinez sur le canevas. « Contour progressif du masque » adoucit le bord ; « Extension du masque », « Opacité du masque » et « Inversé » se règlent aussi. Un calque peut en porter plusieurs, combinés par leur « Mode » (Addition, Soustraction, Intersection), et les animer par des clés. L'export Script AE les écrit comme des masques After Effects.
   ![L'image d'un calque](mask-before.png)
   ![Une ellipse tracée dessus, au bord adouci](mask.png)
-- **Caches par piste** — Affichez un calque à travers la forme de l'image d'un autre. Dans la timeline, appuyez sur le bouton « Cache par piste » du calque et choisissez celui qui prête sa forme, ou faites glisser le bouton jusqu'à lui. Découpez selon ce qui est dessiné (« Découper par alpha ») ou selon la luminosité (« Découper par luminance »), et « Inverser » si besoin. Le calque qui prête sa forme peut être masqué. L'export Script AE l'écrit comme un cache par piste After Effects.
+- **Caches par piste** — Affichez un calque à travers la forme de l'image d'un autre. Dans la timeline, appuyez sur le bouton « Cache par piste » du calque et choisissez celui qui prête sa forme, ou tirez une ligne du bouton jusqu'à lui. Découpez selon ce qui est dessiné (« Découper par alpha ») ou selon la luminosité (« Découper par luminance »), et « Inverser » si besoin. Le calque qui prête sa forme peut être masqué. L'export Script AE l'écrit comme un cache par piste After Effects.
   ![Le calque qui prête sa forme](matte-shape.png)
   ![Le calque à afficher à travers](matte-picture.png)
   ![Avec le cache par piste](matte.png)
@@ -73,6 +77,9 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - **Un dessin illisible est signalé, et relu** — Quand un dessin enregistré ne se lit pas (son fichier a été supprimé, ou un autre programme le tient), « Dessin non lu » et leur nombre s'affichent au bas du canevas, et l'application relit jusqu'à y arriver. Dessiner sur un tel dessin ouvre une fenêtre où choisir entre « Relire », « Charger l'enregistré », « Depuis l'historique », « Réinitialiser » et « Annuler ». Pendant un export, vous choisissez entre « Relire » et « Exporter sans lui », et ce qui manque est dit à la fin.
 - **Une vidéo illisible dit aussi pourquoi** — Quand le fichier d'une vidéo placée a disparu, ou que cet appareil ne peut pas l'ouvrir, le bloc de sa ligne devient rouge et le canevas dit pourquoi. L'export demande s'il faut la relire ou continuer sans elle. Ouverte dans le panneau « Visionneuse », elle indique son format et en quoi la convertir. Avant, elle s'affichait vide et s'exportait ainsi, sans un mot.
 - **Ouvrir un .anicel par double-clic dans l'Explorateur Windows** — Avec l'Anicel du Microsoft Store, double-cliquer sur un fichier .anicel dans l'Explorateur l'ouvre désormais (dans la fenêtre déjà ouverte, s'il y en a une). Les PC ARM64 reçoivent maintenant une application faite pour ARM64.
+- **Réglez les abréviations et les suffixes des étiquettes de couleur pour chaque projet** — Le bouton de réglage en haut de la liste des étiquettes ouvre « Réglages des étiquettes de couleur ». Choisissez une langue, modifiez les abréviations des étapes et des corrections, ainsi que le suffixe que chaque correction ajoute au nom des fichiers. La timeline, la feuille de temps et les fichiers exportés s'en servent, et les images ainsi nommées se relisent sous la même étiquette. Ces réglages s'échangent en fichier (.anipreset).
+- **« Remplacer la couleur cible » change une seule couleur** — La liste « Édition couleur » a une nouvelle ligne, « Remplacer la couleur cible ». Choisissez la couleur à changer dans la case de la ligne et réglez la tolérance : seule cette couleur devient la couleur actuelle. Un aperçu s'affiche avant d'appliquer. « Remplacer la couleur », qui les change toutes, s'appelle maintenant « Remplacer toutes les couleurs ».
+- **Une « Pipette » dans chaque fenêtre de couleur** — Toutes les fenêtres où l'on choisit une couleur ont un bouton « Pipette » en haut. Activez-le et touchez le canevas pour prendre la couleur à cet endroit, sans fermer la fenêtre.
 
 ## Améliorations
 
@@ -100,7 +107,7 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - **Les grands Flous gaussiens sont plus rapides** — Avant, plus le flou était grand, plus le calcul était long. Les grandes valeurs se calculent maintenant bien plus vite (Surface Pro 11, canevas de 2340×1654, flou de 500 : 0,19 s → 0,03 s).
 - **L'application reste utilisable pendant le calcul d'un grand flou d'objectif** — Flou objectif appareil photo se calcule maintenant par petites parts : un grand rayon ne fige plus l'application. L'image d'avant reste affichée jusqu'à la fin.
 - **Moins de mémoire en faisant glisser la valeur d'un effet** — Faire glisser longtemps la valeur d'un flou ou d'un autre effet laissait en mémoire une image de chaque valeur traversée ; seule celle de la valeur courante est maintenant gardée.
-- **L'export Script AE dit ce qu'il a laissé de côté** — Ce qui n'a pas pu passer dans After Effects, comme les plug-ins, les numéros de cellulo et l'écrêtage d'un calque, et les modes de fusion remplacés par le plus proche, est signalé avec le nom du calque à la fin de l'export.
+- **L'export Script AE dit ce qu'il a laissé de côté** — Ce qui n'a pas pu passer dans After Effects, comme les plug-ins et les numéros de cellulo, et ce qui a été remplacé par le plus proche, comme le « Border Type » d'un flou, est signalé avec le nom du calque à la fin de l'export.
 - **Les fenêtres se ferment dès l'appui au-dehors** — Appuyer hors d'une fenêtre ou d'une liste de boutons la ferme aussitôt, et un glisser commencé au-dehors aussi. La fenêtre d'export s'ouvre sur l'onglet que vous aviez en dernier.
 - **Un seul bouton pour chercher par touche dans « Raccourcis clavier »** — La recherche par touche tient maintenant en un bouton à côté du champ de recherche : la touche cherchée y est écrite, et appuyer dessus la retire. Les noms des actions gardent assez de place pour ne pas se plier sur plusieurs lignes, et la liste défile de côté quand la fenêtre de l'application est étroite.
 - **Sur iPhone, iPad et Mac, les demandes d'accès dans les cinq langues de l'application** — Le texte qui demande l'accès au micro, à la caméra ou aux photos suit maintenant la langue de l'appareil, en japonais, coréen, anglais, français ou chinois simplifié. Il n'était qu'en anglais.
@@ -112,6 +119,9 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - **Un seul fichier de préréglage, .anipreset** — Les palettes, raccourcis, papiers de studio et préréglages d'effets exportés sont maintenant tous des fichiers .anipreset. Ouvrez-en un avec « Ouvrir un fichier » ou déposez-le dans l'application : il rejoint la liste de son type. Les fichiers .anipalette, .anishortcut et .anisheet déjà exportés s'ouvrent toujours. Les pinceaux restent en .anibrush.
 - **Une image numérotée seule se nomme comme une série** — Même seule, B1.png arrive comme l'image « 1 » du calque « B », et A3e.png comme l'image « 3 » du calque « A » avec l'étiquette « Mise en scène ». Avant, le calque prenait tout le nom du fichier.
 - **« Réglages du plan », dans le menu « Plan », devient « Équipe du plan »** — C'est la fenêtre où l'on inscrit qui travaille sur chaque plan ; elle en porte maintenant le nom. « Modifier la note du plan » a été retiré : la note d'un plan s'écrit en appuyant sur la case mémo du panneau « Feuille de temps ».
+- **L'écrêtage des calques passe aussi dans After Effects** — Un calque en « Masque d’écrêtage sur le calque inférieur », exporté en Script AE, sort dans After Effects avec la même forme que dans l'application. Avant, il y arrivait sans être découpé.
+- **L'effet « Numéro de cellulo » affiche aussi end, 止め et les cercles** — Le dernier dessin d'un calque porte « end » après son numéro, et un cellulo que la feuille de temps note 止め (fixe) porte le même mot qu'elle. Un numéro entouré d'un cercle ou d'un triangle s'affiche avec. Avant, seul le numéro apparaissait.
+- **La case mémo de la feuille de temps ne figure plus que sur la première page** — La note s'écrit dans la case de la première page ; les suivantes n'en ont plus. Une note déjà écrite sur une page suivante passe sous celle de la première à l'ouverture du fichier.
 
 ## Corrections
 
@@ -175,3 +185,11 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - Sous Windows, certains MP4 étaient lus avec moins ou plus d'images qu'ils n'en ont, décalées de deux. Ils sont maintenant lus tels quels.
 - Une fenêtre flottante, comme « Détails du pinceau », suit maintenant le curseur quand on la déplace. Elle bougeait moins que lui, et lourdement.
 - Un calque déplacé loin par sa « Transformation » dans la timeline se dessine maintenant partout où son image s'affiche. À certains zooms du canevas, le stylet n'y laissait aucun trait.
+- Les lettres d'un dialogue SE qui se poursuit dans le plan suivant ne sont plus coupées à la limite. Une lettre à cheval se place maintenant dans l'un des deux plans, et sur la feuille de temps aucune n'est coupée en fin de colonne ou de page. Elle ne se lisait d'aucun côté.
+- Une nouvelle image peut aussi s'insérer au milieu d'un bloc sur un calque Direction. Le bouton « Nouvelle image » n'y faisait rien ; il divise maintenant le bloc à cet endroit, comme sur tout autre calque.
+- Les images dont le numéro commence par des zéros, comme A0001.png, arrivent comme l'image « 1 ». Elle s'appelait « 0001 ». La feuille de temps importée avec elles retrouve l'image, que le cellulo y soit noté 1 ou A0001.
+- Les images numérotées importées ensemble depuis des dossiers différents ne se mélangent plus : chaque dossier arrive séparément. Le 2.png du dossier A suivait le 1.png du dossier B.
+- À l'import d'images numérotées, une image à peine différente de la précédente arrive aussi. Elle pouvait être prise pour la même, et la précédente était tenue plus longtemps à sa place.
+- Un calque en « Masque d’écrêtage sur le calque inférieur », exporté comme cellulo séparé du calque du dessous, sortait vide. Il sort maintenant tel qu'il est dessiné.
+- Les calques en « Densité linéaire - (Ajout) », « Densité linéaire - (lueur) » et « Densité couleur - (lueur) » exportés en Script AE ont dans After Effects les mêmes couleurs que dans l'application. Elles différaient là où l'image est semi-transparente.
+- Dans le panneau « Conte », les marqueurs des blocs gardent leur taille quand une ligne SE ou de transition est affichée en grand. Ils grandissaient avec la ligne.
