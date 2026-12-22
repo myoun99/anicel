@@ -99,6 +99,10 @@ pub struct Engine {
     /// clone (`told_body`), so each measured it again — 🔬44 waits for
     /// the GPU a run, every run (the app's plug-in tests, main PC).
     pub(crate) plugin_pace: Arc<OnceLock<crate::kernels::plugin::Pace>>,
+    /// Whether it was opened to bake (`platform::bakes`): what the app
+    /// compiles ahead is made on it, and nothing is timed
+    /// (`Composite::paced`).
+    pub(crate) bakes: bool,
     /// The pool every picture the engine keeps has its tiles in
     /// (kernels/pool's `Pictures`).
     pub(crate) pictures: crate::kernels::pool::Pictures,
@@ -1191,7 +1195,8 @@ impl Engine {
             Ok((device, queue)) => {
                 platform::keep_shaders(&device);
                 platform::let_go_of_shader_ir(&device);
-                let engine = Self::on_device(adapter, device, queue)?;
+                let mut engine = Self::on_device(adapter, device, queue)?;
+                engine.bakes = platform::bakes();
                 let (lost, noting) = (engine.refusals.clone(), engine.refusals.clone());
                 engine.device.set_device_lost_callback(move |reason, message| {
                     lost.lose(format!("{reason:?} {message}").trim_end().to_owned());
@@ -1257,6 +1262,7 @@ impl Engine {
             compiles: Arc::new(Compiles::of(&device)),
             apart: Apart::default(),
             plugin_pace: Arc::default(),
+            bakes: false,
             pictures: Default::default(),
             work: Default::default(),
             spares,

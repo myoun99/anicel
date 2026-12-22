@@ -858,6 +858,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let six = keeping(&turn, &as_six.path());
         crate::platform::gpu_engine_compile_shaders_as(0);
         let device_own = keeping(&turn, &own.path());
+        assert!(six.bakes && !device_own.bakes, "an engine told a model is the bake's");
         let _ = pipeline(&six, &[WRITES_SEVEN], "main");
         let _ = pipeline(&device_own, &[WRITES_SEVEN], "main");
         assert_eq!(profile_kept(&as_six.path()), "cs_6_0");
