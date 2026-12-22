@@ -434,7 +434,7 @@ class _InteractiveCanvasBuild {
       // is not (I-37 · F-329).
       transformCelsUnderfootChanges: Listenable.merge([
         session.frameRangeSelection,
-        _state._frameTurnedTo,
+        _state._frameTurned,
       ]),
       // F-293: the cut tool's stamp lands where 픽셀 붙여넣기 lands — the
       // ground is read by the one that reads it for the paste.
@@ -864,11 +864,11 @@ class _InteractiveCanvasBuild {
               // picture, as a drag does.
               builder: (context, _) => ValueListenableBuilder<ShiageView>(
                 valueListenable: session.shiageView,
-                // The frame the canvas turned to, where a step hands the
-                // host back as it was ([_FrameRetargetScope]).
-                builder: (context, _, _) => ValueListenableBuilder<int>(
-                  valueListenable: _state._frameTurnedTo,
-                  builder: (context, _, _) => build(context),
+                // The canvas turned to another frame, where a step hands
+                // the host back as it was ([_FrameRetargetScope]).
+                builder: (context, _, _) => ListenableBuilder(
+                  listenable: _state._frameTurned,
+                  builder: (context, _) => build(context),
                 ),
               ),
             ),

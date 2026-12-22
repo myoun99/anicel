@@ -54,6 +54,7 @@ import 'brush/temporary_tool.dart';
 import '../core/collection_equality.dart' show listsMatch;
 import '../core/dev_profile.dart';
 import '../core/display_filter.dart' show PictureLanding;
+import '../core/telling.dart';
 import '../core/tree_nodes.dart' show preorderNodes;
 import '../models/app_input_settings.dart' show AppInput;
 import 'brush/canvas_selection_commands.dart';
@@ -471,10 +472,17 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     ),
   };
 
-  /// The frame the canvas was last turned to ([_FrameRetargetScope]): what
-  /// shows the frame hears it ([_InteractiveCanvasBuild._followingDragAndRun])
-  /// where a step hands the host back as it was.
-  final ValueNotifier<int> _frameTurnedTo = ValueNotifier<int>(-1);
+  /// Told as the canvas is turned to another frame ([_FrameRetargetScope]):
+  /// what shows the frame hears it
+  /// ([_InteractiveCanvasBuild._followingDragAndRun]) where a step hands the
+  /// host back as it was.
+  ///
+  /// ⛔Not the frame as a value: a build handed down from above stands the
+  /// canvas on a frame no turn told of (a run's first), and a turn back to
+  /// the one told last was no news to anyone — the canvas kept the picture
+  /// of the frame the run ended on (2026-12-22). Which frame it stands on is
+  /// the session's to say, and whether it turned the scope's.
+  final Telling _frameTurned = Telling();
 
   /// The canvas as last built and what it was built on
   /// ([_InteractiveCanvasBuild.buildInteractiveCanvas]).
@@ -603,7 +611,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       LentEyedropper.stopLendingFrom(lender);
     }
     _activeStrokeOverlay.dispose();
-    _frameTurnedTo.dispose();
+    _frameTurned.dispose();
     super.dispose();
   }
 
@@ -778,7 +786,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                 return _FrameRetargetScope(
                   session: session,
                   runPlaysHere: () => _playsOnTheCanvas,
-                  turnedTo: _frameTurnedTo,
+                  turned: _frameTurned,
                   builder: (context, handedDown) {
                     // Derived HERE (not captured above) so a seek-driven
                     // rebuild re-reads them at the new playhead.
@@ -2472,7 +2480,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 /// else — it notifies no session — so the host is handed back as it was
 /// wherever what it stands on at the new frame is what it stood on
 /// ([_InteractiveCanvasBuild.buildInteractiveCanvas]), and what shows the
-/// frame hears [turnedTo] for itself. A build handed down from above may
+/// frame hears [turned] for itself. A build handed down from above may
 /// have changed anything the host reads, so it counts ([builder]'s second
 /// argument) and builds the host anew. ↩️Every step built the host and the
 /// panel under it again (81 widgets a step inside a cut, 12-12).
@@ -2480,7 +2488,7 @@ class _FrameRetargetScope extends StatefulWidget {
   const _FrameRetargetScope({
     required this.session,
     required this.runPlaysHere,
-    required this.turnedTo,
+    required this.turned,
     required this.builder,
   });
 
@@ -2491,8 +2499,8 @@ class _FrameRetargetScope extends StatefulWidget {
   /// cursor is not this scope's to follow.
   final bool Function() runPlaysHere;
 
-  /// Told the frame each time the canvas turns to one.
-  final ValueNotifier<int> turnedTo;
+  /// Told each time the canvas turns to another frame.
+  final Telling turned;
 
   /// The canvas, with how many builds have been handed down to this scope
   /// from above — the same count across its own steps.
@@ -2575,7 +2583,7 @@ class _FrameRetargetScopeState extends State<_FrameRetargetScope> {
     if (frame == _builtFrameIndex) {
       return;
     }
-    widget.turnedTo.value = frame;
+    widget.turned.tell();
     setState(() {});
   }
 
