@@ -18,7 +18,8 @@ typedef _AskedSheet = ({
 
 /// ONE PRESS OF IMPORT AS ITS SHEETS SEE IT: the cuts they are laid on —
 /// found, or made as the press reaches them — and the pictures that come with
-/// a sheet put in its cut before it is laid there.
+/// a sheet put in its cut before it is laid there, every other new layer in
+/// the one stood in.
 ///
 /// A picture's door lands it in the cut that is open, so its sheet's is
 /// opened for it (판단 = 관제 2026-12-22: 「창이 그림을 안 열린 컷에 못
@@ -31,7 +32,7 @@ final class _SheetsPress {
     required String? Function(String path) homeOf,
   }) : _sheets = sheets,
        _homeOf = homeOf,
-       _open = _session.activeCutOrNull?.id {
+       _stoodIn = _session.activeCutOrNull?.id {
     for (final cut in _cuts) {
       _hadLines.add(cut.id);
       _rowsBefore.addAll([for (final row in cut.layers) row.id]);
@@ -49,9 +50,24 @@ final class _SheetsPress {
   /// is the open one.
   final String? Function(String path) _homeOf;
 
-  /// The cut the sheets of the open cut are laid on: the one open as Import
-  /// was pressed, or the one the pictures beside them made.
-  CutId? _open;
+  /// The cut open as Import was pressed.
+  ///
+  /// 🗣️I-233 (유저 2026-12-21): 「새 레이어로 한 항목은 현재 임포트 하던
+  /// 당시의 컷의 새 레이어로 들어가야함 … 컷2에 서있는상태에서 항목들 불러오고,
+  /// 컷3의 BG를 새 컷으로 하고, 이후 항목을 새 레이어로 하면 이후 항목은 컷2에
+  /// 들어가고 컷3엔 BG만 생기는게 동작의 일관성임」. ↩️They followed the last cut
+  /// a row before them had made.
+  final CutId? _stoodIn;
+
+  /// The last cut a row of pictures made for itself: the one the sheets
+  /// beside it are laid on.
+  CutId? _picturesMade;
+
+  /// The last cut the press made: the next stands after it.
+  CutId? _lastMade;
+
+  /// The cut the sheets of the open cut are laid on.
+  CutId? get _open => _picturesMade ?? _stoodIn;
 
   /// Every row of the project as it was pressed.
   final Set<LayerId> _rowsBefore = {};
@@ -83,20 +99,35 @@ final class _SheetsPress {
     }
   }
 
-  /// Opens the cut the pictures at [path] come into — answering whether it is
-  /// their sheet's, rather than the one the press found open.
-  bool openCutOf(String path) {
-    final home = _homeOf(path);
+  /// Opens the cut the file at [path] comes into: its sheet's, where it
+  /// [followsItsSheet] — answered true — or the one stood in; for one that
+  /// [makesItsCut], the one that is to stand after.
+  bool openCutOf(
+    String path, {
+    required bool followsItsSheet,
+    required bool makesItsCut,
+  }) {
+    final home = followsItsSheet ? _homeOf(path) : null;
     final sheet = _sheets.where((sheet) => sheet.key == home).firstOrNull;
-    _show(sheet == null ? _open : _cutOf(sheet));
+    if (sheet != null) {
+      _show(_cutOf(sheet));
+    } else if (makesItsCut) {
+      _showWhereACutGoes();
+    } else {
+      _show(_stoodIn);
+    }
     return sheet != null;
   }
 
-  /// The pictures of a row are in — [onTheirSheets] cut, or the open one, or
-  /// one of their own.
-  void landed({required bool onTheirSheets}) {
-    if (!onTheirSheets) {
-      _open = _session.activeCutOrNull?.id;
+  /// Opens the cut a new one is to stand after: the last the press made, or
+  /// the one stood in — not one a row before it opened for itself.
+  void _showWhereACutGoes() => _show(_lastMade ?? _stoodIn);
+
+  /// A row that [madeItsCut] is in, and the cut is the one open.
+  void landed({required bool madeItsCut}) {
+    final open = _session.activeCutOrNull?.id;
+    if (madeItsCut && open != (_lastMade ?? _stoodIn)) {
+      _picturesMade = _lastMade = open;
     }
   }
 
@@ -121,6 +152,7 @@ final class _SheetsPress {
   /// A cut made for [sheet], which is open then: the next one's place is
   /// right after it.
   CutId? _make(DigitalSheet sheet) {
+    _showWhereACutGoes();
     final landing = _session.importLanding.newCutLanding(spot);
     if (landing == null) {
       return null;
@@ -128,7 +160,10 @@ final class _SheetsPress {
     if (spot case final NewCutSpot at) {
       spot = at.following(sheet.duration);
     }
-    return _session.digitalSheets.makeCutFor(sheet, landing: landing);
+    return _lastMade = _session.digitalSheets.makeCutFor(
+      sheet,
+      landing: landing,
+    );
   }
 
   CutId? _makeLinked(_AskedSheet asked) {
@@ -142,6 +177,7 @@ final class _SheetsPress {
       return null;
     }
     final made = _session.digitalSheets.makeLinkedCut(of: of);
+    _lastMade = made;
     final links = _session.repository.requireProject().linkRegistry;
     final brought = _brought[of] ?? const {};
     _brought[made] = {

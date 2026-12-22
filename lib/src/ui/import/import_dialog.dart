@@ -2135,7 +2135,13 @@ class _ImportDialogState extends State<ImportDialog> {
       if (!mounted) {
         return false;
       }
-      final inItsSheets = _followsItsSheet(path) && sheets.openCutOf(path);
+      final makesItsCut =
+          _settingsFor(path).into.makesItsCut && !_landsInANewProject(path);
+      final inItsSheets = sheets.openCutOf(
+        path,
+        followsItsSheet: _followsItsSheet(path),
+        makesItsCut: makesItsCut,
+      );
       final blank = switch (fills[path]) {
         final BlankCelsSpot blank => blank,
         _ => null,
@@ -2143,7 +2149,7 @@ class _ImportDialogState extends State<ImportDialog> {
       // The drop's spot is one of the open cut's, and not of a row there.
       final spot = inItsSheets || blank != null ? null : sheets.spot;
       await _placeOneFile(path, tally, within, spot: blank ?? spot);
-      sheets.landed(onTheirSheets: inItsSheets);
+      sheets.landed(madeItsCut: makesItsCut);
       // The next file lands where this one ended (🗣️F-702-Q3 「고른 것
       // 전부를 풀의 순서대로 이어 놓기」).
       if (spot != null) {
