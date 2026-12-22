@@ -4192,7 +4192,8 @@ class EditorSessionManager extends ChangeNotifier
       );
 
   /// 🚨I-45 — WHAT the link-independent button would unlink right now, on
-  /// the TIMELINE: the selected linked rows, else the frame axis.
+  /// the TIMELINE: the selected linked rows, else the frame axis — its
+  /// cells and its keys ([CellVerbs.canUnlinkCells]).
   ///
   /// 유저 2026-09-20: 「링크 독립버튼. 위치는 타임라인의 공용 알약부분? 프레임
   /// 독립시키거나 레이어나 컷이나」, answered 2026-09-23 (link-independent-

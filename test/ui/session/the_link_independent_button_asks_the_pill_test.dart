@@ -218,7 +218,8 @@ void main() {
       expect(s.unlinkSubject, PillSubject.nothing);
     });
 
-    test('⛔a lane row claims the press — its keys have no pictures', () {
+    test('⛔a lane row claims the press — with no key of it linked, the block '
+        'under the playhead does not answer', () {
       final s = session();
       drawnAndLinked(s, [5]);
       s.selectFrameIndex(5);

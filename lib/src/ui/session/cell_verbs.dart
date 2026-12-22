@@ -264,7 +264,8 @@ class CellVerbs {
   /// ★DELETE'S TARGETS from the same press, read through the same claims
   /// (유저 2026-09-23: 「다른 편집버튼등의 로직 그대로 … 선택안하면
   /// 현재프레임, 선택하면 해당 선택한 소재가 기준」): a LANE row claims the
-  /// press and has no cels (F-87); a band means every block it touches on
+  /// press and has no cels (F-87) — its keys leave their links beside
+  /// ([LaneVerbs.unlinkLaneKeys]); a band means every block it touches on
   /// every row it spans ([RangeSelections.selectionBlocksToDeleteByLayer]); a
   /// band that touches none claims the press with nothing in it; with no
   /// band, the block under the playhead on the active row.
@@ -278,7 +279,7 @@ class CellVerbs {
   List<UnlinkRun> _unlinkRuns() {
     final byLayer = _rangeSelections.selectionBlocksToDeleteByLayer();
     if (byLayer == null) {
-      if (cellSelectionClaimsSubject || _laneVerbs.laneVerbRange != null) {
+      if (cellSelectionClaimsSubject || _laneVerbs.lanesPressed.isNotEmpty) {
         return const [];
       }
       final layer = _selection.activeLayer;
@@ -307,9 +308,12 @@ class CellVerbs {
   }
 
   /// Whether the frame axis holds a cel this press would give a copy of its
-  /// own — the rung's gate, from the same runs its press takes.
+  /// own, or a key it would take out of its link
+  /// ([LaneVerbs.canUnlinkLaneKeys]) — the rung's gate, from the same runs
+  /// and lanes its press takes.
   bool get canUnlinkCells =>
-      _clipboard.sharedCelsIn(_unlinkRuns()).isNotEmpty;
+      _clipboard.sharedCelsIn(_unlinkRuns()).isNotEmpty ||
+      _laneVerbs.canUnlinkLaneKeys;
 
   /// The cels that press gives a copy of their own, each on its row — the
   /// wait window's measure (`reachesManyBlocks`).
@@ -322,6 +326,11 @@ class CellVerbs {
     }
   }
 
-  /// 링크 독립 on the frame axis ([FrameClipboard.unlinkRuns]).
-  void unlinkCells() => _clipboard.unlinkRuns(_unlinkRuns());
+  /// 링크 독립 on the frame axis: the cels ([FrameClipboard.unlinkRuns]) and
+  /// the keys ([LaneVerbs.unlinkLaneKeys]) the press covers, one step — a
+  /// band over both takes both, as the one Delete does.
+  void unlinkCells() => _project.historyManager.runAsOneStep('Unlink', () {
+    _clipboard.unlinkRuns(_unlinkRuns());
+    _laneVerbs.unlinkLaneKeys();
+  });
 }

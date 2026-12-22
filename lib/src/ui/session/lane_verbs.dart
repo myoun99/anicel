@@ -22,7 +22,7 @@ import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../models/track_transform_lane_carrier.dart';
 import '../../services/camera_pose_resolver.dart';
 import '../../services/project_lookup.dart'
-    show rowPoseSpace, rowWearsBaseComposite;
+    show cutIdOfLayer, rowPoseSpace, rowWearsBaseComposite;
 import '../storyboard_layer_policy.dart' show projectedLayerInHand;
 import '../timeline/effect_lane_editing.dart'
     show
@@ -234,6 +234,48 @@ class LaneVerbs {
       name: name,
       excludeFramesOnSource: excludeFrames,
     );
+  }
+
+  /// [_laneTransformHoldingName] of an fx lane: the key that ALREADY holds
+  /// [name] on [laneId] — in [layer]'s own chain, or in a row linked to it —
+  /// or null when the name is free there.
+  ///
+  /// ↩️The chain was looked for in the cut alone, and a track's own row — an
+  /// S row, the V row's lane carrier — is in none: naming a key of its fx
+  /// threw.
+  PropertyKey<Object?>? _effectKeyHoldingName(
+    Layer layer,
+    String laneId,
+    String name, {
+    required Set<int> excludeFrames,
+  }) {
+    final (effectId, lane) = switch (parseEffectLaneId(laneId)) {
+      (:final effectId, parameterId: final lane?) => (effectId, lane),
+      _ => (null, null),
+    };
+    if (effectId == null || lane == null) {
+      return null;
+    }
+    final cutId = cutIdOfLayer(
+      _project.repository.requireProject(),
+      layer.id,
+    );
+    return cutId == null
+        ? namedEffectKey(
+            layer.effects,
+            effectId: effectId,
+            lane: lane,
+            name: name,
+            excludeFrames: excludeFrames,
+          )
+        : _project.cutCommandCoordinator.namedEffectKeyInSpace(
+            cutId: cutId,
+            layerId: layer.id,
+            effectId: effectId,
+            lane: lane,
+            name: name,
+            excludeFramesOnSource: excludeFrames,
+          );
   }
 
   /// The lanes a VERB acts on for a span (R9 #20): a GROUP HEADER stands
@@ -2356,10 +2398,14 @@ class LaneVerbs {
   ///
   /// No [naming] leaves every name as it is: the TYPE alone — [pick]'s
   /// sides, and its path and roving time on the lanes whose keys walk one.
+  ///
+  /// [linkedBeyondAlone] writes the keys linked beyond [lane] and leaves the
+  /// others it covers ([_linkedBeyond]) — 링크 독립's.
   ({bool taken, ({Layer layer, LaneEdit edit})? edit}) _laneKeysWriteOver(
     TimelineLaneSelection lane, {
     _LaneKeyNaming? naming,
     KeyTypePick pick = const KeyTypePick(),
+    bool linkedBeyondAlone = false,
   }) {
     final scope = _laneVerbScope(lane);
     if (scope == null) {
@@ -2380,7 +2426,7 @@ class LaneVerbs {
     var taken = false;
     T? written<T, H extends Object>(
       LaneHome<T> home,
-      H? Function(String laneId, Set<int> frames) holderOf,
+      H? Function(String laneId, String name, Set<int> frames) holderOf,
       T? Function(T keys, String laneId, Set<int> frames, H? holder) write,
     ) {
       if (taken) {
@@ -2388,13 +2434,16 @@ class LaneVerbs {
       }
       final reads = <String, ({Set<int> frames, H? holder})>{};
       for (final laneId in home.laneIds) {
-        final frames = {
+        final covered = {
           ...?home.lensOf(laneId)?.keyFrames(home.keys).where(lane.contains),
         };
+        final frames = linkedBeyondAlone
+            ? _linkedBeyond(home, laneId, covered, holderOf)
+            : covered;
         if (frames.isEmpty) {
           continue;
         }
-        final holder = asked == null ? null : holderOf(laneId, frames);
+        final holder = asked == null ? null : holderOf(laneId, asked, frames);
         if (holder != null && !adopt) {
           taken = true;
           return null;
@@ -2422,20 +2471,16 @@ class LaneVerbs {
     );
     final edit = LaneEdit(
       transform: (
-        own: written(
-          homes.own,
-          (laneId, frames) => holders.own(laneId, asked!, frames),
-          transformWritten,
-        ),
+        own: written(homes.own, holders.own, transformWritten),
         reference: written(
           homes.reference,
-          (laneId, frames) => holders.reference(laneId, asked!, frames),
+          holders.reference,
           transformWritten,
         ),
       ),
       effects: written(
         homes.effects,
-        (laneId, frames) => holders.effects(laneId, asked!, frames),
+        holders.effects,
         (effects, laneId, frames, adopted) => effectsWithLaneKeysWritten(
           effects,
           laneId: laneId,
@@ -2448,7 +2493,7 @@ class LaneVerbs {
       nameTag: scope.subject.nameTagWith(
         written(
           homes.nameTag,
-          (laneId, frames) => holders.nameTag(laneId, asked!, frames),
+          holders.nameTag,
           (keys, laneId, frames, holder) => seNameTagTrackWithLaneKeysWritten(
             keys,
             laneId: laneId,
@@ -2461,7 +2506,7 @@ class LaneVerbs {
       ),
       sound: written(
         homes.sound,
-        (laneId, frames) => holders.sound(laneId, asked!, frames),
+        holders.sound,
         (sound, laneId, frames, holder) => seSoundWithLaneKeysWritten(
           sound,
           laneId: laneId,
@@ -2481,6 +2526,75 @@ class LaneVerbs {
     );
   }
 
+  /// Of [covered] — frames [home] keys on [laneId] —, those whose key goes
+  /// by a NAME that a key outside them holds too, on that lane or on a
+  /// linked row's ([_nameHoldersOf]): the keys linked beyond a press that
+  /// covers them.
+  static Set<int> _linkedBeyond<T>(
+    LaneHome<T> home,
+    String laneId,
+    Set<int> covered,
+    Object? Function(String laneId, String name, Set<int> frames) holderOf,
+  ) {
+    final keys = home.lensOf(laneId)?.keysOf(home.keys) ?? const {};
+    final linked = {
+      for (final name in {for (final frame in covered) ?keys[frame]?.name})
+        if (holderOf(laneId, name, covered) != null) name,
+    };
+    return {
+      for (final frame in covered)
+        if (linked.contains(keys[frame]?.name)) frame,
+    };
+  }
+
+  // --- 링크 독립 (I-45) on the keys -----------------------------------------
+
+  /// 🗣️유저 2026-12-22: 「지금 프레임블록은 링크독립으로 해당블록만
+  /// 이름없애는거 가능한데 키(카메라의 키나 fx의 키 등)는 독립버튼 작동안되거든?
+  /// 같은 규칙으로 작동하게하자」.
+  ///
+  /// What 링크 독립 leaves each row at, whose keys it takes: every lane the
+  /// press covers ([lanesPressed]).
+  ///
+  /// ★A key's NAME is its link (「same name, same value」), so a key leaves
+  /// its link un-named, by the key window's own write ([_laneKeysWriteOver]):
+  /// its value, its sides, its path and its time stay its own. By the cells' law
+  /// ([FrameClipboard.sharedCelsIn]) only a key whose name is also held
+  /// OUTSIDE what the press covers leaves: a name that is nobody else's is
+  /// independent already, and keeps it.
+  ///
+  /// Every row is read before any is written: two linked rows under one band
+  /// leave each other, whichever is written first.
+  List<({Layer layer, LaneEdit edit})> _keysLeavingTheirLinks() => [
+    for (final lane in lanesPressed)
+      ?_laneKeysWriteOver(
+        lane,
+        naming: (name: null, adopt: false),
+        linkedBeyondAlone: true,
+      ).edit,
+  ];
+
+  /// The lanes a frame-axis press covers: the live band's, or with none in
+  /// it the lane range or the lane stood on ([laneVerbRange]) — the lanes the
+  /// one Delete reads of the same press ([bandLanesToDelete], F-87).
+  List<TimelineLaneSelection> get lanesPressed {
+    final band = _bandLaneSpans();
+    return band.isNotEmpty ? band : [?laneVerbRange];
+  }
+
+  /// Whether 링크 독립 would take a key out of its link
+  /// ([_keysLeavingTheirLinks]) — the press's own answer, so the button
+  /// cannot be lit over a press that does nothing.
+  bool get canUnlinkLaneKeys => _keysLeavingTheirLinks().isNotEmpty;
+
+  /// 링크 독립 on the keys ([_keysLeavingTheirLinks]) — inside the caller's
+  /// one step, beside the cells'.
+  void unlinkLaneKeys() {
+    for (final row in _keysLeavingTheirLinks()) {
+      _commitLaneEdit(row, description: 'Unname keys');
+    }
+  }
+
   /// What already holds a name on each home's lanes of [scope], outside the
   /// frames given — the keys a key joining the name takes. Each home is its
   /// own naming space: a row's own lanes and its effects name across its
@@ -2492,7 +2606,6 @@ class LaneVerbs {
   /// holds this name here」.
   _NameHolders _nameHoldersOf(_SpanScope scope) {
     final layer = scope.layer;
-    final cutId = _activeCut.cutOfRow(layer.id);
     final fx = scope.homes.reference.keys;
     final tag = scope.homes.nameTag.keys;
     final sound = scope.homes.sound.keys;
@@ -2512,18 +2625,8 @@ class LaneVerbs {
           )
           ? fx
           : null,
-      effects: (laneId, name, frames) => switch (parseEffectLaneId(laneId)) {
-        (:final effectId, parameterId: final lane?) when cutId != null =>
-          _project.cutCommandCoordinator.namedEffectKeyInSpace(
-            cutId: cutId,
-            layerId: layer.id,
-            effectId: effectId,
-            lane: lane,
-            name: name,
-            excludeFramesOnSource: frames,
-          ),
-        _ => null,
-      },
+      effects: (laneId, name, frames) =>
+          _effectKeyHoldingName(layer, laneId, name, excludeFrames: frames),
       nameTag: (laneId, name, frames) =>
           seNameTagLaneUsesName(tag, laneId, name, excludeFrames: frames)
           ? tag
