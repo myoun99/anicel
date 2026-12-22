@@ -191,7 +191,8 @@ void main() {
   });
 
   // The row carried so that what lies past each of its sides shows: a
-  // shadow falls as far as it does, no chain's end cutting it.
+  // shadow falls as far as it does, no chain's end cutting it — nor what
+  // its Gaussian reads of it, where it is softened.
   test('it falls past the picture\'s end, to whichever side', () async {
     List<int> full(int x, int y) => const [10, 200, 30, 255];
     for (final (direction, dx, dy) in [
@@ -200,22 +201,43 @@ void main() {
       (180.0, 0.0, -100.0),
       (270.0, 100.0, 0.0),
     ]) {
+      final placement = GuideTransform(1, 0, 0, 1, dx, dy);
       final at = await shadowed(
         {'shadowDirection': direction, 'shadowDistance': 60},
-        placement: GuideTransform(1, 0, 0, 1, dx, dy),
+        placement: placement,
+        picture: full,
+      );
+      final soft = await shadowed(
+        {
+          'shadowDirection': direction,
+          'shadowDistance': 60,
+          'shadowSoftness': 10,
+        },
+        placement: placement,
         picture: full,
       );
       // Along the way it falls, from the shadow's middle to past its end.
-      List<int> along(int far) => switch (direction) {
-        0 => at(64, 100 - far),
-        90 => at(27 + far, 64),
-        180 => at(64, 27 + far),
-        _ => at(100 - far, 64),
-      };
+      List<int> along(int far, {bool softened = false}) {
+        final shown = softened ? soft : at;
+        return switch (direction) {
+          0 => shown(64, 100 - far),
+          90 => shown(27 + far, 64),
+          180 => shown(64, 27 + far),
+          _ => shown(100 - far, 64),
+        };
+      }
+
       expect(along(0), [10, 200, 30, 255], reason: 'the picture, $direction');
       expect(along(2), [0, 0, 0, 128], reason: 'its shadow, $direction');
       expect(along(59), [0, 0, 0, 128], reason: 'to its end, $direction');
       expect(along(62), [0, 0, 0, 0], reason: 'and no more, $direction');
+      for (final (far, alpha) in [(2, 128), (30, 128), (50, 128), (70, 0)]) {
+        expect(
+          along(far, softened: true),
+          [0, 0, 0, alpha],
+          reason: 'softened, $direction, $far past the end',
+        );
+      }
     }
   });
 }
