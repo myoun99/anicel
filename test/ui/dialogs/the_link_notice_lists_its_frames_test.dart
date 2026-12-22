@@ -11,14 +11,15 @@ import '../../helpers/text_finders.dart';
 void main() {
   const list = ValueKey<String>('app-notice-details-list');
 
-  Future<void> pump(WidgetTester tester, List<String> targets) async {
+  Future<void> pump(
+    WidgetTester tester,
+    List<String> targets, {
+    LinkSubject subject = LinkSubject.frames,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: FrameNameConflictDialog(
-            targets: targets,
-            subject: LinkSubject.frames,
-          ),
+          body: FrameNameConflictDialog(targets: targets, subject: subject),
         ),
       ),
     );
@@ -43,6 +44,35 @@ void main() {
       findsOneWidget,
     );
   });
+
+  for (final (subject, :title, :body, :heading) in [
+    (
+      LinkSubject.frames,
+      title: 'Frame name already exists',
+      body: AppText.strings.frameNameConflictBody,
+      heading: 'Frames to link',
+    ),
+    (
+      LinkSubject.pastedFrames,
+      title: 'Frame name already exists',
+      body: AppText.strings.linkedPasteConflictBody,
+      heading: 'Frames to link',
+    ),
+    (
+      LinkSubject.keys,
+      title: 'Key name already exists',
+      body: AppText.strings.keyNameConflictBody,
+      heading: 'Rows the keys are on',
+    ),
+  ]) {
+    testWidgets('of ${subject.name} it speaks their own words', (tester) async {
+      await pump(tester, const ['1 · V1'], subject: subject);
+
+      for (final words in [title, body, '$heading (1)']) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
+    });
+  }
 
   testWidgets('one frame is a list of one', (tester) async {
     await pump(tester, const ['1 · A · 2']);
