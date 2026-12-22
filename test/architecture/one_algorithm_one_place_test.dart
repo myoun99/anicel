@@ -1665,8 +1665,14 @@ final _bodies = cloneBodies('lib');
 /// gone, none added — `ReviseLetters.without | ReviseLetters.read` (72%): a
 /// correction keeps a list of suffixes, so taking one from every list is no
 /// longer shaped as finding whose one is.
+///
+/// 186 → 185 (2026-12-23, a-window-of-numbers-is-typed-into). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`ecc693359`): one
+/// gone, none added — `_CameraSizeDialogState.build |
+/// _CanvasSizeDialogState.build` (81%): the two size windows are one
+/// (`SizeWindow`).
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 186;
+  const ceiling = 185;
 
   test(
     'near-miss copies across bodies do not grow past their count',

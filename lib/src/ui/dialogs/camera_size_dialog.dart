@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../models/canvas_size.dart';
 import '../text/app_strings.dart';
-import '../widgets/app_window.dart';
-import 'dialog_verb.dart' show submitActions;
+import 'canvas_size_dialog.dart' show CanvasSizeDialog, SizeWindow;
 import 'size_fields_row.dart';
-import 'canvas_size_dialog.dart' show CanvasSizeDialog;
 
 /// The project camera (shooting frame) size — W×H fields plus the common
 /// production frames. Pops the entered [CanvasSize], or nothing on cancel.
@@ -33,17 +31,12 @@ Future<CanvasSize?> showCameraSizeDialog(
   );
 }
 
-class _CameraSizeDialog extends StatefulWidget {
+class _CameraSizeDialog extends StatelessWidget {
   const _CameraSizeDialog({required this.initialSize, this.onAdjustOnCanvas});
 
   final CanvasSize initialSize;
   final VoidCallback? onAdjustOnCanvas;
 
-  @override
-  State<_CameraSizeDialog> createState() => _CameraSizeDialogState();
-}
-
-class _CameraSizeDialogState extends State<_CameraSizeDialog> {
   /// The common production frames: a quarter of FHD (qHD), then the
   /// screens' sizes ([videoSizePresets]).
   ///
@@ -56,74 +49,20 @@ class _CameraSizeDialogState extends State<_CameraSizeDialog> {
     ...videoSizePresets,
   ];
 
-  late final TextEditingController _widthController = TextEditingController(
-    text: '${widget.initialSize.width}',
-  );
-  late final TextEditingController _heightController = TextEditingController(
-    text: '${widget.initialSize.height}',
-  );
-
   @override
-  void dispose() {
-    _widthController.dispose();
-    _heightController.dispose();
-    super.dispose();
-  }
-
-  CanvasSize? get _enteredSize =>
-      CanvasSizeDialog.enteredSize(_widthController, _heightController);
-
-  void _applyPreset(CanvasSize size) {
-    setState(() {
-      _widthController.text = '${size.width}';
-      _heightController.text = '${size.height}';
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final enteredSize = _enteredSize;
-    final strings = AppText.strings;
-
-    return AppWindow(
-      windowKey: const ValueKey<String>('camera-size-dialog'),
-      title: strings.cameraSizeTitle,
-      titleIcon: Icons.videocam_outlined,
-      onClose: () => Navigator.of(context).pop(),
-      // The canvas size window's width: the two share their rows, and the
-      // presets row with 「캔버스에서 조정」 overflowed 380.
-      width: 460,
-      body: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizeFieldsRow(
-            keyPrefix: 'camera-size',
-            widthController: _widthController,
-            heightController: _heightController,
-            onChanged: () => setState(() {}),
-          ),
-          const SizedBox(height: 12),
-          SizePresetsRow(
-            keyPrefix: 'camera-size',
-            groups: const [_presets],
-            entered: enteredSize,
-            onPicked: _applyPreset,
-            onAdjustOnCanvas: widget.onAdjustOnCanvas,
-          ),
-        ],
-      ),
-      actions: submitActions(
-        context,
-        label: strings.commonApply,
-        keys: (
-          cancel: const ValueKey<String>('camera-size-cancel-button'),
-          submit: const ValueKey<String>('camera-size-apply-button'),
-        ),
-        onSubmit: enteredSize == null
-            ? null
-            : () => Navigator.of(context).pop(enteredSize),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SizeWindow(
+    keyPrefix: 'camera-size',
+    windowKey: const ValueKey<String>('camera-size-dialog'),
+    actionKeys: (
+      cancel: const ValueKey<String>('camera-size-cancel-button'),
+      submit: const ValueKey<String>('camera-size-apply-button'),
+    ),
+    title: AppText.strings.cameraSizeTitle,
+    titleIcon: Icons.videocam_outlined,
+    initialSize: initialSize,
+    presets: const [_presets],
+    onAdjustOnCanvas: onAdjustOnCanvas,
+    submitLabel: AppText.strings.commonApply,
+    onSubmit: (size) => Navigator.of(context).pop(size),
+  );
 }

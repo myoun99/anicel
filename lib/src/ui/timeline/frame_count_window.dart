@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/app_frame_count_settings.dart';
 import '../../models/frame.dart' show InbetweenMark;
+import '../../models/project_frame_rate.dart' show countNumbersOf;
 import '../editor_session_manager.dart';
 import '../shortcuts/editor_action_registry.dart' show markToggleActionOf;
 import '../shortcuts/editor_shortcut_scope.dart';
@@ -10,6 +11,7 @@ import '../widgets/app_window.dart';
 import '../dialogs/dialog_verb.dart' show submitActions;
 import '../widgets/frame_count_field.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/typed_numbers.dart';
 import 'inbetween_mark_icon.dart';
 
 /// The mark a count window picks beside its count, and the hook that hears
@@ -91,6 +93,7 @@ class _FrameCountWindow extends StatefulWidget {
 class _FrameCountWindowState extends State<_FrameCountWindow> {
   late int? _count = widget.initialCount;
   late InbetweenMark? _mark = widget.mark?.picked;
+  late FrameCountEntry _entry = widget.entry;
 
   void _apply() => Navigator.of(context).pop(_count);
 
@@ -99,51 +102,76 @@ class _FrameCountWindowState extends State<_FrameCountWindow> {
     widget.mark?.onPicked(mark);
   }
 
+  void _enterAs(FrameCountEntry entry) {
+    setState(() => _entry = entry);
+    widget.onEntryChanged(entry);
+  }
+
+  /// The count's number or numbers as its field shows them
+  /// ([FrameCountField]). The koma after seconds typed anew starts at none:
+  /// 「60누르고 엔터누르면 60+0되고」.
+  List<TypedNumber> _numbers() => [
+    for (final (index, number) in countNumbersOf(
+      _count,
+      inSeconds: _entry == FrameCountEntry.secondsPlusFrames,
+      countingBase: widget.framesPerSecond,
+    ).indexed)
+      (
+        keyValue: '${widget.keyPrefix}${number.keySuffix}-field',
+        onTyped: (typed) => setState(() => _count = number.countOf(typed)),
+        startsAt: index == 0 ? null : 0,
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final strings = AppText.strings;
     final mark = _mark;
-    return AppWindow(
-      windowKey: ValueKey<String>('${widget.keyPrefix}-dialog'),
-      title: widget.title,
-      titleIcon: widget.titleIcon,
-      onClose: () => Navigator.of(context).pop(),
-      width: 300,
-      body: FrameCountField(
-        keyPrefix: widget.keyPrefix,
-        label: widget.field,
-        framesPerSecond: widget.framesPerSecond,
-        count: _count,
-        onChanged: (count) => setState(() => _count = count),
-        initialEntry: widget.entry,
-        onEntryChanged: widget.onEntryChanged,
-        beside: mark == null
-            ? null
-            : PillStrip(
-                items: [
-                  for (final each in InbetweenMark.values)
-                    PillItem(
-                      keyValue: '${widget.keyPrefix}-mark-${each.name}',
-                      label: editorActionLabel(markToggleActionOf(each)),
-                      icon: inbetweenMarkIcon(each),
-                      selected: each == mark,
-                      onTap: () => _pick(each),
-                    ),
-                ],
-              ),
-      ),
-      // Enter applies, as it did while the count was a typed field — the
-      // window opens with the keyboard on Apply, as every window opens on
-      // its yes (AppWindow.opensOnItsYes, F-638). ↩️It asked for that here
-      // itself (F-479).
-      actions: submitActions(
-        context,
-        label: strings.commonApply,
-        keys: (
-          cancel: null,
-          submit: ValueKey<String>('${widget.keyPrefix}-apply'),
+    return TypedNumbers(
+      numbers: _numbers,
+      onEnter: _apply,
+      child: AppWindow(
+        windowKey: ValueKey<String>('${widget.keyPrefix}-dialog'),
+        title: widget.title,
+        titleIcon: widget.titleIcon,
+        onClose: () => Navigator.of(context).pop(),
+        width: 300,
+        body: FrameCountField(
+          keyPrefix: widget.keyPrefix,
+          label: widget.field,
+          framesPerSecond: widget.framesPerSecond,
+          count: _count,
+          onChanged: (count) => setState(() => _count = count),
+          initialEntry: _entry,
+          onEntryChanged: _enterAs,
+          beside: mark == null
+              ? null
+              : PillStrip(
+                  items: [
+                    for (final each in InbetweenMark.values)
+                      PillItem(
+                        keyValue: '${widget.keyPrefix}-mark-${each.name}',
+                        label: editorActionLabel(markToggleActionOf(each)),
+                        icon: inbetweenMarkIcon(each),
+                        selected: each == mark,
+                        onTap: () => _pick(each),
+                      ),
+                  ],
+                ),
         ),
-        onSubmit: _apply,
+        // Enter applies, as it did while the count was a typed field — the
+        // window opens with the keyboard on Apply, as every window opens on
+        // its yes (AppWindow.opensOnItsYes, F-638). ↩️It asked for that here
+        // itself (F-479).
+        actions: submitActions(
+          context,
+          label: strings.commonApply,
+          keys: (
+            cancel: null,
+            submit: ValueKey<String>('${widget.keyPrefix}-apply'),
+          ),
+          onSubmit: _apply,
+        ),
       ),
     );
   }

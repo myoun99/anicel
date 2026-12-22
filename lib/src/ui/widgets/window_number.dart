@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart' show AppColors;
 import 'drag_value_label.dart';
+import 'typed_numbers.dart';
 
 /// The number a window asks for — a whole number with no sign, the app's
 /// operable readout ([DragValueLabel]) set large in the middle of its row:
@@ -12,6 +14,9 @@ import 'drag_value_label.dart';
 /// 확대적용해서 코마수조절에도 쓰도록. 다른곳도. 그리고 자동이름조정
 /// 왼쪽정렬인거 이상하니 중앙정렬」 — the start number's readout (I-18), made
 /// the one every count window asks with ([FrameCountField]).
+///
+/// In a window it is what the window is for, it is typed into with no pencil
+/// pressed, and wears the accent while a digit goes to it ([TypedNumbers]).
 ///
 /// It reports the number a move or a typed value proposes; the host keeps
 /// it in its range and builds it again with what it kept.
@@ -61,7 +66,9 @@ class WindowNumber extends StatelessWidget {
       text: value?.toString() ?? noAgreedNumber,
       unitsPerPixel: 1 / 8,
       width: width,
-      textStyle: Theme.of(context).textTheme.titleMedium,
+      textStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
+        color: TypedNumbers.goesTo(context, keyValue) ? AppColors.accent : null,
+      ),
       digitsOnly: true,
       steps: true,
       onDragDelta: (delta) => onChanged((value ?? 0) + delta.round()),
