@@ -30,16 +30,17 @@ void main() {
   /// active and wearing a radial blur just added — its Amount at rest, 0,
   /// and its centre unkeyed: the paper's middle (1170, 827).
   Future<(EditorSessionManager, Layer, EffectId)> onTheCanvas(
-    WidgetTester tester,
-  ) async {
+    WidgetTester tester, [
+    EffectKind kind = EffectKind.radialBlur,
+  ]) async {
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
     s.playbackRig.prerenderScheduler.beginInputHold();
     final row = s.requireActiveCut.layers.firstWhere(layerAcceptsBrushInput);
     s.selectLayer(row.id);
-    s.effectsAndFx.addEffectToActiveLayer(EffectKind.radialBlur);
+    s.effectsAndFx.addEffectToActiveLayer(kind);
     final blur = s.layerById(row.id)!.effects.single;
-    expect(blur.kind, EffectKind.radialBlur, reason: 'the premise');
+    expect(blur.kind, kind, reason: 'the premise');
     final tool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
     final cameraView = ValueNotifier<bool>(false);
     final cameraDim = ValueNotifier<double>(0.5);
@@ -103,6 +104,22 @@ void main() {
       final box = boxOf(tester);
       expect(box.corners, isEmpty, reason: lane);
       expect(box.crosses.single.at, CanvasPoint(x: 1170, y: 827), reason: lane);
+    }
+    await wrapUp(tester);
+  });
+
+  testWidgets('a gradient\'s two ends show a cross each, at the top and the '
+      'bottom of the paper where they rest', (tester) async {
+    final (s, row, id) = await onTheCanvas(tester, EffectKind.gradientRamp);
+    final (start, end) = (CanvasPoint(x: 1170, y: 0), CanvasPoint(x: 1170, y: 1654));
+    for (final (lane, at) in [
+      (effectGroupLaneId(id), [start, end]),
+      (effectLaneId(id, 'rampStart'), [start]),
+      (effectLaneId(id, 'rampEnd'), [end]),
+    ]) {
+      s.standOnRow(LaneRowAddress(row.id, lane));
+      await tester.pump();
+      expect([for (final cross in boxOf(tester).crosses) cross.at], at);
     }
     await wrapUp(tester);
   });

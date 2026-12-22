@@ -300,7 +300,7 @@ void main() {
           'add-effect-levels',
           'add-effect-tint',
         ],
-        'fx-category-generate': ['add-effect-fill'],
+        'fx-category-generate': ['add-effect-fill', 'add-effect-gradientRamp'],
         'fx-category-keying': ['add-effect-linearColorKey', 'add-effect-mask'],
         'fx-category-perspective': ['add-effect-dropShadow'],
         'fx-category-stylize': ['add-effect-glow'],

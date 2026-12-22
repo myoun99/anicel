@@ -61,6 +61,7 @@ AeEffect? aeEffectOf(
     EffectKind.changeToColor => kin.changeToColor(),
     EffectKind.tint => kin.tint(),
     EffectKind.fill => kin.fill(),
+    EffectKind.gradientRamp => kin.gradientRamp(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
@@ -244,6 +245,15 @@ class _AeKin {
   AeEffect fill() => _ae('ADBE Fill', {
     '0002': _color('fillColor'),
     '0005': _number((at) => at.parameter('fillOpacity') / 100),
+  });
+
+  AeEffect gradientRamp() => _ae('ADBE Ramp', {
+    '0001': _point('rampStart'),
+    '0002': _color('rampStartColor'),
+    '0003': _point('rampEnd'),
+    '0004': _color('rampEndColor'),
+    '0005': _menu('rampShape'),
+    '0007': _number((at) => at.parameter('rampBlend') / 100),
   });
 
   AeEffect gaussianBlur() => _ae('ADBE Gaussian Blur 2', {

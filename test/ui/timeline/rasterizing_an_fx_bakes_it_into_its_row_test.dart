@@ -904,6 +904,55 @@ void main() {
       }
     });
 
+    test('a point rests where its spec has it over the band, and stands '
+        'where it stood on every frame outside', () {
+      const graded = EffectId('e-ramp');
+      TransformTrack walked(double y) => TransformTrack.empty().copyWith(
+        position: PropertyTrack<CanvasPoint>.empty()
+            .withKey(0, CanvasPoint(x: 1, y: y))
+            .withKey(8, CanvasPoint(x: 9, y: y)),
+      );
+      final fx = LayerEffect(
+        id: graded,
+        kind: EffectKind.gradientRamp,
+        points: {'rampStart': walked(2), 'rampEnd': walked(3)},
+      );
+      final s = plain([
+        rowA(
+          effects: [fx],
+          timeline: {
+            0: const TimelineExposure.drawing(FrameId('a-1'), length: 9),
+          },
+        ),
+      ], duration: 9);
+      final paper = s.requireActiveCut.canvasSize;
+
+      final baked = s.layerMerging
+          .planOfFx(const LayerId('a'), graded, band: (start: 2, end: 6))!
+          .row
+          .effects
+          .single;
+
+      for (final (lane, y) in [('rampStart', 0), ('rampEnd', paper.height)]) {
+        CanvasPoint at(LayerEffect fx, int frame) =>
+            effectPointAt(fx.points[lane]!, frame.toDouble())!;
+        for (final frame in [2, 3, 4, 5]) {
+          expect(
+            at(baked, frame),
+            CanvasPoint(x: paper.width / 2, y: y.toDouble()),
+            reason: '$lane, frame $frame',
+          );
+        }
+        for (final frame in [0, 1, 6, 7, 8]) {
+          expect(
+            at(baked, frame).x,
+            closeTo(at(fx, frame).x, 1e-6),
+            reason: '$lane, frame $frame',
+          );
+        }
+      }
+    });
+
     test('a cel the row does not show stays in its bank as it is', () {
       final idle = Frame(
         id: const FrameId('a-9'),

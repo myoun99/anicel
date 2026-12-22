@@ -118,6 +118,11 @@ void main() {
         for (var at = 0; at < laid.length; at += 4) {
           final read = pixelThroughChain(
             [effect],
+            on: (
+              paper: const CanvasSize(width: side, height: side),
+              x: at ~/ 4 % side,
+              y: at ~/ 4 ~/ side,
+            ),
             red: was[at],
             green: was[at + 1],
             blue: was[at + 2],

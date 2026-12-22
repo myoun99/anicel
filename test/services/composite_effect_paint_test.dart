@@ -4,6 +4,8 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/levels_channel.dart';
@@ -19,6 +21,9 @@ import '../helpers/an_effect_sampled.dart';
 /// (`resolveCompositeEffectPaint`) till the Flutter chain went
 /// (the-flutter-fx-chain-is-a-second-chain).
 void main() {
+  // For a chain that does not ask where a pixel lies.
+  const anywhere = (paper: CanvasSize(width: 8, height: 8), x: 0, y: 0);
+
   ResolvedLayerEffect colour({double brightness = 0, double contrast = 0}) =>
       ResolvedLayerEffect(
         kind: EffectKind.brightnessContrast,
@@ -100,6 +105,7 @@ void main() {
 
     final white = pixelThroughChain(
       [bright, shown],
+      on: anywhere,
       red: 255,
       green: 255,
       blue: 255,
@@ -129,6 +135,7 @@ void main() {
     List<int> through(List<ResolvedLayerEffect> chain, int r, int g, int b) {
       final made = pixelThroughChain(
         chain,
+        on: anywhere,
         red: r,
         green: g,
         blue: b,
@@ -231,7 +238,14 @@ void main() {
       int r,
       int g,
       int b,
-    ) => pixelThroughChain(chain, red: r, green: g, blue: b, alpha: 90);
+    ) => pixelThroughChain(
+      chain,
+      on: anywhere,
+      red: r,
+      green: g,
+      blue: b,
+      alpha: 90,
+    );
 
     test('a colour changed is an op of its own, between the colours either '
         'side of it', () {
@@ -375,6 +389,7 @@ void main() {
       int alpha = 90,
     }) => pixelThroughChain(
       [levels(lanes)],
+      on: anywhere,
       red: 51,
       green: 104,
       blue: 160,
@@ -555,6 +570,7 @@ void main() {
       expect(
         pixelThroughChain(
           [glow(const {})],
+          on: anywhere,
           red: 200,
           green: 180,
           blue: 10,
@@ -562,6 +578,118 @@ void main() {
         ),
         (red: 200.0, green: 180.0, blue: 10.0, alpha: 90),
       );
+    });
+  });
+
+  group('Gradient Ramp', () {
+    ResolvedLayerEffect ramp(
+      Map<String, double> lanes, {
+      Map<String, CanvasPoint?> points = const {},
+      double? share,
+    }) {
+      final all = fx(EffectKind.gradientRamp, lanes);
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+        points: points,
+      );
+    }
+
+    // A paper that does not begin where the chain's pixels do.
+    const paper = ui.Rect.fromLTWH(10, 20, 200, 100);
+    List<int> wordsOf(ResolvedLayerEffect of) =>
+        (paintedEffectsOf([of]).first as PaintedGradient).on(paper).words;
+    List<int> place(double x, double y) => [
+      (x * 256).round().toUnsigned(32),
+      (y * 256).round().toUnsigned(32),
+    ];
+
+    test('is an op of its own, between the colours either side of it', () {
+      expect(
+        paintedEffectsOf([
+          colour(brightness: 20),
+          ramp(const {}),
+          colour(brightness: 10),
+        ]),
+        [isA<PaintedColour>(), isA<PaintedGradient>(), isA<PaintedColour>()],
+      );
+      expect(planOf([ramp(const {})]).finalEffects, hasLength(1));
+      expect(planOf([ramp(const {})]).outsetPixels, EdgeInsets.zero);
+      expect(resolveColorOnlyMatrix([ramp(const {})]), isNull);
+    });
+
+    test('goes from the top of the paper to its bottom till its points are '
+        'keyed, black to white', () {
+      expect(wordsOf(ramp(const {})), [
+        ...place(110, 20),
+        ...place(110, 120),
+        0,
+        0xFFFFFF,
+        0,
+        65535,
+      ]);
+    });
+
+    test('stands on the paper where its points are, in its colours, as its '
+        'shape and its blend say', () {
+      expect(
+        wordsOf(
+          ramp(
+            {
+              'rampStartColor': 0xFF112233 + 0.0,
+              'rampEndColor': 0xFFAABBCC + 0.0,
+              'rampShape': 1,
+              'rampBlend': 75,
+            },
+            points: {
+              'rampStart': CanvasPoint(x: -30.5, y: 4),
+              'rampEnd': CanvasPoint(x: 8, y: 9.25),
+            },
+          ),
+        ),
+        [
+          ...place(-20.5, 24),
+          ...place(18, 29.25),
+          0x332211,
+          0xCCBBAA,
+          1,
+          16384,
+        ],
+      );
+    });
+
+    test('at a share of its opacity is mixed with what it was handed; all of '
+        'the original is none of it', () {
+      expect(paintedEffectsOf([ramp(const {}, share: 40)]), [
+        isA<PaintedGradient>(),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.4)
+            .having((mix) => mix.back, 'back', 1),
+      ]);
+      expect(paintedEffectsOf([ramp({'rampBlend': 100})]), isEmpty);
+      expect(paintedEffectsOf([ramp({'rampBlend': 99})]), hasLength(1));
+    });
+
+    test('the eyedropper reads it where the pixel lies, its alpha kept', () {
+      ({double red, double green, double blue, int alpha}) read(
+        int y, {
+        double? share,
+      }) => pixelThroughChain(
+        [ramp(const {}, share: share)],
+        on: (paper: const CanvasSize(width: 8, height: 100), x: 3, y: y),
+        red: 200,
+        green: 180,
+        blue: 10,
+        alpha: 90,
+      );
+      final fifth = read(20);
+      expect(
+        [fifth.red.round(), fifth.green.round(), fifth.blue.round()],
+        [51, 51, 51],
+      );
+      expect(fifth.alpha, 90);
+      expect(read(100).red, 255);
+      expect(read(20, share: 50).green, closeTo((180 + 51) / 2, 0.01));
     });
   });
 
@@ -668,6 +796,7 @@ void main() {
       expect(
         pixelThroughChain(
           [shadow(const {})],
+          on: anywhere,
           red: 200,
           green: 180,
           blue: 10,

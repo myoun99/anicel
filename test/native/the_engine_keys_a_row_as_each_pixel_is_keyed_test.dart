@@ -109,6 +109,7 @@ void main() {
           for (var at = 0; at < pixels.length; at += 4) {
             pixels[at + 3] = pixelThroughChain(
               keys,
+              on: (paper: canvas, x: at ~/ 4 % side, y: at ~/ 4 ~/ side),
               red: pixels[at],
               green: pixels[at + 1],
               blue: pixels[at + 2],

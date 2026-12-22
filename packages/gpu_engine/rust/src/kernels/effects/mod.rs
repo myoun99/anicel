@@ -15,6 +15,8 @@
 //!   Color, a colour changed in HLS where it is chosen;
 //! - the tables (`tables.wgsl`): fx Levels, each channel through one of its
 //!   own;
+//! - the gradient (`gradient.wgsl`): fx Gradient Ramp, a colour by where a
+//!   pixel lies;
 //! - the bright part (`bright.wgsl`): what of a picture fx Glow blurs, and
 //!   the glow (`blur::glow`): the light that comes of it laid with it;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
@@ -138,6 +140,42 @@ pub(crate) const TABLES_WORDS: usize = 512;
 pub(crate) struct Tables {
     pub words: Box<[u32; TABLES_WORDS]>,
     pub paper: [i32; 4],
+}
+
+/// A colour that goes from one to another across the picture, over one
+/// straight pixel by where it lies; its host defines `gradient_word` (the
+/// file's head has a gradient's words).
+pub(crate) const GRADIENT_WGSL: &str = include_str!("gradient.wgsl");
+
+/// The words of one gradient as `gradient.wgsl` runs it.
+pub(crate) const GRADIENT_WORDS: usize = 10;
+
+/// The words the app names one by: where it starts and where it ends,
+/// across and down, 256 to the pixel, an i32's bits each; the two colours,
+/// R|G<<8|B<<16; whether it goes round its start; and how much of it lies
+/// over the picture's own colours, of 65535.
+pub(crate) const GRADIENT_NAMED: usize = 8;
+
+/// `named` as `gradient.wgsl` runs it, how long its way is worked out;
+/// `None` where a colour, a shape or a share is none, or an end lies 2^20
+/// pixels away or farther — past what the sums there hold.
+pub(crate) fn gradient_words(named: [u32; GRADIENT_NAMED]) -> Option<[u32; GRADIENT_WORDS]> {
+    let [from_x, from_y, to_x, to_y, starts, ends, round, share] = named;
+    let near = |place: u32| (place as i32).unsigned_abs() < 1 << 28;
+    let whole = [from_x, from_y, to_x, to_y].into_iter().all(near)
+        && starts < 1 << 24
+        && ends < 1 << 24
+        && round < 2
+        && share <= 65535;
+    if !whole {
+        return None;
+    }
+    let way = |from: u32, to: u32| to as i32 - from as i32;
+    let (across, down) = (way(from_x, to_x), way(from_y, to_y));
+    let squared = [across, down].map(|way| u64::from(way.unsigned_abs()).pow(2)).iter().sum::<u64>();
+    let length = if round == 1 { squared.isqrt() } else { squared };
+    let ends_at = [across as u32, down as u32];
+    Some([from_x, from_y, ends_at[0], ends_at[1], starts, ends, round, share, length as u32, (length >> 32) as u32])
 }
 
 /// How bright one straight pixel is past a threshold; its host defines

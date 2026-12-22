@@ -3642,6 +3642,21 @@ class GpuPlan implements _OfAnEngine {
     );
   }
 
+  /// Adds to effect chain [chain] a colour that goes from one to another
+  /// across its picture, as [gradient] says — its eight words
+  /// (`effects::gradient_words`).
+  void chainGradient(int chain, List<int> gradient) {
+    if (gradient.length != 8) {
+      throw ArgumentError('a gradient of ${gradient.length} words, not 8');
+    }
+    _checked(
+      using(
+        (arena) =>
+            rust.planChainGradient(_plan, chain, _words(arena, gradient)),
+      ),
+    );
+  }
+
   /// Adds to effect chain [chain] what the picture it reads casts, [right]
   /// and [down] whole pixels from it: [colour] (R|G<<8|B<<16), as opaque
   /// there as [share] of 65535 of the picture — what fx Drop Shadow blurs.

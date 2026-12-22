@@ -8,12 +8,14 @@ import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
 import '../core/channel_tables.dart';
 import '../core/color_change.dart';
+import '../core/color_gradient.dart';
 import '../core/color_matrix.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
 import '../models/levels_channel.dart';
 import '../models/layer_id.dart';
+import '../models/pasteboard_bounds.dart' show PasteboardBounds;
 import 'camera_lens_blur_passes.dart';
 import 'cel_source_effect_pass.dart';
 import 'directional_blur_passes.dart';
@@ -87,6 +89,9 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
 /// a key under a colour effect as if it stood above it — and every key of
 /// the chain as one run.
 ///
+/// [on] is which pixel it is, of the paper the chain runs on: a gradient
+/// colours it by where it lies.
+///
 /// The colour may come in between bytes — a stack an adjustment grades is
 /// laid up from many rows — and the alpha comes out a byte, as a raster
 /// holds it.
@@ -96,6 +101,7 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
   required num green,
   required num blue,
   required num alpha,
+  required PixelOfPaper on,
 }) {
   var (r, g, b) = (red.toDouble(), green.toDouble(), blue.toDouble());
   var a = _byte(alpha.toDouble());
@@ -116,7 +122,13 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
         (r, g, b) = (filtered.r, filtered.g, filtered.b);
         a = _byte(filtered.a);
       } else if (part is _ChangePart) {
-        (r, g, b) = _changed((r, g, b), part.change, effect.effectOpacity);
+        final made = part.change.through(_wide(r), _wide(g), _wide(b));
+        (r, g, b) = _laidOver((r, g, b), made, effect.effectOpacity);
+      } else if (part is _GradientPart) {
+        final made = part.ramp
+            .on(on.paper.canvasRect)
+            .through(_wide(r), _wide(g), _wide(b), x: on.x, y: on.y);
+        (r, g, b) = _laidOver((r, g, b), made, effect.effectOpacity);
       } else if (part is _TablesPart) {
         final laid = _tabled((r, g, b, a), part.tables, effect.effectOpacity);
         (r, g, b) = laid.colour;
@@ -130,17 +142,20 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
   return (red: r, green: g, blue: b, alpha: a);
 }
 
+/// A pixel, and the paper it is of.
+typedef PixelOfPaper = ({CanvasSize paper, int x, int y});
+
+
 int _byte(double channel) => channel.round().clamp(0, 255);
 
-/// [colour] through [change], laid over what it was at [share] of it — on
-/// the engine's 16-bit scale, as its op runs it.
-(double, double, double) _changed(
+/// What an op [made] of [colour], on the engine's 16-bit scale as its op
+/// runs it, laid over what it was at [share] of it.
+(double, double, double) _laidOver(
   (double, double, double) colour,
-  ColorChange change,
+  ({int red, int green, int blue}) made,
   double share,
 ) {
   final (r, g, b) = colour;
-  final made = change.through(_wide(r), _wide(g), _wide(b));
   double laid(double was, int is_) => was + (is_ / 257 - was) * share;
   return (laid(r, made.red), laid(g, made.green), laid(b, made.blue));
 }
@@ -207,6 +222,13 @@ final class _TablesPart extends _PaintPart {
   const _TablesPart(this.tables);
 
   final ChannelTables tables;
+}
+
+/// A gradient across the paper: an op of its own ([PaintedGradient]).
+final class _GradientPart extends _PaintPart {
+  const _GradientPart(this.ramp);
+
+  final PaintedGradient ramp;
 }
 
 /// The part a paint carries past colour, one op after another: a Gaussian —
@@ -343,6 +365,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
       ofWhatShows: true,
     ),
+    EffectKind.gradientRamp => _gradientPart(effect),
     EffectKind.layerColor => _ColourPart(
       layerColorMatrix(
         main: effect.color('layerColorMain'),
@@ -459,6 +482,12 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 
 _PaintPart _changePart(ColorChange change) =>
     change.changesNothing ? const _NoPart() : _ChangePart(change);
+
+/// A gradient ramp, where any of it shows over the picture.
+_PaintPart _gradientPart(ResolvedLayerEffect effect) =>
+    effect.parameter('rampBlend') >= 100
+    ? const _NoPart()
+    : _GradientPart(PaintedGradient(effect));
 
 /// fx Levels' tables. A level is a byte's, 0…255.
 _PaintPart _levelsPart(ResolvedLayerEffect effect) {
@@ -675,6 +704,35 @@ final class GaussianBlur extends PaintedEffect {
   }
 }
 
+/// A gradient ramp ([ColorGradient]): the straight colours of what lies
+/// there, by where on the paper it does (`Op::Gradient`).
+final class PaintedGradient extends PaintedEffect {
+  const PaintedGradient(this.ramp);
+
+  final ResolvedLayerEffect ramp;
+
+  /// It on [paper], in the pixels that lies in.
+  ColorGradient on(ui.Rect paper) {
+    (double, double) end(String id) {
+      final point = ramp.pointOnPaper(
+        id,
+        CanvasSize(width: paper.width.round(), height: paper.height.round()),
+      );
+      return (paper.left + point.x, paper.top + point.y);
+    }
+
+    return ColorGradient.between(
+      end('rampStart'),
+      end('rampEnd'),
+      startColor: ramp.color('rampStartColor'),
+      endColor: ramp.color('rampEndColor'),
+      // The words of Ramp Shape, in order: Linear Ramp, Radial Ramp.
+      round: ramp.parameter('rampShape').round() == 1,
+      share: 1 - ramp.parameter('rampBlend') / 100,
+    );
+  }
+}
+
 /// The bright part of a picture, past the threshold of its three [words]
 /// ([Glow.bright]): what a glow's Gaussian blurs (`Op::Bright`).
 final class PaintedBright extends PaintedEffect {
@@ -773,6 +831,8 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
         painted.addAll(_mixedIn([PaintedChange(change)], effect));
       case _TablesPart(:final tables):
         painted.addAll(_mixedIn([PaintedTables(tables)], effect));
+      case _GradientPart(:final ramp):
+        painted.addAll(_mixedIn([ramp], effect));
       case _SpatialPart(:final made):
         painted.addAll(_mixedIn(made, effect));
     }
@@ -1264,13 +1324,15 @@ EdgeInsets _reachOf(List<PaintedEffect> painted) => painted.fold(
 );
 
 /// Whether [painted] changes a pixel: a Gaussian, a colour change, tables,
-/// a cast and a glow do, a colour where it is not the identity — a bright
-/// part is there for its glow, and a mix lays over what one of those made.
+/// a gradient, a cast and a glow do, a colour where it is not the identity
+/// — a bright part is there for its glow, and a mix lays over what one of
+/// those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
     GaussianBlur() ||
     PaintedChange() ||
     PaintedTables() ||
+    PaintedGradient() ||
     PaintedCast() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),

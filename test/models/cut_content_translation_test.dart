@@ -568,6 +568,56 @@ void main() {
       expect(centreOf(moved, grown), before);
     });
 
+    test('a point that rests at the paper\'s edge stays where the picture '
+        'is, and is left unkeyed where that edge does not go', () {
+      final ramp = LayerEffect.defaults(
+        id: const EffectId('ramp'),
+        kind: EffectKind.gradientRamp,
+      );
+      (CanvasPoint, CanvasPoint) endsOf(Layer row, CanvasSize paper) {
+        final at = sampleLayerEffectAt(
+          row.effects.single,
+          frameIndex: 0,
+          blocks: null,
+          worn: null,
+        );
+        return (
+          at.pointOnPaper('rampStart', paper),
+          at.pointOnPaper('rampEnd', paper),
+        );
+      }
+
+      final row = rowWith([ramp]);
+      final before = endsOf(row, _canvas);
+      expect(before, (
+        CanvasPoint(x: 960, y: 0),
+        CanvasPoint(x: 960, y: 1080),
+      ));
+      expect(endsOf(resized(row, leftEdge), grown), before);
+
+      // Grown 200 down, the picture at the top: the start's edge stays.
+      const taller = CanvasSize(width: 1920, height: 1280);
+      final down = resized(
+        row,
+        resizeWalk(dx: 0, dy: 0, centreDx: 0, centreDy: 100),
+      );
+      expect(endsOf(down, taller), before);
+      expect(down.effects.single.points['rampStart']!.isEmpty, isTrue);
+      expect(down.effects.single.points['rampEnd']!.isEmpty, isFalse);
+
+      // Fitted, twice as large, both ends go with their edges.
+      const twice = CanvasSize(width: 3840, height: 2160);
+      final fitted = resized(
+        row,
+        resizeWalk(sx: 2, sy: 2, dx: 0, dy: 0, centreDx: 0, centreDy: 0),
+      );
+      expect(identical(fitted, row), isTrue);
+      expect(endsOf(fitted, twice), (
+        CanvasPoint(x: 1920, y: 0),
+        CanvasPoint(x: 1920, y: 2160),
+      ));
+    });
+
     test('a cel number stands where it stood, at its size', () {
       final number = LayerEffect.defaults(
         id: const EffectId('number'),

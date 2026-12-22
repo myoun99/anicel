@@ -197,6 +197,77 @@ void main() {
     });
   });
 
+  // After Effects' Gradient Ramp starts at the top of the paper and ends at
+  // its bottom, where a radial blur's centre rests in its middle: where a
+  // point rests is its spec's to say, and every reader asks it.
+  group('a point of a spec that rests elsewhere', () {
+    final ramp = LayerEffect.defaults(id: id, kind: EffectKind.gradientRamp);
+    const ends = {'rampStart': 0.0, 'rampEnd': 100.0};
+
+    test('is keyed where it rests, and reset to it', () {
+      for (final MapEntry(key: lane, value: y) in ends.entries) {
+        final rest = CanvasPoint(x: 100, y: y);
+        final keyed = effectsWithLaneKeyToggled(
+          [ramp],
+          laneId: effectLaneId(id, lane),
+          frameIndex: 4,
+          paper: paper,
+        )!;
+        CanvasPoint at(List<LayerEffect> of) =>
+            of.single.points[lane]!.position.keyAt(4)!.value;
+        expect(at(keyed), rest);
+        final moved = effectsWithLaneValueEdited(
+          keyed,
+          laneId: effectLaneId(id, lane),
+          frameIndex: 4,
+          input: '3, 4',
+          scaleLinked: false,
+        )!;
+        expect(at(moved), CanvasPoint(x: 3, y: 4), reason: '⛔premise');
+        expect(
+          at(
+            effectsWithGroupReset(
+              moved,
+              laneId: effectGroupLaneId(id),
+              frameIndexes: [4],
+              paper: paper,
+            )!,
+          ),
+          rest,
+        );
+      }
+    });
+
+    test('its lane reads where it rests', () {
+      final row = Layer(
+        id: const LayerId('a'),
+        name: 'A',
+        frames: const [],
+        effects: [ramp],
+      );
+      final lanes = propertyLanesForRow(
+        layer: row,
+        rows: [row],
+        expandedGroupKeys: {laneGroupKey(row.id, effectGroupLaneId(id))},
+        valueSourceAt: (frame) => (layer: row, frame: frame),
+        poseCentre: paper,
+        hasPlugin: null,
+        pluginOutcomes: null,
+      );
+      String shown(String lane) => lanes
+          .singleWhere((it) => it.laneId == effectLaneId(id, lane))
+          .valueLabel!(0);
+      final atRest = transformPropertyLanes(
+        TransformTrack.empty(),
+        scaleForm: const TwoScales(),
+        poseAt: (_) => TransformPose(center: CanvasPoint(x: 100, y: 0)),
+      ).singleWhere((it) => it.laneId == 'position').valueLabel!(0);
+
+      expect(shown('rampStart'), atRest);
+      expect(shown('rampEnd'), isNot(atRest));
+    });
+  });
+
   group('the edits', () {
     test('the diamond freezes where it rests — the paper\'s middle', () {
       final keyed = effectsWithLaneKeyToggled(

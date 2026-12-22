@@ -9,12 +9,12 @@
 //!
 //! A colour matrix and a key run are the executor's own row laid over
 //! nothing ([`Composite::copied_through`]) — a matrix a blur meets its own
-//! pass, unrounded (`effects::blur::colour`, I-226 ①), as a colour change
-//! and tables always are; a blur is its kernel's (`effects::blur`). An
-//! effect of more ops than one — a glow's bright part, its blur, the light
-//! laid with the picture; a shadow's cast, its blur, the picture over it —
-//! lays against what its first was handed ([`Against::Back`]). A plan names
-//! a chain on a row or on a buffer's close
+//! pass, unrounded (`effects::blur::colour`, I-226 ①), as a colour change,
+//! tables and a gradient always are; a blur is its kernel's
+//! (`effects::blur`). An effect of more ops than one — a glow's bright
+//! part, its blur, the light laid with the picture; a shadow's cast, its
+//! blur, the picture over it — lays against what its first was handed
+//! ([`Against::Back`]). A plan names a chain on a row or on a buffer's close
 //! ([`Chained`]), and the executor runs it before it walks the steps,
 //! laying what it puts as a row ([`laid_as`]): a row's chain runs in the
 //! row's own space, before its pose, and a folder's on the canvas
@@ -34,6 +34,8 @@
 #[cfg(test)]
 mod glow_tests;
 #[cfg(test)]
+mod gradient_tests;
+#[cfg(test)]
 mod shadow_tests;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -47,7 +49,9 @@ use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
 use crate::kernels::effects::blur::colour::{Colour, ColourPass};
-use crate::kernels::effects::{BRIGHT_WORDS, CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, MATRIX_WORDS, Tables};
+use crate::kernels::effects::{
+    BRIGHT_WORDS, CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, GRADIENT_WORDS, MATRIX_WORDS, Tables,
+};
 use crate::kernels::effects::blur::glow::GlowPass;
 use crate::kernels::effects::blur::mix::{Laying, MixPass};
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
@@ -67,6 +71,8 @@ pub(crate) enum Op<'a> {
     /// Each channel through a table of its own, the paper beside them: fx
     /// Levels.
     Tables(Tables),
+    /// A gradient's words (`effects::gradient_words`): fx Gradient Ramp.
+    Gradient([u32; GRADIENT_WORDS]),
     /// A threshold's words (`effects::bright_words`): the bright part of
     /// what it reads, for fx Glow to blur.
     Bright([u32; BRIGHT_WORDS]),
@@ -311,9 +317,9 @@ impl<'a> Op<'a> {
     /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
     /// Camera Lens Blur, whose passes read and put through held.wgsl, a
     /// colour matrix, whose pass does where it meets one, and a colour
-    /// change, tables, a bright part and a cast, whose pass always does
-    /// ([`ColourPass`]), a mix and a glow, which read what was put as it
-    /// lies ([`Laying`]),
+    /// change, tables, a gradient, a bright part and a cast, whose pass
+    /// always does ([`ColourPass`]), a mix and a glow, which read what was
+    /// put as it lies ([`Laying`]),
     /// a read for a lens run apart, which keeps what it is handed for the
     /// lens and hands it on as it is, and what that lens made, where it is
     /// held so ([`Put::Made`]) — it is handed nothing.
@@ -333,6 +339,7 @@ impl<'a> Op<'a> {
                 | Op::Matrix(_)
                 | Op::Change(_)
                 | Op::Tables(_)
+                | Op::Gradient(_)
                 | Op::Bright(_)
                 | Op::Cast(_)
                 | Op::Glow { .. }
@@ -603,6 +610,7 @@ impl Chain {
             Op::Matrix(matrix) => self.colour.run(engine, (tiles, rect, hands), Colour::Matrix(matrix)),
             Op::Change(change) => self.colour.run(engine, (tiles, rect, hands), Colour::Change(change)),
             Op::Tables(tables) => self.colour.run(engine, (tiles, rect, hands), Colour::Tables(tables)),
+            Op::Gradient(gradient) => self.colour.run(engine, (tiles, rect, hands), Colour::Gradient(gradient)),
             Op::Bright(bright) => self.colour.run(engine, (tiles, rect, hands), Colour::Bright(bright)),
             Op::Cast(cast) => self.colour.run(engine, (tiles, rect, hands), Colour::Cast(cast)),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),

@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import '../core/argb_channels.dart';
 import '../core/floor_math.dart';
@@ -14,11 +13,12 @@ import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
+import '../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../models/project_background.dart';
 import '../models/tile_coord.dart';
 import '../models/track_matte.dart' show MatteReading, matteLightOf;
 import '../native/engine_tile_ledger.dart';
-import 'composite_effect_paint.dart' show pixelThroughChain;
+import 'composite_effect_paint.dart' show PixelOfPaper, pixelThroughChain;
 import 'layer_pose_matrix.dart' show canvasToArtwork;
 import 'canvas_read_source.dart';
 import 'cel_text_laying.dart';
@@ -157,6 +157,7 @@ _Stack? _throughAdjustment(
   final share = mix * maskedShareAt(_masksOn(effects, cut.canvasSize), point);
   final graded = pixelThroughChain(
     effects,
+    on: _pixelAt(point, cut.canvasSize),
     red: r / coverage,
     green: g / coverage,
     blue: b / coverage,
@@ -217,6 +218,7 @@ CanvasPoint? _artworkPointFor(
   }
   return pixelThroughChain(
     entry.effects,
+    on: _pixelAt(artworkPoint, pixels.paper),
     red: (rgba >> 24) & 0xFF,
     green: (rgba >> 16) & 0xFF,
     blue: (rgba >> 8) & 0xFF,
@@ -224,13 +226,13 @@ CanvasPoint? _artworkPointFor(
   );
 }
 
+/// The pixel of [paper] that [point] lies in.
+PixelOfPaper _pixelAt(CanvasPoint point, CanvasSize paper) =>
+    (paper: paper, x: point.x.floor(), y: point.y.floor());
+
 /// The masks of [effects] on a picture of [paper]'s size.
 List<MaskCut> _masksOn(List<ResolvedLayerEffect> effects, CanvasSize paper) =>
-    masksOf(
-      effects,
-      paper: ui.Offset.zero &
-          ui.Size(paper.width.toDouble(), paper.height.toDouble()),
-    );
+    masksOf(effects, paper: paper.canvasRect);
 
 /// The pixels of an entry's cel, its letters laid — null where it has none.
 typedef _CelPixelsOf = CelPixels? Function(CutFrameCompositeEntry entry);
@@ -457,6 +459,7 @@ int? sampleCompositeColor({
     }
     final shown = pixelThroughChain(
       overTheCut,
+      on: _pixelAt(point, cut.canvasSize),
       red: red,
       green: green,
       blue: blue,

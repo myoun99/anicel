@@ -602,6 +602,67 @@ enum EffectKind {
     category: EffectCategory.generate,
   ),
 
+  /// AE's Gradient Ramp: whatever is drawn, in a colour that goes from the
+  /// one at Start of Ramp to the one at End of Ramp — straight along the way
+  /// between them or all round the first — and as much of the picture's own
+  /// colour as Blend With Original says (`ColorGradient`). It starts at the
+  /// top of the paper and ends at its bottom, as AE's.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. 🚧AE's Ramp Scatter, the grain it breaks its bands up by, is
+  /// not here: how it scatters is not read off AE yet (card levels-shadow-
+  /// and-choker-join-the-fx-list).
+  gradientRamp(
+    'gradientRamp',
+    label: 'Gradient Ramp',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'rampStart',
+        label: 'Start of Ramp',
+        restsAt: (x: 0.5, y: 0),
+      ),
+      EffectParameterSpec.color(
+        id: 'rampStartColor',
+        label: 'Start Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec.point(
+        id: 'rampEnd',
+        label: 'End of Ramp',
+        restsAt: (x: 0.5, y: 1),
+      ),
+      EffectParameterSpec.color(
+        id: 'rampEndColor',
+        label: 'End Color',
+        defaultValue: 0xFFFFFFFF,
+      ),
+      EffectParameterSpec.choice(
+        id: 'rampShape',
+        label: 'Ramp Shape',
+        choices: [
+          EffectChoice(id: 'linearRamp', label: 'Linear Ramp'),
+          EffectChoice(id: 'radialRamp', label: 'Radial Ramp'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'rampBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
   /// AE's Gaussian Blur: `blurriness` each way along its `blurDimensions`.
   ///
   /// 🗣️I-132-Q3 (유저 2026-10-27): 「가우시안 · 방향 · 방사형 · 카메라 렌즈」 —
@@ -1665,10 +1726,10 @@ enum EffectKind {
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
-  /// tint, the fill, the drop shadow and the glow, which do as they are
-  /// added what AE's do, the mask, which cuts by its shape once one is
-  /// drawn, and a plugin's, whose defaults are the plugin's to mean
-  /// ([ResolvedLayerEffect.isNoOp]).
+  /// tint, the fill, the gradient ramp, the drop shadow and the glow, which
+  /// do as they are added what AE's do, the mask, which cuts by its shape
+  /// once one is drawn, and a plugin's, whose defaults are the plugin's to
+  /// mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
 
   /// Whether this kind filters the row's SOUND, not its picture — a sound
@@ -1731,6 +1792,7 @@ enum EffectKind {
     levels ||
     tint ||
     fill ||
+    gradientRamp ||
     blur ||
     directionalBlur ||
     radialBlur ||
@@ -1754,7 +1816,7 @@ enum EffectKind {
   bool get runsApart => switch (this) {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
-    changeColor || changeToColor || levels => false,
+    changeColor || changeToColor || levels || gradientRamp => false,
     blur || directionalBlur || radialBlur => false,
     dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,

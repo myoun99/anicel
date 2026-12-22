@@ -5,6 +5,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/export/ae_effects.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
 
@@ -335,6 +336,61 @@ void main() {
     expect([colors(0), colors(1)], [
       [2],
       [1],
+    ]);
+  });
+
+  test('Gradient Ramp is AE\'s own, its points where they rest on the paper '
+      'till they are keyed, its blend a share', () {
+    final plain = aeOf(effectOf(EffectKind.gradientRamp, const {}));
+    expect(plain.matchName, 'ADBE Ramp');
+    List<List<double>> valuesOf(AeEffect of) => [
+      for (final number in const [
+        '0001',
+        '0002',
+        '0003',
+        '0004',
+        '0005',
+        '0007',
+      ])
+        still(of, number),
+    ];
+    expect(valuesOf(plain), [
+      [20, 0],
+      [0, 0, 0, 1],
+      [20, 20],
+      [1, 1, 1, 1],
+      [1],
+      [0],
+    ]);
+    final keyed = aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: EffectKind.gradientRamp,
+        parameters: {
+          'rampShape': EffectParameter(value: 1),
+          'rampBlend': EffectParameter(value: 25),
+        },
+        colors: {
+          'rampEndColor': PropertyTrack<int>(
+            keys: {0: const PropertyKey<int>(0xFF336699)},
+          ),
+        },
+        points: {
+          'rampEnd': TransformTrack.empty().copyWith(
+            position: PropertyTrack<CanvasPoint>(
+              keys: {0: PropertyKey(CanvasPoint(x: 7, y: 9))},
+            ),
+          ),
+        },
+      ),
+    );
+    expect(valuesOf(keyed), [
+      [20, 0],
+      [0, 0, 0, 1],
+      [7, 9],
+      [0.2, 0.4, 0.6, 1],
+      [2],
+      [0.25],
     ]);
   });
 

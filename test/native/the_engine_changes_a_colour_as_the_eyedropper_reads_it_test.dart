@@ -141,6 +141,7 @@ void main() {
         for (var at = 0; at < laid.length; at += 4) {
           final read = pixelThroughChain(
             [effect],
+            on: (paper: cel.canvasSize, x: at ~/ 4 % side, y: at ~/ 4 ~/ side),
             red: was[at],
             green: was[at + 1],
             blue: was[at + 2],

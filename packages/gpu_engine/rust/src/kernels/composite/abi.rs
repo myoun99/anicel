@@ -29,8 +29,8 @@ use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::{
-    BRIGHT_WORDS, CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, TABLES_WORDS, Tables,
-    bright_words, cast_words, change_words, glow_words, matrix_words,
+    BRIGHT_WORDS, CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, GRADIENT_NAMED, KEYS_PER_RUN, KeyRun, MATRIX_WORDS,
+    TABLES_WORDS, Tables, bright_words, cast_words, change_words, glow_words, gradient_words, matrix_words,
 };
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
@@ -1153,6 +1153,24 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_bright(plan: *mut Planned, chain:
         return -1;
     };
     plan.op(chain, Op::Bright(words), None)
+}
+
+/// Adds to effect chain `chain` a gradient across its picture: `gradient`,
+/// its eight words as `effects::gradient_words` names it. 0, or -1 where
+/// the plan has no such chain or a word is past what a gradient holds; see
+/// the last error.
+///
+/// # Safety
+/// `plan` is live and `gradient` holds eight words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_gradient(plan: *mut Planned, chain: u32, gradient: *const u32) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, gradient) = unsafe { (&mut *plan, *gradient.cast::<[u32; GRADIENT_NAMED]>()) };
+    let Some(words) = gradient_words(gradient) else {
+        fail::<()>("a gradient word past what a gradient holds");
+        return -1;
+    };
+    plan.op(chain, Op::Gradient(words), None)
 }
 
 /// Adds to effect chain `chain` what its picture casts, for a shadow to

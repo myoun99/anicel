@@ -117,6 +117,7 @@ void main() {
             EffectKind.changeToColor,
             EffectKind.tint,
             EffectKind.fill,
+            EffectKind.gradientRamp,
             EffectKind.colorKey,
             EffectKind.mask,
             EffectKind.dropShadow,
