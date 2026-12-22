@@ -15387,6 +15387,8 @@ enum AppStrings {
     'noticeLayerHidden': '該圖層已隱藏',
     'noticeEditAttachOwner': '請編輯父圖層',
     'noticeAttachNotSynced': '區塊與基準圖層不同，無法改為同步',
+    'noticePasteLeftOutOne': '{n} 項沒有可放的位置，未貼上',
+    'noticePasteLeftOut': '{n} 項沒有可放的位置，未貼上',
     'commonCancel': '取消',
     'commonApply': '套用',
     'commonRefresh': '重新整理',

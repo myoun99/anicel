@@ -496,7 +496,13 @@ class _StrapIconButtonState extends State<StrapIconButton> {
           hovered: _bandHovered,
           pressed: _bandPressed,
           onHoverChanged: (value) => setState(() => _bandHovered = value),
-          onPressedChanged: (value) => setState(() => _bandPressed = value),
+          onPressedChanged: (value) {
+            // A press is let go of wherever its down was, the caret gone or
+            // not.
+            if (mounted) {
+              setState(() => _bandPressed = value);
+            }
+          },
           onOpen: (context) =>
               showPanelFlyout(context, entries: widget.entriesBuilder!()),
         ),
