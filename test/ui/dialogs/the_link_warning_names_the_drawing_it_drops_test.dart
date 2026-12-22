@@ -29,6 +29,7 @@ void main() {
     AppLanguage.ko: (value: '값', drawing: '그림'),
     AppLanguage.fr: (value: 'valeur', drawing: 'dessin'),
     AppLanguage.zhHans: (value: '值', drawing: '原画'),
+    AppLanguage.zhHant: (value: '值', drawing: '原畫'),
   };
 
   for (final language in AppLanguage.values) {

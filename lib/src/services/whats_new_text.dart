@@ -132,6 +132,7 @@ const kChangedByFeedbackHeadings = {
   'Changed thanks to your feedback',
   'Changé grâce à vos retours',
   '根据大家的反馈作出的改变',
+  '根據大家的意見作出的改變',
 };
 
 /// [whatsNew] in two: the section of what people's feedback changed, null

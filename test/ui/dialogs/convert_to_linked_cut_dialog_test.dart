@@ -66,7 +66,7 @@ void main() {
     expect(find.text('A'), findsOneWidget);
     expect(find.text('B'), findsOneWidget);
     expect(
-      find.textContaining('replaced by the origin\'s (원본 승리)'),
+      find.textContaining("will be replaced by the origin's."),
       findsOneWidget,
     );
     // I-18 link-notice-Q1 「겸용 변환 안내문을 목록으로」: the drawings it
