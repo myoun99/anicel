@@ -285,10 +285,9 @@ void main() {
     expect(target(), PixelVerbSettings.defaultTargetColour);
   });
 
-  testWidgets('under its row\'s own preview it reads the cel, not what the '
-      'preview made of it — a drag on one colour stays on that colour', (
-    tester,
-  ) async {
+  testWidgets('under its row\'s own preview it reads what the preview shows '
+      'where it was pressed — a drag on one colour stays on that colour, and '
+      'the next press is on what it turned into', (tester) async {
     await openTheWindow(tester);
     await tester.tapAt(const Offset(4, 4));
     await tester.pumpAndSettle();
@@ -318,6 +317,15 @@ void main() {
       expect(target(), left, reason: '$across');
     }
     await press.up();
+    await tester.pumpAndSettle();
+
+    final next = await tester.startGesture(
+      onCanvas(tester, 0.32),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(target(), inHand, reason: 'what the preview shows there by then');
+    await next.up();
     await tester.pumpAndSettle();
   });
 
@@ -382,6 +390,13 @@ void main() {
         expect(picked, [left, left, left, left]);
         await press.up();
         await tester.pump();
+        if (buttons == kPrimaryButton) {
+          // The eyedropper is in hand still, and its swatch on what is
+          // shown now.
+          await press.moveTo(onCanvas(tester, 0.34));
+          await tester.pump();
+          expect(eyedropperSwatchColor(tester), turned);
+        }
 
         // The next press is on what is shown by then — a button let go has
         // taken the eyedropper from the window, and picks for the brush.

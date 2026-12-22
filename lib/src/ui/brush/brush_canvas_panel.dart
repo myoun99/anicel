@@ -49,7 +49,7 @@ import '../../models/brush_edit_canvas_input_settings.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/dirty_region.dart';
 import '../../services/canvas_color_sampler.dart'
-    show CanvasColourSampler, CanvasColourSamplerOpener, HeldCels;
+    show CanvasColourSamplerOpener, HeldCels;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_paint_clip.dart';
 import '../../services/canvas_read_source.dart';
@@ -1815,12 +1815,26 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       switch (widget.openColourSampler) {
         null => null,
         final open => (point) =>
-            (_pressReading?.sample ?? open())(point, _celsAsShown()),
+            (_pressReading?.colourAt ?? _readingOf(open))(point),
       };
+
+  /// The picture this canvas shows now, for as long as the answer is held:
+  /// the cut's as [open] has it, and the cels this panel draws itself.
+  int? Function(CanvasPoint point) _readingOf(CanvasColourSamplerOpener open) {
+    final sample = open();
+    final cels = _celsAsShown();
+    return (point) => sample(point, cels);
+  }
 
   /// What the press that is picking reads, from its first pick to its lift
   /// — null while none picks.
-  ({int pointer, CanvasColourSampler sample})? _pressReading;
+  ///
+  /// 관제 2026-12-22 「가 안으로 짓는다」 — After Effects 27 looked at: every
+  /// eyedropper there reads the colour on the screen, and a drag of one
+  /// changes nothing till it lifts. Ours follows the drag, so the picture is
+  /// held for it: read anew at each move, a colour the picks turn the
+  /// picture by would be handed back what it had just made.
+  ({int pointer, int? Function(CanvasPoint point) colourAt})? _pressReading;
 
   /// Holds the picture as it is shown now for [pointer]'s press to pick
   /// from till it lifts, where it holds none yet.
@@ -1828,7 +1842,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     if (_pressReading?.pointer != pointer) {
       _pressReading = switch (widget.openColourSampler) {
         null => null,
-        final open => (pointer: pointer, sample: open()),
+        final open => (pointer: pointer, colourAt: _readingOf(open)),
       };
     }
   }
@@ -1843,17 +1857,17 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
 
   /// The cels this panel draws itself, as it draws them — read off what it
   /// hands the composite: the row in hand's painter with what floats over
-  /// it (a lift's float, the text in hand), and the rows a lift holds beside
-  /// it ([_CanvasPanelLift.liftedRows]).
+  /// it (a lift's float, the text in hand), and the rows held beside it
+  /// ([_rowsHeldBeside]).
   ///
   /// The row's colour keys are none here: its chain runs over the pixel a
   /// pick reads, as over a stored cel's.
   ///
-  /// ⛔Nor is the colour edit list's preview ([PixelVerbPreview]): it is what
-  /// a row WOULD do. 대상 색 변환's own window picks the target while that
-  /// row's preview is up (I-235), and a colour read off the preview is the
-  /// one the target had just turned into — the next move of the same drag
-  /// would take that for the target, and the one after it the first again.
+  /// ↩️The colour edit list's preview was read as the cels under it (공통
+  /// 2026-12-22, I-235): 대상 색 변환's window picks the target while that
+  /// row's preview is up, and each move of a drag took what the one before
+  /// had turned the colour into. A press holds what it was made on now
+  /// ([_pressReading]), and a pick is of what is shown there as everywhere.
   ///
   /// ⚠️What floats is asked of a row as the pick comes to it, not of every
   /// row held: a row that shows its landing makes the first one waited
@@ -1864,16 +1878,12 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         float?.shownOn(const [], canvasToRow: _lift.canvasToRowOf(key));
     final own = widget.coordinator?.activeFrameKey;
     final painter = _memoActiveSurfacePainter;
-    final previewed = widget.pixelVerbPreview?.cels()[own];
     final beside = {
-      for (final MapEntry(:key, :value) in _lift.liftedRows.entries)
+      for (final MapEntry(:key, :value) in _rowsHeldBeside().entries)
         key.cel: (key: key, held: value),
     };
     return (row, cel) {
       if (own != null && painter != null && own.cel == (row, cel)) {
-        if (identical(painter.surface, previewed)) {
-          return null;
-        }
         return shownWith(
           painter.surface,
           painter.floatsOver(floating(own, _selectionFloat.value)),
