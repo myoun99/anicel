@@ -1390,9 +1390,10 @@ void main() {
   group('a cel number', () {
     setUpAll(loadTheAppFaces);
 
-    /// The animation row 「A」 of [surface], its drawing unnamed, numbered
-    /// in a blue ink where its own stand puts the letters — but where
-    /// [number] is false — and placed by [transform] where one is given.
+    /// The animation row 「A」 of [surface], its drawing unnamed and not the
+    /// row's last — which writes its end (F-735) —, numbered in a blue ink
+    /// where its own stand puts the letters — but where [number] is false —
+    /// and placed by [transform] where one is given.
     List<CompositeNode<CutFrameCompositeLayer>> numbered(
       BitmapSurface surface, {
       TransformTrack? transform,
@@ -1402,7 +1403,7 @@ void main() {
         id: const CutId('cut'),
         name: 'Cut',
         canvasSize: canvas,
-        duration: 1,
+        duration: 2,
         layers: [
           Layer(
             id: const LayerId('a'),
@@ -1410,9 +1411,11 @@ void main() {
             kind: LayerKind.animation,
             frames: [
               Frame(id: const FrameId('f'), duration: 1),
+              Frame(id: const FrameId('after'), duration: 1),
             ],
             timeline: {
               0: const TimelineExposure.drawing(FrameId('f'), length: 1),
+              1: const TimelineExposure.drawing(FrameId('after'), length: 1),
             },
             transformTrack: transform,
             effects: [

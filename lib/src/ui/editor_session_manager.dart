@@ -49,6 +49,7 @@ import '../models/brush_frame_key.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/canvas_viewport.dart';
+import '../models/cel_number_letters.dart' show celNumberReadsNow;
 import '../models/conte_group.dart' show conteHeadFamiliesOf;
 import '../models/cut.dart';
 import '../models/transform_track.dart';
@@ -815,6 +816,9 @@ class EditorSessionManager extends ChangeNotifier
     // frame read — ~10k keys signed a crossing on the Surface's 1500-cut
     // test file, 52,129 in 10 s of the conte playback (2026-12-03, card
     // conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+    // And of the program's own settings, what a cel number writes by: the
+    // unnamed head's mark and the notation (F-735) — a frame kept over a
+    // pick would play the letters of the one before.
     // What else of the session the trees read moves the project (the
     // solo's eyes are written to the rows) or a cel the frame stacks (a
     // movie's picture laid), which a frame kept asks itself.
@@ -834,6 +838,7 @@ class EditorSessionManager extends ChangeNotifier
       ByIdentity(onionSkin.layerIds.value),
       onionSkin.settings.value,
       shiageView.value,
+      celNumberReadsNow(),
     ),
     // The track's SE rows join the frames of the cut stood in alone, and
     // its camera follows a drag in flight ([EditingCanvas.playedStackAt],
