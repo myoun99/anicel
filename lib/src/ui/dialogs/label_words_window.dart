@@ -207,21 +207,9 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
             onPicked: (language) => setState(() => _language = language),
           ),
           const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _column(strings.labelWordsStages, [
-                  for (final stage in LayerProcess.values) _row(stage),
-                ], suffixes: false),
-              ),
-              const SizedBox(width: 24),
-              Expanded(
-                child: _column(strings.labelWordsCorrections, [
-                  for (final correction in LayerRevise.values) _row(correction),
-                ], suffixes: true),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) =>
+                _columns(sideBySide: constraints.maxWidth >= _bothColumns),
           ),
         ],
       ),
@@ -269,6 +257,34 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
         onPressed: _savable ? _save : null,
       ),
     ];
+  }
+
+  /// The processes' column and the corrections', side by side or — in a
+  /// window as narrow as a phone's, which left a field no room for its
+  /// letters — the one under the other. The corrections' is the wider by the
+  /// field more a row of it has: a list of suffixes is read whole.
+  Widget _columns({required bool sideBySide}) {
+    final strings = AppText.strings;
+    final stages = _column(strings.labelWordsStages, [
+      for (final stage in LayerProcess.values) _row(stage),
+    ], suffixes: false);
+    final corrections = _column(strings.labelWordsCorrections, [
+      for (final correction in LayerRevise.values) _row(correction),
+    ], suffixes: true);
+    return sideBySide
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 24,
+            children: [
+              Expanded(flex: 2, child: stages),
+              Expanded(flex: 3, child: corrections),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [stages, corrections],
+          );
   }
 
   /// A column under its caps: its kind of label, the short form, and — the
@@ -360,6 +376,9 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
     );
   }
 }
+
+/// The least width both columns stand in side by side.
+const double _bothColumns = 520;
 
 const double _nameWidth = 96;
 const double _gap = 8;

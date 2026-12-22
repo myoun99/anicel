@@ -40,7 +40,7 @@ PanelFlyoutRow suffixMemoryRow({
     listenable: kept,
     builder: (_) => Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: 4,
+      spacing: 2,
       children: [
         BooleanDotButton(
           keyValue: 'import-keep-suffix-switch',

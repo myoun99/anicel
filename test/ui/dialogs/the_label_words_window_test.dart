@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/label_words.dart';
 import 'package:anicel/src/models/layer_process.dart';
@@ -13,9 +14,12 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart';
 import 'package:anicel/src/ui/timeline/layer_plate_words.dart'
     show RenderLabelPlate;
+
+import '../../helpers/app_faces.dart';
 
 /// 🗣️each-labels-short-form-and-suffix-are-set-from-its-list (유저
 /// 2026-12-20): 「색라벨리스트팝오버에서 설정버튼 만들고, 거기서 라벨마다
@@ -194,4 +198,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.projectSettings.labelWords, LabelWords.none);
   });
+
+  // As the app's scales lay them out: a desktop's window, and phones 411 and
+  // 375 wide held upright, at 80 %.
+  for (final (screen, sideBySide) in const [
+    (Size(1600, 1000), true),
+    (Size(514, 1154), false),
+    (Size(469, 834), false),
+  ]) {
+    testWidgets('a field shows a list of three suffixes whole in a window '
+        '${screen.width} wide, the corrections ${sideBySide ? 'beside' : 'under'} '
+        'the processes', (tester) async {
+      await tester.runAsync(loadTheAppFaces);
+      await tester.binding.setSurfaceSize(screen);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final session = EditorSessionManager(
+        initialProject: createDefaultProject(),
+      );
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showLabelWordsWindow(
+                  context,
+                  settings: session.projectSettings,
+                  workName: 'p',
+                  shelves: () => [],
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      Finder field(String key) => find.byKey(ValueKey<String>(key));
+      const suffixes = 'label-words-suffix-correction-animation-director';
+      const layout = 'label-words-short-form-stage-layout';
+
+      await tester.ensureVisible(field(suffixes));
+      await type(tester, suffixes, 's, sk, zz');
+      final written = tester
+          .state<EditableTextState>(
+            find.descendant(
+              of: field(suffixes),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .renderEditable;
+      expect(written.maxScrollExtent, 0, reason: 'nothing of it is cut');
+      expect(
+        tester.getRect(field(suffixes)).left > tester.getRect(field(layout)).right,
+        sideBySide,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

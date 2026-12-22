@@ -326,10 +326,13 @@ void main() {
           ('D', keyCorrected),
         },
       );
-      s.undo();
+      // The steps themselves: the session's undo may walk to where an edit
+      // was made before it takes it back.
+      s.historyManager.undo();
       expect(s.projectSettings.labelWords, words, reason: 'the import\'s own');
-      s.undo();
+      s.historyManager.undo();
       expect(s.projectSettings.labelWords, LabelWords.none);
+      expect(s.historyManager.canUndo, isFalse);
     });
 
     testWidgets('is kept by nothing but the switch and a correction — a list '
