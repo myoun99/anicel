@@ -485,6 +485,21 @@ void main() {
     expect(made(session), ['1: ', 'LO: B(1)', '참고: A(1) X(1)']);
   });
 
+  testWidgets('a folder\'s name longer than its room is cut off short of the '
+      'count beside it', (tester) async {
+    await open(
+      tester,
+      [
+        await folder(tester, '아주아주긴이름의폴더라서칸을다채우고도남는다', ['A1']),
+      ],
+      cuts: [cut('1')],
+    );
+    final key = bundleKey(tester, 0);
+    Rect of(String part) =>
+        tester.getRect(find.byKey(ValueKey<String>('import-bundle-$part-$key')));
+    expect(of('into').left - of('count').right, greaterThanOrEqualTo(6));
+  });
+
   testWidgets('a pool that has a folder of the bundle\'s name takes its files '
       'there', (tester) async {
     final session = (await open(

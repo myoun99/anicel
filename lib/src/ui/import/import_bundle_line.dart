@@ -296,13 +296,20 @@ class _BundleCells extends StatelessWidget {
     );
   }
 
-  Widget _into(BuildContext context) => EllipsisText(
-    line.into,
-    key: ValueKey<String>('import-bundle-into-$path'),
-    maxLines: 1,
-    style: ink(
-      Theme.of(context).textTheme.labelSmall?.copyWith(
-        color: line.makesACut ? AppColors.accent : AppColors.text,
+  /// Where they go, in the room a row's chip has for its word: a folder's
+  /// name can be longer than that.
+  Widget _into(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: _ImportTableMetrics.chipPadH,
+    ),
+    child: EllipsisText(
+      line.into,
+      key: ValueKey<String>('import-bundle-into-$path'),
+      maxLines: 1,
+      style: ink(
+        Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: line.makesACut ? AppColors.accent : AppColors.text,
+        ),
       ),
     ),
   );
