@@ -173,13 +173,24 @@ jobs:
           # for the collector alone and last (tool/affected_tests.dart).
           dart tool/affected_tests.dart --files-from "$RUNNER_TEMP/parity.txt"
 
-      # The launch the x64 zip gets on the desk: still alive after 15 s, with
-      # its window titled Anicel. It proves every library resolves and the
-      # runner makes its window — nothing about a pen, a real GPU or a speed.
+      # The launch the x64 zip gets on the desk: its first frame drawn, still
+      # alive 15 s later, its window titled Anicel. It proves every library
+      # resolves, the runner makes its window and the engine draws — nothing
+      # about a pen, a real GPU or a speed.
+      # ⚠️Till 2026-12-22 it asked for the title alone, and the launch's
+      # picture is a window titled Anicel too: an engine that never drew a
+      # frame passed (card the-arm64-launch-check-is-content-with-the-splash).
+      # ⏳No first frame WARNS, for now: no run has yet said that the engine
+      # draws one here, on a runner without a GPU, and a round stops where
+      # this job fails. Make it an error once a run has said `first frame`.
       - name: Launch
         shell: pwsh
         run: |
           $app = Start-Process build\windows\arm64\runner\Release\Anicel.exe -PassThru
+          $said = & .\tool\windows_first_frame.ps1 -Id $app.Id
+          $drawn = $LASTEXITCODE
+          Write-Output "$said"
+          if ($drawn -ne 0) { Write-Output "::warning::launch: $said" }
           Start-Sleep -Seconds 15
           $app.Refresh()
           if ($app.HasExited) {
@@ -187,11 +198,32 @@ jobs:
             exit 1
           }
           $title = $app.MainWindowTitle
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+            $onto = [Drawing.Graphics]::FromImage($picture)
+            $onto.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+            $picture.Save("$env:RUNNER_TEMP\launch.png")
+          } catch {
+            Write-Output "no picture of the launch: $_"
+          }
           Stop-Process -Id $app.Id -Force
           if ($title -ne 'Anicel') {
             Write-Output "::error::no window titled Anicel, got '$title'"
             exit 1
           }
+          exit 0
+
+      # What stood on the runner's screen then, for eyes to look at.
+      - name: Upload the launch's picture
+        continue-on-error: true
+        uses: actions/upload-artifact@v5
+        with:
+          name: anicel-windows-arm64-launch
+          path: ${{ runner.temp }}/launch.png
+          if-no-files-found: warn
+          retention-days: 14
 
       # The folder as Anicel\, as the x64 zip holds it: the exe does not
       # start without the DLLs and data\ beside it.
