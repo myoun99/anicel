@@ -62,9 +62,6 @@ final class EffectId extends StringId {
 /// SECOND answer under one effect (AE ships both and documents that their
 /// results differ, which is the thing this list exists to avoid).
 ///
-/// Levels/curves and glow are the natural next entries; both need a lookup
-/// table or a second pass, which is a later slice — not a different model.
-///
 /// 🚨THE EFFECT-KIND CAPABILITY TABLE — `LayerKind`'s law (audit round 8):
 /// every question the app asks about a kind is a COLUMN, and every kind
 /// answers it in its own declaration as a REQUIRED named parameter, so a new
