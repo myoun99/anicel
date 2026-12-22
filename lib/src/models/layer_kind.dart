@@ -51,7 +51,7 @@ enum LayerKind {
     hasLayerEffects: true,
     carriesInstructions: false,
     exportsCels: true,
-    linksIntoLinkedCut: true,
+    isTrackOwned: false,
     isSingletonPerCut: false,
     isClipboardCopyable: true,
     isTrackFixture: false,
@@ -81,10 +81,7 @@ enum LayerKind {
     hasLayerEffects: true,
     carriesInstructions: false,
     exportsCels: true,
-    // 🗣️F-84 (유저 2026-09-11): 「확인말한거 그대로 맞아. 내가 원하던게 그거야」
-    // — the conte row links like any drawing row: the pictures are one, and
-    // each cut exposes them on its own. A cut holds ONE, so it pairs by kind.
-    linksIntoLinkedCut: true,
+    isTrackOwned: false,
     isSingletonPerCut: true,
     isClipboardCopyable: true,
     isTrackFixture: false,
@@ -131,7 +128,7 @@ enum LayerKind {
     hasLayerEffects: true,
     carriesInstructions: false,
     exportsCels: true,
-    linksIntoLinkedCut: true,
+    isTrackOwned: false,
     isSingletonPerCut: false,
     isClipboardCopyable: true,
     isTrackFixture: false,
@@ -169,7 +166,7 @@ enum LayerKind {
     hasLayerEffects: true,
     carriesInstructions: false,
     exportsCels: false,
-    linksIntoLinkedCut: true,
+    isTrackOwned: false,
     isSingletonPerCut: false,
     // Folders stand down in v1: a folder copy has to carry its members,
     // which the single-layer payload cannot express.
@@ -208,7 +205,7 @@ enum LayerKind {
     carriesInstructions: false,
     // Track-owned rows are not part of a cut's cel scope.
     exportsCels: false,
-    linksIntoLinkedCut: false,
+    isTrackOwned: true,
     isSingletonPerCut: false,
     // SE rows are track-owned — duplicating one would recreate a shape the
     // model retired.
@@ -250,9 +247,7 @@ enum LayerKind {
     hasLayerEffects: true,
     carriesInstructions: true,
     exportsCels: true,
-    // A per-use fixture: every cut already has one, so it does not follow a
-    // 겸용 link.
-    linksIntoLinkedCut: false,
+    isTrackOwned: false,
     isSingletonPerCut: false,
     isClipboardCopyable: true,
     isTrackFixture: false,
@@ -310,7 +305,7 @@ enum LayerKind {
     hasLayerEffects: false,
     carriesInstructions: true,
     exportsCels: false,
-    linksIntoLinkedCut: false,
+    isTrackOwned: true,
     isSingletonPerCut: false,
     // The TRANSITION row is track-owned like SE: duplicating it would
     // recreate a shape the model retired (one row per track).
@@ -348,11 +343,7 @@ enum LayerKind {
     hasLayerEffects: false,
     carriesInstructions: false,
     exportsCels: false,
-    // 🗣️F-84 (유저 2026-09-11): 「겸용컷 지금 카메라레이어가 없네」 and
-    // 「트랜스폼이나 카메라나 똑같으니까 법 싹 하나로 통일해줘」 — the camera row
-    // links, and keeps the transform law across the group: its lanes are
-    // each cut's own, and only a NAMED key carries its value to the others.
-    linksIntoLinkedCut: true,
+    isTrackOwned: false,
     isSingletonPerCut: true,
     isClipboardCopyable: false,
     isTrackFixture: false,
@@ -404,7 +395,7 @@ enum LayerKind {
     hasLayerEffects: true,
     carriesInstructions: false,
     exportsCels: false,
-    linksIntoLinkedCut: true,
+    isTrackOwned: false,
     isSingletonPerCut: false,
     // The adjustment stands down with the folder for a STRUCTURAL reason,
     // not a payload one (the payload carries composite state now): what an
@@ -447,8 +438,7 @@ enum LayerKind {
     hasLayerEffects: false,
     carriesInstructions: false,
     exportsCels: false,
-    // 🗣️-Q5 「막고 이유를 알린다」: a cut that holds one makes no linked cut.
-    linksIntoLinkedCut: false,
+    isTrackOwned: false,
     isSingletonPerCut: false,
     isClipboardCopyable: false,
     isTrackFixture: false,
@@ -478,7 +468,7 @@ enum LayerKind {
     required this.hasLayerEffects,
     required this.carriesInstructions,
     required this.exportsCels,
-    required this.linksIntoLinkedCut,
+    required this.isTrackOwned,
     required this.isSingletonPerCut,
     required this.isClipboardCopyable,
     required this.isTrackFixture,
@@ -665,30 +655,15 @@ enum LayerKind {
   /// their members' cels rather than one of their own.
   final bool exportsCels;
 
-  /// Whether a row of this kind copies into a NEW 겸용컷 (겸용컷 생성) — the
-  /// ACTION-section rows whose content is shared between the cuts that reuse
-  /// the same drawing ("액션란은 다 공유", user 2026-07-30).
+  /// Whether a row of this kind is its TRACK's and no cut's: it lies on the
+  /// track's own frames ([Track.seLayers], [Track.transitionLayer]) and a
+  /// cut's timeline shows a window of it. Every other row is its cut's.
   ///
-  /// Animation and image rows share their pictures (§6-z5); the folder
-  /// rows that hold them share so the structure matches; and an ADJUSTMENT
-  /// row shares too (R6b) — see [mirrorsEffects] for what that has
-  /// to mean for a row whose only content is FX.
+  /// What a 겸용 links follows from it ([linksIntoLinkedCut]).
   ///
-  /// The STORYBOARD and CAMERA rows link too (F-84, 유저 2026-09-11). ⛔This
-  /// REVERSES the exception that kept them out ("a conte panel belongs to its
-  /// own cut", `6ca95e34`, which quoted no one). A cut holds ONE of each
-  /// ([isSingletonPerCut]), so they pair by KIND rather than by name; the
-  /// conte row shares its pictures, and the camera row keeps the transform
-  /// law — lanes each cut's own, a NAMED key one value across the group.
-  /// SE/instruction rows stay per-use fixtures.
-  ///
-  /// IMAGE rows are included (the shared BG is the classic 겸용 case) — plus
-  /// the folder rows that hold them ("폴더 존재/멤버십은 공유 구조").
-  /// ↩️The linked copy used to share the cel id, re-covered by the covering
-  /// normalization — an unnamed picture two cuts shared. It is born with a
-  /// picture of its own now and shares one by NAME (F-98, 유저 2026-09-12:
-  /// 「애니메이션 레이어랑 똑같이 이름이 같아야만 링크되도록」).
-  final bool linksIntoLinkedCut;
+  /// ⚠️Not [isTrackFixture]: that one is about the row's own verbs, which an
+  /// S row has — made, named and deleted — and the transition row has not.
+  final bool isTrackOwned;
 
   /// Whether a cut may hold at most ONE row of this kind (R9 #7).
   ///
@@ -845,20 +820,42 @@ enum LayerKind {
   /// 오디오fx만 기본으로」.
   bool get takesLayerColor => (paintsArtwork || groupsLayers) && !playsSound;
 
-  /// Whether a row of this kind joins a 겸용 변경 (converting two EXISTING
-  /// cuts to share) — a NARROWER question than [linksIntoLinkedCut].
+  /// Whether a row of this kind links across 겸용 cuts: every row a cut holds
+  /// of its own — which is every row but the TRACK's ([isTrackOwned]), one
+  /// already however many cuts stand on it.
   ///
-  /// ★ The difference is whether POSITION survives. 겸용컷 생성 copies a
-  /// stack wholesale, so every row lands exactly where it was. A CONVERT
-  /// unions two different stacks: a row the other side lacks is APPENDED at
-  /// the end and stripped of its folder. For a drawing row that is a z-order
-  /// choice. For an ADJUSTMENT row the position IS the meaning — appended at
-  /// the top it grades the entire stack instead of the two rows it was
-  /// scoped to, so one "shared" row would render two different pictures and
-  /// the effect mirror would keep feeding both. It stays per-cut here; make
-  /// the linked cut with 겸용컷 생성 to share a grade, or add an adjustment
-  /// to the joined cut yourself.
-  bool get joinsLinkedCutConvert => linksIntoLinkedCut && !filtersBelow;
+  /// 🗣️F-744 (유저 2026-12-22): 「겸용컷 디렉션레이어가 링크안되있음.
+  /// 다시말하지만 글로벌아닌이상 링크되야하고 디렉션레이어는 몇번이나 문제가
+  /// 발생하는지 모를정돈데.」 — said on 11-04 too (F-555-Q1: 「디렉션까지도
+  /// 복사. 완전 글로벌인 se행만 복사안하는것임」).
+  ///
+  /// ⛔DERIVED, so no kind can be left out by hand again. ↩️It was a column
+  /// each kind filled in, and rows were left out one kind at a time, on
+  /// reasons that quoted no one: the conte and the camera row until F-84
+  /// (유저 2026-09-11: 「확인말한거 그대로 맞아. 내가 원하던게 그거야」 ·
+  /// 「트랜스폼이나 카메라나 똑같으니까 법 싹 하나로 통일해줘」), the direction row
+  /// — 「a per-use fixture」 — until F-744.
+  ///
+  /// What a link shares is each row's to say: the drawing rows their
+  /// pictures, by NAME (F-98, 유저 2026-09-12: 「애니메이션 레이어랑 똑같이
+  /// 이름이 같아야만 링크되도록」) — a direction row's drawing is named by what
+  /// its blocks say, so what they say goes with it (`linkNameOfWriting`); a
+  /// folder its members' place; an ADJUSTMENT its chain
+  /// ([mirrorsEffects]); the camera row a NAMED key's value, its lanes each
+  /// cut's own. A kind a cut holds ONE of pairs by kind, not by name
+  /// ([isSingletonPerCut]).
+  ///
+  /// The same answer whichever way two cuts become 겸용 — made of one,
+  /// pasted linked, or two that were each their own. ↩️An adjustment row
+  /// kept out of the last two (`joinsLinkedCutConvert`): a row one cut
+  /// lacked was put on top of its stack, out of its folder, and there an
+  /// adjustment grades every row. A row lands where its twin stands now
+  /// (`mirroredInsertionIndex`), so it grades what its twin does.
+  ///
+  /// ⛔A row of a kind this build has no word for links nowhere: a cut that
+  /// holds one makes no 겸용, and says why (🗣️card files-open-across-
+  /// versions-from-the-public-release -Q5 「막고 이유를 알린다」).
+  bool get linksIntoLinkedCut => !isTrackOwned && this != LayerKind.unread;
 
   /// Whether this kind's effect VALUES mirror across a 겸용 link group too.
   /// The chain's SHAPE — which effects, in what order, each on or off —

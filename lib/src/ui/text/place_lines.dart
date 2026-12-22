@@ -5,6 +5,7 @@ import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/layer.dart';
+import '../../models/layer_effect.dart' show LayerEffect;
 import '../../models/layer_id.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
@@ -14,6 +15,7 @@ import '../../services/media/media_asset_uses.dart';
 import '../../services/persistence/cel_places.dart';
 import '../../services/project_lookup.dart';
 import 'app_strings.dart';
+import 'model_vocabulary.dart' show LayerEffectWords;
 
 /// What a timeline is called: its name, or the one its number gives.
 String timelineNameOf(ProjectTimeline timeline) =>
@@ -144,6 +146,18 @@ List<ImportWarning> drawingNoticesSaid(
 /// that row's lanes, and a key has no drawing of its own to name.
 List<String> rowPlaceLines(Project project, LayerId layerId) => [
   if (_rowOf(project, layerId) case final owned?) _placeLineOf(project, owned),
+];
+
+/// [effects] of [layerId]'s row, each after the row as [rowPlaceLine] names
+/// it — none for a row [project] does not hold.
+List<String> rowEffectLines(
+  Project project,
+  LayerId layerId,
+  Iterable<LayerEffect> effects,
+) => [
+  for (final row in rowPlaceLines(project, layerId))
+    for (final effect in effects)
+      '$row · ${effect.labelFor(AppText.language)}',
 ];
 
 /// The rows of [rows] that stand in cuts other than [cutId], each as

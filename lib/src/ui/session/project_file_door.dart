@@ -1249,8 +1249,10 @@ class ProjectFileDoor {
       // Dirty when the cels are being read out of a staged copy rather than
       // the project's own address — and when the load just HEALED
       // mismatched cels, where memory no longer matches the file (R7q2), or
-      // moved a sheet's photos onto a file it found moved (I-97), or gave a
-      // carry a name of its own, whose bytes the next save takes (F-550-Q2).
+      // moved a sheet's photos onto a file it found moved (I-97), or moved a
+      // direction row's cels to the bank it was linked into (F-744), or gave
+      // a carry a name of its own, whose bytes the next save takes
+      // (F-550-Q2).
       unsaved: read.bindTo != null || healed || result.carriesNamedAnew,
     );
     // 🗣️유저 2026-12-09 (files-open-across-versions-from-the-public-release):
@@ -1271,8 +1273,10 @@ class ProjectFileDoor {
   }
 
   /// Every cel [read] holds, into the store that owns it — and whether any
-  /// had to be HEALED to its cut's size on the way (R7q2), or had its photos
-  /// follow a file the open found moved (I-97).
+  /// had to be HEALED to its cut's size on the way (R7q2), moved to the bank
+  /// its row was linked into as the file opened
+  /// ([AnicelOpenResult.celsMoved]), or had its photos follow a file the open
+  /// found moved (I-97).
   ///
   /// R22-C: opens land every cel FILE-BACKED — pixels stay in the .anicel
   /// until a cel is first shown (near-zero RAM for 1500-cut projects).
@@ -1292,6 +1296,8 @@ class ProjectFileDoor {
       project: read.project,
       store: _renderCaches.brushFrameStore,
     );
+    final moved = read._result.celsMoved;
+    _renderCaches.brushFrameStore.rekeyFrames(moved);
     for (final store in _renderCaches.sheetInkStores) {
       store.restoreFromFile(cels.ink[store] ?? const {});
     }
@@ -1301,7 +1307,7 @@ class ProjectFileDoor {
     final photos = SheetPhotoEdits(() => _renderCaches.sheetInkStores);
     final remapped = photos.followOpened(read._result.mediaMoved);
     final rebound = photos.followOpened(read._grants.moved);
-    return healed || remapped || rebound;
+    return healed || moved.isNotEmpty || remapped || rebound;
   }
 
   /// Where the work stood when it was saved (F-123) — each part only if
@@ -1492,8 +1498,10 @@ _sortLoadedCels(AnicelOpenResult result, RenderCaches caches) {
   final main = <BrushFrameKey, AnicelCelFileRef>{};
   final ink = <BrushFrameStore, Map<BrushFrameKey, AnicelCelFileRef>>{};
   final owners = CelOwners(result.project);
+  // A cel the open moves is its owner's where it is moved to.
+  final movedTo = {for (final (from, to) in result.celsMoved) from: to};
   for (final MapEntry(:key, value: ref) in result.cels.entries) {
-    if (!owners.stillHold(key)) {
+    if (!owners.stillHold(movedTo[key] ?? key)) {
       continue;
     }
     switch (caches.sheetInkStoreFor(key)) {

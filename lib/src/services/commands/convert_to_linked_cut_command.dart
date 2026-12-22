@@ -1,37 +1,28 @@
 import '../../models/attached_layer_resolve.dart'
     show isAttachedLayer, newAttachedRowIndex;
 import '../../models/attached_placement.dart';
-import '../../models/brush_frame_key.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
-import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
+import '../../models/layer_folder.dart' show attachOrganizerBaseOf;
 import '../../models/layer_id.dart';
 import '../../models/layer_link_join.dart';
 import '../../models/layer_link_registry.dart';
+import '../../models/new_row_placement.dart' show newRowPlacement;
 import '../../models/project.dart';
-import '../../models/timeline_exposure.dart';
-import '../../models/track_id.dart';
 import '../brush_frame_store.dart';
 import '../command.dart';
 import '../editing/default_layer_helpers.dart';
+import '../editing/links_without_cuts.dart' show CelRekey;
+import '../editing/rows_being_linked.dart';
 import '../project_lookup.dart';
 import '../project_tree_editor.dart';
 import '../project_repository.dart';
 import 'convert_to_linked_cut_plan.dart';
 import 'link_group_parts.dart' show LinkPartCopies, LinkPartCopy;
-import 'link_mirror.dart' show linkedCutSiblings;
+import 'link_mirror.dart' show linkedCutSiblings, mirroredInsertionIndex;
 import 'linked_cut_field_command.dart' show withLinkedCutFieldsOf;
-
-/// One of the two cuts a conversion works on: where it lives, the working
-/// copy of its rows, and how long it runs.
-typedef _ConvertSide = ({
-  TrackId trackId,
-  CutId cutId,
-  List<Layer> layers,
-  int duration,
-});
 
 /// 겸용 변경 (L2b): links [targetCutId] to [originCutId] AFTER both were
 /// drawn — the "타이밍까지 통째 겸용 = 복제→변경" path and the standalone
@@ -102,7 +93,7 @@ class ConvertToLinkedCutCommand implements Command {
   ];
 
   LayerLinkRegistry? _registryBefore;
-  final List<(BrushFrameKey, BrushFrameKey)> _rekeys = [];
+  List<CelRekey> _rekeys = const [];
   bool _hasExecuted = false;
 
   /// The pictures the copies' panels are born with (I-120-Q24), named as
@@ -127,7 +118,7 @@ class ConvertToLinkedCutCommand implements Command {
     // restored state, so re-capturing would be wrong) — the rows of each
     // cut as [rows] first touches it.
     _registryBefore ??= project.linkRegistry;
-    final rows = _ConvertRows(project, _snapshots);
+    final rows = RowsBeingLinked(project, _snapshots);
     var groups = [...project.linkRegistry.groups];
     _pictured.clear();
 
@@ -136,10 +127,13 @@ class ConvertToLinkedCutCommand implements Command {
       groups = _linkPair(pair, rows, groups);
     }
     groups = _unionOneSided(groups, rows, plan);
+    rows.readTheRowsTheOriginsDo(
+      project.linkRegistry.copyWith(groups: groups),
+    );
 
     // Move the joining cels to canonical keys BEFORE the resolver links
     // them (raw rekey).
-    brushFrameStore.rekeyFrames(_rekeys);
+    brushFrameStore.rekeyFrames(_rekeys = rows.rekeys);
 
     repository.updateProject(
       (current) => _withTheOriginsFields(
@@ -164,19 +158,21 @@ class ConvertToLinkedCutCommand implements Command {
   /// it came from (`_unionCopyOf`).
   List<LayerLinkGroup> _unionOneSided(
     List<LayerLinkGroup> groups,
-    _ConvertRows rows,
+    RowsBeingLinked rows,
     ConvertToLinkedCutPlan plan,
   ) {
     final originSide = rows.sideOf(originCutId);
     final targetSide = rows.sideOf(targetCutId);
     groups = _unionInto(
       groups,
+      rows,
       from: originSide,
       into: targetSide,
       onlyIds: plan.originOnlyLayerIds,
     );
     groups = _unionInto(
       groups,
+      rows,
       from: targetSide,
       into: originSide,
       onlyIds: plan.targetOnlyLayerIds,
@@ -191,6 +187,7 @@ class ConvertToLinkedCutCommand implements Command {
       ]) {
         groups = _unionInto(
           groups,
+          rows,
           from: from,
           into: side,
           onlyIds: [
@@ -203,143 +200,23 @@ class ConvertToLinkedCutCommand implements Command {
     return groups;
   }
 
-  /// [pair] linked — step 1 of [execute] — and [groups] with the link: the
-  /// target row adopts the merged bank, its superseded drawings re-aimed at
-  /// the origin's, and so does every row it was 겸용 with already (F-398 ⑤:
-  /// the target's family joins the origin's, and its rows would still show
-  /// the drawings the origin's replaced).
+  /// [pair] linked — step 1 of [execute] — and [groups] with the link
+  /// ([RowsBeingLinked.linkPair]), by 원본 승리 ([resolveLayerMerge]).
   List<LayerLinkGroup> _linkPair(
     ({LayerId originLayerId, LayerId targetLayerId}) pair,
-    _ConvertRows rows,
+    RowsBeingLinked rows,
     List<LayerLinkGroup> groups,
   ) {
-    final originSide = rows.sideOf(originCutId);
-    final targetSide = rows.sideOf(targetCutId);
-    final origin = originSide.layers.firstWhere(
-      (layer) => layer.id == pair.originLayerId,
-    );
-    final target = targetSide.layers.firstWhere(
-      (layer) => layer.id == pair.targetLayerId,
-    );
-    final resolution = resolveLayerMerge(origin: origin, target: target);
-    final mergedBank = _mergedBank(rows, origin, target, resolution);
-
-    // The origin and every row 겸용 with it already adopt the bank — a
-    // group's rows hold one bank — each keeping any cel it held that the
-    // origin's list did not. ↩️The origin's row alone did, the rest left to
-    // gain the joiners "on their next bank edit": a group parted before
-    // that (링크 해제, 동기 해제) copied the pictures each part's rows list,
-    // and a joiner's picture was gone from the part that had not gained it
-    // (F-555's linked paste, which converts, 2026-11-04).
-    final banked = {for (final frame in mergedBank) frame.id};
-    for (final member in _familyOf(rows, originCutId, origin.id)) {
-      final layers = rows.of(member.cutId);
-      final index = layers.indexWhere((layer) => layer.id == member.layerId);
-      layers[index] = layers[index].copyWith(
-        frames: [
-          ...mergedBank,
-          for (final frame in layers[index].frames)
-            if (!banked.contains(frame.id)) frame,
-        ],
-      );
-    }
-
-    for (final joiner in _familyOf(rows, targetCutId, target.id)) {
-      final layers = rows.of(joiner.cutId);
-      final index = layers.indexWhere((layer) => layer.id == joiner.layerId);
-      layers[index] = _joinedRow(
-        layers[index],
-        origin: origin,
-        bank: mergedBank,
-        retargets: resolution.retargetedFrameIds,
-      );
-    }
-
-    return linkGroupsJoined(
+    final origin = rows.of(originCutId).byId(pair.originLayerId)!;
+    final target = rows.of(targetCutId).byId(pair.targetLayerId)!;
+    return rows.linkPair(
       groups,
-      origin: LayerLinkMember(
-        trackId: originSide.trackId,
-        cutId: originCutId,
-        layerId: origin.id,
-      ),
-      joiner: LayerLinkMember(
-        trackId: targetSide.trackId,
-        cutId: targetCutId,
-        layerId: target.id,
-      ),
+      origin: (from: originCutId, origin: origin),
+      target: (into: targetCutId, target: target),
+      resolution: resolveLayerMerge(origin: origin, target: target),
       plannedGroupId: newGroupIdBySource[origin.id],
     );
   }
-
-  /// The origin's bank with the target's joining cels after it — the cels
-  /// moved, as [_rekeys], from where the target's family keeps them to
-  /// where the origin's does: the canonical keys of the registry as it
-  /// stood, which the resolver reads them under. ↩️F-398 ⑤: they moved from
-  /// the rows' own keys, which hold nothing when another of the group keeps
-  /// the pictures — the move found nothing, and the drawing was gone.
-  List<Frame> _mergedBank(
-    _ConvertRows rows,
-    Layer origin,
-    Layer target,
-    LayerMergeResolution resolution,
-  ) {
-    final before = rows.project.linkRegistry;
-    final originSide = rows.sideOf(originCutId);
-    final targetSide = rows.sideOf(targetCutId);
-    final joiningFrames = <Frame>[];
-    for (final frameId in resolution.joiningFrameIds) {
-      _rekeys.add((
-        before.canonicalCelKey(_celKey(targetSide, target.id, frameId)),
-        before.canonicalCelKey(_celKey(originSide, origin.id, frameId)),
-      ));
-      joiningFrames.add(target.frameById(frameId)!);
-    }
-    return [...origin.frames, ...joiningFrames];
-  }
-
-  /// [cutId]'s row [layerId] and every row it was 겸용 with already — its
-  /// family. A pair joins the target's to the origin's (F-398 ⑤), and none
-  /// of the one is the other's: a pair 겸용 already is no pair
-  /// ([planConvertToLinkedCut]).
-  List<LayerLinkMember> _familyOf(
-    _ConvertRows rows,
-    CutId cutId,
-    LayerId layerId,
-  ) =>
-      rows.project.linkRegistry
-          .groupOf(cutId: cutId, layerId: layerId)
-          ?.members ??
-      [
-        LayerLinkMember(
-          trackId: rows.sideOf(cutId).trackId,
-          cutId: cutId,
-          layerId: layerId,
-        ),
-      ];
-
-  /// [row], a row of the target's family, joined to [origin]'s: it adopts
-  /// the merged [bank] and its exposures RE-TARGET conflicting frames onto
-  /// the origin's ([retargets], 원본 승리) — the timeline numbers stay.
-  Layer _joinedRow(
-    Layer row, {
-    required Layer origin,
-    required List<Frame> bank,
-    required Map<FrameId, FrameId> retargets,
-  }) => row.copyWith(
-    frames: bank,
-    timeline: {
-      for (final entry in row.timeline.entries)
-        entry.key: _retargetExposure(entry.value, retargets),
-    },
-    // F-302: a row that joins a link group folds and twirls as its
-    // group does — the origin's, which every use of it wears. ↩️The
-    // rail's view made the twirls agree after a command
-    // (`RailView.followLinks`) until F-360 put them on the rows.
-    collapsed: origin.collapsed,
-    foldedAttaches: origin.foldedAttaches,
-    lanesExpanded: origin.lanesExpanded,
-    expandedLaneGroups: origin.expandedLaneGroups,
-  );
 
   @override
   void undo() {
@@ -414,18 +291,6 @@ class ConvertToLinkedCutCommand implements Command {
   // writes, captured on the first execute.
   final Map<CutId, List<Layer>> _snapshots = {};
 
-  TimelineExposure _retargetExposure(
-    TimelineExposure exposure,
-    Map<FrameId, FrameId> retargets,
-  ) {
-    final frameId = exposure.frameId;
-    if (frameId == null) {
-      return exposure;
-    }
-    final replacement = retargets[frameId];
-    return replacement == null ? exposure : exposure.copyWith(frameId: replacement);
-  }
-
   /// The rows only [from] holds ([onlyIds]), each given a linked copy in
   /// [into] — step 2 of [execute], once for each way round — and [groups]
   /// with the links that makes.
@@ -433,30 +298,34 @@ class ConvertToLinkedCutCommand implements Command {
   /// The side a row comes FROM is canonical for it (it holds the pixels);
   /// the other side gets the copy.
   List<LayerLinkGroup> _unionInto(
-    List<LayerLinkGroup> groups, {
-    required _ConvertSide from,
-    required _ConvertSide into,
+    List<LayerLinkGroup> groups,
+    RowsBeingLinked rows, {
+    required LinkingSide from,
+    required LinkingSide into,
     required List<LayerId> onlyIds,
   }) {
     final copies = <LayerId>{};
-    for (final sourceId in _ridersAfterTheRest(from.layers, onlyIds)) {
+    for (final sourceId in _inLandingOrder(from.layers, onlyIds)) {
       final index = from.layers.indexWhere((layer) => layer.id == sourceId);
+      final registry = _registryBefore!.copyWith(groups: groups);
       final planned = _plannedCopy(from, into, sourceId);
       final union = _unionCopyOf(
+        rows,
         from.layers[index],
         copyId: planned.copyId,
         panel: planned.panel,
         sides: (from: from, into: into),
       );
       from.layers[index] = union.source;
-      final copy = _seatedOnItsBase(
+      final (:row, index: seat) = _seated(
         union.copy,
+        above: index,
         from: from,
         into: into,
-        registry: _registryBefore!.copyWith(groups: groups),
+        registry: registry,
       );
-      into.layers.insert(_landingIndex(into.layers, copy), copy);
-      copies.add(copy.id);
+      into.layers.insert(seat, row);
+      copies.add(row.id);
       groups = linkGroupsJoined(
         groups,
         origin: LayerLinkMember(
@@ -467,14 +336,14 @@ class ConvertToLinkedCutCommand implements Command {
         joiner: LayerLinkMember(
           trackId: into.trackId,
           cutId: into.cutId,
-          layerId: copy.id,
+          layerId: row.id,
         ),
         plannedGroupId: newGroupIdBySource[sourceId],
       );
     }
     // The rows a copy names, at their counterparts in [into] —
-    // known once every copy is made, as a copy's base is
-    // ([_seatedOnItsBase]); one that reaches no row there names none.
+    // known once every copy is made, as a copy's base is ([_seated]); one
+    // that reaches no row there names none.
     final registry = _registryBefore!.copyWith(groups: groups);
     for (final (index, row) in into.layers.indexed) {
       if (copies.contains(row.id)) {
@@ -494,8 +363,8 @@ class ConvertToLinkedCutCommand implements Command {
   /// the other cut's of the two, keyed by the cut it comes from — a
   /// sibling's, keyed by the sibling.
   ({LayerId copyId, FrameId? panel}) _plannedCopy(
-    _ConvertSide from,
-    _ConvertSide into,
+    LinkingSide from,
+    LinkingSide into,
     LayerId sourceId,
   ) {
     if (into.cutId == originCutId || into.cutId == targetCutId) {
@@ -510,20 +379,24 @@ class ConvertToLinkedCutCommand implements Command {
     );
   }
 
-  /// [onlyIds] in the order their copies are made: a row that rides a base
-  /// after every row that rides none — its base among them — and outward
-  /// from the base, the rows above it bottom-up and the rows below it
-  /// top-down. Each then lands at its group's outer end ([_landingIndex]),
-  /// and the group keeps the order it stood in.
-  List<LayerId> _ridersAfterTheRest(List<Layer> layers, List<LayerId> onlyIds) {
+  /// [onlyIds] in the order their copies are made: the folders first, an
+  /// outer one before those in it, so what stands in one finds it; then a
+  /// row that rides a base after every row that rides none — its base among
+  /// them — and outward from the base, the rows above it bottom-up and the
+  /// rows below it top-down. Each then lands at its group's outer end
+  /// ([_seated]), and the group keeps the order it stood in.
+  List<LayerId> _inLandingOrder(List<Layer> layers, List<LayerId> onlyIds) {
     final rows = [for (final id in onlyIds) layers.byId(id)!];
     bool ridesBelow(Layer row) =>
         isAttachedLayer(row) &&
         row.attachedPlacement == AttachedPlacement.below;
     bool ridesAbove(Layer row) => isAttachedLayer(row) && !ridesBelow(row);
     return [
+      // A folder stands above all it holds.
+      for (final row in rows.reversed)
+        if (row.kind.groupsLayers) row.id,
       for (final row in rows)
-        if (!isAttachedLayer(row)) row.id,
+        if (!isAttachedLayer(row) && !row.kind.groupsLayers) row.id,
       for (final row in rows)
         if (ridesAbove(row)) row.id,
       for (final row in rows.reversed)
@@ -531,52 +404,88 @@ class ConvertToLinkedCutCommand implements Command {
     ];
   }
 
-  /// [copy] riding the row its base is linked to in [into], in that row's
-  /// folder — or [copy] as it is when it rides nothing.
+  /// [copy] as it stands in [into], and its seat there: where the row it was
+  /// copied from — the one at [above] of [from] — stands in its own cut, by
+  /// the law a row added to a 겸용 cut finds its place in the twin
+  /// ([mirroredInsertionIndex]), in the folder linked to that row's.
   ///
+  /// ↩️On top of the stack, out of every folder. A folder one cut held
+  /// alone arrived empty with its rows loose above it, and where a row
+  /// stands is what an adjustment grades, so that kind was kept out of the
+  /// conversion altogether (F-744, 유저 2026-12-22: 「글로벌아닌이상
+  /// 링크되야하고」).
+  ///
+  /// One that rides a base rides the row its base is linked to, at the outer
+  /// end of that row's group as a new attach row does ([newAttachedRowIndex]).
   /// 「An attach row without its base is not a row at all」 — the add's own
   /// rule (`planAddLayerCommandInput`). ↩️The union copied the row with its
   /// link as it stood, naming the base in the cut it CAME from, so in the cut
   /// it joined it rode nothing: a row the rail and the composite both skip
   /// (found 2026-10-04, measured, with F-278 on the bench). Its base is
   /// always there to ride by now: paired in step 1, linked before this
-  /// conversion, or copied a moment ago ([_ridersAfterTheRest]).
+  /// conversion, or copied a moment ago ([_inLandingOrder]).
   ///
   /// The folder comes with the seat: the group shares its base's folder, and
   /// a row with none inside a folder's run breaks the run
-  /// (`FoldersAndAttachments.addAttachedLayer`).
+  /// (`FoldersAndAttachments.addAttachedLayer`) — but for a row in a folder
+  /// of the group's own, an attach organizer, which stands in that one's.
   ///
   /// ⚠️A row whose base is already gone in [from] finds no counterpart and
   /// stays the dangling row it was.
-  Layer _seatedOnItsBase(
+  ({Layer row, int index}) _seated(
     Layer copy, {
-    required _ConvertSide from,
-    required _ConvertSide into,
+    required int above,
+    required LinkingSide from,
+    required LinkingSide into,
     required LayerLinkRegistry registry,
   }) {
-    final baseId = copy.attachedToLayerId;
-    if (baseId == null) {
-      return copy;
+    LayerId? there(LayerId? row) => row == null
+        ? null
+        : registry.counterpartIn(
+            cutId: from.cutId,
+            layerId: row,
+            targetCutId: into.cutId,
+          );
+    final source = from.layers[above];
+    final base = switch (source.attachedToLayerId) {
+      final id? => from.layers.byId(id),
+      null => null,
+    };
+    final seat = switch (there(base?.id)) {
+      final id? => into.layers.byId(id),
+      null => null,
+    };
+    if (seat != null && source.folderId == base!.folderId) {
+      return (
+        row: copy.copyWith(
+          attachedToLayerId: seat.id,
+          folderId: seat.folderId,
+        ),
+        index: newAttachedRowIndex(
+          seat.id,
+          into.layers,
+          copy.attachedPlacement,
+        ),
+      );
     }
-    final seatId = registry.counterpartIn(
-      cutId: from.cutId,
-      layerId: baseId,
-      targetCutId: into.cutId,
+    final folderId = there(source.folderId);
+    final index = mirroredInsertionIndex(
+      registry,
+      source: (cutId: from.cutId, layers: from.layers),
+      sourceIndex: above,
+      sibling: (cutId: into.cutId, layers: into.layers),
+      folderId: folderId,
     );
-    final seat = seatId == null ? null : into.layers.byId(seatId);
-    return seat == null
-        ? copy
-        : copy.copyWith(attachedToLayerId: seat.id, folderId: seat.folderId);
-  }
-
-  /// Where [copy] goes in [layers], the stack it joins: a row that rides a
-  /// base where a new attach row is added ([newAttachedRowIndex]), any other
-  /// row on top — a z-order choice (`LayerKind.joinsLinkedCutConvert`).
-  int _landingIndex(List<Layer> layers, Layer copy) {
-    final baseId = copy.attachedToLayerId;
-    return baseId == null
-        ? layers.length
-        : newAttachedRowIndex(baseId, layers, copy.attachedPlacement);
+    return (
+      row: copy.copyWith(
+        attachedToLayerId: seat?.id ?? copy.attachedToLayerId,
+        folderId: folderId,
+      ),
+      // A row of no group stands beside one, never in it.
+      index: seat != null || attachOrganizerBaseOf(source, from.layers) != null
+          ? index
+          : newRowPlacement(into.layers, index).index,
+    );
   }
 
   /// [source]'s union copy with [copyId] — an EMPTY timeline, the bank
@@ -586,10 +495,11 @@ class ConvertToLinkedCutCommand implements Command {
   /// the picture of the cel of [source] it is born with, noted for
   /// [_pictures] ([linkedCopyCoveringCelFor]).
   ({Layer source, Layer copy}) _unionCopyOf(
+    RowsBeingLinked rows,
     Layer source, {
     required LayerId copyId,
     required FrameId? panel,
-    required ({_ConvertSide from, _ConvertSide into}) sides,
+    required ({LinkingSide from, LinkingSide into}) sides,
   }) {
     final copy = source.copyWith(
       id: copyId,
@@ -606,8 +516,8 @@ class ConvertToLinkedCutCommand implements Command {
     );
     if (cel.picturedFrom case final picture?) {
       _pictured.add((
-        from: _celKey(sides.from, source.id, picture),
-        to: _celKey(sides.into, copyId, panel),
+        from: rows.celKeyOf(sides.from, source.id, picture),
+        to: rows.celKeyOf(sides.into, copyId, panel),
         canvasSize: requireCut(
           repository.requireProject(),
           sides.into.cutId,
@@ -618,49 +528,6 @@ class ConvertToLinkedCutCommand implements Command {
     return (
       source: source.copyWith(frames: bank),
       copy: copy.copyWith(frames: bank, timeline: cel.timeline),
-    );
-  }
-
-  BrushFrameKey _celKey(_ConvertSide side, LayerId layerId, FrameId frameId) =>
-      BrushFrameKey(
-        projectId: repository.requireProject().id,
-        trackId: side.trackId,
-        cutId: side.cutId,
-        layerId: layerId,
-        frameId: frameId,
-      );
-}
-
-/// The rows of every cut a conversion writes, as it writes them: each cut's
-/// working copy, made the first time the conversion touches the cut — and
-/// the rows it had then kept in [_before] for the undo, the first time only
-/// (a redo re-runs from the restored state).
-final class _ConvertRows {
-  _ConvertRows(this.project, this._before);
-
-  /// The project as it stood before the conversion.
-  final Project project;
-
-  final Map<CutId, List<Layer>> _before;
-
-  /// Each touched cut's working rows — what the conversion writes.
-  final layersByCut = <CutId, List<Layer>>{};
-
-  /// [cutId]'s working rows.
-  List<Layer> of(CutId cutId) => layersByCut.putIfAbsent(cutId, () {
-    final layers = requireCut(project, cutId).layers;
-    _before.putIfAbsent(cutId, () => [...layers]);
-    return [...layers];
-  });
-
-  /// [cutId] as a side a conversion works on.
-  _ConvertSide sideOf(CutId cutId) {
-    final position = requireCutPosition(project, cutId);
-    return (
-      trackId: position.track.id,
-      cutId: cutId,
-      layers: of(cutId),
-      duration: position.cut.duration,
     );
   }
 }

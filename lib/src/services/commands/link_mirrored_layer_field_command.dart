@@ -22,8 +22,16 @@ import 'mirrored_field_command.dart';
 /// Every member is read in ONE walk of the project and written in one
 /// ([ProjectRepository.updateLayers]): a head is worn by a row in every cut
 /// of its track ([headMirrorTargets]).
+///
+/// 🚨WHICH FIELDS ARE SHARED: all of a row's but its EYE — 🗣️F-278 (유저
+/// 2026-10-04): 「보이기만 독립적으로 하고」, and F-743 (유저 2026-12-22):
+/// 「겸용컷, 시트 올리기 내리기 버튼도 그냥 동기화. 링크되있도록.」 The
+/// timesheet flag, the clip and the track matte were each cut's own till
+/// then, on nobody's word: a row button added is a [LayerFieldCommand]
+/// unless someone thinks of the twin cut
+/// (`a_row_of_a_linked_cut_is_one_row_test` presses every one of them).
 class LinkMirroredLayerFieldCommand<T>
-    extends MirroredFieldCommand<({CutId cutId, LayerId layerId}), T> {
+    extends MirroredFieldCommand<LayerId, T> {
   LinkMirroredLayerFieldCommand({
     required super.repository,
     required this.cutId,
@@ -37,7 +45,9 @@ class LinkMirroredLayerFieldCommand<T>
   }) : _read = read,
        _write = write;
 
-  final CutId cutId;
+  /// The cut the write is made from — null in a gap, where a track's own row
+  /// is pressed still (B5③, 2026-08-17: the storyboard's rail).
+  final CutId? cutId;
   final LayerId layerId;
   final String fieldName;
   final T Function(Layer layer) _read;
@@ -67,32 +77,29 @@ class LinkMirroredLayerFieldCommand<T>
   // carry marks like every row (unified layer controls). SE rows are never
   // linked and sit in no conte group, so their target set is just themselves.
   @override
-  List<({CutId cutId, LayerId layerId})> membersOf(Project project) =>
-      ofTheHead
-      ? headMirrorTargets(
+  List<LayerId> membersOf(Project project) =>
+      switch (cutWritingRow(project, layerId, standing: cutId)) {
+        null => [layerId],
+        final cutId when ofTheHead => headMirrorRows(
           project,
           cutId: cutId,
           layerId: layerId,
           cameraHead: ofTheCameraHead,
-        )
-      : linkMirrorTargets(project, cutId: cutId, layerId: layerId);
+        ),
+        final cutId => linkMirrorRows(project, cutId: cutId, layerId: layerId),
+      };
 
   @override
-  List<T> valuesOf(
-    Project project,
-    List<({CutId cutId, LayerId layerId})> members,
-  ) => [
-    for (final (:layerId, cutId: _) in members)
-      _read(requireLayerAnywhere(project, layerId)),
+  List<T> valuesOf(Project project, List<LayerId> members) => [
+    for (final row in members) _read(requireLayerAnywhere(project, row)),
   ];
 
   @override
-  void writeAll(
-    List<({({CutId cutId, LayerId layerId}) member, T value})> writes,
-  ) => repository.updateLayers({
-    for (final (:member, :value) in writes)
-      member.layerId: (layer) => _write(layer, value),
-  });
+  void writeAll(List<({LayerId member, T value})> writes) =>
+      repository.updateLayers({
+        for (final (:member, :value) in writes)
+          member: (layer) => _write(layer, value),
+      });
 }
 
 /// One layer field written: [layer] with the field at [value].

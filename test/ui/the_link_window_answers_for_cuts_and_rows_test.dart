@@ -8,6 +8,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_sync.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project_timeline.dart';
 import 'package:anicel/src/models/timeline_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
@@ -142,16 +143,15 @@ void main() {
       expect(s.layerVerbs.syncPartnersOf(row), [elsewhere]);
       expect(s.layerVerbs.activeCutIsLinkedCut, isFalse);
       expect(s.layerVerbs.linkedSelectedLayerIds(), isEmpty);
-      final unshared = [
-        for (final layer in s.layers)
-          if (!layer.kind.linksIntoLinkedCut) layer.id,
-      ];
-      expect(unshared, isNotEmpty, reason: '⛔전제: a direction row');
-      for (final id in unshared) {
+      final direction = s.layers
+          .singleWhere((layer) => layer.kind == LayerKind.instruction)
+          .id;
+      expect(s.layerVerbs.syncPartnersOf(direction), [elsewhere]);
+      for (final sound in s.activeTrack.seLayers) {
         expect(
-          s.layerVerbs.syncPartnersOf(id),
+          s.layerVerbs.syncPartnersOf(sound.id),
           isEmpty,
-          reason: 'a row only this cut holds wears no sync',
+          reason: 'a row of the track is no cut\'s, and wears no sync',
         );
       }
     });

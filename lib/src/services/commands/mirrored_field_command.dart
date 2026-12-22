@@ -6,8 +6,7 @@ import '../project_repository.dart';
 /// command, and one undo step puts each member's own previous value back.
 ///
 /// 🚨ONE walk for every shared field: a layer's through its link mirrors
-/// ([LinkMirroredLayerFieldCommand] — its name, mark, kind, blend and static
-/// opacity) and a cut's
+/// ([LinkMirroredLayerFieldCommand] — every one but its eye) and a cut's
 /// through its 겸용 siblings ([LinkedCutFieldCommand] — its drawing guides
 /// and its colour label). Each family was its own copy of this execute/undo
 /// walk until the audit's clone scan caught them — the layer's three on
@@ -33,28 +32,38 @@ abstract class MirroredFieldCommand<A, T> implements Command {
   /// Every member the value lands on, each once.
   List<A> membersOf(Project project);
 
+  /// What the value is AT [member] — [value] itself, but for a field that
+  /// names something of its own cut: a track matte names a row, and each cut
+  /// has its own (`UpdateLayerMatteCommand`).
+  T valueAt(Project project, A member) => value;
+
   /// Each of [members]' value of the field in [project], in their order.
   List<T> valuesOf(Project project, List<A> members);
 
   /// Writes each value into its member's field.
   void writeAll(List<({A member, T value})> writes);
 
-  List<({A member, T previous})>? _targets;
+  List<({A member, T previous, T next})>? _targets;
 
   @override
   void execute() {
     _targets ??= _read(repository.requireProject());
     writeAll([
-      for (final target in _targets!) (member: target.member, value: value),
+      for (final target in _targets!)
+        (member: target.member, value: target.next),
     ]);
   }
 
-  List<({A member, T previous})> _read(Project project) {
+  List<({A member, T previous, T next})> _read(Project project) {
     final members = membersOf(project);
     final values = valuesOf(project, members);
     return [
       for (final (index, member) in members.indexed)
-        (member: member, previous: values[index]),
+        (
+          member: member,
+          previous: values[index],
+          next: valueAt(project, member),
+        ),
     ];
   }
 

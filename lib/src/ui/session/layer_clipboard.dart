@@ -104,11 +104,6 @@ class LayerClipboard implements BringsMedia {
     ..._selection.activeTrack.seLayers,
   ];
 
-  /// Whether a row of [kind] is the TRACK's — an S row, which a gap takes
-  /// as a cut does ([LayerStack.canAddLayerOfKind]) — and lands among the
-  /// track's S rows rather than in the cut.
-  static bool _onTheTrack(LayerKind kind) => kind == LayerKind.se;
-
   /// Whether the board can hold [layer]: every row a copy reads ([_stack])
   /// but the camera, which stays — a paste refuses it.
   bool _boardHolds(Layer layer) => layer.kind != LayerKind.camera;
@@ -371,7 +366,10 @@ class LayerClipboard implements BringsMedia {
         rides(row) ? row.payload : row.alone,
         arrival.respell,
       );
-      final landed = _onTheTrack(payload.kind)
+      // The TRACK's row — an S row, the one kind of them the board holds —
+      // lands among the track's rather than in the cut, and a gap takes it
+      // as a cut does ([LayerStack.canAddLayerOfKind]).
+      final landed = payload.kind.isTrackOwned
           ? commands.pasteTrackSeRow(
               trackId: _selection.activeTrack.id,
               payload: payload,
@@ -417,7 +415,7 @@ class LayerClipboard implements BringsMedia {
       // An S row rides nothing and stands in no cut's stack.
       final inTheCut = [
         for (final one in pasted)
-          if (!_onTheTrack(one.row.payload.kind)) one.landed,
+          if (!one.row.payload.kind.isTrackOwned) one.landed,
       ];
       if (inTheCut.isEmpty) {
         return;
@@ -429,7 +427,7 @@ class LayerClipboard implements BringsMedia {
         if (rides(row)) {
           land(row, seat);
         } else if (landedAs[row.sourceId] case final landed?
-            when !_onTheTrack(row.payload.kind)) {
+            when !row.payload.kind.isTrackOwned) {
           seat = seatOf(landed);
         }
       }
@@ -575,7 +573,7 @@ class LayerClipboard implements BringsMedia {
     required LayerKind kind,
     LayerId? folderId,
   }) => seatUnderBlock(
-    _onTheTrack(kind)
+    kind.isTrackOwned
         ? _selection.activeTrack.seLayers
         : _project.requireActiveCut.layers,
     (over: standing, down: down),

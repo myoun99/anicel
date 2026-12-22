@@ -11,6 +11,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/unread_json.dart';
 import 'package:anicel/src/services/commands/cut_command_coordinator.dart';
 import 'package:anicel/src/services/commands/cut_command_input_planner.dart';
 import 'package:anicel/src/services/commands/import_media_command.dart';
@@ -36,6 +37,10 @@ void main() {
     frames: const [],
     kind: kind,
     folderId: folder == null ? null : LayerId(folder),
+    // A row of a kind this build does not know keeps the file's own words.
+    unread: kind == LayerKind.unread
+        ? UnreadJson(const {'kind': 'later'}, kind: 'later')
+        : null,
   );
 
   Cut cut(CutId id, List<Layer> layers) => Cut(
@@ -143,6 +148,35 @@ void main() {
       reason: 'a redo puts the same rows back',
     );
   });
+
+  // 🗣️F-744 (유저 2026-12-22): 「글로벌아닌이상 링크되야하고」. ⛔Every kind,
+  // off the list itself: an import can bring any.
+  for (final kind in LayerKind.values) {
+    final links = !kind.isTrackOwned && kind != LayerKind.unread;
+    test('an import\'s ${kind.name} row '
+        '${links ? 'lands in the sibling too' : 'is planned for none'}', () {
+      final repository = linkedPair();
+      final rows = [row('new', kind: kind)];
+      final plans = planAddLayersCommandInput(
+        project: repository.requireProject(),
+        cutId: a,
+        layers: rows,
+      );
+      expect(plans.single.mirrors, hasLength(links ? 1 : 0));
+      if (!links) {
+        return;
+      }
+      ImportMediaCommand(
+        repository: repository,
+        editingSession: EditingSessionState(activeCutId: a),
+        targetCutId: a,
+        newLayers: rows,
+        layerPlans: plans,
+      ).execute();
+      final twin = copyInB(repository, const LayerId('new'));
+      expect(cutOf(repository, b).layers.byId(twin!)!.kind, kind);
+    });
+  }
 
   test('a folder of the batch the sibling cannot hold takes the rows it '
       'holds with it', () {

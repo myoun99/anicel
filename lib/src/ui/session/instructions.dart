@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import '../../models/camera_instruction.dart';
 import '../../models/cel_bank_lanes.dart' show layerJoined;
+import '../../models/direction_spans_normalize.dart' show directionRowSaying;
 import '../../models/exposure_instruction.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -88,7 +89,7 @@ class Instructions {
           case final held?) {
         return held;
       }
-      spans = (row) => _sayingOnEveryBlockOf(row, drawing, event.writing);
+      spans = (row) => directionRowSaying(row, {drawing: event.writing});
     } else {
       // A new block saying what a drawing of the row says shows that one,
       // and says it with that one's blocks: nothing is thrown away, so
@@ -120,7 +121,7 @@ class Instructions {
         );
         return held == null
             ? laid
-            : _sayingOnEveryBlockOf(laid, held, event.writing);
+            : directionRowSaying(laid, {held: event.writing});
       };
     }
     // ⛔A direction writes nothing into the sheet's memo (I-72, 유저
@@ -159,10 +160,9 @@ class Instructions {
     _project.cutCommandCoordinator.updateDirectionSpans(
       cutId: _project.requireActiveCut.id,
       layerId: layerId,
-      spans: (row) => _sayingOnEveryBlockOf(
+      spans: (row) => directionRowSaying(
         layerJoined(row, {drawing: held}, bank: bank),
-        held,
-        event.writing,
+        {held: event.writing},
       ),
       description: 'Link instruction',
     );
@@ -212,21 +212,6 @@ class Instructions {
     }
     return null;
   }
-
-  /// [row] with [writing] said on every block that shows [drawing] — what
-  /// the drawing's blocks say is one thing, as the drawing is.
-  Layer _sayingOnEveryBlockOf(
-    Layer row,
-    FrameId drawing,
-    ExposureInstruction? writing,
-  ) => row.copyWith(
-    timeline: {
-      for (final MapEntry(key: start, value: entry) in row.timeline.entries)
-        start: !entry.ghost && entry.frameId == drawing
-            ? entry.copyWith(instruction: () => writing)
-            : entry,
-    },
-  );
 
   /// Removes the instruction span covering [frameIndex] — the block it is,
   /// with its drawing, by the delete button's own code; one undo step.

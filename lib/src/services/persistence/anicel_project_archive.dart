@@ -71,6 +71,13 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v43 (2026-12-22, F-744 — 유저: 「글로벌아닌이상 링크되야하고」): a 겸용's
+/// direction rows are linked, as every row its cut holds is. A file from
+/// before holds them apart, and nothing in it says so but its format: they
+/// are linked as it opens ([projectWithItsDirectionRowsLinked]). An older
+/// reader reads a link group of any kind of row, so the bones stay v41's
+/// ([anicelReadableFromFormatVersion]).
+///
 /// v42 (2026-12-17, I-226-Q5 — 유저: 「순 파랑(0000FF)이었음」): a colour
 /// key's share is its effect opacity (`effectOpacity`, whole by default)
 /// where it was its Amount (`amount`, none by default), and its key colour
@@ -671,7 +678,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 42;
+const int anicelFormatVersion = 43;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).
@@ -1806,7 +1813,7 @@ class AnicelProjectDocument {
     required this.mediaEntryNames,
     required this.session,
     required this.carriesNamedAnew,
-    required this.savedByANewerAnicel,
+    required this.saved,
   });
 
   final Project project;
@@ -1825,11 +1832,18 @@ class AnicelProjectDocument {
   /// longer says, and its next save is what carries those bytes.
   final bool carriesNamedAnew;
 
+  /// The format the file says it was saved in.
+  final int saved;
+
   /// Whether a NEWER Anicel wrote the file — one whose bones this build
   /// reads ([anicelReadableFromFormatVersion]), and some of whose words it
   /// may have passed over. Such a file is opened with no place to save back
   /// to, so what this build could not read is never written over.
-  final bool savedByANewerAnicel;
+  bool get savedByANewerAnicel => saved > anicelFormatVersion;
+
+  /// Whether the file is from before a 겸용's direction rows were linked
+  /// (v43, [projectWithItsDirectionRowsLinked]).
+  bool get holdsDirectionRowsApart => saved < 43;
 }
 
 /// The project a `.anicel`'s `project.json` bytes hold, with its format
@@ -1866,13 +1880,13 @@ AnicelProjectDocument decodeAnicelProjectDocument(List<int> projectBytes) {
     saved: saved,
   );
   if (saved <= anicelFormatVersion) {
-    return _documentOf(decoded, savedByANewerAnicel: false);
+    return _documentOf(decoded, saved: saved);
   }
   // A file that SAYS its bones are readable and is not — a newer writer
   // that left `readableFrom` where it should have raised it — is refused
   // as one past this build, not left to fail in words naming nothing.
   try {
-    return _documentOf(decoded, savedByANewerAnicel: true);
+    return _documentOf(decoded, saved: saved);
   } on Object {
     throw AnicelFormatRefused(saved);
   }
@@ -1880,7 +1894,7 @@ AnicelProjectDocument decodeAnicelProjectDocument(List<int> projectBytes) {
 
 AnicelProjectDocument _documentOf(
   Map<String, dynamic> decoded, {
-  required bool savedByANewerAnicel,
+  required int saved,
 }) {
   final written = Project.fromJson(decoded['project'] as Map<String, dynamic>);
   final project = projectWithEveryCarryNamed(written);
@@ -1894,7 +1908,7 @@ AnicelProjectDocument _documentOf(
       resume: anicelObjectMapField(decoded['resume']),
     ),
     carriesNamedAnew: !identical(project, written),
-    savedByANewerAnicel: savedByANewerAnicel,
+    saved: saved,
   );
 }
 

@@ -177,10 +177,9 @@ void main() {
           name: 'timesheet flag',
           label: null,
           read: (layer) => layer.onTimesheet,
-          write: (value) => repository.updateLayerTimesheet(
-            cutId: null,
+          write: (value) => repository.updateLayer(
             layerId: const LayerId('se'),
-            onTimesheet: value,
+            update: (layer) => layer.copyWith(onTimesheet: value),
           ),
         ),
       ).execute();

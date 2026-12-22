@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'anicel_payload_codec.dart';
 import '../cel_shells.dart';
+import '../../core/collection_equality.dart' show listEquals;
 import '../../core/on_a_worker.dart';
 import '../../core/read_each_once.dart';
 import '../../models/bitmap_surface.dart';
@@ -1165,6 +1166,36 @@ class AnicelCelBlob {
     Uint8List.sublistView(bytes, _deflatedOffset),
     (inflated) => read(decodeCelEntry(inflated)),
   );
+
+  /// Whether [other] holds the very picture this one does, whatever cel each
+  /// is kept as: the same tiles, pixel for pixel, on the same canvas.
+  ///
+  /// ⛔Not the two blobs' bytes: a stream names its cel, so a copy's differs
+  /// from the original's in every compressed byte. A cel with a text or a
+  /// photo on it is told apart from any other — this is asked to know two
+  /// cels are ONE, and those it cannot say it of.
+  bool holdsThePictureOf(AnicelCelBlob other) =>
+      canvasSize == other.canvasSize &&
+      tileSize == other.tileSize &&
+      showsSomething == other.showsSomething &&
+      photoPaths.isEmpty &&
+      other.photoPaths.isEmpty &&
+      decoded((mine) => other.decoded((theirs) => _sameTiles(mine, theirs)));
+
+  static bool _sameTiles(AnicelCelEntry a, AnicelCelEntry b) {
+    if (a.texts.isNotEmpty ||
+        b.texts.isNotEmpty ||
+        a.tiles.length != b.tiles.length) {
+      return false;
+    }
+    final theirs = {for (final tile in b.tiles) (tile.x, tile.y): tile.pixels};
+    return a.tiles.every(
+      (tile) => switch (theirs[(tile.x, tile.y)]) {
+        final pixels? => listEquals(tile.pixels, pixels),
+        null => false,
+      },
+    );
+  }
 
   /// The cel this blob holds, as a surface of its own.
   BitmapSurface toSurface() => decoded((entry) => entry.toSurface());

@@ -3,6 +3,8 @@ import 'package:collection/collection.dart' show IterableExtension;
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
+import '../../models/layer_effect.dart'
+    show LayerEffect, effectsWithRowsRenamed;
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
 
@@ -11,7 +13,7 @@ import '../../models/project.dart';
 /// confirmation dialog shows (링크 목록, 교체 장수, 새로 나타나는 항목,
 /// 보존 팁, undo 명시), and the command's exact work order.
 ///
-/// Rules (user-confirmed): matching is by NAME ([_partnersByOrigin] pairs
+/// Rules (user-confirmed): matching is by NAME ([partnersByOrigin] pairs
 /// namesakes) — the SINGLETON kinds (one
 /// conte row, one camera row a cut) by KIND; conflicts resolve
 /// **원본 승리** exactly once at conversion; unique frames JOIN the
@@ -23,6 +25,7 @@ class ConvertToLinkedCutPlan {
     required this.originOnlyLayerIds,
     required this.targetOnlyLayerIds,
     required this.replacedFrames,
+    required this.replacedEffects,
     required this.joiningFrameCount,
   });
 
@@ -43,6 +46,11 @@ class ConvertToLinkedCutPlan {
   /// n장이 원본 컷의 그림으로 바뀝니다") — by target row, so the 안내문 can
   /// name each one (I-18 link-notice-Q1: 「겸용 변환 안내문을 목록으로」).
   final Map<LayerId, List<FrameId>> replacedFrames;
+
+  /// The effects the target's rows let go of, by target row — the group
+  /// wears the origin's chain from here on ([effectsReplacedByLinking]) — so
+  /// the 안내문 names each, as it does the drawings.
+  final Map<LayerId, List<LayerEffect>> replacedEffects;
 
   /// How many [replacedFrames] there are.
   int get replacedFrameCount => replacedFrames.values.fold(
@@ -68,6 +76,8 @@ class LayerMergeResolution {
     required this.targetLayerId,
     required this.retargetedFrameIds,
     required this.joiningFrameIds,
+    this.joiningUnder = const {},
+    this.picturesHandedOver = const {},
   });
 
   final LayerId originLayerId;
@@ -80,6 +90,16 @@ class LayerMergeResolution {
 
   /// Target-only frames whose cels move into the canonical bank.
   final List<FrameId> joiningFrameIds;
+
+  /// The id a joining frame takes in the bank where it is not its own: the
+  /// bank holds another drawing under that one. [retargetedFrameIds] aims
+  /// the target's blocks at it.
+  final Map<FrameId, FrameId> joiningUnder;
+
+  /// Target frames whose PICTURE goes to the origin frame that takes their
+  /// place, which held none — nothing the target drew is let go of. None in
+  /// a 겸용 변경, where the origin's stands as it is and the 안내문 has said so.
+  final Map<FrameId, FrameId> picturesHandedOver;
 }
 
 /// Computes the 겸용 변경 plan. Pure — safe to call for the dialog and
@@ -89,28 +109,20 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
   required Cut originCut,
   required Cut targetCut,
 }) {
-  // The CONVERT rule ([LayerKind.joinsLinkedCutConvert]), a shade narrower
-  // than 겸용컷 생성's: a row this union APPENDS lands at the top with its
-  // folder stripped, which an ADJUSTMENT row cannot survive (its position
-  // is what it grades). The two rules used to be hand-written here and in
-  // the create planner, and the copies had already drifted — this one had
-  // no folder clause. Layer pairing stays by NAME — a singleton kind's by
-  // KIND, below.
-  bool linksIntoLinkedCut(Layer layer) => layer.kind.joinsLinkedCutConvert;
   final originDrawing = [
     for (final layer in originCut.layers)
-      if (linksIntoLinkedCut(layer)) layer,
+      if (layer.kind.linksIntoLinkedCut) layer,
   ];
   final targetDrawing = [
     for (final layer in targetCut.layers)
-      if (linksIntoLinkedCut(layer)) layer,
+      if (layer.kind.linksIntoLinkedCut) layer,
   ];
   bool alreadyLinked(Layer origin, Layer target) =>
       project.linkRegistry
           .groupOf(cutId: targetCut.id, layerId: target.id)
           ?.contains(cutId: originCut.id, layerId: origin.id) ??
       false;
-  final partners = _partnersByOrigin(
+  final partners = partnersByOrigin(
     origins: originDrawing,
     targets: targetDrawing,
     alreadyLinked: alreadyLinked,
@@ -120,6 +132,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
 
   final pairs = <({LayerId originLayerId, LayerId targetLayerId})>[];
   final replaced = <LayerId, List<FrameId>>{};
+  final replacedEffects = <LayerId, List<LayerEffect>>{};
   var joining = 0;
   for (final origin in originDrawing) {
     final target = partners[origin.id];
@@ -136,6 +149,10 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     final resolution = resolveLayerMerge(origin: origin, target: target);
     if (resolution.retargetedFrameIds.isNotEmpty) {
       replaced[target.id] = resolution.retargetedFrameIds.keys.toList();
+    }
+    final effects = effectsReplacedByLinking(origin: origin, target: target);
+    if (effects.isNotEmpty) {
+      replacedEffects[target.id] = effects;
     }
     joining += resolution.joiningFrameIds.length;
   }
@@ -154,6 +171,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
         if (!matchedTargetIds.contains(target.id)) target.id,
     ],
     replacedFrames: replaced,
+    replacedEffects: replacedEffects,
     joiningFrameCount: joining,
   );
 }
@@ -177,7 +195,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
 /// name, and a cross-kind link group would hand a BG picture to a drawing
 /// row (and make updateLayerKind's kind-mirror meaningless). A name
 /// collision across kinds simply doesn't match.
-Map<LayerId, Layer> _partnersByOrigin({
+Map<LayerId, Layer> partnersByOrigin({
   required List<Layer> origins,
   required List<Layer> targets,
   required bool Function(Layer origin, Layer target) alreadyLinked,
@@ -235,6 +253,7 @@ class ConvertToLinkedCutPreviewData {
     required this.layerNamesAppearingInTarget,
     required this.layerNamesAppearingInOrigin,
     required this.replacedDrawings,
+    this.replacedEffects = const [],
     required this.joiningFrameCount,
     required this.linksAnything,
     this.canvasSizesDiffer = false,
@@ -249,6 +268,10 @@ class ConvertToLinkedCutPreviewData {
   /// the 안내문 shows rather than a count (I-18 link-notice-Q1: 「겸용 변환
   /// 안내문을 목록으로」).
   final List<String> replacedDrawings;
+
+  /// The target's effects that go, one line each
+  /// ([ConvertToLinkedCutPlan.replacedEffects]).
+  final List<String> replacedEffects;
   final int joiningFrameCount;
   final bool linksAnything;
 
@@ -260,6 +283,33 @@ class ConvertToLinkedCutPreviewData {
   /// target's artwork can end up outside the frame, so the 안내문 says to
   /// match the sizes first.
   final bool canvasSizesDiffer;
+}
+
+/// The effects of [target] that go when it links to [origin], whose chain
+/// the pair wears (`RowsBeingLinked.readTheRowsTheOriginsDo`): each the
+/// origin's chain does not hold — and each it holds with other values, on a
+/// row whose values are the group's too ([LayerKind.mirrorsEffects]).
+///
+/// Which rows an effect reads does not make it another one: a copy names its
+/// own cut's.
+List<LayerEffect> effectsReplacedByLinking({
+  required Layer origin,
+  required Layer target,
+}) {
+  LayerEffect namingNone(LayerEffect effect) =>
+      effectsWithRowsRenamed([effect], (_) => null).single;
+  final kept = {for (final effect in origin.effects) effect.id: effect};
+  return [
+    for (final effect in target.effects)
+      if (switch (kept[effect.id]) {
+        null => true,
+        final same =>
+          same.kind != effect.kind ||
+              origin.kind.mirrorsEffects &&
+                  namingNone(same) != namingNone(effect),
+      })
+        effect,
+  ];
 }
 
 /// The frame-level merge for one matched pair (원본 승리):

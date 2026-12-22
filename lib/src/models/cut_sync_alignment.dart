@@ -70,9 +70,10 @@ Cut syncedCopy(
 
 /// Which row of [onto] each row of [source] is, for [syncedCopy]: a linked
 /// row's counterpart ([LayerLinkRegistry.counterpartIn]) — and, of a kind
-/// that never links (the direction rows), the n-th of that kind is the
-/// n-th, a row [onto] lacks taken under [syncedRowId]. A row that links and
-/// has no counterpart in [onto] is no row of it: it is left out.
+/// that never links (a row this build cannot read, [LayerKind.unread]), the
+/// n-th of that kind is the n-th, a row [onto] lacks taken under
+/// [syncedRowId]. A row that links and has no counterpart in [onto] is no
+/// row of it: it is left out.
 Map<LayerId, LayerId> syncedRowsOf(
   Cut source, {
   required Cut onto,

@@ -1036,30 +1036,6 @@ class ProjectRepository {
   // track-owned SE layers must reach the same commands. The cutId
   // parameter stays for API stability but no longer scopes the search.
 
-  void updateLayerTimesheet({
-    // Unread — the write is layer-addressed; null from gap-state flips of
-    // track fixtures (B5③).
-    required CutId? cutId,
-    required LayerId layerId,
-    required bool onTimesheet,
-  }) {
-    updateLayer(
-      layerId: layerId,
-      update: (layer) => layer.copyWith(onTimesheet: onTimesheet),
-    );
-  }
-
-  void updateLayerClip({
-    required CutId cutId,
-    required LayerId layerId,
-    required bool clipsToBelow,
-  }) {
-    updateLayer(
-      layerId: layerId,
-      update: (layer) => layer.copyWith(clipsToBelow: clipsToBelow),
-    );
-  }
-
   void updateCameraInstructionSet(CameraInstructionSet instructionSet) {
     updateProject(
       (project) => project.copyWith(cameraInstructions: instructionSet),

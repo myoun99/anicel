@@ -12,6 +12,8 @@ import '../../models/storyboard_coverage.dart';
 import '../../models/track_transitions.dart' show cutTransitionHandlesIn;
 import '../../models/track_matte.dart';
 import '../../models/track_matte_resolve.dart';
+import '../../services/commands/link_mirror.dart'
+    show linkMirrorRows, selvesInEveryCut;
 import '../../services/commands/update_layer_clip_command.dart';
 import '../../services/commands/update_layer_matte_command.dart';
 import '../../services/commands/update_layer_timesheet_command.dart';
@@ -329,14 +331,21 @@ class LayerSwitchVerbs {
   /// so a solo ends with it ([_setEyesByHand]) —, and a press turns it back
   /// on: the matte reads it either way. Let go of, it stays off, as it does
   /// there.
+  ///
+  /// A 겸용's row is shown through its own cut's counterpart of the row lent
+  /// (`UpdateLayerMatteCommand`), and that one goes out of its cut's picture
+  /// too: an eye is each cut's own, but this one is the matte's doing.
   void setLayerMatteRow(LayerId layerId, LayerId? lent) {
     final standing = layerMatteOf(layerId);
-    if (standing?.row == lent ||
+    final cut = _rowInItsCut(layerId)?.cut;
+    if (cut == null ||
+        standing?.row == lent ||
         (lent != null &&
             !matteRowsFor(layerId).any((row) => row.id == lent))) {
       return;
     }
     void set() => _project.cutCommandCoordinator.setLayerMatte(
+      cutId: cut.id,
       layerId: layerId,
       matte: lent == null
           ? null
@@ -351,9 +360,27 @@ class LayerSwitchVerbs {
       endsTheSolo: true,
       set: () {
         set();
-        if (isLayerEyeOn(lent)) {
+        final project = _project.repository.requireProject();
+        final lending = {
+          for (final row in linkMirrorRows(
+            project,
+            cutId: cut.id,
+            layerId: layerId,
+          ))
+            _rowAnywhere(row).matte?.row,
+        };
+        final shown = [
+          for (final self in selvesInEveryCut(
+            project,
+            cutId: cut.id,
+            layerId: lent,
+          ))
+            if (lending.contains(self.layerId) && isLayerEyeOn(self.layerId))
+              self.layerId,
+        ];
+        if (shown.isNotEmpty) {
           _controllers.layerController.setLayersVisible(
-            layerIds: [lent],
+            layerIds: shown,
             visible: false,
           );
         }
@@ -369,10 +396,12 @@ class LayerSwitchVerbs {
     bool? inverted,
   }) {
     final standing = layerMatteOf(layerId);
-    if (standing == null) {
+    final cut = _rowInItsCut(layerId)?.cut;
+    if (standing == null || cut == null) {
       return;
     }
     _project.cutCommandCoordinator.setLayerMatte(
+      cutId: cut.id,
       layerId: layerId,
       matte: standing.copyWith(byLuminance: byLuminance, inverted: inverted),
     );
@@ -453,6 +482,7 @@ class LayerSwitchVerbs {
       commandFor: (cut, layer) => layer.matte != null
           ? UpdateLayerMatteCommand(
               repository: _project.repository,
+              cutId: cut.id,
               layerId: layer.id,
               matte: null,
             )

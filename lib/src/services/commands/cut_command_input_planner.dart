@@ -595,8 +595,8 @@ class AddLayerCommandInputPlan {
 /// row born with a frame is born with there
 /// ([_copiesBornWithACelOfTheirOwn]), plus the link group they join.
 ///
-/// Kinds that do not link into a 겸용 cut plan no mirrors — the per-use SE
-/// and direction fixtures already exist in every cut
+/// Kinds that do not link into a 겸용 cut plan no mirrors — the track's own
+/// rows stand in every cut of it as they are
 /// ([LayerKind.linksIntoLinkedCut] is the one predicate for that question).
 /// A SINGLETON kind — the conte row, the camera row — mirrors only into a
 /// sibling that has none: a cut holds one ([LayerKind.isSingletonPerCut]),

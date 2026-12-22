@@ -13,8 +13,8 @@ import 'cut_id.dart';
 ///
 /// So the cuts of a sync are 겸용 cuts — their rows linked, their pictures
 /// one ([LayerLinkGroup]) — that are ALSO kept one in everything else: the
-/// lanes a 겸용 keeps per use (timing, keys, the eye), the direction rows,
-/// the cut's length, camera, guides and papers, and the sheets' handwriting.
+/// lanes a 겸용 keeps per use (timing, keys, the eye), the cut's length,
+/// camera, guides and papers, and the sheets' handwriting.
 /// Each keeps its own place only: its name and the gap in front of it
 /// (`syncedCopy`). At most one of them stands in each timeline.
 class CutSync {

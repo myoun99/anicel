@@ -188,10 +188,11 @@ class AddLayerCommand implements Command {
             timeline: panels[mirror.layerId]?.timeline,
           ),
           index: mirroredInsertionIndex(
-            project,
-            source: source,
+            project.linkRegistry,
+            source: (cutId: cutId, layers: source.layers),
             sourceIndex: sourceIndex,
-            sibling: sibling,
+            sibling: (cutId: mirror.cutId, layers: sibling.layers),
+            folderId: mirror.folderId,
           ),
         );
       }

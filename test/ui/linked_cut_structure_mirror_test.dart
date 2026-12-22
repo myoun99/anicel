@@ -157,23 +157,6 @@ void main() {
     ], idsAfterFirst);
   });
 
-  test('a PER-USE fixture kind does not mirror (instruction rows belong to '
-      'their own cut)', () {
-    final pair = makeLinkedPair();
-    final sourceBefore = cutById(pair.source).layers.length;
-
-    session.layerStack.addLayerOfKind(LayerKind.instruction);
-
-    expect(
-      cutById(pair.source).layers,
-      hasLength(sourceBefore),
-      reason:
-          'LayerKind.linksIntoLinkedCut is the one predicate for this — CAM '
-          'rows are per-use fixtures every cut already has',
-    );
-    expect(session.layerVerbs.isLayerLinked(session.activeLayer!.id), isFalse);
-  });
-
   test('🚨an attach row added on the CONTE of a 겸용 cut appears in its '
       'sibling too — a storyboard row riding the conte is not the cut\'s one '
       'conte', () {

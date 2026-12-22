@@ -62,6 +62,7 @@ import 'create_synced_cut_command.dart';
 import 'dissolve_folder_command.dart';
 import 'link_mirror.dart'
     show
+        deleteLeavesADirectionRow,
         deleteMirrorTargets,
         headMirrorTargets,
         linkCounterpartIn,
@@ -608,11 +609,11 @@ class CutCommandCoordinator {
         LayerKind.transition => true,
         LayerKind.se =>
           cut.layers.where((other) => other.kind == LayerKind.se).length <= 2,
-        LayerKind.instruction =>
-          cut.layers
-                  .where((other) => other.kind == LayerKind.instruction)
-                  .length <=
-              1,
+        LayerKind.instruction => !deleteLeavesADirectionRow(
+          repository.requireProject(),
+          cutId: cutId,
+          layerId: layerId,
+        ),
         // R28 #14: no drawing floor — the action section may empty out.
         // An adjustment row deletes freely too: nothing depends on it, and
         // deleting it simply un-filters the stack below.
@@ -1174,6 +1175,7 @@ class CutCommandCoordinator {
   );
 
   void setLayerMatte({
+    required CutId cutId,
     required LayerId layerId,
     required TrackMatte? matte,
   }) => _executeIfChanged(
@@ -1182,6 +1184,7 @@ class CutCommandCoordinator {
     read: (layer) => layer.matte,
     command: (_) => UpdateLayerMatteCommand(
       repository: repository,
+      cutId: cutId,
       layerId: layerId,
       matte: matte,
     ),
@@ -1231,6 +1234,9 @@ class CutCommandCoordinator {
           repository: repository,
           before: before,
           after: after,
+          // What the row SAYS is the edit: every row its drawings are
+          // shared with says it too (F-744).
+          says: true,
         ),
     ]);
   }

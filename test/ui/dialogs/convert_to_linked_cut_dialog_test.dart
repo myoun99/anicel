@@ -15,6 +15,7 @@ void main() {
     layerNamesAppearingInTarget: ['only-here'],
     layerNamesAppearingInOrigin: ['only-there'],
     replacedDrawings: replaced,
+    replacedEffects: ['2 · A · Blur'],
     joiningFrameCount: 2,
     linksAnything: true,
   );
@@ -81,6 +82,9 @@ void main() {
         reason: drawing,
       );
     }
+    // …and the effects that go with the target's chains.
+    expect(find.text('Effects to delete (1)'), findsOneWidget);
+    expect(find.text('2 · A · Blur'), findsOneWidget);
     expect(
       find.textContaining('2 drawing(s) join the shared set.'),
       findsOneWidget,
