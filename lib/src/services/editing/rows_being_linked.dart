@@ -26,8 +26,8 @@ typedef LinkingSide = ({
 });
 
 /// The rows of every cut a linking writes, as it writes them — each cut's
-/// working copy, made the first time the linking touches the cut — and the
-/// cels it moves ([rekeys]).
+/// working copy, made the first time the linking touches the cut — with the
+/// table that links them ([linked]) and the cels it moves ([rekeys]).
 ///
 /// 🚨ONE way two rows that were each their own become one, whoever asks: a
 /// cut converted to 겸용 (`ConvertToLinkedCutCommand`, whose private half
@@ -50,6 +50,10 @@ final class RowsBeingLinked {
   /// The cels joining a bank, from where their row kept them to where the
   /// bank does.
   final rekeys = <CelRekey>[];
+
+  /// The link table with every link made so far.
+  LayerLinkRegistry get linked => _linked;
+  late LayerLinkRegistry _linked = project.linkRegistry;
 
   /// The rows joined so far, each with the origin row it joined.
   final _joined = <({LayerLinkMember row, LayerLinkMember origin})>[];
@@ -83,14 +87,46 @@ final class RowsBeingLinked {
         frameId: frameId,
       );
 
+  /// The address the picture of that cel is kept at — the canonical key of
+  /// the table as it stood BEFORE the linking, which the store holds it
+  /// under. ↩️F-398 ⑤: the cels a linking moved went from the rows' own
+  /// keys, which hold nothing when another of the group keeps the pictures —
+  /// the move found nothing, and the drawing was gone.
+  BrushFrameKey keptKeyOf(
+    LinkingSide side,
+    LayerId layerId,
+    FrameId frameId,
+  ) => project.linkRegistry.canonicalCelKey(celKeyOf(side, layerId, frameId));
+
+  /// The row [layerId] of [side] as the link table names it.
+  LayerLinkMember memberOf(LinkingSide side, LayerId layerId) =>
+      LayerLinkMember(
+        trackId: side.trackId,
+        cutId: side.cutId,
+        layerId: layerId,
+      );
+
+  /// Links [joiner], and every row it is linked with, to [origin]
+  /// ([linkGroupsJoined]).
+  void link({
+    required LayerLinkMember origin,
+    required LayerLinkMember joiner,
+    required String? plannedGroupId,
+  }) => _linked = _linked.copyWith(
+    groups: linkGroupsJoined(
+      _linked.groups,
+      origin: origin,
+      joiner: joiner,
+      plannedGroupId: plannedGroupId,
+    ),
+  );
+
   /// The row [target] of the cut [into] is linked to [origin] of the cut
-  /// [from] as [resolution] says — and [groups] with the link: the target row
-  /// adopts the merged bank, its superseded drawings re-aimed at the
-  /// origin's, and so does every row it was 겸용 with already (F-398 ⑤: the
-  /// target's family joins the origin's, and its rows would still show the
-  /// drawings the origin's replaced).
-  List<LayerLinkGroup> linkPair(
-    List<LayerLinkGroup> groups, {
+  /// [from] as [resolution] says: the target row adopts the merged bank, its
+  /// superseded drawings re-aimed at the origin's, and so does every row it
+  /// was 겸용 with already (F-398 ⑤: the target's family joins the origin's,
+  /// and its rows would still show the drawings the origin's replaced).
+  void linkPair({
     required ({CutId from, Layer origin}) origin,
     required ({CutId into, Layer target}) target,
     required LayerMergeResolution resolution,
@@ -107,33 +143,9 @@ final class RowsBeingLinked {
         for (final member in family)
           ...saidByDirectionDrawings(_rowOf(member)),
     };
+    _adopt(mergedBank, family);
 
-    // The origin and every row 겸용 with it already adopt the bank — a
-    // group's rows hold one bank — each keeping any cel it held that the
-    // origin's list did not. ↩️The origin's row alone did, the rest left to
-    // gain the joiners "on their next bank edit": a group parted before
-    // that (링크 해제, 동기 해제) copied the pictures each part's rows list,
-    // and a joiner's picture was gone from the part that had not gained it
-    // (F-555's linked paste, which converts, 2026-11-04).
-    final banked = {for (final frame in mergedBank) frame.id};
-    for (final member in family) {
-      _rewrite(
-        member,
-        (row) => row.copyWith(
-          frames: [
-            ...mergedBank,
-            for (final frame in row.frames)
-              if (!banked.contains(frame.id)) frame,
-          ],
-        ),
-      );
-    }
-
-    final joined = LayerLinkMember(
-      trackId: sideOf(from).trackId,
-      cutId: from,
-      layerId: originRow.id,
-    );
+    final joined = memberOf(sideOf(from), originRow.id);
     for (final joiner in _familyOf(into, targetRow.id)) {
       _joined.add((row: joiner, origin: joined));
       _rewrite(
@@ -150,16 +162,34 @@ final class RowsBeingLinked {
       );
     }
 
-    return linkGroupsJoined(
-      groups,
+    link(
       origin: joined,
-      joiner: LayerLinkMember(
-        trackId: sideOf(into).trackId,
-        cutId: into,
-        layerId: targetRow.id,
-      ),
+      joiner: memberOf(sideOf(into), targetRow.id),
       plannedGroupId: plannedGroupId,
     );
+  }
+
+  /// The origin and every row 겸용 with it already, its [family], adopt the
+  /// merged [bank] — a group's rows hold one bank — each keeping any cel it
+  /// held that the origin's list did not. ↩️The origin's row alone did, the
+  /// rest left to gain the joiners "on their next bank edit": a group parted
+  /// before that (링크 해제, 동기 해제) copied the pictures each part's rows
+  /// list, and a joiner's picture was gone from the part that had not gained
+  /// it (F-555's linked paste, which converts, 2026-11-04).
+  void _adopt(List<Frame> bank, List<LayerLinkMember> family) {
+    final banked = {for (final frame in bank) frame.id};
+    for (final member in family) {
+      _rewrite(
+        member,
+        (row) => row.copyWith(
+          frames: [
+            ...bank,
+            for (final frame in row.frames)
+              if (!banked.contains(frame.id)) frame,
+          ],
+        ),
+      );
+    }
   }
 
   /// Gives each row joined the rest of what its group wears as one
@@ -172,7 +202,7 @@ final class RowsBeingLinked {
   ///   of them crosses (`CutCommandCoordinator.layerEffectsCommands`).
   /// - The matte. One lent that reaches no row there leaves the joined row
   ///   as it was (`UpdateLayerMatteCommand`).
-  void readTheRowsTheOriginsDo(LayerLinkRegistry linked) {
+  void readTheRowsTheOriginsDo() {
     for (final (:row, :origin) in _joined) {
       final from = _rowOf(origin);
       LayerId? there(LayerId id) => linked.counterpartIn(
@@ -210,21 +240,17 @@ final class RowsBeingLinked {
 
   /// The origin's bank with the target's joining cels after it — the cels
   /// moved, as [rekeys], from where the target's family keeps them to
-  /// where the origin's does: the canonical keys of the registry as it
-  /// stood, which the resolver reads them under. ↩️F-398 ⑤: they moved from
-  /// the rows' own keys, which hold nothing when another of the group keeps
-  /// the pictures — the move found nothing, and the drawing was gone.
+  /// where the origin's does ([keptKeyOf]).
   List<Frame> _mergedBank(
     ({CutId from, Layer origin}) origin,
     ({CutId into, Layer target}) target,
     LayerMergeResolution resolution,
   ) {
-    final before = project.linkRegistry;
     final originSide = sideOf(origin.from);
     final targetSide = sideOf(target.into);
     void moves(FrameId from, FrameId to) => rekeys.add((
-      before.canonicalCelKey(celKeyOf(targetSide, target.target.id, from)),
-      before.canonicalCelKey(celKeyOf(originSide, origin.origin.id, to)),
+      keptKeyOf(targetSide, target.target.id, from),
+      keptKeyOf(originSide, origin.origin.id, to),
     ));
     for (final MapEntry(key: from, value: to)
         in resolution.picturesHandedOver.entries) {
@@ -250,13 +276,7 @@ final class RowsBeingLinked {
       project.linkRegistry
           .groupOf(cutId: cutId, layerId: layerId)
           ?.members ??
-      [
-        LayerLinkMember(
-          trackId: sideOf(cutId).trackId,
-          cutId: cutId,
-          layerId: layerId,
-        ),
-      ];
+      [memberOf(sideOf(cutId), layerId)];
 
   /// [row], a row of the target's family, joined to [origin]'s: it adopts
   /// the merged [bank] and its exposures RE-TARGET conflicting frames onto

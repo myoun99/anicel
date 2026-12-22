@@ -189,8 +189,11 @@ class AddLayerCommand implements Command {
           ),
           index: mirroredInsertionIndex(
             project.linkRegistry,
-            source: (cutId: cutId, layers: source.layers),
-            sourceIndex: sourceIndex,
+            source: (
+              cutId: cutId,
+              layers: source.layers,
+              index: sourceIndex,
+            ),
             sibling: (cutId: mirror.cutId, layers: sibling.layers),
             folderId: mirror.folderId,
           ),

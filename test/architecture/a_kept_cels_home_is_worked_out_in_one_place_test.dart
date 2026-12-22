@@ -46,8 +46,8 @@ void main() {
       // Where it is declared.
       'lib/src/models/layer_link_registry.dart',
       // The registry from before the link is made, asked where the cels
-      // the command moves were kept.
-      'lib/src/services/commands/convert_to_linked_cut_command.dart',
+      // a linking moves were kept.
+      'lib/src/services/editing/rows_being_linked.dart',
       // The store's link resolver — every key it is handed goes home here.
       'lib/src/ui/session/render_caches.dart',
     ]);

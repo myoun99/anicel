@@ -3,8 +3,8 @@ import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
+import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../commands/convert_to_linked_cut_plan.dart'
     show LayerMergeResolution, partnersByOrigin;
@@ -68,6 +68,40 @@ DirectionRowsLinked? projectWithItsDirectionRowsLinked(
   return linking.done();
 }
 
+/// [origin]'s bank as the drawings of the row joining it are taken in: where
+/// the bank keeps the picture of each of its drawings ([at]), and what
+/// becomes of each drawing taken so far ([resolutionFor]).
+class _BankJoined {
+  _BankJoined(this.origin, this.at);
+
+  final Layer origin;
+  final BrushFrameKey Function(FrameId drawing) at;
+
+  final retargeted = <FrameId, FrameId>{};
+  final joining = <FrameId>[];
+  final joiningUnder = <FrameId, FrameId>{};
+  final handedOver = <FrameId, FrameId>{};
+
+  /// The origin's drawings [frame], one of the joining row's, may be: the
+  /// very one of its id, else those of its name.
+  List<FrameId> alike(Frame frame) => [
+    if (origin.frameById(frame.id) != null)
+      frame.id
+    else if (frame.name case final name?)
+      for (final own in origin.frames)
+        if (own.name == name) own.id,
+  ];
+
+  LayerMergeResolution resolutionFor(LayerId target) => LayerMergeResolution(
+    originLayerId: origin.id,
+    targetLayerId: target,
+    retargetedFrameIds: retargeted,
+    joiningFrameIds: joining,
+    joiningUnder: joiningUnder,
+    picturesHandedOver: handedOver,
+  );
+}
+
 class _DirectionRows {
   _DirectionRows(this._project, this._shows, this._samePicture);
 
@@ -75,10 +109,7 @@ class _DirectionRows {
   final bool Function(BrushFrameKey cel) _shows;
   final bool Function(BrushFrameKey a, BrushFrameKey b) _samePicture;
 
-  late final RowsBeingLinked _rows = RowsBeingLinked(_project);
-
-  /// The link table with every pair linked so far.
-  late LayerLinkRegistry _linked = _project.linkRegistry;
+  late final _rows = RowsBeingLinked(_project);
   final _superseded = <BrushFrameKey>{};
 
   /// The cel each picture moved so far lies under in the file, by where it
@@ -90,7 +121,7 @@ class _DirectionRows {
     // Asked of the table as it is by now: a pair brings its rows' whole
     // families, and a twin beside one of them came with it.
     bool linked(Layer origin, Layer target) =>
-        _linked
+        _rows.linked
             .groupOf(cutId: into, layerId: target.id)
             ?.contains(cutId: from, layerId: origin.id) ??
         false;
@@ -106,16 +137,13 @@ class _DirectionRows {
       if (target == null || linked(origin, target)) {
         continue;
       }
-      _linked = _linked.copyWith(
-        groups: _rows.linkPair(
-          _linked.groups,
-          origin: (from: from, origin: origin),
-          target: (into: into, target: target),
-          resolution: _losingNothing(from, origin, into, target),
-          // A name of the row's own, so the file opens to the same links
-          // each time until it is saved.
-          plannedGroupId: 'link-${id.value}',
-        ),
+      _rows.linkPair(
+        origin: (from: from, origin: origin),
+        target: (into: into, target: target),
+        resolution: _losingNothing(from, origin, into, target),
+        // A name of the row's own, so the file opens to the same links each
+        // time until it is saved.
+        plannedGroupId: 'link-${id.value}',
       );
     }
   }
@@ -132,69 +160,61 @@ class _DirectionRows {
     CutId into,
     Layer target,
   ) {
-    final registry = _project.linkRegistry;
     final originSide = _rows.sideOf(from);
     final targetSide = _rows.sideOf(into);
-    BrushFrameKey inBank(FrameId drawing) => registry.canonicalCelKey(
-      _rows.celKeyOf(originSide, origin.id, drawing),
+    final bank = _BankJoined(
+      origin,
+      (drawing) => _rows.keptKeyOf(originSide, origin.id, drawing),
     );
-    final retargeted = <FrameId, FrameId>{};
-    final joining = <FrameId>[];
-    final joiningUnder = <FrameId, FrameId>{};
-    final handedOver = <FrameId, FrameId>{};
-    void takesOver(BrushFrameKey picture, FrameId drawing, FrameId into) {
-      handedOver[drawing] = into;
-      _movedFrom[inBank(into)] = picture;
-    }
-
-    for (final Frame(id: drawing, :name) in target.frames) {
-      final key = registry.canonicalCelKey(
-        _rows.celKeyOf(targetSide, target.id, drawing),
-      );
+    for (final frame in target.frames) {
+      final key = _rows.keptKeyOf(targetSide, target.id, frame.id);
       final picture = _shows(key) ? key : null;
-      final self = origin.frameById(drawing) != null;
-      final alike = [
-        if (self)
-          drawing
-        else if (name != null)
-          for (final frame in origin.frames)
-            if (frame.name == name) frame.id,
-      ];
-      final one = _theOneOf(alike, picture, inBank);
+      final one = _theOneOf(bank.alike(frame), picture, bank.at);
       if (one != null) {
-        if (!self) {
-          retargeted[drawing] = one;
-        }
-        if (picture != null) {
-          if (_pictureAt(inBank(one)) == null) {
-            takesOver(picture, drawing, one);
-          } else {
-            _superseded.add(picture);
-          }
-        }
-        continue;
-      }
-      joining.add(drawing);
-      var under = drawing;
-      if (self) {
-        // One id on both sides — a 동기컷's rows were copied whole — and a
-        // picture drawn on each: the second takes an id of its own.
-        under = retargeted[drawing] = joiningUnder[drawing] = mintFrameId(
-          origin.id,
-        );
-      }
-      if (picture != null) {
-        _movedFrom[inBank(under)] = picture;
+        _takenBy(one, frame.id, picture, bank);
+      } else {
+        _joins(frame.id, picture, bank);
       }
     }
-    return LayerMergeResolution(
-      originLayerId: origin.id,
-      targetLayerId: target.id,
-      retargetedFrameIds: retargeted,
-      joiningFrameIds: joining,
-      joiningUnder: joiningUnder,
-      picturesHandedOver: handedOver,
-    );
+    return bank.resolutionFor(target.id);
+  }
+
+  /// The target's [drawing] is [one] of [bank]'s: its blocks show that one,
+  /// which takes its [picture] over where it held none.
+  void _takenBy(
+    FrameId one,
+    FrameId drawing,
+    BrushFrameKey? picture,
+    _BankJoined bank,
+  ) {
+    if (one != drawing) {
+      bank.retargeted[drawing] = one;
+    }
+    if (picture == null) {
+      return;
+    }
+    if (_pictureAt(bank.at(one)) == null) {
+      bank.handedOver[drawing] = one;
+      _movedFrom[bank.at(one)] = picture;
+    } else {
+      _superseded.add(picture);
+    }
+  }
+
+  /// The target's [drawing] joins [bank] as one more of its drawings, its
+  /// [picture] with it.
+  void _joins(FrameId drawing, BrushFrameKey? picture, _BankJoined bank) {
+    bank.joining.add(drawing);
+    var under = drawing;
+    if (bank.origin.frameById(drawing) != null) {
+      // One id on both sides — a 동기컷's rows were copied whole — and a
+      // picture drawn on each: the second takes an id of its own.
+      under = bank.retargeted[drawing] = bank.joiningUnder[drawing] =
+          mintFrameId(bank.origin.id);
+    }
+    if (picture != null) {
+      _movedFrom[bank.at(under)] = picture;
+    }
   }
 
   /// Which of [alike], the origin's drawings that say what one of the
@@ -227,7 +247,7 @@ class _DirectionRows {
       _movedFrom[bank] ?? (_shows(bank) ? bank : null);
 
   DirectionRowsLinked? done() {
-    if (identical(_linked, _project.linkRegistry)) {
+    if (identical(_rows.linked, _project.linkRegistry)) {
       return null;
     }
     return (
@@ -246,7 +266,7 @@ class _DirectionRows {
                 ),
             ],
           )
-          .copyWith(linkRegistry: _linked),
+          .copyWith(linkRegistry: _rows.linked),
       // A drawing nobody drew on has no cel to move: a file that holds only
       // those opens as it was saved.
       rekeys: [

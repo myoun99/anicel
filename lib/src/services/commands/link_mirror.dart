@@ -718,8 +718,12 @@ List<LayerId>? mirroredOrderAfterMove(
 /// working copy of a command still laying them.
 typedef CutRows = ({CutId cutId, List<Layer> layers});
 
-/// Where a layer inserted at [sourceIndex] of [source] must sit in
-/// [sibling]'s own list, in [folderId] there (none = the top level).
+/// A seat among them: a row inserted at [index] stands above those before
+/// it.
+typedef CutSeat = ({CutId cutId, List<Layer> layers, int index});
+
+/// Where a layer inserted at [source]'s index among its cut's rows must sit
+/// in [sibling]'s own list, in [folderId] there (none = the top level).
 ///
 /// The layer list runs bottom-up (inserting ABOVE a row is `index + 1`),
 /// so this walks DOWN from the insertion point for the nearest LINKED
@@ -744,12 +748,11 @@ typedef CutRows = ({CutId cutId, List<Layer> layers});
 /// (`ConvertToLinkedCutCommand`, which put it on top of the stack).
 int mirroredInsertionIndex(
   LayerLinkRegistry registry, {
-  required CutRows source,
-  required int sourceIndex,
+  required CutSeat source,
   required CutRows sibling,
   required LayerId? folderId,
 }) {
-  final below = source.layers.take(sourceIndex).toList();
+  final below = source.layers.take(source.index).toList();
   for (final neighbour in below.reversed) {
     final there = registry.counterpartIn(
       cutId: source.cutId,

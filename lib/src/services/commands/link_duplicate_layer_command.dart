@@ -103,8 +103,11 @@ class LinkDuplicateLayerCommand implements Command {
               ? insertionIndex
               : mirroredInsertionIndex(
                   project.linkRegistry,
-                  source: (cutId: cutId, layers: source.layers),
-                  sourceIndex: seat.index,
+                  source: (
+                    cutId: cutId,
+                    layers: source.layers,
+                    index: seat.index,
+                  ),
                   sibling: (
                     cutId: use.cutId,
                     layers: requireCut(project, use.cutId).layers,
