@@ -353,7 +353,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         0.0, 2.0, 120.0, 40.0, 1.0, 0.05, 0.0, 1.0, 1.0, 0.0, 0.0, 1.02,
     ];
     let picture = [0, 0, 2 * TILE as i32, TILE as i32];
-    let (bright, glow) = ([1, 9000, 40000], [6, 1, 2, 777, 3, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]);
+    let (bright, glow) = ([1, 9000, 40000], [6, 1, 2, 777, 2, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]);
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {

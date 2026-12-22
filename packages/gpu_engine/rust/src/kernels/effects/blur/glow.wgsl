@@ -1,16 +1,15 @@
 // fx Glow's light laid with the picture it comes of, After Effects' own
 // (🔬AE 2027, 2026-12-23, card a-glow-joins-the-fx-list: a hundred and ten
-// glows, half-clear pictures among them). The light is what
-// the op before put (put.wgsl) — the picture's bright part, blurred — and
-// the picture the source (held_read): what the effect was handed.
+// glows, half-clear pictures among them). The light is what the op before
+// put (put.wgsl) — the picture's bright part, blurred — and the picture the
+// source (held_read): what the effect was handed.
 //
 // First the light at its intensity, no further than its own alpha — or, in
 // two colours, the colour that stands for how strong it is there along the
 // cycle from one to the other, that strength at the intensity its alpha.
-// Then the picture blended
-// onto the light by the operation, and the picture once more over that or
-// under it, where it is kept so. Add alone sums the two premultiplied, and
-// is held to the alpha once, at the end.
+// Then the picture blended onto the light by the operation, and the picture
+// once more over that or under it, where it is kept so. Add alone sums the
+// two premultiplied, and is held to the alpha once, at the end.
 //
 // In integers, premultiplied on the 16-bit scale between the steps, and
 // each step rounded to it once.
