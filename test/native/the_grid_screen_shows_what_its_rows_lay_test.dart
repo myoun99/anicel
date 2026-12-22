@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/widgets/still_raster.dart';
 
 import '../helpers/a_shown_surface.dart';
 import '../helpers/census_where_textures_are_ram.dart';
+import '../helpers/layers_added_again.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/the_apps_engine_let_go.dart';
 
@@ -803,6 +804,64 @@ void main() {
       );
       expect(shownOnly(tester), isNull, reason: 'the frame up, whole');
       expect(await shownAtTheRow(tester, view), [red, green]);
+    });
+
+    // A row whose own lay was not drawn stands drawing itself with none on
+    // the GPU to say it is up: the lay it is up by is another row's.
+    testWidgets('🚨what a row drew itself stands in the scene handed over '
+        'once, and is out of the very one another row\'s lay comes up in, '
+        'holding it too', (tester) async {
+      aSmallView(tester);
+      debugOpenEngineScreen = (_, width, height) async {
+        final each = [
+          for (var i = 0; i < 3; i += 1) shownSurfaceOf(width, height),
+        ];
+        // The second lay finds its surface gone.
+        each[1].free();
+        surfaces.addAll([each.first, surface = each.last]);
+        return ScreenTexture.debugInTurn(
+          {for (final (index, one) in each.indexed) index: one},
+          done: Future.value,
+          doneWithin: (_) => true,
+        );
+      };
+      final row = _Row(
+        () => tile,
+        drawsItself: true,
+        changed: ValueNotifier(0),
+      )..layFrom(null);
+      final other = _Row(() => tile, changed: ValueNotifier(0))..layFrom(null);
+      await tester.pumpWidget(aGrid(row, second: other));
+      await tester.pump();
+      await tester.pump();
+      row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+      await tester.pump();
+      expect(
+        tester.takeException(),
+        isStateError,
+        reason: '⛔premise: its lay was not drawn',
+      );
+      final drawn = tester.layers.whereType<OpacityLayer>().singleWhere(
+        (layer) => layer.alpha == 255,
+      );
+      expect(drawn.engineLayer, isNotNull, reason: '⛔premise: in the scene');
+      expect(
+        layersAddedAgain(tester),
+        isEmpty,
+        reason: 'it stands: handed over in no frame after the one it came in',
+      );
+
+      other.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+      // Asked before the rows see the frame up, which lets go of it.
+      ({bool stands, bool inTheScene})? asked;
+      tester.binding.addPostFrameCallback(
+        (_) => asked = (
+          stands: drawn.attached,
+          inTheScene: drawn.engineLayer != null,
+        ),
+      );
+      await tester.pump();
+      expect(asked, (stands: true, inTheScene: false));
     });
   });
 
