@@ -1271,7 +1271,26 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       return null;
     }
     final axisOffset = session.rowAxisOffset(layer.id);
-    final path = _pathKept(laneId, lane, axisOffset);
+    final halves = property == TransformPropertyId.position
+        ? kept!.keys.halves
+        : null;
+    final path = halves == null
+        ? _pathKept(
+            laneId,
+            (lane, null),
+            axisOffset,
+            () => CameraPath.ofLane(lane, axisOffset: axisOffset),
+          )
+        : _pathKept(
+            laneId,
+            (halves.x, halves.y),
+            axisOffset,
+            () => CameraPath.ofHalves(
+              halves,
+              rest: session.positionAtRest(layer),
+              axisOffset: axisOffset,
+            ),
+          );
     return path == null
         ? null
         : (
@@ -1287,30 +1306,38 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
           );
   }
 
-  /// The path [lane], shown as [laneId], walks — built again only for
-  /// another lane: its points between keys are read as the canvas asks for
-  /// them, and kept while it asks again at every step of a scrub.
+  /// The path shown as [laneId], walked by the keys of [lanes] — a lane, or
+  /// the two halves of a position told apart — as [built] builds it: again
+  /// only for other keys. Its points between keys are read as the canvas
+  /// asks for them, and kept while it asks again at every step of a scrub.
   CameraPath? _pathKept(
     String laneId,
-    PropertyTrack<CanvasPoint> lane,
+    (PropertyTrack<Object?>, PropertyTrack<Object?>?) lanes,
     int axisOffset,
+    CameraPath? Function() built,
   ) {
     if (_pathsKept[laneId] case (
-      lane: final keptLane,
+      lanes: final kept,
       axisOffset: final keptOffset,
       :final path,
-    ) when identical(keptLane, lane) && keptOffset == axisOffset) {
+    ) when identical(kept.$1, lanes.$1) &&
+        identical(kept.$2, lanes.$2) &&
+        keptOffset == axisOffset) {
       return path;
     }
-    final path = CameraPath.ofLane(lane, axisOffset: axisOffset);
-    _pathsKept[laneId] = (lane: lane, axisOffset: axisOffset, path: path);
+    final path = built();
+    _pathsKept[laneId] = (lanes: lanes, axisOffset: axisOffset, path: path);
     return path;
   }
 
   /// [_pathKept]'s, by lane — of the lanes shown now alone ([_rowPaths]).
   final Map<
     String,
-    ({PropertyTrack<CanvasPoint> lane, int axisOffset, CameraPath? path})
+    ({
+      (PropertyTrack<Object?>, PropertyTrack<Object?>?) lanes,
+      int axisOffset,
+      CameraPath? path,
+    })
   >
   _pathsKept = {};
 

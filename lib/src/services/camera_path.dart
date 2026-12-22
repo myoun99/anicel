@@ -11,7 +11,12 @@ import '../models/key_range_move.dart' show transformKeyAgreedNames;
 import '../models/property_track.dart';
 import '../models/sheet_marks.dart';
 import '../models/sheet_paint_layer.dart';
-import '../models/transform_track.dart' show pathKeySpace;
+import '../models/transform_track.dart'
+    show
+        PositionHalves,
+        pathKeySpace,
+        positionHalvesAt,
+        positionKeysPutTogether;
 import 'camera_frame_corners.dart';
 
 /// One key of a camera's path: its frame on the canvas, the colour its place
@@ -92,33 +97,63 @@ class CameraPath {
     PropertyTrack<CanvasPoint> lane, {
     int axisOffset = 0,
   }) {
-    final keys = lane.keys;
-    if (keys.length < 2) {
+    return _ofPoints(
+      [
+        for (final MapEntry(key: frame, value: key) in lane.keys.entries)
+          (frame: frame, at: key.value, name: key.name),
+      ],
+      (time, first) => lane.resolveAtTime(
+        time: time,
+        orElse: () => first,
+        space: pathKeySpace,
+      ),
+      axisOffset: axisOffset,
+    );
+  }
+
+  /// A layer's position told apart into its X and its Y, as the path the two
+  /// walk together ([ofLane]) — a point on every frame either is keyed on,
+  /// called by the name the halves keyed there agree on. A half with no key
+  /// stands at [rest]'s. It is seen, as After Effects shows it, and bent by
+  /// no handle: neither half's keys walk a path.
+  static CameraPath? ofHalves(
+    PositionHalves halves, {
+    required CanvasPoint rest,
+    int axisOffset = 0,
+  }) {
+    final keys = positionKeysPutTogether(halves, rest: rest);
+    return _ofPoints(
+      [
+        for (final MapEntry(key: frame, value: key) in keys.entries)
+          (frame: frame, at: key.value, name: key.name),
+      ],
+      (time, _) => positionHalvesAt(halves, time, () => rest),
+      axisOffset: axisOffset,
+    );
+  }
+
+  /// The path through the points [keys] stand at — [at] a time between them
+  /// where the walk is, handed the first key's place. Null where they walk
+  /// nowhere.
+  static CameraPath? _ofPoints(
+    List<({int frame, CanvasPoint at, String? name})> keys,
+    CanvasPoint Function(double time, CanvasPoint first) at, {
+    required int axisOffset,
+  }) {
+    if (keys.length < 2 || keys.every((key) => key.at == keys.first.at)) {
       return null;
     }
-    final first = keys.values.first.value;
-    if (keys.values.every((key) => key.value == first)) {
-      return null;
-    }
+    final first = keys.first.at;
     Offset pointOf(CanvasPoint value) => Offset(value.x, value.y);
     return CameraPath._(
-      (time) => [
-        pointOf(
-          lane.resolveAtTime(
-            time: time + axisOffset,
-            orElse: () => first,
-            space: pathKeySpace,
-          ),
-        ),
-      ],
+      (time) => [pointOf(at(time + axisOffset, first))],
       [
-        for (final (index, MapEntry(key: frame, :value))
-            in keys.entries.indexed)
+        for (final (index, key) in keys.indexed)
           (
-            frameIndex: frame - axisOffset,
-            corners: [pointOf(value.value)],
+            frameIndex: key.frame - axisOffset,
+            corners: [pointOf(key.at)],
             role: CameraKeyRole.at(index, keys.length),
-            name: value.name,
+            name: key.name,
           ),
       ],
     );

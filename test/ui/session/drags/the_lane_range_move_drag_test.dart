@@ -104,7 +104,8 @@ void main() {
                   trackEffects: next.effects ?? const [],
                 ),
         ),
-        laneVerbTargets: (spanLaneIds, {effects = const []}) => spanLaneIds,
+        laneVerbTargets:
+            (spanLaneIds, {effects = const [], apart = false}) => spanLaneIds,
         preview: preview,
         selectionChannel: outline,
         write: write ?? (_, _) => null,

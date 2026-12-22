@@ -60,10 +60,15 @@ List<String>? laneIdsAMoveCarries(
   required List<String> Function(
     List<String> spanLaneIds, {
     List<LayerEffect> effects,
+    bool apart,
   })
   laneVerbTargets,
 }) {
-  final laneIds = laneVerbTargets(span.spanLaneIds, effects: row.effects);
+  final laneIds = laneVerbTargets(
+    span.spanLaneIds,
+    effects: row.effects,
+    apart: row.transformTrack.halves != null,
+  );
   return rowLaneHomesKeyedWhere(rowLaneHomes(row, laneIds), span.contains)
       ? laneIds
       : null;
@@ -137,6 +142,7 @@ class LaneRangeMoveDrag {
     required List<String> Function(
       List<String> spanLaneIds, {
       List<LayerEffect> effects,
+      bool apart,
     })
     laneVerbTargets,
     required ValueNotifier<TimelineDragPreview?> preview,

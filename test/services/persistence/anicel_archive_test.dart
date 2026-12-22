@@ -8,6 +8,7 @@ import 'package:anicel/src/core/path_names.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -424,6 +425,75 @@ void main() {
       refusesNaming('format 40,'),
     );
     expect(anicelFormatVersion, greaterThan(40));
+  });
+
+  // What 1.0.0 went public writing (format 41), word for word.
+  test('🎯a position 1.0.0 saved opens whole, its keys as they were', () {
+    final project = createDefaultProject().toJson();
+    final timeline = (project['timelines'] as List).first as Map;
+    final cut = ((timeline['tracks'] as List).first as Map)['cuts'] as List;
+    final row = ((cut.first as Map)['layers'] as List).first as Map;
+    row['transform'] = {
+      'position': [
+        {
+          'index': 2,
+          'value': {'x': 10.0, 'y': 20.0},
+          'path': 'auto',
+          'name': 'A',
+        },
+        {
+          'index': 5,
+          'value': {'x': 30.0, 'y': 5.0},
+          'path': 'auto',
+          'rove': true,
+        },
+        {
+          'index': 9,
+          'value': {'x': 50.0, 'y': 40.0},
+          'path': 'auto',
+        },
+      ],
+    };
+
+    final opened = decodeAnicelProjectDocument(
+      utf8.encode(jsonEncode({'formatVersion': 41, 'project': project})),
+    );
+
+    expect(opened.savedByANewerAnicel, isFalse);
+    final track = opened
+        .project
+        .timelines
+        .first
+        .tracks
+        .first
+        .cuts
+        .first
+        .layers
+        .first
+        .transformTrack;
+    expect(track.halves, isNull);
+    expect(track.position.keys.values.map((key) => key.value), [
+      CanvasPoint(x: 10, y: 20),
+      CanvasPoint(x: 30, y: 5),
+      CanvasPoint(x: 50, y: 40),
+    ]);
+    expect(track.position.keys.values.map((key) => key.roving), [
+      false,
+      true,
+      false,
+    ]);
+    expect(track.position.namedKeysByFrame, {2: 'A'});
+  });
+
+  // Format 43 (card a-position-splits-into-its-x-and-its-y): a position told
+  // apart is two words a v42 reader passes over, so the file says it is a
+  // newer one's; what that reader stands the row by is said beside them
+  // (a_position_told_apart_keeps_its_keys_test).
+  test('🚨a file that may hold a position told apart says a format a v42 '
+      'build knows it is behind, and its bones a v41 build still reads', () {
+    expect(anicelFormatVersion, greaterThan(42));
+    expect(anicelReadableFromFormatVersion, 41);
+    expect(anicelOldestReadFormatVersion, 41);
   });
 
   test('a newer formatVersion refuses to load with a clear error', () {

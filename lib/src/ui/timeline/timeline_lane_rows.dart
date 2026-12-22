@@ -132,8 +132,8 @@ const double _laneLabelFloor = 2 * timelineFrameCellWidth;
 /// navigator stood 4px later than it fit (found by a mutant, 2026-10-16).
 const double _laneNavigatorExtent = 3 * 20;
 
-/// The stood-up chain of a linkable lane — [AppIconButtonSize.micro]'s
-/// height.
+/// The stood-up switch of a lane's value, its chain or what tells it apart
+/// — [AppIconButtonSize.micro]'s height.
 const double _laneValueLinkExtent = 18;
 
 /// Between a lane's value and what stands before it, on either axis.
@@ -358,6 +358,7 @@ class TimelineLaneControlsRow extends StatefulWidget {
       onSelectFrame != null,
       laneEdit != null,
       laneEdit?.valueLink != null,
+      laneEdit?.onTellApart != null,
       laneEdit?.command != null,
       onToggleLaneGroup != null,
       onToggleLaneGroupEnabled != null,
@@ -1520,7 +1521,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
           const SizedBox(width: 6),
         ],
         Expanded(child: label),
-        ?_valueLink(),
+        ?_valueSwitch(),
         if (graphs) ...[
           SizedBox(width: layerLaneChipsSlotWidth, child: _curveChips(drawn)),
           SizedBox(width: layerLanePinSlotWidth, child: _lanePin()),
@@ -1537,6 +1538,30 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
           child: hasValue ? _value() : null,
         ),
       ],
+    );
+  }
+
+  /// The one switch beside a lane's value: its chain, or what tells it
+  /// apart — no lane has both.
+  Widget? _valueSwitch() => _valueLink() ?? _apartSwitch();
+
+  /// The switch that tells a position apart into its X and its Y, and puts
+  /// the two together — After Effects' Separate Dimensions, on the lane
+  /// itself where a Scale wears its chain. Always on the rows that have it,
+  /// on and off told by colour ([PropertyLaneRow.apart]).
+  Widget? _apartSwitch() {
+    final tellApart = widget.laneEdit?.onTellApart;
+    final apart = lane.apart;
+    if (apart == null || tellApart == null) {
+      return null;
+    }
+    return AppIconButton(
+      keyValue: '$_keyPrefix-lane-apart-${layer.id}-${lane.laneId}',
+      tooltip: AppText.strings.tlLaneTellApart,
+      size: AppIconButtonSize.micro,
+      isSelected: apart,
+      onPressed: () => tellApart(layer, apart: !apart),
+      icon: const Icon(Icons.call_split),
     );
   }
 
@@ -1659,7 +1684,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final link = hasValue ? _valueLink() : null;
+        final link = hasValue ? _valueSwitch() : null;
         final shows = _stoodShows(
           constraints.maxHeight,
           hasValue: hasValue,

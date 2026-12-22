@@ -119,6 +119,21 @@ class TimelineFrameRangeSelection {
         endIndexExclusive: span.endExclusive,
       );
 
+  /// This selection on the rows its own are [now].
+  TimelineFrameRangeSelection followed(RowsNow now) => switch (rowsFollowed(
+    rows,
+    now,
+  )) {
+    final rows? => TimelineFrameRangeSelection(
+      layerId: layerId,
+      layerIds: layerIds,
+      rows: rows,
+      startIndex: startIndex,
+      endIndexExclusive: endIndexExclusive,
+    ),
+    null => this,
+  };
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -186,6 +201,27 @@ class TimelineLaneSelection {
   bool coversLane(LayerId layer, String lane) =>
       layer == layerId &&
       (laneIds.isEmpty ? lane == laneId : laneIds.contains(lane));
+
+  /// This selection on the lanes its own are [now].
+  TimelineLaneSelection followed(RowsNow now) {
+    final rows = rowsFollowed([
+      for (final lane in spanLaneIds) LaneRowAddress(layerId, lane),
+    ], now);
+    if (rows == null) {
+      return this;
+    }
+    final lanes = [
+      for (final row in rows)
+        if (row is LaneRowAddress) row.laneId,
+    ];
+    return TimelineLaneSelection(
+      layerId: layerId,
+      laneId: lanes.first,
+      startIndex: startIndex,
+      endIndexExclusive: endIndexExclusive,
+      laneIds: lanes,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>

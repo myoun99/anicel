@@ -1308,6 +1308,9 @@ enum AppStrings {
   String get tlLaneScale => _s('tlLaneScale');
   String get tlLaneRotation => _s('tlLaneRotation');
   String get tlLanePosition => _s('tlLanePosition');
+  String get tlLanePositionX => _s('tlLanePositionX');
+  String get tlLanePositionY => _s('tlLanePositionY');
+  String get tlLaneTellApart => _s('tlLaneTellApart');
   String get tlLaneOpacity => _s('tlLaneOpacity');
   String get tlLaneAnchorPoint => _s('tlLaneAnchorPoint');
   String get tlBypassLaneTemplate => _s('tlBypassLaneTemplate');
@@ -4771,6 +4774,9 @@ enum AppStrings {
     'tlLaneScale': 'Scale',
     'tlLaneRotation': 'Rotation',
     'tlLanePosition': 'Position',
+    'tlLanePositionX': 'X Position',
+    'tlLanePositionY': 'Y Position',
+    'tlLaneTellApart': 'Separate Dimensions',
     'tlLaneOpacity': 'Opacity',
     'tlLaneAnchorPoint': 'Anchor Point',
     'tlBypassLaneTemplate': 'Bypass {name}',
@@ -7232,6 +7238,9 @@ enum AppStrings {
     'tlLaneScale': 'スケール',
     'tlLaneRotation': '回転',
     'tlLanePosition': '位置',
+    'tlLanePositionX': 'X 位置',
+    'tlLanePositionY': 'Y 位置',
+    'tlLaneTellApart': '次元に分割',
     'tlLaneOpacity': '不透明度',
     'tlLaneAnchorPoint': 'アンカーポイント',
     'tlBypassLaneTemplate': '{name}をバイパス',
@@ -9695,6 +9704,9 @@ enum AppStrings {
     'tlLaneScale': '비율',
     'tlLaneRotation': '회전',
     'tlLanePosition': '위치',
+    'tlLanePositionX': 'X 위치',
+    'tlLanePositionY': 'Y 위치',
+    'tlLaneTellApart': '차원 분리',
     'tlLaneOpacity': '불투명도',
     'tlLaneAnchorPoint': '기준점',
     'tlBypassLaneTemplate': '{name} 우회',
@@ -12368,6 +12380,9 @@ enum AppStrings {
     'tlLaneScale': 'Échelle',
     'tlLaneRotation': 'Rotation',
     'tlLanePosition': 'Position',
+    'tlLanePositionX': 'Position X',
+    'tlLanePositionY': 'Position Y',
+    'tlLaneTellApart': 'Séparer les dimensions',
     'tlLaneOpacity': 'Opacité',
     'tlLaneAnchorPoint': "Point d'ancrage",
     'tlBypassLaneTemplate': 'Contourner {name}',
@@ -14734,6 +14749,9 @@ enum AppStrings {
     'tlLaneScale': '缩放',
     'tlLaneRotation': '旋转',
     'tlLanePosition': '位置',
+    'tlLanePositionX': 'X 位置',
+    'tlLanePositionY': 'Y 位置',
+    'tlLaneTellApart': '单独尺寸',
     'tlLaneOpacity': '不透明度',
     'tlLaneAnchorPoint': '锚点',
     'tlBypassLaneTemplate': '旁通{name}',

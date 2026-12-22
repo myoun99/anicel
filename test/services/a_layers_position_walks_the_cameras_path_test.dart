@@ -60,6 +60,46 @@ void main() {
     }
   }
 
+  group('told apart into its X and its Y', () {
+    final halves = (
+      x: PropertyTrack<double>()
+          .withKey(0, 0)
+          .withKey(10, 100)
+          .withKey(20, 200),
+      y: PropertyTrack<double>().withKey(10, 0).withKey(20, 100),
+    );
+    test('🎯it is the path the two walk together: a point on every frame '
+        'either is keyed on, and between them where the two stand', () {
+      final path = CameraPath.ofHalves(halves, rest: p(7, 7))!;
+      expect([for (final key in path.keys) key.frameIndex], [0, 10, 20]);
+      expectPoints(
+        [for (final key in path.keys) key.corners.single],
+        const [Offset.zero, Offset(100, 0), Offset(200, 100)],
+      );
+      expectPoints(path.frameAt(15), const [Offset(150, 50)]);
+    });
+
+    test('a half with no key walks at rest, on the cut\'s own frames', () {
+      final path = CameraPath.ofHalves(
+        (x: halves.x, y: PropertyTrack.empty()),
+        rest: p(7, 9),
+        axisOffset: 4,
+      )!;
+      expect(path.firstFrame, -4);
+      expectPoints(path.frameAt(1), const [Offset(50, 9)]);
+    });
+
+    test('two that move nothing walk none', () {
+      expect(
+        CameraPath.ofHalves(
+          (x: PropertyTrack<double>().withKey(3, 5), y: PropertyTrack.empty()),
+          rest: p(0, 0),
+        ),
+        isNull,
+      );
+    });
+  });
+
   test('its keys stand at their values, and between them it is where the '
       'lane takes it at that time — one trail, through every frame and the '
       'half between', () {

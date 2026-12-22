@@ -512,6 +512,40 @@ void main() {
     expect(keyedFor(1.5).length, greaterThan(2));
   });
 
+  test('🎯told apart, a row\'s X and Y are each fitted by itself: a move '
+      'along one keys nothing between on the other, and both play back', () {
+    final poses = baked(48, (f) => pose(f * f / 4, f < 24 ? 80 : 200));
+    TransformTrack fitted({required bool apart}) => transformTrackOfFramePoses(
+      {
+        for (final MapEntry(key: frame, value: pose) in poses.entries)
+          frame: (
+            pose: TransformPose(center: pose.center),
+            anchorPoint: null,
+          ),
+      },
+      keyedOn: (
+        anchorPoint: const [],
+        position: const [],
+        scale: const [],
+        rotation: const [],
+      ),
+      apart: apart,
+    );
+
+    expect(fitted(apart: false).halves, isNull, reason: 'whole unless asked');
+    final track = fitted(apart: true);
+    expect(track.position.isEmpty, isTrue);
+    expect(track.halves!.x.keys.keys, isNot(contains(23)));
+    expect(track.halves!.y.keys.keys, containsAll([23, 24]));
+    poses.forEach((frame, baked) {
+      final center = track
+          .resolveAt(frameIndex: frame, orElse: () => throw StateError('bare'))
+          .center;
+      expect(center.x, closeTo(baked.center.x, 1), reason: 'x at $frame');
+      expect(center.y, closeTo(baked.center.y, 1), reason: 'y at $frame');
+    });
+  });
+
   test('🎯a camera folder\'s anchor turning a quarter circle plays back '
       'within the pixel where the app plays it', () {
     // A quarter turn of 200 around (360, 270), over 24 frames.

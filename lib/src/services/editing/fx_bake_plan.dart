@@ -1599,7 +1599,16 @@ TransformTrack _transformKept(TransformTrack track, _Keeping keeping) {
       placeValues,
       rest: rest.center,
     ),
-    position: keeping.lane(track.position, placeValues, rest: rest.center),
+    position: track.halves == null
+        ? keeping.lane(track.position, placeValues, rest: rest.center)
+        : track.position,
+    halves: switch (track.halves) {
+      (:final x, :final y) => (
+        x: keeping.lane(x, numberValues, rest: rest.center.x),
+        y: keeping.lane(y, numberValues, rest: rest.center.y),
+      ),
+      null => null,
+    },
     scale: keeping.lane(
       track.scale,
       scaleValues,

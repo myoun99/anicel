@@ -1,11 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_editing.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
+import 'package:anicel/src/ui/timeline/lane_row_slice.dart';
 import 'package:anicel/src/ui/timeline/lane_span_keys_shift.dart';
 import 'package:anicel/src/ui/timeline/property_lane_lens.dart';
 import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart';
@@ -43,6 +46,7 @@ void main() {
     TransformTrack allKeyed() => TransformTrack.properties(
       anchorPoint: keyed(CanvasPoint(x: 1, y: 1), at: 1),
       position: keyed(CanvasPoint(x: 2, y: 2), at: 2),
+      halves: null,
       scale: keyed(uniformScale(1.5), at: 3),
       rotation: keyed(30.0, at: 4),
       opacity: keyed(0.5, at: 5),
@@ -64,6 +68,56 @@ void main() {
           );
         }
       }
+    });
+
+    test('🎯a position told apart: each half reads and writes its own, and '
+        'the lane of the kind the row has not reads no key and writes none', () {
+      final whole = allKeyed();
+      final apart = whole.withPositionHalves((
+        x: keyed(2.0, at: 6),
+        y: keyed(3.0, at: 7),
+      ));
+      final (x, y) = (
+        transformLaneLens('position-x')!,
+        transformLaneLens('position-y')!,
+      );
+      final position = transformLaneLens('position')!;
+
+      expect(x.keyFrames(apart), {6});
+      expect(y.keyFrames(apart), {7});
+      expect(position.keyFrames(apart), isEmpty);
+      final cleared = x.update(apart, clear)!;
+      expect(cleared.halves!.x.isEmpty, isTrue);
+      expect(cleared.halves!.y, apart.halves!.y);
+      expect(cleared.scale, apart.scale);
+      expect(position.update(apart, clear), apart);
+
+      expect(x.keyFrames(whole), isEmpty);
+      expect(x.update(whole, clear), whole);
+      expect(y.update(whole, clear), whole);
+
+      // And the two rows show their own halves: what an edit of the one
+      // leaves alone is the same object still.
+      Layer rowOf(TransformTrack track) => Layer(
+        id: const LayerId('l'),
+        name: 'l',
+        frames: const [],
+        transformTrack: track,
+      );
+      expect(
+        identical(
+          laneRowSlice(rowOf(cleared), 'position-y'),
+          laneRowSlice(rowOf(apart), 'position-y'),
+        ),
+        isTrue,
+      );
+      expect(
+        identical(
+          laneRowSlice(rowOf(cleared), 'position-x'),
+          laneRowSlice(rowOf(apart), 'position-x'),
+        ),
+        isFalse,
+      );
     });
 
     test('an id off the table is null, and its key frames are empty', () {

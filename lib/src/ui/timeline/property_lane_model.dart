@@ -131,6 +131,7 @@ class PropertyLaneRow {
     this.choiceHeld,
     this.scrubValue,
     this.linkable = false,
+    this.apart,
     this.showsKeyNavigator = true,
     this.isGroupHeader = false,
     this.groupExpanded = false,
@@ -268,6 +269,13 @@ class PropertyLaneRow {
   /// ⛔The lane carries it, as it carries [colorCanBeNone]: nothing
   /// downstream switches on a lane id to find out.
   final bool linkable;
+
+  /// The switch that tells a position apart into its X and its Y — After
+  /// Effects' Separate Dimensions — on the lanes that wear it: off on the
+  /// position whole, on on each of its halves. Null on every other lane.
+  /// The label cell wears it where a chain would stand
+  /// ([PropertyLaneEditCallbacks.onTellApart]).
+  final bool? apart;
 
   /// Whether the label cell shows the keyframe navigator (◀ ◆ ▶). Lanes
   /// without key semantics (an SE row's one-value Pan) hide it.
@@ -575,6 +583,7 @@ class PropertyLaneEditCallbacks {
     this.onSetKeySides,
     this.onPreviewKeySides,
     this.valueLink,
+    this.onTellApart,
     this.keyedNow,
     this.valueNow,
     this.command,
@@ -668,6 +677,10 @@ class PropertyLaneEditCallbacks {
   /// off their rows.
   final PropertyLaneValueLink? valueLink;
 
+  /// A [PropertyLaneRow.apart] lane's switch pressed: the position told
+  /// apart, or put together again. Null leaves the switch off their rows.
+  final void Function(Layer layer, {required bool apart})? onTellApart;
+
   /// These edits, landing on [layer] whichever row hands them over — a row
   /// that wears a layer under an address of its own (the storyboard's
   /// camera row, whose lanes are those of the camera of the cut it stands
@@ -677,6 +690,7 @@ class PropertyLaneEditCallbacks {
     final previewValue = onPreviewValue;
     final setKeySides = onSetKeySides;
     final previewKeySides = onPreviewKeySides;
+    final tellApart = onTellApart;
     final keyed = keyedNow;
     final value = valueNow;
     final command = this.command;
@@ -708,6 +722,9 @@ class PropertyLaneEditCallbacks {
           : (_, lane, frameIndex, sides) =>
                 previewKeySides(layer, lane, frameIndex, sides),
       valueLink: valueLink,
+      onTellApart: tellApart == null
+          ? null
+          : (_, {required apart}) => tellApart(layer, apart: apart),
       keyedNow: keyed == null
           ? null
           : (_, lane, frameIndex) => keyed(layer, lane, frameIndex),

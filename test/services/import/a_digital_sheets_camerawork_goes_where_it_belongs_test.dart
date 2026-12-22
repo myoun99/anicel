@@ -213,6 +213,7 @@ void main() {
       TransformTrack.properties(
         anchorPoint: PropertyTrack.empty(),
         position: PropertyTrack.empty(),
+        halves: null,
         scale: PropertyTrack(
           keys: {
             0: PropertyKey(CanvasPoint(x: 1, y: 1), outgoing: out),

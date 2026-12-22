@@ -42,7 +42,12 @@ List<String> canvasPathLanesOn(String laneId, List<LayerEffect> effects) {
   }
   final address = parseEffectLaneId(laneId);
   if (address == null) {
-    return [if (laneWalksAPath(laneId)) laneId];
+    return switch (laneId) {
+      // The path is the two halves' together, whichever is stood on: a
+      // number of its own walks none.
+      'position-x' || 'position-y' => const ['position'],
+      _ => [if (laneWalksAPath(laneId)) laneId],
+    };
   }
   return [
     for (final effect in effects)

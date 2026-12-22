@@ -11,6 +11,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/media_reference.dart';
+import 'package:anicel/src/models/position_told_apart.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/transform_track.dart';
 
@@ -44,6 +45,86 @@ void main() {
     expect(moved.keyframeAt(0)!.rotationDegrees, 12);
     expect(moved.keyframeAt(8)!.center.x, 260);
     expect(moved.keyframeAt(8)!.center.y, 225);
+  });
+
+  group('a position told apart goes where the whole one goes', () {
+    TransformTrack track(PropertyTrack<CanvasPoint> position) =>
+        TransformTrack.empty().copyWith(position: position);
+    TransformTrack apart(TransformTrack track) =>
+        positionToldApart(track, heldElsewhere: (_, _) => null);
+    final keyed = PropertyTrack(
+      keys: {
+        0: PropertyKey(CanvasPoint(x: 100, y: 50)),
+        8: PropertyKey(CanvasPoint(x: 300, y: 200)),
+      },
+    );
+    final walks = {
+      'the centre with the content': resizeWalk(
+        dx: 10,
+        dy: 10,
+        centreDx: 10,
+        centreDy: 10,
+      ),
+      'the content alone, across': resizeWalk(
+        dx: 40,
+        dy: 0,
+        centreDx: 20,
+        centreDy: 0,
+      ),
+      'a fit': resizeWalk(
+        dx: 12,
+        dy: -3,
+        centreDx: 12,
+        centreDy: -3,
+        sx: 0.5,
+        sy: 0.25,
+      ),
+    };
+    for (final MapEntry(key: name, value: walk) in walks.entries) {
+      for (final (kind, position) in [
+        ('keyed', keyed),
+        ('unkeyed', PropertyTrack<CanvasPoint>.empty()),
+      ]) {
+        test('$name, $kind', () {
+          CanvasPoint standsAt(CutCamera camera, int frame) =>
+              camera.track
+                  .resolveAt(
+                    frameIndex: frame,
+                    orElse: () => TransformPose(
+                      center: CanvasPoint(x: -1, y: -1),
+                    ),
+                  )
+                  .center;
+          final whole = carryCutCamera(
+            CutCamera.fromTrack(track(position)),
+            walk,
+            from: _canvas,
+          );
+          final halves = carryCutCamera(
+            CutCamera.fromTrack(apart(track(position))),
+            walk,
+            from: _canvas,
+          );
+          expect(halves.track.halves, isNotNull);
+          if (whole.track.position.isEmpty) {
+            expect(halves.track.isEmpty, isTrue);
+            return;
+          }
+          // A half the walk leaves alone is keyed nowhere, and reads its
+          // rest: the whole's key says it there.
+          for (final frame in [0, 5, 8]) {
+            final (one, two) = (standsAt(whole, frame), standsAt(halves, frame));
+            if (halves.track.halves!.x.isNotEmpty) {
+              expect(two.x, closeTo(one.x, 1e-9), reason: 'x at $frame');
+            }
+            if (halves.track.halves!.y.isNotEmpty) {
+              expect(two.y, closeTo(one.y, 1e-9), reason: 'y at $frame');
+            }
+          }
+          expect(halves.track.halves!.x.isNotEmpty, isTrue);
+        });
+      }
+    }
   });
 
   test('an empty camera on a resize that moves the centre with the content '

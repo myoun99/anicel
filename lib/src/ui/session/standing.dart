@@ -83,6 +83,7 @@ class Standing {
     required bool Function(LayerId layerId) fxEnabledOf,
     required bool Function(Cut cut, LayerId? layerId) cutHasLayer,
     required bool Function(LayerId layerId, String laneId) hasLane,
+    required List<String> Function(LayerId layerId, String laneId) lanesNow,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
@@ -99,7 +100,8 @@ class Standing {
        _railView = railView,
        _fxEnabledOf = fxEnabledOf,
        _cutHasLayer = cutHasLayer,
-       _rowHasLane = hasLane;
+       _rowHasLane = hasLane,
+       _lanesNow = lanesNow;
 
   final RangeSelections _rangeSelections;
 
@@ -116,6 +118,10 @@ class Standing {
   /// Whether a row still has a lane ([LaneVerbs.hasLane]), asked through the
   /// session, which builds the lane verbs on this object.
   final bool Function(LayerId layerId, String laneId) _rowHasLane;
+
+  /// The lanes a row has in a lane's place now ([LaneVerbs.lanesNow]), asked
+  /// through the session as [_rowHasLane] is.
+  final List<String> Function(LayerId layerId, String laneId) _lanesNow;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -320,6 +326,36 @@ class Standing {
     }
     seatVerbRowOnActiveLayer();
   }
+
+  /// A position told apart into its X and its Y, or put together again, is
+  /// no lane of its row any more: where each panel stands and what is
+  /// selected FOLLOW it onto the lanes that take its place — what disappears
+  /// never keeps them (THE FOLD LAW, R5 #11). The session asks it with every
+  /// change it announces, so its switch, an undo, a redo and a cut whose
+  /// camera is the other way are one answer.
+  void followPositions() {
+    _rangeSelections.followRows(_rowsNow);
+    final timeline = _timelineRow;
+    final rail = _storyboardRow;
+    _timelineRow = timeline == null ? null : _rowsNow(timeline).first;
+    _storyboardRow = rail == null ? null : _rowsNow(rail).first;
+    if (_timelineRow != timeline || _storyboardRow != rail) {
+      publishCurrentRow();
+    }
+  }
+
+  /// What stands in [row]'s place now — of the row in hand, for a conte or a
+  /// camera row of the storyboard's rail.
+  List<TimelineRowAddress> _rowsNow(TimelineRowAddress row) => switch (row) {
+    LaneRowAddress(:final layerId, :final laneId) => [
+      for (final lane in _lanesNow(
+        _rowSelectionVerbs.layerActedOn(layerId),
+        laneId,
+      ))
+        LaneRowAddress(layerId, lane),
+    ],
+    _ => [row],
+  };
 
   /// F-20, the DELETE half: a row whose layer no longer exists is not a
   /// deliberate stand anywhere — it is a dangling id. A row that still

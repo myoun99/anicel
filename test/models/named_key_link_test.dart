@@ -407,6 +407,7 @@ void main() {
     }) => TransformTrack.properties(
       anchorPoint: PropertyTrack.empty(),
       position: PropertyTrack.empty(),
+      halves: null,
       scale: scale ?? PropertyTrack.empty(),
       rotation: rotation ?? PropertyTrack.empty(),
       opacity: PropertyTrack.empty(),

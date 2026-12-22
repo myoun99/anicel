@@ -49,6 +49,9 @@ void main() {
     }
     expect(on('position'), ['position']);
     expect(on('anchor-point'), ['anchor-point']);
+    // Told apart, the X and the Y walk the one path together.
+    expect(on('position-x'), ['position']);
+    expect(on('position-y'), ['position']);
     for (final lane in ['scale', 'rotation', 'opacity']) {
       expect(on(lane), isEmpty, reason: lane);
     }

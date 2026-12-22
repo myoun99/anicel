@@ -1,5 +1,20 @@
+import '../core/collection_equality.dart';
 import 'layer_id.dart';
 import 'track_id.dart';
+
+/// What stands in a row's place now: itself, or the rows that took it.
+typedef RowsNow = List<TimelineRowAddress> Function(TimelineRowAddress row);
+
+/// [rows] each as [now] names it — null where that is what they are, so a
+/// selection nothing happened to is the one it was.
+List<TimelineRowAddress>? rowsFollowed(
+  List<TimelineRowAddress> rows,
+  RowsNow now,
+) {
+  final next = <TimelineRowAddress>{for (final row in rows) ...now(row)}
+      .toList();
+  return listEquals(next, rows) ? null : next;
+}
 
 /// WHICH row a timeline-grammar gesture is on.
 ///

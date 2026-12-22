@@ -257,6 +257,7 @@ void main() {
             ),
           },
         ),
+        halves: null,
         scale: PropertyTrack(
           keys: {6: PropertyKey(CanvasPoint(x: 1.5, y: 1.5))},
         ),
@@ -391,6 +392,54 @@ void main() {
     );
     expect(valuesOf(track.anchorPoint), {2: offMiddle});
     expect(strayed(row, track, frames(30)), lessThanOrEqualTo(1 + 1e-9));
+  });
+
+  test('🎯a row whose position is told apart stays so where the two moves '
+      'are carried frame by frame — its X and its Y each keyed by itself, '
+      'the picture where it was', () {
+    final row = paper(
+      laid: TransformPose(center: offMiddle),
+      fx: TransformTrack.empty().copyWith(
+        rotation: PropertyTrack<double>().withKey(0, 0).withKey(24, 40),
+      ),
+      own: TransformTrack.empty().withPositionHalves((
+        x: PropertyTrack<double>().withKey(0, 200).withKey(24, 260),
+        y: PropertyTrack.empty(),
+      )),
+    );
+
+    final track = carried(row)!;
+    expect(track.halves, isNotNull);
+    expect(track.position.isEmpty, isTrue);
+    expect(track.halves!.x.keys.keys, containsAll(<int>[0, 24]));
+    expect(strayed(row, track, frames(30)), lessThanOrEqualTo(1 + 1e-9));
+  });
+
+  test('one told apart that stands still under a still file stands told '
+      'apart still, and under a moving one takes the file\'s keys whole', () {
+    final apart = TransformTrack.empty().withPositionHalves((
+      x: PropertyTrack<double>().withKey(0, 230),
+      y: PropertyTrack.empty(),
+    ));
+    final still = paper(
+      laid: TransformPose(center: offMiddle),
+      pose: TransformPose.uniform(center: offMiddle, zoom: 2),
+      own: apart,
+    );
+    expect(carried(still)!.halves, isNotNull);
+    expect(strayed(still, carried(still)!, frames(30)), lessThan(1e-6));
+
+    final moving = paper(
+      laid: TransformPose(center: offMiddle),
+      fx: TransformTrack.empty().copyWith(
+        position: PropertyTrack<CanvasPoint>()
+            .withKey(0, offMiddle)
+            .withKey(24, CanvasPoint(x: 190, y: 110)),
+      ),
+      own: apart,
+    );
+    expect(carried(moving)!.halves, isNull);
+    expect(strayed(moving, carried(moving)!, frames(30)), lessThan(1e-6));
   });
 
   test('🎯frame by frame, a lane is keyed on every frame either move keys '

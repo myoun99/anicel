@@ -71,6 +71,15 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v44 (2026-12-22, card `a-position-splits-into-its-x-and-its-y`): a
+/// transform whose position is told apart keys its X and its Y
+/// (`positionX`, `positionY` — both there, keyed or not), and says the two
+/// put together as `position` beside them (`TransformTrack.toJson`). A v43
+/// reader passes the two over and stands the row where they do on every key
+/// — straight between, where they ease apart — so the file's bones stay
+/// v41's ([anicelReadableFromFormatVersion]); a transform never told apart
+/// is written as it was, and a v43 file opens here unchanged.
+///
 /// v43 (2026-12-22, F-744 — 유저: 「글로벌아닌이상 링크되야하고」): a 겸용's
 /// direction rows are linked, as every row its cut holds is. A file from
 /// before holds them apart, and nothing in it says so but its format: they
@@ -678,7 +687,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 43;
+const int anicelFormatVersion = 44;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).

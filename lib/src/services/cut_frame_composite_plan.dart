@@ -111,10 +111,7 @@ TransformPose? resolveLayerPoseAt({
   required int frameIndex,
 }) {
   final track = layer.transformTrack;
-  if (track.anchorPoint.isEmpty &&
-      track.position.isEmpty &&
-      track.scale.isEmpty &&
-      track.rotation.isEmpty) {
+  if (!track.poses) {
     return null;
   }
   return track.resolveAt(
@@ -903,12 +900,7 @@ LayerPoseSample? _folderPoseAt(
   CanvasSize canvasSize,
 ) {
   final track = folder.transformTrack;
-  final hasGeometry =
-      track.anchorPoint.isNotEmpty ||
-      track.position.isNotEmpty ||
-      track.scale.isNotEmpty ||
-      track.rotation.isNotEmpty;
-  if (!folder.transformEnabled || !hasGeometry) {
+  if (!folder.transformEnabled || !track.poses) {
     return null;
   }
   final read = folder.transformReadFrame(frameIndex);

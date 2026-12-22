@@ -114,9 +114,13 @@ bool cameraPosePlays(CameraPose played, CameraPose shown) =>
 /// or every one does. A frame not given is one the file shows nothing on
 /// (a 2D camera folder between its clips): no way is fitted to it, and the
 /// keys either side join over it.
+///
+/// [apart]: the position in its X and its Y, each fitted by itself — a row
+/// whose position was told apart, keyed anew, stays so.
 TransformTrack transformTrackOfFramePoses(
   Map<int, LayerPoseSample> byFrame, {
   required TransformKeyFrames keyedOn,
+  bool apart = false,
 }) {
   if (byFrame.isEmpty) {
     return TransformTrack.empty();
@@ -129,6 +133,12 @@ TransformTrack transformTrackOfFramePoses(
         anchors.every((anchor) => anchor != null),
     'Some frames of a transform have an anchor and some do not.',
   );
+  PropertyTrack<double> half(double Function(CanvasPoint center) of) =>
+      _LaneKeys(
+        frames,
+        [for (final sample in samples) of(sample.pose.center)],
+        _halfLane,
+      ).keyedOn(keyedOn.position);
   return TransformTrack.properties(
     anchorPoint: anchors.first == null
         ? PropertyTrack.empty()
@@ -137,11 +147,16 @@ TransformTrack transformTrackOfFramePoses(
             anchors.nonNulls.toList(),
             _anchorLane,
           ).keyedOn(keyedOn.anchorPoint),
-    position: _LaneKeys(
-      frames,
-      [for (final sample in samples) sample.pose.center],
-      _positionLane,
-    ).keyedOn(keyedOn.position),
+    position: apart
+        ? PropertyTrack.empty()
+        : _LaneKeys(
+            frames,
+            [for (final sample in samples) sample.pose.center],
+            _positionLane,
+          ).keyedOn(keyedOn.position),
+    halves: apart
+        ? (x: half((center) => center.x), y: half((center) => center.y))
+        : null,
     scale: _LaneKeys(
       frames,
       [for (final sample in samples) sample.pose.scale],
@@ -213,6 +228,14 @@ const _positionLane = _TransformLane<CanvasPoint>(
   _pointTolerance,
   _pointDigit,
   bentWays: _bentWays,
+);
+
+/// The X or the Y of a position told apart: a pixel, as the whole's is.
+final _halfLane = _TransformLane<double>(
+  doubleKeySpace,
+  (played, shown) => (played - shown).abs(),
+  _pointTolerance,
+  _pointDigit,
 );
 
 const _scaleLane = _TransformLane<CanvasPoint>(

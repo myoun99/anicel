@@ -1402,7 +1402,7 @@ class EditorSessionManager extends ChangeNotifier
   );
 
   // Where the user stands (Round 6): cut, row and layer.
-  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId), hasLane: (layerId, laneId) => laneVerbs.hasLane(layerId, laneId));
+  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId), hasLane: (layerId, laneId) => laneVerbs.hasLane(layerId, laneId), lanesNow: (layerId, laneId) => laneVerbs.lanesNow(layerId, laneId));
 
   // I-41: every door that MOVES where the user stands — the cut, the row,
   // the frame, the gap — first walks off ([HistoryPlaces.leave]): the last
@@ -2727,6 +2727,11 @@ class EditorSessionManager extends ChangeNotifier
         CanvasPoint(x: space.width / 2, y: space.height / 2);
   }
 
+  /// Where [layer] stands with no key on its position: the middle of its
+  /// pose space.
+  CanvasPoint positionAtRest(Layer layer) =>
+      layerIdentityPose(_poseSpaceOf(layer)).center;
+
   /// The space [layer] is posed in ([rowPoseSpace]): the shot, or the
   /// canvas of the cut writing it.
   CanvasSize _poseSpaceOf(Layer layer) => rowPoseSpace(
@@ -4036,13 +4041,15 @@ class EditorSessionManager extends ChangeNotifier
   /// program moved ([Standing.followActiveLayer], F-183 ③) — the one point
   /// every door that moves it passes, collaborators' and this class's own.
   /// The conte rows the selection and the rail's stand hold follow their
-  /// rows' seats there too ([Standing.followConteSeats], F-322), and the cut
-  /// stood in and the rail's row are told ([Standing.followStoodCut],
-  /// [Standing.followRailRow]).
+  /// rows' seats there too ([Standing.followConteSeats], F-322), and whatever
+  /// holds a position follows it told apart ([Standing.followPositions]);
+  /// then the cut stood in and the rail's row are told
+  /// ([Standing.followStoodCut], [Standing.followRailRow]).
   void _followTheAnnouncement() {
     rowSelectionVerbs.followConteSeats();
     standing.followConteSeats();
     standing.followActiveLayer();
+    standing.followPositions();
     standing.followStoodCut();
     standing.followRailRow();
   }

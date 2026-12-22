@@ -46,6 +46,7 @@ MediaReference _placed() =>
         position: PropertyTrack(
           keys: {0: PropertyKey(CanvasPoint(x: 100, y: 120))},
         ),
+        halves: null,
         scale: PropertyTrack(
           keys: {
             0: PropertyKey(CanvasPoint(x: 0.5, y: 0.5)),

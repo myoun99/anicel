@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 
 import 'camera_pose.dart';
+import 'canvas_size.dart';
 import 'property_track.dart';
 import 'transform_track.dart';
 
@@ -69,7 +70,10 @@ class CutCamera {
     return CutCamera.fromTrack(track.withoutKeyframe(frameIndex));
   }
 
-  Map<String, dynamic> toJson() => track.toJson();
+  /// As saved by a cut of [canvas], whose middle it rests on.
+  Map<String, dynamic> toJson({CanvasSize? canvas}) => track.toJson(
+    rest: canvas == null ? null : defaultCameraPoseFor(canvas).center,
+  );
 
   factory CutCamera.fromJson(Map<String, dynamic> json) {
     return CutCamera.fromTrack(TransformTrack.fromJson(json));
@@ -249,6 +253,10 @@ CutCamera _cameraWithEachLane(
   final next = TransformTrack.properties(
     anchorPoint: edit(track.anchorPoint),
     position: edit(track.position),
+    halves: switch (track.halves) {
+      (:final x, :final y) => (x: edit(x), y: edit(y)),
+      null => null,
+    },
     scale: edit(track.scale),
     rotation: edit(track.rotation),
     opacity: edit(track.opacity),

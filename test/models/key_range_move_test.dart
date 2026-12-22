@@ -26,6 +26,7 @@ void main() {
         2,
         CanvasPoint(x: 1, y: 1),
       ),
+      halves: null,
       scale: PropertyTrack<CanvasPoint>().withKey(4, uniformScale(1.5)),
       rotation: PropertyTrack<double>().withKey(7, 45),
       opacity: PropertyTrack<double>().withKey(2, 0.5).withKey(9, 1.0),
@@ -92,6 +93,7 @@ void main() {
             ),
         },
       ),
+      halves: null,
       scale: PropertyTrack<CanvasPoint>(
         keys: {
           for (final entry in scale.entries)

@@ -10,8 +10,17 @@ import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/position_told_apart.dart';
 import '../../models/property_track.dart'
-    show KeyExit, KeyPath, KeySide, KeySidesEdit, KeyTypePick, PropertyKey;
+    show
+        KeyExit,
+        KeyPath,
+        KeySide,
+        KeySidesEdit,
+        KeyTypePick,
+        NamedKeyValue,
+        PropertyKey,
+        PropertyTrack;
 import '../../models/se_name_tag.dart' show SeNameTag, SeNameTagTrack;
 import '../../models/se_sound.dart' show SeSound;
 import '../../models/timeline_frame_range.dart';
@@ -47,6 +56,8 @@ import '../timeline/reference_lane_policy.dart'
         referenceScaleForm;
 import '../timeline/transform_lane_editing.dart'
     show
+        laneIdsHeldAs,
+        positionHalfLaneIds,
         transformTrackWithGroupReset,
         transformTrackWithLaneKeyToggled,
         transformTrackWithLaneKeysWritten,
@@ -86,7 +97,7 @@ import '../timeline/transform_lane_policy.dart'
         cameraPropertyLanes,
         headerLeadsTransform,
         transformGroupHeaderLane,
-        transformLaneDisplayOrder;
+        transformLaneOrder;
 import '../timeline/timeline_drag_preview.dart'
     show
         LaneEditPreview,
@@ -287,9 +298,13 @@ class LaneVerbs {
   /// SHOWS: the header band paints its members' key union, so a move that
   /// grabs it moves those keys ("한번에 잡아 이동"). Keeping the two apart
   /// is the whole of #20 — one used to be doing the other's job.
+  ///
+  /// [effects] and [apart] are what the row shows under them: its chain, and
+  /// whether its position is told apart ([transformLaneOrder]).
   List<String> laneVerbTargets(
     List<String> spanLaneIds, {
     List<LayerEffect> effects = const [],
+    bool apart = false,
   }) {
     final targets = <String>[];
     void add(String laneId) {
@@ -300,7 +315,7 @@ class LaneVerbs {
 
     for (final laneId in spanLaneIds) {
       if (laneId == transformGroupHeaderLane.laneId) {
-        transformLaneDisplayOrder.forEach(add);
+        transformLaneOrder(apart: apart).forEach(add);
         continue;
       }
       // The name-tag header stands for its members, exactly as the
@@ -309,7 +324,7 @@ class LaneVerbs {
       // (F-374).
       if (laneId == seNameTagGroupLaneId) {
         seNameTagLaneDisplayOrder.forEach(add);
-        transformLaneDisplayOrder.forEach(add);
+        transformLaneOrder(apart: apart).forEach(add);
         continue;
       }
       if (laneId == seSoundGroupLaneId) {
@@ -1235,6 +1250,44 @@ class LaneVerbs {
     }
   }
 
+  /// The position of [layerId]'s row told [apart] into its X and its Y, or
+  /// put together again — After Effects' Separate Dimensions, on every rail
+  /// that draws the lane, one undo ([positionToldApart],
+  /// [positionPutTogether]). Returns whether it did: a row with no paper to
+  /// stand on, or already so, is left alone.
+  bool setPositionApart(LayerId layerId, {required bool apart}) {
+    final layer = laneVerbLayerFor(layerId);
+    final paper = layer == null ? null : _paperOf(layer);
+    if (layer == null || paper == null) {
+      return false;
+    }
+    NamedKeyValue<Object?>? heldElsewhere(
+      TransformPropertyId property,
+      String name,
+    ) => switch (_laneTransformHoldingName(layer, property, name)) {
+      final holder? =>
+        transformLaneOf(holder, property).keyForName(name)?.held,
+      null => null,
+    };
+    final track = _laneTransformTrackOf(layer);
+    final next = apart
+        ? positionToldApart(track, heldElsewhere: heldElsewhere)
+        : positionPutTogether(
+            track,
+            rest: layerIdentityPose(paper).center,
+            heldElsewhere: heldElsewhere,
+          );
+    if (identical(next, track)) {
+      return false;
+    }
+    _commitTransformTrack(
+      layer,
+      next,
+      description: apart ? 'Separate dimensions' : 'Join dimensions',
+    );
+    return true;
+  }
+
   /// A group header's basis chip (I-120-Q10), dispatched as its switch is
   /// ([toggleLaneGroupEnabled]): the Transform's is the row's own
   /// field, an effect's is that effect's. A pick of what it already reads
@@ -1358,6 +1411,24 @@ class LaneVerbs {
     ),
     null => null,
   };
+
+  /// The lanes the row [layerId] names has in [laneId]'s place: itself, but
+  /// for a lane of a position that stands the other way now
+  /// ([laneIdsHeldAs]).
+  List<String> lanesNow(LayerId layerId, String laneId) {
+    final layer = switch (transformPropertyOfLaneId(laneId)) {
+      TransformPropertyId.position ||
+      TransformPropertyId.positionX ||
+      TransformPropertyId.positionY => laneVerbLayerFor(layerId),
+      _ => null,
+    };
+    return layer == null
+        ? [laneId]
+        : laneIdsHeldAs(
+            laneId,
+            apart: _laneTransformTrackOf(layer).halves != null,
+          );
+  }
 
   /// Whether the row [layerId] names still has the lane [laneId]: an effect
   /// goes, and a reference, and their lanes with them.
@@ -1683,18 +1754,22 @@ class LaneVerbs {
     return LaneEditPreview.row(row: forms.shown, globalRow: forms.global);
   }
 
-  /// The lanes a verb may act on for [layer]. The CAMERA row draws only
+  /// The lanes a verb may act on for [layer] — those the row has: a range
+  /// left on a position since told apart, or put together, names a lane that
+  /// is gone ([transformTrackHasLane]). The CAMERA row draws only
   /// position/scale/rotation ([timelineLanesForLayer] builds its lanes
   /// without anchor and opacity), so a GROUP-header span — which expands
   /// to every transform lane — must not key two lanes that row has no way
   /// to show, move or delete.
   List<String> _laneVerbTargetsFor(Layer layer, List<String> targets) {
-    if (layer.kind != LayerKind.camera) {
-      return targets;
-    }
-    return targets
-        .where((laneId) => laneId != 'anchor-point' && laneId != 'opacity')
-        .toList();
+    final track = _laneTransformTrackOf(layer);
+    final camera = layer.kind == LayerKind.camera;
+    bool has(String laneId) => switch (transformPropertyOfLaneId(laneId)) {
+      TransformPropertyId.anchorPoint || TransformPropertyId.opacity => !camera,
+      final property? => transformTrackHasLane(track, property),
+      null => true,
+    };
+    return targets.where(has).toList();
   }
 
   /// The value a lane verb freezes at [frameIndex]. The camera's pose does
@@ -1764,7 +1839,11 @@ class LaneVerbs {
     }
     final targets = _laneVerbTargetsFor(
       layer,
-      laneVerbTargets(lane.spanLaneIds, effects: layer.effects),
+      laneVerbTargets(
+        lane.spanLaneIds,
+        effects: layer.effects,
+        apart: _laneTransformTrackOf(layer).halves != null,
+      ),
     );
     final subject = laneEditSubjectOf(layer);
     return (
@@ -1920,18 +1999,24 @@ class LaneVerbs {
   }
 
   /// [copy]'s lanes on [layerId] from [start]: the lanes it was copied off,
-  /// by their ids, over the frames it spans.
-  static TimelineLaneSelection _lanesOfCopyOn(
+  /// by their ids, over the frames it spans — its position as that row has
+  /// it, whole or told apart ([_positionAsHeldBy]).
+  TimelineLaneSelection _lanesOfCopyOn(
     LayerId layerId,
     KeyCopy copy, {
     required int start,
-  }) => TimelineLaneSelection(
-    layerId: layerId,
-    laneId: copy.lanes.first.laneId,
-    startIndex: start,
-    endIndexExclusive: start + copy.length,
-    laneIds: [for (final lane in copy.lanes) lane.laneId],
-  );
+  }) {
+    final laneIds = {
+      for (final lane in copy.lanes) ...lanesNow(layerId, lane.laneId),
+    }.toList();
+    return TimelineLaneSelection(
+      layerId: layerId,
+      laneId: laneIds.first,
+      startIndex: start,
+      endIndexExclusive: start + copy.length,
+      laneIds: laneIds,
+    );
+  }
 
   /// [copy]'s keys put down on [layerId]'s lanes of the ids they were copied
   /// off, from [start] with the [liftCount] frames there replaced — beside
@@ -2060,7 +2145,14 @@ class LaneVerbs {
     }
     final pasted = _keysSplicedInto(
       scope,
-      _keysPairedWith(copy.lanes, _pasteTargetsOf(scope.homes)),
+      _keysPairedWith(
+        _positionAsHeldBy(
+          scope.homes.own,
+          copy.lanes,
+          rest: _laneResolvedPose(scope.layer, lane.startIndex).center,
+        ),
+        _pasteTargetsOf(scope.homes),
+      ),
       (
         start: lane.startIndex,
         liftCount: liftCount,
@@ -2187,6 +2279,54 @@ class LaneVerbs {
       joins.add(key.name!);
     }
     return key.withHeld(held.held);
+  }
+
+  /// [copied] with its position as [home] has its own — told apart, or
+  /// whole — where the copy holds it the other way: the keys land on the
+  /// lanes that say the same place there ([positionKeysToldApart],
+  /// [positionKeysPutTogether]). A half copied with no key stands at
+  /// [rest]'s: where the row does as the keys land.
+  static List<LaneKeys> _positionAsHeldBy(
+    LaneHome<TransformTrack> home,
+    List<LaneKeys> copied, {
+    required CanvasPoint rest,
+  }) {
+    LaneKeys? lane(String laneId) =>
+        copied.where((lane) => lane.laneId == laneId).firstOrNull;
+    LaneKeys laneOf(String laneId, Map<int, PropertyKey<Object?>> keys) => (
+      laneId: laneId,
+      keys: keys,
+      walksAPath: home.walksAPath(laneId),
+      shown: (held) => home.lensOf(laneId)?.numberShown(home.keys, held),
+    );
+    if (home.laneIds.any(positionHalfLaneIds.contains)) {
+      final whole = lane('position');
+      if (whole == null) {
+        return copied;
+      }
+      final (:x, :y) = positionKeysToldApart(whole.keys.cast());
+      return [
+        for (final lane in copied)
+          if (lane == whole) ...[
+            laneOf('position-x', x),
+            laneOf('position-y', y),
+          ] else
+            lane,
+      ];
+    }
+    final x = lane('position-x');
+    final y = lane('position-y');
+    if (!home.laneIds.contains('position') || x == null || y == null) {
+      return copied;
+    }
+    final together = positionKeysPutTogether((
+      x: PropertyTrack(keys: x.keys.cast()),
+      y: PropertyTrack(keys: y.keys.cast()),
+    ), rest: rest);
+    return [
+      for (final lane in copied)
+        if (lane == x) laneOf('position', together) else if (lane != y) lane,
+    ];
   }
 
   /// Which of [targets] takes which lane of [copied] — 🚨THE FRAME PASTE'S

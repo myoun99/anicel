@@ -163,7 +163,7 @@ PropertyTrack<CanvasPoint> _carriedPointTrack(
   );
 }
 
-/// A POSITION lane carried by [walk]'s content map. EMPTY, it reads
+/// [track] with its POSITION carried by [walk]'s content map. EMPTY, it reads
 /// [centre] — the canvas centre of the size it stood on, which [walk]
 /// carries to the new centre; where that is not where the content map puts
 /// it, it is keyed first where it stood, or its pose walks off its picture.
@@ -174,6 +174,57 @@ PropertyTrack<CanvasPoint> _carriedPointTrack(
 /// of the composition as it is resized」, the camera among them. ⛔No
 /// tolerance: a centre resize by an odd size rounds the content half a
 /// pixel off the centre, and the pose stays on the content there too.
+///
+/// A position told apart goes half by half, each on its own axis of the
+/// same walk ([_carriedHalf]).
+TransformTrack _carriedPosition(
+  TransformTrack track, {
+  required CanvasPoint centre,
+  required ResizeWalk walk,
+}) {
+  if (track.halves case (:final x, :final y)) {
+    final carried = (
+      x: _carriedHalf(
+        x,
+        centre: centre.x,
+        walk: (by: walk.sx, to: walk.dx, centreTo: walk.centreDx),
+      ),
+      y: _carriedHalf(
+        y,
+        centre: centre.y,
+        walk: (by: walk.sy, to: walk.dy, centreTo: walk.centreDy),
+      ),
+    );
+    return identical(carried.x, x) && identical(carried.y, y)
+        ? track
+        : track.copyWith(positionX: carried.x, positionY: carried.y);
+  }
+  final position = _carriedPositionLane(
+    track.position,
+    centre: centre,
+    walk: walk,
+  );
+  return identical(position, track.position)
+      ? track
+      : track.copyWith(position: position);
+}
+
+/// [_carriedPositionLane] on one axis: a half of a position told apart,
+/// carried by the scale and the offset [walk] has there.
+PropertyTrack<double> _carriedHalf(
+  PropertyTrack<double> lane, {
+  required double centre,
+  required ({double by, double to, double centreTo}) walk,
+}) {
+  final stood = lane.isEmpty && walk.to != walk.centreTo
+      ? lane.withKey(0, centre)
+      : lane;
+  return stood.isEmpty || (walk.by == 1 && walk.to == 0)
+      ? stood
+      : _mappedKeys(stood, (value) => walk.by * value + walk.to);
+}
+
+/// [_carriedPosition]'s of a position keyed whole.
 PropertyTrack<CanvasPoint> _carriedPositionLane(
   PropertyTrack<CanvasPoint> lane, {
   required CanvasPoint centre,
@@ -188,7 +239,7 @@ PropertyTrack<CanvasPoint> _carriedPositionLane(
 
 /// A SIZE lane — a scale's — at [by] times what it stood at. EMPTY, it
 /// stood at 1 and is keyed there first, as an empty position lane is
-/// ([_carriedPositionLane]).
+/// ([_carriedPosition]).
 PropertyTrack<CanvasPoint> _sizedLane(
   PropertyTrack<CanvasPoint> lane,
   double by,
@@ -212,7 +263,7 @@ PropertyTrack<CanvasPoint> _sizedLane(
 /// lane and an explicit anchor lane go by [walk]; the zoom by the size
 /// factor's inverse, so the film shows what it showed of the picture
 /// (🗣️I-180-Q3 a · Q4 a); rotation and opacity pass through. An UNKEYED
-/// position reads [defaultCameraPoseFor] on [from] ([_carriedPositionLane]),
+/// position reads [defaultCameraPoseFor] on [from] ([_carriedPosition]),
 /// an unkeyed zoom 1 ([_sizedLane]).
 CutCamera carryCutCamera(
   CutCamera camera,
@@ -220,20 +271,20 @@ CutCamera carryCutCamera(
   required CanvasSize from,
 }) {
   final track = camera.track;
-  final position = _carriedPositionLane(
-    track.position,
+  final stands = _carriedPosition(
+    track,
     centre: defaultCameraPoseFor(from).center,
     walk: walk,
   );
   final anchorPoint = _carriedPointTrack(track.anchorPoint, walk);
   final scale = _sizedLane(track.scale, 1 / resizeSizeOf(walk));
-  if (identical(position, track.position) &&
+  if (identical(stands, track) &&
       identical(anchorPoint, track.anchorPoint) &&
       identical(scale, track.scale)) {
     return camera;
   }
   return CutCamera.fromTrack(
-    track.copyWith(position: position, anchorPoint: anchorPoint, scale: scale),
+    stands.copyWith(anchorPoint: anchorPoint, scale: scale),
   );
 }
 
@@ -341,7 +392,7 @@ Map<String, EffectParameter> _sizedPixelValues(LayerEffect effect, double by) {
 /// content map carries them. Unkeyed, they read the paper's middle
 /// ([effectPointOnPaper], [effectStandPose]), a row at rest's on [from] —
 /// and are keyed where they stood first, as a position lane is
-/// ([_carriedPositionLane]). A kind that draws no picture of its own stands
+/// ([_carriedPosition]). A kind that draws no picture of its own stands
 /// none ([LayerEffect]'s constructor).
 ///
 /// ↩️The resize moved none of these: a radial blur's centre and a cel
@@ -355,15 +406,9 @@ LayerEffect _carriedEffect(
   final centre = layerIdentityPose(from).center;
   final size = resizeSizeOf(walk);
   TransformTrack placed(TransformTrack keys, {required bool sized}) {
-    final position = _carriedPositionLane(
-      keys.position,
-      centre: centre,
-      walk: walk,
-    );
+    final stands = _carriedPosition(keys, centre: centre, walk: walk);
     final scale = sized ? _sizedLane(keys.scale, size) : keys.scale;
-    return identical(position, keys.position) && identical(scale, keys.scale)
-        ? keys
-        : keys.copyWith(position: position, scale: scale);
+    return identical(scale, keys.scale) ? stands : stands.copyWith(scale: scale);
   }
 
   final points = {
@@ -468,7 +513,7 @@ Layer carryLayerForResize(
   final effectsMoved = !effects.indexed.every(
     (each) => identical(each.$2, layer.effects[each.$1]),
   );
-  if (track.position.isEmpty &&
+  if (track.positionLanes.every((lane) => lane.isEmpty) &&
       track.anchorPoint.isEmpty &&
       reference == null &&
       !effectsMoved) {
@@ -476,14 +521,11 @@ Layer carryLayerForResize(
   }
   return layer.copyWith(
     effects: effectsMoved ? effects : null,
-    transformTrack: track.copyWith(
-      position: _carriedPositionLane(
-        track.position,
-        centre: layerIdentityPose(from).center,
-        walk: positionWalk,
-      ),
-      anchorPoint: _carriedPointTrack(track.anchorPoint, walk),
-    ),
+    transformTrack: _carriedPosition(
+      track,
+      centre: layerIdentityPose(from).center,
+      walk: positionWalk,
+    ).copyWith(anchorPoint: _carriedPointTrack(track.anchorPoint, walk)),
     // Its keys and where its file is laid stand on the same canvas (F-374),
     // so they go with it — the file's pixels on its cels 1:1, by whole
     // pixels ([laidShiftOf]), and the scale in its pose and fx.
