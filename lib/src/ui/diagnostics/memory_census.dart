@@ -37,7 +37,7 @@ class MemoryCensusItem {
   const MemoryCensusItem({
     required this.id,
     required this.bytes,
-    this.detail = 0,
+    this.detail,
   }) : parts = const [];
 
   /// A row that is the sum of [parts] — its bytes their sum, so the two
@@ -45,7 +45,7 @@ class MemoryCensusItem {
   MemoryCensusItem.ofParts({
     required this.id,
     required this.parts,
-    this.detail = 0,
+    this.detail,
   }) : bytes = parts.fold(0, (sum, part) => sum + part.bytes);
 
   /// Stable key for the label lookup — never shown raw.
@@ -53,9 +53,10 @@ class MemoryCensusItem {
 
   final int bytes;
 
-  /// A second number the row may show inside the first (bytes that cannot
-  /// be evicted while playback holds them). Zero when the item has none.
-  final int detail;
+  /// A second number the row shows inside the first (bytes that cannot be
+  /// evicted while playback holds them). Null when the item has none — a
+  /// row that has one says it at zero too.
+  final int? detail;
 
   /// The holders the row adds up, each by name — the debug window shows
   /// them under the row (card one-debug-window-shows-everything: 「every

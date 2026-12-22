@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/native/app_gpu_engine.dart'
+    show debugAppGpuVideoMemory;
 import 'package:anicel/src/ui/dialogs/first_run_settings_window.dart';
 import 'package:anicel/src/ui/dialogs/preferences_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -112,6 +114,95 @@ void main() {
       });
     }
   }
+
+  // At the scale the first launch gives a phone and at 100 %, on phones 411
+  // and 375 wide, at the narrowest the two columns stand side by side in,
+  // and on a desktop.
+  for (final screen in const [
+    Size(587, 1318),
+    Size(469, 834),
+    Size(375, 667),
+    Size(656, 900),
+    Size(1200, 900),
+  ]) {
+    testWidgets('no word of the memory tab is broken in a window '
+        '${screen.width} wide, whatever its figures', (tester) async {
+      debugAppGpuVideoMemory = (
+        integrated: false,
+        used: 18860 << 20,
+        budget: 22800 << 20,
+        inSystem: 12093 << 20,
+        total: 24376 << 20,
+      );
+      addTearDown(() => debugAppGpuVideoMemory = null);
+      final tab = find.byKey(const ValueKey<String>('memory-settings-section'));
+      for (final language in AppLanguage.values) {
+        speak(language);
+        await openPreferences(tester, screen, PreferencesSection.memory);
+        expect(tester.takeException(), isNull, reason: language.name);
+        for (final words in tester.renderObjectList<RenderParagraph>(
+          find.descendant(of: tab, matching: find.anyRichText()),
+        )) {
+          expect(
+            words.getMinIntrinsicWidth(double.infinity),
+            lessThanOrEqualTo(words.constraints.maxWidth),
+            reason:
+                '${language.name}: a word of ${words.text.toPlainText()} is '
+                'broken',
+          );
+        }
+
+        // Said with nothing on screen, as here, too — under the bytes, not
+        // beside them.
+        final onScreen = find.descendant(
+          of: tab,
+          matching: find.text('(0.0MB ${AppText.strings.memoryPinned})'),
+        );
+        final name = find.descendant(
+          of: tab,
+          matching: find.text(AppText.strings.memoryItemFramePictures),
+        );
+        expect(
+          tester.getRect(onScreen).top,
+          greaterThanOrEqualTo(tester.getRect(name).bottom),
+          reason: language.name,
+        );
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }
+
+  testWidgets('the VRAM stands beside the RAM, row for row, in the window a '
+      'desktop opens, and under it on a phone', (tester) async {
+    Rect cell(String column, int row) =>
+        tester.getRect(find.byKey(ValueKey<String>('$column-cell-$row')));
+    debugAppGpuVideoMemory = (
+      integrated: false,
+      used: null,
+      budget: null,
+      inSystem: null,
+      total: null,
+    );
+    addTearDown(() => debugAppGpuVideoMemory = null);
+
+    await openPreferences(
+      tester,
+      const Size(1200, 900),
+      PreferencesSection.memory,
+    );
+    expect(cell('memory-vram', 0).left, greaterThan(cell('memory-ram', 0).right));
+    expect(cell('memory-vram', 0).top, cell('memory-ram', 0).top);
+
+    await openPreferences(
+      tester,
+      const Size(514, 1154),
+      PreferencesSection.memory,
+    );
+    expect(cell('memory-vram', 0).left, cell('memory-ram', 0).left);
+    expect(
+      cell('memory-vram', 0).top,
+      greaterThan(cell('memory-ram', 7).bottom),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('a mapping\'s two pickers stand side by side in the window a '
       'desktop opens, and one under the other in their column on a phone', (

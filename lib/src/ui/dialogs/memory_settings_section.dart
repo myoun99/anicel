@@ -40,7 +40,8 @@ import '../../services/persistence/app_memory_settings.dart';
 /// ui라던가 너무 다르잖아 … 최대한 통일감」: the device's whole, the ceiling on
 /// a bar of that scale, what this app uses, the live bar, its legend, what
 /// is left, and the holdings in the two groups the allowance draws
-/// ([_MemoryColumn]). One column where the GPU shares the RAM
+/// ([_MemoryColumn]) — the VRAM's under the RAM's in a window too narrow
+/// for the two ([_ByRoom]). One column where the GPU shares the RAM
 /// ([MemoryCensus.gpuMemoryIsRam]); Q4: where the OS says nothing of the
 /// GPU's memory (Android, Linux) the VRAM column stands all the same, its
 /// OS figures 「—」.
@@ -229,7 +230,7 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
       id: null,
       named: (label: restLabel, help: restHelp),
       bytes: rest,
-      pinned: 0,
+      pinned: null,
     ),
   ];
 
@@ -411,22 +412,29 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
                   child: cell,
                 )
               : cell;
-          body = Table(
-            columnWidths: const {
-              0: FlexColumnWidth(),
-              1: FixedColumnWidth(_columnGap * 2 + 1),
-              2: FlexColumnWidth(),
-            },
-            children: [
-              for (var row = 0; row < left.length; row++)
-                TableRow(
-                  children: [
-                    inRow(row, left[row]),
-                    const _Rule(),
-                    inRow(row, right[row]),
-                  ],
-                ),
-            ],
+          body = _ByRoom(
+            sideBySide: Table(
+              columnWidths: const {
+                0: FlexColumnWidth(),
+                1: FixedColumnWidth(_columnGap * 2 + 1),
+                2: FlexColumnWidth(),
+              },
+              children: [
+                for (var row = 0; row < left.length; row++)
+                  TableRow(
+                    children: [
+                      inRow(row, left[row]),
+                      const _Rule(),
+                      inRow(row, right[row]),
+                    ],
+                  ),
+              ],
+            ),
+            stacked: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [...left, const SizedBox(height: 24), ...right],
+            ),
           );
         }
         return SingleChildScrollView(
@@ -463,50 +471,56 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
   Widget _settingsRow(AppMemorySettings memory) {
     final strings = AppText.strings;
     void land(AppMemorySettings next) => widget.session.setMemorySettings(next);
+    final undoSteps = _MemorySetting(
+      keyValue: 'memory-undo-steps',
+      label: strings.memoryItemUndo,
+      help: strings.memoryUndoStepsHelp,
+      value: memory.undoSteps,
+      fewest: AppMemorySettings.fewestUndoSteps,
+      most: AppMemorySettings.mostUndoSteps,
+      readout: (steps) =>
+          strings.memoryUndoStepsTemplate.replaceAll('{n}', '$steps'),
+      unitsPerPixel: 1,
+      // ⛔On release, as the allowance lands: a lower count lets the oldest
+      // steps go for good, so a drag down and back up would have lost the
+      // ones it passed.
+      onLanded: (steps) =>
+          land(AppMemory.settings.value.copyWith(undoSteps: steps)),
+    );
+    final playbackCache = _MemorySetting(
+      keyValue: 'memory-playback-cache',
+      label: strings.memoryPlaybackCache,
+      // 🗣️F-696 (유저 2026-12-12): 「메모리의 재생캐시에 호버하면 뭔지 뜨게.
+      // 설명이 툴팁으로 없으니 뭔지 모르겠음」.
+      help: strings.memoryPlaybackCacheHelp,
+      value: memory.aheadSeconds,
+      fewest: AppMemorySettings.fewestAheadSeconds,
+      most: AppMemorySettings.mostAheadSeconds,
+      readout: (seconds) => strings.memoryPlaybackCacheTemplate.replaceAll(
+        '{n}',
+        '$seconds',
+      ),
+      unitsPerPixel: 1 / 4,
+      // On release too: every landing applies every budget again.
+      onLanded: (seconds) =>
+          land(AppMemory.settings.value.copyWith(aheadSeconds: seconds)),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: _MemorySetting(
-              keyValue: 'memory-undo-steps',
-              label: strings.memoryItemUndo,
-              help: strings.memoryUndoStepsHelp,
-              value: memory.undoSteps,
-              fewest: AppMemorySettings.fewestUndoSteps,
-              most: AppMemorySettings.mostUndoSteps,
-              readout: (steps) =>
-                  strings.memoryUndoStepsTemplate.replaceAll('{n}', '$steps'),
-              unitsPerPixel: 1,
-              // ⛔On release, as the allowance lands: a lower count lets the
-              // oldest steps go for good, so a drag down and back up would
-              // have lost the ones it passed.
-              onLanded: (steps) =>
-                  land(AppMemory.settings.value.copyWith(undoSteps: steps)),
-            ),
-          ),
-          const SizedBox(width: _columnGap * 2 + 1),
-          Expanded(
-            child: _MemorySetting(
-              keyValue: 'memory-playback-cache',
-              label: strings.memoryPlaybackCache,
-              // 🗣️F-696 (유저 2026-12-12): 「메모리의 재생캐시에 호버하면 뭔지
-              // 뜨게. 설명이 툴팁으로 없으니 뭔지 모르겠음」.
-              help: strings.memoryPlaybackCacheHelp,
-              value: memory.aheadSeconds,
-              fewest: AppMemorySettings.fewestAheadSeconds,
-              most: AppMemorySettings.mostAheadSeconds,
-              readout: (seconds) => strings.memoryPlaybackCacheTemplate
-                  .replaceAll('{n}', '$seconds'),
-              unitsPerPixel: 1 / 4,
-              // On release too: every landing applies every budget again.
-              onLanded: (seconds) => land(
-                AppMemory.settings.value.copyWith(aheadSeconds: seconds),
-              ),
-            ),
-          ),
-        ],
+      child: _ByRoom(
+        sideBySide: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: undoSteps),
+            const SizedBox(width: _columnGap * 2 + 1),
+            Expanded(child: playbackCache),
+          ],
+        ),
+        stacked: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [undoSteps, playbackCache],
+        ),
       ),
     );
   }
@@ -514,6 +528,29 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
 
 /// The room on each side of the rule between the RAM and the VRAM.
 const double _columnGap = 28;
+
+/// The tab's two columns [sideBySide] where there is room for the two, and
+/// [stacked], the second under the first, where there is not.
+///
+/// 🚨preferences-input-names-squeeze-on-a-phone (12-22, measured on phones
+/// 375 and 411 wide): side by side there a column was 111 to 217 wide, and
+/// 「24455.1MB」 left 「Device memory」 beside it less than a word.
+class _ByRoom extends StatelessWidget {
+  const _ByRoom({required this.sideBySide, required this.stacked});
+
+  final Widget sideBySide;
+  final Widget stacked;
+
+  /// The least the two stand side by side in — the longest words beside the
+  /// widest figures still whole (the_settings_read_on_a_phone_test).
+  static const double _least = 560;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) =>
+        constraints.maxWidth >= _least ? sideBySide : stacked,
+  );
+}
 
 /// The rule between the RAM and the VRAM, a row's height each — one line
 /// down the table.
@@ -543,8 +580,9 @@ final double _buttonSlot = AppIconButtonSize.dense.maxWidth;
 typedef _Named = ({String label, String? help});
 
 /// One row of a column's holdings: a census row, or what no row names
-/// (`id` null), its bytes null where nothing says them.
-typedef _Holding = ({String? id, _Named named, int? bytes, int pinned});
+/// (`id` null), its bytes null where nothing says them, and what of it is
+/// on screen now — null where the row counts no such part.
+typedef _Holding = ({String? id, _Named named, int? bytes, int? pinned});
 
 /// [named]'s label in [style], what it counts said on its hover
 /// ([settingsHelpTooltip]) — the hover the text's own, wherever the row
@@ -1136,7 +1174,14 @@ class _HoldingGroup extends StatelessWidget {
   }
 }
 
-/// One holding, with its share of the tracked total.
+/// One holding, with its share of the tracked total — and what of it is on
+/// screen now ([pinned]) on a line of its own under its bytes.
+///
+/// ⛔That line is there at zero too: one that came once playback starts
+/// would be UI that pops into existence. ↩️Till 12-22 it stood beside the
+/// bytes and only above zero: 「152.0MB  (120.0MB shown on screen)」 left
+/// 「Picture cache」 less than a word on a phone, and hardly one in the
+/// window a desktop opens (preferences-input-names-squeeze-on-a-phone).
 class _ItemRow extends StatelessWidget {
   const _ItemRow({
     required this.named,
@@ -1149,7 +1194,7 @@ class _ItemRow extends StatelessWidget {
 
   final _Named named;
   final int? bytes;
-  final int pinned;
+  final int? pinned;
   final int ofBytes;
   final String pinnedLabel;
   final String Function(int?) format;
@@ -1158,6 +1203,8 @@ class _ItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final bytes = this.bytes ?? 0;
     final share = ofBytes <= 0 ? 0.0 : (bytes / ofBytes).clamp(0.0, 1.0);
+    final figures = TextStyle(fontSize: 12, color: AppColors.textDim);
+    final pinned = this.pinned;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Column(
@@ -1172,18 +1219,15 @@ class _ItemRow extends StatelessWidget {
                   TextStyle(fontSize: 12, color: AppColors.text),
                 ),
               ),
-              Text(
-                // ⛔The pinned figure rides the SAME line rather than
-                // appearing on its own when non-zero: a row that grows a
-                // second line when playback starts is UI that pops into
-                // existence.
-                pinned > 0
-                    ? '${format(this.bytes)}  (${format(pinned)} $pinnedLabel)'
-                    : format(this.bytes),
-                style: TextStyle(fontSize: 12, color: AppColors.textDim),
-              ),
+              Text(format(this.bytes), style: figures),
             ],
           ),
+          if (pinned != null)
+            Text(
+              '(${format(pinned)} $pinnedLabel)',
+              style: figures,
+              textAlign: TextAlign.end,
+            ),
           const SizedBox(height: 2),
           SizedBox(
             height: 3,
