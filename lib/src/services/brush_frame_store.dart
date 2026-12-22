@@ -2247,6 +2247,13 @@ class BrushFrameStore {
   bool isRefusedThisMoment(BrushFrameKey key) =>
       _refusedNow.contains(_canonicalize(key));
 
+  /// Whether [key]'s picture cannot be had as things stand: its kept bytes
+  /// would not read ([isRefusedThisMoment]), or its movie's cannot be had
+  /// ([refuseMovieCel]) — what [unreadNow] says why of.
+  bool cannotBeHadNow(BrushFrameKey key) =>
+      isRefusedThisMoment(key) ||
+      _movieCelsRefused.containsKey(_canonicalize(key));
+
   /// Bumps whenever [celsRefusedThisMoment] moves.
   ValueListenable<int> get refusedThisMomentMoved => _refusedNowMoved;
   final ValueNotifier<int> _refusedNowMoved = ValueNotifier<int>(0);

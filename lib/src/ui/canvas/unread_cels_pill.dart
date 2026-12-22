@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
+import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../dialogs/unread_cel_window.dart';
 import '../editor_session_manager.dart';
 import '../input/control_press_claim.dart';
@@ -14,10 +15,8 @@ import 'canvas_capsule.dart';
 
 /// The warning the canvas wears while a cel of the frame it stands on
 /// could not be read ([LayerStack.celsThatCannotBeReadAt] — the cels whose
-/// blocks go red): 「읽지 못한 그림 n」 on a pill of the canvas's
-/// ([CanvasBarPill], the transform box's look); pressed, the window of such
-/// pictures lists them, named as it names them ([UnreadPictures.nameOf]).
-/// It goes by itself once they read — the app reads them again meanwhile
+/// blocks go red), on the pill of such pictures ([UnreadPicturesPill]). It
+/// goes by itself once they read — the app reads them again meanwhile
 /// (`UnreadCelsReadAgain`).
 ///
 /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q6
@@ -101,10 +100,48 @@ class _UnreadCelsPillState extends State<UnreadCelsPill> {
     final cels = session.layerStack.celsThatCannotBeReadAt(
       session.currentFrameIndex,
     );
+    final store = session.renderCaches.brushFrameStore;
+    return UnreadPicturesPill(
+      session: session,
+      cels: cels,
+      misses: () => [
+        for (final cel in cels)
+          if (store.holdsAt(cel, widget.canvasSize)) store.unreadNow(cel),
+      ],
+    );
+  }
+}
+
+/// 「읽지 못한 그림 n」 of [cels] on a pill of the canvas's ([CanvasBarPill],
+/// the transform box's look) — nothing while there are none; pressed, the
+/// window of such pictures lists them, named as it names them
+/// ([UnreadPictures.nameOf]), and says why.
+///
+/// ONE for the canvas ([UnreadCelsPill]) and the export window's preview
+/// (`ExportPreviewPanel`): the preview of a frame whose picture would not
+/// read says so in the canvas's words.
+class UnreadPicturesPill extends StatelessWidget {
+  const UnreadPicturesPill({
+    super.key,
+    required this.session,
+    required this.cels,
+    required this.misses,
+  });
+
+  final EditorSessionManager session;
+
+  /// The cels whose pictures would not read.
+  final List<BrushFrameKey> cels;
+
+  /// Why they would not, asked as the window is put up.
+  final List<CelUnreadableNow> Function() misses;
+
+  @override
+  Widget build(BuildContext context) {
     if (cels.isEmpty) {
       return const SizedBox.shrink();
     }
-    void open() => _listThem(context, cels);
+    void open() => _listThem(context);
     final words = AppText.strings.unreadCelsOnTheCanvasTemplate.replaceAll(
       '{count}',
       '${cels.length}',
@@ -140,12 +177,8 @@ class _UnreadCelsPillState extends State<UnreadCelsPill> {
 
   /// The window of pictures that would not read, of [cels]: their names
   /// and why, and one way — 닫기 — for a list is what was asked of it.
-  void _listThem(BuildContext context, List<BrushFrameKey> cels) {
-    final store = session.renderCaches.brushFrameStore;
-    final misses = [
-      for (final cel in cels)
-        if (store.holdsAt(cel, widget.canvasSize)) store.unreadNow(cel),
-    ];
+  void _listThem(BuildContext context) {
+    final misses = this.misses();
     unawaited(
       askOfAnUnreadCel(
         context,
