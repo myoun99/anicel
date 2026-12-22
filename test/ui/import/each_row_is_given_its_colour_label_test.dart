@@ -248,14 +248,18 @@ void main() {
   // 「나중에 임포트창에서 접미사 발견되면? … 작감으로 인식할 접미사같은거
   // 만들어서」 — and -Q1, 「추천대로」: a switch at the top of the list.
   group('a suffix nobody has', () {
-    /// `A1zz` · `B1zz` · `C1` · `D1s` in a 원화 folder, by name.
-    Future<Map<String, String>> aFolderOfZz(WidgetTester tester) async =>
+    /// `A1zz` · `B1zz` · `C1` · `D1s`, or [names], in a 원화 folder, by
+    /// name.
+    Future<Map<String, String>> aFolderOfZz(
+      WidgetTester tester, [
+      List<String> names = const ['A1zz', 'B1zz', 'C1', 'D1s'],
+    ]) async =>
         (await tester.runAsync(() async {
           final folder = await Directory(
             '${tempDir.path}${Platform.pathSeparator}csm_13_085_gen',
           ).create();
           return {
-            for (final (index, name) in ['A1zz', 'B1zz', 'C1', 'D1s'].indexed)
+            for (final (index, name) in names.indexed)
               name: await writeSolidPng(
                 folder,
                 '$name.png',
@@ -414,6 +418,37 @@ void main() {
       expect(chip(tester, files['A1zz']!).mark, directed.withTake(2));
       expect(chip(tester, files['B1zz']!).mark, LayerMark.none);
       expect(chip(tester, files['C1']!).mark, keyDrawing);
+    });
+
+    testWidgets('🎯and which pictures run together: letters nobody has are a '
+        'cel\'s slipped in on the row of its number, and a correction\'s have '
+        'a row of their own', (tester) async {
+      final files = await aFolderOfZz(tester, const [
+        'A1',
+        'A2',
+        'A3',
+        'A1zz',
+        'A2zz',
+      ]);
+      final s = await open(tester, files.values.toList());
+      final corrected = find.named('import-layer-mark-${files['A1zz']}');
+      expect(chip(tester, files['A1']!).mark, keyDrawing);
+      expect(corrected, findsNothing, reason: 'its 1zz and 2zz');
+
+      s.projectSettings.setLabelWords(
+        LabelWords.none.knownAlsoBy(LayerRevise.direction, 'zz'),
+      );
+      await tester.pumpAndSettle();
+      expect(corrected, findsOneWidget);
+
+      final added = await place(tester, s);
+      expect(
+        {
+          for (final layer in added)
+            (layer.name, layer.mark, layer.frames.length),
+        },
+        {('A', keyDrawing, 3), ('A', directed, 2)},
+      );
     });
   });
 

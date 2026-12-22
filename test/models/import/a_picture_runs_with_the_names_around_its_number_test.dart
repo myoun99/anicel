@@ -157,9 +157,9 @@ void main() {
 
     test('and a correction\'s letters are the work\'s own: read as none, they '
         'would be a cel\'s', () {
-      const names = ['A1.png', 'A2.png', 'A3.png', 'A2sk.png'];
+      const names = ['A1.png', 'A2.png', 'A3.png', 'A2zz.png'];
       final own = ReviseLetters.standard.over(const {
-        LayerRevise.animationDirector: 'sk',
+        LayerRevise.animationDirector: ['s', 'zz'],
       });
       expect(framesOf(runOf('A1.png', names, letters: own)), [
         ('A1.png', '1'),
@@ -169,7 +169,7 @@ void main() {
       expect(framesOf(runOf('A1.png', names)), [
         ('A1.png', '1'),
         ('A2.png', '2'),
-        ('A2sk.png', '2sk'),
+        ('A2zz.png', '2zz'),
         ('A3.png', '3'),
       ]);
     });

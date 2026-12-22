@@ -54,8 +54,7 @@ void main() {
     expect(letters.of(LayerRevise.animationDirector), 's');
     expect(
       pictureNamesOf(
-        'A1sk',
-        folderName: null,
+        (name: 'A1sk', folder: null),
         mark: const LayerMark(
           process: LayerProcess.key,
           revise: LayerRevise.animationDirector,
