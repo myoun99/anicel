@@ -128,11 +128,20 @@ void main() {
 
     test('and out to where its handles stand, 12% of that beyond', () {
       final ranges = laneGraphRanges(line((time) => [time]), [0, 10], tips: [
-        -30,
-        50,
+        (part: 0, value: -30),
+        (part: 0, value: 50),
       ]);
       expect(ranges.single.low, closeTo(-30 - 80 * 0.12, 1e-9));
       expect(ranges.single.high, closeTo(50 + 80 * 0.12, 1e-9));
+    });
+
+    test('— each number to its own handles and no other\'s', () {
+      final two = line((time) => [time, time]);
+      final ranges = laneGraphRanges(two, [0, 10], tips: [
+        (part: 1, value: 50),
+      ]);
+      expect(ranges[0], laneGraphRanges(two, [0, 10])[0]);
+      expect(ranges[1].high, closeTo(50 + 50 * 0.12, 1e-9));
     });
 
     test('a line that never moves is given one either way first', () {
@@ -228,6 +237,28 @@ void main() {
         laneGraphSpeedRange(eased, [0, 8]).high,
         closeTo(25 * math.pi / 8, 0.01),
       );
+    });
+
+    test('one number says which way: falling it goes below still, and still '
+        'is among what it is fitted to either way — After Effects\'', () {
+      final falls = line((time) => [80 - 10 * time]);
+      expect(laneGraphSpeedAt(falls, 4, from: 0, to: 8), closeTo(-10, 1e-6));
+      final range = laneGraphSpeedRange(falls, [0, 8]);
+      expect(range.low, closeTo(-10, 1e-6));
+      expect(range.high, 0);
+      final both = line(
+        (time) => [if (time <= 4) 5 * time else 20 - 20 * (time - 4)],
+      );
+      final round = laneGraphSpeedRange(both, [0, 4, 8]);
+      expect(round.low, closeTo(-20, 1e-6));
+      expect(round.high, closeTo(5, 1e-6));
+    });
+
+    test('and out to its handles\' speeds, either side of still', () {
+      expect(laneGraphSpeedRange(line((_) => [5]), [0, 8], tips: [-3, 7]), (
+        low: -3.0,
+        high: 7.0,
+      ));
     });
 
     test('a line that never moves is given 0 to 1 — it lies at the foot', () {

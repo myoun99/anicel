@@ -25,8 +25,10 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
 /// **I-89 ③ — a header graph draws its handles (the mock's 5판).**
 ///
 /// A value graph puts a handle on each side of a key that eases toward the
-/// key beside it, on a line of one number (I-89-Q-a), where that side bends
-/// their segment; a press takes one in the 16px disc it is drawn as big as
+/// key beside it, on each number that eases by itself — a position, which
+/// walks a path, has none — where that side bends their segment (After
+/// Effects', 12-22; ↩️I-89-Q-a put them on a line of one number alone); a
+/// press takes one in the 16px disc it is drawn as big as
 /// under the hand (H79, after F-262); and a handle pulled reads its side
 /// back off the point the picture draws.
 void main() {
@@ -268,12 +270,93 @@ void main() {
     expect(painter.handlesIn(size), isEmpty, reason: 'past every segment');
   });
 
-  test('no handle on a line of two numbers in a value graph', () {
+  test('no handle in a value graph on a line that walks a path: its ease '
+      'paces it along the way, and bends no number by itself', () {
     expect(
       painterOf([lineOf('position')]).handlesIn(sizeFor(Axis.horizontal)),
       isEmpty,
-      reason: 'I-89-Q-a: a point\'s two numbers share one side',
     );
+  });
+
+  group('a scale\'s two numbers each take the handles of its one side —', () {
+    const ease = EaseSide(influence: 0.5, speed: 0.5);
+    final scaled = layer.copyWith(
+      transformTrack: TransformTrack.empty().copyWith(
+        scale: PropertyTrack<CanvasPoint>()
+            .withKey(0, CanvasPoint(x: 1, y: 2), outgoing: ease)
+            .withKey(10, CanvasPoint(x: 2, y: 1.2)),
+      ),
+    );
+
+    for (final axis in Axis.values) {
+      test('each where it bends that number, on that number\'s own range — '
+          'on the ${axis.name} graph', () {
+        final size = sizeFor(axis);
+        final painter = painterOf([lineOf('scale', on: scaled)], axis: axis);
+        final handles = painter.handlesIn(size);
+        expect(
+          [for (final handle in handles) (handle.part, handle.frame)],
+          [(0, 0), (1, 0)],
+        );
+        // Half as fast as the way on average, half the way along: a quarter
+        // of it up.
+        for (final (part, from, to) in [(0, 100.0, 200.0), (1, 200.0, 120.0)]) {
+          final range = painter.fits.values.single.ranges[part];
+          double acrossAt(double value) =>
+              laneGraphAcross(value, range, painter.depthIn(size), axis);
+          final at = readOf(handles[part].at, axis);
+          expect(at.time, closeTo(5, 1e-9), reason: '$part');
+          expect(
+            at.across,
+            closeTo(acrossAt(from + (to - from) / 4), 1e-9),
+            reason: '$part',
+          );
+          expect(
+            partAcross(axis, handles[part].key),
+            closeTo(acrossAt(from), 1e-9),
+            reason: '$part: its stem from its own number\'s mark',
+          );
+        }
+      });
+    }
+
+    test('and either pulled writes that one side — read off its own number, '
+        'the one that falls as the one that rises', () {
+      final size = sizeFor(Axis.horizontal);
+      final painter = painterOf([lineOf('scale', on: scaled)]);
+      for (final handle in painter.handlesIn(size)) {
+        final edit = laneGraphPull(
+          handle,
+          handle.at,
+          frames: geometry.value,
+          axis: Axis.horizontal,
+        );
+        expect(edit.outgoing!.influence, closeTo(ease.influence, 1e-9));
+        expect(edit.outgoing!.speed, closeTo(ease.speed, 1e-9));
+        expect(edit.incoming, isNull);
+      }
+    });
+
+    test('two handles of one side are told apart by their number: the hand '
+        'on one draws that one big', () {
+      final handles = painterOf([
+        lineOf('scale', on: scaled),
+      ]).handlesIn(sizeFor(Axis.horizontal));
+      expect({for (final handle in handles) laneGraphHandleName(handle)}, [
+        for (final handle in handles) laneGraphHandleName(handle),
+      ]);
+      expect(handles, hasLength(2));
+    });
+
+    test('its speed graph draws one line, and one handle', () {
+      expect(
+        painterOf(
+          [lineOf('scale', on: scaled)],
+          mode: LaneGraphMode.speed,
+        ).handlesIn(sizeFor(Axis.horizontal)).map((handle) => handle.part),
+        [0],
+      );
+    });
   });
 
   test('a press takes a handle in its 16px disc and nowhere round it — '
@@ -785,8 +868,8 @@ void main() {
       });
     }
 
-    test('a pull is as fast as the hand is high — never slower than still — '
-        'its reach held as a value graph holds it', () {
+    test('a pull is as fast as the hand is high, and below still the other '
+        'way — its reach held as a value graph holds it', () {
       final painter = speedOf(lineOf('rotation'));
       final handle = painter.handlesIn(size).first;
       KeySideEdit pulledTo(double time, double speed) => laneGraphPull(
@@ -799,13 +882,17 @@ void main() {
       final half = pulledTo(3, 7.5);
       expect(half.influence, closeTo(0.5, 1e-9));
       expect(half.speed, closeTo(1.5, 1e-9), reason: '7.5 against 5 a frame');
-      expect(pulledTo(3, -2).speed, 0, reason: 'never slower than still');
+      expect(
+        pulledTo(3, -2).speed,
+        closeTo(-0.4, 1e-9),
+        reason: '2 a frame back, against 5 a frame on',
+      );
       expect(pulledTo(9, 5).influence, 1, reason: 'never past the next key');
       expect(pulledTo(-2, 5).influence, EaseSide.leastInfluence);
     });
 
-    test('a side that sets off backward stands at its speed\'s size, on the '
-        'line — and goes on backward, however fast it is pulled', () {
+    test('a side that sets off backward stands below still, on the line '
+        '— and goes on as the hand has it', () {
       final back = withTrack(
         TransformTrack.empty().copyWith(
           rotation: PropertyTrack<double>()
@@ -821,16 +908,75 @@ void main() {
       final handle = painter.handlesIn(size).single;
       expect(
         readOf(handle.at, Axis.horizontal).across,
-        closeTo(acrossAt(painter, 5), 1e-9),
+        closeTo(acrossAt(painter, -5), 1e-9),
         reason: '5 a frame, the other way',
       );
-      final edit = laneGraphPull(
+      double? pulledTo(double speed) => laneGraphPull(
         handle,
-        Offset(handle.at.dx, acrossAt(painter, 10)),
+        Offset(handle.at.dx, acrossAt(painter, speed)),
+        frames: geometry.value,
+        axis: Axis.horizontal,
+      ).outgoing!.speed;
+      expect(pulledTo(-10), closeTo(-2, 1e-9));
+      expect(pulledTo(10), closeTo(2, 1e-9));
+    });
+
+    test('a number that falls stands below still, and its handles on its '
+        'line — pulled back up over still, they climb', () {
+      const ease = EaseSide(influence: 0.5, speed: 1);
+      final falls = withTrack(
+        TransformTrack.empty().copyWith(
+          rotation: PropertyTrack<double>()
+              .withKey(0, 30, outgoing: ease)
+              .withKey(6, 0),
+        ),
+      );
+      final painter = speedOf(lineOf('rotation', on: falls));
+      final range = painter.fits.values.single.ranges.single;
+      expect(range.low, lessThan(-5));
+      expect(range.high, 0, reason: 'it never rises: still is at the top');
+      final handle = painter.handlesIn(size).single;
+      expect(
+        readOf(handle.at, Axis.horizontal).across,
+        closeTo(acrossAt(painter, -5), 1e-9),
+      );
+      final up = laneGraphPull(
+        handle,
+        Offset(handle.at.dx, acrossAt(painter, 2.5)),
         frames: geometry.value,
         axis: Axis.horizontal,
       );
-      expect(edit.outgoing!.speed, closeTo(-2, 1e-9));
+      expect(up.outgoing!.speed, closeTo(-0.5, 1e-9));
+    });
+
+    test('a point shows how fast alone: a side of it set off backward stands '
+        'at its speed\'s size and goes on backward, never slower than '
+        'still', () {
+      final back = withTrack(
+        TransformTrack.empty().copyWith(
+          position: PropertyTrack<CanvasPoint>()
+              .withKey(
+                0,
+                CanvasPoint(x: 0, y: 0),
+                outgoing: const EaseSide(influence: 0.5, speed: -1),
+              )
+              .withKey(6, CanvasPoint(x: 30, y: 0)),
+        ),
+      );
+      final painter = speedOf(lineOf('position', on: back));
+      final handle = painter.handlesIn(size).single;
+      expect(
+        readOf(handle.at, Axis.horizontal).across,
+        closeTo(acrossAt(painter, 5), 1e-9),
+      );
+      double? pulledTo(double speed) => laneGraphPull(
+        handle,
+        Offset(handle.at.dx, acrossAt(painter, speed)),
+        frames: geometry.value,
+        axis: Axis.horizontal,
+      ).outgoing!.speed;
+      expect(pulledTo(10), closeTo(-2, 1e-9));
+      expect(pulledTo(-2), closeTo(0, 1e-9));
     });
 
     test('a way of no length has no height to read a speed off: its pull '
