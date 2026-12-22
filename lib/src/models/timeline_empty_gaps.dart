@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'layer.dart';
 import 'timeline_coverage.dart';
 
@@ -5,7 +7,9 @@ import 'timeline_coverage.dart';
 /// `[startIndex, endIndexExclusive)` — the index space is whatever the
 /// timeline's own keys speak (cut-local for cut layers, GLOBAL for track SE
 /// rows), which is what lets #16's track rung and the cell path share one
-/// walk.
+/// walk — by its blocks, so a range is asked however far it runs.
+/// ↩️It asked cell by cell, and a row asked to past every end
+/// (`timelineRowBuiltTo`) never answered.
 ///
 /// D20 (2026-08-18) rewrote the coverage half: GHOST coverage is authoring
 /// room — 「고스트일 뿐이니 생성 허용」 — the same sentence
@@ -25,23 +29,23 @@ List<({int startIndex, int length})> emptyGapsBetween(
   int endIndexExclusive,
 ) {
   final gaps = <({int startIndex, int length})>[];
-  int? gapStart;
-  for (var index = startIndex; index <= endIndexExclusive; index += 1) {
-    final block = index >= endIndexExclusive || index < 0
-        ? null
-        : authoredDrawingBlockAt(layer.timeline, index);
-    final covered =
-        index >= endIndexExclusive ||
-        index < 0 ||
-        block != null;
-    if (!covered) {
-      gapStart ??= index;
-      continue;
-    }
-    if (gapStart != null) {
-      gaps.add((startIndex: gapStart, length: index - gapStart));
-      gapStart = null;
+  var free = math.max(0, startIndex);
+  void freeUntil(int taken) {
+    if (taken > free) {
+      gaps.add((startIndex: free, length: taken - free));
     }
   }
+
+  for (final block in drawingBlocks(layer.timeline)) {
+    if (block.startIndex >= endIndexExclusive) {
+      break;
+    }
+    if (block.entry.ghost) {
+      continue;
+    }
+    freeUntil(block.startIndex);
+    free = math.max(free, block.endIndexExclusive);
+  }
+  freeUntil(endIndexExclusive);
   return gaps;
 }

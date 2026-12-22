@@ -5357,23 +5357,18 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     _SeRowPass pass,
     StoryboardMediaDrop drop,
   ) {
-    final (:layer, :blocks, :window, nameFrames: _, :keep, readings: _) =
-        pass;
+    final (
+      :layer,
+      blocks: _,
+      :window,
+      nameFrames: _,
+      :keep,
+      readings: _,
+    ) = pass;
     // As far as the window reaches, not to where the axis ends (Q8): the
     // runway a drag past the end grows lays no drop place out again.
-    final end = window.endIndexExclusive;
-    // The walk asks cell by cell, and a track runs to thousands of frames.
-    // Past the row's last block nothing covers a cell, so the walk stops
-    // there and the rest is one gap — the answer inside it is still
-    // [emptyGapsBetween]'s.
-    final walked = blocks.isEmpty
-        ? 0
-        : math.min(blocks.last.endIndexExclusive, end);
     final gaps = [
-      for (final gap in [
-        ...emptyGapsBetween(layer, 0, walked),
-        if (walked < end) (startIndex: walked, length: end - walked),
-      ])
+      for (final gap in emptyGapsBetween(layer, 0, window.endIndexExclusive))
         if (frameRangesOverlap(
           gap.startIndex,
           gap.startIndex + gap.length,
@@ -5761,8 +5756,6 @@ class _StoryboardLaneStripRow extends StatelessWidget {
       child: TimelineLaneFrameRow(
         layer: carrier,
         lane: lane,
-        frameStartIndex: 0,
-        frameEndIndexExclusive: frameGeometry.value.frameEndIndexExclusive,
         geometry: frameGeometry,
         windowIsStill: windowIsStill,
         metrics: metrics,

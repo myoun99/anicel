@@ -72,8 +72,6 @@ void main() {
             child: TimelineLaneFrameRow(
               layer: layer,
               lane: lane,
-              frameStartIndex: 0,
-              frameEndIndexExclusive: 6,
               geometry: axisOf(
                 const TimelineGridMetrics(frameCellWidth: 72),
                 6,
@@ -97,8 +95,6 @@ void main() {
             child: TimelineLaneFrameRow(
               layer: layer,
               lane: lane,
-              frameStartIndex: 0,
-              frameEndIndexExclusive: 20,
               geometry: axisOf(metrics, 20),
               metrics: metrics,
             ),
@@ -208,8 +204,6 @@ void main() {
                 child: TimelineLaneFrameRow(
                   layer: layer,
                   lane: lane,
-                  frameStartIndex: 0,
-                  frameEndIndexExclusive: 40,
                   geometry: axisOf(narrow, 40),
                   metrics: narrow,
                 ),

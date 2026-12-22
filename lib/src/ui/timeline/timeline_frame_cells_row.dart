@@ -39,6 +39,7 @@ import 'property_lane_model.dart' show PropertyLaneRow;
 import 'row_picture.dart' show RowPictures;
 import 'timeline_block_markers.dart';
 import 'timeline_row_block_pictures.dart';
+import 'timeline_row_built_to.dart';
 import 'timeline_lane_rows.dart' show timelineUnionKeyMarkerSpans;
 import 'timeline_row_cells_painter.dart';
 import 'timeline_row_edit_chrome.dart';
@@ -354,6 +355,9 @@ class TimelineFrameCellsRow extends StatelessWidget {
         : body;
   }
 
+  /// The frame the row's axis begins at.
+  int get _firstFrame => geometry.value.frameStartIndex;
+
   /// What the row stacks, bottom to top: its cells, its blocks' pictures,
   /// its spans, and the layers that take its presses.
   Stack _strata(
@@ -372,18 +376,18 @@ class TimelineFrameCellsRow extends StatelessWidget {
       // the rail's gutter bracket carries the section identity.
       // NO empty-stretch furniture here (R5-②): uncovered timeline cells
       // are already dark — the gray wash is print-sheet-only.
-      if (_mountsOverlays) _shownSpans(_spanOverlays),
+      if (_mountsOverlays) _blockSpans(_spanOverlays),
       ?_rangeGestureLayer(),
       // Over the range layer, as the edge grips are, so a press on a
       // marker reaches it; under the chrome, whose grips keep the edges.
       if (layer.kind.hasBlocks) _shownSpans(_blockMarkers),
       ?_editChromeLayer(grips),
       // Grips ride ABOVE the chrome so the edges keep comma-drag priority.
-      if (_mountsSpanGrips) _shownSpans(_spanGrips),
+      if (_mountsSpanGrips) _blockSpans(_spanGrips),
       ?_assetDropTarget(),
       // The block warnings over all of it: a hover anywhere on a block
       // reaches them, a press goes through (F-495).
-      if (_mountsWarnings) _shownSpans(_blockWarnings),
+      if (_mountsWarnings) _blockSpans(_blockWarnings),
     ],
   );
 
@@ -531,13 +535,34 @@ class TimelineFrameCellsRow extends StatelessWidget {
   ) => Positioned.fill(
     child: _Shown(
       row: this,
-      builder: (context, shows) => TimelineFrameSpanLayout(
+      builder: (context, shows) => _spanLayout(spans(context, shows)),
+    ),
+  );
+
+  /// [_shownSpans] of a row that builds a span a BLOCK: those of the blocks
+  /// before the frame it is handed, the row's reach ([timelineRowBuiltTo])
+  /// — so its spans are built again when the axis reaches another block,
+  /// too.
+  Widget _blockSpans(
+    List<Widget> Function(BuildContext context, _Shows shows, int builtTo)
+    spans,
+  ) => Positioned.fill(
+    child: _Shown(
+      row: this,
+      builder: (context, shows) => TimelineRowBuiltTo(
+        reach: (axisEnd) => timelineRowBuiltTo(shows.shown, axisEnd),
         geometry: geometry,
-        crossAxisExtent: crossAxisExtent,
-        axis: axis,
-        children: spans(context, shows),
+        builder: (context, builtTo) =>
+            _spanLayout(spans(context, shows, builtTo)),
       ),
     ),
+  );
+
+  Widget _spanLayout(List<Widget> spans) => TimelineFrameSpanLayout(
+    geometry: geometry,
+    crossAxisExtent: crossAxisExtent,
+    axis: axis,
+    children: spans,
   );
 
   // ── the sparse kinds' span overlays ───────────────────────────────────
@@ -551,16 +576,15 @@ class TimelineFrameCellsRow extends StatelessWidget {
       (layer.kind.carriesInstructions && instructionDefById != null) ||
       unionLaneFor?.call(layer) != null;
 
-  List<Widget> _spanOverlays(BuildContext context, _Shows shows) {
-    // The SPARSE kinds' build-time snapshot. The painted paths never read
-    // this — they take the listenable and follow it live.
-    final frames = geometry.value;
-    return [
-      ..._seOverlays(context, shows, frames),
-      ..._instructionOverlays(context, shows.shown, frames),
-      ..._unionMarkers(shows.shown),
-    ];
-  }
+  List<Widget> _spanOverlays(
+    BuildContext context,
+    _Shows shows,
+    int builtTo,
+  ) => [
+    ..._seOverlays(context, shows, builtTo),
+    ..._instructionOverlays(context, shows.shown, builtTo),
+    ..._unionMarkers(shows.shown),
+  ];
 
   /// SE rows: the sheet's writing on the blocks (name box at the block start
   /// plus the dialogue fitted across the span), the cut-boundary `~` marks
@@ -569,11 +593,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// targets (sound → block frame). ↩️And the audio clips' strips over the
   /// paper cells, which the cells bake into their own tiles now
   /// ([_soundsOf], the-waveform-is-drawn-on-the-cpu-beside-its-kernel-Q2).
-  List<Widget> _seOverlays(
-    BuildContext context,
-    _Shows shows,
-    TimelineFrameGeometry frames,
-  ) {
+  List<Widget> _seOverlays(BuildContext context, _Shows shows, int builtTo) {
     final layer = shows.shown;
     if (!layerKindUsesSeSheetCells(layer.kind)) return const [];
     final onDropAsset = onDropMediaAssetOnSeBlock;
@@ -581,8 +601,8 @@ class TimelineFrameCellsRow extends StatelessWidget {
     return [
       ...timelineRowSeLabelOverlays(
         layer: layer,
-        frameStartIndex: frames.frameStartIndex,
-        frameEndIndexExclusive: frames.frameEndIndexExclusive,
+        frameStartIndex: _firstFrame,
+        frameEndIndexExclusive: builtTo,
         axis: axis,
         readings: TimelineGridLaw.seLinesReadOf(context),
         spillInLeadFrames: spillInLeadFrames,
@@ -594,16 +614,16 @@ class TimelineFrameCellsRow extends StatelessWidget {
         layer: layer,
         drawnFrameCount: shows.world.drawnFrameCount,
         spillsInAtStart: spillInLeadFrames != null,
-        frameStartIndex: frames.frameStartIndex,
-        frameEndIndexExclusive: frames.frameEndIndexExclusive,
+        frameStartIndex: _firstFrame,
+        frameEndIndexExclusive: builtTo,
         axis: axis,
         keyPrefix: keyPrefix,
       ),
       if (onDropAsset != null)
         ...timelineRowSeAssetDropTargets(
           layer: layer,
-          frameStartIndex: frames.frameStartIndex,
-          frameEndIndexExclusive: frames.frameEndIndexExclusive,
+          frameStartIndex: _firstFrame,
+          frameEndIndexExclusive: builtTo,
           onAssetDropped: (blockStartFrame, path) =>
               onDropAsset(layer.id, blockStartFrame, path),
           keyPrefix: keyPrefix,
@@ -618,7 +638,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
   List<Widget> _instructionOverlays(
     BuildContext context,
     Layer layer,
-    TimelineFrameGeometry frames,
+    int builtTo,
   ) {
     final defById = instructionDefById;
     if (!layer.kind.carriesInstructions || defById == null) {
@@ -626,8 +646,8 @@ class TimelineFrameCellsRow extends StatelessWidget {
     }
     return timelineRowInstructionOverlays(
       layer: layer,
-      frameStartIndex: frames.frameStartIndex,
-      frameEndIndexExclusive: frames.frameEndIndexExclusive,
+      frameStartIndex: _firstFrame,
+      frameEndIndexExclusive: builtTo,
       axis: axis,
       defById: defById,
       keyPrefix: keyPrefix,
@@ -646,13 +666,16 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// refusal, always-on (a refusal warning takes no settings gate — style
   /// reuse is not switch reuse). Over everything else the row stacks
   /// ([timelineBlockWarningBar]).
-  List<Widget> _blockWarnings(BuildContext context, _Shows shows) {
+  List<Widget> _blockWarnings(
+    BuildContext context,
+    _Shows shows,
+    int builtTo,
+  ) {
     final layer = shows.shown;
-    final frames = geometry.value;
     return timelineRowBlockWarnings(
       layer: layer,
-      frameStartIndex: frames.frameStartIndex,
-      frameEndIndexExclusive: frames.frameEndIndexExclusive,
+      frameStartIndex: _firstFrame,
+      frameEndIndexExclusive: builtTo,
       crossAxisExtent: crossAxisExtent,
       axis: axis,
       color: Theme.of(context).colorScheme.error,
@@ -714,16 +737,14 @@ class TimelineFrameCellsRow extends StatelessWidget {
   bool get _mountsSpanGrips =>
       commaDrag != null && layer.kind.carriesInstructions;
 
-  List<Widget> _spanGrips(BuildContext context, _Shows shows) {
+  List<Widget> _spanGrips(BuildContext context, _Shows shows, int builtTo) {
     final drag = commaDrag!;
     final layer = shows.shown;
-    // The sparse kinds' build-time snapshot ([_spanOverlays]).
-    final frames = geometry.value;
     final defById = instructionDefById;
     return timelineRowInstructionEdgeGrips(
       layer: layer,
-      frameStartIndex: frames.frameStartIndex,
-      frameEndIndexExclusive: frames.frameEndIndexExclusive,
+      frameStartIndex: _firstFrame,
+      frameEndIndexExclusive: builtTo,
       geometry: geometry,
       commaDrag: drag,
       axis: axis,
@@ -791,24 +812,22 @@ class TimelineFrameCellsRow extends StatelessWidget {
   );
 
   /// The sounds an SE row draws on its paper, for the layer it shows: those
-  /// over the frames it builds, from where the cut's frame 0 is into the
-  /// block spilling in ([timelineRowSoundsOf]).
-  TimelineRowSounds _soundsOf(BuildContext context, Layer shown) {
-    final frames = geometry.value;
-    return timelineRowSoundsOf(
-      context,
-      shown,
-      (
-        frameRate: projectFrameRate,
-        audioPeaksFor: audioPeaksFor!,
-        leadInAtStart: _showsAt(context).world.spillInLeadFrames ?? 0,
-      ),
-      window: (
-        startIndex: frames.frameStartIndex,
-        endIndexExclusive: frames.frameEndIndexExclusive,
-      ),
-    );
-  }
+  /// over the frames it builds ([timelineRowBuiltTo]), from where the cut's
+  /// frame 0 is into the block spilling in ([timelineRowSoundsOf]).
+  TimelineRowSounds _soundsOf(
+    BuildContext context,
+    Layer shown,
+    int builtTo,
+  ) => timelineRowSoundsOf(
+    context,
+    shown,
+    (
+      frameRate: projectFrameRate,
+      audioPeaksFor: audioPeaksFor!,
+      leadInAtStart: _showsAt(context).world.spillInLeadFrames ?? 0,
+    ),
+    window: (startIndex: _firstFrame, endIndexExclusive: builtTo),
+  );
 
   /// R26 #7 / R27 #3: each block prints ITS OWN length at its end cell. It
   /// rides the cells painter as a FOREGROUND pass — above the tiles, so the
@@ -982,17 +1001,18 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// child is mostly rectangle nobody can touch — its centre lands outside
   /// the window on any row long enough to scroll.
   ///
-  /// The span is the CUT's frames and the drop names the row's layer, so it
-  /// is built from what the row shows ([_Shown]): a kept row takes the next
-  /// cut's span with its layer.
+  /// The drop names the row's layer, so it is built from what the row shows
+  /// ([_Shown]) — and it runs past every end the axis takes: a file is let
+  /// go on the runway a drag has just grown as on the frames before it.
   Widget? _assetDropTarget() {
     final onDrop = onDropMediaAssetOnLayer;
     if (onDrop == null || !layer.kind.holdsDrawings) {
       return null;
     }
     if (layerKindUsesSeSheetCells(layer.kind)) {
-      return _shownSpans(
-        (context, shows) => _seCellDropTargets(shows.shown, onDrop),
+      return _blockSpans(
+        (context, shows, builtTo) =>
+            _seCellDropTargets(shows.shown, builtTo, onDrop),
       );
     }
     return _shownSpans(
@@ -1003,27 +1023,24 @@ class TimelineFrameCellsRow extends StatelessWidget {
   List<Widget> _layerDropTargets(
     Layer layer,
     void Function(LayerId layerId, int frameIndex, DroppedFiles dropped) onDrop,
-  ) {
-    final frames = geometry.value;
-    return [
-      TimelineFrameSpan(
-        placement: TimelineFrameSpanPlacement(
-          startIndex: frames.frameStartIndex,
-          endIndexExclusive: frames.frameEndIndexExclusive,
-        ),
-        child: _LayerAssetDropTarget(
-          dropName: '$keyPrefix-layer-asset-drop-${layer.id}',
-          layerId: layer.id,
-          geometry: geometry,
-          axis: axis,
-          onDrop: onDrop,
-          acceptsDrop: acceptsMediaAssetOnLayer,
-          onHoverAt: onHoverMediaAssetOnLayer,
-          onLeave: onLeaveMediaAssetOnLayer,
-        ),
+  ) => [
+    TimelineFrameSpan(
+      placement: TimelineFrameSpanPlacement(
+        startIndex: _firstFrame,
+        endIndexExclusive: TimelineFrameGeometry.noEnd,
       ),
-    ];
-  }
+      child: _LayerAssetDropTarget(
+        dropName: '$keyPrefix-layer-asset-drop-${layer.id}',
+        layerId: layer.id,
+        geometry: geometry,
+        axis: axis,
+        onDrop: onDrop,
+        acceptsDrop: acceptsMediaAssetOnLayer,
+        onHoverAt: onHoverMediaAssetOnLayer,
+        onLeave: onLeaveMediaAssetOnLayer,
+      ),
+    ),
+  ];
 
   /// An SE row's EMPTY stretches, each a place entrance for a new sound
   /// (유저 2026-09-11: 「SE 행의 빈 칸 → 새 블록」). On top, like every drop
@@ -1033,14 +1050,10 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// before. The gaps are [emptyGapsBetween]'s, the one free-span answer.
   List<Widget> _seCellDropTargets(
     Layer layer,
+    int builtTo,
     void Function(LayerId layerId, int frameIndex, DroppedFiles dropped) onDrop,
   ) {
-    final frames = geometry.value;
-    final gaps = emptyGapsBetween(
-      layer,
-      frames.frameStartIndex,
-      frames.frameEndIndexExclusive,
-    );
+    final gaps = emptyGapsBetween(layer, _firstFrame, builtTo);
     return [
       for (final gap in gaps)
         TimelineFrameSpan(

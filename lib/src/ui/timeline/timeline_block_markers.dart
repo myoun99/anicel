@@ -66,11 +66,14 @@ double timelineBlockMarkerRowExtent(
   required bool big,
 }) => big ? crossAxisExtent / timelineBigRowRows : crossAxisExtent;
 
-/// The markers [layer]'s blocks hold on the frames [geometry] lays now
-/// (I-186) — its exposures', or the transition row's spans'
-/// ([markedBlocksOf]): one ribbon over each one's cell, the ruler marker's own
-/// ([rulerMarkerOutline]) in its colour, across where [across] says, cut to
-/// its block's paper.
+/// The markers [layer]'s blocks hold (I-186) — its exposures', or the
+/// transition row's spans' ([markedBlocksOf]): one ribbon over each one's
+/// cell as [geometry] lays it, the ruler marker's own ([rulerMarkerOutline])
+/// in its colour, across where [across] says, cut to its block's paper.
+///
+/// Past the axis' end too: the sounds after a cut's hold theirs where a
+/// wider view finds them, and no row is built again for an end that grows
+/// (`timelineRowBuiltTo`).
 ///
 /// A hover on one shows its words, and it is dragged by the whole-frames
 /// grip as a ruler's marker is (I-186-Q3), through the verbs its panel
@@ -100,36 +103,35 @@ List<Widget> timelineRowBlockMarkers({
   ];
   return [
     for (final (nth, (:frame, :marker, :block)) in held.indexed)
-      if (geometry.value.contains(frame))
-        TimelineFrameSpan(
-          placement: TimelineFrameSpanPlacement(
-            startIndex: frame,
-            endIndexExclusive: frame + 1,
-          ),
-          // 🚨BY ITS PLACE AMONG THE ROW'S MARKERS, as a ruler's are
-          // (`RulerMarkerLayer`) — every one counted, the ones off screen
-          // too — NOT by its frame: a drag shows the marker on the frame
-          // the hand has reached, and keyed by its frame it was a new
-          // ribbon there, the grip it was held by gone with the old one
-          // (🔬검증/서피스 12-08 on the build: two and three cells dragged,
-          // one moved, and the release unheard).
-          child: KeyedSubtree(
-            key: ValueKey<String>('$keyPrefix-block-marker-${layer.id}-#$nth'),
-            child: _BlockMarkerRibbon(
-              marker: marker,
-              layerId: layer.id,
-              painter: BlockMarkerRibbonPainter(
-                geometry: geometry,
-                frame: frame,
-                block: block,
-                crossAxisExtent: crossAxisExtent,
-                across: across,
-                axis: axis,
-                color: rulerMarkerRibbon(marker.color),
-              ),
+      TimelineFrameSpan(
+        placement: TimelineFrameSpanPlacement(
+          startIndex: frame,
+          endIndexExclusive: frame + 1,
+        ),
+        // 🚨BY ITS PLACE AMONG THE ROW'S MARKERS, as a ruler's are
+        // (`RulerMarkerLayer`) — every one counted, the ones off screen
+        // too — NOT by its frame: a drag shows the marker on the frame
+        // the hand has reached, and keyed by its frame it was a new
+        // ribbon there, the grip it was held by gone with the old one
+        // (🔬검증/서피스 12-08 on the build: two and three cells dragged,
+        // one moved, and the release unheard).
+        child: KeyedSubtree(
+          key: ValueKey<String>('$keyPrefix-block-marker-${layer.id}-#$nth'),
+          child: _BlockMarkerRibbon(
+            marker: marker,
+            layerId: layer.id,
+            painter: BlockMarkerRibbonPainter(
+              geometry: geometry,
+              frame: frame,
+              block: block,
+              crossAxisExtent: crossAxisExtent,
+              across: across,
+              axis: axis,
+              color: rulerMarkerRibbon(marker.color),
             ),
           ),
         ),
+      ),
   ];
 }
 

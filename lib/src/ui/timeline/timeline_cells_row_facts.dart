@@ -334,39 +334,29 @@ Widget timelineGatedRow(
   ),
 );
 
-/// The frames a grid lays its lane rows over and the lanes' selection
-/// domain: what a lane row takes of its grid beyond the cells' record.
-/// Where they stand along the axis is the grid's geometry's to say
-/// ([TimelineCellsRowGrid.geometry]).
-typedef TimelineLaneRowSpan = ({
-  int startIndex,
-  int endIndexExclusive,
-  // The LANE selection domain (UI-R23 #3 part 2) — EVERY row's lanes now,
-  // camera included. It stood down there until 2026-08-08 on the reading
-  // that the camera's keyframes are atomic; they are not (a camera row's
-  // lanes edit `cut.camera.track`, a per-property TransformTrack like any
-  // other). What was actually missing was the move path's camera arm, which
-  // is why wiring this earlier would have written keys into the camera
-  // layer's own unused track. The x-sheet's goes through the B4-④
-  // escalation wrap, like the horizontal grid's.
-  TimelineLaneRangeCallbacks? laneRange,
-});
-
 /// [row]'s lane at [layer] — the gate's, so a drag step shows its preview —
-/// as [grid] lays its rows over [span]: the timeline's rows as they are and
-/// the x-sheet's columns turned on their side. ↩️A lane was the SE audio
-/// lane's waveform band or a property lane's, until the band went (I-140).
+/// as [grid] lays its rows: the timeline's rows as they are and the
+/// x-sheet's columns turned on their side. ↩️A lane was the SE audio lane's
+/// waveform band or a property lane's, until the band went (I-140).
 ///
 /// 🚨ONE builder for both grids (`lane-rows-built-twice`, 2026-10-01). Each
 /// wrote both rows out from the same hooks, and they differed only in the
-/// axis, the key prefix and where the span came from — which [grid] and
-/// [span] carry.
+/// axis and the key prefix, which [grid] carries.
+///
+/// [laneRange] is the LANE selection domain (UI-R23 #3 part 2) — EVERY row's
+/// lanes now, camera included. It stood down there until 2026-08-08 on the
+/// reading that the camera's keyframes are atomic; they are not (a camera
+/// row's lanes edit `cut.camera.track`, a per-property TransformTrack like
+/// any other). What was actually missing was the move path's camera arm,
+/// which is why wiring this earlier would have written keys into the camera
+/// layer's own unused track. The x-sheet's goes through the B4-④ escalation
+/// wrap, like the horizontal grid's.
 Widget timelineLaneRowFrom(
   TimelineDisplayRow row,
   Layer layer,
-  TimelineCellsRowGrid grid,
-  TimelineLaneRowSpan span,
-) {
+  TimelineCellsRowGrid grid, {
+  required TimelineLaneRangeCallbacks? laneRange,
+}) {
   final hooks = grid.hooks;
   // A lane the enlarged graph folds is laid as a row of its strip (I-89
   // ③D) — the metrics are what carry a lane row's extent across — so its
@@ -388,12 +378,10 @@ Widget timelineLaneRowFrom(
       previewLayer: layer,
       lanesForLayer: hooks.lanesOf,
     ),
-    frameStartIndex: span.startIndex,
-    frameEndIndexExclusive: span.endIndexExclusive,
     geometry: grid.geometry,
     windowIsStill: true,
     metrics: metrics,
-    laneRange: span.laneRange,
+    laneRange: laneRange,
   );
 }
 

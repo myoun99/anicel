@@ -45,7 +45,7 @@ class TimelineFrameRowsScrollBody extends StatefulWidget {
   });
 
   /// The frames the rows are laid along, the content's whole — what a
-  /// row's box is as long as, and a lane row's frames. The host's, which
+  /// row's box is as long as. The host's, which
   /// it publishes where it lays its frames: a zoom step builds no part of
   /// this body (F-658 ③), and the boxes follow it as they lay out.
   final TimelineFrameGeometryHandle frames;
@@ -159,14 +159,6 @@ class _TimelineFrameRowsScrollBodyState
   String _rowNameSuffix(TimelineDisplayRow row) =>
       row.lane?.laneId ?? 'cells';
 
-  /// The frames this body lays its lane rows over, and their selection
-  /// domain ([timelineLaneRowFrom]) — as the host laid them last.
-  TimelineLaneRowSpan get _laneRowSpan => (
-    startIndex: widget.frames.value.frameStartIndex,
-    endIndexExclusive: widget.frames.value.frameEndIndexExclusive,
-    laneRange: widget.laneRange,
-  );
-
   /// [row] as this pass built it, or a pass before while what it is built
   /// from holds ([WindowMoveKeep]).
   Widget _buildRow(TimelineDisplayRow row) {
@@ -245,7 +237,7 @@ class _TimelineFrameRowsScrollBodyState
         row,
         layer,
         _gridAt(widget.metrics.atCell(widget.frames.value.frameCellExtent)),
-        _laneRowSpan,
+        laneRange: widget.laneRange,
       ),
     ),
   );

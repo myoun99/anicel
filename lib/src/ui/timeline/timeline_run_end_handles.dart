@@ -183,7 +183,6 @@ TimelineRunEdgeChrome timelineRunEdgeChrome({
   required Layer layer,
   Layer? baseLayer,
   required int frameStartIndex,
-  required int frameEndIndexExclusive,
   required ({int startIndex, int endIndexExclusive}) drawn,
   required double leadingFrameSpacerWidth,
   required double frameCellExtent,
@@ -246,8 +245,6 @@ TimelineRunEdgeChrome timelineRunEdgeChrome({
     }
     final run = displayRuns[displayAnchorStart];
     if (run == null ||
-        run.endIndexExclusive < frameStartIndex ||
-        run.startIndex > frameEndIndexExclusive ||
         run.endIndexExclusive < drawn.startIndex ||
         run.startIndex > drawn.endIndexExclusive) {
       continue;

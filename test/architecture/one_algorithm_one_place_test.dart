@@ -138,9 +138,9 @@ import '../../tool/refactor/clone_scan.dart';
 /// laid on the row's span layer — the timeline's law (「SE 행의 빈 칸 → 새
 /// 블록」) asked on the storyboard's axis. The gaps are already one answer
 /// ([emptyGapsBetween]); what is spelled twice is laying a place over each.
-/// ⛔It is not merged: it is the SECOND. Each walks the range it owns — the
-/// timeline its visible window, the storyboard up to its row's last block
-/// with one gap after it — and each lays its own place (the timeline's
+/// ⛔It is not merged: it is the SECOND. Each asks over the range it owns —
+/// the timeline as far as its row is built, the storyboard its window — and
+/// each lays its own place (the timeline's
 /// hover-and-caret target, the storyboard's press-then-drop), so a shared
 /// layer would take both as arguments for a shape seen twice.
 /// 🔜**The third surface that lays a place over each empty gap merges all

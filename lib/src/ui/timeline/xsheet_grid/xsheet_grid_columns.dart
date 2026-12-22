@@ -113,8 +113,12 @@ class _XSheetGridColumns {
     () => timelineGatedRow(
       entry,
       _state.widget.hooks.dragPreview,
-      (context, layer) =>
-          timelineLaneRowFrom(entry, layer, _cellsRowGrid(), _laneSpan),
+      (context, layer) => timelineLaneRowFrom(
+        entry,
+        layer,
+        _cellsRowGrid(),
+        laneRange: _state._laneRange,
+      ),
     ),
   );
 
@@ -122,15 +126,6 @@ class _XSheetGridColumns {
 
   /// Each column in its box ([_gatedColumn]), berth by berth.
   final KeptByBerth<_BoxedColumn> _boxed = KeptByBerth();
-
-  /// The frames the sheet lays its lane columns over — all of them, as the
-  /// timeline's rows body lays its lanes (a lane windows itself off the
-  /// bucket) — and their selection domain ([timelineLaneRowFrom]).
-  TimelineLaneRowSpan get _laneSpan => (
-    startIndex: 0,
-    endIndexExclusive: _state._frameScroll.renderedFrameCount,
-    laneRange: _state._laneRange,
-  );
 
   /// The sheet's columns as their cells see them — the timeline's rows'
   /// record, turned on its side.

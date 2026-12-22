@@ -315,8 +315,6 @@ TimelineRowEditChromeModel timelineRowEditChromeModel({
 }) {
   final targets = <TimelineRowChromeTarget>[];
   final patternSpans = <Rect>[];
-  final frameStartIndex = geometry.frameStartIndex;
-  final frameEndIndexExclusive = geometry.frameEndIndexExclusive;
   final frameCellExtent = geometry.frameCellExtent;
 
   Rect mainRect(double start, double extent) => rectAlong(
@@ -327,17 +325,11 @@ TimelineRowEditChromeModel timelineRowEditChromeModel({
 
   for (final block in gripBlocks) {
     if (!frameRangesOverlap(
-          block.startIndex,
-          block.endIndexExclusive,
-          frameStartIndex,
-          frameEndIndexExclusive,
-        ) ||
-        !frameRangesOverlap(
-          block.startIndex,
-          block.endIndexExclusive,
-          drawn.startIndex,
-          drawn.endIndexExclusive,
-        )) {
+      block.startIndex,
+      block.endIndexExclusive,
+      drawn.startIndex,
+      drawn.endIndexExclusive,
+    )) {
       continue;
     }
     for (final edge in TimelineBlockEdge.values) {
@@ -384,8 +376,7 @@ TimelineRowEditChromeModel timelineRowEditChromeModel({
     final chrome = timelineRunEdgeChrome(
       layer: layer,
       baseLayer: baseLayer,
-      frameStartIndex: frameStartIndex,
-      frameEndIndexExclusive: frameEndIndexExclusive,
+      frameStartIndex: geometry.frameStartIndex,
       drawn: drawn,
       leadingFrameSpacerWidth: geometry.leadingFrameSpacerWidth,
       frameCellExtent: frameCellExtent,

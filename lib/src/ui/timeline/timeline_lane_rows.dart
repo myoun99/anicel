@@ -99,7 +99,12 @@ import 'timeline_span_name.dart' show TimelineSpanName;
 import 'axis_turn.dart';
 import 'still_row.dart';
 import 'timeline_frame_geometry.dart'
-    show TimelineFrameAxisBox, TimelineFrameGeometryHandle;
+    show
+        TimelineFrameAxisBox,
+        TimelineFrameGeometry,
+        TimelineFrameGeometryHandle;
+import 'timeline_row_built_to.dart'
+    show TimelineRowBuiltTo, timelineLaneBuiltTo;
 import 'memo_token.dart' show ByIdentity, ByList;
 
 /// A selected lane key rings in ACCENT 1 with a thin silhouette stroke
@@ -1867,8 +1872,6 @@ class TimelineLaneFrameRow extends StatelessWidget {
     super.key,
     required this.layer,
     required this.lane,
-    required this.frameStartIndex,
-    required this.frameEndIndexExclusive,
     required this.geometry,
     required this.metrics,
     this.windowIsStill = false,
@@ -1879,11 +1882,14 @@ class TimelineLaneFrameRow extends StatelessWidget {
 
   final Layer layer;
   final PropertyLaneRow lane;
-  final int frameStartIndex;
-  final int frameEndIndexExclusive;
 
   /// The LIVE frame-axis geometry its box and its pieces are laid by — the
   /// grid's, as its cells row's ([TimelineFrameCellsRow.geometry]).
+  ///
+  /// ↩️Its host handed the axis' two ends beside it, as they stood when it
+  /// built the row: a wider window left the band with no gesture on the
+  /// frames it brought and no key of an S row there (2026-12-22, with its
+  /// blocks — `timelineRowBuiltTo`).
   final TimelineFrameGeometryHandle geometry;
 
   final TimelineGridMetrics metrics;
@@ -1955,9 +1961,11 @@ class TimelineLaneFrameRow extends StatelessWidget {
               axis: axis,
               children: [
                 TimelineFrameSpan(
+                  // Past every end the axis takes: its box is what ends a
+                  // press.
                   placement: TimelineFrameSpanPlacement(
-                    startIndex: frameStartIndex,
-                    endIndexExclusive: frameEndIndexExclusive,
+                    startIndex: _firstFrame,
+                    endIndexExclusive: TimelineFrameGeometry.noEnd,
                   ),
                   // The layer fills a Stack of its own (it is a [Positioned]).
                   child: Stack(children: [gesture]),
@@ -1969,6 +1977,9 @@ class TimelineLaneFrameRow extends StatelessWidget {
     );
   }
 
+  /// The frame the band's axis begins at.
+  int get _firstFrame => geometry.value.frameStartIndex;
+
   double get _cellExtent => metrics.frameCellWidth;
 
   /// Cross-axis extent: rail-row height in the timeline, column width in
@@ -1979,7 +1990,7 @@ class TimelineLaneFrameRow extends StatelessWidget {
   /// ([timelineFrameEdge]), from the band's first frame.
   double _edge(int frame) =>
       timelineFrameEdge(frame, _cellExtent) -
-      timelineFrameEdge(frameStartIndex, _cellExtent);
+      timelineFrameEdge(_firstFrame, _cellExtent);
 
   /// ONE metric law for every marker on this axis — see
   /// [timelineLaneKeyMarkerSize] / [timelineLaneUnionKeyMarkerSize] — in
@@ -2009,19 +2020,20 @@ class TimelineLaneFrameRow extends StatelessWidget {
     return Size(grown(mark.width), grown(mark.height));
   }
 
-  bool _inWindow(int frame) =>
-      frame >= frameStartIndex && frame < frameEndIndexExclusive;
+  /// Whether the band builds [frame]'s key, built to [builtTo].
+  bool _builds(int frame, int builtTo) =>
+      frame >= _firstFrame && frame < builtTo;
 
   /// The line between this lane's keys ([TimelineLaneKeysLine]) over each
   /// of its stretches ([timelineKeysLineStretches]) — the part of it the
-  /// band's window holds, UNDER the markers.
-  Iterable<Widget> _keysLines() sync* {
+  /// band is built over, UNDER the markers.
+  Iterable<Widget> _keysLines(int builtTo) sync* {
     for (final span in timelineKeysLineStretches(lane)) {
-      if (span.last < frameStartIndex || span.first >= frameEndIndexExclusive) {
+      if (span.last < _firstFrame || span.first >= builtTo) {
         continue;
       }
-      final from = math.max(span.first, frameStartIndex);
-      final past = math.min(span.last + 1, frameEndIndexExclusive);
+      final from = math.max(span.first, _firstFrame);
+      final past = math.min(span.last + 1, builtTo);
       yield TimelineFrameSpan(
         placement: TimelineFrameSpanPlacement(
           startIndex: from,
@@ -2061,7 +2073,7 @@ class TimelineLaneFrameRow extends StatelessWidget {
       ),
       layer: layer,
       laneId: lane.laneId,
-      frameStartIndex: frameStartIndex,
+      frameStartIndex: _firstFrame,
       frameCellExtent: _cellExtent,
       crossAxisExtent: _crossExtent,
       callbacks: range,
@@ -2073,11 +2085,15 @@ class TimelineLaneFrameRow extends StatelessWidget {
   /// the LIVE lane selection (value-only — no row rebuild) so the accent-1
   /// rings track drags per step.
   Widget _drawn() {
-    Widget laid(TimelineLaneSelection? selection) => TimelineFrameSpanLayout(
+    Widget laid(TimelineLaneSelection? selection) => TimelineRowBuiltTo(
+      reach: (axisEnd) => timelineLaneBuiltTo(lane, axisEnd),
       geometry: geometry,
-      crossAxisExtent: _crossExtent,
-      axis: axis,
-      children: [..._keysLines(), ..._markers(selection)],
+      builder: (context, builtTo) => TimelineFrameSpanLayout(
+        geometry: geometry,
+        crossAxisExtent: _crossExtent,
+        axis: axis,
+        children: [..._keysLines(builtTo), ..._markers(selection, builtTo)],
+      ),
     );
     final listenable = laneRange?.selection;
     if (listenable == null) return laid(null);
@@ -2092,14 +2108,14 @@ class TimelineLaneFrameRow extends StatelessWidget {
   /// decoration, so a key span and a cell span read as one language. (The
   /// band is above the markers there; the key RING below still marks which
   /// keys are in the span.)
-  List<Widget> _markers(TimelineLaneSelection? selection) => [
-    ..._keyMarkers(selection),
-    ..._keyNames(),
+  List<Widget> _markers(TimelineLaneSelection? selection, int builtTo) => [
+    ..._keyMarkers(selection, builtTo),
+    ..._keyNames(builtTo),
   ];
 
-  List<Widget> _keyMarkers(TimelineLaneSelection? selection) => [
+  List<Widget> _keyMarkers(TimelineLaneSelection? selection, int builtTo) => [
     for (final frame in lane.keyedFrames)
-      if (_inWindow(frame)) _keyMarker(frame, selection),
+      if (_builds(frame, builtTo)) _keyMarker(frame, selection),
   ];
 
   /// Selected markers ring in ACCENT 1 (UI-R23 #3/#4): the LANE selection
@@ -2148,9 +2164,9 @@ class TimelineLaneFrameRow extends StatelessWidget {
   /// so neither reason survived, and the block-word law answers a narrow
   /// cell the way it answers every block: the word keeps its type and
   /// narrows into the cell (B, 유저 2026-09-24 — 「뭐든」).
-  List<Widget> _keyNames() => [
+  List<Widget> _keyNames(int builtTo) => [
     for (final entry in lane.keyNames.entries)
-      if (_inWindow(entry.key)) _keyName(entry.key, entry.value),
+      if (_builds(entry.key, builtTo)) _keyName(entry.key, entry.value),
   ];
 
   /// ㉗: EVERY key name sits in the middle of its cell — and since F-17

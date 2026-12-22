@@ -152,8 +152,6 @@ void main() {
                     child: TimelineLaneFrameRow(
                       layer: layer,
                       lane: rows[1].lane!,
-                      frameStartIndex: 0,
-                      frameEndIndexExclusive: 12,
                       geometry: geometry,
                       metrics: TimelineGridMetrics.defaults,
                     ),

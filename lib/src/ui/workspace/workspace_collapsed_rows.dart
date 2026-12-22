@@ -523,8 +523,6 @@ class _WorkspaceCollapsedRows {
           TimelineLaneFrameRow(
             layer: layer,
             lane: lane,
-            frameStartIndex: geometry.value.frameStartIndex,
-            frameEndIndexExclusive: geometry.value.frameEndIndexExclusive,
             geometry: geometry,
             metrics: metrics,
             // Display-only: the overlay is inside an `IgnorePointer`, so
