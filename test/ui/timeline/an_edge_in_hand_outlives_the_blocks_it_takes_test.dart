@@ -20,6 +20,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart' show offsetAlong;
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
+    show TimelineRowEditChromePainter;
 
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/timeline_host.dart';
@@ -270,4 +272,64 @@ void main() {
       });
     }
   }
+
+  // Zoomed out a grip is wider than a frame, so the pointer never leaves it
+  // as it steps: no way in tells the row what it rests on.
+  testWidgets('let go, the pointer rests on the edge it held — never on the '
+      'next block\'s, by the name its own had', (tester) async {
+    final base = project();
+    final track = base.tracks.single;
+    final cut = track.cuts.single;
+    final draw = cut.layers.first;
+    await pumpTimelineHost(
+      tester,
+      base.copyWith(
+        tracks: [
+          track.copyWith(
+            cuts: [
+              cut.copyWith(
+                layers: [
+                  draw.copyWith(
+                    frames: [...draw.frames, drawing('draw-3')],
+                    timeline: const {
+                      7: TimelineExposure.drawing(FrameId('draw-1'), length: 1),
+                      8: TimelineExposure.drawing(FrameId('draw-2'), length: 6),
+                      16: TimelineExposure.drawing(
+                        FrameId('draw-3'),
+                        length: 6,
+                      ),
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      pixelsPerFrame: 4,
+    );
+    TimelineRowEditChromePainter chrome() =>
+        timelineRowChromePainter(tester, 'draw')!;
+    String front(int ordinal) => 'block-edge-grip-start-draw-$ordinal';
+    final box = timelineRowChromeGlobalRect(tester, 'draw', front(1));
+    expect(chrome().geometry.value.frameCellExtent, 4, reason: '⛔premise');
+    expect(box.width, greaterThan(6), reason: '⛔premise');
+
+    final hand = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await hand.addPointer(location: box.center);
+    addTearDown(hand.removePointer);
+    await tester.pump();
+    expect(chrome().hoveredId, front(1), reason: '⛔premise');
+    await hand.down(box.center);
+    await hand.moveBy(const Offset(-3, 0));
+    await tester.pump();
+    expect(
+      [for (final block in chrome().resolver.gripBlocks) block.startIndex],
+      [7, 16],
+      reason: '⛔premise: the one ahead is taken',
+    );
+    await hand.up();
+    await tester.pump();
+    expect(chrome().hoveredId, front(0));
+  });
 }
