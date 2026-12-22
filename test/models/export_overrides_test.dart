@@ -95,6 +95,7 @@ void main() {
         ExportCelsCutDelta().withDocumentOff(ExportCelKind.envelope, true),
       ]) {
         expect(one.isEmpty, isFalse);
+        expect(one, isNot(ExportCelsCutDelta()));
         expect(one.leavesTheRules, isTrue);
         expect(one.hasRowExceptions, isFalse);
         expect(one.withoutRowExceptions(), one);
