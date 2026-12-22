@@ -44,7 +44,7 @@ mod android;
 mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
-mod under;
+pub(crate) mod under;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod vulkan;
 #[cfg(all(test, any(target_os = "android", target_os = "linux")))]

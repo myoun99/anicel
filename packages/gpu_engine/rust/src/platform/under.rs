@@ -181,7 +181,7 @@ pub unsafe extern "C" fn gpu_engine_under_free(under: *mut Under) {
 }
 
 #[cfg(all(test, windows))]
-mod tests {
+pub(crate) mod tests {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP,
@@ -190,10 +190,10 @@ mod tests {
 
     use super::Under;
     use crate::device::{Engine, storage_texture};
-    use crate::testing::first_engine;
+    use crate::testing::a_device_of_its_own;
 
     /// A window of the test's own, never shown.
-    struct Hidden(HWND);
+    pub(crate) struct Hidden(HWND);
 
     impl Hidden {
         fn new() -> Self {
@@ -225,6 +225,14 @@ mod tests {
         }
     }
 
+    /// A screen of `engine`'s beneath a window of the test's own, which
+    /// stands as long as it does.
+    pub(crate) fn beneath_a_window(engine: &Engine) -> (Under, Hidden) {
+        let window = Hidden::new();
+        let beneath = display::Beneath::of(window.0).expect("a place beneath the window");
+        (Under::new(engine, beneath).expect("a screen beneath the window"), window)
+    }
+
     /// A picture no two of whose rows or columns are alike, from `seed`.
     fn picture(engine: &Engine, (width, height): (u32, u32), format: wgpu::TextureFormat, seed: u8) -> wgpu::Texture {
         let made = storage_texture(&engine.device(), width, height, format);
@@ -240,12 +248,15 @@ mod tests {
         made
     }
 
+    /// ⚠️On a device of its own: a screen is made for another size only
+    /// while nothing is submitted to its device (wgpu's own wait, refused
+    /// by name) — so in the app, whose submits all enter on the engine's
+    /// one thread, and not on the device these tests share.
     #[test]
     fn a_screen_beneath_a_window_takes_each_picture_texel_for_texel() {
-        let engine = first_engine();
-        let window = Hidden::new();
-        let beneath = display::Beneath::of(window.0).expect("a place beneath the window");
-        let mut under = Under::new(&engine, beneath).expect("a screen beneath the window");
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let (mut under, _window) = beneath_a_window(&engine);
         use wgpu::TextureFormat::{Bgra8Unorm, Rgba8Unorm};
         // More of one size than the screen holds, then one larger, one
         // smaller, and one stored the other way.

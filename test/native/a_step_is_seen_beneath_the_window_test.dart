@@ -392,8 +392,34 @@ void main() {
       debugLayerOfScreen = TextureLayer.new;
     });
 
+    /// Every screen the canvas opens draws on three surfaces in turn, as the
+    /// app's do, each frame up once the GPU has finished it — at once till
+    /// [hold] is called, then as the test opens each frame's gate, in order.
+    ({List<Completer<GpuWaited?>> gates, void Function({bool on}) hold})
+    aGpu() {
+      final gates = <Completer<GpuWaited?>>[];
+      var holding = false;
+      final opener = debugOpenEngineScreen;
+      addTearDown(() => debugOpenEngineScreen = opener);
+      debugOpenEngineScreen = (_, width, height) async {
+        final surfaces = <int, GpuSurface>{};
+        for (var turn = 0; turn < 3; turn += 1) {
+          final id = shownScreens.length + 1;
+          surfaces[id] = shownScreens[id] = shownSurfaceOf(width, height);
+        }
+        return ScreenTexture.debugInTurn(
+          surfaces,
+          done: () => holding
+              ? (gates..add(Completer<GpuWaited?>())).last.future
+              : Future.value(),
+        );
+      };
+      return (gates: gates, hold: ({on = true}) => holding = on);
+    }
+
     testWidgets('🎯a step is seen beneath the window through a hole, and '
         'each after it in no frame of the app\'s', (tester) async {
+      aGpu();
       final (clock: _, :together, :float, seenThrough: _) = await aCanvas(
         tester,
         home: CanvasViewport(),
@@ -438,13 +464,17 @@ void main() {
         tester,
         home: CanvasViewport(),
       );
+      // On the frame its pan's first step drew, which holds all of its
+      // texture: it would serve the next pan, but for where it is seen.
+      await seenThrough(CanvasViewport(panX: 1));
+      await tester.pump();
       float.value = floatAt(2);
       await tester.pump();
       await tester.pump();
       expect(texturesLaid(tester), 0, reason: '⛔premise');
       final steps = seen.length;
 
-      await seenThrough(CanvasViewport(panX: 3));
+      await seenThrough(CanvasViewport(panX: 4));
       await tester.pump();
       expect(texturesLaid(tester), 1);
       expect(together.seenBeneath, isFalse);
@@ -466,23 +496,7 @@ void main() {
     testWidgets('🚨till the moved view\'s frame is up the picture beneath, '
         'its hole and what is drawn over the canvas stand where they stood',
         (tester) async {
-      final gates = <Completer<GpuWaited?>>[];
-      var holding = false;
-      final opener = debugOpenEngineScreen;
-      addTearDown(() => debugOpenEngineScreen = opener);
-      debugOpenEngineScreen = (_, width, height) async {
-        final surfaces = <int, GpuSurface>{};
-        for (var turn = 0; turn < 3; turn += 1) {
-          final id = shownScreens.length + 1;
-          surfaces[id] = shownScreens[id] = shownSurfaceOf(width, height);
-        }
-        return ScreenTexture.debugInTurn(
-          surfaces,
-          done: () => holding
-              ? (gates..add(Completer<GpuWaited?>())).last.future
-              : Future.value(),
-        );
-      };
+      final (:gates, :hold) = aGpu();
       final home = CanvasViewport();
       final (:clock, :together, :float, :seenThrough) = await aCanvas(
         tester,
@@ -495,7 +509,7 @@ void main() {
           .canvasBounds;
       final (steps, hole) = (seen.length, holeLaid());
       expect(texturesLaid(tester), 0, reason: '⛔premise');
-      holding = true;
+      hold();
 
       final panned = CanvasViewport(panX: 9, panY: 4);
       await seenThrough(panned);
@@ -517,7 +531,7 @@ void main() {
           gate.complete();
         }
       }
-      holding = false;
+      hold(on: false);
       await tester.pumpAndSettle();
       expect(together.seenBeneath, isTrue, reason: 'the step after the pan');
     });
