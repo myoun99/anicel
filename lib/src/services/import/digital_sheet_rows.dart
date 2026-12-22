@@ -40,6 +40,15 @@ enum DigitalSheetBlock {
   );
 }
 
+/// The rows of a cut a sheet is laid on, and what they do not say themselves:
+/// which are the ones [brought] in with the sheet, its pictures, and which
+/// have a picture on any of their cels ([pictured]).
+typedef RowsUnderASheet = ({
+  List<Layer> layers,
+  Set<LayerId> brought,
+  Set<LayerId> pictured,
+});
+
 /// The row of [rows] each of [names] is, by its place among them — one row
 /// no more than one name's. ⚠️As Clip Studio finds them (관제 2026-12-19,
 /// the program itself), whatever their orders.
@@ -83,7 +92,7 @@ List<LayerId> rowsNotNamed(
   ];
 }
 
-/// [columns] — a sheet's [block] — laid on a cut's [layers].
+/// [columns] — a sheet's [block] — laid on a cut's rows, [on].
 ///
 /// 🗣️유저 2026-12-19: 「기본적으론 다 클튜대로야」 — as Clip Studio lays one
 /// (관제 2026-12-19, the program itself): a row is found BY ITS NAME
@@ -103,8 +112,8 @@ List<LayerId> rowsNotNamed(
 /// drawing of it wearing [unnamedMark]) is left as it is, with its holds and
 /// the notes on its blocks: a sheet of ours laid again changes nothing.
 ///
-/// [brought] are the rows that came in with the sheet, its pictures: a column
-/// is one of those before it is another of its name ([_asAColumnLooks]).
+/// Of several rows of its name a column is the one that came in with the
+/// sheet, and the one with a picture ([_rowsForColumns]).
 ///
 /// The cut is [playbackFrameCount] long and drawn for [drawnFrameCount] with
 /// the sheet on it, the sheet's own length — which a run's hold fills to
@@ -112,23 +121,17 @@ List<LayerId> rowsNotNamed(
 List<Layer> layCelColumns(
   List<DigitalSheetCelRow> columns, {
   required DigitalSheetBlock block,
-  required List<Layer> layers,
+  required RowsUnderASheet on,
   required int playbackFrameCount,
   required int drawnFrameCount,
   required InbetweenMark unnamedMark,
   required LayerId Function() nextLayerId,
   required FrameId Function(LayerId layerId) nextFrameId,
-  Set<LayerId> brought = const {},
 }) {
-  final laid = [...layers];
+  final laid = [...on.layers];
   // Every column's row is found before one is made: a made row stands by
   // the rows its neighbours in the sheet are.
-  final rowOf = {
-    for (final MapEntry(key: index, value: row) in rowsByName([
-      for (final column in columns) column.name,
-    ], _asAColumnLooks(layers.where(block.holds), brought)).entries)
-      index: row.id,
-  };
+  final rowOf = _rowsOfColumns(columns, block: block, on: on);
 
   Layer relaid(Layer row, List<DigitalSheetCel> written) {
     final cels = _asTheRowCallsThem(row, written);
@@ -181,7 +184,7 @@ List<Layer> layCelColumns(
   return laid;
 }
 
-/// [layers] with a row for each of [sheet]'s books they have none for: a
+/// The rows [on], with one for each of [sheet]'s books they have none for: a
 /// 美術 row of no picture, by the book's name, standing over the column the
 /// sheet marks it over, in its ACTION block.
 ///
@@ -194,23 +197,20 @@ List<Layer> layCelColumns(
 List<Layer> layBooks(
   DigitalSheet sheet, {
   required List<SheetBooks> marked,
-  required List<Layer> layers,
+  required RowsUnderASheet on,
   required LayerId Function() nextLayerId,
 }) {
-  final laid = [...layers];
+  final laid = [...on.layers];
   final printed = {
     for (final (boundary: _, :books) in marked)
       for (final shortened in const [true, false])
         sheetBookTag(books, shortened: shortened),
   };
-  final rowOf = {
-    for (final MapEntry(key: index, value: row) in rowsByName([
-      for (final column in sheet.action ?? const <DigitalSheetCelRow>[])
-        column.name,
-    ], _asAColumnLooks(layers.where(DigitalSheetBlock.action.holds), const {}))
-        .entries)
-      index: row.id,
-  };
+  final rowOf = _rowsOfColumns(
+    sheet.action ?? const [],
+    block: DigitalSheetBlock.action,
+    on: on,
+  );
   for (final (:boundary, :label) in sheet.books) {
     if (printed.contains(label)) {
       continue;
@@ -272,20 +272,66 @@ List<String> bookNamesIn(String label) {
 final RegExp _numberAlone = RegExp(r'^\d+$');
 final RegExp _numberAtTheEnd = RegExp(r'\d+$');
 
-/// [rows] as a column looks through them for one of its name: the [brought]
-/// ones before the rest, each in their own order — and the rows that correct
-/// another's drawings, as their label says, after all of those. `A1` · `A2`
-/// and `A1s` · `A2s` come in as two rows called A (`pictureNamesOf`), and the
-/// sheet's A is the one corrected.
-List<Layer> _asAColumnLooks(Iterable<Layer> rows, Set<LayerId> brought) => [
-  for (final corrects in [false, true])
-    for (final cameWithIt in [true, false])
-      ...rows.where(
-        (row) =>
-            (row.mark.revise != null) == corrects &&
-            brought.contains(row.id) == cameWithIt,
-      ),
-];
+/// The row each of a [block]'s [columns] is, by its place among them.
+Map<int, LayerId> _rowsOfColumns(
+  List<DigitalSheetCelRow> columns, {
+  required DigitalSheetBlock block,
+  required RowsUnderASheet on,
+}) {
+  final names = [for (final column in columns) column.name.trim()];
+  return {
+    for (final MapEntry(key: index, value: row)
+        in rowsByName(names, _rowsForColumns(names, block, on)).entries)
+      index: row.id,
+  };
+}
+
+/// The rows [on] a sheet is laid that its columns called [names] can be, as
+/// they look through them: the ones brought in with it before the rest, each
+/// in their own order — and the rows that correct another's drawings, as
+/// their label says, after all of those. `A1` · `A2` and `A1s` · `A2s` come
+/// in as two rows called A (`pictureNamesOf`), and the sheet's A is the one
+/// corrected.
+///
+/// Where more rows of a name are alike in that than there are columns of it,
+/// the ones with a picture are the ones: 🗣️유저 2026-12-22 (F-741) 「xdts같은거만
+/// 하나만 임포트해서 타임라인 바꾸는것도 포함된거지」 — a new project's own A,
+/// blank, took the sheet from the A the pictures had come in as. ⚠️Which of
+/// them there is a column for, not whose the first column is: a sheet of ours
+/// has a column for the blank one too, and laid again it changes nothing.
+List<Layer> _rowsForColumns(
+  List<String> names,
+  DigitalSheetBlock block,
+  RowsUnderASheet on,
+) {
+  final rows = on.layers.where(block.holds);
+  final alike = [
+    for (final corrects in [false, true])
+      for (final cameWithIt in [true, false])
+        [
+          for (final row in rows)
+            if ((row.mark.revise != null) == corrects &&
+                on.brought.contains(row.id) == cameWithIt)
+              row,
+        ],
+  ];
+  final columnsLeft = [...names];
+  final taken = <LayerId>{};
+  for (final group in alike) {
+    for (final hasAPicture in [true, false]) {
+      for (final row in group) {
+        if (on.pictured.contains(row.id) == hasAPicture &&
+            columnsLeft.remove(row.name.trim())) {
+          taken.add(row.id);
+        }
+      }
+    }
+  }
+  return [
+    for (final row in alike.expand((group) => group))
+      if (taken.contains(row.id)) row,
+  ];
+}
 
 /// Whether a row showing [shown] shows what a sheet says, [said] — a ring
 /// the sheet does not draw asked of nobody.

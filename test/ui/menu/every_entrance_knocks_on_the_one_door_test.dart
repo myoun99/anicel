@@ -259,14 +259,16 @@ void main() {
       }
     });
 
+    // A2 is read through a copy of the app's own, as a picture from Drive or
+    // the phone's photos is. ↩️It was in another folder of the person's, and
+    // pictures of two of those run apart since F-741 (2026-12-22).
     testWidgets('a picture added beside one of its run joins its row', (
       tester,
     ) async {
       final a1 = await picture(tester, 'A1.png');
-      final other = Directory('${folder.path}/other')..createSync();
-      final a2 = spelled(
-        (await tester.runAsync(() => writeSolidPng(other, 'A2.png')))!,
-      );
+      final a2 = SessionScratch.freshOpenedCopy('A2.png');
+      addTearDown(() => SessionScratch.letOpenedCopyGo(a2));
+      await tester.runAsync(() => writeSolidPng(File(a2).parent, 'A2.png'));
       await openOn(tester, a1);
       pickerAnswers([granted(a2)]);
 

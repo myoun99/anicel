@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import '../../models/camera_instruction.dart';
+import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_metadata.dart' show CutMetadata;
 import '../../models/cut_position.dart';
@@ -53,12 +54,14 @@ class DigitalSheetLaying {
     required FrameIds frameIds,
     required LayerIdMint layerIds,
     required void Function(List<LayerId> rows) hide,
+    required bool Function(Cut cut, Layer row) holdsAPicture,
     required InbetweenMark Function() unnamedMark,
   }) : _project = project,
        _changes = changes,
        _frameIds = frameIds,
        _layerIds = layerIds,
        _hide = hide,
+       _holdsAPicture = holdsAPicture,
        _unnamedMark = unnamedMark;
 
   final ProjectAccess _project;
@@ -68,6 +71,10 @@ class DigitalSheetLaying {
 
   /// Turns the eyes of rows off, as the layer panel's do.
   final void Function(List<LayerId> rows) _hide;
+
+  /// Whether a row of a cut has a picture on any of its cels
+  /// (`LayerStack.rowHoldsAPicture`).
+  final bool Function(Cut cut, Layer row) _holdsAPicture;
 
   /// The mark a drawing with no number wears on the app's own sheets.
   final InbetweenMark Function() _unnamedMark;
@@ -166,7 +173,7 @@ class DigitalSheetLaying {
     for (final said in _blocksSaid(sheet)) {
       _layCels(said, sheet, cutId, brought);
     }
-    _layBooks(sheet, cutId);
+    _layBooks(sheet, cutId, brought);
     _layMemo(sheet.memo, cutId);
     _layDirections(words.directions, cutId);
     if (words.camera case final camera?) {
@@ -318,16 +325,24 @@ class DigitalSheetLaying {
     final laid = layCelColumns(
       columns,
       block: block,
-      layers: cut.layers,
+      on: _rowsOf(cut, brought),
       playbackFrameCount: cut.duration,
       drawnFrameCount: sheet.duration,
       unnamedMark: _unnamedMark(),
       nextLayerId: _layerIds.mint,
       nextFrameId: _frameIds.mintFrameId,
-      brought: brought,
     );
     _fileRows(cut.layers, laid, cutId);
   }
+
+  RowsUnderASheet _rowsOf(Cut cut, Set<LayerId> brought) => (
+    layers: cut.layers,
+    brought: brought,
+    pictured: {
+      for (final row in cut.layers)
+        if (_holdsAPicture(cut, row)) row.id,
+    },
+  );
 
   /// The rows of a cut that were [had] as they are [laid], each a step of its
   /// own.
@@ -343,12 +358,12 @@ class DigitalSheetLaying {
     }
   }
 
-  void _layBooks(DigitalSheet sheet, CutId cutId) {
+  void _layBooks(DigitalSheet sheet, CutId cutId, Set<LayerId> brought) {
     final cut = _positionOf(cutId).cut;
     final laid = layBooks(
       sheet,
       marked: SheetSources.of(cut: cut).actionBooks,
-      layers: cut.layers,
+      on: _rowsOf(cut, brought),
       nextLayerId: _layerIds.mint,
     );
     _fileRows(cut.layers, laid, cutId);

@@ -591,6 +591,11 @@ class LayerStack {
     );
   }
 
+  /// Whether any of [row]'s cels in [cut] holds a picture
+  /// ([celHoldsAPicture]).
+  bool rowHoldsAPicture(Cut cut, Layer row) =>
+      row.frames.any((cel) => celHoldsAPicture(cut, row.id, cel.id));
+
   /// Whether a live stroke is drawing [row]'s cel [cel] in the cut [cut] —
   /// a cel that counts as drawn from pen-down, to the block's tint
   /// ([celHoldsAPicture]) and to the 색 편집 head

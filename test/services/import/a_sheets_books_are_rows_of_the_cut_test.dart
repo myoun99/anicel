@@ -42,7 +42,11 @@ void main() {
     picture: picture,
   );
 
-  List<Layer> laid(List<SheetBook> books, List<Layer> layers) {
+  List<Layer> laid(
+    List<SheetBook> books,
+    List<Layer> layers, {
+    Set<LayerId> pictured = const {},
+  }) {
     var made = 0;
     return layBooks(
       DigitalSheet(
@@ -56,7 +60,7 @@ void main() {
         ],
       ),
       marked: sheetBooksOf(layers),
-      layers: layers,
+      on: (layers: layers, brought: const {}, pictured: pictured),
       nextLayerId: () => LayerId('made-${made += 1}'),
     );
   }
@@ -105,6 +109,22 @@ void main() {
           row.id.value,
       ],
       ['corrects', 'row-C-', 'row-A-', 'made-1', 'row-B-'],
+    );
+  });
+
+  test('over the row the column is laid on: of two of its name, the one with a '
+      'picture', () {
+    final blank = row('A').copyWith(id: const LayerId('blank'));
+    expect(
+      [
+        for (final row in laid(
+          const [(boundary: 1, label: 'BOOK')],
+          [blank, row('C'), row('A'), row('B')],
+          pictured: {row('A').id},
+        ))
+          row.id.value,
+      ],
+      ['blank', 'row-C-', 'row-A-', 'made-1', 'row-B-'],
     );
   });
 

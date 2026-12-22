@@ -68,19 +68,19 @@ void main() {
     DigitalSheetBlock block = DigitalSheetBlock.action,
     int duration = 24,
     Set<LayerId> brought = const {},
+    Set<LayerId> pictured = const {},
   }) {
     var rows = 0;
     var cels = 0;
     return layCelColumns(
       columns,
       block: block,
-      layers: layers,
+      on: (layers: layers, brought: brought, pictured: pictured),
       playbackFrameCount: duration,
       drawnFrameCount: duration,
       unnamedMark: InbetweenMark.one,
       nextLayerId: () => LayerId('made${rows += 1}'),
       nextFrameId: (_) => FrameId('cel${cels += 1}'),
-      brought: brought,
     );
   }
 
@@ -143,6 +143,76 @@ void main() {
       );
     }
     expect(held(lay(columns, [corrected('s')]).single), [(0, '2', 24)]);
+  });
+
+  group('🗣️유저 2026-12-22 「xdts같은거만 하나만 임포트해서 타임라인 바꾸는것도 '
+      '포함된거지」: of a new project\'s blank A and the A of the pictures', () {
+    Layer named(String id, List<(String, int)> held) =>
+        row('A', held).copyWith(id: LayerId(id));
+    final blank = named('blank', [('1', 24)]);
+    final drawn = named('drawn', [('1', 1), ('2', 1)]);
+    final pictured = {const LayerId('drawn')};
+
+    /// What each row shows, by its id.
+    Map<String, List<(int, String?, int)>> shown(List<Layer> laid) => {
+      for (final layer in laid) layer.id.value: held(layer),
+    };
+
+    test('🎯the sheet\'s one A is the pictures\', wherever they stand', () {
+      final columns = [
+        column('A', [('1', 12), ('2', 12)]),
+      ];
+      for (final layers in [
+        [blank, drawn],
+        [drawn, blank],
+      ]) {
+        final laid = lay(columns, layers, pictured: pictured);
+        expect(shown(laid), {
+          'blank': [(0, '1', 24)],
+          'drawn': [(0, '1', 12), (12, '2', 12)],
+        });
+        expect(laid, hasLength(2));
+      }
+    });
+
+    test('and the blank one\'s where that is the only one', () {
+      expect(
+        shown(
+          lay([
+            column('A', [('2', 24)]),
+          ], [blank], pictured: pictured),
+        ),
+        {
+          'blank': [(0, '2', 24)],
+        },
+      );
+    });
+
+    test('🚨a sheet with a column for each lays them in their order: ours, '
+        'laid again, changes nothing', () {
+      final ours = [
+        column('A', [('1', 24)]),
+        column('A', [('1', 1), ('2', 1)]),
+      ];
+      final laid = lay(ours, [blank, drawn], pictured: pictured);
+      expect(laid, [same(blank), same(drawn)]);
+    });
+
+    test('one that came in with the sheet is still before one that was '
+        'there', () {
+      final laid = lay(
+        [
+          column('A', [('2', 24)]),
+        ],
+        [drawn, blank],
+        brought: {const LayerId('blank')},
+        pictured: pictured,
+      );
+      expect(shown(laid), {
+        'drawn': [(0, '1', 1), (1, '2', 1)],
+        'blank': [(0, '2', 24)],
+      });
+    });
   });
 
   test('🎯a cel finds its drawing by the number it spells: a sheet\'s 1 is '

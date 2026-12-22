@@ -242,13 +242,8 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
       notOnSheet.cut.layers
           .where((layer) => notOnSheet.rows.contains(layer.id))
           .any(
-            (layer) => layer.frames.any(
-              (frame) => session.layerStack.celHoldsAPicture(
-                notOnSheet.cut,
-                layer.id,
-                frame.id,
-              ),
-            ),
+            (layer) =>
+                session.layerStack.rowHoldsAPicture(notOnSheet.cut, layer),
           );
 
   /// The cut by its name, and why a row with a picture is not deleted.

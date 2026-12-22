@@ -405,6 +405,50 @@ void main() {
     }
   });
 
+  // 🗣️유저 2026-12-22 (F-741): 「xdts같은거만 하나만 임포트해서 타임라인
+  // 바꾸는것도 포함된거지」 — in a new project, whose own blank A is still
+  // there beside the A the pictures came in as.
+  testWidgets('🎯a sheet opened by itself goes on the A with the pictures, not '
+      'the blank one beside it, in one undo step', (tester) async {
+    final path = writeXdts(
+      'c012.xdts',
+      cut('12', [
+        row('A', [('1', 6), ('2', 6)]),
+      ], duration: 12),
+    );
+    late Project before;
+    final session = await open(
+      tester,
+      [path],
+      cuts: [
+        cut('1', [
+          row('A', [('1', 24)]).copyWith(id: const LayerId('blank')),
+          row('A', [('1', 1), ('2', 1)]),
+        ]),
+      ],
+      before: (session) {
+        session.selectLayer(const LayerId('row-A'));
+        inkTheCurrentCel(session);
+        before = session.repository.requireProject();
+      },
+    );
+
+    await import(tester);
+    expect(
+      [
+        for (final layer in session.requireActiveCut.layers)
+          (layer.id.value, '${blocks(layer)}'),
+      ],
+      [
+        ('blank', '[0+24 1]'),
+        ('row-A', '[0+6 1, 6+6 2]'),
+      ],
+    );
+
+    session.historyManager.undo();
+    expect(session.repository.requireProject(), before);
+  });
+
   testWidgets('a sheet switched off leaves the pictures as they come in '
       'alone', (tester) async {
     final picture = (await tester.runAsync(
