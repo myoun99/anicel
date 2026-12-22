@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -39,6 +40,7 @@ import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/a_shown_surface.dart';
+import '../helpers/an_unseen_app_window.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/settle_async.dart';
 
@@ -785,6 +787,77 @@ void main() {
         expect(looked, 2);
         expect(BeneathTheWindow.inAWord, 'seen');
       });
+
+      // 관제 2026-12-23: 「제품의 길(켠 뒤 구멍이 처음 뚫리는 획)에서 그림이
+      // 안 보일 때 보는 일이 정말 시작되는지를 시험 하나로 못 박아 주세요」 —
+      // by the engine's own look, in a window the system composes.
+      for (final gone in const [false, true]) {
+        testWidgets(
+          gone
+              ? '🚨from the first stroke on, by the engine: where nothing of it '
+                    'is, the canvas is back in the app\'s frames'
+              : 'from the first stroke on, by the engine: where it is, it stays',
+          skip: !Platform.isWindows,
+          (tester) async {
+            final window = UnseenAppWindow.open(white: gone);
+            BeneathTheWindow.debugOpen = (_) {
+              final under = GpuUnder(appGpuEngine);
+              return (
+                show: (picture, x, y) {
+                  under.show(picture, x, y);
+                  if (gone) {
+                    under.hide();
+                  }
+                },
+                hide: under.hide,
+                look: under.look,
+                free: under.free,
+              );
+            };
+            final (clock: _, :together, :float, seenThrough: _) = await aCanvas(
+              tester,
+              home: CanvasViewport(),
+            );
+            expect(BeneathTheWindow.inAWord, 'not yet');
+
+            // A stroke that goes on: a line more at each step.
+            var tile = BitmapTile.blank(size: side);
+            var steps = 0;
+            do {
+              for (var y = 0; y < side; y += 1) {
+                tile = writeRgbaColorToBitmapTile(
+                  tile: tile,
+                  x: (y * 3 ~/ 4 + steps * 19) % side,
+                  y: y,
+                  color: RgbaColor(r: 0, g: 0, b: 0, a: 255),
+                );
+              }
+              steps += 1;
+              float.value = SelectionFloatPaint(
+                surface: painterOf(
+                  BitmapSurface(
+                    canvasSize: canvasSize,
+                    tileSize: side,
+                    tiles: {TileCoord(x: 0, y: 0): tile},
+                  ),
+                ),
+              );
+              await frames(tester, 2);
+              await tester.runAsync(
+                () => window.answersFor(const Duration(milliseconds: 120)),
+              );
+            } while (steps < 60 && BeneathTheWindow.inAWord == 'not looked at');
+
+            expect(BeneathTheWindow.inAWord, gone ? 'refused' : 'seen');
+            await tester.pumpAndSettle();
+            expect(texturesLaid(tester), gone ? 1 : 0);
+            expect(together.seenBeneath, !gone);
+            await tester.pumpWidget(const SizedBox());
+            BeneathTheWindow.debugForget();
+            window.close();
+          },
+        );
+      }
     });
 
     for (final (said, zoom) in const [
