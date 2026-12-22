@@ -17,6 +17,8 @@
 //!   own;
 //! - the gradient (`gradient.wgsl`): fx Gradient Ramp, a colour by where a
 //!   pixel lies;
+//! - the grain (`noise.wgsl`): fx Noise, a colour thrown by a number of the
+//!   pixel's own;
 //! - the bright part (`bright.wgsl`): what of a picture fx Glow blurs, and
 //!   the glow (`blur::glow`): the light that comes of it laid with it;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
@@ -176,6 +178,21 @@ pub(crate) fn gradient_words(named: [u32; GRADIENT_NAMED]) -> Option<[u32; GRADI
     let length = if round == 1 { squared.isqrt() } else { squared };
     let ends_at = [across as u32, down as u32];
     Some([from_x, from_y, ends_at[0], ends_at[1], starts, ends, round, share, length as u32, (length >> 32) as u32])
+}
+
+/// Grain over one straight pixel by where it lies; its host defines
+/// `noise_word` (the file's head has a grain's words).
+pub(crate) const NOISE_WGSL: &str = include_str!("noise.wgsl");
+
+/// The words of one grain.
+pub(crate) const NOISE_WORDS: usize = 3;
+
+/// `words` as `noise.wgsl` may run them; `None` where it throws farther
+/// than there is way to go, or does what it has no word for. Any frame is
+/// one.
+pub(crate) fn noise_words(words: [u32; NOISE_WORDS]) -> Option<[u32; NOISE_WORDS]> {
+    let [_, wide, does] = words;
+    (wide <= 65535 && does < 4).then_some(words)
 }
 
 /// How bright one straight pixel is past a threshold; its host defines

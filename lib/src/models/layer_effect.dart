@@ -1110,6 +1110,49 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// AE's Noise: each pixel's colour thrown up or down by a number of its
+  /// own, half of Amount of Noise at the most each way — each channel by one
+  /// of its own with Use Color Noise, and no farther than black or white
+  /// with Clip Result Values, else round to the other (`ColorNoise`).
+  /// Another grain at every frame its [LayerEffect.basis] reads, as AE's is
+  /// at every frame.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first values are AE's.
+  noise(
+    'noise',
+    label: 'Noise',
+    parameters: [
+      EffectParameterSpec(
+        id: 'noiseAmount',
+        label: 'Amount of Noise',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.flag(
+        id: 'useColorNoise',
+        label: 'Use Color Noise',
+        on: true,
+      ),
+      EffectParameterSpec.flag(
+        id: 'clipResultValues',
+        label: 'Clip Result Values',
+        on: true,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'noiseAmount',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.noiseAndGrain,
+  ),
+
   /// AE's Drop Shadow: one colour under the picture, fallen Distance pixels
   /// from it along Direction — up at 0, and clockwise — and blurred by
   /// Softness; with Shadow Only, that alone (`DropShadow`).
@@ -1797,6 +1840,7 @@ enum EffectKind {
     directionalBlur ||
     radialBlur ||
     cameraLensBlur ||
+    noise ||
     dropShadow ||
     glow ||
     colorKey => true,
@@ -1818,10 +1862,16 @@ enum EffectKind {
     brightnessContrast || hueSaturation || tint || fill => false,
     changeColor || changeToColor || levels || gradientRamp => false,
     blur || directionalBlur || radialBlur => false,
-    dropShadow || glow => false,
+    noise || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
+
+  /// Whether what an effect of this kind makes is another at another frame
+  /// though its values stand still, so a sample of it says which frame it is
+  /// of ([ResolvedLayerEffect.frame]): a plug-in is told its frame, and
+  /// grain is thrown anew at each.
+  bool get readsTheFrame => this == plugin || this == noise;
 
   /// Every parameter an effect of this kind has: its own ([parameters]),
   /// then its effect opacity where it takes one ([takesEffectOpacity]).
@@ -1865,6 +1915,7 @@ enum EffectCategory {
   colorCorrection(label: 'Color Correction'),
   generate(label: 'Generate'),
   keying(label: 'Keying'),
+  noiseAndGrain(label: 'Noise & Grain'),
   perspective(label: 'Perspective'),
   stylize(label: 'Stylize'),
   text(label: 'Text');
@@ -2677,14 +2728,16 @@ class ResolvedLayerEffect {
   /// kind.
   final MaskDrawn? drawn;
 
-  /// The frame a PLUGIN's sample is of — null for every other kind's.
+  /// The frame the sample is of, of a kind that is another at another frame
+  /// ([EffectKind.readsTheFrame]) — null for every other kind's.
   ///
   /// ★A plugin is told the frame it runs at (anicel_frame), so its
-  /// picture may move from frame to frame where its values stand still —
-  /// the one kind whose sample is not its values alone. Every reader that
-  /// asks whether two frames show the same picture (the signature a run of
-  /// frames shares, `computeCutFrameCompositeSignature`) compares samples,
-  /// so a plugin's frames are never taken for one another unbound.
+  /// picture may move from frame to frame where its values stand still, and
+  /// grain does: a sample of theirs is not its values alone. Every reader
+  /// that asks whether two frames show the same picture (the signature a run
+  /// of frames shares, `computeCutFrameCompositeSignature`) compares
+  /// samples, so a plugin's frames are never taken for one another unbound,
+  /// nor a grain's ever.
   ///
   /// 🚨★BOUND, ITS RUN SAYS IT ([==]; card the-first-stroke-on-a-frame-
   /// come-to-runs-its-plugins-once ③, 2026-11-25): the run is told this
@@ -3087,7 +3140,7 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
     layers: effect.layers,
     drawn: maskDrawnAt(effect, time),
-    frame: effect.plugin == null ? null : read,
+    frame: effect.kind.readsTheFrame ? read : null,
     worn: switch ((effect.kind.runsApart, worn)) {
       (true, (:final owner, :final wearer)) => (
         owner: owner,

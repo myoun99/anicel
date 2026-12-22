@@ -62,6 +62,7 @@ AeEffect? aeEffectOf(
     EffectKind.tint => kin.tint(),
     EffectKind.fill => kin.fill(),
     EffectKind.gradientRamp => kin.gradientRamp(),
+    EffectKind.noise => kin.noise(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
@@ -254,6 +255,14 @@ class _AeKin {
     '0004': _color('rampEndColor'),
     '0005': _menu('rampShape'),
     '0007': _number((at) => at.parameter('rampBlend') / 100),
+  });
+
+  /// ⚠️Its throws are After Effects' own: as far and as even, each pixel
+  /// another number.
+  AeEffect noise() => _ae('ADBE Noise2', {
+    '0001': _same('noiseAmount'),
+    '0002': _flag('useColorNoise'),
+    '0003': _flag('clipResultValues'),
   });
 
   AeEffect gaussianBlur() => _ae('ADBE Gaussian Blur 2', {

@@ -904,6 +904,35 @@ void main() {
       }
     });
 
+    test('grain over a held cel is baked a cel a frame, the hold one no '
+        'more', () {
+      const grained = EffectId('e-grain');
+      final s = plain([
+        rowA(
+          effects: [
+            LayerEffect(
+              id: grained,
+              kind: EffectKind.noise,
+              parameters: {'noiseAmount': EffectParameter(value: 20)},
+            ),
+          ],
+          timeline: {
+            0: const TimelineExposure.drawing(FrameId('a-1'), length: 4),
+          },
+        ),
+      ], duration: 4);
+
+      final baked = s.layerMerging
+          .planOfFx(const LayerId('a'), grained, band: (start: 0, end: 4))!
+          .row;
+
+      expect(baked.timeline.keys, [0, 1, 2, 3]);
+      expect(
+        {for (final at in baked.timeline.values) at.frameId},
+        hasLength(4),
+      );
+    });
+
     test('a point rests where its spec has it over the band, and stands '
         'where it stood on every frame outside', () {
       const graded = EffectId('e-ramp');

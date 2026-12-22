@@ -392,6 +392,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain_bright(plan, 1, bright.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_glow(plan, 1, glow.as_ptr(), 2), 0);
         assert_eq!(gpu_engine_plan_chain_gradient(plan, 1, gradient.as_ptr()), 0);
+        assert_eq!(gpu_engine_plan_chain_noise(plan, 1, [90, 20000, 3].as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_cast(plan, 1, cast.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_glow(plan, 1, over.as_ptr(), 1), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 0), 0);
@@ -455,7 +456,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 edge: Edge::Wrap,
                 puts: wide,
             }), Op::Bright(bright), Op::Glow { glow, against: Against::Back(2) },
-            Op::Gradient(gradient_words(gradient).expect("a gradient")),
+            Op::Gradient(gradient_words(gradient).expect("a gradient")), Op::Noise([90, 20000, 3]),
             Op::Cast(cast), Op::Glow { glow: over, against: Against::Back(1) },
             Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
@@ -563,6 +564,8 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert!(last_error().contains("a threshold word"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_gradient(plan, 0, [0, 0, 0, 0, 0, 0, 2, 0].as_ptr()), -1);
         assert!(last_error().contains("a gradient word"), "{}", last_error());
+        assert_eq!(gpu_engine_plan_chain_noise(plan, 0, [0, 65536, 0].as_ptr()), -1);
+        assert!(last_error().contains("a noise word"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_cast(plan, 0, [1 << 24, 0, 0, 0].as_ptr()), -1);
         assert!(last_error().contains("a cast word"), "{}", last_error());
         let glow = [1, 1, 1, 0, 0, 0, 0, 0, 0, 1];

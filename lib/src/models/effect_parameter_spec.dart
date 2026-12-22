@@ -186,8 +186,9 @@ class EffectParameterSpec {
        choices = const [];
 
   /// A flag ([EffectParameterUnit.flag]), off until a key or a value says
-  /// otherwise — or on, where a plugin's checkbox starts on
-  /// (`FxPluginDescription`): its default is the plugin's to say.
+  /// otherwise — or on, where After Effects' checkbox of the name starts
+  /// on, or a plugin's (`FxPluginDescription`): its default is the plugin's
+  /// to say.
   const EffectParameterSpec.flag({
     required this.id,
     required this.label,

@@ -10,6 +10,7 @@ import '../core/channel_tables.dart';
 import '../core/color_change.dart';
 import '../core/color_gradient.dart';
 import '../core/color_matrix.dart';
+import '../core/color_noise.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
@@ -90,7 +91,7 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
 /// the chain as one run.
 ///
 /// [on] is which pixel it is, of the paper the chain runs on: a gradient
-/// colours it by where it lies.
+/// colours it by where it lies, and grain throws it so.
 ///
 /// The colour may come in between bytes — a stack an adjustment grades is
 /// laid up from many rows — and the alpha comes out a byte, as a raster
@@ -121,13 +122,8 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
         );
         (r, g, b) = (filtered.r, filtered.g, filtered.b);
         a = _byte(filtered.a);
-      } else if (part is _ChangePart) {
-        final made = part.change.through(_wide(r), _wide(g), _wide(b));
-        (r, g, b) = _laidOver((r, g, b), made, effect.effectOpacity);
-      } else if (part is _GradientPart) {
-        final made = part.ramp
-            .on(on.paper.canvasRect)
-            .through(_wide(r), _wide(g), _wide(b), (x: on.x, y: on.y));
+      } else if (part is _PixelPart) {
+        final made = part.made.through(_wide(r), _wide(g), _wide(b), on);
         (r, g, b) = _laidOver((r, g, b), made, effect.effectOpacity);
       } else if (part is _TablesPart) {
         final laid = _tabled((r, g, b, a), part.tables, effect.effectOpacity);
@@ -208,12 +204,12 @@ final class _ColourPart extends _PaintPart {
   final bool ofWhatShows;
 }
 
-/// A colour changed where it is chosen, by a measure no matrix holds: an
-/// op of its own ([PaintedChange]).
-final class _ChangePart extends _PaintPart {
-  const _ChangePart(this.change);
+/// Each pixel's colour made another by that colour and where it lies, as no
+/// matrix makes it: an op of its own ([PaintedByPixel]).
+final class _PixelPart extends _PaintPart {
+  const _PixelPart(this.made);
 
-  final ColorChange change;
+  final PaintedByPixel made;
 }
 
 /// Each channel through a table of its own: an op of its own
@@ -224,12 +220,6 @@ final class _TablesPart extends _PaintPart {
   final ChannelTables tables;
 }
 
-/// A gradient across the paper: an op of its own ([PaintedGradient]).
-final class _GradientPart extends _PaintPart {
-  const _GradientPart(this.ramp);
-
-  final PaintedGradient ramp;
-}
 
 /// The part a paint carries past colour, one op after another: a Gaussian —
 /// or a glow's three, its bright part, that blurred, and the light laid
@@ -366,6 +356,17 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ofWhatShows: true,
     ),
     EffectKind.gradientRamp => _gradientPart(effect),
+    EffectKind.noise => _PixelPart(
+      PaintedNoise(
+        ColorNoise.of(
+          effect.parameter('noiseAmount') / 100,
+          // A sample of a frame nobody named is the first's.
+          frame: effect.frame ?? 0,
+          eachChannel: effect.flag('useColorNoise'),
+          clipped: effect.flag('clipResultValues'),
+        ),
+      ),
+    ),
     EffectKind.layerColor => _ColourPart(
       layerColorMatrix(
         main: effect.color('layerColorMain'),
@@ -481,13 +482,13 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 }
 
 _PaintPart _changePart(ColorChange change) =>
-    change.changesNothing ? const _NoPart() : _ChangePart(change);
+    change.changesNothing ? const _NoPart() : _PixelPart(PaintedChange(change));
 
 /// A gradient ramp, where any of it shows over the picture.
 _PaintPart _gradientPart(ResolvedLayerEffect effect) =>
     effect.parameter('rampBlend') >= 100
     ? const _NoPart()
-    : _GradientPart(PaintedGradient(effect));
+    : _PixelPart(PaintedGradient(effect));
 
 /// fx Levels' tables. A level is a byte's, 0…255.
 _PaintPart _levelsPart(ResolvedLayerEffect effect) {
@@ -609,6 +610,24 @@ sealed class PaintedEffect {
   EdgeInsets? get spread => EdgeInsets.zero;
 }
 
+/// An effect that makes each pixel's straight colour another by that colour
+/// and where it lies, its alpha kept — a law the engine runs over a picture
+/// and [through] over the eyedropper's one pixel, from the same words. It
+/// works on what shows, so no colour before it is folded into it, nor one
+/// after.
+sealed class PaintedByPixel extends PaintedEffect {
+  const PaintedByPixel();
+
+  /// What it makes of a colour, each channel on the engine's 16-bit scale,
+  /// of the pixel [on].
+  ({int red, int green, int blue}) through(
+    int red,
+    int green,
+    int blue,
+    PixelOfPaper on,
+  );
+}
+
 /// The colour effects standing together, folded into one 4×5 matrix.
 final class PaintedColour extends PaintedEffect {
   const PaintedColour(this.matrix);
@@ -617,12 +636,19 @@ final class PaintedColour extends PaintedEffect {
 }
 
 /// fx Change Color or Change to Color ([ColorChange]): what the engine runs
-/// (`Op::Change`, composite_tree_plan.dart). It works on what shows, so no
-/// colour before it is folded into it, nor one after.
-final class PaintedChange extends PaintedEffect {
+/// (`Op::Change`, composite_tree_plan.dart).
+final class PaintedChange extends PaintedByPixel {
   const PaintedChange(this.change);
 
   final ColorChange change;
+
+  @override
+  ({int red, int green, int blue}) through(
+    int red,
+    int green,
+    int blue,
+    PixelOfPaper on,
+  ) => change.through(red, green, blue);
 }
 
 /// fx Levels ([ChannelTables]): what the engine runs (`Op::Tables`). As a
@@ -706,10 +732,20 @@ final class GaussianBlur extends PaintedEffect {
 
 /// A gradient ramp ([ColorGradient]): the straight colours of what lies
 /// there, by where on the paper it does (`Op::Gradient`).
-final class PaintedGradient extends PaintedEffect {
+final class PaintedGradient extends PaintedByPixel {
   const PaintedGradient(this.ramp);
 
   final ResolvedLayerEffect ramp;
+
+  @override
+  ({int red, int green, int blue}) through(
+    int red,
+    int green,
+    int blue,
+    PixelOfPaper on,
+  ) => this
+      .on(on.paper.canvasRect)
+      .through(red, green, blue, (x: on.x, y: on.y));
 
   /// It on [paper], in the pixels that lies in.
   ColorGradient on(ui.Rect paper) {
@@ -731,6 +767,22 @@ final class PaintedGradient extends PaintedEffect {
       share: 1 - ramp.parameter('rampBlend') / 100,
     );
   }
+}
+
+/// Grain ([ColorNoise]): the straight colours of what lies there, each
+/// thrown up or down (`Op::Noise`).
+final class PaintedNoise extends PaintedByPixel {
+  const PaintedNoise(this.noise);
+
+  final ColorNoise noise;
+
+  @override
+  ({int red, int green, int blue}) through(
+    int red,
+    int green,
+    int blue,
+    PixelOfPaper on,
+  ) => noise.through(red, green, blue, x: on.x, y: on.y);
 }
 
 /// The bright part of a picture, past the threshold of its three [words]
@@ -827,12 +879,10 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
         } else {
           painted.add(PaintedColour(next));
         }
-      case _ChangePart(:final change):
-        painted.addAll(_mixedIn([PaintedChange(change)], effect));
+      case _PixelPart(:final made):
+        painted.addAll(_mixedIn([made], effect));
       case _TablesPart(:final tables):
         painted.addAll(_mixedIn([PaintedTables(tables)], effect));
-      case _GradientPart(:final ramp):
-        painted.addAll(_mixedIn([ramp], effect));
       case _SpatialPart(:final made):
         painted.addAll(_mixedIn(made, effect));
     }
@@ -1323,16 +1373,15 @@ EdgeInsets _reachOf(List<PaintedEffect> painted) => painted.fold(
   (reach, each) => reach + (each.spread ?? EdgeInsets.zero),
 );
 
-/// Whether [painted] changes a pixel: a Gaussian, a colour change, tables,
-/// a gradient, a cast and a glow do, a colour where it is not the identity
-/// — a bright part is there for its glow, and a mix lays over what one of
-/// those made.
+/// Whether [painted] changes a pixel: a Gaussian, a colour made by the
+/// pixel, tables, a cast and a glow do, a colour where it is not the
+/// identity — a bright part is there for its glow, and a mix lays over what
+/// one of those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
     GaussianBlur() ||
-    PaintedChange() ||
+    PaintedByPixel() ||
     PaintedTables() ||
-    PaintedGradient() ||
     PaintedCast() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),

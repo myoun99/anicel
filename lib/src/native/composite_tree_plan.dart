@@ -35,6 +35,7 @@ import '../services/composite_effect_paint.dart'
         PaintedGlow,
         PaintedGradient,
         PaintedMix,
+        PaintedNoise,
         PaintedTables,
         PaperEdgeEffect,
         PluginEffect,
@@ -1071,6 +1072,8 @@ class _TreePlan {
     ),
     PaintedGradient() => (chain) =>
         plan.chainGradient(chain, painted.on(paper).words),
+    PaintedNoise(:final noise) => (chain) =>
+        plan.chainNoise(chain, noise.words),
     PaintedBright(:final words) => (chain) => plan.chainBright(chain, words),
     PaintedCast(:final shadow) => (chain) => plan.chainCast(
       chain,

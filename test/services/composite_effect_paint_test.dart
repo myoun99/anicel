@@ -693,6 +693,58 @@ void main() {
     });
   });
 
+  group('Noise', () {
+    ResolvedLayerEffect noise(
+      Map<String, double> lanes, {
+      int? frame,
+      double? share,
+    }) {
+      final all = fx(EffectKind.noise, {'noiseAmount': 40, ...lanes});
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+        frame: frame,
+      );
+    }
+
+    List<int> wordsOf(ResolvedLayerEffect of) =>
+        (paintedEffectsOf([of]).first as PaintedNoise).noise.words;
+
+    test('is an op of its own, between the colours either side of it', () {
+      expect(
+        paintedEffectsOf([
+          colour(brightness: 20),
+          noise(const {}),
+          colour(brightness: 10),
+        ]),
+        [isA<PaintedColour>(), isA<PaintedNoise>(), isA<PaintedColour>()],
+      );
+      expect(planOf([noise(const {})]).finalEffects, hasLength(1));
+      expect(planOf([noise(const {})]).outsetPixels, EdgeInsets.zero);
+      expect(resolveColorOnlyMatrix([noise(const {})]), isNull);
+    });
+
+    test('throws as far as its amount, for its frame, each channel its own '
+        'and none past an end till it is told', () {
+      expect(wordsOf(noise(const {}, frame: 12)), [12, 26214, 1]);
+      expect(wordsOf(noise(const {})).first, 0);
+      expect(wordsOf(noise({'useColorNoise': 0}))[2], 0);
+      expect(wordsOf(noise({'clipResultValues': 0}))[2], 3);
+      expect(wordsOf(noise({'noiseAmount': 100}))[1], 65535);
+    });
+
+    test('at a share of its opacity is mixed with what it was handed; of no '
+        'amount it is none', () {
+      expect(paintedEffectsOf([noise(const {}, share: 40)]), [
+        isA<PaintedNoise>(),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.4)
+            .having((mix) => mix.back, 'back', 1),
+      ]);
+      expect(noise({'noiseAmount': 0}).isNoOp, isTrue);
+    });
+  });
+
   group('Drop Shadow', () {
     ResolvedLayerEffect shadow(Map<String, double> lanes, {double? share}) {
       final all = fx(EffectKind.dropShadow, lanes);

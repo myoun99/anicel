@@ -221,6 +221,7 @@ SoundFilter soundFilterOf(ResolvedLayerEffect sample) => switch (sample.kind) {
   EffectKind.tint ||
   EffectKind.fill ||
   EffectKind.gradientRamp ||
+  EffectKind.noise ||
   EffectKind.blur ||
   EffectKind.directionalBlur ||
   EffectKind.radialBlur ||

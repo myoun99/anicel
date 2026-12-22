@@ -123,6 +123,35 @@ void main() {
       expect(toldAt(7), 4);
       expect(toldAt(8), 8, reason: 'an empty cell: its own');
     });
+
+    test('grain is another at each frame, its values still — and on the '
+        'block one through it', () {
+      ResolvedLayerEffect grainAt(int frame, FxBasis basis) =>
+          sampleLayerEffectAt(
+            LayerEffect(
+              id: const EffectId('e-grain'),
+              kind: EffectKind.noise,
+              basis: basis,
+              parameters: {'noiseAmount': EffectParameter(value: 20)},
+            ),
+            frameIndex: frame,
+            blocks: blocks,
+            worn: null,
+          );
+      expect(grainAt(5, FxBasis.frame).frame, 5);
+      expect(
+        grainAt(5, FxBasis.frame),
+        isNot(grainAt(6, FxBasis.frame)),
+        reason: 'two frames of it are two pictures',
+      );
+      expect(grainAt(5, FxBasis.block), grainAt(6, FxBasis.block));
+      expect(grainAt(5, FxBasis.block), isNot(grainAt(9, FxBasis.block)));
+      // A blur of one value is the same picture whenever it is.
+      expect(
+        blurAt(rampedBlur(basis: FxBasis.block), 5),
+        blurAt(rampedBlur(basis: FxBasis.block), 6),
+      );
+    });
   });
 
   group('a transform', () {

@@ -3657,6 +3657,19 @@ class GpuPlan implements _OfAnEngine {
     );
   }
 
+  /// Adds to effect chain [chain] grain over its picture, as [noise] says —
+  /// its three words (`noise.wgsl`).
+  void chainNoise(int chain, List<int> noise) {
+    if (noise.length != 3) {
+      throw ArgumentError('a grain of ${noise.length} words, not 3');
+    }
+    _checked(
+      using(
+        (arena) => rust.planChainNoise(_plan, chain, _words(arena, noise)),
+      ),
+    );
+  }
+
   /// Adds to effect chain [chain] what the picture it reads casts, [right]
   /// and [down] whole pixels from it: [colour] (R|G<<8|B<<16), as opaque
   /// there as [share] of 65535 of the picture — what fx Drop Shadow blurs.

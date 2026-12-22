@@ -30,7 +30,8 @@ use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::{
     BRIGHT_WORDS, CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, GRADIENT_NAMED, KEYS_PER_RUN, KeyRun, MATRIX_WORDS,
-    TABLES_WORDS, Tables, bright_words, cast_words, change_words, glow_words, gradient_words, matrix_words,
+    NOISE_WORDS, TABLES_WORDS, Tables, bright_words, cast_words, change_words, glow_words, gradient_words,
+    matrix_words, noise_words,
 };
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
@@ -1171,6 +1172,23 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gradient(plan: *mut Planned, chai
         return -1;
     };
     plan.op(chain, Op::Gradient(words), None)
+}
+
+/// Adds to effect chain `chain` grain over its picture: `noise`, its three
+/// words as `noise.wgsl` has them. 0, or -1 where the plan has no such
+/// chain or a word is past what a grain holds; see the last error.
+///
+/// # Safety
+/// `plan` is live and `noise` holds three words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_noise(plan: *mut Planned, chain: u32, noise: *const u32) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, noise) = unsafe { (&mut *plan, *noise.cast::<[u32; NOISE_WORDS]>()) };
+    let Some(words) = noise_words(noise) else {
+        fail::<()>("a noise word past what a grain holds");
+        return -1;
+    };
+    plan.op(chain, Op::Noise(words), None)
 }
 
 /// Adds to effect chain `chain` what its picture casts, for a shadow to
