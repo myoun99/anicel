@@ -489,9 +489,10 @@ void main() {
       expect(
         [
           for (final layer in session.requireActiveCut.layers)
-            {'blank', 'row-A'}.contains(layer.id.value)
-                ? layer.id.value
-                : layer.name,
+            if ({'blank', 'row-A'}.contains(layer.id.value))
+              layer.id.value
+            else
+              layer.name,
         ],
         order,
       );
