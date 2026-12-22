@@ -7,7 +7,6 @@ import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/frame_name_conflict_dialog.dart';
 import 'editor_session_manager.dart';
 import 'session/frame_clipboard.dart' show ClipboardPlace, LinkedPasteJoins;
-import 'text/app_strings.dart';
 import 'text/place_lines.dart' show drawingPlaceLines, rowPlaceLines;
 
 /// 링크 붙여넣기, asking first where it would link by NAME.
@@ -58,10 +57,10 @@ Future<void> pasteLinkedAskingFirst(
   await offerLink<LinkedPasteJoins>(
     context,
     asked,
-    notice: asked.any((row) => row.held.isNotEmpty)
-        ? AppText.strings.linkedPasteConflictBody
-        : null,
     onConflict: (
+      subject: asked.any((row) => row.held.isNotEmpty)
+          ? LinkSubject.pastedFrames
+          : LinkSubject.keys,
       lines: (joins) => [
         for (final row in joins) ...[
           ...drawingPlaceLines(
@@ -119,6 +118,7 @@ Future<void> pasteLinkedKeysAskingFirst(
     context,
     asked,
     onConflict: (
+      subject: LinkSubject.keys,
       lines: (_) =>
           rowPlaceLines(session.repository.requireProject(), lane.layerId),
       join: (_) => session.keyClipboard.pasteLinked(joinTakenNames: true),

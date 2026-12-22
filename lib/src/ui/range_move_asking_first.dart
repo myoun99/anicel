@@ -43,6 +43,7 @@ Future<void> releaseRangeMoveAskingFirst(
     context,
     asked,
     onConflict: (
+      subject: LinkSubject.frames,
       lines: (joins) => [
         for (final row in joins)
           ...drawingPlaceLines(

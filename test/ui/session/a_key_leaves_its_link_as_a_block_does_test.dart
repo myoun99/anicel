@@ -15,6 +15,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/se_sound.dart';
+import 'package:anicel/src/models/storyboard_video_row_name.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
@@ -24,14 +25,19 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/models/working_panel.dart';
+import 'package:anicel/src/ui/dialogs/frame_name_conflict_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/cell_verbs.dart';
 import 'package:anicel/src/ui/session/lane_verbs.dart';
+import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
     show effectLaneId;
+import 'package:anicel/src/ui/timeline/instance_editor_commands.dart'
+    show editActiveInstance;
 import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/se_sound_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/conte_track_fixture.dart';
@@ -720,6 +726,50 @@ void main() {
       expect(lanesOf(s).setLaneKeyNamesForSelection('fresh'), isFalse);
       expect(lane.read(s).keys[5]!.name, 'fresh');
       expect(lanesOf(s).setLaneKeyNamesForSelection('M'), isTrue);
+    });
+  }
+
+  // 검증/서피스 2026-12-22: the window read 「링크할 프레임 (0)」 over a key of
+  // the V row — it looked for the row among the layers.
+  for (final MapEntry(key: where, value: lane) in _lanes.entries) {
+    testWidgets('the link window over a key of $where says the row the key '
+        'is on, in the keys\' words', (tester) async {
+      final s = session();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => editActiveInstance(context, s),
+              child: const Text('edit'),
+            ),
+          ),
+        ),
+      );
+      sweep(s, lane, 5, 6);
+      await tester.tap(find.text('edit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('rename-frame-text-field')),
+        'M',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('rename-frame-ok-button')),
+      );
+      await tester.pumpAndSettle();
+
+      final window = tester.widget<FrameNameConflictDialog>(
+        find.byType(FrameNameConflictDialog),
+      );
+      expect(window.subject, LinkSubject.keys);
+      expect(window.targets, [
+        switch (lane.row) {
+          _cel => '1 · A',
+          _camera => '1 · Camera',
+          _se => 'V · S1',
+          _ => storyboardVideoRowName(0),
+        },
+      ]);
+      expect(find.text(AppText.strings.keyNameConflictBody), findsOneWidget);
     });
   }
 }

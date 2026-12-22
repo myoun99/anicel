@@ -22,6 +22,14 @@ void main() {
     AppLanguage.zhHans: '舍弃',
   };
 
+  const keyWords = <AppLanguage, ({String value, String drawing})>{
+    AppLanguage.en: (value: 'value', drawing: 'drawing'),
+    AppLanguage.ja: (value: '値', drawing: '絵'),
+    AppLanguage.ko: (value: '값', drawing: '그림'),
+    AppLanguage.fr: (value: 'valeur', drawing: 'dessin'),
+    AppLanguage.zhHans: (value: '值', drawing: '原画'),
+  };
+
   for (final language in AppLanguage.values) {
     test('${language.name}: the link window says the drawing goes', () {
       // The ! stays, in the one place it means something: a language
@@ -32,6 +40,26 @@ void main() {
         AppStrings.of(language).frameNameConflictBody,
         contains(expected),
       );
+    });
+
+    // ↩️A key's link said the frames' words, and a key has no drawing: what
+    // goes is its value (the-link-window-lists-nothing-for-a-video-rows-key).
+    test('${language.name}: a key\'s says its value goes, and no word of a '
+        'drawing', () {
+      final strings = AppStrings.of(language);
+      final (:value, :drawing) = keyWords[language]!;
+      expect(strings.keyNameConflictBody, contains(value));
+      expect(strings.frameNameConflictBody, contains(drawing));
+      expect(strings.keyNameConflictBody, isNot(contains(drawing)));
+      for (final (key, frames) in [
+        (strings.keyNameConflictTitle, strings.frameNameConflictTitle),
+        (
+          strings.keyNameConflictListHeading,
+          strings.frameNameConflictListHeading,
+        ),
+      ]) {
+        expect(key, isNot(frames));
+      }
     });
   }
 }

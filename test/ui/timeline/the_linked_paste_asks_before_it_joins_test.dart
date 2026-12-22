@@ -145,6 +145,11 @@ void main() {
 
     await tapToolbarButton(tester, paste);
     expect(find.byKey(window), findsOneWidget);
+    expect(
+      find.text(AppText.strings.keyNameConflictBody),
+      findsOneWidget,
+      reason: 'what a key drops is its value: it has no drawing',
+    );
     await tester.tap(
       find.byKey(const ValueKey<String>('frame-name-conflict-cancel-button')),
     );

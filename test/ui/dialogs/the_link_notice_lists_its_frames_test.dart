@@ -14,7 +14,12 @@ void main() {
   Future<void> pump(WidgetTester tester, List<String> targets) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: FrameNameConflictDialog(targets: targets)),
+        home: Scaffold(
+          body: FrameNameConflictDialog(
+            targets: targets,
+            subject: LinkSubject.frames,
+          ),
+        ),
       ),
     );
     await tester.pump();

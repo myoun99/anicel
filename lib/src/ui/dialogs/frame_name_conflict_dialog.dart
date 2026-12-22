@@ -4,6 +4,39 @@ import '../text/app_strings.dart';
 import 'app_confirm_dialog.dart';
 import 'dialog_verb.dart';
 
+/// What a link window asks about: its title, its sentence and the heading
+/// over its list are that thing's own words.
+enum LinkSubject {
+  /// The frames given a name that is taken — the ones listed, whose
+  /// drawings the link drops.
+  frames,
+
+  /// A linked paste's (I-71): the frames listed already HOLD the names, and
+  /// what is dropped is the copied drawings.
+  pastedFrames,
+
+  /// The keys given one, by hand or by a paste: listed by their row, and
+  /// what the link drops is a value. ↩️It spoke the frames' words, of
+  /// drawings a key does not have.
+  keys;
+
+  String get title => switch (this) {
+    frames || pastedFrames => AppText.strings.frameNameConflictTitle,
+    keys => AppText.strings.keyNameConflictTitle,
+  };
+
+  String get message => switch (this) {
+    frames => AppText.strings.frameNameConflictBody,
+    pastedFrames => AppText.strings.linkedPasteConflictBody,
+    keys => AppText.strings.keyNameConflictBody,
+  };
+
+  String get listHeading => switch (this) {
+    frames || pastedFrames => AppText.strings.frameNameConflictListHeading,
+    keys => AppText.strings.keyNameConflictListHeading,
+  };
+}
+
 /// Asks whether to link frames to the frames already using the names they
 /// were given, so identical names share the same material. Pops `true` to
 /// link.
@@ -18,17 +51,13 @@ class FrameNameConflictDialog extends StatelessWidget {
   const FrameNameConflictDialog({
     super.key,
     required this.targets,
-    this.message,
+    required this.subject,
   });
 
-  /// The frames the link takes, one line each.
+  /// The frames the link takes, one line each — or the rows its keys are on.
   final List<String> targets;
 
-  /// What the window says of them; null is the rename's sentence
-  /// ([AppStrings.frameNameConflictBody]). A linked paste lists the frames
-  /// that already HOLD the names and says so
-  /// ([AppStrings.linkedPasteConflictBody], I-71).
-  final String? message;
+  final LinkSubject subject;
 
   @override
   Widget build(BuildContext context) {
@@ -43,15 +72,11 @@ class FrameNameConflictDialog extends StatelessWidget {
     );
     return AppConfirmDialog(
       windowKey: keys.window,
-      title: strings.frameNameConflictTitle,
+      title: subject.title,
       titleIcon: Icons.link_outlined,
-      message: message ?? strings.frameNameConflictBody,
+      message: subject.message,
       details: [
-        NoticeDetails(
-          targets,
-          heading: strings.frameNameConflictListHeading,
-          open: true,
-        ),
+        NoticeDetails(targets, heading: subject.listHeading, open: true),
       ],
       actions: confirmActions(
         context,
@@ -63,12 +88,14 @@ class FrameNameConflictDialog extends StatelessWidget {
   }
 }
 
-/// What a link offer needs of the press that makes it: the lines its
-/// conflict lists, and the two answers to the question — `join` takes the
+/// What a link offer needs of the press that makes it: the thing it links,
+/// whose words the window speaks ([LinkSubject]), the lines its conflict
+/// lists, and the two answers to the question — `join` takes the
 /// name that is taken, and `decline` is what the flow still owes when the
 /// user keeps things as they were (the part of the window that did not
 /// collide).
 typedef LinkOffer<C extends Object> = ({
+  LinkSubject subject,
   List<String> Function(C conflict) lines,
   void Function(C conflict) join,
   VoidCallback? decline,
@@ -77,8 +104,6 @@ typedef LinkOffer<C extends Object> = ({
 /// THE ONE GUARD BETWEEN A NAME AND ITS LINK: asks ONCE — never once per
 /// key, never once per drawing — whether to join what holds the names
 /// [conflict] stands for, listing what the join takes.
-///
-/// [notice] is the press's own wording of the window; null is the rename's.
 ///
 /// ↩️It was the tail of [nameThenOfferLink], private to the rename commands.
 /// A fourth press makes the offer since I-71 — 링크 붙여넣기 onto another row
@@ -91,13 +116,12 @@ Future<void> offerLink<C extends Object>(
   BuildContext context,
   C conflict, {
   required LinkOffer<C> onConflict,
-  String? notice,
 }) async {
   final shouldLink = await showDialogVerb<bool>(
     context,
     (_) => FrameNameConflictDialog(
       targets: onConflict.lines(conflict),
-      message: notice,
+      subject: onConflict.subject,
     ),
   );
   if (shouldLink != true) {

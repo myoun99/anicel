@@ -490,6 +490,14 @@ enum AppStrings {
   String get frameNameConflictListHeading =>
       _s('frameNameConflictListHeading');
 
+  /// The same notice said of KEYS: what a shared name shares is a value,
+  /// and what the link drops is the named keys' own.
+  String get keyNameConflictTitle => _s('keyNameConflictTitle');
+  String get keyNameConflictBody => _s('keyNameConflictBody');
+
+  /// The fold over the rows the keys are on.
+  String get keyNameConflictListHeading => _s('keyNameConflictListHeading');
+
   // --- The instance editors ---
   String get rulerMarkerNewTitle => _s('rulerMarkerNewTitle');
   String get rulerMarkerEditTitle => _s('rulerMarkerEditTitle');
@@ -3117,6 +3125,12 @@ enum AppStrings {
         'shares the same material: the pasted blocks show the listed '
         'frames, and the copied drawings are not brought.',
     'frameNameConflictListHeading': 'Frames to link',
+    'keyNameConflictTitle': 'Key name already exists',
+    'keyNameConflictBody':
+        'Another key of the same property already uses this name. Link to it? '
+        'Keys of the same name share one value: these keys take on that value, '
+        'and their own is discarded.',
+    'keyNameConflictListHeading': 'Rows the keys are on',
     'rulerMarkerNewTitle': 'New Marker',
     'rulerMarkerEditTitle': 'Edit Marker',
     'rulerMarkerTextLabel': 'Text',
@@ -5078,6 +5092,12 @@ enum AppStrings {
         '同じ素材を共有し、貼り付けたブロックは一覧のフレームを表示します。'
         'コピーした絵は取り込まれません。',
     'frameNameConflictListHeading': 'リンクするフレーム',
+    'keyNameConflictTitle': '同じキー名が既にあります',
+    'keyNameConflictBody':
+        '同じ項目の別のキーが、この名前を既に使っています。そのキーにリンクしますか？'
+        'リンクすると同じ名前のキーが同じ値を共有し、このキーの値は破棄されて'
+        '相手の値になります。',
+    'keyNameConflictListHeading': 'キーのある行',
     'rulerMarkerNewTitle': 'マーカーの新規作成',
     'rulerMarkerEditTitle': 'マーカーの編集',
     'rulerMarkerTextLabel': 'テキスト',
@@ -7546,6 +7566,12 @@ enum AppStrings {
         '같은 원화를 공유해서, 붙여넣은 블록은 목록의 프레임을 보여 '
         '주고 복사해 온 그림은 들어오지 않습니다.',
     'frameNameConflictListHeading': '링크할 프레임',
+    'keyNameConflictTitle': '같은 키 이름이 이미 있습니다',
+    'keyNameConflictBody':
+        '같은 항목의 다른 키가 이 이름을 이미 쓰고 있습니다. 그 키에 링크할까요? '
+        '링크하면 같은 이름의 키가 같은 값을 공유하고, 이 키의 값은 버려지고 '
+        '그쪽 값이 됩니다.',
+    'keyNameConflictListHeading': '키가 있는 행',
     'rulerMarkerNewTitle': '새 마커',
     'rulerMarkerEditTitle': '마커 편집',
     'rulerMarkerTextLabel': '텍스트',
@@ -10034,6 +10060,12 @@ enum AppStrings {
         'les images listées, et les dessins copiés ne seront pas '
         'apportés.',
     'frameNameConflictListHeading': 'Images à lier',
+    'keyNameConflictTitle': 'Ce nom de clé existe déjà',
+    'keyNameConflictBody':
+        'Une autre clé de la même propriété utilise déjà ce nom. Lier à cette '
+        'clé ? Les clés de même nom partagent une seule valeur : ces clés '
+        'prendront cette valeur, et la leur sera supprimée.',
+    'keyNameConflictListHeading': 'Lignes de ces clés',
     'rulerMarkerNewTitle': 'Nouveau marqueur',
     'rulerMarkerEditTitle': 'Modifier le marqueur',
     'rulerMarkerTextLabel': 'Texte',
@@ -12734,6 +12766,11 @@ enum AppStrings {
         '列表中的帧已在使用要粘贴的帧所带的名称。是否将粘贴的块链接到这些帧？'
         '链接后相同名称共用同一张原画：粘贴的块显示列表中的帧，复制来的原画不会带入。',
     'frameNameConflictListHeading': '要链接的帧',
+    'keyNameConflictTitle': '关键帧名称已存在',
+    'keyNameConflictBody':
+        '同一项目的另一个关键帧已在使用此名称。是否链接到该关键帧？'
+        '链接后同名的关键帧共用一个值：这些关键帧改用该值，原来的值将被舍弃。',
+    'keyNameConflictListHeading': '关键帧所在的行',
     'rulerMarkerNewTitle': '新建标记',
     'rulerMarkerEditTitle': '编辑标记',
     'rulerMarkerTextLabel': '文本',
