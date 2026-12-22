@@ -152,8 +152,12 @@ void main() {
 
     test('the seed: a movie starts WITH its sound — without it on a picture '
         'row\'s frames (「프레임 영역 드롭은 끔」)', () {
-      expect(seedImportSettings().movieParts, MovieParts.pictureAndSound);
+      expect(
+        seedImportSettings(kind: MediaAssetKind.video).movieParts,
+        MovieParts.pictureAndSound,
+      );
       final onFrames = seedImportSettings(
+        kind: MediaAssetKind.video,
         spot: const RowFramesSpot(layerId: LayerId('a'), frameIndex: 0),
       );
       expect(onFrames.movieParts, MovieParts.picture);

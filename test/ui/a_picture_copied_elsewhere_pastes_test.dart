@@ -23,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/a_move_lands.dart';
 import '../helpers/app_icon_button_probe.dart';
+import '../helpers/files_written_under.dart';
 import '../helpers/os_clipboard_stand_in.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/solid_png_fixture.dart';
@@ -145,7 +146,7 @@ void main() {
   const clear = [0, 0, 0, 0];
 
   testWidgets('🚨it pastes as a new image row over the active one — at its '
-      'own size, in the middle, kept inside the project, one undo', (
+      'own size, in the middle, its own pixels, one undo', (
     tester,
   ) async {
     final session = await pump(tester);
@@ -192,12 +193,19 @@ void main() {
       reason: '8 × 6 in the middle of 40 × 30',
     );
 
-    final asset = session.repository.requireProject().mediaAssets.single;
-    expect(asset.carried, isTrue);
     expect(
-      SessionScratch.isOpenedCopy(asset.path) && File(asset.path).existsSync(),
-      isFalse,
-      reason: 'the copy it was read from is let go: the project holds it',
+      row.mediaReference,
+      isNull,
+      reason: 'as the import window\'s own picture is until someone says '
+          'otherwise (I-233)',
+    );
+    expect(session.repository.requireProject().mediaAssets, isEmpty);
+    expect(
+      filesWrittenUnder(
+        Directory('${SessionScratch.thisRunsFolder()}/Opened'),
+      ),
+      isEmpty,
+      reason: 'the copy it was read from is let go',
     );
 
     session.historyManager.undo();

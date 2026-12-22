@@ -50,7 +50,6 @@ import '../../helpers/import_span.dart';
 import '../../helpers/import_warnings.dart';
 import '../../helpers/psd_fixture.dart';
 import '../../helpers/settle_async.dart';
-import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
@@ -1154,7 +1153,7 @@ void main() {
       expect(offered(), isNot(contains('blank-cels')));
       await tester.pumpWidget(const SizedBox.shrink());
 
-      await open(
+      final session = await open(
         tester,
         pictures,
         cuts: [
@@ -1175,6 +1174,15 @@ void main() {
         ],
         isNot(contains('blank-cels')),
         reason: 'nor in the header\'s list',
+      );
+      expect(
+        await session.importDoors.fillBlankCels(
+          files: [(path: pictures.first, label: '1')],
+          row: const LayerId('row-A'),
+          fit: MediaFitMode.none,
+        ),
+        isNull,
+        reason: 'and the door turns them away before any read',
       );
     });
 
@@ -2345,14 +2353,21 @@ void main() {
         row('A', [('2', 6), ('1', 6)]),
       ], duration: 12),
     );
-    for (final (files, laid) in [
-      ([...pictures, sheet], ['0+6 2', '6+6 1']),
-      (pictures, ['0+2 1']),
+    final ofB = cut('13', [
+      row('B', [('1', 12)]),
+    ], duration: 12);
+    for (final (files, laid, cels) in [
+      ([...pictures, sheet], ['0+6 2', '6+6 1'], 2),
+      (pictures, ['0+2 1'], 1),
+      ([...pictures, writeXdts('c013.xdts', ofB)], ['0+2 1'], 1),
+      // This one has a column for A with nothing on it (F-730): the next sheet
+      // of the cut may name either.
+      ([...pictures, writeTdts('c013.tdts', [ofB])], <String>[], 2),
     ]) {
       final session = await open(tester, files, cuts: [cut('1', const [])]);
       await import(tester);
       final came = rowA(session.requireActiveCut);
-      expect(blocks(came), laid);
+      expect((blocks(came), came.frames.length).toString(), '($laid, $cels)');
       expect(
         came.frames.map(
           (cel) => session.layerStack.celHoldsAPicture(

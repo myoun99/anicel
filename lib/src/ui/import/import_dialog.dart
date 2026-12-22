@@ -802,9 +802,12 @@ class _ImportDialogState extends State<ImportDialog> {
   /// first answer used to start from the class's blank default instead, so
   /// pressing Bake on a movie also turned its Link into Keep — one column
   /// changed under a press in another.
-  ImportFileSettings get _seed => seedImportSettings(spot: widget.spot);
+  ImportFileSettings _seedOf(String path) => seedImportSettings(
+    kind: mediaAssetKindForPath(path),
+    spot: widget.spot,
+  );
 
-  /// What an untouched row of [path] answers: [_seed], wearing the colour
+  /// What an untouched row of [path] answers: [_seedOf], wearing the colour
   /// label its name says (🗣️H96: 「s를 작감으로 한다던가 우리가 알아낸
   /// 규칙으로 기본값」 — [labelOfPickedPicture]), with the span, the fit and
   /// the kind of one picture the pool entry's PRESET says when the pool
@@ -812,7 +815,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// it is made, and the row is where the window asks what the placement
   /// is.
   ImportFileSettings _seedFor(String path) {
-    final named = _seed.copyWith(mark: _labelSaidOf(path));
+    final named = _seedOf(path).copyWith(mark: _labelSaidOf(path));
     final preset = _poolEntryFor(path)?.preset;
     return preset == null
         ? named

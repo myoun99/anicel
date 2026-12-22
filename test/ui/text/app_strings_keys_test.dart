@@ -813,6 +813,7 @@ void main() {
     'imSettingsGoInPlace': (s) => s.imSettingsGoInPlace,
     'imSettingsUnreadable': (s) => s.imSettingsUnreadable,
     'settingsRowSheetLaying': (s) => s.settingsRowSheetLaying,
+    'imIntoBlankCels': (s) => s.imIntoBlankCels,
     'imOntoOpenCut': (s) => s.imOntoOpenCut,
     'imOntoNumberedCut': (s) => s.imOntoNumberedCut,
     'imOntoLinkedCut': (s) => s.imOntoLinkedCut,

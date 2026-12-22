@@ -604,6 +604,7 @@ void main() {
     final files = await writeFolder(tester);
     final s = await open(tester, [files['A1']!]);
     await keepImportSpan(tester, 2, 2);
+    await rasterizeNone(tester);
 
     expect(nameOf(tester, files['A1']!), 'A2');
     expect(
@@ -670,10 +671,10 @@ void main() {
     expect(answerable(), isTrue);
     await tester.tap(bake);
     await tester.pumpAndSettle();
-    expect(cellText(tester, 'bake', files['A1']!), AppText.strings.commonOn);
+    expect(cellText(tester, 'bake', files['A1']!), AppText.strings.commonOff);
     await tester.tap(bake);
     await tester.pumpAndSettle();
-    expect(cellText(tester, 'bake', files['A1']!), AppText.strings.commonOff);
+    expect(cellText(tester, 'bake', files['A1']!), AppText.strings.commonOn);
   });
 
   // 🗣️F-637 (유저 2026-12-02: 「사진1장 임포트시 일단 임포트되고 등록되고

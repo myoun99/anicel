@@ -103,6 +103,7 @@ void main() {
     );
     await tester.pump();
 
+    await rasterizeNone(tester);
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     final lines = watchTheLine(tester);
     String? saidAsTheReadsAreWaitedFor;
@@ -202,11 +203,17 @@ void main() {
     expect(s.requireActiveCut.layers.length, layersBefore + 1);
     expect(
       s.requireActiveCut.layers.any(
-        (l) => l.kind == LayerKind.image && l.mediaReference != null,
+        (l) => l.kind == LayerKind.image && l.frames.length == 1,
       ),
       isTrue,
-      reason: 'the default is reference mode',
     );
+    expect(
+      s.requireActiveCut.layers.map((layer) => layer.mediaReference).nonNulls,
+      isEmpty,
+      reason: 'its own pixels (I-233, 유저 2026-12-21: 「래스터라이즈 기본값 '
+          '켬으로」)',
+    );
+    expect(s.mediaPool.mediaAssets, isEmpty);
   });
 
   testWidgets('🎯F-405: one press of Import is ONE undo — every file it '
@@ -430,6 +437,7 @@ void main() {
           ),
         );
         await tester.pump();
+        await rasterizeNone(tester);
 
         expect(
           find.text('Keep'),
@@ -457,6 +465,7 @@ void main() {
         ),
       );
       await tester.pump();
+      await rasterizeNone(tester);
       await pickCell(tester, column: 'file', path: path, option: 'reference');
       expect(
         find.text('Link'),
@@ -494,6 +503,7 @@ void main() {
         ),
       );
       await tester.pump();
+      await rasterizeNone(tester);
       expect(
         find.text('Keep'),
         findsWidgets,
@@ -554,6 +564,7 @@ void main() {
     );
 
     await pickCell(tester, column: 'into', path: pdfPath, option: 'newCut');
+    await rasterizeNone(tester);
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     await pumpPastTheWaitWindow(tester);
     await settleAsync(
@@ -593,6 +604,7 @@ void main() {
     await tester.pump();
     await pickCell(tester, column: 'into', path: pdfPath, option: 'newCut');
 
+    await rasterizeNone(tester);
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     final counted = watchTheBar(tester);
     final lines = watchTheLine(tester);
@@ -647,6 +659,7 @@ void main() {
     await tester.pump();
     await pickCell(tester, column: 'into', path: pdfPath, option: 'newCut');
 
+    await rasterizeNone(tester);
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     final counted = watchTheBar(tester);
     final lines = watchTheLine(tester);
@@ -816,6 +829,7 @@ void main() {
       final a = await tester.runAsync(() => writePng('a.png'));
       final b = await tester.runAsync(() => writePng('b.png'));
       await pump(tester, [a!, b!]);
+      await rasterizeNone(tester);
 
       expect(cellText(tester, 'file', a), 'Keep');
       final header = find.byKey(const ValueKey<String>('import-column-file'));
@@ -839,6 +853,7 @@ void main() {
       final b = await tester.runAsync(() => writePng('b.png'));
       final c = await tester.runAsync(() => writePng('c.png'));
       await pump(tester, [a!, b!, c!]);
+      await rasterizeNone(tester);
 
       // Swept as the layer rail's rows are (H91). ↩️A tap on each name
       // toggled it into the selection.
@@ -859,6 +874,7 @@ void main() {
       final png = await tester.runAsync(() => writePng('a.png'));
       final movie = await tester.runAsync(() => writeMovie('ref.mp4'));
       await pump(tester, [png!, movie!]);
+      await rasterizeNone(tester);
 
       expect(
         cellText(tester, 'file', movie),
@@ -1056,7 +1072,19 @@ void main() {
             '풀에 안 남긴다」)',
       );
 
+      final bake = find.byKey(ValueKey<String>('import-cell-bake-$psd'));
+      await tester.ensureVisible(bake);
+      await tester.pumpAndSettle();
+      await tester.tap(bake, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(cellText(tester, 'bake', psd), AppText.strings.commonOn);
+
       await pickCell(tester, column: 'option', path: psd, option: 'merge');
+      expect(cellText(tester, 'bake', psd), AppText.strings.commonOn);
+      await tester.ensureVisible(bake);
+      await tester.pumpAndSettle();
+      await tester.tap(bake);
+      await tester.pumpAndSettle();
 
       expect(cellText(tester, 'bake', psd), AppText.strings.commonOff);
       expect(cellText(tester, 'file', psd), 'Keep');
@@ -1283,6 +1311,7 @@ void main() {
           'only a run\'s names a picture IN/OUT leave out',
     );
 
+    await rasterizeNone(tester);
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     final lines = watchTheLine(tester);
     await pumpPastTheWaitWindow(tester);
@@ -1384,6 +1413,7 @@ void main() {
     await pickCell(tester, column: 'into', path: pdfPath, option: 'newCut');
     await keepImportSpan(tester, 3, 4);
 
+    await rasterizeNone(tester);
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     final counted = watchTheBar(tester);
     await pumpPastTheWaitWindow(tester);
@@ -1436,11 +1466,6 @@ void main() {
     await tester.pump();
     await pickCell(tester, column: 'into', path: pdfPath, option: 'newCut');
     await keepImportSpan(tester, 3, 4);
-    final bake = find.byKey(ValueKey<String>('import-cell-bake-$pdfPath'));
-    await tester.ensureVisible(bake);
-    await tester.pumpAndSettle();
-    await tester.tap(bake);
-    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     await pumpPastTheWaitWindow(tester);
@@ -2162,8 +2187,10 @@ void main() {
       final notice = await warningsAfterImporting(
         tester,
         [pdf!],
-        asked: () =>
-            pickCell(tester, column: 'into', path: pdf, option: 'newCut'),
+        asked: () async {
+          await rasterizeNone(tester);
+          await pickCell(tester, column: 'into', path: pdf, option: 'newCut');
+        },
       );
       Finder inNotice(String text) =>
           find.descendant(of: notice, matching: find.text(text));
@@ -2409,6 +2436,7 @@ void main() {
     await pick('file', linked, 'reference');
 
     final told = watchTheBar(tester);
+    await rasterizeNone(tester);
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     await pumpPastTheWaitWindow(tester);
 

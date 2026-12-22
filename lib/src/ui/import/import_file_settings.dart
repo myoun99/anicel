@@ -392,6 +392,12 @@ bool importLandsInANewProject({
 /// frames starts without its sound, which can be turned on (「프레임 영역
 /// 드롭은 끔(켤 수 있음)」).
 ///
+/// 🗣️I-233 (유저 2026-12-21): 「그리고 래스터라이즈 기본값 켬으로」, and of a
+/// movie, whose every frame would be a cel (I-233-Q3, 유저 2026-12-22):
+/// 「그림은 켬, 동영상은 지금처럼 끔」 — a picture is placed as the row's own
+/// pixels until the person says otherwise, a movie as a reference. ↩️Every
+/// file started as a reference.
+///
 /// 🚨THE KIND HAS NO SAY in how a file is kept, and neither has its size:
 /// every file starts on Keep inside, the settings' own default (유저
 /// 2026-09-16: 「파일 크기 어떻든 품기/참조가능으로 바꿨으니 기본값이든
@@ -424,8 +430,12 @@ bool importLandsInANewProject({
 /// with another tool — a deliberate choice, which is exactly what it should
 /// be. (Said of the cut folder's one carry answer until F-429 made its
 /// media rows of their own, 2026-10-21.)
-ImportFileSettings seedImportSettings({ImportLayerSpot? spot}) =>
+ImportFileSettings seedImportSettings({
+  required MediaAssetKind? kind,
+  ImportLayerSpot? spot,
+}) =>
     ImportFileSettings(
+      bake: kind != MediaAssetKind.video,
       movieParts: spot is RowFramesSpot
           ? MovieParts.picture
           : MovieParts.pictureAndSound,

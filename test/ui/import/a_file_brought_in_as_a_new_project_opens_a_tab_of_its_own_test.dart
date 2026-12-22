@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart';
 
 import '../../helpers/fake_video_backend.dart';
+import '../../helpers/import_rows.dart';
 import '../../helpers/import_span.dart';
 import '../../helpers/import_warnings.dart';
 import '../../helpers/placed_sound_conform.dart';
@@ -215,6 +216,7 @@ void main() {
     final before = shapeOf(here);
 
     await pick(tester, 'into', png, 'newProject');
+    await rasterizeNone(tester);
     expect(
       find.descendant(
         of: find.byKey(ValueKey<String>('import-cell-into-$png')),
@@ -371,6 +373,7 @@ void main() {
 
     await openWindow(tester, projects, png);
     await pick(tester, 'into', png, 'newProject');
+    await rasterizeNone(tester);
     await pressImport(tester, projects);
 
     expect(carryIn(here, png), kept);
@@ -434,6 +437,7 @@ void main() {
 
     await openWindow(tester, projects, png);
     await pick(tester, 'into', png, 'newProject');
+    await rasterizeNone(tester);
     await pressImport(tester, projects);
 
     expect(
