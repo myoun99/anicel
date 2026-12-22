@@ -43,13 +43,15 @@ import '../../services/media/media_byte_source.dart' show MediaByteSource;
 import '../../services/project_lookup.dart'
     show attachedMirrorGroupOf, cutIdOfLayer;
 import '../../services/persistence/media_staging_store.dart';
+import '../text/app_strings.dart';
+import '../widgets/cursor_notice.dart' show cursorNotices;
 import 'render_caches.dart';
 import 'active_cut_controllers.dart';
 import 'drags/exposure_edge_drag.dart' show commitSpliceKeepingTheCutOnItsRow;
 import 'frame_verbs.dart'
     show blocksLandAsPicturesOn, rowTakesCopiesOf, rowTakesNewCels;
 import 'independent_clip_mint.dart';
-import 'lane_homes.dart' show KeyCopy, LanesAlone;
+import 'lane_homes.dart' show KeyCopy, LaneKeys, LanesAlone;
 import 'lane_verbs.dart';
 import 'pixel_editing.dart';
 import 'row_written_by_id.dart';
@@ -1170,8 +1172,10 @@ class FrameClipboard implements BringsMedia {
   /// ([transitionSpanFires]: an O.L crossing no cut's boundary, a fade
   /// reaching past its own cut's), where it would lie over a span standing
   /// there, and pasted in the open cut where the cut may not edit it (an
-  /// O.L, 유저 2026-09-26). The rest go down; the row is not moved.
-  Map<int, InstructionEvent>? _transitionRowPastedOn(
+  /// O.L, 유저 2026-09-26). The rest go down; the row is not moved. How many
+  /// were left out is said with the rest of what had no place
+  /// ([_leftWithNoRow]).
+  _SpansPasted? _transitionRowPastedOn(
     ClipboardPlace place,
     Map<int, InstructionEvent> copied,
   ) {
@@ -1198,7 +1202,9 @@ class FrameClipboard implements BringsMedia {
         laid[at] = event;
       }
     }
-    return laid.isEmpty && replaced.isEmpty ? null : {...row, ...laid};
+    return laid.isEmpty && replaced.isEmpty
+        ? null
+        : (row: {...row, ...laid}, leftOut: copied.length - laid.length);
   }
 
   /// Whether [span] fires for a cut of [track] ([transitionSpanFires]).
@@ -1736,6 +1742,7 @@ class FrameClipboard implements BringsMedia {
     final fromTheLine = line.any((piece) => piece.layer.id == landing.source);
     return (
       target: landing.target,
+      row: landing.row,
       at: landing.at,
       hangsPictures: landing.hangsPictures,
       source: !fromTheLine
@@ -2101,7 +2108,7 @@ class FrameClipboard implements BringsMedia {
     // (one-band-no-lane-tail-Q1), and those it held on lanes alone (Q3).
     var cutMoved = false;
     // Read as the press found the row, before the splice writes anything.
-    final transitionRow = _transitionRowPastedOn(place, copied.transitions);
+    final spans = _transitionRowPastedOn(place, copied.transitions);
     _project.historyManager.runAsOneStep(description, () {
       landArrival(_project, arrival);
       cutMoved = _splice(runs: runs, description: description);
@@ -2114,10 +2121,10 @@ class FrameClipboard implements BringsMedia {
           description: description,
         );
       }
-      if (transitionRow != null) {
+      if (spans != null) {
         _transitions.writeTransitionRow(
           _selection.activeTrack,
-          transitionRow,
+          spans.row,
           description: description,
         );
       }
@@ -2164,6 +2171,43 @@ class FrameClipboard implements BringsMedia {
       _changes.refreshAfterCutCommand();
     }
     _changes.notifyChanged();
+    final leftOut =
+        _leftWithNoRow(copied, landings) +
+        (spans?.leftOut ?? copied.transitions.length);
+    if (leftOut > 0) {
+      cursorNotices.show(AppText.strings.noticePasteLeftOut(leftOut));
+    }
+  }
+
+  /// How many of [copied]'s blocks and keys had no row to go to among
+  /// [landings], once they are laid: a row of the board none of them
+  /// receives, or whose row shows no block there to hang its pictures in —
+  /// and keys held on lanes alone, of a layer the cut stood in has not
+  /// ([LaneVerbs.rowOfLanesAlone]).
+  ///
+  /// ⚠️Asked AFTER the step: a synced row whose base the same paste lays
+  /// blocks on hangs its pictures in cels the step made.
+  ///
+  /// They are left out, as the user has it (F-715: 「붙여넣을때 불가능한
+  /// 행이나 상황이면 무시」), and the paste says how many: what the app could
+  /// not do it tells (유저 2026-12-16: 「투명화 원칙 생각해서 메시지떠야지」).
+  /// ↩️Nothing was said, and a clip pasted a row too low lost its last row
+  /// unseen (card `a-paste-says-what-found-no-row`).
+  int _leftWithNoRow(
+    _CopiedFrameReference copied,
+    List<_PasteLanding> landings,
+  ) {
+    final received = {
+      for (final landing in landings)
+        if (!landing.hangsPictures || _picturesTakenOn(landing).isNotEmpty)
+          landing.row,
+    };
+    return [
+      for (final row in copied.rows)
+        if (!received.contains(row)) row.blocksAndKeys,
+      for (final lanes in copied.lanesAlone)
+        if (_laneVerbs.rowOfLanesAlone(lanes) == null) _keysShownBy(lanes.keys),
+    ].fold(0, (sum, held) => sum + held);
   }
 
   /// Which cels of [landing]'s row take which of the copy's drawings
@@ -2572,6 +2616,7 @@ typedef LinkedPasteJoin = ({
 /// carries.
 typedef _PasteLanding = ({
   Layer target,
+  _CopiedRow row,
   ({int index, int liftCount}) at,
   // Whether the paste hangs the clip's pictures in the blocks [target]
   // shows ([blocksLandAsPicturesOn]) — an independent one's, there — and
@@ -2586,6 +2631,16 @@ typedef _PasteLanding = ({
   Map<FrameId, BitmapSurface> pictures,
   Map<String, BitmapSurface> handwriting,
 });
+
+/// The track's transition row as a paste leaves it, and how many of the
+/// copy's spans had no place on it ([FrameClipboard._transitionRowPastedOn]).
+typedef _SpansPasted = ({Map<int, InstructionEvent> row, int leftOut});
+
+/// How many keys [keys] are, as a row shows them: one a frame, on however
+/// many of its lanes.
+int _keysShownBy(KeyCopy? keys) => {
+  for (final lane in keys?.lanes ?? const <LaneKeys>[]) ...lane.keys.keys,
+}.length;
 
 /// Keys a paste lays on [row]'s lanes ([FrameClipboard._keysLaidBy]): from
 /// [at]'s frame, the frames there it replaces.
@@ -2813,6 +2868,9 @@ class _CopiedRow {
   /// never written on is simply absent.
   final Map<String, BitmapSurface> handwriting;
 
+  /// How many blocks and keys it holds.
+  int get blocksAndKeys => clip.exposures.length + _keysShownBy(keys);
+
   /// What [target] takes of this row of [copied]'s board, landing [at] —
   /// the copy's own run where the board holds this row alone, which is how
   /// a one-row clip goes to every target (결정 14 ③ⓐ).
@@ -2826,6 +2884,7 @@ class _CopiedRow {
     final run = alone ? copied.clip : clip;
     return (
       target: target,
+      row: this,
       at: at,
       hangsPictures: hangs,
       source: alone ? copied.layerId : layerId,

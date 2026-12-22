@@ -288,6 +288,10 @@ enum AppStrings {
   /// blocks are not its base's (I-229).
   String get noticeAttachNotSynced => _s('noticeAttachNotSynced');
 
+  /// How many blocks, keys and transitions of a copy a paste had no row or
+  /// no room for: the rest went down.
+  String noticePasteLeftOut(int count) => _count('noticePasteLeftOut', count);
+
   /// Shared dialog verbs — tabled once, reused by every dialog that
   /// adopts localization.
   String get commonCancel => _s('commonCancel');
@@ -3067,6 +3071,8 @@ enum AppStrings {
     'noticeEditAttachOwner': 'Edit the owner layer',
     'noticeAttachNotSynced':
         'Cannot sync: its blocks differ from the base layer',
+    'noticePasteLeftOutOne': '1 item had nowhere to go',
+    'noticePasteLeftOut': '{n} items had nowhere to go',
     'commonCancel': 'Cancel',
     'commonApply': 'Apply',
     'commonRefresh': 'Refresh',
@@ -5061,6 +5067,8 @@ enum AppStrings {
     'noticeLayerHidden': 'このレイヤーは非表示です',
     'noticeEditAttachOwner': '親レイヤーを編集してください',
     'noticeAttachNotSynced': 'コマが基準レイヤーと違うため、シンクにできません',
+    'noticePasteLeftOutOne': '置く場所のない{n}個は貼り付けられませんでした',
+    'noticePasteLeftOut': '置く場所のない{n}個は貼り付けられませんでした',
     'commonCancel': 'キャンセル',
     'commonApply': '適用',
     'commonRefresh': '更新',
@@ -7599,6 +7607,8 @@ enum AppStrings {
     'noticeLayerHidden': '숨김 상태인 레이어입니다',
     'noticeEditAttachOwner': '주인 레이어를 편집하세요',
     'noticeAttachNotSynced': '블록이 기준 레이어와 달라 싱크로 바꿀 수 없습니다',
+    'noticePasteLeftOutOne': '놓을 자리가 없는 {n}개는 붙이지 못했습니다',
+    'noticePasteLeftOut': '놓을 자리가 없는 {n}개는 붙이지 못했습니다',
     'commonCancel': '취소',
     'commonApply': '적용',
     'commonRefresh': '새로고침',
@@ -10148,6 +10158,8 @@ enum AppStrings {
     'noticeEditAttachOwner': 'Modifiez le calque parent',
     'noticeAttachNotSynced':
         'Synchronisation impossible : ses blocs diffèrent du calque parent',
+    'noticePasteLeftOutOne': '1 élément sans place n’a pas été collé',
+    'noticePasteLeftOut': '{n} éléments sans place n’ont pas été collés',
     'commonCancel': 'Annuler',
     'commonApply': 'Appliquer',
     'commonRefresh': 'Actualiser',
@@ -12934,6 +12946,8 @@ enum AppStrings {
     'noticeLayerHidden': '该图层已隐藏',
     'noticeEditAttachOwner': '请编辑父图层',
     'noticeAttachNotSynced': '帧块与基准图层不同，无法改为同步',
+    'noticePasteLeftOutOne': '{n} 项没有可放的位置，未粘贴',
+    'noticePasteLeftOut': '{n} 项没有可放的位置，未粘贴',
     'commonCancel': '取消',
     'commonApply': '应用',
     'commonRefresh': '刷新',
