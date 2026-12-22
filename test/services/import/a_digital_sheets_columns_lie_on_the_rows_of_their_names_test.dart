@@ -251,6 +251,27 @@ void main() {
     expect(held(laid), [(0, '1', 6), (6, 'A2', 6), (12, '9', 6), (18, 'B1', 6)]);
   });
 
+  // 🐛검증 2026-12-22: on a column a, 6a was laid as 6 a second time.
+  test('🚨a cel between two others is its own, on a column called by the '
+      'letter it wears too', () {
+    for (final (name, letter) in [('a', 'a'), ('A', 'A'), ('b', 'a')]) {
+      final said = [('5', 4), ('6', 4), ('6$letter', 4), ('7', 4), ('7$letter', 8)];
+      for (final there in [
+        const <Layer>[],
+        [
+          row(name, [('5', 24)], more: ['6', '7']),
+        ],
+      ]) {
+        final laid = lay([column(name, said)], there).single;
+        expect(
+          [for (final (_, number, length) in held(laid)) (number, length)],
+          said,
+          reason: '$name over $there',
+        );
+      }
+    }
+  });
+
   test('a cel is the frame spelled as it is before the one of its number, '
       'and the first of those where none is', () {
     final laid = lay([

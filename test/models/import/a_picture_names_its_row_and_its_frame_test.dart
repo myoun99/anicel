@@ -72,6 +72,14 @@ void main() {
       ('a1', 'A', 'a1'),
       ('A1s', 'A', 'A1s'),
       ('1a', 'A', '1a'),
+      // 🐛What stands after the number is the cel's own, the column's name or
+      // not: 6a is a drawing between 6 and 7.
+      ('6a', 'a', '6a'),
+      ('006a', 'a', '6a'),
+      ('6A', 'A', '6A'),
+      ('a6a', 'a', 'a6a'),
+      ('1_', 'A', '1_'),
+      ("1'", 'A', "1'"),
       // A column's own number is no frame's.
       ('BG2', 'BG2', 'BG2'),
       ('BG2_0003', 'BG2', '3'),

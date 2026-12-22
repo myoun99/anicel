@@ -98,9 +98,16 @@ PictureNames pictureNamesOf(
 }
 
 /// What a cel a timesheet calls [cel] on its column [column] is called as a
-/// frame: what a picture of that name in the column's folder is
-/// ([pictureNamesOf]) — A's `A0001`, `0001` and `1` are each `1`. A name that
-/// is another row's stays its own, short of its zeros: A's `B1` is `B1`.
+/// frame: its number, where nothing stands around that but the column's own
+/// name before it — A's `A0001`, `0001` and `1` are each `1`, as the picture
+/// of each name in the column's folder is ([pictureNamesOf]). Any other name
+/// stays its own, short of its zeros: A's `B1` is `B1`.
+///
+/// ⚠️A letter AFTER the number tells the cel from the one of the number
+/// alone — `6a` stands between 6 and 7 — whatever the column is called: on a
+/// column a it is still no 6. 🐛Read as the picture's row is, by what stands
+/// on either side, a's `6a` was laid as a second 6 (검증 2026-12-22, before it
+/// was in any build).
 ///
 /// 🗣️F-741 (유저 2026-12-21): 「셀 이름이 A0001 일 경우도 프레임이름 1로서
 /// 인식하고 그거대로 배치되는지」 — a cel called A0001 in Clip Studio is
@@ -108,11 +115,12 @@ PictureNames pictureNamesOf(
 /// zeros were taken off, and `A1` met no frame `1`.
 String frameNameOnColumn(String cel, {required String column}) {
   final name = cel.trim();
-  final row = column.trim();
-  final read = pictureNamesOf(name, folderName: row, mark: LayerMark.none);
-  return read.row == row && read.frame != null
-      ? read.frame!
-      : withoutLeadingZeros(name);
+  final read = _readName(name);
+  final wearsTheColumns =
+      read != null &&
+      read.after.isEmpty &&
+      _trimmed(read.before) == column.trim();
+  return withoutLeadingZeros(wearsTheColumns ? read.digits : name);
 }
 
 /// One picture of a [PictureRun].
