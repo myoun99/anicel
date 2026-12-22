@@ -71,9 +71,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
+  /// The window on [paths], its [rows] up — a row each, where not said.
   Future<EditorSessionManager> open(
     WidgetTester tester,
     List<String> paths, {
+    List<String>? rows,
     bool poolOnly = false,
   }) async {
     tester.view.physicalSize = const Size(1400, 1600);
@@ -96,7 +98,9 @@ void main() {
     expect(
       await settleAsync(
         tester,
-        () => paths.every((path) => chipOf(path).evaluate().isNotEmpty),
+        () => (rows ?? paths).every(
+          (path) => chipOf(path).evaluate().isNotEmpty,
+        ),
         step: const Duration(milliseconds: 50),
       ),
       isTrue,
@@ -430,15 +434,19 @@ void main() {
         'A1z',
         'A2z',
       ]);
-      final s = await open(tester, files.values.toList());
-      final corrected = find.named('import-layer-mark-${files['A1z']}');
+      final s = await open(
+        tester,
+        files.values.toList(),
+        rows: [files['A1']!],
+      );
+      final corrected = chipOf(files['A1z']!);
       expect(chip(tester, files['A1']!).mark, keyDrawing);
       expect(corrected, findsNothing, reason: 'its 1z and 2z');
 
       s.projectSettings.setLabelWords(
         LabelWords.none.knownAlsoBy(LayerRevise.direction, 'z'),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(corrected, findsOneWidget);
 
       final added = await place(tester, s);
@@ -460,7 +468,11 @@ void main() {
         'A1zz',
         'A2zz',
       ]);
-      final s = await open(tester, files.values.toList());
+      final s = await open(
+        tester,
+        files.values.toList(),
+        rows: [files['A1']!, files['A1zz']!],
+      );
       await openTheList(tester, files['A1zz']!);
       await press(tester, 'import-keep-suffix-switch');
       await pick(tester, directed);
