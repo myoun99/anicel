@@ -876,11 +876,11 @@ class _ImportDialogState extends State<ImportDialog> {
   /// The file names of each folder a picked picture lives in, read ONCE.
   final Map<String, List<String>?> _folderNames = {};
 
-  /// What each file's names say, by its pool key — a picture's run by its
-  /// names alone among them, before a size has been asked of it, with where
-  /// each picture beside it stands ([_besideOf]): a run's pictures are read
-  /// at the paths its names were found at.
-  final Map<String, PickedFileNames> _names = {};
+  /// What the names of the files handed in say — a picture's run by its names
+  /// alone among them, before a size has been asked of it, with where each
+  /// picture beside it stands: a run's pictures are read at the paths its
+  /// names were found at. Null, to be read anew, when a file is handed in.
+  NamesHandedIn? _names;
 
   /// Each listed picture's run once every picture of it is measured — by
   /// its pool key, as [_names] — which nothing changes after but a file
@@ -893,78 +893,41 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// Where [picture] of [path]'s run stands.
   String _runPicturePath(String path, RunPicture picture) =>
-      _namesOf(path).beside[picture.file]!;
+      _namesOf(path).among.at[picture.file]!;
 
   /// What [path]'s names say ([_names]) — by the letters the work reads a
   /// correction by now: settings that come in with it can change them.
   PickedFileNames _namesOf(String path) {
-    final key = normalizedMediaPath(path);
-    final read = _names[key];
+    final read = _names;
     final work = _letters;
-    return read != null && read.work == work
+    final names = read != null && read.work == work
         ? read
-        : _names[key] = PickedFileNames(
-            path,
-            beside: mediaAssetKindForPath(path) == MediaAssetKind.image
-                ? _besideOf(path)
-                : const {},
+        : _names = NamesHandedIn(
+            _files,
             work: work,
+            listedIn: _onlyPicked ? (_) => null : _namesIn,
           );
+    return names.of(path);
   }
 
-  /// The pictures [path] can run with, each at its path by its name: the
-  /// files of its folder — none while the files picked come in alone
-  /// ([_onlyPicked]) — and the files handed in with it that can stand beside
-  /// it ([_canStandBeside]) whose name its folder has none of.
-  ///
-  /// 🗣️H71 (유저 2026-11-24): 「안드 파일임포트시 a1만열리고 그 뒤
-  /// a2부터 a18까지 연결임포트가 안됨 … 이는 전플랫폼 통일」 — a document
-  /// a provider hands over (Drive on Android) is read through a copy of
-  /// its own, each in a folder of its own ([ProviderDocuments.copyIn]), so
-  /// its folder lists it alone: the pictures picked with it are its run's
-  /// as a folder's are.
-  Map<String, String> _besideOf(String path) {
-    final folder = File(path).parent.path;
-    final names = _onlyPicked ? null : _folderNames.putIfAbsent(folder, () {
-      try {
-        return [
-          for (final entry in Directory(folder).listSync())
-            if (entry is File) mediaFileName(entry.path),
-        ];
-      } on FileSystemException {
-        return null;
-      }
-    });
-    final at = {
-      for (final name in names ?? const <String>[]) name: '$folder/$name',
-    };
-    for (final handed in _files) {
-      if (_canStandBeside(path, handed)) {
-        at.putIfAbsent(mediaFileName(handed), () => handed);
-      }
+  /// The names of the files in [folder], read once ([_folderNames]).
+  List<String>? _namesIn(String folder) => _folderNames.putIfAbsent(folder, () {
+    try {
+      return [
+        for (final entry in Directory(folder).listSync())
+          if (entry is File) mediaFileName(entry.path),
+      ];
+    } on FileSystemException {
+      return null;
     }
-    return at;
-  }
-
-  /// Whether [path] and [handed] can be of one folder: they are, or one of
-  /// them is read through a copy of the app's own ([SessionScratch.
-  /// isOpenedCopy]), whose folder says nothing of where it is from.
-  ///
-  /// 🐛F-741 (2026-12-22, Clip Studio's own files): it writes a layer a
-  /// folder, `A/1.png` · `A/2.png` and `B/1.png`, and B's row took A's 2 —
-  /// every file handed in stood beside every other, by its name alone.
-  bool _canStandBeside(String path, String handed) =>
-      SessionScratch.isOpenedCopy(path) ||
-      SessionScratch.isOpenedCopy(handed) ||
-      normalizedMediaPath(File(path).parent.path) ==
-          normalizedMediaPath(File(handed).parent.path);
+  });
 
   /// [paths] listed as files handed in, each asked of ([_probe]) once all
   /// of them are: a picture runs with the ones handed in beside it
-  /// ([_besideOf]), so the runs read before them are read again.
+  /// ([NamesHandedIn]), so the runs read before them are read again.
   void _handIn(Iterable<String> paths) {
     _files.addAll(paths);
-    _names.clear();
+    _names = null;
     _measuredRuns.clear();
     paths.forEach(_probe);
   }
@@ -1089,14 +1052,30 @@ class _ImportDialogState extends State<ImportDialog> {
   /// The size of every picture [path] runs with by name ([_namedRunOf]),
   /// asked in the one line of reads — its run stops where the size changes
   /// ([_runOf]), and a press of Import waits for them ([_placeFiles]).
+  ///
+  /// ⚠️Once a run, for whichever of its pictures are listed: 🐛each of 800
+  /// asked for all 800, a wait in the line for every one (2026-12-23).
   void _probeRun(String path) {
-    for (final picture in _namedRunOf(path)?.pictures ?? const <RunPicture>[]) {
+    final run = _namedRunOf(path);
+    if (run == null) {
+      return;
+    }
+    if (_askedFor[run] case final listed?) {
+      listed.add(path);
+      return;
+    }
+    final listed = _askedFor[run] = [path];
+    for (final picture in run.pictures) {
       _readRunSize(
         _runPicturePath(path, picture),
-        wanted: () => _files.contains(path),
+        wanted: () => listed.any(_files.contains),
       );
     }
   }
+
+  /// The pictures handed in that each run's sizes were asked for by
+  /// ([_probeRun]).
+  final Expando<List<String>> _askedFor = Expando();
 
   /// The size of each picture a run is measured by ([_probeRun]), read
   /// alone off the front of its file ([ImportDialog.readSize]), by pool key
@@ -4001,7 +3980,7 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   /// Whether a picked picture comes in alone, or with the numbered run its
-  /// folder holds it in ([_besideOf]).
+  /// folder holds it in ([NamesHandedIn]).
   ///
   /// 🗣️I-216-Q1 = 3 (유저 2026-12-10 「둘 다」 — 「추가로 선택한 파일만? 버튼있어서
   /// 안묶고 내가 직접 선택해서 넣은거만 존재하게」): a pill of its own place on
@@ -4016,7 +3995,7 @@ class _ImportDialogState extends State<ImportDialog> {
   void _pickedAlone(bool alone) {
     setState(() {
       _onlyPicked = alone;
-      _names.clear();
+      _names = null;
       _measuredRuns.clear();
     });
     _files.forEach(_probeRun);

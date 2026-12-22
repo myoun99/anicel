@@ -16,7 +16,7 @@ void main() {
     String picked,
     Iterable<String> names, {
     ReviseLetters letters = ReviseLetters.standard,
-  }) => pictureRunOf(picked, names, letters: letters);
+  }) => PictureRunsAmong(names, letters: letters).of(picked);
 
   List<String> filesOf(PictureRun? run) => [
     for (final picture in run!.pictures) picture.file,
@@ -206,8 +206,7 @@ void main() {
     expect(filesOf(runOf('C6e.png', names)), cels, reason: 'picked itself');
     expect(runOf('C7e.png', names), isNull);
 
-    ReviseLetters read(String name) =>
-        lettersAmong(name, names, ReviseLetters.standard);
+    final read = lettersAmong(names, ReviseLetters.standard);
     expect(read('c6E.png').read('e'), isNull, reason: 'in either case');
     expect(read('Ｃ6ｅ.png').read('e'), isNull, reason: 'and width');
     expect(read('C9e_s.png').read('e'), isNull);

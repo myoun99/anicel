@@ -484,34 +484,40 @@ final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
   return (insertion: letters, correction: null, marks: marks);
 }
 
-/// [table] as the picture called [name] is read by it, among the ones
-/// [beside] it: a letter that comes right after another's of its number is
+/// [table] as a picture called a name is read by it, among the ones [beside]
+/// it: a letter that comes right after another's of its number is
 /// the next cel's slipped in, and nobody's correction — `C6e` beside `C6d` is
 /// 6e, and beside `C6` alone 6 as 연출 corrects it.
 ///
 /// 🗣️(판단 = 관제 2026-12-22): a studio's column has 6 and 6a to 6i, and the
 /// one of the ten that wears a corrector's letter came in as a row of its own
 /// (검증/서피스).
-ReviseLetters lettersAmong(
-  String name,
+///
+/// ⚠️The names are read ONCE, for every one asked of: a folder asks it of all
+/// of its own.
+ReviseLetters Function(String name) lettersAmong(
   Iterable<String> beside,
   ReviseLetters table,
 ) {
   String asRead(String fileName) =>
       halfWidthOf(_stemOf(fileName)).toLowerCase();
-  final read = _letterAfterANumber.firstMatch(asRead(name));
-  if (read == null || table.read(read.group(2)!) == null) {
-    return table;
-  }
-  final letter = read.group(2)!;
-  final before =
-      '${read.group(1)}${String.fromCharCode(letter.codeUnitAt(0) - 1)}';
-  return beside.any((other) {
-        final stem = asRead(other);
-        return stem == before || stem.startsWith('${before}_');
-      })
-      ? table.without(letter)
-      : table;
+  // Each as it is, and as far as each mark after it.
+  late final stems = {
+    for (final stem in beside.map(asRead)) ...[
+      stem,
+      for (final mark in '_'.allMatches(stem)) stem.substring(0, mark.start),
+    ],
+  };
+  return (name) {
+    final read = _letterAfterANumber.firstMatch(asRead(name));
+    if (read == null || table.read(read.group(2)!) == null) {
+      return table;
+    }
+    final letter = read.group(2)!;
+    final before =
+        '${read.group(1)}${String.fromCharCode(letter.codeUnitAt(0) - 1)}';
+    return stems.contains(before) ? table.without(letter) : table;
+  };
 }
 
 /// A name up to its last number, the ONE letter after that, and marks.

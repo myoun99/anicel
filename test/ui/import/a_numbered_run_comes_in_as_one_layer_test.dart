@@ -7,7 +7,7 @@
 //
 // F-392 (10-17): 「그냥 A면 이라는거 없이 숫자면 연속되도록」 · 「중간에
 // 해상도 다른거만나면 항목으로서 독립시키도록」 — a run is the pictures named
-// the same but for their last number (`pictureRunOf`), as far as they hold
+// the same but for their last number (`PictureRunsAmong`), as far as they hold
 // one size, and it lands the way an animated picture does: one layer, a
 // picture the one before it showed folding into that one's exposure.
 import 'dart:io';

@@ -479,7 +479,7 @@ class ProjectImportDoors {
   }
 
   /// A NUMBERED RUN of pictures — `1` · `2` · `3`, `A1` · `A2` … of one
-  /// folder (`pictureRunOf`) — as ONE layer's frames, the way an animated
+  /// folder (`PictureRunsAmong`) — as ONE layer's frames, the way an animated
   /// picture comes in ([planSequenceLayer]): a picture the one before it
   /// already showed folds into that one's exposure. [files] are in the
   /// run's order, each with its number, which names its frame; the layer is

@@ -6,6 +6,7 @@ import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/revise_letters.dart';
 import 'package:anicel/src/services/import/picked_file_names.dart';
+import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// WHAT A PICKED FILE'S NAMES SAY IS WORKED OUT ONCE (card
@@ -18,8 +19,9 @@ void main() {
     ReviseLetters work = ReviseLetters.standard,
   }) => PickedFileNames(
     path,
-    beside: {for (final name in beside) name: 'C:/cut/02_原画/$name'},
-    work: work,
+    among: PicturesTogether({
+      for (final name in beside) name: 'C:/cut/02_原画/$name',
+    }, work: work),
   );
 
   const key = LayerMark(process: LayerProcess.key);
@@ -37,8 +39,7 @@ void main() {
       });
       final names = PickedFileNames(
         'C:/cut/02_原画/A1s.png',
-        beside: beside,
-        work: ReviseLetters.standard,
+        among: PicturesTogether(beside, work: ReviseLetters.standard),
       );
       for (var i = 0; i < times; i += 1) {
         expect(names.run!.pictures, hasLength(2));
@@ -107,12 +108,81 @@ void main() {
     expect(names('C:/cut/02_原画/A1.png').labelInARun, key);
   });
 
+  group('the files handed in together', () {
+    NamesHandedIn handed(
+      List<String> paths, {
+      Map<String, List<String>> folders = const {},
+      List<String>? asked,
+    }) => NamesHandedIn(
+      paths,
+      work: ReviseLetters.standard,
+      listedIn: (folder) {
+        asked?.add(folder);
+        return folders[folder];
+      },
+    );
+
+    List<String> runAt(NamesHandedIn names, String path) {
+      final its = names.of(path);
+      return [
+        for (final picture in its.run?.pictures ?? const <RunPicture>[])
+          its.among.at[picture.file]!,
+      ];
+    }
+
+    test('🎯the pictures of a folder share the one run, and the folder is '
+        'asked for once', () {
+      final asked = <String>[];
+      final files = [for (var i = 1; i <= 50; i += 1) 'C:/cut/A$i.png'];
+      final names = handed(files, asked: asked);
+      final run = names.of(files.first).run;
+      expect(run!.pictures, hasLength(50));
+      for (final file in files) {
+        expect(names.of(file).run, same(run));
+      }
+      expect(asked, ['C:/cut']);
+    });
+
+    test('a folder\'s own come along, and those of another do not', () {
+      const folders = {
+        'C:/cut/A': ['1.png', '2.png', '3.png'],
+      };
+      const picked = ['C:/cut/A/1.png', 'C:/cut/B/1.png', 'C:/cut/B/4.png'];
+      final names = handed(picked, folders: folders);
+      expect(runAt(names, picked[0]), [
+        for (final number in [1, 2, 3]) 'C:/cut/A/$number.png',
+      ]);
+      expect(runAt(names, picked[1]), [picked[1], picked[2]]);
+      expect(runAt(handed(picked), picked[0]), isEmpty, reason: 'unlisted');
+    });
+
+    test('the app\'s own copies stand beside every other, whichever way it is '
+        'asked — and a name twice is each one\'s own', () {
+      final [two, three, again] = [
+        for (final name in ['A2.png', 'A3.png', 'A3.png'])
+          SessionScratch.freshOpenedCopy(name),
+      ];
+      const one = 'C:/cut/A1.png';
+      final names = handed([one, two, three, again]);
+      expect(runAt(names, one), [one, two, three]);
+      expect(runAt(names, two), [one, two, three]);
+      expect(names.of(two).run, same(names.of(three).run));
+      final its = handed(
+        [one, two, three, again],
+        folders: {
+          again.substring(0, again.lastIndexOf('/')): ['A3.png'],
+        },
+      );
+      expect(runAt(its, again), [one, two, again]);
+    });
+  });
+
   test('⛔the import window reads no name by itself: every answer about one is '
       'asked of what was read once', () {
     const readers = [
       'labelOfPickedPicture(',
       'lettersAmong(',
-      'pictureRunOf(',
+      'PictureRunsAmong(',
       'pictureRunAlone(',
       'pictureNamesOf(',
     ];

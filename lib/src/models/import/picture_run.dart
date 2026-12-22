@@ -92,7 +92,7 @@ typedef PictureNamed = ({String name, String? folder});
 /// 레이어가 되는거같은데, 숫자면 우리 규칙대로 프레임이름을 변경해야지.
 /// 레이어이름 B 프레임이름 1 이런식으로 … 다른 연번소재 들어올때 프레임이름
 /// 지정하는것이랑 같이 법 통일」. ↩️The name was read with the run
-/// ([pictureRunOf]), which is null under two pictures, so one picture's row
+/// ([PictureRunsAmong]), which is null under two pictures, so one picture's row
 /// took its file's whole name.
 ///
 /// Letters that say whose correction it is (`s` of `A1s`) are no part of
@@ -196,47 +196,76 @@ class RunPicture {
   int get hashCode => Object.hash(file, number);
 }
 
-/// The run [picked] is part of among [names] — the file names of the folder
-/// it lives in — or null when no other picture runs with it.
-PictureRun? pictureRunOf(
-  String picked,
-  Iterable<String> names, {
-  required ReviseLetters letters,
-}) {
-  final key = _runKeyOf(picked, lettersAmong(picked, names, letters));
-  if (key == null) {
-    return null;
+/// The runs the pictures of a folder make, by the file names in it.
+///
+/// ⚠️WORKED OUT ONCE for them all: each asked of answers with the one run it
+/// shares with the rest. 🐛Every picture read all the names for itself, and a
+/// folder of 800 took 8 GB to open (2026-12-23).
+final class PictureRunsAmong {
+  PictureRunsAmong(Iterable<String> names, {required ReviseLetters letters})
+    : _lettersOf = lettersAmong(names, letters) {
+    for (final name in names) {
+      if (_keyOf(name) case final key?) {
+        (_named[key.around] ??= []).add((file: name, key: key));
+      }
+    }
   }
-  final around = [
-    for (final name in names)
-      if (_runKeyOf(name, lettersAmong(name, names, letters)) case final other?
-          when other.sameNameAs(key))
-        (file: name, key: other),
-  ];
-  final everyones = _lettersOnEveryNumber([
-    for (final (file: _, key: other) in around) other,
-  ]);
-  final runs = everyones.contains(key.insertion) ? key.insertion : '';
-  final run = [
-    for (final each in around)
-      if (runs.isEmpty
-          ? !everyones.contains(each.key.insertion)
-          : each.key.insertion == runs)
-        each,
-  ]..sort((a, b) => a.key.compareTo(b.key, a.file, b.file));
-  return run.length < 2
-      ? null
-      : PictureRun(
-          letters: runs,
-          pictures: [
-            for (final (:file, key: other) in run)
-              RunPicture(
-                file: file,
-                number: '${other.digits}${runs.isEmpty ? other.insertion : ''}',
-              ),
-          ],
-        );
+
+  final ReviseLetters Function(String name) _lettersOf;
+
+  /// The pictures named the same but for their numbers, by what they share.
+  final Map<_Around, List<_Numbered>> _named = {};
+
+  /// The runs those make, by the letters each is of ([PictureRun.letters]).
+  final Map<_Around, Map<String, PictureRun?>> _runs = {};
+
+  _RunKey? _keyOf(String file) => _runKeyOf(file, _lettersOf(file));
+
+  /// The run [picked] is part of — null when no other picture runs with it.
+  PictureRun? of(String picked) {
+    final key = _keyOf(picked);
+    if (key == null) {
+      return null;
+    }
+    final runs = _runs[key.around] ??= _runsOf(_named[key.around] ?? const []);
+    return runs[runs.containsKey(key.insertion) ? key.insertion : ''];
+  }
+
+  static Map<String, PictureRun?> _runsOf(List<_Numbered> around) {
+    final everyones = _lettersOnEveryNumber([
+      for (final (file: _, :key) in around) key,
+    ]);
+    return {
+      for (final letters in {'', ...everyones})
+        letters: _runOf([
+          for (final each in around)
+            if (letters.isEmpty
+                ? !everyones.contains(each.key.insertion)
+                : each.key.insertion == letters)
+              each,
+        ], letters: letters),
+    };
+  }
+
+  static PictureRun? _runOf(List<_Numbered> run, {required String letters}) {
+    run.sort((a, b) => a.key.compareTo(b.key, a.file, b.file));
+    return run.length < 2
+        ? null
+        : PictureRun(
+            letters: letters,
+            pictures: [
+              for (final (:file, :key) in run)
+                RunPicture(
+                  file: file,
+                  number: '${key.digits}${letters.isEmpty ? key.insertion : ''}',
+                ),
+            ],
+          );
+  }
 }
+
+/// A picture of a folder, by its name.
+typedef _Numbered = ({String file, _RunKey key});
 
 /// The letters after a number that every number of [pictures] has a picture
 /// with: another set of them, not cels slipped in ([PictureRun]). One number
@@ -351,6 +380,9 @@ String _trimmed(String text) => text.replaceAll(_separatorsAround, '');
 
 final RegExp _separatorsAround = RegExp(r'^[\s._＿．－-]+|[\s._＿．－-]+$');
 
+/// What stands around the numbers of a run's names, and their extension.
+typedef _Around = ({String before, String after, String extension});
+
 class _RunKey {
   const _RunKey({
     required this.before,
@@ -369,12 +401,8 @@ class _RunKey {
   final String after;
   final String extension;
 
-  /// Whether the two are named the same but for their numbers and the
-  /// letters of a cel slipped in.
-  bool sameNameAs(_RunKey other) =>
-      other.before == before &&
-      other.after == after &&
-      other.extension == extension;
+  /// The name but for its number and the letters of a cel slipped in.
+  _Around get around => (before: before, after: after, extension: extension);
 
   /// By the number's value — `2` before `10` — then by the letters slipped
   /// in, then by how the number is spelled, then by [file] against
