@@ -440,6 +440,18 @@ void main() {
         rows: [files['A1']!],
       );
       final corrected = chipOf(files['A1z']!);
+      final reading = find.byKey(
+        ValueKey<String>('import-reading-${files['A1']!}'),
+      );
+      expect(
+        await settleAsync(
+          tester,
+          () => reading.evaluate().isEmpty,
+          step: const Duration(milliseconds: 50),
+        ),
+        isTrue,
+        reason: '⛔premise: every size read, the run is the one measured',
+      );
       expect(chip(tester, files['A1']!).mark, keyDrawing);
       expect(corrected, findsNothing, reason: 'its 1z and 2z');
 

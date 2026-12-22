@@ -80,6 +80,8 @@ void main() {
       ('A1s_zz.png', (letters: 's', correction: known)),
       ('A1.png', null),
       ('A1__.png', null),
+      // In either width, as the rest of a name is read.
+      ('Ａ１ｚｚ.png', (letters: 'zz', correction: null)),
       ('_BG1zz.png', null),
       ('storyboard1zz.png', null),
       ('zz.png', null),

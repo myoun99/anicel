@@ -238,6 +238,18 @@ void main() {
     expect(read('C6d.png'), ReviseLetters.standard);
   });
 
+  test('a letter that comes next is a cel\'s whichever of its correction\'s '
+      'it is, and the others stay its', () {
+    const table = ReviseLetters({
+      LayerRevise.animationDirector: ['s', 'x', 'sk'],
+    });
+    final read = lettersAmong(['A1.png', 'A1w.png', 'A1x.png'], table);
+
+    expect(read('A1x.png').read('x'), isNull);
+    expect(read('A1x.png').read('sk'), LayerRevise.animationDirector);
+    expect(read('A2x.png').read('x'), LayerRevise.animationDirector);
+  });
+
   test('the LAST number is the run\'s', () {
     final run = runOf('shot_012_0002.png', [
       'shot_012_0001.png',
