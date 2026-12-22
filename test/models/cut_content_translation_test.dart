@@ -535,10 +535,9 @@ void main() {
     Layer resized(Layer row, ResizeWalk walk) =>
         carryLayerForResize(row, from: _canvas, walk: walk);
 
-    CanvasPoint centreOf(Layer row, CanvasSize paper) => effectPointOnPaper(
-      effectPointAt(row.effects.single.points['center']!, 0),
-      paper,
-    );
+    CanvasPoint centreOf(Layer row, CanvasSize paper) =>
+        effectPointAt(row.effects.single.points['center']!, 0) ??
+        restPoseOn(paper).center;
 
     TransformTrack keyedAt(CanvasPoint point) => TransformTrack.empty()
         .copyWith(position: PropertyTrack(keys: {0: PropertyKey(point)}));

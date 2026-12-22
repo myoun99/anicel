@@ -263,10 +263,7 @@ class _AeKin {
 
   AeEffect radialBlur() => _ae('ADBE Radial Blur', {
     '0001': _same('amount'),
-    '0002': _channel((at) {
-      final center = effectPointOnPaper(at.points['center'], paper);
-      return [center.x, center.y];
-    }),
+    '0002': _point('center'),
     '0003': _menu('type'),
     // The app's Best is AE's High, its second word; Draft its Low.
     '0004': _number((at) => at.parameter('antialiasing').round() == 0 ? 2 : 1),
@@ -414,6 +411,12 @@ class _AeKin {
   AeChannel _same(String id) => _number((at) => at.parameter(id));
 
   AeChannel _color(String id) => _channel((at) => _aeColor(at.color(id)));
+
+  /// A point, where it rests on the paper while nothing keys it.
+  AeChannel _point(String id) => _channel((at) {
+    final point = at.pointOnPaper(id, paper);
+    return [point.x, point.y];
+  });
 
   AeChannel _menu(String id) =>
       _number((at) => at.parameter(id).roundToDouble() + 1);

@@ -2201,7 +2201,7 @@ class LayerEffect {
   /// .point]), every point the kind declares: a transform's track whose
   /// Position alone is keyed — so the transform's own verbs key it, walk
   /// it and name it, as they do [stand]'s ([transformLaneAt]). Unkeyed,
-  /// the paper's middle ([effectPointOnPaper]).
+  /// where its spec has it rest ([EffectParameterSpec.restsAt]).
   final Map<String, TransformTrack> points;
 
   /// Row id → the row of the effect's cut that row parameter
@@ -2309,6 +2309,11 @@ class LayerEffect {
     }
     return null;
   }
+
+  /// Where what lane [lane] keys as a transform's ([transformLaneAt]) stands
+  /// with no key: a point where its spec says, the picture the effect stands
+  /// in the paper's middle.
+  PaperShare restsAt(String lane) => specOf(lane)?.restsAt ?? paperMiddle;
 
   /// [keys] put back where lane [lane] keeps them ([transformLaneAt]) —
   /// [stand] or the point's; this effect as it is for any other lane.
@@ -2591,8 +2596,14 @@ class ResolvedLayerEffect {
 
   /// Where each of the kind's points stands at this frame
   /// ([LayerEffect.points] sampled, [effectPointAt]) — null for one at
-  /// rest, the paper's middle, which the paper says ([effectPointOnPaper]).
+  /// rest, which only the paper says where that is ([pointOnPaper]).
   final Map<String, CanvasPoint?> points;
+
+  /// Where point [id] stands on [paper] at this frame: where its keys put
+  /// it, or at rest ([EffectParameterSpec.restsAt]).
+  CanvasPoint pointOnPaper(String id, CanvasSize paper) =>
+      points[id] ??
+      restPoseOn(paper, at: _specOf(specs, id)?.restsAt ?? paperMiddle).center;
 
   /// The row each of the kind's row parameters names ([LayerEffect.layers])
   /// — null for none. Its id alone: what that row draws at this frame is
@@ -2810,19 +2821,18 @@ class ResolvedLayerEffect {
 
 /// Where point [keys] ([LayerEffect.points]) stand at [time], a frame or
 /// between two — their Position walked as a transform's is — null while
-/// unkeyed: then the point rests where a row does, which only the paper
-/// says ([effectPointOnPaper]).
+/// unkeyed: then the point is at rest, which only the paper says where that
+/// is ([ResolvedLayerEffect.pointOnPaper]).
 CanvasPoint? effectPointAt(TransformTrack keys, double time) =>
     resolveAnchorTrackAtTime(keys.position, time);
 
-/// Where [point] — one sampled ([effectPointAt]) — stands on [paper]: where
-/// its keys put it, or at rest where a row does ([layerIdentityPose]), the
-/// paper's middle.
-///
-/// 🗣️08-07: 「위치는 기본값으로 — 기본 트랜스폼 fx 의 위치 기준, 늘 하던 대로
-/// 공통된 거 사용」.
-CanvasPoint effectPointOnPaper(CanvasPoint? point, CanvasSize paper) =>
-    point ?? layerIdentityPose(paper).center;
+/// The pose what an effect keys as a transform's keeps with no key: a row's
+/// at rest on [paper] ([layerIdentityPose]) — or that, its middle standing
+/// [at] another place of it ([LayerEffect.restsAt]).
+TransformPose restPoseOn(CanvasSize paper, {PaperShare at = paperMiddle}) =>
+    layerIdentityPose(paper).copyWith(
+      center: CanvasPoint(x: paper.width * at.x, y: paper.height * at.y),
+    );
 
 /// Where the picture of an effect that draws its own stands at one time:
 /// [LayerEffect.stand]'s keys and the time to read them at — a frame, or
@@ -2843,15 +2853,19 @@ EffectStand effectStandAt(TransformTrack stand, double time) =>
 
 /// Where [stand] puts the picture on [paper]: its keys resolved as a
 /// transform's are ([TransformTrack.resolveAtTime]) — unkeyed, where a row
-/// stands at rest ([layerIdentityPose]): the paper's middle, at its size.
+/// stands at rest: the paper's middle, at its size. A point, whose keys are
+/// a transform's too, rests [at] its own place ([restPoseOn]).
 ///
 /// 🗣️08-07: 「위치는 기본값으로 — 기본 트랜스폼 fx 의 위치 기준, 늘 하던 대로
 /// 공통된 거 사용」.
-TransformPose effectStandPose(EffectStand stand, CanvasSize paper) =>
-    stand.keys.resolveAtTime(
-      time: stand.time,
-      orElse: () => layerIdentityPose(paper),
-    );
+TransformPose effectStandPose(
+  EffectStand stand,
+  CanvasSize paper, {
+  PaperShare at = paperMiddle,
+}) => stand.keys.resolveAtTime(
+  time: stand.time,
+  orElse: () => restPoseOn(paper, at: at),
+);
 
 /// Colour [keys] at [time], a frame or between two, walking channel by
 /// channel ([argbKeySpace]) — unkeyed, [rest].

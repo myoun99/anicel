@@ -5,7 +5,11 @@ import '../../models/fx_plugin_description.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_effect.dart'
-    show effectParameterValueAtTime, effectStandAt, effectStandPose;
+    show
+        effectParameterValueAtTime,
+        effectStandAt,
+        effectStandPose,
+        paperMiddle;
 import '../../models/layer_kind.dart';
 import '../../models/reference_swap.dart' show referenceRedrawFor;
 import '../../models/se_name_tag.dart' show SeNameTag;
@@ -283,21 +287,21 @@ List<PropertyLaneRow> propertyLanesForRow({
                 at.time,
               );
             },
-      // Where an effect stands its picture, and a point, rests in the
-      // middle of the frame an unkeyed pose sits in, as the row's own
-      // transform does.
+      // Where an effect stands its picture rests in the middle of the frame
+      // an unkeyed pose sits in, as the row's own transform does, and a
+      // point where the effect says ([LayerEffect.restsAt]).
       standAt: centre == null || source == null
           ? null
           : (effectId, lane, time) {
               final at = _sourceAtTime(source, time);
-              final keys = at.layer.effects
+              final effect = at.layer.effects
                   .where((effect) => effect.id == effectId)
-                  .firstOrNull
-                  ?.transformLaneAt(lane)
-                  ?.keys;
+                  .firstOrNull;
+              final keys = effect?.transformLaneAt(lane)?.keys;
               return effectStandPose(
                 effectStandAt(keys ?? TransformTrack.empty(), at.time),
                 centre,
+                at: effect?.restsAt(lane) ?? paperMiddle,
               );
             },
       hasPlugin: hasPlugin,

@@ -2,6 +2,13 @@ import 'property_track.dart' show KeyExit, KeyValueSpace;
 import 'transform_track.dart'
     show argbKeySpace, doubleKeySpace, menuKeySpace;
 
+/// A place on a paper of whatever size: shares of its width and its height.
+typedef PaperShare = ({double x, double y});
+
+/// Where a row stands at rest, and a point whose spec says no other place
+/// ([EffectParameterSpec.restsAt]).
+const PaperShare paperMiddle = (x: 0.5, y: 0.5);
+
 /// How a parameter's value reads in the lane's value column.
 enum EffectParameterUnit {
   /// A bare number (Brightness, Contrast, Saturation, Lightness — the
@@ -147,6 +154,7 @@ class EffectParameterSpec {
          'EffectParameterSpec.command — none has a range of its own.',
        ),
        _maximum = maximum,
+       restsAt = paperMiddle,
        choices = const [];
 
   /// A menu of [choices], the word [defaultValue] counts to — the first
@@ -160,6 +168,7 @@ class EffectParameterSpec {
   }) : defaultValue = defaultValue + 0.0,
        minimum = 0,
        _maximum = null,
+       restsAt = paperMiddle,
        unit = EffectParameterUnit.choice;
 
   /// A colour ([EffectParameterUnit.color]), [defaultValue] until a key or a
@@ -172,6 +181,7 @@ class EffectParameterSpec {
   }) : defaultValue = defaultValue + 0.0,
        minimum = 0,
        _maximum = 0xFFFFFFFF + 0.0,
+       restsAt = paperMiddle,
        unit = EffectParameterUnit.color,
        choices = const [];
 
@@ -186,14 +196,16 @@ class EffectParameterSpec {
   }) : defaultValue = on ? 1 : 0,
        minimum = 0,
        _maximum = 1,
+       restsAt = paperMiddle,
        unit = EffectParameterUnit.flag,
        choices = const [];
 
   /// A point ([EffectParameterUnit.point]): no number at all — its keys
-  /// are [LayerEffect.points]'.
+  /// are [LayerEffect.points]', and unkeyed it stands where [restsAt] says.
   const EffectParameterSpec.point({
     required this.id,
     required this.label,
+    this.restsAt = paperMiddle,
     this.ownWords = false,
   }) : defaultValue = 0,
        minimum = 0,
@@ -210,6 +222,7 @@ class EffectParameterSpec {
   }) : defaultValue = 0,
        minimum = 0,
        _maximum = 0,
+       restsAt = paperMiddle,
        unit = EffectParameterUnit.layer,
        choices = const [];
 
@@ -219,6 +232,7 @@ class EffectParameterSpec {
     : defaultValue = 0,
       minimum = 0,
       _maximum = 0,
+      restsAt = paperMiddle,
       unit = EffectParameterUnit.path,
       choices = const [],
       ownWords = false;
@@ -228,6 +242,7 @@ class EffectParameterSpec {
     : defaultValue = 0,
       minimum = 0,
       _maximum = 0,
+      restsAt = paperMiddle,
       unit = EffectParameterUnit.command,
       choices = const [],
       ownWords = false;
@@ -238,6 +253,13 @@ class EffectParameterSpec {
   final double minimum;
   final double? _maximum;
   final EffectParameterUnit unit;
+
+  /// Where a point stands while no key puts it anywhere.
+  ///
+  /// 🗣️08-07: 「위치는 기본값으로 — 기본 트랜스폼 fx 의 위치 기준, 늘 하던 대로
+  /// 공통된 거 사용」 — the paper's middle, but where the two of one effect
+  /// would lie on each other there: a gradient's begin at After Effects' own.
+  final PaperShare restsAt;
 
   /// Whether [label] is its maker's own word, which no table translates
   /// ([EffectChoice.ownWords]) — a plugin's parameter.

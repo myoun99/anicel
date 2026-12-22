@@ -1707,8 +1707,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     CanvasSize canvasSize,
   ) => {
     for (final lane in boxed.lanes)
-      effectLaneId(boxed.effect.id, lane): effectPointOnPaper(
-        resolved.points[lane],
+      effectLaneId(boxed.effect.id, lane): resolved.pointOnPaper(
+        lane,
         canvasSize,
       ),
   };

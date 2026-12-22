@@ -108,7 +108,7 @@ void main() {
 
       expect(at(radial(), 4).points['center'], isNull);
       expect(
-        effectPointOnPaper(at(radial(), 4).points['center'], paper),
+        at(radial(), 4).pointOnPaper('center', paper),
         CanvasPoint(x: 100, y: 50),
       );
       final walked = radial(

@@ -813,7 +813,7 @@ _PaintPart _directionalBlurPart(ResolvedLayerEffect effect) {
 
 /// A radial blur of no amount changes no pixel, whichever way it turns —
 /// as [_directionalBlurPart]'s length. Its centre stands on [paper] — where
-/// its keys put it, or the paper's middle ([effectPointOnPaper]) — and the
+/// its keys put it, or the paper's middle — and the
 /// paper's corner farthest from it is how far a pixel it blurs lies: what
 /// it reaches past its input, and how finely it is laid
 /// ([radialBlurPasses]). Ink past the paper is blurred as finely as its
@@ -825,8 +825,8 @@ _PaintPart _radialBlurPart(ResolvedLayerEffect effect, ui.Rect? paper) {
   if (paper == null) {
     return const _StepPart([], reach: 0);
   }
-  final point = effectPointOnPaper(
-    effect.points['center'],
+  final point = effect.pointOnPaper(
+    'center',
     CanvasSize(width: paper.width.round(), height: paper.height.round()),
   );
   final center = paper.topLeft + ui.Offset(point.x, point.y);
