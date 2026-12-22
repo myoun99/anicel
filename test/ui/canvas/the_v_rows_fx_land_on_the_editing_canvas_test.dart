@@ -124,6 +124,11 @@ void main() {
       final chain = groupOf(nodes)!.effects;
       expect(chain.map((effect) => effect.kind), [EffectKind.plugin]);
       expect(chain.single.run, isNotNull, reason: 'bound to its run');
+      expect(
+        chain.single.worn?.owner,
+        const TrackId('t'),
+        reason: 'how it ran is told of the V row',
+      );
     }
   });
 
@@ -211,11 +216,13 @@ void main() {
       2: const InstructionEvent(instructionId: 'ol', length: 4),
     });
 
+    s.selectFrameIndex(1);
+
     final standing = groupOf(s.editingCanvas.stack.nodes)!.effects;
-    expect(standing, trackEffectsAt([keyed], 2, track: null));
+    expect(standing, trackEffectsAt([keyed], 3, track: null));
     expect(
       groupOf(
-        s.editingCanvas.playedStackAt(s.requireActiveCut, 0),
+        s.editingCanvas.playedStackAt(s.requireActiveCut, 1),
       )!.effects,
       standing,
     );
