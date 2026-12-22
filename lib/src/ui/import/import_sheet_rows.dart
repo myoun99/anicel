@@ -148,13 +148,11 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   ///
   /// ⚠️Asked by the answer the person gave, not by where the sheet goes of
   /// itself ([_seedOf]), which asks in turn which pictures are placed.
-  bool draws(String name, List<RunPicture> pictures) => _comingToLay
-      .expand((sheet) => sheet.celRows)
-      .where((column) => sameRowName(column.name, name))
-      .map(framesOnColumn)
-      .any(
-        (drawn) => pictures.every((picture) => drawn.contains(picture.frame)),
-      );
+  bool draws(String name, List<RunPicture> pictures) => _columns.any(
+    (column) =>
+        sameRowName(column.name, name) &&
+        pictures.every((picture) => column.drawn.contains(picture.frame)),
+  );
 
   /// Whether any sheet is to be laid — by the answer the person gave, as
   /// [draws] asks it.
@@ -162,9 +160,22 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
 
   /// Whether a sheet coming in has a column called [name]: the pictures of a
   /// row called so are found by their numbers.
-  bool hasAColumn(String name) => _comingToLay
-      .expand((sheet) => sheet.celRows)
-      .any((column) => sameRowName(column.name, name));
+  bool hasAColumn(String name) =>
+      _columns.any((column) => sameRowName(column.name, name));
+
+  /// The columns of the sheets coming in, each with the frames drawn on it —
+  /// read once a [look], as [_blocks] is: every picture's row is asked of
+  /// them for every cell the table shows of it.
+  List<({String name, Set<String> drawn})> get _columns => _columnsRead ??= [
+    for (final sheet in _comingToLay)
+      for (final column in sheet.celRows)
+        (name: column.name, drawn: framesOnColumn(column)),
+  ];
+  List<({String name, Set<String> drawn})>? _columnsRead;
+
+  /// The block each run asked of is of ([blockOf]).
+  final Map<(String, String, List<RunPicture>), DigitalSheetBlock?> _blocks =
+      {};
 
   Iterable<DigitalSheet> get _comingToLay =>
       _rows.keys.where(_laid).map(_sheetOf);
@@ -198,6 +209,16 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     String path,
     String name,
     List<RunPicture> pictures,
+  ) => _blocks.putIfAbsent((
+    path,
+    name,
+    pictures,
+  ), () => _blockWriting(path, name, pictures));
+
+  DigitalSheetBlock? _blockWriting(
+    String path,
+    String name,
+    List<RunPicture> pictures,
   ) {
     final frames = {for (final picture in pictures) picture.frame};
     final sheets = _sheetsWith(path);
@@ -220,11 +241,14 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
 
   _SheetsPlan? _planned;
 
-  /// Lets go of where the sheets went ([_plan]): the window is about to show
-  /// them, or something it is asked of has changed.
+  /// Lets go of what was read of the sheets — where they went ([_plan]), what
+  /// is on them ([_columns], [_blocks]): the window is about to show them, or
+  /// something it is asked of has changed.
   void look() {
     _planned = null;
     _inFolders = null;
+    _columnsRead = null;
+    _blocks.clear();
   }
 
   SheetsInFolders? _inFolders;

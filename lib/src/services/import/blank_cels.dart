@@ -5,6 +5,7 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_mark.dart';
 import 'digital_sheet_rows.dart' show DigitalSheetBlock;
+import 'import_layer_spot.dart' show BlankCelsSpot;
 
 /// THE BLANK CELS OF A ROW ARE DRAWN BY PICTURES BROUGHT AFTER THEM — a
 /// timesheet laid with none makes a cel for each of its numbers, and the
@@ -88,6 +89,45 @@ Layer? rowOfTheBlankCelsOf(
 /// Pictures that would fill the blank cels of a row ([rowOfTheBlankCelsOf]):
 /// the frame each is there, and the label their names say.
 typedef PicturesForBlankCels = ({List<String> frames, LayerMark said});
+
+/// The pictures of a file, and the row whose blank cels they are the drawings
+/// of ([rowOfTheBlankCelsOf]).
+typedef PicturesOfBlankCels = ({Layer row, PicturesForBlankCels pictures});
+
+/// WHO FILLS THE BLANK CELS THERE ARE, of the files that came together: each
+/// by its key, as they are listed, that [_wants] a row's.
+///
+/// ⚠️Whether one comes in to fill them is asked of each ONCE, not once for
+/// every other: a window shows the answer of every row it has, many times
+/// over (card the-import-window-reads-every-name-again-for-every-row).
+final class BlankCelsWanted<K> {
+  BlankCelsWanted(this._wants, {required bool Function(K file) comesToFill})
+    : _coming = {
+        for (final file in _wants.keys)
+          if (comesToFill(file)) file,
+      };
+
+  final Map<K, PicturesOfBlankCels> _wants;
+  final Set<K> _coming;
+  final Map<K, BlankCelsSpot?> _spots = {};
+
+  /// The blank cels [file]'s pictures fill, were it to come in for them —
+  /// null where it wants none, or others that do come in fill them
+  /// ([fillersOf]).
+  BlankCelsSpot? spotOf(K file) => _spots.putIfAbsent(file, () {
+    final its = _wants[file];
+    if (its == null) {
+      return null;
+    }
+    final (:row, :pictures) = its;
+    final fill = fillersOf(row, {
+      for (final MapEntry(key: each, value: wants) in _wants.entries)
+        if (wants.row.id == row.id && (each == file || _coming.contains(each)))
+          each: wants.pictures,
+    });
+    return fill.contains(file) ? BlankCelsSpot(row.id, said: pictures.said) : null;
+  });
+}
 
 /// Which of [all], each by its key and as they are listed, fill [row]'s blank
 /// cels where all of them would: those of one stage — the one its block is a

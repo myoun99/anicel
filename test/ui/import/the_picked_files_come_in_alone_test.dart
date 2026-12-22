@@ -97,6 +97,32 @@ void main() {
     await importRowStandsAs(tester, at['A1']!, whole);
   });
 
+  testWidgets('a picture added beside one that stands alone runs with it', (
+    tester,
+  ) async {
+    await writeFolder(tester);
+    final inbox = ImportWindowInbox();
+    await openImportWindow(tester, [at['A1']!], inbox: inbox);
+    await importRowStandsAs(tester, at['A1']!, whole);
+    await tester.tap(pill());
+    await importRowStandsAs(tester, at['A1']!, 'A1');
+
+    unawaited(
+      inbox.takeIn([
+        FolderGrant(
+          status: FolderPickStatus.granted,
+          path: at['A2'],
+          kind: GrantKind.file,
+        ),
+      ]),
+    );
+    await importRowStandsAs(
+      tester,
+      at['A1']!,
+      AppText.strings.imRunSpan('A1', 'A2', 2),
+    );
+  });
+
   testWidgets('a picture added while the pill is on, its run is measured '
       'once it is off', (tester) async {
     await writeFolder(tester);

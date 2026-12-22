@@ -130,6 +130,73 @@ void main() {
     });
   });
 
+  test('🎯whether a file comes in to fill them is asked once of each, however '
+      'many rows ask who does — and one that does not is told whether it '
+      'would', () {
+    final a = row('a', ['1', '2', '3']);
+    final b = row('b', ['1'], name: 'B');
+    final asked = <String>[];
+    final wanted = BlankCelsWanted<String>({
+      for (final (file, layer, said, frames) in [
+        ('lo', a, layout, ['1']),
+        ('key 1', a, genga, ['1']),
+        ('key 1 again', a, genga, ['1']),
+        ('key 2', a, genga, ['2']),
+        ('sent away', a, genga, ['2', '3']),
+        ('b', b, layout, ['1']),
+      ])
+        file: (row: layer, pictures: (frames: frames, said: said)),
+    }, comesToFill: (file) {
+      asked.add(file);
+      return file != 'sent away';
+    });
+    for (var time = 0; time < 5; time += 1) {
+      expect(
+        {
+          for (final file in [
+            'lo',
+            'key 1',
+            'key 1 again',
+            'key 2',
+            'sent away',
+            'b',
+            'no pictures of a row',
+          ])
+            file: switch (wanted.spotOf(file)) {
+              final spot? => (spot.layerId.value, spot.said),
+              null => null,
+            },
+        },
+        {
+          'lo': null,
+          'key 1': ('a', genga),
+          'key 1 again': null,
+          'key 2': ('a', genga),
+          'sent away': null,
+          'b': ('b', layout),
+          'no pictures of a row': null,
+        },
+      );
+    }
+    expect(asked, [
+      'lo',
+      'key 1',
+      'key 1 again',
+      'key 2',
+      'sent away',
+      'b',
+    ]);
+    expect(wanted.spotOf('b'), same(wanted.spotOf('b')));
+    // It would, were the other not to come in.
+    expect(
+      BlankCelsWanted<String>({
+        for (final file in ['key 2', 'sent away'])
+          file: (row: a, pictures: (frames: ['2'], said: genga)),
+      }, comesToFill: (_) => false).spotOf('sent away')?.layerId.value,
+      'a',
+    );
+  });
+
   // 상담 2026-12-22: the LO filled the 원화's cels.
   test('🎯of several that would fill a row, those of the stage its block is a '
       'sheet of do, else of its own, else the first listed\'s — each cel by '

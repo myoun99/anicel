@@ -15,14 +15,11 @@ import '../../models/attached_layer_resolve.dart' show attachedGroupMembers;
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
-import '../../models/import/cut_folder_parse.dart'
-    show labelOfPickedPicture, lettersAmong;
 import '../../models/import/digital_sheet.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/import/picture_run.dart';
 import '../../models/kept_span.dart';
 import '../../models/layer_id.dart';
-import '../../models/layer.dart' show Layer;
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart'
     show layerKindHolding, layerKindHolds;
@@ -43,6 +40,7 @@ import '../../services/import/digital_sheet_rows.dart'
     show DigitalSheetBlock, celBlocksSaid, framesOnColumn;
 import '../../services/import/import_layer_spot.dart';
 import '../../services/import/media_import_planner.dart';
+import '../../services/import/picked_file_names.dart';
 import '../../services/media/media_byte_source.dart'
     show HeldMediaBytes, HoldMediaBytes;
 import '../../services/media/media_facts.dart';
@@ -603,39 +601,25 @@ class _ImportDialogState extends State<ImportDialog> {
       _settings[path] ?? _seedFor(path);
 
   /// The blank cels of the open cut [path]'s pictures fill
-  /// ([_wouldFill]) — where no others that come in do ([fillersOf]). Asked
-  /// wherever they go: a row sent to a new cut may be sent back.
-  BlankCelsSpot? _blankCelsFor(String path) {
-    final all = _wantingBlankCels ??= {
-      for (final each in _listedFiles) each: ?_wouldFill(each),
-    };
-    final its = all[path];
-    if (its == null) {
-      return null;
-    }
-    final (:row, :pictures) = its;
-    final fill = fillersOf(row, {
-      for (final MapEntry(key: each, value: would) in all.entries)
-        if (would.row.id == row.id &&
-            (each == path ||
-                _fileComesIn(each) && _answersFor(each).fillsBlankCels))
-          each: would.pictures,
-    });
-    return fill.contains(path)
-        ? BlankCelsSpot(row.id, said: pictures.said)
-        : null;
-  }
+  /// ([_wouldFill]) — where no others that come in do. Asked wherever they
+  /// go: a row sent to a new cut may be sent back.
+  BlankCelsSpot? _blankCelsFor(String path) =>
+      (_wantingBlankCels ??= BlankCelsWanted(
+        {for (final each in _listedFiles) each: ?_wouldFill(each)},
+        comesToFill: (each) =>
+            _fileComesIn(each) && _answersFor(each).fillsBlankCels,
+      )).spotOf(path);
 
-  /// What each file would fill ([_wouldFill]), by its path — read once a look,
+  /// Who fills what ([_blankCelsFor]), as the rows stand — read once a look,
   /// for every row of the table asks it.
-  Map<String, ({Layer row, PicturesForBlankCels pictures})>? _wantingBlankCels;
+  BlankCelsWanted<String>? _wantingBlankCels;
 
   /// The row of the open cut whose blank cels [path]'s pictures are the
   /// drawings of ([rowOfTheBlankCelsOf]), and what they are there — where
   /// they are a run or a picture that says its number, no drop put them
   /// elsewhere, and no timesheet comes in with them to be laid on a row of
   /// theirs.
-  ({Layer row, PicturesForBlankCels pictures})? _wouldFill(String path) {
+  PicturesOfBlankCels? _wouldFill(String path) {
     final answers = _answersFor(path);
     final cut = widget.session.activeCutOrNull;
     if (cut == null ||
@@ -647,7 +631,7 @@ class _ImportDialogState extends State<ImportDialog> {
       return null;
     }
     final pictures = _framesNamedBy(path);
-    final said = _labelTheNamesSay(path);
+    final said = _namesOf(path).label;
     final row = pictures.frames.isEmpty
         ? null
         : rowOfTheBlankCelsOf(
@@ -670,16 +654,13 @@ class _ImportDialogState extends State<ImportDialog> {
     final answers = _answersFor(path);
     final run = _runOf(path);
     if (run == null) {
-      final (:row, :frame) = pictureNamesOf(
-        _namedAs(path),
-        mark: answers.mark,
-        letters: _lettersFor(path),
-      );
+      final names = _namesOf(path);
+      final (:row, :frame) = names.inWork(names.work, mark: answers.mark);
       return (row: row, frames: [?frame]);
     }
     final span = importRunSpan(answers, run.pictures.length);
     return (
-      row: _rowNameOf(path, run: run, mark: answers.mark),
+      row: _rowNameOf(path, run: run, mark: answers.mark, letters: _letters),
       frames: [
         for (final picture in run.pictures.sublist(span.first, span.last + 1))
           picture.frame,
@@ -867,92 +848,68 @@ class _ImportDialogState extends State<ImportDialog> {
   /// The label is what its sheet is laid by ([RowsUnderASheet]), so where a
   /// run is to go is said here, on its row, and changed here.
   LayerMark _labelSaidOf(String path) {
+    final names = _namesOf(path);
     // By its names: whether it is placed is the seed's own answer. A
     // picture set apart from its run is a picture of its own.
-    final run = _isApart(path)
+    final run = names.label != LayerMark.none || _isApart(path)
         ? null
-        : _namedRunOf(path) ?? _columnsOnePictureOf(path);
-    final byName = _labelTheNamesSay(path);
-    if (run == null || byName != LayerMark.none) {
-      return byName;
+        : names.run ?? _columnsOnePictureOf(path);
+    if (run == null) {
+      return names.label;
     }
-    return switch (_sheetRows.blockOf(
-      path,
-      _rowNameOf(path, run: run),
-      run.pictures,
-    )) {
+    return switch (_sheetRows.blockOf(path, names.rowOf(run), run.pictures)) {
       final DigitalSheetBlock block when block == DigitalSheetBlock.cell =>
         block.bornLabel,
-      _ => _labelTheNamesSay(path, inARun: true),
+      _ => names.labelInARun,
     };
   }
 
-  /// The colour label [path]'s names say ([labelOfPickedPicture]) — where they
-  /// say none, the one a run is born with when it is asked for one's.
-  LayerMark _labelTheNamesSay(String path, {bool inARun = false}) =>
-      labelOfPickedPicture(
-        mediaFileName(path),
-        folders: SessionScratch.personsFoldersOf(path),
-        letters: _lettersFor(path),
-        inARun: inARun,
-      );
-
-  /// [path] as a picture's name is read ([pictureNamesOf]).
-  static PictureNamed _namedAs(String path) => (
-    name: mediaFileNameParts(path).name,
-    folder: SessionScratch.personsFolderOf(path),
-  );
-
-  /// What the row of [path]'s [run] is called, wearing [mark] — by the names
-  /// of the FILES, the letters of a correction in it, without one. A
-  /// correction's are the [letters] of the work it comes into, this one's
-  /// where it is no other.
+  /// What the row of [path]'s [run] is called, wearing [mark], in a work that
+  /// reads a correction by [letters].
   String _rowNameOf(
     String path, {
     required PictureRun run,
-    LayerMark mark = LayerMark.none,
-    ReviseLetters? letters,
-  }) => pictureNamesOf(
-    _namedAs(path),
-    mark: mark,
-    letters: _lettersFor(path, of: letters),
-    runLetters: run.letters,
-  ).row;
+    required LayerMark mark,
+    required ReviseLetters letters,
+  }) => _namesOf(path).inWork(letters, mark: mark, run: run).row;
 
   /// The file names of each folder a picked picture lives in, read ONCE.
   final Map<String, List<String>?> _folderNames = {};
 
-  /// Each listed picture's run by its names alone ([pictureRunOf]), by its
-  /// pool key — before a size has been asked of it — with where each
-  /// picture beside it stands, by name ([_besideOf]). One cache for both:
-  /// a run's pictures are read at the paths its names were found at.
-  final Map<String, ({PictureRun? run, Map<String, String> at})> _namedRuns =
-      {};
+  /// What each file's names say, by its pool key — a picture's run by its
+  /// names alone among them, before a size has been asked of it, with where
+  /// each picture beside it stands ([_besideOf]): a run's pictures are read
+  /// at the paths its names were found at.
+  final Map<String, PickedFileNames> _names = {};
 
   /// Each listed picture's run once every picture of it is measured — by
-  /// its pool key, as [_namedRuns] — which nothing changes after but a
-  /// file handed in ([_handIn]).
+  /// its pool key, as [_names] — which nothing changes after but a file
+  /// handed in ([_handIn]).
   final Map<String, PictureRun?> _measuredRuns = {};
 
-  /// [path]'s run as the pictures beside it name it ([pictureRunOf]) —
-  /// null for a file that is no picture, or runs with none.
-  PictureRun? _namedRunOf(String path) => _named(path).run;
+  /// [path]'s run as the pictures beside it name it
+  /// ([PickedFileNames.run]).
+  PictureRun? _namedRunOf(String path) => _namesOf(path).run;
 
   /// Where [picture] of [path]'s run stands.
   String _runPicturePath(String path, RunPicture picture) =>
-      _named(path).at[picture.file]!;
+      _namesOf(path).beside[picture.file]!;
 
-  ({PictureRun? run, Map<String, String> at}) _named(String path) {
-    if (mediaAssetKindForPath(path) != MediaAssetKind.image) {
-      return (run: null, at: const {});
-    }
-    return _namedRuns.putIfAbsent(normalizedMediaPath(path), () {
-      final at = _besideOf(path);
-      return (
-        run: pictureRunOf(mediaFileName(path), at.keys, letters: _letters),
-        at: at,
-      );
-    });
+  /// What [path]'s names say ([_names]) — by the letters the work reads a
+  /// correction by now: settings that come in with it can change them.
+  PickedFileNames _namesOf(String path) {
+    final key = normalizedMediaPath(path);
+    final read = _names[key];
+    final work = _letters;
+    return read != null && read.work == work
+        ? read
+        : _names[key] = PickedFileNames(
+            path,
+            beside: mediaAssetKindForPath(path) == MediaAssetKind.image
+                ? _besideOf(path)
+                : const {},
+            work: work,
+          );
   }
 
   /// The pictures [path] can run with, each at its path by its name: the
@@ -1007,7 +964,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// ([_besideOf]), so the runs read before them are read again.
   void _handIn(Iterable<String> paths) {
     _files.addAll(paths);
-    _namedRuns.clear();
+    _names.clear();
     _measuredRuns.clear();
     paths.forEach(_probe);
   }
@@ -1040,13 +997,7 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   PictureRun? _columnsOnePictureOf(String path) {
-    if (mediaAssetKindForPath(path) != MediaAssetKind.image) {
-      return null;
-    }
-    final alone = pictureRunAlone(
-      mediaFileName(path),
-      letters: _lettersFor(path),
-    );
+    final alone = _namesOf(path).alone;
     return alone != null && _onAColumn(path, alone, alone.pictures)
         ? alone
         : null;
@@ -1057,19 +1008,11 @@ class _ImportDialogState extends State<ImportDialog> {
   /// correction in it: a column's A is drawn on A1 · A2, and A1s · A2s
   /// correct them.
   bool _onAColumn(String path, PictureRun run, List<RunPicture> pictures) =>
-      _sheetRows.draws(_rowNameOf(path, run: run), pictures);
+      _sheetRows.draws(_namesOf(path).rowOf(run), pictures);
 
   /// The letters the work these files come into reads a correction by.
   ReviseLetters get _letters =>
       widget.session.projectSettings.labelWords.letters;
-
-  /// The letters [path]'s name is read by, among the pictures beside it
-  /// ([lettersAmong]) — the work's own, or [of] another it comes into.
-  ReviseLetters _lettersFor(String path, {ReviseLetters? of}) => lettersAmong(
-    mediaFileName(path),
-    _named(path).at.keys,
-    of ?? _letters,
-  );
 
   /// The run [path] is part of by the names around its number, as far as
   /// its pictures' sizes hold ([sameSizeRunOf]).
@@ -1671,8 +1614,11 @@ class _ImportDialogState extends State<ImportDialog> {
   /// empty between stretches, where the window says 「임포트하는 중」.
   final ValueNotifier<String> _step = ValueNotifier<String>('');
 
+  /// ⛔Not during a run: the wait window it stands behind says it then, and a
+  /// redraw of every row for each file read was most of what a run of many
+  /// took (card the-import-window-reads-every-name-again-for-every-row).
   void _waitChanged() {
-    if (mounted) {
+    if (mounted && !_running) {
       setState(() {});
     }
   }
@@ -2606,9 +2552,8 @@ class _ImportDialogState extends State<ImportDialog> {
     fit: into.settings.fit,
     pictureKind: into.settings.pictureKind,
     mark: into.settings.mark,
-    letters: _lettersFor(
-      picture,
-      of: into.session.projectSettings.labelWords.letters,
+    letters: _namesOf(picture).lettersOf(
+      into.session.projectSettings.labelWords.letters,
     ),
     copyIntoProject: into.settings.mode == ImportFileMode.keepInside,
     inFrame: into.settings.inFrame,
@@ -4071,7 +4016,7 @@ class _ImportDialogState extends State<ImportDialog> {
   void _pickedAlone(bool alone) {
     setState(() {
       _onlyPicked = alone;
-      _namedRuns.clear();
+      _names.clear();
       _measuredRuns.clear();
     });
     _files.forEach(_probeRun);
