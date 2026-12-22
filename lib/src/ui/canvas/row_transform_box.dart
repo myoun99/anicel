@@ -151,8 +151,8 @@ class RowTransformBox extends StatefulWidget {
     required this.pose,
     required this.pasteboard,
     required this.viewport,
-    required this.presses,
     required this.onCancelled,
+    this.presses = RowBoxPresses.viewport,
     this.outlined = true,
     this.move,
     this.scale,
@@ -179,7 +179,8 @@ class RowTransformBox extends StatefulWidget {
   final PasteboardWall pasteboard;
   final CanvasViewport viewport;
 
-  /// Which presses in the viewport are the box's.
+  /// Which presses in the viewport are the box's: every one, but where a
+  /// box is no row's stood on (F-736).
   final RowBoxPresses presses;
 
   /// A grab went away with nothing to keep — what it showed is dropped.

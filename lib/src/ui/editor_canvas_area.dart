@@ -1515,7 +1515,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       pose: pose,
       pasteboard: session.pasteboardOf(canvasSize),
       viewport: viewport,
-      presses: RowBoxPresses.viewport,
       onCancelled: session.laneVerbs.endLaneEditPreview,
       move: box
           ? _handleLandings<CanvasPoint>(
@@ -1600,7 +1599,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       pose: pose.copyWith(center: space.toCanvas(pose.center)),
       pasteboard: session.pasteboardOf(canvasSize),
       viewport: viewport,
-      presses: RowBoxPresses.viewport,
       onCancelled: session.laneVerbs.endLaneEditPreview,
       move: _handleLandings<CanvasPoint>(
         session,
@@ -1772,7 +1770,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       pose: stand.copyWith(center: space.toCanvas(stand.center)),
       pasteboard: session.pasteboardOf(canvasSize),
       viewport: viewport,
-      presses: RowBoxPresses.viewport,
       onCancelled: session.laneVerbs.endLaneEditPreview,
       move: landing<CanvasPoint>(
         (dropped) => _movedTo(space.fromCanvas(dropped)),
@@ -1833,7 +1830,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       ),
       pasteboard: session.pasteboardOf(canvasSize),
       viewport: viewport,
-      presses: RowBoxPresses.viewport,
       onCancelled: session.laneVerbs.endLaneEditPreview,
       move: move,
       scale: RowBoxTwoScales(
@@ -1958,7 +1954,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       pose: TransformPose(center: space.toCanvas(points.values.first)),
       pasteboard: session.pasteboardOf(canvasSize),
       viewport: viewport,
-      presses: RowBoxPresses.viewport,
       onCancelled: session.laneVerbs.endLaneEditPreview,
       crosses: [
         for (final MapEntry(key: laneId, value: point) in points.entries)
@@ -2097,7 +2092,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         cameraFrameSize: session.camera.cameraFrameSize,
         pasteboard: session.pasteboardOf(canvasSize),
         viewport: viewport,
-        presses: RowBoxPresses.viewport,
         onCancelled: session.laneVerbs.endLaneEditPreview,
         move: move,
         zoom: zoom,
