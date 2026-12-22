@@ -222,6 +222,7 @@ void main() {
     Map<String, String> sounds = const {},
     ClipFrame? frame,
     double resolution = 72,
+    int lightTablePictures = 0,
   }) {
     var layers = 0;
     var frames = 0;
@@ -234,6 +235,7 @@ void main() {
         timelines: timelines,
         currentTimeline: 0,
         warnings: const [],
+        lightTablePictures: lightTablePictures,
         frame: frame,
         resolution: resolution,
       ),
@@ -991,6 +993,13 @@ void main() {
       expect(result.fps, 24);
       expect(result.warnings.single.key, 'clipFps');
     });
+  });
+
+  test('🎯the light table\'s pictures are said once, by how many', () {
+    final result = plan(root([layer('BG')]), const [], lightTablePictures: 130);
+    expect(result.warnings.single.key, 'clipLightTable');
+    expect(result.warnings.single.values, {'count': '130'});
+    expect(plan(root([layer('BG')]), const []).warnings, isEmpty);
   });
 
   test('a folder\'s clips are its layers\' clips — a picture in a folder '

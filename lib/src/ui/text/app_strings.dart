@@ -6364,6 +6364,7 @@ enum AppStrings {
     'importWarning.tvppHoldNoDrawing': '{name}: フレーム{frame}のホールドが受け継ぐ絵がありません。',
     'importWarning.tvppChunkBroken': 'クリップ{n}: @{at} でチャンクの連なりが切れました — 以降のデータは捨てます。',
     'importWarning.clipRead': 'ファイルの一部をたどれませんでした: {detail}',
+    'importWarning.clipLightTable': 'ライトテーブルの参照画像{count}枚は取り込みませんでした。',
     'importWarning.clipFps': 'タイムラインごとにフレームレートが違います — プロジェクトは最初のタイムラインの {fps} fps にしました。',
     'importWarning.clipUnplaced': '{name}: どのタイムラインにも置かれていないセルが{count}枚あります — 取り込みませんでした。',
     'importWarning.clipNoSuchCel': '{name}: フォルダーにないセルを指すキーが{count}個あります。',
@@ -8781,6 +8782,7 @@ enum AppStrings {
     'importWarning.tvppHoldNoDrawing': '{name}: {frame}프레임의 홀드가 이어받을 그림이 없습니다.',
     'importWarning.tvppChunkBroken': '클립 {n}: @{at} 에서 청크 열이 끊겼습니다 — 이후 데이터는 버립니다.',
     'importWarning.clipRead': '파일의 일부를 따라가지 못했습니다: {detail}',
+    'importWarning.clipLightTable': '라이트 테이블의 참조 그림 {count}장은 가져오지 않았습니다.',
     'importWarning.clipFps': '타임라인마다 프레임 레이트가 다릅니다 — 프로젝트는 첫 타임라인의 {fps} fps 로 했습니다.',
     'importWarning.clipUnplaced': '{name}: 어느 타임라인에도 놓이지 않은 셀 {count}장은 가져오지 않았습니다.',
     'importWarning.clipNoSuchCel': '{name}: 폴더에 없는 셀을 가리키는 키가 {count}개 있습니다.',
@@ -11344,6 +11346,8 @@ enum AppStrings {
         'suit est abandonné.',
     'importWarning.clipRead':
         'Une partie du fichier n\'a pas pu être suivie : {detail}',
+    'importWarning.clipLightTable':
+        'Images de référence de la table lumineuse non importées ({count}).',
     'importWarning.clipFps':
         'Les timelines n\'ont pas la même cadence — le projet prend celle de '
         'la première, {fps} i/s.',
@@ -13770,6 +13774,7 @@ enum AppStrings {
     'importWarning.tvppHoldNoDrawing': '{name}：第 {frame} 帧的保持没有可承接的画。',
     'importWarning.tvppChunkBroken': '片段 {n}：块链在 @{at} 处中断——其后的数据被丢弃。',
     'importWarning.clipRead': '文件的一部分无法读取：{detail}',
+    'importWarning.clipLightTable': '透写台上的 {count} 张参考图未导入。',
     'importWarning.clipFps': '各时间轴的帧率不同——项目采用第一条时间轴的 {fps} fps。',
     'importWarning.clipUnplaced': '{name}：有 {count} 张赛璐珞不在任何时间轴上——未导入。',
     'importWarning.clipNoSuchCel': '{name}：有 {count} 个关键帧指向文件夹中不存在的赛璐珞。',

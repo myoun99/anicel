@@ -58,6 +58,7 @@ void main() {
     'stagedCopy',
     'soundMissing',
     'clipRead',
+    'clipLightTable',
     'clipFps',
     'clipUnplaced',
     'clipNoSuchCel',

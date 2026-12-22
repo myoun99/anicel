@@ -266,6 +266,12 @@ ClipImportPlan planClipImport({
         'Part of the file could not be followed: {detail}',
         {'detail': detail},
       ),
+    if (document.lightTablePictures case final count when count > 0)
+      ImportWarning(
+        'clipLightTable',
+        'Reference pictures on the light table were not imported ({count}).',
+        {'count': '$count'},
+      ),
   ];
   final views = document.timelines.isEmpty
       ? [_CutView.still(name)]

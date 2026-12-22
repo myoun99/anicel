@@ -429,6 +429,54 @@ void main() {
     );
   });
 
+  // Board a-clips-light-table-pictures-come-in-as-layers (2026-12-22): of a
+  // cut's file 130 references came in as rows over the whole canvas.
+  test('🎯what lies on the light table is none of the canvas\'s layers, and is '
+      'counted — the layers after it are walked on', () {
+    final database = databaseBytes((db) {
+      db
+        ..execute(clipSchema)
+        ..execute('ALTER TABLE Layer ADD COLUMN LightTableReferCell INTEGER')
+        ..execute(
+          'INSERT INTO Canvas(MainId, CanvasWidth, CanvasHeight, '
+          'CanvasRootFolder) VALUES (1, 64, 32, 1)',
+        )
+        ..execute('''
+          INSERT INTO Layer(MainId, LayerName, LayerType, LayerFolder,
+            LayerFirstChildIndex, LayerNextIndex, ResizableOriginalMipmap,
+            LightTableReferCell)
+          VALUES (1, '', 256, 1, 2, 0, 0, NULL),
+            (2, 'BG', 1, 0, 0, 3, 0, NULL),
+            (3, '1', 10016, 0, 0, 4, 101, 1),
+            (4, 'A', 0, 1, 7, 5, 0, NULL),
+            (5, '3a', 10016, 0, 0, 6, 102, 1),
+            (6, 'dropped in', 0, 0, 0, 0, 103, 0),
+            (7, 'line', 1, 0, 0, 0, 0, NULL);
+        ''');
+    });
+
+    final document = readClipDocument(
+      write(database, const {}),
+      scratch: folder,
+    );
+
+    expect(
+      [for (final layer in document.root.children) (layer.name, layer.kind)],
+      [
+        ('BG', ClipLayerKind.raster),
+        ('A', ClipLayerKind.folder),
+        ('dropped in', ClipLayerKind.picture),
+      ],
+    );
+    expect(document.lightTablePictures, 2);
+    expect(document.warnings, isEmpty);
+    expect(
+      readClipDocument(fixture(), scratch: folder).lightTablePictures,
+      0,
+      reason: 'nor has a file without the column any',
+    );
+  });
+
   group('F-370-Q3: a text layer\'s texts', () {
     /// A file whose layer 2 is a text layer: [texts] its string and
     /// attributes, then its arrays'; layer 3 a raster beside it. Offscreen

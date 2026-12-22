@@ -334,6 +334,7 @@ final class ClipDocument {
     required this.timelines,
     required this.currentTimeline,
     required this.warnings,
+    this.lightTablePictures = 0,
     this.frame,
     this.resolution = 72,
   });
@@ -358,6 +359,17 @@ final class ClipDocument {
 
   /// What the read found and could not follow — said, not hidden.
   final List<String> warnings;
+
+  /// How many pictures lie on the light table (ライトテーブル) — references
+  /// to draw over, which are no part of the canvas and none of [root]'s.
+  ///
+  /// The file keeps each as a layer like any other, over every other at the
+  /// top of the tree and shown, and marks it `LightTableReferCell`: of the
+  /// user's own material three files have the column, with 14 · 42 · 130 so
+  /// marked, all of `LayerType` 10016, and CLIP STUDIO's own preview of the
+  /// canvas (`CanvasPreview`) shows none (2026-12-22). ↩️They came in as rows
+  /// over the whole cut, and covered it.
+  final int lightTablePictures;
 }
 
 /// [path]'s structure: its embedded database, read as every SQLite file
@@ -498,6 +510,7 @@ final class _DocumentReader {
       timelines: bank == null ? const [] : _timelines(bank),
       currentTimeline: bank == null ? 0 : _int(bank['CurrentIndex']),
       warnings: warnings,
+      lightTablePictures: _onTheLightTable.length,
       frame: _frameOf(canvas, width, height),
       resolution: resolution > 0 ? resolution : 72,
     );
@@ -577,6 +590,7 @@ final class _DocumentReader {
     'LayerMaskOffscrOffsetX',
     'LayerMaskOffscrOffsetY',
     'LayerLock',
+    'LightTableReferCell',
     ..._mainColourColumns,
     ..._subColourColumns,
   ];
@@ -746,6 +760,10 @@ final class _DocumentReader {
   /// folder's child or another's, is not walked twice.
   final _walked = <int>{};
 
+  /// The layers the walk met that lie on the light table
+  /// ([ClipDocument.lightTablePictures]).
+  final _onTheLightTable = <int>{};
+
   ClipLayer? _layer(int id) {
     final row = _layerRows[id];
     if (row == null || !_walked.add(id)) {
@@ -759,6 +777,10 @@ final class _DocumentReader {
       missing: 'a layer chain names layer',
     )) {
       final childId = _int(childRow['MainId']);
+      if (_int(childRow['LightTableReferCell']) != 0) {
+        _onTheLightTable.add(childId);
+        continue;
+      }
       final child = _layer(childId);
       if (child == null) {
         warnings.add('a layer chain names layer $childId a second time');
