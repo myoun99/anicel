@@ -498,6 +498,48 @@ void main() {
     await gesture.up();
   });
 
+  testWidgets('on a cut\'s lane, drawn where the cut stands on the track, a '
+      'box is stretched about its other end in the cut\'s own frames', (
+    tester,
+  ) async {
+    selection.value = const TimelineLaneSelection(
+      layerId: draw,
+      laneId: 'rotation',
+      startIndex: 8,
+      endIndexExclusive: 31,
+    );
+    await pump(
+      tester,
+      own: [
+        for (final line in keys)
+          (
+            layer: line.layer,
+            lane: line.lane,
+            reach: (start: 5, end: 58),
+          ),
+      ],
+    );
+    final round = painterOf(tester).pickedIn(size).box!;
+    final handle = laneGraphBoxHandleAt(
+      (along: 1, across: 0),
+      round,
+      Axis.horizontal,
+    );
+    expect(handle.dx, closeTo(along(35), 1e-9), reason: '⛔premise: the cut '
+        'begins on the track\'s 5');
+    final gesture = await tester.startGesture(
+      handle,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await gesture.moveBy(const Offset(-11 * cell, 0));
+    await tester.pump();
+
+    expect(told!.stretch!.anchor, 8);
+    expect(told!.stretch!.factor, closeTo(11 / 22, 1e-9));
+    await gesture.up();
+  });
+
   group('the carry and its line, alone', () {
     /// The key on 8 carried, a frame [cell] pixels along, with [keys]
     /// about it and the [playhead] — far apart across, so only time snaps.
