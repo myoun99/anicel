@@ -449,6 +449,7 @@ class _TreePlan {
     );
     final (:chain, keys: _, :colour) = _chainOf(
       group.effects,
+      holds: () => _holdsOver(group.children),
       over: () => _standsOver(group),
       space: null,
       reads: reads,
@@ -509,6 +510,7 @@ class _TreePlan {
     }
     final (:chain, keys: _, :colour) = _chainOf(
       effects,
+      holds: () => _holdsOver(adjustment.children),
       over: () => _standsOver(adjustment),
       space: null,
       reads: reads,
@@ -533,23 +535,23 @@ class _TreePlan {
     final CompositeAdjustment(:effects, :mix) = adjustment;
     final (chain: ran, keys: _, :colour) = _chainOf(
       effects,
+      holds: () => _holdsOver(adjustment.children),
       over: () => _standsOver(adjustment),
       space: null,
       reads: reads,
     );
+    final stands = _standsOver(adjustment);
     final chain =
         ran ??
-        (colour == null || colorMatrixIsIdentity(colour)
+        (colour == null || colorMatrixIsIdentity(colour) || stands.isEmpty
             ? null
-            : _chainLaid(
-                [(chain) => plan.chainMatrix(chain, colour)],
-                const [],
-                _pixelsOf(_standsOver(adjustment)),
-              ));
+            : _chainLaid([
+                (chain) => plan.chainMatrix(chain, colour),
+              ], _pixelsOf(stands)));
     if (chain != null) {
       final first = plan.steps;
       plan.open();
-      _cover(masks, over: _pixelsOf(_standsOver(adjustment)));
+      _cover(masks, over: _pixelsOf(stands));
       plan
         ..close(mode: GpuBlend.normal)
         ..chainMix(
@@ -632,21 +634,18 @@ class _TreePlan {
     if (tiles.isEmpty) {
       return;
     }
+    final feather = GaussianBlur(
+      sigmaX: reach * blurSigmaPerRadius,
+      sigmaY: reach * blurSigmaPerRadius,
+      reachX: blurSpreadForRadius(reach),
+      reachY: blurSpreadForRadius(reach),
+      edge: BlurEdge.black,
+    );
+    final drawn = _pixelsOf(tileCoordsWorldRect(tiles.keys, gpuTileSide)!);
+    final faded = _grown(drawn, feather);
     final chain = reach <= 0
         ? null
-        : _chainLaid(
-            [],
-            [
-              GaussianBlur(
-                sigmaX: reach * blurSigmaPerRadius,
-                sigmaY: reach * blurSigmaPerRadius,
-                reachX: blurSpreadForRadius(reach),
-                reachY: blurSpreadForRadius(reach),
-                edge: BlurEdge.black,
-              ),
-            ],
-            _pixelsOf(tileCoordsWorldRect(tiles.keys, gpuTileSide)!),
-          );
+        : _chainLaid([_paintedOp(feather, reads: drawn, puts: faded)], faded);
     // Under a node whose own put is kept it is not run, and a hold named
     // there would stand beside that one with nothing to lay it.
     if (chain != null && !_underAHold) {
@@ -691,6 +690,16 @@ class _TreePlan {
     extentOf: (row) => _extentOf(row, paper),
     placementOf: (row) => _inSpace(_placementOf(row)),
     paper: paper,
+  );
+
+  /// The rect [children] together stand for, as [_standsOver] has one: what
+  /// a buffer they are laid in holds, before its own chain.
+  ui.Rect _holdsOver(List<CompositeNode<EngineRow>> children) => _standsOver(
+    CompositeGroup(
+      children: children,
+      opacity: 1,
+      blendMode: LayerBlendMode.normal,
+    ),
   );
 
   /// [clip]'s base and its scope opened on it, closed atop it, the two
@@ -790,6 +799,7 @@ class _TreePlan {
     // (the-flutter-fx-chain-is-a-second-chain).
     final (:chain, :keys, :colour) = _chainOf(
       row.effects,
+      holds: () => _rowContentOf(row),
       over: () => picture,
       space: pose.space,
       reads: reads,
@@ -858,18 +868,22 @@ class _TreePlan {
       ? null
       : plan.matrix(matrix);
 
-  /// What [effects] lay where a draw takes them, its picture standing for
-  /// the rect [over], as far as they reach past what it holds, in [space]:
+  /// What [effects] lay where a draw takes them, its picture holding what
+  /// lies in the rect [holds] and standing for the rect [over], as far as
+  /// they reach past that ([extentWithItsReach]), in [space]:
   /// the chain their steps run on that picture, reading the rows [reads]
   /// draw, then the Gaussians the draw carries — none where nothing past
   /// colour changes a pixel — and the colour after them: their last op, or
   /// where nothing runs, the colour the draw lays it through.
   ///
-  /// A step rasters on the picture, so what it blurs is the picture and is
-  /// cut there. The draw's filter paints past the image it is drawn from:
-  /// each of its Gaussians reads what the one before put and puts as far
-  /// past it as it reaches — a row's picture, its own, is no larger for
-  /// them (its [over]).
+  /// A step rasters on the picture, so what it makes is cut there. A
+  /// Gaussian reads what is drawn so far and puts as far past it as it
+  /// reaches ([_grown]), the last as far as the picture goes: what is
+  /// clear round the ink is run over by none that does not reach it.
+  /// ↩️Each read and put from the picture's end, from when a folder's was
+  /// what its rows stood for alone and only what drew it grew it — the
+  /// reach counted twice, a blur of 250 on a paper of 1920 × 1080 19.3 ms
+  /// where from the ink it takes 12.5 (Surface Pro 11, 2026-12-23).
   ///
   /// A chain that is one run of keys, [keysOnTheRow], is the row's own
   /// keys instead — keyed on its stored bytes as the chain's op keys them,
@@ -886,6 +900,7 @@ class _TreePlan {
   /// plug-in's step reads is made of ([PluginStepSource]).
   ({int? chain, int? keys, List<double>? colour}) _chainOf(
     List<ResolvedLayerEffect> effects, {
+    required ui.Rect Function() holds,
     required ui.Rect Function() over,
     required LayerPlacement? space,
     required _Reads reads,
@@ -905,47 +920,50 @@ class _TreePlan {
     ) case (:final keys)) {
       return (chain: null, keys: keys, colour: colour);
     }
+    final stands = over();
+    // A folder's whose rows their poses all scale to nothing.
+    if (stands.isEmpty) {
+      return (chain: null, keys: null, colour: colour);
+    }
+    final picture = _pixelsOf(stands);
     final keyedFirst = keyedBy.isNotEmpty;
-    final picture = _pixelsOf(over());
-    // What the next plug-in's step reads is made of, while the plan can
-    // say: the source, then what the plug-in before it made, and the
-    // effects of the chain since — none once a step reads another row.
     // A picture keyed first is no longer what the source holds.
-    var from = keyedFirst ? null : source;
-    var since = 0;
+    final madeOf = _MadeOf(effects, keyedFirst ? null : source);
+    // What is drawn so far lies in.
+    var ink = _pixelsOf(holds());
     final ops = <void Function(int chain)>[
       if (keyedFirst) (chain) => plan.chainKeys(chain, _keyRunOf(keyedBy)),
     ];
+    void paint(Iterable<PaintedEffect> painted) {
+      for (final each in painted) {
+        final read = ink;
+        ink = _cutTo(picture, _grown(read, each));
+        ops.add(_paintedOp(each, reads: read, puts: ink));
+      }
+    }
+
     for (final step in steps.preSteps) {
       final lead = step.lead;
       if (lead case ShadedEffect(:final effect)
           when effectReadsRow(effect) != null) {
-        from = null;
+        madeOf.last = null;
       }
       switch (_apartOf(lead, picture, space: space, reads: reads)) {
         case (:final effect, :final run):
-          // Its effect the chain's own, met in its order: what it reads is
-          // made of what [from] was under the effects since, and what it
-          // made is what the next reads.
-          final at = effects.indexWhere(
-            (each) => identical(each, effect),
-            since,
-          );
-          final ran = run(switch (from) {
-            null => null,
-            final from => _stepSourceOf(from, effects.sublist(since, at)),
-          });
+          final ran = run(madeOf.readBy(effect, _stepSourceOf));
           ops.addAll(ran.ops);
-          from = ran.made;
-          since = at + 1;
+          madeOf.last = ran.made;
         case null:
           ops.addAll(_opsOf(lead, picture));
       }
-      for (final painted in paintedEffectsOf(step.then)) {
-        ops.add(_paintedOp(painted, reads: picture, puts: picture));
+      // A step may draw anywhere in the picture; a key takes away alone.
+      if (lead != null && lead is! KeyRun) {
+        ink = picture;
       }
+      paint(paintedEffectsOf(step.then));
     }
-    final chain = _chainLaid(ops, carried.take(pastColour), picture);
+    paint(carried.take(pastColour));
+    final chain = _chainLaid(ops, picture);
     return (chain: chain, keys: null, colour: _colourAfter(chain, colour));
   }
 
@@ -1002,24 +1020,16 @@ class _TreePlan {
     return null;
   }
 
-  /// [ops], then the Gaussians [carried], each putting as far past what
-  /// the one before put as it reaches from [picture], on a chain of the
-  /// plan — none where there is nothing to lay.
+  /// [ops] on a chain of the plan over [picture] — none where there is
+  /// nothing to lay.
   int? _chainLaid(
     List<void Function(int chain)> ops,
-    Iterable<PaintedEffect> carried,
     (int, int, int, int) picture,
   ) {
-    var extent = picture;
-    for (final painted in carried) {
-      final read = extent;
-      extent = _grown(extent, painted);
-      ops.add(_paintedOp(painted, reads: read, puts: extent));
-    }
     if (ops.isEmpty) {
       return null;
     }
-    final (x0, y0, columns, rows) = _tilesOf(extent);
+    final (x0, y0, columns, rows) = _tilesOf(picture);
     final chain = plan.chain(x0, y0, columns, rows);
     for (final op in ops) {
       op(chain);
@@ -1742,6 +1752,44 @@ GpuLinePass _lineOf(LineBoxPass pass) => (
   final (x, y) = painted.wholeReach;
   return (left - x, top - y, right + x, bottom + y);
 }
+
+/// What the next step run apart in a chain of [effects] reads is made of,
+/// while the plan can say: [last] — the source, then what the plug-in
+/// before it made — under the effects of the chain since; none once a step
+/// reads another row.
+class _MadeOf {
+  _MadeOf(this.effects, this.last);
+
+  final List<ResolvedLayerEffect> effects;
+  Object? last;
+  int _since = 0;
+
+  /// What [effect]'s step, met in the chain's order, reads: what [under]
+  /// says of [last] under the effects since — null where nothing says.
+  T? readBy<T>(
+    ResolvedLayerEffect effect,
+    T Function(Object last, List<ResolvedLayerEffect> since) under,
+  ) {
+    final from = _since;
+    final at = effects.indexWhere((each) => identical(each, effect), from);
+    _since = at + 1;
+    return switch (last) {
+      null => null,
+      final last => under(last, effects.sublist(from, at)),
+    };
+  }
+}
+
+/// What of [extent] lies in [picture].
+(int, int, int, int) _cutTo(
+  (int, int, int, int) picture,
+  (int, int, int, int) extent,
+) => (
+  math.max(picture.$1, extent.$1),
+  math.max(picture.$2, extent.$2),
+  math.min(picture.$3, extent.$3),
+  math.min(picture.$4, extent.$4),
+);
 
 /// Whether [scope] is laid on its clip's base made opaque — its bottom node
 /// that base ([CompositeOpaque]), at the bottom of a backdrop too, where a

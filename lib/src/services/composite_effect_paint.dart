@@ -520,13 +520,16 @@ final class GaussianBlur extends PaintedEffect {
   /// this, till the Flutter chain went (the-flutter-fx-chain-is-a-second-chain).
   final BlurEdge edge;
 
-  /// How far past its input it paints: the farther way's reach.
-  double get reach => math.max(reachX, reachY);
+  /// How far past its input it paints: the farther way's whole pixels.
+  double get reach {
+    final (x, y) = wholeReach;
+    return math.max(x, y).toDouble();
+  }
 
   /// The whole pixels its spread touches each way: how far the engine's
-  /// weights reach either side of a pixel, and so how far past what it
-  /// reads a chain puts it — one answer for both, or a reach put short
-  /// leaves its last pixels out.
+  /// weights reach either side of a pixel, and so how far past its input it
+  /// paints ([reach]) — one answer for both, or a reach put short leaves
+  /// its last pixels out.
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
 }
 
