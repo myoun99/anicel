@@ -1011,7 +1011,7 @@ typedef AttachGroups = Map<LayerId, Map<AttachedPlacement, List<Layer>>>;
 /// Every attach group of [stack] — a cut's layers, bottom → top — by its
 /// base, each row on its side ([attachGroupSideOf]): what a half of the
 /// base's fold takes off the screen, and whose eyes the half's colour asks
-/// (I-175). ONE walk for one base ([attachGroupRowsOn]) and for all
+/// (I-175). ONE walk for one base ([attachGroupSidesOf]) and for all
 /// ([attachRowsFoldedAway], the rail's eyes).
 ///
 /// [stack] MUST be the model order ([attachArrowPlacement] says why): a
@@ -1031,15 +1031,7 @@ AttachGroups attachGroupRowsBySide(List<Layer> stack) {
   return groups;
 }
 
-/// The rows of [baseId]'s attach group on [side] ([attachGroupRowsBySide]).
-/// [stack] is its cut's, bottom → top.
-List<Layer> attachGroupRowsOn(
-  LayerId baseId,
-  List<Layer> stack,
-  AttachedPlacement side,
-) => attachGroupRowsBySide(stack)[baseId]?[side] ?? const [];
-
-/// The sides [baseId]'s attach group has rows on ([attachGroupRowsOn]) —
+/// The sides [baseId]'s attach group has rows on ([attachGroupRowsBySide]) —
 /// the halves its fold button shows (I-175; a half with none is an empty
 /// place). [stack] is its cut's, bottom → top — walked once for both
 /// sides, not once a side (F-620: a rail asks it twice of every row).

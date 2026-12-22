@@ -65,7 +65,12 @@ class TopDeclaration {
 /// The declarations under [root]'s `lib/` that its `main` never reaches —
 /// the lab's (`lib/dev/`) neither asked for nor counted as a use.
 List<TopDeclaration> unreachedDeclarations(String root) =>
-    _unreachedOf(_declarationsOf(root));
+    unreachedIn(_sourcesUnder(root));
+
+/// The same of [sources], each file's text by its path from the
+/// repository's root.
+List<TopDeclaration> unreachedIn(Map<String, String> sources) =>
+    _unreachedOf(_declarationsOf(sources));
 
 List<TopDeclaration> _unreachedOf(List<TopDeclaration> all) {
   final byName = <String, List<TopDeclaration>>{};
@@ -97,18 +102,22 @@ List<TopDeclaration> _unreachedOf(List<TopDeclaration> all) {
   ];
 }
 
-List<TopDeclaration> _declarationsOf(String root) {
+Map<String, String> _sourcesUnder(String root) {
   final base = root.replaceAll('\\', '/');
-  return [
+  return {
     for (final path in appDartFiles('$base/lib'))
-      ..._declarationsIn(path, path.substring(base.length + 1)),
-  ];
+      path.substring(base.length + 1): File(path).readAsStringSync(),
+  };
 }
 
-List<TopDeclaration> _declarationsIn(String path, String file) {
+List<TopDeclaration> _declarationsOf(Map<String, String> sources) => [
+  for (final MapEntry(key: file, value: source) in sources.entries)
+    ..._declarationsIn(file, source),
+];
+
+List<TopDeclaration> _declarationsIn(String file, String source) {
   final unit = parseString(
-    content: File(path).readAsStringSync(),
-    path: path,
+    content: source,
     featureSet: FeatureSet.latestLanguageVersion(),
     throwIfDiagnostics: false,
   ).unit;
@@ -224,7 +233,7 @@ Set<String> _membersOf(ExtensionDeclaration extension) => {
 
 void main(List<String> args) {
   final root = args[0].replaceAll('\\', '/');
-  final all = _declarationsOf(root);
+  final all = _declarationsOf(_sourcesUnder(root));
   final unreached = _unreachedOf(all);
   final word = RegExp(r'[A-Za-z_$][\w$]*');
   final outside = {
