@@ -2102,6 +2102,101 @@ void main() {
         });
       }
 
+      // 캔버스 베이스 패널 2026-12-22: the pictures' row was laid a frame a
+      // picture in 57 too, which no sheet had timed.
+      for (final (how, sheets, laid) in [
+        (
+          'with the sheet of the one, a row of both and timed in that one '
+              'alone',
+          (Cut open, Cut _) => [open],
+          {
+            '12 12': ['A [0+12 1]', 'B [0+6 1, 6+6 2] 1 2'],
+            '57 24': ['A []', 'B [] 1 2'],
+          },
+        ),
+        (
+          'with a sheet of each, timed in each by its own',
+          (Cut open, Cut other) => [open, other],
+          {
+            '12 12': ['A [0+12 1]', 'B [0+6 1, 6+6 2] 1 2'],
+            '57 16': ['A [0+16 1]', 'B [0+8 2, 8+8 1] 1 2'],
+          },
+        ),
+        (
+          'with no sheet, in both as they came',
+          null,
+          {
+            '12 24': ['A [0+24 1]', 'B [0+1 1, 1+1 2] 1 2'],
+            '57 24': ['A []', 'B [0+1 1, 1+1 2] 1 2'],
+          },
+        ),
+      ]) {
+        testWidgets('🎯pictures brought $how — in one undo step', (
+          tester,
+        ) async {
+          final pictures = await drawn(tester, 'B', ['B1', 'B2']);
+          late Project before;
+          final session = await open(
+            tester,
+            [
+              ...pictures,
+              if (sheets != null)
+                writeTdts(
+                  'all.tdts',
+                  sheets(
+                    cut('12', [
+                      row('A', [('1', 12)]),
+                      row('B', [('1', 6), ('2', 6)]),
+                    ], duration: 12),
+                    cut('57', [
+                      row('A', [('1', 16)]),
+                      row('B', [('2', 8), ('1', 8)]),
+                    ], duration: 16),
+                  ),
+                ),
+            ],
+            cuts: [
+              cut('12', [
+                row('A', [('1', 24)]),
+              ]),
+            ],
+            before: (session) {
+              link(session);
+              before = session.repository.requireProject();
+            },
+          );
+          await import(tester);
+          expect(cutsOf(session), laid);
+          session.historyManager.undo();
+          expect(session.repository.requireProject(), before);
+        });
+      }
+
+      testWidgets('a row that was there, timed alike in both, is timed anew in '
+          'the one the sheet is laid on', (tester) async {
+        final session = await open(
+          tester,
+          [writeXdts('c012.xdts', twelve)],
+          cuts: [
+            cut('12', [row('A', [('1', 24)])]),
+          ],
+          before: (session) {
+            link(session);
+            final other = rowA(cutNamed(session, '57'));
+            session.repository.replaceLayer(
+              layer: other.copyWith(
+                timeline: rowA(session.requireActiveCut).timeline,
+              ),
+            );
+          },
+        );
+        await import(tester);
+        expect(cutsOf(session), {
+          '12 12': ['A [0+6 1, 6+6 2]'],
+          '57 24': ['A [0+24 1]'],
+        });
+      });
+
       testWidgets('🚨and the rows a sheet does not name are those it was asked '
           'of: one the other just made is not deleted', (tester) async {
         SheetLayingSettings.settings.value = const SheetLayingSettings(
