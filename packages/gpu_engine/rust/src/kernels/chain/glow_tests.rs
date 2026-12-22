@@ -5,7 +5,9 @@
 
 use super::{Against, Op};
 use super::tests::{blur, chained, held, pixels, tiles};
-use crate::kernels::blend::mode::{ADD, HARD_LIGHT, MULTIPLY, NORMAL, OVERLAY, SCREEN, SOFT_LIGHT};
+use crate::kernels::blend::mode::{
+    ADD, HARD_LIGHT, LUMINOSITY, MULTIPLY, NORMAL, OVERLAY, SATURATION, SCREEN, SOFT_LIGHT,
+};
 use crate::kernels::composite::tests::texel;
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::tests::rgba;
@@ -17,8 +19,7 @@ type Bright = [u32; BRIGHT_WORDS];
 /// What of a pixel its brightness is asked of.
 const EACH_CHANNEL: u32 = 0;
 const LIGHT: u32 = 1;
-const ALPHA_IN_COLOUR: u32 = 2;
-const ALPHA: u32 = 3;
+const ALPHA: u32 = 2;
 
 /// The light laid by itself, no blend.
 const ALONE: u32 = 32;
@@ -27,6 +28,10 @@ const ALONE: u32 = 32;
 const OVER: u32 = 0;
 const UNDER: u32 = 1;
 const NOT: u32 = 2;
+
+/// The colours over and over, or there and back.
+const ROUND: u32 = 1;
+const BACK: u32 = 2;
 
 /// Bright as it is: nothing at 0, whole at white.
 const AS_IT_IS: [u32; 2] = [0, 65535];
@@ -37,9 +42,12 @@ fn own(operation: u32, picture: u32, times: u32, part: u32) -> [u32; GLOW_WORDS]
     [operation, picture, times, part, 0, 0, 0, 0, 0, 0x8000]
 }
 
-/// The light alone, whole, from red to blue the way `cycle` goes.
-fn red_to_blue(cycle: u32, loops: u32, phase: u32, middle: u32) -> [u32; GLOW_WORDS] {
-    [ALONE, NOT, 1, 0, cycle, 0x0000ff, 0xff0000, loops, phase, middle]
+const RED: u32 = 0x0000ff;
+const BLUE: u32 = 0xff0000;
+
+/// The light alone, whole, from `first` to `second` the way `cycle` goes.
+fn from_to(first: u32, second: u32, cycle: u32, loops: u32, phase: u32, middle: u32) -> [u32; GLOW_WORDS] {
+    [ALONE, NOT, 1, 0, cycle, first, second, loops, phase, middle]
 }
 
 fn ops(bright: Bright, glow: [u32; GLOW_WORDS]) -> [Op<'static>; 2] {
@@ -106,21 +114,24 @@ fn an_even_field_glows_as_after_effects_has_it() {
     is(thirty, laid(SOFT_LIGHT), [even(26), even(255), even(255), even(255), [0, 180, 255], [180, 255, 255], [255, 0, 255]]);
     // (204, 77, 51) and (51, 102, 230), over all of the light there is: on
     // these fields the first colour's end, or the second's.
-    let two = |cycle, loops, phase, middle| [ADD, NOT, 1, 0, cycle, 0x334dcc, 0xe66633, loops, phase, middle];
+    const A: u32 = 0x334dcc;
+    const B: u32 = 0xe66633;
+    let two = |first, second, cycle, loops, phase, middle| {
+        [ADD, NOT, 1, 0, cycle, first, second, loops, phase, middle]
+    };
     let [bright, quarter] = [[LIGHT, 0, 4112], [LIGHT, 35209, 8224]];
     let first = [[255, 143, 117], [255, 176, 150], [255, 225, 199], even(255), [203, 162, 255], [255, 247, 255], [255, 77, 255]];
-    is(bright, two(1, 256, 0, 0x8000), first);
-    is(bright, two(4, 256, 0, 0x8000), first);
-    is(bright, two(1, 256, 0, 0x4000), first);
+    is(bright, two(A, B, ROUND, 256, 0, 0x8000), first);
+    is(bright, two(B, A, BACK, 256, 0, 0x8000), first);
+    is(bright, two(A, B, ROUND, 256, 0, 0x4000), first);
     let second = [[117, 167, 255], [150, 200, 255], [199, 249, 255], even(255), [51, 186, 255], [136, 255, 255], [255, 101, 255]];
-    is(bright, two(2, 256, 0, 0x8000), second);
-    is(bright, two(3, 256, 0, 0x8000), second);
-    // Two loops of a quarter's turn each: half a turn on, where it reads
-    // the cycle off a table, two of 128 past the middle.
+    is(bright, two(B, A, ROUND, 256, 0, 0x8000), second);
+    is(bright, two(A, B, BACK, 256, 0, 0x8000), second);
+    // Twice round and a quarter of a turn on: half way between the two.
     let half_on = [[191, 155, 207], [224, 188, 240], [255, 237, 255], even(255), [125, 174, 255], [210, 255, 255], [255, 89, 255]];
-    near(3, bright, two(1, 512, 0x8000, 0x8000), half_on);
+    near(2, bright, two(A, B, ROUND, 512, 0x4000, 0x8000), half_on);
     let faint = [even(66), even(99), [183, 180, 206], even(255), [0, 85, 255], [157, 218, 255], [255, 0, 255]];
-    is(quarter, two(1, 256, 0, 0x8000), faint);
+    is(quarter, two(A, B, ROUND, 256, 0, 0x8000), faint);
 }
 
 /// (102, 26, 0) at an alpha of 100, all of it the light: 0.4 and 0.10196
@@ -145,6 +156,24 @@ fn a_picture_half_clear_is_laid_with_its_light_as_the_two_cover() {
     assert_eq!(laid(own(MULTIPLY, NOT, 1, 0)), rgba(87, 20, 0, 161));
 }
 
+/// After Effects' Hue, Saturation, Color and Luminosity find the light
+/// whole wherever the picture lies (🔬2026-12-23, 32,768 colours each).
+/// Red of the luminosity of a grey of a fifth is two thirds of red, however
+/// little of the light there is — even none — and as much of it as the
+/// picture covers; past the picture the light is as faint as it is: at two
+/// fifths of either, (0.4 · 2/3 + 0.6 · 0.4) / 0.64.
+#[test]
+fn an_operation_of_three_channels_finds_the_light_whole_where_the_picture_lies() {
+    let laid = |picture, way| {
+        let glow = [LUMINOSITY, NOT, 1, 0, ROUND, RED, RED, 256, 0, 0x8000];
+        glowing([picture], [LIGHT, way, 13107], glow)[0]
+    };
+    let [grey, none_of_it] = [51, 30000];
+    assert_eq!(laid(rgba(grey, grey, grey, 255), none_of_it), rgba(170, 0, 0, 255));
+    assert_eq!(laid(rgba(grey, grey, grey, 102), none_of_it), rgba(170, 0, 0, 102));
+    assert_eq!(laid(rgba(grey, grey, grey, 102), 0), rgba(202, 0, 0, 163));
+}
+
 /// How bright a pixel is, each way it is asked.
 #[test]
 fn a_bright_part_is_of_each_channel_or_of_one_brightness() {
@@ -154,40 +183,51 @@ fn a_bright_part_is_of_each_channel_or_of_one_brightness() {
         let picture = |x: i32, y: i32| match (x, y) {
             (0, 0) => rgba(51, 102, 204, 102),
             (1, 0) => rgba(255, 0, 0, 255),
+            (2, 0) => rgba(255, 255, 255, 102),
             _ => 0,
         };
         let out = held(&chained(tiles(picture), &ops).expect("chain"));
         let at = |at| pixels().position(|pixel| pixel == at).map(|at| out[at]).expect("a pixel");
-        [at((0, 0)), at((1, 0)), at((2, 0))]
+        [at((0, 0)), at((1, 0)), at((2, 0)), at((3, 0))]
     };
-    assert_eq!(past(EACH_CHANNEL), [rgba(0, 128, 255, 102), rgba(255, 0, 0, 255), 0]);
-    // 0.299 of 51, 0.587 of 102 and 0.114 of 204 is 98.379: 0.464500 past;
-    // red's own is 76.245, 0.247500.
-    assert_eq!(past(LIGHT), [rgba(255, 255, 255, 118), rgba(255, 255, 255, 63), 0]);
-    assert_eq!(past(ALPHA_IN_COLOUR), [rgba(51, 102, 204, 128), rgba(255, 0, 0, 255), 0]);
-    assert_eq!(past(ALPHA), [rgba(255, 255, 255, 128), rgba(255, 255, 255, 255), 0]);
+    let white = |alpha| rgba(255, 255, 255, alpha);
+    assert_eq!(past(EACH_CHANNEL), [rgba(0, 128, 255, 102), rgba(255, 0, 0, 255), white(102), 0]);
+    // 0.299 of 51, 0.587 of 102 and 0.114 of 204 is 98.379, and two fifths
+    // of that, as opaque as it lies, no light; red's own is 76.245, 0.247500
+    // past, and white's two fifths are 102, half way.
+    assert_eq!(past(LIGHT), [0, white(63), white(128), 0]);
+    assert_eq!(past(ALPHA), [white(128), white(255), white(128), 0]);
 }
 
-/// A light of 64 of 255 — a quarter and a 1024th — in red to blue: 191 of
-/// 255 of the way along, and the light's strength is its alpha.
+/// A light of 64 of 255 — the 64th of 256 colours, a quarter of the cycle
+/// from its end: three quarters of the way from the one to the other, and
+/// the light's strength is its alpha.
 #[test]
 fn a_light_in_two_colours_goes_along_the_cycle_as_it_fades() {
     let light = |glow| glowing([grey(64)], [LIGHT, AS_IT_IS[0], AS_IT_IS[1]], glow)[0];
-    assert_eq!(light(red_to_blue(1, 256, 0, 0x8000)), rgba(64, 0, 191, 64));
-    assert_eq!(light(red_to_blue(2, 256, 0, 0x8000)), rgba(191, 0, 64, 64));
-    // Out and back: half as far again from either end.
-    assert_eq!(light(red_to_blue(3, 256, 0, 0x8000)), rgba(128, 0, 127, 64));
-    assert_eq!(light(red_to_blue(4, 256, 0, 0x8000)), rgba(127, 0, 128, 64));
-    // Twice round, 1.498 of it, and a quarter on from there.
-    assert_eq!(light(red_to_blue(1, 512, 0, 0x8000)), rgba(128, 0, 127, 64));
-    assert_eq!(light(red_to_blue(1, 512, 0x4000, 0x8000)), rgba(64, 0, 191, 64));
-    // The two are even at a quarter: 0.749 stands two thirds from there to
-    // the end; at three quarters, a third of the way to it.
-    assert_eq!(light(red_to_blue(1, 256, 0, 0x4000)), rgba(43, 0, 212, 64));
-    assert_eq!(light(red_to_blue(2, 256, 0, 0xc000)), rgba(212, 0, 43, 64));
-    // Half as strong stands further along, and covers half as much.
-    let half = [ALONE, NOT, 0, 32768, 1, 0x0000ff, 0xff0000, 256, 0, 0x8000];
-    assert_eq!(light(half), rgba(32, 0, 223, 32));
+    let red_to_blue = |cycle, loops, phase, middle| light(from_to(RED, BLUE, cycle, loops, phase, middle));
+    let blue_to_red = |cycle, loops, phase, middle| light(from_to(BLUE, RED, cycle, loops, phase, middle));
+    assert_eq!(red_to_blue(ROUND, 256, 0, 0x8000), rgba(64, 0, 191, 64));
+    assert_eq!(blue_to_red(ROUND, 256, 0, 0x8000), rgba(191, 0, 64, 64));
+    // Taken for an eighth less than it is, back from the end there: a
+    // quarter of the way to the second. For an eighth more, as far from it
+    // the other way.
+    assert_eq!(red_to_blue(BACK, 256, 0xe000, 0x8000), rgba(64, 0, 191, 64));
+    assert_eq!(red_to_blue(BACK, 256, 0x2000, 0x8000), rgba(191, 0, 64, 64));
+    assert_eq!(blue_to_red(BACK, 256, 0x2000, 0x8000), rgba(64, 0, 191, 64));
+    // Taken for three quarters more, it is whole: round to no light at all,
+    // the second colour's end.
+    assert_eq!(red_to_blue(ROUND, 256, 0xc000, 0x8000), rgba(0, 0, 255, 64));
+    // Twice round, at an eighth more: the phase goes round with the light.
+    assert_eq!(red_to_blue(ROUND, 512, 0x2000, 0x8000), rgba(191, 0, 64, 64));
+    // The two are even at a quarter: three quarters stand two thirds from
+    // there to the end. Even at three quarters, five eighths stand short
+    // of there by a sixth.
+    assert_eq!(red_to_blue(ROUND, 256, 0, 0x4000), rgba(42, 0, 213, 64));
+    assert_eq!(red_to_blue(ROUND, 256, 0x2000, 0xc000), rgba(149, 0, 106, 64));
+    // At half its intensity it is the same colour, and covers half as much.
+    let half = [ALONE, NOT, 0, 32768, ROUND, RED, BLUE, 256, 0, 0x8000];
+    assert_eq!(light(half), rgba(64, 0, 191, 32));
 }
 
 /// A glow of three ops lays its light with what its FIRST was handed, two
@@ -247,12 +287,12 @@ fn a_glow_s_ops_hand_their_pixels_on_unrounded() {
 
 #[test]
 fn a_word_past_what_its_sums_hold_is_refused() {
-    for words in [[4, 0, 1], [0, 65536, 1], [0, 0, 0], [0, 0, 65536]] {
+    for words in [[3, 0, 1], [0, 65536, 1], [0, 0, 0], [0, 0, 65536]] {
         assert!(bright_words(words).is_none(), "{words:?}");
     }
     let held = own(SCREEN, NOT, 255, 65535);
     assert!(glow_words(held).is_some());
-    let past = [(0, 0), (0, 29), (0, 33), (1, 3), (2, 256), (3, 65536), (4, 5), (5, 1 << 24), (6, 1 << 24), (7, 32513), (8, 1 << 16), (9, 0), (9, 1 << 16)];
+    let past = [(0, 0), (0, 29), (0, 33), (1, 3), (2, 256), (3, 65536), (4, 3), (5, 1 << 24), (6, 1 << 24), (7, 32513), (8, 1 << 16), (9, 0), (9, 1 << 16)];
     for (at, word) in past {
         let mut words = held;
         words[at] = word;
@@ -260,17 +300,19 @@ fn a_word_past_what_its_sums_hold_is_refused() {
     }
 }
 
-/// Six glows over a hashed picture, a blur between their ops, to the byte
+/// Eight glows over a hashed picture, a blur between their ops, to the byte
 /// on every device.
 #[test]
 fn every_device_runs_the_pinned_glows() {
     let glows = [
         ([EACH_CHANNEL, 15549, 8224], own(ADD, UNDER, 1, 0)),
         ([EACH_CHANNEL, 0, 4112], own(SOFT_LIGHT, OVER, 3, 12345)),
-        ([LIGHT, 9000, 40000], [HARD_LIGHT, NOT, 2, 777, 3, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]),
-        ([ALPHA, 1234, 51234], [NORMAL, UNDER, 1, 0, 2, 0x112233, 0xffeedd, 256, 0, 0x8000]),
-        ([ALPHA_IN_COLOUR, 100, 60000], own(ALONE, NOT, 0, 54321)),
-        ([LIGHT, 35209, 8224], [ADD, OVER, 1, 0, 4, 0x00ff80, 0x2000a0, 32512, 0xffff, 0xffff]),
+        ([LIGHT, 9000, 40000], [HARD_LIGHT, NOT, 2, 777, BACK, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]),
+        ([ALPHA, 1234, 51234], [NORMAL, UNDER, 1, 0, ROUND, 0x112233, 0xffeedd, 256, 0, 0x8000]),
+        ([EACH_CHANNEL, 100, 60000], own(ALONE, NOT, 0, 54321)),
+        ([LIGHT, 15000, 8224], [SATURATION, NOT, 0, 60000, ROUND, 0x334dcc, 0xe66633, 640, 0xaaab, 0xa000]),
+        ([EACH_CHANNEL, 15000, 8224], own(LUMINOSITY, UNDER, 1, 0)),
+        ([LIGHT, 35209, 8224], [ADD, OVER, 1, 0, BACK, 0x00ff80, 0x2000a0, 32512, 0xffff, 0xffff]),
     ];
     let mut bytes = Vec::new();
     for (bright, glow) in glows {

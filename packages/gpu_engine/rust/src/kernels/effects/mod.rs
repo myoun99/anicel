@@ -128,10 +128,10 @@ pub(crate) const BRIGHT_WGSL: &str = include_str!("bright.wgsl");
 pub(crate) const BRIGHT_WORDS: usize = 3;
 
 /// `words` as `bright.wgsl` may run them; `None` where what is asked is
-/// none of its four, or a word is past the 16-bit scale.
+/// none of its three, or a word is past the 16-bit scale.
 pub(crate) fn bright_words(words: [u32; BRIGHT_WORDS]) -> Option<[u32; BRIGHT_WORDS]> {
     let [asked, none, way] = words;
-    (asked < 4 && none <= 65535 && (1..=65535).contains(&way)).then_some(words)
+    (asked < 3 && none <= 65535 && (1..=65535).contains(&way)).then_some(words)
 }
 
 /// The words of one glow as it is laid (blur/glow.wgsl's `Glow`, put.wgsl's
@@ -150,7 +150,7 @@ pub(crate) fn glow_words(words: [u32; GLOW_WORDS]) -> Option<[u32; GLOW_WORDS]> 
         && picture < 3
         && times < 256
         && part <= 65535
-        && cycle < 5
+        && cycle < 3
         && first < 1 << 24
         && second < 1 << 24
         && loops <= 127 << 8
