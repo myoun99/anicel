@@ -1,4 +1,3 @@
-import 'app_frame_grid_settings.dart';
 import 'app_language.dart';
 import 'canvas_point.dart';
 import 'frame.dart' show Frame, drawingHeadNow;
@@ -74,15 +73,18 @@ const String celNumberEndWord = 'end';
 
 /// What a cel number writes over [drawing] on [row]: the row's name and the
 /// drawing's number run together — 「A」 and 「1」 write 「A1」 — the
-/// drawing's number as its block's head says it ([drawingHeadNow]): an
-/// unnamed animation drawing writes the in-between mark its head wears —
-/// its hand's (I-185), else 「A●」 until another is picked — and an unnamed
-/// drawing of any other kind, or none, nothing after the row's name.
+/// drawing's number as its block's head says it ([drawingHeadNow]), and
+/// nothing after the row's name for a drawing of a kind that goes unnamed
+/// without being an in-between. Null — nothing at all, its row's name
+/// neither — where the head is the in-between mark.
 ///
-/// 🗣️I-65-Q1 a (유저 2026-10-24): 「레이어 이름 + 셀 번호(A1) — 이름 없는
-/// 그림은 A●」. The mark is the unnamed head's, `unnamedDrawingMark`: the
-/// one Preferences ▸ Display picks since F-489, ● to begin with. ↩️「A○」
-/// from F-469 (10-25 「기본마크, 앞으로 마크1 사용」) to F-489.
+/// 🗣️F-742 (유저 2026-12-22): 「셀번호 fx에 블록인데 이름없거나 다른마크거나
+/// 해서 동화마크인 경우 화면에 안찍히게. 수동으로 동화마크 지정했더라도」 —
+/// asked of the head, as the sheet asks it, so the mark of itself and the
+/// hand's are one answer. ⛔Nor the number before it carried on. ↩️It wrote
+/// the mark, 「A●」 (I-65-Q1 a, 유저 2026-10-24: 「이름 없는 그림은 A●」).
+///
+/// 🗣️I-65-Q1 a (유저 2026-10-24): 「레이어 이름 + 셀 번호(A1)」.
 ///
 /// 🗣️F-735 (유저 2026-12-20), as the head says it on every surface: 「이름
 /// 있는 블록에 마크붙여서 이름에 동그라미나 삼각형 추가가능하니 그거 인식해서
@@ -96,12 +98,15 @@ const String celNumberEndWord = 'end';
 ///
 /// 🗣️F-735-Q1 a (유저 2026-12-22): 「토메만 (A1止め)」 — the held cel is its
 /// row's last too, and writes the hold word alone, as the sheet does.
-CelNumberWriting celNumberWriting({
+CelNumberWriting? celNumberWriting({
   required Layer row,
   required Frame? drawing,
 }) {
   final head = drawingHeadNow(drawing, kind: row.kind);
-  final number = head.mark?.glyph ?? head.word;
+  if (head.mark != null) {
+    return null;
+  }
+  final number = head.word;
   final last = drawing != null && drawing.id == lastCelShownFirstIn(row);
   final held = last && laneIsWrittenHeld(row.timeline.entries);
   return (
@@ -114,14 +119,12 @@ CelNumberWriting celNumberWriting({
       ),
       null => null,
     },
-    holdIn: held ? AppLanguageSettings.settings.value.notationLanguage : null,
+    holdIn: held ? celNumberReadsNow() : null,
   );
 }
 
 /// What a cel number reads as it writes besides its row and its drawing
-/// ([celNumberWriting]): the unnamed head's mark and the notation. A tree
-/// kept with its letters is laid anew once either is picked anew.
-(InbetweenMark, AppLanguage) celNumberReadsNow() => (
-  AppFrameGridSettings.settings.value.unnamedMark,
-  AppLanguageSettings.settings.value.notationLanguage,
-);
+/// ([celNumberWriting]): the notation. A tree kept with its letters is laid
+/// anew once it is picked anew.
+AppLanguage celNumberReadsNow() =>
+    AppLanguageSettings.settings.value.notationLanguage;

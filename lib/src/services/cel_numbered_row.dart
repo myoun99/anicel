@@ -42,7 +42,10 @@ typedef RowPaint = ({
 /// The letters write what [writingOf] says ([celNumberWriting]) — asked
 /// only of a row that holds a number — and stand where the number's keys
 /// put them on [paper] ([effectStandPose]) — unkeyed, where a row stands at
-/// rest.
+/// rest. Over a drawing it writes nothing on (null: an in-between, F-742)
+/// the tree is the same with no letters in it: the links after the number
+/// go on spreading in the space they do beside one, so a row's blur does
+/// not change from one block to the next.
 ///
 /// ⚠️The links after a number apply to their group, in the space a
 /// folder's do: on a row that its transform turns or scales, a blur after
@@ -58,7 +61,7 @@ typedef RowPaint = ({
 List<CompositeNode<P>> celNumberedRow<P>({
   required RowPaint paint,
   required P Function(RowPaint paint) rowOf,
-  required CelNumberWriting Function() writingOf,
+  required CelNumberWriting? Function() writingOf,
   required CanvasSize paper,
   required bool asOnePicture,
 }) {
@@ -91,14 +94,15 @@ List<CompositeNode<P>> celNumberedRow<P>({
     );
     nodes = [
       ...nodes,
-      CompositeCelNumber<P>(
-        on: row,
-        letters: celNumberLettersOf(
-          effects[at],
-          writing: writing,
-          paper: paper,
+      if (writing != null)
+        CompositeCelNumber<P>(
+          on: row,
+          letters: celNumberLettersOf(
+            effects[at],
+            writing: writing,
+            paper: paper,
+          ),
         ),
-      ),
     ];
     if (after.isNotEmpty ||
         opacity < 1 ||

@@ -39,6 +39,10 @@ void main() {
     s.playbackRig.prerenderScheduler.beginInputHold();
     final row = s.requireActiveCut.layers.firstWhere(layerAcceptsBrushInput);
     s.selectLayer(row.id);
+    // An in-between has no number (F-742), so its drawing is named.
+    s.createDrawingAtCurrentFrame();
+    s.frameVerbs.renameSelectedFrame('1');
+    expect(s.selectedFrame?.celNumber, '1', reason: 'the premise');
     s.effectsAndFx.addEffectToActiveLayer(EffectKind.celNumber);
     final number = s.layerById(row.id)!.effects.single;
     expect(number.kind, EffectKind.celNumber, reason: 'the premise');
@@ -124,6 +128,23 @@ void main() {
     s.standOnRow(LaneRowAddress(row.id, effectLaneId(id, 'ink')));
     await tester.pump();
     expect(boxOf(tester), isNull, reason: 'a colour is not grabbed on canvas');
+    await wrapUp(tester, s);
+  });
+
+  testWidgets('over an in-between the number writes nothing — and no box '
+      'stands round it (F-742)', (tester) async {
+    final (s, row, id) = await onTheCanvas(tester);
+    s.standOnRow(LaneRowAddress(row.id, effectGroupLaneId(id)));
+    await tester.pump();
+    expect(boxOf(tester), isNotNull, reason: '⛔premise');
+
+    s.frameVerbs.renameSelectedFrame('');
+    await tester.pump();
+    expect(boxOf(tester), isNull);
+
+    s.undo();
+    await tester.pump();
+    expect(boxOf(tester), isNotNull);
     await wrapUp(tester, s);
   });
 

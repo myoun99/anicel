@@ -1738,7 +1738,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// middle scales them, as a row's box moves and scales its picture; no
   /// turn, the effect keys none (I-65-Q2 「위치/비율 두개 키」). What each
   /// writes is where the effect stands. It frames the letters where the
-  /// canvas shows them: on the row's paper, laid where the row is.
+  /// canvas shows them: on the row's paper, laid where the row is — and
+  /// nothing over a drawing the number writes nothing on ([celNumberWriting]).
   Widget _effectPictureBox(
     _HostFrame frame,
     CanvasViewport viewport,
@@ -1750,9 +1751,13 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     required _LaneLanding landing,
   }) {
     final session = frame.session;
+    final writing = celNumberWriting(row: row, drawing: session.selectedFrame);
+    if (writing == null) {
+      return const SizedBox.shrink();
+    }
     final letters = celNumberLettersOf(
       number,
-      writing: celNumberWriting(row: row, drawing: session.selectedFrame),
+      writing: writing,
       paper: canvasSize,
     );
     final stand = effectStandPose(number.stand!, canvasSize);

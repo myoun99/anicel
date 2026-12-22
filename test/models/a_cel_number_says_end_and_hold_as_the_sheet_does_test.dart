@@ -8,9 +8,11 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_repeat.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
+import 'package:anicel/src/models/unread_json.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/run_edge_fixtures.dart';
@@ -44,7 +46,7 @@ void main() {
   CelNumberWriting writingOf(Layer layer, String name) => celNumberWriting(
     row: layer,
     drawing: layer.frameById(FrameId('c$name')),
-  );
+  )!;
 
   /// Whether the notation sheet prints its hold word in [layer]'s column.
   bool sheetHolds(Layer layer) => TimesheetDocument.fromCut(
@@ -119,13 +121,6 @@ void main() {
       expect(writingOf(layer, '1').text, 'A1');
     });
 
-    test('a frame drawn where nothing is exposed writes no end', () {
-      final layer = row({0: cel('1')});
-      expect(
-        celNumberWriting(row: layer, drawing: null).text,
-        isNot(contains('end')),
-      );
-    });
   });
 
   group('a row the sheet writes 止め on writes the sheet\'s hold word after '
@@ -195,7 +190,7 @@ void main() {
         notationLanguage: AppLanguage.ko,
       );
       expect(writingOf(layer, '1').holdIn, AppLanguage.ko);
-      expect(celNumberReadsNow().$2, AppLanguage.ko);
+      expect(celNumberReadsNow(), AppLanguage.ko);
     });
   });
 
@@ -246,29 +241,82 @@ void main() {
     test('a number with no mark wears none', () {
       expect(writingOf(row({0: cel('1')}), '1').ring, isNull);
     });
+  });
 
-    test('an unnamed drawing writes its mark, and wears no ring', () {
-      final layer = Layer(
-        id: const LayerId('a'),
-        name: 'A',
-        frames: [
-          Frame(
-            id: const FrameId('u'),
-            duration: 1,
-            headMark: InbetweenMark.two,
-          ),
-        ],
-        timeline: const {
-          0: TimelineExposure.drawing(FrameId('u'), length: 2),
-          4: TimelineExposure.drawing(FrameId('u'), length: 2),
-        },
+  // 🗣️F-742 (유저 2026-12-22): 「셀번호 fx에 블록인데 이름없거나 다른마크거나
+  // 해서 동화마크인 경우 화면에 안찍히게. 수동으로 동화마크 지정했더라도」.
+  group('an in-between is written nowhere —', () {
+    Layer unnamed({
+      String? name,
+      InbetweenMark? headMark,
+      LayerKind kind = LayerKind.animation,
+    }) => Layer(
+      id: const LayerId('a'),
+      name: 'A',
+      kind: kind,
+      unread: kind == LayerKind.unread
+          ? UnreadJson(const {'kind': 'later'}, kind: 'later')
+          : null,
+      frames: [
+        Frame(
+          id: const FrameId('u'),
+          name: name,
+          duration: 1,
+          headMark: headMark,
+        ),
+      ],
+      timeline: const {
+        0: TimelineExposure.drawing(FrameId('u'), length: 2),
+        4: TimelineExposure.drawing(FrameId('u'), length: 2),
+      },
+    );
+    CelNumberWriting? writes(Layer layer) => celNumberWriting(
+      row: layer,
+      drawing: layer.frameById(const FrameId('u')),
+    );
+
+    /// Whether the notation sheet marks [layer]'s first cel an in-between:
+    /// it prints no number there and a mark.
+    bool sheetMarks(Layer layer) {
+      final head = drawingHeadNow(
+        layer.frameById(const FrameId('u')),
+        kind: layer.kind,
       );
-      final writing = celNumberWriting(
-        row: layer,
-        drawing: layer.frameById(const FrameId('u')),
-      );
-      expect(writing.text, 'A${InbetweenMark.two.glyph}end');
-      expect(writing.ring, isNull);
+      return head.mark != null;
+    }
+
+    for (final headMark in [null, ...InbetweenMark.values]) {
+      test('unnamed, its mark ${headMark == null ? 'its own' : 'given by '
+          'hand, ${headMark.name}'}', () {
+        for (final name in [null, '', '  ']) {
+          final layer = unnamed(name: name, headMark: headMark);
+          expect(sheetMarks(layer), isTrue, reason: '⛔premise');
+          expect(writes(layer), isNull, reason: '«$name»');
+        }
+      });
+    }
+
+    test('nor a drawing the pen is only now making', () {
+      expect(celNumberWriting(row: unnamed(), drawing: null), isNull);
+    });
+
+    test('a named drawing a hand marked is no in-between: it is written, '
+        'ringed', () {
+      final writing = writes(unnamed(name: '1', headMark: InbetweenMark.two))!;
+      expect(writing.text, startsWith('A1'));
+      expect(writing.ring?.mark, InbetweenMark.two);
+    });
+
+    test('where an unnamed drawing is no in-between, its row\'s name is '
+        'written — as a sheet\'s book says it', () {
+      for (final kind in LayerKind.values) {
+        if (kind.unnamedDrawingIsInbetween) {
+          expect(writes(unnamed(kind: kind)), isNull, reason: kind.name);
+        } else {
+          final writing = writes(unnamed(kind: kind));
+          expect(writing?.text, startsWith('A'), reason: kind.name);
+        }
+      }
     });
   });
 }
