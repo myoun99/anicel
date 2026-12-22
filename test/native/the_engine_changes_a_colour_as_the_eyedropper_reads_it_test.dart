@@ -15,11 +15,12 @@ import 'package:anicel/src/services/composite_effect_paint.dart'
 
 import '../helpers/a_row_laid_on_the_engine.dart';
 
-/// 🚨fx Change Color and Change to Color are written twice — the engine's
-/// `change.wgsl` over a picture, `ColorChange.through` over the one pixel
-/// the eyedropper reads — in integers, from the same words: the byte the
-/// one lays is the byte the other reads, for every way a colour is chosen
-/// and changed (the-fx-list-grows-on-its-laid-floor, 유저 2026-12-22).
+/// 🚨fx Change Color, Change to Color and Leave Color are written twice — the
+/// engine's `change.wgsl` over a picture, `ColorChange.through` over the one
+/// pixel the eyedropper reads — in integers, from the same words: the byte
+/// the one lays is the byte the other reads, for every way a colour is
+/// chosen and changed (the-fx-list-grows-on-its-laid-floor, 유저
+/// 2026-12-22).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -89,6 +90,18 @@ void main() {
       'colorToChange': 0xFF11C0A0 + 0.0,
       'matchingSoftness': 100,
       'matchColors': 2,
+    }),
+    'all but one colour greyed': (EffectKind.leaveColor, {
+      'amountToDecolor': 100,
+      'colorToLeave': 0xFFCC4D33 + 0.0,
+      'edgeSoftness': 40,
+    }),
+    'all but one hue half greyed': (EffectKind.leaveColor, {
+      'amountToDecolor': 53,
+      'colorToLeave': 0xFF3366E6 + 0.0,
+      'leaveTolerance': 22,
+      'edgeSoftness': 60,
+      'matchColors': 1,
     }),
     'a hue set': (EffectKind.changeToColor, {
       'changeFrom': 0xFFCC4D33 + 0.0,

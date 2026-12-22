@@ -40,7 +40,8 @@ import 'ae_script.dart';
 ///   `color_change.dart`, `channel_tables.dart`, `rec601Luminance`,
 ///   `fillMatrix`), and so is Glow
 ///   (2026-12-23, `glow.dart`) but for its two colours, which AE reads off
-///   a table, up to three of 255 off.
+///   a table, up to three of 255 off, and Leave Color but for AE's own
+///   rounding to bytes (`ColorChange.leave`).
 /// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
 ///   values as they are: their names and ranges are AE's (I-132-Q4, their
 ///   forms the app's). Their menus are AE's words in AE's order, counted
@@ -59,6 +60,7 @@ AeEffect? aeEffectOf(
     EffectKind.levels => kin.levels(),
     EffectKind.changeColor => kin.changeColor(),
     EffectKind.changeToColor => kin.changeToColor(),
+    EffectKind.leaveColor => kin.leaveColor(),
     EffectKind.tint => kin.tint(),
     EffectKind.fill => kin.fill(),
     EffectKind.gradientRamp => kin.gradientRamp(),
@@ -235,6 +237,14 @@ class _AeKin {
     '0007': _number((at) => at.parameter('saturationTolerance') / 50),
     '0008': _number((at) => at.parameter('changeSoftness') / 100),
     '0009': _flag('viewCorrectionMatte'),
+  });
+
+  AeEffect leaveColor() => _ae('ADBE Leave Color', {
+    '0001': _same('amountToDecolor'),
+    '0002': _color('colorToLeave'),
+    '0003': _same('leaveTolerance'),
+    '0004': _same('edgeSoftness'),
+    '0005': _menu('matchColors'),
   });
 
   AeEffect tint() => _ae('ADBE Tint', {

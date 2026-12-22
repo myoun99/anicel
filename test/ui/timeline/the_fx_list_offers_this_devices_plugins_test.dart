@@ -298,6 +298,7 @@ void main() {
           'add-effect-changeColor',
           'add-effect-changeToColor',
           'add-effect-hueSaturation',
+          'add-effect-leaveColor',
           'add-effect-levels',
           'add-effect-tint',
         ],

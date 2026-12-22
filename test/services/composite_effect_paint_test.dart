@@ -345,6 +345,32 @@ void main() {
       );
     });
 
+    test('each of Leave Color\'s lanes is its change\'s, and one that takes '
+        'nothing out is no op', () {
+      final painted = paintedEffectsOf([
+        fx(EffectKind.leaveColor, {
+          'amountToDecolor': 60,
+          'colorToLeave': 0xFF3366E6 + 0.0,
+          'leaveTolerance': 25,
+          'edgeSoftness': 35,
+          'matchColors': 1,
+        }),
+      ]);
+      expect(
+        (painted.single as PaintedChange).change.words,
+        ColorChange.leave(
+          kept: 0xFF3366E6,
+          choice: ColorChoice.hue,
+          tolerance: 0.25,
+          softness: 0.35,
+          amount: 0.6,
+        ).words,
+      );
+      final none = fx(EffectKind.leaveColor, {'edgeSoftness': 35});
+      expect(none.isNoOp, isTrue);
+      expect(paintedEffectsOf([none]), isEmpty);
+    });
+
     test('each of Change Color\'s lanes is its change\'s', () {
       final painted = paintedEffectsOf([
         fx(EffectKind.changeColor, {

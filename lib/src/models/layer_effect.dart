@@ -322,6 +322,63 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Leave Color: every colour but those like its Color to Leave taken
+  /// to a grey, Amount to Decolor of the way (`ColorChange.leave`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor-Q2 a (유저 2026-12-22): 「첫
+  /// 묶음에서 빼고 나중 목록에 둔다」 — this, the later one. Its names, ranges
+  /// and first values are AE's.
+  leaveColor(
+    'leaveColor',
+    label: 'Leave Color',
+    parameters: [
+      EffectParameterSpec(
+        id: 'amountToDecolor',
+        label: 'Amount to Decolor',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.color(
+        id: 'colorToLeave',
+        label: 'Color To Leave',
+        defaultValue: 0xFFFF0000,
+      ),
+      EffectParameterSpec(
+        id: 'leaveTolerance',
+        label: 'Tolerance',
+        defaultValue: 15,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'edgeSoftness',
+        label: 'Edge Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.choice(
+        id: 'matchColors',
+        label: 'Match Colors',
+        choices: [
+          EffectChoice(id: 'usingRgb', label: 'Using RGB'),
+          EffectChoice(id: 'usingHue', label: 'Using Hue'),
+        ],
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'amountToDecolor',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   /// AE's Levels (Individual Controls): what is in from Input Black to
   /// Input White spread over all there is, bent by Gamma and put from
   /// Output Black to Output White — red, green and blue together, each of
@@ -1826,6 +1883,7 @@ enum EffectKind {
     changeColor ||
     changeToColor ||
     hueSaturation ||
+    leaveColor ||
     levels ||
     tint ||
     fill ||
@@ -1854,7 +1912,8 @@ enum EffectKind {
   bool get runsApart => switch (this) {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
-    changeColor || changeToColor || levels || gradientRamp => false,
+    changeColor || changeToColor || leaveColor => false,
+    levels || gradientRamp => false,
     blur || directionalBlur || radialBlur => false,
     noise || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,

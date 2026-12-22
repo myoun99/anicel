@@ -67,8 +67,8 @@ use crate::kernels::effects::blur::line::{LineBlur, LinePass};
 pub(crate) enum Op<'a> {
     /// A colour matrix's words (`effects::matrix_words`).
     Matrix([u32; MATRIX_WORDS]),
-    /// A colour change's words (`effects::change_words`): fx Change Color
-    /// and Change to Color.
+    /// A colour change's words (`effects::change_words`): fx Change Color,
+    /// Change to Color and Leave Color.
     Change([u32; CHANGE_WORDS]),
     /// Each channel through a table of its own, the paper beside them: fx
     /// Levels.

@@ -1,11 +1,11 @@
-/// A COLOUR CHANGED WHERE IT IS CHOSEN — After Effects' Change Color and
-/// Change to Color as one pixel's law: how much of a colour is chosen, what
-/// it is made, and the two mixed by how much.
+/// A COLOUR CHANGED WHERE IT IS CHOSEN — After Effects' Change Color, Change
+/// to Color and Leave Color as one pixel's law: how much of a colour is
+/// chosen, what it is made, and the two mixed by how much.
 ///
 /// 🔬Read off After Effects 2027 (관제 2026-12-22, 32,768 colours through 88
-/// cases, on the-fx-list-grows-on-its-laid-floor): both work in HLS (the
-/// double hexcone), a grey's hue red's. The figures below are what its
-/// answers came to.
+/// cases, on the-fx-list-grows-on-its-laid-floor): the two that change one
+/// work in HLS (the double hexcone), a grey's hue red's. The figures below
+/// are what its answers came to.
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `change.wgsl`: the
 /// engine runs it over a picture and this over the eyedropper's one pixel,
@@ -48,6 +48,7 @@ const int _setsHue = 1 << 4;
 const int _setsLight = 1 << 5;
 const int _setsSaturation = 1 << 6;
 const int _movesAsChosen = 1 << 7;
+const int _toItsGrey = 1 << 8;
 
 typedef _Hls = ({int hue, int light, int saturation});
 
@@ -70,26 +71,13 @@ final class ColorChange {
     bool inverted = false,
     bool showsTheChoice = false,
   }) {
-    // AE's own scales: what a tolerance of all comes to squared, and what
-    // a softness of all fades over past it, whatever the tolerance or the
-    // colour.
-    final (:reach, :fade) = switch (choice) {
-      ColorChoice.rgb => (reach: 3 * _square(tolerance * 4096), fade: 1 << 25),
-      ColorChoice.hue => (
-        reach: _square(tolerance * 256 / 255 * (_turn >> 3)),
-        fade: 2814880000,
-      ),
-      // Its distances are whole numbers, and one just at the tolerance is
-      // within it.
-      ColorChoice.chroma => (reach: _square(tolerance * 360) + 1, fade: 53083),
-    };
     return ColorChange._words(
       how:
           choice.index |
           (inverted ? _inverted : 0) |
           (showsTheChoice ? _showsTheChoice : 0),
       named: chosen,
-      reach: [reach.round(), (fade * softness).round(), 0, 0],
+      reach: _reachOf(choice, tolerance, softness),
       made: [
         _shortWay((hueDegrees / 360 * _turn).round()),
         (lightness * _white).round(),
@@ -97,6 +85,30 @@ final class ColorChange {
       ],
     );
   }
+
+  /// Leave Color: the colours like [kept] as they are, every other [amount]
+  /// of the way — all of it at 1 — to the grey as bright as it is.
+  ///
+  /// [tolerance] and [softness] are 0…1 of what the choice spans, as
+  /// Change Color's are ([ColorChange.by]).
+  ///
+  /// ⚠️After Effects works this one of the three in bytes: a colour at the
+  /// very edge of the choice may be let go there and kept here, or a step
+  /// of its fade off (🔬 of 32,768 colours 22 to 115 at the edge, 2.8 of
+  /// 255 off in a fade by channels and 5.2 by hue). ⛔Not followed: a
+  /// second way to choose, for its rounding alone.
+  factory ColorChange.leave({
+    required int kept,
+    required ColorChoice choice,
+    required double tolerance,
+    required double softness,
+    required double amount,
+  }) => ColorChange._words(
+    how: choice.index | _inverted | _toItsGrey,
+    named: kept,
+    reach: _reachOf(choice, tolerance, softness),
+    made: [(amount * _one).round(), 0, 0],
+  );
 
   /// Change to Color: the colours like [from] made [to]'s hue — and its
   /// lightness and saturation, where [light] and [saturated] — or, where
@@ -168,6 +180,27 @@ final class ColorChange {
     ]);
   }
 
+  /// How far off by [choice] a colour may be: AE's own scales, what a
+  /// [tolerance] of all comes to squared, and what a [softness] of all
+  /// fades over past it, whatever the tolerance or the colour.
+  static List<int> _reachOf(
+    ColorChoice choice,
+    double tolerance,
+    double softness,
+  ) {
+    final (:reach, :fade) = switch (choice) {
+      ColorChoice.rgb => (reach: 3 * _square(tolerance * 4096), fade: 1 << 25),
+      ColorChoice.hue => (
+        reach: _square(tolerance * 256 / 255 * (_turn >> 3)),
+        fade: 2814880000,
+      ),
+      // Its distances are whole numbers, and one just at the tolerance is
+      // within it.
+      ColorChoice.chroma => (reach: _square(tolerance * 360) + 1, fade: 53083),
+    };
+    return [reach.round(), (fade * softness).round(), 0, 0];
+  }
+
   /// The change as `change.wgsl` reads it (its head has the layout).
   final List<int> words;
 
@@ -210,11 +243,20 @@ final class ColorChange {
     if (chosen == 0) {
       return (red: red, green: green, blue: blue);
     }
-    final made = _rgbOf(_made(at, chosen));
-    int mixed(int channel) =>
-        _moved(colour[channel], made[channel] - colour[channel], chosen);
-    return (red: mixed(0), green: mixed(1), blue: mixed(2));
+    final [r, g, b] = _toward(
+      colour,
+      how & _toItsGrey != 0
+          ? _toward(colour, List.filled(3, _brightness(colour)), words[9])
+          : _rgbOf(_made(at, chosen)),
+      chosen,
+    );
+    return (red: r, green: g, blue: b);
   }
+
+  /// How bright [colour] is to After Effects, as the engine has it
+  /// (`luma_601`).
+  static int _brightness(List<int> colour) =>
+      (299 * colour[0] + 587 * colour[1] + 114 * colour[2] + 500) ~/ 1000;
 
   /// [x] of [whole], [x] at most it, in 2^16ths.
   static int _share(int x, int whole) {
@@ -229,6 +271,12 @@ final class ColorChange {
   /// [value] moved [share] of the way [by] says, to either side alike.
   static int _moved(int value, int by, int share) =>
       by < 0 ? value - _part(-by, share) : value + _part(by, share);
+
+  /// [colour] moved [share] of the way to [made], a channel at a time.
+  static List<int> _toward(List<int> colour, List<int> made, int share) => [
+    for (final (channel, was) in colour.indexed)
+      _moved(was, made[channel] - was, share),
+  ];
 
   static _Hls _hlsOf(List<int> colour) {
     final [red, green, blue] = colour;

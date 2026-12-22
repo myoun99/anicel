@@ -245,6 +245,21 @@ void main() {
     expect(all(to, 9), [isNaN, isNaN, 4, 2, 0.1, 1, 2, 0.4, 1]);
     expect(still(to, '0001'), [0.2, 0.4, 0.6, 1]);
     expect(still(to, '0002'), [0, 0, 0.2, 1]);
+    final leave = aeOf(
+      coloured(EffectKind.leaveColor, {
+        'amountToDecolor': 70,
+        'leaveTolerance': 12,
+        'edgeSoftness': 34,
+        'matchColors': 1,
+      }),
+    );
+    expect(leave.matchName, 'ADBE Leave Color');
+    expect(all(leave, 5), [70, isNaN, 12, 34, 2]);
+    expect(still(leave, '0002'), [0.2, 0.4, 0.6, 1]);
+    // As AE adds it: nothing taken out, red left, 15, 0 and by RGB.
+    final added = aeOf(effectOf(EffectKind.leaveColor, const {}));
+    expect(all(added, 5), [0, isNaN, 15, 0, 1]);
+    expect(still(added, '0002'), [1, 0, 0, 1]);
   });
 
   test('Levels is AE\'s own with a value a channel: a level of 1 for our '

@@ -557,7 +557,7 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert!(last_error().contains("no key chain 1"), "{}", last_error());
         gpu_engine_plan_chain(plan, 0, 0, 1, 1);
         assert_eq!(gpu_engine_plan_chain_tables(plan, 0, tables.as_ptr(), picture.as_ptr()), 0);
-        assert_eq!(gpu_engine_plan_chain_change(plan, 0, [1 << 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].as_ptr()), -1);
+        assert_eq!(gpu_engine_plan_chain_change(plan, 0, [1 << 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].as_ptr()), -1);
         assert!(last_error().contains("a colour change word"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_change(plan, 0, [0; 12].as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_bright(plan, 0, [4, 0, 1].as_ptr()), -1);

@@ -54,7 +54,13 @@ void main() {
     showsTheChoice: matte,
   );
 
-  void expectMade(ColorChange change, int from, List<int> bytes) {
+  /// [off] a half for the byte the answer is written as, and a quarter.
+  void expectMade(
+    ColorChange change,
+    int from,
+    List<int> bytes, {
+    double off = 0.75,
+  }) {
     final made = change.through(
       argbRed(from) * 257,
       argbGreen(from) * 257,
@@ -66,8 +72,7 @@ void main() {
       (made.green, bytes[1]),
       (made.blue, bytes[2]),
     ].indexed) {
-      // A half for the byte the answer is written as, and a quarter.
-      expect(is_ / 257, closeTo(wanted, 0.75), reason: '$said, $channel');
+      expect(is_ / 257, closeTo(wanted, off), reason: '$said, $channel');
     }
   }
 
@@ -230,6 +235,60 @@ void main() {
       }
     });
   }
+
+  /// 🔬Of the same chart: what After Effects keeps as it is, takes part of
+  /// the way and takes all of it. It works this one in bytes, so a colour
+  /// that fades is within three.
+  ColorChange leave(
+    ColorChoice choice, {
+    double tolerance = 0.15,
+    double softness = 0,
+    double amount = 1,
+  }) => ColorChange.leave(
+    kept: red,
+    choice: choice,
+    tolerance: tolerance,
+    softness: softness,
+    amount: amount,
+  );
+  final left = <String, (ColorChange, Map<int, int>)>{
+    'by its channels': (leave(ColorChoice.rgb), {
+      0xA54A08: 0xA54A08, 0xAD2152: 0xAD2152, //
+      0x00005A: 0x0A0A0A, 0x001963: 0x1A1A1A, 0x004A73: 0x383838,
+    }),
+    'by its channels, fading': (leave(ColorChoice.rgb, softness: 0.3), {
+      0xA56310: 0xA56310, 0x106321: 0x394A3C, 0x19085A: 0x171420,
+      0x193A6B: 0x2F3741, 0x00005A: 0x0A0A0A,
+    }),
+    'two fifths of the way': (leave(ColorChoice.rgb, amount: 0.4), {
+      0xA57B19: 0xA57B19, 0x00005A: 0x03033B, 0x00316B: 0x102E51,
+      0x007B84: 0x226D73,
+    }),
+    'by its hue': (leave(ColorChoice.hue), {
+      0x5A1900: 0x5A1900, 0x733A08: 0x733A08, //
+      0x00005A: 0x0A0A0A, 0x00316B: 0x292929,
+    }),
+    'by its hue, fading': (leave(ColorChoice.hue, softness: 0.3), {
+      0x732100: 0x732100, 0x296B21: 0x4A5349, 0x31105A: 0x241F2A,
+      0x425A19: 0x45552C, 0x004A73: 0x383838,
+    }),
+  };
+  for (final MapEntry(key: name, value: (change, answers)) in left.entries) {
+    test('left $name, as After Effects has it', () {
+      for (final MapEntry(key: from, value: made) in answers.entries) {
+        expectMade(change, from, [
+          argbRed(made),
+          argbGreen(made),
+          argbBlue(made),
+        ], off: 3);
+      }
+    });
+  }
+
+  test('one that takes nothing out leaves every colour', () {
+    expect(leave(ColorChoice.rgb, amount: 0).changesNothing, isTrue);
+    expect(leave(ColorChoice.rgb, amount: 0.01).changesNothing, isFalse);
+  });
 
   test('of no tolerance and no softness, the colour named itself is chosen '
       'by chroma alone', () {

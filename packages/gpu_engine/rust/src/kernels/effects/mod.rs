@@ -11,8 +11,8 @@
 //! - the colour matrix (`matrix.wgsl`): fx Brightness & Contrast and
 //!   Hue/Saturation and an onion skin's tint, the one 4×5 matrix the app
 //!   folds them into, which Flutter's `ColorFilter.matrix` runs now;
-//! - the colour change (`change.wgsl`): fx Change Color and Change to
-//!   Color, a colour changed in HLS where it is chosen;
+//! - the colour change (`change.wgsl`): fx Change Color, Change to Color
+//!   and Leave Color, a colour changed where it is chosen;
 //! - the tables (`tables.wgsl`): fx Levels, each channel through one of its
 //!   own;
 //! - the gradient (`gradient.wgsl`): fx Gradient Ramp, a colour by where a
@@ -107,7 +107,7 @@ pub(crate) const CHANGE_WORDS: usize = 12;
 
 /// `words` as `change.wgsl` may run them; `None` where one is past what its
 /// sums hold: a colour, a hue, a lightness or a saturation that is none,
-/// or a move longer than there is way to go.
+/// or a move longer than there is way to go, to a grey or in HLS.
 pub(crate) fn change_words(words: [u32; CHANGE_WORDS]) -> Option<[u32; CHANGE_WORDS]> {
     const TURN: u32 = 6 << 16;
     const ONE: u32 = 1 << 16;
@@ -117,12 +117,14 @@ pub(crate) fn change_words(words: [u32; CHANGE_WORDS]) -> Option<[u32; CHANGE_WO
     let made = |bit: u32, word: u32, most: u32, way: u32| {
         if how >> bit & 1 == 1 { word <= most } else { (word as i32).unsigned_abs() <= way }
     };
-    let whole = how < 1 << 8
+    let to_its_grey = how >> 8 & 1 == 1;
+    let whole = how < 1 << 9
         && named < 1 << 24
         && hue < TURN
         && light <= WHITE
         && saturation <= ONE
         && made(4, to_hue, TURN - 1, TURN / 2)
+        && (!to_its_grey || to_hue <= ONE)
         && made(5, to_light, WHITE, WHITE)
         && made(6, to_saturation, ONE, ONE);
     whole.then_some(words)

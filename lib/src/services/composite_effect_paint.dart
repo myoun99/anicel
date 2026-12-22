@@ -331,6 +331,16 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
     ),
     EffectKind.changeToColor => _changePart(_changeToColor(effect)),
+    EffectKind.leaveColor => _changePart(
+      ColorChange.leave(
+        kept: effect.color('colorToLeave'),
+        // The words of Match Colors, in order.
+        choice: ColorChoice.values[effect.parameter('matchColors').round()],
+        tolerance: effect.parameter('leaveTolerance') / 100,
+        softness: effect.parameter('edgeSoftness') / 100,
+        amount: effect.parameter('amountToDecolor') / 100,
+      ),
+    ),
     EffectKind.levels => _levelsPart(effect),
     // AE's cuts to what a pixel holds between two effects, and a white
     // brightened past white would come out past the colour white goes to —
@@ -634,8 +644,8 @@ final class PaintedColour extends PaintedEffect {
   final List<double> matrix;
 }
 
-/// fx Change Color or Change to Color ([ColorChange]): what the engine runs
-/// (`Op::Change`, composite_tree_plan.dart).
+/// fx Change Color, Change to Color or Leave Color ([ColorChange]): what the
+/// engine runs (`Op::Change`, composite_tree_plan.dart).
 final class PaintedChange extends PaintedByPixel {
   const PaintedChange(this.change);
 

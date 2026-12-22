@@ -10,7 +10,7 @@ use super::tests::run_cases;
 use super::{CHANGE_WGSL, CHANGE_WORDS, change_words};
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::composite::tests::mix;
-use crate::kernels::shared::{ISQRT_WGSL, pipeline};
+use crate::kernels::shared::{ISQRT_WGSL, LUMA_WGSL, pipeline};
 use crate::testing::{assert_pinned, first_engine};
 
 type Change = [u32; CHANGE_WORDS];
@@ -28,6 +28,7 @@ const INVERTED: u32 = 1 << 2;
 const SHOWS_THE_CHOICE: u32 = 1 << 3;
 const SETS: [u32; 3] = [1 << 4, 1 << 5, 1 << 6];
 const MOVES_AS_CHOSEN: u32 = 1 << 7;
+const TO_ITS_GREY: u32 = 1 << 8;
 
 const RED: Pixel = [FULL, 0, 0, 300];
 
@@ -35,7 +36,7 @@ const RED: Pixel = [FULL, 0, 0, 300];
 fn compiled() -> &'static wgpu::ComputePipeline {
     static PIPELINE: OnceLock<wgpu::ComputePipeline> = OnceLock::new();
     PIPELINE.get_or_init(|| {
-        let sources = [ISQRT_WGSL, BLEND_WGSL, CHANGE_WGSL, include_str!("change_cases.wgsl")];
+        let sources = [ISQRT_WGSL, BLEND_WGSL, LUMA_WGSL, CHANGE_WGSL, include_str!("change_cases.wgsl")];
         pipeline(first_engine(), &sources, "run_changes")
     })
 }
@@ -225,12 +226,29 @@ fn a_part_chosen_mixes_and_may_move_as_far_as_chosen() {
     assert_eq!(one(half(MOVES_AS_CHOSEN), RED), [FULL, 32768, 0, 300]);
 }
 
+/// (204, 102, 51) is as bright as 32558: 0.299 of 52428, 0.587 of 26214
+/// and 0.114 of 13107. Half the way there each channel goes half of what
+/// it is off, 19870, 6344 and 19451; half chosen, half of that again.
+#[test]
+fn toward_its_grey_a_colour_keeps_how_bright_it_is() {
+    let brown = [204 * 257, 102 * 257, 51 * 257, 300];
+    let greyed = |share: u32| from_red(BY_RGB | TO_ITS_GREY, [u32::MAX, 0, 0, 0], [share as i32, 0, 0]);
+    assert_eq!(one(greyed(ONE), brown), [32558, 32558, 32558, 300]);
+    assert_eq!(one(greyed(ONE / 2), brown), [42493, 29386, 22833, 300]);
+    assert_eq!(one(greyed(0), brown), brown);
+    // Named ten bytes less red and five more of the others: half way
+    // through a fade as wide as the tolerance.
+    let mut half = from_red(BY_RGB | TO_ITS_GREY, [25600, 25600, 0, 0], [ONE as i32 / 2, 0, 0]);
+    half[1] = (204 - 10) | (107 << 8) | (56 << 16);
+    assert_eq!(one(half, brown), [47460, 27800, 17970, 300]);
+}
+
 #[test]
 fn a_change_is_its_words_in_range_and_nothing_past_it() {
     let good = moved([-(3 * SEXTANT as i32), -131070, -(ONE as i32)]);
     assert_eq!(change_words(good), Some(good));
     let past = [
-        (0, 1 << 8), (1, 1 << 24), (2, 6 * SEXTANT), (3, 131071), (4, ONE + 1),
+        (0, 1 << 9), (1, 1 << 24), (2, 6 * SEXTANT), (3, 131071), (4, ONE + 1),
         (9, 3 * SEXTANT + 1), (10, 131071), (11, ONE + 1),
         (9, (-(3 * SEXTANT as i32) - 1) as u32), (10, -131071i32 as u32), (11, (-(ONE as i32) - 1) as u32),
     ];
@@ -247,11 +265,19 @@ fn a_change_is_its_words_in_range_and_nothing_past_it() {
         set[9 + axis] = most + 1;
         assert_eq!(change_words(set), None, "and past it");
     }
+    let mut greyed = moved([ONE as i32, 0, 0]);
+    greyed[0] = TO_ITS_GREY;
+    assert_eq!(change_words(greyed), Some(greyed), "all the way to its grey");
+    for past in [ONE + 1, -1i32 as u32] {
+        greyed[9] = past;
+        assert_eq!(change_words(greyed), None, "and no share of a way");
+    }
 }
 
 /// Changes with no exact sums — a turn by channels, by hue and by chroma,
 /// each fading, one turned over; a colour set and a colour moved toward
-/// another — over a hashed picture: the ledger's.
+/// another; last, all but one hue taken toward its grey — over a hashed
+/// picture: the ledger's.
 #[test]
 fn every_device_runs_the_pinned_changes() {
     // (204, 77, 51): 10°, 65535 light, 0.6 strong.
@@ -271,6 +297,7 @@ fn every_device_runs_the_pinned_changes() {
         change(BY_THREE | SETS[0] | SETS[2], [58982, 1048560, 524288, 32768], [240299, 0, 51234]),
         change(BY_THREE | MOVES_AS_CHOSEN, [98304, 2097120, 1048576, 65536], [-164056, 12345, 5555]),
         change(BY_CHROMA | SHOWS_THE_CHOICE, [8101, 53083, 0, 0], [0, 0, 0]),
+        change(BY_HUE | INVERTED | TO_ITS_GREY, [217432719, 1407440000, 0, 0], [50111, 0, 0]),
     ];
     let cases: Vec<(Change, Pixel)> = changes
         .iter()
@@ -286,5 +313,7 @@ fn every_device_runs_the_pinned_changes() {
         assert!(touched > 200, "LIVENESS — change {change} touches {touched} pixels");
     }
     let bytes: Vec<u8> = out.iter().flatten().flat_map(|&channel| (channel as u16).to_le_bytes()).collect();
-    assert_pinned("effects/colour-change", &bytes);
+    let (changed, left) = bytes.split_at(6 * 64 * 64 * 8);
+    assert_pinned("effects/colour-change", changed);
+    assert_pinned("effects/colour-left", left);
 }

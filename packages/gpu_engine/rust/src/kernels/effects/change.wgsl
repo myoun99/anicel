@@ -1,8 +1,8 @@
 // A colour changed where it is chosen, over one straight pixel: fx Change
-// Color and Change to Color, After Effects' own (card
+// Color, Change to Color and Leave Color, After Effects' own (card
 // the-fx-list-grows-on-its-laid-floor). How much of the pixel's colour is
 // chosen, what it is made, and the two mixed by how much — in HLS, the
-// double hexcone, a grey's hue red's.
+// double hexcone, a grey's hue red's. Needs shared/luma.wgsl.
 //
 // ⛔NO CHANGE IS DEFINED HERE — the app makes its words from the effect
 // (`core/color_change.dart`, which runs the same steps over the one pixel
@@ -15,7 +15,8 @@
 //      of its own (3); bit 2 the choice turned over; bit 3 the choice shown
 //      in place of the picture; bits 4-6 whether its hue, its lightness,
 //      its saturation is set to the word's below, or moved by it; bit 7
-//      moved only as far as it is chosen
+//      moved only as far as it is chosen; bit 8 made toward the grey as
+//      bright as it is instead (`luma_601`)
 //   1  the colour named, R|G<<8|B<<16, and 2-4 its hue, lightness and
 //      saturation
 //   5  the tolerance, a distance squared, and 6 how far past it, squared,
@@ -23,7 +24,7 @@
 //      and (7) the saturation may lie, and 8 the share of the way to the
 //      edge the choice fades over
 //   9-11  the hue, lightness and saturation set, or, as an i32, moved by —
-//      a hue half a turn at most
+//      a hue half a turn at most; or 9 the share of the way to its grey
 //
 // In integers, so every device gives the same number: a channel is 65535 at
 // one, a hue 2^16 a sextant, a lightness the highest channel and the lowest
@@ -44,6 +45,7 @@ const CHANGE_SETS_HUE: u32 = 0x10u;
 const CHANGE_SETS_LIGHT: u32 = 0x20u;
 const CHANGE_SETS_SATURATION: u32 = 0x40u;
 const CHANGE_MOVES_AS_CHOSEN: u32 = 0x80u;
+const CHANGE_TO_ITS_GREY: u32 = 0x100u;
 
 struct ChangeHls {
   hue: u32,
@@ -70,6 +72,16 @@ fn change_part(x: u32, share: u32) -> u32 {
 fn change_moved(value: u32, by: i32, share: u32) -> i32 {
   let way = i32(change_part(u32(abs(by)), share));
   return i32(value) + select(way, -way, by < 0);
+}
+
+// Colour c moved `share` of the way to `made`, a channel at a time.
+fn change_toward(c: vec3<u32>, made: vec3<u32>, share: u32) -> vec3<u32> {
+  let by = vec3<i32>(made) - vec3<i32>(c);
+  return vec3<u32>(
+    u32(change_moved(c.x, by.x, share)),
+    u32(change_moved(c.y, by.y, share)),
+    u32(change_moved(c.z, by.z, share)),
+  );
 }
 
 // The hue `sextant` on, toward the next where its channel is over the one
@@ -222,12 +234,9 @@ fn change_16(pixel: vec4<u32>) -> vec4<u32> {
   if (chosen == 0u) {
     return pixel;
   }
-  let made = vec3<i32>(change_rgb(change_made(at, chosen)));
-  let by = made - vec3<i32>(c);
-  return vec4<u32>(
-    u32(change_moved(c.x, by.x, chosen)),
-    u32(change_moved(c.y, by.y, chosen)),
-    u32(change_moved(c.z, by.z, chosen)),
-    pixel.w,
-  );
+  var made = change_rgb(change_made(at, chosen));
+  if ((how & CHANGE_TO_ITS_GREY) != 0u) {
+    made = change_toward(c, vec3<u32>(luma_601(c)), change_word(9u));
+  }
+  return vec4<u32>(change_toward(c, made, chosen), pixel.w);
 }
