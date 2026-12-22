@@ -74,6 +74,27 @@ void main() {
     });
   }
 
+  testWidgets('an offer handed no name taken asks nothing, and takes neither '
+      'answer', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final took = <String>[];
+
+    await offerLink<String>(
+      tester.element(find.byType(Scaffold)),
+      null,
+      onConflict: (
+        subject: (_) => LinkSubject.frames,
+        lines: (_) => const ['1 · A · 2'],
+        join: (_) => took.add('join'),
+        decline: () => took.add('decline'),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(FrameNameConflictDialog), findsNothing);
+    expect(took, isEmpty);
+  });
+
   testWidgets('one frame is a list of one', (tester) async {
     await pump(tester, const ['1 · A · 2']);
 
