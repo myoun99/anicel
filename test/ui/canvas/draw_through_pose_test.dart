@@ -18,6 +18,12 @@ import '../../helpers/placement_reading.dart';
 /// `DrawThroughTransform(placementViewportWrapMatrix(...))` shows the active
 /// layer POSED while pointer input inverse-maps through the same matrix, so
 /// strokes land in ORIGINAL artwork coordinates.
+///
+/// ⚠️The wrap alone, held by this file: that the canvas and the sheets wrap
+/// their views in it is asked of them
+/// (`a_row_moved_far_takes_the_pen_at_every_zoom_test`,
+/// `a_picture_takes_the_pen_into_its_blocks_cel_test`). ↩️Asked here alone,
+/// it was green on 2026-12-22 with no view of the app's wrapped.
 const _anchorKey = ValueKey<String>('draw-through-anchor');
 const _canvasSize = CanvasSize(width: 8, height: 8);
 
@@ -138,6 +144,21 @@ void main() {
       final dab = results.single.single;
       expect(dab.center.x, closeTo(12, 0.01));
       expect(dab.center.y, closeTo(4, 0.01));
+    });
+
+    testWidgets('a press past the box that holds the wrap is not the row\'s, '
+        'wherever the row lies', (tester) async {
+      final results = <List<BrushDab>>[];
+      await _pumpPosedView(
+        tester,
+        pose: TransformPose(center: CanvasPoint(x: 9, y: 4)),
+        onResult: results.add,
+      );
+
+      // Its picture's own pixel (4, 4) would show there.
+      await _tapAtScreen(tester, const Offset(9, 4));
+
+      expect(results, isEmpty);
     });
 
     // 🗣️F-256-Q1 (유저 2026-10-06): 「가른다 — AE 처럼 Scale X · Y(마이너스 =

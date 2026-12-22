@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-/// The draw-through wrap of the active row's view (R3 ⑩): the view is
-/// painted posed by [transform], and a press anywhere on the wrap's own box
-/// comes back through the same matrix into the row's own pixels.
+/// The draw-through wrap of a view a cel is drawn on in (R3 ⑩) — the canvas's,
+/// posed as its row is, and a sheet's, laid as its window is
+/// (`SheetWindow.viewLaidBy`): the view is painted posed by [transform], and
+/// a press anywhere on the wrap's own box comes back through the same matrix
+/// into the cel's own pixels.
 ///
 /// 🚨A PRESS IS NOT BOUNDED BY THE VIEW'S OWN BOX, POSED (F-737, 유저
 /// 2026-12-20: 「변형fx로 이동함 … 25%에서는 선 그려지는데 50%에서는

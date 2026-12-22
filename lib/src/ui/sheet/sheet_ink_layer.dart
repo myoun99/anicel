@@ -30,6 +30,7 @@ import '../brush/brush_tool_state.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/canvas_touch_contacts.dart' show CanvasTouchContacts;
+import '../canvas/draw_through_transform.dart';
 import '../canvas/interactive_brush_edit_canvas_view.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
 import '../canvas/stroke_in_flight.dart';
@@ -845,10 +846,11 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
 /// own shape, a picture's cel where its row's placement puts it. The view
 /// draws through its own viewport ([SheetWindow.inkViewport]) and a press
 /// reaches it back through the same map, so the brush writes the pixel
-/// under the pen.
+/// under the pen — wherever on the panel that pixel's own place is: which
+/// presses are the window's is its frame's to say ([_InkWindowFrame.owns]).
 Widget _laidAs(SheetWindow window, CanvasViewport viewport, Widget view) =>
     switch (window.viewLaidBy(viewport)) {
-      final laid? => Transform(transform: laid, child: view),
+      final laid? => DrawThroughTransform(transform: laid, child: view),
       null => view,
     };
 

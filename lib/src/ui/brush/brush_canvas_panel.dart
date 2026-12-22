@@ -9,6 +9,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../canvas/canvas_drag_in_flight.dart';
 import '../canvas/canvas_under_the_hand.dart';
+import '../canvas/draw_through_transform.dart';
 import '../canvas/shown_cels.dart';
 import '../canvas/frame_on_canvas.dart' show StandShown;
 import '../canvas/shown_with_the_picture.dart';
@@ -2839,15 +2840,15 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // matrix, so the active layer draws posed and pointers inverse-map to
     // artwork coordinates in lockstep (R3 ⑩ — always-applied transforms).
     //
-    // ⛔ALWAYS a Transform — the identity while the row stands unposed. The
+    // ⛔ALWAYS wrapped — by the identity while the row stands unposed. The
     // wrap used to come and go with the pose, and a view that changes parent
     // is a view mounted again: the expensive half of a flip. Since F-195 the
     // canvas follows a handle drag as it goes, so an unposed row paid that
     // mount on the first step of every drag and again when a drag went away.
-    // An identity Transform paints its child in place (a translation by
+    // An identity transform paints its child in place (a translation by
     // zero: no layer), so standing still costs nothing.
     final placement = widget.interactiveContentPose;
-    final posedView = Transform(
+    final posedView = DrawThroughTransform(
       transform: placement == null
           ? Matrix4.identity()
           : placementViewportWrapMatrix(placement, _viewportState._viewport),
