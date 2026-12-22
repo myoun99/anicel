@@ -510,6 +510,40 @@ void main() {
     });
   }
 
+  testWidgets('and says no more than its name where the two are told apart by '
+      'that', (tester) async {
+    await open(
+      tester,
+      [
+        await folder(tester, 'c003', ['A1']),
+      ],
+      cuts: [cut('1'), cut('3'), cut('003')],
+    );
+    expect(table(tester).rows.first.bundle!.into, strings.imIntoThatCut('3'));
+  });
+
+  testWidgets('a run of one picture handed in, set apart in a bundle, has the '
+      'others there as well', (tester) async {
+    final loose = await folder(tester, 'loose', ['A1', 'A2', 'A3']);
+    await open(tester, ['$loose/A2.png'], cuts: [cut('1')]);
+    await press(tester, 'import-empty-bundle');
+    final bundle = bundleKey(tester, 0);
+    final a = table(tester).rows.first.path;
+    table(tester).bundles!.onMoved([a], bundle);
+    await settle(tester);
+    table(tester).columns
+        .singleWhere((column) => column.id == importBundleColumnId)
+        .onPick([a], false);
+    await settle(tester);
+    expect(
+      [
+        for (final row in table(tester).rows)
+          if (row.bundle == null) (row.name, row.inBundle),
+      ],
+      [('A1', bundle), ('A2', bundle), ('A3', bundle)],
+    );
+  });
+
   testWidgets('one picture of a run is dragged out by itself once the run is '
       'set apart — and together again, it is back with the rest', (
     tester,
