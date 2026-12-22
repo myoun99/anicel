@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_matrix.dart' show layerColorMatrix;
+import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -150,6 +151,18 @@ void main() {
 
   AeComp compNamed(List<AeComp> comps, String name) =>
       comps.singleWhere((comp) => comp.name == name);
+
+  /// The path of the cel [layer], a row's, shows at [frame] of its comp —
+  /// null where it shows none.
+  String? pathAt(AeLayer layer, int frame) {
+    final at = layer.timeRemap.lastWhere((hold) => hold.frame <= frame).source;
+    return [
+      for (final cel in (layer.source as AeCompSource).comp.layers)
+        if (cel.source case AeStill(:final path, frame: final shown)
+            when shown == at)
+          path,
+    ].firstOrNull;
+  }
 
   AeLayer layerNamed(AeComp comp, String name) =>
       comp.layers.singleWhere((layer) => layer.name == name);
@@ -437,34 +450,72 @@ void main() {
     });
   });
 
+  /// A row riding [base], its cels [base]'s own of the same names.
+  Layer riding(String id, Layer base) => Layer(
+    id: LayerId(id),
+    name: id.toUpperCase(),
+    mark: key,
+    frames: [
+      for (final cel in base.frames) frame(id, cel.name!),
+    ],
+    attachedToLayerId: base.id,
+    baseFrameLinks: {
+      for (final cel in base.frames) cel.id: FrameId('$id-${cel.name}'),
+    },
+  );
+
+  /// What each file [project]'s run writes holds: its rows, each with the
+  /// colour it would be drawn in.
+  Map<String, List<(String, LayerColor?)>> filesOf(Project project) => {
+    for (final cel in planOf(project).writtenCels)
+      cel.fileName: [
+        for (final row in cel.members) (row.name, row.layerColor),
+      ],
+  };
+
+  /// Two cuts, C1 and C2, linked row by row: the rows of each by the ids
+  /// `c1-a` and `c2-a`.
+  Project pairOf(List<Layer> first, List<Layer> second) {
+    const track = TrackId('track');
+    final cuts = [
+      for (final (id, layers) in [('c1', first), ('c2', second)])
+        Cut(
+          id: CutId(id),
+          name: id.toUpperCase(),
+          duration: 2,
+          canvasSize: canvas,
+          layers: [...layers, createCameraLayer(cutId: CutId(id))],
+        ),
+    ];
+    return Project(
+      id: const ProjectId('project'),
+      name: 'Project',
+      tracks: [Track(id: track, name: 'Track', cuts: cuts)],
+      createdAt: DateTime.utc(2026),
+      linkRegistry: LayerLinkRegistry(
+        groups: [
+          for (final (at, row) in first.indexed)
+            LayerLinkGroup(
+              id: 'group-$at',
+              members: [
+                for (final (cut, layer) in [('c1', row), ('c2', second[at])])
+                  LayerLinkMember(
+                    trackId: track,
+                    cutId: CutId(cut),
+                    layerId: layer.id,
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   // 검증 2026-12-23 (69 cells beside the app's): the colour was in the cel
   // and on the layer both, and After Effects laid it twice.
   group('a row in a colour', () {
     const red = LayerColor(main: 0xFFFF0000);
     const blue = LayerColor(main: 0xFF0000FF);
-
-    /// A row riding [base], its cels [base]'s own of the same names.
-    Layer riding(String id, Layer base) => Layer(
-      id: LayerId(id),
-      name: id.toUpperCase(),
-      mark: key,
-      frames: [
-        for (final cel in base.frames) frame(id, cel.name!),
-      ],
-      attachedToLayerId: base.id,
-      baseFrameLinks: {
-        for (final cel in base.frames) cel.id: FrameId('$id-${cel.name}'),
-      },
-    );
-
-    /// What each file [project]'s run writes holds: its rows, each with the
-    /// colour it would be drawn in.
-    Map<String, List<(String, LayerColor?)>> filesOf(Project project) => {
-      for (final cel in planOf(project).writtenCels)
-        cel.fileName: [
-          for (final row in cel.members) (row.name, row.layerColor),
-        ],
-    };
 
     List<String> namesOf(AeLayer layer) => [
       for (final effect in layer.effects) effect.matchName,
@@ -657,43 +708,7 @@ void main() {
         ];
       }
 
-      final cuts = [
-        for (final (cut, shown) in [('c1', '1'), ('c2', '2')])
-          Cut(
-            id: CutId(cut),
-            name: cut.toUpperCase(),
-            duration: 2,
-            canvasSize: canvas,
-            layers: [
-              ...rowsOf(cut, shown),
-              createCameraLayer(cutId: CutId(cut)),
-            ],
-          ),
-      ];
-      final project = Project(
-        id: const ProjectId('project'),
-        name: 'Project',
-        tracks: [
-          Track(id: const TrackId('track'), name: 'Track', cuts: cuts),
-        ],
-        createdAt: DateTime.utc(2026),
-        linkRegistry: LayerLinkRegistry(
-          groups: [
-            for (final row in ['a', 's'])
-              LayerLinkGroup(
-                id: 'group-$row',
-                members: [
-                  for (final cut in ['c1', 'c2'])
-                    LayerLinkMember(
-                      trackId: const TrackId('track'),
-                      cutId: CutId(cut),
-                      layerId: LayerId('$cut-$row'),
-                    ),
-                ],
-              ),
-          ],
-        ),
-      );
+      final project = pairOf(rowsOf('c1', '1'), rowsOf('c2', '2'));
 
       expect(filesOf(project), {
         'A1.png': [('A', null)],
@@ -715,6 +730,255 @@ void main() {
         expect(namesOf(a), tinted);
         expect(namesOf(s), isEmpty);
       }
+    });
+  });
+
+  // Card a-free-attachs-own-timing-is-lost-in-after-effects (검증
+  // 2026-12-23): a cel's one file held what a FREE attach row shows where the
+  // cel first shows, and the base's blocks alone changed it.
+  group('a row that keeps a time of its own', () {
+    /// A row riding [base] whose own [blocks] show its cels.
+    Layer free(
+      String id,
+      Layer base, {
+      required Map<int, (String, int)> blocks,
+    }) => row(id, blocks: blocks).copyWith(
+      attachedToLayerId: base.id,
+      attachedMode: AttachedMode.free,
+    );
+
+    /// The path of the picture each layer of [project]'s canvas comp shows at
+    /// each of its frames, null where it shows none.
+    Map<String, List<String?>> shownIn(Project project, {String cut = 'C1'}) {
+      final comp = compNamed(compsIn(project), '$cut canvas');
+      return {
+        for (final layer in comp.layers)
+          layer.name: [
+            for (var frame = 0; frame < comp.frames; frame += 1)
+              pathAt(layer, frame),
+          ],
+      };
+    }
+
+    test('🎯changes over a base that holds one cel, a file for each drawing '
+        'it shows', () {
+      final base = row('a', blocks: {0: ('1', 6)});
+      final project = projectWith([
+        base,
+        free('s', base, blocks: {0: ('1', 1), 1: ('2', 2), 3: ('3', 3)}),
+      ]);
+      expect(filesOf(project), {
+        'A1.png': [('A', null)],
+        'A1_S.png': [('S', null)],
+        'A1_S_2.png': [('S', null)],
+        'A1_S_3.png': [('S', null)],
+      });
+      expect(shownIn(project), {
+        'A': List.filled(6, 'A1.png'),
+        'S': [
+          'A1_S.png',
+          'A1_S_2.png',
+          'A1_S_2.png',
+          'A1_S_3.png',
+          'A1_S_3.png',
+          'A1_S_3.png',
+        ],
+      });
+      final cels = layerNamed(compNamed(compsIn(project), 'C1 canvas'), 'S');
+      expect(
+        [
+          for (final cel in (cels.source as AeCompSource).comp.layers) cel.name,
+        ],
+        ['1', '2', '3'],
+        reason: 'its own cels, not the base\'s',
+      );
+    });
+
+    test('shows where its own blocks do — one drawing over two cels of the '
+        'base, one again later, one where the base has none — and a row '
+        'synced to the base goes on with it', () {
+      final base = row('a', blocks: {0: ('1', 2), 2: ('2', 2)});
+      final project = projectWith([
+        base,
+        riding('t', base),
+        free('s', base, blocks: {1: ('1', 2), 3: ('2', 1), 4: ('1', 1)}),
+      ]);
+      expect(
+        {
+          for (final cel in planOf(project).writtenCels)
+            cel.fileName: celGroupFirstExposure(cel),
+        },
+        {
+          'A1.png': 0,
+          'A2.png': 2,
+          'A1_T.png': 0,
+          'A2_T.png': 2,
+          'A1_S.png': 1,
+          'A2_S.png': 3,
+        },
+        reason: 'each made as where it first shows',
+      );
+      expect(shownIn(project), {
+        'A': ['A1.png', 'A1.png', 'A2.png', 'A2.png', null, null],
+        'T': ['A1_T.png', 'A1_T.png', 'A2_T.png', 'A2_T.png', null, null],
+        'S': [null, 'A1_S.png', 'A1_S.png', 'A2_S.png', 'A1_S.png', null],
+      });
+    });
+
+    test('writes a drawing no cel of the base is up with, and one with no '
+        'name', () {
+      final base = row('a', blocks: {2: ('1', 2)});
+      final own = free('s', base, blocks: {0: ('1', 2), 4: ('2', 2)});
+      final project = projectWith([
+        base,
+        own.copyWith(
+          frames: [
+            for (final cel in own.frames)
+              if (cel.name == '2') Frame(id: cel.id, duration: 1) else cel,
+          ],
+        ),
+      ]);
+      expect(shownIn(project), {
+        'A': [null, null, 'A1.png', 'A1.png', null, null],
+        'S': ['A1_S.png', 'A1_S.png', null, null, 'A1_S_2.png', 'A1_S_2.png'],
+      });
+    });
+
+    test('⛔is not there while a cel the hand turned off is up, nor a drawing '
+        'seen with it alone', () {
+      final base = row('a', blocks: {0: ('1', 1), 1: ('2', 3), 4: ('3', 2)});
+      final project = projectWith([
+        base,
+        free(
+          's',
+          base,
+          blocks: {1: ('1', 1), 2: ('alone', 1), 3: ('2', 2), 5: ('1', 1)},
+        ),
+      ]).copyWith(
+        exportOverrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(
+              skippedCels: {(row: base.id, cel: const FrameId('a-2'))},
+            ),
+          },
+        ),
+      );
+      expect(shownIn(project), {
+        'A': ['A1.png', null, null, null, 'A3.png', 'A3.png'],
+        'S': [null, null, null, null, 'A3_S.png', 'A3_S_2.png'],
+      });
+      expect(filesOf(project).keys, [
+        'A1.png',
+        'A3.png',
+        'A3_S.png',
+        'A3_S_2.png',
+      ]);
+    });
+
+    test('⛔writes nothing of a stack none of whose cels go out', () {
+      final base = row('a', blocks: {0: ('1', 6)});
+      final project = projectWith([
+        base,
+        free('s', base, blocks: {0: ('1', 3), 3: ('2', 3)}),
+      ]).copyWith(
+        exportOverrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(offRows: {base.id}),
+          },
+        ),
+      );
+      expect(filesOf(project), isEmpty);
+    });
+
+    test('is the base, and what is synced to it, where the hand has a row '
+        'riding it number the cels', () {
+      final base = row('a', blocks: {0: ('1', 1), 1: ('2', 5)});
+      final own = free('s', base, blocks: {0: ('1', 6)});
+      final project = projectWith([base, riding('t', base), own]).copyWith(
+        exportOverrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(
+              axisPicks: {base.id: own.id},
+            ),
+          },
+        ),
+      );
+      expect(shownIn(project), {
+        'A': ['A1_A.png', ...List.filled(5, 'A1_A_2.png')],
+        'T': ['A1_T.png', ...List.filled(5, 'A1_T_2.png')],
+        'S': List.filled(6, 'A1.png'),
+      });
+    });
+
+    test('is every row of a stack but the one that numbers it, its base not '
+        'going out', () {
+      final base = row('a', blocks: {0: ('1', 6)});
+      final project = projectWith([
+        base,
+        free('s', base, blocks: {0: ('1', 2), 2: ('2', 4)}),
+        free('t', base, blocks: {0: ('1', 6)}),
+      ]).copyWith(
+        exportOverrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(
+              layerOverrides: {base.id: false},
+            ),
+          },
+        ),
+      );
+      expect(shownIn(project), {
+        'S': [
+          'A1_S.png',
+          'A1_S.png',
+          ...List.filled(4, 'A1_S_2.png'),
+        ],
+        'T': List.filled(6, 'A1.png'),
+      });
+    });
+
+    test('has each cut linked to the one listed show what it does there, a '
+        'drawing the pair shows once a file', () {
+      List<Layer> rowsOf(String cut, Map<int, String> shows) {
+        final base = Layer(
+          id: LayerId('$cut-a'),
+          name: 'A',
+          mark: key,
+          frames: [frame('a', '1')],
+          timeline: {
+            0: const TimelineExposure.drawing(FrameId('a-1'), length: 2),
+          },
+        );
+        return [
+          base,
+          Layer(
+            id: LayerId('$cut-s'),
+            name: 'S',
+            mark: key,
+            frames: [
+              for (final name in ['1', '2', '3']) frame('s', name),
+            ],
+            timeline: {
+              for (final MapEntry(key: at, value: name) in shows.entries)
+                at: TimelineExposure.drawing(FrameId('s-$name'), length: 1),
+            },
+            attachedToLayerId: base.id,
+            attachedMode: AttachedMode.free,
+          ),
+        ];
+      }
+
+      final project = pairOf(
+        rowsOf('c1', {0: '1', 1: '2'}),
+        rowsOf('c2', {0: '2', 1: '3'}),
+      );
+      expect(filesOf(project).keys, [
+        'A1.png',
+        'A1_S.png',
+        'A1_S_2.png',
+        'A1_S_3.png',
+      ]);
+      expect(shownIn(project)['S'], ['A1_S.png', 'A1_S_2.png']);
+      expect(shownIn(project, cut: 'C2')['S'], ['A1_S_2.png', 'A1_S_3.png']);
     });
   });
 

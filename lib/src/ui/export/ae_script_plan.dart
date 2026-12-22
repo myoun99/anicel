@@ -1,9 +1,13 @@
 import 'dart:collection';
 
-import '../../models/attached_layer_resolve.dart' show fxCarrierOf;
+import 'package:collection/collection.dart' show IterableExtension;
+
+import '../../models/attached_layer_resolve.dart'
+    show attachedRowAsShown, fxCarrierOf;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/export_cel_kind.dart';
+import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/import/import_warning.dart'
     show
@@ -159,12 +163,21 @@ typedef AeCutRun = ({int frames, String? sound, String? cameraPath});
 /// the script's to lay, on the row's layer ([aeLayerColorOf]) — after the
 /// chain the row wears, as the app lays it, and After Effects' to change.
 ///
-/// So a cel with a row in a colour goes out a file a row, each laid as a
-/// row of its own, which the app has it as: a row riding another wears that
-/// one's chain and transform, and a colour, a blend and a strength of its
-/// own. One picture of them all would take the base's colour over what
-/// rides it. A cel none of whose rows is in a colour is one picture, as the
-/// Cels tab makes it (Q1 「셀부분 선택하는 동작은 셀 탭 그대로」).
+/// So a stack with a row in a colour goes out a file a row ([_RowsApart]),
+/// each laid as a row of its own, which the app has it as: a row riding
+/// another wears that one's chain and transform, and a colour, a blend and
+/// a strength of its own. One picture of them all would take the base's
+/// colour over what rides it. A stack that is one picture a cel is one
+/// file a cel, as the Cels tab makes it (Q1 「셀부분 선택하는 동작은 셀 탭
+/// 그대로」).
+///
+/// 🐞So does a stack with a row that keeps a time of its own
+/// ([celsRideTheAxis]) — a FREE attach row (card
+/// a-free-attachs-own-timing-is-lost-in-after-effects, 2026-12-23): the
+/// Cels tab's file is what is up where the cel first shows (유저 2026-09-09
+/// 「여럿이면 기준을 따르고」), and a script lays the cut as it plays. Its
+/// drawing changing while its base's cel is held changed nothing in After
+/// Effects, and no file held the ones after the first.
 ///
 /// ↩️The cels held their rows' colours and the script laid the base's again
 /// (2026-12-20 till 12-23): black lines in red over white came out 54 of
@@ -176,71 +189,26 @@ extension type AeCelPlan._(ExportCelGroupPlan _plan)
   factory AeCelPlan.of(Project project, ExportCelGroupPlan plan) {
     final taken = {for (final cel in plan.writtenCels) _onDisk(cel.fileName)};
     return AeCelPlan._withSheets(plan, [
-      for (final sheet in plan.sheets)
-        if (sheet.written && sheet.look.members.any(_showsInAColour))
-          ..._aRowEach(project, sheet, taken)
+      for (final stack
+          in plan.sheets
+              .groupListsBy((sheet) => (sheet.cut.id, sheet.row.id))
+              .values)
+        if (stack.any((sheet) => _isNoOnePicture(sheet.look)))
+          ..._RowsApart(project, stack, taken).sheets
         else
-          sheet,
+          ...stack,
     ]);
   }
 
   AeCelPlan._withSheets(ExportCelGroupPlan plan, List<ExportCelSheet> sheets)
     : this._(ExportCelGroupPlan(sheets: sheets, documents: plan.documents));
 
-  static bool _showsInAColour(Layer row) => layerColorShownBy(row) != null;
-
-  /// [sheet]'s cel as a sheet each of its rows, the row in no colour: on
-  /// that row of the cut the list is of, and in a file of its own — the
-  /// cel's own name where it is the row that numbers it or the only one,
-  /// and by the row's beside it otherwise, past every name [taken] holds.
-  static Iterable<ExportCelSheet> _aRowEach(
-    Project project,
-    ExportCelSheet sheet,
-    Set<String> taken,
-  ) sync* {
-    final cel = sheet.look;
-    for (final (at, member) in cel.members.indexed) {
-      final id = _counterpart(project, cel.cut, member.id, sheet.cut);
-      final row = id == null ? null : sheet.cut.layers.byId(id);
-      final frame = cel.memberFrames[at];
-      if (row == null || frame == null) {
-        continue;
-      }
-      yield ExportCelSheet(
-        cut: sheet.cut,
-        row: row,
-        frame: sheet.frame,
-        celName: sheet.celName,
-        word: sheet.word,
-        look: ExportCelGroupTask(
-          cut: cel.cut,
-          baseLayer: cel.baseLayer,
-          listedUnder: cel.listedUnder,
-          members: [member.copyWith(layerColor: null)],
-          memberFrames: [frame],
-          baseFrame: cel.baseFrame,
-          celName: cel.celName,
-          fileName: member.id == cel.baseLayer.id || cel.members.length == 1
-              ? cel.fileName
-              : claimedOutputName(
-                  _namedBeside(cel.fileName, row),
-                  taken,
-                  keyOf: _onDisk,
-                ),
-        ),
-      );
-    }
-  }
-
-  /// [fileName] with [row]'s name after it: `A1.png` · `A1_shadow.png`.
-  static String _namedBeside(String fileName, Layer row) {
-    final dot = fileName.lastIndexOf('.');
-    return '${fileName.substring(0, dot)}_'
-        '${sanitizeExportFileComponent(row.name)}${fileName.substring(dot)}';
-  }
-
-  /// [fileName] as the disk tells names apart.
-  static String _onDisk(String fileName) => fileName.toLowerCase();
+  /// Whether [cel] in one file is not what the app shows of it: a row of it
+  /// is in a colour, or keeps a time of its own.
+  static bool _isNoOnePicture(ExportCelGroupTask cel) => cel.members.any(
+    (row) =>
+        layerColorShownBy(row) != null || !celsRideTheAxis(row, cel.baseLayer),
+  );
 
   /// This plan as its script lays it: a cel [wrote] holds no file of
   /// refused, no picture. The run writes no file for a cel none of whose
@@ -263,6 +231,176 @@ extension type AeCelPlan._(ExportCelGroupPlan _plan)
           refused: ExportCelRefusal.noPicture,
         ),
   ]);
+}
+
+/// [fileName] as the disk tells names apart.
+String _onDisk(String fileName) => fileName.toLowerCase();
+
+/// A stack of the list as a file a row ([AeCelPlan]), each in no colour:
+/// the row that numbers its cels, and the ones that ride it, by the cels
+/// the list writes ([_ofTheList]); a row that keeps a time of its own by
+/// the drawings it shows ([_ofItsOwnTime]). A file is the cel's own name
+/// for the row that numbers it or the only one, and that name with the
+/// row's beside it otherwise, past every name [taken] holds.
+class _RowsApart {
+  _RowsApart(this.project, this.listed, this.taken);
+
+  final Project project;
+
+  /// The stack's sheets, on the row that numbers its cels.
+  final List<ExportCelSheet> listed;
+
+  final Set<String> taken;
+
+  Cut get _cut => listed.first.cut;
+
+  Layer get _axis => listed.first.row;
+
+  /// The cels the hand turned off: while one is up, no row of the stack
+  /// shows ([_CanvasLaying._holdsOf]).
+  late final Set<FrameId> _off = {
+    for (final sheet in listed)
+      if (sheet.skipped) sheet.frame.id,
+  };
+
+  late final Map<FrameId, ExportCelSheet> _written = {
+    for (final sheet in listed)
+      if (sheet.written) sheet.frame.id: sheet,
+  };
+
+  /// The rows the stack's cels are of, bottom-up, as the list's cut has them.
+  late final List<Layer> _rows = () {
+    final ids = {
+      for (final sheet in _written.values)
+        for (final member in sheet.look.members)
+          _counterpart(project, sheet.look.cut, member.id, _cut),
+    };
+    return [
+      for (final row in _cut.layers)
+        if (ids.contains(row.id)) row,
+    ];
+  }();
+
+  /// The rows' sheets, bottom-up, past the ones of the list no file is
+  /// written for.
+  Iterable<ExportCelSheet> get sheets => [
+    for (final sheet in listed)
+      if (!sheet.written) sheet,
+    for (final row in _rows)
+      ...celsRideTheAxis(row, _axis) ? _ofTheList(row) : _ofItsOwnTime(row),
+  ];
+
+  /// What [row] shows of each cel the list writes, in the cut that shows it.
+  Iterable<ExportCelSheet> _ofTheList(Layer row) sync* {
+    for (final sheet in _written.values) {
+      final cel = sheet.look;
+      final there = _rowIn(cel.cut, row);
+      final at = cel.members.indexWhere((member) => member.id == there?.id);
+      if (there == null || at < 0) {
+        continue;
+      }
+      if (cel.memberFrames[at] case final frame?) {
+        yield _alone(
+          row,
+          (
+            cut: cel.cut,
+            row: attachedRowAsShown(there, cel.cut.layers),
+            frame: frame,
+          ),
+          celName: sheet.celName,
+          fileName: row.id == _axis.id || _rows.length == 1
+              ? cel.fileName
+              : _claimedBeside(cel.fileName, row),
+        );
+      }
+    }
+  }
+
+  /// The drawings [row] shows, each once: as the first cut of the group to
+  /// show it does, and named by the cel it is first seen with — the stack's
+  /// first where that is none the list writes. One seen with cels the hand
+  /// turned off alone goes with them.
+  Iterable<ExportCelSheet> _ofItsOwnTime(Layer row) sync* {
+    final met = <FrameId>{};
+    for (final cut in linkedCutGroupInTrackOrder(project, cutId: _cut.id)) {
+      final there = _rowIn(cut, row);
+      final axis = _rowIn(cut, _axis);
+      if (there == null || axis == null) {
+        continue;
+      }
+      final shown = attachedRowAsShown(there, cut.layers);
+      for (final block in drawingBlocks(shown.timeline)) {
+        final frame = shown.frameById(block.frameId);
+        final seen = _firstSeen(block, axis);
+        if (frame == null || seen == null || !met.add(frame.id)) {
+          continue;
+        }
+        final cel =
+            _written[exposedFrameIdAt(axis.timeline, seen)] ??
+            _written.values.first;
+        yield _alone(
+          row,
+          (cut: cut, row: shown, frame: frame),
+          celName: frame.celNumber ?? '',
+          fileName: _claimedBeside(cel.fileName, row),
+        );
+      }
+    }
+  }
+
+  /// Where [block] is first seen: past the cels of [axis] the hand turned
+  /// off — null where that is all of it.
+  int? _firstSeen(TimelineDrawingBlock block, Layer axis) {
+    for (var at = block.startIndex; at < block.endIndexExclusive; at += 1) {
+      if (!_off.contains(exposedFrameIdAt(axis.timeline, at))) {
+        return at;
+      }
+    }
+    return null;
+  }
+
+  Layer? _rowIn(Cut cut, Layer row) =>
+      switch (_counterpart(project, _cut, row.id, cut)) {
+        final id? => cut.layers.byId(id),
+        null => null,
+      };
+
+  /// A drawing of [row] by itself, in no colour, as the cut and the row of
+  /// it that show it do: [shown].
+  ExportCelSheet _alone(
+    Layer row,
+    ({Cut cut, Layer row, Frame frame}) shown, {
+    required String celName,
+    required String fileName,
+  }) => ExportCelSheet(
+    cut: _cut,
+    row: row,
+    frame: shown.frame,
+    celName: celName,
+    word: celName,
+    look: ExportCelGroupTask(
+      cut: shown.cut,
+      baseLayer: shown.row,
+      listedUnder: (cut: _cut, axis: _axis),
+      members: [shown.row.copyWith(layerColor: null)],
+      memberFrames: [shown.frame],
+      baseFrame: shown.frame,
+      celName: celName,
+      fileName: fileName,
+    ),
+  );
+
+  /// [fileName] with [row]'s name after it — `A1.png` · `A1_shadow.png` —
+  /// or its first bump no other file has.
+  String _claimedBeside(String fileName, Layer row) {
+    final dot = fileName.lastIndexOf('.');
+    return claimedOutputName(
+      '${fileName.substring(0, dot)}_'
+      '${sanitizeExportFileComponent(row.name)}${fileName.substring(dot)}',
+      taken,
+      keyOf: _onDisk,
+    );
+  }
 }
 
 /// The cuts [aeCompsOf] lays a camera comp for, in its order — the ones a
@@ -308,10 +446,16 @@ LayerId? _counterpart(Project project, Cut listed, LayerId axis, Cut cut) =>
       );
 
 /// One row's cels as a comp: each written cel a frame, in the order the
-/// list meets them, and a last frame of nothing for where none shows — by
-/// the cel of [axis], the row whose blocks show them: itself, or the one it
-/// rides.
-typedef _Bank = ({AeComp comp, LayerId axis, Map<FrameId, int> frameOf});
+/// plan meets them, and a last frame of nothing for where none shows — by
+/// the drawing the row shows. [axis] is the row the list has them on, itself
+/// or the one that numbers its stack: while a cel of it that is [off] is up,
+/// nothing of the stack shows.
+typedef _Bank = ({
+  AeComp comp,
+  LayerId axis,
+  Set<FrameId> off,
+  Map<FrameId, int> frameOf,
+});
 
 /// A row a comp lays, and how: its layer, given the nulls of the comp it is
 /// laid in by folder.
@@ -329,6 +473,7 @@ Map<LayerId, _Bank> _banksIn(
       ?_counterpart(project, listed, row, cut): (
         comp: bank.comp,
         axis: axis,
+        off: bank.off,
         frameOf: bank.frameOf,
       ),
 };
@@ -341,26 +486,32 @@ Map<LayerId, _Bank> _banksOf(
   List<AeComp> comps,
 ) {
   final cels = <LayerId, List<ExportCelSheet>>{};
-  final rows = <LayerId, Layer>{};
+  final off = <LayerId, Set<FrameId>>{};
   for (final sheet in plan.sheets) {
-    if (sheet.cut.id != listed.id || !sheet.written) {
+    if (sheet.cut.id != listed.id) {
       continue;
     }
-    rows[sheet.row.id] = sheet.row;
-    cels.putIfAbsent(sheet.row.id, () => []).add(sheet);
+    if (sheet.skipped) {
+      off.putIfAbsent(sheet.row.id, () => {}).add(sheet.frame.id);
+    }
+    if (sheet.written) {
+      cels.putIfAbsent(sheet.row.id, () => []).add(sheet);
+    }
   }
   return {
     for (final MapEntry(key: id, value: sheets) in cels.entries)
-      id: _bank(listed, rows[id]!, sheets, comps),
+      id: _bank(sheets, comps, off: off),
   };
 }
 
+/// The written [sheets] of one row as its cel comp, made into [comps]. [off]
+/// is the cels the hand turned off, by the row the list has them on.
 _Bank _bank(
-  Cut listed,
-  Layer row,
   List<ExportCelSheet> sheets,
-  List<AeComp> comps,
-) {
+  List<AeComp> comps, {
+  required Map<LayerId, Set<FrameId>> off,
+}) {
+  final ExportCelSheet(:row, cut: listed, :look) = sheets.first;
   final comp = AeComp(
     name: '${row.name} cels',
     width: listed.canvasSize.width,
@@ -376,9 +527,11 @@ _Bank _bank(
     ],
   );
   comps.add(comp);
+  final axis = look.bundleAxis.id;
   return (
     comp: comp,
-    axis: sheets.first.look.bundleAxis.id,
+    axis: axis,
+    off: off[axis] ?? const {},
     frameOf: {
       for (var frame = 0; frame < sheets.length; frame += 1)
         sheets[frame].frame.id: frame,
@@ -550,7 +703,7 @@ class _CanvasLaying {
       }
       final bank = banks[row.id];
       if (bank != null) {
-        final holds = _holdsOf(bank);
+        final holds = _holdsOf(row, bank);
         if (holds != null) {
           shown.add((row, (nulls) => _celLayer(row, bank, holds, nulls)));
         }
@@ -954,32 +1107,24 @@ class _CanvasLaying {
     );
   }
 
-  /// Where the blocks of [bank]'s axis show which of its cels: a hold at
-  /// every frame the shown cel changes, the cel comp's last, empty frame
-  /// where none of its cels shows. Null when none ever shows in the comp.
-  List<({int frame, int source})>? _holdsOf(_Bank bank) {
+  /// Which cel of its [bank] [row] shows where: a hold at every frame that
+  /// changes, the cel comp's last, empty frame where it shows none of them.
+  /// Null when none ever shows in the comp.
+  List<({int frame, int source})>? _holdsOf(Layer row, _Bank bank) {
     final axis = cut.layers.byId(bank.axis);
     if (axis == null) {
       return null;
     }
+    final shown = attachedRowAsShown(row, cut.layers).timeline;
     final blank = bank.comp.frames - 1;
     final holds = <({int frame, int source})>[];
-    void hold(int frame, int source) {
-      if (frame >= frames) {
-        return;
-      }
-      if (holds.isNotEmpty && holds.last.frame == frame) {
-        holds.removeLast();
-      }
+    for (var frame = 0; frame < frames; frame += 1) {
+      final source = bank.off.contains(exposedFrameIdAt(axis.timeline, frame))
+          ? blank
+          : bank.frameOf[exposedFrameIdAt(shown, frame)] ?? blank;
       if (holds.isEmpty || holds.last.source != source) {
         holds.add((frame: frame, source: source));
       }
-    }
-
-    hold(0, blank);
-    for (final block in drawingBlocks(axis.timeline)) {
-      hold(block.startIndex, bank.frameOf[block.frameId] ?? blank);
-      hold(block.endIndexExclusive, blank);
     }
     return holds.any((each) => each.source != blank) ? holds : null;
   }

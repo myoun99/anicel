@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -70,12 +71,13 @@ void main() {
   Frame frame(String id, String name) =>
       Frame(id: FrameId(id), duration: 1, name: name);
 
-  /// A (two cels), [ridingA] on it · B (one) · a paper row · a direction
-  /// row, the camera [camera].
+  /// A (two cels, a frame each unless [timelineOfA] says), [ridingA] on it ·
+  /// B (one) · a paper row · a direction row, the camera [camera].
   EditorSessionManager film({
     List<Layer> seLayers = const [],
     List<LayerEffect> effectsOfA = const [],
     LayerColor? colourOfA,
+    Map<int, TimelineExposure>? timelineOfA,
     Layer? ridingA,
     AudioConformStore? sounds,
     CutCamera? camera,
@@ -113,6 +115,7 @@ void main() {
                   id: const LayerId('a'),
                   name: 'A',
                   frames: [frame('a1', '1'), frame('a2', '2')],
+                  timeline: timelineOfA,
                   effects: effectsOfA,
                   layerColor: colourOfA,
                   mark: key,
@@ -379,6 +382,75 @@ void main() {
     final script = File('${temp.path}/CUT1.jsx').readAsStringSync();
     expect(script, contains('footage("A1_S.png")'));
     expect(script, isNot(contains('A2_S.png')));
+  });
+
+  testWidgets('a drawing of a free attach row its base\'s cel is held '
+      'through goes out in a file of its own, and is named in the script', (
+    tester,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('qa-ae-script-free');
+    deleteAfterSessionEnds(temp);
+    final session = film(
+      timelineOfA: const {
+        0: TimelineExposure.drawing(FrameId('a1'), length: 2),
+      },
+      ridingA: Layer(
+        id: const LayerId('s'),
+        name: 'S',
+        mark: key,
+        frames: [frame('s1', '1'), frame('s2', '2')],
+        timeline: const {
+          0: TimelineExposure.drawing(FrameId('s1'), length: 1),
+          1: TimelineExposure.drawing(FrameId('s2'), length: 1),
+        },
+        attachedToLayerId: const LayerId('a'),
+        attachedMode: AttachedMode.free,
+      ),
+    );
+    addTearDown(session.dispose);
+    draw(session);
+    for (final (cel, at) in [('s1', 3), ('s2', 5)]) {
+      session.renderCaches.brushFrameStore.storeBakedSurface(
+        session.brushFrameKeyForCut(
+          session.cutById(cutId)!,
+          const LayerId('s'),
+          FrameId(cel),
+        ),
+        dot(black, at, at),
+      );
+    }
+
+    final state = await pumpAeScript(tester, session, temp);
+    await tester.runAsync(state.export);
+    await tester.pump();
+
+    expect(filesWrittenUnder(temp), [
+      'A1.png',
+      'A1_S.png',
+      'A1_S_2.png',
+      'B1.png',
+      'CUT1.jsx',
+    ]);
+    await tester.runAsync(() async {
+      for (final (file, ink) in [
+        ('A1.png', 1),
+        ('A1_S.png', 3),
+        ('A1_S_2.png', 5),
+      ]) {
+        expect(
+          {
+            for (final at in [1, 3, 5])
+              if (await alphaOf(File('${temp.path}/$file'), at, at) > 0) at,
+          },
+          {ink},
+          reason: file,
+        );
+      }
+    });
+    expect(
+      File('${temp.path}/CUT1.jsx').readAsStringSync(),
+      contains('footage("A1_S_2.png")'),
+    );
   });
 
   testWidgets('a cel is the drawing alone — no paper under it, its ground '

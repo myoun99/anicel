@@ -1262,8 +1262,9 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// Whether the tab stood on lays what the hand laid over a cel in its
   /// file — the band's directions, camera and guides. Not the AE Script's:
-  /// there each is a guide layer of its own, never in a cel
-  /// (ae-script-export-Q3 「AE 가이드 레이어로 따로」).
+  /// there a direction and the camera's path are guide layers of their own,
+  /// never in a cel (ae-script-export-Q3 「AE 가이드 레이어로 따로」), and
+  /// the guides, of the Cels list's band alone, are not laid.
   bool get _laysOverCels => _tab == ExportTab.cels;
 
   /// Whether the tab stood on writes the cels the Cels list picks.

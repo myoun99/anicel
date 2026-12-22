@@ -78,10 +78,11 @@ class ExportCelGroupTask {
   /// the label on the file.
   final Layer baseLayer;
 
-  /// Where the export WINDOW lists this cel, when that is another cut than
-  /// the one it is composited in — a 겸용 group's cel shown by a sibling
-  /// (F-300): the cut the plan was laid from and the bundle's axis there.
-  /// Null where [cut] and [baseLayer] are those themselves.
+  /// Where the export WINDOW lists this cel, when that is not where it is
+  /// composited: a 겸용 group's cel shown by a sibling (F-300), or a row of
+  /// a stack the AE Script tab lays by itself (`AeCelPlan`) — the cut the
+  /// plan was laid from and the bundle's axis there. Null where [cut] and
+  /// [baseLayer] are those themselves.
   ///
   /// The window thinks in the cut it stands on (유저: 「출력창은 현재컷을
   /// 기준으로 생각하긴한다만」) — its list is one cut's rows, a tick answers
@@ -365,6 +366,13 @@ class ExportCelGroupPlan {
   int get length => writtenCels.length + writtenDocuments.length;
 }
 
+/// Whether [member]'s cels are [axis]'s, one for one: [axis] itself, or a
+/// SYNCED attach row riding it. Any other row of a stack keeps a time of its
+/// own — a cel of [axis] may be up through several of its drawings.
+bool celsRideTheAxis(Layer member, Layer axis) =>
+    member.id == axis.id ||
+    isSyncedAttachedLayer(member) && member.attachedToLayerId == axis.id;
+
 /// The frame [member] contributes to the cel numbered by [baseFrame] of
 /// the axis layer [base]:
 /// - the axis itself is the frame;
@@ -397,7 +405,7 @@ Frame? celGroupMemberFrame({
     return layer.frameById(id);
   }
 
-  if (isSyncedAttachedLayer(member) && member.attachedToLayerId == base.id) {
+  if (celsRideTheAxis(member, base)) {
     return byId(member, member.baseFrameLinks[baseFrame.id]);
   }
   final firstExposure = firstExposureOf(base, baseFrame.id);
