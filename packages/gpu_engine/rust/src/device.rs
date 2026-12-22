@@ -1409,6 +1409,12 @@ impl Engine {
         self.thread.is_here()
     }
 
+    /// Whether it is timed ([`gpu_engine_timed`]).
+    #[cfg(test)]
+    pub(crate) fn is_timed(&self) -> bool {
+        self.thread.took.timed()
+    }
+
     /// What stands in the place of a page a pool gave back
     /// (`kernels/pool`): one buffer of [`NO_PAGE_BYTES`], made with the
     /// engine, in the place of each — a `TileAt` names a page by its place

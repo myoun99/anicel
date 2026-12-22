@@ -370,13 +370,18 @@ pub(crate) fn stored(tiles: &[Vec<u8>]) -> (Pool, Vec<TileAt>) {
 /// What the calling thread's next done on `engine` is told
 /// (`Engine::done_then`): the bodies it handed over unwaited through, or
 /// the first that failed and why, and the GPU done with what they
-/// submitted.
+/// submitted — and, on an engine that is timed, once what its stamps read
+/// is told too ([`crate::clock::Clock::all_home`]).
 pub(crate) fn done_here(engine: &Engine) -> Result<(), String> {
     let (tell, told) = std::sync::mpsc::channel();
     engine.done_then(move |done| {
         let _ = tell.send(done);
     });
-    told.recv().expect("a done is told, once")
+    let done = told.recv().expect("a done is told, once");
+    if let (true, Some(clock)) = (engine.is_timed(), &engine.queue.clock) {
+        clock.all_home();
+    }
+    done
 }
 
 /// Work for a test to hand the GPU ahead of, or beside, what it times:

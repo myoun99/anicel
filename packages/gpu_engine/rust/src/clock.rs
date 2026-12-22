@@ -25,7 +25,7 @@
 //! first command to where it was through with its last — a submit queued
 //! behind another starts when that one is done, so the time is its own.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 /// How many stamped submits may wait to be read at once: past them a
@@ -47,11 +47,13 @@ pub(crate) struct Clock {
 }
 
 /// A clock's stamps: those free, and how many are out — on the GPU, or
-/// written and not yet read.
+/// written and not yet told.
 #[derive(Default)]
 struct Kept {
     free: Mutex<Vec<Stamps>>,
     out: Mutex<usize>,
+    /// Woken as each comes home.
+    home: Condvar,
 }
 
 impl Clock {
@@ -98,17 +100,40 @@ impl Clock {
     pub(crate) fn read_after(&self, stamps: Stamps, told: impl FnOnce(Option<Duration>) + Send + 'static) {
         let (read, kept, period) = (stamps.read.clone(), self.stamps.clone(), self.period);
         read.map_async(wgpu::MapMode::Read, .., move |mapped| {
-            *lock(&kept.out) -= 1;
-            let view = match (mapped, stamps.read.get_mapped_range(..)) {
-                (Ok(()), Ok(view)) => view,
-                _ => return told(None),
+            let ticks = match (mapped, stamps.read.get_mapped_range(..)) {
+                (Ok(()), Ok(view)) => Some(ticks_of(&view)),
+                _ => None,
             };
-            let ticks = ticks_of(&view);
-            drop(view);
-            stamps.read.unmap();
-            lock(&kept.free).push(stamps);
-            told(Some(Duration::from_secs_f64(ticks as f64 * period / 1e9)));
+            if ticks.is_some() {
+                stamps.read.unmap();
+                lock(&kept.free).push(stamps);
+            }
+            told(ticks.map(|ticks| Duration::from_secs_f64(ticks as f64 * period / 1e9)));
+            // Home once told: who waits for them reads what they told.
+            *lock(&kept.out) -= 1;
+            kept.home.notify_all();
         });
+    }
+
+    /// Waits till every stamp out is home, what it read told.
+    ///
+    /// A done told says nothing of it: the closures one poll finds
+    /// finished are taken under wgpu's lock and called after it, and two
+    /// threads poll — the engine's own as it submits, and its
+    /// [`crate::device::Poll`]'s —, so the one that took the stamps' may
+    /// still be about to call them as the other calls the done's
+    /// (`testing::done_here`, card
+    /// the-walks-door-pin-hears-nothing-under-load, 2026-12-22).
+    #[cfg(test)]
+    pub(crate) fn all_home(&self) {
+        let out = lock(&self.stamps.out);
+        let long = Duration::from_secs(60);
+        let (out, waited) = self
+            .stamps
+            .home
+            .wait_timeout_while(out, long, |out| *out > 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        assert!(!waited.timed_out(), "{} stamps still out {long:?} after the GPU was done", *out);
     }
 
     /// Stamps of this clock's that are not out — made where none is free,
@@ -245,5 +270,39 @@ mod tests {
             crate::testing::done_here(&engine).expect("the GPU done");
             assert_eq!(kept(), (0, 1), "a timed submit's stamps, read, kept for the next");
         }
+    }
+
+    // Two threads poll, and one may hear the GPU done while the other is
+    // still telling what stamps read: a test's done on a timed engine waits
+    // for both, and reads what they told whichever came first.
+    #[test]
+    fn a_tests_done_waits_for_stamps_another_thread_is_telling() {
+        use std::sync::mpsc::{RecvTimeoutError, channel};
+        let turn = crate::testing::a_device_of_its_own();
+        let engine = &turn.engine();
+        let Some(clock) = engine.queue.clock.clone() else {
+            return;
+        };
+        // SAFETY: a live engine.
+        unsafe { crate::device::gpu_engine_timed(std::ptr::from_ref(engine), true) };
+        let (telling, begun) = channel();
+        let (go, goes) = channel::<()>();
+        let stamps = clock.taken(engine.device(), true).expect("in the room");
+        clock.read_after(stamps, move |_| {
+            telling.send(()).expect("the test waits for it");
+            let _ = goes.recv();
+        });
+        std::thread::scope(|threads| {
+            threads.spawn(|| engine.device().poll(wgpu::PollType::Poll).expect("a poll"));
+            begun.recv().expect("the poll tells the stamps");
+            let (tell, told) = channel();
+            threads.spawn(move || tell.send(crate::testing::done_here(engine)));
+            let early = told.recv_timeout(Duration::from_millis(300));
+            // Let go of first: a red waits for its threads too.
+            go.send(()).expect("the stamps are being told");
+            assert!(matches!(early, Err(RecvTimeoutError::Timeout)), "⛔done with stamps still being told: {early:?}");
+            told.recv().expect("told").expect("the GPU done");
+        });
+        assert_eq!(*lock(&clock.stamps.out), 0, "every stamp home");
     }
 }
