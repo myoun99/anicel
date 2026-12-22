@@ -20,6 +20,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/unread_json.dart';
 
 /// THE ONE LAW of what a 동기컷 shares (I-150-Q3) — `syncedCopy` — and the
 /// write that keeps the cuts of a sync one (`projectWithItsSyncsAligned`).
@@ -44,6 +45,14 @@ void main() {
     name: name,
     kind: LayerKind.instruction,
     frames: const [],
+  );
+
+  Layer unread(String id) => Layer(
+    id: LayerId(id),
+    name: 'Later',
+    kind: LayerKind.unread,
+    frames: const [],
+    unread: UnreadJson(const {'kind': 'later'}, kind: 'later'),
   );
 
   Cut cut(
@@ -101,10 +110,9 @@ void main() {
         layers: [
           cel('y-a'),
           direction('y-d', 'Old'),
-          direction('y-d2', 'Gone'),
         ],
       );
-      final registry = linked([('x-a', 'y-a')]);
+      final registry = linked([('x-a', 'y-a'), ('x-d', 'y-d')]);
 
       final copy = syncedCopy(
         source,
@@ -193,25 +201,31 @@ void main() {
       expect(copy.layers[2].folderId, isNull);
     });
 
-    test('a direction row the other cut lacks is made there, under the id '
-        'a redo makes again', () {
-      final source = cut(
+    // ↩️A direction row's too, which linked nowhere until F-744 (유저
+    // 2026-12-22: 「글로벌아닌이상 링크되야하고」).
+    test('a row this build cannot read is the one of its place in the other '
+        'cut — made there where it lacks it, under the id a redo makes '
+        'again, and gone where the source lacks it', () {
+      final two = cut(
         x,
         name: '12',
-        layers: [direction('x-d', 'D1'), direction('x-d2', 'D2')],
+        layers: [unread('x-u'), unread('x-u2')],
       );
-      final onto = cut(y, name: '7', layers: [direction('y-d', 'D1')]);
+      final one = cut(y, name: '7', layers: [unread('y-u')]);
 
-      final rows = syncedRowsOf(
-        source,
-        onto: onto,
-        registry: LayerLinkRegistry.empty,
+      expect(
+        syncedRowsOf(two, onto: one, registry: LayerLinkRegistry.empty),
+        {
+          const LayerId('x-u'): const LayerId('y-u'),
+          const LayerId('x-u2'): syncedRowId(two.layers.last, y),
+        },
       );
-
-      expect(rows, {
-        const LayerId('x-d'): const LayerId('y-d'),
-        const LayerId('x-d2'): syncedRowId(source.layers.last, y),
-      });
+      final copy = syncedCopy(
+        one,
+        onto: two,
+        rowOf: syncedRowsOf(one, onto: two, registry: LayerLinkRegistry.empty),
+      );
+      expect([for (final row in copy.layers) row.id.value], ['x-u']);
     });
   });
 
