@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -171,6 +172,45 @@ void main() {
     }
     inkTheCurrentCel(s);
     expect(sheets(), everyElement(contains('SYMBOL_TICK')));
+  });
+
+  testWidgets('what a sheet takes off its frames is said once, not by the '
+      'same sheet laid again', (tester) async {
+    final s = session();
+    for (final cel in ['a-1', 'b-1', 't-1']) {
+      inkCel(
+        s,
+        s.brushFrameKeyForCut(
+          cutOf(s),
+          LayerId(cel.split('-').first),
+          FrameId(cel),
+        ),
+        canvasSize: cutOf(s).canvasSize,
+        at: CanvasPoint(x: 10, y: 10),
+        size: 4,
+      );
+    }
+    final sheet = DigitalSheet(
+      cut: '301',
+      duration: 24,
+      action: [
+        (name: 'A', cels: [cel(0, 24, '2')]),
+        (name: 'B', cels: [cel(0, 24, '1')]),
+      ],
+      cell: [
+        (name: 'A', cels: [cel(0, 24, '2')]),
+      ],
+    );
+    List<({String row, int count})> off() => s.digitalSheets.picturesOnNoFrame(
+      cut301,
+      s.digitalSheets.lay(sheet, cutId: cut301).picturesOff,
+    );
+    expect(
+      off(),
+      [(row: 'A', count: 1), (row: 'A', count: 1)],
+      reason: 'the 원화 A and the 동화 A, once each — B lost a blank cel',
+    );
+    expect(off(), isEmpty);
   });
 
   // 🐛2026-12-22 (상담): the A it had stayed an LO.

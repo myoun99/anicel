@@ -1427,6 +1427,87 @@ void main() {
     });
   });
 
+  // 🐛2026-12-23 (검증/서피스): a drawing on a row's first cel, which nobody
+  // had named, was nowhere on the timeline under a sheet, and nothing said so.
+  group('a picture the sheet has no cel for', () {
+    Future<void> says(WidgetTester tester, String rows) async {
+      final notice = await openImportWarnings(tester);
+      expect(
+        find.descendant(
+          of: notice,
+          matching: find.textContaining(': $rows', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Cut said(String number, List<(String, int)> cels) => cut(number, [
+      row('A', cels),
+    ], duration: 12);
+
+    for (final (how, inked) in [
+      ('drawn on is in its row, on no frame — and said', true),
+      ('blank is said of nowhere', false),
+    ]) {
+      testWidgets('one $how', (tester) async {
+        final session = await open(
+          tester,
+          [writeXdts('c012.xdts', said('12', [('2', 12)]))],
+          cuts: [said('12', [('1', 12)])],
+          before: (session) {
+            if (inked) {
+              session.selectLayer(const LayerId('row-A'));
+              inkTheCurrentCel(session);
+            }
+          },
+        );
+        await import(tester);
+        final laid = session.layerById(const LayerId('row-A'))!;
+        expect(blocks(laid), ['0+12 2']);
+        expect(laid.frames.map((cel) => cel.name), ['1', '2']);
+        if (inked) {
+          await says(tester, 'A ${strings.exCelCount(1)}');
+        } else {
+          expect(importWarningsButton, findsNothing);
+        }
+      });
+    }
+
+    testWidgets('brought with the sheet is said as well', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2', 'A3', 'A4']);
+      await open(
+        tester,
+        [
+          ...pictures,
+          writeXdts('c012.xdts', said('12', [('1', 6), ('2', 6)])),
+        ],
+        cuts: [cut('1', const [])],
+      );
+      await import(tester);
+      await says(tester, 'A ${strings.exCelCount(2)}');
+    });
+
+    testWidgets('is said of nowhere where the sheet of a cut 겸용 with it has '
+        'one', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2', 'A3']);
+      final session = await open(
+        tester,
+        [
+          ...pictures,
+          writeTdts('all.tdts', [
+            said('12', [('1', 6), ('2', 6)]),
+            said('57', [('3', 12)]),
+          ]),
+        ],
+        cuts: [cut('1', const [])],
+      );
+      await import(tester);
+      expect(blocks(cutNamed(session, '57').layers.first), ['0+12 3']);
+      expect(importWarningsButton, findsNothing);
+    });
+  });
+
   testWidgets('a sheet switched off leaves the pictures as they come in '
       'alone', (tester) async {
     final picture = (await tester.runAsync(

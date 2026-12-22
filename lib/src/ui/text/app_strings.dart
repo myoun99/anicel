@@ -2811,6 +2811,12 @@ enum AppStrings {
     'imSheetSoundsLostTemplate',
   ).replaceAll('{name}', sheet).replaceAll('{sounds}', sounds);
 
+  /// The pictures a laid sheet has no cel for, by their rows: in the row
+  /// still, on no frame.
+  String imSheetPicturesOff(String sheet, String rows) => _s(
+    'imSheetPicturesOffTemplate',
+  ).replaceAll('{name}', sheet).replaceAll('{rows}', rows);
+
   /// A sheet whose camera has a frame of another size, its moves read as
   /// words alone.
   String brExportNotWritten(Object error) =>
@@ -4672,6 +4678,9 @@ enum AppStrings {
     'imSheetSoundsLostTemplate':
         '{name}: no line on the sheet for these sounds, so they came off — '
         '{sounds}',
+    'imSheetPicturesOffTemplate':
+        '{name}: no cel on the sheet for some pictures — they are in their '
+        'layers, on no frame: {rows}',
     'brExportNotWrittenTemplate': 'Could not write the brush file: {error}',
     'brExportedOneTemplate': 'Exported "{name}".',
     'brExportedManyTemplate': 'Exported {count} brushes.',
@@ -7173,6 +7182,8 @@ enum AppStrings {
         '{name}: {row} に同じ番号のセルがないため、タイムラインには置かずレイヤーに追加しました — {cels}',
     'imSheetSoundsLostTemplate':
         '{name}: シートに対応するセリフがないため、音声が外れました — {sounds}',
+    'imSheetPicturesOffTemplate':
+        '{name}: シートに対応するセルがない絵は、タイムラインには置かずレイヤーに入っています — {rows}',
     'brExportNotWrittenTemplate': 'ブラシファイルを書き込めませんでした: {error}',
     'brExportedOneTemplate': '「{name}」を書き出しました。',
     'brExportedManyTemplate': 'ブラシを{count}個書き出しました。',
@@ -9706,6 +9717,8 @@ enum AppStrings {
         '{name}: {row}에 같은 번호의 셀이 없어, 타임라인에는 놓지 않고 레이어에만 넣었습니다 — {cels}',
     'imSheetSoundsLostTemplate':
         '{name}: 시트에 맞는 대사가 없어 소리가 빠졌습니다 — {sounds}',
+    'imSheetPicturesOffTemplate':
+        '{name}: 시트에 맞는 셀이 없는 그림은 타임라인에 놓이지 않고 레이어에만 있습니다 — {rows}',
     'brExportNotWrittenTemplate': '브러시 파일을 쓰지 못했습니다: {error}',
     'brExportedOneTemplate': '브러시 「{name}」 내보냈습니다.',
     'brExportedManyTemplate': '브러시 {count}개를 내보냈습니다.',
@@ -12464,6 +12477,9 @@ enum AppStrings {
     'imSheetSoundsLostTemplate':
         '{name} : aucune réplique de la feuille pour ces sons, ils ont été '
         'retirés — {sounds}',
+    'imSheetPicturesOffTemplate':
+        '{name} : aucun cellulo de la feuille pour certains dessins — dans '
+        'leurs calques, sur aucune image : {rows}',
     'brExportNotWrittenTemplate':
         'Impossible d’écrire le fichier de pinceaux : {error}',
     'brExportedOneTemplate': 'Pinceau exporté : « {name} ».',
@@ -14921,6 +14937,8 @@ enum AppStrings {
         '{name}：{row} 中没有相同编号的赛璐珞，未放到时间轴上，仅添加到图层 — {cels}',
     'imSheetSoundsLostTemplate':
         '{name}：摄影表中没有对应的台词，声音已移除 — {sounds}',
+    'imSheetPicturesOffTemplate':
+        '{name}：摄影表中没有对应赛璐珞的图画未放到时间轴上，仅保留在图层中 — {rows}',
     'brExportNotWrittenTemplate': '无法写入画笔文件：{error}',
     'brExportedOneTemplate': '已导出画笔“{name}”。',
     'brExportedManyTemplate': '已导出 {count} 个画笔。',
@@ -17310,6 +17328,8 @@ enum AppStrings {
     'imCelsOnNoFrameTemplate':
         '{name}：{row} 中沒有相同編號的賽璐珞，未放到時間軸上，僅新增到圖層 — {cels}',
     'imSheetSoundsLostTemplate': '{name}：攝影表中沒有對應的台詞，聲音已移除 — {sounds}',
+    'imSheetPicturesOffTemplate':
+        '{name}：攝影表中沒有對應賽璐珞的圖畫未放到時間軸上，僅保留在圖層中 — {rows}',
     'brExportNotWrittenTemplate': '無法寫起筆刷檔案：{error}',
     'brExportedOneTemplate': '已匯出筆刷「{name}」。',
     'brExportedManyTemplate': '已匯出 {count} 個筆刷。',

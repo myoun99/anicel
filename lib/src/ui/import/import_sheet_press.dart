@@ -361,25 +361,52 @@ final class _Press {
     for (final asked in _sheets) {
       _takeStock(_cutOf(asked));
     }
+    final came = <({_AskedSheet sheet, DigitalSheetLaid laid})>[];
     for (final asked in _sheets) {
       try {
         if (_layOne(asked) case final laid?) {
           tally
             ..imported += 1
             ..done.add(asked.key);
-          if (laid.soundsLost.isNotEmpty) {
-            tally.warnOf(
-              asked.name,
-              AppText.strings.imSheetSoundsLost(
-                asked.name,
-                laid.soundsLost.map(mediaFileName).join(', '),
-              ),
-            );
-          }
+          came.add((sheet: asked, laid: laid));
         }
       } on Object catch (error) {
         tally.warnAll([ImportWarning.fileUnreadable(asked.name, '$error')]);
       }
+    }
+    for (final (:sheet, :laid) in came) {
+      _sayWhatCameOff(laid, sheet, tally);
+    }
+  }
+
+  /// What [asked] could not keep, [laid] with every other of its press.
+  void _sayWhatCameOff(
+    DigitalSheetLaid laid,
+    _AskedSheet asked,
+    _ImportTally tally,
+  ) {
+    final name = asked.name;
+    if (laid.soundsLost.isNotEmpty) {
+      tally.warnOf(
+        name,
+        AppText.strings.imSheetSoundsLost(
+          name,
+          laid.soundsLost.map(mediaFileName).join(', '),
+        ),
+      );
+    }
+    final off = _session.digitalSheets.picturesOnNoFrame(
+      _cutOf(asked)!,
+      laid.picturesOff,
+    );
+    if (off.isNotEmpty) {
+      tally.warnOf(
+        name,
+        AppText.strings.imSheetPicturesOff(name, [
+          for (final (:row, :count) in off)
+            '$row ${AppText.strings.exCelCount(count)}',
+        ].join(', ')),
+      );
     }
   }
 
