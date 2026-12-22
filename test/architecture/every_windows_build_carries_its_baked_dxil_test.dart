@@ -33,6 +33,15 @@ void main() {
     expect(bake, contains('flutter test tool/bake_dxil_test.dart'));
   });
 
+  // 관제 12-22, card the-arm64-bake-ends-before-its-test-does: on Windows
+  // `flutter test` says nothing of a test process that crashed.
+  test('a model that fails says how its test process ended', () {
+    expect(bake, contains('flutter test tool/bake_dxil_test.dart -v'));
+    expect(bake, contains(r'code=${PIPESTATUS[0]}'));
+    expect(bake, contains('exited with code='));
+    expect(bake, contains(r'exit "$code"'));
+  });
+
   test('for every model from 6.0 to 6.8', () {
     final models = RegExp(r"^models='([^']*)'\r?$", multiLine: true)
         .firstMatch(bake)
