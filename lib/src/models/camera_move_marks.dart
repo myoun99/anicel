@@ -28,23 +28,30 @@ typedef CameraTrailStretch = ({int from, int to});
 /// What is written over a stretch of the trails.
 typedef CameraMoveWords = ({CameraTrailStretch over, String text});
 
-/// The arrowheads of [moves] on each of [trails] — four, a frame's corners'
-/// — and the words of [said], in [layer], among what is already [drawn] of
-/// the camera's work ([cameraWorkMarks]): the words stand clear of its
-/// words, across as few of its frames' sides as they can.
+/// A camera's moves as a surface tells them: along the [trails] of its
+/// frame's four corners there, an arrowhead at the end of each of [moves]
+/// and the words of [said].
+typedef CameraMovesTold = ({
+  List<List<Offset>> trails,
+  Iterable<CameraTrailStretch> moves,
+  Iterable<CameraMoveWords> said,
+});
+
+/// What is [told], in [layer], among what is already [drawn] of the
+/// camera's work ([cameraWorkMarks]): the words stand clear of its words,
+/// across as few of its frames' sides as they can.
 ///
 /// The words run along a trail, over its line, as the timeline writes a
 /// move over the line between two keys. Which corner's, and where along it,
 /// is whatever covers the least — and none at all where no trail has room
 /// for them between the keys, or every place is written on already.
-Iterable<SheetMark> cameraMoveMarks({
-  required List<List<Offset>> trails,
-  required Iterable<CameraTrailStretch> moves,
+Iterable<SheetMark> cameraMoveMarks(
+  CameraMovesTold told, {
   required CameraMarkSizes sizes,
   required SheetPaintLayer layer,
-  Iterable<CameraMoveWords> said = const [],
   Iterable<SheetMark> drawn = const [],
 }) sync* {
+  final (:trails, :moves, :said) = told;
   for (final move in moves) {
     for (final trail in trails) {
       final head = _arrowhead(_TrailWalk(trail, move), sizes.arrowHead);

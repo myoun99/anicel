@@ -55,9 +55,11 @@ void main() {
     final over = (from: 0, to: walk.length - 1);
     final trails = trailsAlong(walk);
     return cameraMoveMarks(
-      trails: trails,
-      moves: [over],
-      said: [for (final text in called) (over: over, text: text)],
+      (
+        trails: trails,
+        moves: [over],
+        said: [for (final text in called) (over: over, text: text)],
+      ),
       drawn: [
         for (final trail in trails)
           SheetStroke(

@@ -313,23 +313,25 @@ Iterable<SheetMark> cameraPathMarks(
   return [
     ...work,
     ...cameraMoveMarks(
-      trails: trails,
-      moves: [
-        for (final move in path.moves) ?path.stretchOf(move, first, last),
-      ],
-      said: [
-        for (final move in cameraMovesRunTogether(path.moves))
-          if (path.stretchOf(move, first, last) case final over?)
-            (
-              over: over,
-              text: cameraMoveLine(
-                move,
-                defById: defById,
-                keyNames: keyNames,
-                toward: '→',
+      (
+        trails: trails,
+        moves: [
+          for (final move in path.moves) ?path.stretchOf(move, first, last),
+        ],
+        said: [
+          for (final move in cameraMovesRunTogether(path.moves))
+            if (path.stretchOf(move, first, last) case final over?)
+              (
+                over: over,
+                text: cameraMoveLine(
+                  move,
+                  defById: defById,
+                  keyNames: keyNames,
+                  toward: '→',
+                ),
               ),
-            ),
-      ],
+        ],
+      ),
       drawn: work,
       sizes: sizes,
       layer: layer,

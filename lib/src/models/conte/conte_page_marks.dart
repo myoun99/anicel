@@ -592,8 +592,7 @@ Iterable<SheetMark> conteCameraMarksOf(
     crossed: false,
   ).followedBy(
     cameraMoveMarks(
-      trails: trails,
-      moves: work.moves,
+      (trails: trails, moves: work.moves, said: const []),
       sizes: _cameraSizes,
       layer: SheetPaintLayer.picture,
     ),
