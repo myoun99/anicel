@@ -240,6 +240,65 @@ void main() {
     expect(gapOf(s, b), 15, reason: 'its end held: 10 + 8 - 3');
   });
 
+  // 🗣️I-237 (유저 2026-12-22): 「블록 앞엣지로 뒤로 밀어서 뒤에거
+  // 없앨수있듯이, 앞으로 당겨서 앞에거 없앨수있게」.
+  test('pulled forward past the cut in front, that cut is gone and the '
+      'dragged one starts where the edge stands — one undo puts it back', () {
+    final s = open([cutOf(a, 10), cutOf(b, 8), cutOf(c, 6)]);
+    final end = movieEnd(s);
+
+    pull(s, c, -8);
+    expect(cutsOn(s), [a, c]);
+    expect([durationOf(s, a), durationOf(s, c)], [10, 14]);
+    expect(movieEnd(s), end);
+    s.historyManager.undo();
+    expect(cutsOn(s), [a, b, c]);
+    expect([durationOf(s, a), durationOf(s, b), durationOf(s, c)], [10, 8, 6]);
+
+    pull(s, c, -11);
+    expect(cutsOn(s), [a, c]);
+    expect([durationOf(s, a), durationOf(s, c)], [7, 17]);
+    expect(movieEnd(s), end);
+    s.historyManager.undo();
+
+    pull(s, c, -99);
+    expect(cutsOn(s), [c]);
+    expect(durationOf(s, c), 24);
+    expect(gapOf(s, c), 0);
+    expect(movieEnd(s), end);
+  });
+
+  test('the empty frames it crosses go with the cuts, and what is left of '
+      'one it stops in stands in front of it', () {
+    final s = open([cutOf(a, 10), cutOf(b, 8, gap: 4), cutOf(c, 6, gap: 2)]);
+    final end = movieEnd(s);
+
+    pull(s, c, -11);
+    expect(cutsOn(s), [a, c]);
+    expect(durationOf(s, a), 10);
+    expect(gapOf(s, c), 3, reason: 'a ends at 10 and the edge stands at 13');
+    expect(durationOf(s, c), 17);
+    expect(movieEnd(s), end);
+  });
+
+  test('a cut in front holds the edge at its camera keys\' floor until it '
+      'has passed the cut whole', () {
+    final s = open([cutOf(a, 8, keys: [0, 4, 7]), cutOf(b, 10)]);
+
+    pull(s, b, -5);
+    expect(durationOf(s, a), 3);
+    s.historyManager.undo();
+
+    pull(s, b, -7);
+    expect(durationOf(s, a), 3, reason: 'held at the floor');
+    expect(durationOf(s, b), 15);
+    s.historyManager.undo();
+
+    pull(s, b, -8);
+    expect(cutsOn(s), [b]);
+    expect(durationOf(s, b), 18);
+  });
+
   test('the cut the session stands in can go, and the session stands in '
       'a cut that stays', () {
     final s = open([cutOf(a, 10), cutOf(b, 8), cutOf(c, 6)]);

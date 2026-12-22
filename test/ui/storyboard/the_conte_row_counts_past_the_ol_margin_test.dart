@@ -14,6 +14,8 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/storyboard_coverage.dart';
+import 'package:anicel/src/models/timeline_coverage.dart'
+    show TimelineBlockEdge;
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
@@ -23,6 +25,8 @@ import 'package:anicel/src/ui/dialogs/rename_frame_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
+import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart'
+    show timelineDragPreviewLayerFor;
 import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
     show timelineFrameEdge;
 
@@ -171,6 +175,35 @@ void main() {
     expect(session.rangeSelections.selectionBlocksToDeleteByLayer(), {
       const LayerId('sb-b'): [18],
     });
+  });
+
+  // I-237: a front edge pulled forward takes the panels it passes — and the
+  // のりしろ before the first is none of them.
+  testWidgets('its second panel\'s front edge, pulled forward past the first, '
+      'stops where the conte starts', (tester) async {
+    final session = await open(tester);
+    session.selectCut(const CutId('b'));
+    final conte = conteOf(session, 'b');
+    expect(conte.timeline[18]?.isDrawing, isTrue, reason: '⛔premise');
+
+    session.edgeDrag.beginExposureEdgeDrag(
+      layerId: conte.id,
+      blockStartIndex: 18,
+      edge: TimelineBlockEdge.start,
+    );
+    session.edgeDrag.updateExposureEdgeDrag(-99);
+    final shown = timelineDragPreviewLayerFor(
+      session.dragPreview.value,
+      conte.id,
+    )!;
+    expect(storyboardConteStart(shown.timeline), 6, reason: 'in the hand');
+    session.edgeDrag.endExposureEdgeDrag();
+    await tester.pumpAndSettle();
+
+    final after = conteOf(session, 'b');
+    expect(storyboardConteStart(after.timeline), 6);
+    expect(after.timeline[6]?.frameId, const FrameId('p2-b'));
+    expect(after.timeline[6]?.length, 24);
   });
 
   testWidgets('the band stands over the panel that was swept', (tester) async {

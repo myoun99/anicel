@@ -332,8 +332,8 @@ class EdgeDragVerbs {
     // R10 R4: only the TRAILING edge still asks about the conte row, and its
     // two arms agree at the cut level. The LEAD edge does not ask any more —
     // one gesture, one meaning, whether or not the cut has been drawn on.
-    // The row still bounds the drag, through [minimumCutDurationFor]: you
-    // cannot trim past your own panels.
+    // The row still bounds the trailing drag, through
+    // [minimumCutDurationFor]: a cut's end is not trimmed past its panels.
     //
     // ⛔MUTANT SURVIVES on this edge test, and the classification is NEVER
     // APPLIED (2026-09-08): every cut-edge fixture in the suite trims a cut

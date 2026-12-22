@@ -121,39 +121,44 @@ void main() {
     );
   });
 
-  test('it stops when the panel in front is down to one frame', () {
+  // 🗣️I-237 (유저 2026-12-22): 「앞으로 당겨서 앞에거 없앨수있게」.
+  test('pulled past the panel in front, that panel goes, then the one before '
+      'it, and the cut with its last — one undo each puts back', () {
     final (s, first, second) = twoCutsWithConteInFront();
     addTearDown(s.dispose);
+    final panels = panelLengthsOf(s, first);
+    final (one, two) = (panels.first, panels.last);
+    final film = durationOf(s, first) + durationOf(s, second);
+    void pull(int frames) {
+      s.edgeDrag.beginCutEdgeDrag(
+        cutId: second,
+        edge: TimelineBlockEdge.start,
+      );
+      s.edgeDrag.updateCutEdgeDrag(-frames);
+      s.edgeDrag.endCutEdgeDrag();
+    }
 
-    final panelsBefore = panelLengthsOf(s, first);
-    final lastPanel = panelsBefore.last;
+    pull(two - 1);
+    expect(panelLengthsOf(s, first), [one, 1]);
+    s.undo();
 
-    s.edgeDrag.beginCutEdgeDrag(cutId: second, edge: TimelineBlockEdge.start);
-    s.edgeDrag.updateCutEdgeDrag(-999);
-    s.edgeDrag.endCutEdgeDrag();
+    pull(two);
+    expect(panelLengthsOf(s, first), [one], reason: 'passed whole, it goes');
+    expect(durationOf(s, first), one, reason: 'the cut is its panels');
+    expect(durationOf(s, second), film - one);
+    s.undo();
+    expect(panelLengthsOf(s, first), panels);
 
-    final panelsAfter = panelLengthsOf(s, first);
-    expect(
-      panelsAfter.last,
-      1,
-      reason: 'the panel it touches keeps a single frame and no more',
-    );
-    expect(
-      panelsAfter.first,
-      panelsBefore.first,
-      reason: 'and the drag stops there — the panel BEFORE it is outside '
-          'the reach of a plain grip',
-    );
-    expect(
-      durationOf(s, first),
-      panelsBefore.first + 1,
-      reason: 'the cut is its panels',
-    );
-    expect(
-      durationOf(s, second),
-      greaterThan(lastPanel),
-      reason: 'everything the panel gave up went across',
-    );
+    pull(two + one - 1);
+    expect(panelLengthsOf(s, first), [1]);
+    s.undo();
+
+    pull(999);
+    expect(s.cutById(first), isNull);
+    expect(durationOf(s, second), film);
+    s.undo();
+    expect(panelLengthsOf(s, first), panels);
+    expect(durationOf(s, first) + durationOf(s, second), film);
   });
 
   // I-179 (유저 2026-11-19): 「컷블록이든 뭐든」 — a panel's front edge is a

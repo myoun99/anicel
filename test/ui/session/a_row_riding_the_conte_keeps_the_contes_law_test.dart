@@ -411,14 +411,28 @@ void main() {
       expect(kept[0]!.breakdownOffsets, [2]);
     });
 
-    test('🚨drawn out, it stops where the cut in front reaches the last '
-        'division of the row riding its conte', () {
+    // ↩️It stopped at the last division of that row, until I-237 (유저
+    // 2026-12-22: 「앞으로 당겨서 앞에거 없앨수있게」).
+    test('🚨drawn out over the cut in front, the row riding that one\'s conte '
+        'loses the block past its end, and has it back on the undo', () {
       final session = twoCuts();
       trim(session, -5);
 
-      expect(lengthOf(session, 'a'), 9, reason: 'a\'s rider divides at 8');
-      expect(lengthOf(session, 'b'), 15);
-      expect(blocksOf(session, 'a-over'), ['0+4', '4+4', '8+1']);
+      expect(lengthOf(session, 'a'), 7);
+      expect(lengthOf(session, 'b'), 17);
+      expect(blocksOf(session, 'a-over'), ['0+4', '4+3']);
+      expect(
+        cutNamed(session, 'a').layers
+            .firstWhere((layer) => layer.id == const LayerId('a-over'))
+            .frames
+            .length,
+        2,
+        reason: 'its cel with it, as a frame block\'s (F-136)',
+      );
+
+      session.undo();
+      expect(lengthOf(session, 'a'), 12);
+      expect(blocksOf(session, 'a-over'), ['0+4', '4+4', '8+4']);
     });
   });
 

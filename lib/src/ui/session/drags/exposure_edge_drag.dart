@@ -823,11 +823,12 @@ class ExposureEdgeDrag implements EditorDragSession {
           previewGlobalLayers: globals,
         );
 
-  /// A bulk LEAD-edge step for one row — the same law a single grip
-  /// follows, reaching as far as the SELECTION does (I-21, 유저
+  /// A bulk LEAD-edge step for one row, pulled FORWARD: the band's blocks in
+  /// front of the edge are packed, as far as the SELECTION goes (I-21, 유저
   /// 2026-09-12: 「선택한 블록의 앞에 있는 선택된 모든 블록을 차례대로
   /// 1코마될때까지 밀고, 그 다음도 … 불도저로 쭉 미는느낌. 마지막 선택된
-  /// 블록의 헤드에서 멈추도록」).
+  /// 블록의 헤드에서 멈추도록」) — where one block's edge alone takes what it
+  /// passes (I-237).
   ///
   /// ⛔The TRAILING edge keeps the uniform retime above: a bulk trailing
   /// drag re-times every selected block by the same amount, which is the
@@ -865,10 +866,10 @@ class ExposureEdgeDrag implements EditorDragSession {
     final targetStart = starts.contains(anchor) ? anchor : starts.last;
     // Everything selected IN FRONT of it is what the bulldozer may reach.
     final reach = starts.where((start) => start < targetStart).length;
-    return _roles.controllers.timelineController.leadEdgeLayerForBlock(
+    return _roles.controllers.timelineController.packedLayerForBlock(
       layer: before,
       blockStartIndex: targetStart,
-      delta: cumulativeDelta,
+      pull: -cumulativeDelta,
       reach: math.max(1, reach),
     );
   }

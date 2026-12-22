@@ -26,6 +26,7 @@ import '../models/movie_cel.dart';
 import '../models/row_block_markers.dart';
 import '../models/ruler_marker.dart' show RulerMarkerColor;
 import '../models/se_line_type.dart';
+import '../models/storyboard_coverage.dart' show storyboardConteStart;
 import '../models/timeline_coverage.dart';
 import '../services/editing/cut_deletion_helpers.dart' show CutsLeaving;
 import '../services/editing/cut_duplicate_helpers.dart' show duplicateFrameContent;
@@ -436,18 +437,17 @@ class TimelineController {
     newLengthByStart: newLengthByStart,
   );
 
-  /// The LEAD-edge law at layer level — the bulk drag's entrance to the
-  /// same rule the single grip uses (I-21). [reach] is how many blocks in
-  /// front it may trade with: the selected ones, or one.
-  Layer? leadEdgeLayerForBlock({
+  /// A band's lead edge pulled forward at layer level: [reach] blocks in
+  /// front of the one it is the edge of are packed (I-21).
+  Layer? packedLayerForBlock({
     required Layer layer,
     required int blockStartIndex,
-    required int delta,
-    int reach = 1,
-  }) => _edge.leadEdgeLayerForBlock(
+    required int pull,
+    required int reach,
+  }) => _edge.packedLayerForBlock(
     layer: layer,
     blockStartIndex: blockStartIndex,
-    delta: delta,
+    pull: pull,
     reach: reach,
   );
 
