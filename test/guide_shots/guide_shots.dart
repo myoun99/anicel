@@ -1236,6 +1236,9 @@ Future<void> panelShots(WidgetTester tester) async {
 const railIds = [
   'rail-L1',
   'rail-L2',
+  'rail-L3',
+  'rail-L4',
+  'rail-L5',
   'rail-R1',
   'rail-R2',
   'rail-R3',
