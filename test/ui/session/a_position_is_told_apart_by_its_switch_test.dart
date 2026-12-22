@@ -193,12 +193,14 @@ void main() {
         expect(trackOf(row).halves!.y.keys.keys, [3]);
         expect(trackOf(row).position.isEmpty, isTrue);
 
+        type(row, 'position-x', 3, '-7');
         type(row, 'position-y', 3, '-9');
         s.selectFrameIndex(3);
         expect(s.laneVerbs.resetLaneGroup(row.id, header), isTrue);
+        final halves = trackOf(row).halves!;
         expect(
-          trackOf(row).halves!.y.keys[3]!.value,
-          s.positionAtRest(row).y,
+          p(halves.x.keys[3]!.value, halves.y.keys[3]!.value),
+          s.positionAtRest(row),
         );
 
         expect(s.laneVerbs.removeLaneKeysForSelection(span), isTrue);
