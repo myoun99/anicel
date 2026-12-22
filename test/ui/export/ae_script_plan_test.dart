@@ -575,14 +575,14 @@ void main() {
           base,
           riding('s', base).copyWith(name: 'x/y'),
           riding('t', base).copyWith(name: 'X:Y'),
-          row('b', blocks: {0: ('1', 6)}).copyWith(name: 'A1_X_y_2'),
+          row('b', blocks: {0: ('y', 6)}).copyWith(name: 'A1_x_'),
         ]),
       );
       expect(comps.keys, [
         'A1.png',
+        'A1_x_y_2.png',
+        'A1_X_Y_3.png',
         'A1_x_y.png',
-        'A1_X_Y_2.png',
-        'A1_X_y_21.png',
       ]);
     });
 
