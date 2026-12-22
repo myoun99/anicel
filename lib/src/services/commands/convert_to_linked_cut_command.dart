@@ -7,7 +7,6 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_folder.dart' show attachOrganizerBaseOf;
 import '../../models/layer_id.dart';
-import '../../models/layer_link_join.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/new_row_placement.dart' show newRowPlacement;
 import '../../models/project.dart';
