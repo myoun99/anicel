@@ -59,6 +59,7 @@ void main() {
   Widget harness({
     required List<int> seeks,
     List<(LayerId, int, TimelineBlockEdge)>? gripBegins,
+    List<void>? gripEnds,
     List<(LayerId, int, bool)>? addBegins,
     TextStyle face = const TextStyle(),
     Layer? layer,
@@ -88,7 +89,7 @@ void main() {
                 return true;
               },
               onUpdate: (_) {},
-              onEnd: () {},
+              onEnd: () => gripEnds?.add(null),
               onCancel: () {},
             ),
             runEdit: TimelineRunEditCallbacks(
@@ -247,6 +248,25 @@ void main() {
     await press.up();
     await tester.pump();
     expect(engaged(), isNull);
+  });
+
+  testWidgets('a row that goes with an edge in hand lands it', (tester) async {
+    final ends = <void>[];
+    await tester.pumpWidget(harness(seeks: [], gripEnds: ends));
+    final hand = await tester.startGesture(
+      timelineRowChromeCenter(
+        tester,
+        'layer-a',
+        'block-edge-grip-end-layer-a-0',
+      ),
+    );
+    await hand.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(ends, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(ends, hasLength(1));
+    await hand.up();
   });
 
   testWidgets('a finger that let an edge go rests on nothing', (tester) async {
