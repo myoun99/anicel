@@ -5,6 +5,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/export_overrides.dart';
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -16,6 +17,7 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/mask_outline.dart';
@@ -104,31 +106,47 @@ void main() {
     createdAt: DateTime.utc(2026),
   );
 
+  /// [project]'s cels as the tab writes them.
+  AeCelPlan planOf(Project project) => AeCelPlan.of(
+    project,
+    buildExportCelGroupPlan(
+      project: project,
+      activeCutId: project.tracks.first.cuts.first.id,
+      drawn: everyFrameDrawn,
+      spec: const AeScriptExportSpec().written,
+      overrides: project.exportOverrides,
+    ),
+  );
+
+  List<AeComp> compsIn(
+    Project project, {
+    CameraPose Function(Cut cut, int frame)? cameraPoseAt,
+    String? sound,
+    String? cameraPath,
+  }) => aeCompsOf(
+    project: project,
+    plan: planOf(project),
+    camera: (
+      poseOf:
+          cameraPoseAt ??
+          (_, _) => CameraPose(center: CanvasPoint(x: 4, y: 4)),
+      frameSize: const CanvasSize(width: 4, height: 2),
+    ),
+    runOf: (cut) =>
+        (frames: cut.duration, sound: sound, cameraPath: cameraPath),
+  );
+
   List<AeComp> compsOf(
     List<Layer> layers, {
     CameraPose Function(Cut cut, int frame)? cameraPoseAt,
     String? sound,
     String? cameraPath,
-  }) {
-    final project = projectWith(layers);
-    return aeCompsOf(
-      project: project,
-      plan: buildExportCelGroupPlan(
-        project: project,
-        activeCutId: const CutId('cut'),
-        drawn: everyFrameDrawn,
-        spec: const AeScriptExportSpec().written,
-      ),
-      camera: (
-        poseOf:
-            cameraPoseAt ??
-            (_, _) => CameraPose(center: CanvasPoint(x: 4, y: 4)),
-        frameSize: const CanvasSize(width: 4, height: 2),
-      ),
-      runOf: (cut) =>
-          (frames: cut.duration, sound: sound, cameraPath: cameraPath),
-    );
-  }
+  }) => compsIn(
+    projectWith(layers),
+    cameraPoseAt: cameraPoseAt,
+    sound: sound,
+    cameraPath: cameraPath,
+  );
 
   AeComp compNamed(List<AeComp> comps, String name) =>
       comps.singleWhere((comp) => comp.name == name);
@@ -416,6 +434,287 @@ void main() {
       'ADBE CHANNEL MIXER-0002': [closeTo(-screen[1] * 100, 1e-6)],
       'ADBE CHANNEL MIXER-0003': [closeTo(-screen[2] * 100, 1e-6)],
       'ADBE CHANNEL MIXER-0013': [1],
+    });
+  });
+
+  // 검증 2026-12-23 (69 cells beside the app's): the colour was in the cel
+  // and on the layer both, and After Effects laid it twice.
+  group('a row in a colour', () {
+    const red = LayerColor(main: 0xFFFF0000);
+    const blue = LayerColor(main: 0xFF0000FF);
+
+    /// A row riding [base], its cels [base]'s own of the same names.
+    Layer riding(String id, Layer base) => Layer(
+      id: LayerId(id),
+      name: id.toUpperCase(),
+      mark: key,
+      frames: [
+        for (final cel in base.frames) frame(id, cel.name!),
+      ],
+      attachedToLayerId: base.id,
+      baseFrameLinks: {
+        for (final cel in base.frames) cel.id: FrameId('$id-${cel.name}'),
+      },
+    );
+
+    /// What each file [project]'s run writes holds: its rows, each with the
+    /// colour it would be drawn in.
+    Map<String, List<(String, LayerColor?)>> filesOf(Project project) => {
+      for (final cel in planOf(project).writtenCels)
+        cel.fileName: [
+          for (final row in cel.members) (row.name, row.layerColor),
+        ],
+    };
+
+    List<String> namesOf(AeLayer layer) => [
+      for (final effect in layer.effects) effect.matchName,
+    ];
+
+    const tinted = ['ADBE CHANNEL MIXER', 'ADBE Tint'];
+
+    test('🎯goes out as it is drawn: no cel holds the colour its layer '
+        'lays', () {
+      final a = row('a', blocks: {0: ('1', 2), 2: ('2', 2)});
+      expect(filesOf(projectWith([a.copyWith(layerColor: red)])), {
+        'A1.png': [('A', null)],
+        'A2.png': [('A', null)],
+      });
+    });
+
+    test('🎯is laid a row each where another rides it, each in its own '
+        'colour, over the base\'s chain, in its own blend', () {
+      final base = row('a', blocks: {0: ('1', 2), 3: ('2', 2)}).copyWith(
+        effects: [blurOf(10)],
+        layerColor: red,
+      );
+      final rows = [
+        base,
+        riding('s', base).copyWith(blendMode: LayerBlendMode.multiply),
+        riding('t', base).copyWith(layerColor: blue, isVisible: false),
+      ];
+      expect(filesOf(projectWith(rows)), {
+        'A1.png': [('A', null)],
+        'A1_S.png': [('S', null)],
+        'A1_T.png': [('T', null)],
+        'A2.png': [('A', null)],
+        'A2_S.png': [('S', null)],
+        'A2_T.png': [('T', null)],
+      });
+
+      final comps = compsOf(rows);
+      final canvas = compNamed(comps, 'C1 canvas');
+      expect(
+        [for (final layer in canvas.layers) layer.name],
+        ['A', 'S', 'T'],
+      );
+      final [a, s, t] = canvas.layers;
+      const blur = 'ADBE Gaussian Blur 2';
+      expect(namesOf(a), [blur, ...tinted]);
+      expect(namesOf(s), [blur], reason: 'the base\'s colour is not on it');
+      expect(namesOf(t), [blur, ...tinted]);
+      expect(
+        t.effects.last.values['ADBE Tint-0001']!.value,
+        [0, 0, 1, 1],
+        reason: 'its own colour',
+      );
+      expect(s.blend, LayerBlendMode.multiply);
+      expect((a.enabled, s.enabled, t.enabled), (true, true, false));
+      // Each shows its own picture of the cel the base's blocks show.
+      for (final layer in [a, s, t]) {
+        expect(layer.timeRemap, [
+          (frame: 0, source: 0),
+          (frame: 2, source: 2),
+          (frame: 3, source: 1),
+          (frame: 5, source: 2),
+        ], reason: layer.name);
+      }
+      expect([
+        for (final layer in (s.source as AeCompSource).comp.layers)
+          (layer.source as AeStill).path,
+      ], ['A1_S.png', 'A2_S.png']);
+    });
+
+    test('a cel none of whose rows is in a colour is one picture, as the '
+        'Cels tab makes it — one switched off is none', () {
+      final base = row('a', blocks: {0: ('1', 6)});
+      final rows = [
+        base,
+        riding('s', base).copyWith(layerColor: red.copyWith(isOn: false)),
+      ];
+      expect(filesOf(projectWith(rows)), {
+        'A1.png': [('A', null), ('S', red.copyWith(isOn: false))],
+      });
+      expect(
+        [
+          for (final layer in compNamed(compsOf(rows), 'C1 canvas').layers)
+            layer.name,
+        ],
+        ['A'],
+      );
+    });
+
+    test('is cut by the base it rides where it clips to it', () {
+      final base = row('a', blocks: {0: ('1', 6)}).copyWith(layerColor: red);
+      final comps = compsOf([base, riding('s', base).copyWith(
+        clipsToBelow: true,
+      )]);
+      final canvas = compNamed(comps, 'C1 canvas');
+      expect([for (final layer in canvas.layers) layer.name], ['A']);
+      final clip = (canvas.layers.single.source as AeCompSource).comp;
+      expect(
+        [for (final layer in clip.layers) layer.name],
+        ['A', 'S', 'A stencil'],
+      );
+      expect(namesOf(layerNamed(clip, 'S')), isEmpty);
+    });
+
+    test('⛔takes no name another file has', () {
+      final base = row('a', blocks: {0: ('1', 6)}).copyWith(layerColor: red);
+      final comps = filesOf(
+        projectWith([
+          base,
+          riding('s', base).copyWith(name: 'x/y'),
+          riding('t', base).copyWith(name: 'X:Y'),
+          row('b', blocks: {0: ('1', 6)}).copyWith(name: 'A1_X_y_2'),
+        ]),
+      );
+      expect(comps.keys, [
+        'A1.png',
+        'A1_x_y.png',
+        'A1_X_Y_2.png',
+        'A1_X_y_21.png',
+      ]);
+    });
+
+    test('⛔brings back no cel the hand turned off', () {
+      final base = row('a', blocks: {0: ('1', 2), 2: ('2', 2)}).copyWith(
+        layerColor: red,
+      );
+      final project = projectWith([base, riding('s', base)]).copyWith(
+        exportOverrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(
+              skippedCels: {(row: base.id, cel: const FrameId('a-1'))},
+            ),
+          },
+        ),
+      );
+      expect(filesOf(project).keys, ['A2.png', 'A2_S.png']);
+    });
+
+    test('riding a base whose cels do not go out is laid as itself, in the '
+        'cel\'s one file', () {
+      final base = row('a', blocks: {0: ('1', 6)}).copyWith(isVisible: false);
+      final project = projectWith([
+        base,
+        riding('s', base).copyWith(layerColor: blue),
+      ]).copyWith(
+        exportOverrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(
+              layerOverrides: {base.id: false},
+            ),
+          },
+        ),
+      );
+      expect(filesOf(project), {
+        'A1.png': [('S', null)],
+      });
+      final layer = compNamed(compsIn(project), 'C1 canvas').layers.single;
+      expect(layer.name, 'S');
+      expect(layer.enabled, isTrue, reason: 'its own eye, not the base\'s');
+      expect(namesOf(layer), tinted);
+    });
+
+    test('is laid in every cut linked to the one its cels are listed in, '
+        'each cel where that cut\'s blocks show it', () {
+      // C1 shows cel 1, C2 cel 2: the bank is the pair's, and each cel is
+      // composited in the cut that shows it.
+      List<Layer> rowsOf(String cut, String shown) {
+        final base = Layer(
+          id: LayerId('$cut-a'),
+          name: 'A',
+          mark: key,
+          frames: [frame('a', '1'), frame('a', '2')],
+          timeline: {
+            0: TimelineExposure.drawing(FrameId('a-$shown'), length: 2),
+          },
+          layerColor: red,
+        );
+        return [
+          base,
+          Layer(
+            id: LayerId('$cut-s'),
+            name: 'S',
+            mark: key,
+            frames: [frame('s', '1'), frame('s', '2')],
+            attachedToLayerId: base.id,
+            baseFrameLinks: {
+              const FrameId('a-1'): const FrameId('s-1'),
+              const FrameId('a-2'): const FrameId('s-2'),
+            },
+          ),
+        ];
+      }
+
+      final cuts = [
+        for (final (cut, shown) in [('c1', '1'), ('c2', '2')])
+          Cut(
+            id: CutId(cut),
+            name: cut.toUpperCase(),
+            duration: 2,
+            canvasSize: canvas,
+            layers: [
+              ...rowsOf(cut, shown),
+              createCameraLayer(cutId: CutId(cut)),
+            ],
+          ),
+      ];
+      final project = Project(
+        id: const ProjectId('project'),
+        name: 'Project',
+        tracks: [
+          Track(id: const TrackId('track'), name: 'Track', cuts: cuts),
+        ],
+        createdAt: DateTime.utc(2026),
+        linkRegistry: LayerLinkRegistry(
+          groups: [
+            for (final row in ['a', 's'])
+              LayerLinkGroup(
+                id: 'group-$row',
+                members: [
+                  for (final cut in ['c1', 'c2'])
+                    LayerLinkMember(
+                      trackId: const TrackId('track'),
+                      cutId: CutId(cut),
+                      layerId: LayerId('$cut-$row'),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      );
+
+      expect(filesOf(project), {
+        'A1.png': [('A', null)],
+        'A1_S.png': [('S', null)],
+        'A2.png': [('A', null)],
+        'A2_S.png': [('S', null)],
+      });
+      final comps = compsIn(project);
+      for (final (cut, source) in [('C1', 0), ('C2', 1)]) {
+        final [a, s] = compNamed(comps, '$cut canvas').layers;
+        expect((a.name, s.name), ('A', 'S'), reason: cut);
+        for (final layer in [a, s]) {
+          expect(
+            layer.timeRemap.first,
+            (frame: 0, source: source),
+            reason: '$cut ${layer.name}',
+          );
+        }
+        expect(namesOf(a), tinted);
+        expect(namesOf(s), isEmpty);
+      }
     });
   });
 

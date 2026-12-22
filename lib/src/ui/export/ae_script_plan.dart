@@ -41,6 +41,7 @@ import '../canvas/canvas_look.dart' show CanvasCamera;
 import 'ae_keyframe_data.dart' show aeCameraSampleOf;
 import 'export_cel_group_plan.dart';
 import 'export_cels_selection.dart' show exportCelKindOf;
+import 'export_plan.dart' show claimedOutputName, sanitizeExportFileComponent;
 
 /// The After Effects project [plan]'s cels are laid into — the AE Script
 /// tab's script (ae-script-export).
@@ -70,14 +71,15 @@ import 'export_cels_selection.dart' show exportCelKindOf;
 ///
 /// What a row's cel already holds is not laid again: its static opacity
 /// and the rows riding it are in its picture (`renderCelGroup`), so its
-/// layer carries the transform's animated opacity alone.
+/// layer carries the transform's animated opacity alone. The colour a row
+/// shows in is in none of [plan]'s ([AeCelPlan]).
 ///
 /// [runOf] is how a cut's comps run ([AeCutRun]). [camera] is the camera
 /// the render looks through. The script's name and rate are the caller's
 /// ([AeScript]).
 List<AeComp> aeCompsOf({
   required Project project,
-  required ExportCelGroupPlan plan,
+  required AeCelPlan plan,
   required CanvasCamera camera,
   required AeCutRun Function(Cut cut) runOf,
 }) {
@@ -92,10 +94,7 @@ List<AeComp> aeCompsOf({
     final laying = _CanvasLaying(
       cut: cut,
       frames: run.frames,
-      banks: {
-        for (final MapEntry(key: axis, value: bank) in listedBanks.entries)
-          ?_counterpart(project, listed, axis, cut): bank,
-      },
+      banks: _banksIn(cut, project, listed, listedBanks),
       comps: comps,
     );
     final (:layers, :mattes) = laying.stack(null);
@@ -155,31 +154,116 @@ List<ImportWarning> aeLeftOutOf(List<AeComp> comps) => {
 /// beside the script, or null where the cut has none.
 typedef AeCutRun = ({int frames, String? sound, String? cameraPath});
 
-/// [plan] as its script lays it: a cel [wrote] holds no file of refused,
-/// no picture. The run writes no file for a cel none of whose rows has
-/// artwork, though the plan planned it — a direction's block with no
-/// drawing, a frame drawn on by nothing — and After Effects stops the
-/// whole script at a file that is not there (2026-10-30, a direction row
-/// with no drawing).
-ExportCelGroupPlan aeLaidOf(ExportCelGroupPlan plan, Set<String> wrote) =>
-    ExportCelGroupPlan(
-      sheets: [
-        for (final sheet in plan.sheets)
-          if (!sheet.written || wrote.contains(sheet.fileName))
-            sheet
-          else
-            ExportCelSheet(
-              cut: sheet.cut,
-              row: sheet.row,
-              frame: sheet.frame,
-              celName: sheet.celName,
-              word: sheet.word,
-              look: sheet.look,
-              refused: ExportCelRefusal.noPicture,
-            ),
-      ],
-      documents: plan.documents,
-    );
+/// A cel plan as the AE Script tab writes its cels and its script lays them
+/// ([aeCompsOf]): 🚨NO CEL OF IT HOLDS THE COLOUR ITS ROW SHOWS IN. That is
+/// the script's to lay, on the row's layer ([aeLayerColorOf]) — after the
+/// chain the row wears, as the app lays it, and After Effects' to change.
+///
+/// So a cel with a row in a colour goes out a file a row, each laid as a
+/// row of its own, which the app has it as: a row riding another wears that
+/// one's chain and transform, and a colour, a blend and a strength of its
+/// own. One picture of them all would take the base's colour over what
+/// rides it. A cel none of whose rows is in a colour is one picture, as the
+/// Cels tab makes it (Q1 「셀부분 선택하는 동작은 셀 탭 그대로」).
+///
+/// ↩️The cels held their rows' colours and the script laid the base's again
+/// (2026-12-20 till 12-23): black lines in red over white came out 54 of
+/// 255 off (검증, 69 cells beside the app's). Left in the cels alone, a
+/// colour lies under the chain it lies over in the app — 138 off behind a
+/// Tint.
+extension type AeCelPlan._(ExportCelGroupPlan _plan)
+    implements ExportCelGroupPlan {
+  factory AeCelPlan.of(Project project, ExportCelGroupPlan plan) {
+    final taken = {for (final cel in plan.writtenCels) _onDisk(cel.fileName)};
+    return AeCelPlan._withSheets(plan, [
+      for (final sheet in plan.sheets)
+        if (sheet.written && sheet.look.members.any(_showsInAColour))
+          ..._aRowEach(project, sheet, taken)
+        else
+          sheet,
+    ]);
+  }
+
+  AeCelPlan._withSheets(ExportCelGroupPlan plan, List<ExportCelSheet> sheets)
+    : this._(ExportCelGroupPlan(sheets: sheets, documents: plan.documents));
+
+  static bool _showsInAColour(Layer row) => layerColorShownBy(row) != null;
+
+  /// [sheet]'s cel as a sheet each of its rows, the row in no colour: on
+  /// that row of the cut the list is of, and in a file of its own — the
+  /// cel's own name where it is the row that numbers it or the only one,
+  /// and by the row's beside it otherwise, past every name [taken] holds.
+  static Iterable<ExportCelSheet> _aRowEach(
+    Project project,
+    ExportCelSheet sheet,
+    Set<String> taken,
+  ) sync* {
+    final cel = sheet.look;
+    for (final (at, member) in cel.members.indexed) {
+      final id = _counterpart(project, cel.cut, member.id, sheet.cut);
+      final row = id == null ? null : sheet.cut.layers.byId(id);
+      final frame = cel.memberFrames[at];
+      if (row == null || frame == null) {
+        continue;
+      }
+      yield ExportCelSheet(
+        cut: sheet.cut,
+        row: row,
+        frame: sheet.frame,
+        celName: sheet.celName,
+        word: sheet.word,
+        look: ExportCelGroupTask(
+          cut: cel.cut,
+          baseLayer: cel.baseLayer,
+          listedUnder: cel.listedUnder,
+          members: [member.copyWith(layerColor: null)],
+          memberFrames: [frame],
+          baseFrame: cel.baseFrame,
+          celName: cel.celName,
+          fileName: member.id == cel.baseLayer.id || cel.members.length == 1
+              ? cel.fileName
+              : claimedOutputName(
+                  _namedBeside(cel.fileName, row),
+                  taken,
+                  keyOf: _onDisk,
+                ),
+        ),
+      );
+    }
+  }
+
+  /// [fileName] with [row]'s name after it: `A1.png` · `A1_shadow.png`.
+  static String _namedBeside(String fileName, Layer row) {
+    final dot = fileName.lastIndexOf('.');
+    return '${fileName.substring(0, dot)}_'
+        '${sanitizeExportFileComponent(row.name)}${fileName.substring(dot)}';
+  }
+
+  /// [fileName] as the disk tells names apart.
+  static String _onDisk(String fileName) => fileName.toLowerCase();
+
+  /// This plan as its script lays it: a cel [wrote] holds no file of
+  /// refused, no picture. The run writes no file for a cel none of whose
+  /// rows has artwork, though the plan planned it — a direction's block with
+  /// no drawing, a frame drawn on by nothing — and After Effects stops the
+  /// whole script at a file that is not there (2026-10-30, a direction row
+  /// with no drawing).
+  AeCelPlan laid(Set<String> wrote) => AeCelPlan._withSheets(_plan, [
+    for (final sheet in sheets)
+      if (!sheet.written || wrote.contains(sheet.fileName))
+        sheet
+      else
+        ExportCelSheet(
+          cut: sheet.cut,
+          row: sheet.row,
+          frame: sheet.frame,
+          celName: sheet.celName,
+          word: sheet.word,
+          look: sheet.look,
+          refused: ExportCelRefusal.noPicture,
+        ),
+  ]);
+}
 
 /// The cuts [aeCompsOf] lays a camera comp for, in its order — the ones a
 /// caller writes a sound for.
@@ -224,12 +308,30 @@ LayerId? _counterpart(Project project, Cut listed, LayerId axis, Cut cut) =>
       );
 
 /// One row's cels as a comp: each written cel a frame, in the order the
-/// list meets them, and a last frame of nothing for where none shows.
-typedef _Bank = ({AeComp comp, Map<FrameId, int> frameOf});
+/// list meets them, and a last frame of nothing for where none shows — by
+/// the cel of [axis], the row whose blocks show them: itself, or the one it
+/// rides.
+typedef _Bank = ({AeComp comp, LayerId axis, Map<FrameId, int> frameOf});
 
 /// A row a comp lays, and how: its layer, given the nulls of the comp it is
 /// laid in by folder.
 typedef _Shown = (Layer, AeLayer Function(Map<LayerId, AeLayer> nulls));
+
+/// [banks] of [listed], by the rows of [cut] they are in it.
+Map<LayerId, _Bank> _banksIn(
+  Cut cut,
+  Project project,
+  Cut listed,
+  Map<LayerId, _Bank> banks,
+) => {
+  for (final MapEntry(key: row, value: bank) in banks.entries)
+    if (_counterpart(project, listed, bank.axis, cut) case final axis?)
+      ?_counterpart(project, listed, row, cut): (
+        comp: bank.comp,
+        axis: axis,
+        frameOf: bank.frameOf,
+      ),
+};
 
 /// The cel comp of every row [listed] lists cels on — made into [comps]
 /// as they are met. A row with no cel written has none.
@@ -276,6 +378,7 @@ _Bank _bank(
   comps.add(comp);
   return (
     comp: comp,
+    axis: sheets.first.look.bundleAxis.id,
     frameOf: {
       for (var frame = 0; frame < sheets.length; frame += 1)
         sheets[frame].frame.id: frame,
@@ -447,7 +550,7 @@ class _CanvasLaying {
       }
       final bank = banks[row.id];
       if (bank != null) {
-        final holds = _holdsOf(row, bank);
+        final holds = _holdsOf(bank);
         if (holds != null) {
           shown.add((row, (nulls) => _celLayer(row, bank, holds, nulls)));
         }
@@ -851,10 +954,14 @@ class _CanvasLaying {
     );
   }
 
-  /// Where [row]'s blocks show which of its cels: a hold at every frame the
-  /// shown cel changes, the cel comp's last, empty frame where none of its
-  /// cels shows. Null when none ever shows in the comp.
-  List<({int frame, int source})>? _holdsOf(Layer row, _Bank bank) {
+  /// Where the blocks of [bank]'s axis show which of its cels: a hold at
+  /// every frame the shown cel changes, the cel comp's last, empty frame
+  /// where none of its cels shows. Null when none ever shows in the comp.
+  List<({int frame, int source})>? _holdsOf(_Bank bank) {
+    final axis = cut.layers.byId(bank.axis);
+    if (axis == null) {
+      return null;
+    }
     final blank = bank.comp.frames - 1;
     final holds = <({int frame, int source})>[];
     void hold(int frame, int source) {
@@ -870,7 +977,7 @@ class _CanvasLaying {
     }
 
     hold(0, blank);
-    for (final block in drawingBlocks(row.timeline)) {
+    for (final block in drawingBlocks(axis.timeline)) {
       hold(block.startIndex, bank.frameOf[block.frameId] ?? blank);
       hold(block.endIndexExclusive, blank);
     }

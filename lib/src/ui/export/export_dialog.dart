@@ -3816,14 +3816,15 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// The AE Script tab's run: the cels the list shows bright, written as
-  /// the tab writes them ([AeScriptExportSpec.written]), the camera's path
+  /// the tab writes them ([AeScriptExportSpec.written]), each row's colour
+  /// left to the script ([AeCelPlan]), the camera's path
   /// of each cut it lays as a guide ([AeScriptExportSpec.guideCamera]), then
   /// the script that lays them out in After Effects beside them
   /// ([aeCompsOf]).
   Future<String> _exportAeScript() async {
     final ae = _specs.aeScript;
     final spec = ae.written;
-    final plan = _celGroupPlan();
+    final plan = AeCelPlan.of(_project, _celGroupPlan());
     final renderer = ExportFrameRenderer.forFormat(
       session: _session,
       layerFx: spec.layerFx,
@@ -3845,7 +3846,7 @@ class ExportDialogState extends State<ExportDialog> {
     String fileNameFor(int index) => index < cels.length
         ? cels[index].fileName
         : paths[index - cels.length].fileName;
-    // The script lays what the run wrote ([aeLaidOf]).
+    // The script lays what the run wrote ([AeCelPlan.laid]).
     final wrote = <String>{};
     try {
       return await _runImageExport(
@@ -3868,7 +3869,7 @@ class ExportDialogState extends State<ExportDialog> {
         thenWrite: [
           _AfterFile.whole(
             () => _writeAeScript(
-              aeLaidOf(plan, wrote),
+              plan.laid(wrote),
               scope: spec.scope,
               cameraPaths: {
                 for (final (:cut, :fileName) in paths)
@@ -3903,7 +3904,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// the [cameraPaths] already written — and the sound of each cut beside
   /// it ([_writeAeSounds]), named by [claim].
   Future<void> _writeAeScript(
-    ExportCelGroupPlan plan, {
+    AeCelPlan plan, {
     required ExportScopeKind scope,
     required Map<CutId, String> cameraPaths,
     required String Function(String name) claim,

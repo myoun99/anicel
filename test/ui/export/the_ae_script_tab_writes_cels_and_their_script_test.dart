@@ -21,6 +21,7 @@ import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -73,6 +74,7 @@ void main() {
   EditorSessionManager film({
     List<Layer> seLayers = const [],
     List<LayerEffect> effectsOfA = const [],
+    LayerColor? colourOfA,
     AudioConformStore? sounds,
     CutCamera? camera,
     ExportCelsCutDelta? byHand,
@@ -110,6 +112,7 @@ void main() {
                   name: 'A',
                   frames: [frame('a1', '1'), frame('a2', '2')],
                   effects: effectsOfA,
+                  layerColor: colourOfA,
                   mark: key,
                 ),
                 Layer(
@@ -199,16 +202,26 @@ void main() {
     return tester.state<ExportDialogState>(find.byType(ExportDialog));
   }
 
-  /// The alpha of the written [png] at ([x], [y]).
-  Future<int> alphaOf(File png, int x, int y) async {
+  /// The pixel of the written [png] at ([x], [y]).
+  Future<(int, int, int, int)> pixelOf(File png, int x, int y) async {
     final codec = await ui.instantiateImageCodec(png.readAsBytesSync());
     final image = (await codec.getNextFrame()).image;
     final bytes = (await image.toByteData(
       format: ui.ImageByteFormat.rawRgba,
     ))!;
     image.dispose();
-    return bytes.getUint8((y * 8 + x) * 4 + 3);
+    final at = (y * 8 + x) * 4;
+    return (
+      bytes.getUint8(at),
+      bytes.getUint8(at + 1),
+      bytes.getUint8(at + 2),
+      bytes.getUint8(at + 3),
+    );
   }
+
+  /// The alpha of the written [png] at ([x], [y]).
+  Future<int> alphaOf(File png, int x, int y) async =>
+      (await pixelOf(png, x, y)).$4;
 
   testWidgets('🎯the run writes the picked cels and the script that lays '
       'them out, named after the cut', (tester) async {
@@ -295,6 +308,31 @@ void main() {
     expect(inNotice(AppText.strings.exLeftOutOfTheFile), findsOneWidget);
     expect(inNotice('A'), findsOneWidget);
   });
+  // 검증 2026-12-23 (card
+  // a-layer-colour-leaves-for-after-effects-as-it-shows): the black came
+  // out of the app red already, and After Effects' Tint read that red as
+  // the grey it weighs and laid the colour a second time.
+  testWidgets('🎯a row in a colour goes out as it is drawn, its colour the '
+      'script\'s alone', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('qa-ae-script-colour');
+    deleteAfterSessionEnds(temp);
+    final session = film(colourOfA: const LayerColor(main: 0xFFFF0000));
+    addTearDown(session.dispose);
+    draw(session);
+
+    final state = await pumpAeScript(tester, session, temp);
+    await tester.runAsync(state.export);
+    await tester.pump();
+
+    expect(
+      await tester.runAsync(() => pixelOf(File('${temp.path}/A1.png'), 1, 1)),
+      black,
+      reason: 'the cel holds the colour the script lays',
+    );
+    final script = File('${temp.path}/CUT1.jsx').readAsStringSync();
+    expect('ADBE Tint-0001'.allMatches(script), hasLength(1));
+  });
+
   testWidgets('a cel is the drawing alone — no paper under it, its ground '
       'open', (tester) async {
     final temp = Directory.systemTemp.createTempSync('qa-ae-script-paper');
