@@ -1082,6 +1082,9 @@ enum AppStrings {
     WorkPicture.cover => workCover,
   };
   String get staffWorker => _s('staffWorker');
+
+  /// The ▾ beside a name written again and again (`UsedNameField`).
+  String get namesUsed => _s('namesUsed');
   String get sheetVisibleBoxes => _s('sheetVisibleBoxes');
   String get sheetStretchLineAction => _s('sheetStretchLineAction');
   String get sheetStretchLineCell => _s('sheetStretchLineCell');
@@ -3648,6 +3651,7 @@ enum AppStrings {
     'workLogo': 'Company logo',
     'workCover': 'Cover picture',
     'staffWorker': 'Artist',
+    'namesUsed': 'Names in this project',
     'sheetVisibleBoxes': 'Visible boxes',
     'sheetStretchLineAction': 'Stretch line · ACTION',
     'sheetStretchLineCell': 'Stretch line · CELL',
@@ -5565,6 +5569,7 @@ enum AppStrings {
     'workLogo': '会社ロゴ',
     'workCover': '表紙の絵',
     'staffWorker': '作業者',
+    'namesUsed': 'プロジェクトで使った名前',
     'sheetVisibleBoxes': '表示する枠',
     'sheetStretchLineAction': '引き伸ばし線・ACTION',
     'sheetStretchLineCell': '引き伸ばし線・CELL',
@@ -7989,6 +7994,7 @@ enum AppStrings {
     'workLogo': '회사 로고',
     'workCover': '표지 그림',
     'staffWorker': '작업자',
+    'namesUsed': '프로젝트에 쓴 이름',
     'sheetVisibleBoxes': '표시할 칸',
     'sheetStretchLineAction': '늘림 선 · 액션란',
     'sheetStretchLineCell': '늘림 선 · 셀란',
@@ -10488,6 +10494,7 @@ enum AppStrings {
     'workLogo': 'Logo du studio',
     'workCover': 'Image de couverture',
     'staffWorker': 'Artiste',
+    'namesUsed': 'Noms utilisés dans le projet',
     'sheetVisibleBoxes': 'Cases visibles',
     'sheetStretchLineAction': "Trait d'extension · ACTION",
     'sheetStretchLineCell': "Trait d'extension · CELL",
@@ -13002,6 +13009,7 @@ enum AppStrings {
     'workLogo': '公司标志',
     'workCover': '封面图',
     'staffWorker': '作业者',
+    'namesUsed': '项目中用过的名称',
     'sheetVisibleBoxes': '显示的栏位',
     'sheetStretchLineAction': '延长线 · ACTION',
     'sheetStretchLineCell': '延长线 · CELL',

@@ -13,6 +13,7 @@ import '../../models/layer.dart' show Layer;
 import '../../models/layer_kind.dart';
 import '../../models/property_track.dart' show KeySidesEdit, KeyTypePick;
 import '../../models/layer_id.dart';
+import '../../models/names_used.dart';
 import '../../models/dialogue_reading.dart';
 import '../../models/se_dialogue_spacing.dart';
 import '../../models/se_line_type.dart';
@@ -539,6 +540,7 @@ Future<void> _editSeEntryWithDialog(
     (_) => SeInstanceDialog(
       creating: false,
       initialSeName: initialSeName,
+      usedNames: speakersUsedIn(session.repository.requireProject()),
       initialDialogue: initialDialogue,
       initialSeTypes: initialSeTypes,
       initialSpacing: initialSpacing,

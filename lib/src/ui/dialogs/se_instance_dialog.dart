@@ -17,6 +17,7 @@ import '../widgets/field_slider.dart';
 import '../widgets/frame_count_field.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/used_name_field.dart';
 import 'instance_edit_dialog.dart';
 import '../input/control_press_claim.dart';
 
@@ -97,6 +98,7 @@ class SeInstanceDialog extends StatefulWidget {
   const SeInstanceDialog({
     super.key,
     this.initialSeName = '',
+    this.usedNames = const [],
     this.initialDialogue = '',
     this.initialSeTypes = SeLineTypes.allOn,
     this.cuts = const [],
@@ -111,6 +113,11 @@ class SeInstanceDialog extends StatefulWidget {
   });
 
   final String initialSeName;
+
+  /// Who has spoken in the project so far, for the name to be picked from
+  /// (`speakersUsedIn`).
+  final List<String> usedNames;
+
   final String initialDialogue;
 
   /// The reading a hand wrote for the line (I-217-Q2), or null for the
@@ -512,10 +519,11 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
           // window (`AppPromptDialog`, the work settings). ↩️The dialogue
           // took line breaks (since 07-09, nobody's order) that a block,
           // laying its glyphs along one line, had no place for.
-          AppWindowTextField(
+          UsedNameField(
             label: strings.seNameLabel,
             fieldKey: const ValueKey<String>('se-name-field'),
             controller: _seNameController,
+            used: widget.usedNames,
           ),
           const SizedBox(height: 12),
           _typeField(strings),

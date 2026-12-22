@@ -35,6 +35,7 @@ import '../widgets/kept_tail_row.dart';
 import '../widgets/rail_glyph_button.dart';
 import '../text/app_strings.dart';
 import '../../models/media_asset.dart' show MediaAssetKind;
+import '../../models/names_used.dart' show staffUsedIn;
 import '../../models/timesheet_info.dart';
 import '../text/place_lines.dart' show celPlaceLine;
 import '../text/text_measure.dart';
@@ -488,6 +489,7 @@ class EditorTopStrip extends StatelessWidget {
               for (final asset in session.mediaPool.mediaAssets)
                 if (asset.kind == MediaAssetKind.image) asset,
             ],
+            usedStaff: staffUsedIn(session.repository.requireProject()),
           ),
           commit: session.updateTimesheetInfo,
         ),

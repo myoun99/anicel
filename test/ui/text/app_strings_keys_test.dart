@@ -483,6 +483,7 @@ void main() {
     'workLogo': (s) => s.workLogo,
     'workCover': (s) => s.workCover,
     'staffWorker': (s) => s.staffWorker,
+    'namesUsed': (s) => s.namesUsed,
     'sheetVisibleBoxes': (s) => s.sheetVisibleBoxes,
     'sheetStretchLineAction': (s) => s.sheetStretchLineAction,
     'sheetStretchLineCell': (s) => s.sheetStretchLineCell,
