@@ -12,6 +12,7 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
+import '../core/alike_maths.dart' show alikeCos, alikeSin;
 import '../core/convex_clip.dart' show convexIntersection;
 import '../core/neighbour_pairs.dart';
 import '../core/point_bounds.dart' show pointsBounds;
@@ -109,12 +110,9 @@ List<Offset>? _arrowhead(_TrailWalk walk, double length) {
   if (unit == null) {
     return null;
   }
-  final back = math.atan2(-unit.dy, -unit.dx);
-  return [
-    tip + Offset.fromDirection(back - _arrowLean, length),
-    tip,
-    tip + Offset.fromDirection(back + _arrowLean, length),
-  ];
+  final back = Offset(-unit.dx, -unit.dy) * (length * alikeCos(_arrowLean));
+  final aside = Offset(unit.dy, -unit.dx) * (length * alikeSin(_arrowLean));
+  return [tip + back - aside, tip, tip + back + aside];
 }
 
 /// The corners whose trails words are tried on, in turn: a key's label

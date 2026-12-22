@@ -343,11 +343,11 @@ void main() {
 
       /// The height of the first key's label inside its frame's top-left
       /// corner, stood on it, under a camera at [zoom] — in a file [mode]
-      /// makes. Clear of the frame's edges, its cross and the other key's
-      /// frame.
+      /// makes. Clear of the frame's edges, its cross, the other key's
+      /// frame and the arrowhead before that.
       Future<int> labelRows(double zoom, ExportSizeMode mode) async {
         final s = sessionOf();
-        pan(s, zoom: zoom);
+        pan(s, by: 60, zoom: zoom);
         s.selectFrameIndex(0);
         final rgba = await shown(s, mode: mode);
         final (width, corner) = switch (mode) {
