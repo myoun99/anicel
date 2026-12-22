@@ -37,7 +37,7 @@ import '../../services/import/blank_cels.dart';
 import '../../services/import/digital_sheet_cuts.dart';
 import '../../services/import/digital_sheet_reader.dart';
 import '../../services/import/digital_sheet_rows.dart'
-    show DigitalSheetBlock, celBlocksSaid, framesOnColumn;
+    show BlocksOfRuns, DigitalSheetBlock, framesOnColumn;
 import '../../services/import/import_layer_spot.dart';
 import '../../services/import/media_import_planner.dart';
 import '../../services/import/picked_file_names.dart';

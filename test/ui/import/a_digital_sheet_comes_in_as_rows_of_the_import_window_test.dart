@@ -28,6 +28,8 @@ import 'package:anicel/src/models/xdts_sheet_half.dart';
 import 'package:anicel/src/services/export/tdts_builder.dart';
 import 'package:anicel/src/services/export/xdts_builder.dart';
 import 'package:anicel/src/services/import/digital_sheet_cuts.dart';
+import 'package:anicel/src/services/import/digital_sheet_rows.dart'
+    show BlocksOfRuns;
 import 'package:anicel/src/services/import/import_layer_spot.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -516,6 +518,22 @@ void main() {
         (LayerProcess.key, 'A 0+12 1 12+12 2', ''),
         (LayerProcess.inbetween, 'A 0+6 1 6+6 2 12+12 3', '1 2 3'),
       ]));
+    });
+
+    testWidgets('🐛which of the two is worked out once for all of a run each '
+        'time the window is shown, not once a picture', (tester) async {
+      final pictures = await drawn(tester, 'A', [
+        for (var i = 1; i <= 30; i += 1) 'A$i',
+      ]);
+      await open(
+        tester,
+        [...pictures, writeTdts('c012.tdts', [both])],
+        cuts: [cut('12', const [])],
+      );
+      final before = BlocksOfRuns.debugWorkedOut;
+      table(tester).onStand(table(tester).rows.last.path);
+      await tester.pump();
+      expect(BlocksOfRuns.debugWorkedOut - before, 1);
     });
 
     testWidgets('and they lie on the 원화 where the person says so', (

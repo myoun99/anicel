@@ -1,12 +1,15 @@
 import 'dart:collection';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../../core/collection_equality.dart';
 import '../../core/names_alike.dart';
 import '../../models/attached_layer_resolve.dart' show attachedGroupEndIndex;
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/import/digital_sheet.dart';
-import '../../models/import/picture_run.dart' show frameNameOnColumn;
+import '../../models/import/picture_run.dart'
+    show RunPicture, frameNameOnColumn;
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
@@ -152,6 +155,68 @@ Set<String> framesOnColumn(DigitalSheetCelRow column) => {
     if (cel.number case final number?)
       halfWidthOf(frameNameOnColumn(number, column: column.name)),
 };
+
+/// Which block's columns write the drawings of a run, by the sheets that came
+/// with it — WORKED OUT ONCE for all the pictures of the run, for as long as
+/// the sheets are as they were read.
+///
+/// 🐛Each picture had an answer of its own, and read the numbers of its whole
+/// run for it: a window of one run of 800 kept a core busy for most of a
+/// minute, a sheet beside it or none (검증/서피스 2026-12-23).
+final class BlocksOfRuns {
+  /// How many were worked out, for a test of that.
+  @visibleForTesting
+  static int debugWorkedOut = 0;
+
+  final Map<(Object, String, List<RunPicture>), DigitalSheetBlock?> _found =
+      {};
+
+  /// The block whose columns called [name], on [sheets], write the more of
+  /// [pictures], a run's: the one they are the drawings of. Null where no
+  /// column of either writes one; of two that write as many, the 원화's.
+  /// [cameWith] is the one object for all that [sheets] answers the same.
+  ///
+  /// 🗣️(판단 = 관제 2026-12-22, 유저께 알림) 「시트가 그 그림이 어느 칸의 것인지
+  /// 말해 준다」 — a studio's TDTS has the timing of both, 원화 A to its 8 and
+  /// 동화 A to its 15, and fifteen drawings came in on the 원화's (검증/서피스,
+  /// 27 cuts of 27). The cuts of a 겸용 write their drawings between them:
+  /// 🐛counted a cut at a time, a 원화 C of 14 on one and 4 on the other lost
+  /// its eighteen to the one 동화 of 18 (검증/서피스 2026-12-22, before it was
+  /// in any build).
+  DigitalSheetBlock? of(
+    Object cameWith,
+    String name,
+    List<RunPicture> pictures,
+    Iterable<DigitalSheet> Function() sheets,
+  ) => _found.putIfAbsent(
+    (cameWith, name, pictures),
+    () => _writing(name, pictures, sheets()),
+  );
+
+  static DigitalSheetBlock? _writing(
+    String name,
+    List<RunPicture> pictures,
+    Iterable<DigitalSheet> sheets,
+  ) {
+    debugWorkedOut += 1;
+    late final frames = {for (final picture in pictures) picture.frame};
+    int written(DigitalSheetBlock block) => {
+      for (final sheet in sheets)
+        for (final said in celBlocksSaid(sheet))
+          if (said.of == block)
+            for (final column in said.columns)
+              if (sameRowName(column.name, name))
+                ...framesOnColumn(column).intersection(frames),
+    }.length;
+    final action = written(DigitalSheetBlock.action);
+    final cell = written(DigitalSheetBlock.cell);
+    return cell > action
+        ? DigitalSheetBlock.cell
+        : action > 0
+        ? DigitalSheetBlock.action
+        : null;
+  }
+}
 
 /// Whether a column with nothing on it says of [row], found by its name,
 /// that it has nothing: of one the cut's own sheet prints.

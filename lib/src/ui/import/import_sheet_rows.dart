@@ -174,8 +174,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   List<({String name, Set<String> drawn})>? _columnsRead;
 
   /// The block each run asked of is of ([blockOf]).
-  final Map<(String, String, List<RunPicture>), DigitalSheetBlock?> _blocks =
-      {};
+  BlocksOfRuns _blocks = BlocksOfRuns();
 
   Iterable<DigitalSheet> get _comingToLay =>
       _rows.keys.where(_laid).map(_sheetOf);
@@ -193,51 +192,18 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     ];
   }
 
-  /// The block whose columns called [name], on the sheets the pictures at
-  /// [path] came with, write the more of [pictures], its run's: the one they
-  /// are the drawings of. Null where no column of either writes one; of two
-  /// that write as many, the 원화's.
-  ///
-  /// 🗣️(판단 = 관제 2026-12-22, 유저께 알림) 「시트가 그 그림이 어느 칸의 것인지
-  /// 말해 준다」 — a studio's TDTS has the timing of both, 원화 A to its 8 and
-  /// 동화 A to its 15, and fifteen drawings came in on the 원화's (검증/서피스,
-  /// 27 cuts of 27). The cuts of a 겸용 write their drawings between them:
-  /// 🐛counted a cut at a time, a 원화 C of 14 on one and 4 on the other lost
-  /// its eighteen to the one 동화 of 18 (검증/서피스 2026-12-22, before it was
-  /// in any build).
+  /// The block of the sheets the pictures at [path] came with whose columns
+  /// called [name] write the more of [pictures], its run's ([BlocksOfRuns]).
   DigitalSheetBlock? blockOf(
     String path,
     String name,
     List<RunPicture> pictures,
-  ) => _blocks.putIfAbsent((
-    path,
+  ) => _blocks.of(
+    _folders.ofAPicture(path),
     name,
     pictures,
-  ), () => _blockWriting(path, name, pictures));
-
-  DigitalSheetBlock? _blockWriting(
-    String path,
-    String name,
-    List<RunPicture> pictures,
-  ) {
-    final frames = {for (final picture in pictures) picture.frame};
-    final sheets = _sheetsWith(path);
-    int written(DigitalSheetBlock block) => {
-      for (final sheet in sheets)
-        for (final said in celBlocksSaid(sheet))
-          if (said.of == block)
-            for (final column in said.columns)
-              if (sameRowName(column.name, name))
-                ...framesOnColumn(column).intersection(frames),
-    }.length;
-    final action = written(DigitalSheetBlock.action);
-    final cell = written(DigitalSheetBlock.cell);
-    return cell > action
-        ? DigitalSheetBlock.cell
-        : action > 0
-        ? DigitalSheetBlock.action
-        : null;
-  }
+    () => _sheetsWith(path),
+  );
 
   _SheetsPlan? _planned;
 
@@ -248,7 +214,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     _planned = null;
     _inFolders = null;
     _columnsRead = null;
-    _blocks.clear();
+    _blocks = BlocksOfRuns();
   }
 
   SheetsInFolders? _inFolders;
