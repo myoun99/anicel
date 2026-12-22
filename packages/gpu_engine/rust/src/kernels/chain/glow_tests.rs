@@ -150,6 +150,15 @@ fn a_picture_half_clear_is_laid_with_its_light_as_the_two_cover() {
     // The light alone is no further than its alpha, however strong, and its
     // alpha no more for it.
     assert_eq!(laid(own(ALONE, NOT, 4, 0)), rgba(255, 104, 0, 100));
+    // So it is before it is laid: four times this one is all of its alpha
+    // in red and 0.15994 in green. With the picture that is 0.549019 of red
+    // and 0.199925 of green, at 0.630527.
+    assert_eq!(laid(own(ADD, NOT, 4, 0)), rgba(222, 81, 0, 161));
+    // The sum is held to its alpha once, with the picture under it: a red
+    // of 0.392157 + 0.275279 is past the 0.630527 the two cover, and
+    // 0.369473 of the picture's 0.275279 more is 0.769144 of 0.775419.
+    let bright_red = glowing([rgba(179, 26, 0, 100)], bright, own(ADD, UNDER, 4, 0))[0];
+    assert_eq!(bright_red, rgba(253, 71, 0, 198));
     // A blend mixes by the two alphas: multiplied where both are, and each
     // itself where the other is not. 0.392157 · 0.607843 · 2 · 0.4 +
     // 0.153787 · 0.16 = 0.215303 of 0.630527.

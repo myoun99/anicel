@@ -1408,10 +1408,8 @@ enum EffectKind {
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
   /// tint, the fill and the glow, which do as they are added what AE's do,
-  /// the mask,
-  /// which cuts by its shape
-  /// once one is drawn, and a plugin's, whose defaults are the plugin's to
-  /// mean ([ResolvedLayerEffect.isNoOp]).
+  /// the mask, which cuts by its shape once one is drawn, and a plugin's,
+  /// whose defaults are the plugin's to mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
 
   /// Whether this kind filters the row's SOUND, not its picture — a sound
