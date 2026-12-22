@@ -114,16 +114,15 @@ BlockRunLeadEdgeLayout planBlockRunPacking({
   final starts = slotStartsOf(slots);
   final newStarts = List<int>.of(starts);
   final lengths = [for (final slot in slots) slot.length];
-  final went = math.min(
-    pull,
-    _roomInFront(slots, targetIndex, starts: starts, reach: reach),
-  );
-  newStarts[targetIndex] = starts[targetIndex] - went;
-  lengths[targetIndex] = slots[targetIndex].length + went;
-  if (targetIndex > 0 && went > 0) {
+  if (targetIndex == 0) {
+    // Nothing in front to pack: the empty head of the axis, and no more.
+    final went = math.min(pull, starts.first);
+    newStarts.first -= went;
+    lengths.first += went;
+  } else {
     _tradeForward(
       slots,
-      (targetIndex: targetIndex, owed: went, reach: reach, starts: starts),
+      (targetIndex: targetIndex, owed: pull, reach: reach, starts: starts),
       newStarts: newStarts,
       lengths: lengths,
     );
@@ -204,8 +203,7 @@ class _LeadEdgeSweep {
   /// target and the blocks behind it, as far as the row's last frame, or
   /// forward through the blocks in front, as far as the head of the axis:
   /// each block it passes whole goes to a length of none, and the one it
-  /// stands in keeps what it has not passed, the edge holding at the
-  /// block's last frame until it has passed it whole.
+  /// stands in keeps what it has not passed.
   ///
   /// The other side of the edge follows it: the dragged block when the edge
   /// goes forward, the predecessor when it goes back — if the two touched.
@@ -219,7 +217,7 @@ class _LeadEdgeSweep {
     // Every frame below is told by how far it lies from where the edge was,
     // the way it goes: one arithmetic for both.
     int away(int frame) => (frame - from) * way;
-    var went = math.min(by.abs(), away(back ? _endOf(slots.length - 1) : 0));
+    final went = math.min(by.abs(), away(back ? _endOf(slots.length - 1) : 0));
     final gone = <int>[];
     for (
       var i = back ? target : target - 1;
@@ -230,7 +228,6 @@ class _LeadEdgeSweep {
       final far = away(back ? _endOf(i) : starts[i]);
       if (went < far) {
         if (went > near) {
-          went = math.min(went, far - _leastLength);
           _lengths[i] = far - went;
           _newStarts[i] = back ? from + went : starts[i];
         }
@@ -266,7 +263,9 @@ typedef _TradeInput = ({
 /// then lengths, nearest first, each down to the floor — and PACKS what
 /// lies between the last block reached and the dragged edge, each keeping
 /// whatever gap it has left. The head of the last block reached never
-/// moves: that is the wall the travel stops against.
+/// moves: that is the wall the travel stops against, however much is still
+/// owed there — ⛔not frame 0 (I-21): a block outside the reach is never
+/// asked, nor the gap before the last one within it.
 ///
 /// Writes through [newStarts] and [lengths]; the dragged block's own start
 /// and length are settled here too, because where it ends up IS what the
@@ -308,28 +307,4 @@ void _tradeForward(
   final targetEnd = starts[targetIndex] + slots[targetIndex].length;
   newStarts[targetIndex] = cursor;
   lengths[targetIndex] = targetEnd - cursor;
-}
-
-/// How far a band's lead edge can travel FORWARD: the empty space it
-/// crosses, plus the frames every block within [reach] can give up and keep
-/// one.
-///
-/// ⛔NOT "every gap up to frame 0" (I-21): blocks outside the reach are
-/// never compacted, so the wall is the head of the last block the drag may
-/// touch. The FIRST block has nothing in front, so its room is the head of
-/// the axis.
-int _roomInFront(
-  List<BlockMoveSlot> slots,
-  int index, {
-  required List<int> starts,
-  required int reach,
-}) {
-  if (index == 0) {
-    return starts[0];
-  }
-  var room = 0;
-  for (var i = index - 1; i >= 0 && index - i <= reach; i -= 1) {
-    room += slots[i + 1].leadingGap + slots[i].length - _leastLength;
-  }
-  return room;
 }

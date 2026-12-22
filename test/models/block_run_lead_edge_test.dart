@@ -374,6 +374,18 @@ void main() {
       expect(startsOf(layout), [0, 4, 5]);
     });
 
+    test('the row\'s FIRST block grows to the head of the axis', () {
+      final layout = planBlockRunPacking(
+        slots: slots([(3, 4), (0, 4)]),
+        targetIndex: 0,
+        pull: 999,
+        reach: 1,
+      );
+
+      expect(layout.lengths, [7, 4]);
+      expect(startsOf(layout), [0, 7]);
+    });
+
     test('gaps inside the reach are spent before the blocks are', () {
       // [0,2) gap(1) [3,5) gap(2) [7,9): growing the last by 4 spends the
       // 2-frame gap, then 2 frames of the block in front of it.
