@@ -14,7 +14,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
-import 'package:anicel/src/models/timeline_run_behavior.dart';
+import 'package:anicel/src/models/timeline_repeat.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
 import 'package:anicel/src/services/export/xdts_builder.dart';
 
@@ -1028,6 +1028,56 @@ void main() {
       isFalse,
       reason: 'a file of no ring writes the format OpenToonz reads plain',
     );
+  });
+
+  test('🎯a blank frame nobody named, marked or drew on is left out of a '
+      'digital sheet — and nothing else is', () {
+    Layer row(
+      Map<int, TimelineExposure> timeline, {
+      String? name,
+      InbetweenMark? mark,
+      LayerKind kind = LayerKind.animation,
+    }) => Layer(
+      id: const LayerId('a'),
+      name: 'A',
+      kind: kind,
+      frames: [
+        Frame(
+          id: const FrameId('a1'),
+          duration: 1,
+          name: name,
+          headMark: mark,
+        ),
+        Frame(id: const FrameId('a2'), duration: 1, name: '2'),
+      ],
+      timeline: timeline,
+    );
+    const one = TimelineExposure.drawing(FrameId('a1'), length: 1);
+    const second = TimelineExposure.drawing(FrameId('a2'), length: 1);
+    Layer runsOn(TimelineRunEdgeMode mode) => rederiveRunBehaviors(
+      row({0: one.copyWith(endEdge: TimelineRunEdgeMark(mode: mode))}),
+      drawnFrameCount: 12,
+    );
+    Layer written(Layer row, {bool drawn = false}) =>
+        withoutUnsaidDrawings(row, holdsAPicture: (_) => drawn);
+
+    expect(written(row({0: one, 5: second})).timeline.keys, [5]);
+    expect(written(row({0: one}, name: '  ')).timeline, isEmpty);
+    for (final (what, said, drawn) in [
+      ('drawn on', row({0: one}), true),
+      ('named', row({0: one}, name: '1'), false),
+      ('marked by hand', row({0: one}, mark: InbetweenMark.one), false),
+      (
+        'two frames long',
+        row(const {0: TimelineExposure.drawing(FrameId('a1'), length: 2)}),
+        false,
+      ),
+      ('held on', runsOn(TimelineRunEdgeMode.hold), false),
+      ('repeated, to the last of it', runsOn(TimelineRunEdgeMode.repeat), false),
+      ('a picture row\'s', row({0: one}, kind: LayerKind.image), false),
+    ]) {
+      expect(written(said, drawn: drawn), same(said), reason: what);
+    }
   });
 
   test('a file whose block has no row still writes the cel field, empty — '

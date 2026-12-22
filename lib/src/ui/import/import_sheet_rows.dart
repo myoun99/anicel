@@ -156,6 +156,12 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
         (drawn) => pictures.every((picture) => drawn.contains(picture.frame)),
       );
 
+  /// Whether a sheet coming in has a column called [name]: the pictures of a
+  /// row called so are found by their numbers.
+  bool hasAColumn(String name) => _comingToLay
+      .expand((sheet) => sheet.celRows)
+      .any((column) => sameRowName(column.name, name));
+
   Iterable<DigitalSheet> get _comingToLay =>
       _rows.keys.where(_laid).map(_sheetOf);
 

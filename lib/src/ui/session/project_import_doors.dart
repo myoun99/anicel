@@ -490,10 +490,15 @@ class ProjectImportDoors {
   /// [onReadProgress], then again to bake, told to [onRenderProgress] — so
   /// a run of full-page scans never sits in memory whole: no more of it
   /// than there are turns. ↩️One file at a time (F-679).
+  ///
+  /// A picture the one before it shows too is held on, not a cel of its own —
+  /// unless [eachItsOwn], for a run whose numbers a timesheet names: folded,
+  /// the second of two alike is a cel the sheet finds none of.
   Future<bool> importPictureRun({
     required List<({String path, String label})> files,
     required String name,
     required ImportFileSettings settings,
+    bool eachItsOwn = false,
     ImportLayerSpot? spot,
     void Function(int done, int total)? onReadProgress,
     void Function(int done, int total)? onRenderProgress,
@@ -522,7 +527,9 @@ class ProjectImportDoors {
         : gate;
     final plan = planSequenceLayer(
       sourceFiles: sources,
-      frameFingerprints: fold.fingerprints,
+      frameFingerprints: eachItsOwn
+          ? List.filled(files.length, null)
+          : fold.fingerprints,
       displayName: name,
       cutId: arrival.cutId,
       mint: arrival.mint,

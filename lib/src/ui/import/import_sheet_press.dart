@@ -178,7 +178,7 @@ final class _SheetsPress {
           }
         }
       } on Object catch (error) {
-        tally.warnOf(asked.name, '$error');
+        tally.warnAll([ImportWarning.fileUnreadable(asked.name, '$error')]);
       }
     }
   }

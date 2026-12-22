@@ -3319,7 +3319,7 @@ class EditorSessionManager extends ChangeNotifier
       layerIds: rows,
       visible: false,
     ),
-    holdsAPicture: layerStack.rowHoldsAPicture,
+    holdsAPicture: layerStack.celHoldsAPicture,
     unnamedMark: () => AppFrameGridSettings.settings.value.unnamedMark,
   );
 

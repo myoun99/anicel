@@ -245,6 +245,11 @@ class HistoryManager extends ChangeNotifier {
   ///
   /// Nesting is a no-op (the outermost group wins), so a verb that groups
   /// internally stays safe to call from inside one.
+  ///
+  /// A [body] that throws did nothing: what it had done so far is undone, and
+  /// what it threw goes on to the caller. 🐛2026-12-22 (상담): it was left as
+  /// it stood with no undo of it — a sheet that could not be laid had renamed
+  /// its cut and changed its length.
   void runAsOneStep(String description, void Function() body) {
     if (_group != null) {
       body();
@@ -252,15 +257,32 @@ class HistoryManager extends ChangeNotifier {
     }
     final group = <Command>[];
     _group = group;
+    (Object, StackTrace)? thrown;
     final List<Object> made;
     try {
-      made = _made.run(body);
+      // Caught inside the run, which says what the writes made besides.
+      made = _made.run(() {
+        try {
+          body();
+        } on Object catch (error, stack) {
+          thrown = (error, stack);
+        }
+      });
     } finally {
       _group = null;
     }
     // Already executed: this files them as one entry rather than running
     // anything a second time.
     final step = oneStepOf(description, group);
+    if (thrown case (final error, final stack)?) {
+      if (step != null) {
+        _made
+          ..keep(step, made)
+          ..undo(step);
+        dropPayloadsOf([step]);
+      }
+      Error.throwWithStackTrace(error, stack);
+    }
     if (step != null) {
       _file(step, made);
     }

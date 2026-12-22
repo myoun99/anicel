@@ -5,6 +5,7 @@ import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/exposure_instruction.dart' show StrengthWords;
 import '../../models/frame.dart';
+import '../../models/frame_id.dart';
 import '../../models/import/import_warning.dart'
     show xdtsTermToeiHasByStrength, xdtsTermToeiLacks;
 import '../../models/layer.dart';
@@ -327,24 +328,65 @@ List<Map<String, dynamic>> _framesWritten(
   );
 }
 
+/// [row] short of what nobody put on its sheet: a drawing one frame long — not
+/// one held on or repeated after it — with no name, no mark of a hand's on it
+/// and nothing drawn on it ([holdsAPicture]).
+///
+/// 🗣️(판단 = 관제 2026-12-22) 「이름 없는 빈 그림 1프레임은 내보낼 때 중간
+/// 표시로 적지 않는다 — 그림이 없는 이름 없는 셀에 한한다」: a new project's A
+/// starts with one, and a sheet laid beside it and written out again had a
+/// division mark on A's first frame (검증/서피스, ten of the studios' sheets).
+Layer withoutUnsaidDrawings(
+  Layer row, {
+  required bool Function(FrameId cel) holdsAPicture,
+}) {
+  if (!row.kind.unnamedDrawingIsInbetween) {
+    return row;
+  }
+  bool unsaid(TimelineDrawingBlock block) {
+    final cel = row.frameById(block.frameId);
+    return block.length == 1 &&
+        !block.entry.ghost &&
+        !(row.timeline[block.endIndexExclusive]?.ghost ?? false) &&
+        cel != null &&
+        cel.headMark == null &&
+        celNumberOf(cel.name) == null &&
+        !holdsAPicture(cel.id);
+  }
+
+  final said = {
+    for (final block in drawingBlocks(row.timeline))
+      if (!unsaid(block)) block.startIndex: block.entry,
+  };
+  return said.length == row.timeline.length
+      ? row
+      : row.copyWith(timeline: said);
+}
+
 /// A cel layer's column as a digital sheet file writes it — the XDTS's and
 /// the TDTS's alike (`tdts_builder.dart`): each value on the frame it is
 /// written on, as an XDTS cell value ([_xdtsValue]), with the ring the
 /// sheet draws around a number ([TimesheetCell.ring]).
+///
+/// Drawings that stand past the sheet's end are written where they stand, and
+/// where the last of them ends (판단 = 관제 2026-12-22, as the Toei's program
+/// saves them): a cut made shorter keeps them on its timeline.
 List<({int frame, String value, InbetweenMark? ring})> digitalSheetCelColumn(
   Layer layer, {
   required int duration,
   required int playbackFrameCount,
   required InbetweenMark unnamedMark,
 }) {
+  final end = drawingBlocks(layer.timeline).lastOrNull?.endIndexExclusive ?? 0;
+  final rows = end > duration ? end + 1 : duration;
   final cells = timesheetLayerCells(
     layer: layer,
-    rowCount: duration,
+    rowCount: rows,
     playbackFrameCount: playbackFrameCount,
     unnamedMark: unnamedMark,
     dataSheet: true,
   );
-  final frames = xdtsViewerFramesOf(cells, duration: duration);
+  final frames = xdtsViewerFramesOf(cells, duration: rows);
   return [
     for (var frame = 0; frame < frames.length; frame += 1)
       if (frames[frame] case final value?)

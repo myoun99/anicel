@@ -1,3 +1,5 @@
+import '../../core/names_alike.dart' show nameAsCompared;
+
 /// A column of a digital sheet's field, by the name its header writes: the
 /// row that stands in it, or none — a column the sheet has all the same.
 typedef DigitalSheetColumn<T> = ({String name, T? row});
@@ -12,7 +14,7 @@ typedef DigitalSheetColumn<T> = ({String name, T? row});
 /// user's nine holds its seven, written on or not, and a block's letters are
 /// all capitals or all small (a probe of their shapes, 2026-12-20): a letter
 /// added is written as the rows' own are, [letters] as they come where no
-/// row is one.
+/// row is one. 🐛2026-12-22 (상담): a row called Ａ had a blank A beside it.
 List<DigitalSheetColumn<T>> digitalSheetCelColumns<T>(
   List<T> rows, {
   required String Function(T row) nameOf,
@@ -21,9 +23,9 @@ List<DigitalSheetColumn<T>> digitalSheetCelColumns<T>(
   final columns = <DigitalSheetColumn<T>>[
     for (final row in rows) (name: nameOf(row), row: row),
   ];
-  final places = [for (final letter in letters) letter.toLowerCase()];
+  final places = [for (final letter in letters) nameAsCompared(letter)];
   int placeOf(DigitalSheetColumn<T> column) =>
-      places.indexOf(column.name.toLowerCase());
+      places.indexOf(nameAsCompared(column.name));
   final own = columns.where((column) => placeOf(column) >= 0).firstOrNull;
   String spelled(String letter) => switch (own?.name) {
     null => letter,

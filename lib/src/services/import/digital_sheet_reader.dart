@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -12,11 +13,14 @@ import '../export/tdts_builder.dart';
 import '../export/xdts_builder.dart';
 
 /// The sheets [content] holds, cut by cut, each its timetables in their
-/// order — a TDTS's `timeSheets`, one a cut, whose tables are the tabs of its
-/// window in the Toei's program; an XDTS's first table alone (XDTS Viewer and
-/// OpenToonz read no other) — or null where it is neither file. What a sheet
-/// lacks is read as not written; a table with no length is left out, and a
-/// cut with no other.
+/// order: a TDTS's `timeSheets`, one a cut, whose tables are the tabs of its
+/// window in the Toei's program; an XDTS's, which is one cut's — or null where
+/// it is neither file, or a broken one ([_isNoSheets]). What a sheet lacks is
+/// read as not written; a table with no length is left out, and a cut with no
+/// other.
+///
+/// ↩️An XDTS's first table alone was read, as XDTS Viewer and OpenToonz read
+/// it, and nothing said there was another.
 ///
 /// [half] is the block an XDTS's cel field is, which the file does not say:
 /// its name does where it wears a mark ([xdtsHalfNamed]) — null where
@@ -30,45 +34,78 @@ List<List<DigitalSheet>>? readDigitalSheets(
   required XdtsSheetHalf? half,
 }) {
   // A file another program wrote may open with a byte order mark.
-  final text = content.startsWith('\uFEFF') ? content.substring(1) : content;
-  final head = text.indexOf('\n');
-  if (head < 0) {
-    return null;
-  }
-  final identifier = text.substring(0, head).trim();
-  if (identifier != xdtsFileIdentifier && identifier != tdtsFileIdentifier) {
+  final text =
+      (content.startsWith('\uFEFF') ? content.substring(1) : content)
+          .trimLeft();
+  // The words a file opens with, whatever ends their line — a CR alone, or
+  // nothing: OpenToonz reads on right after them.
+  final identifier = const [
+    xdtsFileIdentifier,
+    tdtsFileIdentifier,
+  ].where(text.startsWith).firstOrNull;
+  if (identifier == null) {
     return null;
   }
   final Object? json;
   try {
-    json = jsonDecode(text.substring(head + 1));
+    json = jsonDecode(text.substring(identifier.length));
   } on FormatException {
     return null;
   }
-  final body = _map(json);
-  if (identifier == xdtsFileIdentifier) {
-    final tables = _maps(body['timeTables']);
-    return [
-      if (tables.isNotEmpty)
-        if (_sheetOf(_map(body['header']), tables.first, celBlocks: (
+  final isXdts = identifier == xdtsFileIdentifier;
+  final sheets = [
+    for (final sheet in isXdts ? [_map(json)] : _maps(_map(json)['timeSheets']))
+      (header: _map(sheet['header']), tables: _maps(sheet['timeTables'])),
+  ];
+  if (_isNoSheets(sheets.expand((sheet) => sheet.tables))) {
+    return null;
+  }
+  final format = isXdts
+      ? (
           action: half == XdtsSheetHalf.genga ? xdtsFieldCell : null,
           cell: half == XdtsSheetHalf.douga ? xdtsFieldCell : null,
           either: half == null ? xdtsFieldCell : null,
-        )) case final sheet?)
-          [sheet],
-    ];
-  }
+          termsByPlace: false,
+        )
+      : (
+          action: tdtsFieldAction,
+          cell: tdtsFieldCell,
+          either: null,
+          termsByPlace: true,
+        );
   return [
-    for (final sheet in _maps(body['timeSheets']))
-      [
-        for (final table in _maps(sheet['timeTables']))
-          ?_sheetOf(_map(sheet['header']), table, celBlocks: (
-            action: tdtsFieldAction,
-            cell: tdtsFieldCell,
-            either: null,
-          )),
-      ],
+    for (final (:header, :tables) in sheets)
+      [for (final table in tables) ?_sheetOf(header, table, format: format)],
   ].where((tabs) => tabs.isNotEmpty).toList();
+}
+
+/// More frames, and more columns of a field, than any sheet has: over an hour
+/// of one cut, and the Toei's program prints some forty columns.
+///
+/// ⚠️Mine (저장 2026-12-22), after what a broken file's numbers cost — a row
+/// was made for every column up to the last, and a duration of 1e308 ran the
+/// app out of memory half way through (상담, the same day).
+const int _mostFrames = 100000;
+const int _mostColumns = 1000;
+
+/// Whether one of [tables] says a frame or a column no sheet has
+/// ([_mostFrames] · [_mostColumns]): the file is broken, and nothing of it is
+/// to be believed.
+bool _isNoSheets(Iterable<Map<String, dynamic>> tables) {
+  bool past(Object? json, int most) => (_int(json) ?? 0) > most;
+  return tables.any(
+    (table) =>
+        past(table['duration'], _mostFrames) ||
+        _maps(table['fields'])
+            .expand((field) => _maps(field['tracks']))
+            .any(
+              (track) =>
+                  past(track['trackNo'], _mostColumns) ||
+                  _maps(
+                    track['frames'],
+                  ).any((entry) => past(entry['frame'], _mostFrames)),
+            ),
+  );
 }
 
 /// The block the XDTS file called [name] holds: the one its name is marked
@@ -83,13 +120,22 @@ XdtsSheetHalf? xdtsHalfNamed(String name) => XdtsSheetHalf.values
     .where((half) => name.toLowerCase().contains(half.nameMark))
     .firstOrNull;
 
-/// The cut [table] is, under its sheet's [header] — null for one that runs
-/// no frames. [celBlocks] are the fields its cel blocks stand in, null for
-/// one the file has not.
+/// What of a sheet its file's format says: the fields its cel blocks stand in,
+/// null for one it has not — and whether a camerawork is a term by its place
+/// in the list, or by its word.
+typedef _SheetFormat = ({
+  int? action,
+  int? cell,
+  int? either,
+  bool termsByPlace,
+});
+
+/// The cut [table] is, under its sheet's [header], in a file of [format] —
+/// null for one that runs no frames.
 DigitalSheet? _sheetOf(
   Map<String, dynamic> header,
   Map<String, dynamic> table, {
-  required ({int? action, int? cell, int? either}) celBlocks,
+  required _SheetFormat format,
 }) {
   final duration = _int(table['duration']) ?? 0;
   if (duration < 1) {
@@ -105,7 +151,7 @@ DigitalSheet? _sheetOf(
     for (final field in _maps(table['fields']))
       _int(field['fieldId']): {
         for (final track in _maps(field['tracks']))
-          _int(track['trackNo']): _writtenOn(track, duration),
+          _int(track['trackNo']): _writtenOn(track),
       },
   };
 
@@ -143,21 +189,30 @@ DigitalSheet? _sheetOf(
             ),
         ];
 
+  /// The spans of a dialog or camerawork row up to the sheet's end.
+  ///
+  /// ⚠️What is written past it is left out, as a cel is not ([_celsOf]): the
+  /// SE rows and the transitions are the track's, whose frames past the cut
+  /// are the next one's, and a camera has no frame there (판단 = 관제
+  /// 2026-12-22: 「끝 뒤에 설 자리가 없는 행이 있으면 그 행만 지금대로」).
+  Iterable<_Span> spansOf(List<_Written> written) =>
+      _spansOf(written.where((each) => each.frame < duration));
+
   return DigitalSheet(
     cut: _words(header['cut']),
     scene: _words(header['scene']),
     episode: _words(header['episode']),
     tab: _words(table['name']),
     duration: duration,
-    action: celRowsOf(celBlocks.action),
-    cell: celRowsOf(celBlocks.cell),
-    eitherBlock: celRowsOf(celBlocks.either),
+    action: celRowsOf(format.action),
+    cell: celRowsOf(format.cell),
+    eitherBlock: celRowsOf(format.either),
     dialogs: [
       for (final (:name, :written) in rowsOf(xdtsFieldDialog))
         (
           name: name,
           lines: [
-            for (final span in _spansOf(written)) ?_lineOnSheet(_lineOf(span)),
+            for (final span in spansOf(written)) ?_lineOnSheet(_lineOf(span)),
           ],
         ),
     ],
@@ -166,8 +221,10 @@ DigitalSheet? _sheetOf(
         (
           name: name,
           works: [
-            for (final span in _spansOf(written))
-              ?_cameraworkOnSheet(_cameraworkOf(span)),
+            for (final span in spansOf(written))
+              ?_cameraworkOnSheet(
+                _cameraworkOf(span, byPlace: format.termsByPlace),
+              ),
           ],
         ),
     ],
@@ -179,25 +236,37 @@ DigitalSheet? _sheetOf(
 /// What a track writes on one frame: its values, and the ring beside them.
 typedef _Written = ({int frame, List<String> values, InbetweenMark? ring});
 
-/// What [track] writes up to the sheet's end, in frame order.
+/// What [track] writes, in frame order: of a frame written on twice, the
+/// later — a cel no frame long came of the two (상담 2026-12-22) — and the
+/// number of what stands beside its ring, whichever is written first.
 ///
-/// What stands before the first frame is read too: what it holds may run on
-/// into the sheet ([_onSheet]).
-List<_Written> _writtenOn(Map<String, dynamic> track, int duration) {
-  final written = <_Written>[];
+/// What stands before the first frame is read too, and past the sheet's end:
+/// what it holds may run on into the sheet ([_onSheet]), or out of it.
+///
+/// A value of blanks alone is none: the Toei's program writes one for a sound
+/// nobody is named to speak.
+List<_Written> _writtenOn(Map<String, dynamic> track) {
+  final written = SplayTreeMap<int, _Written>();
   for (final entry in _maps(track['frames'])) {
     final frame = _int(entry['frame']);
     final items = _maps(entry['data']);
-    if (frame == null || frame >= duration || items.isEmpty) {
+    if (frame == null || items.isEmpty) {
       continue;
     }
-    written.add((
+    final number = items.firstWhere(
+      (item) => _int(item['id']) == 0,
+      orElse: () => items.first,
+    );
+    written[frame] = (
       frame: frame,
-      values: [for (final value in _list(items.first['values'])) _words(value)],
+      values: [
+        for (final value in _list(number['values']).map(_words))
+          if (value.trim().isEmpty) '' else value,
+      ],
       ring: _ringOf(items),
-    ));
+    );
   }
-  return written..sort((a, b) => a.frame.compareTo(b.frame));
+  return [...written.values];
 }
 
 /// What is [written] on the column called [name], a mark spelled as a cel of
@@ -257,6 +326,12 @@ List<DigitalSheetCel> celsOnSheetOf(
 /// next, or to the empty cell, or to the sheet's end — a division mark
 /// inside one is that drawing's, and one with none before it a drawing
 /// wearing it.
+///
+/// What is written past the end is there as it is written: the Toei's program
+/// keeps it in the grey under its sheet, shows it again when the sheet is
+/// made longer and saves it so (its own window, 검증/메인PC 2026-12-22 ·
+/// 판단 = 관제: 「컷 길이는 시트대로, 블록은 적힌 대로」). The last of it, which
+/// nothing ends, is a frame long.
 List<DigitalSheetCel> _celsOf(List<_Written> written, int duration) {
   final cels = <DigitalSheetCel>[];
   ({int start, String? number, InbetweenMark? headMark})? held;
@@ -299,7 +374,7 @@ List<DigitalSheetCel> _celsOf(List<_Written> written, int duration) {
       );
     }
   }
-  close(duration);
+  close(math.max(duration, (held?.start ?? 0) + 1));
   return cels;
 }
 
@@ -368,7 +443,7 @@ typedef _Span = ({int start, List<List<String>> frames});
 
 /// The spans [written] holds. A null cell is no span: what our files up to
 /// 1.0.0 opened a gap with.
-Iterable<_Span> _spansOf(List<_Written> written) sync* {
+Iterable<_Span> _spansOf(Iterable<_Written> written) sync* {
   _Span? span;
   for (final (:frame, :values, ring: _) in written) {
     final first = values.firstOrNull ?? '';
@@ -409,17 +484,23 @@ DigitalSheetLine _lineOf(_Span span) {
 /// `(A→B)` at the end of a writing, an end of it empty where none was named.
 final RegExp _namedEnds = RegExp(r'\(([^()→]*)→([^()→]*)\)$');
 
-/// [span] as a camerawork instruction: its first value the term — a TDTS's
-/// by its place in the list ([digitalSheetTerms]) — with what else is
+/// [span] as a camerawork instruction: its first value the term — [byPlace] in
+/// the list ([digitalSheetTerms]), as a TDTS says one — with what else is
 /// written in the value beside it, or after the term in the one value, as
-/// our files up to 1.0.0 wrote 「PAN (A→B)」.
-DigitalSheetCamerawork _cameraworkOf(_Span span) {
+/// our files up to 1.0.0 wrote 「PAN (A→B)」. A number there is the camera's
+/// first of six, but for one that stands alone.
+///
+/// ↩️An XDTS's was read by its place too: a 「3」 typed there came in as 「WO」
+/// (상담 2026-12-22).
+DigitalSheetCamerawork _cameraworkOf(_Span span, {required bool byPlace}) {
   final first = span.frames.first;
-  final place = int.tryParse(first.first);
+  final place = byPlace ? int.tryParse(first.first) : null;
   final said = place != null && place >= 0 && place < digitalSheetTerms.length
       ? digitalSheetTerms[place]
       : first.first;
-  final beside = first.length > 1 && double.tryParse(first[1]) == null
+  final beside =
+      first.length == 2 ||
+          first.length > 2 && double.tryParse(first[1]) == null
       ? first[1]
       : null;
   final writing = beside ?? said;

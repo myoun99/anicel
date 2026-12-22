@@ -160,7 +160,7 @@ String cutXdtsContent(
   required XdtsSheetHalf half,
   required int cutStartFrame,
 }) => buildXdtsContent(
-  cut: cut,
+  cut: _asDigitalSheetsHaveIt(session, cut),
   half: half,
   cutLabel: cut.name,
   unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
@@ -172,6 +172,20 @@ String cutXdtsContent(
   transitionRow: _transitionRowOn(session, cut, cutStartFrame),
   cameraSize: session.repository.requireProject().cameraSize,
 );
+
+/// [cut] short of the drawings its digital sheets have nothing to say of
+/// ([withoutUnsaidDrawings]).
+Cut _asDigitalSheetsHaveIt(EditorSessionManager session, Cut cut) =>
+    cut.copyWith(
+      layers: [
+        for (final row in cut.layers)
+          withoutUnsaidDrawings(
+            row,
+            holdsAPicture: (cel) =>
+                session.layerStack.celHoldsAPicture(cut, row.id, cel),
+          ),
+      ],
+    );
 
 /// What [cut]'s XDTS says in words the Toei's program does not know
 /// ([xdtsMissesOf]) — its two halves write the same directions.
@@ -235,7 +249,7 @@ List<Map<String, dynamic>> cutsTdtsSheets(
 }) => [
   for (final cut in cuts)
     tdtsTimeSheet(
-      cut: cut,
+      cut: _asDigitalSheetsHaveIt(session, cut),
       cutLabel: cut.name,
       episode: session.timesheetInfo.episode,
       title: session.timesheetInfo.titleOr(

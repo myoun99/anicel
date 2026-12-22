@@ -1311,11 +1311,17 @@ class _ImportDialogState extends State<ImportDialog> {
       for (final grant in picked)
         if (grant.document != null) grant,
     ];
-    if (documents.isNotEmpty) {
-      // Once this build is done: the wait the copies go under redraws.
-      unawaited(Future<void>.microtask(() => _takeDocuments(documents)));
+    final late = <String>[];
+    _handIn(_takeOwnRows([...paths, ...grantedPaths], late: late));
+    if (documents.isNotEmpty || late.isNotEmpty) {
+      // Once this build is done: the wait they come under redraws.
+      unawaited(
+        Future<void>.microtask(() async {
+          await _takeDocuments(documents);
+          await _takeLate(late);
+        }),
+      );
     }
-    _handIn(_takeOwnRows([...paths, ...grantedPaths]));
   }
 
   @override
@@ -1360,36 +1366,72 @@ class _ImportDialogState extends State<ImportDialog> {
     _handIn(files);
   }
 
+  /// The files of [late] — ones that come in as rows of their own and had
+  /// nothing in them — each taken once its bytes are here, under the wait a
+  /// placement's file comes under ([_readableForImport]).
+  ///
+  /// 🗣️(판단 = 관제 2026-12-22, 검증/서피스): a Drive folder's timesheet
+  /// still in the cloud is a file of no bytes, and was called unreadable on
+  /// the spot where a picture beside it was waited for.
+  Future<void> _takeLate(List<String> late) async {
+    for (final path in late) {
+      final (path: here, :why) = await _readableForImport(path);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        if (here == null) {
+          _warnUnread([_unreadLine(mediaFileName(path), why)]);
+        } else {
+          _takeOwnRows([here]);
+        }
+      });
+    }
+  }
+
   /// [paths] with the files that come in as rows of their own taken — a
   /// settings file's, left out where nothing puts settings in place
   /// ([ImportDialog.putSettingsInPlace]), and a digital timesheet's — and
   /// the rest of them handed back. One of either that does not read as
-  /// what it is named is named in the warnings the status line opens.
-  List<String> _takeOwnRows(Iterable<String> paths) {
+  /// what it is named is named in the warnings the status line opens; one
+  /// with nothing in it is put in [late], where that is given, to be taken
+  /// when it has ([_takeLate]).
+  List<String> _takeOwnRows(Iterable<String> paths, {List<String>? late}) {
     final files = <String>[];
     final unread = <WarningLine>[];
     for (final path in paths) {
-      final took = switch (openedAs(path)) {
-        OpenedAs.settings =>
-          widget.putSettingsInPlace == null ||
-              _settingsRows.take(path, _textOf(path)),
-        OpenedAs.timesheet => _sheetRows.take(path, _textOf(path)),
-        _ => null,
-      };
-      if (took == null) {
-        files.add(path);
-      } else if (!took) {
+      final bool Function(String text) take;
+      switch (openedAs(path)) {
+        case OpenedAs.settings when widget.putSettingsInPlace == null:
+          continue;
+        case OpenedAs.settings:
+          take = (text) => _settingsRows.take(path, text);
+        case OpenedAs.timesheet:
+          take = (text) => _sheetRows.take(path, text);
+        case _:
+          files.add(path);
+          continue;
+      }
+      final text = _textOf(path);
+      if (text.isEmpty && late != null) {
+        late.add(path);
+      } else if (!take(text)) {
         final name = mediaFileName(path);
         unread.add(partsOf(AppText.strings.imUnreadable(name), about: name));
       }
     }
-    if (unread.isNotEmpty) {
+    _warnUnread(unread);
+    return files;
+  }
+
+  /// [lines] said on the status line, after the warnings it has already.
+  void _warnUnread(List<WarningLine> lines) {
+    if (lines.isNotEmpty) {
       _status = _Warnings([
-        if (_status case _Warnings(:final lines)) ...lines,
-        ...unread,
+        if (_status case _Warnings(lines: final before)) ...before,
+        ...lines,
       ]);
     }
-    return files;
   }
 
   /// What the file at [path] holds as text — none where it does not read.
@@ -2487,15 +2529,17 @@ class _ImportDialogState extends State<ImportDialog> {
     if (files.length == 1 && _togetherRunOf(path) == null) {
       return _placePicture(into, files.single.path, fileReport);
     }
+    final name = _rowNameOf(
+      path,
+      run: _runOf(path)!,
+      mark: into.settings.mark,
+      letters: into.session.projectSettings.labelWords.letters,
+    );
     return into.session.importDoors.importPictureRun(
       files: files,
-      name: _rowNameOf(
-        path,
-        run: _runOf(path)!,
-        mark: into.settings.mark,
-        letters: into.session.projectSettings.labelWords.letters,
-      ),
+      name: name,
       settings: into.settings,
+      eachItsOwn: _sheetRows.hasAColumn(name),
       spot: into.spot,
       onReadProgress: (done, total) =>
           fileReport.reading(doneShare(done, total)),

@@ -24,6 +24,17 @@ class _Write implements Command {
   void undo() => log.add('undo $name');
 }
 
+/// One that has put its before away till it is taken back.
+class _Parked extends _Write implements ParkableCommand {
+  _Parked(super.log, super.name);
+
+  @override
+  Future<bool> parkPayload() async => true;
+
+  @override
+  void dropPayload() => log.add('drop $name');
+}
+
 void main() {
   test('no writes are no step — nothing runs, nothing is filed, nobody '
       'is told', () {
@@ -63,6 +74,39 @@ void main() {
     history.undo();
     expect(log, ['do a', 'do b', 'undo b', 'undo a']);
     expect(history.undoCount, 0);
+  });
+
+  // 🐛2026-12-22 (상담): a sheet that could not be laid had renamed its cut.
+  test('🚨a body that throws did nothing: what it had done is undone in '
+      'reverse, nothing is filed, and its caller is told what it threw', () {
+    final log = <String>[];
+    final history = HistoryManager()..execute(_Write(log, 'before'));
+    log.clear();
+    var heard = 0;
+    history.addListener(() => heard += 1);
+    final thrown = StateError('no room');
+
+    expect(
+      () => history.runAsOneStep('three', () {
+        history
+          ..execute(_Write(log, 'a'))
+          ..runAsOneStep('one of them', () => history.execute(_Parked(log, 'b')));
+        throw thrown;
+      }),
+      throwsA(same(thrown)),
+    );
+    expect(log, ['do a', 'do b', 'undo b', 'undo a', 'drop b']);
+    expect((history.undoCount, history.canRedo, heard), (1, false, 0));
+
+    expect(
+      () => history.runAsOneStep('none', () => throw thrown),
+      throwsA(same(thrown)),
+    );
+    // And the next is a step of its own.
+    history.runAsOneStep('next', () => history.execute(_Write(log, 'c')));
+    expect(history.undoCount, 2);
+    history.undo();
+    expect(log.last, 'undo c');
   });
 
   test('a grouped body is filed by the same answer', () {

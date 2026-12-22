@@ -29,6 +29,7 @@ void main() {
     expect(cels('A'), 'A (B) (C) (D) (E) (F) (G)');
     expect(cels('B D'), '(A) B (C) D (E) (F) (G)');
     expect(cels('A B C D E F G'), 'A B C D E F G');
+    expect(cels('Ａ ｂ'), 'Ａ ｂ (C) (D) (E) (F) (G)', reason: 'in full width');
   });
 
   test('past the seventh it has as many as there are rows', () {

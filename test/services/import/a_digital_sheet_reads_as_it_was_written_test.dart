@@ -353,7 +353,7 @@ void main() {
   });
 
   test('a column as any writer holds it: to the next value and the sheet\'s '
-      'end, nothing past it', () {
+      'end', () {
     final rows = sheetOf(tdtsFileIdentifier, {
       tdtsFieldAction: [
         (9, ['3']),
@@ -361,7 +361,6 @@ void main() {
         (1, [xdtsHyphen]),
         (4, ['1']),
         (6, [xdtsNullCell]),
-        (40, ['4']),
       ],
     }).action;
     expect(celsOf(rows), [
@@ -369,6 +368,192 @@ void main() {
       '0+4 1 null {}',
       '4+2 1 null {}',
       '9+3 3 null {}',
+    ]);
+  });
+
+  // 🔬The Toei's program keeps what is under its sheet, and saves it
+  // (검증/메인PC 2026-12-22); seven of the studios' own files have some.
+  test('🎯what is written past the sheet\'s end is there as it is written: a '
+      'drawing before it runs out to it, and the last is a frame', () {
+    List<String> celsWith(List<(int, List<String>)> frames) =>
+        celsOf(sheetOf(tdtsFileIdentifier, {0: frames}).action).sublist(1);
+    expect(
+      celsWith([
+        (0, ['1']),
+        (6, ['2']),
+        (15, ['3']),
+        (17, [xdtsTick1]),
+        (20, ['4']),
+      ]),
+      [
+        '0+6 1 null {}',
+        '6+9 2 null {}',
+        '15+5 3 null {2: InbetweenMark.one}',
+        '20+1 4 null {}',
+      ],
+    );
+    expect(
+      celsWith([
+        (6, ['2']),
+        (12, [xdtsNullCell]),
+        (15, ['3']),
+        (18, [xdtsNullCell]),
+      ]),
+      ['6+6 2 null {}', '15+3 3 null {}'],
+    );
+    // A line and a direction have no frame there.
+    final beside = sheetOf(tdtsFileIdentifier, {
+      3: [
+        (10, ['甲', 'あ']),
+        for (var frame = 11; frame < 16; frame += 1) (frame, [xdtsHyphen]),
+        (18, ['乙', 'い']),
+      ],
+      5: [
+        (14, ['12']),
+      ],
+    });
+    expect(linesOf(beside), ['N3:', '10+2 甲/あ']);
+    expect(worksOf(beside), ['N5:']);
+  });
+
+  test('🎯and what stands past our own cut\'s end goes out with it, and is '
+      'read back the same', () {
+    final long = cut.copyWith(
+      layers: [
+        cel('A', {
+          0: const TimelineExposure.drawing(FrameId('one'), length: 12),
+          15: const TimelineExposure.drawing(FrameId('two'), length: 4),
+        }),
+        cel('B', {
+          8: const TimelineExposure.drawing(FrameId('one'), length: 9),
+        }),
+        cel('C', {
+          2: const TimelineExposure.drawing(FrameId('one'), length: 10),
+        }),
+      ],
+    );
+    const written = [
+      'A:',
+      '0+12 1 null {}',
+      '15+4 2a null {}',
+      'B:',
+      '8+9 1 null {}',
+      'C:',
+      '2+10 1 null {}',
+    ];
+    final xdts = readDigitalSheets(
+      buildXdtsContent(
+        cut: long,
+        half: XdtsSheetHalf.genga,
+        cutLabel: long.name,
+        unnamedMark: InbetweenMark.two,
+      ),
+      half: XdtsSheetHalf.genga,
+    )!.single.single;
+    final tdts = readDigitalSheets(
+      tdtsFileContent([
+        tdtsTimeSheet(
+          cut: long,
+          cutLabel: long.name,
+          unnamedMark: InbetweenMark.two,
+        ),
+      ]),
+      half: null,
+    )!.single.single;
+    for (final sheet in [xdts, tdts]) {
+      expect(sheet.duration, 12);
+      expect(celsOf(sheet.action).take(7), written);
+    }
+    expect(
+      [
+        for (final cel in celsOnSheetOf(
+          long.layers.first,
+          duration: 12,
+          playbackFrameCount: 12,
+          unnamedMark: InbetweenMark.two,
+        ))
+          (cel.start, cel.length, cel.number),
+      ],
+      [(0, 12, '1'), (15, 4, '2a')],
+    );
+  });
+
+  // 🐛2026-12-22 (상담), on sheets made by hand.
+  test('🚨of a frame written on twice the later is it; the number of a frame '
+      'is the one beside its ring, whichever is first; and blanks are '
+      'nothing', () {
+    List<String> celsWith(List<(int, List<String>)> frames) =>
+        celsOf(sheetOf(xdtsFileIdentifier, {0: frames}).action).sublist(1);
+    expect(
+      celsWith([
+        (0, ['1']),
+        (6, ['2']),
+        (6, ['3']),
+        for (var frame = 11; frame > 6; frame -= 1) (frame, ['$frame']),
+        (6, ['4']),
+      ]).take(3),
+      ['0+6 1 null {}', '6+1 4 null {}', '7+1 7 null {}'],
+    );
+    expect(
+      celsWith([
+        (0, ['1']),
+        (6, ['2']),
+        (6, [xdtsNullCell]),
+      ]),
+      ['0+6 1 null {}'],
+    );
+    for (final blank in ['', ' ', '\u3000 ']) {
+      expect(
+        celsWith([
+          (0, ['1']),
+          (6, [blank]),
+        ]),
+        ['0+12 1 null {}'],
+      );
+    }
+    expect(
+      linesOf(
+        sheetOf(xdtsFileIdentifier, {
+          3: [
+            (2, [' ', 'あ']),
+            (6, [' ', '\u3000']),
+          ],
+        }),
+      ),
+      ['N3:', '2+1 /あ'],
+    );
+
+    final ringFirst = readDigitalSheets(
+      '$xdtsFileIdentifier\n{"timeTables": [{"duration": 4, "fields": '
+      '[{"fieldId": 0, "tracks": [{"trackNo": 0, "frames": [{"frame": 0, '
+      '"data": [{"id": 1, "values": ["$xdtsCelMark1"]}, '
+      '{"id": 0, "values": ["5"]}]}]}]}]}]}',
+      half: XdtsSheetHalf.genga,
+    )!.single.single;
+    expect(celsOf(ringFirst.action), [':', '0+4 5 one {}']);
+  });
+
+  test('a term is a number in a TDTS alone, and what stands by itself beside '
+      'one is writing, a number too', () {
+    const works = {
+      5: [
+        (0, ['3']),
+        (1, [xdtsHyphen]),
+        (4, ['12', '30']),
+        (8, ['PAN', '30']),
+      ],
+    };
+    expect(worksOf(sheetOf(xdtsFileIdentifier, works)), [
+      'N5:',
+      '0+2 3//null/null/null',
+      '4+1 12/30/null/null/null',
+      '8+1 PAN/30/null/null/null',
+    ]);
+    expect(worksOf(sheetOf(tdtsFileIdentifier, works)), [
+      'N5:',
+      '0+2 WO//null/null/null',
+      '4+1 PAN/30/null/null/null',
+      '8+1 PAN/30/null/null/null',
     ]);
   });
 
@@ -633,6 +818,76 @@ void main() {
     ]) {
       expect(sheet.isWrittenOn, isTrue, reason: what);
     }
+  });
+
+  test('an XDTS\'s tables are all there, though no other program reads past '
+      'its first', () {
+    Map<String, Object> table(String name) => {'name': name, 'duration': 4};
+    final read = readDigitalSheets(
+      '$xdtsFileIdentifier\n'
+      '${jsonEncode({
+        'timeTables': [table('LO'), table('LOe')],
+      })}',
+      half: null,
+    )!;
+    expect([for (final sheet in read.single) sheet.tab], ['LO', 'LOe']);
+  });
+
+  test('its first line ends as whoever wrote it ends one, or not at all', () {
+    for (final end in ['\n', '\r\n', '\r', ' \n', '']) {
+      final read = readDigitalSheets(
+        '$xdtsFileIdentifier$end{"timeTables": [{"duration": 4}]}',
+        half: null,
+      );
+      expect(read?.single.single.duration, 4, reason: jsonEncode(end));
+    }
+  });
+
+  // 🐛2026-12-22 (상담): the app ran out of memory over these.
+  test('🚨a file whose numbers no sheet has is none', () {
+    List<List<DigitalSheet>>? read({
+      Object duration = 4,
+      Object trackNo = 0,
+      Object frame = 0,
+    }) => readDigitalSheets(
+      '$xdtsFileIdentifier\n'
+      '${jsonEncode({
+        'timeTables': [
+          {
+            'duration': duration,
+            'fields': [
+              {
+                'fieldId': 0,
+                'tracks': [
+                  {
+                    'trackNo': trackNo,
+                    'frames': [
+                      {
+                        'frame': frame,
+                        'data': [
+                          {
+                            'values': ['1'],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      })}',
+      half: null,
+    );
+    for (final much in [1e308, 100001]) {
+      expect(read(duration: much), isNull);
+      expect(read(frame: much), isNull);
+    }
+    for (final many in [1e308, 1001]) {
+      expect(read(trackNo: many), isNull);
+    }
+    expect(read(duration: 20000, trackNo: 60, frame: 30000), isNotNull);
   });
 
   test('what is no sheet is said so, and a sheet holding the wrong kinds '

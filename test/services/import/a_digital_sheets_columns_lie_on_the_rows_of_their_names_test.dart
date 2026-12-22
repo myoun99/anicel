@@ -71,7 +71,7 @@ void main() {
   }) => (
     layers: layers,
     brought: brought,
-    pictured: pictured,
+    holdsAPicture: (row, _) => pictured.contains(row),
     spokenFor: spokenFor,
   );
 
@@ -592,6 +592,17 @@ void main() {
       }
     });
 
+    // 🐛2026-12-22 (상담): our own sheet of a cut whose row is called Ａ.
+    test('and the one written on before the blank one that is spelled as the '
+        'row is', () {
+      final laid = lay(
+        [column('Ａ', [('1', 6), ('2', 18)]), column('A', [])],
+        [row('A', const [], more: ['1', '2'])],
+      );
+      expect(names(laid), ['A']);
+      expect(held(laid.single), [(0, '1', 6), (6, '2', 18)]);
+    });
+
     test('so a row the sheet names so is not one it does not name', () {
       expect(
         rowsNotNamed(
@@ -875,6 +886,19 @@ void main() {
       same(held),
       reason: 'the same cels, however the sheet spells their numbers',
     );
+  });
+
+  test('🎯nor does it where the row starts with a blank nobody named, which a '
+      'sheet does not write — a drawn one it leaves out goes', () {
+    final starts = row('A', [('', 1)]);
+    for (final (pictured, left) in [
+      (<LayerId>{}, true),
+      ({rowA}, false),
+    ]) {
+      final laid = lay([column('A', [])], [starts], pictured: pictured).single;
+      expect(identical(laid, starts), left, reason: 'pictured $pictured');
+      expect(laid.timeline.isEmpty, !left);
+    }
   });
 
   test('a block the sheet leaves as it was keeps its note beside one that moved', () {

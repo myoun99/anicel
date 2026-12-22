@@ -5,6 +5,7 @@ import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_metadata.dart' show CutMetadata;
 import '../../models/cut_position.dart';
+import '../../models/frame_id.dart';
 import '../../models/import/digital_sheet.dart';
 import '../../models/inbetween_mark.dart';
 import '../../models/layer.dart';
@@ -75,7 +76,7 @@ class DigitalSheetLaying {
     required FrameIds frameIds,
     required LayerIdMint layerIds,
     required void Function(List<LayerId> rows) hide,
-    required bool Function(Cut cut, Layer row) holdsAPicture,
+    required bool Function(Cut cut, LayerId row, FrameId cel) holdsAPicture,
     required InbetweenMark Function() unnamedMark,
   }) : _project = project,
        _changes = changes,
@@ -93,9 +94,8 @@ class DigitalSheetLaying {
   /// Turns the eyes of rows off, as the layer panel's do.
   final void Function(List<LayerId> rows) _hide;
 
-  /// Whether a row of a cut has a picture on any of its cels
-  /// (`LayerStack.rowHoldsAPicture`).
-  final bool Function(Cut cut, Layer row) _holdsAPicture;
+  /// Whether a cel of a cut has a picture (`LayerStack.celHoldsAPicture`).
+  final bool Function(Cut cut, LayerId row, FrameId cel) _holdsAPicture;
 
   /// The mark a drawing with no number wears on the app's own sheets.
   final InbetweenMark Function() _unnamedMark;
@@ -397,10 +397,7 @@ class DigitalSheetLaying {
   }) => (
     layers: cut.layers,
     brought: brought,
-    pictured: {
-      for (final row in cut.layers)
-        if (_holdsAPicture(cut, row)) row.id,
-    },
+    holdsAPicture: (row, cel) => _holdsAPicture(cut, row, cel),
     spokenFor: spokenFor,
   );
 

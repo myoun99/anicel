@@ -18,6 +18,7 @@ import '../../models/sheet_sources.dart'
     show SheetBooks, sheetBookNameOf, sheetBookTag;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_run_behavior.dart' show TimelineRunEdgeMark;
+import '../export/xdts_builder.dart' show withoutUnsaidDrawings;
 import 'digital_sheet_reader.dart' show celsOnSheetOf;
 
 /// The two blocks of cel columns a sheet has: the ACTION block's rows
@@ -43,13 +44,13 @@ enum DigitalSheetBlock {
 }
 
 /// The rows of a cut a sheet is laid on, and what they do not say themselves:
-/// which are the ones [brought] in with the sheet, its pictures, which have a
-/// picture on any of their cels ([pictured]), and which are not to be had —
-/// [spokenFor], another block's ([broughtForAnother]).
+/// which are the ones [brought] in with the sheet, its pictures, which of
+/// their cels have a picture, and which are not to be had — [spokenFor],
+/// another block's ([broughtForAnother]).
 typedef RowsUnderASheet = ({
   List<Layer> layers,
   Set<LayerId> brought,
-  Set<LayerId> pictured,
+  bool Function(LayerId row, FrameId cel) holdsAPicture,
   Set<LayerId> spokenFor,
 });
 
@@ -121,14 +122,14 @@ const List<bool Function(String name, String other)> _sameNames = [
 bool _spelledTheSame(String name, String other) => name.trim() == other.trim();
 
 /// The row of [rows] each of [names] is, by its place among them — one row
-/// no more than one name's. ⚠️As Clip Studio finds them (관제 2026-12-19,
-/// the program itself), whatever their orders.
-Map<int, Layer> rowsByName(Iterable<String> names, Iterable<Layer> rows) {
+/// no more than one name's, and none a null's. ⚠️As Clip Studio finds them
+/// (관제 2026-12-19, the program itself), whatever their orders.
+Map<int, Layer> rowsByName(Iterable<String?> names, Iterable<Layer> rows) {
   final free = [...rows];
   final rowOf = <int, Layer>{};
   for (final same in _sameNames) {
     for (final (index, name) in names.indexed) {
-      final named = rowOf.containsKey(index)
+      final named = name == null || rowOf.containsKey(index)
           ? null
           : free.where((row) => same(row.name, name)).firstOrNull;
       if (named != null) {
@@ -225,7 +226,7 @@ List<Layer> layCelColumns(
   Layer relaid(Layer row, List<DigitalSheetCel> written) {
     final cels = _asTheRowCallsThem(row, written);
     final shown = celsOnSheetOf(
-      row,
+      _asPrinted(row, on),
       duration: drawnFrameCount,
       playbackFrameCount: playbackFrameCount,
       unnamedMark: unnamedMark,
@@ -276,6 +277,13 @@ List<Layer> layCelColumns(
 
   return laid;
 }
+
+/// [row], one of [on]'s, as the cut's own sheet has it
+/// ([withoutUnsaidDrawings]).
+Layer _asPrinted(Layer row, RowsUnderASheet on) => withoutUnsaidDrawings(
+  row,
+  holdsAPicture: (cel) => on.holdsAPicture(row.id, cel),
+);
 
 /// The rows [on], with one for each of [sheet]'s books they have none for: a
 /// 美術 row of no picture, by the book's name, standing over the column the
@@ -375,13 +383,31 @@ final RegExp _numberAtTheEnd = RegExp(r'\d+$');
 /// rows it does not name are that block's. ⚠️A column with nothing on it is
 /// one of that block's rows or none: a sheet prints its seven columns whatever
 /// the cut has (F-730), so a blank B there is no word of the other block's.
+/// Nor has it a row one written on is called as: 🐛2026-12-22 (상담) of a
+/// sheet's Ａ and a blank A beside it, the pictures' A was the blank one's,
+/// and Ａ a row of its own with none.
 ({DigitalSheetBlock block, Map<int, LayerId> rowOf}) _placesOf(
   List<DigitalSheetCelRow> columns, {
   required DigitalSheetBlock? said,
   required RowsUnderASheet on,
 }) {
-  final names = [for (final column in columns) column.name.trim()];
-  final found = rowsByName(names, _rowsForColumns(names, said, on));
+  final rows = _rowsForColumns(
+    [for (final column in columns) column.name.trim()],
+    said,
+    on,
+  );
+  Map<int, Layer> ofThose(Iterable<Layer> rows, {required bool written}) =>
+      rowsByName(
+        columns.map(
+          (column) => column.cels.isNotEmpty == written ? column.name : null,
+        ),
+        rows,
+      );
+  final had = ofThose(rows, written: true);
+  final found = {
+    ...had,
+    ...ofThose(rows.where((row) => !had.containsValue(row)), written: false),
+  };
   final writtenOn = [
     for (final MapEntry(key: index, value: row) in found.entries)
       if (columns[index].cels.isNotEmpty) row,
@@ -435,6 +461,10 @@ List<Layer> _rowsForColumns(
   final theirs = said == null ? DigitalSheetBlock.values : [said];
   final blocks = {...theirs, ...DigitalSheetBlock.values};
   final free = on.layers.where((row) => !on.spokenFor.contains(row.id));
+  final pictured = {
+    for (final row in free)
+      if (row.frames.any((cel) => on.holdsAPicture(row.id, cel.id))) row.id,
+  };
   final alike = [
     for (final corrects in [false, true])
       for (final cameWithIt in [true, false])
@@ -466,7 +496,7 @@ List<Layer> _rowsForColumns(
         for (final block in blocks)
           ...group.where(
             (row) =>
-                on.pictured.contains(row.id) == hasAPicture && block.holds(row),
+                pictured.contains(row.id) == hasAPicture && block.holds(row),
           ),
     ];
     for (final same in _sameNames) {
@@ -493,14 +523,17 @@ bool _sameOnSheet(List<DigitalSheetCel> shown, List<DigitalSheetCel> said) =>
           mapEquals(cel.marks, other.marks);
     });
 
-/// Where in [stack] the row for column [index] goes: right above the row of
-/// the nearest column before it, the rows riding that one with it; where
-/// none has a row, right under the nearest after it; and on top where no
-/// column has.
+/// Where in [stack] the row for column [index], or a book before that column,
+/// goes: right above the row of the nearest column before it, the rows riding
+/// that one with it; where none has a row, right under the first there is;
+/// and on top where no column has.
+///
+/// 🐛2026-12-22 (상담): a book under the first column went over it — the
+/// column it stands before was not asked for.
 int _seatOf(int index, Map<int, LayerId> rowOf, List<Layer> stack) {
   final columns = rowOf.keys.toList()..sort();
   final below = columns.where((column) => column < index).lastOrNull;
-  final above = columns.where((column) => column > index).firstOrNull;
+  final above = columns.where((column) => column >= index).firstOrNull;
   return below != null
       ? attachedGroupEndIndex(rowOf[below]!, stack)
       : above != null

@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -26,6 +27,8 @@ import 'package:anicel/src/services/import/digital_sheet_rows.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timesheet/cut_sheet_document.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/draw_on_current_frame.dart';
 
 /// A DIGITAL TIMESHEET LAID ON A CUT: its length, its name, its rows, its
 /// lines, its camera and its screen changes, in ONE undo step — and a sheet
@@ -138,6 +141,33 @@ void main() {
     for (final MapEntry(key: at, value: exposure) in layer.timeline.entries)
       if (!exposure.ghost) at: exposure.length!,
   };
+
+  testWidgets('🎯a new project\'s blank A writes no mark on its sheets until it '
+      'is drawn on — and its sheet laid on it changes nothing', (tester) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    final open = s.requireActiveCut;
+    expect(
+      open.layers.firstWhere((row) => row.name == 'A').timeline,
+      hasLength(1),
+      reason: 'premise: it starts with a drawing',
+    );
+    List<String> sheets() => [
+      cutXdtsContent(s, cut: open, half: XdtsSheetHalf.genga, cutStartFrame: 0),
+      cutsTdtsContent(s, cuts: [open], cutStartFrameOf: (_) => 0),
+    ];
+    final before = s.repository.requireProject();
+    for (final sheet in sheets()) {
+      expect(sheet, isNot(contains('SYMBOL_TICK')));
+      s.digitalSheets.lay(
+        readDigitalSheets(sheet, half: XdtsSheetHalf.genga)!.single.single,
+        cutId: open.id,
+      );
+      expect(s.repository.requireProject(), before);
+    }
+    inkTheCurrentCel(s);
+    expect(sheets(), everyElement(contains('SYMBOL_TICK')));
+  });
 
   testWidgets('🎯a sheet of ours laid on its own cut changes nothing — in a cut an '
       'O.L leaves and in the one it arrives into', (tester) async {

@@ -40,8 +40,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart'
     show redOfCel, standUpTheCanvasOn;
+import '../../helpers/cloud_placeholder.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/import_warnings.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
@@ -2035,6 +2037,110 @@ void main() {
     final path = writeXdts('sheet.xdts', cut('1', const []));
     await open(tester, [path], cuts: [cut('1', const [])], poolOnly: true);
     expect(says(tester, 'into', '$path#sheet-1'), strings.imExcluded);
+  });
+
+  testWidgets('🎯two pictures alike are two cels where a sheet that comes in '
+      'has a column of theirs — and one held on where none does', (
+    tester,
+  ) async {
+    final pictures = (await tester.runAsync(
+      () async => [
+        for (final name in ['A1', 'A2'])
+          await writeSolidPng(temp, '$name.png', rgba: 0x112233FF),
+      ],
+    ))!;
+    final sheet = writeXdts(
+      'c012.xdts',
+      cut('12', [
+        row('A', [('2', 6), ('1', 6)]),
+      ], duration: 12),
+    );
+    for (final (files, laid) in [
+      ([...pictures, sheet], ['0+6 2', '6+6 1']),
+      (pictures, ['0+2 1']),
+    ]) {
+      final session = await open(tester, files, cuts: [cut('1', const [])]);
+      await import(tester);
+      final came = rowA(session.requireActiveCut);
+      expect(blocks(came), laid);
+      expect(
+        came.frames.map(
+          (cel) => session.layerStack.celHoldsAPicture(
+            session.requireActiveCut,
+            came.id,
+            cel.id,
+          ),
+        ),
+        everyElement(isTrue),
+      );
+    }
+  });
+
+  testWidgets('🎯a sheet whose bytes are still in the cloud is waited for as a '
+      'picture is, and is a row once they are here', (tester) async {
+    final path = writeXdts(
+      'c012.xdts',
+      cut('12', [
+        row('A', [('1', 12)]),
+      ], duration: 12),
+    );
+    final bytes = File(path).readAsBytesSync();
+    final cloudLine = strings.openWaitingCloudTemplate.split('{sec}').first;
+    await tester.runAsync(() => emptyWhenFree(File(path)));
+    await open(tester, [path], cuts: [cut('1', const [])]);
+    expect(table(tester).rows, isEmpty);
+    expect(
+      await settleAsync(
+        tester,
+        () => find.textContaining(cloudLine).evaluate().isNotEmpty,
+        step: const Duration(milliseconds: 300),
+      ),
+      isTrue,
+      reason: 'the status line says whose work the wait is',
+    );
+    await tester.runAsync(() => File(path).writeAsBytes(bytes));
+    expect(
+      await settleAsync(
+        tester,
+        () => table(tester).rows.isNotEmpty,
+        step: const Duration(milliseconds: 300),
+      ),
+      isTrue,
+    );
+    expect(says(tester, 'into', '$path#sheet-1'), strings.imOntoOpenCut);
+    expect(find.textContaining(cloudLine), findsNothing);
+  });
+
+  testWidgets('…and one that never comes is named, once the wait is stopped', (
+    tester,
+  ) async {
+    final path = '${temp.path}/never.xdts';
+    File(path).writeAsStringSync('');
+    await open(tester, [path], cuts: [cut('1', const [])]);
+    final cloudLine = strings.openWaitingCloudTemplate.split('{sec}').first;
+    expect(
+      await settleAsync(
+        tester,
+        () => find.textContaining(cloudLine).evaluate().isNotEmpty,
+        step: const Duration(milliseconds: 300),
+      ),
+      isTrue,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('import-cancel-button')));
+    expect(
+      await settleAsync(
+        tester,
+        () => find.textContaining(cloudLine).evaluate().isEmpty,
+        step: const Duration(milliseconds: 300),
+      ),
+      isTrue,
+    );
+    expect(table(tester).rows, isEmpty);
+    final notice = await openImportWarnings(tester);
+    expect(
+      find.descendant(of: notice, matching: find.textContaining('never')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a file that is no sheet is named, and no row is made', (
