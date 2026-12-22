@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show immutable;
 
 import '../../models/import/cut_folder_parse.dart' show cutNumberInFolderName;
 import '../../models/leading_zeros.dart';
+import 'digital_sheet_cuts.dart'
+    show SheetSeat, SheetsOwnCut, sameCutNumber;
 
 /// What the rows in a bundle come in as — the bundle says it for them all.
 ///
@@ -83,6 +85,54 @@ final class ImportBundle {
     nameSaid: nameSaid ?? this.nameSaid,
     folded: folded ?? this.folded,
   );
+}
+
+/// Which of the sheets in a bundle — each by the cut it writes, [cuts] — are
+/// of the bundle's own cut, [number]: the ones that write it or none, and
+/// where not one does, the first's, for the person gave the bundle another.
+List<bool> sheetsOfItsCut(List<String> cuts, {required String number}) {
+  List<bool> ofCut(String its) => [
+    for (final cut in cuts) cut.trim().isEmpty || sameCutNumber(cut, its),
+  ];
+  final its = ofCut(number);
+  return cuts.isEmpty || its.contains(true) ? its : ofCut(cuts.first);
+}
+
+/// Where the timesheets in a bundle of [kind] go: the ones of its own cut
+/// (`its`, [sheetsOfItsCut]) where the bundle does, and the others — the rest
+/// of a file of several cuts — on the cuts of their own numbers, else 겸용 of
+/// it. [SheetSeat.open] is the cut stood in, whatever comes with them.
+///
+/// Each sheet's `own` is where the cut of its number is — of one of the
+/// bundle's cut, where the bundle's is.
+List<SheetSeat> seatsInABundle(
+  ImportBundleKind kind,
+  List<({bool its, SheetsOwnCut own})> sheets,
+) {
+  SheetSeat onItsNumber(SheetsOwnCut own, {required SheetSeat orElse}) =>
+      switch (own) {
+        SheetsOwnCut.open => SheetSeat.open,
+        SheetsOwnCut.another => SheetSeat.numbered,
+        SheetsOwnCut.none => orElse,
+      };
+  return [
+    for (final (:its, :own) in sheets)
+      switch (kind) {
+        ImportBundleKind.media => SheetSeat.nowhere,
+        ImportBundleKind.newProject => its
+            ? SheetSeat.newCut
+            : SheetSeat.linked,
+        ImportBundleKind.folder when its => SheetSeat.open,
+        ImportBundleKind.cut when its => onItsNumber(
+          own,
+          orElse: SheetSeat.newCut,
+        ),
+        ImportBundleKind.folder || ImportBundleKind.cut => onItsNumber(
+          own,
+          orElse: SheetSeat.linked,
+        ),
+      },
+  ];
 }
 
 /// The bundles of the import window, and which rows stand in which — a row by

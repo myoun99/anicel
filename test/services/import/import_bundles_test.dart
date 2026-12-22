@@ -1,4 +1,5 @@
 import 'package:anicel/src/models/import/cut_folder_parse.dart';
+import 'package:anicel/src/services/import/digital_sheet_cuts.dart';
 import 'package:anicel/src/services/import/import_bundles.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -54,6 +55,76 @@ void main() {
       expect(turned.name, '003_gen');
       expect(turned.copyWith(nameSaid: 'BG').name, 'BG');
     });
+  });
+
+  group('the timesheets in a bundle', () {
+    test('🎯are its cut\'s where they write its number, or none', () {
+      expect(sheetsOfItsCut(['57', '012', ''], number: '12'), [
+        false,
+        true,
+        true,
+      ]);
+    });
+
+    test('and the first\'s are, where the person called it by a number none '
+        'of them writes', () {
+      expect(sheetsOfItsCut(['57', '58', '057'], number: '9'), [
+        true,
+        false,
+        true,
+      ]);
+      expect(sheetsOfItsCut(const [], number: '9'), isEmpty);
+    });
+
+    const its = (its: true, own: SheetsOwnCut.none);
+    const itsThere = (its: true, own: SheetsOwnCut.another);
+    const itsOpen = (its: true, own: SheetsOwnCut.open);
+    const other = (its: false, own: SheetsOwnCut.none);
+    const otherThere = (its: false, own: SheetsOwnCut.another);
+    const otherOpen = (its: false, own: SheetsOwnCut.open);
+    for (final (kind, sheets, seats) in [
+      (
+        ImportBundleKind.cut,
+        [its, itsThere, itsOpen, other, otherThere, otherOpen],
+        [
+          SheetSeat.newCut,
+          SheetSeat.numbered,
+          SheetSeat.open,
+          SheetSeat.linked,
+          SheetSeat.numbered,
+          SheetSeat.open,
+        ],
+      ),
+      (
+        ImportBundleKind.folder,
+        [its, itsThere, other, otherThere],
+        [
+          SheetSeat.open,
+          SheetSeat.open,
+          SheetSeat.linked,
+          SheetSeat.numbered,
+        ],
+      ),
+      (
+        ImportBundleKind.newProject,
+        [its, itsThere, other, otherThere],
+        [
+          SheetSeat.newCut,
+          SheetSeat.newCut,
+          SheetSeat.linked,
+          SheetSeat.linked,
+        ],
+      ),
+      (
+        ImportBundleKind.media,
+        [its, otherThere],
+        [SheetSeat.nowhere, SheetSeat.nowhere],
+      ),
+    ]) {
+      test('go where it does: a ${kind.name}', () {
+        expect(seatsInABundle(kind, sheets), seats);
+      });
+    }
   });
 
   group('which rows stand in which', () {

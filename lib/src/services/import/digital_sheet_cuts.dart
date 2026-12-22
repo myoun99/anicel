@@ -136,16 +136,19 @@ final class CutsByNumber {
 
   final Map<String, List<Cut>> _cuts = {};
 
-  /// The cut [sheet] is of, by its number and its scene — one of the same
-  /// scene before one that writes none, where the sheet or the cut has none
-  /// written; the [open] one before another. Null where there is none, or the
-  /// sheet writes no number.
-  Cut? of(DigitalSheet sheet, {required Cut? open}) {
-    final number = _asOne(sheet.cut);
-    final its = number.isEmpty ? const <Cut>[] : _cuts[number] ?? const [];
-    bool ofItsScene(Cut cut) => sameCutNumber(cut.metadata.scene, sheet.scene);
+  /// The cut [sheet] is of ([numbered]).
+  Cut? of(DigitalSheet sheet, {required Cut? open}) =>
+      numbered(sheet.cut, scene: sheet.scene, open: open);
+
+  /// The cut of [number] in [scene] — one of the same scene before one that
+  /// writes none, where neither it nor the cut has none written; the [open]
+  /// one before another. Null where there is none, or [number] is empty.
+  Cut? numbered(String number, {String scene = '', required Cut? open}) {
+    final written = _asOne(number);
+    final its = written.isEmpty ? const <Cut>[] : _cuts[written] ?? const [];
+    bool ofItsScene(Cut cut) => sameCutNumber(cut.metadata.scene, scene);
     bool ofNoOther(Cut cut) =>
-        sheet.scene.trim().isEmpty || cut.metadata.scene.trim().isEmpty;
+        scene.trim().isEmpty || cut.metadata.scene.trim().isEmpty;
     for (final fits in [ofItsScene, ofNoOther]) {
       final found = its.where(fits);
       if (found.isNotEmpty) {
