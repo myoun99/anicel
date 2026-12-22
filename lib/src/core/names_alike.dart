@@ -18,7 +18,7 @@ String halfWidthOf(String name) => String.fromCharCodes([
 /// studios' own files 100 are called in small letters, and the pictures of
 /// every one in capitals (검증/서피스).
 bool sameRowName(String name, String other) =>
-    _rowNameAsCompared(name) == _rowNameAsCompared(other);
+    nameAsCompared(name) == nameAsCompared(other);
 
-String _rowNameAsCompared(String name) =>
-    halfWidthOf(name).trim().toLowerCase();
+/// [name] as [sameRowName] tells it from another.
+String nameAsCompared(String name) => halfWidthOf(name).trim().toLowerCase();

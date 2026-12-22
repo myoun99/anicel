@@ -1,25 +1,51 @@
 part of 'import_dialog.dart';
 
-/// The Into answers of a digital timesheet's sheet, with 「새 컷」 and
-/// 「제외」: the cut that is open once the pictures beside it are in, and the
-/// cut that has the sheet's own number.
-enum _OntoACut { open, numbered }
-
-/// A sheet a digital timesheet brought: the file at [path], and what the
-/// row is called.
-typedef _HeldSheet = ({String path, String name, DigitalSheet sheet});
-
-/// What a press asks of the sheets coming in ([_SheetRowsOfTheWindow.asked]):
-/// each row's answers, and every row of the project as it was pressed.
-typedef _SheetsAsked = ({
-  List<({String key, Object into, RowsNotOnSheet others})> sheets,
-  Set<LayerId> rows,
+/// A sheet a digital timesheet brought — one cut's: the file at [path], what
+/// the row is called, where in the file it is ([place], which it goes by
+/// where it writes no number), and its timetables, a tab each.
+typedef _HeldSheet = ({
+  String path,
+  String name,
+  String place,
+  List<DigitalSheet> tabs,
 });
 
-/// What digital timesheets bring to the import window — a row for each
-/// sheet a file holds, laid on the cut its row says
-/// ([DigitalSheetLaying]), its 「옵션」 what becomes of the rows the sheet
-/// does not name.
+/// One of a sheet's tabs, as its row's 「옵션」 answers it.
+@immutable
+final class _SheetTab {
+  const _SheetTab(this.index, this.name);
+
+  final int index;
+
+  /// What the tab is called — its number, where the file gives it no name.
+  final String name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SheetTab && other.index == index && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(index, name);
+
+  @override
+  String toString() => 'tab-$index';
+}
+
+/// What a sheet's 「옵션」 cell says: the tab laid, and what becomes of the
+/// rows it does not name — null where it names them all.
+typedef _SheetOptions = ({_SheetTab tab, RowsNotOnSheet? others});
+
+/// Where the sheets go of themselves, as the window stands
+/// ([_SheetRowsOfTheWindow._plan]).
+typedef _SheetsPlan = ({
+  Map<String, ({SheetComingIn sheet, Cut? own, SheetSeat seat})> sheets,
+  List<int> sets,
+});
+
+/// What digital timesheets bring to the import window — a row for each cut a
+/// file holds the sheet of, laid on the cut its row says
+/// ([DigitalSheetLaying]), its 「옵션」 which of the sheet's tabs is laid and
+/// what becomes of the rows it does not name.
 ///
 /// 🗣️유저 2026-12-19: 「xdts같은 디지털 타임시트 포맷은 임포트시 같이있으면
 /// 반영 옵션항목 두고 기본값 반영」 — so a sheet's row comes in until it is
@@ -31,7 +57,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     this._changed, {
     required this.session,
     required this.spot,
-    required this.besidePictures,
+    required this.pictures,
     required this.registering,
   });
 
@@ -43,8 +69,9 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// Where a drop put the files, which a new cut lands at.
   final ImportLayerSpot? spot;
 
-  /// Whether a picture is placed by the same press.
-  final bool Function() besidePictures;
+  /// The rows of pictures the same press places, by a file of each — and
+  /// whether in this project, rather than each in a new one.
+  final List<({String path, bool here})> Function() pictures;
 
   /// Whether the window was opened to register files for later: what it
   /// brings touches no cut until the person says so.
@@ -54,6 +81,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
 
   /// The answers the person gave.
   final Map<String, Object> _into = {};
+  final Map<String, int> _tabs = {};
   final Map<String, RowsNotOnSheet> _others = {};
 
   @override
@@ -66,17 +94,41 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     final sheets =
         readDigitalSheets(text, half: xdtsHalfNamed(file)) ?? const [];
     final stem = mediaFileNameParts(file).name;
-    for (final (index, sheet) in sheets.indexed) {
+    for (final (index, tabs) in sheets.indexed) {
+      final cut = tabs.first.cut;
       _rows['$path#sheet-${index + 1}'] = (
         path: path,
         name: sheets.length == 1
             ? stem
-            : '$stem · ${sheet.cut.isEmpty ? index + 1 : sheet.cut}',
-        sheet: sheet,
+            : '$stem · ${cut.isEmpty ? index + 1 : cut}',
+        place: '${XdtsSheetHalf.nameWithoutMark(stem)}#${index + 1}',
+        tabs: tabs,
       );
     }
+    look();
     return sheets.isNotEmpty;
   }
+
+  /// The tabs of [key]'s sheet.
+  List<_SheetTab> _tabsOf(String key) => [
+    for (final (index, tab) in _rows[key]!.tabs.indexed)
+      _SheetTab(index, tab.tab.trim().isEmpty ? '${index + 1}' : tab.tab),
+  ];
+
+  /// The tab of [key]'s sheet that is laid: the one the person said, else the
+  /// last anything is written on.
+  ///
+  /// 🗣️유저 2026-12-22: 「기본값은 마지막탭 둠」 — 🗣️(판단 = 관제, on what
+  /// the studios' own files hold): a cut's tabs are its stages in their order,
+  /// and one just made is blank.
+  int _tabOf(String key) {
+    final tabs = _rows[key]!.tabs;
+    final written = tabs.lastIndexWhere((tab) => tab.isWrittenOn);
+    return _tabs[key] ?? (written < 0 ? tabs.length - 1 : written);
+  }
+
+  /// The sheet [key]'s row lays.
+  DigitalSheet _sheetOf(String key) => _rows[key]!.tabs[_tabOf(key)];
 
   @override
   String fileOf(String key) => _rows[key]!.path;
@@ -95,7 +147,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// ([frameNameOnColumn]).
   ///
   /// ⚠️Asked by the answer the person gave, not by where the sheet goes of
-  /// itself ([_seedOf]), which asks in turn whether a picture is placed.
+  /// itself ([_seedOf]), which asks in turn which pictures are placed.
   bool draws(String name, List<RunPicture> pictures) => _comingToLay
       .expand((sheet) => sheet.celRows)
       .where((column) => sameRowName(column.name, name))
@@ -104,29 +156,49 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
         (drawn) => pictures.every((picture) => drawn.contains(picture.frame)),
       );
 
-  Iterable<DigitalSheet> get _comingToLay => _rows.entries
-      .where((row) => _into[row.key] is! _LeftOut)
-      .map((row) => row.value.sheet);
+  Iterable<DigitalSheet> get _comingToLay =>
+      _rows.keys.where(_laid).map(_sheetOf);
 
-  /// The block of the sheets coming in whose column called [name] writes the
-  /// more of [pictures], a run's: the one they are the drawings of. Null where
-  /// no column of either writes one; of two that write as many, the 원화's.
+  bool _laid(String key) => _into[key] is! _LeftOut;
+
+  /// The sheets coming in that the pictures at [path] came with, every cut of
+  /// a 겸용 ([sheetSets]).
+  Iterable<DigitalSheet> _sheetsWith(String path) {
+    final its = _folders.ofAPicture(path);
+    final sets = sheetSets(_files, [its]);
+    return [
+      for (final (index, key) in _rows.keys.indexed)
+        if (sets[index] == sets[its.first] && _laid(key)) _sheetOf(key),
+    ];
+  }
+
+  /// The block whose columns called [name], on the sheets the pictures at
+  /// [path] came with, write the more of [pictures], its run's: the one they
+  /// are the drawings of. Null where no column of either writes one; of two
+  /// that write as many, the 원화's.
   ///
   /// 🗣️(판단 = 관제 2026-12-22, 유저께 알림) 「시트가 그 그림이 어느 칸의 것인지
   /// 말해 준다」 — a studio's TDTS has the timing of both, 원화 A to its 8 and
   /// 동화 A to its 15, and fifteen drawings came in on the 원화's (검증/서피스,
-  /// 27 cuts of 27).
-  DigitalSheetBlock? blockOf(String name, List<RunPicture> pictures) {
+  /// 27 cuts of 27). The cuts of a 겸용 write their drawings between them:
+  /// 🐛counted a cut at a time, a 원화 C of 14 on one and 4 on the other lost
+  /// its eighteen to the one 동화 of 18 (검증/서피스 2026-12-22, before it was
+  /// in any build).
+  DigitalSheetBlock? blockOf(
+    String path,
+    String name,
+    List<RunPicture> pictures,
+  ) {
     final frames = {for (final picture in pictures) picture.frame};
-    int written(DigitalSheetBlock block) => [
-      0,
-      for (final sheet in _comingToLay)
+    final sheets = _sheetsWith(path);
+    int written(DigitalSheetBlock block) => {
+      for (final sheet in sheets)
         for (final said in celBlocksSaid(sheet))
           if (said.of == block)
             for (final column in said.columns)
               if (sameRowName(column.name, name))
-                framesOnColumn(column).intersection(frames).length,
-    ].reduce(math.max);
+                ...framesOnColumn(column).intersection(frames),
+    }.length;
     final action = written(DigitalSheetBlock.action);
     final cell = written(DigitalSheetBlock.cell);
     return cell > action
@@ -136,47 +208,140 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
         : null;
   }
 
-  /// The cut [key]'s sheet is of by its number, where that is not the open
-  /// one — the first of the name.
-  Cut? _numberedCut(String key) {
-    final number = _rows[key]!.sheet.cut.trim();
+  _SheetsPlan? _planned;
+
+  /// Lets go of where the sheets went ([_plan]): the window is about to show
+  /// them, or something it is asked of has changed.
+  void look() {
+    _planned = null;
+    _inFolders = null;
+  }
+
+  SheetsInFolders? _inFolders;
+
+  /// The files of the sheets, a sheet each.
+  List<String> get _files => [for (final key in _rows.keys) fileOf(key)];
+
+  SheetsInFolders get _folders => _inFolders ??= SheetsInFolders(
+    _files,
+    numbers: [for (final key in _rows.keys) _sheetOf(key).cut],
+  );
+
+  /// Where the sheets go of themselves as the window stands, read once for
+  /// everything it shows of them: every cell of the table asks, and the
+  /// answer is of every sheet, every row of pictures and every cut together.
+  _SheetsPlan get _plan => _planned ??= _planOf(_rows.keys.toList());
+
+  _SheetsPlan _planOf(List<String> keys) {
+    final placed = [
+      if (keys.isNotEmpty)
+        for (final (:path, :here) in pictures())
+          (sheets: _folders.ofAPicture(path), here: here),
+    ];
+    final sets = sheetSets(_files, {
+      for (final (:sheets, here: _) in placed) sheets,
+    });
+    final beside = _picturesBeside([
+      for (final (:sheets, :here) in placed) (set: sets[sheets.first], here: here),
+    ]);
+    final cuts = CutsByNumber(
+      session.repository.requireProject().tracks.expand((track) => track.cuts),
+    );
     final open = session.activeCutOrNull;
-    if (number.isEmpty || open?.name.trim() == number) {
-      return null;
-    }
-    return session.repository
-        .requireProject()
-        .tracks
-        .expand((track) => track.cuts)
-        .where((cut) => cut.name.trim() == number)
-        .firstOrNull;
+    final owns = [
+      for (final key in keys) cuts.of(_sheetOf(key), open: open),
+    ];
+    final coming = [
+      for (final (index, key) in keys.indexed)
+        (
+          number: sheetNumberOf(_sheetOf(key), place: _rows[key]!.place),
+          own: switch (owns[index]?.id) {
+            null => SheetsOwnCut.none,
+            final id when id == open?.id => SheetsOwnCut.open,
+            _ => SheetsOwnCut.another,
+          },
+          set: sets[index],
+          pictures: beside[sets[index]] ?? PicturesBeside.none,
+          comes: _into[key] is! _LeftOut,
+        ),
+    ];
+    final seats = seatsOfSheets(coming, aCutIsOpen: open != null);
+    return (
+      sheets: {
+        for (final (index, key) in keys.indexed)
+          key: (sheet: coming[index], own: owns[index], seat: seats[index]),
+      },
+      sets: sets,
+    );
+  }
+
+  /// Where the [pictures] that came with each set go: here, where any does.
+  static Map<int, PicturesBeside> _picturesBeside(
+    Iterable<({int set, bool here})> pictures,
+  ) => {
+    for (final (:set, here: _) in pictures) set: PicturesBeside.elsewhere,
+    for (final (:set, :here) in pictures)
+      if (here) set: PicturesBeside.here,
+  };
+
+  /// The cut [key]'s sheet is of by its number, where that is not the open
+  /// one.
+  Cut? _numberedCut(String key) {
+    final own = _plan.sheets[key]!.own;
+    return own?.id == session.activeCutOrNull?.id ? null : own;
   }
 
   bool get _newCutHasAPlace =>
       session.importLanding.newCutLanding(spot) != null;
 
-  /// Where [key]'s sheet goes until the person says otherwise: with the
-  /// pictures beside it; else on the cut of its number; else on the open
-  /// cut, where it is its file's only sheet — and on a cut of its own where
-  /// nothing of that is there.
-  Object _seedOf(String key) {
-    final held = _rows[key]!;
-    final alone = _rows.values.where((row) => row.path == held.path).length;
-    final open = session.activeCutOrNull;
-    if (registering) {
-      return const _LeftOut();
-    }
-    if (alone == 1 && besidePictures()) {
-      return _OntoACut.open;
-    }
-    if (_numberedCut(key) != null) {
-      return _OntoACut.numbered;
-    }
-    if (open != null &&
-        (alone == 1 || open.name.trim() == held.sheet.cut.trim())) {
-      return _OntoACut.open;
-    }
-    return _newCutHasAPlace ? ImportDestination.newCut : const _LeftOut();
+  /// Where [key]'s sheet goes until the person says otherwise
+  /// ([seatsOfSheets]).
+  Object _seedOf(String key) => registering
+      ? const _LeftOut()
+      : switch (_plan.sheets[key]!.seat) {
+          SheetSeat.nowhere => const _LeftOut(),
+          SheetSeat.newCut =>
+            _newCutHasAPlace ? ImportDestination.newCut : const _LeftOut(),
+          final seat => seat,
+        };
+
+  /// The first sheet of [set] that comes in on a cut of its own right — the
+  /// one the pictures that came with them go into, and the others are 겸용
+  /// of. [but] is not asked.
+  String? _firstOf(int set, {String? but}) => _rows.keys
+      .where((key) => key != but && _plan.sheets[key]!.sheet.set == set)
+      .where(
+        (key) => switch (_into[key] ?? _seedOf(key)) {
+          SheetSeat.linked || _LeftOut() => false,
+          _ => true,
+        },
+      )
+      .firstOrNull;
+
+  /// The set the pictures at [path] came with — null where no sheet came.
+  int? _setOfPictures(String path, _SheetsPlan plan) =>
+      plan.sets.isEmpty ? null : plan.sets[_folders.ofAPicture(path).first];
+
+  /// The sheet whose cut the pictures that came with [set] go into — null
+  /// where that is the open one, or none of it comes in.
+  String? _homeOfSet(int set) {
+    final first = _firstOf(set);
+    return first == null || _intoOf(first) == SheetSeat.open ? null : first;
+  }
+
+  /// The cut the pictures at [path] come into with their sheet, by its name —
+  /// null where that is the open one, or one of no name yet.
+  String? cutOfPictures(String path) {
+    final set = _setOfPictures(path, _plan);
+    final home = set == null ? null : _homeOfSet(set);
+    final name = home == null
+        ? null
+        : (_intoOf(home) == SheetSeat.numbered ? _numberedCut(home) : null)
+                  ?.name ??
+              _sheetOf(home).cut;
+    return name == null || name.isEmpty
+        ? null
+        : AppText.strings.imOntoCutNamed(name);
   }
 
   Object _intoOf(String key) {
@@ -189,8 +354,8 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// The cut [key]'s sheet is laid on that is there now — null for one of
   /// its own, or none.
   Cut? _cutOf(String key) => switch (_intoOf(key)) {
-    _OntoACut.open => session.activeCutOrNull,
-    _OntoACut.numbered => _numberedCut(key),
+    SheetSeat.open => session.activeCutOrNull,
+    SheetSeat.numbered => _numberedCut(key),
     _ => null,
   };
 
@@ -201,7 +366,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
       return null;
     }
     final rows = session.digitalSheets.rowsNotOn(
-      _rows[key]!.sheet,
+      _sheetOf(key),
       cutId: cut.id,
     );
     return rows.isEmpty ? null : (cut: cut, rows: rows);
@@ -210,27 +375,58 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   @override
   List<Object> answersFor(String column, String key) => switch (column) {
     _intoColumnId => [
-      _OntoACut.open,
-      if (_numberedCut(key) != null) _OntoACut.numbered,
+      SheetSeat.open,
+      if (_numberedCut(key) != null) SheetSeat.numbered,
+      if (_hasOthersInItsSet(key)) SheetSeat.linked,
       ImportDestination.newCut,
       const _LeftOut(),
     ],
-    // Asked only where there is a row to ask it of, as Clip Studio asks it.
-    _optionColumnId when _notOnSheet(key) != null => RowsNotOnSheet.values,
+    _optionColumnId => [
+      ..._tabsOf(key),
+      // Asked only where there is a row to ask it of, as Clip Studio asks it.
+      if (_notOnSheet(key) != null) ...RowsNotOnSheet.values,
+    ],
     _ => const [],
   };
 
+  bool _hasOthersInItsSet(String key) {
+    final its = _plan.sheets[key]!.sheet;
+    return _plan.sheets.values.any(
+      (each) => each.sheet.set == its.set && each.sheet.number != its.number,
+    );
+  }
+
   @override
   List<Object> ownAnswersOf(String column) => switch (column) {
-    _intoColumnId => _OntoACut.values,
+    _intoColumnId => const [
+      SheetSeat.open,
+      SheetSeat.numbered,
+      SheetSeat.linked,
+    ],
     _optionColumnId => RowsNotOnSheet.values,
     _ => const [],
   };
 
+  /// A tab's name is the person's, and as long as they made it (F-582).
+  @override
+  List<String>? roomFor(String column) => column == _optionColumnId
+      ? [
+          for (final others in RowsNotOnSheet.values)
+            _optionWords('ABCDEFGH', others),
+        ]
+      : null;
+
+  String _optionWords(String tab, RowsNotOnSheet? others) => [
+    tab,
+    if (others != null) labelOf(others)!,
+  ].join(' · ');
+
   @override
   String? labelOf(Object? value) => switch (value) {
-    _OntoACut.open => AppText.strings.imOntoOpenCut,
-    _OntoACut.numbered => AppText.strings.imOntoNumberedCut,
+    SheetSeat.open => AppText.strings.imOntoOpenCut,
+    SheetSeat.numbered => AppText.strings.imOntoNumberedCut,
+    SheetSeat.linked => AppText.strings.imOntoLinkedCut,
+    _SheetTab(:final name) => name,
     RowsNotOnSheet.leave => AppText.strings.imRowsNotOnSheetLeave,
     RowsNotOnSheet.hide => AppText.strings.imRowsNotOnSheetHide,
     RowsNotOnSheet.delete => AppText.strings.imRowsNotOnSheetDelete,
@@ -240,9 +436,23 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   @override
   Object? answerOf(String column, String key) => switch (column) {
     _intoColumnId => _intoOf(key),
-    _optionColumnId => _othersOf(key),
+    _optionColumnId => _optionsOf(key),
     _ => null,
   };
+
+  _SheetOptions _optionsOf(String key) => (
+    tab: _tabsOf(key)[_tabOf(key)],
+    others: _notOnSheet(key) == null ? null : _othersOf(key),
+  );
+
+  @override
+  bool gave(String column, String key, Object? value) {
+    if (column != _optionColumnId) {
+      return super.gave(column, key, value);
+    }
+    final (:tab, :others) = _optionsOf(key);
+    return value == tab || value == others;
+  }
 
   /// What becomes of the rows [key]'s sheet does not name: what the person
   /// said, or said last ([SheetLayingSettings]) — left alone where that
@@ -255,8 +465,12 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
 
   @override
   bool canAnswer(String column, String key, Object? value) => switch (value) {
-    _OntoACut.open => session.activeCutOrNull != null || besidePictures(),
-    _OntoACut.numbered => _numberedCut(key) != null,
+    SheetSeat.open =>
+      session.activeCutOrNull != null ||
+          _plan.sheets[key]!.sheet.pictures == PicturesBeside.here,
+    SheetSeat.numbered => _numberedCut(key) != null,
+    SheetSeat.linked =>
+      _firstOf(_plan.sheets[key]!.sheet.set, but: key) != null,
     ImportDestination.newCut => _newCutHasAPlace,
     RowsNotOnSheet.delete => !_holdsAPicture(_notOnSheet(key)),
     _ => true,
@@ -279,10 +493,19 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// The cut by its name, and why a row with a picture is not deleted.
   @override
   String? wordOf(String column, String key, Object? value) => switch (value) {
-    _OntoACut.numbered => switch (_numberedCut(key)) {
+    SheetSeat.numbered => switch (_numberedCut(key)) {
       final cut? => AppText.strings.imOntoCutNamed(cut.name),
       null => null,
     },
+    SheetSeat.linked => switch (_firstOf(_plan.sheets[key]!.sheet.set, but: key)) {
+      final first? when _sheetOf(first).cut.isNotEmpty =>
+        AppText.strings.imOntoLinkedTo(_sheetOf(first).cut),
+      _ => null,
+    },
+    final _SheetOptions options => _optionWords(
+      options.tab.name,
+      options.others,
+    ),
     RowsNotOnSheet.delete when !canAnswer(column, key, value) =>
       AppText.strings.imRowsNotOnSheetHoldPictures,
     _ => null,
@@ -300,6 +523,8 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
         switch (value) {
           case final RowsNotOnSheet others:
             _others[key] = others;
+          case _SheetTab(:final index):
+            _tabs[key] = index;
           case final Object into:
             _into[key] = into;
           case null:
@@ -323,8 +548,8 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   });
 
   Object _onOf(String key) => switch (_seedOf(key)) {
-    _LeftOut() when canAnswer(_intoColumnId, key, _OntoACut.open) =>
-      _OntoACut.open,
+    _LeftOut() when canAnswer(_intoColumnId, key, SheetSeat.open) =>
+      SheetSeat.open,
     _LeftOut() => ImportDestination.newCut,
     final seed => seed,
   };
@@ -335,104 +560,43 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
       if (_intoOf(key) is! _LeftOut) key,
   ];
 
-  /// What the press asks of the sheets coming in, as it is pressed: each
-  /// row's answers, and every row of the project — read before the pictures
-  /// beside them land, whose rows nobody was asked about.
-  _SheetsAsked get asked => (
-    sheets: [
-      for (final key in comingIn)
-        (key: key, into: _intoOf(key), others: _othersOf(key)),
-    ],
-    rows: {
-      for (final track in session.repository.requireProject().tracks)
-        for (final cut in track.cuts)
-          for (final layer in cut.layers) layer.id,
-    },
-  );
-
-  /// Lays the sheets [asked] for, into [tally] — after the pictures, whose
-  /// rows are the ones that were not there: a column goes to one of those
-  /// first.
-  ///
-  /// The open cut is the one open as the sheets are reached — the one the
-  /// pictures landed in — whatever cut a sheet makes after it.
-  void lay(_SheetsAsked asked, _ImportTally tally) {
-    final open = session.activeCutOrNull;
-    // Each cut as the pictures left it: what a sheet laid before makes there
-    // came in with none.
-    final onto = {
-      for (final (:key, :into, others: _) in asked.sheets)
-        key: switch (into) {
-          _OntoACut.open => open,
-          _OntoACut.numbered => _numberedCut(key),
-          _ => null,
-        },
-    };
-    for (final (:key, into: _, :others) in asked.sheets) {
-      final held = _rows[key]!;
-      final cut = onto[key];
-      try {
-        final laid = _layOne(
-          held.sheet,
-          others: others,
-          onto: cut,
-          together: (
-            rows: {
-              for (final layer in [...?cut?.layers])
-                if (!asked.rows.contains(layer.id)) layer.id,
-            },
-            sheets: [
-              for (final MapEntry(key: other, value: its) in onto.entries)
-                if (its?.id == cut?.id) _rows[other]!.sheet,
-            ],
-          ),
-        );
-        if (laid == null) {
-          continue;
-        }
-        tally
-          ..imported += 1
-          ..done.add(key);
-        if (laid.soundsLost.isNotEmpty) {
-          tally.warnOf(
-            held.name,
-            AppText.strings.imSheetSoundsLost(
-              held.name,
-              laid.soundsLost.map(mediaFileName).join(', '),
+  /// The press of Import as the sheets coming in see it, made as it is
+  /// pressed: each row's answers, and where the pictures beside them go.
+  _SheetsPress get press {
+    look();
+    final plan = _plan;
+    // Which sheet's cut each set's pictures go in, as it is pressed: the
+    // cuts made after are not to be found by it.
+    final homes = {for (final set in plan.sets) set: _homeOfSet(set)};
+    return _SheetsPress(
+      session,
+      spot: spot,
+      sheets: [
+        for (final key in comingIn)
+          (
+            key: key,
+            name: _rows[key]!.name,
+            sheet: _sheetOf(key),
+            into: _intoOf(key),
+            own: plan.sheets[key]!.own?.id,
+            set: plan.sheets[key]!.sheet.set,
+            number: plan.sheets[key]!.sheet.number,
+            others: (
+              become: _othersOf(key),
+              rows: _notOnSheet(key)?.rows ?? const [],
             ),
-          );
-        }
-      } on Object catch (error) {
-        tally.warnOf(held.name, '$error');
-      }
-    }
-  }
-
-  /// [sheet] laid on the cut [onto], or on a new one where it is none — null
-  /// where a new cut has no place.
-  DigitalSheetLaid? _layOne(
-    DigitalSheet sheet, {
-    required Cut? onto,
-    required RowsNotOnSheet others,
-    required BroughtTogether together,
-  }) {
-    final door = session.digitalSheets;
-    if (onto != null) {
-      return door.lay(
-        sheet,
-        cutId: onto.id,
-        others: others,
-        together: together,
-      );
-    }
-    final landing = session.importLanding.newCutLanding(spot);
-    return landing == null ? null : door.layOnANewCut(sheet, landing: landing);
+          ),
+      ],
+      homeOf: (path) => homes[_setOfPictures(path, plan)],
+    );
   }
 
   @override
   void landed(Iterable<String> done) {
     _rows.removeWhere((key, _) => done.contains(key));
     _into.removeWhere((key, _) => done.contains(key));
+    _tabs.removeWhere((key, _) => done.contains(key));
     _others.removeWhere((key, _) => done.contains(key));
+    look();
   }
 }

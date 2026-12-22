@@ -815,6 +815,7 @@ void main() {
     'settingsRowSheetLaying': (s) => s.settingsRowSheetLaying,
     'imOntoOpenCut': (s) => s.imOntoOpenCut,
     'imOntoNumberedCut': (s) => s.imOntoNumberedCut,
+    'imOntoLinkedCut': (s) => s.imOntoLinkedCut,
     'imRowsNotOnSheetLeave': (s) => s.imRowsNotOnSheetLeave,
     'imRowsNotOnSheetHide': (s) => s.imRowsNotOnSheetHide,
     'imRowsNotOnSheetDelete': (s) => s.imRowsNotOnSheetDelete,

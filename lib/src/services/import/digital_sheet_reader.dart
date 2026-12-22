@@ -11,10 +11,12 @@ import '../export/digital_sheet_terms.dart';
 import '../export/tdts_builder.dart';
 import '../export/xdts_builder.dart';
 
-/// The sheets [content] holds — a TDTS's one a cut, an XDTS's first table
-/// (XDTS Viewer and OpenToonz read no other) — or null where it is neither
-/// file. What a sheet lacks is read as not written; a sheet with no length
-/// is left out.
+/// The sheets [content] holds, cut by cut, each its timetables in their
+/// order — a TDTS's `timeSheets`, one a cut, whose tables are the tabs of its
+/// window in the Toei's program; an XDTS's first table alone (XDTS Viewer and
+/// OpenToonz read no other) — or null where it is neither file. What a sheet
+/// lacks is read as not written; a table with no length is left out, and a
+/// cut with no other.
 ///
 /// [half] is the block an XDTS's cel field is, which the file does not say:
 /// its name does where it wears a mark ([xdtsHalfNamed]) — null where
@@ -23,7 +25,7 @@ import '../export/xdts_builder.dart';
 /// The words of both formats are the writers' own (`xdts_builder.dart` ·
 /// `tdts_builder.dart` · `digital_sheet_terms.dart`): what one writes the
 /// other reads.
-List<DigitalSheet>? readDigitalSheets(
+List<List<DigitalSheet>>? readDigitalSheets(
   String content, {
   required XdtsSheetHalf? half,
 }) {
@@ -48,22 +50,25 @@ List<DigitalSheet>? readDigitalSheets(
     final tables = _maps(body['timeTables']);
     return [
       if (tables.isNotEmpty)
-        ?_sheetOf(_map(body['header']), tables.first, celBlocks: (
+        if (_sheetOf(_map(body['header']), tables.first, celBlocks: (
           action: half == XdtsSheetHalf.genga ? xdtsFieldCell : null,
           cell: half == XdtsSheetHalf.douga ? xdtsFieldCell : null,
           either: half == null ? xdtsFieldCell : null,
-        )),
+        )) case final sheet?)
+          [sheet],
     ];
   }
   return [
     for (final sheet in _maps(body['timeSheets']))
-      for (final table in _maps(sheet['timeTables']))
-        ?_sheetOf(_map(sheet['header']), table, celBlocks: (
-          action: tdtsFieldAction,
-          cell: tdtsFieldCell,
-          either: null,
-        )),
-  ];
+      [
+        for (final table in _maps(sheet['timeTables']))
+          ?_sheetOf(_map(sheet['header']), table, celBlocks: (
+            action: tdtsFieldAction,
+            cell: tdtsFieldCell,
+            either: null,
+          )),
+      ],
+  ].where((tabs) => tabs.isNotEmpty).toList();
 }
 
 /// The block the XDTS file called [name] holds: the one its name is marked
@@ -142,6 +147,7 @@ DigitalSheet? _sheetOf(
     cut: _words(header['cut']),
     scene: _words(header['scene']),
     episode: _words(header['episode']),
+    tab: _words(table['name']),
     duration: duration,
     action: celRowsOf(celBlocks.action),
     cell: celRowsOf(celBlocks.cell),

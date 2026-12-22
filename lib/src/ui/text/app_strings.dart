@@ -2719,6 +2719,9 @@ enum AppStrings {
   String get imOntoNumberedCut => _s('imOntoNumberedCut');
   String imOntoCutNamed(String name) =>
       _s('imOntoCutNamedTemplate').replaceAll('{name}', name);
+  String get imOntoLinkedCut => _s('imOntoLinkedCut');
+  String imOntoLinkedTo(String name) =>
+      _s('imOntoLinkedToTemplate').replaceAll('{name}', name);
   String get imRowsNotOnSheetLeave => _s('imRowsNotOnSheetLeave');
   String get imRowsNotOnSheetHide => _s('imRowsNotOnSheetHide');
   String get imRowsNotOnSheetDelete => _s('imRowsNotOnSheetDelete');
@@ -4548,6 +4551,8 @@ enum AppStrings {
     'imOntoOpenCut': 'Current cut',
     'imOntoNumberedCut': 'Cut of its number',
     'imOntoCutNamedTemplate': 'Cut {name}',
+    'imOntoLinkedCut': 'Linked cut',
+    'imOntoLinkedToTemplate': 'Linked to cut {name}',
     'imRowsNotOnSheetLeave': 'Leave other layers',
     'imRowsNotOnSheetHide': 'Hide other layers',
     'imRowsNotOnSheetDelete': 'Delete other layers',
@@ -6930,6 +6935,8 @@ enum AppStrings {
     'imOntoOpenCut': '現在のカット',
     'imOntoNumberedCut': '番号のカット',
     'imOntoCutNamedTemplate': 'カット {name}',
+    'imOntoLinkedCut': '兼用カット',
+    'imOntoLinkedToTemplate': 'カット {name} と兼用',
     'imRowsNotOnSheetLeave': '他のレイヤーはそのまま',
     'imRowsNotOnSheetHide': '他のレイヤーを非表示',
     'imRowsNotOnSheetDelete': '他のレイヤーを削除',
@@ -9343,6 +9350,8 @@ enum AppStrings {
     'imOntoOpenCut': '현재 컷',
     'imOntoNumberedCut': '번호의 컷',
     'imOntoCutNamedTemplate': '컷 {name}',
+    'imOntoLinkedCut': '겸용컷',
+    'imOntoLinkedToTemplate': '컷 {name} 겸용',
     'imRowsNotOnSheetLeave': '나머지 레이어 그대로',
     'imRowsNotOnSheetHide': '나머지 레이어 숨기기',
     'imRowsNotOnSheetDelete': '나머지 레이어 지우기',
@@ -11976,6 +11985,8 @@ enum AppStrings {
     'imOntoOpenCut': 'Plan actuel',
     'imOntoNumberedCut': 'Plan de ce numéro',
     'imOntoCutNamedTemplate': 'Plan {name}',
+    'imOntoLinkedCut': 'Plan lié',
+    'imOntoLinkedToTemplate': 'Lié au plan {name}',
     'imRowsNotOnSheetLeave': 'Laisser les autres calques',
     'imRowsNotOnSheetHide': 'Masquer les autres calques',
     'imRowsNotOnSheetDelete': 'Supprimer les autres calques',
@@ -14315,6 +14326,8 @@ enum AppStrings {
     'imOntoOpenCut': '当前镜头',
     'imOntoNumberedCut': '该编号的镜头',
     'imOntoCutNamedTemplate': '镜头 {name}',
+    'imOntoLinkedCut': '链接镜头',
+    'imOntoLinkedToTemplate': '与镜头 {name} 链接',
     'imRowsNotOnSheetLeave': '保留其他图层',
     'imRowsNotOnSheetHide': '隐藏其他图层',
     'imRowsNotOnSheetDelete': '删除其他图层',

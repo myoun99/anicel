@@ -31,8 +31,8 @@ class _LinkCommands {
   /// 겸용컷 생성 (L2): a new cut whose drawing layers share the source's
   /// cel banks with EMPTY timelines — the bank re-exposes to a new
   /// rhythm. One undo step; the new cut becomes active, directly behind its
-  /// source.
-  void createLinkedCut({required CutId sourceCutId, String? name}) {
+  /// source — and is handed back.
+  CutId createLinkedCut({required CutId sourceCutId, String? name}) {
     final project = _coordinator.repository.requireProject();
     final sourceCut = requireCut(project, sourceCutId);
     final plan = planCreateLinkedCutCommandInput(
@@ -53,6 +53,7 @@ class _LinkCommands {
         brushFrameStore: _coordinator.brushFrameStore,
       ),
     );
+    return plan.newCutId;
   }
 
   /// A 겸용 cut of [sourceCutId] made AS IT STANDS: [copied] — a board's

@@ -148,7 +148,7 @@ void main() {
         final sheet = readDigitalSheets(
           cutXdtsContent(s, cut: cutOf(s, id), half: half, cutStartFrame: start),
           half: half,
-        )!.single;
+        )!.single.single;
         expect(sheet.duration, 30, reason: 'fixture: the のりしろ is on it');
         expect(s.digitalSheets.lay(sheet, cutId: id).soundsLost, isEmpty);
       }
@@ -159,7 +159,7 @@ void main() {
           cutStartFrameOf: (_) => start,
         ),
         half: XdtsSheetHalf.genga,
-      )!.single;
+      )!.single.single;
       s.digitalSheets.lay(both, cutId: id);
     }
     expect(s.repository.requireProject(), before);
@@ -204,7 +204,7 @@ void main() {
     final ours = readDigitalSheets(
       cutsTdtsContent(s, cuts: [cutOf(s)], cutStartFrameOf: (_) => 0),
       half: XdtsSheetHalf.genga,
-    )!.single;
+    )!.single.single;
     expect(
       [for (final column in ours.action!) column.name],
       ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
@@ -421,18 +421,28 @@ void main() {
     tester,
   ) async {
     final s = session();
-    s.digitalSheets.layOnANewCut(
-      const DigitalSheet(
-        cut: '301B',
-        duration: 24,
-        dialogs: [
-          (
-            name: 'S1',
-            lines: [(start: 14, length: 3, speaker: '', words: 'マテ')],
-          ),
-        ],
-      ),
+    const sheet = DigitalSheet(
+      cut: '301B',
+      duration: 24,
+      dialogs: [
+        (
+          name: 'S1',
+          lines: [(start: 14, length: 3, speaker: '', words: 'マテ')],
+        ),
+      ],
+    );
+    final made = s.digitalSheets.makeCutFor(
+      sheet,
       landing: (trackId: const TrackId('t'), index: 1, leadingGapFrames: 0),
+    );
+    s.digitalSheets.lay(
+      sheet,
+      cutId: made,
+      together: (
+        rows: const {},
+        sheets: const [],
+        cutIsNew: true,
+      ),
     );
     expect([for (final cut in s.activeTrack.cuts) cut.name], [
       '301',
@@ -444,6 +454,19 @@ void main() {
       {20: 8, 32: 3, 44: 8},
       reason: 'its own counts from the のりしろ the O.L gives it, as its cels',
     );
+  });
+
+  testWidgets('a scene the cut writes its own way is left so, and another is '
+      'the sheet\'s', (tester) async {
+    for (final (said, scene) in [('1', '01'), ('2', '2'), ('', '01')]) {
+      final s = session();
+      s.cutVerbs.renameCut(cut301, '301', scene: '01');
+      s.digitalSheets.lay(
+        DigitalSheet(cut: '301', scene: said, duration: 24),
+        cutId: cut301,
+      );
+      expect(cutOf(s).metadata.scene, scene, reason: 'a sheet of "$said"');
+    }
   });
 
   testWidgets('the rows it does not name are asked about: let be, hidden or deleted', (tester) async {
@@ -460,10 +483,13 @@ void main() {
       (RowsNotOnSheet.delete, ['A', 'A']),
     ]) {
       final s = session();
-      expect(s.digitalSheets.rowsNotOn(sheet, cutId: cut301), [
-        const LayerId('b'),
-      ]);
-      s.digitalSheets.lay(sheet, cutId: cut301, others: others);
+      final rows = s.digitalSheets.rowsNotOn(sheet, cutId: cut301);
+      expect(rows, [const LayerId('b')]);
+      s.digitalSheets.lay(
+        sheet,
+        cutId: cut301,
+        others: (become: others, rows: rows),
+      );
       expect(
         [
           for (final layer in cutOf(s).layers)
@@ -514,7 +540,7 @@ void main() {
           cell: [one('D')],
         ),
         cutId: cut301,
-        together: (rows: {const LayerId('t')}, sheets: const []),
+        together: (rows: {const LayerId('t')}, sheets: const [], cutIsNew: false),
       );
       expect(rowsShowing(s, 'G'), ['a']);
       expect(rowsShowing(s, 'D'), ['t']);
@@ -531,7 +557,7 @@ void main() {
           cell: [one('D')],
         ),
         cutId: cut301,
-        together: (rows: {const LayerId('a')}, sheets: const []),
+        together: (rows: {const LayerId('a')}, sheets: const [], cutIsNew: false),
       );
       expect(rowsShowing(s, 'D'), ['a']);
       expect(blocks(cutOf(s).layers.byId(const LayerId('t'))!), {0: 12, 12: 12});
@@ -563,6 +589,7 @@ void main() {
                 together: (
                   rows: came,
                   sheets: [genga, douga],
+                  cutIsNew: false,
                 ),
               );
         }
@@ -610,7 +637,7 @@ void main() {
               .lay(
                 sheet,
                 cutId: cut301,
-                together: (rows: const {}, sheets: sheets),
+                together: (rows: const {}, sheets: sheets, cutIsNew: false),
               );
         }
         expect(cutOf(s).layers, hasLength(3));
@@ -643,6 +670,7 @@ void main() {
               together: (
                 rows: {const LayerId('a')},
                 sheets: sheets,
+                cutIsNew: false,
               ),
             );
       }

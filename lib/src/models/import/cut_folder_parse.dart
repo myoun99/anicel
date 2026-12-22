@@ -991,9 +991,15 @@ CutFolderParseResult parseCutFolder({
   );
 }
 
-/// The folder a picture is in, and the one over that — each null where there
+/// The folder a picture is in, and the one over that — over a cut's number,
+/// where that is all it is called ([isANumberAlone]) — each null where there
 /// is none of the person's.
 typedef PictureFolders = ({String? folder, String? above});
+
+/// Whether [folder] is called by a number and no more, as a studio's folder of
+/// one of its cuts is.
+bool isANumberAlone(String folder) =>
+    _numericToken.hasMatch(halfWidthOf(folder));
 
 /// The colour label a picture named [fileName] comes in wearing when it is
 /// picked from [folders] — the folder's stage and the correction its [letters]
@@ -1004,8 +1010,9 @@ typedef PictureFolders = ({String? folder, String? above});
 ///
 /// Where the folder is a column's and no more (`A`), it is the one over it
 /// that says the stage — 🗣️(판단 = 관제 2026-12-22) 「한 단만 더 올라간다 …
-/// 그보다 위는 묻지 않는다」 — and a picture of its number alone in it is a
-/// cel of the column's.
+/// 그보다 위는 묻지 않는다」, 「칸 이름의 폴더 위가 숫자뿐이면(컷 번호) 세지
+/// 않고 그 위 하나를 묻는다」 (`05_仕上げ/14/A`) — and a picture of its number
+/// alone in it is a cel of the column's.
 ///
 /// 🗣️H96 (유저 2026-11-26): 「임포트창에 색라벨 만들어서 … s를 작감으로
 /// 한다던가 우리가 알아낸 규칙으로 기본값 지정시켜주도록. 생 기본은 라벨없음

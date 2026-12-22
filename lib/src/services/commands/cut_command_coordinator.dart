@@ -502,7 +502,7 @@ class CutCommandCoordinator {
   ({String name, CanvasSize canvasSize}) plannedLinkedCut({
     required CutId sourceCutId,
   }) => _links.plannedLinkedCut(sourceCutId: sourceCutId);
-  void createLinkedCut({required CutId sourceCutId, String? name}) =>
+  CutId createLinkedCut({required CutId sourceCutId, String? name}) =>
       _links.createLinkedCut(sourceCutId: sourceCutId, name: name);
   void createLinkedCutAsItStands(
     Cut copied, {

@@ -150,7 +150,7 @@ void main() {
       instructionDefById: CameraInstructionSet.standard.defById,
     ),
     half: half,
-  )!.single;
+  )!.single.single;
 
   final tdts = readDigitalSheets(
     tdtsFileContent([
@@ -163,7 +163,7 @@ void main() {
       ),
     ]),
     half: XdtsSheetHalf.genga,
-  )!.single;
+  )!.single.single;
 
   const action = [
     'A:',
@@ -272,7 +272,7 @@ void main() {
     return readDigitalSheets(
       '$identifier\n${jsonEncode(json)}',
       half: XdtsSheetHalf.genga,
-    )!.single;
+    )!.single.single;
   }
 
   test('🎯where a camera stands is read off either file, a term by its word '
@@ -496,18 +496,148 @@ void main() {
             ],
           },
         ];
-    final read = readDigitalSheets(
-      tdtsFileContent([sheet('12'), second]),
-      half: XdtsSheetHalf.genga,
-    )!;
+    final read = [
+      for (final tabs in readDigitalSheets(
+        tdtsFileContent([sheet('12'), second]),
+        half: XdtsSheetHalf.genga,
+      )!)
+        tabs.single,
+    ];
     expect([for (final sheet in read) sheet.cut], ['12', '57']);
     expect(read.first.books, isEmpty);
     expect(read.last.books, [(boundary: 2, label: 'BOOK1')]);
   });
 
+  test('🎯a cut\'s timetables are one sheet\'s tabs, each by its name and '
+      'whether anything is on it', () {
+    Map<String, dynamic> tables(String cut, List<(String, int, bool)> tabs) => {
+      'header': {'cut': cut},
+      'timeTables': [
+        for (final (name, duration, written) in tabs)
+          {
+            'name': name,
+            'duration': duration,
+            'timeTableHeaders': [
+              {
+                'fieldId': tdtsFieldAction,
+                'names': ['A'],
+              },
+            ],
+            'fields': [
+              if (written)
+                {
+                  'fieldId': tdtsFieldAction,
+                  'tracks': [
+                    {
+                      'trackNo': 0,
+                      'frames': [
+                        {
+                          'frame': 0,
+                          'data': [
+                            {
+                              'id': 0,
+                              'values': ['1'],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+            ],
+          },
+      ],
+    };
+    final json = {
+      'timeSheets': [
+        tables('12', [('LO', 24, true), ('LOe', 30, true), ('', 24, false)]),
+        tables('57', [('none', 0, true)]),
+        tables('58', [('G', 12, true)]),
+      ],
+    };
+    final read = readDigitalSheets(
+      '$tdtsFileIdentifier\n${jsonEncode(json)}',
+      half: null,
+    )!;
+    expect(
+      [
+        for (final tabs in read)
+          [
+            for (final sheet in tabs)
+              (sheet.cut, sheet.tab, sheet.duration, sheet.isWrittenOn),
+          ],
+      ],
+      [
+        [('12', 'LO', 24, true), ('12', 'LOe', 30, true), ('12', '', 24, false)],
+        [('58', 'G', 12, true)],
+      ],
+    );
+  });
+
+  test('a tab with anything on it at all is written on, and one with its '
+      'columns\' names alone is not', () {
+    const blank = DigitalSheet(
+      cut: '12',
+      duration: 24,
+      action: [(name: 'A', cels: [])],
+      dialogs: [(name: 'S1', lines: [])],
+      cameraworks: [(name: 'CAM', works: [])],
+    );
+    expect(blank.isWrittenOn, isFalse);
+    for (final (what, sheet) in [
+      (
+        'a line',
+        const DigitalSheet(
+          cut: '12',
+          duration: 24,
+          dialogs: [
+            (
+              name: 'S1',
+              lines: [(start: 0, length: 3, speaker: '', words: 'マテ')],
+            ),
+          ],
+        ),
+      ),
+      (
+        'a camerawork',
+        const DigitalSheet(
+          cut: '12',
+          duration: 24,
+          cameraworks: [
+            (
+              name: 'CAM',
+              works: [
+                (
+                  start: 0,
+                  length: 24,
+                  term: 'FIX',
+                  text: '',
+                  endA: null,
+                  endB: null,
+                  camera: null,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      (
+        'a book',
+        const DigitalSheet(
+          cut: '12',
+          duration: 24,
+          books: [(boundary: 1, label: 'BOOK')],
+        ),
+      ),
+      ('a memo', const DigitalSheet(cut: '12', duration: 24, memo: 'O.L')),
+    ]) {
+      expect(sheet.isWrittenOn, isTrue, reason: what);
+    }
+  });
+
   test('what is no sheet is said so, and a sheet holding the wrong kinds '
       'reads without them', () {
-    List<DigitalSheet>? read(String content) =>
+    List<List<DigitalSheet>>? read(String content) =>
         readDigitalSheets(content, half: XdtsSheetHalf.genga);
     expect(read(''), isNull);
     expect(read('{"timeTables": []}'), isNull);
@@ -519,7 +649,7 @@ void main() {
       '{"header": 3, "timeTables": [{"duration": 4, "fields": '
       '[{"fieldId": 0, "tracks": [null, {"trackNo": 0, "frames": '
       '[{"frame": "x"}, {"frame": 1, "data": [{"values": [7]}]}]}]}]}]}',
-    )!.single;
+    )!.single.single;
     expect((odd.cut, odd.duration), ('', 4));
     expect(celsOf(odd.action), [':', '1+3 7 null {}']);
   });
@@ -535,7 +665,7 @@ void main() {
       '$xdtsFileIdentifier\n{"timeTables": [{"duration": 4, "timeTableHeaders": '
       '[{"fieldId": 0, "names": ["A"]}]}]}',
       half: half,
-    )!.single;
+    )!.single.single;
     for (final (half, action, cell, either) in [
       (XdtsSheetHalf.genga, true, false, false),
       (XdtsSheetHalf.douga, false, true, false),

@@ -14,6 +14,7 @@ import '../../core/progress_share.dart';
 import '../../models/attached_layer_resolve.dart' show attachedGroupMembers;
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
+import '../../models/cut_id.dart';
 import '../../models/import/cut_folder_parse.dart'
     show labelOfPickedPicture, lettersAmong;
 import '../../models/import/digital_sheet.dart';
@@ -32,7 +33,9 @@ import '../../models/movie_clock.dart'
 import '../../models/project_frame_rate.dart';
 import '../../models/reference_swap.dart' show ReferenceRedraw;
 import '../../models/sheet_laying_settings.dart';
+import '../../models/xdts_sheet_half.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
+import '../../services/import/digital_sheet_cuts.dart';
 import '../../services/import/digital_sheet_reader.dart';
 import '../../services/import/digital_sheet_rows.dart'
     show DigitalSheetBlock, celBlocksSaid, framesOnColumn;
@@ -59,8 +62,7 @@ import '../dialogs/cloud_wait.dart';
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../open_projects.dart';
-import '../session/digital_sheet_laying.dart'
-    show BroughtTogether, DigitalSheetLaid;
+import '../session/digital_sheet_laying.dart' show DigitalSheetLaid, RowsLeftOver;
 import '../session/row_span_selection.dart' show RowSpanSelection;
 import '../session/trimmed_pieces.dart' show TrimmedPieces;
 import '../timeline/layer_label_controls.dart'
@@ -84,6 +86,7 @@ import '../text/model_vocabulary.dart';
 
 part 'import_own_rows.dart';
 part 'import_settings_rows.dart';
+part 'import_sheet_press.dart';
 part 'import_sheet_rows.dart';
 
 /// The import window (§6-z21): ONE window for every import, defaults
@@ -522,6 +525,15 @@ class _ImportDialogState extends State<ImportDialog> {
   /// pool's changes meaning with it, per row.
   bool _placing(String path) => !_registersOnly(path);
 
+  /// Whether [path]'s row goes in the cut of the timesheet that came with it
+  /// ([_SheetRowsOfTheWindow.cutOfPictures]): a picture that comes in as a
+  /// new layer, where no drop said which cut's.
+  bool _followsItsSheet(String path) =>
+      _placing(path) &&
+      _placesPicture(path) &&
+      _answeredSpot == null &&
+      _settingsFor(path).into == ImportDestination.activeCutLayer;
+
   /// Whether a placement has a cut to land a new layer in: the open one.
   bool get _hasCutToPlaceIn => widget.session.activeCutOrNull != null;
 
@@ -761,6 +773,7 @@ class _ImportDialogState extends State<ImportDialog> {
       return byName;
     }
     return switch (_sheetRows.blockOf(
+      path,
       _rowNameOf(path, run: run),
       run.pictures,
     )) {
@@ -1176,12 +1189,11 @@ class _ImportDialogState extends State<ImportDialog> {
     setState,
     session: widget.session,
     spot: widget.spot,
-    besidePictures: () => _comingIn.any(
-      (path) =>
-          _placing(path) &&
-          _placesPicture(path) &&
-          !_landsInANewProject(path),
-    ),
+    pictures: () => [
+      for (final path in _comingIn)
+        if (_placing(path) && _placesPicture(path))
+          (path: path, here: !_landsInANewProject(path)),
+    ],
     registering: widget.poolOnly,
   );
 
@@ -1874,7 +1886,7 @@ class _ImportDialogState extends State<ImportDialog> {
     void Function(double) report,
   ) async {
     try {
-      final sheets = _sheetRows.asked;
+      final sheets = _sheetRows.press;
       // The settings rows before everything: put in place in no time the %
       // has to count.
       if (widget.putSettingsInPlace case final put?) {
@@ -1901,11 +1913,16 @@ class _ImportDialogState extends State<ImportDialog> {
         // means this try never sees it fail, so a throw part-way through
         // the batch would escape as an unhandled async error and leave the
         // spinner running forever.
-        if (!await _placeFiles(placing, tally, stretch(registered, 1))) {
+        if (!await _placeFiles(
+          placing,
+          sheets,
+          tally,
+          stretch(registered, 1),
+        )) {
           return false;
         }
       }
-      _sheetRows.lay(sheets, tally);
+      sheets.lay(tally);
     } on Object catch (error) {
       tally.warn('$error');
     }
@@ -1988,10 +2005,12 @@ class _ImportDialogState extends State<ImportDialog> {
   /// Places the rows of [placing] — every file handed in that is placed:
   /// a picture where the window says, a sound on the track's SE rows —
   /// telling [report] the rows before the one being placed and that one as
-  /// far as it says. Answers FALSE when the dialog went away part-way — the
-  /// caller must not touch its state after that.
+  /// far as it says. What came with one of [sheets] and goes in a new layer
+  /// goes in that sheet's cut. Answers FALSE when the dialog went away
+  /// part-way — the caller must not touch its state after that.
   Future<bool> _placeFiles(
     List<String> placing,
+    _SheetsPress sheets,
     _ImportTally tally,
     void Function(double) report,
   ) async {
@@ -2012,7 +2031,6 @@ class _ImportDialogState extends State<ImportDialog> {
     final paths = _rowsPlaced(placing);
     final count = paths.length;
     final from = waited ? waitShare : 0.0;
-    var spot = widget.spot;
     for (final (index, path) in paths.indexed) {
       void within(double fraction) => report(
         runShare(
@@ -2028,11 +2046,15 @@ class _ImportDialogState extends State<ImportDialog> {
       if (!mounted) {
         return false;
       }
+      final inItsSheets = _followsItsSheet(path) && sheets.openCutOf(path);
+      // The spot is one of the open cut's.
+      final spot = inItsSheets ? null : sheets.spot;
       await _placeOneFile(path, tally, within, spot: spot);
+      sheets.landed(onTheirSheets: inItsSheets);
       // The next file lands where this one ended (🗣️F-702-Q3 「고른 것
       // 전부를 풀의 순서대로 이어 놓기」).
       if (spot != null) {
-        spot = widget.session.importLanding.spotAfter(spot);
+        sheets.spot = widget.session.importLanding.spotAfter(spot);
       }
     }
     report(1);
@@ -2757,7 +2779,13 @@ class _ImportDialogState extends State<ImportDialog> {
   /// LayoutBuilder stands OUTSIDE the window: the window owns its dialog, so
   /// the screen it halves is the app's, not the dialog's.
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) {
+    // What it shows of the sheets is read anew, once ([_plan]).
+    _sheetRows.look();
+    return _inItsRoom(context);
+  }
+
+  Widget _inItsRoom(BuildContext context) => LayoutBuilder(
     builder: (context, screen) =>
         _window(context, AppWindow.screenShare(screen)),
   );
@@ -3297,6 +3325,7 @@ class _ImportDialogState extends State<ImportDialog> {
       LayerKind.image,
       LayerKind.animation,
     ],
+    opensAQuestion: (value) => value == RowsNotOnSheet.values.first,
     valuesFor: _optionAnswers,
     labelOf: (value) => switch (value) {
       final PsdPlaceMode psd => importPsdLabel(psd),
@@ -3596,6 +3625,12 @@ class _ImportDialogState extends State<ImportDialog> {
         _ => '',
       },
       keepsRoomFor: _placeRoom,
+      // The cut of the sheet a picture came with, by its name: what a new
+      // layer is one of there.
+      wordOf: (path, value) =>
+          value == ImportDestination.activeCutLayer && _placesPicture(path)
+          ? _sheetRows.cutOfPictures(path)
+          : null,
       // A sound's place is the SE rows' own rule (유저 2026-09-11: 「SE1부터
       // … 겹치지 않는 … 기존 SE행 … 없으면 새 SE행」) — the one placement a
       // sound has.

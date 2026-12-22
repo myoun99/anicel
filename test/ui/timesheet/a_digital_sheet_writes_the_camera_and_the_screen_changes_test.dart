@@ -363,7 +363,7 @@ void main() {
     final before = s.repository.requireProject();
     for (final id in [cut301, cut302]) {
       for (final file in [xdtsOf(s, id), tdtsOf(s, id)]) {
-        final sheet = readDigitalSheets(file, half: XdtsSheetHalf.genga)!.single;
+        final sheet = readDigitalSheets(file, half: XdtsSheetHalf.genga)!.single.single;
         expect(sheet.cameraworks, isNotEmpty);
         if (file.startsWith(tdtsFileIdentifier)) {
           expect(sheet.books, [(boundary: 1, label: 'BOOK1')]);
