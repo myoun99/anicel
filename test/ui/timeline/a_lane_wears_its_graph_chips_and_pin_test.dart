@@ -62,6 +62,7 @@ void main() {
                   parts: const [LaneCurvePalette.across],
                   at: (_) => const [0.0],
                   sides: const {},
+                  pace: (_) => null,
                   way: null,
                 )
               : null,
@@ -290,6 +291,7 @@ void main() {
         parts: const [LaneCurvePalette.across, LaneCurvePalette.down],
         at: (_) => const [100.0, 100.0],
         sides: const {},
+        pace: (_) => null,
         way: null,
       ),
     );
@@ -510,6 +512,7 @@ void main() {
         parts: const [LaneCurvePalette.across, LaneCurvePalette.down],
         at: (_) => const [320.0, 180.0],
         sides: const {},
+        pace: (_) => null,
         way: null,
       ),
     );

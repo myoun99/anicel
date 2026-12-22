@@ -424,6 +424,23 @@ void main() {
       );
     });
 
+    test('a handle pulled makes an ease of a straight side and of a smooth '
+        'one, and none of a hold; the speed it gives none of, an ease keeps '
+        'and a straight side had: the average', () {
+      const both = KeySideEdit<KeyExit>.pulled(influence: 0.2, speed: -1);
+      const pulled = EaseSide(influence: 0.2, speed: -1);
+      expect(both.applyTo(KeySide.linear), pulled);
+      expect(both.applyTo(KeySide.auto), pulled);
+      expect(both.applyTo(ownEase), pulled);
+      expect(both.applyTo(KeyExit.hold), KeyExit.hold);
+      const along = KeySideEdit<KeyExit>.pulled(influence: 0.2);
+      expect(
+        along.applyTo(KeySide.linear),
+        const EaseSide(influence: 0.2, speed: 1),
+      );
+      expect(along.applyTo(ownEase), ownEase.copyWith(influence: 0.2));
+    });
+
     test('a range of keys is written key by key, each keeping what the '
         'pick does not say', () {
       final track = PropertyTrack<double>()

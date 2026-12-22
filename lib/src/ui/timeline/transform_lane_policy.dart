@@ -225,7 +225,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         ),
         scrubValue: (label, delta) =>
             scrubTransformLaneValue('anchor-point', label, delta),
-        walks: pathKeySpace,
+        space: pathKeySpace,
       ),
     transformPositionLane(
       track,
@@ -253,6 +253,7 @@ List<PropertyLaneRow> transformPropertyLanes(
       ),
       scrubValue: scaleForm.scrubbed,
       linkable: scaleForm.links,
+      space: pointKeySpace,
     ),
     _lane(
       laneIdOf('rotation'),
@@ -267,6 +268,7 @@ List<PropertyLaneRow> transformPropertyLanes(
       ),
       scrubValue: (label, delta) =>
           scrubTransformLaneValue('rotation', label, delta),
+      space: doubleKeySpace,
     ),
     if (includeAnchorAndOpacity)
       _lane(
@@ -284,6 +286,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         scrubValue: (label, delta) =>
             scrubTransformLaneValue('opacity', label, delta),
         bar: percentLaneBar(100),
+        space: doubleKeySpace,
       ),
   ];
 }
@@ -311,7 +314,7 @@ PropertyLaneRow transformPositionLane(
   ),
   scrubValue: (label, delta) =>
       scrubTransformLaneValue('position', label, delta),
-  walks: pathKeySpace,
+  space: pathKeySpace,
 );
 
 String _itsOwnLaneId(String laneId) => laneId;
@@ -485,16 +488,17 @@ String? scrubTransformLaneValue(
   return null;
 }
 
-/// [track]'s lane, its line drawn off [reading] — walking the path [walks]
-/// lays, where it is given one ([LaneCurve.way]).
+/// [track]'s lane, its line drawn off [reading], its values passing between
+/// its keys in [space] — along the path that lays, where it lays one
+/// ([LaneCurve.way]).
 PropertyLaneRow _lane<T>(
   String id,
   String label,
   PropertyTrack<T> track,
   _LaneReading reading, {
+  required KeyValueSpace<T> space,
   String? Function(String currentLabel, Offset dragDelta)? scrubValue,
   bool linkable = false,
-  KeyValueSpace<T>? walks,
   LaneValueBar? bar,
 }) {
   return PropertyLaneRow(
@@ -512,7 +516,8 @@ PropertyLaneRow _lane<T>(
         parts: parts,
         at: at,
         sides: track.sidesByFrame,
-        way: walks == null ? null : (from) => track.wayFrom(from, walks),
+        pace: (from) => track.paceFrom(from, space),
+        way: space.walk == null ? null : (from) => track.wayFrom(from, space),
       ),
       null => null,
     },

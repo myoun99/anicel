@@ -214,11 +214,33 @@ KeySideKind keySideKindOf(KeyExit side) => switch (side) {
 /// numbers.
 final class KeySideEdit<S extends KeyExit> {
   const KeySideEdit({this.side, this.influence, this.speed})
-    : assert(influence == null || (influence > 0 && influence <= 1)),
+    : _bends = false,
+      assert(influence == null || (influence > 0 && influence <= 1)),
       assert(
         speed == null ||
             (speed > double.negativeInfinity && speed < double.infinity),
       );
+
+  /// A graph's handle pulled there: a straight side and a smooth one — bent
+  /// by a handle of their own all along ([keyHandleOf]) — become the ease
+  /// that handle is, and a hold, which has none, stays held.
+  ///
+  /// ↩️A pull wrote an ease's numbers alone and left every other side as it
+  /// was: a straight key, which offered no handle, could not be eased in
+  /// its graph (유저 2026-12-20, a-linear-keys-handle-is-pulled-out-in-the-
+  /// graph).
+  const KeySideEdit.pulled({required double this.influence, this.speed})
+    : side = null,
+      _bends = true,
+      assert(influence > 0 && influence <= 1),
+      assert(
+        speed == null ||
+            (speed > double.negativeInfinity && speed < double.infinity),
+      );
+
+  /// Whether a straight or a smooth side takes the numbers too
+  /// ([KeySideEdit.pulled]).
+  final bool _bends;
 
   /// What a side of another kind becomes — the kind picked, at its
   /// defaults (an ease is AE's Easy Ease). Null leaves the kind as it is.
@@ -239,9 +261,17 @@ final class KeySideEdit<S extends KeyExit> {
     final kept = side == null || keySideKindOf(side) == keySideKindOf(current)
         ? current
         : side;
-    return kept is EaseSide && (influence != null || speed != null)
+    final ease = switch (kept) {
+      EaseSide() => kept as EaseSide,
+      KeySide() when _bends => EaseSide(
+        influence: linearKeyHandle.influence,
+        speed: linearKeyHandle.speed,
+      ),
+      _ => null,
+    };
+    return ease != null && (influence != null || speed != null)
         // An ease is a KeySide, so it is an S whichever side this edits.
-        ? kept.copyWith(influence: influence, speed: speed) as S
+        ? ease.copyWith(influence: influence, speed: speed) as S
         : kept;
   }
 }

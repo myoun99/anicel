@@ -348,6 +348,7 @@ List<PropertyLaneRow> effectPropertyLanes(
                   parts: [LaneCurvePalette.effectParameter(index)],
                   at: (time) => [valueAt(effect.id, spec.id, time)],
                   sides: keys.sidesByFrame,
+                  pace: (from) => keys.paceFrom(from, spec.keySpace),
                   way: null,
                 ),
         ),

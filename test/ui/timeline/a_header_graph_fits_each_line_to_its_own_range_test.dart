@@ -99,6 +99,7 @@ void main() {
     parts: [for (final _ in at(0)) const Color(0xFF000000)],
     at: at,
     sides: const {},
+    pace: (_) => null,
     way: null,
   );
 

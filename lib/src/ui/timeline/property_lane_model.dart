@@ -11,6 +11,7 @@ import '../../models/key_side.dart' show KeyExit, KeySide, KeySidesEdit;
 import '../../models/layer.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
+import '../../models/property_track.dart' show KeyPace, PropertyTrack;
 import '../../models/se_name_tag.dart' show SeNameTag;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_row_address.dart';
@@ -365,14 +366,17 @@ typedef LaneStretchWord = ({int from, int to, String word});
 /// A lane as a header graph draws it ([PropertyLaneRow.curve]): the numbers
 /// it holds [at] a time — a frame, or a time between two — each drawn in
 /// its colour of [parts], in order; the [sides] of each of its keys by
-/// frame, which its handles stand for (I-89 ③); and, where its values walk
-/// a path (a position's, I-89 ④), the [way] from a key on — the next key
-/// that keeps its time, and how far — which a speed graph paces its
-/// handles by (I-89-Q5 B). Null where they lerp, from each key to the next.
+/// frame, which its handles stand for (I-89 ③); the [pace] from a key on —
+/// the next key that keeps its time, and the handles that bend the line
+/// between the two ([PropertyTrack.paceFrom]); and, where its values walk a
+/// path (a position's, I-89 ④), the [way] from a key on — that next key,
+/// and how far — which a speed graph paces its handles by (I-89-Q5 B). Null
+/// where they lerp.
 typedef LaneCurve = ({
   List<Color> parts,
   List<double> Function(double time) at,
   Map<int, ({KeySide incoming, KeyExit outgoing})> sides,
+  ({int to, KeyPace pace})? Function(int from) pace,
   ({int to, double length})? Function(int from)? way,
 });
 

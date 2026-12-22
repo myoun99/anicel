@@ -3,6 +3,7 @@ import 'dart:ui' show Offset;
 import '../../models/key_line.dart';
 import '../../models/key_mark.dart';
 import '../../models/se_sound.dart';
+import '../../models/transform_track.dart' show doubleKeySpace;
 import '../text/app_strings.dart' show AppText;
 import '../text/readout_text.dart';
 import '../theme/lane_curve_palette.dart';
@@ -212,6 +213,7 @@ List<PropertyLaneRow> seSoundPropertyLanes(
                 parts: [LaneCurvePalette.effectParameter(0)],
                 at: (time) => [_percentOf(volumeAt(time))],
                 sides: volume.sidesByFrame,
+                pace: (from) => volume.paceFrom(from, doubleKeySpace),
                 way: null,
               ),
       ),
@@ -234,6 +236,7 @@ List<PropertyLaneRow> seSoundPropertyLanes(
                 parts: [LaneCurvePalette.effectParameter(1)],
                 at: (time) => [_percentOf(panAt(time))],
                 sides: pan.sidesByFrame,
+                pace: (from) => pan.paceFrom(from, doubleKeySpace),
                 way: null,
               ),
       ),

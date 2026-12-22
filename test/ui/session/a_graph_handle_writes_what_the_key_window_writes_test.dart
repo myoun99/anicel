@@ -40,9 +40,9 @@ void main() {
   tearDown(() => session.dispose());
 
   /// What a pulled leaving handle hands over: half the segment, at twice
-  /// its average speed — an ease's numbers, never a kind.
+  /// its average speed.
   const pulled = KeySidesEdit(
-    outgoing: KeySideEdit(influence: 0.5, speed: 2),
+    outgoing: KeySideEdit.pulled(influence: 0.5, speed: 2),
   );
   const pulledEase = EaseSide(influence: 0.5, speed: 2);
 
@@ -113,8 +113,8 @@ void main() {
     expect(leaving(row, 'rotation', 0), const EaseSide());
   });
 
-  test('a lane range that holds the key eases every key it covers — as the '
-      'key window writes them, a straight side staying straight', () {
+  test('a lane range that holds the key eases every key it covers, a '
+      'straight one too — as the key window writes them', () {
     final row = session.activeLayer!.id;
     keyTheRow(row);
     select(row, lanes: ['rotation', 'opacity'], start: 0, end: 9);
@@ -123,17 +123,13 @@ void main() {
 
     for (final (lane, frame) in [
       ('rotation', 0),
+      ('rotation', 4),
       ('rotation', 8),
       ('opacity', 0),
       ('opacity', 8),
     ]) {
       expect(leaving(row, lane, frame), pulledEase, reason: '$lane $frame');
     }
-    expect(
-      leaving(row, 'rotation', 4),
-      KeySide.linear,
-      reason: 'a handle sets an ease\'s numbers and makes none',
-    );
     final pulledTrack = layerOf(row).transformTrack;
 
     session.undo();
@@ -148,6 +144,29 @@ void main() {
       pulledTrack,
       reason: 'the key window writes what the handle wrote',
     );
+  });
+
+  test('pulled out of a straight side it makes it an ease; a hold its range '
+      'covers stays held', () {
+    final row = session.activeLayer!.id;
+    keyTheRow(row);
+    expect(leaving(row, 'rotation', 4), KeySide.linear, reason: '⛔전제');
+
+    pull(row, 'rotation', 4, pulled);
+    expect(leaving(row, 'rotation', 4), pulledEase);
+    expect(leaving(row, 'rotation', 0), const EaseSide(), reason: 'alone');
+    session.undo();
+    expect(leaving(row, 'rotation', 4), KeySide.linear);
+
+    select(row, lanes: ['opacity'], start: 0, end: 1);
+    laneVerbs.setLaneKeyTypeForSelection(
+      const KeyTypePick(sides: KeySidesEdit.hold),
+    );
+    select(row, lanes: ['rotation', 'opacity'], start: 0, end: 9);
+    pull(row, 'rotation', 4, pulled);
+    expect(leaving(row, 'rotation', 4), pulledEase);
+    expect(leaving(row, 'opacity', 8), pulledEase);
+    expect(leaving(row, 'opacity', 0), KeyExit.hold);
   });
 
   test('a range that does not hold the key leaves the handle its key '

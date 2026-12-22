@@ -267,6 +267,76 @@ void main() {
     expect(_leaving(s), isNot(const EaseSide()));
   });
 
+  // 🗣️(유저 2026-12-20, 채팅): 「우리앱엔 그리고 fx에서 그래프모드에서 보간을
+  // 핸들로 조정하는건 없나? ae에없나?」 — a new key is straight, and a graph
+  // of straight keys offered no handle at all: only the key window made one.
+  for (final kind in [
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.touch,
+    PointerDeviceKind.stylus,
+  ]) {
+    testWidgets('a straight key picked in the graph offers its handle, and '
+        'pulled it is an ease under the hand, in one undo — ${kind.name}', (
+      tester,
+    ) async {
+      final s = await _pump(tester);
+      await _openTheGraph(tester, s);
+      KeySide arriving() => s.requireActiveCut.layers
+          .byId(_drawId)!
+          .transformTrack
+          .rotation
+          .keyAt(8)!
+          .incoming;
+      Iterable<LaneGraphHandle> made() {
+        final (:painter, :box) = _graphOf(tester, 'timeline');
+        return painter.handlesIn(box.size).where((handle) => handle.frame == 8);
+      }
+
+      expect(arriving(), KeySide.linear, reason: '⛔전제');
+      expect(made(), isEmpty);
+      final (:painter, :box) = _graphOf(tester, 'timeline');
+      final key = painter
+          .keysIn(box.size)
+          .firstWhere((key) => key.frame == 8);
+      await tester.tapAt(box.localToGlobal(key.at), kind: kind);
+      await tester.pumpAndSettle();
+      final handle = made().single;
+      expect((handle.frame, handle.leaving), (8, false));
+
+      final gesture = await tester.startGesture(
+        box.localToGlobal(handle.at),
+        kind: kind,
+      );
+      await tester.pump();
+      for (var step = 0; step < 4; step += 1) {
+        await gesture.moveBy(const Offset(-6, 9));
+        await tester.pump();
+      }
+      expect(arriving(), KeySide.linear, reason: 'shown, not written');
+      final (painter: pulling, box: _) = _graphOf(tester, 'timeline');
+      expect(
+        pulling
+            .handlesIn(box.size)
+            .firstWhere((handle) => handle.frame == 8)
+            .at,
+        offsetMoreOrLessEquals(
+          handle.at + const Offset(-24, 36),
+          epsilon: 0.5,
+        ),
+        reason: 'under the hand',
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      final written = arriving() as EaseSide;
+      expect(written.influence, greaterThan(EaseSide.easeInfluence));
+      expect(written.speed, isNot(closeTo(1, 0.1)));
+      expect(_leaving(s), const EaseSide(), reason: 'the other key stands');
+
+      s.undo();
+      expect(arriving(), KeySide.linear);
+    });
+  }
+
   // ↩️A graph was fitted to its line alone: a handle let go of past its box
   // stood out there, and only an undo brought it back.
   for (final (grid, mode) in [

@@ -5,6 +5,8 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/timeline_frame_range.dart'
+    show TimelineLaneSelection;
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/theme/lane_curve_palette.dart';
@@ -104,11 +106,13 @@ void main() {
     LaneGraphMode mode = LaneGraphMode.value,
     Axis axis = Axis.horizontal,
     Map<String, LaneGraphFit> held = const {},
+    ValueNotifier<TimelineLaneSelection?>? selection,
   }) => TimelineLaneGraphPainter(
     own: own,
     guests: guests,
     mode: mode,
     held: held,
+    selection: selection,
     frameAxis: (
       geometry: geometry,
       windowBucket: bucket,
@@ -276,6 +280,176 @@ void main() {
       painterOf([lineOf('position')]).handlesIn(sizeFor(Axis.horizontal)),
       isEmpty,
     );
+  });
+
+  group('a side that is no ease offers its handle while its key is picked —', () {
+    /// Rotation's keys from [start] on, up to [end], picked.
+    TimelineLaneSelection picked(int start, int end) => TimelineLaneSelection(
+      layerId: layer.id,
+      laneId: 'rotation',
+      startIndex: start,
+      endIndexExclusive: end,
+      laneIds: const ['rotation'],
+    );
+    late ValueNotifier<TimelineLaneSelection?> picks;
+    setUp(() => picks = ValueNotifier(null));
+    tearDown(() => picks.dispose());
+
+    const eased = [(0, true), (6, false), (18, false)];
+    for (final mode in LaneGraphMode.values) {
+      test('a straight one and a smooth one, a hold none — and as it is '
+          'picked, on the picture that stands — ${mode.name}', () {
+        final painter = painterOf(
+          [lineOf('rotation')],
+          mode: mode,
+          selection: picks,
+        );
+        List<(int, bool)> sides() => [
+          for (final handle in painter.handlesIn(sizeFor(Axis.horizontal)))
+            (handle.frame, handle.leaving),
+        ];
+        expect(sides(), eased);
+        picks.value = picked(0, 1);
+        expect(sides(), eased, reason: 'a key whose sides ease');
+        picks.value = picked(6, 13);
+        expect(sides(), [
+          (0, true),
+          (6, false),
+          (6, true),
+          (12, false),
+          (18, false),
+        ]);
+        picks.value = null;
+        expect(sides(), eased);
+      });
+
+      test('it stands where it bends the line as it is, and let go of there '
+          'it makes an ease that bends it the same — ${mode.name}', () {
+        picks.value = picked(6, 13);
+        final size = sizeFor(Axis.horizontal);
+        final painter = painterOf(
+          [lineOf('rotation')],
+          mode: mode,
+          selection: picks,
+        );
+        final made = [
+          for (final handle in painter.handlesIn(size))
+            if (!eased.contains((handle.frame, handle.leaving))) handle,
+        ];
+        // The straight side a third of the way at the average speed; the
+        // smooth one, its neighbours turning back at it, level.
+        expect(
+          [
+            for (final handle in made)
+              readOf(handle.at, Axis.horizontal).time,
+          ],
+          [closeTo(8, 1e-9), closeTo(10, 1e-9)],
+        );
+        final range = painter.fits.values.single.ranges.single;
+        double acrossAt(double value) => laneGraphAcross(
+          value,
+          range,
+          painter.depthIn(size),
+          Axis.horizontal,
+        );
+        final (from, to) = switch (mode) {
+          LaneGraphMode.value => (30 - 20 / 3, 10.0),
+          LaneGraphMode.speed => (-20 / 6, 0.0),
+        };
+        expect(made.first.at.dy, closeTo(acrossAt(from), 1e-9));
+        expect(made.last.at.dy, closeTo(acrossAt(to), 1e-9));
+
+        var written = track.rotation;
+        for (final handle in made) {
+          final edit = laneGraphPull(
+            handle,
+            handle.at,
+            frames: geometry.value,
+            axis: Axis.horizontal,
+          );
+          final key = written.keyAt(handle.frame)!;
+          final sides = edit.applyTo(
+            incoming: key.incoming,
+            outgoing: key.outgoing,
+          );
+          expect(
+            handle.leaving ? sides.outgoing : sides.incoming,
+            isA<EaseSide>(),
+          );
+          written = written.withKey(
+            handle.frame,
+            key.value,
+            incoming: sides.incoming,
+            outgoing: sides.outgoing,
+          );
+        }
+        double valueOf(PropertyTrack<double> keys, double time) =>
+            keys.resolveAtTime(
+              time: time,
+              orElse: () => 0,
+              space: doubleKeySpace,
+            );
+        for (var time = 0.0; time <= 18; time += 0.5) {
+          expect(
+            valueOf(written, time),
+            closeTo(valueOf(track.rotation, time), 1e-9),
+            reason: '$time',
+          );
+        }
+        expect(
+          written.keyAt(12)!.outgoing,
+          KeyExit.hold,
+          reason: 'the other side is not this handle\'s',
+        );
+      });
+    }
+
+    test('level, it reads no speed off the hand and leaves the line level: '
+        'its pull takes the influence alone', () {
+      picks.value = picked(0, 1);
+      final handle = painterOf([
+        lineOf(
+          'rotation',
+          on: layer.copyWith(
+            transformTrack: TransformTrack.empty().copyWith(
+              rotation: PropertyTrack<double>().withKey(0, 10).withKey(6, 10),
+            ),
+          ),
+        ),
+      ], selection: picks).handlesIn(sizeFor(Axis.horizontal)).single;
+      final edit = laneGraphPull(
+        handle,
+        Offset(laneGraphAlong(3, geometry.value), handle.at.dy - 40),
+        frames: geometry.value,
+        axis: Axis.horizontal,
+      );
+      expect(edit.outgoing!.speed, isNull);
+      final side = edit.applyTo(
+        incoming: KeySide.linear,
+        outgoing: KeySide.linear,
+      ).outgoing as EaseSide;
+      expect(side.influence, closeTo(0.5, 1e-9));
+      expect(side.speed, 1, reason: 'as it was: the average');
+    });
+
+    test('none toward a key on the very next frame: nothing between the two '
+        'to bend — one frame on, there is', () {
+      TimelineLaneGraphPainter upTo(int next) => painterOf([
+        lineOf(
+          'rotation',
+          on: layer.copyWith(
+            transformTrack: TransformTrack.empty().copyWith(
+              rotation: PropertyTrack<double>()
+                  .withKey(6, 30)
+                  .withKey(next, 10),
+            ),
+          ),
+        ),
+      ], selection: picks);
+      picks.value = picked(6, 9);
+      expect(upTo(7).handlesIn(sizeFor(Axis.horizontal)), isEmpty);
+      expect(upTo(8).handlesIn(sizeFor(Axis.horizontal)), hasLength(2));
+    });
   });
 
   group('a scale\'s two numbers each take the handles of its one side —', () {
@@ -539,7 +713,7 @@ void main() {
           isNull,
           reason: 'the other side is not this handle\'s',
         );
-        expect(written.side, isNull, reason: 'it makes no kind');
+        expect(written.side, isNull, reason: 'it picks no kind');
       }
     });
   }
