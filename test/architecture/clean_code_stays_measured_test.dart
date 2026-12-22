@@ -2070,7 +2070,15 @@ void main() {
   /// `readCameraworks` tells each camerawork whose it is — the camera's, the
   /// transition row's or a direction's. 🔬`clean_code_diff` over master
   /// (`55b1e588f`), the lane rebased on it, names those three and nothing gone.
-  const longBodies = 400;
+  ///
+  /// ⚠️400 → 401 on 2026-12-22, two named, one of them the place that stood
+  /// free: `ColourEditRows.pixelVerbRow` (I-235) got a sixth verb, a line in
+  /// each of its tables; and `_LabelWordsWindowState._row` (each-labels-
+  /// short-form-and-suffix-are-set-from-its-list) lays one label's name, its
+  /// fields and its ↺ on one line, read left to right. 🔬`clean_code_diff`
+  /// over master (`7eab5d265`), the lane rebased on it, names those two and
+  /// nothing gone.
+  const longBodies = 401;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
