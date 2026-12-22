@@ -14,16 +14,41 @@
 //! in the app's frames as every other does.
 
 #[cfg(windows)]
-use std::time::Duration;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
 
 use super::Surface;
 use crate::device::{Engine, Sent, let_go_unwaited};
 use crate::fail;
 use crate::told::{Listener, Telling};
 
-/// The rows of a picture looked at ([`Under::look`]).
+/// How far apart the rows of a picture stand that a look reads ([`Rows`]).
 #[cfg(windows)]
-const ROWS_LOOKED_AT: u32 = 24;
+const ROWS_APART: usize = 4;
+
+/// How far apart the two texels of an [`Edge`] stand, along a row or down:
+/// further than a soft brush's rim is steep.
+#[cfg(windows)]
+const EDGE: usize = 8;
+
+/// How far a channel goes over an [`Edge`], at the least: what is fainter is
+/// told from nothing by no one.
+#[cfg(windows)]
+const STEEP: i32 = 24;
+
+/// How many edges a look tells by, at the least: a line's over some rows.
+#[cfg(windows)]
+const TELLING: usize = 64;
+
+/// How long a look rests before it reads the picture again.
+#[cfg(windows)]
+const BETWEEN_READS: Duration = Duration::from_millis(100);
 
 /// How long a look leaves the compositor to show what it was handed: some
 /// frames of a 60 Hz screen's.
@@ -31,7 +56,7 @@ const ROWS_LOOKED_AT: u32 = 24;
 const TILL_COMPOSED: Duration = Duration::from_millis(50);
 
 /// What a look found ([`gpu_engine_under_look`]), told once whatever becomes
-/// of it: that the picture is seen, wherever it could not tell.
+/// of it: that the picture is seen, where it is given up.
 struct Looked {
     telling: Telling,
     number: u64,
@@ -53,6 +78,162 @@ impl Drop for Looked {
     }
 }
 
+/// Some rows of a picture that is up, as they stood when they were read:
+/// each [`ROWS_APART`]th.
+#[cfg(windows)]
+#[derive(Clone)]
+struct Rows {
+    /// Where the picture has its corner, in the window's pixels.
+    at: (i32, i32),
+    /// Its texels a row, and the bytes from one row to the next.
+    width: usize,
+    stride: usize,
+    /// Whether a texel's first channel is its blue, as the window's is.
+    blue_first: bool,
+    texels: Vec<u8>,
+}
+
+/// Where a picture goes from one colour to another: from the texel `x` of
+/// the read row `line` to the one [`EDGE`] further along it, or down from
+/// it, `channel` goes as far as `goes`.
+#[cfg(windows)]
+struct Edge {
+    x: usize,
+    line: usize,
+    down: bool,
+    channel: usize,
+    goes: i32,
+}
+
+#[cfg(windows)]
+impl Edge {
+    /// The texel it goes to, and the read row of it.
+    fn to(x: usize, line: usize, down: bool) -> (usize, usize) {
+        if down { (x, line + EDGE / ROWS_APART) } else { (x + EDGE, line) }
+    }
+
+    /// Whether what goes as far as `goes` where it stands goes its way, a
+    /// `part`th as far at the least.
+    fn is_gone(&self, goes: i32, part: i32) -> bool {
+        goes * self.goes.signum() * part >= self.goes.abs()
+    }
+}
+
+#[cfg(windows)]
+impl Rows {
+    /// Whether these lie where `other` does, texel on texel.
+    fn lie_as(&self, other: &Self) -> bool {
+        (self.at, self.width, self.texels.len()) == (other.at, other.width, other.texels.len())
+    }
+
+    /// How far `channel` goes there ([`Edge`]) — none past the picture.
+    fn goes(&self, x: usize, line: usize, down: bool, channel: usize) -> Option<i32> {
+        let value = |(x, line): (usize, usize)| {
+            (x < self.width).then(|| self.texels.get(line * self.stride + x * 4 + channel).copied().map(i32::from))?
+        };
+        Some(value(Edge::to(x, line, down))? - value((x, line))?)
+    }
+
+    /// The edges these have that `first`, which lie as they do, have not.
+    fn edges_since(&self, first: &Self) -> Vec<Edge> {
+        let lines = self.texels.len().div_ceil(self.stride);
+        let places = (0..lines).flat_map(|line| (0..self.width).flat_map(move |x| [(x, line, false), (x, line, true)]));
+        places
+            .filter_map(|(x, line, down)| {
+                let (channel, goes) = (0..3)
+                    .filter_map(|channel| Some((channel, self.goes(x, line, down, channel)?)))
+                    .max_by_key(|(_, goes)| goes.abs())?;
+                let went = first.goes(x, line, down, channel)?;
+                (goes.abs() >= STEEP && (goes - went).abs() >= STEEP).then_some(Edge { x, line, down, channel, goes })
+            })
+            .collect()
+    }
+
+    /// Whether `edge` is an edge of these still.
+    fn have(&self, edge: &Edge) -> bool {
+        self.goes(edge.x, edge.line, edge.down, edge.channel).is_some_and(|goes| edge.is_gone(goes, 2))
+    }
+
+    /// Whether `shown` has `edges`, which are these rows': a quarter of
+    /// them, for the docks lie over much of the canvas, and a quarter as
+    /// steep, for what Flutter dims it by.
+    fn are_seen(&self, edges: &[Edge], shown: &display::Shown) -> bool {
+        let value = |(x, line): (usize, usize), channel: usize| {
+            let x = u32::try_from(self.at.0 + x as i32).ok().filter(|x| *x < shown.width)?;
+            let y = u32::try_from(self.at.1 + (line * ROWS_APART) as i32).ok().filter(|y| *y < shown.height)?;
+            let channel = if self.blue_first { channel } else { 2 - channel };
+            shown.pixels.get((y * shown.width + x) as usize * 4 + channel).copied().map(i32::from)
+        };
+        let (mut told, mut seen) = (0, 0);
+        for edge in edges {
+            let from = value((edge.x, edge.line), edge.channel);
+            let to = value(Edge::to(edge.x, edge.line, edge.down), edge.channel);
+            if let (Some(from), Some(to)) = (from, to) {
+                told += 1;
+                seen += usize::from(edge.is_gone(to - from, 4));
+            }
+        }
+        seen * 4 >= told
+    }
+}
+
+/// Whether what the window shows (`shown`) is the picture that is up, whose
+/// rows `next` reads as it stands from then on: by the edges it comes to
+/// have as it is drawn on, which the window has too where it is seen. None
+/// where no more is read or shown before it is told.
+///
+/// 🚨BY WHAT IS DRAWN, NOT BY WHAT COLOUR IS SEEN: where nothing is beneath
+/// the window a hole over it shows one colour, and which is not known —
+/// 🔬2026-12-23 white in the app, and black in a window of a test's. ↩️Till
+/// that day this asked whether the picture's colours were there, black left
+/// out: white paper was seen through five holes of five over nothing. One
+/// colour has no edges, and what Flutter draws over the hole has others.
+///
+/// ⛔NOT TOLD BY WHAT DOES NOT TELL (관제 2026-12-23: 「멀쩡한데 지금 길로
+/// 돌아가 버리는 것도 틀린 것입니다」): a line as good as its paper has no
+/// edge, and it goes on to what is drawn next. An edge gone again by the
+/// time the window was read — of a box that is dragged — tells nothing
+/// either; and unseen is what two changes say one after another, for the
+/// most of one may lie beneath the docks.
+#[cfg(windows)]
+fn looks(mut next: impl FnMut() -> Option<Rows>, mut shown: impl FnMut() -> Option<display::Shown>) -> Option<bool> {
+    let mut first = next()?;
+    let mut unseen = 0;
+    loop {
+        let now = next()?;
+        if !now.lie_as(&first) {
+            first = now;
+            continue;
+        }
+        let mut edges = now.edges_since(&first);
+        if edges.len() < TELLING {
+            continue;
+        }
+        let shown = shown()?;
+        let after = next()?;
+        edges.retain(|edge| after.lie_as(&now) && after.have(edge));
+        if edges.len() < TELLING {
+            continue;
+        }
+        if now.are_seen(&edges, &shown) {
+            return Some(true);
+        }
+        unseen += 1;
+        if unseen == 2 {
+            return Some(false);
+        }
+        first = after;
+    }
+}
+
+/// A look on its way ([`Under::look`]): whether it wants the rows of the
+/// picture shown next, and where they go.
+#[cfg(windows)]
+struct Looking {
+    wants: Arc<AtomicBool>,
+    rows: mpsc::Sender<Rows>,
+}
+
 /// How many pictures a screen holds: the one that is seen, the one that
 /// waits for the compositor's next frame, and the one being drawn on — so
 /// that one drawn before the last was seen goes up in its place, waiting
@@ -68,8 +249,8 @@ pub struct Under {
     beneath: display::Beneath,
     /// The picture it was last made for, as large and stored alike.
     made_for: Option<(wgpu::Extent3d, wgpu::TextureFormat)>,
-    /// Where the picture shown last has its corner.
-    at: (i32, i32),
+    /// The look the pictures shown are read for, till it has told.
+    looking: Option<Looking>,
 }
 
 #[cfg(windows)]
@@ -78,7 +259,7 @@ impl Under {
         let target = wgpu::SurfaceTargetUnsafe::CompositionVisual(beneath.visual());
         // SAFETY: a live visual, which the surface takes a hold of its own on.
         match unsafe { engine.instance.create_surface_unsafe(target) } {
-            Ok(screen) => Some(Self { screen, beneath, made_for: None, at: (0, 0) }),
+            Ok(screen) => Some(Self { screen, beneath, made_for: None, looking: None }),
             Err(error) => fail(format!("no screen beneath the window: {error}")),
         }
     }
@@ -117,30 +298,54 @@ impl Under {
     fn show(&mut self, engine: &Engine, picture: &wgpu::Texture, at: (i32, i32)) -> Option<()> {
         let laid = self.laid(engine, picture)?;
         engine.queue.puts_up(laid);
-        self.at = at;
-        self.stands(Some(at))
+        self.stands(Some(at))?;
+        if let Some(looking) = &self.looking
+            && looking.wants.swap(false, Ordering::Relaxed)
+        {
+            Self::read(engine, picture, at, looking.rows.clone());
+        }
+        Some(())
     }
 
-    /// Looks whether `picture` is what the window shows where it was shown
-    /// last, and tells `looked` of it: some rows of it read as they are now,
-    /// held against what the compositor has on a thread of its own.
-    fn look(&mut self, engine: &Engine, picture: &wgpu::Texture, looked: Looked) -> Option<()> {
+    /// Looks whether the pictures shown from here on are what the window
+    /// shows, on a thread of its own ([`looks`]), and tells `looked` of it.
+    /// The look before it, where that has not told, is given up.
+    fn look(&mut self, looked: Looked) {
+        let wants = Arc::new(AtomicBool::new(false));
+        let (to, rows) = mpsc::channel();
+        self.looking = Some(Looking { wants: wants.clone(), rows: to });
+        let window = self.beneath.window();
+        std::thread::spawn(move || {
+            let next = || {
+                std::thread::sleep(BETWEEN_READS);
+                wants.store(true, Ordering::Relaxed);
+                rows.recv().ok()
+            };
+            let shown = || {
+                std::thread::sleep(TILL_COMPOSED);
+                display::shown_of(window)
+            };
+            if let Some(seen) = looks(next, shown) {
+                looked.finds(seen);
+            }
+        });
+    }
+
+    /// Sends `rows` those of `picture`, as they are now: waited for by none.
+    fn read(engine: &Engine, picture: &wgpu::Texture, at: (i32, i32), rows: mpsc::Sender<Rows>) {
         let row = picture.width() * 4;
         let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let rows: Vec<u32> = (0..ROWS_LOOKED_AT).map(|i| picture.height() * i / ROWS_LOOKED_AT).collect();
+        let read = (0..picture.height()).step_by(ROWS_APART);
         let buffer = engine.device().create_buffer(&wgpu::BufferDescriptor {
             label: Some("a look at the screen beneath"),
-            size: u64::from(padded) * rows.len() as u64,
+            size: u64::from(padded) * read.len() as u64,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,
         });
         let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for (line, y) in rows.iter().enumerate() {
+        for (line, y) in read.enumerate() {
             encoder.copy_texture_to_buffer(
-                wgpu::TexelCopyTextureInfo {
-                    origin: wgpu::Origin3d { x: 0, y: *y, z: 0 },
-                    ..picture.as_image_copy()
-                },
+                wgpu::TexelCopyTextureInfo { origin: wgpu::Origin3d { x: 0, y, z: 0 }, ..picture.as_image_copy() },
                 wgpu::TexelCopyBufferInfo {
                     buffer: &buffer,
                     layout: wgpu::TexelCopyBufferLayout {
@@ -153,25 +358,14 @@ impl Under {
             );
         }
         engine.queue.submit([encoder.finish()]);
-        let (red, blue) = match picture.format() {
-            wgpu::TextureFormat::Bgra8Unorm => (2, 0),
-            _ => (0, 2),
-        };
-        let (window, at) = (self.beneath.window(), self.at);
+        let (width, stride) = (picture.width() as usize, padded as usize);
+        let blue_first = picture.format() == wgpu::TextureFormat::Bgra8Unorm;
         engine.read_buffer_then(&buffer, move |texels| {
-            let Some(texels) = texels.map(<[u8]>::to_vec) else { return };
-            std::thread::spawn(move || {
-                std::thread::sleep(TILL_COMPOSED);
-                let Some(shown) = display::shown_of(window) else { return };
-                let points = rows.iter().zip(texels.chunks(padded as usize)).flat_map(|(y, line)| {
-                    line[..row as usize].chunks_exact(4).enumerate().map(move |(x, texel)| {
-                        ((at.0 + x as i32, at.1 + *y as i32), [texel[blue], texel[1], texel[red]])
-                    })
-                });
-                looked.finds(is_seen(points, &shown));
-            });
+            if let Some(texels) = texels {
+                // To no one where the look was given up meanwhile.
+                let _ = rows.send(Rows { at, width, stride, blue_first, texels: texels.to_vec() });
+            }
         });
-        Some(())
     }
 
     fn stands(&mut self, at: Option<(i32, i32)>) -> Option<()> {
@@ -180,29 +374,6 @@ impl Under {
             false => fail("the compositor did not take the screen beneath the window".to_owned()),
         }
     }
-}
-
-/// Whether `points` — each a pixel of the window's and the blue, green and
-/// red a picture has there — are what the window shows: a sixteenth of them,
-/// for the docks lie over the most of the canvas in a small window — and of
-/// a picture nobody sees, next to none is.
-///
-/// ⚠️Not told by a point as good as black, which is also what the window
-/// shows where nothing is seen; too few of the others say nothing against
-/// the picture.
-#[cfg(windows)]
-fn is_seen(points: impl Iterator<Item = ((i32, i32), [u8; 3])>, shown: &display::Shown) -> bool {
-    let (mut told, mut alike) = (0usize, 0usize);
-    for ((x, y), color) in points {
-        let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) else { continue };
-        if x >= shown.width || y >= shown.height || color.iter().all(|&channel| channel < 24) {
-            continue;
-        }
-        told += 1;
-        let at = ((y * shown.width + x) * 4) as usize;
-        alike += usize::from(color.iter().zip(&shown.pixels[at..at + 3]).all(|(a, b)| a.abs_diff(*b) <= 8));
-    }
-    told < 64 || alike * 16 >= told
 }
 
 /// Elsewhere there is no screen beneath the window, and none is made.
@@ -219,7 +390,7 @@ impl Under {
         match *self {}
     }
 
-    fn look(&mut self, _: &Engine, _: &wgpu::Texture, _: Looked) -> Option<()> {
+    fn look(&mut self, _: Looked) {
         match *self {}
     }
 }
@@ -289,10 +460,11 @@ pub unsafe extern "C" fn gpu_engine_under_hide(engine: *const Engine, under: *mu
     });
 }
 
-/// Looks whether `surface`'s picture, shown on `under` last, is what the
-/// app's window shows there as the compositor has it a moment from now, and
-/// tells `told` so by `number`, once: false where something else is, true
-/// where the picture is — or where it could not be told. Waited for by none.
+/// Looks whether what is shown on `under` from here on is what the app's
+/// window shows there, as the compositor has it, and tells `told` so by
+/// `number`, once: as soon as what is drawn on it tells — false where it is
+/// not seen. True as well where the look is given up: for the next, or as
+/// `under` is let go of. Waited for by none.
 ///
 /// The app asks it once it has laid a hole over the picture: where the
 /// compositor shows none of what is beneath a window, that hole is all the
@@ -301,22 +473,14 @@ pub unsafe extern "C" fn gpu_engine_under_hide(engine: *const Engine, under: *mu
 /// # Safety
 /// As [`gpu_engine_under_show`]'s; `told` is one any thread may call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_under_look(
-    engine: *const Engine,
-    under: *mut Under,
-    surface: *const Surface,
-    told: Listener,
-    number: u64,
-) {
-    // SAFETY: see the function's contract.
-    let engine = unsafe { &*engine };
+pub unsafe extern "C" fn gpu_engine_under_look(engine: *const Engine, under: *mut Under, told: Listener, number: u64) {
     let looked = Looked { telling: told.now(), number, seen: true };
-    let handed = Sent((engine.clone(), under, surface));
-    engine.posted(move || {
-        let (engine, under, surface) = handed.taken();
+    let handed = Sent(under);
+    // SAFETY: see the function's contract.
+    unsafe { &*engine }.posted(move || {
         // SAFETY: as in [`gpu_engine_under_show`].
-        let (under, surface) = unsafe { (&mut *under, &*surface) };
-        under.look(&engine, &surface.texture, looked)
+        unsafe { &mut *handed.taken() }.look(looked);
+        Some(())
     });
 }
 
@@ -332,20 +496,22 @@ pub unsafe extern "C" fn gpu_engine_under_free(under: *mut Under) {
 
 #[cfg(all(test, windows))]
 pub(crate) mod tests {
-    use std::ops::Range;
+    use std::cell::Cell;
     use std::sync::Mutex;
+    use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
 
-    use windows::Win32::Foundation::{HWND, TRUE};
+    use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, TRUE, WPARAM};
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    use windows::Win32::Graphics::Gdi::CreateSolidBrush;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
-        SW_SHOWNOACTIVATE, ShowWindow, WINDOW_STYLE, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_POPUP, WS_VISIBLE,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE,
+        PeekMessageW, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, WINDOW_STYLE, WNDCLASSW, WS_CHILD,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
     };
-    use windows::core::w;
+    use windows::core::{HSTRING, PCWSTR, w};
 
-    use super::{Looked, Under, is_seen};
+    use super::{Looked, ROWS_APART, Rows, Under, looks};
     use crate::told::Listener;
     use crate::device::{Engine, storage_texture};
     use crate::testing::a_device_of_its_own;
@@ -357,20 +523,45 @@ pub(crate) mod tests {
         /// A window that draws nothing, and is never the one in front. ⚠️One of
         /// this class with no redirection bitmap is composed by nobody.
         fn new() -> Self {
-            Self::made(WS_POPUP, (0, 0), (100, 80), None)
+            Self::made(w!("STATIC"), WS_POPUP, (0, 0), (100, 80), None)
         }
 
         /// One in this one, some way in: as Flutter's stands in the app's.
         fn within(&self) -> Self {
-            Self::made(WS_CHILD | WS_VISIBLE, (7, 3), (80, 70), Some(self.0))
+            self.holds(w!("STATIC"))
         }
 
-        fn made(style: WINDOW_STYLE, at: (i32, i32), size: (i32, i32), parent: Option<HWND>) -> Self {
+        /// One in this one, as far in, that is one colour and nothing else.
+        fn within_painted(&self, [blue, green, red]: [u8; 3]) -> Self {
+            unsafe extern "system" fn painted(window: HWND, asked: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+                // SAFETY: as it was handed over.
+                unsafe { DefWindowProcW(window, asked, w, l) }
+            }
+            let name = HSTRING::from(format!("beneath {blue} {green} {red}"));
+            // SAFETY: a class of the process's, its name copied; the brush is
+            // the class's from here on.
+            let class = unsafe {
+                RegisterClassW(&WNDCLASSW {
+                    lpfnWndProc: Some(painted),
+                    hbrBackground: CreateSolidBrush(COLORREF(u32::from_le_bytes([red, green, blue, 0]))),
+                    lpszClassName: PCWSTR(name.as_ptr()),
+                    ..Default::default()
+                })
+            };
+            assert_ne!(class, 0, "a class of its own");
+            self.holds(PCWSTR(name.as_ptr()))
+        }
+
+        fn holds(&self, class: PCWSTR) -> Self {
+            Self::made(class, WS_CHILD | WS_VISIBLE, (7, 3), (80, 70), Some(self.0))
+        }
+
+        fn made(class: PCWSTR, style: WINDOW_STYLE, at: (i32, i32), size: (i32, i32), parent: Option<HWND>) -> Self {
             // SAFETY: a class of the system's, and this thread's windows.
             let made = unsafe {
                 CreateWindowExW(
                     WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-                    w!("STATIC"),
+                    class,
                     w!("beneath"),
                     style,
                     at.0,
@@ -499,28 +690,51 @@ pub(crate) mod tests {
         FOUND.lock().unwrap().push((number, seen));
     }
 
-    /// What looks at `picture`, asked one after another as long as they say
-    /// other than `wanted`, say in the end — the window's thread, this one,
-    /// answering meanwhile. Each tells once.
-    fn found_by_looks(under: &mut Under, engine: &Engine, picture: &wgpu::Texture, numbers: Range<u64>, wanted: bool) -> bool {
-        let mut last = !wanted;
-        for number in numbers {
-            let looked = Looked { telling: Listener::of(found).now(), number, seen: true };
-            under.look(engine, picture, looked).expect("a look");
-            let end = Instant::now() + Duration::from_secs(5);
-            let told = || FOUND.lock().unwrap().iter().filter(|(of, _)| *of == number).map(|(_, seen)| *seen).collect::<Vec<_>>();
-            while told().is_empty() {
-                assert!(Instant::now() < end, "a look that tells nothing");
-                answers_its_window();
-                std::thread::sleep(Duration::from_millis(5));
+    /// The size of the pictures the looks in a window are of.
+    const LOOKED_AT: (u32, u32) = (64, 56);
+
+    /// The paper and the ink of a picture looked at, as its three channels
+    /// are stored: no channel of one near another's.
+    const PAPER: [u8; 3] = [200, 100, 20];
+    const INK: [u8; 3] = [20, 100, 200];
+
+    /// Paper with as many bars of ink down it as `bars`.
+    fn barred(engine: &Engine, format: wgpu::TextureFormat, bars: u32) -> wgpu::Texture {
+        painted(engine, LOOKED_AT, format, |x, _| match (8..12).contains(&(x % 16)) && x / 16 < bars {
+            true => INK,
+            false => PAPER,
+        })
+    }
+
+    /// What a look told by `number` finds of a picture a bar more is drawn on
+    /// whenever it has read the last one twice — each shown at the corner
+    /// `at` as the look asks for it, and `then` done to the window. The
+    /// window's thread, this one, answers meanwhile. It tells once.
+    fn found_by_a_look(
+        under: &mut Under,
+        engine: &Engine,
+        format: wgpu::TextureFormat,
+        number: u64,
+        mut then: impl FnMut(&mut Under),
+    ) -> bool {
+        let told = || FOUND.lock().unwrap().iter().filter(|(of, _)| *of == number).map(|(_, seen)| *seen).collect::<Vec<_>>();
+        under.look(Looked { telling: Listener::of(found).now(), number, seen: true });
+        let end = Instant::now() + Duration::from_secs(20);
+        let mut reads = 0;
+        while told().is_empty() {
+            assert!(Instant::now() < end, "a look that tells nothing after {reads} reads");
+            answers_its_window();
+            if under.looking.as_ref().is_some_and(|looking| looking.wants.load(Ordering::Relaxed)) {
+                reads += 1;
+                under.show(engine, &barred(engine, format, reads / 2), (9, 5)).expect("shown");
+                let wants = under.looking.as_ref().is_some_and(|looking| looking.wants.load(Ordering::Relaxed));
+                assert!(!wants, "one read an ask");
+                then(under);
             }
-            assert_eq!(told().len(), 1, "told once");
-            last = told()[0];
-            if last == wanted {
-                break;
-            }
+            std::thread::sleep(Duration::from_millis(5));
         }
-        last
+        assert_eq!(told().len(), 1, "told once");
+        told()[0]
     }
 
     #[test]
@@ -528,43 +742,172 @@ pub(crate) mod tests {
         let turn = a_device_of_its_own();
         let engine = turn.engine();
         let app = Hidden::new();
-        let flutters = app.within();
         app.composed_unseen();
-        let beneath = display::Beneath::of(flutters.0).expect("a place beneath the window");
-        let mut under = Under::new(&engine, beneath).expect("a screen beneath the window");
-        let formats = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm];
-        for (format, numbers) in formats.into_iter().zip([0u64, 100]) {
-            // No red of it near a blue.
-            let shown = painted(&engine, (48, 40), format, |x, y| [x as u8, y as u8, 200 - x as u8]);
-            under.show(&engine, &shown, (9, 5)).expect("shown");
-            let mut looks = |from: u64, wanted| {
-                let numbers = numbers + from..numbers + from + 20;
-                found_by_looks(&mut under, &engine, &shown, numbers, wanted)
-            };
-            assert!(looks(0, true), "it is seen, in {format:?}");
-            let other = picture(&engine, (48, 40), format, 17);
-            let numbers = numbers + 40..numbers + 60;
-            assert!(!found_by_looks(&mut under, &engine, &other, numbers, false), "another is not");
+        let beneath = |window: &Hidden| {
+            let beneath = display::Beneath::of(window.0).expect("a place beneath the window");
+            Under::new(&engine, beneath).expect("a screen beneath the window")
+        };
+        let flutters = app.within();
+        let mut under = beneath(&flutters);
+        use wgpu::TextureFormat::{Bgra8Unorm, Rgba8Unorm};
+        for (format, number) in [(Bgra8Unorm, 0), (Rgba8Unorm, 1)] {
+            assert!(found_by_a_look(&mut under, &engine, format, number, |_| ()), "it is seen, in {format:?}");
         }
 
-        under.stands(None).expect("nothing beneath");
-        let shown = picture(&engine, (48, 40), formats[1], 90);
-        assert!(!found_by_looks(&mut under, &engine, &shown, 200..220, false), "nothing is");
+        // Nothing beneath the window, and what a hole over it shows: what the
+        // system has there, white, and what the paper is.
+        let nothing = |under: &mut Under| under.stands(None).expect("nothing beneath");
+        assert!(!found_by_a_look(&mut under, &engine, Bgra8Unorm, 2, nothing), "nothing is");
+        // The first of a window's children lies over the next.
+        drop((under, flutters));
+        for (color, number) in [([255; 3], 3), (PAPER, 4)] {
+            let hole = app.within_painted(color);
+            let mut under = beneath(&hole);
+            answers_its_window();
+            let shown = display::shown_of(under.beneath.window()).expect("shown").pixels;
+            assert_eq!(shown[..3], color, "⛔premise: the window shows it");
+            assert!(!found_by_a_look(&mut under, &engine, Bgra8Unorm, number, nothing), "{color:?} is not the picture");
+        }
+
+        // Given up for the next, and as the screen goes: told all the same.
+        let last = app.within();
+        let mut under = beneath(&last);
+        for number in [5, 6] {
+            under.look(Looked { telling: Listener::of(found).now(), number, seen: true });
+        }
+        let given_up = |number: u64| {
+            let end = Instant::now() + Duration::from_secs(5);
+            while !FOUND.lock().unwrap().contains(&(number, true)) {
+                assert!(Instant::now() < end, "look {number} is told of by nothing");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        given_up(5);
+        assert!(!FOUND.lock().unwrap().iter().any(|(number, _)| *number == 6), "the next goes on");
+        drop(under);
+        given_up(6);
+    }
+
+    /// Rows of a picture 40 texels wide and 80 high, blue first, its corner
+    /// at (2, 3) of the window, and what `texel` says at each place.
+    fn rows(texel: impl Fn(usize, usize) -> [u8; 3]) -> Rows {
+        let texels = (0..80).step_by(ROWS_APART).flat_map(|y| (0..40).map(move |x| (x, y)));
+        let texels = texels.flat_map(|(x, y)| {
+            let [blue, green, red] = texel(x, y);
+            [blue, green, red, 255]
+        });
+        Rows { at: (2, 3), width: 40, stride: 160, blue_first: true, texels: texels.collect() }
+    }
+
+    /// The window with `texel` where those rows have it.
+    fn window(texel: impl Fn(usize, usize) -> [u8; 3]) -> display::Shown {
+        let pixels = (0..83usize).flat_map(|y| (0..42usize).map(move |x| (x, y))).flat_map(|(x, y)| {
+            let [blue, green, red] = if x < 2 || y < 3 { [7; 3] } else { texel(x - 2, y - 3) };
+            [blue, green, red, 0]
+        });
+        display::Shown { width: 42, height: 83, pixels: pixels.collect() }
+    }
+
+    /// What is told of `reads`, one after another, the window looking as
+    /// `shown` — and how often it was read.
+    fn told(reads: Vec<Rows>, shown: impl Fn() -> display::Shown) -> (Option<bool>, usize) {
+        let (mut reads, looked) = (reads.into_iter(), Cell::new(0));
+        let told = looks(
+            || reads.next(),
+            || {
+                looked.set(looked.get() + 1);
+                Some(shown())
+            },
+        );
+        (told, looked.get())
+    }
+
+    /// Paper of one colour with a line of `ink` across it, down at `at`.
+    fn lined(paper: [u8; 3], ink: [u8; 3], at: usize) -> impl Fn(usize, usize) -> [u8; 3] + Copy {
+        move |x, _| if (at..at + 3).contains(&x) { ink } else { paper }
+    }
+
+    const WHITE: [u8; 3] = [255; 3];
+    const BLACK: [u8; 3] = [0; 3];
+
+    #[test]
+    fn a_line_drawn_is_seen_where_the_window_has_it_and_not_where_it_shows_one_colour() {
+        let line = lined(WHITE, BLACK, 12);
+        let other = |x, y| if x < 20 { line(x, y) } else { lined(WHITE, BLACK, 28)(x, y) };
+        let drawn = || vec![rows(|_, _| WHITE), rows(line), rows(line), rows(other), rows(other)];
+        assert_eq!(told(drawn(), || window(line)), (Some(true), 1));
+        // Half as bright, as Flutter's shade over it has it.
+        assert_eq!(told(drawn(), || window(|x, y| line(x, y).map(|v| v / 2))), (Some(true), 1));
+        // Along a row, where only what is above and below it tells.
+        let along = |_, y: usize| if (20..26).contains(&y) { BLACK } else { WHITE };
+        let reads = vec![rows(|_, _| WHITE), rows(along), rows(along)];
+        assert_eq!(told(reads, || window(along)), (Some(true), 1));
+        // Whatever one colour a hole over nothing shows.
+        for hole in [WHITE, BLACK, [128; 3]] {
+            assert_eq!(told(drawn(), || window(|_, _| hole)), (Some(false), 2), "{hole:?}");
+        }
+        // Edges of something else there: going the other way, and a few that
+        // go alike.
+        assert_eq!(told(drawn(), || window(|x, y| line(x, y).map(|v| 255 - v))), (Some(false), 2));
+        let marks = |x, y| if y < 12 { line(x, y) } else { WHITE };
+        assert_eq!(told(drawn(), || window(marks)), (Some(false), 2));
     }
 
     #[test]
-    fn a_picture_is_seen_where_a_sixteenth_of_it_is() {
-        let shown = display::Shown { width: 200, height: 2, pixels: [200, 100, 50, 0].repeat(400) };
-        let points = |alike: i32, other: i32, black: i32| {
-            (0..alike).map(|x| ((x, 0), [200, 100, 50]))
-                .chain((0..other).map(|x| ((x, 1), [200, 100, 80])))
-                .chain((0..black).map(|x| ((x, 1), [0, 0, 0])))
+    fn what_can_not_tell_says_nothing_and_goes_on_to_what_is_drawn_next() {
+        let paper = || rows(|_, _| WHITE);
+        let nothing = || window(|_, _| WHITE);
+        // White on white, a tint, and a dot.
+        let tint = |x, _| if x > 20 { [240; 3] } else { WHITE };
+        let dot = |x, y| if x == 20 && y < 12 { BLACK } else { WHITE };
+        assert_eq!(told(vec![paper(), paper(), rows(tint), rows(dot), rows(dot)], nothing), (None, 0));
+        // And then a line: against what was read first.
+        let line = lined(WHITE, BLACK, 12);
+        let after = vec![paper(), rows(tint), rows(line), rows(line)];
+        assert_eq!(told(after, || window(line)), (Some(true), 1));
+        // What stood there as it was read first tells nothing.
+        assert_eq!(told(vec![rows(line), rows(line), rows(line)], nothing), (None, 0));
+        // Gone again by the time the window was read, as a box dragged has it.
+        let dragged = (0..9).map(|at| rows(lined(WHITE, BLACK, at * 4))).collect();
+        let (told, looked) = told(dragged, nothing);
+        assert_eq!(told, None);
+        assert!(looked > 1, "⛔premise: the window was read");
+    }
+
+    #[test]
+    fn unseen_is_what_two_changes_say_one_after_another() {
+        let (line, all) = (lined(WHITE, BLACK, 12), lined(BLACK, WHITE, 26));
+        let reads = || vec![rows(|_, _| WHITE), rows(line), rows(line), rows(all), rows(all)];
+        let looked = Cell::new(0);
+        // The first beneath a dock, the second not.
+        let docked = || {
+            looked.set(looked.get() + 1);
+            if looked.get() == 1 { window(|_, _| [30; 3]) } else { window(all) }
         };
-        assert!(is_seen(points(10, 150, 0), &shown));
-        assert!(!is_seen(points(9, 150, 0), &shown));
-        assert!(is_seen(points(10, 150, 200), &shown), "black says nothing");
-        assert!(is_seen(points(0, 60, 200), &shown), "too few to tell");
-        let off = (0..200).map(|x| ((x - 300, 0), [1, 100, 200]));
-        assert!(is_seen(off, &shown), "past the window");
+        assert_eq!(told(reads(), docked), (Some(true), 2));
+        // The same change is not asked of twice.
+        let once = vec![rows(|_, _| WHITE), rows(line), rows(line), rows(line), rows(line)];
+        assert_eq!(told(once, || window(|_, _| WHITE)), (None, 1));
+        // Two thirds of a line beneath a dock.
+        let reads = vec![rows(|_, _| WHITE), rows(line), rows(line)];
+        assert_eq!(told(reads, || window(|x, y| if y < 52 { [30; 3] } else { line(x, y) })), (Some(true), 1));
+    }
+
+    #[test]
+    fn a_picture_that_lies_elsewhere_is_looked_at_anew() {
+        let line = lined(WHITE, BLACK, 12);
+        let moved = |texel: &dyn Fn(usize, usize) -> [u8; 3]| Rows { at: (6, 3), ..rows(texel) };
+        // Another picture elsewhere is no change of the one before it.
+        let reads = vec![rows(|_, _| WHITE), moved(&line), moved(&line)];
+        assert_eq!(told(reads, || window(|_, _| WHITE)), (None, 0));
+        // Moved while the window was read: neither that change nor the one
+        // after it, read once where it lies now, says anything.
+        let more = lined(WHITE, BLACK, 26);
+        let reads = vec![rows(|_, _| WHITE), rows(line), moved(&line), moved(&more), moved(&more)];
+        assert_eq!(told(reads, || window(|_, _| WHITE)), (None, 1));
+        // Past the window, none of it tells.
+        let past = |texel: &dyn Fn(usize, usize) -> [u8; 3]| Rows { at: (-60, 3), ..rows(texel) };
+        let reads = vec![past(&|_, _| WHITE), past(&line), past(&line)];
+        assert_eq!(told(reads, || window(|_, _| WHITE)), (Some(true), 1));
     }
 }

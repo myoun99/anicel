@@ -9,12 +9,12 @@ import 'screen_turns.dart';
 
 /// A screen beneath the app's window, as [BeneathTheWindow] asks it: a
 /// picture seen on it with its corner at a pixel of the window's, nothing
-/// seen on it, whether the window shows the picture seen on it last, and it
-/// let go of ([GpuUnder]).
+/// seen on it, whether the window shows what is seen on it from then on,
+/// and it let go of ([GpuUnder]).
 typedef ScreenBeneath = ({
   void Function(GpuSurface picture, int x, int y) show,
   void Function() hide,
-  Future<bool> Function(GpuSurface picture) look,
+  Future<bool> Function() look,
   void Function() free,
 });
 
@@ -40,9 +40,6 @@ abstract final class BeneathTheWindow {
 
   /// The screen whose frames are seen on it.
   static Object? _by;
-
-  /// The picture seen on it last.
-  static GpuSurface? _picture;
 
   /// Which leave is under way ([left]) — none where null.
   static int? _leaving;
@@ -114,7 +111,6 @@ abstract final class BeneathTheWindow {
   ) {
     assert(takes(screen, engine), 'a frame goes where one can');
     _by = screen;
-    _picture = picture;
     _leaving = null;
     final (x, y) = at;
     _on(engine)!.show(picture, x, y);
@@ -132,7 +128,6 @@ abstract final class BeneathTheWindow {
     _onceShown(() => _leaving == leave, () {
       _leaving = null;
       _by = null;
-      _picture = null;
       _held?.screen?.hide();
     });
   }
@@ -158,11 +153,11 @@ abstract final class BeneathTheWindow {
   ///
   /// 🚨THE FIRST OF THEM IS LOOKED THROUGH: where the window shows none of
   /// what lies beneath it — a driver, a session from afar —, the hole is all
-  /// the user sees of the canvas, and nothing else says so. Not seen, looked
-  /// at twice, no frame goes there again this run, and the canvas is back in
-  /// the app's frames (관제 2026-12-22, for the switch to land by: 「그림이
-  /// 안 보이면 스스로 지금 길로 돌아온다」). Twice, for all of a picture may
-  /// change while it is looked at — a fill.
+  /// the user sees of the canvas, and nothing else says so. Not seen, no
+  /// frame goes there again this run, and the canvas is back in the app's
+  /// frames (관제 2026-12-22, for the switch to land by: 「그림이 안 보이면
+  /// 스스로 지금 길로 돌아온다」). What says so is what is drawn
+  /// (rust/src/platform/under.rs), so it may be some strokes till it does.
   static void holeLaid() {
     if (_found || _looking == _leaves) {
       return;
@@ -172,15 +167,13 @@ abstract final class BeneathTheWindow {
   }
 
   static Future<void> _lookAt(int seen) async {
-    for (var looks = 0; looks < 2; looks += 1) {
-      final found = await _held!.screen!.look(_picture!);
-      if (_leaves != seen) {
-        return;
-      }
-      if (found) {
-        _found = true;
-        return;
-      }
+    final found = await _held!.screen!.look();
+    if (_leaves != seen) {
+      return;
+    }
+    if (found) {
+      _found = true;
+      return;
     }
     refused();
     // Who shows it asks again whether it may after each frame.
@@ -206,7 +199,6 @@ abstract final class BeneathTheWindow {
     _held?.screen?.free();
     _held = null;
     _by = null;
-    _picture = null;
     _leaving = null;
     _leaves += 1;
     _refused = false;

@@ -1587,7 +1587,6 @@ external void underHide(Pointer<Engine> engine, Pointer<Under> under);
   Void Function(
     Pointer<Engine>,
     Pointer<Under>,
-    Pointer<Surface>,
     Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
     Uint64,
   )
@@ -1595,7 +1594,6 @@ external void underHide(Pointer<Engine> engine, Pointer<Under> under);
 external void underLook(
   Pointer<Engine> engine,
   Pointer<Under> under,
-  Pointer<Surface> surface,
   Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
   int number,
 );

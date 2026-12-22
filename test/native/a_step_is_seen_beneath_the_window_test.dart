@@ -60,8 +60,9 @@ void main() {
   final seen = <_Seen>[];
   var (hidden, opened) = (0, 0);
 
-  // What was looked at, and what each look finds — seen, where it says none.
-  final lookedAt = <GpuSurface>[];
+  // How often it was looked, and what each look finds — seen, where it says
+  // none.
+  var looked = 0;
   final looks = <Future<bool>>[];
 
   void throwIt({required bool on}) =>
@@ -69,9 +70,8 @@ void main() {
 
   setUp(() {
     seen.clear();
-    lookedAt.clear();
     looks.clear();
-    (hidden, opened) = (0, 0);
+    (hidden, opened, looked) = (0, 0, 0);
     throwIt(on: true);
     BeneathTheWindow.debugOpen = (_) {
       opened += 1;
@@ -79,8 +79,8 @@ void main() {
         show: (picture, x, y) =>
             seen.add((picture: picture, x: x, y: y, pixels: picture.read())),
         hide: () => hidden += 1,
-        look: (picture) {
-          lookedAt.add(picture);
+        look: () {
+          looked += 1;
           return looks.isEmpty ? Future.value(true) : looks.removeAt(0);
         },
         free: () {},
@@ -229,7 +229,7 @@ void main() {
         }
       }
       expect(opened, 2);
-      expect(lookedAt, hasLength(2));
+      expect(looked, 2);
     });
 
     testWidgets('leaves the place beneath to a frame drawn ahead that goes '
@@ -514,14 +514,11 @@ void main() {
         tester,
         home: CanvasViewport(),
       );
-      // A step that is nothing but drawn again, as a stroke's leaves all but
-      // its tiles: a frame takes what the one before it held.
-      final inHand = floatAt(2);
-      void stepped() => float.value = SelectionFloatPaint(
-        surface: inHand.surface,
-        surfaceOffset: inHand.surfaceOffset,
-      );
-      stepped();
+      // On the frame its pan's first step drew, which holds all of its
+      // texture: it would serve the next pan, but for where it is seen.
+      await seenThrough(CanvasViewport(panX: 1));
+      await tester.pump();
+      float.value = floatAt(2);
       await tester.pump();
       await tester.pump();
       expect(texturesLaid(tester), 0, reason: '⛔premise');
@@ -539,63 +536,76 @@ void main() {
       }
       expect(hidden, 1);
 
-      stepped();
+      float.value = floatAt(6);
       await tester.pump();
       await tester.pump();
       expect(seen, hasLength(steps + 1), reason: 'at rest again');
       expect(texturesLaid(tester), 0);
-
-      // The pan's frame holds all of its texture, and so does the step's
-      // that took it from that one: it would serve a pan further, but for
-      // where it is seen.
-      await seenThrough(CanvasViewport(panX: 7));
-      await tester.pump();
-      expect(texturesLaid(tester), 1);
-      expect(seen, hasLength(steps + 1));
     });
 
-    testWidgets('🚨till the moved view\'s frame is up the picture beneath, '
-        'its hole and what is drawn over the canvas stand where they stood',
-        (tester) async {
-      final (:gates, :hold) = aGpu();
-      final home = CanvasViewport();
-      final (:clock, :together, :float, :seenThrough) = await aCanvas(
-        tester,
-        home: home,
-      );
-      float.value = floatAt(2);
-      await tester.pump();
-      await tester.pump();
-      Rect holeLaid() => tester.layers.whereType<PictureLayer>().last
-          .canvasBounds;
-      final (steps, hole) = (seen.length, holeLaid());
-      expect(texturesLaid(tester), 0, reason: '⛔premise');
-      hold();
-
-      final panned = CanvasViewport(panX: 9, panY: 4);
-      await seenThrough(panned);
-      expect(gates, hasLength(1), reason: 'drawn for the view it moved to');
-      expect(texturesLaid(tester), 0);
-      expect(holeLaid(), hole);
-      expect(clock.standing(panned), home);
-
-      gates.last.complete();
-      await tester.idle();
-      float.value = floatAt(3);
-      await tester.idle();
-      expect(seen, hasLength(steps), reason: 'the hole is not laid there yet');
-      await tester.pump();
-      expect(texturesLaid(tester), 1);
-      expect(clock.standing(panned), panned);
-      for (final gate in gates) {
-        if (!gate.isCompleted) {
-          gate.complete();
+    for (final (said, before) in const [
+      ('as it stands', <double>[]),
+      ('panned before, so that a step holds as much as a pan shows', [4.0]),
+    ]) {
+      testWidgets('🚨till the moved view\'s frame is up the picture beneath, '
+          'its hole and what is drawn over the canvas stand where they stood '
+          '($said)', (tester) async {
+        final (:gates, :hold) = aGpu();
+        var home = CanvasViewport();
+        final (:clock, :together, :float, :seenThrough) = await aCanvas(
+          tester,
+          home: home,
+        );
+        // A step that writes on what lies where it lay, as a stroke's does: its
+        // frame takes what the one before it held.
+        Future<void> stepped(int red) async {
+          float.value = SelectionFloatPaint(
+            surface: painterOf(lineOf(RgbaColor(r: red, g: 0, b: 0, a: 255))),
+            surfaceOffset: CanvasPoint(x: 2, y: 2),
+          );
+          await tester.pump();
+          await tester.pump();
         }
-      }
-      hold(on: false);
-      await tester.pumpAndSettle();
-      expect(together.seenBeneath, isTrue, reason: 'the step after the pan');
-    });
+
+        await stepped(255);
+        for (final panX in before) {
+          home = CanvasViewport(panX: panX);
+          await seenThrough(home);
+          await tester.pump();
+          expect(texturesLaid(tester), 1, reason: '⛔premise: in the app\'s');
+          await stepped(200);
+        }
+        Rect holeLaid() => tester.layers.whereType<PictureLayer>().last
+            .canvasBounds;
+        final (steps, hole) = (seen.length, holeLaid());
+        expect(texturesLaid(tester), 0, reason: '⛔premise');
+        hold();
+
+        final panned = CanvasViewport(panX: 9, panY: 4);
+        await seenThrough(panned);
+        expect(gates, hasLength(1), reason: 'drawn for the view it moved to');
+        expect(texturesLaid(tester), 0);
+        expect(holeLaid(), hole);
+        expect(clock.standing(panned), home);
+
+        gates.last.complete();
+        await tester.idle();
+        float.value = floatAt(3);
+        await tester.idle();
+        expect(seen, hasLength(steps), reason: 'the hole is not laid there yet');
+        await tester.pump();
+        expect(texturesLaid(tester), 1);
+        expect(clock.standing(panned), panned);
+        for (final gate in gates) {
+          if (!gate.isCompleted) {
+            gate.complete();
+          }
+        }
+        hold(on: false);
+        await tester.pumpAndSettle();
+        expect(together.seenBeneath, isTrue, reason: 'the step after the pan');
+      });
+    }
 
     testWidgets('a canvas moved in the window has its picture beneath moved '
         'with its hole', (tester) async {
@@ -688,9 +698,9 @@ void main() {
         await tester.pump();
         expect(texturesLaid(tester), 0, reason: '⛔premise');
         await frames(tester, till - 1);
-        expect(lookedAt, isEmpty, reason: 'Flutter shows none of it yet');
+        expect(looked, 0, reason: 'Flutter shows none of it yet');
         await frames(tester, 1);
-        expect(lookedAt, [seen.last.picture]);
+        expect(looked, 1);
 
         await seenThrough(CanvasViewport(panX: 4));
         await tester.pump();
@@ -699,13 +709,13 @@ void main() {
           float.value = floatAt(at);
           await frames(tester, till + 1);
         }
-        expect(lookedAt, hasLength(1));
+        expect(looked, 1);
         expect(texturesLaid(tester), 0);
       });
 
-      testWidgets('🚨not found, looked at twice, the canvas is in the app\'s '
-          'own frames by itself, and stays there', (tester) async {
-        looks.addAll([Future.value(false), Future.value(false)]);
+      testWidgets('🚨not found, the canvas is in the app\'s own frames by '
+          'itself, and stays there', (tester) async {
+        looks.add(Future.value(false));
         final (clock: _, :together, :float, seenThrough: _) = await aCanvas(
           tester,
           home: CanvasViewport(),
@@ -714,7 +724,7 @@ void main() {
         await tester.pump();
         await tester.pump();
         await frames(tester, till);
-        expect(lookedAt, hasLength(2));
+        expect(looked, 1);
 
         expect(tester.binding.hasScheduledFrame, isTrue, reason: 'it asks');
         await tester.pumpAndSettle();
@@ -729,17 +739,19 @@ void main() {
         expect(texturesLaid(tester), 1);
       });
 
-      testWidgets('not found once, as a fill has it, it stays', (tester) async {
-        looks.add(Future.value(false));
+      testWidgets('once, however long what is drawn does not tell — and what '
+          'is drawn is seen there meanwhile', (tester) async {
+        looks.add(Completer<bool>().future);
         final (clock: _, together: _, :float, seenThrough: _) = await aCanvas(
           tester,
           home: CanvasViewport(),
         );
-        float.value = floatAt(2);
-        await tester.pump();
-        await tester.pump();
-        await frames(tester, till + 2);
-        expect(lookedAt, hasLength(2));
+        for (final at in const [2.0, 3.0, 4.0]) {
+          float.value = floatAt(at);
+          await frames(tester, till + 1);
+        }
+        expect(looked, 1);
+        expect(seen, hasLength(3));
         expect(texturesLaid(tester), 0);
       });
 
@@ -755,21 +767,23 @@ void main() {
         await tester.pump();
         await tester.pump();
         await frames(tester, till);
-        expect(lookedAt, hasLength(1), reason: '⛔premise');
+        expect(looked, 1, reason: '⛔premise');
 
         await seenThrough(CanvasViewport(panX: 4));
         await tester.pump();
         expect(texturesLaid(tester), 1, reason: '⛔premise');
         look.complete(false);
         await tester.idle();
-        expect(lookedAt, hasLength(1), reason: 'nothing there to look at');
+        expect(looked, 1, reason: 'nothing there to look at');
 
         float.value = floatAt(3);
         await tester.pump();
         await tester.pump();
         expect(texturesLaid(tester), 0);
+        expect(BeneathTheWindow.inAWord, 'not looked at');
         await frames(tester, till);
-        expect(lookedAt, hasLength(2));
+        expect(looked, 2);
+        expect(BeneathTheWindow.inAWord, 'seen');
       });
     });
 
