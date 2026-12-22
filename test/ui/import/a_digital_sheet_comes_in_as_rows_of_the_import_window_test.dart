@@ -1614,6 +1614,72 @@ void main() {
       expect(session.repository.requireProject(), before);
     });
 
+    testWidgets('the cuts made in one press stand in the order they are made, '
+        'whatever cut was opened between', (tester) async {
+      Cut of(String number) => cut(number, [
+        row('A', [('1', 12)]),
+      ]);
+      final pictures = await drawn(tester, 'loose', ['BG', 'effect']);
+      final linked = writeTdts('c007_009.tdts', [of('7'), of('9')]);
+      final alone = writeXdts('c011.xdts', of('11'));
+      final session = await open(
+        tester,
+        [...pictures, linked, alone],
+        cuts: [
+          cut('1', [
+            row('A', [('1', 24)]),
+          ]),
+          cut('2', const []),
+        ],
+      );
+      await answer(tester, 'into', pictures.first, 'newCut');
+      for (final (key, into) in [
+        ('$linked#sheet-1', 'newCut'),
+        ('$linked#sheet-2', 'linked'),
+        ('$alone#sheet-1', 'newCut'),
+      ]) {
+        await answer(tester, 'into', key, into);
+      }
+      await import(tester);
+      expect(
+        [
+          for (final cut
+              in session.repository.requireProject().tracks.single.cuts)
+            cut.name,
+        ],
+        ['1', 'BG', '7', '9', '11', '2'],
+      );
+    });
+
+    testWidgets('a sheet\'s new cut stands after the one a picture made, not '
+        'after the one a new layer went back to', (tester) async {
+      final pictures = await drawn(tester, 'loose', ['BG', 'effect']);
+      final open12 = writeXdts('c012.xdts', twelve);
+      final new57 = writeXdts('c057.xdts', fifty);
+      final session = await open(
+        tester,
+        [...pictures, open12, new57],
+        cuts: [cut('1', const []), cut('2', const [])],
+      );
+      await answer(tester, 'into', pictures.first, 'newCut');
+      await answer(tester, 'into', '$open12#sheet-1', 'open');
+      await answer(tester, 'into', '$new57#sheet-1', 'newCut');
+      await import(tester);
+      expect(
+        [
+          for (final cut in session.activeTrack.cuts)
+            (
+              cut.name,
+              [
+                for (final row in cut.layers)
+                  if (const {'A', 'BG', 'effect'}.contains(row.name)) row.name,
+              ],
+            ),
+        ].map((cut) => '${cut.$1} ${(cut.$2..sort()).join(' ')}'.trim()),
+        ['1 effect', '12 A BG', '57 A', '2'],
+      );
+    });
+
     testWidgets('files of two cuts beside one folder of pictures are 겸용 as '
         'well, and never laid one over the other', (tester) async {
       final pictures = await drawn(tester, 'A', ['A1', 'A2']);
