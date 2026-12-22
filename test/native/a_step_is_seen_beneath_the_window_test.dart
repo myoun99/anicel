@@ -799,21 +799,35 @@ void main() {
               : 'from the first stroke on, by the engine: where it is, it stays',
           skip: !Platform.isWindows,
           (tester) async {
-            final window = UnseenAppWindow.open(white: gone);
-            BeneathTheWindow.debugOpen = (_) {
-              final under = GpuUnder(appGpuEngine);
-              return (
-                show: (picture, x, y) {
-                  under.show(picture, x, y);
-                  if (gone) {
-                    under.hide();
-                  }
-                },
-                hide: under.hide,
-                look: under.look,
-                free: under.free,
-              );
-            };
+            // A machine with no compositor, or none this engine can hand a
+            // picture, has nothing to look at (관제 2026-12-23): said, and
+            // passed over — one that has it and shows nothing is not.
+            final UnseenAppWindow window;
+            final GpuUnder under;
+            try {
+              window = UnseenAppWindow.open(white: gone);
+            } on StateError catch (why) {
+              markTestSkipped('no window is composed here: ${why.message}');
+              return;
+            }
+            try {
+              under = GpuUnder(appGpuEngine);
+            } on GpuRefused catch (why) {
+              window.close();
+              markTestSkipped('no screen beneath a window: ${why.message}');
+              return;
+            }
+            BeneathTheWindow.debugOpen = (_) => (
+              show: (picture, x, y) {
+                under.show(picture, x, y);
+                if (gone) {
+                  under.hide();
+                }
+              },
+              hide: under.hide,
+              look: under.look,
+              free: under.free,
+            );
             final (clock: _, :together, :float, seenThrough: _) = await aCanvas(
               tester,
               home: CanvasViewport(),
