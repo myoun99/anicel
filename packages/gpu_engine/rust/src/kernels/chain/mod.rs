@@ -41,7 +41,7 @@ use crate::kernels::composite::{
 };
 use crate::kernels::effects::blur::colour::{Colour, ColourPass};
 use crate::kernels::effects::{CHANGE_WORDS, MATRIX_WORDS};
-use crate::kernels::effects::blur::mix::MixPass;
+use crate::kernels::effects::blur::mix::{Laying, MixPass};
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
 use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
 use crate::kernels::shared::room;
@@ -287,11 +287,11 @@ impl<'a> Op<'a> {
     /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
     /// Camera Lens Blur, whose passes read and put through held.wgsl, a
     /// colour matrix, whose pass does where it meets one, and a colour
-    /// change, whose pass always does ([`ColourPass`]),
+    /// change, whose pass always does ([`ColourPass`]), a mix, which reads
+    /// what was put as it lies ([`Laying`]),
     /// a read for a lens run apart, which keeps what it is handed for the
     /// lens and hands it on as it is, and what that lens made, where it is
-    /// held so ([`Put::Made`]) — it is handed nothing. A mix hands on as
-    /// the op it mixes does ([`hands_on`]).
+    /// held so ([`Put::Made`]) — it is handed nothing.
     ///
     /// 🗣️I-226-Q1 (유저 2026-12-16): 「fx 사이 16bit 이상」 — a lens run
     /// apart reads the blur before it as the lens in the chain does
@@ -307,6 +307,7 @@ impl<'a> Op<'a> {
                 | Op::Lens { .. }
                 | Op::Matrix(_)
                 | Op::Change(_)
+                | Op::Mix { .. }
                 | Op::Read { unrounded: true, .. }
                 | Op::Put(Put::Made { hands: Hands::Plane, .. })
         )
@@ -437,9 +438,9 @@ impl Chain {
         let put = move |engine: &Engine, put: Option<Lent>| {
             let put = match (put, mixing) {
                 (Some(put), Some(mixing)) => {
-                    let against = (kept.tiles.buffer(), rect, [hands, made_so]);
+                    let (handed, put) = ((kept.tiles.buffer(), hands), (put.buffer(), made_so));
                     let over = again.as_ref().map(|(tiles, made)| Again { tiles: *tiles, under: Some(made.buffer()) });
-                    mixing.run(engine, against, put.buffer(), (mix, None), over)
+                    mixing.run(engine, Laying { handed, put, rect, to: made_so }, (mix, None), over)
                 }
                 (put, _) => put,
             };
@@ -497,7 +498,7 @@ impl Chain {
                         Against::Op => handed.take(),
                         Against::Head => head.clone().map(|head| (head, Hands::Tiles)),
                     };
-                    let Some((against, hands)) = laid_against else {
+                    let Some((against, handed_as)) = laid_against else {
                         return fail("a mix has nothing handed to lay what was put against");
                     };
                     let by = match by {
@@ -505,7 +506,8 @@ impl Chain {
                         Some(MapTiles::Laid(by)) => Some(by.buffer()),
                         None => None,
                     };
-                    self.mix.run(engine, (against.buffer(), rect, [hands, next]), put.buffer(), (mix, by), None)?
+                    let (handed, put) = ((against.buffer(), handed_as), (put.buffer(), taken));
+                    self.mix.run(engine, Laying { handed, put, rect, to: next }, (mix, by), None)?
                 }
                 _ => {
                     if matches!(ops.get(at + 1), Some(Op::Mix { against: Against::Op, .. })) {
@@ -632,23 +634,18 @@ fn plane_fits(engine: &Engine, rect: TileRect) -> bool {
 
 /// What each of `ops` hands the op after it: a plane where both hold one
 /// ([`Op::holds_planes`]) and a binding holds it ([`plane_fits`]), else
-/// tiles. An op a mix follows hands what the mix does — the mix reads what
-/// it put laid out as it lays its own (mix.wgsl) —, so a mix hands a plane
-/// only where the op it mixes puts one: the last before it that is no mix,
-/// an adjustment's mixing what an effect's own did.
+/// tiles.
+///
+/// ↩️An op a mix followed handed what the mix did, and a mix a plane only
+/// where the op it mixed put one — the mix read what was put as it put its
+/// own —, so a blur mixed at a chain's end was rounded to a byte first
+/// (till 2026-12-23, [`Laying`]).
 fn hands_on(ops: &[Op], plane_fits: bool) -> Vec<Hands> {
-    let mut hands = vec![Hands::Tiles; ops.len()];
-    for at in (0..ops.len()).rev() {
-        let next = ops.get(at + 1);
-        hands[at] = if let Some(Op::Mix { .. }) = next {
-            hands[at + 1]
-        } else {
-            let from = ops[..=at].iter().rev().find(|op| !matches!(op, Op::Mix { .. }));
-            let both = from.is_some_and(Op::holds_planes) && next.is_some_and(Op::holds_planes);
-            if plane_fits && both { Hands::Plane } else { Hands::Tiles }
-        };
-    }
-    hands
+    let hands = |(at, op): (usize, &Op)| {
+        let both = op.holds_planes() && ops.get(at + 1).is_some_and(Op::holds_planes);
+        if plane_fits && both { Hands::Plane } else { Hands::Tiles }
+    };
+    ops.iter().enumerate().map(hands).collect()
 }
 
 /// The ops a chain's picture comes of: from its last put on ([`Op::Put`]),

@@ -21,6 +21,7 @@ use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
+use crate::kernels::effects::blur::mix::Laying;
 use crate::kernels::effects::matrix_tests::{each, graded};
 use crate::kernels::effects::{CHANGE_WORDS, matrix_words};
 use crate::kernels::effects::tests::rgba;
@@ -670,12 +671,11 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
     assert_ne!(mixed_in_the_chain, in_the_chain, "⛔premise: the mix lays the lens over less");
     // What it made is handed on unrounded, its mix too, and rounded once
     // past them (-Q2 a): as the lens and its mix in the chain hand a blur
-    // after them. At the chain's end the lens there is rounded before its
-    // mix lays it.
+    // after them, and as they are laid at the chain's end — where the lens
+    // was rounded before its mix till 2026-12-23 (`Laying`).
     let unrounded = Op::Read { read: ChainRead::default(), rows: Vec::new(), map: None, unrounded: true };
     let handing_on = [gaussian.clone(), lensed.clone(), mixed, unrounded];
-    let mixed_handed_on = held(&chained(tiles(picture), &handing_on).expect("chain"));
-    assert_ne!(mixed_handed_on, mixed_in_the_chain, "⛔premise: rounded before the mix, the lens lays otherwise");
+    assert_same(&held(&chained(tiles(picture), &handing_on).expect("chain")), &mixed_in_the_chain);
 
     let Lens { iris, radius, fringe, light, .. } = lens();
     let thirteen = [
@@ -726,7 +726,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
     };
     let line = Op::Line { plate: PICTURE, edge: Edge::Nothing, passes: vec![LinePass::along([1.5, 0.5], 7)] };
     let lined_in_the_chain = held(&chained(tiles(picture), &[gaussian, lensed.clone(), line.clone()]).expect("chain"));
-    for (mix, expected) in [(WHOLE, &in_the_chain), (WHOLE / 3, &mixed_handed_on)] {
+    for (mix, expected) in [(WHOLE, &in_the_chain), (WHOLE / 3, &mixed_in_the_chain)] {
         let (ran, rect, made) = run(&read, 0, mix).expect("handed over");
         assert!(ran, "it put its picture");
         assert_eq!(rect, [RECT.x0, RECT.y0, RECT.columns as i32, RECT.rows as i32]);
@@ -1039,10 +1039,10 @@ fn mixed_by(
     let words: Vec<u32> = (0..pixels).flat_map(|_| pair).collect();
     let usage = wgpu::BufferUsages::STORAGE;
     let put = crate::kernels::shared::words_buffer(engine, "a put plane", &words, usage);
-    let hands = [Hands::Tiles, Hands::Plane];
     let tiles = tiles_on(engine, |_, _| handed);
     let by = by.map(|by| tiles_on(engine, |_, _| by));
-    let out = chain.mix.run(engine, (&tiles, RECT, hands), &put, (mix, by.as_ref()), None).expect("mix");
+    let laying = Laying { handed: (&tiles, Hands::Tiles), put: (&put, Hands::Plane), rect: RECT, to: Hands::Plane };
+    let out = chain.mix.run(engine, laying, (mix, by.as_ref()), None).expect("mix");
     assert!(out.buffer().size() > bytes, "the premise: a spare larger than what is put");
     drop(just);
     let words = le_words(&read_buffer(engine, out.buffer()));
