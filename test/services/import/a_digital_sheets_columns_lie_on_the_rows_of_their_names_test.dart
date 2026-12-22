@@ -181,14 +181,18 @@ void main() {
     expect(held(laid), [(0, '1', 6), (6, 'A2', 6), (12, '9', 6), (18, 'B1', 6)]);
   });
 
-  test('a cel is the frame spelled as it is before the one of its number', () {
+  test('a cel is the frame spelled as it is before the one of its number, '
+      'and the first of those where none is', () {
     final laid = lay([
-      column('A', [('A0001', 12), ('0001', 6), ('1', 6)]),
+      column('A', [('A0001', 6), (' 0001 ', 6), ('1', 6), ('01', 6)]),
     ], [
       row('A', [('1', 24)], more: ['0001', 'A0001']),
     ]).single;
     expect(laid.frames, hasLength(3));
-    expect(held(laid), [(0, 'A0001', 12), (12, '0001', 6), (18, '1', 6)]);
+    expect(
+      held(laid),
+      [(0, 'A0001', 6), (6, '0001', 6), (12, '1', 6), (18, '1', 6)],
+    );
   });
 
   test('🚨a drawing the sheet does not place stays in the bank, and a number '
