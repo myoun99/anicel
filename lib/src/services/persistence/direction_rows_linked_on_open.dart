@@ -3,6 +3,7 @@ import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
+import '../../models/layer_effect.dart' show sameEffectChainShape;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/project.dart';
@@ -43,6 +44,12 @@ typedef DirectionRowsLinked = ({
 /// picture either cut alone holds is the one drawing's; two that hold the
 /// very same picture are one ([samePicture] — a 겸용 pasted with its timing
 /// copied them); and two that hold different ones stay two.
+///
+/// Nor is what a row is drawn with ([_DirectionRows._drawnAlike]): linked rows
+/// wear one chain of effects, one blend, one strength, and two that wear two
+/// would lose one of them with no word — the chain at the first edit of the
+/// other's, the rest as the file opens. Such a pair opens apart, as the file
+/// held it, for a 겸용 변경 to make one: its 안내문 lists the effects that go.
 DirectionRowsLinked? projectWithItsDirectionRowsLinked(
   Project project, {
   required bool Function(BrushFrameKey cel) shows,
@@ -134,7 +141,9 @@ class _DirectionRows {
     for (final Layer(:id) in origins) {
       final origin = _rows.of(from).byId(id)!;
       final target = partners[id];
-      if (target == null || linked(origin, target)) {
+      if (target == null ||
+          linked(origin, target) ||
+          !_drawnAlike(origin, target)) {
         continue;
       }
       _rows.linkPair(
@@ -146,6 +155,28 @@ class _DirectionRows {
         plannedGroupId: 'link-${id.value}',
       );
     }
+  }
+
+  /// Whether [origin] and [target] lay their drawings the same way: of what
+  /// a link group wears as one, all that shows on the canvas or the sheet.
+  /// Their labels and their folds may differ — the origin's are the group's.
+  ///
+  /// A matte names a row of its own cut, so two rows that have one are never
+  /// taken for alike.
+  static bool _drawnAlike(Layer origin, Layer target) {
+    Object laid(Layer row) => (
+      row.blendMode,
+      row.opacity,
+      row.layerColor,
+      row.clipsToBelow,
+      row.transformEnabled,
+      row.transformBasis,
+      row.onTimesheet,
+    );
+    return laid(origin) == laid(target) &&
+        origin.matte == null &&
+        target.matte == null &&
+        sameEffectChainShape(origin.effects, target.effects);
   }
 
   List<Layer> _directionRowsOf(CutId cut) => [

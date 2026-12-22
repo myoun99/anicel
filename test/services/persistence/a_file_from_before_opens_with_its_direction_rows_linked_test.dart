@@ -9,17 +9,26 @@ import 'package:anicel/src/models/direction_spans_normalize.dart';
 import 'package:anicel/src/models/exposure_instruction.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/services/brush_frame_store.dart' show CelRead;
+import 'package:anicel/src/services/commands/convert_to_linked_cut_plan.dart'
+    show planConvertToLinkedCut;
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
@@ -307,6 +316,127 @@ void main() {
       expect(shownBy(rowOf(result.project, cut)), [(0, 'c1-1')], reason: cut);
     }
     expect(result.rekeys, [(cel('c3', 'c3-1'), cel('c1', 'c1-1'))]);
+  });
+
+  group('two direction rows that wear effects', () {
+    LayerEffect bright(String id, double value) => LayerEffect.defaults(
+      id: EffectId(id),
+      kind: EffectKind.brightnessContrast,
+    ).withParameter('brightness', EffectParameter(value: value));
+    Project wearing(List<LayerEffect> c1, List<LayerEffect> c2) => before({
+      'c1': [directions('c1', const {}).copyWith(effects: c1)],
+      'c2': [directions('c2', const {}).copyWith(effects: c2)],
+    });
+
+    test('🚨of their own stay two rows, each with its effects: linked, the '
+        'first edit of one would take the other\'s away', () {
+      for (final (c1, c2) in [
+        ([bright('one', 3)], [bright('two', 9)]),
+        ([bright('one', 3)], <LayerEffect>[]),
+        (<LayerEffect>[], [bright('two', 9)]),
+        ([bright('one', 3)], [bright('one', 3).copyWith(enabled: false)]),
+      ]) {
+        expect(linking(wearing(c1, c2)), isNull, reason: '$c1 · $c2');
+      }
+    });
+
+    test('🚨and so do two laid otherwise: linked, one of them would be drawn '
+        'as the other is', () {
+      final laid = <String, Layer Function(Layer row)>{
+        'blend': (row) => row.copyWith(blendMode: LayerBlendMode.multiply),
+        'strength': (row) => row.copyWith(opacity: 0.5),
+        'colour': (row) => row.copyWith(
+          layerColor: const LayerColor(main: 0xFFFF0000, sub: 0xFFFFFFFF),
+        ),
+        'clip': (row) => row.copyWith(clipsToBelow: true),
+        'transform switch': (row) => row.copyWith(transformEnabled: false),
+        'transform basis': (row) => row.copyWith(transformBasis: FxBasis.block),
+        'sheet': (row) => row.copyWith(onTimesheet: !row.onTimesheet),
+        'matte': (row) => row.copyWith(
+          matte: const TrackMatte(row: LayerId('c1-A')),
+        ),
+      };
+      for (final MapEntry(key: what, value: change) in laid.entries) {
+        for (final (c1, c2) in [(true, false), (false, true)]) {
+          final rows = {
+            for (final (cut, changed) in [('c1', c1), ('c2', c2)])
+              cut: [
+                if (changed)
+                  change(directions(cut, const {}))
+                else
+                  directions(cut, const {}),
+              ],
+          };
+          expect(linking(before(rows)), isNull, reason: '$what · $c1 $c2');
+        }
+      }
+    });
+
+    test('a label and a fold are the origin\'s from then on, and keep no two '
+        'apart', () {
+      final result = linking(
+        before({
+          'c1': [
+            directions(
+              'c1',
+              const {},
+            ).copyWith(mark: const LayerMark.paper(LayerProcess.layout)),
+          ],
+          'c2': [
+            directions('c2', const {}).copyWith(lanesExpanded: true),
+          ],
+        }),
+      )!;
+      expect(linked(result.project, 'c1', 'c2'), isTrue);
+      expect(
+        rowOf(result.project, 'c2').mark,
+        const LayerMark.paper(LayerProcess.layout),
+      );
+    });
+
+    test('the same ones are one row, each cut keeping its own numbers — a '
+        'copied cut kept the effects of what it copied', () {
+      final result = linking(wearing([bright('one', 3)], [bright('one', 9)]))!;
+      expect(linked(result.project, 'c1', 'c2'), isTrue);
+      expect(rowOf(result.project, 'c1').effects, [bright('one', 3)]);
+      expect(rowOf(result.project, 'c2').effects, [bright('one', 9)]);
+    });
+
+    test('a pair left apart keeps none of the others from being one', () {
+      final result = linking(
+        before({
+          for (final cut in ['c1', 'c2', 'c3'])
+            cut: [
+              directions(cut, const {}).copyWith(
+                effects: [if (cut == 'c2') bright('two', 9)],
+              ),
+            ],
+        }),
+      )!;
+      expect(linked(result.project, 'c1', 'c3'), isTrue);
+      expect(linked(result.project, 'c1', 'c2'), isFalse);
+      expect(rowOf(result.project, 'c2').effects, [bright('two', 9)]);
+    });
+
+    test('and a 겸용 변경 pressed on the two makes them one, naming what '
+        'goes', () {
+      final project = wearing([bright('one', 3)], [bright('two', 9)]);
+      final [c1, c2] = project.tracks.single.cuts;
+      final plan = planConvertToLinkedCut(
+        project: project,
+        originCut: c1,
+        targetCut: c2,
+      );
+      expect(plan.layerPairs, [
+        (
+          originLayerId: const LayerId('c1-D'),
+          targetLayerId: const LayerId('c2-D'),
+        ),
+      ]);
+      expect(plan.replacedEffects, {
+        const LayerId('c2-D'): [bright('two', 9)],
+      });
+    });
   });
 
   test('nothing to link is null: rows already one, and cuts that are no '
