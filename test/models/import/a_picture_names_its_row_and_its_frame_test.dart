@@ -53,6 +53,38 @@ void main() {
     expect(namesOf('_BOOK2'), ('_BOOK2', null));
   });
 
+  test('🎯a cel on a sheet\'s column is the frame a picture of its name would '
+      'be there: the column\'s own name before the number is no part of it, '
+      'and another\'s is', () {
+    // 🗣️F-741 (유저 2026-12-21): 「셀 이름이 A0001 일 경우도 프레임이름 1로서
+    // 인식하고 그거대로 배치되는지」 — a cel called A0001 in Clip Studio is
+    // A0001 in the XDTS it writes.
+    for (final (cel, column, frame) in [
+      ('1', 'A', '1'),
+      ('0001', 'A', '1'),
+      ('A1', 'A', '1'),
+      ('A0001', 'A', '1'),
+      ('A_0010', 'A', '10'),
+      (' A0001 ', ' A ', '1'),
+      ('B1', 'A', 'B1'),
+      ('B0001', 'A', 'B1'),
+      ('a1', 'A', 'a1'),
+      ('A1s', 'A', 'A1s'),
+      ('1a', 'A', '1a'),
+      // A column's own number is no frame's.
+      ('BG2', 'BG2', 'BG2'),
+      ('BG2_0003', 'BG2', '3'),
+      ('x', 'A', 'x'),
+      ('A', 'A', 'A'),
+    ]) {
+      expect(
+        frameNameOnColumn(cel, column: column),
+        frame,
+        reason: '$cel on $column',
+      );
+    }
+  });
+
   group('letters that say whose correction it is', () {
     // 🗣️유저 2026-12-20: 「우리 앱은 수정할때 Ae라는 이름을 붙이는게 아니야 …
     // 그런건 라벨로 표시하는게 우리 컨셉이니 심플하게 A만 두는거야」.

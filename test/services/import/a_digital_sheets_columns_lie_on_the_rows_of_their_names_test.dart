@@ -164,6 +164,33 @@ void main() {
     expect(held(laid), [(0, '0001', 12), (12, '2', 12)]);
   });
 
+  test('🎯a cel that wears its column\'s name is the row\'s frame of its '
+      'number, one made for it is called by the number — and a cel that wears '
+      'another\'s is neither', () {
+    // 🗣️F-741 — Clip Studio's own XDTS of cels called A0001 (2026-12-22):
+    // every one was made anew and empty beside the picture it is of.
+    final laid = lay([
+      column('A', [('A0001', 6), ('A0002', 6), ('A0009', 6), ('B0001', 6)]),
+    ], [
+      row('A', [('1', 6)], more: ['A2']),
+    ]).single;
+    expect(
+      [for (final frame in laid.frames) (frame.id.value, frame.name)],
+      [('A1', '1'), ('AA2', 'A2'), ('cel1', '9'), ('cel2', 'B1')],
+    );
+    expect(held(laid), [(0, '1', 6), (6, 'A2', 6), (12, '9', 6), (18, 'B1', 6)]);
+  });
+
+  test('a cel is the frame spelled as it is before the one of its number', () {
+    final laid = lay([
+      column('A', [('A0001', 12), ('0001', 6), ('1', 6)]),
+    ], [
+      row('A', [('1', 24)], more: ['0001', 'A0001']),
+    ]).single;
+    expect(laid.frames, hasLength(3));
+    expect(held(laid), [(0, 'A0001', 12), (12, '0001', 6), (18, '1', 6)]);
+  });
+
   test('🚨a drawing the sheet does not place stays in the bank, and a number '
       'with no drawing is its name alone', () {
     final laid = lay([
@@ -300,6 +327,25 @@ void main() {
     );
     expect(written.last.length, 14, reason: 'fixture: the hold is on the sheet');
     expect(lay([(name: 'A', cels: written)], [held]).single, same(held));
+    expect(
+      lay([
+        (
+          name: 'A',
+          cels: [
+            for (final (:start, :length, :number, :headMark, :marks) in written)
+              (
+                start: start,
+                length: length,
+                number: number == null ? null : 'A000$number',
+                headMark: headMark,
+                marks: marks,
+              ),
+          ],
+        ),
+      ], [held]).single,
+      same(held),
+      reason: 'the same cels, however the sheet spells their numbers',
+    );
   });
 
   test('a block the sheet leaves as it was keeps its note beside one that moved', () {

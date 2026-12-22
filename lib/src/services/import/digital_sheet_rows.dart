@@ -5,10 +5,10 @@ import '../../models/attached_layer_resolve.dart' show attachedGroupEndIndex;
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/import/digital_sheet.dart';
+import '../../models/import/picture_run.dart' show frameNameOnColumn;
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/leading_zeros.dart';
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/new_row_placement.dart';
@@ -130,7 +130,8 @@ List<Layer> layCelColumns(
       index: row.id,
   };
 
-  Layer relaid(Layer row, List<DigitalSheetCel> cels) {
+  Layer relaid(Layer row, List<DigitalSheetCel> written) {
+    final cels = _asTheRowCallsThem(row, written);
     final shown = celsOnSheetOf(
       row,
       duration: drawnFrameCount,
@@ -315,10 +316,37 @@ int _seatOf(int index, Map<int, LayerId> rowOf, List<Layer> stack) {
       : stack.length;
 }
 
+/// [cels] by the names [row] has for them: the frame that is spelled as the
+/// sheet spells it, else the one that is the same frame of the row
+/// ([frameNameOnColumn]) — a sheet's `1` is the row's `0001`, its `A0001` the
+/// row's `1` — and what a frame of its own is called where the row has none.
+List<DigitalSheetCel> _asTheRowCallsThem(
+  Layer row,
+  List<DigitalSheetCel> cels,
+) {
+  final spelled = {for (final frame in row.frames) ?frame.celNumber};
+  final byFrame = {
+    for (final name in spelled.toList().reversed)
+      frameNameOnColumn(name, column: row.name): name,
+  };
+  String called(String number) {
+    final frame = frameNameOnColumn(number, column: row.name);
+    return spelled.contains(number) ? number : byFrame[frame] ?? frame;
+  }
+
+  return [
+    for (final (:start, :length, :number, :headMark, :marks) in cels)
+      (
+        start: start,
+        length: length,
+        number: number == null ? null : called(number.trim()),
+        headMark: headMark,
+        marks: marks,
+      ),
+  ];
+}
+
 /// [row] holding [cels] and nothing it held: each on the cel of its number —
-/// as it is spelled, else by what it spells ([withoutLeadingZeros]: picture
-/// files are numbered with their zeros where a sheet writes the number
-/// alone) —
 /// one made where it has none. A drawing with no number is the row's own
 /// nameless ones in the order its blocks showed them — a sheet cannot say
 /// which — and a new one past them.
@@ -332,10 +360,6 @@ Layer _withCels(
     for (final (at, cel) in bank.indexed.toList().reversed)
       ?cel.celNumber: at,
   };
-  final byValue = <String, int>{
-    for (final (at, cel) in bank.indexed.toList().reversed)
-      if (cel.celNumber case final number?) withoutLeadingZeros(number): at,
-  };
   final nameless = Queue.of({
     for (final exposure in row.timeline.values)
       if (exposure.isDrawing && !exposure.ghost)
@@ -344,15 +368,15 @@ Layer _withCels(
   });
 
   int celOf(DigitalSheetCel cel) {
-    final number = cel.number?.trim();
+    final number = cel.number;
     final known = number == null
         ? (nameless.isEmpty ? null : nameless.removeFirst())
-        : byNumber[number] ?? byValue[withoutLeadingZeros(number)];
+        : byNumber[number];
     final at = known ?? bank.length;
     if (known == null) {
       bank.add(Frame(id: nextFrameId(row.id), duration: 1, name: number));
       if (number != null) {
-        byNumber[number] = byValue[withoutLeadingZeros(number)] = at;
+        byNumber[number] = at;
       }
     }
     // A ring the sheet draws is the cel's; one it does not draw says

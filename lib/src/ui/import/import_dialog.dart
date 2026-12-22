@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
-import '../../core/names_by_value.dart' show compareDigitsByValue;
 import '../../core/progress_share.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
@@ -780,8 +779,8 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// The pictures [path] can run with, each at its path by its name: the
   /// files of its folder — none while the files picked come in alone
-  /// ([_onlyPicked]) — and the files handed in with it whose name its folder
-  /// has none of.
+  /// ([_onlyPicked]) — and the files handed in with it that can stand beside
+  /// it ([_canStandBeside]) whose name its folder has none of.
   ///
   /// 🗣️H71 (유저 2026-11-24): 「안드 파일임포트시 a1만열리고 그 뒤
   /// a2부터 a18까지 연결임포트가 안됨 … 이는 전플랫폼 통일」 — a document
@@ -805,10 +804,25 @@ class _ImportDialogState extends State<ImportDialog> {
       for (final name in names ?? const <String>[]) name: '$folder/$name',
     };
     for (final handed in _files) {
-      at.putIfAbsent(mediaFileName(handed), () => handed);
+      if (_canStandBeside(path, handed)) {
+        at.putIfAbsent(mediaFileName(handed), () => handed);
+      }
     }
     return at;
   }
+
+  /// Whether [path] and [handed] can be of one folder: they are, or one of
+  /// them is read through a copy of the app's own ([SessionScratch.
+  /// isOpenedCopy]), whose folder says nothing of where it is from.
+  ///
+  /// 🐛F-741 (2026-12-22, Clip Studio's own files): it writes a layer a
+  /// folder, `A/1.png` · `A/2.png` and `B/1.png`, and B's row took A's 2 —
+  /// every file handed in stood beside every other, by its name alone.
+  bool _canStandBeside(String path, String handed) =>
+      SessionScratch.isOpenedCopy(path) ||
+      SessionScratch.isOpenedCopy(handed) ||
+      normalizedMediaPath(File(path).parent.path) ==
+          normalizedMediaPath(File(handed).parent.path);
 
   /// [paths] listed as files handed in, each asked of ([_probe]) once all
   /// of them are: a picture runs with the ones handed in beside it

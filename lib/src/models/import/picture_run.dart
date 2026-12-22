@@ -97,6 +97,24 @@ PictureNames pictureNamesOf(
   );
 }
 
+/// What a cel a timesheet calls [cel] on its column [column] is called as a
+/// frame: what a picture of that name in the column's folder is
+/// ([pictureNamesOf]) — A's `A0001`, `0001` and `1` are each `1`. A name that
+/// is another row's stays its own, short of its zeros: A's `B1` is `B1`.
+///
+/// 🗣️F-741 (유저 2026-12-21): 「셀 이름이 A0001 일 경우도 프레임이름 1로서
+/// 인식하고 그거대로 배치되는지」 — a cel called A0001 in Clip Studio is
+/// `A0001` in the XDTS it writes (its own file, read 2026-12-22). ↩️Only the
+/// zeros were taken off, and `A1` met no frame `1`.
+String frameNameOnColumn(String cel, {required String column}) {
+  final name = cel.trim();
+  final row = column.trim();
+  final read = pictureNamesOf(name, folderName: row, mark: LayerMark.none);
+  return read.row == row && read.frame != null
+      ? read.frame!
+      : withoutLeadingZeros(name);
+}
+
 /// One picture of a [PictureRun].
 class RunPicture {
   const RunPicture({required this.file, required this.number});

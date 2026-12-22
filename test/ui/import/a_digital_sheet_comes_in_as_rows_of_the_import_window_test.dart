@@ -31,6 +31,8 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_session_of_painted_rows.dart'
+    show redOfCel, standUpTheCanvasOn;
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/import_warnings.dart';
 import '../../helpers/solid_png_fixture.dart';
@@ -320,6 +322,87 @@ void main() {
     }
     session.historyManager.undo();
     expect(session.repository.requireProject(), before);
+  });
+
+  // 🗣️F-741 (유저 2026-12-21): 「xdts랑 연번그림 임포트할때 제대로 이어지는지
+  // 확인하고싶음. 특히 셀 이름이 A0001 일 경우도 프레임이름 1로서 인식하고
+  // 그거대로 배치되는지 등」. Clip Studio writes a layer's cels in a folder of
+  // the layer's name, their files named one of four ways, and its XDTS says a
+  // cel as the cel is called (its own export, 2026-12-22).
+  group('🎯as Clip Studio writes them, a folder a layer', () {
+    for (final (way, fileOf) in <(String, String Function(String, int))>[
+      ('A/1.png', (row, cel) => '$cel'),
+      ('A/0001.png', (row, cel) => '000$cel'),
+      ('A/A1.png', (row, cel) => '$row$cel'),
+      ('A/A0001.png', (row, cel) => '${row}000$cel'),
+    ]) {
+      for (final (said, celOf) in <(String, String Function(String, int))>[
+        ('1', (row, cel) => '$cel'),
+        ('A0001', (row, cel) => '${row}000$cel'),
+      ]) {
+        testWidgets('$way under a sheet that says $said: each cel is its own '
+            'picture, and no row takes another\'s', (tester) async {
+          const reds = {
+            'A': [0x11, 0x44, 0x77],
+            'B': [0xAA],
+          };
+          final pictures = (await tester.runAsync(
+            () async => [
+              for (final MapEntry(key: row, value: cels) in reds.entries)
+                for (final (index, red) in cels.indexed)
+                  await writeSolidPng(
+                    await Directory('${temp.path}/$row').create(),
+                    '${fileOf(row, index + 1)}.png',
+                    rgba: red << 24 | 0x2233FF,
+                  ),
+            ],
+          ))!;
+          final sheet = writeXdts(
+            'c012.xdts',
+            cut('12', [
+              row('A', [
+                for (final cel in [1, 2, 3, 1]) (celOf('A', cel), 6),
+              ]),
+              row('B', [(celOf('B', 1), 24)]),
+            ]),
+          );
+          final session = await open(
+            tester,
+            [...pictures, sheet],
+            cuts: [cut('1', const [])],
+          );
+
+          await import(tester);
+          final laid = session.requireActiveCut;
+          expect(
+            {for (final layer in laid.layers) layer.name: blocks(layer)},
+            {
+              'A': ['0+6 1', '6+6 2', '12+6 3', '18+6 1'],
+              'B': ['0+24 1'],
+            },
+          );
+          expect(laid.layers, hasLength(2));
+          final first = laid.layers.first;
+          standUpTheCanvasOn(
+            session,
+            session.brushFrameKeyForCut(laid, first.id, first.frames.first.id),
+          );
+          for (final layer in laid.layers) {
+            expect(
+              [
+                for (final frame in layer.frames)
+                  (frame.name, redOfCel(session, layer.id, frame.id)),
+              ],
+              [
+                for (final (index, red) in reds[layer.name]!.indexed)
+                  ('${index + 1}', red),
+              ],
+              reason: layer.name,
+            );
+          }
+        });
+      }
+    }
   });
 
   testWidgets('a sheet switched off leaves the pictures as they come in '

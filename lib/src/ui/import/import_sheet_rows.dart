@@ -91,7 +91,8 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   }
 
   /// Whether a sheet coming in has every one of [pictures] on a column called
-  /// [name] — their numbers by their value, whatever zeros a file name wears.
+  /// [name] — by the frame each is, however the file and the sheet spell it
+  /// ([frameNameOnColumn]).
   ///
   /// ⚠️Asked by the answer the person gave, not by where the sheet goes of
   /// itself ([_seedOf]), which asks in turn whether a picture is placed.
@@ -99,14 +100,15 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
       .where((row) => _into[row.key] is! _LeftOut)
       .expand((row) => [...?row.value.sheet.action, ...?row.value.sheet.cell])
       .where((column) => column.name.trim() == name)
+      .map(
+        (column) => {
+          for (final cel in column.cels)
+            if (cel.number case final number?)
+              frameNameOnColumn(number, column: name),
+        },
+      )
       .any(
-        (column) => pictures.every(
-          (picture) => column.cels.any(
-            (cel) =>
-                cel.number != null &&
-                compareDigitsByValue(cel.number!, picture.number) == 0,
-          ),
-        ),
+        (drawn) => pictures.every((picture) => drawn.contains(picture.frame)),
       );
 
   /// The cut [key]'s sheet is of by its number, where that is not the open
