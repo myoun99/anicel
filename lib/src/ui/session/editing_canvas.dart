@@ -4,7 +4,6 @@ import '../../models/bitmap_tile.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
-import '../../models/cut_id.dart';
 
 import '../../models/fx_plugin_binding.dart';
 import '../../models/layer.dart';
@@ -23,6 +22,7 @@ import 'active_cut_controllers.dart';
 import 'editing_stack_map.dart';
 import 'opacity_verbs.dart';
 import 'session_roles.dart';
+import 'track_fx_over_cuts.dart';
 import 'track_se_display.dart';
 
 /// THE EDITING CANVAS AT THE PLAYHEAD: what it draws, and which cel the
@@ -52,10 +52,7 @@ class EditingCanvas {
     required ActiveCutControllers controllers,
     required OpacityVerbs opacityVerbs,
     required TrackSeDisplay trackSe,
-    required List<ResolvedLayerEffect> Function(CutId cutId, int frameIndex)
-    cutEffectsAt,
-    required List<ResolvedLayerEffect> Function(int frameIndex)
-    openCutEffectsShownAt,
+    required TrackFxOverCuts trackFx,
     required TransformPose? Function(BrushFrameKey key) movieLaidAt,
     required Map<LayerId, List<CutFrameCompositeGhost>> Function(
       Cut cut,
@@ -74,8 +71,7 @@ class EditingCanvas {
   }) : _ghostsAt = ghostsAt,
        _pluginsIn = pluginsIn,
        _nameTagsAt = nameTagsAt,
-       _cutEffectsAt = cutEffectsAt,
-       _openCutEffectsShownAt = openCutEffectsShownAt,
+       _trackFx = trackFx,
        _project = project,
        _selection = selection,
        _changes = changes,
@@ -123,22 +119,12 @@ class EditingCanvas {
   final OpacityVerbs _opacityVerbs;
   final TrackSeDisplay _trackSe;
 
-  /// The V row's fx over [cutId]'s finished picture at its own frame
-  /// [frameIndex], sampled on the track's axis and bypassed by the row's fx
-  /// switch — the one chain playback, the track stack and the file filter
-  /// the cut through.
-  final List<ResolvedLayerEffect> Function(CutId cutId, int frameIndex)
-  _cutEffectsAt;
-
-  /// The same over the open cut as a drag in flight shows it: the chain with
-  /// the keys and values under the hand, read where the drag lays the cut.
-  final List<ResolvedLayerEffect> Function(int frameIndex)
-  _openCutEffectsShownAt;
+  final TrackFxOverCuts _trackFx;
 
   /// The V row's fx over the open cut at the playhead, as this canvas lays
   /// them ([_stackAtThePlayhead]) — what a pick reads its picture through.
   List<ResolvedLayerEffect> get cutEffectsAtThePlayhead =>
-      _openCutEffectsShownAt(
+      _trackFx.shownOverTheOpenCut(
         _controllers.timelineController.currentFrameIndex,
       );
 
@@ -309,7 +295,7 @@ class EditingCanvas {
             drawingLayerId: null,
             ghosts: ghostsInPlace ? _ghostsAt(cut, frameIndex, null) : null,
           ).nodes,
-          _cutEffectsAt(cut.id, frameIndex),
+          _trackFx.writtenOver(cut.id, frameIndex),
         ),
         if (cut.id == _project.activeCutOrNull?.id)
           ..._trackSeDisplayNodes(
@@ -361,22 +347,9 @@ class EditingCanvas {
     }
 
     final frameIndex = _controllers.timelineController.currentFrameIndex;
-    // A drag in flight — a block, a comma, several rows, a file pushing its
-    // neighbours, a lane value (F-195) — substitutes its rows in before the
-    // shared visit, so the picture follows the hand with no repo write per
-    // move, exactly as the opacity drag below always has
-    // (canvas-follows-block-moves, 유저 2026-09-28 「따라가게」).
     final dragPreview = _dragPreview.value;
-    final shownCut = cutShowingDragPreview(cut, dragPreview);
-    // Opacity drag preview (R4 #4/#6, DISPLAY only): the dragged rows'
-    // static opacity substitutes in before the shared visit, so the canvas
-    // follows the drag without any repo write per move.
     final preview = _opacityVerbs.dragPreview.value;
-    final stackCut = preview == null
-        ? shownCut
-        : shownCut.copyWith(
-            layers: layersShowingOpacityPreview(shownCut.layers, preview),
-          );
+    final stackCut = _asDragged(cut, dragPreview, preview);
 
     final drawn = stackAt(
       cut: cut,
@@ -410,6 +383,26 @@ class EditingCanvas {
       activeLayerOpacity: drawn.activeLayerOpacity,
       activeSourceEffects: drawn.activeSourceEffects,
     );
+  }
+
+  /// [cut] as the drags in flight show it, for the shared visit to walk: the
+  /// picture follows the hand with no repo write per move.
+  ///
+  /// [dragPreview] — a block, a comma, several rows, a file pushing its
+  /// neighbours, a lane value (F-195) — substitutes its rows in
+  /// (canvas-follows-block-moves, 유저 2026-09-28 「따라가게」), and [opacity]
+  /// the dragged rows' static opacity (R4 #4/#6, DISPLAY only).
+  static Cut _asDragged(
+    Cut cut,
+    TimelineDragPreview? dragPreview,
+    ({Set<LayerId> layerIds, double opacity})? opacity,
+  ) {
+    final shown = cutShowingDragPreview(cut, dragPreview);
+    return opacity == null
+        ? shown
+        : shown.copyWith(
+            layers: layersShowingOpacityPreview(shown.layers, opacity),
+          );
   }
 
   /// [cut]'s composite tree at [frameIndex] with [drawingLayerId] standing

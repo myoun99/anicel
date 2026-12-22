@@ -223,13 +223,13 @@ import 'session/folders_and_attachments.dart';
 import 'session/project_settings.dart';
 import 'session/frame_verbs.dart';
 import 'session/track_axis_walk.dart';
+import 'session/track_fx_over_cuts.dart';
 import 'session/standing.dart';
 import 'session/cut_move_drag.dart';
 import 'session/trimmed_pieces.dart';
 import 'session/layer_color_verbs.dart';
 import 'session/layer_switch_verbs.dart';
 import 'session/editing_canvas.dart';
-import 'track_effect_paint_policy.dart' show trackEffectsAt;
 import 'package:flutter/painting.dart' show ImageCache;
 
 /// Owns the editable project session for [HomePage]: the repository, undo
@@ -2560,31 +2560,14 @@ class EditorSessionManager extends ChangeNotifier
     controllers: activeCutControllers,
     opacityVerbs: opacityVerbs,
     trackSe: trackSe,
-    cutEffectsAt: (cutId, frameIndex) => trackEffectsAt(
-      effectsAndFx.trackEffectsForCut(cutId),
-      rowSpans.trackGlobalFrameOf(cutId, frameIndex),
-      enabled: effectsAndFx.isCutFxEnabled(cutId),
-      track: trackOwningCut(cutId)?.id,
+    trackFx: TrackFxOverCuts(
+      project: this,
+      selection: this,
+      dragPreview: dragPreview,
+      effectsAndFx: effectsAndFx,
+      rowSpans: rowSpans,
+      transitions: transitions,
     ),
-    // A drag in flight shows as it goes, the V row's as any row's (F-195,
-    // 유저 2026-09-27 「fx든 다 편집이 실시간으로 화면에 보이도록」): the
-    // chain the drag shows, read where the drag lays the cut — its keys
-    // stand on the track's frames, and a cut moved under them reads others.
-    // ↩️The canvas read both as they were written, and changed at the
-    // release (2026-12-22).
-    openCutEffectsShownAt: (frameIndex) => switch ((
-      activeCutId,
-      transitions.activeCutPlaceShown,
-    )) {
-      (final cutId?, final place?) => trackEffectsAt(
-        timelineDragPreviewTrackEffectsFor(dragPreview.value, activeTrack.id) ??
-            activeTrack.effects,
-        place.mediaStart + frameIndex,
-        enabled: effectsAndFx.isCutFxEnabled(cutId),
-        track: activeTrack.id,
-      ),
-      _ => const [],
-    },
     movieLaidAt: (key) => movieCels.laidAt(key),
     ghostsAt: (cut, frameIndex, dragPreview) =>
         onionSkin.ghostsAt(cut, frameIndex, dragPreview),
