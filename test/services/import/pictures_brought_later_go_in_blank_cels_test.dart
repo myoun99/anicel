@@ -129,4 +129,82 @@ void main() {
       expect(filled([both.last]), isNull);
     });
   });
+
+  // 상담 2026-12-22: the LO filled the 원화's cels.
+  test('🎯of several that would fill a row, those of the stage its block is a '
+      'sheet of do, else of its own, else the first listed\'s — each cel by '
+      'the first of it', () {
+    List<String> fill(
+      List<(String, LayerMark, List<String>)> all, {
+      LayerMark of = genga,
+    }) => [
+      ...fillersOf(row('r', ['1', '2', '3'], mark: of), {
+        for (final (key, said, frames) in all) key: (frames: frames, said: said),
+      }),
+    ];
+    expect(
+      fill([
+        ('lo', layout, ['1', '2']),
+        ('key', genga, ['1', '2']),
+      ]),
+      ['key'],
+    );
+    const finish = LayerMark(process: LayerProcess.finish);
+    const roughKey = LayerMark(process: LayerProcess.roughKey);
+    expect(
+      fill([
+        ('lo', layout, ['1', '2']),
+        ('key', genga, ['1', '2']),
+      ], of: layout),
+      ['key'],
+      reason: 'the A a new cut has is an LO',
+    );
+    expect(
+      fill([
+        ('finished', finish, ['1']),
+        ('inbetween', douga, ['1']),
+      ], of: finish),
+      ['inbetween'],
+    );
+    expect(
+      fill([
+        ('rough', roughKey, ['1']),
+        ('lo', layout, ['1']),
+      ], of: layout),
+      ['lo'],
+      reason: 'none of the block\'s own: the row\'s',
+    );
+    expect(
+      fill([
+        ('rough', roughKey, ['1']),
+        ('lo', layout, ['1']),
+      ]),
+      ['rough'],
+      reason: 'nor of the row\'s: the first listed',
+    );
+    expect(
+      fill([
+        ('lo', layout, ['3']),
+        ('key', genga, ['1', '2']),
+      ]),
+      ['key'],
+      reason: 'a row holds one stage, whatever cels are left',
+    );
+    expect(
+      fill([
+        ('lo', layout, ['1']),
+        ('none', LayerMark.none, ['2']),
+        ('another lo', layout, ['3']),
+      ]),
+      ['lo', 'another lo'],
+    );
+    expect(
+      fill([
+        ('a1', LayerMark.none, ['1']),
+        ('a2', LayerMark.none, ['2']),
+        ('a2 again', LayerMark.none, ['2', '3']),
+      ]),
+      ['a1', 'a2'],
+    );
+  });
 }

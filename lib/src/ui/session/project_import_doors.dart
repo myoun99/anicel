@@ -578,7 +578,7 @@ class ProjectImportDoors {
   /// their places — or null where the row takes none of the pictures.
   Future<({List<String> onNoFrame, List<int> failed})?> fillBlankCels({
     required List<({String path, String label})> files,
-    required LayerId row,
+    required BlankCelsSpot spot,
     required MediaFitMode fit,
     void Function(int done, int total)? onRenderProgress,
   }) async {
@@ -589,13 +589,13 @@ class ProjectImportDoors {
               .arriveAt(
                 ImportDestination.activeCutLayer,
                 path: files.first.path,
-                spot: BlankCelsSpot(row),
+                spot: spot,
               )
               ?.targetCut;
     if (coordinator == null || cut == null) {
       return null;
     }
-    final layer = cut.layers.byId(row)!;
+    final layer = _rowWearing(spot.said, spot.layerId, of: cut.id);
     final labels = [for (final file in files) file.label];
     final cels = _celsOfTheRowFor(labels, layer);
     final failed = <int>[];
@@ -606,13 +606,13 @@ class ProjectImportDoors {
         for (final (at, file) in files.indexed)
           PlannedCelBake(
             cutId: cut.id,
-            layerId: row,
+            layerId: layer.id,
             frameId: cels[at].id,
             sourceFile: normalizedMediaPath(file.path),
             sourceFrameIndex: at,
           ),
       ],
-      rowId: row,
+      rowId: layer.id,
       standing: _atTheFit(fit),
       pictureOf: (bake, _) => _ownedStillOf(bake.sourceFile),
       atOnce: picturesAtOnce,
@@ -635,6 +635,19 @@ class ProjectImportDoors {
       ],
       failed: failed,
     );
+  }
+
+  /// The [row] of the cut [of], wearing what the names of its pictures [said]
+  /// — its own label where they say none.
+  Layer _rowWearing(LayerMark said, LayerId row, {required CutId of}) {
+    if (said != LayerMark.none) {
+      _project.cutCommandCoordinator.setLayerMark(
+        cutId: of,
+        layerId: row,
+        mark: said,
+      );
+    }
+    return _project.cutById(of)!.layers.byId(row)!;
   }
 
   /// The cel of [row] each picture of [labels] is the drawing of — the ones it

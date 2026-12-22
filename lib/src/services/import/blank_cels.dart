@@ -4,6 +4,7 @@ import '../../models/import/picture_run.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_mark.dart';
+import 'digital_sheet_rows.dart' show DigitalSheetBlock;
 
 /// THE BLANK CELS OF A ROW ARE DRAWN BY PICTURES BROUGHT AFTER THEM — a
 /// timesheet laid with none makes a cel for each of its numbers, and the
@@ -82,4 +83,39 @@ Layer? rowOfTheBlankCelsOf(
     }
   }
   return best?.row;
+}
+
+/// Pictures that would fill the blank cels of a row ([rowOfTheBlankCelsOf]):
+/// the frame each is there, and the label their names say.
+typedef PicturesForBlankCels = ({List<String> frames, LayerMark said});
+
+/// Which of [all], each by its key and as they are listed, fill [row]'s blank
+/// cels where all of them would: those of one stage — the one its block is a
+/// sheet of, as of the rows a sheet comes in with
+/// ([DigitalSheetBlock.bornLabel]), else the row's own, else the first
+/// listed's — but one of a cel that another of them has.
+///
+/// 🐛2026-12-22 (상담): the LO and the 원화 of a cut brought after its sheet,
+/// and the LO filled the 원화's cels. ⚠️Not by the row's label alone: the A a
+/// new cut has is an LO, and the 원화 sheet's A was laid on it — of 16 real
+/// cuts its A was the LO's and its B the 원화's (검증/서피스). Nor one of them
+/// for the row: an A1 and a larger A2 are no run, and each is its own cel's.
+Set<K> fillersOf<K>(Layer row, Map<K, PicturesForBlankCels> all) {
+  final stage = [
+    for (final process in [
+      DigitalSheetBlock.of(row).bornLabel.process,
+      row.mark.process,
+    ])
+      ...all.values.where((each) => each.said.process == process),
+    ...all.values,
+  ].first.said;
+  final drawn = <String>{};
+  final fill = <K>{};
+  for (final MapEntry(:key, value: each) in all.entries) {
+    if (each.said == stage && !each.frames.any(drawn.contains)) {
+      drawn.addAll(each.frames);
+      fill.add(key);
+    }
+  }
+  return fill;
 }

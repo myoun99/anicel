@@ -1,5 +1,6 @@
 import '../../models/import/import_destination.dart';
 import '../../models/layer_id.dart';
+import '../../models/layer_mark.dart';
 
 /// Where a placement lands, when a DROP decided it: a place in the ACTIVE
 /// cut, or a NEW cut's place on the track — or, on a reference row, the
@@ -134,9 +135,14 @@ final class RowFramesSpot extends ImportLayerSpot {
 /// (`rowOfTheBlankCelsOf`) — no drop's: what the import window answers first
 /// for pictures of a row that is there and not drawn, and the row says.
 final class BlankCelsSpot extends ImportLayerSpot {
-  const BlankCelsSpot(this.layerId);
+  const BlankCelsSpot(this.layerId, {this.said = LayerMark.none});
 
   final LayerId layerId;
+
+  /// The label the pictures' names say, which the row wears once they are its
+  /// drawings, as one they came in as would — a sheet's row is born 원화, and
+  /// these may be the LO (상담 2026-12-22).
+  final LayerMark said;
 
   @override
   ImportDestination? get answeredDestination =>

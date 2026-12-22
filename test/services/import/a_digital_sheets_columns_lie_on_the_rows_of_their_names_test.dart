@@ -674,6 +674,59 @@ void main() {
       }
     });
 
+    // 상담 2026-12-22: LO and 원화 pictures of one cut, brought with its sheet.
+    test('🎯and of two of the block, the one of the stage it is a sheet of, '
+        'whichever stands first — the other where that has no picture', () {
+      final lo = row(
+        'A',
+        [('9', 24)],
+        process: LayerProcess.layout,
+      ).copyWith(id: const LayerId('lo'));
+      final finished = row(
+        'A',
+        [('9', 24)],
+        process: LayerProcess.finish,
+      ).copyWith(id: const LayerId('finished'));
+      final columns = [
+        column('A', [('1', 24)]),
+      ];
+      for (final (block, there, its) in [
+        (DigitalSheetBlock.action, [lo, layers.first], 'row-A'),
+        (null, [lo, layers.first], 'row-A'),
+        (DigitalSheetBlock.cell, [finished, layers.last], 'cell-A'),
+      ]) {
+        for (final rows in [there, there.reversed.toList()]) {
+          final ids = {for (final layer in rows) layer.id};
+          String laidOn(Set<LayerId> pictured) => lay(
+            columns,
+            rows,
+            block: block,
+            brought: ids,
+            pictured: pictured,
+          ).singleWhere((layer) => held(layer).single.$2 == '1').id.value;
+          expect(laidOn(ids), its, reason: '$block');
+          final other = there.first.id;
+          expect(laidOn({other}), other.value, reason: '$block');
+        }
+      }
+      // A column for each lays them as they stand.
+      expect(
+        [
+          for (final layer in lay(
+            [
+              column('A', [('1', 24)]),
+              column('A', [('2', 24)]),
+            ],
+            [lo, layers.first],
+            brought: {lo.id, rowA},
+            pictured: {lo.id, rowA},
+          ))
+            held(layer).single.$2,
+        ],
+        ['1', '2'],
+      );
+    });
+
     test('but none another column has', () {
       expect(
         laidOn(DigitalSheetBlock.cell, brought: {rowA}, spokenFor: {rowA}),

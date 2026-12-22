@@ -27,11 +27,15 @@ enum DigitalSheetBlock {
   action,
   cell;
 
+  /// The block a cel row called as a column of either is of.
+  static DigitalSheetBlock of(Layer row) =>
+      layerTakesTheCelBlock(row) ? cell : action;
+
   /// Whether [row] is of this block's — one [layerTakesSheetCelColumn]
   /// answers for, whether its sheet switch is on or off.
   bool holds(Layer row) =>
       layerTakesSheetCelColumn(row.copyWith(onTimesheet: true)) &&
-      layerTakesTheCelBlock(row) == (this == cell);
+      of(row) == this;
 
   /// The label a row made for the block is born with: the one that puts it
   /// there ([layerTakesTheCelBlock]).
@@ -443,6 +447,12 @@ final RegExp _numberAtTheEnd = RegExp(r'\d+$');
 /// them there is a column for, not whose the first column is: a sheet of ours
 /// has a column for the blank one too, and laid again it changes nothing.
 ///
+/// Of those, the ones of the stage the block is a sheet of ([bornLabel]: 원화,
+/// 동화) are before the block's other rows: 🐛2026-12-22 (상담) the LO and the
+/// 원화 of a cut brought with its sheet, and the LO took the timing — it
+/// stands first, as `01_LO` does before `02_原画`; 18 of 60 real cuts have
+/// both.
+///
 /// They are the rows of the block the file [said] they are of. Where it says
 /// neither they are both blocks', and of a 원화 A and a 동화 A alike in all
 /// that, the 원화 one is the one (판단 = 관제, 유저가 맡김 2026-12-20:
@@ -494,10 +504,13 @@ List<Layer> _rowsForColumns(
     final asSought = [
       for (final hasAPicture in [true, false])
         for (final block in blocks)
-          ...group.where(
-            (row) =>
-                pictured.contains(row.id) == hasAPicture && block.holds(row),
-          ),
+          for (final ofItsStage in [true, false])
+            ...group.where(
+              (row) =>
+                  pictured.contains(row.id) == hasAPicture &&
+                  block.holds(row) &&
+                  (row.mark.process == block.bornLabel.process) == ofItsStage,
+            ),
     ];
     for (final same in _sameNames) {
       take(asSought, same);

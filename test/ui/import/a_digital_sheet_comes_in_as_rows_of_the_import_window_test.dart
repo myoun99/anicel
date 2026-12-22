@@ -674,6 +674,38 @@ void main() {
       });
     }
 
+    // 상담 2026-12-22: the timing went to the LO, which is listed first.
+    testWidgets('🎯the LO and the 원화 of a cut with its 원화 sheet: the 원화 is '
+        'the one timed', (tester) async {
+      final lo = await drawn(tester, '01_LO', ['A1', 'A2'], red: 0x30);
+      final key = await drawn(tester, '02_原画', ['A1', 'A2']);
+      final session = await open(
+        tester,
+        [
+          ...lo,
+          ...key,
+          writeXdts(
+            'c012.xdts',
+            cut('12', [
+              row('A', [('2', 6), ('1', 6)]),
+            ], duration: 12),
+          ),
+        ],
+        cuts: [cut('12', const [], duration: 12)],
+      );
+      await import(tester);
+      expect(
+        {
+          for (final came in session.requireActiveCut.layers)
+            came.mark.process: blocks(came),
+        },
+        {
+          LayerProcess.layout: ['0+1 1', '1+1 2'],
+          LayerProcess.key: ['0+6 2', '6+6 1'],
+        },
+      );
+    });
+
     testWidgets('a cel whose letter could be a corrector\'s, of a size of its '
         'own, is still its column\'s', (tester) async {
       final pictures = (await tester.runAsync(
@@ -1019,6 +1051,11 @@ void main() {
       expect(session.repository.requireProject(), before);
       expect(drawnIn(session, 'row-A'), {'1': 0x10, '2': 0x11});
       expect(session.activeLayerId, const LayerId('row-A'));
+      expect(
+        session.layerById(const LayerId('row-A'))!.mark,
+        const LayerMark(process: LayerProcess.key),
+        reason: 'their names say no stage: the row\'s own stands',
+      );
 
       session.historyManager.undo();
       expect(drawnIn(session, 'row-A'), {'1': 0, '2': 0});
@@ -1041,6 +1078,126 @@ void main() {
       await import(tester);
       expect(session.requireActiveCut.layers, hasLength(2));
       expect(drawnIn(session, 'row-B'), {'1': 0x21});
+    });
+
+    // 상담 2026-12-22: a sheet laid first, and the LO and the 원화 of its cut
+    // brought after it.
+    // The A a new cut has is an LO, and a 원화 sheet's A is laid on it
+    // (검증/서피스 2026-12-22, 16 real cuts of 16).
+    testWidgets('🎯of two stages of a row, the one its block is a sheet of goes '
+        'in them, whichever is listed first and whatever the row is labelled — '
+        'the other is a layer of its own', (tester) async {
+      final lo = await drawn(tester, '01_LO', ['A1', 'A2'], red: 0x30);
+      final key = await drawn(tester, '02_原画', ['A1', 'A2']);
+      final born = timed();
+      for (final (paths, label) in [
+        ([...lo, ...key], LayerProcess.key),
+        ([...key, ...lo], LayerProcess.key),
+        ([...lo, ...key], LayerProcess.layout),
+      ]) {
+        final session = await brought(
+          tester,
+          paths,
+          cuts: [
+            born.copyWith(
+              layers: [
+                for (final layer in born.layers)
+                  layer.copyWith(mark: LayerMark(process: label)),
+              ],
+            ),
+          ],
+        );
+        expect(says(tester, 'into', key.first), strings.imIntoBlankCelsOf('A'));
+        expect(says(tester, 'into', lo.first), strings.imIntoNewLayer);
+        expect([
+          for (final answer in offered(tester, 'into', lo.first)) '$answer',
+        ], isNot(contains('blank-cels')));
+        await import(tester);
+        expect(drawnIn(session, 'row-A'), {'1': 0x10, '2': 0x11});
+        expect(
+          session.layerById(const LayerId('row-A'))!.mark.process,
+          LayerProcess.key,
+        );
+        final came = session.requireActiveCut.layers.singleWhere(
+          (layer) =>
+              layer.name == 'A' && layer.mark.process == LayerProcess.layout,
+        );
+        expect(drawnIn(session, came.id.value), {'1': 0x30, '2': 0x31});
+        expect(session.requireActiveCut.layers, hasLength(3));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets('and the other goes in them where that one is sent elsewhere, '
+        'or is not to come in', (tester) async {
+      final lo = await drawn(tester, '01_LO', ['A1', 'A2'], red: 0x30);
+      final key = await drawn(tester, '02_原画', ['A1', 'A2']);
+      final session = await brought(tester, [...lo, ...key]);
+      final fills = strings.imIntoBlankCelsOf('A');
+      await answer(
+        tester,
+        'into',
+        key.first,
+        ImportDestination.activeCutLayer.name,
+      );
+      expect(says(tester, 'into', lo.first), fills);
+      await answer(tester, 'into', key.first, 'blank-cels');
+      expect(says(tester, 'into', lo.first), strings.imIntoNewLayer);
+      table(tester).onSwitched!([key.first], false);
+      await tester.pump();
+      expect(says(tester, 'into', lo.first), fills);
+      await import(tester);
+      expect(drawnIn(session, 'row-A'), {'1': 0x30, '2': 0x31});
+      expect(
+        session.layerById(const LayerId('row-A'))!.mark,
+        const LayerMark(process: LayerProcess.layout),
+        reason: 'it holds the LO, as the row they come in as does',
+      );
+      session.historyManager.undo();
+      expect(
+        session.layerById(const LayerId('row-A'))!.mark,
+        const LayerMark(process: LayerProcess.key),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('🚨two of one name that are no run, each of a size of its '
+        'own, are each in its own cel — pressed before their sizes are read '
+        'too', (tester) async {
+      final pictures = (await tester.runAsync(
+        () async => [
+          await writeSolidPng(temp, 'A1.png', rgba: 0x102233FF),
+          await writeSolidPng(temp, 'A2.png', rgba: 0x112233FF, width: 16),
+          await writeSolidPng(temp, 'B1.png', rgba: 0x212233FF),
+        ],
+      ))!;
+      final session = await brought(tester, pictures);
+      await import(tester);
+      expect(drawnIn(session, 'row-A'), {'1': 0x10, '2': 0x11});
+      expect(drawnIn(session, 'row-B'), {'1': 0x21});
+      expect(session.requireActiveCut.layers, hasLength(2));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      await brought(tester, pictures);
+      final measured = await settleAsync(
+        tester,
+        () => table(tester).rows.length == 3,
+        step: const Duration(milliseconds: 50),
+      );
+      expect(measured, isTrue, reason: 'the premise: three rows');
+      for (final (path, name) in [
+        (pictures.first, 'A'),
+        (pictures[1], 'A'),
+        (pictures.last, 'B'),
+      ]) {
+        expect(
+          says(tester, 'into', path),
+          strings.imIntoBlankCelsOf(name),
+          reason: path,
+        );
+      }
     });
 
     testWidgets('and one there is no cel for is in the row on no frame, and '
@@ -1178,7 +1335,7 @@ void main() {
       expect(
         await session.importDoors.fillBlankCels(
           files: [(path: pictures.first, label: '1')],
-          row: const LayerId('row-A'),
+          spot: const BlankCelsSpot(LayerId('row-A')),
           fit: MediaFitMode.none,
         ),
         isNull,
