@@ -56,6 +56,7 @@ import '../../services/import/import_layer_spot.dart';
 import '../../services/import/cel_picture.dart';
 import '../../services/import/media_identity_reader.dart';
 import '../../services/import/media_import_planner.dart';
+import '../../services/import/picture_print.dart';
 import '../../services/import/placed_names.dart';
 import '../../services/import/psd_expand_import.dart';
 import '../../services/import/raster_cel_import.dart';
@@ -391,10 +392,10 @@ class ProjectImportDoors {
       assets = plan.assets;
     } else {
       // Animated (GIF): frames become cels with duplicate folding; the
-      // fingerprint is a cheap fold over each frame's RGBA bytes.
+      // fingerprint is each frame's print.
       final fingerprints = <Object?>[];
       for (final frame in decoded) {
-        fingerprints.add(_foldBytes(await frame.picture.straightRgba()));
+        fingerprints.add(_printOf(await frame.picture.straightRgba()));
       }
       final plan = planSequenceLayer(
         sourceFiles: List<String>.filled(decoded.length, source),
@@ -545,7 +546,7 @@ class ProjectImportDoors {
     return true;
   }
 
-  /// What the fold reads of each of [sources]' pictures ([_foldBytes]), and
+  /// What the fold reads of each of [sources]' pictures ([_printOf]), and
   /// the first one's size — [picturesAtOnce] read at a time, each told to
   /// [onRead] as `done` of `total` once it is; null when one does not read.
   ///
@@ -594,7 +595,7 @@ class ProjectImportDoors {
     try {
       // A picture held off the engine is read here, not at its decode.
       final pixels = await still.straightRgba();
-      return (size: still.size, fingerprint: _foldBytes(pixels));
+      return (size: still.size, fingerprint: _printOf(pixels));
     } on Object {
       return null;
     } finally {
@@ -2313,14 +2314,13 @@ class ProjectImportDoors {
     return end;
   }
 
-  Object _foldBytes(Uint8List pixels) {
-    // Every 4th PIXEL, all four channels — a fold that read one channel
-    // would merge frames whose change hides in the others.
-    final data = ByteData.sublistView(pixels);
-    var hash = 0x811c9dc5;
-    for (var i = 0; i + 3 < data.lengthInBytes; i += 16) {
-      hash = (hash ^ data.getUint32(i)) * 0x01000193 & 0xFFFFFFFF;
-    }
-    return Object.hash(hash, data.lengthInBytes);
-  }
+  /// What says a picture is the one before it again, and folds into its hold:
+  /// every byte of [pixels] ([PicturePrinter]).
+  ///
+  /// 🐛One pixel of every four was read — on a picture a multiple of four
+  /// wide, the same columns of every row — so a picture that differed only
+  /// between them was taken for the one before and never came in, with
+  /// nothing said (검증 2026-12-22).
+  PicturePrint _printOf(Uint8List pixels) =>
+      (PicturePrinter()..add(0, pixels)).print;
 }
