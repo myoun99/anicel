@@ -3642,9 +3642,29 @@ class GpuPlan implements _OfAnEngine {
     );
   }
 
+  /// Adds to effect chain [chain] what the picture it reads casts, [right]
+  /// and [down] whole pixels from it: [colour] (R|G<<8|B<<16), as opaque
+  /// there as [share] of 65535 of the picture — what fx Drop Shadow blurs.
+  void chainCast(
+    int chain, {
+    required int colour,
+    required int share,
+    required int right,
+    required int down,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainCast(
+        _plan,
+        chain,
+        _words(arena, [colour, share, right, down]),
+      ),
+    ),
+  );
+
   /// Adds to effect chain [chain] fx Glow's light, which the op before it
   /// put, laid with what the op [back] before this one was handed, as
-  /// [glow] says — its ten words (`glow.wgsl`).
+  /// [glow] says — its ten words (`glow.wgsl`) —, or fx Drop Shadow's
+  /// shadow so.
   void chainGlow(int chain, List<int> glow, {required int back}) {
     if (glow.length != 10) {
       throw ArgumentError('a glow of ${glow.length} words, not 10');

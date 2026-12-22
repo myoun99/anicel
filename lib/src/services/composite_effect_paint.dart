@@ -10,12 +10,14 @@ import '../core/channel_tables.dart';
 import '../core/color_change.dart';
 import '../core/color_matrix.dart';
 import '../models/canvas_size.dart';
+import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
 import '../models/levels_channel.dart';
 import '../models/layer_id.dart';
 import 'camera_lens_blur_passes.dart';
 import 'cel_source_effect_pass.dart';
 import 'directional_blur_passes.dart';
+import 'drop_shadow.dart';
 import 'fx_plugin_values.dart' show fxPluginRowsOf, fxPluginValuesOf;
 import 'glow.dart';
 import 'shaded_passes.dart';
@@ -232,9 +234,9 @@ final class _StepPart extends _PaintPart {
   /// How far past its input it paints.
   final double reach;
 
-  /// How far past what is drawn it paints, across and down
+  /// How far past what is drawn it paints, a side at a time
   /// ([EffectStepLead.spread]).
-  final (int, int)? spread;
+  final EdgeInsets? spread;
 }
 
 /// A blur that reads past the paper's edge as its [BlurEdge] has it and
@@ -352,6 +354,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.directionalBlur => _directionalBlurPart(effect),
     EffectKind.radialBlur => _radialBlurPart(effect, paper),
     EffectKind.cameraLensBlur => _cameraLensBlurPart(effect, paper),
+    EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.glow => _glowPart(effect),
     // ⛔A KEY IS A LEAD OF THE PLAN, NEVER A PAINT: `resolveCompositeEffectPlan`
     // takes each into a `KeyRun` before a paint is resolved. A color key
@@ -541,7 +544,29 @@ _PaintPart _glowPart(ResolvedLayerEffect effect) {
         radius: glow.reach,
         edge: BlurEdge.black,
       ),
-    PaintedGlow(glow, back: glow.reach > 0 ? 2 : 1),
+    PaintedGlow(
+      operation: glow.operation.mode,
+      light: glow.light,
+      back: glow.reach > 0 ? 2 : 1,
+    ),
+  ]);
+}
+
+/// A drop shadow: what the picture casts, that blurred — not where it is as
+/// hard as it falls — and the picture laid over it, but where the shadow is
+/// all that is asked for.
+_PaintPart _shadowPart(ResolvedLayerEffect effect) {
+  final shadow = DropShadow.of(effect);
+  return _SpatialPart([
+    PaintedCast(shadow),
+    if (shadow.reach > 0)
+      GaussianBlur(
+        across: shadow.reach,
+        down: shadow.reach,
+        edge: BlurEdge.black,
+      ),
+    if (!shadow.isAlone)
+      PaintedGlow.pictureOver(back: shadow.reach > 0 ? 2 : 1),
   ]);
 }
 
@@ -552,7 +577,7 @@ sealed class PaintedEffect {
 
   /// How far past what is drawn it draws, as [EffectStepLead.spread] — null
   /// where it shows what is clear, all over the paper.
-  (int, int)? get spread => (0, 0);
+  EdgeInsets? get spread => EdgeInsets.zero;
 }
 
 /// The colour effects standing together, folded into one 4×5 matrix.
@@ -579,7 +604,7 @@ final class PaintedTables extends PaintedEffect {
   final ChannelTables tables;
 
   @override
-  (int, int)? get spread => tables.showsTheClear ? null : super.spread;
+  EdgeInsets? get spread => tables.showsTheClear ? null : super.spread;
 }
 
 /// fx Gaussian Blur at a draw's scale ([_blurPart]) as the engine takes it:
@@ -641,7 +666,13 @@ final class GaussianBlur extends PaintedEffect {
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
 
   @override
-  (int, int) get spread => wholeReach;
+  EdgeInsets get spread {
+    final (x, y) = wholeReach;
+    return EdgeInsets.symmetric(
+      horizontal: x.toDouble(),
+      vertical: y.toDouble(),
+    );
+  }
 }
 
 /// The bright part of a picture, past the threshold of its three [words]
@@ -652,12 +683,46 @@ final class PaintedBright extends PaintedEffect {
   final List<int> words;
 }
 
-/// A glow's light — what the effect before it made — laid with the picture
-/// that the one [back] before it was handed ([Glow.light], `Op::Glow`).
-final class PaintedGlow extends PaintedEffect {
-  const PaintedGlow(this.glow, {required this.back});
+/// What a picture casts ([DropShadow]): what a drop shadow's Gaussian blurs
+/// (`Op::Cast`).
+final class PaintedCast extends PaintedEffect {
+  const PaintedCast(this.shadow);
 
-  final Glow glow;
+  final DropShadow shadow;
+
+  /// To the sides it falls to, alone: the picture is still to be laid over
+  /// it, so what is drawn is where either lies.
+  @override
+  EdgeInsets get spread => EdgeInsets.fromLTRB(
+    math.max(0, -shadow.right).toDouble(),
+    math.max(0, -shadow.down).toDouble(),
+    math.max(0, shadow.right).toDouble(),
+    math.max(0, shadow.down).toDouble(),
+  );
+}
+
+/// A glow's light — what the effect before it made — laid with the picture
+/// that the one [back] before it was handed (`Op::Glow`), or a shadow under
+/// it.
+final class PaintedGlow extends PaintedEffect {
+  const PaintedGlow({
+    required this.operation,
+    required this.light,
+    required this.back,
+  });
+
+  /// The picture over what the effect before it made: one over a light at
+  /// its own strength, which is laid on nothing by itself.
+  const PaintedGlow.pictureOver({required this.back})
+    : operation = null,
+      light = const [0, 1, 0, 0, 0, 0, 0, 0, 0x8000];
+
+  /// What the picture is laid onto the light by; null for the light alone
+  /// ([GlowOperation.mode]).
+  final LayerBlendMode? operation;
+
+  /// The words of `glow.wgsl` after its operation ([Glow.light]).
+  final List<int> light;
   final int back;
 }
 
@@ -739,7 +804,10 @@ _PaintPart _directionalBlurPart(ResolvedLayerEffect effect) {
     reach: past(1),
     spread: BlurEdge.of(effect).keepsToThePaper
         ? null
-        : (past(dx).ceil(), past(dy).ceil()),
+        : EdgeInsets.symmetric(
+            horizontal: past(dx).ceilToDouble(),
+            vertical: past(dy).ceilToDouble(),
+          ),
   );
 }
 
@@ -906,11 +974,11 @@ List<double> onionTintColorMatrix(int argb) {
 sealed class EffectStepLead {
   const EffectStepLead();
 
-  /// How far past what is drawn it draws, in whole pixels across and down —
-  /// null where it may draw anywhere in its picture, whatever is drawn
-  /// there: a blur that repeats the paper's edge, one round a point, a
-  /// step run apart.
-  (int, int)? get spread;
+  /// How far past what is drawn it draws, in whole pixels a side — null
+  /// where it may draw anywhere in its picture, whatever is drawn there: a
+  /// blur that repeats the paper's edge, one round a point, a step run
+  /// apart.
+  EdgeInsets? get spread;
 }
 
 /// The colour keys standing together in the chain: a draw a key, each over
@@ -923,7 +991,7 @@ final class KeyRun extends EffectStepLead {
 
   /// Keys take away alone.
   @override
-  (int, int) get spread => (0, 0);
+  EdgeInsets get spread => EdgeInsets.zero;
 }
 
 /// An effect that reads past the pixel and that no `ui.ImageFilter` carries:
@@ -950,7 +1018,7 @@ final class ShadedEffect extends EffectStepLead {
   final ResolvedLayerEffect effect;
 
   @override
-  final (int, int)? spread;
+  final EdgeInsets? spread;
 }
 
 /// A blur repeating the paper's edge pixels past it and cut to it — a
@@ -971,7 +1039,7 @@ final class PaperEdgeEffect extends EffectStepLead {
   final ResolvedLayerEffect effect;
 
   @override
-  (int, int)? get spread => null;
+  EdgeInsets? get spread => null;
 }
 
 /// A plugin's effect past a cel's own pixels (🗣️I-132-Q34 a), run over the
@@ -985,7 +1053,7 @@ final class PluginEffect extends EffectStepLead {
   final ResolvedLayerEffect effect;
 
   @override
-  (int, int)? get spread => null;
+  EdgeInsets? get spread => null;
 }
 
 /// One raster a chain takes before the draw that composites it — more than
@@ -1186,22 +1254,24 @@ CompositeEffectPlan resolveCompositeEffectPlan(
   );
 }
 
-/// How far [painted] paints past its input: each Gaussian's reach, summed,
-/// as each blurs what the one before it made.
+/// How far [painted] paints past its input: how far each does
+/// ([PaintedEffect.spread]), summed, as each reads what the one before it
+/// made — and none for one that shows what is clear, which has all of the
+/// paper ([CompositeEffectPlan.clearShown]).
 EdgeInsets _reachOf(List<PaintedEffect> painted) => painted.fold(
   EdgeInsets.zero,
-  (reach, each) =>
-      each is GaussianBlur ? reach + EdgeInsets.all(each.reach) : reach,
+  (reach, each) => reach + (each.spread ?? EdgeInsets.zero),
 );
 
-/// Whether [painted] changes a pixel: a Gaussian, a colour change, tables
-/// and a glow do, a colour where it is not the identity — a bright part is
-/// there for its glow, and a mix lays over what one of those made.
+/// Whether [painted] changes a pixel: a Gaussian, a colour change, tables,
+/// a cast and a glow do, a colour where it is not the identity — a bright
+/// part is there for its glow, and a mix lays over what one of those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
     GaussianBlur() ||
     PaintedChange() ||
     PaintedTables() ||
+    PaintedCast() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
     PaintedBright() || PaintedMix() => false,

@@ -1049,6 +1049,66 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// AE's Drop Shadow: one colour under the picture, fallen Distance pixels
+  /// from it along Direction — up at 0, and clockwise — and blurred by
+  /// Softness; with Shadow Only, that alone (`DropShadow`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first values are AE's, its opacity in the
+  /// percent AE shows it in.
+  dropShadow(
+    'dropShadow',
+    label: 'Drop Shadow',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'shadowColor',
+        label: 'Shadow Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec(
+        id: 'shadowOpacity',
+        label: 'Opacity',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'shadowDirection',
+        label: 'Direction',
+        defaultValue: 135,
+        minimum: -1800,
+        maximum: 1800,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'shadowDistance',
+        label: 'Distance',
+        defaultValue: 5,
+        minimum: 0,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'shadowSoftness',
+        label: 'Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(id: 'shadowOnly', label: 'Shadow Only'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.perspective,
+  ),
+
   /// AE's Glow: the bright part of the picture — past Glow Threshold, in
   /// its colours or its alpha as Glow Based On says — blurred by Glow
   /// Radius and laid with the picture, in its own colours or in two, Color A
@@ -1605,9 +1665,10 @@ enum EffectKind {
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
-  /// tint, the fill and the glow, which do as they are added what AE's do,
-  /// the mask, which cuts by its shape once one is drawn, and a plugin's,
-  /// whose defaults are the plugin's to mean ([ResolvedLayerEffect.isNoOp]).
+  /// tint, the fill, the drop shadow and the glow, which do as they are
+  /// added what AE's do, the mask, which cuts by its shape once one is
+  /// drawn, and a plugin's, whose defaults are the plugin's to mean
+  /// ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
 
   /// Whether this kind filters the row's SOUND, not its picture — a sound
@@ -1674,6 +1735,7 @@ enum EffectKind {
     directionalBlur ||
     radialBlur ||
     cameraLensBlur ||
+    dropShadow ||
     glow ||
     colorKey => true,
     // A mask's own Opacity is how much of the row its shape shows, AE's
@@ -1693,7 +1755,8 @@ enum EffectKind {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
     changeColor || changeToColor || levels => false,
-    blur || directionalBlur || radialBlur || glow => false,
+    blur || directionalBlur || radialBlur => false,
+    dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
@@ -1740,6 +1803,7 @@ enum EffectCategory {
   colorCorrection(label: 'Color Correction'),
   generate(label: 'Generate'),
   keying(label: 'Keying'),
+  perspective(label: 'Perspective'),
   stylize(label: 'Stylize'),
   text(label: 'Text');
 

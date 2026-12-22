@@ -119,6 +119,7 @@ void main() {
             EffectKind.fill,
             EffectKind.colorKey,
             EffectKind.mask,
+            EffectKind.dropShadow,
             EffectKind.glow,
             EffectKind.celNumber,
           ],

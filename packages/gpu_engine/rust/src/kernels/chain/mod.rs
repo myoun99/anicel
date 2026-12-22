@@ -12,8 +12,9 @@
 //! pass, unrounded (`effects::blur::colour`, I-226 ①), as a colour change
 //! and tables always are; a blur is its kernel's (`effects::blur`). An
 //! effect of more ops than one — a glow's bright part, its blur, the light
-//! laid with the picture — lays against what its first was handed
-//! ([`Against::Back`]). A plan names a chain on a row or on a buffer's close
+//! laid with the picture; a shadow's cast, its blur, the picture over it —
+//! lays against what its first was handed ([`Against::Back`]). A plan names
+//! a chain on a row or on a buffer's close
 //! ([`Chained`]), and the executor runs it before it walks the steps,
 //! laying what it puts as a row ([`laid_as`]): a row's chain runs in the
 //! row's own space, before its pose, and a folder's on the canvas
@@ -33,6 +34,8 @@
 #[cfg(test)]
 mod glow_tests;
 #[cfg(test)]
+mod shadow_tests;
+#[cfg(test)]
 pub(crate) mod tests;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -44,7 +47,7 @@ use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
 use crate::kernels::effects::blur::colour::{Colour, ColourPass};
-use crate::kernels::effects::{BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, MATRIX_WORDS, Tables};
+use crate::kernels::effects::{BRIGHT_WORDS, CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, MATRIX_WORDS, Tables};
 use crate::kernels::effects::blur::glow::GlowPass;
 use crate::kernels::effects::blur::mix::{Laying, MixPass};
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
@@ -67,9 +70,13 @@ pub(crate) enum Op<'a> {
     /// A threshold's words (`effects::bright_words`): the bright part of
     /// what it reads, for fx Glow to blur.
     Bright([u32; BRIGHT_WORDS]),
+    /// What its picture casts (`effects::cast_words`): one colour, fallen
+    /// so many pixels away, for fx Drop Shadow to blur.
+    Cast([u32; CAST_WORDS]),
     /// fx Glow's light — what the op before it put, the bright part
     /// blurred — laid as its words say (`effects::glow_words`) with what
-    /// the op `against` names was handed: its own effect's picture.
+    /// the op `against` names was handed: its own effect's picture. Or fx
+    /// Drop Shadow's shadow, its picture over it.
     Glow { glow: [u32; GLOW_WORDS], against: Against },
     /// A run of colour keys, keyed as a row's are (`KeyChain`): every key
     /// against the alpha of what the op reads, a run longer than
@@ -304,7 +311,7 @@ impl<'a> Op<'a> {
     /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
     /// Camera Lens Blur, whose passes read and put through held.wgsl, a
     /// colour matrix, whose pass does where it meets one, and a colour
-    /// change, tables and a bright part, whose pass always does
+    /// change, tables, a bright part and a cast, whose pass always does
     /// ([`ColourPass`]), a mix and a glow, which read what was put as it
     /// lies ([`Laying`]),
     /// a read for a lens run apart, which keeps what it is handed for the
@@ -327,6 +334,7 @@ impl<'a> Op<'a> {
                 | Op::Change(_)
                 | Op::Tables(_)
                 | Op::Bright(_)
+                | Op::Cast(_)
                 | Op::Glow { .. }
                 | Op::Mix { .. }
                 | Op::Read { unrounded: true, .. }
@@ -596,6 +604,7 @@ impl Chain {
             Op::Change(change) => self.colour.run(engine, (tiles, rect, hands), Colour::Change(change)),
             Op::Tables(tables) => self.colour.run(engine, (tiles, rect, hands), Colour::Tables(tables)),
             Op::Bright(bright) => self.colour.run(engine, (tiles, rect, hands), Colour::Bright(bright)),
+            Op::Cast(cast) => self.colour.run(engine, (tiles, rect, hands), Colour::Cast(cast)),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
             Op::Line { plate, edge, passes } => {

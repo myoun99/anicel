@@ -338,6 +338,39 @@ void main() {
     ]);
   });
 
+  test('Drop Shadow is AE\'s own, its opacity of 255 for our hundred', () {
+    final shadow = aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: EffectKind.dropShadow,
+        parameters: {
+          for (final MapEntry(:key, :value) in const {
+            'shadowOpacity': 40.0,
+            'shadowDirection': 210.0,
+            'shadowDistance': 12.5,
+            'shadowSoftness': 7.0,
+            'shadowOnly': 1.0,
+          }.entries)
+            key: EffectParameter(value: value),
+        },
+        colors: {
+          'shadowColor': PropertyTrack<int>(
+            keys: {0: const PropertyKey<int>(0xFF336699)},
+          ),
+        },
+      ),
+    );
+    expect(shadow.matchName, 'ADBE Drop Shadow');
+    expect(
+      [
+        for (final number in const ['0002', '0003', '0004', '0005', '0006'])
+          still(shadow, number).single,
+      ],
+      [closeTo(102, 1e-9), 210, 12.5, 7, 1],
+    );
+    expect(still(shadow, '0001'), [0.2, 0.4, 0.6, 1]);
+  });
+
   test('Radial Blur takes the app\'s values as they are, its centre at '
       'rest the paper\'s middle, Best AE\'s High', () {
     final ae = aeOf(

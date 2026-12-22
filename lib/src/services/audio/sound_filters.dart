@@ -216,6 +216,7 @@ SoundFilter soundFilterOf(ResolvedLayerEffect sample) => switch (sample.kind) {
   EffectKind.levels ||
   EffectKind.changeColor ||
   EffectKind.changeToColor ||
+  EffectKind.dropShadow ||
   EffectKind.glow ||
   EffectKind.tint ||
   EffectKind.fill ||

@@ -1,13 +1,14 @@
 //! A chain's colour matrix where a blur hands it a plane or it hands one
-//! to a blur, and its colour changes, its tables and a glow's bright part
-//! wherever they stand (colour.wgsl) — no blur, but kept with them, as it
-//! reads and stores a pixel as they do (held.wgsl).
+//! to a blur, and its colour changes, its tables, a glow's bright part and
+//! what a picture casts wherever they stand (colour.wgsl) — no blur, but
+//! kept with them, as it reads and stores a pixel as they do (held.wgsl).
 
 use super::{Dispatch, GROUP, Hands, TileRect, compile, run};
 use crate::device::Engine;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
-    BRIGHT_WGSL, BRIGHT_WORDS, CHANGE_WGSL, CHANGE_WORDS, MATRIX_WGSL, MATRIX_WORDS, TABLES_WGSL, Tables,
+    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, MATRIX_WGSL, MATRIX_WORDS, TABLES_WGSL,
+    Tables,
 };
 use crate::kernels::shared::{LUMA_WGSL, room, words_buffer};
 
@@ -22,6 +23,8 @@ pub(crate) enum Colour<'a> {
     Bright(&'a [u32; BRIGHT_WORDS]),
     /// Each channel through a table of its own ([`Tables`]).
     Tables(&'a Tables),
+    /// What the picture casts (`effects::cast_words`).
+    Cast(&'a [u32; CAST_WORDS]),
 }
 
 pub(crate) struct ColourPass {
@@ -29,6 +32,7 @@ pub(crate) struct ColourPass {
     change: wgpu::ComputePipeline,
     bright: wgpu::ComputePipeline,
     tables: wgpu::ComputePipeline,
+    cast: wgpu::ComputePipeline,
 }
 
 impl ColourPass {
@@ -40,6 +44,7 @@ impl ColourPass {
             change: entry("change_run"),
             bright: entry("bright_run"),
             tables: entry("tables_run"),
+            cast: entry("cast_run"),
         }
     }
 
@@ -57,6 +62,7 @@ impl ColourPass {
             Colour::Matrix(words) => (&self.matrix, words.to_vec()),
             Colour::Change(words) => (&self.change, words.to_vec()),
             Colour::Bright(words) => (&self.bright, words.to_vec()),
+            Colour::Cast(words) => (&self.cast, words.to_vec()),
             Colour::Tables(of) => {
                 let held = words_buffer(engine, "channel tables", &of.words[..], wgpu::BufferUsages::STORAGE);
                 tables = Some(held);

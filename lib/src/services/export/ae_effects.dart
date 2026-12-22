@@ -65,6 +65,7 @@ AeEffect? aeEffectOf(
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
     EffectKind.cameraLensBlur => kin.cameraLensBlur(),
+    EffectKind.dropShadow => kin.dropShadow(),
     EffectKind.glow => kin.glow(),
     EffectKind.colorKey => kin.linearColorKey(),
     // After Effects' masks are its layer's own, no effect of it: [aeMaskOf].
@@ -287,6 +288,15 @@ class _AeKin {
     '0021': _repeatEdgePixels(),
     '0022': _flag('useLinearWorkingSpace'),
   }, nearer: _edgeNearer());
+
+  AeEffect dropShadow() => _ae('ADBE Drop Shadow', {
+    '0001': _color('shadowColor'),
+    '0002': _number((at) => at.parameter('shadowOpacity') * 2.55),
+    '0003': _same('shadowDirection'),
+    '0004': _same('shadowDistance'),
+    '0005': _same('shadowSoftness'),
+    '0006': _flag('shadowOnly'),
+  });
 
   AeEffect glow() => _ae('ADBE Glo2', {
     '0001': _menu('glowBasedOn'),

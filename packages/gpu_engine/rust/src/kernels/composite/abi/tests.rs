@@ -354,6 +354,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     ];
     let picture = [0, 0, 2 * TILE as i32, TILE as i32];
     let (bright, glow) = ([1, 9000, 40000], [6, 1, 2, 777, 2, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]);
+    let (cast, over) = ([0x204060, 50000, 7, -5i32 as u32], [32, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000]);
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {
@@ -389,6 +390,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(across, 0);
         assert_eq!(gpu_engine_plan_chain_bright(plan, 1, bright.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_glow(plan, 1, glow.as_ptr(), 2), 0);
+        assert_eq!(gpu_engine_plan_chain_cast(plan, 1, cast.as_ptr()), 0);
+        assert_eq!(gpu_engine_plan_chain_glow(plan, 1, over.as_ptr(), 1), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 0), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 7), -1, "a map the plan has not");
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 0, 0), -1, "a mix past whole");
@@ -450,6 +453,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 edge: Edge::Wrap,
                 puts: wide,
             }), Op::Bright(bright), Op::Glow { glow, against: Against::Back(2) },
+            Op::Cast(cast), Op::Glow { glow: over, against: Against::Back(1) },
             Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
@@ -554,6 +558,8 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert_eq!(gpu_engine_plan_chain_change(plan, 0, [0; 12].as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_bright(plan, 0, [4, 0, 1].as_ptr()), -1);
         assert!(last_error().contains("a threshold word"), "{}", last_error());
+        assert_eq!(gpu_engine_plan_chain_cast(plan, 0, [1 << 24, 0, 0, 0].as_ptr()), -1);
+        assert!(last_error().contains("a cast word"), "{}", last_error());
         let glow = [1, 1, 1, 0, 0, 0, 0, 0, 0, 1];
         assert_eq!(gpu_engine_plan_chain_glow(plan, 0, glow.as_ptr(), 0), -1);
         assert!(last_error().contains("no op's picture"), "{}", last_error());

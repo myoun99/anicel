@@ -264,6 +264,7 @@ void main() {
       'fx-category-colorCorrection',
       'fx-category-generate',
       'fx-category-keying',
+      'fx-category-perspective',
       'fx-category-stylize',
       'fx-category-text',
     ]);
@@ -301,6 +302,7 @@ void main() {
         ],
         'fx-category-generate': ['add-effect-fill'],
         'fx-category-keying': ['add-effect-linearColorKey', 'add-effect-mask'],
+        'fx-category-perspective': ['add-effect-dropShadow'],
         'fx-category-stylize': ['add-effect-glow'],
         'fx-category-text': ['add-effect-celNumber'],
       },
@@ -334,6 +336,7 @@ void main() {
         'カラー補正',
         '描画',
         'キーイング',
+        '遠近',
         'スタイライズ',
         'テキスト',
       ],

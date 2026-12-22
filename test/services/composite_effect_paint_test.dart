@@ -565,6 +565,119 @@ void main() {
     });
   });
 
+  group('Drop Shadow', () {
+    ResolvedLayerEffect shadow(Map<String, double> lanes, {double? share}) {
+      final all = fx(EffectKind.dropShadow, lanes);
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+      );
+    }
+
+    test('is what the picture casts, that blurred, and the picture its '
+        'first was handed over it', () {
+      final painted = paintedEffectsOf([
+        colour(brightness: 20),
+        shadow({'shadowSoftness': 10}),
+        colour(brightness: 10),
+      ]);
+      expect(painted, [
+        isA<PaintedColour>(),
+        isA<PaintedCast>(),
+        isA<GaussianBlur>(),
+        isA<PaintedGlow>()
+            .having((over) => over.back, 'back', 2)
+            .having((over) => over.operation, 'operation', isNull)
+            .having((over) => over.light.take(3), 'light', [0, 1, 0]),
+        isA<PaintedColour>(),
+      ]);
+      final blurred = painted[2] as GaussianBlur;
+      expect(blurred.sigmaX, closeTo(2.4, 1e-9));
+      expect(blurred.sigmaY, closeTo(2.4, 1e-9));
+      expect(blurred.edge, BlurEdge.black);
+      expect(resolveColorOnlyMatrix([shadow(const {})]), isNull);
+    });
+
+    test('as hard as it falls has no blur; all there is has no picture over '
+        'it', () {
+      expect(paintedEffectsOf([shadow(const {})]), [
+        isA<PaintedCast>(),
+        isA<PaintedGlow>().having((over) => over.back, 'back', 1),
+      ]);
+      expect(planOf([shadow(const {})]).finalEffects, hasLength(1));
+      expect(paintedEffectsOf([shadow({'shadowOnly': 1})]), [
+        isA<PaintedCast>(),
+      ]);
+      expect(planOf([shadow({'shadowOnly': 1})]).finalEffects, hasLength(1));
+      expect(
+        paintedEffectsOf([
+          shadow({'shadowOnly': 1, 'shadowSoftness': 3}),
+        ]),
+        [isA<PaintedCast>(), isA<GaussianBlur>()],
+      );
+    });
+
+    test('at a share of its opacity is mixed with what its first was '
+        'handed', () {
+      for (final (softness, alone, back) in [
+        (10.0, 0.0, 3),
+        (0.0, 0.0, 2),
+        (10.0, 1.0, 2),
+        (0.0, 1.0, 1),
+      ]) {
+        final lanes = {'shadowSoftness': softness, 'shadowOnly': alone};
+        expect(
+          paintedEffectsOf([shadow(lanes, share: 40)]).last,
+          isA<PaintedMix>()
+              .having((mix) => mix.share, 'share', 0.4)
+              .having((mix) => mix.back, 'back', back),
+        );
+      }
+    });
+
+    test('grows its buffer to the sides it falls to, and by its softness '
+        'every way', () {
+      EdgeInsets outset(double direction, {double softness = 0}) => planOf([
+        shadow({
+          'shadowDirection': direction,
+          'shadowDistance': 40,
+          'shadowSoftness': softness,
+        }),
+      ]).outsetPixels;
+      expect(outset(0), const EdgeInsets.only(top: 40));
+      expect(outset(90), const EdgeInsets.only(right: 40));
+      expect(outset(180), const EdgeInsets.only(bottom: 40));
+      expect(outset(270), const EdgeInsets.only(left: 40));
+      expect(outset(135), const EdgeInsets.only(right: 28, bottom: 28));
+      final soft = outset(90, softness: 10);
+      expect(soft.left, closeTo(7.2, 1e-9));
+      expect(soft.right, closeTo(47.2, 1e-9));
+      // One over another falls on from where the first fell.
+      expect(
+        planOf([
+          shadow({'shadowDirection': 90, 'shadowDistance': 40}),
+          blur(4),
+          fx(EffectKind.colorKey, const {}),
+          shadow({'shadowDirection': 270, 'shadowDistance': 3}),
+        ]).outsetPixels,
+        const EdgeInsets.fromLTRB(7, 4, 44, 4),
+      );
+    });
+
+    test('the eyedropper reads a pixel as if there were none', () {
+      expect(
+        pixelThroughChain(
+          [shadow(const {})],
+          red: 200,
+          green: 180,
+          blue: 10,
+          alpha: 90,
+        ),
+        (red: 200.0, green: 180.0, blue: 10.0, alpha: 90),
+      );
+    });
+  });
+
   // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — an effect's opacity
   // mixes what it makes over what it was handed: a colour's folded into
   // its matrix, a Gaussian's the mix after it.

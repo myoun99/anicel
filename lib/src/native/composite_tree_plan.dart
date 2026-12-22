@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/color_matrix.dart';
@@ -27,6 +28,7 @@ import '../services/composite_effect_paint.dart'
         GaussianBlur,
         KeyRun,
         PaintedBright,
+        PaintedCast,
         PaintedChange,
         PaintedColour,
         PaintedEffect,
@@ -638,7 +640,7 @@ class _TreePlan {
       edge: BlurEdge.black,
     );
     final drawn = _pixelsOf(tileCoordsWorldRect(tiles.keys, gpuTileSide)!);
-    final faded = _spread(drawn, feather.wholeReach);
+    final faded = _spread(drawn, feather.spread);
     final chain = reach <= 0
         ? null
         : _chainLaid([_paintedOp(feather, reads: drawn, puts: faded)], faded);
@@ -1043,9 +1045,10 @@ class _TreePlan {
   }
 
   /// The op [painted] lays on a chain: a colour, a colour change, tables —
-  /// what is clear showing as they make it on the paper alone — or a bright
-  /// part over its tiles, a Gaussian reading [reads] and putting [puts], or
-  /// what the one before made laid with an earlier picture — a glow, a mix.
+  /// what is clear showing as they make it on the paper alone —, a bright
+  /// part or what is cast over its tiles, a Gaussian reading [reads] and
+  /// putting [puts], or what the one before made laid with an earlier
+  /// picture — a glow, a mix.
   void Function(int chain) _paintedOp(
     PaintedEffect painted, {
     required (int, int, int, int) reads,
@@ -1066,17 +1069,25 @@ class _TreePlan {
       paper: _pixelsOf(paperOnWholePixels(paper)),
     ),
     PaintedBright(:final words) => (chain) => plan.chainBright(chain, words),
-    PaintedGlow(:final glow, :final back) => (chain) => plan.chainGlow(
+    PaintedCast(:final shadow) => (chain) => plan.chainCast(
       chain,
-      [
-        switch (glow.operation.mode) {
-          null => GpuBlend.alone,
-          final mode => _blendOf(mode),
-        },
-        ...glow.light,
-      ],
-      back: back,
+      colour: shadow.colour,
+      share: shadow.share,
+      right: shadow.right,
+      down: shadow.down,
     ),
+    PaintedGlow(:final operation, :final light, :final back) => (chain) =>
+        plan.chainGlow(
+          chain,
+          [
+            switch (operation) {
+              null => GpuBlend.alone,
+              final mode => _blendOf(mode),
+            },
+            ...light,
+          ],
+          back: back,
+        ),
     PaintedMix(:final share, :final back) => _mixed(share, back: back),
   };
 
@@ -1786,19 +1797,20 @@ GpuLinePass _lineOf(LineBoxPass pass) => (
 /// what draws as far past it as [spread] has drawn — all over the picture
 /// where that is null ([EffectStepLead.spread], [PaintedEffect.spread]).
 (int, int, int, int) _drawnBy(
-  (int, int)? spread,
+  EdgeInsets? spread,
   (int, int, int, int) drawn,
   (int, int, int, int) picture,
 ) => spread == null ? picture : _cutTo(picture, _spread(drawn, spread));
 
-/// [extent] and [past] it, across and down, each way.
-(int, int, int, int) _spread(
-  (int, int, int, int) extent,
-  (int, int) past,
-) {
+/// [extent] and [past] it, whole pixels a side.
+(int, int, int, int) _spread((int, int, int, int) extent, EdgeInsets past) {
   final (left, top, right, bottom) = extent;
-  final (x, y) = past;
-  return (left - x, top - y, right + x, bottom + y);
+  return (
+    left - past.left.toInt(),
+    top - past.top.toInt(),
+    right + past.right.toInt(),
+    bottom + past.bottom.toInt(),
+  );
 }
 
 /// What the next step run apart in a chain of [effects] reads is made of,

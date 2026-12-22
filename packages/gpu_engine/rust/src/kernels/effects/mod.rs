@@ -154,6 +154,20 @@ pub(crate) fn bright_words(words: [u32; BRIGHT_WORDS]) -> Option<[u32; BRIGHT_WO
     (asked < 3 && none <= 65535 && (1..=65535).contains(&way)).then_some(words)
 }
 
+/// The words of one cast (blur/colour.wgsl's `cast_run`): the colour a
+/// picture casts, R|G<<8|B<<16, how much of it the whole of an alpha
+/// casts, of 65535, and how many pixels to the right and down it falls, an
+/// i32's bits each.
+pub(crate) const CAST_WORDS: usize = 4;
+
+/// `words` as `cast_run` may run them; `None` where the colour or the share
+/// is none, or it falls 65536 pixels away or farther.
+pub(crate) fn cast_words(words: [u32; CAST_WORDS]) -> Option<[u32; CAST_WORDS]> {
+    let [colour, share, right, down] = words;
+    let near = |way: u32| (way as i32).unsigned_abs() < 1 << 16;
+    (colour < 1 << 24 && share <= 65535 && near(right) && near(down)).then_some(words)
+}
+
 /// The words of one glow as it is laid (blur/glow.wgsl's `Glow`, put.wgsl's
 /// three left out).
 pub(crate) const GLOW_WORDS: usize = 10;

@@ -1230,6 +1230,15 @@ external int planChainBright(
   Pointer<Uint32> bright,
 );
 
+@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
+  symbol: 'gpu_engine_plan_chain_cast',
+)
+external int planChainCast(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Uint32> cast,
+);
+
 @Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>, Uint32)>(
   symbol: 'gpu_engine_plan_chain_glow',
 )

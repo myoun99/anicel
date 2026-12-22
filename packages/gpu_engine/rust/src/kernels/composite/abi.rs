@@ -29,8 +29,8 @@ use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::{
-    BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, TABLES_WORDS, Tables,
-    bright_words, change_words, glow_words, matrix_words,
+    BRIGHT_WORDS, CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, TABLES_WORDS, Tables,
+    bright_words, cast_words, change_words, glow_words, matrix_words,
 };
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
@@ -1153,6 +1153,24 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_bright(plan: *mut Planned, chain:
         return -1;
     };
     plan.op(chain, Op::Bright(words), None)
+}
+
+/// Adds to effect chain `chain` what its picture casts, for a shadow to
+/// blur: `cast`, its four words as `effects::cast_words` has them. 0, or
+/// -1 where the plan has no such chain or a word is past what a cast
+/// holds; see the last error.
+///
+/// # Safety
+/// `plan` is live and `cast` holds four words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_cast(plan: *mut Planned, chain: u32, cast: *const u32) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, cast) = unsafe { (&mut *plan, *cast.cast::<[u32; CAST_WORDS]>()) };
+    let Some(words) = cast_words(cast) else {
+        fail::<()>("a cast word past what a cast holds");
+        return -1;
+    };
+    plan.op(chain, Op::Cast(words), None)
 }
 
 /// Adds to effect chain `chain` fx Glow's light, which the op before it
