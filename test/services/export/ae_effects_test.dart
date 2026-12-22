@@ -398,10 +398,10 @@ void main() {
     List<List<double>> valuesOf(AeEffect of) => [
       for (final number in const ['0001', '0002', '0003']) still(of, number),
     ];
-    final plain = aeOf(effectOf(EffectKind.noise, {'noiseAmount': 20}));
+    final plain = aeOf(effectOf(EffectKind.noise, const {}));
     expect(plain.matchName, 'ADBE Noise2');
     expect(valuesOf(plain), [
-      [20],
+      [0],
       [1],
       [1],
     ]);

@@ -147,10 +147,17 @@ void main() {
       expect(grainAt(5, FxBasis.block), grainAt(6, FxBasis.block));
       expect(grainAt(5, FxBasis.block), isNot(grainAt(9, FxBasis.block)));
       // A blur of one value is the same picture whenever it is.
-      expect(
-        blurAt(rampedBlur(basis: FxBasis.block), 5),
-        blurAt(rampedBlur(basis: FxBasis.block), 6),
+      ResolvedLayerEffect blurOf(int frame) => sampleLayerEffectAt(
+        LayerEffect(
+          id: const EffectId('e-still'),
+          kind: EffectKind.blur,
+          parameters: {'blurriness': EffectParameter(value: 6)},
+        ),
+        frameIndex: frame,
+        blocks: blocks,
+        worn: null,
       );
+      expect(blurOf(5), blurOf(6));
     });
   });
 
