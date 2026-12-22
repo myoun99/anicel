@@ -1246,11 +1246,14 @@ class _TimelineRowEditChromeLayerState
     // let go of from its leaves.
     widget.paperGrips?.value = (hovered: null, dragging: null);
     // A row can unmount mid-drag (its layer scrolls out of the list); the
-    // session keeps the preview and the pointer-up never arrives here, so
+    // session keeps the preview and the pointer-up never reaches the drag, so
     // land the operation rather than leaking an open session.
     if (_gripInHand != null) {
       widget.grips?.onEnd();
     }
+    // …though the listener that heard the pointer down hears it up: there is
+    // no ink left for it to let go of.
+    _pressedId = null;
     if (_addDragging) {
       final callbacks = widget.runEdit;
       if (callbacks != null) {

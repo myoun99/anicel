@@ -14,7 +14,6 @@ const _readersOfThePaper = {
   'lib/src/ui/timeline/layer_label_controls.dart':
       'the paper itself, and the swatch read off it',
   'lib/src/ui/timeline/timeline_block_look.dart': 'a block\'s paper',
-  'lib/src/ui/timeline/timeline_frame_cells_row.dart': 'a block\'s ground',
   'lib/src/ui/timeline/timeline_row_cells_painter.dart': 'a block\'s paper',
   'lib/src/ui/timeline/timeline_row_run_labels_painter.dart':
       'the paper a run\'s length is written on',
