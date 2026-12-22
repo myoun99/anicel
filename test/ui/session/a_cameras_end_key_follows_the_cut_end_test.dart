@@ -326,7 +326,7 @@ void main() {
     });
     expect(keysOf(session, a)[29], 23, reason: '⛔전제: the end key ran on');
 
-    trim(session, b, TimelineBlockEdge.start, -30);
+    trim(session, b, TimelineBlockEdge.start, -22);
 
     expect(
       (cutIn(session, a).duration, cutIn(session, b).duration),
