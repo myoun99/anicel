@@ -139,6 +139,10 @@ void main() {
 
     expect(groupOf(s.editingCanvas.stack.nodes), isNull);
     expect(groupOf(s.editingCanvas.playingStack.nodes), isNull);
+    expect(
+      groupOf(s.editingCanvas.playedStackAt(s.requireActiveCut, 0)),
+      isNull,
+    );
   });
 
   final keyed = LayerEffect(
