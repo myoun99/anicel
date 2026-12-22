@@ -136,6 +136,18 @@ void main() {
         );
       });
 
+      test('put together with its X keyed alone, its Y stands where the '
+          'row rests', () {
+        final row = rowOf();
+        final rest = s.positionAtRest(row);
+        expect(rest.y, isNot(0), reason: '⛔premise');
+        tellApart(row);
+        type(row, 'position-x', 4, '77');
+
+        tellApart(row, apart: false);
+        expect(trackOf(row).position.keys[4]!.value, p(77, rest.y));
+      });
+
       test('a value typed on the X keys the X alone, and a hand on the '
           'canvas both', () {
         final row = rowOf();
@@ -244,6 +256,9 @@ void main() {
       standOn(transformGroupHeaderLane.laneId, 2);
       pill.copyFrame();
       tellApart(cel(), apart: false);
+      // The row stands elsewhere as the keys land: a half that is copied
+      // stands by its own number, not there.
+      type(cel(), 'position', 6, '500, 600');
 
       standOn('position', 9);
       pill.pasteIndependentFrame();

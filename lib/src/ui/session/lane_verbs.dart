@@ -1754,22 +1754,18 @@ class LaneVerbs {
     return LaneEditPreview.row(row: forms.shown, globalRow: forms.global);
   }
 
-  /// The lanes a verb may act on for [layer] — those the row has: a range
-  /// left on a position since told apart, or put together, names a lane that
-  /// is gone ([transformTrackHasLane]). The CAMERA row draws only
+  /// The lanes a verb may act on for [layer]. The CAMERA row draws only
   /// position/scale/rotation ([timelineLanesForLayer] builds its lanes
   /// without anchor and opacity), so a GROUP-header span — which expands
   /// to every transform lane — must not key two lanes that row has no way
   /// to show, move or delete.
   List<String> _laneVerbTargetsFor(Layer layer, List<String> targets) {
-    final track = _laneTransformTrackOf(layer);
-    final camera = layer.kind == LayerKind.camera;
-    bool has(String laneId) => switch (transformPropertyOfLaneId(laneId)) {
-      TransformPropertyId.anchorPoint || TransformPropertyId.opacity => !camera,
-      final property? => transformTrackHasLane(track, property),
-      null => true,
-    };
-    return targets.where(has).toList();
+    if (layer.kind != LayerKind.camera) {
+      return targets;
+    }
+    return targets
+        .where((laneId) => laneId != 'anchor-point' && laneId != 'opacity')
+        .toList();
   }
 
   /// The value a lane verb freezes at [frameIndex]. The camera's pose does

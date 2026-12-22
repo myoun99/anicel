@@ -3408,8 +3408,8 @@ double _laneGraphAverageSpeed(LaneCurve curve, ({int from, int to}) span) {
 /// straight side's too, standing where it bends the segment as it is
 /// ([KeyPace]), so nothing jumps under the hand that makes it an ease
 /// ([KeySideEdit.pulled]). None of a hold's: it leaves nothing to bend. With
-/// no [picks] at all, every ease's — what a line is fitted to, which a pick
-/// must not move.
+/// no [picks] at all, every one but a straight side's, which stands on its
+/// line — what a line is fitted to, which a pick must not move.
 ///
 /// 🔬After Effects 2027, by eye (12-22): nothing picked, a graph has no
 /// handle; a key picked has its two, and with them each neighbour's that
@@ -3430,7 +3430,7 @@ List<({KeyHandle bend, bool leaving})> _laneGraphBendsOf(
   }
   bool shows(KeySide side, int frame) => switch (side) {
     EaseSide() => true,
-    AutoSide() => picks != null && to - from > 1,
+    AutoSide() => to - from > 1,
     LinearSide() => to - from > 1 && (picks?.call(frame) ?? false),
   };
   return [
