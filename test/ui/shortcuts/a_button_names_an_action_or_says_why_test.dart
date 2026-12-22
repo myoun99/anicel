@@ -108,6 +108,11 @@ const ledger = <String, Why>{
   'timeline/timeline_lane_rows.dart | '
           "'\$_keyPrefix-lane-group-rasterize-\${layer.id}-\${lane.laneId}'":
       Why.aRow,
+  // A Position's switch: it tells the lane it stands on apart into its X
+  // and its Y, and puts the two together.
+  'timeline/timeline_lane_rows.dart | '
+          "'\$_keyPrefix-lane-apart-\${layer.id}-\${lane.laneId}'":
+      Why.aRow,
   // The reference popover's refresh (I-205 ②): it reads again the files of
   // the rows the popover was opened on, as the rasterize beside it bakes
   // them.
