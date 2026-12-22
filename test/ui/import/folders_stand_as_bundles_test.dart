@@ -769,6 +769,30 @@ void main() {
     );
   });
 
+  testWidgets('what a bundle says for its rows is not theirs: one answered in '
+      'it goes, let out, where it went before', (tester) async {
+    await open(
+      tester,
+      [
+        await folder(tester, 'ref', ['A1']),
+      ],
+      cuts: [cut('2')],
+    );
+    final bundle = bundleKey(tester, 0);
+    await turnInto(tester, bundle, ImportBundleKind.media);
+    final a = rowKey(tester, 'A1');
+    ImportColumn<Object?> column(String id) =>
+        table(tester).columns.singleWhere((column) => column.id == id);
+    final file = column('file');
+    final other = file.values.firstWhere((value) => value != file.valueOf(a));
+    file.onPick([a], other);
+    await settle(tester);
+    expect(column('file').valueOf(a), other, reason: '⛔premise');
+
+    await press(tester, 'import-bundle-let-out-$bundle');
+    expect(lines(tester), ['A1.png → ${strings.imIntoNewLayer}']);
+  });
+
   testWidgets('one turned into a new project is one project of one cut, the '
       'sheet\'s with everything on it', (tester) async {
     final opened = await open(
