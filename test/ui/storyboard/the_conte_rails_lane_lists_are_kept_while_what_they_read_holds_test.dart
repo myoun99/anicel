@@ -10,6 +10,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_burn_in.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/fx_plugins/fx_plugin_outcomes.dart';
@@ -44,9 +45,11 @@ class _TrackOf implements Track {
   _TrackOf(
     this.of, {
     List<LayerEffect>? effects,
+    TrackBurnIn? burnIn,
     Set<String>? expandedLaneGroups,
     List<Layer>? seLayers,
   }) : effects = effects ?? of.effects,
+       burnIn = burnIn ?? of.burnIn,
        expandedLaneGroups = expandedLaneGroups ?? of.expandedLaneGroups,
        seLayers = seLayers ?? of.seLayers;
 
@@ -57,6 +60,12 @@ class _TrackOf implements Track {
 
   @override
   final List<LayerEffect> effects;
+
+  @override
+  final TrackBurnIn burnIn;
+
+  @override
+  Null get unread => null;
 
   @override
   final Set<String> expandedLaneGroups;
@@ -286,8 +295,8 @@ void main() {
   }
 
   pinReader(
-    'a V row\'s fx chain',
-    (kept, ask) => kept.trackEffects(ask.track, ask.reads),
+    'a V row\'s fx',
+    (kept, ask) => kept.track(ask.track, ask.reads),
     row: cel,
     readAgain: {
       'its chain': (ask) => (
@@ -296,6 +305,20 @@ void main() {
         layer: ask.layer,
         stood: ask.stood,
         reads: ask.reads,
+      ),
+      'its burn-in': (ask) => (
+        track: _TrackOf(ask.track, burnIn: ask.track.burnIn.copyWith()),
+        cut: ask.cut,
+        layer: ask.layer,
+        stood: ask.stood,
+        reads: ask.reads,
+      ),
+      'the shot its burn-in stands in': (ask) => (
+        track: ask.track,
+        cut: ask.cut,
+        layer: ask.layer,
+        stood: ask.stood,
+        reads: readsOf(pose: const CanvasSize(width: 10, height: 10)),
       ),
       'its twirls': (ask) => (
         track: _TrackOf(
@@ -329,13 +352,6 @@ void main() {
         layer: ask.layer,
         stood: ask.stood,
         reads: readsOf(expanded: {'cel|fx-cel'}),
-      ),
-      'the pose centre': (ask) => (
-        track: ask.track,
-        cut: ask.cut,
-        layer: ask.layer,
-        stood: ask.stood,
-        reads: readsOf(pose: const CanvasSize(width: 10, height: 10)),
       ),
     },
   );

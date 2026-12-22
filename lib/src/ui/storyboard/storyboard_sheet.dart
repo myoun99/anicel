@@ -153,7 +153,7 @@ class _StoryboardSheet {
       case LaneRowAddress(:final layerId, :final laneId):
         final carried = trackIdOfTransformLaneCarrier(layerId) != null;
         final lanes = carried
-            ? _state._railRows._trackEffectLanes(track)
+            ? _state._railRows._trackLanes(track)
             : _state._railRows._seLanes(track, _seSlotOf(track, layerId));
         final lane = lanes.where((lane) => lane.laneId == laneId).firstOrNull;
         if (lane == null) {

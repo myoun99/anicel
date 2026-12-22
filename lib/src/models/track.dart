@@ -4,9 +4,18 @@ import 'cut.dart';
 import 'layer.dart';
 import 'layer_effect.dart';
 import 'layer_section_defaults.dart';
+import 'track_burn_in.dart';
 import 'track_conte.dart';
 import 'track_id.dart';
 import 'unread_json.dart';
+
+/// What a V row wears over its film — its effect chain, its burn-in and the
+/// master over both — written together as one edit ([Track.fx]).
+typedef TrackFx = ({
+  List<LayerEffect> effects,
+  TrackBurnIn burnIn,
+  bool fxEnabled,
+});
 
 class Track {
   Track({
@@ -16,6 +25,7 @@ class Track {
     List<Layer> seLayers = const [],
     Layer? transitionLayer,
     List<LayerEffect> effects = const [],
+    TrackBurnIn? burnIn,
     this.fxEnabled = true,
     TrackConte? conte,
     this.lanesExpanded = false,
@@ -36,6 +46,7 @@ class Track {
        // what it says.
        // Its masks before the rest, as a row's are ([Layer.effects]).
        effects = frozenList(effectsInTheirOrder(effects)),
+       burnIn = burnIn ?? TrackBurnIn.untouched,
        transitionLayer = transitionLayer ?? createTrackTransitionLayer(id),
        conte = conte ?? TrackConte.none,
        expandedLaneGroups = frozenSet(expandedLaneGroups);
@@ -96,6 +107,16 @@ class Track {
   /// baked, and bypassed by [fxEnabled].
   final List<LayerEffect> effects;
 
+  /// The V row's burn-in ([TrackBurnIn]), on the track's frames as its
+  /// [effects] are, and off with them ([fxEnabled]).
+  final TrackBurnIn burnIn;
+
+  /// Whether [burnIn] is on the picture: by its own switch and the row's.
+  bool get burnsIn => fxEnabled && burnIn.enabled;
+
+  /// The row's fx as one ([TrackFx]).
+  TrackFx get fx => (effects: effects, burnIn: burnIn, fxEnabled: fxEnabled);
+
   /// What the file wrote of a track of a kind this build has no word for
   /// — all of it but what this build was told of the track, its id and
   /// name ([_toldOfUnread]), written back as it came ([toJson]). Its cuts
@@ -153,6 +174,7 @@ class Track {
     List<Layer>? seLayers,
     Layer? transitionLayer,
     List<LayerEffect>? effects,
+    TrackBurnIn? burnIn,
     bool? fxEnabled,
     TrackConte? conte,
     bool? lanesExpanded,
@@ -165,6 +187,7 @@ class Track {
       seLayers: seLayers ?? this.seLayers,
       transitionLayer: transitionLayer ?? this.transitionLayer,
       effects: effects ?? this.effects,
+      burnIn: burnIn ?? this.burnIn,
       fxEnabled: fxEnabled ?? this.fxEnabled,
       conte: conte ?? this.conte,
       lanesExpanded: lanesExpanded ?? this.lanesExpanded,
@@ -201,6 +224,7 @@ class Track {
       'transition': transitionLayer.toJson(),
     if (effects.isNotEmpty)
       'effects': [for (final effect in effects) effect.toJson()],
+    if (burnIn != TrackBurnIn.untouched) 'burnIn': burnIn.toJson(),
     'type': _video,
     // R8's rule: a default is silence — a switch that is on writes no key.
     if (!fxEnabled) 'fxEnabled': false,
@@ -249,6 +273,10 @@ class Track {
       ]),
       transitionLayer: transitionLayer,
       effects: effects,
+      burnIn: switch (json['burnIn']) {
+        final Map<String, dynamic> burnIn => TrackBurnIn.fromJson(burnIn),
+        _ => null,
+      },
       fxEnabled: fxEnabled,
       // No key = a track no conte stood on, which the writer leaves out —
       // or one whose cuts' contes say their structure themselves, which
@@ -276,6 +304,7 @@ class Track {
           listEquals(other.seLayers, seLayers) &&
           other.transitionLayer == transitionLayer &&
           listEquals(other.effects, effects) &&
+          other.burnIn == burnIn &&
           other.fxEnabled == fxEnabled &&
           other.conte == conte &&
           other.lanesExpanded == lanesExpanded &&
@@ -290,6 +319,7 @@ class Track {
     Object.hashAll(seLayers),
     transitionLayer,
     Object.hashAll(effects),
+    burnIn,
     fxEnabled,
     conte,
     lanesExpanded,

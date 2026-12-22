@@ -12,6 +12,8 @@ import '../../helpers/named_finders.dart';
 import '../../helpers/rail_group_button.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
     show effectGroupLaneId;
+import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart'
+    show seNameTagGroupLaneId;
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
     show TimelineLaneControlsRow;
 
@@ -177,7 +179,8 @@ void main() {
       tester,
       find.named('effects-lane-group-toggle-$carrier-$header'),
     );
-    expect(laneIdsDown(tester, prefix), [header]);
+    // The V row's other fx, its burn-in, stands under it (I-234).
+    expect(laneIdsDown(tester, prefix), [header, seNameTagGroupLaneId]);
     expect(
       session.trackById(track)!.expandedLaneGroups,
       isNot(contains(header)),

@@ -41,6 +41,7 @@ import '../../models/stage_planes.dart';
 import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/exposure_memo.dart';
+import '../../models/track.dart' show TrackFx;
 import '../../models/track_id.dart';
 import '../../models/track_matte.dart';
 import '../../models/track_transitions.dart';
@@ -99,8 +100,7 @@ import 'update_cut_scene_command.dart';
 import 'update_cut_staff_folds_command.dart';
 import 'update_cut_staff_name_command.dart';
 import 'update_cut_note_command.dart';
-import 'update_track_display_command.dart';
-import 'update_track_effects_command.dart';
+import 'update_track_fx_command.dart';
 import 'update_layer_audio_clips_command.dart';
 import 'update_se_name_tag_command.dart';
 import 'update_layer_reference_fx_command.dart';
@@ -371,24 +371,11 @@ class CutCommandCoordinator {
   // library). The coordinator keeps the public commands as forwarders.
   _TrackCommands get _tracks => _TrackCommands(this);
 
-  void updateTrackEffects({
-    required TrackId trackId,
-    required List<LayerEffect> effects,
-    String description = 'Edit track effects',
-  }) => _tracks.updateTrackEffects(
-    trackId: trackId,
-    effects: effects,
-    description: description,
-  );
-  void updateTrackDisplay({
-    required TrackId trackId,
-    required bool fxEnabled,
-    String description = 'Edit track display',
-  }) => _tracks.updateTrackDisplay(
-    trackId: trackId,
-    fxEnabled: fxEnabled,
-    description: description,
-  );
+  void updateTrackFx(
+    TrackId trackId,
+    TrackFx Function(TrackFx now) edit, {
+    String description = 'Edit track fx',
+  }) => _tracks.updateTrackFx(trackId, edit, description: description);
   void updateLayerTransformTrack({
     required CutId cutId,
     required LayerId layerId,

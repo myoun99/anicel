@@ -1402,6 +1402,8 @@ void main() {
     'tlAudioGroup': (s) => s.tlAudioGroup,
     'tlSoundVolume': (s) => s.tlSoundVolume,
     'tlNameTagGroup': (s) => s.tlNameTagGroup,
+    'tlBurnInGroup': (s) => s.tlBurnInGroup,
+    'burnInInkLabel': (s) => s.burnInInkLabel,
     'tlReferenceGroup': (s) => s.tlReferenceGroup,
     'tlTransformGroup': (s) => s.tlTransformGroup,
     'tlLaneAnchorPoint': (s) => s.tlLaneAnchorPoint,

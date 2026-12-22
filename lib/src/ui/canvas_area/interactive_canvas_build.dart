@@ -151,21 +151,9 @@ class _InteractiveCanvasBuild {
     // Opacity left that handle there, still moving Position. The standing
     // LANE declares its manipulators now, and a lane that declares none
     // (Opacity, every effect parameter) draws none.
-    final activeLayer = _activeLayer = session.activeLayer;
+    _activeLayer = session.activeLayer;
     _canPoseActiveLayer =
-        !_isPlaybackActive &&
-        !isCameraLayerActive &&
-        activeLayer != null &&
-        // The gizmo COMMITS a transform track, so the row must actually
-        // author one. Every non-camera kind used to, and the camera was
-        // covered above — until R6b's adjustment row, which twirls open
-        // for its effect lanes while owning no transform at all, and whose
-        // commit path throws by design.
-        activeLayer.kind.hasLayerTransform &&
-        layerKindShowsFxToggle(activeLayer.kind) &&
-        // R8: the TRANSFORM group's switch, not the row master — a row
-        // with a colour effect off still has a pose to drag.
-        session.effectsAndFx.isLayerTransformFxEnabled(activeLayer.id);
+        !isCameraLayerActive && _canPose(session, _activeLayer);
     // Camera mode retargets the Fit button at the camera frame's bounds —
     // fitting the cut canvas there framed the wrong rectangle.
     //
@@ -198,6 +186,33 @@ class _InteractiveCanvasBuild {
       child: canvas,
     );
   }
+
+  /// Whether [row]'s transform box may stand over the picture.
+  bool _canPose(EditorSessionManager session, Layer? row) =>
+      !_isPlaybackActive &&
+      row != null &&
+      // The gizmo COMMITS a transform track, so the row must actually
+      // author one. Every non-camera kind used to, and the camera was
+      // covered by its own box — until R6b's adjustment row, which twirls
+      // open for its effect lanes while owning no transform at all, and
+      // whose commit path throws by design.
+      row.kind.hasLayerTransform &&
+      layerKindShowsFxToggle(row.kind) &&
+      // R8: the TRANSFORM group's switch, not the row master — a row
+      // with a colour effect off still has a pose to drag.
+      session.effectsAndFx.isLayerTransformFxEnabled(row.id);
+
+  /// The V row by its lane carrier (`trackLaneCarrier`) while [standing] is
+  /// on one of its lanes, or null: no cut's layer, so never the active one,
+  /// and its burn-in is over the picture as an SE row's tag is.
+  Layer? _trackRowStoodOn(
+    EditorSessionManager session,
+    TimelineRowAddress? standing,
+  ) =>
+      standing is LaneRowAddress &&
+          trackIdOfTransformLaneCarrier(standing.layerId) != null
+      ? session.laneVerbs.laneVerbLayerFor(standing.layerId)
+      : null;
 
   /// What the host reads that a step of the frame can move, with the count
   /// of builds handed down to the canvas ([_FrameRetargetScope]): the
@@ -306,10 +321,6 @@ class _InteractiveCanvasBuild {
     EditorSessionManager session, {
     required bool isCameraLayerActive,
   }) {
-    final activeLayer = _activeLayer;
-    // A `final` local: the null check inside it promotes `activeLayer`
-    // for the gates below, which a field never could.
-    final canPoseActiveLayer = _canPoseActiveLayer && activeLayer != null;
     // While the canvas waits for a mask's shape the press is the shape's,
     // whatever is in hand: no box stands over it, and the tool is the
     // select tool here as it is in the panel ([BrushCanvasPanel.shapeAsked]).
@@ -337,6 +348,15 @@ class _InteractiveCanvasBuild {
     final standing = waitsForAShape
         ? null
         : session.standing.currentRowListenable.value;
+    final trackRow = _trackRowStoodOn(session, standing);
+    final activeLayer = trackRow ?? _activeLayer;
+    // A `final` local: the null check inside it promotes `activeLayer`
+    // for the gates below, which a field never could.
+    final canPoseActiveLayer =
+        activeLayer != null &&
+        (trackRow == null
+            ? _canPoseActiveLayer
+            : _canPose(session, activeLayer));
     final standingLane =
         canPoseActiveLayer &&
             standing is LaneRowAddress &&
@@ -388,7 +408,7 @@ class _InteractiveCanvasBuild {
       crossGrabbable: crossGrabbable,
       effectBoxLane: effectBoxLane,
       referenceBox: referenceBox,
-      isCameraLayerActive: isCameraLayerActive,
+      isCameraLayerActive: isCameraLayerActive && trackRow == null,
       // Where the box that moves their keys is, and nowhere else.
       pathLanes:
           activeLayer != null &&

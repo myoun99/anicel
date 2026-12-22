@@ -1,54 +1,57 @@
 // A DRAG PREVIEW REBUILT WITH THE SAME CONTENT IS THE SAME PREVIEW — the
-// per-track lists (effect chains, cut orders) compare by their elements,
-// never by the identity of the list a step happened to allocate.
+// per-track rows and cut orders compare by what they hold, never by the
+// identity of the object a step happened to allocate.
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 
 void main() {
   const track = TrackId('t');
-  LayerEffect blur() =>
-      LayerEffect.defaults(id: const EffectId('e'), kind: EffectKind.blur);
+  Layer blurred() => Layer(
+    id: trackTransformLaneCarrierId(track),
+    name: 'V',
+    frames: const [],
+    effects: [
+      LayerEffect.defaults(id: const EffectId('e'), kind: EffectKind.blur),
+    ],
+  );
 
-  test('a block move with a rebuilt effect chain reads as unchanged', () {
+  test('a block move with a rebuilt track row reads as unchanged', () {
     final a = BlockMoveDragPreview(
       previewLayers: const {},
-      previewTrackEffects: {
-        track: [blur()],
-      },
+      previewTrackRows: {track: blurred()},
     );
     final b = BlockMoveDragPreview(
       previewLayers: const {},
-      previewTrackEffects: {
-        track: [blur()],
-      },
+      previewTrackRows: {track: blurred()},
     );
     expect(a, b);
     expect(a.hashCode, b.hashCode);
   });
 
-  test('a block move whose chain differs, or is absent, reads as changed', () {
+  test('a block move whose track row differs, or is absent, reads as '
+      'changed', () {
     final some = BlockMoveDragPreview(
       previewLayers: const {},
-      previewTrackEffects: {
-        track: [blur()],
-      },
+      previewTrackRows: {track: blurred()},
+    );
+    final bare = BlockMoveDragPreview(
+      previewLayers: const {},
+      previewTrackRows: {track: blurred().copyWith(effects: const [])},
     );
     const none = BlockMoveDragPreview(previewLayers: {});
-    const empty = BlockMoveDragPreview(
-      previewLayers: {},
-      previewTrackEffects: {},
-    );
     expect(some, isNot(none));
-    expect(none, isNot(empty));
+    expect(some, isNot(bare));
     expect(none, const BlockMoveDragPreview(previewLayers: {}));
   });
 

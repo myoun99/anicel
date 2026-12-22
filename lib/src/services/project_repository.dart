@@ -55,6 +55,7 @@ import '../models/track_conte_laying.dart'
 import '../models/track_transitions.dart'
     show drawnFrameCountOf, transitionHandlesByCut;
 import '../models/transition_geometry.dart' show CutTransitionHandles;
+import '../models/track.dart' show TrackFx;
 import '../models/track_id.dart';
 import 'project_lookup.dart'
     show attachedMirrorGroupOf, layerAnywhereOrNull, requireMemoBlockAt;
@@ -817,24 +818,22 @@ class ProjectRepository {
     );
   }
 
-  /// The V track's EFFECT CHAIN — the V row's fx over the composited cut,
-  /// keyed on the global axis like its pose.
-  void updateTrackEffects({
-    required TrackId trackId,
-    required List<LayerEffect> effects,
-  }) {
-    _mutate(_track, trackId, (track) => track.copyWith(effects: effects));
-  }
-
-  /// The V track's DISPLAY property (R9 #21): its fx master. It persists —
-  /// R8's rule that an fx switch is model state, applied to the one row
-  /// that still kept its switch in the session. (↩️Its static opacity was
-  /// the other, until I-73.)
-  void updateTrackDisplay({
-    required TrackId trackId,
-    required bool fxEnabled,
-  }) {
-    _mutate(_track, trackId, (track) => track.copyWith(fxEnabled: fxEnabled));
+  /// The V track's FX ([TrackFx]): its EFFECT CHAIN over the composited cut
+  /// and its BURN-IN over that, both keyed on the global axis, and the
+  /// master of the two (R9 #21). The master persists: R8's rule that an fx
+  /// switch is model state, applied to the one row that still kept its
+  /// switch in the session. (↩️A static opacity was the row's other display
+  /// property, until I-73.)
+  void updateTrackFx({required TrackId trackId, required TrackFx fx}) {
+    _mutate(
+      _track,
+      trackId,
+      (track) => track.copyWith(
+        effects: fx.effects,
+        burnIn: fx.burnIn,
+        fxEnabled: fx.fxEnabled,
+      ),
+    );
   }
 
   /// The V row's twirls (F-360): its lanes twirled down or not, and the

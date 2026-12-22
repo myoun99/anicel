@@ -1321,6 +1321,7 @@ enum AppStrings {
   String get tlAudioGroup => _s('tlAudioGroup');
   String get tlSoundVolume => _s('tlSoundVolume');
   String get tlNameTagGroup => _s('tlNameTagGroup');
+  String get tlBurnInGroup => _s('tlBurnInGroup');
   String get tlReferenceGroup => _s('tlReferenceGroup');
   String get tlTransformGroup => _s('tlTransformGroup');
   String get tlLaneScale => _s('tlLaneScale');
@@ -1369,6 +1370,7 @@ enum AppStrings {
   String get seNameTagTrackingLabel => _s('seNameTagTrackingLabel');
   String get seNameTagSizeLabel => _s('seNameTagSizeLabel');
   String get seNameTagNameInkLabel => _s('seNameTagNameInkLabel');
+  String get burnInInkLabel => _s('burnInInkLabel');
   String get seNameTagBoxColorLabel => _s('seNameTagBoxColorLabel');
   String get seNameTagBoldLabel => _s('seNameTagBoldLabel');
   String get seNameTagItalicLabel => _s('seNameTagItalicLabel');
@@ -4863,6 +4865,7 @@ enum AppStrings {
     'tlAudioGroup': 'Audio',
     'tlSoundVolume': 'Volume',
     'tlNameTagGroup': 'Name Tag',
+    'tlBurnInGroup': 'Burn-In',
     'tlReferenceGroup': 'Reference',
     'tlTransformGroup': 'Transform',
     'tlLaneScale': 'Scale',
@@ -4908,6 +4911,7 @@ enum AppStrings {
     'seNameTagTrackingLabel': 'Tracking',
     'seNameTagSizeLabel': 'Size',
     'seNameTagNameInkLabel': 'Name Ink',
+    'burnInInkLabel': 'Text Colour',
     'seNameTagBoxColorLabel': 'Box Colour',
     'seNameTagBoldLabel': 'Bold',
     'seNameTagItalicLabel': 'Italic',
@@ -7399,6 +7403,7 @@ enum AppStrings {
     'tlAudioGroup': '音声',
     'tlSoundVolume': '音量',
     'tlNameTagGroup': 'ネームタグ',
+    'tlBurnInGroup': 'バーンイン',
     'tlReferenceGroup': '参照',
     'tlTransformGroup': 'トランスフォーム',
     'tlLaneScale': 'スケール',
@@ -7444,6 +7449,7 @@ enum AppStrings {
     'seNameTagTrackingLabel': '字間',
     'seNameTagSizeLabel': 'サイズ',
     'seNameTagNameInkLabel': '名前の色',
+    'burnInInkLabel': '文字の色',
     'seNameTagBoxColorLabel': 'ボックスの色',
     'seNameTagBoldLabel': '太字',
     'seNameTagItalicLabel': '斜体',
@@ -9937,6 +9943,7 @@ enum AppStrings {
     'tlAudioGroup': '오디오',
     'tlSoundVolume': '볼륨',
     'tlNameTagGroup': '이름표',
+    'tlBurnInGroup': '번인',
     'tlReferenceGroup': '참조',
     'tlTransformGroup': '변형',
     'tlLaneScale': '비율',
@@ -9983,6 +9990,7 @@ enum AppStrings {
     'seNameTagTrackingLabel': '자간',
     'seNameTagSizeLabel': '크기',
     'seNameTagNameInkLabel': '이름 잉크',
+    'burnInInkLabel': '글자 색',
     'seNameTagBoxColorLabel': '박스 색',
     'seNameTagBoldLabel': '굵게',
     'seNameTagItalicLabel': '기울임',
@@ -12687,6 +12695,7 @@ enum AppStrings {
     'tlAudioGroup': 'Audio',
     'tlSoundVolume': 'Volume',
     'tlNameTagGroup': 'Étiquette',
+    'tlBurnInGroup': 'Incrustation',
     'tlReferenceGroup': 'Référence',
     'tlTransformGroup': 'Transformation',
     'tlLaneScale': 'Échelle',
@@ -12732,6 +12741,7 @@ enum AppStrings {
     'seNameTagTrackingLabel': 'Interlettrage',
     'seNameTagSizeLabel': 'Taille',
     'seNameTagNameInkLabel': 'Encre du nom',
+    'burnInInkLabel': 'Couleur du texte',
     'seNameTagBoxColorLabel': 'Couleur de la boîte',
     'seNameTagBoldLabel': 'Gras',
     'seNameTagItalicLabel': 'Italique',
@@ -15127,6 +15137,7 @@ enum AppStrings {
     'tlAudioGroup': '音频',
     'tlSoundVolume': '音量',
     'tlNameTagGroup': '名字条',
+    'tlBurnInGroup': '时码烧录',
     'tlReferenceGroup': '参照',
     'tlTransformGroup': '变换',
     'tlLaneScale': '缩放',
@@ -15167,6 +15178,7 @@ enum AppStrings {
     'seNameTagTrackingLabel': '字距',
     'seNameTagSizeLabel': '大小',
     'seNameTagNameInkLabel': '名字颜色',
+    'burnInInkLabel': '文字颜色',
     'seNameTagBoxColorLabel': '底框颜色',
     'seNameTagBoldLabel': '加粗',
     'seNameTagItalicLabel': '倾斜',

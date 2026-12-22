@@ -1,5 +1,6 @@
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/track_transform_lane_carrier.dart';
 import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import 'session_roles.dart';
 
@@ -29,4 +30,16 @@ extension RowWrittenById on ProjectAccess {
   Layer? rowWrittenById(LayerId layerId) =>
       commitLayerById(layerId) ??
       layerAnywhereOrNull(repository.requireProject(), layerId);
+
+  /// …and the row whose LANES [layerId] names: that one, or a V row by the
+  /// carrier its lanes stand on ([trackLaneCarrier]) — a track, which no
+  /// layer's id finds.
+  Layer? laneRowById(LayerId layerId) {
+    final trackId = trackIdOfTransformLaneCarrier(layerId);
+    if (trackId == null) {
+      return rowWrittenById(layerId);
+    }
+    final track = trackById(trackId);
+    return track == null ? null : trackLaneCarrier(track);
+  }
 }

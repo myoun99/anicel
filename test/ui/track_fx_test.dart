@@ -256,12 +256,16 @@ void main() {
     List<LayerEffect> effectsOf(ProjectRepository repository) =>
         repository.requireProject().tracks.single.effects;
 
+    TrackFx Function(TrackFx now) wearing(List<LayerEffect> effects) =>
+        (now) => (
+          effects: effects,
+          burnIn: now.burnIn,
+          fxEnabled: now.fxEnabled,
+        );
+
     test('writes the chain and undoes it', () {
       final f = fixture(_project());
-      f.coordinator.updateTrackEffects(
-        trackId: _track,
-        effects: [_brightness()],
-      );
+      f.coordinator.updateTrackFx(_track, wearing([_brightness()]));
       expect(effectsOf(f.repository), hasLength(1));
       expect(f.history.undoCount, 1);
 
@@ -272,7 +276,7 @@ void main() {
     test('an unchanged chain is not an undo entry', () {
       final effects = [_brightness()];
       final f = fixture(_project(effects: effects));
-      f.coordinator.updateTrackEffects(trackId: _track, effects: effects);
+      f.coordinator.updateTrackFx(_track, wearing(effects));
       expect(f.history.undoCount, 0);
     });
   });

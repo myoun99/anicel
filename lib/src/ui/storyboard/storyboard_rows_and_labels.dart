@@ -358,7 +358,7 @@ class _StoryboardRowsAndLabels {
 
   /// Lane rail label rows on the shared substrate — an S row's lanes
   /// ([_StoryboardRailRows._seLanes]) or a V row's fx chain
-  /// ([_StoryboardRailRows._trackEffectLanes]): the group headers plus the
+  /// ([_StoryboardRailRows._trackLanes]): the group headers plus the
   /// twirled-open member lanes, storyboard-prefixed. [active] gates the
   /// navigator's frame jumps and value edits; what they edit with, and at
   /// which frame, is [carrier]'s row's hand

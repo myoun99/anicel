@@ -71,6 +71,12 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v45 (2026-12-22, I-234): a track says its burn-in (`burnIn`,
+/// `TrackBurnIn`) once a person has touched it. A v44 reader passes it over
+/// and plays the film with none, so the file's bones stay v41's
+/// ([anicelReadableFromFormatVersion]); a track whose burn-in was never
+/// touched is written as it was, and a v44 file opens here unchanged.
+///
 /// v44 (2026-12-22, card `a-position-splits-into-its-x-and-its-y`): a
 /// transform whose position is told apart keys its X and its Y
 /// (`positionX`, `positionY` — both there, keyed or not), and says the two
@@ -687,7 +693,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 44;
+const int anicelFormatVersion = 45;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).

@@ -24,8 +24,7 @@ import '../models/frame_id.dart';
 import '../models/fx_plugin_description.dart';
 import '../models/layer.dart';
 import '../models/layer_blend_mode.dart';
-import '../models/layer_effect.dart'
-    show EffectId, LayerEffect;
+import '../models/layer_effect.dart' show EffectId;
 import '../models/layer_folder.dart'
     show LayerFolderIndex, attachFolderLevelsAbove;
 import '../models/layer_id.dart';

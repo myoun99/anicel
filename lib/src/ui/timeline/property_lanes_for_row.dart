@@ -9,6 +9,7 @@ import '../../models/layer_effect.dart'
 import '../../models/layer_kind.dart';
 import '../../models/reference_swap.dart' show referenceRedrawFor;
 import '../../models/se_name_tag.dart' show SeNameTag;
+import '../../models/track_transform_lane_carrier.dart';
 import '../../models/transform_track.dart';
 import '../../services/fx_plugins/fx_plugin_outcomes.dart';
 import 'effect_lane_policy.dart' show effectGroupLaneId, effectPropertyLanes;
@@ -94,6 +95,10 @@ bool rowTwirlsLanes(Layer layer, List<Layer> rows) => switch (layer.kind) {
 ///
 /// The camera row is not read here: its lanes are the cut's camera track,
 /// which only a cut's rail stands on (`timelineLanesForLayer`).
+///
+/// A V row is, by its lane carrier ([trackLaneCarrier]): its effects and
+/// its burn-in, as an S row's effects and name tag — with no sound, and no
+/// blocks for an fx to step on.
 List<PropertyLaneRow> propertyLanesForRow({
   required Layer layer,
   required List<Layer> rows,
@@ -107,6 +112,8 @@ List<PropertyLaneRow> propertyLanesForRow({
     return const [];
   }
   final source = valueSourceAt;
+  final trackId = trackIdOfTransformLaneCarrier(layer.id);
+  final hasBlocks = trackId == null && layer.fxBlocks != null;
 
   /// I-120-Q12: the rail frame whose value the canvas shows at rail
   /// [frame] for a group read by [basis] — on 「블록」 the head of the block
@@ -176,9 +183,7 @@ List<PropertyLaneRow> propertyLanesForRow({
 
   // I-120-Q9: the transform's basis chip only where the row has blocks of
   // its own to step on — a folder's transform reads every frame.
-  final transformBasisChip = layer.fxBlocks == null
-      ? null
-      : layer.transformBasis;
+  final transformBasisChip = hasBlocks ? layer.transformBasis : null;
 
   /// AE group collapse: the Transform group header always shows; its member
   /// lanes only while the layer's group is twirled open (default collapsed,
@@ -297,10 +302,10 @@ List<PropertyLaneRow> propertyLanesForRow({
             },
       hasPlugin: hasPlugin,
       pluginOutcomes: switch (pluginOutcomes) {
-        final outcomes? => (outcomes: outcomes, owner: layer.id),
+        final outcomes? => (outcomes: outcomes, owner: trackId ?? layer.id),
         null => null,
       },
-      rowHasBlocks: layer.fxBlocks != null,
+      rowHasBlocks: hasBlocks,
       shownFrame: shownFrame,
     );
   }
@@ -323,18 +328,19 @@ List<PropertyLaneRow> propertyLanesForRow({
       // Q4). ↩️R5 #7 stood the tag beside a Transform group of its own.
       final nameTag = layer.seNameTag ?? const SeNameTag();
       return [
-        ...seSoundPropertyLanes(
-          layer.seSound,
-          expanded: expandedGroupKeys.contains(
-            laneGroupKey(layer.id, seSoundGroupLaneId),
+        if (trackId == null)
+          ...seSoundPropertyLanes(
+            layer.seSound,
+            expanded: expandedGroupKeys.contains(
+              laneGroupKey(layer.id, seSoundGroupLaneId),
+            ),
+            soundAt: source == null
+                ? null
+                : (time) {
+                    final at = _sourceAtTime(source, time);
+                    return (sound: at.layer.seSound, time: at.time);
+                  },
           ),
-          soundAt: source == null
-              ? null
-              : (time) {
-                  final at = _sourceAtTime(source, time);
-                  return (sound: at.layer.seSound, time: at.time);
-                },
-        ),
         ...layerEffectLanes(),
         ...seNameTagPropertyLanes(
           nameTag,

@@ -6,12 +6,13 @@ import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/track_burn_in.dart';
 import '../../models/track_id.dart';
 import '../../models/track_transform_lane_carrier.dart';
 import '../../services/command.dart';
 import '../../services/commands/update_layer_se_sound_command.dart';
 import '../../services/commands/update_layer_transform_enabled_command.dart';
-import '../../services/commands/update_track_effects_command.dart';
+import '../../services/commands/update_track_fx_command.dart';
 import '../timeline/effect_lane_editing.dart' show effectsWithAdded;
 import '../timeline/effect_lane_policy.dart' show effectGroupLaneId;
 import 'active_cut_edits.dart';
@@ -269,7 +270,7 @@ class EffectsAndFx {
   /// can have its transform bypassed while a colour effect still runs —
   /// the master's [LayerFxState.mixed] answer cannot decide the pose.
   bool isLayerTransformFxEnabled(LayerId layerId) =>
-      _project.rowWrittenById(layerId)?.transformEnabled ?? true;
+      _project.laneRowById(layerId)?.transformEnabled ?? true;
 
   /// The MASTER toggle: off unless the row is already fully off, in which
   /// case it turns everything back on. ONE undo step for the whole row.
@@ -284,7 +285,7 @@ class EffectsAndFx {
 
   /// The TRANSFORM group header's own switch (R8).
   void toggleLayerTransformFx(LayerId layerId) {
-    final layer = _project.rowWrittenById(layerId);
+    final layer = _project.laneRowById(layerId);
     if (layer == null) {
       return;
     }
@@ -304,6 +305,16 @@ class EffectsAndFx {
     required bool enabled,
     String description = 'Toggle transform FX',
   }) {
+    // A V row's is its burn-in's (`TrackBurnIn`), whose lanes are what the
+    // row's transform carries.
+    if (trackIdOfTransformLaneCarrier(layerId) case final trackId?) {
+      updateTrackBurnIn(
+        trackId,
+        (burnIn) => burnIn.copyWith(enabled: enabled),
+        description: description,
+      );
+      return;
+    }
     final layer = _project.rowWrittenById(layerId);
     final command = layer == null
         ? null
@@ -435,12 +446,38 @@ class EffectsAndFx {
     List<LayerEffect> effects, {
     String description = 'Edit track effects',
   }) {
-    _project.cutCommandCoordinator.updateTrackEffects(
-      trackId: trackId,
-      effects: effects,
+    _project.cutCommandCoordinator.updateTrackFx(
+      trackId,
+      (now) => (
+        effects: effects,
+        burnIn: now.burnIn,
+        fxEnabled: now.fxEnabled,
+      ),
       description: description,
     );
     _changes.refreshAfterCutCommand();
+    _changes.notifyChanged();
+  }
+
+  /// [edit] of [trackId]'s burn-in ([TrackBurnIn]) as it stands now; one
+  /// undo step, and none where it changes nothing.
+  void updateTrackBurnIn(
+    TrackId trackId,
+    TrackBurnIn Function(TrackBurnIn burnIn) edit, {
+    required String description,
+  }) {
+    if (_project.trackById(trackId) == null) {
+      return;
+    }
+    _project.cutCommandCoordinator.updateTrackFx(
+      trackId,
+      (now) => (
+        effects: now.effects,
+        burnIn: edit(now.burnIn),
+        fxEnabled: now.fxEnabled,
+      ),
+      description: description,
+    );
     _changes.notifyChanged();
   }
 
@@ -488,10 +525,14 @@ class EffectsAndFx {
     final history = _project.historyManager;
     history.runAsOneStep(description, () {
       history.execute(
-        UpdateTrackEffectsCommand(
+        UpdateTrackFxCommand(
           repository: _project.repository,
           trackId: trackId,
-          effects: effects.fold(track.effects, effectsWithAdded),
+          fx: (
+            effects: effects.fold(track.effects, effectsWithAdded),
+            burnIn: track.burnIn,
+            fxEnabled: track.fxEnabled,
+          ),
           description: description,
         ),
       );
@@ -508,9 +549,13 @@ class EffectsAndFx {
       return;
     }
     final turnOn = !track.fxEnabled;
-    _project.cutCommandCoordinator.updateTrackDisplay(
-      trackId: trackId,
-      fxEnabled: turnOn,
+    _project.cutCommandCoordinator.updateTrackFx(
+      trackId,
+      (now) => (
+        effects: now.effects,
+        burnIn: now.burnIn,
+        fxEnabled: turnOn,
+      ),
       description: turnOn ? 'Apply track FX' : 'Bypass track FX',
     );
     _changes.refreshAfterCutCommand();
@@ -526,11 +571,7 @@ class EffectsAndFx {
   /// alone, so another track's S row found no chain and its drag did
   /// nothing — the fx switch's own trap, measured 09-25.
   List<LayerEffect>? effectChainOf(LayerId layerId) {
-    final trackId = trackIdOfTransformLaneCarrier(layerId);
-    if (trackId != null) {
-      return _project.trackById(trackId)?.effects;
-    }
-    return _project.rowWrittenById(layerId)?.effects;
+    return _project.laneRowById(layerId)?.effects;
   }
 
   /// Bypasses or restores EVERY layer's fx — the legend's bulk flyout,

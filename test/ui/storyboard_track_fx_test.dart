@@ -10,11 +10,15 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_burn_in.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
     show TimelineRowDragHooks;
+import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart'
+    show seNameTagGroupLaneId;
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show TimelineGridSheetPainter, timelineLaneGround;
 
@@ -161,6 +165,33 @@ void main() {
     );
     expect(labelStep, 26);
     expect(stripStep, labelStep);
+  });
+
+  // 🗣️I-234 (유저 2026-12-21: 「콘티패널의 컷 행 고정fx로서」).
+  testWidgets('a V row with no effect twirls down to its burn-in, label and '
+      'strip — and the switch on its header turns it on', (tester) async {
+    final session = await _pumpPanel(tester, const []);
+    const row = 'v-track:fx-track-$seNameTagGroupLaneId';
+    expect(
+      find.byKey(const ValueKey<String>('storyboard-lane-label-$row')),
+      findsOneWidget,
+    );
+    expect(find.text(AppText.strings.tlBurnInGroup), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey<String>(
+          'storyboard-track-lane-row-0-$seNameTagGroupLaneId',
+        ),
+      ),
+      findsOneWidget,
+    );
+    TrackBurnIn burnIn() =>
+        session.repository.requireProject().tracks.single.burnIn;
+    expect(burnIn().enabled, isFalse);
+
+    await tester.tap(find.named('storyboard-lane-group-fx-$row'));
+    await tester.pumpAndSettle();
+    expect(burnIn().enabled, isTrue);
   });
 
   /// I-44: the lane band paints no ground of its own any more — the one grid

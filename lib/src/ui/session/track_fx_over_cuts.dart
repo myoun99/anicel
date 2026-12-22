@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../../models/cut_id.dart';
 import '../../models/layer_effect.dart' show ResolvedLayerEffect;
 import '../timeline/timeline_drag_preview.dart'
-    show TimelineDragPreview, timelineDragPreviewTrackEffectsFor;
+    show TimelineDragPreview, timelineDragPreviewTrackRowFor;
 import '../track_effect_paint_policy.dart' show trackEffectsAt;
 import 'effects_and_fx.dart';
 import 'row_spans.dart';
@@ -64,9 +64,9 @@ class TrackFxOverCuts {
       return const [];
     }
     final track = _selection.activeTrack;
+    final row = timelineDragPreviewTrackRowFor(_dragPreview.value, track.id);
     return trackEffectsAt(
-      timelineDragPreviewTrackEffectsFor(_dragPreview.value, track.id) ??
-          track.effects,
+      row?.effects ?? track.effects,
       place.mediaStart + frameIndex,
       enabled: _effectsAndFx.isCutFxEnabled(cutId),
       track: track.id,

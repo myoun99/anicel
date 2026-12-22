@@ -125,12 +125,12 @@ class _StoryboardRailRows {
       _state.widget.railExtent ??
       (_state._ownedRailExtent ??= LayerRailExtent());
 
-  /// One V track's EFFECT lanes as committed ([trackEffectLanes]), the
-  /// same lanes while what they are read from holds
-  /// ([KeptStoryboardLanes]). A chain a drag in flight shows is read anew
-  /// ([trackEffectLanes] itself): it is no list a kept row shows.
-  List<PropertyLaneRow> _trackEffectLanes(Track track) =>
-      _lanes.trackEffects(track, _laneReads);
+  /// One V track's own lanes as committed ([trackLanes]), the same lanes
+  /// while what they are read from holds ([KeptStoryboardLanes]). What a
+  /// drag in flight shows is read anew ([trackLanes] itself): it is no list
+  /// a kept row shows.
+  List<PropertyLaneRow> _trackLanes(Track track) =>
+      _lanes.track(track, _laneReads);
 
   /// What every row's lanes are read with on this rail, the row aside.
   StoryboardLaneReads get _laneReads => (
@@ -146,7 +146,7 @@ class _StoryboardRailRows {
   Layer _trackLaneCarrier(Track track) => _lanes.carrierOf(track);
 
   /// The V row's OWN lanes — its Transform group when it has one, then its
-  /// EFFECT chain.
+  /// EFFECT chain and its burn-in.
   ///
   /// The rail ASKS [timelineRowOwnsTransform] rather than deciding: a track row
   /// answers no since the teardown, so the pose lanes and the fade's Opacity
@@ -160,7 +160,7 @@ class _StoryboardRailRows {
             transformGroupHeaderLane.laneId,
           ),
         ),
-      ..._trackEffectLanes(track),
+      ..._trackLanes(track),
     ];
   }
 
@@ -1536,23 +1536,23 @@ class _StoryboardRailRows {
       ),
       if (track.lanesExpanded) ...[
         // No Transform-group labels: a track row does not own one
-        // ([timelineRowOwnsTransform]). Its twirl-down is the fx chain alone —
-        // the same place a layer keeps its effects, and the same lane
-        // substrate. Grabbing a header re-orders the chain, exactly as it does
-        // on a layer's rail (the fx-order drag's subject only differs in WHICH
-        // chain it names).
+        // ([timelineRowOwnsTransform]). Its twirl-down is its fx — the
+        // chain and the burn-in — the same place a layer keeps its own, and
+        // the same lane substrate. Grabbing an effect's header re-orders the
+        // chain, exactly as it does on a layer's rail (the fx-order drag's
+        // subject only differs in WHICH chain it names).
         ..._state._rows.laneRows(
           trackTransformLaneCarrierId(track.id),
-          _trackEffectLanes(track),
+          _trackLanes(track),
           _state._rows.laneLabels(
             carrier: _trackLaneCarrier(track),
             // A layer row's own key ([laneGroupKey]), on the lane carrier.
             groupKeyOf: (lane) =>
                 laneGroupKey(trackTransformLaneCarrierId(track.id), lane.laneId),
-            lanes: _trackEffectLanes(track),
-            // F-195: the V row's chain as an edit in flight shows it — the
-            // one function its key strips read too.
-            follow: (carrier, lane, row) => _followingTrackEffects(
+            lanes: _trackLanes(track),
+            // F-195: the V row as an edit in flight shows it — the one
+            // function its key strips read too.
+            follow: (carrier, lane, row) => _followingTrackRow(
               track,
               (previewed) => row(
                 carrier,
@@ -1560,10 +1560,7 @@ class _StoryboardRailRows {
                     ? lane
                     : laneAsPreviewed(
                         lane,
-                        trackEffectLanes(
-                          track.copyWith(effects: previewed),
-                          _laneReads,
-                        ),
+                        trackLanes(track, _laneReads, worn: previewed),
                       ),
               ),
             ),
@@ -3416,15 +3413,18 @@ class _StoryboardRailRows {
           ) ??
           laneGraphLineAmong(
             key,
-            rows: [_trackLaneCarrier(track)],
-            lanesOf: (_, open) => trackEffectLanes(
+            rows: [
+              timelineDragPreviewTrackRowFor(preview, track.id) ??
+                  _trackLaneCarrier(track),
+            ],
+            lanesOf: (row, open) => trackLanes(
               track.copyWith(
-                effects: timelineDragPreviewTrackEffectsFor(preview, track.id),
                 expandedLaneGroups: {
                   for (final group in open) ?parseLaneGroupKey(group)?.laneId,
                 },
               ),
               _laneReads,
+              worn: row,
             ),
           );
       if (line != null) {
@@ -3631,14 +3631,14 @@ class _StoryboardRailRows {
         graph: null,
       ));
       // The V track's OWN lane rows ([_trackTransformLaneStrips]'s shape):
-      // its fx chain, and no Transform group — a track row does not own one
+      // its fx, and no Transform group — a track row does not own one
       // ([timelineRowOwnsTransform]). Leaving the removed slots here is
       // exactly how the ring lands on a neighbour: this table is what the
       // bands and the select-drag read, so a slot the rail no longer draws
       // shifts every row under it.
       if (track.lanesExpanded) {
         final carrier = _trackLaneCarrier(track);
-        for (final lane in _trackEffectLanes(track)) {
+        for (final lane in _trackLanes(track)) {
           slots.add((
             row: null,
             laneRow: LaneRowAddress(carrier.id, lane.laneId),
@@ -4208,21 +4208,15 @@ class _StoryboardRailRows {
     final carrier = _trackLaneCarrier(track);
     final laneEdit = _state.widget.trackLaneEditFor?.call(track);
     final preview = _state.widget.dragPreview;
-    // [lane] as the chain [effects] a drag in flight shows re-derives it.
-    PropertyLaneRow shownAs(
-      PropertyLaneRow lane,
-      List<LayerEffect>? effects,
-    ) => effects == null
+    // [lane] as the row [worn] a drag in flight shows re-derives it.
+    PropertyLaneRow shownAs(PropertyLaneRow lane, Layer? worn) => worn == null
         ? lane
-        : laneAsPreviewed(
-            lane,
-            trackEffectLanes(track.copyWith(effects: effects), _laneReads),
-          );
-    // The fx chain's strips, row for row with its labels — the rail and the
+        : laneAsPreviewed(lane, trackLanes(track, _laneReads, worn: worn));
+    // The fx's strips, row for row with its labels — the rail and the
     // strips share no scaffolding, so the two lists are built from the SAME
     // lane list to keep them in lockstep.
     final laneRange = _laneGestureCallbacksFor(track);
-    return _laneFrameSide(carrier.id, _trackEffectLanes(track), (
+    return _laneFrameSide(carrier.id, _trackLanes(track), (
       laneEdit: laneEdit,
       laneRange: laneRange,
       linesOf: (row) => [
@@ -4230,7 +4224,7 @@ class _StoryboardRailRows {
           layer: carrier,
           lane: shownAs(
             row.lane!,
-            timelineDragPreviewTrackEffectsFor(preview?.value, track.id),
+            timelineDragPreviewTrackRowFor(preview?.value, track.id),
           ),
           reach: null,
         ),
@@ -4242,12 +4236,12 @@ class _StoryboardRailRows {
       // silence.
       // A lane's marks are sized by the cell as it builds — the timeline's
       // lanes are built again by a zoom step too ([TimelineLaneFrameRow]).
-      strip: (row, height) => _followingTrackEffects(
+      strip: (row, height) => _followingTrackRow(
         track,
-        (effects) => _state._onTheZoom((scale) => _StoryboardLaneStripRow(
+        (worn) => _state._onTheZoom((scale) => _StoryboardLaneStripRow(
           rowKey: 'storyboard-track-lane-row-$trackIndex-${row.lane!.laneId}',
           carrier: carrier,
-          lane: shownAs(row.lane!, effects),
+          lane: shownAs(row.lane!, worn),
           height: height,
           timelineScale: scale,
           frameGeometry: _state._windowedFrameGeometry,
@@ -4265,20 +4259,20 @@ class _StoryboardRailRows {
     ));
   }
 
-  /// [build] with [track]'s EFFECT chain as the drag channel shows it — a
-  /// key range slid along it, a value scrubbed in it — or null as
-  /// committed, rebuilt whenever the channel moves. The V row's strips and
-  /// its labels both read the chain through here, so the two cannot come to
-  /// show different chains mid-drag.
-  Widget _followingTrackEffects(
+  /// [build] with [track]'s V row as the drag channel shows it, by its lane
+  /// carrier — a key range slid along it, a value scrubbed in it — or null
+  /// as committed, rebuilt whenever the channel moves. The V row's strips
+  /// and its labels both read it through here, so the two cannot come to
+  /// show different rows mid-drag.
+  Widget _followingTrackRow(
     Track track,
-    Widget Function(List<LayerEffect>? previewed) build,
+    Widget Function(Layer? previewed) build,
   ) => ValueListenableBuilder<TimelineDragPreview?>(
     valueListenable:
         _state.widget.dragPreview ??
         const AlwaysStoppedAnimation<TimelineDragPreview?>(null),
     builder: (context, preview, _) =>
-        build(timelineDragPreviewTrackEffectsFor(preview, track.id)),
+        build(timelineDragPreviewTrackRowFor(preview, track.id)),
   );
 
   /// One S row's lane strips, row for row with [_seLaneLabels]: CONTINUOUS

@@ -1157,9 +1157,9 @@ void main() {
 
       test('a track', () {
         expect(
-          () => repository.updateTrackEffects(
+          () => repository.updateTrackFx(
             trackId: const TrackId('track-x'),
-            effects: const [],
+            fx: before.tracks.first.fx,
           ),
           refusesWith('Track not found: track-x'),
         );

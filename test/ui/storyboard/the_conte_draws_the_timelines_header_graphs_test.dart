@@ -750,7 +750,14 @@ void main() {
     // group no graph is open over.
     preview.value = LaneEditPreview.track(
       trackId: trackId,
-      trackEffects: [keyed(blurred, 'blurriness', 3), keyed(hued, 'saturation', 5)],
+      trackRow: trackLaneCarrier(
+        session.repository.requireProject().tracks.single,
+      ).copyWith(
+        effects: [
+          keyed(blurred, 'blurriness', 3),
+          keyed(hued, 'saturation', 5),
+        ],
+      ),
     );
     await tester.pump();
     expect(drawnKeys(fxKey, blurriness), {3});

@@ -11,57 +11,34 @@ class _TrackCommands {
 
   final CutCommandCoordinator _coordinator;
 
-  /// Replaces the V track's EFFECT CHAIN; one undo step, no-op when
-  /// unchanged.
+  /// Writes [edit] of the V row's FX as they stand ([TrackFx]) — its effect
+  /// chain, its burn-in and the master over both; one undo step, and none
+  /// where nothing changes.
   ///
   /// No 겸용 mirror and no value merge, unlike [_coordinator.updateLayerEffects]: a track
-  /// is held once (there is no second use of it to keep in step), so the
-  /// chain — shape and numbers together — is simply the track's.
-  void updateTrackEffects({
-    required TrackId trackId,
-    required List<LayerEffect> effects,
-    String description = 'Edit track effects',
+  /// is held once (there is no second use of it to keep in step), so what
+  /// it wears — shape and numbers together — is simply the track's.
+  void updateTrackFx(
+    TrackId trackId,
+    TrackFx Function(TrackFx now) edit, {
+    String description = 'Edit track fx',
   }) {
-    for (final track in _coordinator.repository.requireProject().tracks) {
-      if (track.id != trackId) {
-        continue;
-      }
-      if (listEquals(track.effects, effects)) {
-        return;
-      }
-      break;
+    final now = _coordinator.repository
+        .requireProject()
+        .tracks
+        .firstWhere((track) => track.id == trackId)
+        .fx;
+    final next = edit(now);
+    if (listEquals(now.effects, next.effects) &&
+        now.burnIn == next.burnIn &&
+        now.fxEnabled == next.fxEnabled) {
+      return;
     }
     _coordinator.historyManager.execute(
-      UpdateTrackEffectsCommand(
+      UpdateTrackFxCommand(
         repository: _coordinator.repository,
         trackId: trackId,
-        effects: effects,
-        description: description,
-      ),
-    );
-  }
-
-  /// The V track's fx master (R9 #21) in one undo step; no-op when nothing
-  /// changes.
-  void updateTrackDisplay({
-    required TrackId trackId,
-    required bool fxEnabled,
-    String description = 'Edit track display',
-  }) {
-    for (final track in _coordinator.repository.requireProject().tracks) {
-      if (track.id == trackId) {
-        if (track.fxEnabled == fxEnabled) {
-          return;
-        }
-        break;
-      }
-    }
-
-    _coordinator.historyManager.execute(
-      UpdateTrackDisplayCommand(
-        repository: _coordinator.repository,
-        trackId: trackId,
-        fxEnabled: fxEnabled,
+        fx: next,
         description: description,
       ),
     );

@@ -366,10 +366,10 @@ void main() {
       scaleLinked: false,
     );
 
-    final shown = timelineDragPreviewTrackEffectsFor(
+    final shown = timelineDragPreviewTrackRowFor(
       session.dragPreview.value,
       track.id,
-    );
+    )?.effects;
     expect(shown, isNotNull);
     expect(
       effectParameterValueAt(shown!, effectId, 'blurriness', 0),

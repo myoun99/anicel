@@ -4,13 +4,12 @@ import '../command.dart';
 import '../project_repository.dart';
 import 'track_se_layer_commands.dart';
 import 'track_transition_commands.dart';
-import 'update_track_display_command.dart';
-import 'update_track_effects_command.dart';
+import 'update_track_fx_command.dart';
 import 'update_track_row_twirls_command.dart';
 
 /// The steps that give the track [rows] names, by its id, the rows [rows]
 /// holds of its own in place of its own: its SE rows, its transition row,
-/// its effect chain, its fx master and its V row's twirls — each by the
+/// its V row's fx and that row's twirls — each by the
 /// command that writes it alone, so the one step they are run in takes
 /// them back together (a split's, I-227: `CutClipboard.putDownInANewProject`).
 List<Command> trackRowsLaid(ProjectRepository repository, Track rows) {
@@ -36,16 +35,10 @@ List<Command> trackRowsLaid(ProjectRepository repository, Track rows) {
       before: track.transitionLayer,
       after: rows.transitionLayer,
     ),
-    UpdateTrackEffectsCommand(
+    UpdateTrackFxCommand(
       repository: repository,
       trackId: track.id,
-      effects: rows.effects,
-    ),
-    UpdateTrackDisplayCommand(
-      repository: repository,
-      trackId: track.id,
-      description: 'Edit track display',
-      fxEnabled: rows.fxEnabled,
+      fx: rows.fx,
     ),
     UpdateTrackRowTwirlsCommand(
       repository: repository,

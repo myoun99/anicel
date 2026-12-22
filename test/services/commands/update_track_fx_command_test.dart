@@ -9,8 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/track.dart' show TrackFx;
+import 'package:anicel/src/models/track_burn_in.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/services/commands/update_track_effects_command.dart';
+import 'package:anicel/src/services/commands/update_track_fx_command.dart';
 import 'package:anicel/src/services/project_repository.dart';
 
 void main() {
@@ -28,13 +30,16 @@ void main() {
       .firstWhere((track) => track.id == trackId)
       .effects;
 
+  TrackFx wearing(List<LayerEffect> effects) =>
+      (effects: effects, burnIn: TrackBurnIn.untouched, fxEnabled: true);
+
   test('execute replaces the chain, undo restores it, execute re-applies', () {
     final before = effectsOf();
     final blur = LayerEffect.defaults(id: const EffectId('e1'), kind: EffectKind.blur);
-    final command = UpdateTrackEffectsCommand(
+    final command = UpdateTrackFxCommand(
       repository: repository,
       trackId: trackId,
-      effects: [blur],
+      fx: wearing([blur]),
     );
     command.execute();
     expect(effectsOf().map((e) => e.id), [const EffectId('e1')]);
@@ -47,33 +52,33 @@ void main() {
   test('undo restores what the first execute saw, not what a later edit '
       'left', () {
     final before = effectsOf();
-    final command = UpdateTrackEffectsCommand(
+    final command = UpdateTrackFxCommand(
       repository: repository,
       trackId: trackId,
-      effects: [
+      fx: wearing([
         LayerEffect.defaults(id: const EffectId('e1'), kind: EffectKind.blur),
-      ],
+      ]),
     );
     command.execute();
-    UpdateTrackEffectsCommand(
+    UpdateTrackFxCommand(
       repository: repository,
       trackId: trackId,
-      effects: [
+      fx: wearing([
         LayerEffect.defaults(
           id: const EffectId('e2'),
           kind: EffectKind.brightnessContrast,
         ),
-      ],
+      ]),
     ).execute();
     command.undo();
     expect(effectsOf().map((e) => e.id), before.map((e) => e.id));
   });
 
   test('a track that is not there is refused, and undo stays refused', () {
-    final command = UpdateTrackEffectsCommand(
+    final command = UpdateTrackFxCommand(
       repository: repository,
       trackId: const TrackId('no-such-track'),
-      effects: const [],
+      fx: wearing(const []),
     );
     expect(command.execute, throwsStateError);
     expect(command.undo, throwsStateError);

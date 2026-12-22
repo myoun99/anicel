@@ -11,12 +11,11 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../models/track.dart';
+import '../../models/track_burn_in.dart';
 import '../../models/track_id.dart';
 import '../../models/track_transform_lane_carrier.dart';
 import '../../services/fx_plugins/fx_plugin_outcomes.dart';
 import '../text/app_strings.dart' show AppText;
-import '../timeline/effect_lane_policy.dart'
-    show effectGroupLaneId, effectPropertyLanes;
 import '../timeline/memo_token.dart' show ByIdentity, ByList;
 import '../timeline/property_lane_model.dart';
 import '../timeline/property_lanes_for_row.dart';
@@ -33,35 +32,35 @@ typedef StoryboardLaneReads = ({
   FxPluginOutcomes? outcomes,
 });
 
-/// One V track's EFFECT lanes, below its Transform group — the same rows a
-/// layer's chain gets, one level up: this chain filters the whole
-/// composited cut (user 2026-08-08). Values resolve at GLOBAL frames, the
-/// axis the keys live on. Its groups open as the track keeps them, by
-/// lane id as a layer row keeps its own (F-360, `Track.expandedLaneGroups`).
-List<PropertyLaneRow> trackEffectLanes(
+/// One V track's lanes: its effect chain — the same rows a layer's chain
+/// gets, one level up, filtering the whole composited cut (user 2026-08-08)
+/// — and its burn-in over it (`TrackBurnIn`). THE list a row twirls down
+/// ([propertyLanesForRow]), as an S row's is ([seRowLanes]), read off the
+/// layer that wears them ([trackLaneCarrier]) — or [worn], as an edit in
+/// flight shows it. Values resolve at GLOBAL frames, the axis the keys live
+/// on. Its groups open as the track keeps them, by lane id as a layer row
+/// keeps its own (F-360, `Track.expandedLaneGroups`).
+List<PropertyLaneRow> trackLanes(
   Track track,
-  StoryboardLaneReads reads,
-) {
-  if (track.effects.isEmpty) {
+  StoryboardLaneReads reads, {
+  Layer? worn,
+}) {
+  // A track of a kind this build has no word for shows nothing to set.
+  if (track.unread != null) {
     return const [];
   }
-  return effectPropertyLanes(
-    track.effects,
+  final row = worn ?? trackLaneCarrier(track);
+  return propertyLanesForRow(
+    layer: row,
     // A track's chain is no cut's: it names no row.
-    cutRows: const [],
-    isExpanded: (effectId) =>
-        track.expandedLaneGroups.contains(effectGroupLaneId(effectId)),
-    valueAt: (effectId, parameterId, time) => effectParameterValueAtTime(
-      track.effects,
-      effectId,
-      parameterId,
-      time,
-    ),
-    hasPlugin: reads.hasPlugin,
-    pluginOutcomes: switch (reads.outcomes) {
-      final outcomes? => (outcomes: outcomes, owner: track.id),
-      null => null,
+    rows: const [],
+    expandedGroupKeys: {
+      for (final group in track.expandedLaneGroups) laneGroupKey(row.id, group),
     },
+    valueSourceAt: (frame) => (layer: row, frame: frame),
+    poseCentre: reads.poseCentre,
+    hasPlugin: reads.hasPlugin,
+    pluginOutcomes: reads.outcomes,
   );
 }
 
@@ -135,6 +134,9 @@ typedef ProjectionRowInHand = ({Cut cut, Layer layer, bool stood});
 
 typedef _LaneOwner = ({TrackId track, String row, int at});
 
+/// A V row's lane carrier, and what of its track it was made of.
+typedef _Worn = ({List<LayerEffect> effects, TrackBurnIn burnIn, Layer row});
+
 /// THE conte rail's lane lists as its rows ask them: a row's handed back —
 /// the same list, the same lanes — while all it is read from holds, so a
 /// lane row kept while its lane is the same object
@@ -157,7 +159,7 @@ final class KeptStoryboardLanes {
 
   final Project Function() project;
   final KeptLaneLists<_LaneOwner> _lists = KeptLaneLists();
-  final Map<TrackId, Layer> _carriers = {};
+  final Map<TrackId, _Worn> _carriers = {};
   final Map<({TrackId track, LayerId row}), FilmLaneKeys> _film = {};
   List<Track>? _tracks;
 
@@ -175,19 +177,23 @@ final class KeptStoryboardLanes {
   }
 
   /// The layer [track]'s V row wears its own lanes on, on this rail — its
-  /// lane carrier ([trackTransformLaneCarrierId]) — by its labels, its
-  /// strips and the graphs over them alike: one object while the track
-  /// stands, as a lane row's facts name it by identity.
+  /// lane carrier ([trackLaneCarrier]) — by its labels, its strips and the
+  /// graphs over them alike: one object while the track wears what it did,
+  /// as a lane row's facts name it by identity.
   Layer carrierOf(Track track) {
     _standOn();
-    return _carriers.putIfAbsent(
-      track.id,
-      () => Layer(
-        id: trackTransformLaneCarrierId(track.id),
-        name: 'V',
-        frames: const [],
-      ),
+    if (_carriers[track.id] case final kept?
+        when identical(kept.effects, track.effects) &&
+            identical(kept.burnIn, track.burnIn)) {
+      return kept.row;
+    }
+    final row = trackLaneCarrier(track);
+    _carriers[track.id] = (
+      effects: track.effects,
+      burnIn: track.burnIn,
+      row: row,
     );
+    return row;
   }
 
   /// The keys of [track]'s projection row [row] on the film — every cut's
@@ -201,22 +207,20 @@ final class KeptStoryboardLanes {
     ).._read = read;
   }
 
-  /// [track]'s fx chain's lanes ([trackEffectLanes]).
-  List<PropertyLaneRow> trackEffects(
-    Track track,
-    StoryboardLaneReads reads,
-  ) {
-    _standOn();
+  /// [track]'s own lanes ([trackLanes]).
+  List<PropertyLaneRow> track(Track track, StoryboardLaneReads reads) {
+    final row = carrierOf(track);
     return _lists.of(
       (track: track.id, row: 'fx', at: 0),
-      identity: track.effects,
+      identity: row,
       key: (
         ByIdentity(track.expandedLaneGroups),
+        reads.poseCentre,
         _plugins(track.effects, reads),
         // A lane's name is a word of the app's language.
         AppText.settings.value,
       ),
-      build: () => trackEffectLanes(track, reads),
+      build: () => trackLanes(track, reads, worn: row),
     );
   }
 

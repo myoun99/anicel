@@ -8,11 +8,12 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_burn_in.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/commands/reorder_track_command.dart';
 import 'package:anicel/src/services/commands/update_cut_durations_command.dart';
 import 'package:anicel/src/services/commands/update_project_trailing_frames_command.dart';
-import 'package:anicel/src/services/commands/update_track_display_command.dart';
+import 'package:anicel/src/services/commands/update_track_fx_command.dart';
 import 'package:anicel/src/services/project_repository.dart';
 
 /// 🚨A COMMAND NOBODY EXECUTES IN A TEST IS AN UNDO NOBODY HAS WALKED.
@@ -57,7 +58,7 @@ void main() {
   // ↩️The command carried the track's static opacity beside the switch, a
   // null leaving either alone; the opacity went with the V row's bar (I-73,
   // 2026-10-08) and the switch is what a track's display has left.
-  group('UpdateTrackDisplayCommand', () {
+  group('UpdateTrackFxCommand', () {
     ProjectRepository open() => repositoryWith(
       projectWith(
         tracks: [
@@ -69,14 +70,18 @@ void main() {
     Track trackOf(ProjectRepository repository) =>
         repository.requireProject().tracks.single;
 
-    UpdateTrackDisplayCommand bypass(
+    UpdateTrackFxCommand bypass(
       ProjectRepository repository, {
       String description = 'Track fx',
-    }) => UpdateTrackDisplayCommand(
+    }) => UpdateTrackFxCommand(
       repository: repository,
       trackId: const TrackId('t'),
       description: description,
-      fxEnabled: false,
+      fx: (
+        effects: const [],
+        burnIn: TrackBurnIn.untouched,
+        fxEnabled: false,
+      ),
     );
 
     test('it writes the fx switch', () {

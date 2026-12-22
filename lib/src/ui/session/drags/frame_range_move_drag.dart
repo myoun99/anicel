@@ -1671,7 +1671,7 @@ class FrameRangeMoveDrag {
   /// [blocks] with every lane ride's keys where the step put them: each
   /// riding row shown as both leave it — its blocks where [blocks] has them,
   /// its keys as its own lane edit shows them ([LaneEditSubject.preview]) —
-  /// and a V track's chain and the cut's camera beside them, where those
+  /// and a V track's row and the cut's camera beside them, where those
   /// are the lanes' homes. The camera's marker comes as a lane edit's
   /// does, a FRESH clone per step (the P3b-2 contract — B4-①: a step
   /// handing the repository's instance over froze the camera's markers).
@@ -1684,7 +1684,7 @@ class FrameRangeMoveDrag {
     }
     final shown = {...blocks.previewLayers};
     final global = {...blocks.previewGlobalLayers};
-    final trackEffects = {...?blocks.previewTrackEffects};
+    final trackRows = {...blocks.previewTrackRows};
     var camera = (
       cutId: blocks.cameraCutId,
       track: blocks.cameraTrack,
@@ -1700,8 +1700,8 @@ class FrameRangeMoveDrag {
           if (globalRow != null) {
             global[edited.id] = globalRow;
           }
-        case LaneEditPreview(trackId: final id?, trackEffects: final fx?):
-          trackEffects[id] = fx;
+        case LaneEditPreview(trackId: final id?, trackRow: final edited?):
+          trackRows[id] = edited;
         case LaneEditPreview(
           cameraCutId: final cutId?,
           cameraTrack: final track?,
@@ -1717,7 +1717,7 @@ class FrameRangeMoveDrag {
       rekeys: blocks.rekeys,
       picturesMoved: blocks.picturesMoved,
       previewGlobalLayers: global,
-      previewTrackEffects: trackEffects.isEmpty ? null : trackEffects,
+      previewTrackRows: trackRows,
       cameraCutId: camera.cutId,
       cameraTrack: camera.track,
       cameraMarkerLayer: camera.marker,

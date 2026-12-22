@@ -422,9 +422,16 @@ void main() {
   });
 
   testWidgets('on the V row the shape is drawn on the canvas of the cut it '
-      'shows, and no box is held there', (tester) async {
+      'shows, and held there as a row\'s own is — on the track\'s frames', (
+    tester,
+  ) async {
     final canvas = await _Canvas.shown(tester);
     final s = canvas.session;
+    s.cutVerbs.createCut();
+    s.selectFrameIndex(1);
+    await tester.pump();
+    final global = s.activeCutGlobalStartFrame + 1;
+    expect(global, greaterThan(1), reason: '⛔premise: the second cut');
     final track = s.repository.requireProject().tracks.first.id;
     final carrier = trackTransformLaneCarrierId(track);
     s.effectsAndFx.addEffectToTrack(track, EffectKind.mask);
@@ -444,15 +451,30 @@ void main() {
 
     await canvas.drag(at(600, 400), at(1400, 1000));
 
-    final drawn = vRow().effects.single;
-    expect(drawn.drawn, MaskShape.rect);
-    expectAt(
-      drawn.points[maskCenterId]!.position.keyAt(0)!.value,
-      at(1000, 700),
-      within: 2,
+    CanvasPoint centre() => vRow()
+        .effects
+        .single
+        .points[maskCenterId]!
+        .position
+        .keyAt(global)!
+        .value;
+    expect(vRow().effects.single.drawn, MaskShape.rect);
+    expectAt(centre(), at(1000, 700), within: 2);
+    expect(
+      [
+        for (final cut in s.activeTrack.cuts)
+          for (final layer in cut.layers)
+            if (layer.id == canvas.row) layer.effects.single.drawn,
+      ],
+      [null],
+      reason: "the row's own is not drawn",
     );
-    expect(canvas.effect.drawn, isNull, reason: "the row's own is not drawn");
-    expect(canvas.box, isNull, reason: 'no row of the cut stands under it');
+    // ↩️It had no box: a lane of no row of the cut was asked of none.
+    expectAt(canvas.box!.pose.center, centre());
+    canvas.box!.move!.committed(at(1100, 800));
+    await tester.pump();
+    expectAt(centre(), at(1100, 800));
+    expectAt(canvas.box!.pose.center, at(1100, 800));
     await canvas.wrapUp();
   });
 
