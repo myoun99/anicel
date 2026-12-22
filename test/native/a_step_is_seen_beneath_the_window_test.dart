@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show TextureLayer;
+import 'package:flutter/rendering.dart' show PictureLayer, TextureLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
@@ -182,6 +182,22 @@ void main() {
       await other.free();
     });
 
+    testWidgets('leaves the place beneath to a frame drawn ahead that goes '
+        'up', (tester) async {
+      final screen = aScreen();
+      drawnBy(screen);
+      drawnBy(screen, beneath: (0, 0));
+      expect(screen.drawAhead((_) {}, drawnFor: 'there'), isTrue);
+      expect(screen.putUpAhead(), isTrue);
+      expect(screen.shownBeneath, isNull);
+      for (var frame = 0; frame < 4; frame += 1) {
+        tester.binding.scheduleFrame();
+        await tester.pump();
+      }
+      expect(hidden, 1);
+      await screen.free();
+    });
+
     test('🚨whose frame beneath the window failed shows the one before, by '
         'name, and puts none there again', () async {
       final gates = <Completer<GpuWaited?>>[];
@@ -268,11 +284,12 @@ void main() {
     );
 
     /// The canvas's own picture carrying its overlays, a box in hand on
-    /// it, seen through [home] with its corner [at] the window's: what the
-    /// canvas's pictures go up together by, the box in hand, and how the
-    /// same canvas is seen otherwise.
+    /// it, seen through [home] with its corner [at] the window's: the clock
+    /// of what is drawn over it, what the canvas's pictures go up together
+    /// by, the box in hand, and how the same canvas is seen otherwise.
     Future<
       ({
+        PictureUpView clock,
         PicturesUpTogether together,
         SelectionFloatOverlay float,
         Future<void> Function(CanvasViewport view, {Offset at}) seenThrough,
@@ -347,7 +364,21 @@ void main() {
         reason: 'LIVENESS: the frame\'s picture is made',
       );
       await theFrameIsShown(tester);
-      return (together: together, float: float, seenThrough: seenThrough);
+      return (
+        clock: view,
+        together: together,
+        float: float,
+        seenThrough: seenThrough,
+      );
+    }
+
+    /// The canvas's box asked to draw its frame again, nothing of it moved.
+    Future<void> seenAnew(WidgetTester tester) async {
+      tester
+          .renderObject(theFrameScreenIn(theFramesPicture()))
+          .markNeedsPaint();
+      await tester.pump();
+      await tester.pump();
     }
 
     /// How many layers of the canvas's box show a texture of Flutter's.
@@ -363,11 +394,13 @@ void main() {
 
     testWidgets('🎯a step is seen beneath the window through a hole, and '
         'each after it in no frame of the app\'s', (tester) async {
-      final (:together, :float, seenThrough: _) = await aCanvas(
+      final (clock: _, :together, :float, seenThrough: _) = await aCanvas(
         tester,
         home: CanvasViewport(),
         at: const Offset(30, 20),
       );
+      await seenAnew(tester);
+      expect(seen, isEmpty, reason: 'nothing in the hand moved');
       expect(texturesLaid(tester), 1, reason: '⛔premise');
       expect(together.seenBeneath, isFalse);
 
@@ -401,7 +434,7 @@ void main() {
 
     testWidgets('🚨what moves the view goes up in the app\'s own frames, the '
         'picture beneath standing till it is up', (tester) async {
-      final (:together, :float, :seenThrough) = await aCanvas(
+      final (clock: _, :together, :float, :seenThrough) = await aCanvas(
         tester,
         home: CanvasViewport(),
       );
@@ -430,9 +463,68 @@ void main() {
       expect(texturesLaid(tester), 0);
     });
 
+    testWidgets('🚨till the moved view\'s frame is up the picture beneath, '
+        'its hole and what is drawn over the canvas stand where they stood',
+        (tester) async {
+      final gates = <Completer<GpuWaited?>>[];
+      var holding = false;
+      final opener = debugOpenEngineScreen;
+      addTearDown(() => debugOpenEngineScreen = opener);
+      debugOpenEngineScreen = (_, width, height) async {
+        final surfaces = <int, GpuSurface>{};
+        for (var turn = 0; turn < 3; turn += 1) {
+          final id = shownScreens.length + 1;
+          surfaces[id] = shownScreens[id] = shownSurfaceOf(width, height);
+        }
+        return ScreenTexture.debugInTurn(
+          surfaces,
+          done: () => holding
+              ? (gates..add(Completer<GpuWaited?>())).last.future
+              : Future.value(),
+        );
+      };
+      final home = CanvasViewport();
+      final (:clock, :together, :float, :seenThrough) = await aCanvas(
+        tester,
+        home: home,
+      );
+      float.value = floatAt(2);
+      await tester.pump();
+      await tester.pump();
+      Rect holeLaid() => tester.layers.whereType<PictureLayer>().last
+          .canvasBounds;
+      final (steps, hole) = (seen.length, holeLaid());
+      expect(texturesLaid(tester), 0, reason: '⛔premise');
+      holding = true;
+
+      final panned = CanvasViewport(panX: 9, panY: 4);
+      await seenThrough(panned);
+      expect(gates, hasLength(1), reason: 'drawn for the view it moved to');
+      expect(texturesLaid(tester), 0);
+      expect(holeLaid(), hole);
+      expect(clock.standing(panned), home);
+
+      gates.last.complete();
+      await tester.idle();
+      float.value = floatAt(3);
+      await tester.idle();
+      expect(seen, hasLength(steps), reason: 'the hole is not laid there yet');
+      await tester.pump();
+      expect(texturesLaid(tester), 1);
+      expect(clock.standing(panned), panned);
+      for (final gate in gates) {
+        if (!gate.isCompleted) {
+          gate.complete();
+        }
+      }
+      holding = false;
+      await tester.pumpAndSettle();
+      expect(together.seenBeneath, isTrue, reason: 'the step after the pan');
+    });
+
     testWidgets('a canvas moved in the window has its picture beneath moved '
         'with its hole', (tester) async {
-      final (together: _, :float, :seenThrough) = await aCanvas(
+      final (clock: _, together: _, :float, :seenThrough) = await aCanvas(
         tester,
         home: CanvasViewport(),
       );
@@ -463,7 +555,7 @@ void main() {
           if (!beneath) {
             BeneathTheWindow.debugOpen = (_) => null;
           }
-          final (together: _, :float, seenThrough: _) = await aCanvas(
+          final (clock: _, together: _, :float, seenThrough: _) = await aCanvas(
             tester,
             home: view,
           );
