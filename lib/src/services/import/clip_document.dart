@@ -13,6 +13,7 @@ import '../persistence/sqlite_bytes.dart';
 import 'clip_cmt.dart';
 import 'clip_container.dart';
 import 'clip_layer_effects.dart';
+import 'clip_light_table.dart';
 import 'clip_placement.dart';
 import 'clip_track_clip.dart';
 
@@ -360,15 +361,22 @@ final class ClipDocument {
   /// What the read found and could not follow — said, not hidden.
   final List<String> warnings;
 
-  /// How many pictures lie on the light table (ライトテーブル) — references
-  /// to draw over, which are no part of the canvas and none of [root]'s.
+  /// How many pictures the user put up on the light tables (ライトテーブル)
+  /// — references to draw over, which are no part of the canvas and none of
+  /// [root]'s.
   ///
-  /// The file keeps each as a layer like any other, over every other at the
-  /// top of the tree and shown, and marks it `LightTableReferCell`: of the
-  /// user's own material three files have the column, with 14 · 42 · 130 so
-  /// marked, all of `LayerType` 10016, and CLIP STUDIO's own preview of the
-  /// canvas (`CanvasPreview`) shows none (2026-12-22). ↩️They came in as rows
-  /// over the whole cut, and covered it.
+  /// The file keeps each as a layer like any other at the top of the tree,
+  /// and marks it `LightTableReferCell`: of the user's own material three
+  /// files have the column, with 14 · 42 · 130 so marked, all of `LayerType`
+  /// 10016, and CLIP STUDIO's own preview of the canvas (`CanvasPreview`)
+  /// shows none (2026-12-22). ↩️They came in as rows over the whole cut, and
+  /// covered it.
+  ///
+  /// ⚠️FEWER THAN THE MARKED: a cel stands on its own table marked the same,
+  /// and one deleted leaves its table's behind, so this counts the marked
+  /// ones a table says were put up on it ([clipLayersOnLightTable]). ↩️The
+  /// marked were counted, and a file whose table was only switched on was
+  /// said to hold a picture (the same day).
   final int lightTablePictures;
 }
 
@@ -510,7 +518,7 @@ final class _DocumentReader {
       timelines: bank == null ? const [] : _timelines(bank),
       currentTimeline: bank == null ? 0 : _int(bank['CurrentIndex']),
       warnings: warnings,
-      lightTablePictures: _onTheLightTable.length,
+      lightTablePictures: _putUp().length,
       frame: _frameOf(canvas, width, height),
       resolution: resolution > 0 ? resolution : 72,
     );
@@ -591,6 +599,7 @@ final class _DocumentReader {
     'LayerMaskOffscrOffsetY',
     'LayerLock',
     'LightTableReferCell',
+    'LightTableInfo',
     ..._mainColourColumns,
     ..._subColourColumns,
   ];
@@ -760,9 +769,28 @@ final class _DocumentReader {
   /// folder's child or another's, is not walked twice.
   final _walked = <int>{};
 
-  /// The layers the walk met that lie on the light table
-  /// ([ClipDocument.lightTablePictures]).
-  final _onTheLightTable = <int>{};
+  /// The layers the walk met that are marked as a light table's, by
+  /// [clipUuidKey] ([ClipDocument.lightTablePictures]).
+  final _onTheLightTable = <String>{};
+
+  /// Of [_onTheLightTable], what the tables say was put up on them — a table
+  /// that cannot be read is said, in a file that has any marked.
+  Set<String> _putUp() {
+    final layers = <String>{};
+    if (_onTheLightTable.isEmpty) {
+      return layers;
+    }
+    for (final row in _layerRows.values) {
+      if (row['LightTableInfo'] case final Uint8List info) {
+        try {
+          layers.addAll(clipLayersOnLightTable(info));
+        } on ClipFormatException catch (error) {
+          warnings.add('layer ${row['MainId']}: ${error.message}');
+        }
+      }
+    }
+    return layers.intersection(_onTheLightTable);
+  }
 
   ClipLayer? _layer(int id) {
     final row = _layerRows[id];
@@ -776,11 +804,11 @@ final class _DocumentReader {
       'LayerNextIndex',
       missing: 'a layer chain names layer',
     )) {
-      final childId = _int(childRow['MainId']);
       if (_int(childRow['LightTableReferCell']) != 0) {
-        _onTheLightTable.add(childId);
+        _onTheLightTable.add(clipUuidKey(childRow['LayerUuid']));
         continue;
       }
+      final childId = _int(childRow['MainId']);
       final child = _layer(childId);
       if (child == null) {
         warnings.add('a layer chain names layer $childId a second time');

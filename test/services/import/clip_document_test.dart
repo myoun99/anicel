@@ -431,36 +431,66 @@ void main() {
 
   // Board a-clips-light-table-pictures-come-in-as-layers (2026-12-22): of a
   // cut's file 130 references came in as rows over the whole canvas.
-  test('🎯what lies on the light table is none of the canvas\'s layers, and is '
-      'counted — the layers after it are walked on', () {
-    final database = databaseBytes((db) {
-      db
-        ..execute(clipSchema)
-        ..execute('ALTER TABLE Layer ADD COLUMN LightTableReferCell INTEGER')
-        ..execute(
-          'INSERT INTO Canvas(MainId, CanvasWidth, CanvasHeight, '
-          'CanvasRootFolder) VALUES (1, 64, 32, 1)',
-        )
-        ..execute('''
-          INSERT INTO Layer(MainId, LayerName, LayerType, LayerFolder,
-            LayerFirstChildIndex, LayerNextIndex, ResizableOriginalMipmap,
-            LightTableReferCell)
-          VALUES (1, '', 256, 1, 2, 0, 0, NULL),
-            (2, 'BG', 1, 0, 0, 3, 0, NULL),
-            (3, '1', 10016, 0, 0, 4, 101, 1),
-            (4, 'A', 0, 1, 7, 5, 0, NULL),
-            (5, '3a', 10016, 0, 0, 6, 102, 1),
-            (6, 'dropped in', 0, 0, 0, 0, 103, 0),
-            (7, 'line', 1, 0, 0, 0, 0, NULL);
-        ''');
-    });
+  group('the light table', () {
+    final uuids = {
+      for (var id = 1; id <= 9; id += 1)
+        id: '0000000$id-4b5a-6978-8796-a5b4c3d2e1f0',
+    };
 
-    final document = readClipDocument(
-      write(database, const {}),
-      scratch: folder,
-    );
+    /// BG · A holding a line · a picture dropped in — and 3 · 5 · 8 · 9,
+    /// marked as a light table's; [tables] is each layer's record.
+    ClipDocument read(Map<int, Uint8List> tables, {bool marked = true}) {
+      final database = databaseBytes((db) {
+        db
+          ..execute(clipSchema)
+          ..execute('ALTER TABLE Layer ADD COLUMN LightTableReferCell INTEGER')
+          ..execute('ALTER TABLE Layer ADD COLUMN LightTableInfo BLOB')
+          ..execute(
+            'INSERT INTO Canvas(MainId, CanvasWidth, CanvasHeight, '
+            'CanvasRootFolder) VALUES (1, 64, 32, 1)',
+          )
+          ..execute('''
+            INSERT INTO Layer(MainId, LayerName, LayerType, LayerFolder,
+              LayerFirstChildIndex, LayerNextIndex, ResizableOriginalMipmap,
+              LightTableReferCell)
+            VALUES (1, '', 256, 1, 2, 0, 0, NULL),
+              (2, 'BG', 1, 0, 0, 3, 0, NULL),
+              (3, '1', 10016, 0, 0, 4, 101, 1),
+              (4, 'A', 0, 1, 7, 5, 0, NULL),
+              (5, '3a', 10016, 0, 0, 6, 102, 1),
+              (6, 'dropped in', 0, 0, 0, 8, 103, 0),
+              (7, 'line', 1, 0, 0, 0, 0, NULL),
+              (8, '4', 10016, 0, 0, 9, 104, 1),
+              (9, '5', 10016, 0, 0, 0, 105, 1);
+          ''');
+        uuids.forEach(
+          (id, uuid) => db.execute(
+            'UPDATE Layer SET LayerUuid = ? WHERE MainId = ?',
+            [uuid, id],
+          ),
+        );
+        tables.forEach(
+          (id, table) => db.execute(
+            'UPDATE Layer SET LightTableInfo = ? WHERE MainId = ?',
+            [table, id],
+          ),
+        );
+        if (!marked) {
+          db.execute('DELETE FROM Layer WHERE LightTableReferCell = 1');
+          db.execute('UPDATE Layer SET LayerNextIndex = 4 WHERE MainId = 2');
+          db.execute('UPDATE Layer SET LayerNextIndex = 6 WHERE MainId = 4');
+          db.execute('UPDATE Layer SET LayerNextIndex = 0 WHERE MainId = 6');
+        }
+      });
+      return readClipDocument(write(database, const {}), scratch: folder);
+    }
 
-    expect(
+    ({String layer, bool itself, String file}) entry(
+      int layer, {
+      bool itself = false,
+    }) => (layer: uuids[layer]!, itself: itself, file: '');
+
+    void expectTheCanvassLayers(ClipDocument document) => expect(
       [for (final layer in document.root.children) (layer.name, layer.kind)],
       [
         ('BG', ClipLayerKind.raster),
@@ -468,13 +498,67 @@ void main() {
         ('dropped in', ClipLayerKind.picture),
       ],
     );
-    expect(document.lightTablePictures, 2);
-    expect(document.warnings, isEmpty);
-    expect(
-      readClipDocument(fixture(), scratch: folder).lightTablePictures,
-      0,
-      reason: 'nor has a file without the column any',
-    );
+
+    test('🎯what lies on it is none of the canvas\'s layers, and what was put '
+        'up is counted — on the canvas\'s table and on a cel\'s', () {
+      final document = read({
+        1: lightTableInfoBytes([
+          entry(3),
+          (
+            layer: 'ffffffff-4b5a-6978-8796-a5b4c3d2e1f0',
+            itself: false,
+            file: '',
+          ),
+        ]),
+        7: lightTableInfoBytes([entry(5, itself: true), entry(8)]),
+      });
+      expectTheCanvassLayers(document);
+      expect(
+        document.lightTablePictures,
+        2,
+        reason: 'not the cel on its own table, the layer no table names, nor '
+            'the one a table names that the file does not hold',
+      );
+      expect(document.warnings, isEmpty);
+    });
+
+    test('🚨a table only switched on holds none, and its cel is still none of '
+        'the canvas\'s layers', () {
+      final document = read({
+        7: lightTableInfoBytes([entry(5, itself: true)]),
+      });
+      expectTheCanvassLayers(document);
+      expect(document.lightTablePictures, 0);
+      expect(document.warnings, isEmpty);
+    });
+
+    test('a table that cannot be read is said, and the others are counted',
+        () {
+      final document = read({
+        1: Uint8List.fromList([1, 9]),
+        7: lightTableInfoBytes([entry(8)]),
+      });
+      expectTheCanvassLayers(document);
+      expect(document.lightTablePictures, 1);
+      expect(document.warnings, hasLength(1));
+      expect(document.warnings.single, contains('light table'));
+    });
+
+    test('a file saved with it switched off has none of its layers — its '
+        'records say nothing', () {
+      final document = read({
+        1: Uint8List.fromList([1, 9]),
+        7: lightTableInfoBytes([entry(8)]),
+      }, marked: false);
+      expectTheCanvassLayers(document);
+      expect(document.lightTablePictures, 0);
+      expect(document.warnings, isEmpty);
+      expect(
+        readClipDocument(fixture(), scratch: folder).lightTablePictures,
+        0,
+        reason: 'nor has a file without the columns any',
+      );
+    });
   });
 
   group('F-370-Q3: a text layer\'s texts', () {
