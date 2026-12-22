@@ -165,6 +165,10 @@ const ledger = <String, Why>{
   // ── THE DOOR TO A SECOND LEVEL ──────────────────────────────────────
   // A value's pencil: it opens the value's number pad and runs nothing.
   'widgets/value_hands.dart | keyValue': Why.aSecondLevel,
+  // The ▾ by a name's field (I-236): it opens the names the project has used
+  // and writes nothing — the row picked there writes the field.
+  "widgets/used_name_field.dart | '\${fieldKey.value}-used'":
+      Why.aSecondLevel,
   "menu/editor_top_strip.dart | 'top-strip-brush-group-button'":
       Why.aSecondLevel,
   // The strip's popover buttons, made by one widget.
