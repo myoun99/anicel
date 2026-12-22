@@ -383,7 +383,8 @@ bool _bornWithAFreshPanel(Layer layer) =>
 /// Add Layer makes ([bornWithACel]) is, with its first cel — 🗣️I-138 (유저
 /// 2026-10-28): 「애니메이션 레이어 생성시 … 프레임 1개 생성되는걸로」, and
 /// an unnamed cel is no other cut's (F-98 above). A row PUT in the cut — a
-/// paste, an import — brings its pictures, and its copies take its lane.
+/// paste, an import — brings its pictures, and its copies show none of them
+/// until their own cut does.
 bool _copiesBornWithACelOfTheirOwn(
   Layer layer, {
   required bool bornWithACel,

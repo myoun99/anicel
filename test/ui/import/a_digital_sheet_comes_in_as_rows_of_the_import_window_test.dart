@@ -2207,11 +2207,11 @@ void main() {
           },
         ),
         (
-          'with no sheet, in both as they came',
+          'with no sheet, as they came in the one they were brought to',
           null,
           {
             '12 24': ['A [0+24 1]', 'B [0+1 1, 1+1 2] 1 2'],
-            '57 24': ['A []', 'B [0+1 1, 1+1 2] 1 2'],
+            '57 24': ['A []', 'B [] 1 2'],
           },
         ),
       ]) {

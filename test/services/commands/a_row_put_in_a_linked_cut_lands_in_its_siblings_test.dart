@@ -2,6 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/cut_sync.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_folder.dart' show createFolderLayer;
 import 'package:anicel/src/models/layer_id.dart';
@@ -9,6 +12,9 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/project_timeline.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/unread_json.dart';
@@ -177,6 +183,109 @@ void main() {
       expect(cutOf(repository, b).layers.byId(twin!)!.kind, kind);
     });
   }
+
+  /// [id]'s row with a picture a frame, as an import times one.
+  Layer timed(String id) => row(id).copyWith(
+    frames: [
+      for (final name in ['1', '2'])
+        Frame(id: FrameId('$id-$name'), duration: 1, name: name),
+    ],
+    timeline: {
+      for (final (at, name) in ['1', '2'].indexed)
+        at: TimelineExposure.drawing(FrameId('$id-$name'), length: 1),
+    },
+  );
+
+  void bring(ProjectRepository repository, Layer row) => ImportMediaCommand(
+    repository: repository,
+    editingSession: EditingSessionState(activeCutId: a),
+    targetCutId: a,
+    newLayers: [row],
+    layerPlans: planAddLayersCommandInput(
+      project: repository.requireProject(),
+      cutId: a,
+      layers: [row],
+    ),
+  ).execute();
+
+  CutCommandCoordinator over(ProjectRepository repository) =>
+      CutCommandCoordinator(
+        repository: repository,
+        editingSession: EditingSessionState(activeCutId: a),
+        historyManager: HistoryManager(),
+      );
+
+  // 🐛2026-12-22 (캔버스 베이스 패널): C1~C3 brought into one cut of a 겸용
+  // stood a frame each in the other, over what was drawn there.
+  test('🎯a row brought in or duplicated is timed in its own cut alone — the '
+      'sibling has the row and its pictures, and nothing on its lane', () {
+    final repository = linkedPair();
+    final brought = timed('new');
+    bring(repository, brought);
+    expect(
+      cutOf(repository, a).layers.byId(brought.id)!.timeline,
+      brought.timeline,
+    );
+    final inB = copyInB(repository, brought.id)!;
+    final copy = cutOf(repository, b).layers.byId(inB)!;
+    expect(copy.timeline, isEmpty);
+    expect(copy.frames, brought.frames);
+
+    final duplicate = over(repository)
+        .duplicateLayer(cutId: a, sourceLayerId: brought.id)
+        .layerId;
+    Layer rowOf(CutId cut, LayerId id) =>
+        cutOf(repository, cut).layers.byId(id)!;
+    expect(rowOf(a, duplicate).timeline.keys, [0, 1]);
+    final copied = rowOf(b, copyInB(repository, duplicate)!);
+    expect(copied.timeline, isEmpty);
+    expect(copied.frames, rowOf(a, duplicate).frames);
+  });
+
+  // 🗣️I-150-Q3: 「타임라인까지 완벽동기화된 실질 같은컷」.
+  test('a row brought into a 동기컷 is timed in the cut\'s other self as in '
+      'the one it was brought to', () {
+    final pair = linkedPair().requireProject();
+    ProjectTimeline of(int number, CutId id) => ProjectTimeline(
+      id: TimelineId('tl-$number'),
+      number: number,
+      tracks: [
+        Track(
+          id: TrackId(number == 1 ? 't' : 't-$number'),
+          name: 'V',
+          cuts: [
+            for (final cut in pair.tracks.single.cuts)
+              if (cut.id == id) cut,
+          ],
+        ),
+      ],
+    );
+    final repository = ProjectRepository(
+      initialProject: Project(
+        id: pair.id,
+        name: pair.name,
+        createdAt: pair.createdAt,
+        timelines: [of(1, a), of(2, b)],
+        currentTimelineId: const TimelineId('tl-1'),
+        linkRegistry: pair.linkRegistry.copyWith(
+          syncs: [
+            CutSync(id: 'sync', cuts: const [b, a]),
+          ],
+        ),
+      ),
+    );
+    final brought = timed('new');
+    bring(repository, brought);
+    final other = copyInB(repository, brought.id)!;
+    expect(other, isNot(brought.id), reason: 'fixture: a row of its own');
+    expect(
+      [
+        for (final track in repository.requireProject().tracksOfEveryTimeline)
+          for (final cut in track.cuts) cut.layers.last.timeline,
+      ],
+      [brought.timeline, brought.timeline],
+    );
+  });
 
   test('a folder of the batch the sibling cannot hold takes the rows it '
       'holds with it', () {

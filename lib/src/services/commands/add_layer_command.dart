@@ -55,8 +55,8 @@ class AddLayerMirror {
 
   /// The cel of its own this copy is born with, when the row is one born
   /// with a frame — a covering row's fresh panel over ITS cut (F-99), an
-  /// animation row's first cel (I-138) — null for a row whose copies take
-  /// the source's lane.
+  /// animation row's first cel (I-138) — null for a row whose copies start
+  /// with nothing on their lane.
   final FrameId? bornCelId;
 }
 
@@ -65,11 +65,19 @@ class AddLayerMirror {
 /// one use site appears in all of them ("존재는 공유, 내용은 각자").
 ///
 /// The copies share the source's cels by construction (same FrameIds, the
-/// bank the registry group makes canonical) and start with the source's
-/// timeline: a row created empty has no lane worth protecting yet, and
-/// leaving the siblings blank would give them a row they cannot use.
-/// Everything after creation follows the ordinary rules — lane edits stay
-/// per-use, mirrored properties fan out through [linkMirrorTargets].
+/// bank the registry group makes canonical) and start with an EMPTY
+/// timeline, as a 겸용's rows do however they come to it
+/// ([CreateLinkedCutCommand], [ConvertToLinkedCutCommand]): its pictures are
+/// theirs together, its timing each cut's own. Everything after creation
+/// follows the ordinary rules — lane edits stay per-use, mirrored properties
+/// fan out through [linkMirrorTargets].
+///
+/// ↩️They started with the source's timeline — 「a row created empty has no
+/// lane worth protecting yet」, written when a row created was all that came
+/// this way. A row PUT in a cut came to (F-398) with its timing: pictures
+/// brought into one cut stood a frame each over the drawings of the others
+/// (캔버스 베이스 패널 2026-12-22). The cuts of a 동기컷 are one cut, and are
+/// kept so where every write is (`projectWithItsSyncsAligned`).
 ///
 /// ↩️A ROW BORN WITH A FRAME IS BORN WITH ITS OWN IN EVERY CUT — the conte
 /// row and the image row, and an animation row Add Layer makes, born with
@@ -184,8 +192,7 @@ class AddLayerCommand implements Command {
             attachedToLayerId: mirror.attachedToLayerId,
             effects: mirror.effects,
             matte: mirror.matte,
-            // Null keeps the source's lane — a row born empty.
-            timeline: panels[mirror.layerId]?.timeline,
+            timeline: panels[mirror.layerId]?.timeline ?? const {},
           ),
           index: mirroredInsertionIndex(
             project.linkRegistry,

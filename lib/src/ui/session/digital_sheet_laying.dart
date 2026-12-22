@@ -1,7 +1,5 @@
 import 'dart:collection';
 
-import 'package:flutter/foundation.dart' show mapEquals;
-
 import '../../models/camera_instruction.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
@@ -13,7 +11,6 @@ import '../../models/inbetween_mark.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_link_registry.dart' show LayerLinkMember;
 import '../../models/layer_section_defaults.dart';
 import '../../models/sheet_laying_settings.dart' show RowsNotOnSheet;
 import '../../models/sheet_memo_side.dart';
@@ -408,26 +405,13 @@ class DigitalSheetLaying {
   /// each a step of its own.
   ///
   /// 🗣️(판단 = 관제 2026-12-22): a row a sheet makes in a 겸용 cut is every
-  /// one's of them, and its timing this cut's alone — so it is added with
-  /// none, which its copies take ([AddLayerCommand]), and then timed. ↩️The
-  /// other cuts, their other rows blank, were given the row's blocks too,
-  /// past their own ends (캔버스 베이스 패널). A row covering its cut is born
-  /// with a panel of its own in each (F-99).
-  ///
-  /// So is a row that came in with the sheet, timed a frame a picture until
-  /// one is laid on it ([_untimeCopies]).
+  /// one's of them, and its timing this cut's alone ([AddLayerCommand]).
   void _fileRows(RowsUnderASheet on, List<Layer> laid, CutId cutId) {
     final before = {for (final layer in on.layers) layer.id: layer};
     for (final (index, layer) in laid.indexed) {
       final was = before[layer.id];
       if (was == null) {
-        final untimed = layer.kind.coversWithoutGaps
-            ? layer
-            : layer.copyWith(timeline: const {});
-        _addRow(untimed, cutId, at: index);
-        if (untimed != layer) {
-          _replaceRow(untimed, layer);
-        }
+        _addRow(layer, cutId, at: index);
       } else if (was != layer) {
         // Its kind first, which the rows it is linked to and the ones riding
         // it turn with (`UpdateLayerKindCommand`), and its label, which is
@@ -439,26 +423,7 @@ class DigitalSheetLaying {
             kind: layer.kind,
           )
           ..setLayerMark(cutId: cutId, layerId: layer.id, mark: layer.mark);
-        if (on.brought.contains(layer.id)) {
-          _untimeCopies(was, cutId);
-        }
         _replaceRow(_positionOf(cutId).cut.layers.byId(layer.id)!, layer);
-      }
-    }
-  }
-
-  /// The timing [row] came into [cutId] with taken off its copies in the cuts
-  /// 겸용 with it — but for one a sheet of its own has timed since: its timing
-  /// is that cut's.
-  void _untimeCopies(Layer row, CutId cutId) {
-    final copies = _project.repository
-        .requireProject()
-        .linkRegistry
-        .linkedBeyondItsSync(cutId: cutId, layerId: row.id);
-    for (final LayerLinkMember(cutId: other, :layerId) in copies) {
-      final copy = _positionOf(other).cut.layers.byId(layerId)!;
-      if (mapEquals(copy.timeline, row.timeline)) {
-        _replaceRow(copy, copy.copyWith(timeline: const {}));
       }
     }
   }
