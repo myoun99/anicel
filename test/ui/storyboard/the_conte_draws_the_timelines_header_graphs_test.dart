@@ -680,6 +680,50 @@ void main() {
     );
   });
 
+  testWidgets('a guest of the V row\'s follows a key in flight too', (
+    tester,
+  ) async {
+    final preview = ValueNotifier<TimelineDragPreview?>(null);
+    addTearDown(preview.dispose);
+    final key = laneGroupKey(s1, pose);
+    final blurriness = effectLaneId(blur, 'blurriness');
+    final blurred = LayerEffect.defaults(id: blur, kind: EffectKind.blur);
+    final session = await pump(
+      tester,
+      project(effects: [blurred]),
+      graphs: LaneGraphsView(
+        open: {key: const LaneGraph()},
+        pinned: {laneGroupKey(carrier, blurriness)},
+      ),
+      dragPreview: preview,
+    );
+    Set<int> guestKeys() => tester
+        .widget<TimelineLaneGraph>(graphOf(key))
+        .lines
+        .guests()
+        .single
+        .lane
+        .keyedFrames;
+    expect(guestKeys(), isEmpty, reason: 'premise');
+
+    final held = blurred.parameters['blurriness']!;
+    preview.value = LaneEditPreview.track(
+      trackId: trackId,
+      trackRow: trackLaneCarrier(
+        session.repository.requireProject().tracks.single,
+      ).copyWith(
+        effects: [
+          blurred.withParameter(
+            'blurriness',
+            held.copyWith(track: held.track.withKey(3, 10)),
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(guestKeys(), {3});
+  });
+
   testWidgets('a graph follows a key in flight as the strips do — an S '
       'row\'s and the V row\'s fx alike (F-195)', (tester) async {
     final preview = ValueNotifier<TimelineDragPreview?>(null);

@@ -55,6 +55,41 @@ void main() {
     expect(none, const BlockMoveDragPreview(previewLayers: {}));
   });
 
+  test('a V row\'s lane edited otherwise reads as changed; rebuilt the same, '
+      'as unchanged', () {
+    final some = LaneEditPreview.track(trackId: track, trackRow: blurred());
+    final same = LaneEditPreview.track(trackId: track, trackRow: blurred());
+    expect(some, same);
+    expect(some.hashCode, same.hashCode);
+    expect(
+      some,
+      isNot(
+        LaneEditPreview.track(
+          trackId: track,
+          trackRow: blurred().copyWith(effects: const []),
+        ),
+      ),
+    );
+  });
+
+  test('the V row a block move carries is the one it shows', () {
+    final row = blurred();
+    final move = BlockMoveDragPreview(
+      previewLayers: const {},
+      previewTrackRows: {track: row},
+    );
+    expect(timelineDragPreviewTrackRowFor(move, track), same(row));
+    expect(
+      timelineDragPreviewLayerFor(move, trackTransformLaneCarrierId(track)),
+      same(row),
+      reason: 'asked for as a row is, by the id its lanes go by',
+    );
+    expect(
+      timelineDragPreviewTrackRowFor(move, const TrackId('other')),
+      isNull,
+    );
+  });
+
   test('a cut trim with a rebuilt order list reads as unchanged', () {
     final a = CutTrimDragPreview(
       previewDurations: const {},

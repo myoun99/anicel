@@ -77,7 +77,10 @@ void main() {
 
   /// Cuts 0101 [0, 24) and 0102 [24, 48), and one S row speaking over
   /// [0, 4).
-  EditorSessionManager open({List<LayerEffect> effects = const []}) {
+  EditorSessionManager open({
+    List<LayerEffect> effects = const [],
+    bool speaks = true,
+  }) {
     final session = EditorSessionManager(
       initialProject: Project(
         id: const ProjectId('burn-in'),
@@ -89,17 +92,22 @@ void main() {
             name: 'V1',
             effects: effects,
             seLayers: [
-              Layer(
-                id: speaker,
-                name: 'S1',
-                kind: LayerKind.se,
-                frames: [
-                  Frame(id: const FrameId('line'), duration: 1, seName: 'A子'),
-                ],
-                timeline: const {
-                  0: TimelineExposure.drawing(FrameId('line'), length: 4),
-                },
-              ),
+              if (speaks)
+                Layer(
+                  id: speaker,
+                  name: 'S1',
+                  kind: LayerKind.se,
+                  frames: [
+                    Frame(
+                      id: const FrameId('line'),
+                      duration: 1,
+                      seName: 'A子',
+                    ),
+                  ],
+                  timeline: const {
+                    0: TimelineExposure.drawing(FrameId('line'), length: 4),
+                  },
+                ),
             ],
             cuts: [cut(a, '0101'), cut(b, '0102')],
           ),
@@ -174,6 +182,13 @@ void main() {
     s.effectsAndFx.toggleTrackFx(trackId);
     expect([for (final tag in tagsAt(s, a, 2)) tag.layerId], ['s1']);
     expect(tagsAt(s, a, 6), isEmpty);
+  });
+
+  test('a film nobody speaks in burns in too', () {
+    final s = open(speaks: false);
+    expect(tagsAt(s, a, 6), isEmpty);
+    press(s);
+    expect(tagsAt(s, a, 6).single.layerId, row.value);
   });
 
   test('🚨in an O.L both pictures say one place: the cut whose place the '
@@ -278,6 +293,13 @@ void main() {
         'and the tag follows it before it lands', () {
       final s = burning()..selectCut(b);
       s.selectFrameIndex(6);
+      expect(
+        s.laneVerbs
+            .laneValueSourceAt(s.laneVerbs.laneVerbLayerFor(row)!, 6)
+            .frame,
+        30,
+        reason: 'what the lane says there is read off the track\'s frame',
+      );
       final before = tagsAt(s, b, 6).last;
       void type(
         void Function(

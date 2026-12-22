@@ -1,3 +1,5 @@
+import 'dart:ui' show Offset;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -334,6 +336,7 @@ void main() {
       List<ResolvedLayerEffect> effects = const [],
       TextCelContent? line,
       TextCelContent? delivery,
+      Offset heldBy = const Offset(0.5, 0.5),
     }) => ResolvedSeNameTag(
       layerId: layerId,
       content: content,
@@ -344,6 +347,7 @@ void main() {
       effects: effects,
       line: line,
       delivery: delivery,
+      heldBy: heldBy,
     );
     const moved = LayerPlacement(1, 0, 0, 1, 3, 0);
     const words = TextCelContent(
@@ -370,8 +374,15 @@ void main() {
       ),
       ('its line', tag(line: words)),
       ('its delivery', tag(delivery: words)),
+      ('the point it is held by', tag(heldBy: const Offset(1, 0))),
     ]) {
       expect(other, isNot(tag()), reason: what);
     }
+
+    expect(
+      tag(shot: moved, heldBy: const Offset(1, 0)).inItsShot,
+      tag(heldBy: const Offset(1, 0)),
+      reason: 'in its shot it is the same tag, held by the same point',
+    );
   });
 }
