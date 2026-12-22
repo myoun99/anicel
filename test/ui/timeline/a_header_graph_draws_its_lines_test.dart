@@ -507,8 +507,8 @@ void main() {
 
   testWidgets('its tools stand at the view\'s start, the values plotted — '
       'and 속도 plots how fast each number changes, from still at the foot '
-      'to its fastest at the top, marking no key; 값 brings the values '
-      'back', (tester) async {
+      'to its fastest at the top; 값 brings the values back',
+      (tester) async {
     final s = await _pump(tester);
     await _openTransform(tester);
     await _tapNamed(tester, 'timeline-lane-group-graph-draw-$_transform');
@@ -551,7 +551,8 @@ void main() {
     final speeds = _strokes(tester);
     expect(speeds, hasLength(1), reason: 'I-89-Q5 B: a point\'s one speed');
     expect(speeds.every(spansThePadding), isTrue, reason: '$speeds');
-    expect(_marks(tester), 0, reason: 'the speed graph marks no key');
+    // 🔬After Effects 2027's, by eye (12-22). ↩️None (the mock's, 5판).
+    expect(_marks(tester), 2, reason: 'its two keys, on its one line');
 
     await _tap(tester, _plot('timeline', LaneGraphMode.value));
     expect(_painter(tester).mode, LaneGraphMode.value);
