@@ -415,10 +415,25 @@ pub(crate) mod tests {
     }
 
     /// A picture no two of whose rows or columns are alike, from `seed`.
-    fn picture(engine: &Engine, (width, height): (u32, u32), format: wgpu::TextureFormat, seed: u8) -> wgpu::Texture {
+    fn picture(engine: &Engine, size: (u32, u32), format: wgpu::TextureFormat, seed: u8) -> wgpu::Texture {
+        painted(engine, size, format, |x, y| [x as u8 ^ seed, y as u8, (x + 3 * y) as u8])
+    }
+
+    /// A picture of the three channels `texel` says at each place, as
+    /// `format` stores them.
+    fn painted(
+        engine: &Engine,
+        (width, height): (u32, u32),
+        format: wgpu::TextureFormat,
+        texel: impl Fn(u32, u32) -> [u8; 3],
+    ) -> wgpu::Texture {
         let made = storage_texture(&engine.device(), width, height, format);
         let texels: Vec<u8> = (0..height)
-            .flat_map(|y| (0..width).flat_map(move |x| [x as u8 ^ seed, y as u8, (x + 3 * y) as u8, 255]))
+            .flat_map(|y| (0..width).map(move |x| (x, y)))
+            .flat_map(|(x, y)| {
+                let [first, second, third] = texel(x, y);
+                [first, second, third, 255]
+            })
             .collect();
         engine.queue.write_texture(
             made.as_image_copy(),
@@ -519,7 +534,8 @@ pub(crate) mod tests {
         let mut under = Under::new(&engine, beneath).expect("a screen beneath the window");
         let formats = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm];
         for (format, numbers) in formats.into_iter().zip([0u64, 100]) {
-            let shown = picture(&engine, (48, 40), format, 90);
+            // No red of it near a blue.
+            let shown = painted(&engine, (48, 40), format, |x, y| [x as u8, y as u8, 200 - x as u8]);
             under.show(&engine, &shown, (9, 5)).expect("shown");
             let mut looks = |from: u64, wanted| {
                 let numbers = numbers + from..numbers + from + 20;

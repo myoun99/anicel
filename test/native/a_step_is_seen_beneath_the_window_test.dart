@@ -514,7 +514,14 @@ void main() {
         tester,
         home: CanvasViewport(),
       );
-      float.value = floatAt(2);
+      // A step that is nothing but drawn again, as a stroke's leaves all but
+      // its tiles: a frame takes what the one before it held.
+      final inHand = floatAt(2);
+      void stepped() => float.value = SelectionFloatPaint(
+        surface: inHand.surface,
+        surfaceOffset: inHand.surfaceOffset,
+      );
+      stepped();
       await tester.pump();
       await tester.pump();
       expect(texturesLaid(tester), 0, reason: '⛔premise');
@@ -532,7 +539,7 @@ void main() {
       }
       expect(hidden, 1);
 
-      float.value = floatAt(6);
+      stepped();
       await tester.pump();
       await tester.pump();
       expect(seen, hasLength(steps + 1), reason: 'at rest again');
