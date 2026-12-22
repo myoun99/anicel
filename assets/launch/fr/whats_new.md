@@ -122,6 +122,9 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - **L'écrêtage des calques passe aussi dans After Effects** — Un calque en « Masque d’écrêtage sur le calque inférieur », exporté en Script AE, sort dans After Effects avec la même forme que dans l'application. Avant, il y arrivait sans être découpé.
 - **L'effet « Numéro de cellulo » affiche aussi end, 止め et les cercles** — Le dernier dessin d'un calque porte « end » après son numéro, et un cellulo que la feuille de temps note 止め (fixe) porte le même mot qu'elle. Un numéro entouré d'un cercle ou d'un triangle s'affiche avec. Avant, seul le numéro apparaissait.
 - **La case mémo de la feuille de temps ne figure plus que sur la première page** — La note s'écrit dans la case de la première page ; les suivantes n'en ont plus. Une note déjà écrite sur une page suivante passe sous celle de la première à l'ouverture du fichier.
+- **A3a, glissée entre A3 et A4, rejoint leur calque** — A3a.png arrive comme l'image « 3a » du calque « A ». Avant, elle arrivait dans un autre calque. Les images dont tous les numéros portent la même lettre, comme A1a, A2a et A3a, arrivent toujours à part.
+- **Un dossier nommé 原画 ou 動画 donne aussi l'étiquette de couleur** — À l'import, les images d'un dossier dont le nom contient « レイアウト », « 原画 », « 動画 » ou « 仕上げ » reçoivent l'étiquette de cette étape, même avec un dossier par cellulo à l'intérieur. Avant, seuls « LO » et « GEN » étaient lus.
+- **« Rendre indépendant » agit aussi sur les clés de caméra et d'effet** — Sélectionnez des clés liées par le même nom et appuyez sur « Rendre indépendant » : seules celles-ci quittent le lien, en gardant leurs valeurs. Avant, le bouton n'agissait que sur les cellulos, et il fallait effacer le nom des clés une par une.
 
 ## Corrections
 
@@ -193,3 +196,5 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - Un calque en « Masque d’écrêtage sur le calque inférieur », exporté comme cellulo séparé du calque du dessous, sortait vide. Il sort maintenant tel qu'il est dessiné.
 - Les calques en « Densité linéaire - (Ajout) », « Densité linéaire - (lueur) » et « Densité couleur - (lueur) » exportés en Script AE ont dans After Effects les mêmes couleurs que dans l'application. Elles différaient là où l'image est semi-transparente.
 - Dans le panneau « Conte », les marqueurs des blocs gardent leur taille quand une ligne SE ou de transition est affichée en grand. Ils grandissaient avec la ligne.
+- « Réajuster… » et « Exporter… » fonctionnent sur « Mes papiers », dans la fenêtre « Format de la feuille ». Il ne se passait rien quand on les choisissait.
+- Les images TGA enregistrées de haut en bas, comme le TGA par défaut de Blender, arrivent à l'endroit. Elles arrivaient à l'envers, y compris dans la visionneuse et comme pointes de pinceau.

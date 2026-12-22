@@ -15819,7 +15819,7 @@ enum AppStrings {
     'shortcutAction.edit-delete': '刪除',
     'shortcutAction.edit-duplicate': '建立副本',
     'shortcutAction.edit-merge': '合併',
-    'shortcutAction.edit-replace-colour': '取代顏色',
+    'shortcutAction.edit-replace-colour': '全部取代顏色',
     'shortcutAction.edit-clear-pixels': '清空像素',
     'shortcutAction.edit-binarize': '二值化',
     'shortcutAction.edit-delete-colour': '刪除顏色',
@@ -16335,8 +16335,6 @@ enum AppStrings {
         '{name}：After Effects 的方向性模糊與放射狀模糊沒有 Border Type，已以 Black 匯出。',
     'importWarning.maskModeAsItOpens':
         '{name}：After Effects 無法為遮罩的模式與反轉設定關鍵影格，已以第一個影格的值匯出。',
-    'importWarning.blendAsNearest':
-        '{name}：After Effects 中沒有混合模式「{mode}」，已以「{nearest}」匯出。',
     'importWarning.psdBlend': '{name}：混合模式「{mode}」沒有對應項——已設為正常。',
     'importWarning.folderNoCutNumber': '資料夾名中找不到鏡頭編號。',
     'importWarning.tvpMuted': '{file}：該軌道處於靜音——聲音仍然連結。',
@@ -16874,7 +16872,7 @@ enum AppStrings {
     'settingsRowFrameCount': '影格數輸入方式',
     'settingsRowWorkspaceLayout': '工作區配置',
     'imIntoSettings': '設定',
-    'imSettingsGoInPlace': '放入「設定」的專案會取代目前設定，目前設定將遺失。',
+    'imSettingsGoInPlace': '放入「設定」的項目會取代目前設定，目前設定將遺失。',
     'imSettingsUnreadable': '無法讀取',
     'brExportNotWrittenTemplate': '無法寫起筆刷檔案：{error}',
     'brExportedOneTemplate': '已匯出筆刷「{name}」。',
@@ -17289,5 +17287,15 @@ enum AppStrings {
     'keptPresetImport': '從檔案匯入…',
     'keptPresetDelete': '刪除預設集',
     'keptPresetDeleteTemplate': '要刪除預設集「{name}」嗎？',
+    'shortcutAction.edit-replace-target-colour': '取代目標顏色',
+    'labelWordsTitle': '顏色標籤設定',
+    'labelWordsLanguage': '語言',
+    'labelWordsStages': '工序',
+    'labelWordsCorrections': '修正',
+    'labelWordsShortForm': '縮寫',
+    'labelWordsResetAll': '全部重設',
+    'labelWordsBrought': '已匯入顏色標籤設定。',
+    'labelWordsSuffixLettersOnly': '字尾只能使用字母 a–z。',
+    'labelWordsSuffixTaken': '另一個修正已使用此字尾。',
   };
 }

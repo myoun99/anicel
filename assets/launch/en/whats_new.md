@@ -122,6 +122,9 @@ We heard that the Android app from our site would not open, and replaced the fil
 - **Layer clipping goes to After Effects too** — A layer with "Clip to layer below" on, exported with the AE Script, comes out in After Effects in the same shape as in the app. It used to go over uncut.
 - **The "Cel Number" effect shows end, 止め and circles too** — A layer's last drawing has "end" after its number, and a cel the timesheet writes 止め (hold) on has the same word as the timesheet. A number you circled or put in a triangle is drawn with it. Only the number used to show.
 - **The timesheet's memo box is on the first page only** — The memo is written in the first page's box, and later pages have none. A memo already written on a later page moves below the first page's when the file is opened.
+- **A3a, slipped in between A3 and A4, joins their layer** — A3a.png comes in as frame "3a" of layer "A". It used to come in as another layer. Pictures with the same letter on every number, such as A1a, A2a and A3a, still come in apart.
+- **A folder named 原画 or 動画 sets the colour label too** — When you import pictures, a folder with "レイアウト", "原画", "動画" or "仕上げ" in its name gives them that stage's colour label, even with a folder for each cel inside it. Only "LO" and "GEN" were read before.
+- **"Make independent" works on camera and effect keys** — Select keys linked by the same name and press "Make independent": only those leave the link, and keep their values. It used to work on cels alone, and a key had to have its name cleared one by one.
 
 ## Fixed
 
@@ -193,3 +196,5 @@ We heard that the Android app from our site would not open, and replaced the fil
 - A layer with "Clip to layer below" on, exported as a cel apart from the layer below, came out empty. It now comes out as drawn.
 - Layers in "Add", "Add (Glow)" and "Glow Dodge" exported with the AE Script now have the same colors in After Effects as in the app. They differed where the picture is semi-transparent.
 - In the "Conte" panel, the markers on blocks keep their size when an SE or transition row is shown large. They used to grow with the row.
+- "Fit again…" and "Export…" work on "My papers" in the "Sheet format" window. Nothing used to happen when you chose them.
+- TGA pictures saved from the top down, as Blender's default TGA is, come in the right way up. They used to come in upside down, in the viewer and as brush tips too.
