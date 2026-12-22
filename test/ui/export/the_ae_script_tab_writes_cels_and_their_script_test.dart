@@ -594,10 +594,10 @@ void main() {
 
     Future<(int, int, int, int)?> between(String cel) => tester.runAsync(
       () => pixelOf(
-        temp
-            .listSync(recursive: true)
-            .whereType<File>()
-            .singleWhere((file) => file.path.endsWith(cel)),
+        File(
+          '${temp.path}/'
+          '${filesWrittenUnder(temp).singleWhere((path) => path.endsWith(cel))}',
+        ),
         4,
         4,
       ),
