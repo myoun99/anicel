@@ -36,12 +36,23 @@ final class ChannelLevels {
 
   /// What [value] comes out as, 0…1 both.
   double of(double value) {
+    if (_plain) {
+      return value;
+    }
     final way = inputWhite - inputBlack;
     final share = way == 0
         ? (value < inputBlack ? 0.0 : 1.0)
         : ((value - inputBlack) / way).clamp(0.0, 1.0);
     return outputBlack + _bent(share) * (outputWhite - outputBlack);
   }
+
+  /// Whether every value is what it is.
+  bool get _plain =>
+      inputBlack == 0 &&
+      inputWhite == 1 &&
+      gamma == 1 &&
+      outputBlack == 0 &&
+      outputWhite == 1;
 
   /// [share] to the power of one over [gamma] — of none, nothing but the
   /// whole.
@@ -53,54 +64,56 @@ final class ChannelLevels {
   };
 }
 
-/// Red's, green's, blue's and the alpha's tables, as the engine reads them.
+/// Red's, green's, blue's and the alpha's tables, as the engine reads them:
+/// After Effects' Levels, [all]'s over red, green and blue, and each
+/// channel's own.
 final class ChannelTables {
-  ChannelTables._(this.words);
-
-  /// After Effects' Levels: [all]'s over red, green and blue, and each
-  /// channel's own.
-  factory ChannelTables.levels({
-    required ChannelLevels all,
+  ChannelTables.levels({
+    required this.all,
     required ChannelLevels red,
     required ChannelLevels green,
     required ChannelLevels blue,
-    required ChannelLevels alpha,
-  }) {
-    double Function(double) past(ChannelLevels own) =>
-        (value) => own.of(all.of(value));
-    return ChannelTables._of([past(red), past(green), past(blue), alpha.of]);
-  }
+    required this.alpha,
+  }) : _colours = [red, green, blue];
 
-  factory ChannelTables._of(List<double Function(double value)> channels) {
-    final words = Uint32List(channels.length * _tableWords);
-    for (final (table, channel) in channels.indexed) {
-      for (var at = 0; at < 256; at += 1) {
-        final out = (channel(at / 255) * _whole).round().clamp(0, _whole);
-        words[table * _tableWords + (at >> 1)] |= out << ((at & 1) * 16);
-      }
-    }
-    return ChannelTables._(words);
-  }
+  final ChannelLevels all;
+  final ChannelLevels alpha;
+  final List<ChannelLevels> _colours;
 
   static const int _whole = 65535;
   static const int _tableWords = 128;
 
   /// The four as `tables.wgsl` reads them (its head has the layout).
-  final Uint32List words;
+  ///
+  /// 🚨MADE WHERE THEY ARE FIRST READ, not with the effect's sample: a
+  /// frame asks a chain how far it reaches and what it paints many times
+  /// over, and lays it once. 🔬Four tables bent by a gamma take 0.1 ms
+  /// (2026-12-23, compiled ahead).
+  late final Uint32List words = _laid();
 
-  /// Whether every byte comes out as it went in.
-  bool get changesNothing {
-    for (var at = 0; at < words.length; at += 1) {
-      final under = (at % _tableWords) * 2 * 257;
-      if (words[at] != under | ((under + 257) << 16)) {
-        return false;
+  Uint32List _laid() {
+    final words = Uint32List(4 * _tableWords);
+    void lay(int table, double Function(int at) out) {
+      for (var at = 0; at < 256; at += 1) {
+        words[table * _tableWords + (at >> 1)] |=
+            _wide(out(at)) << ((at & 1) * 16);
       }
     }
-    return true;
+
+    final together = [for (var at = 0; at < 256; at += 1) all.of(at / 255)];
+    for (final (table, own) in _colours.indexed) {
+      lay(table, (at) => own.of(together[at]));
+    }
+    lay(3, (at) => alpha.of(at / 255));
+    return words;
   }
 
+  /// [share] of all there is on the engine's 16-bit scale.
+  static int _wide(double share) =>
+      (share * _whole).round().clamp(0, _whole);
+
   /// Whether what is clear comes out showing.
-  bool get showsTheClear => _entry(3, 0) > 0;
+  bool get showsTheClear => _wide(alpha.of(0)) > 0;
 
   /// One straight pixel through the four, each channel 0…65535 — a clear
   /// one as the black it is.

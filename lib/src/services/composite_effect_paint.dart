@@ -465,14 +465,15 @@ _PaintPart _levelsPart(ResolvedLayerEffect effect) {
     outputBlack: effect.parameter(channel.outputBlack) / 255,
     outputWhite: effect.parameter(channel.outputWhite) / 255,
   );
-  final tables = ChannelTables.levels(
-    all: of(LevelsChannel.rgb),
-    red: of(LevelsChannel.red),
-    green: of(LevelsChannel.green),
-    blue: of(LevelsChannel.blue),
-    alpha: of(LevelsChannel.alpha),
+  return _TablesPart(
+    ChannelTables.levels(
+      all: of(LevelsChannel.rgb),
+      red: of(LevelsChannel.red),
+      green: of(LevelsChannel.green),
+      blue: of(LevelsChannel.blue),
+      alpha: of(LevelsChannel.alpha),
+    ),
   );
-  return tables.changesNothing ? const _NoPart() : _TablesPart(tables);
 }
 
 /// fx Change to Color's change. Its tolerances are a percent of 2, as After

@@ -92,17 +92,22 @@ void main() {
     expect(tables.through(357, 357, 0, 65535).green, 357);
   });
 
-  test('levels that change nothing say so', () {
-    expect(tablesOf().changesNothing, isTrue);
-    const barely = ChannelLevels(outputWhite: 0.99999);
-    for (final changed in [
-      tablesOf(all: barely),
-      tablesOf(red: barely),
-      tablesOf(blue: barely),
-      tablesOf(alpha: barely),
-      tablesOf(green: const ChannelLevels(gamma: 1.001)),
+  test('plain levels give every byte back, and each value alone moves one',
+      () {
+    final same = [
+      for (var table = 0; table < 4; table += 1)
+        for (var at = 0; at < 256; at += 2)
+          at * 257 | ((at + 1) * 257) << 16,
+    ];
+    expect(tablesOf().words, same);
+    for (final moved in const [
+      ChannelLevels(inputBlack: 0.01),
+      ChannelLevels(inputWhite: 0.99),
+      ChannelLevels(gamma: 1.01),
+      ChannelLevels(outputBlack: 0.01),
+      ChannelLevels(outputWhite: 0.99),
     ]) {
-      expect(changed.changesNothing, isFalse);
+      expect(tablesOf(all: moved).words, isNot(same));
     }
   });
 

@@ -395,10 +395,8 @@ void main() {
       expect(planOf([halved]).outsetPixels, 0);
     });
 
-    test('that leave every byte as it was are no op', () {
+    test('just added are no op', () {
       expect(paintedEffectsOf([levels(const {})]), isEmpty);
-      // Moved, and no byte by it.
-      expect(paintedEffectsOf([levels({'rgbOutputWhite': 254.9999})]), isEmpty);
     });
 
     test('each lane is its channel\'s level, 255 the whole of one', () {
