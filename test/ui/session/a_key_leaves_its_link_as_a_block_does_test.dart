@@ -19,6 +19,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_camera_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/models/transform_track.dart';
@@ -328,6 +329,23 @@ void main() {
       expect(lane.read(s).keys, unnamed(before, {8}));
     });
 
+    test('on the conte panel\'s camera row, the camera\'s', () {
+      final s = session();
+      final lane = _lanes['the camera']!;
+      final before = lane.read(s).keys;
+      s.standOnRow(
+        LayerRowAddress(trackCameraRowId(_track)),
+        panel: WorkingPanel.storyboard,
+        globalFrameIndex: 8,
+      );
+      final pill = StoryboardToolbarPanelContext(s);
+      expect(pill.canUnlink, isTrue);
+
+      pill.unlink();
+
+      expect(lane.read(s).keys, unnamed(before, {8}));
+    });
+
     for (final where in ['a name tag', 'a sound', 'the V row\'s fx']) {
       test('on the conte panel, on $where', () {
         final s = session();
@@ -370,14 +388,19 @@ void main() {
       expect(s.layerVerbs.isLayerLinked(_cel), isTrue);
     });
 
-    test('⛔a lane stood on in the timeline is not the conte panel\'s: on a '
-        'row of its own it names nothing', () {
+    test('a lane stood on in the timeline is the conte panel\'s where its '
+        'rail shows that lane — of a row of the cut, the rail stands on the '
+        'cut', () {
       final s = session();
-      final lane = _lanes['a layer\'s fx']!;
-      s.selectTrackRow(_track);
-      s.standOnRow(LaneRowAddress(lane.row, lane.laneId), frameIndex: 8);
-      expect(TimelineToolbarPanelContext(s).canUnlink, isTrue);
-      expect(StoryboardToolbarPanelContext(s).canUnlink, isFalse);
+      for (final (where, onTheConte) in [
+        ('a sound', isTrue),
+        ('a layer\'s fx', isFalse),
+      ]) {
+        final lane = _lanes[where]!;
+        s.standOnRow(LaneRowAddress(lane.row, lane.laneId), frameIndex: 8);
+        expect(TimelineToolbarPanelContext(s).canUnlink, isTrue);
+        expect(StoryboardToolbarPanelContext(s).canUnlink, onTheConte);
+      }
     });
   });
 
@@ -390,27 +413,51 @@ void main() {
           spanRows: rows,
         );
 
-    test('takes both out of their links — one undo', () {
+    for (final MapEntry(key: panel, value: pillOf) in panels.entries) {
+      test('on $panel takes both out of their links — one undo', () {
+        final s = session();
+        final lane = _lanes['a layer\'s fx']!;
+        final before = lane.read(s).keys;
+        band(s, [
+          const LayerRowAddress(_cel),
+          LaneRowAddress(_cel, _blur),
+        ]);
+        expect(cellsOf(s).canUnlinkCells, isTrue);
+        final pill = pillOf(s);
+        expect(pill.drawingsUnlinked, hasLength(1), reason: 'the wait\'s');
+        final steps = s.historyManager.undoCount;
+
+        pill.unlink();
+
+        final row = s.layerById(_cel)!;
+        expect(row.timeline[0]!.frameId, isNot(const FrameId('f')));
+        expect(row.timeline[6]!.frameId, const FrameId('f'));
+        expect(lane.read(s).keys, unnamed(before, {2}));
+        expect(s.historyManager.undoCount, steps + 1);
+        s.undo();
+        expect(s.layerById(_cel)!.timeline[0]!.frameId, const FrameId('f'));
+        expect(lane.read(s).keys, before);
+      });
+    }
+
+    test('⛔a track\'s band over an S row\'s cells holds no link of the conte '
+        'panel\'s: the linked block under the timeline\'s playhead stays', () {
       final s = session();
-      final lane = _lanes['a layer\'s fx']!;
-      final before = lane.read(s).keys;
-      band(s, [
-        const LayerRowAddress(_cel),
-        LaneRowAddress(_cel, _blur),
-      ]);
-      expect(cellsOf(s).canUnlinkCells, isTrue);
-      final steps = s.historyManager.undoCount;
+      s.selectLayer(_cel);
+      s.selectFrameIndex(0);
+      s.updateTrackRowRangeSelectionByFrame(
+        layerId: _se,
+        anchorGlobalFrame: 0,
+        headGlobalFrame: 2,
+        anchorRow: const LayerRowAddress(_se),
+        spanRows: const [LayerRowAddress(_se)],
+      );
+      final pill = StoryboardToolbarPanelContext(s);
 
-      TimelineToolbarPanelContext(s).unlink();
+      expect(pill.canUnlink, isFalse);
+      pill.unlink();
 
-      final row = s.layerById(_cel)!;
-      expect(row.timeline[0]!.frameId, isNot(const FrameId('f')));
-      expect(row.timeline[6]!.frameId, const FrameId('f'));
-      expect(lane.read(s).keys, unnamed(before, {2}));
-      expect(s.historyManager.undoCount, steps + 1);
-      s.undo();
       expect(s.layerById(_cel)!.timeline[0]!.frameId, const FrameId('f'));
-      expect(lane.read(s).keys, before);
     });
 
     test('over the cells alone, the keys keep their names', () {

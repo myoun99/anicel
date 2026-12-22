@@ -1798,15 +1798,12 @@ class StoryboardToolbarPanelContext
   /// Whether this panel's 링크 독립 is the frame axis's
   /// ([CellVerbs.unlinkCells]): over one of the timeline's own cells
   /// ([_timelinesCells]), or over the KEYS on the lanes a selection covers
-  /// or this rail stands on ([LaneVerbs.lanesPressed]).
+  /// or you stand on ([LaneVerbs.lanesPressed]).
   ///
   /// ⛔Not the timeline's whole answer ([EditorSessionManager.unlinkSubject]):
   /// its first rung is the ROWS selected over there, no press of this panel's.
   bool get _unlinksOnTheFrameAxis =>
-      _timelinesCells != null ||
-      ((_selectionTakesThePressFromTheCursor ||
-              session.storyboardStandingRow is LaneRowAddress) &&
-          session.laneVerbs.lanesPressed.isNotEmpty);
+      _timelinesCells != null || session.laneVerbs.lanesPressed.isNotEmpty;
 
   /// The cuts first, as on every ladder of this panel; with none meant, a
   /// cel of the timeline's own cells — a cell band's, or the panel the
