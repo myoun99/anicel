@@ -225,8 +225,7 @@ void main() {
       final edit = laneGraphPull(
         handle,
         handle.at,
-        frames: geometry.value,
-        axis: Axis.horizontal,
+        along: (frames: geometry.value, axis: Axis.horizontal),
       );
       final key = rotation.keyAt(handle.frame)!;
       final side = (handle.leaving ? key.outgoing : key.incoming) as EaseSide;

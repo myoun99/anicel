@@ -1692,17 +1692,25 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
             viewport,
             canvasSize,
             row: row,
-            points: {
-              for (final lane in boxed.lanes)
-                effectLaneId(boxed.effect.id, lane): effectPointOnPaper(
-                  resolved.points[lane],
-                  canvasSize,
-                ),
-            },
+            points: _pointsOnPaper(boxed, resolved, canvasSize),
             space: space,
             name: name,
           );
   }
+
+  /// Where the points of the effect [boxed] stands on are on the paper, by
+  /// their lanes, as it is [resolved].
+  static Map<String, CanvasPoint> _pointsOnPaper(
+    ({LayerEffect effect, List<String> lanes}) boxed,
+    ResolvedLayerEffect resolved,
+    CanvasSize canvasSize,
+  ) => {
+    for (final lane in boxed.lanes)
+      effectLaneId(boxed.effect.id, lane): effectPointOnPaper(
+        resolved.points[lane],
+        canvasSize,
+      ),
+  };
 
   /// What a handle's drag makes of the keys of effect lane [laneId] of row
   /// [layerId]: shown while it moves, written once it lets go

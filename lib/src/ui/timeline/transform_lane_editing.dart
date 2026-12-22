@@ -30,62 +30,48 @@ TransformTrack? transformTrackWithLaneKeyToggled(
   if (frameIndex < 0 || !_hasLane(track, laneId)) {
     return null;
   }
+  PropertyTrack<T> toggled<T>(
+    PropertyTrack<T> keys,
+    T value, [
+    PropertyTrack<T> Function(PropertyTrack<T> keys, int frame, T value)?
+        keyed,
+  ]) => keys.keyAt(frameIndex) != null
+      ? keys.withoutKey(frameIndex)
+      : keyed?.call(keys, frameIndex, value) ??
+            keys.withKey(frameIndex, value);
+
   switch (laneId) {
     case 'anchor-point':
-      if (track.anchorPoint.keyAt(frameIndex) != null) {
-        return track.copyWith(
-          anchorPoint: track.anchorPoint.withoutKey(frameIndex),
-        );
-      }
-      if (resolvedAnchorPoint == null) {
-        return null;
-      }
-      return track.copyWith(
-        anchorPoint: pathLaneKeyed(
-          track.anchorPoint,
-          frameIndex,
-          resolvedAnchorPoint,
-        ),
-      );
+      final anchor =
+          resolvedAnchorPoint ?? track.anchorPoint.keyAt(frameIndex)?.value;
+      return anchor == null
+          ? null
+          : track.copyWith(
+              anchorPoint: toggled(track.anchorPoint, anchor, pathLaneKeyed),
+            );
     case 'position':
       return track.copyWith(
-        position: track.position.keyAt(frameIndex) != null
-            ? track.position.withoutKey(frameIndex)
-            : pathLaneKeyed(
-                track.position,
-                frameIndex,
-                resolvedPose.center,
-              ),
+        position: toggled(track.position, resolvedPose.center, pathLaneKeyed),
       );
     case 'position-x':
     case 'position-y':
       final (:lane, :of) = _halfOf(laneId);
       return lane.update(
         track,
-        <U>(keys) => keys.keyAt(frameIndex) != null
-            ? keys.withoutKey(frameIndex)
-            : keys.withKey(frameIndex, of(resolvedPose.center) as U),
+        <U>(keys) => toggled(keys, of(resolvedPose.center) as U),
       );
     case 'scale':
-      return track.copyWith(
-        scale: track.scale.keyAt(frameIndex) != null
-            ? track.scale.withoutKey(frameIndex)
-            : track.scale.withKey(frameIndex, resolvedPose.scale),
-      );
+      return track.copyWith(scale: toggled(track.scale, resolvedPose.scale));
     case 'rotation':
       return track.copyWith(
-        rotation: track.rotation.keyAt(frameIndex) != null
-            ? track.rotation.withoutKey(frameIndex)
-            : track.rotation.withKey(frameIndex, resolvedPose.rotationDegrees),
+        rotation: toggled(track.rotation, resolvedPose.rotationDegrees),
       );
     case 'opacity':
       return track.copyWith(
-        opacity: track.opacity.keyAt(frameIndex) != null
-            ? track.opacity.withoutKey(frameIndex)
-            : track.opacity.withKey(
-                frameIndex,
-                resolvedOpacity.clamp(0.0, 1.0).toDouble(),
-              ),
+        opacity: toggled(
+          track.opacity,
+          resolvedOpacity.clamp(0.0, 1.0).toDouble(),
+        ),
       );
   }
   return null;
@@ -426,66 +412,39 @@ TransformTrack? transformTrackWithGroupReset(
     return null;
   }
 
-  PropertyTrack<T>? reset<T>(
+  PropertyTrack<T> reset<T>(
     PropertyTrack<T> lane,
     T value,
     KeyValueSpace<T> space, [
     PropertyTrack<T> Function(PropertyTrack<T> lane, int frame, T value)?
         keyed,
-  ]) {
-    final next = laneResetOver(
-      lane,
-      frames,
-      (next, frame) =>
-          laneResetAt(next, frame, value, space: space, keyed: keyed),
-      keyedFramesOnly: keyedFramesOnly,
-    );
-    return next == lane ? null : next;
-  }
+  ]) => laneResetOver(
+    lane,
+    frames,
+    (next, frame) =>
+        laneResetAt(next, frame, value, space: space, keyed: keyed),
+    keyedFramesOnly: keyedFramesOnly,
+  );
+  // A half a whole position has none of stays none.
+  PropertyTrack<double>? half(PropertyTrack<double>? lane, double value) =>
+      lane == null ? null : reset(lane, value, doubleKeySpace);
 
-  final anchor = reset(
-    track.anchorPoint,
-    defaultAnchorPoint,
-    pathKeySpace,
-    pathLaneKeyed,
+  final center = identity.center;
+  final next = track.copyWith(
+    anchorPoint: reset(
+      track.anchorPoint,
+      defaultAnchorPoint,
+      pathKeySpace,
+      pathLaneKeyed,
+    ),
+    position: reset(track.position, center, pathKeySpace, pathLaneKeyed),
+    positionX: half(track.halves?.x, center.x),
+    positionY: half(track.halves?.y, center.y),
+    scale: reset(track.scale, identity.scale, pointKeySpace),
+    rotation: reset(track.rotation, identity.rotationDegrees, doubleKeySpace),
+    opacity: reset(track.opacity, 1.0, doubleKeySpace),
   );
-  final position = reset(
-    track.position,
-    identity.center,
-    pathKeySpace,
-    pathLaneKeyed,
-  );
-  PropertyTrack<double>? resetHalf(
-    PropertyTrack<double>? half,
-    double value,
-  ) => half == null ? null : reset(half, value, doubleKeySpace);
-  final x = resetHalf(track.halves?.x, identity.center.x);
-  final y = resetHalf(track.halves?.y, identity.center.y);
-  final scale = reset(track.scale, identity.scale, pointKeySpace);
-  final rotation = reset(
-    track.rotation,
-    identity.rotationDegrees,
-    doubleKeySpace,
-  );
-  final opacity = reset(track.opacity, 1.0, doubleKeySpace);
-  if (anchor == null &&
-      position == null &&
-      x == null &&
-      y == null &&
-      scale == null &&
-      rotation == null &&
-      opacity == null) {
-    return null;
-  }
-  return track.copyWith(
-    anchorPoint: anchor ?? track.anchorPoint,
-    position: position ?? track.position,
-    positionX: x,
-    positionY: y,
-    scale: scale ?? track.scale,
-    rotation: rotation ?? track.rotation,
-    opacity: opacity ?? track.opacity,
-  );
+  return next == track ? null : next;
 }
 
 /// The transform family's lane table: where each lane id lives on the

@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/neighbour_pairs.dart';
 import '../../models/key_mark.dart' show KeyMark;
+import '../../models/key_range_shift.dart' show FrameStretch;
 import '../../models/key_side.dart'
     show
         AutoSide,
@@ -609,13 +610,33 @@ class _HandleInHand {
   /// ([laneGraphPull]) — null where it takes its own alone.
   final LaneGraphHandle? twin;
 
-  /// How far across a speed graph the pull snaps to, with Shift held: still,
-  /// and the speeds of the keys about it, as they stood at the press.
+  /// How far across a speed graph the pull snaps to ([levelledAt]): still, and
+  /// the speeds of the keys about it, as they stood at the press.
   final List<double> levels;
 
   /// Where the pull has snapped — none off every level.
   LaneGraphSnap snap = laneGraphUnsnapped;
   KeySidesEdit? edit;
+
+  /// Where [hand] pulls it with Shift held, on a graph laid along [axis].
+  /// 🔬As After Effects 2027 does, by hand (12-22): across a value graph the
+  /// handle stands LEVEL with its key wherever the hand is, and across a
+  /// speed graph it SNAPS — to still and to the speeds of the keys about it,
+  /// drawing the line it snapped to — and off them goes with the hand.
+  ({Offset at, LaneGraphSnap snap}) levelledAt(Offset hand, Axis axis) {
+    Offset across(double across) =>
+        offsetAlong(axis, along: partAlong(axis, hand), across: across);
+    if (handle.mode == LaneGraphMode.value) {
+      return (
+        at: across(partAcross(axis, handle.key)),
+        snap: laneGraphUnsnapped,
+      );
+    }
+    return switch (laneGraphLevelNear(partAcross(axis, hand), levels)) {
+      final level? => (at: across(level), snap: (time: null, across: level)),
+      null => (at: hand, snap: laneGraphUnsnapped),
+    };
+  }
 }
 
 /// A key the hand lifts with the one in hand (I-3 ②): its lane, its frame
@@ -815,7 +836,8 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     );
   }
 
-  /// The line a handle in hand draws where it has snapped ([_heldLevel]).
+  /// The line a handle in hand draws where it has snapped
+  /// ([_HandleInHand.levelledAt]).
   CustomPainter? get _handleSnapLine => switch (_inHand) {
     final inHand? => LaneGraphSnapLine(
       axis: widget.frameAxis.axis,
@@ -1048,7 +1070,7 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
   _KeyInHand _boxTaken(LaneGraphBoxHandle handle, Offset position, Size size) {
     final picked = _painter.pickedIn(size);
     final times = picked.keys.map(
-      (key) => TimelineLaneGraphPainter._timeOf(key.line, key.frame).toDouble(),
+      (key) => key.line.timeOf(key.frame).toDouble(),
     );
     final fits = _painter.fits;
     return _KeyInHand(
@@ -1120,73 +1142,29 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     widget.lanes!.onMoveUpdate(landed, values: _valuesRaised(inHand));
   }
 
-  /// The keys the box holds STRETCHED as far as its handle in hand has
-  /// been pulled (I-3 ⑥, AE's transform box): along the frames about the
-  /// box's other end — its anchor point with Ctrl held (⌘ on a Mac) — and
-  /// across a value graph; a corner with Shift held keeps the box's shape,
-  /// and one with Ctrl and Alt held (⌥) tapers its side, or with Shift too
-  /// moves it (graph-box-handles-more ⓑ ⓒ), and one with Alt alone goes
-  /// alone, each key along the frames as far as the one of its marks that
-  /// goes the furthest (ⓐ, [laneGraphBoxLandings]) — each mark going where
-  /// the box pulled puts it ([laneGraphBoxAcrossOf]). The view pans where
-  /// the hand reaches its edge, as under a key carried.
+  /// The keys the box holds stretched as far as its handle in hand has been
+  /// pulled ([_LaneGraphLift.stretched]). The view pans where the hand
+  /// reaches its edge, as under a key carried.
   void _stretchTo(
     _KeyInHand inHand,
     LaneGraphBoxHeld held,
     DragUpdateDetails details,
   ) {
-    final axis = widget.frameAxis.axis;
-    final frames = widget.frameAxis.geometry.value;
     edgeAutoPanApply(
       context: context,
       update: details,
-      axis: axis,
+      axis: widget.frameAxis.axis,
     );
-    final moved = details.localPosition - inHand.press;
-    final (:handle, :times, :across, pivot: _) = held;
-    final edge = handle.along > 0 ? times.high : times.low;
-    final pull = laneGraphBoxPulled(
+    final (:stretch, :landings, :values) = _lift.stretched(
+      inHand,
       held,
-      (
-        time: laneGraphTimeAt(
-          laneGraphAlong(edge, frames) + partAlong(axis, moved),
-          frames,
-        ),
-        across:
-            (handle.across > 0 ? across.high : across.low) +
-            partAcross(axis, moved),
-      ),
-      (
-        control: ModifierKeys.isControlOrCommandPressed,
-        alt: ModifierKeys.isAltPressed,
-        shift: ModifierKeys.isShiftPressed,
-      ),
+      details.localPosition - inHand.press,
     );
-    final (:anchor, :factor) = pull.time;
-    final shift = TimelineLaneGraphPainter._shiftOf(inHand.key.line);
     widget.lanes!.onMoveUpdate(
       0,
-      stretch: pull.alone == null
-          ? (anchor: anchor - shift, factor: factor)
-          : null,
-      landings: pull.alone == null
-          ? null
-          : laneGraphBoxLandings(held, pull, [
-              for (final (:lifted, :time, :across) in inHand.marks)
-                (
-                  laneId: lifted.laneId,
-                  frame: lifted.frame,
-                  time: time,
-                  across: across,
-                ),
-            ]),
-      values: _lift.valuesOf([
-        for (final (:lifted, :time, across: at) in inHand.marks)
-          (
-            lifted: lifted,
-            rise: laneGraphBoxAcrossOf(held, pull, time: time, across: at) - at,
-          ),
-      ]),
+      stretch: stretch,
+      landings: landings,
+      values: values,
     );
   }
 
@@ -1265,7 +1243,7 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     final handle = inHand.handle;
     final hand = handle.at + details.localPosition - inHand.press;
     final (:at, :snap) = ModifierKeys.isShiftPressed
-        ? _heldLevel(inHand, hand)
+        ? inHand.levelledAt(hand, widget.frameAxis.axis)
         : (at: hand, snap: laneGraphUnsnapped);
     if (snap != inHand.snap) {
       setState(() => inHand.snap = snap);
@@ -1274,8 +1252,10 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
       handle,
       at,
       twin: inHand.twin,
-      frames: widget.frameAxis.geometry.value,
-      axis: widget.frameAxis.axis,
+      along: (
+        frames: widget.frameAxis.geometry.value,
+        axis: widget.frameAxis.axis,
+      ),
     );
     _edits?.onPreviewKeySides?.call(
       handle.line.layer,
@@ -1283,30 +1263,6 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
       handle.frame,
       edit,
     );
-  }
-
-  /// Where [hand] pulls [inHand] with Shift held. 🔬As After Effects 2027
-  /// does, by hand (12-22): across a value graph the handle stands LEVEL
-  /// with its key wherever the hand is, and across a speed graph it SNAPS —
-  /// to still and to the speeds of the keys about it, drawing the line it
-  /// snapped to — and off them goes with the hand.
-  ({Offset at, LaneGraphSnap snap}) _heldLevel(
-    _HandleInHand inHand,
-    Offset hand,
-  ) {
-    final axis = widget.frameAxis.axis;
-    Offset across(double across) =>
-        offsetAlong(axis, along: partAlong(axis, hand), across: across);
-    if (inHand.handle.mode == LaneGraphMode.value) {
-      return (
-        at: across(partAcross(axis, inHand.handle.key)),
-        snap: laneGraphUnsnapped,
-      );
-    }
-    return switch (laneGraphLevelNear(partAcross(axis, hand), inHand.levels)) {
-      final level? => (at: across(level), snap: (time: null, across: level)),
-      null => (at: hand, snap: laneGraphUnsnapped),
-    };
   }
 
   /// Let go of: written where it was pulled to — nothing, where it never
@@ -1411,7 +1367,7 @@ class _LaneGraphPicks {
               each.lane.laneId == picked.laneId,
         )
         .firstOrNull;
-    final drawn = TimelineLaneGraphPainter._timeOf(line, frame);
+    final drawn = line.timeOf(frame);
     final at = anchor == null ? drawn : _ownFrameOf(anchor, drawn);
     lanes.onSelectRows!(
       {
@@ -1453,10 +1409,7 @@ class _LaneGraphPicks {
     final held = [
       for (final key in keys)
         if (rect.contains(key.at) &&
-            TimelineLaneGraphPainter._reaches(
-              key.line,
-              pressed - TimelineLaneGraphPainter._shiftOf(key.line),
-            ))
+            key.line.reaches(pressed - key.line.shift))
           key.line,
     ];
     final rows = {
@@ -1562,7 +1515,7 @@ class _LaneGraphLift {
   ) {
     final frameAxis = picture.frameAxis;
     LaneGraphSnapKey snappedBy(LaneGraphKey key) => (
-      time: TimelineLaneGraphPainter._timeOf(key.line, key.frame),
+      time: key.line.timeOf(key.frame),
       across: partAcross(frameAxis.axis, key.at),
     );
     return LaneGraphCarry(
@@ -1609,13 +1562,69 @@ class _LaneGraphLift {
               part: key.part,
               range: fit.ranges[key.part],
             ),
-            time: TimelineLaneGraphPainter._timeOf(
-              key.line,
-              key.frame,
-            ).toDouble(),
+            time: key.line.timeOf(key.frame).toDouble(),
             across: partAcross(axis, key.at),
           ),
     ];
+  }
+
+  /// The keys the box holds STRETCHED as far as its handle in hand has
+  /// [moved] (I-3 ⑥, AE's transform box): along the frames about the box's
+  /// other end — its anchor point with Ctrl held (⌘ on a Mac) — and across a
+  /// value graph; a corner with Shift held keeps the box's shape, and one
+  /// with Ctrl and Alt held (⌥) tapers its side, or with Shift too moves it
+  /// (graph-box-handles-more ⓑ ⓒ), and one with Alt alone goes alone, each
+  /// key along the frames as far as the one of its marks that goes the
+  /// furthest (ⓐ, [laneGraphBoxLandings]) — each mark going where the box
+  /// pulled puts it ([laneGraphBoxAcrossOf]).
+  ({FrameStretch? stretch, LaneKeyLandings? landings, LaneKeyValues? values})
+  stretched(_KeyInHand inHand, LaneGraphBoxHeld held, Offset moved) {
+    final axis = picture.frameAxis.axis;
+    final frames = picture.frameAxis.geometry.value;
+    final (:handle, :times, :across, pivot: _) = held;
+    final edge = handle.along > 0 ? times.high : times.low;
+    final pull = laneGraphBoxPulled(
+      held,
+      (
+        time: laneGraphTimeAt(
+          laneGraphAlong(edge, frames) + partAlong(axis, moved),
+          frames,
+        ),
+        across:
+            (handle.across > 0 ? across.high : across.low) +
+            partAcross(axis, moved),
+      ),
+      (
+        control: ModifierKeys.isControlOrCommandPressed,
+        alt: ModifierKeys.isAltPressed,
+        shift: ModifierKeys.isShiftPressed,
+      ),
+    );
+    final (:anchor, :factor) = pull.time;
+    final shift = inHand.key.line.shift;
+    return (
+      stretch: pull.alone == null
+          ? (anchor: anchor - shift, factor: factor)
+          : null,
+      landings: pull.alone == null
+          ? null
+          : laneGraphBoxLandings(held, pull, [
+              for (final (:lifted, :time, :across) in inHand.marks)
+                (
+                  laneId: lifted.laneId,
+                  frame: lifted.frame,
+                  time: time,
+                  across: across,
+                ),
+            ]),
+      values: valuesOf([
+        for (final (:lifted, :time, across: at) in inHand.marks)
+          (
+            lifted: lifted,
+            rise: laneGraphBoxAcrossOf(held, pull, time: time, across: at) - at,
+          ),
+      ]),
+    );
   }
 
   /// What each of [raised]'s keys says once raised its rise in pixels
@@ -2541,6 +2550,38 @@ typedef LaneGraphKey = ({
 /// and each number's range — in a speed graph its one speed's.
 typedef LaneGraphFit = ({List<int> keyed, List<LaneGraphRange> ranges});
 
+/// Where a line's own frames stand on the frames its graph is laid along
+/// ([LaneGraphReach]).
+extension _LaneGraphLineFrames on LaneGraphLine {
+  /// How far they stand from them: a cut's lane's on its track's, none for a
+  /// lane on the axis its own frames are counted on.
+  int get shift => reach?.start ?? 0;
+
+  /// Where its own [frame] stands on them.
+  int timeOf(int frame) => frame + shift;
+
+  /// Whether it is drawn at [time], one of its own: everywhere on the axis
+  /// its own frames are counted on — on a track's, a cut's lane from its
+  /// first frame of its own to its last, and nowhere past them.
+  bool reaches(num time) => switch (reach) {
+    null => true,
+    (:final start, :final end) => time >= 0 && time <= end - start - 1,
+  };
+
+  /// The frames its fit is read between ([laneGraphRanges]): its [keyed]
+  /// frames — a cut's lane's, those among its own frames, and the last of
+  /// them where a key past it still bends the line up to there: fitted to
+  /// what is drawn of it (「컷 클램핑만 되도록」).
+  List<int> fittedFrames(List<int> keyed) => switch (reach) {
+    null => keyed,
+    (:final start, :final end) => {
+      for (final frame in keyed)
+        if (reaches(frame)) frame,
+      if (keyed.last > end - start - 1) end - start - 1,
+    }.toList(),
+  };
+}
+
 /// A line as a painter plots it: in dashes or not, and what it is fitted
 /// to — or null for a line with nothing to draw.
 typedef _LaneGraphPlot = ({LaneGraphLine line, bool dashed, LaneGraphFit? fit});
@@ -2560,6 +2601,15 @@ typedef _LaneGraphTip = ({
   bool leaving,
   ({double along, double value}) at,
   ({double along, double value}) key,
+});
+
+/// Which of a line's handles are asked for, in its own frames: those beside
+/// the keys [picks] says are picked, on the segments [where] says alone — a
+/// pull reads them again at every move, and the rest are not drawn. No
+/// [where]: on every one.
+typedef _LaneGraphShown = ({
+  bool Function(int frame) picks,
+  bool Function(int from, int to)? where,
 });
 
 /// A HANDLE a header graph draws (I-89 ③): the [bend] of [line]'s key on
@@ -2602,7 +2652,7 @@ Object laneGraphHandleName(LaneGraphHandle handle) => (
 
 /// What pulling [handle] to [position] writes (I-89 ③): its side's
 /// influence and its speed, read back off the segment as the graph — laid
-/// along by [frames] — draws it ([_laneGraphSideAt]) — and with [twin], the
+/// [along] these frames — draws it ([_laneGraphSideAt]) — and with [twin], the
 /// handle of the key's other side, that side's too: the two are ONE, and the
 /// value goes through the key at one speed.
 ///
@@ -2617,16 +2667,15 @@ KeySidesEdit laneGraphPull(
   LaneGraphHandle handle,
   Offset position, {
   LaneGraphHandle? twin,
-  required TimelineFrameGeometry frames,
-  required Axis axis,
+  required ({TimelineFrameGeometry frames, Axis axis}) along,
 }) {
-  final own = _laneGraphSideAt(handle, position, frames: frames, axis: axis);
+  final own = _laneGraphSideAt(handle, position, along);
   final other = switch ((twin, own.speed)) {
     (final twin?, final speed?) when _laneGraphPaceUnit(twin) != 0 =>
       _laneGraphTurned(
         twin,
         speed * _laneGraphPaceUnit(handle),
-        frameExtent: frames.frameCellExtent,
+        frameExtent: along.frames.frameCellExtent,
       ),
     _ => null,
   };
@@ -2689,16 +2738,16 @@ typedef _LaneGraphSide = ({double influence, double? speed});
 /// influence alone.
 _LaneGraphSide _laneGraphSideAt(
   LaneGraphHandle handle,
-  Offset position, {
-  required TimelineFrameGeometry frames,
-  required Axis axis,
-}) {
-  final along = partAlong(axis, position);
+  Offset position,
+  ({TimelineFrameGeometry frames, Axis axis}) along,
+) {
+  final (:frames, :axis) = along;
   final across = partAcross(axis, position);
   final span = handle.frames;
   final leaving = handle.leaving;
   final way =
-      (laneGraphTimeAt(along, frames) - span.from) / (span.to - span.from);
+      (laneGraphTimeAt(partAlong(axis, position), frames) - span.from) /
+      (span.to - span.from);
   // A handle that reaches all it may stands [_laneGraphReachOf] of the way.
   final reach = _laneGraphReachOf(handle.mode);
   final x = leaving ? way / reach : 1 - (1 - way) / reach;
@@ -2867,23 +2916,6 @@ class TimelineLaneGraphPainter extends CustomPainter {
   })?
   _read;
 
-  /// How far [line]'s own frames stand from the frames its graph is laid
-  /// along: a cut's lane's on its track's ([LaneGraphReach]), none for a
-  /// lane on the axis its own frames are counted on.
-  static int _shiftOf(LaneGraphLine line) => line.reach?.start ?? 0;
-
-  /// Where [line]'s own [frame] stands on the frames its graph is laid
-  /// along ([_shiftOf]).
-  static int _timeOf(LaneGraphLine line, int frame) => frame + _shiftOf(line);
-
-  /// Whether [line] is drawn at [time], one of its own: everywhere on the
-  /// axis its own frames are counted on — on a track's, a cut's lane from
-  /// its first frame of its own to its last, and nowhere past them.
-  static bool _reaches(LaneGraphLine line, num time) => switch (line.reach) {
-    null => true,
-    (:final start, :final end) => time >= 0 && time <= end - start - 1,
-  };
-
   LaneGraphFit? _fitOf(LaneGraphLine line) {
     final curve = line.lane.curve;
     final keyed = [...line.lane.keyedFrames]..sort();
@@ -2903,7 +2935,7 @@ class TimelineLaneGraphPainter extends CustomPainter {
     LaneCurve curve,
     List<int> keyed,
   ) {
-    final drawn = _fittedFramesOf(line, keyed);
+    final drawn = line.fittedFrames(keyed);
     final tips = _laneGraphTips(mode, line, keyed);
     return switch (mode) {
       LaneGraphMode.value => laneGraphRanges(
@@ -2920,20 +2952,6 @@ class TimelineLaneGraphPainter extends CustomPainter {
       ],
     };
   }
-
-  /// The frames [line]'s fit is read between ([laneGraphRanges]): its
-  /// [keyed] frames — a cut's lane's, those among its own frames, and the
-  /// last of them where a key past it still bends the line up to there:
-  /// fitted to what is drawn of it (「컷 클램핑만 되도록」).
-  static List<int> _fittedFramesOf(LaneGraphLine line, List<int> keyed) =>
-      switch (line.reach) {
-        null => keyed,
-        (:final start, :final end) => {
-          for (final frame in keyed)
-            if (_reaches(line, frame)) frame,
-          if (keyed.last > end - start - 1) end - start - 1,
-        }.toList(),
-      };
 
   /// The frames [paint] draws — the probe surface for the window's tests,
   /// as the cells painter's is.
@@ -3068,8 +3086,8 @@ class TimelineLaneGraphPainter extends CustomPainter {
     final frames = frameAxis.geometry.value;
     final cell = frames.cellAt(partAlong(axis, position));
     final line = stroke.line;
-    final frame = cell - _shiftOf(line);
-    return frames.contains(cell) && _reaches(line, frame)
+    final frame = cell - line.shift;
+    return frames.contains(cell) && line.reaches(frame)
         ? (line: line, frame: frame)
         : null;
   }
@@ -3113,7 +3131,7 @@ class TimelineLaneGraphPainter extends CustomPainter {
           plot,
           frameAxis.geometry.value,
           depthIn(size),
-          picks: (frame) => frame == handle.frame,
+          (picks: (frame) => frame == handle.frame, where: null),
         )
         .where(
           (other) =>
@@ -3169,9 +3187,12 @@ class TimelineLaneGraphPainter extends CustomPainter {
           plot,
           frames,
           depth,
-          picks: (frame) => _picksKeyOf(plot.line, frame),
-          where: (from, to) =>
-              to >= window.startIndex && from < window.endIndexExclusive,
+          (
+            picks: (frame) => _picksKeyOf(plot.line, frame),
+            where: (from, to) =>
+                plot.line.timeOf(to) >= window.startIndex &&
+                plot.line.timeOf(from) < window.endIndexExclusive,
+          ),
         ),
     ];
     final keys = [
@@ -3190,31 +3211,23 @@ class TimelineLaneGraphPainter extends CustomPainter {
     return (strokes: strokes, handles: handles, keys: keys);
   }
 
-  /// The handles [plot]'s line takes beside the keys [picks] says are
-  /// picked, laid ([_laneGraphTips]) — on the segments [where], of the
-  /// graph's frames, says alone.
+  /// The handles [plot]'s line takes of those [shown], laid
+  /// ([_laneGraphTips]).
   Iterable<LaneGraphHandle> _handlesOf(
     _LaneGraphPlot plot,
     TimelineFrameGeometry frames,
-    LaneGraphDepth depth, {
-    required bool Function(int frame) picks,
-    bool Function(int from, int to)? where,
-  }) sync* {
+    LaneGraphDepth depth,
+    _LaneGraphShown shown,
+  ) sync* {
     final (:line, dashed: _, :fit) = plot;
     if (fit == null) {
       return;
     }
-    final shift = _shiftOf(line);
-    final tips = _laneGraphTips(
-      mode,
-      line,
-      fit.keyed,
-      picks: picks,
-      where: (from, to) => where?.call(from + shift, to + shift) ?? true,
-    );
-    for (final tip in tips) {
-      final (from: first, to: last) = tip.span;
-      final laid = (from: first + shift, to: last + shift);
+    for (final tip in _laneGraphTips(mode, line, fit.keyed, shown)) {
+      final laid = (
+        from: line.timeOf(tip.span.from),
+        to: line.timeOf(tip.span.to),
+      );
       double across(double value) =>
           laneGraphAcross(value, fit.ranges[tip.part], depth, axis);
       Offset place(({double along, double value}) point) => offsetAlong(
@@ -3249,7 +3262,7 @@ class TimelineLaneGraphPainter extends CustomPainter {
     TimelineFrameGeometry frames,
     LaneGraphDepth depth,
   ) {
-    final shift = _shiftOf(line);
+    final shift = line.shift;
     return (time, number, part) => offsetAlong(
       axis,
       along: laneGraphAlong(time + shift, frames),
@@ -3276,10 +3289,9 @@ class TimelineLaneGraphPainter extends CustomPainter {
       return;
     }
     final at = _placerOf(line, fit.ranges, frames, depth);
-    final shift = _shiftOf(line);
     for (final (index, frame) in fit.keyed.indexed) {
-      if (!_reaches(line, frame) ||
-          !frameWindowContains(window, frame + shift)) {
+      if (!line.reaches(frame) ||
+          !frameWindowContains(window, line.timeOf(frame))) {
         continue;
       }
       final places = switch (mode) {
@@ -3321,12 +3333,12 @@ class TimelineLaneGraphPainter extends CustomPainter {
       return;
     }
     final (:keyed, :ranges) = fit;
-    final shift = _shiftOf(line);
+    final shift = line.shift;
     final at = _placerOf(line, ranges, frames, depth);
     // The times it is drawn at, its own.
     final own = [
       for (final time in times)
-        if (_reaches(line, time - shift)) time - shift,
+        if (line.reaches(time - shift)) time - shift,
     ];
     // Each time read once, for all its numbers.
     final readings = switch (mode) {
@@ -3443,8 +3455,7 @@ List<({KeyHandle bend, bool leaving})> _laneGraphBendsOf(
 }
 
 /// The handles [line] takes, in the order they are drawn: those of the
-/// segments beside the keys [picks] says are picked ([_laneGraphBendsOf]) —
-/// in a value graph on each of its numbers, where that side bends their
+/// segments beside the keys picked ([_laneGraphBendsOf]) — in a value graph on each of its numbers, where that side bends their
 /// segment ([keyHandlePoint]) — but on none of a line that walks a path
 /// ([LaneCurve.way]), whose ease paces it along the way and bends no number
 /// by itself; in a speed graph on every line, half as far along as the side
@@ -3456,15 +3467,13 @@ List<({KeyHandle bend, bool leaving})> _laneGraphBendsOf(
 /// holds one for each. ↩️A value graph drew handles on a line of one number
 /// alone, so a layer's scale had none.
 ///
-/// [where]: of these segments alone — a pull reads them again at every
-/// move, and the rest are not drawn.
+/// [shown]: which of them — none said, every one a line is fitted to.
 Iterable<_LaneGraphTip> _laneGraphTips(
   LaneGraphMode mode,
   LaneGraphLine line,
-  List<int> keyed, {
-  bool Function(int frame)? picks,
-  bool Function(int from, int to)? where,
-}) sync* {
+  List<int> keyed, [
+  _LaneGraphShown? shown,
+]) sync* {
   final curve = line.lane.curve;
   if (curve == null || (mode == LaneGraphMode.value && curve.way != null)) {
     return;
@@ -3473,10 +3482,10 @@ Iterable<_LaneGraphTip> _laneGraphTips(
   final lines = mode == LaneGraphMode.value ? curve.parts.length : 1;
   for (final segment in _laneGraphSegmentsOf(curve, keyed)) {
     final span = (from: segment.from, to: segment.to);
-    if (where != null && !where(span.from, span.to)) {
+    if (!(shown?.where?.call(span.from, span.to) ?? true)) {
       continue;
     }
-    final bends = _laneGraphBendsOf(curve, segment, picks);
+    final bends = _laneGraphBendsOf(curve, segment, shown?.picks);
     if (bends.isEmpty) {
       continue;
     }
@@ -3544,11 +3553,8 @@ bool _laneGraphTakesHandle(
   int frame,
   double x,
 ) =>
-    TimelineLaneGraphPainter._reaches(line, frame) &&
-    TimelineLaneGraphPainter._reaches(
-      line,
-      span.from + x * (span.to - span.from),
-    );
+    line.reaches(frame) &&
+    line.reaches(span.from + x * (span.to - span.from));
 
 /// The keys a lane selection picks on a header graph's picture, in the
 /// order they are marked, and the BOX ROUND them (I-3 ⑤b, AE's transform

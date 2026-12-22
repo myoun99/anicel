@@ -71,12 +71,7 @@ Map<int, PropertyKey<CanvasPoint>> positionKeysPutTogether(
       (places[name] ??= {}).add(key.held);
     }
   }
-  return {
-    for (final MapEntry(key: frame, value: key) in together.entries)
-      frame: (places[key.name]?.length ?? 1) == 1
-          ? key
-          : key.copyWith(name: () => null),
-  };
+  return keysNamedWhere(together, (name, _) => places[name]!.length == 1);
 }
 
 /// The key of a position at [place], out of the halves' keys there.

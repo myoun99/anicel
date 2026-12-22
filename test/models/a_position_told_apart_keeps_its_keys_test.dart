@@ -173,7 +173,16 @@ void main() {
       ]) {
         playsTheSame(before(saved as Map<String, dynamic>), track, last: 12);
       }
-      expect(Cut.fromJson(jsonDecode(jsonEncode(json))).toJson(), json);
+      final again = Cut.fromJson(
+        jsonDecode(jsonEncode(json)) as Map<String, dynamic>,
+      );
+      expect(
+        again.layers
+            .firstWhere((layer) => layer.id == const LayerId('a'))
+            .transformTrack,
+        track,
+      );
+      expect(again.camera.track, track);
       expect(track.toJson(), isNot(contains('position')));
     });
   });

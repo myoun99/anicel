@@ -578,16 +578,7 @@ class Layer {
     if (seNameTag != null) 'seNameTag': seNameTag!.toJson(),
     if (folderId != null) 'folderId': folderId!.toJson(),
     if (conteKey case final key?) 'conteKey': key.value,
-    if (!transformTrack.isUntouched)
-      'transform': transformTrack.toJson(
-        rest: posedOn == null ? null : layerIdentityPose(posedOn).center,
-      ),
-    // Default true omitted — pre-R8 files read back with their FX applied.
-    if (!transformEnabled) 'transformEnabled': false,
-    if (transformBasis != FxBasis.frame)
-      'transformBasis': transformBasis.toJson(),
-    if (effects.isNotEmpty)
-      'effects': [for (final effect in effects) effect.toJson()],
+    ..._fxJson(posedOn),
     if (attachedToLayerId != null) ...{
       'attachedTo': attachedToLayerId!.toJson(),
       'attachedPlacement': attachedPlacement.toJson(),
@@ -600,6 +591,20 @@ class Layer {
             {'base': entry.key.toJson(), 'frame': entry.value.toJson()},
         ],
     },
+  };
+
+  /// What the row's picture is put through: its transform and its effects.
+  Map<String, dynamic> _fxJson(CanvasSize? posedOn) => {
+    if (!transformTrack.isUntouched)
+      'transform': transformTrack.toJson(
+        rest: posedOn == null ? null : layerIdentityPose(posedOn).center,
+      ),
+    // Default true omitted — pre-R8 files read back with their FX applied.
+    if (!transformEnabled) 'transformEnabled': false,
+    if (transformBasis != FxBasis.frame)
+      'transformBasis': transformBasis.toJson(),
+    if (effects.isNotEmpty)
+      'effects': [for (final effect in effects) effect.toJson()],
   };
 
   static LayerId? _folderIdOf(Map<String, dynamic> json) =>

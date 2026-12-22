@@ -98,10 +98,7 @@ class CameraPath {
     int axisOffset = 0,
   }) {
     return _ofPoints(
-      [
-        for (final MapEntry(key: frame, value: key) in lane.keys.entries)
-          (frame: frame, at: key.value, name: key.name),
-      ],
+      lane.keys,
       (time, first) => lane.resolveAtTime(
         time: time,
         orElse: () => first,
@@ -121,12 +118,8 @@ class CameraPath {
     required CanvasPoint rest,
     int axisOffset = 0,
   }) {
-    final keys = positionKeysPutTogether(halves, rest: rest);
     return _ofPoints(
-      [
-        for (final MapEntry(key: frame, value: key) in keys.entries)
-          (frame: frame, at: key.value, name: key.name),
-      ],
+      positionKeysPutTogether(halves, rest: rest),
       (time, _) => positionHalvesAt(halves, time, () => rest),
       axisOffset: axisOffset,
     );
@@ -136,22 +129,23 @@ class CameraPath {
   /// where the walk is, handed the first key's place. Null where they walk
   /// nowhere.
   static CameraPath? _ofPoints(
-    List<({int frame, CanvasPoint at, String? name})> keys,
+    Map<int, PropertyKey<CanvasPoint>> keys,
     CanvasPoint Function(double time, CanvasPoint first) at, {
     required int axisOffset,
   }) {
-    if (keys.length < 2 || keys.every((key) => key.at == keys.first.at)) {
+    final first = keys.values.firstOrNull?.value;
+    if (first == null || keys.values.every((key) => key.value == first)) {
       return null;
     }
-    final first = keys.first.at;
     Offset pointOf(CanvasPoint value) => Offset(value.x, value.y);
     return CameraPath._(
       (time) => [pointOf(at(time + axisOffset, first))],
       [
-        for (final (index, key) in keys.indexed)
+        for (final (index, MapEntry(key: frame, value: key))
+            in keys.entries.indexed)
           (
-            frameIndex: key.frame - axisOffset,
-            corners: [pointOf(key.at)],
+            frameIndex: frame - axisOffset,
+            corners: [pointOf(key.value)],
             role: CameraKeyRole.at(index, keys.length),
             name: key.name,
           ),

@@ -391,8 +391,7 @@ void main() {
           final edit = laneGraphPull(
             handle,
             handle.at,
-            frames: geometry.value,
-            axis: Axis.horizontal,
+            along: (frames: geometry.value, axis: Axis.horizontal),
           );
           final key = written.keyAt(handle.frame)!;
           final sides = edit.applyTo(
@@ -448,8 +447,7 @@ void main() {
       final edit = laneGraphPull(
         handle,
         Offset(laneGraphAlong(3, geometry.value), handle.at.dy - 40),
-        frames: geometry.value,
-        axis: Axis.horizontal,
+        along: (frames: geometry.value, axis: Axis.horizontal),
       );
       expect(edit.outgoing!.speed, isNull);
       final side = edit.applyTo(
@@ -536,8 +534,7 @@ void main() {
         final edit = laneGraphPull(
           handle,
           handle.at,
-          frames: geometry.value,
-          axis: Axis.horizontal,
+          along: (frames: geometry.value, axis: Axis.horizontal),
         );
         expect(edit.outgoing!.influence, closeTo(ease.influence, 1e-9));
         expect(edit.outgoing!.speed, closeTo(ease.speed, 1e-9));
@@ -738,8 +735,7 @@ void main() {
         final edit = laneGraphPull(
           handle,
           handle.at,
-          frames: geometry.value,
-          axis: axis,
+          along: (frames: geometry.value, axis: axis),
         );
         final written = handle.leaving ? edit.outgoing : edit.incoming;
         final side = sideOf(handle);
@@ -786,8 +782,7 @@ void main() {
         laneGraphAlong(3, geometry.value),
         handle.across.from + 0.25 * rise,
       ),
-      frames: geometry.value,
-      axis: Axis.horizontal,
+      along: (frames: geometry.value, axis: Axis.horizontal),
     );
     expect(edit.outgoing!.influence, closeTo(0.5, 1e-9));
     expect(edit.outgoing!.speed, closeTo(0.5, 1e-9));
@@ -795,15 +790,13 @@ void main() {
     final past = laneGraphPull(
       handle,
       Offset(laneGraphAlong(9, geometry.value), handle.across.from),
-      frames: geometry.value,
-      axis: Axis.horizontal,
+      along: (frames: geometry.value, axis: Axis.horizontal),
     );
     expect(past.outgoing!.influence, 1, reason: 'never past the next key');
     final back = laneGraphPull(
       handle,
       Offset(laneGraphAlong(-2, geometry.value), handle.across.from),
-      frames: geometry.value,
-      axis: Axis.horizontal,
+      along: (frames: geometry.value, axis: Axis.horizontal),
     );
     expect(back.outgoing!.influence, EaseSide.leastInfluence);
   });
@@ -828,8 +821,7 @@ void main() {
     final edit = laneGraphPull(
       handle,
       handle.at + const Offset(0, -40),
-      frames: geometry.value,
-      axis: Axis.horizontal,
+      along: (frames: geometry.value, axis: Axis.horizontal),
     );
     expect(edit.outgoing!.influence, closeTo(0.4, 1e-9));
     expect(edit.outgoing!.speed, isNull);
@@ -842,8 +834,7 @@ void main() {
     final edit = laneGraphPull(
       handle,
       handle.at,
-      frames: geometry.value,
-      axis: Axis.horizontal,
+      along: (frames: geometry.value, axis: Axis.horizontal),
     );
     expect(
       edit.applyTo(incoming: KeySide.linear, outgoing: KeyExit.hold),
@@ -1076,8 +1067,7 @@ void main() {
           final edit = laneGraphPull(
             handle,
             handle.at,
-            frames: geometry.value,
-            axis: axis,
+            along: (frames: geometry.value, axis: axis),
           );
           final written = handle.leaving ? edit.outgoing : edit.incoming;
           final side = sideOf(handle);
@@ -1100,8 +1090,7 @@ void main() {
       KeySideEdit pulledTo(double time, double speed) => laneGraphPull(
         handle,
         Offset(laneGraphAlong(time, geometry.value), acrossAt(painter, speed)),
-        frames: geometry.value,
-        axis: Axis.horizontal,
+        along: (frames: geometry.value, axis: Axis.horizontal),
       ).outgoing!;
 
       final half = pulledTo(1.5, 7.5);
@@ -1143,8 +1132,7 @@ void main() {
       double? pulledTo(double speed) => laneGraphPull(
         handle,
         Offset(handle.at.dx, acrossAt(painter, speed)),
-        frames: geometry.value,
-        axis: Axis.horizontal,
+        along: (frames: geometry.value, axis: Axis.horizontal),
       ).outgoing!.speed;
       expect(pulledTo(-10), closeTo(-2, 1e-9));
       expect(pulledTo(10), closeTo(2, 1e-9));
@@ -1175,8 +1163,7 @@ void main() {
       final up = laneGraphPull(
         handle,
         Offset(handle.at.dx, acrossAt(painter, 2.5)),
-        frames: geometry.value,
-        axis: Axis.horizontal,
+        along: (frames: geometry.value, axis: Axis.horizontal),
       );
       expect(up.outgoing!.speed, closeTo(-0.5, 1e-9));
     });
@@ -1207,8 +1194,7 @@ void main() {
       double? pulledTo(double speed) => laneGraphPull(
         handle,
         Offset(handle.at.dx, acrossAt(painter, speed)),
-        frames: geometry.value,
-        axis: Axis.horizontal,
+        along: (frames: geometry.value, axis: Axis.horizontal),
       ).outgoing!.speed;
       expect(pulledTo(10), closeTo(-2, 1e-9));
       expect(pulledTo(-2), closeTo(0, 1e-9));
@@ -1234,8 +1220,7 @@ void main() {
       final edit = laneGraphPull(
         handle,
         handle.at + const Offset(0, -40),
-        frames: geometry.value,
-        axis: Axis.horizontal,
+        along: (frames: geometry.value, axis: Axis.horizontal),
       );
       expect(edit.outgoing!.influence, closeTo(0.4, 1e-9));
       expect(edit.outgoing!.speed, isNull);
@@ -1393,8 +1378,7 @@ void main() {
           own,
           own.at + const Offset(3, -11),
           twin: twin,
-          frames: geometry.value,
-          axis: axis,
+          along: (frames: geometry.value, axis: axis),
         );
         // 5 a frame on average each way: one share is one speed.
         final speed = edit.incoming!.speed!;
@@ -1433,8 +1417,7 @@ void main() {
                 across: own.across.to - own.across.from,
               ),
           twin: twin,
-          frames: geometry.value,
-          axis: axis,
+          along: (frames: geometry.value, axis: axis),
         );
         // Up by its own segment's average: 5 a frame before it, 2.5 after.
         final to = 2.5 + (leaving ? 2.5 : 5.0);
@@ -1454,8 +1437,7 @@ void main() {
         own,
         Offset(own.at.dx, own.key.dy),
         twin: twin,
-        frames: geometry.value,
-        axis: Axis.horizontal,
+        along: (frames: geometry.value, axis: Axis.horizontal),
       );
       expect(edit.incoming!.influence, 1);
       expect(edit.incoming!.speed, closeTo(0, 1e-9));
@@ -1467,8 +1449,7 @@ void main() {
         laneGraphPull(
           own,
           own.at + const Offset(0, -9),
-          frames: geometry.value,
-          axis: Axis.horizontal,
+          along: (frames: geometry.value, axis: Axis.horizontal),
         ).incoming,
         isNull,
       );
@@ -1490,8 +1471,7 @@ void main() {
           own,
           own.at + const Offset(2, -9),
           twin: twin,
-          frames: geometry.value,
-          axis: Axis.horizontal,
+          along: (frames: geometry.value, axis: Axis.horizontal),
         );
         expect(leaving ? edit.incoming : edit.outgoing, isNull);
         expect(leaving ? edit.outgoing : edit.incoming, isNotNull);

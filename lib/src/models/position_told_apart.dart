@@ -67,16 +67,8 @@ PropertyTrack<T> _namesKept<T>(
   TransformPropertyId property,
   NameHeldElsewhere heldElsewhere,
 ) => PropertyTrack(
-  keys: {
-    for (final MapEntry(key: frame, value: key) in keys.entries)
-      frame: switch (key.name) {
-        final name? when _joins(heldElsewhere(property, name), key.held) =>
-          key.copyWith(name: () => null),
-        _ => key,
-      },
-  },
+  keys: keysNamedWhere(keys, (name, key) {
+    final elsewhere = heldElsewhere(property, name);
+    return elsewhere == null || elsewhere == key.held;
+  }),
 );
-
-/// Whether a key holding [held] would take another value from [elsewhere].
-bool _joins(NamedKeyValue<Object?>? elsewhere, NamedKeyValue<Object?> held) =>
-    elsewhere != null && elsewhere != held;

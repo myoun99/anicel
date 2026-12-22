@@ -445,15 +445,10 @@ class _KeysCarry {
     TransformPropertyId property,
     PropertyKey<T> Function(PropertyKey<T> key) carry,
   ) => PropertyTrack(
-    keys: {
-      for (final MapEntry(key: frame, value: key) in keys.keys.entries)
-        frame: carry(key).copyWith(
-          name: () => switch (key.name) {
-            final name? when nameIsFree(property, name) => name,
-            _ => null,
-          },
-        ),
-    },
+    keys: keysNamedWhere(
+      keys.keys.map((frame, key) => MapEntry(frame, carry(key))),
+      (name, _) => nameIsFree(property, name),
+    ),
   );
 }
 

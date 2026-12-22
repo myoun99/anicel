@@ -107,7 +107,8 @@ void main() {
           );
           expect(halves.track.halves, isNotNull);
           if (whole.track.position.isEmpty) {
-            expect(halves.track.isEmpty, isTrue);
+            expect(halves.track.halves!.x.isEmpty, isTrue);
+            expect(halves.track.halves!.y.isEmpty, isTrue);
             return;
           }
           // A half the walk leaves alone is keyed nowhere, and reads its

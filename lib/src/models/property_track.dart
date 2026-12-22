@@ -1010,6 +1010,20 @@ typedef NamedKeyValue<T> = ({
   bool roving,
 });
 
+/// [keys], each keeping its name where [keeps] says it may — a name is one
+/// key wherever it is seen ([NamedKeyValue]), so one that would stand for
+/// two goes, and the key stays as it is.
+Map<int, PropertyKey<T>> keysNamedWhere<T>(
+  Map<int, PropertyKey<T>> keys,
+  bool Function(String name, PropertyKey<T> key) keeps,
+) => {
+  for (final MapEntry(key: frame, value: key) in keys.entries)
+    frame: switch (key.name) {
+      final name? when !keeps(name, key) => key.copyWith(name: () => null),
+      _ => key,
+    },
+};
+
 /// The name half of the key window's write ([PropertyTrack.withKeysWritten]):
 /// the [name] to give (null takes it away), the key it already holds
 /// elsewhere to adopt ([adopted]), and the frame stood on ([preferredFrame])

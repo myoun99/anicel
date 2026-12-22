@@ -236,20 +236,24 @@ List<PropertyLaneRow> transformPropertyLanes(
       ),
     if (track.halves case (:final x, :final y)) ...[
       _positionHalfLane(
-        x,
-        laneId: laneIdOf('position-x'),
-        label: AppText.strings.tlLanePositionX,
-        colour: LaneCurvePalette.across,
-        of: (center) => center.x,
+        (
+          keys: x,
+          laneId: laneIdOf('position-x'),
+          label: AppText.strings.tlLanePositionX,
+          colour: LaneCurvePalette.across,
+          of: (center) => center.x,
+        ),
         poseAt: poseAt,
         shownFrame: shownFrame,
       ),
       _positionHalfLane(
-        y,
-        laneId: laneIdOf('position-y'),
-        label: AppText.strings.tlLanePositionY,
-        colour: LaneCurvePalette.down,
-        of: (center) => center.y,
+        (
+          keys: y,
+          laneId: laneIdOf('position-y'),
+          label: AppText.strings.tlLanePositionY,
+          colour: LaneCurvePalette.down,
+          of: (center) => center.y,
+        ),
         poseAt: poseAt,
         shownFrame: shownFrame,
       ),
@@ -348,26 +352,31 @@ PropertyLaneRow transformPositionLane(
   apart: apart,
 );
 
-/// One half of a position told apart — [half], its X or its Y — as a row of
-/// one number, drawn in the [colour] the whole draws it in, with the switch
-/// that puts the two together.
+/// One half of a position told apart, its X or its Y: its keys, the row it
+/// is, the colour the whole draws it in, and which of a centre's two it is.
+typedef _PositionHalf = ({
+  PropertyTrack<double> keys,
+  String laneId,
+  String label,
+  Color colour,
+  double Function(CanvasPoint center) of,
+});
+
+/// [half] as a row of one number, with the switch that puts the two
+/// together.
 PropertyLaneRow _positionHalfLane(
-  PropertyTrack<double> half, {
-  required String laneId,
-  required String label,
-  required Color colour,
-  required double Function(CanvasPoint center) of,
+  _PositionHalf half, {
   required TransformPose Function(double time)? poseAt,
   required int Function(int frame)? shownFrame,
 }) => _lane(
-  laneId,
-  label,
-  half,
+  half.laneId,
+  half.label,
+  half.keys,
   _reading(
     poseAt,
-    (pose) => [of(pose.center)],
-    parts: [colour],
-    printed: (pose) => columnValueText(of(pose.center)),
+    (pose) => [half.of(pose.center)],
+    parts: [half.colour],
+    printed: (pose) => columnValueText(half.of(pose.center)),
     shownFrame: shownFrame,
   ),
   scrubValue: (label, delta) =>
