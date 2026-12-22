@@ -874,46 +874,25 @@ class ExportDialogState extends State<ExportDialog> {
     );
   }
 
-  /// A row's switch: every file of the row turned off, or back on
-  /// (export-four-tabs ③). On a row whose stack holds no picture there is
-  /// no file to turn: its BASE is put back in, and its files come with it
-  /// (ⓑ, 유저 2026-10-09: 「가」).
+  /// A row's switch ([exportRowSwitched]). On a row whose stack holds no
+  /// picture there is no file to turn: its BASE is put back in, and its
+  /// files come with it (ⓑ, 유저 2026-10-09: 「가」) — the row on, if it had
+  /// been switched off while it held some.
   void _switchCelRow(Cut cut, ExportCelsBoardRow row, bool on) {
-    final files = [
-      for (final sheet in row.sheets)
-        if (sheet.planned) sheet,
-    ];
-    if (files.isNotEmpty) {
-      _turnCelFiles(files, off: !on);
+    if (row.sheets.any((sheet) => sheet.planned)) {
+      _editCelOverrides(
+        (overrides) => exportRowSwitched(overrides, row.sheets, on: on),
+      );
       return;
     }
     if (on && row is ExportCelsLayerRow) {
+      final base = row.layer.id;
+      _editCelDelta(cut.id, (delta) => delta.withRowOff(base, false));
       _toggleCelRows(cut, [
         for (final layer in cut.layers)
-          if (layer.id == row.layer.id) layer,
+          if (layer.id == base) layer,
       ], true);
     }
-  }
-
-  /// Turns [files] off, or back on — each in the delta of its own cut (a
-  /// 겸용 group's cuts each keep a timesheet): a block's press is one file,
-  /// a row's switch every file of its row.
-  void _turnCelFiles(Iterable<ExportListSheet> files, {required bool off}) {
-    _session.repository.updateExportOverrides((overrides) {
-      var next = overrides;
-      for (final file in files) {
-        next = next.withCelsDelta(
-          file.deltaCut,
-          file.offIn(
-            next.deltaFor(file.deltaCut) ?? ExportCelsCutDelta(),
-            off: off,
-          ),
-        );
-      }
-      return next;
-    });
-    setState(() {});
-    _settleStanding();
   }
 
   /// Moves where the Cels list stands, and shows it.
@@ -974,7 +953,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// pointer is (유저 2026-10-06: 「나갈 수 없는 그림은 작동하려하면 이유
   /// 띄우자」). ↩️The block's own press, till F-688 gave it the switch over
   /// it.
-  void _switchCelSheet(ExportListSheet sheet) {
+  void _switchCelSheet(ExportCelsBoardRow row, ExportListSheet sheet) {
     final refused = sheet.refused;
     if (refused != null) {
       final strings = AppText.strings;
@@ -985,7 +964,14 @@ class ExportDialogState extends State<ExportDialog> {
       });
       return;
     }
-    _turnCelFiles([sheet], off: !sheet.skipped);
+    _editCelOverrides(
+      (overrides) => exportFileSwitched(
+        overrides,
+        row.sheets,
+        sheet,
+        off: !sheet.skipped,
+      ),
+    );
   }
 
   /// The direction drawings of [cut] the band offers to lay over the
@@ -5108,13 +5094,19 @@ class ExportDialogState extends State<ExportDialog> {
   void _editCelDelta(
     CutId cutId,
     ExportCelsCutDelta Function(ExportCelsCutDelta delta) edit,
+  ) => _editCelOverrides(
+    (overrides) => overrides.withCelsDelta(
+      cutId,
+      edit(overrides.deltaFor(cutId) ?? ExportCelsCutDelta()),
+    ),
+  );
+
+  /// Rewrites what the hand did to the project's lists, and shows the
+  /// result.
+  void _editCelOverrides(
+    ExportProjectOverrides Function(ExportProjectOverrides overrides) edit,
   ) {
-    _session.repository.updateExportOverrides(
-      (overrides) => overrides.withCelsDelta(
-        cutId,
-        edit(overrides.deltaFor(cutId) ?? ExportCelsCutDelta()),
-      ),
-    );
+    _session.repository.updateExportOverrides(edit);
     setState(() {});
     _settleStanding();
   }

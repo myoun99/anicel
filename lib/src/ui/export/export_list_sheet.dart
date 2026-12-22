@@ -49,12 +49,8 @@ abstract class ExportListSheet {
   /// The file it is written as — empty while it is [refused].
   String get fileName;
 
-  /// The user turned it off — its block, or its row's switch, which turns
-  /// every file of the row (export-four-tabs ③). Kept while it is
-  /// [refused] too.
-  ///
-  /// ↩️A row turned back on lit the ones that were left on, and no others,
-  /// while the row's switch was an answer of its own.
+  /// The user turned it off — by its own block ([isOffIn]) or with its row
+  /// ([isRowOffIn]). Kept while it is [refused] too.
   bool get skipped;
 
   /// Why it is no file as things stand, or null for a PLANNED one.
@@ -74,8 +70,16 @@ abstract class ExportListSheet {
   /// Whether a file is written for it.
   bool get written => planned && !skipped;
 
-  /// [delta] with this file turned off — or back on: what its block and
-  /// its row's switch write, each file into the delta of its own cut
-  /// ([deltaCut]).
+  /// Whether its own block is off in [delta], its cut's ([deltaCut]) —
+  /// whatever its row's switch says.
+  bool isOffIn(ExportCelsCutDelta delta);
+
+  /// [delta] with its block turned off, or back on.
   ExportCelsCutDelta offIn(ExportCelsCutDelta delta, {required bool off});
+
+  /// Whether the switch of the row it stands on is off in [delta].
+  bool isRowOffIn(ExportCelsCutDelta delta);
+
+  /// [delta] with the switch of its row turned off, or back on.
+  ExportCelsCutDelta rowOffIn(ExportCelsCutDelta delta, {required bool off});
 }

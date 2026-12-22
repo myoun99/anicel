@@ -1,10 +1,9 @@
 import 'dart:math' as math;
 
-import '../../models/attached_layer_resolve.dart';
 import '../../models/cut.dart';
+import '../../models/export_overrides.dart';
 import '../../models/export_spec.dart';
 import '../../models/layer.dart';
-import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../canvas/flip_hud_controller.dart' show FlipHudController;
@@ -70,12 +69,9 @@ class ExportCelsListing {
   /// took it back within the hour.
   List<ExportCelsLayerRow> layerRows(Iterable<ExportCelSheet> sheets) {
     final layers = cut.layers;
-    // A stack's files are its base's, whichever of its rows their cels are
-    // (🗣️H88).
     final byBase = <LayerId, List<ExportCelSheet>>{};
     for (final sheet in sheets) {
-      final base = attachGroupBaseOf(sheet.row, layers) ?? sheet.row.id;
-      (byBase[base] ??= []).add(sheet);
+      (byBase[exportCelsStackOf(sheet.row, layers)] ??= []).add(sheet);
     }
     return [
       for (final layer in horizontalLayerDisplayOrder(layers))
@@ -150,6 +146,88 @@ BooleanMix exportRowState(Iterable<ExportListSheet> files) => BooleanMix.of([
   for (final file in files)
     if (file.planned) file.written,
 ]);
+
+/// [overrides] with the switch of the row [files] stand on pressed to [on].
+///
+/// 🚨TWO ANSWERS, the row's and each block's, and a file is written while
+/// neither says off: the switch writes its own and leaves the blocks', so a
+/// row that was off comes back as the hand had left it. Where the hand had
+/// left every block off there is nothing to come back to, and on is every
+/// one of them on. A block that can be no file keeps its answer throughout.
+///
+/// 🗣️F-745 (유저 2026-12-22): 「셀출력에서 블록 개별로 on/off한게 행을 출력
+/// on/off하면 사라짐. 행 on/off해도 블록 개별로 한건 남아있도록. 블록이
+/// 하나뿐이면 지금처럼 블록=행 조작」 — the last falls out of the two answers,
+/// and a row of one is asked nothing of its own. ↩️The switch turned every
+/// file of its row (export-four-tabs ③, 유저 2026-10-09).
+ExportProjectOverrides exportRowSwitched(
+  ExportProjectOverrides overrides,
+  List<ExportListSheet> files, {
+  required bool on,
+}) {
+  final planned = files.where((file) => file.planned);
+  final switched = _eachIn(
+    overrides,
+    planned,
+    (file, delta) => file.rowOffIn(delta, off: !on),
+  );
+  final comesBack = planned.any(
+    (file) => !file.isOffIn(_deltaOf(switched, file)),
+  );
+  return !on || comesBack
+      ? switched
+      : _eachIn(
+          switched,
+          planned,
+          (file, delta) => file.offIn(delta, off: false),
+        );
+}
+
+/// [overrides] with the block of [file], one of the [files] of its row,
+/// turned off — or back on.
+///
+/// Turned on while its row is off, it comes on ALONE: the row is on again,
+/// and the blocks beside it stay off as the list shows them, answers of the
+/// hand's own from then on.
+ExportProjectOverrides exportFileSwitched(
+  ExportProjectOverrides overrides,
+  List<ExportListSheet> files,
+  ExportListSheet file, {
+  required bool off,
+}) {
+  final rowOn = off
+      ? overrides
+      : _eachIn(
+          overrides,
+          [
+            for (final each in files)
+              if (each.planned && each.isRowOffIn(_deltaOf(overrides, each)))
+                each,
+          ],
+          (each, delta) =>
+              each.offIn(each.rowOffIn(delta, off: false), off: true),
+        );
+  return _eachIn(rowOn, [file], (each, delta) => each.offIn(delta, off: off));
+}
+
+/// What the hand did to the cut [file] answers to.
+ExportCelsCutDelta _deltaOf(
+  ExportProjectOverrides overrides,
+  ExportListSheet file,
+) => overrides.deltaFor(file.deltaCut) ?? ExportCelsCutDelta();
+
+/// [overrides] with [edit] made for each of [files], in the delta of its own
+/// cut: a 겸용 group's cuts each keep a timesheet.
+ExportProjectOverrides _eachIn(
+  ExportProjectOverrides overrides,
+  Iterable<ExportListSheet> files,
+  ExportCelsCutDelta Function(ExportListSheet file, ExportCelsCutDelta delta)
+  edit,
+) => files.fold(
+  overrides,
+  (next, file) =>
+      next.withCelsDelta(file.deltaCut, edit(file, _deltaOf(next, file))),
+);
 
 /// WHERE THE CELS LIST STANDS: a row, the drawing of it the preview shows,
 /// and the place in its row that was last chosen.

@@ -203,14 +203,15 @@ class ExportCelsBoard extends StatefulWidget {
   /// False while an export runs: nothing here takes a press.
   final bool enabled;
 
-  /// A row's switch, pressed: what its files should become.
+  /// A row's switch, pressed: on, or off.
   final void Function(ExportCelsBoardRow row, bool on) onRowSwitched;
   final ValueChanged<ExportCelsBoardRow> onStoodOn;
 
   /// A block's switch, pressed — or painted by a drag from another
   /// ([RailColumnSwipe]): its file turned off, or back on, or told why it
   /// can be none.
-  final ValueChanged<ExportListSheet> onSheetSwitched;
+  final void Function(ExportCelsBoardRow row, ExportListSheet sheet)
+  onSheetSwitched;
 
   /// A block pressed, or passed by a drag along its row: the row stood on,
   /// and the preview shows it.
@@ -950,7 +951,9 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
     axis: axis,
     cell: cell,
     sheetNow: (id) => widget.sheetNow(row.idValue, id),
-    onSwitched: widget.enabled ? widget.onSheetSwitched : null,
+    onSwitched: widget.enabled
+        ? (sheet) => widget.onSheetSwitched(row, sheet)
+        : null,
   );
 }
 

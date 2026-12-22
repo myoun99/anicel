@@ -242,9 +242,22 @@ class ExportCelSheet extends ExportListSheet {
 
   ExportCelRef get ref => (row: row.id, cel: frame.id);
 
+  /// The base of the stack its row of the list is ([exportCelsStackOf]).
+  LayerId get _stack => exportCelsStackOf(row, cut.layers);
+
+  @override
+  bool isOffIn(ExportCelsCutDelta delta) => delta.skippedCels.contains(ref);
+
   @override
   ExportCelsCutDelta offIn(ExportCelsCutDelta delta, {required bool off}) =>
       delta.withCelSkipped(ref, off);
+
+  @override
+  bool isRowOffIn(ExportCelsCutDelta delta) => delta.offRows.contains(_stack);
+
+  @override
+  ExportCelsCutDelta rowOffIn(ExportCelsCutDelta delta, {required bool off}) =>
+      delta.withRowOff(_stack, off);
 }
 
 /// The preview cache key for [task]: everything its picture depends on.
@@ -965,8 +978,8 @@ ExportCelGroupTask _cel(
 }) {
   final ref = (row: listed.row.id, cel: listed.frame.id);
   final delta = cut.delta;
-  // Whether the hand put it in one of [cut]'s list's sets: turned it off
-  // ([ExportCelsCutDelta.skippedCels]), or laid the camera's work
+  // Whether the hand put it in one of [cut]'s list's sets: turned its block
+  // off ([ExportCelsCutDelta.skippedCels]), or laid the camera's work
   // ([ExportCelsCutDelta.cameraOver]) or the guides
   // ([ExportCelsCutDelta.guidesOver]) over it.
   bool held(Set<ExportCelRef>? cels) => cels?.contains(ref) ?? false;
@@ -981,7 +994,12 @@ ExportCelGroupTask _cel(
     baseFrame: placed.baseFrame,
     celName: listed.celName,
     fileName: fileName,
-    skipped: held(delta?.skippedCels),
+    skipped:
+        held(delta?.skippedCels) ||
+        (delta?.offRows.contains(
+              exportCelsStackOf(listed.row, cut.cut.layers),
+            ) ??
+            false),
     overlays: _overlaysOn(cut, listed.row, ref),
     cameraLaid: held(delta?.cameraOver),
     guidesLaid: held(delta?.guidesOver),
@@ -1346,11 +1364,8 @@ Cut _ownerOf(_CutRun entry) {
 }
 
 /// The files of [document], listed in [entry]'s cut. Each answers to the
-/// delta of the cut the document is OF: the file turned off there — its
-/// block, or its row's switch, which turns every page.
-///
-/// ↩️Its row had an off of its own there, which refused every page and
-/// took their names back from the run (export-four-tabs ③).
+/// delta of the cut the document is OF: the file turned off there, by its
+/// block or with its row.
 Iterable<ExportDocumentSheet> _filesOf(
   _Document document,
   _CutRun entry,
@@ -1375,12 +1390,13 @@ Iterable<ExportDocumentSheet> _filesOf(
       half: half,
       holds: holds,
       skipped:
-          delta?.skippedPages.contains((
-            document: kind,
-            page: page,
-            half: half,
-          )) ??
-          false,
+          delta != null &&
+          (delta.offDocuments.contains(kind) ||
+              delta.skippedPages.contains((
+                document: kind,
+                page: page,
+                half: half,
+              ))),
       fileName: entry.run.namer.uniqueDocumentName(
         projectName: entry.run.project.name,
         cutName: entry.cutName,

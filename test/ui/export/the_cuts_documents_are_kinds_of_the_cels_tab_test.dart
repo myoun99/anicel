@@ -297,9 +297,9 @@ void main() {
     );
   });
 
-  // export-four-tabs ③ (유저 2026-10-09): a row's switch is its files. ↩️A
-  // document's row had an off of its own — a row exception that refused
-  // every page and made the label read 「커스텀」.
+  // export-four-tabs ③ (유저 2026-10-09): no row's switch is a row exception.
+  // ↩️A document's was one, that refused every page and made the label read
+  // 「커스텀」.
   testWidgets('a document\'s row switched off turns its files off — its '
       'blocks hollow, no label left its rule — a block\'s switch turns its '
       'file back, and 초기화 puts it all back', (tester) async {
@@ -324,8 +324,8 @@ void main() {
           .requireProject()
           .exportOverrides
           .deltaFor(cutId)!
-          .skippedPages,
-      {(document: ExportCelKind.timesheet, page: 0, half: null)},
+          .offDocuments,
+      {ExportCelKind.timesheet},
     );
 
     await tester.pressInCelsBoard(

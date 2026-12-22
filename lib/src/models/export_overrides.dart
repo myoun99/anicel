@@ -36,6 +36,8 @@ class ExportCelsCutDelta {
     Set<ExportCelRef> cameraOver = const {},
     Set<ExportCelRef> guidesOver = const {},
     Set<ExportDocumentPage> skippedPages = const {},
+    Set<LayerId> offRows = const {},
+    Set<ExportCelKind> offDocuments = const {},
     Map<LayerId, bool> filmLayers = const {},
     Map<LayerId, LayerId> axisPicks = const {},
   }) : layerOverrides = frozenMap(layerOverrides),
@@ -44,6 +46,8 @@ class ExportCelsCutDelta {
        cameraOver = frozenSet(cameraOver),
        guidesOver = frozenSet(guidesOver),
        skippedPages = frozenSet(skippedPages),
+       offRows = frozenSet(offRows),
+       offDocuments = frozenSet(offDocuments),
        filmLayers = frozenMap(filmLayers),
        axisPicks = frozenMap(axisPicks);
 
@@ -62,9 +66,10 @@ class ExportCelsCutDelta {
   /// drawing turned off says "do not write this file" and leaves what the
   /// files hold alone, so the two questions never share a flag.
   ///
-  /// A row's switch writes these too — every file of its row (export-four-
-  /// tabs ③, 유저 2026-10-09: a row whose files are all off IS a row
-  /// switched off, 「법 통일」).
+  /// The BLOCKS' answers alone: a row's switch has its own ([offRows]).
+  /// ↩️It wrote these too, every file of its row (export-four-tabs ③, 유저
+  /// 2026-10-09), and what the hand had said of a block was gone once its
+  /// row had been off (F-745).
   ///
   /// ↩️It was a set of BUNDLES (`skippedBases`, one tick for every cel of a
   /// row) while the window listed bundles; the list shows drawings now.
@@ -92,13 +97,22 @@ class ExportCelsCutDelta {
   final Set<ExportCelRef> guidesOver;
 
   /// The files of the cut's documents the user turned off in the list — to
-  /// a document what [skippedCels] is to a row; its row's switch writes
-  /// every page.
-  ///
-  /// ↩️A document's row had an off of its own (`documentsOff`) beside its
-  /// files' — two answers to whether its files are written. The row's
-  /// switch turns its files off now (export-four-tabs ③, 유저 2026-10-09).
+  /// a document what [skippedCels] is to a row.
   final Set<ExportDocumentPage> skippedPages;
+
+  /// The rows of the list whose own switch is off, each by the base of the
+  /// stack it is: none of their files is written, whatever [skippedCels]
+  /// says of each — and that is as it was when the row comes back on.
+  ///
+  /// 🗣️F-745 (유저 2026-12-22): 「셀출력에서 블록 개별로 on/off한게 행을 출력
+  /// on/off하면 사라짐. 행 on/off해도 블록 개별로 한건 남아있도록.」 ↩️The
+  /// row's switch had no answer of its own from 10-09 till then: it turned
+  /// its files off and on, one by one.
+  final Set<LayerId> offRows;
+
+  /// The documents whose row's switch is off: to [skippedPages] what
+  /// [offRows] is to [skippedCels].
+  final Set<ExportCelKind> offDocuments;
 
   /// The rows the user put into the cut's film, or took out of it, against
   /// the rules ([exportFilmLayersOf]) — the film's own checks, a line of its
@@ -131,6 +145,8 @@ class ExportCelsCutDelta {
       cameraOver.isEmpty &&
       guidesOver.isEmpty &&
       skippedPages.isEmpty &&
+      offRows.isEmpty &&
+      offDocuments.isEmpty &&
       filmLayers.isEmpty &&
       axisPicks.isEmpty;
 
@@ -141,11 +157,13 @@ class ExportCelsCutDelta {
       layerOverrides.isNotEmpty || axisPicks.isNotEmpty;
 
   /// Whether this cut has left its rules: a row answered by hand, or a file
-  /// turned off — what [backOnTheRules] undoes.
+  /// or a row of them turned off — what [backOnTheRules] undoes.
   bool get leavesTheRules =>
       hasRowExceptions ||
       skippedCels.isNotEmpty ||
       skippedPages.isNotEmpty ||
+      offRows.isNotEmpty ||
+      offDocuments.isNotEmpty ||
       filmLayers.isNotEmpty;
 
   /// This delta with what the hand did changed.
@@ -156,6 +174,8 @@ class ExportCelsCutDelta {
     Set<ExportCelRef>? cameraOver,
     Set<ExportCelRef>? guidesOver,
     Set<ExportDocumentPage>? skippedPages,
+    Set<LayerId>? offRows,
+    Set<ExportCelKind>? offDocuments,
     Map<LayerId, bool>? filmLayers,
     Map<LayerId, LayerId>? axisPicks,
   }) => ExportCelsCutDelta(
@@ -165,6 +185,8 @@ class ExportCelsCutDelta {
     cameraOver: cameraOver ?? this.cameraOver,
     guidesOver: guidesOver ?? this.guidesOver,
     skippedPages: skippedPages ?? this.skippedPages,
+    offRows: offRows ?? this.offRows,
+    offDocuments: offDocuments ?? this.offDocuments,
     filmLayers: filmLayers ?? this.filmLayers,
     axisPicks: axisPicks ?? this.axisPicks,
   );
@@ -210,6 +232,14 @@ class ExportCelsCutDelta {
   /// This delta with [page] turned off, or back on.
   ExportCelsCutDelta withPageSkipped(ExportDocumentPage page, bool skipped) =>
       _with(skippedPages: _held(skippedPages, page, skipped));
+
+  /// This delta with the switch of the row [base] heads off, or back on.
+  ExportCelsCutDelta withRowOff(LayerId base, bool off) =>
+      _with(offRows: _held(offRows, base, off));
+
+  /// This delta with the switch of [document]'s row off, or back on.
+  ExportCelsCutDelta withDocumentOff(ExportCelKind document, bool off) =>
+      _with(offDocuments: _held(offDocuments, document, off));
 
   /// The directions laid over [cel].
   Set<ExportCelRef> directionsOver(ExportCelRef cel) => {
@@ -328,6 +358,13 @@ class ExportCelsCutDelta {
             if (page.half case final half?) 'half': half.jsonValue,
           },
       ],
+    if (offRows.isNotEmpty)
+      'offRows': [for (final base in offRows) base.value]..sort(),
+    if (offDocuments.isNotEmpty)
+      'offDocuments': [
+        for (final kind in ExportCelKind.values)
+          if (offDocuments.contains(kind)) kind.jsonValue,
+      ],
     if (directionOver.isNotEmpty)
       'directionOver': [
         for (final laid
@@ -361,6 +398,14 @@ class ExportCelsCutDelta {
               half: XdtsSheetHalf.fromJson(page['half']),
             ),
       },
+      offRows: {
+        for (final base in json['offRows'] as List<dynamic>? ?? const [])
+          theOne(LayerId(base as String)),
+      },
+      offDocuments: {
+        for (final kind in json['offDocuments'] as List<dynamic>? ?? const [])
+          ?ExportCelKind.fromJson(kind),
+      },
       layerOverrides: {
         for (final entry in raw.entries)
           theOne(LayerId(entry.key)): entry.value as bool,
@@ -392,6 +437,8 @@ class ExportCelsCutDelta {
           setEquals(other.cameraOver, cameraOver) &&
           setEquals(other.guidesOver, guidesOver) &&
           setEquals(other.skippedPages, skippedPages) &&
+          setEquals(other.offRows, offRows) &&
+          setEquals(other.offDocuments, offDocuments) &&
           mapEquals(other.filmLayers, filmLayers) &&
           mapEquals(other.axisPicks, axisPicks);
 
@@ -406,6 +453,8 @@ class ExportCelsCutDelta {
     Object.hashAllUnordered(cameraOver),
     Object.hashAllUnordered(guidesOver),
     Object.hashAllUnordered(skippedPages),
+    Object.hashAllUnordered(offRows),
+    Object.hashAllUnordered(offDocuments),
     Object.hashAllUnordered([
       for (final entry in filmLayers.entries)
         Object.hash(entry.key, entry.value),

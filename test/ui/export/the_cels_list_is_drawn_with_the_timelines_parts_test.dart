@@ -197,7 +197,7 @@ void main() {
                 onRowSwitched: (row, on) =>
                     pressed.add('switch ${row.idValue} $on'),
                 onStoodOn: (row) => pressed.add('stand ${row.idValue}'),
-                onSheetSwitched: (sheet) =>
+                onSheetSwitched: (row, sheet) =>
                     pressed.add('output ${sheet.idValue}'),
                 onSheetShown: (row, sheet) =>
                     pressed.add('show ${row.idValue} ${sheet.idValue}'),
@@ -337,7 +337,7 @@ void main() {
     await tester.tap(tester.celsBoardSwitch('b'));
     await tester.tap(tester.celsBoardSwitch('l'));
     await tester.pump();
-    expect(pressed, ['switch a false', 'switch b true', 'switch l true']);
+    expect(pressed, ['switch a false', 'switch b false', 'switch l true']);
   });
 
   testWidgets('a row that is off dims its name by COLOUR — no layer over the '

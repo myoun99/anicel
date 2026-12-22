@@ -78,10 +78,14 @@ void main() {
     expect(BooleanMix.of(const []), BooleanMix.off);
   });
 
-  test('a press turns every one of them on — unless they all are, and then '
-      'off', () {
+  test('a press asks for off while anything under it is on, and for on from '
+      'there', () {
     expect(BooleanMix.off.pressTurnsOn, isTrue);
-    expect(BooleanMix.mixed.pressTurnsOn, isTrue);
+    expect(
+      BooleanMix.mixed.pressTurnsOn,
+      isFalse,
+      reason: 'some on is on, as the hand left it (F-745)',
+    );
     expect(BooleanMix.on.pressTurnsOn, isFalse);
   });
 
@@ -221,10 +225,10 @@ void main() {
       return changes;
     }
 
-    testWidgets('a press asks for all on from mixed and from off, and for '
-        'all off from on', (tester) async {
+    testWidgets('a press asks for off from on and from mixed, and for on from '
+        'off', (tester) async {
       for (final (value, asked) in [
-        (BooleanMix.mixed, true),
+        (BooleanMix.mixed, false),
         (BooleanMix.off, true),
         (BooleanMix.on, false),
       ]) {
