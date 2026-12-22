@@ -2,27 +2,23 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../core/point_bounds.dart';
 import '../../models/brush_frame_key.dart';
-import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
-import '../../models/canvas_viewport.dart';
 import '../dialogs/unread_cel_window.dart';
 import '../editor_session_manager.dart';
 import '../input/control_press_claim.dart';
 import '../told_outside_the_build.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
-import 'canvas_target_pill.dart';
-import 'canvas_viewport_offset.dart';
+import 'canvas_capsule.dart';
 
 /// The warning the canvas wears while a cel of the frame it stands on
 /// could not be read ([LayerStack.celsThatCannotBeReadAt] — the cels whose
-/// blocks go red): 「읽지 못한 그림 n」 on the canvas's pill under its paper
-/// ([CanvasTargetPill], the transform box's and the resized canvas's);
-/// pressed, the window of such pictures lists them, named as it names
-/// them ([UnreadPictures.nameOf]). It goes by itself once they read —
-/// the app reads them again meanwhile (`UnreadCelsReadAgain`).
+/// blocks go red): 「읽지 못한 그림 n」 on a pill of the canvas's
+/// ([CanvasBarPill], the transform box's look); pressed, the window of such
+/// pictures lists them, named as it names them ([UnreadPictures.nameOf]).
+/// It goes by itself once they read — the app reads them again meanwhile
+/// (`UnreadCelsReadAgain`).
 ///
 /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q6
 /// a (유저 2026-12-18: 「a로하자」). ↩️The frame showed white paper and said
@@ -32,18 +28,24 @@ import 'canvas_viewport_offset.dart';
 /// ⚠️It comes and goes with what it warns of: a warning, the exception to
 /// the slot that is always kept (CLAUDE.md), floating over the canvas as
 /// its other pills do — it moves nothing.
+///
+/// Where it stands is the panel's to say ([BrushCanvasPanel.warning]): one
+/// place in what is seen of the canvas, wherever the paper is.
 class UnreadCelsPill extends StatefulWidget {
   const UnreadCelsPill({
     super.key,
     required this.session,
-    required this.viewport,
+    required this.turned,
     required this.canvasSize,
   });
 
   final EditorSessionManager session;
-  final CanvasViewport viewport;
 
-  /// The paper the pill stands under.
+  /// Told as the canvas is turned to another frame: a step inside a cut is
+  /// no news of the session's.
+  final Listenable turned;
+
+  /// The paper the cels it counts lie on.
   final CanvasSize canvasSize;
 
   @override
@@ -55,14 +57,14 @@ class _UnreadCelsPillState extends State<UnreadCelsPill> {
 
   /// What can move the cels it counts: the frame and the cut it stands on,
   /// a making that threw and was noted, a kept read that would not.
-  late Listenable _moved = _movedOf(session);
+  late Listenable _moved = _movedOf(widget);
 
-  static Listenable _movedOf(EditorSessionManager session) =>
-      Listenable.merge([
-        session,
-        session.layerStack.celTintRevision,
-        session.renderCaches.brushFrameStore.refusedThisMomentMoved,
-      ]);
+  static Listenable _movedOf(UnreadCelsPill pill) => Listenable.merge([
+    pill.session,
+    pill.turned,
+    pill.session.layerStack.celTintRevision,
+    pill.session.renderCaches.brushFrameStore.refusedThisMomentMoved,
+  ]);
 
   @override
   void initState() {
@@ -73,9 +75,10 @@ class _UnreadCelsPillState extends State<UnreadCelsPill> {
   @override
   void didUpdateWidget(UnreadCelsPill old) {
     super.didUpdateWidget(old);
-    if (!identical(old.session, session)) {
+    if (!identical(old.session, session) ||
+        !identical(old.turned, widget.turned)) {
       _moved.removeListener(_heard);
-      _moved = _movedOf(session)..addListener(_heard);
+      _moved = _movedOf(widget)..addListener(_heard);
     }
   }
 
@@ -106,19 +109,12 @@ class _UnreadCelsPillState extends State<UnreadCelsPill> {
       '{count}',
       '${cels.length}',
     );
-    final viewport = widget.viewport;
-    final canvasSize = widget.canvasSize;
-    return CanvasTargetPill(
+    // A press on its rim is the pill's too, as the verbs' pills have it
+    // (`CanvasTargetPill`).
+    return ControlPressClaim(
+      onPressed: null,
+      child: CanvasBarPill(
         keyValue: 'unread-cels-pill',
-        target: pointsBounds([
-          viewport.canvasToViewportOffset(CanvasPoint(x: 0, y: 0)),
-          viewport.canvasToViewportOffset(
-            CanvasPoint(
-              x: canvasSize.width.toDouble(),
-              y: canvasSize.height.toDouble(),
-            ),
-          ),
-        ]),
         children: [
           AppIconButton(
             keyValue: 'unread-cels-pill-list',
@@ -135,9 +131,10 @@ class _UnreadCelsPillState extends State<UnreadCelsPill> {
                 key: const ValueKey<String>('unread-cels-pill-words'),
                 style: const TextStyle(fontSize: 12),
               ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

@@ -210,7 +210,9 @@ void main() {
   });
 
   testWidgets('what Flutter lays over the canvas waits with it: what lies on '
-      'the canvas, and the row\'s box over the tools', (tester) async {
+      'the canvas, the row\'s box over the tools, and the canvas\'s warning', (
+    tester,
+  ) async {
     final session = await aCanvas(tester);
 
     expect(
@@ -220,7 +222,7 @@ void main() {
         ))
           over.shown,
       ],
-      List.filled(2, same(session.playheadCursors.shown)),
+      List.filled(3, same(session.playheadCursors.shown)),
     );
     await drain(tester);
   });

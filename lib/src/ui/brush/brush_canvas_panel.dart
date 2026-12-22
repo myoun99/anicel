@@ -457,6 +457,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.transport,
     this.documentName,
     this.documentAbsent = false,
+    this.warning,
     this.bottomBarHostToken,
   }) : assert(
          coordinator != null || contentOverride != null,
@@ -767,6 +768,21 @@ class BrushCanvasPanel extends StatefulWidget {
   /// window's picture of a drawing its run does not write (drawn so in the
   /// F-289 mock: the name stays in its place, in the ink of what is off).
   final bool documentAbsent;
+
+  /// What the canvas warns of — nothing of it while there is nothing
+  /// ([UnreadCelsPill]) — in the middle of what is seen of the canvas's
+  /// width, over the bars across its bottom, whatever the view does.
+  ///
+  /// ↩️It stood under the paper, where the pills of the canvas's verbs do
+  /// (`CanvasTargetPill`), and so past the view's edge or under a panel with
+  /// them: fitted, the paper ends at the bar, and the warning lay behind it
+  /// (검증/메인PC 2026-12-22, 1.0.1's app). F-332 lets a verb's pill go where
+  /// it cannot be seen because the verb has other doors (Enter, Escape); a
+  /// warning not seen is none.
+  ///
+  /// The furniture is built again for another instance of it, so a host
+  /// hands the same one back while it says the same ([keptWhileSame]).
+  final Widget? warning;
 
   /// Equality token for [bottomBarLeading] AND [bottomBarSettings] — the
   /// bottom bar is memoized by its inputs (R13-3) and widget instances are
@@ -4425,6 +4441,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     this.leftPill,
     this.documentName,
     this.documentAbsent = false,
+    this.warning,
     this.bottomOverlaySpan = 0,
     this.leftRailBand,
     this.rightRailBand,
@@ -4484,6 +4501,9 @@ class _CanvasEditorPanelShell extends StatelessWidget {
 
   /// See [BrushCanvasPanel.documentAbsent].
   final bool documentAbsent;
+
+  /// See [BrushCanvasPanel.warning].
+  final Widget? warning;
 
   double get _transportCover => transportCover(
     transport,
@@ -4570,6 +4590,17 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         if (transport case final transport?)
           _transportSeat(transport, colorScheme),
         if (documentName != null || leftPill != null) _leftEdge(context),
+        if (warning case final warning?)
+          Positioned(
+            left: _capsuleMargin,
+            right: (onFloor ? 0 : lane) + _capsuleMargin,
+            bottom: _overTheBars,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: 1,
+              child: warning,
+            ),
+          ),
         Positioned(
           // The pill answers the same way the horizontal bar does (유저,
           // R4): it holds the window's centre across the axis it sits on,
@@ -4725,6 +4756,13 @@ class _CanvasEditorPanelShell extends StatelessWidget {
       _floorBarBottomOnTheCanvas +
       (transport == null ? 0 : transport!.height + _capsuleMargin);
 
+  /// How far up the box a thing lying on the canvas stands clear of what
+  /// runs across its bottom — the bar, and the transport where there is one:
+  /// the document's name, and the warning.
+  double get _overTheBars => onFloor
+      ? _floorBarBottom + _acrossBand
+      : _transportCover + _acrossLane + _capsuleMargin;
+
   /// [_floorBarBottom] as the canvas has it: no transport, which only a
   /// panel laid on the floor brings ([_LeftEdgeSeat.centreBottom], F-607).
   double get _floorBarBottomOnTheCanvas =>
@@ -4791,9 +4829,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         cover: cover,
         onFloor: onFloor,
         top: cover.top + pillBandIn(context),
-        nameBottom: onFloor
-            ? _floorBarBottom + _acrossBand
-            : _transportCover + _acrossLane + _capsuleMargin,
+        nameBottom: _overTheBars,
         // Only a floor has a left pill ([CanvasFloorInsets.leftPill]).
         centreBottom: _floorBarBottomOnTheCanvas + _acrossBand,
         nameRight: (onFloor ? cover.right + _tallBand : lane) + _capsuleMargin,

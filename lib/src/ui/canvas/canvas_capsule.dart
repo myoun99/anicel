@@ -111,3 +111,33 @@ class CanvasCapsule extends StatelessWidget {
     );
   }
 }
+
+/// A pill of bar controls lying on the canvas: [children] side by side in a
+/// [CanvasCapsule], as wide as they are — what a canvas verb wears
+/// (`CanvasTargetPill`), and the canvas's warning (`UnreadCelsPill`).
+class CanvasBarPill extends StatelessWidget {
+  const CanvasBarPill({
+    super.key,
+    required this.keyValue,
+    required this.children,
+  });
+
+  final String keyValue;
+
+  /// Bar buttons (`AppIconButtonSize.bar`), the view pill's.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => CanvasCapsule(
+    keyValue: keyValue,
+    height: CanvasCapsule.barPillHeight,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(width: CanvasCapsule.barPillEnd),
+        ...children,
+        const SizedBox(width: CanvasCapsule.barPillEnd),
+      ],
+    ),
+  );
+}

@@ -788,6 +788,7 @@ class _InteractiveCanvasBuild {
       viewportControlsBuilder: _isPlaybackActive
           ? (context, viewport) => _state._runLayer(session)
           : (context, viewport) => _controls(context, viewport, frame),
+      warning: _isPlaybackActive ? null : _warning(session),
       // 🚨T28-c: while playback owns the content a press only stops it, so no
       // tool takes the press — the same flag swaps the content in below.
       toolInputEnabled: !_isPlaybackActive,
@@ -1375,36 +1376,39 @@ class _InteractiveCanvasBuild {
   ///
   /// The camera path settings say which handles of a path a box wears
   /// (`_EditorCanvasAreaState._pathTangents`), whichever row's box it is.
-  ///
-  /// Over them, the warning of a picture of this frame that would not read
-  /// (`UnreadCelsPill` — -Q6 a), under the paper.
   Widget _controls(
     BuildContext context,
     CanvasViewport viewport,
     _HostFrame frame,
   ) => ShownWithThePicture(
     shown: frame.session.playheadCursors.shown,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        ListenableBuilder(
-          listenable: Listenable.merge([
-            frame.session.canvasAdjust,
-            CameraPathSettings.settings,
-          ]),
-          builder: (context, _) =>
-              _canvasAdjust(context, viewport, frame) ??
-              _followingDragAndRun(
-                frame.session,
-                (context) => _rowBox(viewport, frame),
-              ),
-        ),
-        UnreadCelsPill(
-          session: frame.session,
-          viewport: viewport,
-          canvasSize: _canvasSize,
-        ),
-      ],
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        frame.session.canvasAdjust,
+        CameraPathSettings.settings,
+      ]),
+      builder: (context, _) =>
+          _canvasAdjust(context, viewport, frame) ??
+          _followingDragAndRun(
+            frame.session,
+            (context) => _rowBox(viewport, frame),
+          ),
+    ),
+  );
+
+  /// The warning of a picture of this frame that would not read
+  /// ([UnreadCelsPill] — -Q6 a), with the picture it is of.
+  Widget _warning(EditorSessionManager session) => keptWhileSame<Symbol, Object>(
+    _state._canvasKept,
+    #warning,
+    (ByIdentity(session), _canvasSize),
+    () => ShownWithThePicture(
+      shown: session.playheadCursors.shown,
+      child: UnreadCelsPill(
+        session: session,
+        turned: _state._frameTurned,
+        canvasSize: _canvasSize,
+      ),
     ),
   );
 

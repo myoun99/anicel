@@ -83,6 +83,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.standShown,
     this.viewportOverlayBuilder,
     this.viewportControlsBuilder,
+    this.warning,
     this.viewportUnderlayBuilder,
     this.activeStrokeOverlayModel,
     this.interactiveContentOpacity = 1.0,
@@ -227,6 +228,9 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// layer (the standing row's transform box).
   final Widget Function(BuildContext context, CanvasViewport viewport)?
   viewportControlsBuilder;
+
+  /// Forwarded to [BrushCanvasPanel.warning].
+  final Widget? warning;
 
   /// Forwarded to [BrushCanvasPanel]: painted under the interactive canvas
   /// (paper + layers below the active one) — or, in merged mode, the whole
@@ -714,6 +718,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       standShown: widget.standShown,
       viewportOverlayBuilder: widget.viewportOverlayBuilder,
       viewportControlsBuilder: widget.viewportControlsBuilder,
+      warning: widget.warning,
       viewportUnderlayBuilder: widget.viewportUnderlayBuilder,
       activeStrokeOverlayModel: widget.activeStrokeOverlayModel,
       interactiveContentOpacity: widget.interactiveContentOpacity,

@@ -219,6 +219,7 @@ class _PanelBuild {
       leftPill: floor?.leftPill,
       documentName: state.widget.documentName,
       documentAbsent: state.widget.documentAbsent,
+      warning: ByIdentity(state.widget.warning),
       // The capsules float INSIDE what the panels left over.
       cover: state._floorCover,
       onFloor: state._onFloor,
@@ -247,6 +248,7 @@ class _PanelBuild {
           onLeftPillLaidOut: state._rememberLeftPillBeside,
           documentName: facts.documentName,
           documentAbsent: facts.documentAbsent,
+          warning: state.widget.warning,
           cover: facts.cover,
           onFloor: facts.onFloor,
           lane: facts.lane,
