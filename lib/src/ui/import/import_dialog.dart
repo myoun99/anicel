@@ -10,6 +10,7 @@ import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
 import '../../core/progress_share.dart';
+import '../../models/attached_layer_resolve.dart' show attachedGroupMembers;
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/import/cut_folder_parse.dart'

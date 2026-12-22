@@ -237,13 +237,18 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     _ => true,
   };
 
+  /// Whether deleting the rows a sheet does not name would take a picture:
+  /// one of theirs, or of a row riding one, which goes with it.
+  ///
+  /// 🐛2026-12-22 (캔버스 베이스 패널): only the rows themselves were asked, so
+  /// a blank B went with what was drawn on its B+1 — and the answer is
+  /// remembered, for every sheet after.
   bool _holdsAPicture(({Cut cut, List<LayerId> rows})? notOnSheet) =>
       notOnSheet != null &&
-      notOnSheet.cut.layers
-          .where((layer) => notOnSheet.rows.contains(layer.id))
+      notOnSheet.rows
+          .expand((row) => attachedGroupMembers(row, notOnSheet.cut.layers))
           .any(
-            (layer) =>
-                session.layerStack.rowHoldsAPicture(notOnSheet.cut, layer),
+            (row) => session.layerStack.rowHoldsAPicture(notOnSheet.cut, row),
           );
 
   /// The cut by its name, and why a row with a picture is not deleted.

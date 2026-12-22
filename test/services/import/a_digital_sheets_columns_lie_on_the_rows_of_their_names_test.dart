@@ -400,6 +400,23 @@ void main() {
       }
     });
 
+    test('a row made for it is a 원화 one, on a blank cut and beside rows of '
+        'both it writes on', () {
+      for (final there in [
+        const <Layer>[],
+        [row('A', [('1', 24)]), cell('B', [('1', 24)])],
+      ]) {
+        final laid = lay([
+          ...columns,
+          column('B', [('2', 24)]),
+          column('C', [('2', 24)]),
+        ], there, block: null);
+        expect(names(laid), ['A', 'B', 'C'], reason: '$there');
+        expect(laid.map(held), everyElement(said), reason: '$there');
+        expect(laid.last.mark.process, LayerProcess.key, reason: '$there');
+      }
+    });
+
     test('and of one in each, to the 원화 one — but the one with a picture '
         'where the other is blank, and the one that came in with it', () {
       final both = [cell('A', [('1', 24)]), row('A', [('1', 24)])];

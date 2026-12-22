@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:anicel/src/core/path_names.dart' show fileNameOfPath;
+import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -728,45 +730,64 @@ void main() {
       expect(session.requireActiveCut.layers.map((layer) => layer.name), ['A']);
     });
 
-    testWidgets('🚨and never where one does: the answer is shut, and says '
-        'why', (tester) async {
-      SheetLayingSettings.settings.value = const SheetLayingSettings(
-        rowsNotOnSheet: RowsNotOnSheet.delete,
-      );
-      final path = sheetOfA();
-      final session = await open(
-        tester,
-        [path],
-        cuts: [
-          cut('1', [
-            row('LO', [('1', 24)]),
-            row('A', [('1', 24)]),
-          ]),
-        ],
-        before: (session) {
-          session.selectLayer(const LayerId('row-LO'));
-          inkTheCurrentCel(session);
-        },
-      );
-      final key = '$path#sheet-1';
-      expect(says(tester, 'option', key), strings.imRowsNotOnSheetLeave);
-      expect(answers(tester, 'option', key), [
-        RowsNotOnSheet.leave,
-        RowsNotOnSheet.hide,
-      ]);
-      await tester.tap(
-        find.byKey(ValueKey<String>('import-cell-option-$key')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(strings.imRowsNotOnSheetHoldPictures), findsOneWidget);
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pumpAndSettle();
-      await import(tester);
-      expect(session.requireActiveCut.layers.map((layer) => layer.name), [
-        'LO',
-        'A',
-      ]);
-    });
+    // A row riding one goes with it, so a picture on that is one as well.
+    for (final (where, inked, mode) in [
+      ('one', 'LO', AttachedMode.free),
+      ('a row riding one', 'LO+1', AttachedMode.free),
+      ('a synced row riding one', 'LO+1', AttachedMode.synced),
+    ]) {
+      testWidgets('🚨and never where $where does: the answer is shut, and says '
+          'why', (tester) async {
+        SheetLayingSettings.settings.value = const SheetLayingSettings(
+          rowsNotOnSheet: RowsNotOnSheet.delete,
+        );
+        final path = sheetOfA();
+        final session = await open(
+          tester,
+          [path],
+          cuts: [
+            cut('1', [
+              row('LO', [('1', 24)]),
+              row('LO+1', [('1', 24)]).copyWith(
+                attachedToLayerId: const LayerId('row-LO'),
+                attachedMode: mode,
+              ),
+              row('A', [('1', 24)]),
+            ]),
+          ],
+          before: (session) => inkCel(
+            session,
+            session.brushFrameKeyForCut(
+              session.requireActiveCut,
+              LayerId('row-$inked'),
+              FrameId('$inked-1'),
+            ),
+            canvasSize: session.requireActiveCut.canvasSize,
+            at: CanvasPoint(x: 4, y: 4),
+            size: 4,
+          ),
+        );
+        final key = '$path#sheet-1';
+        expect(says(tester, 'option', key), strings.imRowsNotOnSheetLeave);
+        expect(answers(tester, 'option', key), [
+          RowsNotOnSheet.leave,
+          RowsNotOnSheet.hide,
+        ]);
+        await tester.tap(
+          find.byKey(ValueKey<String>('import-cell-option-$key')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(strings.imRowsNotOnSheetHoldPictures), findsOneWidget);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+        await import(tester);
+        expect(session.requireActiveCut.layers.map((layer) => layer.name), [
+          'LO',
+          'LO+1',
+          'A',
+        ]);
+      });
+    }
   });
 
   test('the one door hands the window the sheets of a folder with its pictures, '
