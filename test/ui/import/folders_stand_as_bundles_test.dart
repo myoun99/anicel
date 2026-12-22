@@ -77,8 +77,8 @@ void main() {
     },
   );
 
-  Cut cut(String name, [List<Layer> rows = const []]) => Cut(
-    id: CutId('cut-$name'),
+  Cut cut(String name, [List<Layer> rows = const [], String? id]) => Cut(
+    id: CutId('cut-${id ?? name}'),
     name: name,
     duration: 24,
     canvasSize: const CanvasSize(width: 8, height: 8),
@@ -217,6 +217,10 @@ void main() {
                 row.name == name && (under == null || row.inBundle == under),
           )
           .path;
+
+  /// The key of the first row in [bundle].
+  String rowKeyIn(WidgetTester tester, String bundle) =>
+      table(tester).rows.firstWhere((row) => row.inBundle == bundle).path;
 
   Future<void> settle(WidgetTester tester) async {
     await tester.pump();
@@ -483,6 +487,75 @@ void main() {
     );
     await import(tester);
     expect(made(session), ['1: ', 'LO: B(1)', '참고: A(1) X(1)']);
+  });
+
+  for (final (stoodIn, place, after) in const [
+    ('1', 1, ['1: ', '3: A(1)', '3: ']),
+    ('again', 2, ['1: ', '3: ', '3: A(1)']),
+  ]) {
+    testWidgets('of two cuts called the same, its line says which one it goes '
+        'in — the open one, or the first: stood in $stoodIn', (tester) async {
+      final session = (await open(
+        tester,
+        [
+          await folder(tester, 'c003', ['A1']),
+        ],
+        cuts: [cut('1'), cut('3'), cut('3', const [], 'again')],
+        before: (session) => session.selectCut(CutId('cut-$stoodIn')),
+      )).session;
+      final line = table(tester).rows.first.bundle!;
+      expect(line.into, strings.imIntoOneOfThoseCuts('3', place, 2));
+      await import(tester);
+      expect(made(session), after);
+    });
+  }
+
+  testWidgets('one picture of a run is dragged out by itself once the run is '
+      'set apart — and together again, it is back with the rest', (
+    tester,
+  ) async {
+    final session = (await open(
+      tester,
+      [
+        await folder(tester, 'c003', ['A1', 'A2', 'A3']),
+        await folder(tester, 'c004', ['B1']),
+      ],
+      cuts: [cut('1')],
+    )).session;
+    final [three, four] = [bundleKey(tester, 0), bundleKey(tester, 1)];
+    List<(String, String?)> rows() => [
+      for (final row in table(tester).rows)
+        if (row.bundle == null) (row.name, row.inBundle),
+    ];
+    void runs(String key, bool together) => table(tester).columns
+        .singleWhere((column) => column.id == importBundleColumnId)
+        .onPick([key], together);
+
+    runs(rowKeyIn(tester, three), false);
+    await settle(tester);
+    expect(rows(), [('A1', three), ('A2', three), ('A3', three), ('B1', four)]);
+
+    table(tester).bundles!.onMoved([rowKey(tester, 'A2')], four);
+    await settle(tester);
+    expect(
+      rows(),
+      unorderedEquals([
+        ('A1', three),
+        ('A3', three),
+        ('A2', four),
+        ('B1', four),
+      ]),
+    );
+    runs(rowKey(tester, 'A2'), true);
+    await settle(tester);
+    expect(rows(), [(strings.imRunSpan('A1', 'A3', 3), three), ('B1', four)]);
+
+    runs(rowKeyIn(tester, three), false);
+    await settle(tester);
+    table(tester).bundles!.onMoved([rowKey(tester, 'A2')], four);
+    await settle(tester);
+    await import(tester);
+    expect(made(session), ['1: ', '3: A(3) A(1)', '4: B(1) A(2)']);
   });
 
   testWidgets('a folder\'s name longer than its room is cut off short of the '

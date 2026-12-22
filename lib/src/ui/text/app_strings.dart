@@ -2267,6 +2267,12 @@ enum AppStrings {
   String get imLetOutOfBundle => _s('imLetOutOfBundle');
   String imIntoThatCut(String name) =>
       _s('imIntoThatCutTemplate').replaceAll('{name}', name);
+  /// Which one before its name: a name longer than its room is cut off.
+  String imIntoOneOfThoseCuts(String name, int place, int count) =>
+      _s('imIntoOneOfThoseCutsTemplate')
+          .replaceAll('{name}', name)
+          .replaceAll('{place}', '$place')
+          .replaceAll('{count}', '$count');
   String imIntoNewCutOf(String name) =>
       _s('imIntoNewCutTemplate').replaceAll('{name}', name);
   String imIntoCutsFolder(String name) =>
@@ -4324,6 +4330,7 @@ enum AppStrings {
     'imBundleNumber': 'Number',
     'imLetOutOfBundle': 'Unbundle',
     'imIntoThatCutTemplate': 'Existing cut {name}',
+    'imIntoOneOfThoseCutsTemplate': 'Existing {place} of {count}: cut {name}',
     'imIntoNewCutTemplate': 'New cut {name}',
     'imIntoCutsFolderTemplate': 'Folder “{name}” in the current cut',
     'imIntoCutsNewFolder': 'New folder in the current cut',
@@ -6722,6 +6729,7 @@ enum AppStrings {
     'imBundleNumber': '番号',
     'imLetOutOfBundle': 'まとめを解除',
     'imIntoThatCutTemplate': '既存のカット {name}',
+    'imIntoOneOfThoseCutsTemplate': '{count}つ中{place}番目のカット {name}',
     'imIntoNewCutTemplate': '新規カット {name}',
     'imIntoCutsFolderTemplate': '現在のカットの「{name}」フォルダー',
     'imIntoCutsNewFolder': '現在のカットの新規フォルダー',
@@ -9258,6 +9266,7 @@ enum AppStrings {
     'imBundleNumber': '번호',
     'imLetOutOfBundle': '묶음 풀기',
     'imIntoThatCutTemplate': '있는 컷 {name}에',
+    'imIntoOneOfThoseCutsTemplate': '{count}개 중 {place}번째 컷 {name}에',
     'imIntoNewCutTemplate': '새 컷 {name}',
     'imIntoCutsFolderTemplate': '현재 컷의 「{name}」 폴더',
     'imIntoCutsNewFolder': '현재 컷의 새 폴더',

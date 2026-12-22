@@ -158,6 +158,16 @@ final class CutsByNumber {
     }
     return null;
   }
+
+  /// Which of the cuts called just as [cut] is it is, from the first, and how
+  /// many there are of them.
+  ({int place, int count}) amongItsNamesakes(Cut cut) {
+    final its = [
+      for (final each in _cuts[_asOne(cut.name)] ?? const <Cut>[])
+        if (each.name == cut.name) each.id,
+    ];
+    return (place: its.indexOf(cut.id) + 1, count: its.length);
+  }
 }
 
 /// Whether [a] and [b] are one cut's number, or one scene's, however each is

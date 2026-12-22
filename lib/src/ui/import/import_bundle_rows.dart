@@ -101,12 +101,12 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
 
   // -- what its line says and does -----------------------------------------
 
-  static String _intoOf(ImportBundle bundle, _BundlesOwnCut cut) {
+  String _intoOf(ImportBundle bundle, _BundlesOwnCut cut) {
     final strings = AppText.strings;
     final name = bundle.name;
     return switch (bundle.kind) {
       ImportBundleKind.cut => switch (cut.own) {
-        final there? => strings.imIntoThatCut(there.name),
+        final there? => _window._sheetRows.seats.existing(there),
         null when cut.name.isEmpty => strings.imIntoNewCut,
         null => strings.imIntoNewCutOf(cut.name),
       },

@@ -102,6 +102,15 @@ class _SheetsSeats {
   );
 
   /// The project's cuts by their numbers.
+  /// [cut] as a bundle's line names it: which one it is, where others are
+  /// called the same (판단 = 관제 2026-12-23).
+  String existing(Cut cut) {
+    final (:place, :count) = _cuts.amongItsNamesakes(cut);
+    return count > 1
+        ? AppText.strings.imIntoOneOfThoseCuts(cut.name, place, count)
+        : AppText.strings.imIntoThatCut(cut.name);
+  }
+
   CutsByNumber get _cuts => _cutsRead ??= CutsByNumber(
     _its.session.repository.requireProject().tracks.expand(
       (track) => track.cuts,
