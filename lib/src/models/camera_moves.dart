@@ -61,22 +61,24 @@ List<CameraMove> cameraMoves(TransformTrack track) {
 List<CameraMove> cameraMovesRunTogether(List<CameraMove> moves) {
   final run = <CameraMove>[];
   for (final move in moves) {
-    if (run.lastOrNull case final last?
-        when last.to == move.from &&
-            last.term == move.term &&
-            last.turning == move.turning) {
-      run.last = (
-        from: last.from,
-        to: move.to,
-        term: last.term,
-        turning: last.turning,
-      );
-    } else {
+    final last = run.lastOrNull;
+    final one = last == null ? null : _asOne(last, move);
+    if (one == null) {
       run.add(move);
+    } else {
+      run.last = one;
     }
   }
   return run;
 }
+
+/// [first] and [next] called once, or null where they are two moves.
+CameraMove? _asOne(CameraMove first, CameraMove next) =>
+    first.to == next.from &&
+        first.term == next.term &&
+        first.turning == next.turning
+    ? (from: first.from, to: next.to, term: next.term, turning: next.turning)
+    : null;
 
 /// What [move] is written as, in the glossary [defById] reads: its term's
 /// name, after 回転's where the turn changes along with it — the camera
