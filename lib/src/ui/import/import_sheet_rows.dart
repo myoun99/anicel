@@ -98,7 +98,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// itself ([_seedOf]), which asks in turn whether a picture is placed.
   bool draws(String name, List<RunPicture> pictures) => _rows.entries
       .where((row) => _into[row.key] is! _LeftOut)
-      .expand((row) => [...?row.value.sheet.action, ...?row.value.sheet.cell])
+      .expand((row) => row.value.sheet.celRows)
       .where((column) => column.name.trim() == name)
       .map(
         (column) => {

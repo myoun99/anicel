@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import '../../models/import/digital_sheet.dart';
 import '../../models/inbetween_mark.dart';
@@ -16,14 +17,15 @@ import '../export/xdts_builder.dart';
 /// is left out.
 ///
 /// [half] is the block an XDTS's cel field is, which the file does not say:
-/// its name does where it wears a mark ([xdtsHalfNamed]).
+/// its name does where it wears a mark ([xdtsHalfNamed]) — null where
+/// nothing says it ([DigitalSheet.eitherBlock]).
 ///
 /// The words of both formats are the writers' own (`xdts_builder.dart` ·
 /// `tdts_builder.dart` · `digital_sheet_terms.dart`): what one writes the
 /// other reads.
 List<DigitalSheet>? readDigitalSheets(
   String content, {
-  required XdtsSheetHalf half,
+  required XdtsSheetHalf? half,
 }) {
   // A file another program wrote may open with a byte order mark.
   final text = content.startsWith('\uFEFF') ? content.substring(1) : content;
@@ -49,6 +51,7 @@ List<DigitalSheet>? readDigitalSheets(
         ?_sheetOf(_map(body['header']), tables.first, celBlocks: (
           action: half == XdtsSheetHalf.genga ? xdtsFieldCell : null,
           cell: half == XdtsSheetHalf.douga ? xdtsFieldCell : null,
+          either: half == null ? xdtsFieldCell : null,
         )),
     ];
   }
@@ -58,26 +61,30 @@ List<DigitalSheet>? readDigitalSheets(
         ?_sheetOf(_map(sheet['header']), table, celBlocks: (
           action: tdtsFieldAction,
           cell: tdtsFieldCell,
+          either: null,
         )),
   ];
 }
 
 /// The block the XDTS file called [name] holds: the one its name is marked
-/// for ([XdtsSheetHalf.nameMark]), and the ACTION block where it wears no
-/// mark — 🗣️(판단 = 관제, 유저가 맡김 2026-12-20): 「파일 이름에 표시가
-/// 있으면 그대로, 없으면 원화」.
-XdtsSheetHalf xdtsHalfNamed(String name) =>
-    name.toLowerCase().contains(XdtsSheetHalf.douga.nameMark)
-    ? XdtsSheetHalf.douga
-    : XdtsSheetHalf.genga;
+/// for ([XdtsSheetHalf.nameMark]) — null where it wears no mark, as no other
+/// program's does.
+///
+/// ↩️The ACTION block where it wore none (판단 = 관제, 유저가 맡김
+/// 2026-12-20): a cut whose one A is a 동화 row had a second A made beside it.
+/// The ACTION block is the first asked since 2026-12-22, not the only one
+/// (`layCelColumns`).
+XdtsSheetHalf? xdtsHalfNamed(String name) => XdtsSheetHalf.values
+    .where((half) => name.toLowerCase().contains(half.nameMark))
+    .firstOrNull;
 
 /// The cut [table] is, under its sheet's [header] — null for one that runs
-/// no frames. [celBlocks] are the fields its two cel blocks stand in, null
-/// for one the format has not.
+/// no frames. [celBlocks] are the fields its cel blocks stand in, null for
+/// one the file has not.
 DigitalSheet? _sheetOf(
   Map<String, dynamic> header,
   Map<String, dynamic> table, {
-  required ({int? action, int? cell}) celBlocks,
+  required ({int? action, int? cell, int? either}) celBlocks,
 }) {
   final duration = _int(table['duration']) ?? 0;
   if (duration < 1) {
@@ -115,36 +122,43 @@ DigitalSheet? _sheetOf(
     ];
   }
 
-  List<DigitalSheetCelRow> celRowsOf(int id) => [
-    for (final (:name, :written) in rowsOf(id))
-      (name: name, cels: _celsOf(written, duration)),
-  ];
+  List<DigitalSheetCelRow>? celRowsOf(int? id) => id == null
+      ? null
+      : [
+          for (final (:name, :written) in rowsOf(id))
+            (
+              name: name,
+              cels: [
+                for (final cel in _celsOf(written, duration)) ?_celOnSheet(cel),
+              ],
+            ),
+        ];
 
   return DigitalSheet(
     cut: _words(header['cut']),
     scene: _words(header['scene']),
     episode: _words(header['episode']),
     duration: duration,
-    action: switch (celBlocks.action) {
-      final id? => celRowsOf(id),
-      null => null,
-    },
-    cell: switch (celBlocks.cell) {
-      final id? => celRowsOf(id),
-      null => null,
-    },
+    action: celRowsOf(celBlocks.action),
+    cell: celRowsOf(celBlocks.cell),
+    eitherBlock: celRowsOf(celBlocks.either),
     dialogs: [
       for (final (:name, :written) in rowsOf(xdtsFieldDialog))
         (
           name: name,
-          lines: [for (final span in _spansOf(written)) _lineOf(span)],
+          lines: [
+            for (final span in _spansOf(written)) ?_lineOnSheet(_lineOf(span)),
+          ],
         ),
     ],
     cameraworks: [
       for (final (:name, :written) in rowsOf(xdtsFieldCamerawork))
         (
           name: name,
-          works: [for (final span in _spansOf(written)) _cameraworkOf(span)],
+          works: [
+            for (final span in _spansOf(written))
+              ?_cameraworkOnSheet(_cameraworkOf(span)),
+          ],
         ),
     ],
     books: _booksOf(table),
@@ -155,13 +169,16 @@ DigitalSheet? _sheetOf(
 /// What a track writes on one frame: its values, and the ring beside them.
 typedef _Written = ({int frame, List<String> values, InbetweenMark? ring});
 
-/// What [track] writes inside the sheet, in frame order.
+/// What [track] writes up to the sheet's end, in frame order.
+///
+/// What stands before the first frame is read too: what it holds may run on
+/// into the sheet ([_framesBefore]).
 List<_Written> _writtenOn(Map<String, dynamic> track, int duration) {
   final written = <_Written>[];
   for (final entry in _maps(track['frames'])) {
     final frame = _int(entry['frame']);
     final items = _maps(entry['data']);
-    if (frame == null || frame < 0 || frame >= duration || items.isEmpty) {
+    if (frame == null || frame >= duration || items.isEmpty) {
       continue;
     }
     written.add((
@@ -257,6 +274,63 @@ List<DigitalSheetCel> _celsOf(List<_Written> written, int duration) {
   }
   close(duration);
   return cels;
+}
+
+/// How many frames of a block that starts at [start] are before the sheet's
+/// first — which it is on the sheet without.
+///
+/// 🐛2026-12-22 (상담): a cel written at frame -3 was left out whole, and a row
+/// with no other was blank. OpenToonz lays such a value on the first frame,
+/// and says where it met one: 「Handle negative frame data (CSP export
+/// anomaly)」 (`xdtsio.cpp`, `getCellFrameIdTrack`).
+int _framesBefore(int start) => math.max(0, -start);
+
+/// [cel] as the sheet has it from its first frame on, null where it ended
+/// before.
+DigitalSheetCel? _celOnSheet(DigitalSheetCel cel) {
+  final before = _framesBefore(cel.start);
+  return before >= cel.length
+      ? null
+      : (
+          start: cel.start + before,
+          length: cel.length - before,
+          number: cel.number,
+          headMark: cel.headMark,
+          marks: {
+            for (final MapEntry(key: at, value: mark) in cel.marks.entries)
+              if (at > before) at - before: mark,
+          },
+        );
+}
+
+/// [line] as [_celOnSheet] has a cel.
+DigitalSheetLine? _lineOnSheet(DigitalSheetLine line) {
+  final before = _framesBefore(line.start);
+  return before >= line.length
+      ? null
+      : (
+          start: line.start + before,
+          length: line.length - before,
+          speaker: line.speaker,
+          words: line.words,
+        );
+}
+
+/// [work] as [_celOnSheet] has a cel, the camera where it stands on the
+/// frames that are left.
+DigitalSheetCamerawork? _cameraworkOnSheet(DigitalSheetCamerawork work) {
+  final before = _framesBefore(work.start);
+  return before >= work.length
+      ? null
+      : (
+          start: work.start + before,
+          length: work.length - before,
+          term: work.term,
+          text: work.text,
+          endA: work.endA,
+          endB: work.endB,
+          camera: work.camera?.sublist(before),
+        );
 }
 
 /// One value of a dialog or camerawork track and the frames it lasts: its

@@ -15,7 +15,7 @@ import '../../models/new_row_placement.dart';
 import '../../models/sheet_sources.dart'
     show SheetBooks, sheetBookNameOf, sheetBookTag;
 import '../../models/timeline_exposure.dart';
-import '../../models/timeline_repeat.dart';
+import '../../models/timeline_run_behavior.dart' show TimelineRunEdgeMark;
 import 'digital_sheet_reader.dart' show celsOnSheetOf;
 
 /// The two blocks of cel columns a sheet has: the ACTION block's rows
@@ -75,24 +75,27 @@ Map<int, Layer> rowsByName(Iterable<String> names, Iterable<Layer> rows) {
 /// off — laid back on that cut, it took every block off the row.
 bool emptyColumnSaysOf(Layer row) => row.onTimesheet;
 
-/// The rows of [layers] the cut's own sheet prints in [block] whose name is
-/// none of [columns]'.
+/// The rows of a cut, [on], its own sheet prints in the block of [columns]
+/// whose name is none of theirs — [block], or the one they lie in where the
+/// file does not say ([_placesOf]).
 List<LayerId> rowsNotNamed(
   List<DigitalSheetCelRow> columns, {
-  required DigitalSheetBlock block,
-  required List<Layer> layers,
+  required DigitalSheetBlock? block,
+  required RowsUnderASheet on,
 }) {
   final names = {for (final column in columns) column.name.trim()};
+  final theirs = _placesOf(columns, said: block, on: on).block;
   return [
-    for (final row in layers)
+    for (final row in on.layers)
       if (row.onTimesheet &&
-          block.holds(row) &&
+          theirs.holds(row) &&
           !names.contains(row.name.trim()))
         row.id,
   ];
 }
 
-/// [columns] — a sheet's [block] — laid on a cut's rows, [on].
+/// [columns] — a sheet's [block], null where the file does not say which of
+/// the two they are — laid on a cut's rows, [on].
 ///
 /// 🗣️유저 2026-12-19: 「기본적으론 다 클튜대로야」 — as Clip Studio lays one
 /// (관제 2026-12-19, the program itself): a row is found BY ITS NAME
@@ -110,17 +113,18 @@ List<LayerId> rowsNotNamed(
 ///
 /// A row that shows what the sheet says already ([celsOnSheetOf], a nameless
 /// drawing of it wearing [unnamedMark]) is left as it is, with its holds and
-/// the notes on its blocks: a sheet of ours laid again changes nothing.
+/// the notes on its blocks: a sheet of ours laid again changes nothing. One
+/// that is changed loses its holds and repeats: the sheet says every frame,
+/// and one it leaves empty is empty.
 ///
 /// Of several rows of its name a column is the one that came in with the
 /// sheet, and the one with a picture ([_rowsForColumns]).
 ///
 /// The cut is [playbackFrameCount] long and drawn for [drawnFrameCount] with
-/// the sheet on it, the sheet's own length — which a run's hold fills to
-/// ([rederiveRunBehaviors]).
+/// the sheet on it, the sheet's own length.
 List<Layer> layCelColumns(
   List<DigitalSheetCelRow> columns, {
-  required DigitalSheetBlock block,
+  required DigitalSheetBlock? block,
   required RowsUnderASheet on,
   required int playbackFrameCount,
   required int drawnFrameCount,
@@ -131,7 +135,7 @@ List<Layer> layCelColumns(
   final laid = [...on.layers];
   // Every column's row is found before one is made: a made row stands by
   // the rows its neighbours in the sheet are.
-  final rowOf = _rowsOfColumns(columns, block: block, on: on);
+  final (block: theirs, :rowOf) = _placesOf(columns, said: block, on: on);
 
   Layer relaid(Layer row, List<DigitalSheetCel> written) {
     final cels = _asTheRowCallsThem(row, written);
@@ -141,12 +145,7 @@ List<Layer> layCelColumns(
       playbackFrameCount: playbackFrameCount,
       unnamedMark: unnamedMark,
     );
-    return _sameOnSheet(shown, cels)
-        ? row
-        : rederiveRunBehaviors(
-            _withCels(row, cels, nextFrameId),
-            drawnFrameCount: drawnFrameCount,
-          );
+    return _sameOnSheet(shown, cels) ? row : _withCels(row, cels, nextFrameId);
   }
 
   for (final (index, (:name, :cels)) in columns.indexed) {
@@ -171,7 +170,7 @@ List<Layer> layCelColumns(
         Layer(
           id: id,
           name: name,
-          mark: block.bornLabel,
+          mark: theirs.bornLabel,
           frames: const [],
           timeline: const {},
           folderId: place.folderId,
@@ -206,11 +205,11 @@ List<Layer> layBooks(
       for (final shortened in const [true, false])
         sheetBookTag(books, shortened: shortened),
   };
-  final rowOf = _rowsOfColumns(
+  final rowOf = _placesOf(
     sheet.action ?? const [],
-    block: DigitalSheetBlock.action,
+    said: DigitalSheetBlock.action,
     on: on,
-  );
+  ).rowOf;
   for (final (:boundary, :label) in sheet.books) {
     if (printed.contains(label)) {
       continue;
@@ -272,18 +271,39 @@ List<String> bookNamesIn(String label) {
 final RegExp _numberAlone = RegExp(r'^\d+$');
 final RegExp _numberAtTheEnd = RegExp(r'\d+$');
 
-/// The row each of a [block]'s [columns] is, by its place among them.
-Map<int, LayerId> _rowsOfColumns(
+/// Where a sheet's [columns] lie on a cut: the block they are of, and the row
+/// each is, by its place among them.
+///
+/// The block is the one the file [said]. One that says neither is found by
+/// its names in both — 🗣️(판단 = 관제 2026-12-22) 「이름이 먼저다. A 가
+/// 하나뿐이면 라벨이 무엇이든 그 A 가 받는다」 — and is of the CELL block
+/// where every row it writes on is: a row made for it is born there, and the
+/// rows it does not name are that block's. ⚠️A column with nothing on it is
+/// one of that block's rows or none: a sheet prints its seven columns whatever
+/// the cut has (F-730), so a blank B there is no word of the other block's.
+({DigitalSheetBlock block, Map<int, LayerId> rowOf}) _placesOf(
   List<DigitalSheetCelRow> columns, {
-  required DigitalSheetBlock block,
+  required DigitalSheetBlock? said,
   required RowsUnderASheet on,
 }) {
   final names = [for (final column in columns) column.name.trim()];
-  return {
-    for (final MapEntry(key: index, value: row)
-        in rowsByName(names, _rowsForColumns(names, block, on)).entries)
-      index: row.id,
-  };
+  final found = rowsByName(names, _rowsForColumns(names, said, on));
+  final writtenOn = [
+    for (final MapEntry(key: index, value: row) in found.entries)
+      if (columns[index].cels.isNotEmpty) row,
+  ];
+  final block =
+      said ??
+      (writtenOn.isNotEmpty && writtenOn.every(DigitalSheetBlock.cell.holds)
+          ? DigitalSheetBlock.cell
+          : DigitalSheetBlock.action);
+  return (
+    block: block,
+    rowOf: {
+      for (final MapEntry(key: index, value: row) in found.entries)
+        if (columns[index].cels.isNotEmpty || block.holds(row)) index: row.id,
+    },
+  );
 }
 
 /// The rows [on] a sheet is laid that its columns called [names] can be, as
@@ -299,12 +319,18 @@ Map<int, LayerId> _rowsOfColumns(
 /// blank, took the sheet from the A the pictures had come in as. ⚠️Which of
 /// them there is a column for, not whose the first column is: a sheet of ours
 /// has a column for the blank one too, and laid again it changes nothing.
+///
+/// They are the rows of the block the file [said] they are of. Where it says
+/// neither they are both blocks', and of a 원화 A and a 동화 A alike in all
+/// that, the 원화 one is the one (판단 = 관제, 유저가 맡김 2026-12-20:
+/// 「없으면 원화」).
 List<Layer> _rowsForColumns(
   List<String> names,
-  DigitalSheetBlock block,
+  DigitalSheetBlock? said,
   RowsUnderASheet on,
 ) {
-  final rows = on.layers.where(block.holds);
+  final blocks = said == null ? DigitalSheetBlock.values : [said];
+  final rows = on.layers.where((row) => blocks.any((of) => of.holds(row)));
   final alike = [
     for (final corrects in [false, true])
       for (final cameWithIt in [true, false])
@@ -315,16 +341,20 @@ List<Layer> _rowsForColumns(
               row,
         ],
   ];
+  final asSought = [
+    for (final group in alike)
+      for (final hasAPicture in [true, false])
+        for (final block in blocks)
+          ...group.where(
+            (row) =>
+                on.pictured.contains(row.id) == hasAPicture && block.holds(row),
+          ),
+  ];
   final columnsLeft = [...names];
   final taken = <LayerId>{};
-  for (final group in alike) {
-    for (final hasAPicture in [true, false]) {
-      for (final row in group) {
-        if (on.pictured.contains(row.id) == hasAPicture &&
-            columnsLeft.remove(row.name.trim())) {
-          taken.add(row.id);
-        }
-      }
+  for (final row in asSought) {
+    if (columnsLeft.remove(row.name.trim())) {
+      taken.add(row.id);
     }
   }
   return [
@@ -433,7 +463,9 @@ Layer _withCels(
     return at;
   }
 
-  // A block the sheet leaves as it was keeps what else it wears.
+  // A block the sheet leaves as it was keeps the note it wears — but not the
+  // hold or the repeat at its run's ends, which would fill again the frames
+  // the sheet leaves empty.
   TimelineExposure blockOf(DigitalSheetCel cel) {
     final frameId = bank[celOf(cel)].id;
     final there = row.timeline[cel.start];
@@ -441,7 +473,11 @@ Layer _withCels(
             !there.ghost &&
             there.frameId == frameId &&
             there.length == cel.length
-        ? there.copyWith(breakdownMarks: cel.marks)
+        ? there.copyWith(
+            breakdownMarks: cel.marks,
+            startEdge: TimelineRunEdgeMark.none,
+            endEdge: TimelineRunEdgeMark.none,
+          )
         : TimelineExposure.drawing(
             frameId,
             length: cel.length,

@@ -16,6 +16,7 @@ class DigitalSheet {
     required this.duration,
     this.action,
     this.cell,
+    this.eitherBlock,
     this.dialogs = const [],
     this.cameraworks = const [],
     this.books = const [],
@@ -39,6 +40,19 @@ class DigitalSheet {
   /// of the two ([XdtsSheetHalf]), and a cut laid by it keeps the other's.
   final List<DigitalSheetCelRow>? action;
   final List<DigitalSheetCelRow>? cell;
+
+  /// The rows of a file with one block of them that does not say which of the
+  /// two it is — an XDTS by another program ([XdtsSheetHalf]'s marks are our
+  /// files' and the XDTS Viewer's), whose rows are found by their names in
+  /// either (`layCelColumns`).
+  final List<DigitalSheetCelRow>? eitherBlock;
+
+  /// Every cel row of the sheet, whichever block it is of.
+  Iterable<DigitalSheetCelRow> get celRows => [
+    ...?action,
+    ...?cell,
+    ...?eitherBlock,
+  ];
 
   final List<DigitalSheetDialogRow> dialogs;
   final List<DigitalSheetCameraRow> cameraworks;

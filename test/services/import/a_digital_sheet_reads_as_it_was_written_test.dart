@@ -372,6 +372,87 @@ void main() {
     ]);
   });
 
+  // 🐛2026-12-22 (상담): OpenToonz met these in files Clip Studio wrote
+  // (`xdtsio.cpp`, 「Handle negative frame data (CSP export anomaly)」).
+  test('🚨what is written before the first frame runs on into the sheet, short '
+      'of the frames before it', () {
+    List<String> celsWith(List<(int, List<String>)> frames) =>
+        celsOf(sheetOf(xdtsFileIdentifier, {0: frames}).action);
+    for (final (frames, cels) in [
+      (
+        [
+          (-3, ['1']),
+          (6, ['2']),
+        ],
+        ['0+6 1 null {}', '6+6 2 null {}'],
+      ),
+      (
+        [
+          (-5, ['1']),
+        ],
+        ['0+12 1 null {}'],
+      ),
+      // The last of them is the one, and only where the first frame has none
+      // of its own.
+      (
+        [
+          (-9, ['1']),
+          (-2, ['2']),
+          (4, ['3']),
+        ],
+        ['0+4 2 null {}', '4+8 3 null {}'],
+      ),
+      (
+        [
+          (-2, ['1']),
+          (0, ['2']),
+        ],
+        ['0+12 2 null {}'],
+      ),
+      (
+        [
+          (-4, ['1']),
+          (-1, [xdtsNullCell]),
+          (6, ['2']),
+        ],
+        ['6+6 2 null {}'],
+      ),
+      // A mark is counted from the drawing's first frame on the sheet.
+      (
+        [
+          (-4, ['1']),
+          (-2, [xdtsTick1]),
+          (3, [xdtsTick2]),
+        ],
+        ['0+12 1 null {3: InbetweenMark.two}'],
+      ),
+    ]) {
+      expect(celsWith(frames).skip(1), cels, reason: '$frames');
+    }
+
+    final sheet = sheetOf(xdtsFileIdentifier, {
+      3: [
+        (-6, ['乙', 'う']),
+        (-2, ['甲', 'あい']),
+        for (var frame = -1; frame < 4; frame += 1) (frame, [xdtsHyphen]),
+      ],
+      5: [
+        for (var frame = -2; frame < 2; frame += 1)
+          (
+            frame,
+            [
+              if (frame == -2) 'PAN' else xdtsHyphen,
+              '$frame', '0', '100', '0', '0', '0', //
+            ],
+          ),
+      ],
+    });
+    expect(linesOf(sheet), ['N3:', '0+4 甲/あい']);
+    final pan = sheet.cameraworks.single.works.single;
+    expect((pan.start, pan.length, pan.term), (0, 2, 'PAN'));
+    expect([for (final stood in pan.camera!) stood.x], [0, 1]);
+  });
+
   test('a TDTS of several sheets is each of them, with its books', () {
     Map<String, dynamic> sheet(String name) => tdtsTimeSheet(
       cut: cut,
@@ -419,11 +500,30 @@ void main() {
     expect(celsOf(odd.action), [':', '1+3 7 null {}']);
   });
 
-  test('an XDTS\'s block is the one its name is marked for, 원화 with no '
-      'mark', () {
+  test('an XDTS\'s block is the one its name is marked for, and neither said '
+      'with no mark', () {
     expect(xdtsHalfNamed('TS301_douga_ts.xdts'), XdtsSheetHalf.douga);
     expect(xdtsHalfNamed('TS301_DOUGA_TS.XDTS'), XdtsSheetHalf.douga);
     expect(xdtsHalfNamed('TS301_genga_ts.xdts'), XdtsSheetHalf.genga);
-    expect(xdtsHalfNamed('cut301.xdts'), XdtsSheetHalf.genga);
+    expect(xdtsHalfNamed('cut301.xdts'), isNull);
+
+    DigitalSheet read(XdtsSheetHalf? half) => readDigitalSheets(
+      '$xdtsFileIdentifier\n{"timeTables": [{"duration": 4, "timeTableHeaders": '
+      '[{"fieldId": 0, "names": ["A"]}]}]}',
+      half: half,
+    )!.single;
+    for (final (half, action, cell, either) in [
+      (XdtsSheetHalf.genga, true, false, false),
+      (XdtsSheetHalf.douga, false, true, false),
+      (null, false, false, true),
+    ]) {
+      final sheet = read(half);
+      expect(
+        (sheet.action != null, sheet.cell != null, sheet.eitherBlock != null),
+        (action, cell, either),
+        reason: '$half',
+      );
+      expect(sheet.celRows.single.name, 'A');
+    }
   });
 }

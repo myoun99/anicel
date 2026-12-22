@@ -62,10 +62,16 @@ void main() {
     );
   }
 
+  RowsUnderASheet rowsOn(
+    List<Layer> layers, {
+    Set<LayerId> brought = const {},
+    Set<LayerId> pictured = const {},
+  }) => (layers: layers, brought: brought, pictured: pictured);
+
   List<Layer> lay(
     List<DigitalSheetCelRow> columns,
     List<Layer> layers, {
-    DigitalSheetBlock block = DigitalSheetBlock.action,
+    DigitalSheetBlock? block = DigitalSheetBlock.action,
     int duration = 24,
     Set<LayerId> brought = const {},
     Set<LayerId> pictured = const {},
@@ -75,7 +81,7 @@ void main() {
     return layCelColumns(
       columns,
       block: block,
-      on: (layers: layers, brought: brought, pictured: pictured),
+      on: rowsOn(layers, brought: brought, pictured: pictured),
       playbackFrameCount: duration,
       drawnFrameCount: duration,
       unnamedMark: InbetweenMark.one,
@@ -330,21 +336,22 @@ void main() {
 
   test('the rows a sheet does not name are the ones the cut\'s own sheet '
       'prints in its block', () {
-    final layers = [
+    final layers = <Layer>[
       row('A', [('1', 24)]),
       row('Z', [('1', 24)]),
       row('OFF', [('1', 24)], shown: false),
       row('T', [('1', 24)], process: LayerProcess.inbetween),
     ];
+    final on = rowsOn(layers);
     final columns = [
       column('A', [('1', 24)]),
     ];
     expect(
-      rowsNotNamed(columns, block: DigitalSheetBlock.action, layers: layers),
+      rowsNotNamed(columns, block: DigitalSheetBlock.action, on: on),
       [const LayerId('row-Z')],
     );
     expect(
-      rowsNotNamed(columns, block: DigitalSheetBlock.cell, layers: layers),
+      rowsNotNamed(columns, block: DigitalSheetBlock.cell, on: on),
       [const LayerId('cell-T')],
     );
   });
@@ -365,6 +372,173 @@ void main() {
     expect(laid[0], layers[0]);
     expect(held(laid[1]), [(0, '5', 24)]);
     expect(laid[2].mark.process, LayerProcess.inbetween);
+  });
+
+  // 🐛2026-12-22 (상담): an XDTS by another program says neither block, and was
+  // laid on the 원화 rows alone: a cut whose one A is a 동화 row had a second A
+  // made beside it, blank.
+  group('a file that does not say which block it is', () {
+    Layer cell(String name, List<(String, int)> held) =>
+        row(name, held, process: LayerProcess.inbetween);
+
+    /// What each row shows, by its id.
+    Map<String, List<(int, String?, int)>> shown(List<Layer> laid) => {
+      for (final layer in laid) layer.id.value: held(layer),
+    };
+    final columns = [
+      column('A', [('2', 24)]),
+    ];
+    const was = [(0, '1', 24)];
+    const said = [(0, '2', 24)];
+
+    test('🎯goes to the one row of its name, whichever block that is of', () {
+      for (final layer in [row('A', [('1', 24)]), cell('A', [('1', 24)])]) {
+        expect(
+          shown(lay(columns, [layer], block: null)),
+          {layer.id.value: said},
+        );
+      }
+    });
+
+    test('and of one in each, to the 원화 one — but the one with a picture '
+        'where the other is blank, and the one that came in with it', () {
+      final both = [cell('A', [('1', 24)]), row('A', [('1', 24)])];
+      for (final (brought, pictured, taken) in [
+        (<String>{}, <String>{}, 'row-A'),
+        (<String>{}, {'row-A', 'cell-A'}, 'row-A'),
+        (<String>{}, {'cell-A'}, 'cell-A'),
+        ({'cell-A'}, {'row-A', 'cell-A'}, 'cell-A'),
+      ]) {
+        expect(
+          shown(
+            lay(
+              columns,
+              both,
+              block: null,
+              brought: {for (final id in brought) LayerId(id)},
+              pictured: {for (final id in pictured) LayerId(id)},
+            ),
+          ),
+          {
+            for (final id in ['cell-A', 'row-A']) id: id == taken ? said : was,
+          },
+          reason: 'brought $brought, pictured $pictured',
+        );
+      }
+    });
+
+    test('on a cut of 동화 rows it is of theirs: a new row is born one, a '
+        'blank column blanks one, and the rows it does not name are theirs', () {
+      final layers = [
+        for (final name in ['A', 'B', 'Z']) cell(name, [('1', 24)]),
+      ];
+      final sheet = [
+        ...columns,
+        column('B', []),
+        column('C', [('1', 24)]),
+      ];
+      final laid = lay(sheet, layers, block: null);
+      expect(names(laid), ['A', 'B', 'C', 'Z']);
+      expect(laid[2].mark.process, LayerProcess.inbetween);
+      expect(held(laid[0]), said);
+      expect(held(laid[1]), isEmpty);
+      expect(held(laid[3]), was);
+      expect(
+        rowsNotNamed(sheet, block: null, on: rowsOn(layers)),
+        [const LayerId('cell-Z')],
+      );
+    });
+
+    // F-730: a sheet prints its seven columns whatever the cut has.
+    test('🚨one that writes on a 원화 row is of theirs: its blank B is no word '
+        'of the 동화 B', () {
+      final layers = [
+        row('A', [('1', 24)]),
+        row('Y', [('1', 24)]),
+        cell('B', [('1', 24)]),
+        cell('Z', [('1', 24)]),
+      ];
+      final sheet = [
+        ...columns,
+        column('B', []),
+        column('C', [('1', 24)]),
+      ];
+      final laid = lay(sheet, layers, block: null);
+      expect(shown(laid), {
+        'row-A': said,
+        'made1': [(0, '1', 24)],
+        'row-Y': was,
+        'cell-B': was,
+        'cell-Z': was,
+      });
+      expect(
+        laid.firstWhere((layer) => layer.name == 'C').mark.process,
+        LayerProcess.key,
+      );
+      expect(
+        rowsNotNamed(sheet, block: null, on: rowsOn(layers)),
+        [const LayerId('row-Y')],
+      );
+    });
+  });
+
+  test('a file that says its block keeps to it, a lone row of the other\'s or '
+      'not', () {
+    for (final (block, process) in [
+      (DigitalSheetBlock.action, LayerProcess.inbetween),
+      (DigitalSheetBlock.cell, LayerProcess.key),
+    ]) {
+      final other = row('A', [('1', 24)], process: process);
+      final laid = lay([
+        column('A', [('2', 24)]),
+      ], [other], block: block);
+      expect(laid, hasLength(2));
+      expect(laid, contains(same(other)));
+    }
+  });
+
+  // 🐛2026-12-22 (상담): the block kept the hold it wore, and the hold filled
+  // the frames the sheet had left empty.
+  test('🚨a frame the sheet leaves empty is empty, whatever held or repeated '
+      'over it', () {
+    const plain = TimelineExposure.drawing(
+      FrameId('A1'),
+      length: 6,
+      memo: ExposureMemo(note: 'careful'),
+    );
+    for (final side in TimelineRunEdgeSide.values) {
+      for (final mode in TimelineRunEdgeMode.values) {
+        final block = plain.withEdgeMark(side, TimelineRunEdgeMark(mode: mode));
+        final ran = rederiveRunBehaviors(
+          row('A', [('1', 6)]).copyWith(timeline: {8: block}),
+          drawnFrameCount: 24,
+        );
+        expect(
+          ran.timeline.values.where((block) => block.ghost),
+          isNotEmpty,
+          reason: 'fixture: $side $mode fills the frames beside it',
+        );
+        final laid = lay([
+          (
+            name: 'A',
+            cels: [
+              (
+                start: 8,
+                length: 6,
+                number: '1',
+                headMark: null,
+                marks: const {},
+              ),
+            ],
+          ),
+        ], [ran]).single;
+        expect(
+          laid.timeline,
+          {8: plain},
+          reason: '$side $mode',
+        );
+      }
+    }
   });
 
   test('a ring the sheet draws is put on the cel; one it does not draw is left', () {

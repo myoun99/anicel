@@ -82,10 +82,10 @@ class DigitalSheetLaying {
   /// The rows of [cutId] its sheet prints that [sheet] does not name — what
   /// [RowsNotOnSheet] is asked of.
   List<LayerId> rowsNotOn(DigitalSheet sheet, {required CutId cutId}) {
-    final layers = _positionOf(cutId).cut.layers;
+    final on = _rowsOf(_positionOf(cutId).cut, const {});
     return [
       for (final (block, columns) in _blocksSaid(sheet))
-        ...rowsNotNamed(columns, block: block, layers: layers),
+        ...rowsNotNamed(columns, block: block, on: on),
     ];
   }
 
@@ -200,15 +200,17 @@ class DigitalSheetLaying {
     return (soundsLost: _layLines(sheet, cutId, (sheet: under, anew: anew)));
   }
 
-  /// The cel blocks [sheet] says something in. A block with nothing on it is
-  /// how a blank sheet is printed — a 原画 sheet's CELL block is — and lays
-  /// nothing over the rows of the cut.
-  static Iterable<(DigitalSheetBlock, List<DigitalSheetCelRow>)> _blocksSaid(
+  /// The cel blocks [sheet] says something in, null for the one it does not
+  /// say which it is. A block with nothing on it is how a blank sheet is
+  /// printed — a 原画 sheet's CELL block is — and lays nothing over the rows
+  /// of the cut.
+  static Iterable<(DigitalSheetBlock?, List<DigitalSheetCelRow>)> _blocksSaid(
     DigitalSheet sheet,
   ) sync* {
     for (final (block, columns) in [
       (DigitalSheetBlock.action, sheet.action),
       (DigitalSheetBlock.cell, sheet.cell),
+      (null, sheet.eitherBlock),
     ]) {
       if (columns != null && columns.any((column) => column.cels.isNotEmpty)) {
         yield (block, columns);
@@ -315,7 +317,7 @@ class DigitalSheetLaying {
   }
 
   void _layCels(
-    (DigitalSheetBlock, List<DigitalSheetCelRow>) said,
+    (DigitalSheetBlock?, List<DigitalSheetCelRow>) said,
     DigitalSheet sheet,
     CutId cutId,
     Set<LayerId> brought,

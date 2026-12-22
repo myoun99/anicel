@@ -449,6 +449,43 @@ void main() {
     expect(session.repository.requireProject(), before);
   });
 
+  testWidgets('🎯another program\'s XDTS goes on the cut\'s one A, a 동화 row — '
+      'and our two files of a cut, opened together, each on a row of its own '
+      'block', (tester) async {
+    final douga = row('A', [('1', 24)]).copyWith(
+      mark: const LayerMark(process: LayerProcess.inbetween),
+    );
+    Cut said(String number) => cut('12', [
+      row('A', [(number, 24)]),
+    ]);
+    for (final (files, there, laid) in [
+      (
+        [('c012.xdts', '2')],
+        [douga],
+        {LayerProcess.inbetween: '[0+24 2]'},
+      ),
+      (
+        [('c012_genga_ts.xdts', '2'), ('c012_douga_ts.xdts', '3')],
+        const <Layer>[],
+        {LayerProcess.key: '[0+24 2]', LayerProcess.inbetween: '[0+24 3]'},
+      ),
+    ]) {
+      final session = await open(
+        tester,
+        [for (final (file, number) in files) writeXdts(file, said(number))],
+        cuts: [cut('12', there)],
+      );
+      await import(tester);
+      final layers = session.requireActiveCut.layers;
+      expect(
+        {for (final layer in layers) layer.mark.process: '${blocks(layer)}'},
+        laid,
+      );
+      expect(layers, hasLength(laid.length));
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('and its book stands over the A its column went on: the one with '
       'the pictures, or the one that came in with it', (tester) async {
     final a1 = (await tester.runAsync(() => writeSolidPng(temp, 'A1.png')))!;
