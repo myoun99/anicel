@@ -1,0 +1,154 @@
+import 'package:flutter/foundation.dart' show immutable;
+
+import '../../models/import/cut_folder_parse.dart' show cutNumberInFolderName;
+import '../../models/leading_zeros.dart';
+
+/// What the rows in a bundle come in as — the bundle says it for them all.
+///
+/// 🗣️I-233 (유저 2026-12-21): 「컷이 아니라 폴더를 만들도록 … 폴더타입에 따라
+/// 내부가 고정되는」, 「폴더타입 기본값은 만들면 컷임」.
+enum ImportBundleKind {
+  /// Layers of ONE cut: the one of its number, or a new one.
+  cut,
+
+  /// Layers in a folder of its name, in the cut stood in.
+  folder,
+
+  /// Layers of one cut, in a new project.
+  newProject,
+
+  /// Files of a folder of its name, in the media pool.
+  media,
+}
+
+/// A bundle of rows in the import window.
+@immutable
+final class ImportBundle {
+  const ImportBundle(
+    this.id, {
+    this.folder = '',
+    this.kind = ImportBundleKind.cut,
+    this.numberSaid,
+    this.nameSaid,
+    this.folded = false,
+  });
+
+  final int id;
+
+  /// The folder of the disk it was opened from, by its name — empty for one
+  /// made in the window.
+  final String folder;
+
+  final ImportBundleKind kind;
+
+  /// The cut's number and the folder's name the person gave — null until they
+  /// do. ⛔Two, not one word for both: a number typed for a cut is no name for
+  /// the folder the bundle is turned into.
+  final String? numberSaid;
+  final String? nameSaid;
+
+  /// Whether only its own line shows.
+  final bool folded;
+
+  /// What the folder it makes is called.
+  String get name => nameSaid ?? folder;
+
+  /// The number of its cut: what the person said, else the one its folder's
+  /// name says ([cutNumberInFolderName]) — unless the timesheets in it, whose
+  /// cuts are [onSheets], say others: then the first of theirs, for a sheet
+  /// has a place to write its cut in and a folder's name is read by a guess.
+  /// Empty where nothing says one.
+  String numberWith(Iterable<String> onSheets) {
+    if (numberSaid case final said?) {
+      return said;
+    }
+    final named = withoutLeadingZeros(cutNumberInFolderName(folder) ?? '');
+    final written = [
+      for (final number in onSheets)
+        if (number.trim().isNotEmpty) withoutLeadingZeros(number.trim()),
+    ];
+    return written.isEmpty || written.contains(named) ? named : written.first;
+  }
+
+  ImportBundle copyWith({
+    ImportBundleKind? kind,
+    String? numberSaid,
+    String? nameSaid,
+    bool? folded,
+  }) => ImportBundle(
+    id,
+    folder: folder,
+    kind: kind ?? this.kind,
+    numberSaid: numberSaid ?? this.numberSaid,
+    nameSaid: nameSaid ?? this.nameSaid,
+    folded: folded ?? this.folded,
+  );
+}
+
+/// The bundles of the import window, and which rows stand in which — a row by
+/// its key, in one of them or in none.
+final class ImportBundles {
+  final Map<int, ImportBundle> _bundles = {};
+  final Map<String, int> _in = {};
+  int _made = 0;
+
+  /// Every bundle, in the order they were made.
+  Iterable<ImportBundle> get all => _bundles.values;
+
+  /// A bundle made last, of the disk's [folder] or of none.
+  ImportBundle add({String folder = ''}) {
+    final bundle = ImportBundle(_made += 1, folder: folder);
+    return _bundles[bundle.id] = bundle;
+  }
+
+  ImportBundle? byId(int? id) => _bundles[id];
+
+  /// The bundle the row at [key] stands in.
+  ImportBundle? of(String key) => _bundles[_in[key]];
+
+  /// The rows at [keys] put in [bundle] — null, out of any.
+  void put(Iterable<String> keys, int? bundle) {
+    for (final key in keys) {
+      if (bundle == null || !_bundles.containsKey(bundle)) {
+        _in.remove(key);
+      } else {
+        _in[key] = bundle;
+      }
+    }
+  }
+
+  void change(int id, ImportBundle Function(ImportBundle bundle) edit) {
+    if (_bundles[id] case final bundle?) {
+      _bundles[id] = edit(bundle);
+    }
+  }
+
+  /// [id]'s rows let out of it, and it gone.
+  void dissolve(int id) {
+    _in.removeWhere((_, bundle) => bundle == id);
+    _bundles.remove(id);
+  }
+
+  /// The rows at [keys] gone from the window, and with them the bundles they
+  /// were the last of.
+  void landed(Iterable<String> keys) {
+    final left = {for (final key in keys) ?_in.remove(key)};
+    left.where((id) => !_in.containsValue(id)).toList().forEach(dissolve);
+  }
+
+  /// [keys] by the bundle they stand in — null, none — each in its order: the
+  /// rows in none first, then every bundle's, one with no row among them.
+  List<({ImportBundle? bundle, List<String> rows})> laidOut(
+    Iterable<String> keys,
+  ) {
+    final byBundle = <int?, List<String>>{};
+    for (final key in keys) {
+      (byBundle[of(key)?.id] ??= []).add(key);
+    }
+    return [
+      (bundle: null, rows: byBundle[null] ?? const []),
+      for (final bundle in all)
+        (bundle: bundle, rows: byBundle[bundle.id] ?? const []),
+    ];
+  }
+}
