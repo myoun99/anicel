@@ -220,6 +220,88 @@ void main() {
     });
   });
 
+  // 🗣️a-band-from-the-camera-row-pasted-on-it-loses-its-drawings: a band
+  // swept from a row that holds no cels keeps every row of it where it was,
+  // pasted on that row — the user's rule is that a range works however it
+  // was made (F-556).
+  group('a band swept from a row over the drawings that holds none', () {
+    late LayerId over;
+    late LayerId row;
+
+    /// The app over one drawing row with a cel on 0 and 1, painted 10 and 15.
+    Future<EditorSessionManager> opened(
+      WidgetTester tester,
+      LayerKind kind,
+    ) async {
+      final s = await open(
+        tester,
+        projectOf((s) => row = drawingRow(s, [1])),
+      );
+      over = s.layers.firstWhere((layer) => layer.kind == kind).id;
+      final drawn = s.clipboard.rowsDrawnIn!(WorkingPanel.timeline);
+      expect(
+        drawn.indexOf(LayerRowAddress(row)),
+        greaterThan(drawn.indexOf(LayerRowAddress(over)) + 1),
+        reason: '⛔premise: it is drawn over the drawings, rows between them',
+      );
+      s
+        ..selectLayer(row)
+        ..selectFrameIndex(0);
+      await tester.pumpAndSettle();
+      final cels = shownRow(s, row).timeline;
+      paint(s, row, cels[0]!.frameId!, 10);
+      paint(s, row, cels[1]!.frameId!, 15);
+      return s;
+    }
+
+    for (final kind in [LayerKind.camera, LayerKind.transition]) {
+      for (final (way, down) in [('down', true), ('up', false)]) {
+        testWidgets('🚨the ${kind.name}\'s, swept $way and pasted on it: the '
+            'drawings land on their own row', (tester) async {
+          final s = await opened(tester, kind);
+          await sweep(
+            tester,
+            down ? (over, 0) : (row, 0),
+            down ? (row, 1) : (over, 1),
+          );
+          expect(
+            s.frameRangeSelection.value?.spanLayerIds,
+            containsAll([over, row]),
+            reason: '⛔premise: the sweep took both',
+          );
+          await tapToolbarButton(tester, const ValueKey('shared-copy-button'));
+          await standOn(tester, over, 4);
+          expect(
+            s.frameRangeSelection.value,
+            isNull,
+            reason: '⛔premise: no band',
+          );
+          await tapToolbarButton(
+            tester,
+            const ValueKey('shared-paste-independent-button'),
+          );
+
+          expect((redAt(s, row, 4), redAt(s, row, 5)), (10, 15));
+        });
+      }
+    }
+
+    testWidgets('a clip of the drawing row alone has no row over it: pasted '
+        'on the camera\'s it lays nothing', (tester) async {
+      final s = await opened(tester, LayerKind.camera);
+      await sweep(tester, (row, 0), (row, 1));
+      await tapToolbarButton(tester, const ValueKey('shared-copy-button'));
+      await standOn(tester, over, 4);
+      final before = s.repository.requireProject();
+      await tapToolbarButton(
+        tester,
+        const ValueKey('shared-paste-independent-button'),
+      );
+
+      expect(s.repository.requireProject(), same(before));
+    });
+  });
+
   testWidgets('a row between that holds no cels takes no row of the clip: '
       'the next row that does takes the next', (tester) async {
     late LayerId top;
