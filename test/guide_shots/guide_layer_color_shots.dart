@@ -24,6 +24,7 @@ String _highlightIn(AppLanguage language) => switch (language) {
   AppLanguage.en => 'Highlight',
   AppLanguage.fr => 'Lumière',
   AppLanguage.zhHans => '高光',
+  AppLanguage.zhHant => '高光',
 };
 
 /// The layer colour's scenes in [language] — after [guideShots] in a
