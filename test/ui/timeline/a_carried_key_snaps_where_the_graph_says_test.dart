@@ -523,7 +523,9 @@ void main() {
     test('a key no hand raises goes along the frames alone, and snaps to no '
         'height', () {
       LaneGraphCarried by(Offset moved, {bool oneWay = false}) => carry(
-        keys: const [(time: 11, across: 20)],
+        // One where the hand is let go, and one in reach of where the key
+        // itself stands.
+        keys: const [(time: 11, across: 20), (time: 30, across: 5)],
         raises: false,
       ).carriedBy(moved, oneWay: oneWay, snapping: true);
 

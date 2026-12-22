@@ -341,6 +341,33 @@ void main() {
     expect(painter.handlesIn(size), isEmpty, reason: 'past every segment');
   });
 
+  test('a line is fitted to itself and its eases\' handles, not to where a '
+      'smooth side\'s will stand: a key picked moves no line', () {
+    // Far up and then level: the smooth key's handle leaves toward 125,
+    // over all the line reaches.
+    final smooth = lineOf(
+      'rotation',
+      on: layer.copyWith(
+        transformTrack: TransformTrack.empty().copyWith(
+          rotation: PropertyTrack<double>()
+              .withKey(0, 0)
+              .withKey(
+                10,
+                100,
+                incoming: KeySide.auto,
+                outgoing: KeySide.auto,
+              )
+              .withKey(40, 101),
+        ),
+      ),
+    );
+
+    expect(
+      painterOf([smooth]).fits.values.single.ranges.single,
+      laneGraphRanges(smooth.lane.curve!, [0, 10, 40]).single,
+    );
+  });
+
   test('no handle in a value graph on a line that walks a path: its ease '
       'paces it along the way, and bends no number by itself', () {
     expect(
