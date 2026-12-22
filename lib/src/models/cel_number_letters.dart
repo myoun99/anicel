@@ -1,6 +1,7 @@
+import 'app_frame_grid_settings.dart';
 import 'app_language.dart';
 import 'canvas_point.dart';
-import 'frame.dart' show Frame, drawingHeadOf, unnamedDrawingMark;
+import 'frame.dart' show Frame, drawingHeadNow;
 import 'inbetween_mark.dart';
 import 'layer.dart' show Layer, laneIsWrittenHeld, lastCelShownFirstIn;
 
@@ -73,7 +74,7 @@ const String celNumberEndWord = 'end';
 
 /// What a cel number writes over [drawing] on [row]: the row's name and the
 /// drawing's number run together — 「A」 and 「1」 write 「A1」 — the
-/// drawing's number as its block's head says it ([drawingHeadOf]): an
+/// drawing's number as its block's head says it ([drawingHeadNow]): an
 /// unnamed animation drawing writes the in-between mark its head wears —
 /// its hand's (I-185), else 「A●」 until another is picked — and an unnamed
 /// drawing of any other kind, or none, nothing after the row's name.
@@ -93,18 +94,13 @@ const String celNumberEndWord = 'end';
 /// writes 止め on ([laneIsWrittenHeld]) writes the sheet's hold
 /// word after its cel, in the notation picked now.
 ///
-/// ⚖️The held cel is its row's last too, and writes the hold word alone: the
-/// sheet writes 1止め, and no end (mine, 2026-12-22 — card F-735-Q1).
+/// 🗣️F-735-Q1 a (유저 2026-12-22): 「토메만 (A1止め)」 — the held cel is its
+/// row's last too, and writes the hold word alone, as the sheet does.
 CelNumberWriting celNumberWriting({
   required Layer row,
   required Frame? drawing,
 }) {
-  final head = drawingHeadOf(
-    drawing?.name,
-    kind: row.kind,
-    unnamedMark: unnamedDrawingMark,
-    headMark: drawing?.headMark,
-  );
+  final head = drawingHeadNow(drawing, kind: row.kind);
   final number = head.mark?.glyph ?? head.word;
   final last = drawing != null && drawing.id == lastCelShownFirstIn(row);
   final held = last && laneIsWrittenHeld(row.timeline.entries);
@@ -126,6 +122,6 @@ CelNumberWriting celNumberWriting({
 /// ([celNumberWriting]): the unnamed head's mark and the notation. A tree
 /// kept with its letters is laid anew once either is picked anew.
 (InbetweenMark, AppLanguage) celNumberReadsNow() => (
-  unnamedDrawingMark,
+  AppFrameGridSettings.settings.value.unnamedMark,
   AppLanguageSettings.settings.value.notationLanguage,
 );

@@ -19,7 +19,7 @@ export 'inbetween_mark.dart';
 /// the storyboard and in a save's notice — on every row but one whose
 /// picture is the layer ([drawingHeadOf]).
 ///
-/// Read LIVE by what writes it at once ([celNumberOrMark]); a surface that
+/// Read LIVE by what writes it at once ([drawingHeadNow]); a surface that
 /// draws it is handed it by its host, which hears the pick, so it is drawn
 /// again when the pick changes. ↩️Mark 1, the ○, with no choice (F-469);
 /// mark 2, the filled ●, before that (F-149).
@@ -113,19 +113,26 @@ String writtenDrawingName(Iterable<String> parts) =>
 bool isWrittenDrawingName(String? name) =>
     name?.startsWith(_writtenNameMark) ?? false;
 
+/// The head [drawing] wears on a row of [kind] as the mark is picked NOW:
+/// [drawingHeadOf], its mark the hand's ([Frame.headMark]) or
+/// [unnamedDrawingMark] — for what writes the head at once, as text
+/// ([celNumberOrMark]) or as a cel number's letters. A surface that draws
+/// it is handed the mark by its host. No drawing wears an unnamed one's.
+DrawingHead drawingHeadNow(Frame? drawing, {required LayerKind kind}) =>
+    drawingHeadOf(
+      drawing?.name,
+      kind: kind,
+      unnamedMark: unnamedDrawingMark,
+      headMark: drawing?.headMark,
+    );
+
 /// What [drawing] on a row of [kind] WRITES where its block starts, as
-/// TEXT — a file name, a notice: [drawingHeadOf], its mark the hand's
-/// ([Frame.headMark]) or the one picked now ([unnamedDrawingMark]) spelled
+/// TEXT — a file name, a notice: [drawingHeadNow], its mark spelled
 /// as its glyph, and a number as itself — a ring is drawn, not written. A
 /// surface that draws asks [drawingHeadOf] and draws the mark. No drawing
 /// writes as an unnamed one does.
 String celNumberOrMark(Frame? drawing, {required LayerKind kind}) {
-  final head = drawingHeadOf(
-    drawing?.name,
-    kind: kind,
-    unnamedMark: unnamedDrawingMark,
-    headMark: drawing?.headMark,
-  );
+  final head = drawingHeadNow(drawing, kind: kind);
   return head.mark?.glyph ?? head.word;
 }
 
