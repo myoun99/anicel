@@ -1676,8 +1676,14 @@ final _bodies = cloneBodies('lib');
 /// `near_clones.dart --top 2000` on the lane over master (`3930452c7`): one
 /// gone, none added — `_TrackTime.paceFrom | _TrackTime.wayFrom`: a roving
 /// key has no pace of its own, and the pace asks that first.
+///
+/// 184 → 182 (2026-12-23, a-cut-row-burns-in-its-name-and-time). 🔬
+/// `near_clones.dart --top 2000` on the lane over master: two gone, none
+/// added — `updateTrackEffects | updateTrackDisplay` and the two commands'
+/// `_currentOrder | _currentEffects`: a V row's lanes are written by one
+/// verb and one command, its burn-in's with its chain's (I-234).
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 184;
+  const ceiling = 182;
 
   test(
     'near-miss copies across bodies do not grow past their count',

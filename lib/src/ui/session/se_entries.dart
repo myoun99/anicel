@@ -98,35 +98,8 @@ class SeEntries {
     TimelineDragPreview? preview,
     ({Set<LayerId> layerIds, double opacity})? opacityPreview,
   }) {
-    // A frame the film PLAYS — the cut's place and the のりしろ an O.L asks
-    // before and after it — shows what is heard then: in a margin, the
-    // other cut's speaker (I-73-ol-index-space-Q1, 유저 2026-10-09: 「그 칸이
-    // 재생되는 시각의 것」), so an O.L played through carries one tag on.
-    // The runway past that is a CLIPPED VIEW of the cut (UI-R9 #4): a
-    // playhead there must never address the NEIGHBOUR cut's SE window and
-    // put the next speaker over this picture, so it is held to the cut
-    // ([TrackFrameAxis.clampedToCutGlobalOf]), as before.
-    //
-    // ↩️The margins were held to the cut too — the storyboard's playhead
-    // clamp, which they shared — until Q1.
-    //
-    // ↩️The cut's frame was added to the cut's PLACE on the track. A cut
-    // an O.L arrives into counts its own frames from its のりしろ before
-    // that, so every tag in it stood that margin early — on the editing
-    // canvas, in playback and in an export alike (I-73-ol-index-space,
-    // 🧪2026-10-09: with a 12-frame O.L the speaker of the track's frame
-    // 30 showed on the cut's frame 6, which plays at 24, and was gone by
-    // the frame that plays at 30).
     final axis = _projectSettings.projectAxis();
-    final drawn = cutDrawnFrameCount(
-      _project.repository.requireProject(),
-      cut.id,
-    );
-    final plays =
-        drawn != null && localFrameIndex >= 0 && localFrameIndex < drawn;
-    final shown = plays
-        ? axis.globalOf(cut.id, localFrameIndex)
-        : axis.clampedToCutGlobalOf(cut.id, localFrameIndex);
+    final shown = _trackFrameShownBy(cut, localFrameIndex, axis);
     final trackId = axis.entryFor(cut.id)?.trackId;
     final track = trackId == null ? null : _project.trackById(trackId);
     if (shown == null || track == null) {
@@ -158,6 +131,39 @@ class SeEntries {
           shot: shot,
         ),
     ];
+  }
+
+  /// The frame of its track [cut]'s own frame [localFrameIndex] shows, or
+  /// null where the cut stands on none.
+  int? _trackFrameShownBy(Cut cut, int localFrameIndex, TrackFrameAxis axis) {
+    // A frame the film PLAYS — the cut's place and the のりしろ an O.L asks
+    // before and after it — shows what is heard then: in a margin, the
+    // other cut's speaker (I-73-ol-index-space-Q1, 유저 2026-10-09: 「그 칸이
+    // 재생되는 시각의 것」), so an O.L played through carries one tag on.
+    // The runway past that is a CLIPPED VIEW of the cut (UI-R9 #4): a
+    // playhead there must never address the NEIGHBOUR cut's SE window and
+    // put the next speaker over this picture, so it is held to the cut
+    // ([TrackFrameAxis.clampedToCutGlobalOf]), as before.
+    //
+    // ↩️The margins were held to the cut too — the storyboard's playhead
+    // clamp, which they shared — until Q1.
+    //
+    // ↩️The cut's frame was added to the cut's PLACE on the track. A cut
+    // an O.L arrives into counts its own frames from its のりしろ before
+    // that, so every tag in it stood that margin early — on the editing
+    // canvas, in playback and in an export alike (I-73-ol-index-space,
+    // 🧪2026-10-09: with a 12-frame O.L the speaker of the track's frame
+    // 30 showed on the cut's frame 6, which plays at 24, and was gone by
+    // the frame that plays at 30).
+    final drawn = cutDrawnFrameCount(
+      _project.repository.requireProject(),
+      cut.id,
+    );
+    final plays =
+        drawn != null && localFrameIndex >= 0 && localFrameIndex < drawn;
+    return plays
+        ? axis.globalOf(cut.id, localFrameIndex)
+        : axis.clampedToCutGlobalOf(cut.id, localFrameIndex);
   }
 
   /// When [track]'s burn-in is read at its frame [shown], for the picture of
