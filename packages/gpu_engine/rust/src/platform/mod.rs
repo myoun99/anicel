@@ -122,6 +122,12 @@ pub(crate) fn instance() -> wgpu::Instance {
 /// for ([`gpu_engine_compile_shaders_as`]) — none, the device's own.
 static SHADERS_COMPILED_AS: Mutex<Option<u32>> = Mutex::new(None);
 
+/// Whether an engine opened now is a bake's: one that compiles for a model
+/// said to it ([`gpu_engine_compile_shaders_as`]), not for its device's.
+pub(crate) fn bakes() -> bool {
+    SHADERS_COMPILED_AS.lock().unwrap_or_else(PoisonError::into_inner).is_some()
+}
+
 /// DXC's shader model `said` names — `60` for 6.0 to `69` for 6.9 —, none
 /// where it names none.
 #[cfg(windows)]
