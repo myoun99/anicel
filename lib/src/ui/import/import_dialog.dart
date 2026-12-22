@@ -2117,7 +2117,7 @@ class _ImportDialogState extends State<ImportDialog> {
     // of the name, drawn, and the next would be none of the blank one's. By
     // the runs as they are measured now, no frame shown since.
     _wantingBlankCels = null;
-    final fills = {for (final path in paths) path: _spotOf(path)};
+    final fills = {for (final path in paths) path: ?_blankSpotOf(path)};
     final count = paths.length;
     final from = waited ? waitShare : 0.0;
     for (final (index, path) in paths.indexed) {
@@ -2135,29 +2135,48 @@ class _ImportDialogState extends State<ImportDialog> {
       if (!mounted) {
         return false;
       }
-      final makesItsCut =
-          _settingsFor(path).into.makesItsCut && !_landsInANewProject(path);
-      final inItsSheets = sheets.openCutOf(
+      await _inTheCutItGoesIn(
         path,
-        followsItsSheet: _followsItsSheet(path),
-        makesItsCut: makesItsCut,
+        sheets,
+        blank: fills[path],
+        (spot) => _placeOneFile(path, tally, within, spot: spot),
       );
-      final blank = switch (fills[path]) {
-        final BlankCelsSpot blank => blank,
-        _ => null,
-      };
-      // The drop's spot is one of the open cut's, and not of a row there.
-      final spot = inItsSheets || blank != null ? null : sheets.spot;
-      await _placeOneFile(path, tally, within, spot: blank ?? spot);
-      sheets.landed(madeItsCut: makesItsCut);
-      // The next file lands where this one ended (🗣️F-702-Q3 「고른 것
-      // 전부를 풀의 순서대로 이어 놓기」).
-      if (spot != null) {
-        sheets.spot = widget.session.importLanding.spotAfter(spot);
-      }
     }
     report(1);
     return true;
+  }
+
+  /// The blank cels [path]'s pictures fill, where they do.
+  BlankCelsSpot? _blankSpotOf(String path) => switch (_spotOf(path)) {
+    final BlankCelsSpot blank => blank,
+    _ => null,
+  };
+
+  /// [path]'s row [place]d with the cut it goes in open
+  /// ([_SheetsPress.openCutOf]): on the [blank] cels it fills, or where the
+  /// drop said, or on top.
+  Future<void> _inTheCutItGoesIn(
+    String path,
+    _SheetsPress sheets,
+    Future<void> Function(ImportLayerSpot? spot) place, {
+    required BlankCelsSpot? blank,
+  }) async {
+    final makesItsCut =
+        _settingsFor(path).into.makesItsCut && !_landsInANewProject(path);
+    final inItsSheets = sheets.openCutOf(
+      path,
+      followsItsSheet: _followsItsSheet(path),
+      makesItsCut: makesItsCut,
+    );
+    // The drop's spot is one of the open cut's, and not of a row there.
+    final spot = inItsSheets || blank != null ? null : sheets.spot;
+    await place(blank ?? spot);
+    sheets.landed(madeItsCut: makesItsCut);
+    // The next file lands where this one ended (🗣️F-702-Q3 「고른 것 전부를
+    // 풀의 순서대로 이어 놓기」).
+    if (spot != null) {
+      sheets.spot = widget.session.importLanding.spotAfter(spot);
+    }
   }
 
   /// The line of reads waited out ([_factReads]) — each read still in it
