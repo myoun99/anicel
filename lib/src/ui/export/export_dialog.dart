@@ -757,7 +757,7 @@ class ExportDialogState extends State<ExportDialog> {
         directions: _celDirections(cut, standing.sheetIn(rows)),
         camera: _celCamera(cut, standing.sheetIn(rows)),
         guides: _celGuides(cut, standing.sheetIn(rows)),
-        laysOver: _tab == ExportTab.cels,
+        laysOver: _laysOverCels,
       ),
       rows: rows,
       standing: row?.idValue,
@@ -1260,6 +1260,12 @@ class ExportDialogState extends State<ExportDialog> {
       ? _specs.aeScript.written
       : _specs.cels;
 
+  /// Whether the tab stood on lays what the hand laid over a cel in its
+  /// file — the band's directions, camera and guides. Not the AE Script's:
+  /// there each is a guide layer of its own, never in a cel
+  /// (ae-script-export-Q3 「AE 가이드 레이어로 따로」).
+  bool get _laysOverCels => _tab == ExportTab.cels;
+
   /// Whether the tab stood on writes the cels the Cels list picks.
   bool get _picksCels =>
       _tab == ExportTab.cels || _tab == ExportTab.aeScript;
@@ -1291,7 +1297,9 @@ class ExportDialogState extends State<ExportDialog> {
       activeCutId: _activeCut.id,
       spec: spec,
       drawn: _session.layerStack.celHoldsAPicture,
-      overrides: _overrides,
+      // ↩️What was laid over a cel in the Cels tab went into the AE Script
+      // tab's file of it as well, where no pill said so (2026-12-23).
+      overrides: _laysOverCels ? _overrides : _overrides.withNothingLaidOver(),
       fileExtension: spec.format.stillFormat.fileExtension,
       sheetPagesOf: _sheetPagesOf,
       strengthWords: sheetStrengthWords(_session),

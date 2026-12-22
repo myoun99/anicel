@@ -116,6 +116,28 @@ void main() {
       expect(blocks.toJson().keys, isNot(contains('offDocuments')));
     });
 
+    test('with nothing laid over any drawing, the rest stands', () {
+      final cel = ref('a', 'f1');
+      final kept = ExportCelsCutDelta()
+          .withCelSkipped(ref('a', 'f2'), true)
+          .withLayerOverride(const LayerId('b'), false);
+      final laid = kept
+          .withDirectionOver(cel, ref('dir', 'd1'), true)
+          .withCameraOver(cel, true)
+          .withGuidesOver(cel, true);
+      expect(laid.withNothingLaidOver(), kept);
+      expect(
+        ExportProjectOverrides(
+          excludedCutIds: {const CutId('c2')},
+          celsCutDeltas: {const CutId('c1'): laid},
+        ).withNothingLaidOver(),
+        ExportProjectOverrides(
+          excludedCutIds: {const CutId('c2')},
+          celsCutDeltas: {const CutId('c1'): kept},
+        ),
+      );
+    });
+
     test('a direction is laid over ONE drawing, and taken off it', () {
       // 유저 2026-10-06: 「BG의 1번 그림에 디렉션레이어의 1번을
       // 얹고싶다거나」.

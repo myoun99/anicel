@@ -264,6 +264,13 @@ class ExportCelsCutDelta {
   ExportCelsCutDelta withGuidesOver(ExportCelRef cel, bool laid) =>
       _with(guidesOver: _held(guidesOver, cel, laid));
 
+  /// This delta with nothing laid over any drawing.
+  ExportCelsCutDelta withNothingLaidOver() => _with(
+    directionOver: const {},
+    cameraOver: const {},
+    guidesOver: const {},
+  );
+
   /// [set] holding [member], or not.
   static Set<T> _held<T>(Set<T> set, T member, bool held) {
     final next = Set<T>.from(set);
@@ -522,6 +529,16 @@ class ExportProjectOverrides {
       celsCutDeltas: next,
     );
   }
+
+  /// These with nothing laid over any drawing of any cut — as a tab that
+  /// offers to lay nothing plans its cels.
+  ExportProjectOverrides withNothingLaidOver() => ExportProjectOverrides(
+    excludedCutIds: excludedCutIds,
+    celsCutDeltas: {
+      for (final entry in celsCutDeltas.entries)
+        entry.key: entry.value.withNothingLaidOver(),
+    },
+  );
 
   Map<String, dynamic> toJson() => {
     if (excludedCutIds.isNotEmpty)

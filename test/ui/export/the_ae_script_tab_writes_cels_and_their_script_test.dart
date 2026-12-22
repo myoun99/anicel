@@ -16,6 +16,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/export_overrides.dart';
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -74,6 +75,7 @@ void main() {
     List<LayerEffect> effectsOfA = const [],
     AudioConformStore? sounds,
     CutCamera? camera,
+    ExportCelsCutDelta? byHand,
   }) => EditorSessionManager(
     audioConformStore: sounds,
     initialProject: Project(
@@ -81,6 +83,9 @@ void main() {
       name: 'Project',
       cameraSize: const CanvasSize(width: 32, height: 18),
       createdAt: DateTime.utc(2026),
+      exportOverrides: ExportProjectOverrides(
+        celsCutDeltas: {cutId: ?byHand},
+      ),
       tracks: [
         Track(
           id: const TrackId('track'),
@@ -432,14 +437,20 @@ void main() {
       'a guide over the canvas comp — and none when it is switched off',
       (tester) async {
     // ae-script-export-Q3 「AE 가이드 레이어로 따로」: the path is drawn
-    // once for the cut, on the canvas, not into any cel.
+    // once for the cut, on the canvas, not into any cel — one the Cels tab
+    // lays it over too, which this tab has no pill to say.
     CameraPose at(double x) =>
         CameraPose(center: CanvasPoint(x: x, y: 4));
     final moving = CutCamera(keyframes: {0: at(2), 1: at(6)});
 
     final temp = Directory.systemTemp.createTempSync('qa-ae-script-path');
     deleteAfterSessionEnds(temp);
-    final session = film(camera: moving);
+    final session = film(
+      camera: moving,
+      byHand: ExportCelsCutDelta(
+        cameraOver: {(row: const LayerId('a'), cel: const FrameId('a1'))},
+      ),
+    );
     addTearDown(session.dispose);
     draw(session);
     final state = await pumpAeScript(tester, session, temp);
