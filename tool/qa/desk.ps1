@@ -9,7 +9,8 @@
 #                           begin with a dash take a space before it
 # list                      the windows that show: hwnd, pid, class, place, text
 # tree <hwnd>               a window and what is in it (a dialog's own controls)
-# shot <hwnd> <png> [x y w h]   the window, or that piece of it
+# shot <hwnd> <png> [x y w h]   the window, or that piece of it: a window `list`
+#                           can name, never one that stands inside another
 # click|dbl|move <hwnd> <x> <y>
 # drag <hwnd> <x1/y1/x2/y2>     a stroke, pen or mouse, of 20 moves
 # key <hwnd> <vk>           one key
@@ -34,6 +35,11 @@
 #   and takes the mouse; a letter goes to the dialog, not to the box in it.
 # - Shift, Ctrl and Alt cannot be held: posted keys do not change what
 #   GetKeyState says.
+# - A window inside another, photographed alone, can come out as what the
+#   user's own screen shows in that place (After Effects' timeline panel): shot
+#   refuses it and says what to cut out of the window it stands in.
+# - What a program draws with the GPU may not be drawn here at all (After
+#   Effects' panels). Its scripts still answer: AfterFX -r <file.jsx>.
 param([Parameter(Mandatory=$true)][string]$Verb, [string]$A, [string]$B, [string]$C, [string]$D, [string]$E, [string]$F)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -59,6 +65,7 @@ public static class Desk {
   [DllImport("user32.dll", SetLastError=true)] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   delegate bool Each(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr d, Each p, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint which);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each p, IntPtr l);
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool CreateProcessW(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint f, IntPtr env, string dir, ref SI si, out PI pi);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
@@ -73,6 +80,8 @@ public static class Desk {
     return String.Format("{0} pid={1} {2} id={3} vis={4} en={5} {6},{7} {8}x{9} [{10}]", (long)h, pid, cls, GetDlgCtrlID(h),
       IsWindowVisible(h), IsWindowEnabled(h), r.L, r.T, r.R - r.L, r.B - r.T, text);
   }
+  // The windows that stand on the desk by themselves, shown or not: none of the user's, and no piece of one.
+  static List<IntPtr> Standing(IntPtr desk) { var l = new List<IntPtr>(); EnumDesktopWindows(desk, (w, x) => { l.Add(w); return true; }, IntPtr.Zero); return l; }
   static IntPtr At(int x, int y) { return (IntPtr)((y << 16) | (x & 0xFFFF)); }
   static void Mouse(IntPtr h, uint m, bool down, int x, int y) { PostMessageW(h, m, (IntPtr)(down ? 1 : 0), At(x, y)); Thread.Sleep(60); }
   static void Press(IntPtr h, uint m, int x, int y) { Mouse(h, m, true, x, y); Mouse(h, 0x202, false, x, y); }
@@ -86,7 +95,16 @@ public static class Desk {
     Thread.Sleep(3000);  // till it holds the desktop itself: this one lets go of it as it ends
     return pi.pid.ToString();
   }
-  static string Shot(IntPtr h, string file, string[] piece) {
+  // Why a shot of it could be a picture of the user's screen, or null.
+  static string NotOurs(IntPtr desk, IntPtr h) {
+    List<IntPtr> standing = Standing(desk); if (standing.Contains(h)) return null;
+    IntPtr top = GetAncestor(h, 2); if (!standing.Contains(top)) return "not shot: no window of this desk";
+    RECT p, r; GetWindowRect(h, out p); GetWindowRect(top, out r);
+    return String.Format("not shot: it stands inside {0}, and alone it can come out as the user's screen - shot {0} <png> {1} {2} {3} {4}",
+      (long)top, p.L - r.L, p.T - r.T, p.R - p.L, p.B - p.T);
+  }
+  static string Shot(IntPtr desk, IntPtr h, string file, string[] piece) {
+    string not = NotOurs(desk, h); if (not != null) throw new ArgumentException(not);
     RECT r; GetWindowRect(h, out r); int w = r.R - r.L, t = r.B - r.T;
     using (var whole = new Bitmap(w, t)) {
       bool drawn; using (var g = Graphics.FromImage(whole)) { IntPtr dc = g.GetHdc(); drawn = PrintWindow(h, dc, 2); g.ReleaseHdc(dc); }
@@ -105,11 +123,11 @@ public static class Desk {
   static string Done(IntPtr desk, string verb, string a, string b, string c, string[] more) {
     if (verb == "start") return Start(desk, a, b);
     var l = new List<string>();
-    if (verb == "list") { EnumDesktopWindows(desk, (w, x) => { if (IsWindowVisible(w)) l.Add(Said(w)); return true; }, IntPtr.Zero); return String.Join("\n", l.ToArray()); }
+    if (verb == "list") { foreach (IntPtr w in Standing(desk)) if (IsWindowVisible(w)) l.Add(Said(w)); return String.Join("\n", l.ToArray()); }
     IntPtr h = (IntPtr)Int64.Parse(a);
     switch (verb) {
       case "tree": l.Add(Said(h)); EnumChildWindows(h, (w, x) => { l.Add("  " + Said(w)); return true; }, IntPtr.Zero); return String.Join("\n", l.ToArray());
-      case "shot": return Shot(h, b, new[] { c, more[0], more[1], more[2] });
+      case "shot": return Shot(desk, h, b, new[] { c, more[0], more[1], more[2] });
       case "move": Mouse(h, 0x200, false, int.Parse(b), int.Parse(c)); return "moved";
       case "click": case "dbl": { int x = int.Parse(b), y = int.Parse(c); Mouse(h, 0x200, false, x, y); Press(h, 0x201, x, y); if (verb == "dbl") Press(h, 0x203, x, y); return "clicked"; }
       case "drag": return Drag(h, b.Split('/'));
