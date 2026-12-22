@@ -1072,8 +1072,14 @@ import '../../tool/refactor/clone_scan.dart';
 /// `_textureModeOf | _textureModeOf`: all ten of Photoshop's ways are
 /// measured, so its reader too is a table, as Clip Studio's is. ⛔Not
 /// merged, by the rule of three, as their comments say.
+/// 70 → 68 (2026-12-23, an-edge-in-hand-is-the-rows). 🔬`clones.dart` on
+/// the lane over master (`91dadeeba`, at 69 — the ceiling stood one over):
+/// one gone, none added — `_BlockEdgeGripState._updateDrag |
+/// _TimelineRowEditChromeLayerState._updateGripDrag`, the pair the near
+/// copies below read as one algorithm. A grip is the row's, on every row,
+/// and its drag is summed in the one place that holds it (I-237).
 void main() {
-  const ceiling = 70;
+  const ceiling = 68;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1649,8 +1655,12 @@ final _bodies = cloneBodies('lib');
 /// added — `leadEdgeLayerForBlock | _leadEdgeRoom`: a lead edge sweeps
 /// either way by one plan now (I-237), and what asked for a layer after it
 /// is the packing alone (`packedLayerForBlock`), which asks no room.
+///
+/// 188 → 187 (2026-12-23, an-edge-in-hand-is-the-rows). 🔬
+/// `near_clones.dart --top 2000` on the lane over master (`91dadeeba`):
+/// one gone, none added — the pair 70 → 68 above tells of.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 188;
+  const ceiling = 187;
 
   test(
     'near-miss copies across bodies do not grow past their count',

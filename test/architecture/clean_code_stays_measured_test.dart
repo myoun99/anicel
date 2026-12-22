@@ -1549,7 +1549,15 @@ void main() {
   /// are read by, so a picture comes into a work by the letters that work
   /// files its pictures under. 🔬`clean_code_diff` over master
   /// (`4fdc57852`) names those two added and nothing gone.
-  const wideSignatures = 497;
+  ///
+  /// 497 → 496 on 2026-12-23, one in and two out (an-edge-in-hand-is-the-
+  /// rows, I-237): `_storyboardRowGrips` (six) mounts the row's edit chrome
+  /// on the conte's transition and S rows — the row, its frames, its window,
+  /// its height, its drag and where it is built;
+  /// `timelineRowInstructionEdgeGrips` and `_StoryboardSeRow._edgeGrip`,
+  /// which laid a widget a grip, are gone. 🔬`clean_code_diff` over master
+  /// (`91dadeeba`) names those three.
+  const wideSignatures = 496;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2078,7 +2086,10 @@ void main() {
   /// fields and its ↺ on one line, read left to right. 🔬`clean_code_diff`
   /// over master (`7eab5d265`), the lane rebased on it, names those two and
   /// nothing gone.
-  const longBodies = 401;
+  ///
+  /// 401 → 400 on 2026-12-23: `_BlockEdgeGripState.build` is gone with the
+  /// widget a grip was (I-237), and nothing came.
+  const longBodies = 400;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
@@ -2730,7 +2741,10 @@ void main() {
   /// and the one path into them — a setting kept elsewhere would be a second
   /// room of them (`settings_live_in_one_room_test`). The colours a row is
   /// first shown in (a-row-shows-in-one-colour) are one more the same day.
-  const longClasses = 104;
+  ///
+  /// 104 → 103 on 2026-12-23: `_StoryboardSeRow` came under, its grips the
+  /// row's edit chrome's (I-237).
+  const longClasses = 103;
 
   late CleanCodeScan scan;
   setUpAll(() {
