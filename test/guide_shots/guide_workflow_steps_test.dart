@@ -47,6 +47,7 @@ void main() {
   ];
   const correctionSteps = [
     'cut-size',
+    'program-file',
     'material-folder',
     'material-files',
     'import-window',
@@ -98,10 +99,13 @@ void main() {
       'attach-layers',
       'brushes',
       'onion-skin',
-      'files',
     ]) {
       page(linked, '# $linked title\n\nbody');
     }
+    page(
+      'files',
+      '# files title\n\n### from other programs :id=other-apps\n\nbody',
+    );
     page(
       'camera-section',
       '# camera-section title\n\n## the camera\n\n'

@@ -2,7 +2,9 @@
 // (`workflow-correction` · `workflow-key`): a cut folder received, brought
 // in, timed, corrected and sent back; then the corrections received, laid
 // over the layout and the keys drawn — each page walked in its own order
-// with the buttons its steps name (guide_workflow_steps.dart).
+// with the buttons its steps name (guide_workflow_steps.dart). And of the
+// digital timesheet the media page tells of (`media-pool`): the same cut
+// folder with its sheet in it, whose rows stand timed as it says.
 //
 // 🗣️유저 2026-12-20 (the-guide-shows-a-director-how-material-comes-in):
 // 「연출같은 입장에서 소재를 불러오는 순서를 알기쉽게 페이지에 정리 … 폴더열기로
@@ -31,12 +33,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/attached_mode.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_camera.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/export_cel_kind.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/xdts_sheet_half.dart';
+import 'package:anicel/src/services/camera_pose_resolver.dart';
+import 'package:anicel/src/services/editing/default_cut_helpers.dart';
+import 'package:anicel/src/services/export/xdts_builder.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -655,6 +671,168 @@ Future<void> keyShots(WidgetTester tester) async {
   await _closeTheExport(tester);
 }
 
+/// What the cut's digital timesheet says: how long each drawing is held, the
+/// ball's second landing as a sound that says who and what - at the cut's
+/// first frame its name would lie over its line -, and a PAN over the cut.
+const _sheetHolds = {
+  'A': [4, 2, 2, 4, 4, 2, 2, 4],
+  'B': [12, 12],
+};
+const _bounces = [12];
+const _panTo = 1100.0;
+
+Cut _cutOfTheSheet(Words words) {
+  Layer cels(String name, List<int> holds) {
+    var at = 0;
+    return Layer(
+      id: LayerId('sheet-$name'),
+      name: name,
+      mark: const LayerMark(process: LayerProcess.key),
+      frames: [
+        for (var i = 1; i <= holds.length; i++)
+          Frame(id: FrameId('$name-$i'), duration: 1, name: '$i'),
+      ],
+      timeline: {
+        for (final (i, held) in holds.indexed)
+          (at += held) - held: TimelineExposure.drawing(
+            FrameId('$name-${i + 1}'),
+            length: held,
+          ),
+      },
+    );
+  }
+
+  const cutId = CutId('sheet');
+  return Cut(
+    id: cutId,
+    name: '12',
+    duration: 24,
+    canvasSize: const CanvasSize(width: 1920, height: 1080),
+    layers: [
+      for (final MapEntry(key: name, value: holds) in _sheetHolds.entries)
+        cels(name, holds),
+      Layer(
+        id: const LayerId('sheet-se'),
+        name: 'S1',
+        kind: LayerKind.se,
+        frames: [
+          Frame(
+            id: const FrameId('bounce'),
+            duration: 1,
+            name: words.line,
+            seName: words.speaker,
+          ),
+        ],
+        timeline: {
+          for (final at in _bounces)
+            at: const TimelineExposure.drawing(FrameId('bounce'), length: 6),
+        },
+      ),
+      createCameraLayer(cutId: cutId),
+    ],
+    camera: CutCamera(
+      keyframes: {
+        0: CameraPose(center: CanvasPoint(x: 960, y: 540)),
+        23: CameraPose(center: CanvasPoint(x: _panTo, y: 540)),
+      },
+    ),
+  );
+}
+
+/// The cut folder with its digital timesheet in it, opened whole: the rows
+/// stand as the sheet says with nothing timed by hand.
+Future<void> sheetShots(WidgetTester tester, AppLanguage language) async {
+  final words = wordsFor(language);
+  final s = sessionOf(tester);
+  final folder = await _writeLayout(tester);
+  final cut = _cutOfTheSheet(words);
+  File('$folder/012.xdts').writeAsStringSync(
+    buildXdtsContent(
+      cut: cut,
+      half: XdtsSheetHalf.genga,
+      cutLabel: cut.name,
+      unnamedMark: InbetweenMark.two,
+      instructionDefById: CameraInstructionSet.standard.defById,
+    ),
+  );
+  await _sizeTheCut(tester);
+  await _openFolder(tester, folder);
+  await _windowShot(tester, 'import-sheet');
+  await _import(tester);
+
+  final now = s.requireActiveCut;
+  _must(now.duration == 24, 'the cut is as long as the sheet: ${now.duration}');
+  for (final MapEntry(key: row, value: holds) in _sheetHolds.entries) {
+    var at = 0;
+    final says = [
+      for (final (i, held) in holds.indexed)
+        '${(at += held) - held}+$held ${i + 1}',
+    ].join(' · ');
+    final rows = now.layers.where(
+      (layer) => layer.name == row && layer.timeline.isNotEmpty,
+    );
+    _must(rows.length == 1, 'one row $row is timed: ${rows.length}');
+    final names = {
+      for (final frame in rows.single.frames) frame.id: frame.name,
+    };
+    final held = [
+      for (final MapEntry(key: start, value: block)
+          in rows.single.timeline.entries)
+        if (!block.ghost) '$start+${block.length} ${names[block.frameId]}',
+    ].join(' · ');
+    _must(held == says, '$row stands as the sheet says: $held, not $says');
+    for (final frame in rows.single.frames) {
+      _must(
+        s.layerStack.celHoldsAPicture(now, rows.single.id, frame.id),
+        '$row${frame.name} wears its picture',
+      );
+    }
+  }
+  final seen = [
+    for (final frame in [0, 23])
+      resolveCameraPoseAt(
+        camera: now.camera,
+        canvasSize: now.canvasSize,
+        frameIndex: frame,
+      ).center.x.round(),
+  ];
+  _must(
+    '$seen' == '${[960, _panTo.round()]}',
+    'the camera moves as the sheet says: $seen',
+  );
+  final sounds = [
+    for (final track in s.repository.requireProject().tracks)
+      for (final row in track.seLayers)
+        for (final at in row.timeline.keys) at,
+  ];
+  _must('$sounds' == '$_bounces', 'the sounds stand on their frames: $sounds');
+  final said = {
+    for (final track in s.repository.requireProject().tracks)
+      for (final row in track.seLayers)
+        for (final block in row.timeline.values)
+          if (row.frames.where((frame) => frame.id == block.frameId).firstOrNull
+              case final frame?)
+            (frame.seName, frame.name),
+  };
+  _must(
+    '$said' == '{(${words.speaker}, ${words.line})}',
+    'the sounds say who and what the sheet says: $said',
+  );
+  final empty = now.layers.where(
+    (layer) => layer.kind == LayerKind.animation && layer.timeline.isEmpty,
+  );
+  if (empty.isNotEmpty) {
+    await _selectRow(tester, empty.single);
+    await _press(tester, 'shared-delete-button');
+    await tester.tap(byKey('delete-layer-confirm-button'));
+    await settleReal(tester, 4);
+  }
+  await barToItsStart(tester);
+  s.selectFrameIndex(0);
+  await settleReal(tester);
+  await shot(tester, 'sheet-timed', rect: timelineRows(tester), ratio: 2);
+}
+
 /// How wide a frame's cell stands: [row]'s second block end to its first's,
 /// over the frames between them.
 double _cellWidth(WidgetTester tester, Layer row) {
@@ -666,11 +844,12 @@ double _cellWidth(WidgetTester tester, Layer row) {
   return (endOf(1) - endOf(0)) / _hold;
 }
 
-/// The two pages' scenes in [language], each on an app of its own.
+/// The pages' scenes in [language], each on an app of its own.
 void guideMaterialShots(AppLanguage language) {
   for (final (name, scene) in [
     ('the corrections at work', correctionShots),
     ('the keys at work', keyShots),
+    ('the sheet at work', (tester) => sheetShots(tester, language)),
   ]) {
     testWidgets(
       '$name, ${language.name}',
