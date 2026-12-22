@@ -3341,6 +3341,7 @@ class EditorSessionManager extends ChangeNotifier
     conforms: audioConformStore,
     frameRate: () => projectSettings.projectFrameRate,
     holdBytes: projectFile.holdMediaBytes,
+    editing: () => pixelEditing.coordinator,
   );
 
   // The TVPaint door (session/tvpp_import_door.dart). A .tvpp opens AS A

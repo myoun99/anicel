@@ -1,0 +1,132 @@
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/services/import/blank_cels.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// THE BLANK CELS A TIMESHEET LEFT ARE DRAWN BY THE PICTURES BROUGHT LATER
+/// (🗣️유저 2026-12-22, a-digital-sheet-is-checked-from-every-side-Q2: 「빈
+/// 셀에 채운다」) — which row's, and which cel each picture is of.
+void main() {
+  const genga = LayerMark(process: LayerProcess.key);
+  const douga = LayerMark(process: LayerProcess.inbetween);
+  const layout = LayerMark(process: LayerProcess.layout);
+
+  /// A row with a cel for each of [cels], [shown] of them on its timeline.
+  Layer row(
+    String id,
+    List<String> cels, {
+    String name = 'A',
+    LayerMark mark = genga,
+    List<String>? shown,
+  }) => Layer(
+    id: LayerId(id),
+    name: name,
+    mark: mark,
+    frames: [
+      for (final cel in cels)
+        Frame(id: FrameId('$id-$cel'), duration: 1, name: cel),
+    ],
+    timeline: {
+      for (final (at, cel) in (shown ?? cels).indexed)
+        at: TimelineExposure.drawing(FrameId('$id-$cel'), length: 1),
+    },
+  );
+
+  test('🎯a picture is the cel\'s of its number, however the row spells it — '
+      'and none\'s where the row has none', () {
+    List<Object?> drawn(List<String> cels, List<String> pictures) => [
+      for (final cel in celsDrawnBy(pictures, row: row('r', cels))) cel?.value,
+    ];
+    expect(drawn(['1', '2', '3a'], ['3a', '1', '4']), ['r-3a', 'r-1', null]);
+    expect(drawn(['A0001', '0002', '３'], ['1', '2', '3']), [
+      'r-A0001',
+      'r-0002',
+      'r-３',
+    ]);
+    expect(drawn(['1', 'A1'], ['1']), ['r-1'], reason: 'the first of two');
+  });
+
+  group('the row they go in', () {
+    String? filled(
+      List<Layer> rows, {
+      List<String> pictures = const ['1', '2', '3'],
+      LayerMark said = LayerMark.none,
+      Set<String> pictured = const {},
+    }) => rowOfTheBlankCelsOf(
+      (row: 'A', frames: pictures),
+      said: said,
+      rows: rows,
+      holdsAPicture: (row, cel) => pictured.contains(cel.value),
+    )?.id.value;
+
+    test('🎯is the one of their name, in either case — with a cel standing for '
+        'one of them at least', () {
+      expect(filled([row('b', ['1'], name: 'B'), row('a', ['1'])]), 'a');
+      expect(filled([row('small', ['1', '2'], name: 'a')]), 'small');
+      expect(filled([row('b', ['1'], name: 'B')]), isNull);
+      expect(filled([row('a', ['7'])]), isNull);
+      expect(
+        filled([row('a', ['1', '2'], shown: [])]),
+        isNull,
+        reason: 'cels on no frame: the pictures would be seen nowhere',
+      );
+    });
+
+    test('🚨none where a cel of theirs is drawn: not that row, nor another of '
+        'the name beside it', () {
+      final one = [row('a', ['1', '2'])];
+      expect(filled(one, pictured: {'a-2'}), isNull);
+      expect(
+        filled([row('a', ['1', '2', '9'])], pictured: {'a-9'}),
+        'a',
+        reason: 'another cel of the row is no matter',
+      );
+      expect(
+        filled(
+          [...one, row('t', ['1', '2'], mark: douga)],
+          pictured: {'a-1'},
+        ),
+        isNull,
+      );
+      expect(
+        filled(one, pictures: ['1', '1']),
+        isNull,
+        reason: 'two pictures of one cel: one would be over the other',
+      );
+    });
+
+    test('🎯of a 원화 and a 동화 the one their names say; where they say none '
+        'the one with more of their cels, and alike the 원화', () {
+      final both = [
+        row('t', ['1', '2', '3'], mark: douga),
+        row('g', ['1', '3']),
+      ];
+      expect(filled(both, said: layout), 'g', reason: 'LO is the 원화\'s block');
+      expect(filled(both, said: douga), 't');
+      expect(filled(both), 't');
+      expect(filled(both, pictures: ['1', '3']), 'g');
+      expect(
+        filled(both, said: layout, pictured: {'t-1'}),
+        'g',
+        reason: 'what the other block has drawn says nothing of theirs',
+      );
+    });
+
+    test('a correction\'s pictures go in the row that is one, and no others '
+        'there', () {
+      const sakkan = LayerMark(
+        process: LayerProcess.key,
+        revise: LayerRevise.animationDirector,
+      );
+      final both = [row('a', ['1']), row('s', ['1'], mark: sakkan)];
+      expect(filled(both, said: sakkan), 's');
+      expect(filled(both), 'a');
+      expect(filled([both.last]), isNull);
+    });
+  });
+}

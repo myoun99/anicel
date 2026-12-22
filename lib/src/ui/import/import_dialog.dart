@@ -35,6 +35,7 @@ import '../../models/reference_swap.dart' show ReferenceRedraw;
 import '../../models/sheet_laying_settings.dart';
 import '../../models/xdts_sheet_half.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
+import '../../services/import/blank_cels.dart';
 import '../../services/import/digital_sheet_cuts.dart';
 import '../../services/import/digital_sheet_reader.dart';
 import '../../services/import/digital_sheet_rows.dart'
@@ -451,6 +452,16 @@ final class _SoundOnSeRows {
   String toString() => 'se-rows';
 }
 
+/// The Into answer of pictures a row that is there has blank cels for: those
+/// cels ([BlankCelsSpot]).
+final class _IntoBlankCels {
+  const _IntoBlankCels();
+
+  /// What its popup row is keyed by.
+  @override
+  String toString() => 'blank-cels';
+}
+
 /// The Into answer of a file that only registers: the media pool, placed
 /// nowhere ([ImportFileSettings.intoPool]).
 final class _IntoThePool {
@@ -578,18 +589,82 @@ class _ImportDialogState extends State<ImportDialog> {
   /// no copy in this run's room will.
   bool _lasting(String path) => !SessionScratch.isOpenedCopy(path);
 
+  /// Where [path]'s pictures land in the open cut, when that is answered: in
+  /// the blank cels they fill, or where the drop said.
+  ImportLayerSpot? _spotOf(String path) => _answersFor(path).fillsBlankCels
+      ? _blankCelsFor(path) ?? widget.spot
+      : widget.spot;
+
+  /// The answers [path]'s row holds — an untouched one's its seed's
+  /// ([_seedFor]) — as they were given, not yet as they stand
+  /// ([_settingsFor]).
+  ImportFileSettings _answersFor(String path) =>
+      _settings[path] ?? _seedFor(path);
+
+  /// The blank cels of the open cut [path]'s pictures are the drawings of
+  /// ([rowOfTheBlankCelsOf]) — where they are a run or a picture that says
+  /// its number, no drop put them elsewhere, and no timesheet comes in with
+  /// them to be laid on a row of theirs. Asked wherever they go: a row sent
+  /// to a new cut may be sent back.
+  BlankCelsSpot? _blankCelsFor(String path) {
+    final answers = _answersFor(path);
+    final cut = widget.session.activeCutOrNull;
+    if (cut == null ||
+        !_placing(path) ||
+        _answeredSpot != null ||
+        mediaAssetKindForPath(path) != MediaAssetKind.image ||
+        (importPathIsPsd(path) && answers.psd == PsdPlaceMode.expand) ||
+        _sheetRows.anyToLay) {
+      return null;
+    }
+    final pictures = _framesNamedBy(path);
+    final theirs = pictures.frames.isEmpty
+        ? null
+        : rowOfTheBlankCelsOf(
+            pictures,
+            said: _labelTheNamesSay(path),
+            rows: cut.layers.where(
+              (layer) => widget.session.acceptsPlacedFrames(layer.id),
+            ),
+            holdsAPicture: (layer, cel) =>
+                widget.session.layerStack.celHoldsAPicture(cut, layer, cel),
+          );
+    return theirs == null ? null : BlankCelsSpot(theirs.id);
+  }
+
+  /// The row [path]'s pictures are called as, and the frame each one it
+  /// brings is there — none for a picture whose name says no number.
+  PicturesOfARow _framesNamedBy(String path) {
+    final answers = _answersFor(path);
+    final run = _runOf(path);
+    if (run == null) {
+      final (:row, :frame) = pictureNamesOf(
+        _namedAs(path),
+        mark: answers.mark,
+        letters: _lettersFor(path),
+      );
+      return (row: row, frames: [?frame]);
+    }
+    final span = importRunSpan(answers, run.pictures.length);
+    return (
+      row: _rowNameOf(path, run: run, mark: answers.mark),
+      frames: [
+        for (final picture in run.pictures.sublist(span.first, span.last + 1))
+          picture.frame,
+      ],
+    );
+  }
+
   ImportFileSettings _settingsFor(String path) {
     final kind = mediaAssetKindForPath(path);
     final resolved = resolvedImportSettings(
-      // Untouched rows answer with their seed ([_seedFor]) — without a movie's
-      // sound on a picture row's frames.
-      _settings[path] ?? _seedFor(path),
+      _answersFor(path),
       kind: kind,
       isPsd: importPathIsPsd(path),
       placing: _placing(path),
       hasActiveCut: _hasCutToPlaceIn,
       lasting: _lasting(path),
-      spot: widget.spot,
+      spot: _spotOf(path),
       runLength: _runOf(path)?.pictures.length,
     ).copyWith(intoPool: _registersOnly(path));
     // A file the pool already holds has answered the pool's question: the
@@ -762,13 +837,7 @@ class _ImportDialogState extends State<ImportDialog> {
     final run = _isApart(path)
         ? null
         : _namedRunOf(path) ?? _columnsOnePictureOf(path);
-    LayerMark said({required bool inARun}) => labelOfPickedPicture(
-      mediaFileName(path),
-      folders: SessionScratch.personsFoldersOf(path),
-      letters: _lettersFor(path),
-      inARun: inARun,
-    );
-    final byName = said(inARun: false);
+    final byName = _labelTheNamesSay(path);
     if (run == null || byName != LayerMark.none) {
       return byName;
     }
@@ -779,9 +848,25 @@ class _ImportDialogState extends State<ImportDialog> {
     )) {
       final DigitalSheetBlock block when block == DigitalSheetBlock.cell =>
         block.bornLabel,
-      _ => said(inARun: true),
+      _ => _labelTheNamesSay(path, inARun: true),
     };
   }
+
+  /// The colour label [path]'s names say ([labelOfPickedPicture]) — where they
+  /// say none, the one a run is born with when it is asked for one's.
+  LayerMark _labelTheNamesSay(String path, {bool inARun = false}) =>
+      labelOfPickedPicture(
+        mediaFileName(path),
+        folders: SessionScratch.personsFoldersOf(path),
+        letters: _lettersFor(path),
+        inARun: inARun,
+      );
+
+  /// [path] as a picture's name is read ([pictureNamesOf]).
+  static PictureNamed _namedAs(String path) => (
+    name: mediaFileNameParts(path).name,
+    folder: SessionScratch.personsFolderOf(path),
+  );
 
   /// What the row of [path]'s [run] is called, wearing [mark] — by the names
   /// of the FILES, the letters of a correction in it, without one. A
@@ -793,10 +878,7 @@ class _ImportDialogState extends State<ImportDialog> {
     LayerMark mark = LayerMark.none,
     ReviseLetters? letters,
   }) => pictureNamesOf(
-    (
-      name: mediaFileNameParts(path).name,
-      folder: SessionScratch.personsFolderOf(path),
-    ),
+    _namedAs(path),
     mark: mark,
     letters: _lettersFor(path, of: letters),
     runLetters: run.letters,
@@ -1526,9 +1608,9 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// Whether [path]'s row makes a row to wear a colour label: a placed
   /// picture's — a sound lands on the SE rows, a file only registered lands
-  /// nowhere, and frames dropped on a row make none.
+  /// nowhere, and pictures that become a row's cels make none.
   bool _asksLabel(String path) =>
-      _placing(path) && _placesPicture(path) && widget.spot is! RowFramesSpot;
+      _placing(path) && _placesPicture(path) && _spotOf(path)?.celsOf == null;
 
   /// [edit] made to the colour label of the rows [keys] that are asked one,
   /// each on its own ([LayerMarkEdit]).
@@ -2089,9 +2171,13 @@ class _ImportDialogState extends State<ImportDialog> {
         return false;
       }
       final inItsSheets = _followsItsSheet(path) && sheets.openCutOf(path);
-      // The spot is one of the open cut's.
-      final spot = inItsSheets ? null : sheets.spot;
-      await _placeOneFile(path, tally, within, spot: spot);
+      final fills = switch (_spotOf(path)) {
+        final BlankCelsSpot blank => blank,
+        _ => null,
+      };
+      // The drop's spot is one of the open cut's, and not of a row there.
+      final spot = inItsSheets || fills != null ? null : sheets.spot;
+      await _placeOneFile(path, tally, within, spot: fills ?? spot);
       sheets.landed(onTheirSheets: inItsSheets);
       // The next file lands where this one ended (🗣️F-702-Q3 「고른 것
       // 전부를 풀의 순서대로 이어 놓기」).
@@ -2436,6 +2522,9 @@ class _ImportDialogState extends State<ImportDialog> {
     if (importPathIsPsd(path) && settings.psd == PsdPlaceMode.expand) {
       return _expandSheets(into, path, tally, fileReport);
     }
+    if (into.spot is BlankCelsSpot) {
+      return _fillBlankCels(into, path, tally, fileReport);
+    }
     if (_runKeptOf(path) != null) {
       return _placeRun(into, path, tally, fileReport);
     }
@@ -2494,38 +2583,17 @@ class _ImportDialogState extends State<ImportDialog> {
   /// pictures or more through the run's door
   /// (`ProjectImportDoors.importPictureRun`) as one layer's frames, one
   /// through a picture's ([_placePicture]) — alone, as a picture always
-  /// came in, whichever picture IN and OUT stood on. Every picture is
-  /// waited for as the picked one is: one that never arrives is named and
-  /// left out.
-  ///
-  /// Each picture is read twice before it is baked — waited for, then read
-  /// for the fold, or by a picture's door where it stands alone — and both
-  /// count in the reading stretch, a half each (🗣️F-679: 「처음
-  /// 임포트하는중의 0%가 김」).
+  /// came in, whichever picture IN and OUT stood on.
   Future<bool> _placeRun(
     _Landing into,
     String path,
     _ImportTally tally,
     _FileReport fileReport,
   ) async {
-    final files = <({String path, String label})>[];
-    final kept = _runKeptOf(path)!;
-    for (final (index, picture) in kept.indexed) {
-      final file = _runPicturePath(path, picture);
-      // Every picture of the run reads before it is placed, the law the
-      // picked one already went through ([_readsForPlacement]).
-      if (!mounted) {
-        return false;
-      }
-      final reads =
-          mediaFileName(file) == mediaFileName(path) ||
-          await _readsForPlacement(file, tally);
-      fileReport.reading(doneShare(index + 1, kept.length) / 2);
-      if (reads) {
-        files.add((path: file, label: picture.frame));
-      }
+    final files = await _runThatReads(path, tally, fileReport);
+    if (files == null) {
+      return false;
     }
-    fileReport.readAgain(1 / 2);
     if (files.length == 1 && _togetherRunOf(path) == null) {
       return _placePicture(into, files.single.path, fileReport);
     }
@@ -2546,6 +2614,81 @@ class _ImportDialogState extends State<ImportDialog> {
       onRenderProgress: fileReport.rendered,
       onCelFailed: fileReport.failed.add,
     );
+  }
+
+  /// [path]'s pictures drawn on the blank cels of the row [into]'s spot says
+  /// (`ProjectImportDoors.fillBlankCels`): its run's, as its span keeps it,
+  /// or its own. The ones the row has no cel for are named: they are in the
+  /// row, on no frame.
+  Future<bool> _fillBlankCels(
+    _Landing into,
+    String path,
+    _ImportTally tally,
+    _FileReport fileReport,
+  ) async {
+    final files = _runKeptOf(path) == null
+        ? [(path: path, label: _framesNamedBy(path).frames.single)]
+        : await _runThatReads(path, tally, fileReport);
+    if (files == null) {
+      return false;
+    }
+    final row = into.spot!.celsOf!;
+    final filled = await into.session.importDoors.fillBlankCels(
+      files: files,
+      row: row,
+      fit: into.settings.fit,
+      onRenderProgress: fileReport.rendered,
+    );
+    if (filled == null) {
+      return false;
+    }
+    fileReport.failed.addAll(filled.failed);
+    if (filled.onNoFrame.isNotEmpty) {
+      _warnOf(
+        tally,
+        path,
+        (name) => AppText.strings.imCelsOnNoFrame(
+          name,
+          into.session.layerById(row)?.name ?? '',
+          filled.onNoFrame.join(', '),
+        ),
+      );
+    }
+    return true;
+  }
+
+  /// [path]'s run as its span keeps it, each picture waited for as the picked
+  /// one is: one that never arrives is named and left out. Null once the
+  /// window is gone.
+  ///
+  /// Each picture is read twice before it is baked — waited for, then read
+  /// for the fold, or by a picture's door where it stands alone — and both
+  /// count in the reading stretch, a half each (🗣️F-679: 「처음
+  /// 임포트하는중의 0%가 김」).
+  Future<List<({String path, String label})>?> _runThatReads(
+    String path,
+    _ImportTally tally,
+    _FileReport fileReport,
+  ) async {
+    final files = <({String path, String label})>[];
+    final kept = _runKeptOf(path)!;
+    for (final (index, picture) in kept.indexed) {
+      final file = _runPicturePath(path, picture);
+      // Every picture of the run reads before it is placed, the law the
+      // picked one already went through ([_readsForPlacement]).
+      if (!mounted) {
+        return null;
+      }
+      final reads =
+          mediaFileName(file) == mediaFileName(path) ||
+          await _readsForPlacement(file, tally);
+      fileReport.reading(doneShare(index + 1, kept.length) / 2);
+      if (reads) {
+        files.add((path: file, label: picture.frame));
+      }
+    }
+    fileReport.readAgain(1 / 2);
+    return files;
   }
 
   /// A MOVIE's door (미디어 배치 라운드 6). What lands is the 「소리」
@@ -3334,7 +3477,7 @@ class _ImportDialogState extends State<ImportDialog> {
           isPsd: importPathIsPsd(path),
           placing: _placing(path),
           psd: _settingsFor(path).psd,
-          spot: widget.spot,
+          spot: _spotOf(path),
           together: _togetherRunOf(path) != null,
         ),
     onPick: (paths, value) => _setSettings(
@@ -3605,7 +3748,7 @@ class _ImportDialogState extends State<ImportDialog> {
         MediaAssetKind.image || MediaAssetKind.pdf => true,
         _ => false,
       } &&
-      widget.spot is! RowFramesSpot;
+      _spotOf(path)?.celsOf == null;
 
   /// How many pictures [path]'s row places — its file's, as far as its span
   /// keeps them ([KeptSpan]) — or null while they are not read
@@ -3642,6 +3785,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// One list to change.
   List<String> get _placeRoom => [
     AppText.strings.imIntoRowCell('ABCDEFGH', 999),
+    AppText.strings.imIntoBlankCelsOf('ABCDEFGH'),
   ];
 
   /// Where each file goes: a new layer, a new cut, a new project (I-156) —
@@ -3654,6 +3798,8 @@ class _ImportDialogState extends State<ImportDialog> {
       id: _intoColumnId,
       label: AppText.strings.imInto,
       values: [
+        if (_files.any((path) => _blankCelsFor(path) != null))
+          const _IntoBlankCels(),
         ...ImportDestination.values,
         const _SoundOnSeRows(),
         const _IntoThePool(),
@@ -3662,6 +3808,7 @@ class _ImportDialogState extends State<ImportDialog> {
       labelOf: (value) => switch (value) {
         final ImportDestination into => importIntoLabel(into),
         final ImportLayerSpot dropped => _spotLabel(dropped),
+        _IntoBlankCels() => AppText.strings.imIntoBlankCels,
         _SoundOnSeRows() => AppText.strings.imIntoSeRow,
         // The pool by its panel's name.
         _IntoThePool() => AppText.strings.panelMedia,
@@ -3669,12 +3816,17 @@ class _ImportDialogState extends State<ImportDialog> {
         _ => '',
       },
       keepsRoomFor: _placeRoom,
-      // The cut of the sheet a picture came with, by its name: what a new
-      // layer is one of there.
-      wordOf: (path, value) =>
-          value == ImportDestination.activeCutLayer && _placesPicture(path)
-          ? _sheetRows.cutOfPictures(path)
-          : null,
+      // The row whose cels they are, and the cut of the sheet a picture came
+      // with, by its name: what a new layer is one of there.
+      wordOf: (path, value) => switch (value) {
+        _IntoBlankCels() => switch (_blankCelsFor(path)) {
+          final spot? => _spotLabel(spot),
+          null => null,
+        },
+        ImportDestination.activeCutLayer when _placesPicture(path) =>
+          _sheetRows.cutOfPictures(path),
+        _ => null,
+      },
       // A sound's place is the SE rows' own rule (유저 2026-09-11: 「SE1부터
       // … 겹치지 않는 … 기존 SE행 … 없으면 새 SE행」) — the one placement a
       // sound has.
@@ -3682,6 +3834,8 @@ class _ImportDialogState extends State<ImportDialog> {
           ? const _IntoThePool()
           : _landsAsSound(path)
           ? (spot is SeCellSpot ? spot : const _SoundOnSeRows())
+          : _spotOf(path) is BlankCelsSpot
+          ? const _IntoBlankCels()
           : _answeredSpot ?? _settingsFor(path).into,
       appliesTo: (path) => true,
       enabledFor: (path, value) => switch (value) {
@@ -3693,19 +3847,29 @@ class _ImportDialogState extends State<ImportDialog> {
           widget.session.importLanding.newCutLanding(widget.spot) != null,
         _ => true,
       },
-      onPick: (paths, value) => _setSettings(
-        paths,
-        (settings) => switch (value) {
-          _IntoThePool() => settings.copyWith(intoPool: true),
-          final ImportDestination into => settings.copyWith(
-            into: into,
-            intoPool: false,
-          ),
-          _ => settings.copyWith(intoPool: false),
-        },
-      ),
+      onPick: (paths, value) =>
+          _setSettings(paths, (settings) => _sentTo(value, settings)),
     );
   }
+
+  /// [settings] with their 「넣을 곳」 answered [value].
+  static ImportFileSettings _sentTo(
+    Object? value,
+    ImportFileSettings settings,
+  ) => switch (value) {
+    _IntoThePool() => settings.copyWith(intoPool: true),
+    _IntoBlankCels() => settings.copyWith(
+      into: ImportDestination.activeCutLayer,
+      intoPool: false,
+      fillsBlankCels: true,
+    ),
+    final ImportDestination into => settings.copyWith(
+      into: into,
+      intoPool: false,
+      fillsBlankCels: false,
+    ),
+    _ => settings.copyWith(intoPool: false),
+  };
 
   /// The drop's place when it answered the cut, shown locked; the canvas's
   /// spot is a default and leaves the cut to the 「넣을 곳」 column
@@ -3736,6 +3900,7 @@ class _ImportDialogState extends State<ImportDialog> {
       return [answering];
     }
     return [
+      if (_blankCelsFor(path) != null) const _IntoBlankCels(),
       ...ImportDestination.inThisProject,
       if (widget.projects != null) ImportDestination.newProject,
       const _IntoThePool(),
@@ -3753,6 +3918,9 @@ class _ImportDialogState extends State<ImportDialog> {
         widget.session.layerById(layerId)?.name ?? '',
         frameIndex + 1,
       ),
+    BlankCelsSpot(:final layerId) => AppText.strings.imIntoBlankCelsOf(
+      widget.session.layerById(layerId)?.name ?? '',
+    ),
     SeCellSpot(:final layerId, :final shownCell) =>
       AppText.strings.imIntoRowCell(
         widget.session.activeTrack.seLayers

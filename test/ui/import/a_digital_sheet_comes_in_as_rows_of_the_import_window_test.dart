@@ -11,11 +11,13 @@ import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/import/import_destination.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/sheet_laying_settings.dart';
@@ -30,6 +32,7 @@ import 'package:anicel/src/services/import/import_layer_spot.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/import/import_file_settings.dart';
 import 'package:anicel/src/ui/import/import_file_table.dart';
 import 'package:anicel/src/ui/menu/opened_files_door.dart'
     show intoTheImportWindow, sortOpened;
@@ -42,7 +45,11 @@ import '../../helpers/a_session_of_painted_rows.dart'
     show redOfCel, standUpTheCanvasOn;
 import '../../helpers/cloud_placeholder.dart';
 import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/import_preview_probe.dart';
+import '../../helpers/import_span.dart';
 import '../../helpers/import_warnings.dart';
+import '../../helpers/psd_fixture.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
@@ -952,6 +959,289 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  // 🗣️유저 2026-12-22 (-Q2): 「빈 셀에 채운다」 · 「클튜동작 확인하면서」.
+  group('🎯pictures of a row that is there and not drawn', () {
+    /// A cut a sheet was laid on with no pictures: A shows 1 · 2 · 1.
+    Cut timed() => cut('1', [
+      row('A', [('1', 6), ('2', 6), ('1', 12)]),
+      row('B', [('1', 24)]),
+    ]);
+    const timing = ['0+6 1', '6+6 2', '12+12 1'];
+
+    /// The window on [paths] over [timed], with a canvas to draw on.
+    Future<EditorSessionManager> brought(
+      WidgetTester tester,
+      List<String> paths, {
+      List<Cut>? cuts,
+      void Function(EditorSessionManager session)? before,
+    }) => open(
+      tester,
+      paths,
+      cuts: cuts ?? [timed()],
+      before: (session) {
+        final first = session.requireActiveCut.layers.first;
+        standUpTheCanvasOn(
+          session,
+          session.brushFrameKeyForCut(
+            session.requireActiveCut,
+            first.id,
+            first.frames.first.id,
+          ),
+        );
+        before?.call(session);
+      },
+    );
+
+    /// The red each cel of the row [id] is drawn in, by its name.
+    Map<String?, int> drawnIn(EditorSessionManager session, String id) => {
+      for (final cel in session.layerById(LayerId(id))!.frames)
+        cel.name: redOfCel(session, LayerId(id), cel.id),
+    };
+
+    testWidgets('go in its blank cels, the timing as it was — in one undo '
+        'step', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A0001', 'A0002']);
+      late Project before;
+      final session = await brought(
+        tester,
+        pictures,
+        before: (session) => before = session.repository.requireProject(),
+      );
+      final key = pictures.first;
+      expect(says(tester, 'into', key), strings.imIntoBlankCelsOf('A'));
+      expect(says(tester, 'bake', key), strings.commonOn);
+      expect(says(tester, 'option', key), '—', reason: 'a row that is there');
+      expect(table(tester).labelOf!(key)!.asked, isFalse);
+
+      await import(tester);
+      expect(find.byType(ImportDialog), findsNothing);
+      expect(session.repository.requireProject(), before);
+      expect(drawnIn(session, 'row-A'), {'1': 0x10, '2': 0x11});
+      expect(session.activeLayerId, const LayerId('row-A'));
+
+      session.historyManager.undo();
+      expect(drawnIn(session, 'row-A'), {'1': 0, '2': 0});
+      expect(
+        session.historyManager.canUndo,
+        isFalse,
+        reason: 'one press, one step',
+      );
+      session.historyManager.redo();
+      expect(drawnIn(session, 'row-A'), {'1': 0x10, '2': 0x11});
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('one alone goes in its own', (tester) async {
+      final alone = (await tester.runAsync(
+        () => writeSolidPng(temp, 'B1.png', rgba: 0x212233FF),
+      ))!;
+      final session = await brought(tester, [alone]);
+      expect(says(tester, 'into', alone), strings.imIntoBlankCelsOf('B'));
+      await import(tester);
+      expect(session.requireActiveCut.layers, hasLength(2));
+      expect(drawnIn(session, 'row-B'), {'1': 0x21});
+    });
+
+    testWidgets('and one there is no cel for is in the row on no frame, and '
+        'said', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A2', 'A3']);
+      final session = await brought(tester, pictures);
+      await import(tester);
+      final came = session.layerById(const LayerId('row-A'))!;
+      expect(blocks(came), timing);
+      expect(drawnIn(session, 'row-A'), {'1': 0, '2': 0x10, '3': 0x11});
+      final notice = await openImportWarnings(tester);
+      expect(
+        find.descendant(of: notice, matching: find.textContaining('3')),
+        findsWidgets,
+      );
+      session.historyManager.undo();
+      expect(session.layerById(const LayerId('row-A'))!.frames, hasLength(2));
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('are a layer of their own where the person says so', (
+      tester,
+    ) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2']);
+      final session = await brought(tester, pictures);
+      final key = pictures.first;
+      await answer(tester, 'into', key, ImportDestination.activeCutLayer.name);
+      expect(says(tester, 'into', key), strings.imIntoNewLayer);
+      expect(table(tester).labelOf!(key)!.asked, isTrue);
+      expect(
+        [for (final answer in answers(tester, 'into', key)) '$answer'],
+        contains('blank-cels'),
+        reason: 'and may be sent back',
+      );
+      await import(tester);
+      expect(session.requireActiveCut.layers, hasLength(3));
+      expect(drawnIn(session, 'row-A'), {'1': 0, '2': 0});
+    });
+
+    testWidgets('sent to a new cut they may be sent back, and go in the '
+        'cels', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2']);
+      final session = await brought(tester, pictures);
+      final key = pictures.first;
+      await answer(tester, 'into', key, ImportDestination.newCut.name);
+      expect(says(tester, 'into', key), strings.imIntoNewCut);
+      await answer(tester, 'into', key, 'blank-cels');
+      expect(says(tester, 'into', key), strings.imIntoBlankCelsOf('A'));
+      await import(tester);
+      expect(drawnIn(session, 'row-A'), {'1': 0x10, '2': 0x11});
+      expect(session.activeTrack.cuts, hasLength(1));
+    });
+
+    testWidgets('as far as their span keeps them — one drawn already is none '
+        'of those that come in', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2', 'A3']);
+      final session = await brought(
+        tester,
+        pictures,
+        cuts: [
+          cut('1', [
+            row('A', [('3', 6), ('1', 6), ('2', 12)]),
+          ]),
+        ],
+        before: (session) {
+          session.selectLayer(const LayerId('row-A'));
+          inkTheCurrentCel(session);
+        },
+      );
+      final key = pictures.first;
+      expect(says(tester, 'into', key), strings.imIntoNewLayer);
+      await keepImportSpan(tester, 1, 2);
+      expect(says(tester, 'into', key), strings.imIntoBlankCelsOf('A'));
+      final inked = drawnIn(session, 'row-A')['3'];
+      await import(tester);
+      expect(
+        drawnIn(session, 'row-A'),
+        {'3': inked, '1': 0x10, '2': 0x11},
+      );
+    });
+
+    testWidgets('fitted as their row says', (tester) async {
+      final small = (await tester.runAsync(
+        () => writeSolidPng(
+          temp,
+          'B1.png',
+          rgba: 0x212233FF,
+          width: 2,
+          height: 2,
+        ),
+      ))!;
+      final session = await brought(tester, [small]);
+      await answer(tester, 'fit', small, MediaFitMode.stretch.name);
+      await import(tester);
+      expect(drawnIn(session, 'row-B'), {'1': 0x21});
+    });
+
+    testWidgets('a drop says where they go, and a row of one picture has no '
+        'cels to fill', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2']);
+      await open(
+        tester,
+        pictures,
+        cuts: [timed()],
+        spot: const LayerSlotSpot(1),
+      );
+      List<String> offered() => [
+        for (final answer in answers(tester, 'into', pictures.first)) '$answer',
+      ];
+      expect(offered(), isNot(contains('blank-cels')));
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      await open(
+        tester,
+        pictures,
+        cuts: [
+          cut('1', [
+            row('A', [('1', 24)]).copyWith(kind: LayerKind.image),
+          ]),
+        ],
+      );
+      expect(offered(), isNot(contains('blank-cels')));
+      expect(
+        [
+          for (final answer
+              in table(tester)
+                  .columns
+                  .singleWhere((column) => column.id == 'into')
+                  .values)
+            '$answer',
+        ],
+        isNot(contains('blank-cels')),
+        reason: 'nor in the header\'s list',
+      );
+    });
+
+    testWidgets('a stack that comes in as its layers fills none, and merged '
+        'it does', (tester) async {
+      final psd = (await tester.runAsync(() async {
+        final file = File('${temp.path}/B1.psd');
+        await file.writeAsBytes(
+          buildPsd(
+            width: 4,
+            height: 4,
+            layers: [
+              PsdTestLayer(
+                name: 'art',
+                left: 0,
+                top: 0,
+                right: 4,
+                bottom: 4,
+                planes: psdSolidPlanes(4, 4, [10, 20, 30]),
+              ),
+            ],
+            compositePlanes: psdSolidPlanes(4, 4, [10, 20, 30]),
+          ),
+        );
+        return file.path;
+      }))!;
+      await brought(tester, [psd]);
+      // Its preview reads it whole: let go of only once it is shown.
+      expect(
+        await settleAsync(tester, () => tester.importPreviewImage != null),
+        isTrue,
+      );
+      expect(says(tester, 'into', psd), strings.imIntoNewLayer);
+      await answer(tester, 'option', psd, PsdPlaceMode.merge.name);
+      expect(says(tester, 'into', psd), strings.imIntoBlankCelsOf('B'));
+    });
+
+    testWidgets('🚨are one where any cel of theirs is drawn, and it is not '
+        'written over', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2']);
+      final session = await brought(
+        tester,
+        pictures,
+        before: (session) {
+          session.selectLayer(const LayerId('row-A'));
+          inkTheCurrentCel(session);
+        },
+      );
+      final key = pictures.first;
+      expect(says(tester, 'into', key), strings.imIntoNewLayer);
+      expect(
+        [for (final answer in answers(tester, 'into', key)) '$answer'],
+        isNot(contains('blank-cels')),
+      );
+      final inked = drawnIn(session, 'row-A');
+      await import(tester);
+      expect(session.requireActiveCut.layers, hasLength(3));
+      expect(drawnIn(session, 'row-A'), inked);
+    });
+
+    testWidgets('and with a sheet beside them they are the sheet\'s, on a row '
+        'of their own', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2']);
+      final sheet = writeXdts('c1.xdts', timed());
+      await brought(tester, [...pictures, sheet]);
+      expect(says(tester, 'into', pictures.first), isNot(contains('A · ')));
+    });
   });
 
   testWidgets('a sheet switched off leaves the pictures as they come in '

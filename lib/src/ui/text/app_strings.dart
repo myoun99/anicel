@@ -2249,6 +2249,8 @@ enum AppStrings {
   String get imFitStretch => _s('imFitStretch');
   String get imIntoNewLayer => _s('imIntoNewLayer');
   String get imIntoSeRow => _s('imIntoSeRow');
+  String get imIntoBlankCels => _s('imIntoBlankCels');
+  String imIntoBlankCelsOf(String row) => '$row · $imIntoBlankCels';
   String imIntoRowCell(String row, int frame) => _s('imIntoRowCellTemplate')
       .replaceAll('{row}', row)
       .replaceAll('{frame}', '$frame');
@@ -2726,6 +2728,14 @@ enum AppStrings {
   String get imRowsNotOnSheetHide => _s('imRowsNotOnSheetHide');
   String get imRowsNotOnSheetDelete => _s('imRowsNotOnSheetDelete');
   String get imRowsNotOnSheetHoldPictures => _s('imRowsNotOnSheetHoldPictures');
+
+  /// The pictures of [name] the row [row] had no cel for, by their numbers
+  /// ([cels]): in the row, on no frame.
+  String imCelsOnNoFrame(String name, String row, String cels) =>
+      _s('imCelsOnNoFrameTemplate')
+          .replaceAll('{name}', name)
+          .replaceAll('{row}', row)
+          .replaceAll('{cels}', cels);
 
   /// The sounds a laid sheet has no line for, by their files.
   String imSheetSoundsLost(String sheet, String sounds) => _s(
@@ -4262,6 +4272,7 @@ enum AppStrings {
     'imFitStretch': 'Stretch, ignore ratio',
     'imIntoNewLayer': 'New layer',
     'imIntoSeRow': 'SE row',
+    'imIntoBlankCels': 'Blank cels',
     'imIntoRowCellTemplate': '{row} · frame {frame}',
     'imIntoNewCut': 'New cut',
     'imIntoNewProject': 'New project',
@@ -4557,6 +4568,9 @@ enum AppStrings {
     'imRowsNotOnSheetHide': 'Hide other layers',
     'imRowsNotOnSheetDelete': 'Delete other layers',
     'imRowsNotOnSheetHoldPictures': 'Delete (has drawings)',
+    'imCelsOnNoFrameTemplate':
+        '{name}: no cel of {row} is called so — added to the layer, on no '
+        'frame: {cels}',
     'imSheetSoundsLostTemplate':
         '{name}: no line on the sheet for these sounds, so they came off — '
         '{sounds}',
@@ -6535,6 +6549,7 @@ enum AppStrings {
     'imFitStretch': '比率を無視して伸ばす',
     'imIntoNewLayer': '新規レイヤー',
     'imIntoSeRow': 'SE行',
+    'imIntoBlankCels': '空セル',
     'imIntoRowCellTemplate': '{row} · {frame}コマ目',
     'imIntoNewCut': '新規カット',
     'imIntoNewProject': '新規プロジェクト',
@@ -6941,6 +6956,8 @@ enum AppStrings {
     'imRowsNotOnSheetHide': '他のレイヤーを非表示',
     'imRowsNotOnSheetDelete': '他のレイヤーを削除',
     'imRowsNotOnSheetHoldPictures': '削除(絵があります)',
+    'imCelsOnNoFrameTemplate':
+        '{name}: {row} に同じ番号のセルがないため、タイムラインには置かずレイヤーに追加しました — {cels}',
     'imSheetSoundsLostTemplate':
         '{name}: シートに対応するセリフがないため、音声が外れました — {sounds}',
     'brExportNotWrittenTemplate': 'ブラシファイルを書き込めませんでした: {error}',
@@ -8954,6 +8971,7 @@ enum AppStrings {
     'imFitStretch': '비율 무시 늘림',
     'imIntoNewLayer': '새 레이어',
     'imIntoSeRow': 'SE 행',
+    'imIntoBlankCels': '빈 셀',
     'imIntoRowCellTemplate': '{row} · {frame}번 칸',
     'imIntoNewCut': '새 컷',
     'imIntoNewProject': '새 프로젝트',
@@ -9356,6 +9374,8 @@ enum AppStrings {
     'imRowsNotOnSheetHide': '나머지 레이어 숨기기',
     'imRowsNotOnSheetDelete': '나머지 레이어 지우기',
     'imRowsNotOnSheetHoldPictures': '지우기(그림이 있음)',
+    'imCelsOnNoFrameTemplate':
+        '{name}: {row}에 같은 번호의 셀이 없어, 타임라인에는 놓지 않고 레이어에만 넣었습니다 — {cels}',
     'imSheetSoundsLostTemplate':
         '{name}: 시트에 맞는 대사가 없어 소리가 빠졌습니다 — {sounds}',
     'brExportNotWrittenTemplate': '브러시 파일을 쓰지 못했습니다: {error}',
@@ -11569,6 +11589,7 @@ enum AppStrings {
     'imFitStretch': 'Étirer, proportions ignorées',
     'imIntoNewLayer': 'Nouveau calque',
     'imIntoSeRow': 'Ligne SE',
+    'imIntoBlankCels': 'Cellulos vides',
     'imIntoRowCellTemplate': '{row} · image {frame}',
     'imIntoNewCut': 'Nouveau plan',
     'imIntoNewProject': 'Nouveau projet',
@@ -11991,6 +12012,9 @@ enum AppStrings {
     'imRowsNotOnSheetHide': 'Masquer les autres calques',
     'imRowsNotOnSheetDelete': 'Supprimer les autres calques',
     'imRowsNotOnSheetHoldPictures': 'Supprimer (avec dessins)',
+    'imCelsOnNoFrameTemplate':
+        '{name} : aucun cellulo de {row} ne porte ces numéros — ajoutés au '
+        'calque, sur aucune image : {cels}',
     'imSheetSoundsLostTemplate':
         '{name} : aucune réplique de la feuille pour ces sons, ils ont été '
         'retirés — {sounds}',
@@ -13937,6 +13961,7 @@ enum AppStrings {
     'imFitStretch': '忽略比例拉伸',
     'imIntoNewLayer': '新图层',
     'imIntoSeRow': 'SE 行',
+    'imIntoBlankCels': '空赛璐珞',
     'imIntoRowCellTemplate': '{row} · 第{frame}格',
     'imIntoNewCut': '新镜头',
     'imIntoNewProject': '新建项目',
@@ -14332,6 +14357,8 @@ enum AppStrings {
     'imRowsNotOnSheetHide': '隐藏其他图层',
     'imRowsNotOnSheetDelete': '删除其他图层',
     'imRowsNotOnSheetHoldPictures': '删除（有画面）',
+    'imCelsOnNoFrameTemplate':
+        '{name}：{row} 中没有相同编号的赛璐珞，未放到时间轴上，仅添加到图层 — {cels}',
     'imSheetSoundsLostTemplate':
         '{name}：摄影表中没有对应的台词，声音已移除 — {sounds}',
     'brExportNotWrittenTemplate': '无法写入画笔文件：{error}',

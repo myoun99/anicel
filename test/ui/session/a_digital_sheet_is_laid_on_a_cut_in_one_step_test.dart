@@ -142,15 +142,19 @@ void main() {
       if (!exposure.ghost) at: exposure.length!,
   };
 
-  testWidgets('🎯a new project\'s blank A writes no mark on its sheets until it '
-      'is drawn on — and its sheet laid on it changes nothing', (tester) async {
+  testWidgets('🎯a blank frame nobody named writes no mark on the sheets until '
+      'it is drawn on — and the sheet laid on it changes nothing', (
+    tester,
+  ) async {
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
+    s.createDrawingAtCurrentFrame();
     final open = s.requireActiveCut;
+    final blank = open.layers.firstWhere((row) => row.name == 'A');
     expect(
-      open.layers.firstWhere((row) => row.name == 'A').timeline,
-      hasLength(1),
-      reason: 'premise: it starts with a drawing',
+      (blank.timeline.values.single.length, blank.frames.single.celNumber),
+      (1, null),
+      reason: 'premise',
     );
     List<String> sheets() => [
       cutXdtsContent(s, cut: open, half: XdtsSheetHalf.genga, cutStartFrame: 0),

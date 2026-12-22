@@ -39,8 +39,10 @@ import '../../models/timeline_coverage.dart';
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../models/transform_pose.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
+import '../../services/brush_frame_editing_coordinator.dart';
 import '../../services/brush_frame_store.dart' show CelRead;
 import '../../services/cels_ahead.dart' show CelsReadFirst;
+import '../../services/commands/cel_picture_replace_command.dart';
 import '../../services/commands/link_mirror.dart' show linkMirrorRows;
 import '../../services/commands/rasterize_layer_reference_command.dart';
 import '../../services/commands/swap_layer_reference_command.dart';
@@ -53,6 +55,7 @@ import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/editing/layer_merge_plan.dart'
     show kindShowingCelsAt, tailedName;
 import '../../services/editing/timeline_showing.dart';
+import '../../services/import/blank_cels.dart' show celsDrawnBy;
 import '../../services/import/import_layer_spot.dart';
 import '../../services/import/cel_picture.dart';
 import '../../services/import/media_identity_reader.dart';
@@ -225,6 +228,7 @@ class ProjectImportDoors {
     required AudioConformStore conforms,
     required ProjectFrameRate Function() frameRate,
     required HoldMediaBytes holdBytes,
+    required BrushFrameEditingCoordinator? Function() editing,
   }) : _project = project,
        _changes = changes,
        _renderCaches = renderCaches,
@@ -233,7 +237,8 @@ class ProjectImportDoors {
        _pool = pool,
        _conforms = conforms,
        _frameRate = frameRate,
-       _holdBytes = holdBytes;
+       _holdBytes = holdBytes,
+       _editing = editing;
 
   final ProjectAccess _project;
   final ChangeSink _changes;
@@ -255,6 +260,10 @@ class ProjectImportDoors {
   final MediaPool _pool;
   final AudioConformStore _conforms;
   final ProjectFrameRate Function() _frameRate;
+
+  /// The canvas's editing of cels, which an undo of a picture goes through
+  /// (`PixelEditing.coordinator`).
+  final BrushFrameEditingCoordinator? Function() _editing;
 
   /// Where a medium's bytes are — the project's own copy first
   /// (`ProjectFile.holdMediaBytes`). 🪦Every door here read the file at the
@@ -558,6 +567,103 @@ class ProjectImportDoors {
           : (bake) => onCelFailed(bake.sourceFrameIndex),
     );
     return true;
+  }
+
+  /// [files]' pictures drawn on the blank cels of [spot]'s row, each on the
+  /// one it is called as ([celsDrawnBy]) — the cel's name and its blocks as
+  /// they are, and its picture an undo step's, unlike one a new row is born
+  /// with. One the row has no cel for is a cel of its own, on no frame.
+  ///
+  /// Answers the numbers of those, and which of [files] did not bake, by
+  /// their places — or null where the row takes none of the pictures.
+  Future<({List<String> onNoFrame, List<int> failed})?> fillBlankCels({
+    required List<({String path, String label})> files,
+    required LayerId row,
+    required MediaFitMode fit,
+    void Function(int done, int total)? onRenderProgress,
+  }) async {
+    final coordinator = _editing();
+    final cut = files.isEmpty
+        ? null
+        : _landing
+              .arriveAt(
+                ImportDestination.activeCutLayer,
+                path: files.first.path,
+                spot: BlankCelsSpot(row),
+              )
+              ?.targetCut;
+    if (coordinator == null || cut == null) {
+      return null;
+    }
+    final layer = cut.layers.byId(row)!;
+    final labels = [for (final file in files) file.label];
+    final cels = _celsOfTheRowFor(labels, layer);
+    final failed = <int>[];
+    await _bakeLandedCels(
+      cut.id,
+      layer,
+      [
+        for (final (at, file) in files.indexed)
+          PlannedCelBake(
+            cutId: cut.id,
+            layerId: row,
+            frameId: cels[at].id,
+            sourceFile: normalizedMediaPath(file.path),
+            sourceFrameIndex: at,
+          ),
+      ],
+      rowId: row,
+      standing: _atTheFit(fit),
+      pictureOf: (bake, _) => _ownedStillOf(bake.sourceFile),
+      atOnce: picturesAtOnce,
+      onProgress: onRenderProgress,
+      onFailed: (bake) => failed.add(bake.sourceFrameIndex),
+      lay: (cel, picture) => _project.historyManager.execute(
+        CelPictureReplaceCommand(
+          coordinator: coordinator,
+          frameKey: cel,
+          picture: picture,
+          cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+          description: 'Import',
+        ),
+      ),
+    );
+    return (
+      onNoFrame: [
+        for (final (at, cel) in cels.indexed)
+          if (cel.made) labels[at],
+      ],
+      failed: failed,
+    );
+  }
+
+  /// The cel of [row] each picture of [labels] is the drawing of — the ones it
+  /// has none for made, in its bank.
+  List<({FrameId id, bool made})> _celsOfTheRowFor(
+    List<String> labels,
+    Layer row,
+  ) {
+    final mint = _landing.idMint();
+    final cels = [
+      for (final cel in celsDrawnBy(labels, row: row))
+        (id: cel ?? mint.nextFrameId(row.id), made: cel == null),
+    ];
+    if (cels.any((cel) => cel.made)) {
+      _project.historyManager.execute(
+        UpdateLayerTimelineCommand(
+          repository: _project.repository,
+          before: row,
+          after: row.copyWith(
+            frames: [
+              ...row.frames,
+              for (final (at, cel) in cels.indexed)
+                if (cel.made) Frame(id: cel.id, duration: 1, name: labels[at]),
+            ],
+          ),
+        ),
+      );
+    }
+    return cels;
   }
 
   /// What the fold reads of each of [sources]' pictures ([_printOf]), and
@@ -2016,8 +2122,7 @@ class ProjectImportDoors {
 
   /// The row a [spot] names, when it names one — frames let go of on a
   /// row are that row's cels.
-  LayerId? _rowOf(ImportLayerSpot? spot) =>
-      spot is RowFramesSpot ? spot.layerId : null;
+  LayerId? _rowOf(ImportLayerSpot? spot) => spot?.celsOf;
 
   /// Bakes a landed import's cels and hands the session the row to stand
   /// on — the TAIL every picture door shares (a still or a GIF, a PDF's
@@ -2031,6 +2136,10 @@ class ProjectImportDoors {
   ///
   /// Where each picture stands is [standing]'s — the placement's one rule,
   /// asked with the picture's own size ([_standingFor]).
+  ///
+  /// Each picture is a cel's that was made with the landing, which an undo
+  /// takes with it — so it is put in the store, no step of its own — or,
+  /// where the cel was there before, [lay]'s to put on it.
   ///
   /// With [onFailed], a bake that throws leaves its cel empty and is
   /// reported, and the rest go on: the structure is already committed, and
@@ -2071,6 +2180,7 @@ class ProjectImportDoors {
     pictureOf,
     void Function(int done, int total)? onProgress,
     void Function(PlannedCelBake bake)? onFailed,
+    void Function(BrushFrameKey cel, BitmapSurface picture)? lay,
     int atOnce = 1,
   }) async {
     // 🚨THE SEAT FIRST, in the run that landed the step. An edit that seats
@@ -2097,15 +2207,16 @@ class ProjectImportDoors {
               standing(bake, picture.size, cut.canvasSize),
               cut.canvasSize,
             );
-            landImportedCel(
-              _renderCaches.brushFrameStore,
-              _project.brushFrameKeyForCut(
-                cut,
-                rowId ?? bake.layerId,
-                bake.frameId,
-              ),
-              surface,
+            final cel = _project.brushFrameKeyForCut(
+              cut,
+              rowId ?? bake.layerId,
+              bake.frameId,
             );
+            if (lay == null) {
+              landImportedCel(_renderCaches.brushFrameStore, cel, surface);
+            } else {
+              lay(cel, surface);
+            }
           } on Object catch (error, stack) {
             if (onFailed == null) {
               thrown ??= (error: error, stack: stack);

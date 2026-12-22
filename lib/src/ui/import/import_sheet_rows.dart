@@ -156,6 +156,10 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
         (drawn) => pictures.every((picture) => drawn.contains(picture.frame)),
       );
 
+  /// Whether any sheet is to be laid — by the answer the person gave, as
+  /// [draws] asks it.
+  bool get anyToLay => _comingToLay.isNotEmpty;
+
   /// Whether a sheet coming in has a column called [name]: the pictures of a
   /// row called so are found by their numbers.
   bool hasAColumn(String name) => _comingToLay
