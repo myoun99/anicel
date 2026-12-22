@@ -757,28 +757,33 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
 
 /// What a read kept stays held till the lens run apart over it is through,
 /// whoever lets go of the read meanwhile: a spare that came home is the
-/// next walk's to write over. A lens of a while — the chain's picture
-/// 1536 square, radius 150 — is handed over, and while it runs the read
-/// is let go of: nothing comes home to the spares.
+/// next walk's to write over. The read is let go of in the body right
+/// behind the lens's, and nothing comes home to the spares.
+///
+/// 🚨WHILE IT RUNS BY THE THREAD'S TURNS, NOT BY THE CLOCK (card a-lens-
+/// test-loses-its-race-when-the-machine-is-busy, 2026-12-22): that a lens
+/// is through is told in a body handed over once the GPU is
+/// (`batched_then`), so a body handed over before the lens has begun is
+/// run before its end, however slow the machine. Both are handed over
+/// while the engine's thread stands — by a word of this test's, with no
+/// limit of its own as `gpu_engine_stand_hold` has. ↩️Till then the lens
+/// was made long, 1536 square at a radius of 150, and the read let go of
+/// as this thread came to it: a landing's gate on a busy machine came to
+/// it after the lens (11:10), and the landing went back 25 minutes.
 #[test]
 fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
-    let rect = TileRect { x0: 0, y0: 0, columns: 12, rows: 12 };
-    let picture = rect.pixels();
-    let tiles = || {
-        let mut pool = Pool::default();
-        pool.drawn(|x, y| texel(95, x, y), (rect.x0, rect.y0), (rect.columns, rect.rows), |_, _| Some(0));
-        Lent::alone(pool.upload(&engine).swap_remove(0))
-    };
+    let tiles = || Lent::alone(tiles_on(&engine, |x, y| texel(95, x, y)));
     let read = ChainRead::default();
     // A spare of the executor's, kept unrounded: what the read keeps.
     let first = Op::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range"));
     let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: true };
     let stored = Stored { pages: &[], sets: &[] };
-    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), rect, &[first, reading]).expect("read");
+    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), RECT, &[first, reading]).expect("read");
+    let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect: RECT, rows: Vec::new(), map: None };
 
-    let Lens { iris, fringe, light, .. } = lens();
+    let Lens { iris, radius, fringe, light, .. } = lens();
     let thirteen = [
         iris.roundness,
         iris.aspect,
@@ -788,7 +793,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
         iris.half_side[1],
         iris.side[0],
         iris.side[1],
-        150.0,
+        radius,
         fringe,
         light.gain,
         light.threshold,
@@ -796,6 +801,8 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     ];
     let (mut put, mut made) = ([0; 4], std::ptr::null_mut());
     let number = numbered();
+    let (go, stands) = std::sync::mpsc::channel::<()>();
+    engine.posted(move || stands.recv().ok());
     // SAFETY: each holds what its count says and lives till it is told;
     // the composite was made on the engine.
     let handed = unsafe {
@@ -803,7 +810,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
             &composite,
             &engine,
             &read,
-            picture.as_ptr(),
+            PICTURE.as_ptr(),
             iris.sides,
             thirteen.as_ptr(),
             light.linear,
@@ -819,7 +826,6 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
         )
     };
     assert!(handed, "{}", last_error());
-    let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect, rows: Vec::new(), map: None };
     let (home, let_go) = (engine.clone(), read.clone());
     let (tell, heard) = std::sync::mpsc::channel();
     engine.posted(move || {
@@ -828,6 +834,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
         let_go.keep(alone);
         tell.send((running, before, home.spares.bytes())).ok()
     });
+    go.send(()).expect("the thread stands");
     let (running, before, after) = heard.recv().expect("the read let go of");
     assert_eq!(told_within(number, std::time::Duration::from_secs(120)), Some(true));
     // SAFETY: made by the run, freed once.
