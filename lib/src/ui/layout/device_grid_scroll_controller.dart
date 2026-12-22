@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../timeline/axis_turn.dart' show offsetAlong;
+import '../widgets/asked_as_the_scene_is_built.dart';
 import 'device_grid.dart';
 import 'render_shifted_child.dart';
 
@@ -534,10 +535,9 @@ class _RenderStandingStill extends _RenderFollowingTheScroll {
 }
 
 /// The layer of a [_RenderFollowingTheScroll]: where the framework put it,
-/// moved by where the scroll stands as the frame is composited — so it is
-/// added to every frame's scene afresh, never retained, and what it holds
-/// is retained under it.
-class _FollowingLayer extends OffsetLayer {
+/// moved by where the scroll stands as the frame is composited
+/// ([AskedAsTheSceneIsBuilt]) — and what it holds is retained under it.
+class _FollowingLayer extends OffsetLayer with AskedAsTheSceneIsBuilt {
   _FollowingLayer(this._moveBy);
 
   final Offset Function() _moveBy;
@@ -548,12 +548,16 @@ class _FollowingLayer extends OffsetLayer {
   @override
   Offset get offset => _placed + _moveBy();
 
-  /// ⚠️Kept here rather than passed up: the inherited setter marks the layer
-  /// for the scene when the place changes, and a layer that is always added
-  /// must never be marked (an assertion says so).
+  /// Kept here rather than passed up: where it stands is asked of both.
   @override
   set offset(Offset value) => _placed = value;
 
+  /// Where it stood as the last scene was built.
+  Offset? _stood;
+
   @override
-  bool get alwaysNeedsAddToScene => true;
+  bool asksAnew() {
+    final before = _stood;
+    return (_stood = offset) != before;
+  }
 }

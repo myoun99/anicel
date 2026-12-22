@@ -572,18 +572,6 @@ class _StillLayer extends TickSceneLayer {
     if (strata != null && _stillShows(strata)) {
       _drawFrom(strata, builder);
       _noteWhoMovedAlone();
-      // A tick drawn live has stood still: taken back into its stratum in
-      // a gap in the frames ([_takeInAGap]), never in one. 🚨Asked only in
-      // a frame — a scene is built between frames too (an ancestor's
-      // `toImage`, a picture of the screen), and the gap asked there ran on
-      // a clock no frame keeps: a conte pin took a picture under eighteen
-      // suites and read a row taken in its own wait (11-23). [StaticRaster]
-      // counts its capture streak by the same law.
-      if (!strata.live.every(_moving) &&
-          SchedulerBinding.instance.schedulerPhase ==
-              SchedulerPhase.persistentCallbacks) {
-        _FrameGap.wait(this);
-      }
       return;
     }
     final dropped = strata != null;
@@ -644,6 +632,7 @@ class _StillLayer extends TickSceneLayer {
 
   /// Hands the scene [strata] in place of the region's children.
   void _drawFrom(_Strata strata, ui.SceneBuilder builder) {
+    _addWhatChanged();
     engineLayer = builder.pushOffset(
       offset.dx,
       offset.dy,
@@ -653,6 +642,41 @@ class _StillLayer extends TickSceneLayer {
     builder.pop();
     _owner._drawnFromImage = true;
     _owner._standDown = StillStandDown.none;
+  }
+
+  /// Adds the region's children as any layer does, to a scene nobody shows:
+  /// what changed is added again, what did not is kept — and every live
+  /// tick is then what the strata put between them
+  /// ([TickSceneLayer._addAsItIs]).
+  ///
+  /// 🚨OR THE REGION IS ADDED AGAIN IN EVERY FRAME FROM THE FIRST ONE A TICK
+  /// MOVED IN (card a-stroke-trails-three-times-tvpaints, 12-22). Flutter
+  /// calls a layer added only where its own parent added it: ↩️a live tick
+  /// added by the strata alone, and all the layers between it and the
+  /// region, stood as changed for as long as the strata did — and the
+  /// region with them, up to the window, handed over whole in every frame
+  /// of a stroke that changed nothing in it
+  /// ([AskedAsTheSceneIsBuilt] has what that cost).
+  void _addWhatChanged() {
+    final builder = ui.SceneBuilder();
+    addChildrenToScene(builder);
+    builder.build().dispose();
+  }
+
+  /// A tick drawn live has stood still: taken back into its stratum in a
+  /// gap in the frames ([_takeInAGap]), never in one — asked in every
+  /// frame, as a tick that stands still asks for nothing itself. 🚨And only
+  /// in a frame — a scene is built between frames too (an ancestor's
+  /// `toImage`, a picture of the screen), and the gap asked there ran on a
+  /// clock no frame keeps: a conte pin took a picture under eighteen suites
+  /// and read a row taken in its own wait (11-23). [StaticRaster] counts its
+  /// capture streak by the same law.
+  void _askForTheGap(_Strata strata) {
+    if (!strata.live.every(_moving) &&
+        SchedulerBinding.instance.schedulerPhase ==
+            SchedulerPhase.persistentCallbacks) {
+      _FrameGap.wait(this);
+    }
   }
 
   /// 🚨Runs on EVERY layer of the tree before every frame's scene is
@@ -687,6 +711,7 @@ class _StillLayer extends TickSceneLayer {
           _keepPlacement();
         }
       }
+      _askForTheGap(strata);
     }
     super.updateSubtreeNeedsAddToScene();
   }
@@ -2014,7 +2039,7 @@ class _Strata {
         pushed += 1;
       }
     }
-    tick.tick.addToScene(builder);
+    tick.tick._addAsItIs(builder);
     for (var i = 0; i < pushed; i += 1) {
       builder.pop();
     }
@@ -2217,6 +2242,11 @@ class TickSceneLayer extends OffsetLayer {
       _takenBackAt = frame;
     }
   }
+
+  /// Adds the tick as its region just added it
+  /// ([_StillLayer._addWhatChanged]).
+  void _addAsItIs(ui.SceneBuilder builder) =>
+      builder.addRetained(engineLayer!);
 
   /// Whether what the tick holds changed since its region last looked.
   bool _looked(List<Object?> held) {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data' show Float64List;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
@@ -13,6 +14,7 @@ import '../../native/screen_texture.dart';
 import '../engine_screen_texture.dart';
 import '../layout/device_grid.dart';
 import '../quiet_turns.dart' show QuietSpan, QuietTurns;
+import '../widgets/asked_as_the_scene_is_built.dart';
 import '../widgets/still_raster.dart';
 import 'axis_turn.dart' show offsetAlong;
 import 'timeline_grid_tile_picture.dart';
@@ -66,7 +68,7 @@ class TimelineGridScreenHost extends StatefulWidget {
 
   /// What of the frame up a grid's screen in the scene — [layer] — showed
   /// as the scene was last built, in its box's pixels: null where all of it
-  /// ([_RenderGridScreen._shownPart]).
+  /// ([_ScreenLayer._shownPart]).
   @visibleForTesting
   static Path? debugShownOnly(TextureLayer layer) =>
       (layer as _ScreenLayer)._shownOnly;
@@ -860,7 +862,7 @@ class _RenderGridScreen extends RenderBox {
   /// scrollable around this box, or of the growing of a panel it stands
   /// in, and a frame built is the one moment all of them are known to have
   /// come to rest.
-  ({Rect at, int id})? _composited() {
+  _ShownNow? _composited() {
     final screen = _screen;
     final (:toView, :shown) = _measured();
     if (shown.isEmpty) {
@@ -897,15 +899,15 @@ class _RenderGridScreen extends RenderBox {
       final _LaidFor up when texture.showsAFrame => (
         at: up.at,
         id: texture.textureId.value,
+        lay: up.lay,
       ),
       _ => null,
     };
   }
 
-  /// What of the frame up, laid [at], the scene shows: all of it but what
-  /// a row draws itself over it — every part it laid that the frame up does
-  /// not show ([TimelineGridScreenLaying.lay]), and the whole of a row that
-  /// lays nothing here — or null where no row draws anything itself.
+  /// What the rows draw themselves, on this box — every part of one it laid
+  /// that the frame up does not show ([TimelineGridScreenLaying.lay]), and
+  /// the whole of a row that lays nothing here.
   ///
   /// 🚨WHAT A ROW DRAWS ITSELF, THE FRAME UP DOES NOT SHOW UNDER IT (card
   /// a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-behind-
@@ -919,9 +921,8 @@ class _RenderGridScreen extends RenderBox {
   /// under a tile — the sheet — and the two are one picture laid once.
   /// ↩️Laid on whole device pixels (9dfb49d80): nearest sampling picks the
   /// same pixel wherever a fraction puts it, and nothing changed.
-  /// ⚠️Even-odd: a row's parts and the rows touch, and none overlaps.
-  Path? _shownPart(Rect at) {
-    Path? only;
+  List<Rect> _drawnItself() {
+    final all = <Rect>[];
     for (final slot in _screen._slots) {
       if (!slot.attached || !slot.hasSize) {
         continue;
@@ -932,15 +933,12 @@ class _RenderGridScreen extends RenderBox {
       if (drawn.isEmpty) {
         continue;
       }
-      only ??= Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(at);
       final toBox = slot.getTransformTo(this);
       for (final rect in drawn) {
-        only.addRect(MatrixUtils.transformRect(toBox, rect));
+        all.add(MatrixUtils.transformRect(toBox, rect));
       }
     }
-    return only;
+    return all;
   }
 
   /// Whether a row that lays here stands elsewhere on this box than where
@@ -1161,6 +1159,10 @@ class _RenderGridScreen extends RenderBox {
 /// which lay of the rows' tiles it shows ([_GridScreen._laysMade]).
 typedef _LaidFor = ({Rect at, int lay});
 
+/// The frame up of a grid's screen as a scene shows it: where its lay
+/// stands on the box, the texture's id, and which lay it is.
+typedef _ShownNow = ({Rect at, int id, int lay});
+
 /// What a row laid on its grid's screen — the part [from] of [picture],
 /// [onTheBox] — and the lay of the screen it was first laid with there
 /// ([_RenderGridScreenSlot._sinceLaid]).
@@ -1313,9 +1315,9 @@ _rowsAhead(
 
 /// A grid's screen in the frame's layers, asked what it shows
 /// ([_RenderGridScreen._composited]) as every frame's scene is built — once
-/// every row the frame paints has laid what it lays. So it is added to every
-/// scene, retained in none.
-class _ScreenLayer extends TextureLayer {
+/// every row the frame paints has laid what it lays
+/// ([AskedAsTheSceneIsBuilt]).
+class _ScreenLayer extends TextureLayer with AskedAsTheSceneIsBuilt {
   _ScreenLayer(this._box)
     : super(
         rect: Rect.zero,
@@ -1325,7 +1327,11 @@ class _ScreenLayer extends TextureLayer {
 
   final _RenderGridScreen _box;
 
-  ({Rect at, int id})? _shown;
+  _ShownNow? _shown;
+
+  /// What the rows draw themselves of what [_shown] covers
+  /// ([_RenderGridScreen._drawnItself]).
+  List<Rect> _drawnItself = const [];
 
   @override
   Rect get rect => _shown?.at ?? Rect.zero;
@@ -1334,12 +1340,32 @@ class _ScreenLayer extends TextureLayer {
   int get textureId => _shown?.id ?? 0;
 
   @override
-  bool get alwaysNeedsAddToScene => true;
+  bool asksAnew() {
+    final (before, drawnBefore) = (_shown, _drawnItself);
+    _shown = _box._composited();
+    _drawnItself = _shown == null ? const [] : _box._drawnItself();
+    return _shown != before || !listEquals(_drawnItself, drawnBefore);
+  }
 
   /// What of the frame up the rows cover with what they draw themselves,
-  /// cut out of it as it was last added ([_RenderGridScreen._shownPart]):
-  /// null where it was added whole, or not at all.
+  /// cut out of it as it was last added ([_shownPart]): null where it was
+  /// added whole, or not at all.
   Path? _shownOnly;
+
+  /// What of the frame up, laid [at], the scene shows: all of it but what
+  /// the rows draw themselves over it — null where none does.
+  ///
+  /// ⚠️Even-odd: a row's parts and the rows touch, and none overlaps.
+  Path? _shownPart(Rect at) {
+    if (_drawnItself.isEmpty) {
+      return null;
+    }
+    final only = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(at);
+    _drawnItself.forEach(only.addRect);
+    return only;
+  }
 
   /// 🚨SHOWN AS EVERY SCREEN OF THE ENGINE'S IS
   /// ([EngineScreenTexture.shownOver]) — the texture in the app, and in a
@@ -1351,12 +1377,12 @@ class _ScreenLayer extends TextureLayer {
   /// se블록이 비어있는데? 흰색이아니고?」).
   @override
   void addToScene(ui.SceneBuilder builder) {
-    final shown = _shown = _box._composited();
+    final shown = _shown;
     _shownOnly = null;
     if (shown == null) {
       return;
     }
-    final only = _shownOnly = _box._shownPart(shown.at);
+    final only = _shownOnly = _shownPart(shown.at);
     if (only != null) {
       builder.pushClipPath(only);
     }
@@ -1372,8 +1398,7 @@ class _ScreenLayer extends TextureLayer {
 /// ([_RenderGridScreenSlot.paint]) — shown where the frame up does not
 /// show all the row laid as the scene is built, once the screen has laid
 /// the rows' tiles ([_RenderGridScreenSlot._showsUp]), and DRAWN only
-/// there, the first scene that shows it. So it is added to every scene,
-/// retained in none.
+/// there, the first scene that shows it ([AskedAsTheSceneIsBuilt]).
 ///
 /// 🗣️F-658 (유저 2026-12-08): 「콘티패널 줌 조작할때 낮은줌에서 특히
 /// 느리고 … 극한으로 성능 좋게」. ↩️The row drew it as it painted, and was
@@ -1391,7 +1416,7 @@ class _ScreenLayer extends TextureLayer {
 /// its own kind: the region vouched for no such layer, and a row that drew
 /// itself took the dock's image down with it
 /// (`a_drag_keeps_the_docks_image_the_docks_size_test`, 12-04).
-class _DrawnItselfLayer extends OpacityLayer {
+class _DrawnItselfLayer extends OpacityLayer with AskedAsTheSceneIsBuilt {
   _DrawnItselfLayer(this._slot, this._bounds);
 
   final _RenderGridScreenSlot _slot;
@@ -1407,8 +1432,14 @@ class _DrawnItselfLayer extends OpacityLayer {
   @override
   int get alpha => _slot._showsUp ? 0 : 255;
 
+  /// What it was as the last scene was built.
+  int? _alphaBefore;
+
   @override
-  bool get alwaysNeedsAddToScene => true;
+  bool asksAnew() {
+    final before = _alphaBefore;
+    return (_alphaBefore = alpha) != before;
+  }
 
   @override
   void addToScene(ui.SceneBuilder builder) {
@@ -1754,7 +1785,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
 
   /// What of the row its last paint drew itself over what it laid — the
   /// parts the frame up did not show ([lay]), in the row's own pixels: the
-  /// frame up is not shown under them ([_RenderGridScreen._shownPart]).
+  /// frame up is not shown under them ([_RenderGridScreen._drawnItself]).
   final List<Rect> _drawnItself = [];
 
   /// The lay whose frame up shows all the row's last paint laid — the one
@@ -1992,7 +2023,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
       _aheadOf = ahead;
 
   /// 🚨WHAT THE FRAME LAID AHEAD HOLDS OF THE ROW AND THE ROW DID NOT LAY
-  /// AGAIN, THE FRAME UP DOES NOT SHOW ([_RenderGridScreen._shownPart]): it
+  /// AGAIN, THE FRAME UP DOES NOT SHOW ([_RenderGridScreen._drawnItself]): it
   /// was laid of the row as it stood before the turn, and a part of it the
   /// row lays otherwise now — an edit, a clip moved — would stand where the
   /// row has nothing, or something else.
