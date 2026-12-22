@@ -763,9 +763,17 @@ pub(crate) mod tests {
         for (color, number) in [([255; 3], 3), (PAPER, 4)] {
             let hole = app.within_painted(color);
             let mut under = beneath(&hole);
-            answers_its_window();
-            let shown = display::shown_of(under.beneath.window()).expect("shown").pixels;
-            assert_eq!(shown[..3], color, "⛔premise: the window shows it");
+            // Composed some frames after it is made.
+            let end = Instant::now() + Duration::from_secs(5);
+            loop {
+                answers_its_window();
+                let shown = display::shown_of(under.beneath.window()).expect("shown").pixels;
+                if shown[..3] == color {
+                    break;
+                }
+                assert!(Instant::now() < end, "⛔premise: the window shows {color:?}, and not {:?}", &shown[..3]);
+                std::thread::sleep(Duration::from_millis(5));
+            }
             assert!(!found_by_a_look(&mut under, &engine, Bgra8Unorm, number, nothing), "{color:?} is not the picture");
         }
 
