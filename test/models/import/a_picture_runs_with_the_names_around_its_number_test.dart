@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/import/cut_folder_parse.dart'
+    show lettersAmong;
 import 'package:anicel/src/models/import/picture_run.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/revise_letters.dart';
@@ -179,6 +181,39 @@ void main() {
         ('A1a.png', '1a'),
       ]);
     });
+  });
+
+  // 🗣️(판단 = 관제 2026-12-22): 6 and 6a to 6i on a studio's column, of which
+  // 6e came in as 6's 연출 correction (검증/서피스).
+  test('🎯a corrector\'s letter that comes next of its number is a cel\'s — '
+      'and beside the number alone a correction', () {
+    final names = [
+      'C5.png',
+      for (final cel in ['', 'a', 'b', 'c', 'd', 'e', 'f']) 'C6$cel.png',
+      'C7e.png',
+      'C8r.png',
+      'C8s.png',
+      'C9d_.png',
+      'C9e_s.png',
+    ];
+    final cels = [
+      'C5.png',
+      for (final cel in ['', 'a', 'b', 'c', 'd', 'e', 'f']) 'C6$cel.png',
+      'C8r.png',
+      'C8s.png',
+    ];
+    expect(filesOf(runOf('C5.png', names)), cels);
+    expect(filesOf(runOf('C6e.png', names)), cels, reason: 'picked itself');
+    expect(runOf('C7e.png', names), isNull);
+
+    ReviseLetters read(String name) =>
+        lettersAmong(name, names, ReviseLetters.standard);
+    expect(read('c6E.png').read('e'), isNull, reason: 'in either case');
+    expect(read('Ｃ6ｅ.png').read('e'), isNull, reason: 'and width');
+    expect(read('C9e_s.png').read('e'), isNull);
+    expect(read('C9e_s.png').read('s'), LayerRevise.animationDirector);
+    expect(read('C7e.png'), ReviseLetters.standard);
+    expect(read('C6d.png'), ReviseLetters.standard);
   });
 
   test('the LAST number is the run\'s', () {

@@ -26,6 +26,7 @@
 library;
 
 import '../../core/collection_equality.dart';
+import '../../core/names_alike.dart' show halfWidthOf;
 import '../../core/path_names.dart';
 import '../layer_kind.dart';
 import '../layer_mark.dart';
@@ -311,19 +312,27 @@ class CutFolderParseResult {
   final List<ParsedExclusion> excluded;
   final List<ImportWarning> warnings;
 
-  /// The stage the folder delivers (rule A/N: `loeks` → LO, `gen` → 원화),
-  /// or null when its name says none.
+  /// The stage the folder delivers (rule A/N: `loeks` → LO, `gen` → 원화;
+  /// `02_原画・原画修正` → 원화), or null when its name says none, or two.
   ///
-  /// ⚠️원화 wins over LO: a folder's top level is its NEWEST work (rule M —
-  /// 「최상위 = 지금 이 폴더의 주인공」), and 원화 comes after LO.
+  /// What stands after its numbers speaks first; a folder that is a stage's
+  /// and no more — `LO`, `動画`, `原画_012` — is read by what stands before.
+  ///
+  /// ⚠️원화 wins over LO in the letters: a folder's top level is its NEWEST
+  /// work (rule M — 「최상위 = 지금 이 폴더의 주인공」), and 원화 comes after LO.
   LayerProcess? get stage {
-    if (processTokens.contains('gen') || processTokens.contains('g')) {
-      return LayerProcess.key;
+    final lettered = processTokens.any(const {'gen', 'g'}.contains)
+        ? LayerProcess.key
+        : processTokens.contains('lo')
+        ? LayerProcess.layout
+        : null;
+    final said = {?lettered, ..._stagesWrittenIn(processTokens)};
+    if (said.isNotEmpty) {
+      return said.singleOrNull;
     }
-    if (processTokens.contains('lo')) {
-      return LayerProcess.layout;
-    }
-    return null;
+    final before = title ?? '';
+    return _stageFolders[before.toLowerCase()] ??
+        _stagesWrittenIn([before]).singleOrNull;
   }
 
   /// The colour label [layer] comes in wearing — the folder's stage, and
@@ -374,6 +383,34 @@ const List<String> _processTokens = [
   's',
   'k',
 ];
+
+/// The words a studio names a stage's folder by, whatever is written on:
+/// 「05_仕上げデータ」 is the 仕上げ, 「原画修正」 the 원화 — whose correction it
+/// is, the word does not say.
+///
+/// 🗣️(판단 = 관제 2026-12-22): the words of H96's law (유저 2026-11-26 「우리가
+/// 알아낸 규칙으로 기본값」), counted by 검증/서피스 in the studios' own folders
+/// — of 22 cuts whose two columns write a picture's number alike, every one
+/// had its stage on the folder over the column's.
+const Map<String, LayerProcess> _stageWords = {
+  'レイアウト': LayerProcess.layout,
+  '原画': LayerProcess.key,
+  '動画': LayerProcess.inbetween,
+  '仕上': LayerProcess.finish,
+};
+
+/// The stages [names] say in a studio's words.
+Set<LayerProcess> _stagesWrittenIn(Iterable<String> names) => {
+  for (final name in names)
+    for (final MapEntry(key: word, value: stage) in _stageWords.entries)
+      if (name.contains(word)) stage,
+};
+
+/// The folders that are a stage's by letters alone: `LO`, `GEN`.
+const Map<String, LayerProcess> _stageFolders = {
+  'lo': LayerProcess.layout,
+  'gen': LayerProcess.key,
+};
 
 List<String> _decomposeProcess(Iterable<String> rawTokens) {
   final tokens = <String>[];
@@ -447,6 +484,39 @@ final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
   return (insertion: letters, correction: null, marks: marks);
 }
 
+/// [table] as the picture called [name] is read by it, among the ones
+/// [beside] it: a letter that comes right after another's of its number is
+/// the next cel's slipped in, and nobody's correction — `C6e` beside `C6d` is
+/// 6e, and beside `C6` alone 6 as 연출 corrects it.
+///
+/// 🗣️(판단 = 관제 2026-12-22): a studio's column has 6 and 6a to 6i, and the
+/// one of the ten that wears a corrector's letter came in as a row of its own
+/// (검증/서피스).
+ReviseLetters lettersAmong(
+  String name,
+  Iterable<String> beside,
+  ReviseLetters table,
+) {
+  String asRead(String fileName) =>
+      halfWidthOf(_stemOf(fileName)).toLowerCase();
+  final read = _letterAfterANumber.firstMatch(asRead(name));
+  if (read == null || table.read(read.group(2)!) == null) {
+    return table;
+  }
+  final letter = read.group(2)!;
+  final before =
+      '${read.group(1)}${String.fromCharCode(letter.codeUnitAt(0) - 1)}';
+  return beside.any((other) {
+        final stem = asRead(other);
+        return stem == before || stem.startsWith('${before}_');
+      })
+      ? table.without(letter)
+      : table;
+}
+
+/// A name up to its last number, the ONE letter after that, and marks.
+final RegExp _letterAfterANumber = RegExp(r'^(.*\d)([a-z])(?:_[a-z_]*)?$');
+
 /// What stands after a cel's number in its name: letters, then marks.
 final RegExp _celSuffix = RegExp(r'^([A-Za-z]*)((?:_+[A-Za-z]*)*)$');
 
@@ -457,9 +527,10 @@ final RegExp _celSuffix = RegExp(r'^([A-Za-z]*)((?:_+[A-Za-z]*)*)$');
 /// and what is left — all of it where it reads as no cel's (`A3 rough`).
 typedef PictureSuffix = ({String insertion, String correction, String rest});
 
-/// [suffix] read, a correction's letters by [table].
+/// [suffix] read, in either width, a correction's letters by [table].
 PictureSuffix pictureSuffixOf(String suffix, ReviseLetters table) {
-  final match = _celSuffix.firstMatch(suffix);
+  final read = halfWidthOf(suffix);
+  final match = _celSuffix.firstMatch(read);
   if (match == null) {
     return (insertion: '', correction: '', rest: suffix);
   }
@@ -469,7 +540,7 @@ PictureSuffix pictureSuffixOf(String suffix, ReviseLetters table) {
     table,
   );
   return (
-    insertion: suffix.substring(0, insertion.length),
+    insertion: read.substring(0, insertion.length),
     correction: suffix.substring(
       insertion.length,
       suffix.length - marks.length,
@@ -920,12 +991,21 @@ CutFolderParseResult parseCutFolder({
   );
 }
 
+/// The folder a picture is in, and the one over that — each null where there
+/// is none of the person's.
+typedef PictureFolders = ({String? folder, String? above});
+
 /// The colour label a picture named [fileName] comes in wearing when it is
-/// picked from the folder named [folderName] (null: a picture in none) —
-/// the folder's stage and the correction its letters name, read by the
-/// folder's own parse ([CutFolderParseResult.markOf]); a picture that is no
-/// cel (rule E: `_BG`, `_BOOK2`) the label a new picture row is born with;
-/// NO label where nothing speaks.
+/// picked from [folders] — the folder's stage and the correction its [letters]
+/// name (`lettersAmong` the pictures beside it), read by the folder's own
+/// parse ([CutFolderParseResult.markOf]); a picture that is no cel (rule E:
+/// `_BG`, `_BOOK2`) the label a new picture row is born with; NO label where
+/// nothing speaks.
+///
+/// Where the folder is a column's and no more (`A`), it is the one over it
+/// that says the stage — 🗣️(판단 = 관제 2026-12-22) 「한 단만 더 올라간다 …
+/// 그보다 위는 묻지 않는다」 — and a picture of its number alone in it is a
+/// cel of the column's.
 ///
 /// 🗣️H96 (유저 2026-11-26): 「임포트창에 색라벨 만들어서 … s를 작감으로
 /// 한다던가 우리가 알아낸 규칙으로 기본값 지정시켜주도록. 생 기본은 라벨없음
@@ -941,15 +1021,28 @@ CutFolderParseResult parseCutFolder({
 /// bundle of pictures — wears, where nothing speaks, the label a new
 /// animation row is born with ([LayerMark.bornOfKind]): 🗣️F-678 (유저
 /// 2026-12-09): 「임포트시의 묶음파일, 라벨쪽 기본값 LO 소재로 두고」.
+///
+/// Every name in either width: a studio's 「Ｃ1」 is a cel as its 「A1」 is.
+/// 🐛Read as none, it wore no stage of its folder's, and the 원화 pictures of
+/// one column lay on the 동화 (검증/서피스 2026-12-22, before it was in any
+/// build).
 LayerMark labelOfPickedPicture(
   String fileName, {
-  required String? folderName,
+  required PictureFolders folders,
   required ReviseLetters letters,
   bool inARun = false,
 }) {
+  String? asRead(String? name) => name == null ? null : halfWidthOf(name);
+  final file = halfWidthOf(fileName);
+  final (folder, above) = (asRead(folders.folder), asRead(folders.above));
+  final column = _isAColumns(folder) ? folder : null;
   final parsed = parseCutFolder(
-    folderName: folderName ?? '',
-    entries: [CutFolderEntry(fileName)],
+    folderName: (column == null ? folder : above) ?? '',
+    entries: [
+      CutFolderEntry(
+        column != null && file.startsWith(_digit) ? '$column$file' : file,
+      ),
+    ],
     letters: letters,
   );
   if (parsed.pictures.isNotEmpty) {
@@ -961,3 +1054,14 @@ LayerMark labelOfPickedPicture(
   }
   return parsed.markOf(cel);
 }
+
+/// Whether [folder] is called as a column is and no more, not as a stage's
+/// folder is ([_stageFolders]).
+bool _isAColumns(String? folder) =>
+    folder != null &&
+    _symbolAlone.hasMatch(folder) &&
+    folder.length <= const CutFolderParseConfig().maxLayerSymbolLength &&
+    !_stageFolders.containsKey(folder.toLowerCase());
+
+final RegExp _symbolAlone = RegExp(r'^[A-Za-z]+$');
+final RegExp _digit = RegExp(r'\d');

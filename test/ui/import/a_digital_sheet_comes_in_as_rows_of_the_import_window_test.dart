@@ -536,6 +536,49 @@ void main() {
       );
     });
 
+    // 🗣️(판단 = 관제 2026-12-22): a studio keeps a column's pictures in a
+    // folder of the column's, and the stage is the one's over it.
+    for (final (folder, stage) in [
+      ('02_原画・原画修正', LayerProcess.key),
+      ('03_動画・動画修正', LayerProcess.inbetween),
+    ]) {
+      testWidgets('🎯and where it is the column\'s, the folder over it does — '
+          '$folder', (tester) async {
+        final pictures = await drawn(tester, '$folder/A', ['A1', 'A2', 'A3']);
+        await open(
+          tester,
+          [...pictures, writeTdts('c012.tdts', [both])],
+          cuts: [cut('12', const [])],
+        );
+        expect(labelled(tester, pictures.first), LayerMark(process: stage));
+      });
+    }
+
+    testWidgets('a cel whose letter could be a corrector\'s, of a size of its '
+        'own, is still its column\'s', (tester) async {
+      final pictures = (await tester.runAsync(
+        () async => [
+          await writeSolidPng(temp, 'C6d.png', width: 4, height: 4),
+          await writeSolidPng(temp, 'C6e.png'),
+        ],
+      ))!;
+      final session = await open(
+        tester,
+        [
+          pictures.last,
+          writeXdts('c012.xdts', cut('12', [row('C', [('6e', 24)])])),
+        ],
+        cuts: [cut('12', const [])],
+      );
+      await import(tester);
+      final drawn = [
+        for (final layer in session.requireActiveCut.layers)
+          if (layer.kind == LayerKind.animation)
+            '${layer.name} ${blocks(layer).join(' ')}',
+      ];
+      expect(drawn, ['C 0+24 6e']);
+    });
+
     testWidgets('our own file of the 동화 alone beside them: it is laid on '
         'theirs, and no blank row is made', (tester) async {
       final pictures = await drawn(tester, 'A', ['A1', 'A2']);

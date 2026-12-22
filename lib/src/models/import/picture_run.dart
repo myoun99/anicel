@@ -1,12 +1,12 @@
 import '../../core/collection_equality.dart';
-import '../../core/names_alike.dart' show sameRowName;
+import '../../core/names_alike.dart' show halfWidthOf, sameRowName;
 import '../../core/names_by_value.dart' show compareDigitsByValue;
 import '../canvas_size.dart';
 import '../layer_mark.dart';
 import '../leading_zeros.dart';
 import '../media_asset.dart';
 import '../revise_letters.dart';
-import 'cut_folder_parse.dart' show pictureSuffixOf;
+import 'cut_folder_parse.dart' show lettersAmong, pictureSuffixOf;
 
 /// THE PICTURES A PICKED ONE COMES IN WITH — its NUMBERED RUN, one layer's
 /// frames (I-76 → F-392).
@@ -203,13 +203,13 @@ PictureRun? pictureRunOf(
   Iterable<String> names, {
   required ReviseLetters letters,
 }) {
-  final key = _runKeyOf(picked, letters);
+  final key = _runKeyOf(picked, lettersAmong(picked, names, letters));
   if (key == null) {
     return null;
   }
   final around = [
     for (final name in names)
-      if (_runKeyOf(name, letters) case final other?
+      if (_runKeyOf(name, lettersAmong(name, names, letters)) case final other?
           when other.sameNameAs(key))
         (file: name, key: other),
   ];
@@ -301,21 +301,23 @@ PictureRun? sameSizeRunOf(
         );
 }
 
-/// [name], a picture's without its extension, read: what stands before its
-/// last number, the number, and what stands after — or null for a name with
-/// no number, or a `_` name.
+/// [name], a picture's without its extension, read in either width: what
+/// stands before its last number, the number — in digits a frame is called
+/// by — and what stands after, or null for a name with no number, or a `_`
+/// name.
 ({String before, String digits, String after})? _readName(String name) {
-  if (name.startsWith('_')) {
+  final read = halfWidthOf(name);
+  final match = read.startsWith('_') ? null : _lastNumber.firstMatch(read);
+  if (match == null) {
     return null;
   }
-  final match = _lastNumber.firstMatch(name);
-  return match == null
-      ? null
-      : (
-          before: match.group(1)!,
-          digits: match.group(2)!,
-          after: match.group(3)!,
-        );
+  final digits = match.group(2)!;
+  final at = match.group(1)!.length;
+  return (
+    before: name.substring(0, at),
+    digits: digits,
+    after: name.substring(at + digits.length),
+  );
 }
 
 /// The file called [fileName] as a picture of a run: its name read
@@ -343,9 +345,11 @@ _RunKey? _runKeyOf(String fileName, ReviseLetters letters) {
 /// A name's LAST number, and what stands either side of it.
 final RegExp _lastNumber = RegExp(r'^(.*?)(\d+)(\D*)$');
 
-/// [text] without the separators that only stood between it and a number.
-String _trimmed(String text) =>
-    text.replaceAll(RegExp(r'^[\s._-]+|[\s._-]+$'), '');
+/// [text] without the separators that only stood between it and a number, in
+/// either width.
+String _trimmed(String text) => text.replaceAll(_separatorsAround, '');
+
+final RegExp _separatorsAround = RegExp(r'^[\s._＿．－-]+|[\s._＿．－-]+$');
 
 class _RunKey {
   const _RunKey({

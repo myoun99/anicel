@@ -41,6 +41,13 @@ class ReviseLetters {
   ReviseLetters over(Map<LayerRevise, String> own) =>
       own.isEmpty ? this : ReviseLetters({..._letters, ...own});
 
+  /// This table with [letters] nobody's — where they are the next cel's of
+  /// the ones slipped in (`lettersAmong`).
+  ReviseLetters without(String letters) => ReviseLetters({
+    for (final MapEntry(key: revise, value: own) in _letters.entries)
+      if (own.toLowerCase() != letters.toLowerCase()) revise: own,
+  });
+
   /// What a cel [revise] drew wears after its number — nothing where nobody
   /// corrected it.
   String of(LayerRevise? revise) => _letters[revise] ?? '';

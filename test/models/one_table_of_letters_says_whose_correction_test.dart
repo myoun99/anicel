@@ -31,7 +31,7 @@ void main() {
         expect(
           labelOfPickedPicture(
             name,
-            folderName: 'csm_13_074_gen',
+            folders: (folder: 'csm_13_074_gen', above: null),
             letters: letters,
           ),
           LayerMark(process: LayerProcess.key, revise: revise),
@@ -86,7 +86,7 @@ void main() {
     expect(
       labelOfPickedPicture(
         '$name.png',
-        folderName: 'csm_13_074_gen',
+        folders: (folder: 'csm_13_074_gen', above: null),
         letters: work,
       ),
       const LayerMark(process: LayerProcess.key, revise: LayerRevise.direction),
@@ -105,7 +105,7 @@ void main() {
     expect(
       labelOfPickedPicture(
         '$name.png',
-        folderName: 'csm_13_074_gen',
+        folders: (folder: 'csm_13_074_gen', above: null),
         letters: letters,
       ),
       isNot(

@@ -298,7 +298,7 @@ class MediaPlacementDrag {
       pictures: asset?.pictures,
       mark: labelOfPickedPicture(
         mediaFileName(path),
-        folderName: SessionScratch.personsFolderOf(path),
+        folders: SessionScratch.personsFoldersOf(path),
         letters: _letters(),
       ),
       letters: _letters(),

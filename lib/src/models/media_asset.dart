@@ -735,18 +735,19 @@ String mediaFileName(String path) {
 }
 /// The name of the folder [path] SITS IN: its second-to-last segment,
 /// read in the one spelling [normalizedMediaPath] puts every path in. Null
-/// when the path names nothing above itself.
+/// when the path names nothing above itself. Or the folder [up] of them over
+/// the file: the one that one sits in is 2.
 ///
 /// ⛔Not `Directory(path).parent`, which answers with the PLATFORM's idea of
 /// a separator — a path spelled `C:\a\b` read where `/` separates has no
 /// parent at all, and the cut folder parse then handed `.` out as the
 /// process name (Linux CI, 2026-09-21). One path, one spelling rule.
-String? mediaParentFolderName(String path) {
+String? mediaParentFolderName(String path, {int up = 1}) {
   final segments = normalizedMediaPath(path)
       .split('/')
       .where((segment) => segment.isNotEmpty)
       .toList();
-  return segments.length < 2 ? null : segments[segments.length - 2];
+  return segments.length <= up ? null : segments[segments.length - 1 - up];
 }
 
 

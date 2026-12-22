@@ -320,6 +320,36 @@ void main() {
       );
     });
 
+    test('🎯a studio\'s words say the stage, whatever stands around them — and '
+        'two of them none', () {
+      LayerProcess? stageOf(String folderName) =>
+          parseCutFolder(folderName: folderName, entries: const []).stage;
+      for (final (name, stage) in [
+        ('01_レイアウト', LayerProcess.layout),
+        ('02_原画・原画修正', LayerProcess.key),
+        ('原画修正', LayerProcess.key),
+        ('03_動画・動画修正', LayerProcess.inbetween),
+        ('05_仕上げデータ', LayerProcess.finish),
+        ('仕上', LayerProcess.finish),
+        ('abc_01_012_原画', LayerProcess.key),
+        ('動画_012', LayerProcess.inbetween),
+        ('03 動画', LayerProcess.inbetween),
+        ('LO', LayerProcess.layout),
+        ('gen', LayerProcess.key),
+        ('02_原画_gen', LayerProcess.key),
+      ]) {
+        expect(stageOf(name), stage, reason: name);
+      }
+      for (final name in ['原画・動画', '02_原画_動画', '012_lo_原画', '作画', 'G']) {
+        expect(stageOf(name), isNull, reason: name);
+      }
+      expect(
+        stageOf('原画展_01_012_lo'),
+        LayerProcess.layout,
+        reason: 'what follows the numbers speaks before a title',
+      );
+    });
+
     test('a folder that names no stage gives what a new animation layer is '
         'born with', () {
       final result = parseCutFolder(

@@ -34,6 +34,7 @@ import '../../models/movie_cel.dart';
 import '../../models/movie_clock.dart';
 import '../../models/project_frame_rate.dart';
 import '../../models/reference_swap.dart';
+import '../../models/revise_letters.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../models/transform_pose.dart';
@@ -285,6 +286,10 @@ class ProjectImportDoors {
 
     /// The colour label the row comes in wearing ([ImportArrival.mark]).
     LayerMark mark = LayerMark.none,
+
+    /// The letters its name is read by, where what is beside the file says
+    /// more of them than the work does (`lettersAmong`).
+    ReviseLetters? letters,
     int? lengthFrames,
     int inFrame = 0,
     int? outFrame,
@@ -363,7 +368,8 @@ class ProjectImportDoors {
       name: arrival.displayName,
       pictures: allFrames.length,
       mark: mark,
-      letters: _project.repository.requireProject().labelWords.letters,
+      letters:
+          letters ?? _project.repository.requireProject().labelWords.letters,
     );
     final Layer layer;
     final List<PlannedCelBake> bakes;

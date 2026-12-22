@@ -15,7 +15,7 @@ import '../../models/attached_layer_resolve.dart' show attachedGroupMembers;
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/import/cut_folder_parse.dart'
-    show labelOfPickedPicture;
+    show labelOfPickedPicture, lettersAmong;
 import '../../models/import/digital_sheet.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/import/picture_run.dart';
@@ -752,8 +752,8 @@ class _ImportDialogState extends State<ImportDialog> {
         : _namedRunOf(path) ?? _columnsOnePictureOf(path);
     LayerMark said({required bool inARun}) => labelOfPickedPicture(
       mediaFileName(path),
-      folderName: SessionScratch.personsFolderOf(path),
-      letters: _letters,
+      folders: SessionScratch.personsFoldersOf(path),
+      letters: _lettersFor(path),
       inARun: inARun,
     );
     final byName = said(inARun: false);
@@ -785,7 +785,7 @@ class _ImportDialogState extends State<ImportDialog> {
       folder: SessionScratch.personsFolderOf(path),
     ),
     mark: mark,
-    letters: letters ?? _letters,
+    letters: _lettersFor(path, of: letters),
     runLetters: run.letters,
   ).row;
 
@@ -913,7 +913,10 @@ class _ImportDialogState extends State<ImportDialog> {
     if (mediaAssetKindForPath(path) != MediaAssetKind.image) {
       return null;
     }
-    final alone = pictureRunAlone(mediaFileName(path), letters: _letters);
+    final alone = pictureRunAlone(
+      mediaFileName(path),
+      letters: _lettersFor(path),
+    );
     return alone != null && _onAColumn(path, alone, alone.pictures)
         ? alone
         : null;
@@ -929,6 +932,14 @@ class _ImportDialogState extends State<ImportDialog> {
   /// The letters the work these files come into reads a correction by.
   ReviseLetters get _letters =>
       widget.session.projectSettings.labelWords.letters;
+
+  /// The letters [path]'s name is read by, among the pictures beside it
+  /// ([lettersAmong]) — the work's own, or [of] another it comes into.
+  ReviseLetters _lettersFor(String path, {ReviseLetters? of}) => lettersAmong(
+    mediaFileName(path),
+    _named(path).at.keys,
+    of ?? _letters,
+  );
 
   /// The run [path] is part of by the names around its number, as far as
   /// its pictures' sizes hold ([sameSizeRunOf]).
@@ -2402,6 +2413,10 @@ class _ImportDialogState extends State<ImportDialog> {
     fit: into.settings.fit,
     pictureKind: into.settings.pictureKind,
     mark: into.settings.mark,
+    letters: _lettersFor(
+      picture,
+      of: into.session.projectSettings.labelWords.letters,
+    ),
     copyIntoProject: into.settings.mode == ImportFileMode.keepInside,
     inFrame: into.settings.inFrame,
     outFrame: into.settings.outFrame,

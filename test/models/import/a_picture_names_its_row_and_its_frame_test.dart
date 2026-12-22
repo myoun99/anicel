@@ -48,6 +48,26 @@ void main() {
     }
   });
 
+  test('🎯a name in full width says the same frame, its row as spelled', () {
+    for (final (name, row, frame) in [
+      ('Ａ1', 'Ａ', '1'),
+      ('Ａ０００１', 'Ａ', '1'),
+      ('A１ａ', 'A', '1a'),
+      ('Ａ＿１', 'Ａ', '1'),
+      ('Ａ1（修）', 'Ａ（修）', '1'),
+      ('＿BOOK２', '＿BOOK２', null),
+    ]) {
+      expect(namesOf(name), (row, frame), reason: name);
+    }
+    expect(
+      namesOf('Ａ1ｓ', mark: const LayerMark(
+        process: LayerProcess.key,
+        revise: LayerRevise.animationDirector,
+      )),
+      ('Ａ', '1'),
+    );
+  });
+
   test('a name that is a number alone is the frame\'s, and the row is its '
       'folder\'s — or, in none, the picture\'s own', () {
     expect(namesOf('12'), ('walk', '12'));
@@ -98,6 +118,8 @@ void main() {
       ('a1', 'A', '1'),
       ('A0001', 'a', '1'),
       ('Ａ1', 'a', '1'),
+      // As spelled: who asks compares it in one width.
+      ('Ａ１', 'a', '１'),
       ('A1s', 'A', '1s'),
       ('1a', 'A', '1a'),
       // 🐛What stands after the number is the cel's own, the column's name or

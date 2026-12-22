@@ -252,6 +252,34 @@ void main() {
     expect([for (final frame in added.single.frames) frame.name], ['1', '2']);
   });
 
+  // 🗣️(판단 = 관제 2026-12-22): 6 and 6a to 6i on a studio's column, of which
+  // 6e came in as a row of its own, 6's 연출 correction (검증/서피스).
+  for (final (where, side, cels) in [
+    ('in the run', 4, ['6c', '6d', '6e']),
+    ('and where another size keeps it alone', 8, ['6e']),
+  ]) {
+    testWidgets('🎯a corrector\'s letter that comes next of its number is a '
+        'cel\'s — $where', (tester) async {
+      final files = (await tester.runAsync(
+        () async => [
+          for (final (index, name) in ['C6c', 'C6d', 'C6e'].indexed)
+            await writeSolidPng(
+              tempDir,
+              '$name.png',
+              rgba: (0x10 + index) << 24 | 0x2233FF,
+              width: name == 'C6e' ? side : 4,
+              height: name == 'C6e' ? side : 4,
+            ),
+        ],
+      ))!;
+      final s = await open(tester, [files.last]);
+      final landed = (await place(tester, s)).single;
+      expect(landed.name, 'C');
+      expect(landed.mark.revise, isNull);
+      expect([for (final frame in landed.frames) frame.name], cels);
+    });
+  }
+
   testWidgets('🚨a picture of another size stops the run: each side of it '
       'comes in as its own layer, and it alone (F-392: 「중간에 해상도 '
       '다른거만나면 항목으로서 독립시키도록」)', (tester) async {
