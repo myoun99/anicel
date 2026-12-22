@@ -6,7 +6,7 @@ import 'package:anicel/src/services/media/still_file_writing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_picture_at_every_door.dart';
-import '../../helpers/temp_dir.dart';
+import '../../helpers/project_scratch_folder.dart';
 
 /// The corner a TGA's first pixel is at, as the last byte of its head names
 /// it: from the top where [_fromTheTop] is up, from the right where
@@ -122,7 +122,7 @@ void main() {
   testWidgets('🎯a TGA laid from the top down is the picture it is at every '
       'door', (tester) async {
     final dir = Directory.systemTemp.createTempSync('anicel-a-tga-stands');
-    addTearDown(() => deleteTempQuietly(dir));
+    deleteAfterSessionEnds(dir);
     final picture = fourByFour();
     final read = await readAtEveryDoor(
       tester,
