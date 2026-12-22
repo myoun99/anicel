@@ -69,7 +69,7 @@ void main() {
       expect(plan.preSteps.single.then, isEmpty);
       // The blur stayed on the final draw, where it always was.
       expect(plan.finalEffects, isNotEmpty);
-      expect(plan.outsetPixels, greaterThan(0));
+      expect(plan.outsetPixels.left, greaterThan(0));
     });
 
     test('blur then key is TWO steps, and the first has no key', () {
@@ -85,7 +85,7 @@ void main() {
       expect(plan.finalEffects, isEmpty);
       expect(
         plan.outsetPixels,
-        3,
+        const EdgeInsets.all(3),
         reason: 'what a step before the last paints reaches as far',
       );
     });

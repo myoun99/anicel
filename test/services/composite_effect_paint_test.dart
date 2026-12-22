@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
@@ -40,7 +41,7 @@ void main() {
     expect(paintedEffectsOf(const []), isEmpty);
     final plan = planOf(const []);
     expect(plan.finalEffects, isEmpty);
-    expect(plan.outsetPixels, 0);
+    expect(plan.outsetPixels, EdgeInsets.zero);
   });
 
   test('a colour-only chain is one matrix — no offscreen', () {
@@ -50,7 +51,7 @@ void main() {
       brightnessContrastMatrix(brightness: 20, contrast: 0),
       reason: 'the matrix IS the math core — no second implementation here',
     );
-    expect(planOf([colour(brightness: 20)]).outsetPixels, 0);
+    expect(planOf([colour(brightness: 20)]).outsetPixels, EdgeInsets.zero);
   });
 
   test('two colour effects FOLD into one matrix', () {
@@ -247,7 +248,7 @@ void main() {
       ]);
       expect(resolveColorOnlyMatrix([turned()]), isNull);
       expect(planOf([turned()]).finalEffects, hasLength(1));
-      expect(planOf([turned()]).outsetPixels, 0);
+      expect(planOf([turned()]).outsetPixels, EdgeInsets.zero);
     });
 
     test('one that moves nothing, whatever it chooses, is no op', () {
@@ -392,7 +393,7 @@ void main() {
       );
       expect(resolveColorOnlyMatrix([halved]), isNull);
       expect(planOf([halved]).finalEffects, hasLength(1));
-      expect(planOf([halved]).outsetPixels, 0);
+      expect(planOf([halved]).outsetPixels, EdgeInsets.zero);
     });
 
     test('just added are no op', () {
@@ -543,7 +544,7 @@ void main() {
 
     test('grows its buffer by how far its light goes, along its dimensions',
         () {
-      expect(planOf([glow(const {})]).outsetPixels, 12);
+      expect(planOf([glow(const {})]).outsetPixels.left, 12);
       (int, int) reach(double dimensions) => paintedEffectsOf([
         glow({'glowDimensions': dimensions}),
       ]).whereType<GaussianBlur>().single.wholeReach;
@@ -616,8 +617,11 @@ void main() {
 
   test('the blur outset is the blurriness, whichever way it runs — what a '
       'group buffer must grow by', () {
-    expect(planOf([blur(6)]).outsetPixels, 6);
-    expect(planOf([blur(9, dimensions: 2)]).outsetPixels, 9);
+    expect(planOf([blur(6)]).outsetPixels, const EdgeInsets.all(6));
+    expect(
+      planOf([blur(9, dimensions: 2)]).outsetPixels,
+      const EdgeInsets.all(9),
+    );
     const bounds = ui.Rect.fromLTWH(0, 0, 10, 10);
     expect(
       effectBufferBounds(bounds, planOf([blur(4)]).outsetPixels),
@@ -631,7 +635,10 @@ void main() {
   });
 
   test('blurs one over another reach as far as their reaches together', () {
-    expect(planOf([blur(4), colour(brightness: 5), blur(6)]).outsetPixels, 10);
+    expect(
+      planOf([blur(4), colour(brightness: 5), blur(6)]).outsetPixels,
+      const EdgeInsets.all(10),
+    );
   });
 
   // How far the engine's weights reach and how far its chain puts past

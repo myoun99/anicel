@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/painting.dart' show EdgeInsets;
 
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
@@ -1039,7 +1040,7 @@ class CompositeEffectPlan {
   static const CompositeEffectPlan none = CompositeEffectPlan._(
     preSteps: [],
     finalEffects: [],
-    outsetPixels: 0,
+    outsetPixels: EdgeInsets.zero,
   );
 
   final List<CompositeEffectStep> preSteps;
@@ -1049,10 +1050,13 @@ class CompositeEffectPlan {
   final List<ResolvedLayerEffect> finalEffects;
 
   /// How far the whole chain paints beyond its input's bounds, summed over
-  /// every step — ONE number for ONE buffer. Every step rasterises at the
-  /// same rect, which costs a little more memory than growing it step by step
-  /// and removes every chance of a seam between two of them.
-  final double outsetPixels;
+  /// every step — ONE number a side for ONE buffer. Every step rasterises at
+  /// the same rect, which costs a little more memory than growing it step by
+  /// step and removes every chance of a seam between two of them.
+  ///
+  /// A number a side because a shadow falls to one: 4000 pixels every way
+  /// for one that falls 4000 down would be forty papers of 1920 × 1080.
+  final EdgeInsets outsetPixels;
 
   /// Where the chain shows what is clear in its input — all of the paper,
   /// whatever the input stands for; null where it shows none of it.
@@ -1103,7 +1107,7 @@ CompositeEffectPlan resolveCompositeEffectPlan(
   // the painted effects until the next lead". The first run has no lead.
   final leads = <EffectStepLead?>[null];
   final runs = <List<ResolvedLayerEffect>>[<ResolvedLayerEffect>[]];
-  var outset = 0.0;
+  var outset = EdgeInsets.zero;
   for (final effect in effects) {
     if (effect.kind.standsFirst) {
       continue;
@@ -1122,7 +1126,7 @@ CompositeEffectPlan resolveCompositeEffectPlan(
       if (lead == null) {
         runs.last.add(effect);
       } else {
-        outset += reach;
+        outset += EdgeInsets.all(reach);
         leads.add(lead);
         runs.add(<ResolvedLayerEffect>[]);
       }
@@ -1184,9 +1188,10 @@ CompositeEffectPlan resolveCompositeEffectPlan(
 
 /// How far [painted] paints past its input: each Gaussian's reach, summed,
 /// as each blurs what the one before it made.
-double _reachOf(List<PaintedEffect> painted) => painted.fold(
-  0.0,
-  (reach, each) => each is GaussianBlur ? reach + each.reach : reach,
+EdgeInsets _reachOf(List<PaintedEffect> painted) => painted.fold(
+  EdgeInsets.zero,
+  (reach, each) =>
+      each is GaussianBlur ? reach + EdgeInsets.all(each.reach) : reach,
 );
 
 /// Whether [painted] changes a pixel: a Gaussian, a colour change, tables
@@ -1211,12 +1216,8 @@ bool _showsTheClear(List<PaintedEffect> painted) =>
 /// The `saveLayer` bounds for a buffered group whose chain paints
 /// [outsetPixels] past its input: [bounds] grown by them, so a group blur is
 /// not clipped at the buffer edge it was meant to bleed past.
-ui.Rect effectBufferBounds(ui.Rect bounds, double outsetPixels) {
-  if (outsetPixels <= 0) {
-    return bounds;
-  }
-  return bounds.inflate(outsetPixels);
-}
+ui.Rect effectBufferBounds(ui.Rect bounds, EdgeInsets outsetPixels) =>
+    outsetPixels.inflateRect(bounds);
 
 /// The rect a row, a folder or an adjustment STANDS FOR — [content], all it
 /// holds and draws, a row's in its own space — grown by how far its own

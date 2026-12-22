@@ -1,4 +1,4 @@
-import 'package:flutter/painting.dart' show Rect;
+import 'package:flutter/painting.dart' show EdgeInsets, Rect;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer_effect.dart';
@@ -58,7 +58,7 @@ void main() {
         effect,
       ], paper: const Rect.fromLTWH(0, 0, 64, 48));
       expect(plan.isSingleDraw, isTrue);
-      expect(plan.outsetPixels, 0);
+      expect(plan.outsetPixels, EdgeInsets.zero);
       expect(plan.finalEffects, isEmpty);
     });
   }

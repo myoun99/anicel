@@ -217,7 +217,7 @@ void main() {
     final reach = resolveCompositeEffectPlan(
       blur,
       paper: canvas.canvasRect,
-    ).outsetPixels;
+    ).outsetPixels.left;
     const content = Rect.fromLTRB(20, 20, 70, 80);
     final held = row(content);
     final scopes = <String, CompositeNode<_Row> Function(

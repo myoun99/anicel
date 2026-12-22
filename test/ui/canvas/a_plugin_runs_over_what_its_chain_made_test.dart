@@ -18,6 +18,7 @@ import 'package:anicel/src/native/plan_plugins.dart' show PlanPlugins;
 import 'package:anicel/src/services/composite_effect_paint.dart';
 import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
@@ -122,7 +123,7 @@ void main() {
     final runner = ShiftingFxPlugin(by: 2);
     final plan = resolveCompositeEffectPlan([plugin(runner)], paper: paper);
     expect(plan.preSteps.single.lead, isA<PluginEffect>());
-    expect(plan.outsetPixels, 2);
+    expect(plan.outsetPixels, const EdgeInsets.all(2));
 
     final off = ResolvedLayerEffect(
       kind: EffectKind.plugin,
@@ -142,13 +143,13 @@ void main() {
     final plan = resolveCompositeEffectPlan([
       plugin(ShiftingFxPlugin(by: 1000)),
     ], paper: paper);
-    expect(plan.outsetPixels, width);
+    expect(plan.outsetPixels, EdgeInsets.all(width.toDouble()));
     // ⛔liveness: a reach inside the bound is the plugin's own.
     expect(
       resolveCompositeEffectPlan([
         plugin(ShiftingFxPlugin(by: width - 1)),
       ], paper: paper).outsetPixels,
-      width - 1,
+      const EdgeInsets.all(width - 1.0),
     );
   });
 
@@ -167,7 +168,7 @@ void main() {
     );
     expect(
       resolveCompositeEffectPlan([telling()], paper: paper).outsetPixels,
-      width,
+      EdgeInsets.all(width.toDouble()),
     );
     expect(opening.askedEarly, 0);
     expect(told, 0, reason: 'not failed: still to come');
@@ -175,7 +176,7 @@ void main() {
     opening.open();
     expect(
       resolveCompositeEffectPlan([telling()], paper: paper).outsetPixels,
-      1,
+      const EdgeInsets.all(1),
     );
   });
 

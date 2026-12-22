@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:gpu_engine/gpu_engine.dart' show gpuTileSide;
 
 import '../../core/signed_memo.dart';
@@ -243,14 +244,14 @@ final class FxPluginStages implements PluginSteps {
     _ => null,
   };
 
-  /// [changed] grown by [reach] pixels each way: the tiles of the grid a
+  /// [changed] grown by [reach] pixels a side: the tiles of the grid a
   /// change under it reaches.
-  static TileRange _grown(TileRange changed, double reach) =>
+  static TileRange _grown(TileRange changed, EdgeInsets reach) =>
       tileRangeCovering(
-        left: changed.firstX * gpuTileSide - reach,
-        top: changed.firstY * gpuTileSide - reach,
-        right: (changed.lastX + 1) * gpuTileSide + reach,
-        bottom: (changed.lastY + 1) * gpuTileSide + reach,
+        left: changed.firstX * gpuTileSide - reach.left,
+        top: changed.firstY * gpuTileSide - reach.top,
+        right: (changed.lastX + 1) * gpuTileSide + reach.right,
+        bottom: (changed.lastY + 1) * gpuTileSide + reach.bottom,
         tileSize: gpuTileSide,
       );
 

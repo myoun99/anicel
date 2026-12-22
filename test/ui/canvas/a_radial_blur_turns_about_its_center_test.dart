@@ -53,25 +53,25 @@ void main() {
       expect(
         resolveCompositeEffectPlan([
           radial(amount: 90),
-        ], paper: paper).outsetPixels,
+        ], paper: paper).outsetPixels.left,
         closeTo(2 * corner * math.sin(math.pi / 8) + 1, 1e-9),
         reason: 'a quarter turn: the chord of its half',
       );
       expect(
         resolveCompositeEffectPlan([
           radial(amount: 50, zoom: true),
-        ], paper: paper).outsetPixels,
+        ], paper: paper).outsetPixels.left,
         closeTo(corner * (math.exp(0.25) - 1) + 1, 1e-9),
         reason: 'half the ray, out',
       );
       expect(
         resolveCompositeEffectPlan([
           radial(amount: 90, center: CanvasPoint(x: 0, y: 0)),
-        ], paper: paper).outsetPixels,
+        ], paper: paper).outsetPixels.left,
         greaterThan(
           resolveCompositeEffectPlan([
             radial(amount: 90),
-          ], paper: paper).outsetPixels,
+          ], paper: paper).outsetPixels.left,
         ),
         reason: 'a centre in the corner lies farther from the paper\'s far '
             'corner',

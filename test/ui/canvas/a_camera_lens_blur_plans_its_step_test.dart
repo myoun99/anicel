@@ -1,5 +1,6 @@
 import 'dart:ui' show Rect;
 
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer_effect.dart';
@@ -54,7 +55,7 @@ void main() {
     expect(
       resolveCompositeEffectPlan([lens(radius: 37.5)], paper: paper)
           .outsetPixels,
-      37.5,
+      const EdgeInsets.all(37.5),
     );
   });
 

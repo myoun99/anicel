@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../models/bitmap_tile.dart';
@@ -224,8 +225,8 @@ typedef PluginStepRow = ({Object lineage, Map<TileCoord, BitmapTile> tiles});
 /// What a step's input is made of, where a plan can say: [source] — the
 /// row's own surface, or what the step before it made ([StepMade]) — and the
 /// effects run over it since, [before], which paint [reach] pixels past
-/// it (`CompositeEffectPlan.outsetPixels`): where a tile of the source
-/// changed, the input changed that far round it (`FxPluginSince`).
+/// it a side (`CompositeEffectPlan.outsetPixels`): where a tile of the
+/// source changed, the input changed that far round it (`FxPluginSince`).
 ///
 /// 🚨★WHAT LETS A STEP BE KEPT PAST ITS RECORDING (float-warp-resamples-in-
 /// the-c-engine (2) ⓒ, 관제 2026-11-11): a frame is recorded again at every
@@ -236,7 +237,7 @@ typedef PluginStepRow = ({Object lineage, Map<TileCoord, BitmapTile> tiles});
 typedef PluginStepSource = ({
   Object source,
   List<ResolvedLayerEffect> before,
-  double reach,
+  EdgeInsets reach,
 });
 
 /// The steps run apart a plan meets — a plug-in's, a camera lens blur's —,

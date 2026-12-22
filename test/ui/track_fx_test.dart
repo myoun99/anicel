@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/editing/editing_session_state.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -154,10 +155,13 @@ void main() {
 
     test('a colour effect is a matrix and grows nothing, a blur reaches', () {
       expect(paintedOf([_brightness()], 0), [isA<PaintedColour>()]);
-      expect(planOf([_brightness()], 0).outsetPixels, 0);
+      expect(planOf([_brightness()], 0).outsetPixels, EdgeInsets.zero);
 
       expect(paintedOf([_blur(radius: 9)], 0), [isA<GaussianBlur>()]);
-      expect(planOf([_blur(radius: 9)], 0).outsetPixels, 9);
+      expect(
+        planOf([_blur(radius: 9)], 0).outsetPixels,
+        const EdgeInsets.all(9),
+      );
     });
 
     test('it samples at the GLOBAL frame — the axis the keys live on', () {

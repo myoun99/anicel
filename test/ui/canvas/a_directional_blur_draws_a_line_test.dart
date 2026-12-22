@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer_effect.dart';
@@ -82,7 +83,7 @@ void main() {
       expect(plan.preSteps.single.lead, isA<ShadedEffect>());
       expect(plan.preSteps.single.then, isEmpty);
       expect(plan.finalEffects, isEmpty);
-      expect(plan.outsetPixels, 22);
+      expect(plan.outsetPixels, const EdgeInsets.all(22));
     });
 
     test('what comes before it is a step before it, and what follows it the '
@@ -104,7 +105,7 @@ void main() {
       expect(plan.finalEffects, [blur]);
       expect(
         plan.outsetPixels,
-        22 + 2 * 3,
+        const EdgeInsets.all(22 + 2 * 3),
       );
     });
   });
