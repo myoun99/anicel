@@ -1,3 +1,4 @@
+import 'dart:io' show File;
 import 'dart:ui' as ui;
 import 'dart:ui' show ClipOp;
 
@@ -169,6 +170,15 @@ void main() {
         blockEdgeGripColor(BlockEdgeGripInk.hovered),
         timelineTextOnLightGroundColor.withValues(alpha: 0.95),
       );
+    });
+
+    test('and the mark is that ink alone — no white silhouette left on any '
+        'block (유저 2026-08-17: 「애초에 통일하기로 했잖아」)', () {
+      final source = File(
+        'lib/src/ui/timeline/timeline_exposure_comma_drag_handle.dart',
+      ).readAsStringSync();
+      expect(source, contains('timelineTextOnColor'));
+      expect(source, isNot(contains('PaintingStyle.stroke')));
     });
 
     test('a LIVE drag keeps the accent on both grounds — a drag in flight '

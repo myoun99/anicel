@@ -1,22 +1,16 @@
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/camera_instruction.dart';
 import '../../models/layer.dart';
 import '../../models/se_audio_spans.dart' show seAudioSpans;
-import '../../models/timeline_coverage.dart' show TimelineBlockEdge;
 import '../../models/track_frame_range.dart' show frameRangesOverlap;
 import '../../models/transition_geometry.dart'
     show TransitionSides, transitionSidesOf;
 import 'axis_turn.dart';
 import 'timeline_cell_exposure_state.dart';
 import 'timeline_cell_style.dart';
-import 'timeline_exposure_comma_drag_handle.dart';
-import 'timeline_exposure_comma_drag_policy.dart';
-import 'timeline_beat_lines.dart' show timelineRowPaperExtent;
 import 'timeline_block_look.dart' show timelineRowLookOf;
 import 'timeline_block_word.dart';
-import 'timeline_frame_geometry.dart';
 import 'timeline_frame_span_layout.dart';
 import 'timeline_se_row_visual.dart'
     show SeSoundWarnings, seSoundWarningsOf, timelineBlockWarningBar;
@@ -211,69 +205,6 @@ List<Widget> timelineRowBlockWarnings({
             '$keyPrefix-instruction-crossing-${layer.id}-${span.start}',
           ),
   ];
-}
-
-/// Edge grips over instruction spans: reuses the exposure grip widget and
-/// callback shape — the session dispatches instruction rows to the span
-/// editor internally, so both row types share one drag pipeline.
-///
-/// [crossAxisExtent] is the ROW's: the grips stand on the row's paper, which
-/// stops a seam short of it (I-44, [timelineRowPaperExtent]).
-///
-/// [spanTakesGrips] leaves out the spans a surface draws but does not edit
-/// (a cut's O.L marks); [suppressStartGripAtZero] is the exposure grips'
-/// spill-in rule.
-List<Widget> timelineRowInstructionEdgeGrips({
-  required Layer layer,
-  required int frameStartIndex,
-  required int frameEndIndexExclusive,
-  required ValueListenable<TimelineFrameGeometry> geometry,
-  required TimelineCommaDragCallbacks commaDrag,
-  required Axis axis,
-  required double crossAxisExtent,
-  bool suppressStartGripAtZero = false,
-  bool Function(InstructionEvent event)? spanTakesGrips,
-}) {
-  final grips = <Widget>[];
-  var ordinal = 0;
-  for (final entry in layer.instructions.entries) {
-    final start = entry.key;
-    final endExclusive = start + entry.value.length;
-    final visible =
-        endExclusive > frameStartIndex && start < frameEndIndexExclusive;
-    if (visible && (spanTakesGrips?.call(entry.value) ?? true)) {
-      for (final edge in TimelineBlockEdge.values) {
-        // The exposure grips' rule ([timelineLayerGripBlocks]): the span at
-        // frame 0 of a row whose first block began in an earlier cut keeps
-        // its start there.
-        if (edge == TimelineBlockEdge.start &&
-            start == 0 &&
-            suppressStartGripAtZero) {
-          continue;
-        }
-        grips.add(
-          TimelineFrameSpan(
-            placement: timelineBlockEdgeGripPlacement(
-              edge: edge,
-              block: (startIndex: start, endIndexExclusive: endExclusive),
-              crossAxisExtent: timelineRowPaperExtent(crossAxisExtent),
-            ),
-            child: TimelineBlockEdgeGrip(
-              layer: layer,
-              blockStartIndex: start,
-              blockOrdinal: ordinal,
-              edge: edge,
-              geometry: geometry,
-              callbacks: commaDrag,
-              axis: axis,
-            ),
-          ),
-        );
-      }
-    }
-    ordinal += 1;
-  }
-  return grips;
 }
 
 class _InstructionSpan extends StatelessWidget {

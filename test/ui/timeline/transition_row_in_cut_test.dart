@@ -16,8 +16,8 @@ import 'package:anicel/src/ui/dialogs/instruction_event_dialog.dart'
     show InstructionEventDialog;
 import 'package:anicel/src/ui/timeline/instance_editor_commands.dart'
     show editActiveInstance;
-import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
-    show TimelineBlockEdgeGrip;
+import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
+    show TimelineRowGripTarget;
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart'
     show TimelineRowCellsPainter;
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart'
@@ -26,6 +26,7 @@ import 'package:anicel/src/ui/session/transitions.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart' show TimelineTabHost;
 
 import '../../helpers/timeline_host.dart';
+import 'timeline_row_chrome_probe.dart';
 
 /// The TRANSITION row inside a CUT's timeline — a projection you can edit.
 ///
@@ -152,18 +153,18 @@ void main() {
     );
   }
 
-  /// The transition row's grips on the cut's grids — none of the
-  /// storyboard's.
-  Finder cutGrips(EditorSessionManager session, TimelineBlockEdge edge) =>
-      find.descendant(
-        of: find.byType(TimelineTabHost),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is TimelineBlockEdgeGrip &&
-              widget.layer.id == session.activeTrack.transitionLayer.id &&
-              widget.edge == edge,
-        ),
-      );
+  /// The transition row's grips on the cut's grid.
+  List<TimelineRowGripTarget> cutGrips(
+    WidgetTester tester,
+    EditorSessionManager session,
+    TimelineBlockEdge edge, {
+    bool xsheet = false,
+  }) => timelineRowGrips(
+    tester,
+    session.activeTrack.transitionLayer.id.value,
+    edge: edge,
+    prefix: xsheet ? 'xsheet' : 'timeline',
+  );
 
   /// The transition row as the cut's grid draws it right now — what its
   /// cells picture paints, which a kept row's own layer is not (I-57: the
@@ -308,20 +309,34 @@ void main() {
         reason: 'the premise: the cut draws the mark from its frame 0',
       );
       expect(
-        cutGrips(session, TimelineBlockEdge.start),
-        findsNothing,
+        cutGrips(tester, session, TimelineBlockEdge.start, xsheet: xsheet),
+        isEmpty,
         reason: 'UI-R7 #6, the SE rows\' law: the head is in the cut before',
       );
       final depth = session.historyManager.undoCount;
 
-      final grip = cutGrips(session, TimelineBlockEdge.end);
-      expect(grip, findsOneWidget, reason: 'the tail is this cut\'s to drag');
-      final cell = tester
-          .widget<TimelineBlockEdgeGrip>(grip)
-          .geometry
-          .value
-          .frameCellExtent;
-      final gesture = await tester.startGesture(tester.getCenter(grip));
+      final row = session.activeTrack.transitionLayer.id.value;
+      final prefix = xsheet ? 'xsheet' : 'timeline';
+      final grips = cutGrips(
+        tester,
+        session,
+        TimelineBlockEdge.end,
+        xsheet: xsheet,
+      );
+      expect(grips, hasLength(1), reason: 'the tail is this cut\'s to drag');
+      final cell = timelineRowChromePainter(
+        tester,
+        row,
+        prefix: prefix,
+      )!.geometry.value.frameCellExtent;
+      final gesture = await tester.startGesture(
+        timelineRowChromeCenter(
+          tester,
+          row,
+          grips.single.id,
+          prefix: prefix,
+        ),
+      );
       for (var step = 1; step <= 4; step += 1) {
         await gesture.moveBy(xsheet ? Offset(0, cell / 2) : Offset(cell / 2, 0));
         await tester.pump();
@@ -375,10 +390,10 @@ void main() {
           .single;
       expect(
         [
-          cutGrips(session, TimelineBlockEdge.start),
-          cutGrips(session, TimelineBlockEdge.end),
+          ...cutGrips(tester, session, TimelineBlockEdge.start),
+          ...cutGrips(tester, session, TimelineBlockEdge.end),
         ],
-        everyElement(findsNothing),
+        isEmpty,
         reason: '유저 2026-09-26: 「일단 ol블록만 편집불가능이 맞을거같은데」',
       );
 

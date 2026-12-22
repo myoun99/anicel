@@ -35,6 +35,7 @@ import 'timeline_exposure_comma_drag_handle.dart';
 import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_geometry.dart';
 import 'timeline_frame_span_layout.dart' show timelineFrameSpanRect;
+import 'timeline_row_run_labels_painter.dart' show timelineRowBlocks;
 import 'timeline_run_end_handles.dart';
 import 'timeline_grid_shapes.dart' show timelineGridPixelsFrom;
 import 'timeline_tile_raster_source.dart' show TimelineRowGrip;
@@ -244,10 +245,11 @@ final class TimelineChromeGroundsOf {
   int get hashCode => (TimelineChromeGroundsOf).hashCode;
 }
 
-/// [layer]'s drawing blocks as grip material. Ghost repeat instances are
-/// DERIVED, so they carry no timing grips (UI-R8); a spill-in display
-/// block's start lives in an earlier cut, so it carries no start grip
-/// (UI-R7 #6, TrackSeWindow).
+/// [layer]'s blocks as grip material — whatever the row
+/// ([timelineRowBlocks]): a transition row's are its spans. Ghost repeat
+/// instances are DERIVED, so they carry no timing grips (UI-R8) and are
+/// not counted; a spill-in display block's start lives in an earlier cut,
+/// so it carries no start grip (UI-R7 #6, TrackSeWindow).
 ///
 /// ↩️A gapless row (the storyboard's) used to carry NO start grips at all,
 /// on the reading that every boundary belonged to the trailing edge on its
@@ -264,21 +266,21 @@ final class TimelineChromeGroundsOf {
 List<TimelineChromeGripBlock> timelineLayerGripBlocks(
   Layer layer, {
   bool suppressFirstStartGrip = false,
-}) {
-  final blocks = drawingBlocks(layer.timeline);
-  final firstReal = blocks.indexWhere((block) => !block.entry.ghost);
-  return [
-    for (var ordinal = 0; ordinal < blocks.length; ordinal += 1)
-      if (!blocks[ordinal].entry.ghost)
-        (
-          ordinal: ordinal,
-          startIndex: blocks[ordinal].startIndex,
-          endIndexExclusive: blocks[ordinal].endIndexExclusive,
-          startGrip: !(suppressFirstStartGrip && ordinal == firstReal),
-          endGrip: true,
-        ),
-  ];
-}
+}) => [
+  for (final (ordinal, (start, length)) in timelineRowBlocks(layer).indexed)
+    (
+      ordinal: ordinal,
+      startIndex: start,
+      endIndexExclusive: start + length,
+      startGrip: !(suppressFirstStartGrip && ordinal == 0),
+      endGrip: true,
+    ),
+];
+
+/// The id of the [edge] grip of the block at [ordinal] of the row [scope]
+/// names.
+String timelineRowGripId(TimelineBlockEdge edge, String scope, int ordinal) =>
+    'block-edge-grip-${edge.name}-$scope-$ordinal';
 
 /// Resolves a dense row's edit chrome: the comma grips of every visible
 /// block plus (layer rows only) each glued run's [+]/property cluster.
@@ -339,8 +341,7 @@ TimelineRowEditChromeModel timelineRowEditChromeModel({
       if (edge == TimelineBlockEdge.end && !block.endGrip) {
         continue;
       }
-      // The SAME placement the sparse rows lay their grip widgets out by,
-      // resolved the same way — one law, not a parity between two.
+      // Placed as a span laid out as a widget is, and resolved the same way.
       final rect = timelineFrameSpanRect(
         timelineBlockEdgeGripPlacement(
           edge: edge,
@@ -357,7 +358,7 @@ TimelineRowEditChromeModel timelineRowEditChromeModel({
       );
       targets.add(
         TimelineRowGripTarget(
-          id: 'block-edge-grip-${edge.name}-$gripIdScope-${block.ordinal}',
+          id: timelineRowGripId(edge, gripIdScope, block.ordinal),
           rect: rect,
           edge: edge,
           blockStartIndex: block.startIndex,
@@ -1010,6 +1011,16 @@ class TimelineRowGripCallbacks {
     required this.onCancel,
   });
 
+  /// The grips of [layerId]'s row, on the [drag] its host hands every row.
+  TimelineRowGripCallbacks.ofRow(
+    LayerId layerId,
+    TimelineCommaDragCallbacks drag,
+  ) : onBegin = ((blockStartIndex, _, edge) =>
+          drag.onBegin(layerId, blockStartIndex, edge)),
+      onUpdate = drag.onUpdate,
+      onEnd = drag.onEnd,
+      onCancel = drag.onCancel;
+
   /// Returns whether the drag may start (e.g. the block still exists).
   final bool Function(
     int blockStartIndex,
@@ -1023,6 +1034,10 @@ class TimelineRowGripCallbacks {
   final VoidCallback onEnd;
   final VoidCallback onCancel;
 }
+
+/// A grip being dragged: which [edge], and how many of its row's blocks
+/// stood [ahead] of and [behind] its own as it was taken.
+typedef _GripInHand = ({TimelineBlockEdge edge, int ahead, int behind});
 
 class TimelineRowEditChromeLayer extends StatefulWidget {
   const TimelineRowEditChromeLayer({
@@ -1107,10 +1122,9 @@ class _TimelineRowEditChromeLayerState
   String? _menuOpenId;
 
   // The grip comma-drag.
-  TimelineRowGripTarget? _gripTarget;
+  _GripInHand? _gripInHand;
   double _gripAccumulated = 0;
   int _gripLastReported = 0;
-  bool _gripDragging = false;
 
   // The run [+] add drag.
   TimelineRowRunAddTarget? _addTarget;
@@ -1234,7 +1248,7 @@ class _TimelineRowEditChromeLayerState
     // A row can unmount mid-drag (its layer scrolls out of the list); the
     // session keeps the preview and the pointer-up never arrives here, so
     // land the operation rather than leaking an open session.
-    if (_gripDragging) {
+    if (_gripInHand != null) {
       widget.grips?.onEnd();
     }
     if (_addDragging) {
@@ -1267,18 +1281,49 @@ class _TimelineRowEditChromeLayerState
     )) {
       return;
     }
+    final blocks = widget.resolver.gripBlocks;
+    final at = blocks.indexWhere(
+      (block) => block.ordinal == target.blockOrdinal,
+    );
     setState(() {
-      _gripTarget = target;
-      _gripDragging = true;
+      _gripInHand = (
+        edge: target.edge,
+        ahead: at,
+        behind: blocks.length - 1 - at,
+      );
       _gripAccumulated = 0;
       _gripLastReported = 0;
     });
   }
 
-  /// ⚖️Tallied as the lone grip's is (`_BlockEdgeGripState._updateDrag`,
-  /// which says why it stays two).
+  /// The id the grip in hand goes by NOW — null where the drag has taken its
+  /// block and every one behind it.
+  ///
+  /// 🚨A block is named by its place on the row, and a front edge takes the
+  /// blocks it is pulled over (I-179, I-237): forward, those ahead of its
+  /// own, so its block is counted from the row's end; back, those behind, so
+  /// from its start. A back edge takes none, either way. ↩️It went by the
+  /// name it was pressed under, and the next block's grip wore the accent
+  /// from the first block taken on.
+  String? get _gripInHandId {
+    final inHand = _gripInHand;
+    if (inHand == null) {
+      return null;
+    }
+    final (:edge, :ahead, :behind) = inHand;
+    final blocks = widget.resolver.gripBlocks;
+    final at = _gripLastReported < 0 ? blocks.length - 1 - behind : ahead;
+    return at < 0 || at >= blocks.length
+        ? null
+        : timelineRowGripId(
+            edge,
+            widget.resolver.gripIdScope,
+            blocks[at].ordinal,
+          );
+  }
+
   void _updateGripDrag(double delta) {
-    if (!_gripDragging) {
+    if (_gripInHand == null) {
       return;
     }
     _gripAccumulated += delta;
@@ -1294,24 +1339,24 @@ class _TimelineRowEditChromeLayerState
   }
 
   void _endGripDrag() {
-    if (!_gripDragging) {
+    if (_gripInHand == null) {
       return;
     }
+    // The pointer rests on the grip it lets go of, by the name that goes by
+    // now.
+    final hovered = _hoveredId == null ? null : _gripInHandId;
     setState(() {
-      _gripDragging = false;
-      _gripTarget = null;
+      _gripInHand = null;
+      _hoveredId = hovered;
     });
     widget.grips?.onEnd();
   }
 
   void _cancelGripDrag() {
-    if (!_gripDragging) {
+    if (_gripInHand == null) {
       return;
     }
-    setState(() {
-      _gripDragging = false;
-      _gripTarget = null;
-    });
+    setState(() => _gripInHand = null);
     widget.grips?.onCancel();
   }
 
@@ -1527,7 +1572,7 @@ class _TimelineRowEditChromeLayerState
   }
 
   /// The pointer lifted (or the system took it): the press ink lets go.
-  /// A drag that started keeps its own accent through [_gripDragging] until
+  /// A drag that started keeps its own accent through [_gripInHand] until
   /// the drag itself ends.
   void _releasePress() {
     if (_pressedId == null) {
@@ -1605,17 +1650,21 @@ class _TimelineRowEditChromeLayerState
   CustomPaint _paint(BuildContext context) {
     // R9 #12: pressed reads as engaged from the pointer DOWN, not from the
     // moment the drag recognizer wins.
-    final dragging = _gripDragging ? _gripTarget?.id : _pressedId;
+    // A drag holds the pointer, and what it rested on may have been taken by
+    // it ([_gripInHandId]): nothing reads as hovered until it lets go.
+    final inHand = _gripInHand != null;
+    final dragging = inHand ? _gripInHandId : _pressedId;
+    final hovered = inHand ? null : _hoveredId;
     // Told as it is built, in the frame it changed: the paper's grips take
     // the ink in the same frame as everything this layer draws.
-    widget.paperGrips?.value = (hovered: _hoveredId, dragging: dragging);
+    widget.paperGrips?.value = (hovered: hovered, dragging: dragging);
     return CustomPaint(
       painter: TimelineRowEditChromePainter(
         resolver: widget.resolver,
         geometry: widget.geometry,
         colorScheme: Theme.of(context).colorScheme,
         face: appFaceOf(DefaultTextStyle.of(context).style),
-        hoveredId: _hoveredId,
+        hoveredId: hovered,
         operatingId: _addDragging ? _addTarget?.id : _menuOpenId,
         draggingGripId: dragging,
         devicePixelRatio: EffectiveDevicePixelRatio.of(context),

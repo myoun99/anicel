@@ -13,8 +13,6 @@ import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/timeline_coverage.dart'
-    show TimelineBlockEdge;
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -28,12 +26,14 @@ import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineDrawingInkColor, timelineSelectedFrameBorderColor;
 import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart';
 import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_policy.dart';
-import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart'
+    show TimelineFrameCellsRow;
 import 'package:anicel/src/ui/timeline/timeline_instruction_row_visual.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart';
 
 import '../../helpers/grid_shapes_drawn.dart';
+import '../../helpers/storyboard_host.dart';
 import '../../helpers/timeline_host.dart';
 import 'timeline_frame_geometry_probe.dart';
 import 'timeline_row_chrome_probe.dart';
@@ -274,8 +274,8 @@ void main() {
       expect(timelineBlockRowFacts(rowOf('other', 'f1')), isNot(facts));
     });
 
-    test('a row with other answers is another paint — the chrome\'s, the '
-        'numbers\' and a widget grip\'s', () {
+    test('a row with other answers is another paint — the chrome\'s and the '
+        'numbers\'', () {
       expect(chrome().shouldRepaint(chrome()), isFalse);
       expect(chrome().shouldRepaint(chrome(shown: false)), isTrue);
 
@@ -295,33 +295,6 @@ void main() {
           );
       expect(numbers(shown: true).shouldRepaint(numbers(shown: true)), isFalse);
       expect(numbers(shown: true).shouldRepaint(numbers(shown: false)), isTrue);
-
-      final geometry = testFrameGeometry(
-        frameCellExtent: 24,
-        frameEndIndexExclusive: 8,
-      );
-      addTearDown(geometry.dispose);
-      BlockEdgeGripPainter grip(TimelineBlockState state) =>
-          BlockEdgeGripPainter(
-            edge: TimelineBlockEdge.start,
-            axis: Axis.horizontal,
-            ink: BlockEdgeGripInk.rest,
-            devicePixelRatio: 1,
-            geometry: geometry,
-            on: face(state),
-          );
-      expect(
-        grip(TimelineBlockState.shown).shouldRepaint(
-          grip(TimelineBlockState.shown),
-        ),
-        isFalse,
-      );
-      expect(
-        grip(TimelineBlockState.shown).shouldRepaint(
-          grip(TimelineBlockState.empty),
-        ),
-        isTrue,
-      );
     });
   });
 
@@ -386,7 +359,7 @@ void main() {
   for (final shown in [true, false]) {
     final state = shown ? 'shown' : 'hidden';
 
-    testWidgets('$state: a widget grip stands on its row\'s colour label, '
+    testWidgets('$state: a span\'s grips stand on its row\'s colour label, '
         'as its eye shows the row', (tester) async {
       final layer = Layer(
         id: const LayerId('cam-1'),
@@ -407,52 +380,106 @@ void main() {
       addTearDown(geometry.dispose);
       await tester.pumpWidget(
         MaterialApp(
-          home: SizedBox(
-            width: 48.0 * 5,
-            height: 30,
-            child: TimelineFixedFrameSpanLayer(
-              geometry: geometry.value,
-              crossAxisExtent: 30,
-              axis: Axis.horizontal,
-              children: timelineRowInstructionEdgeGrips(
+          home: Scaffold(
+            body: SizedBox(
+              width: 48.0 * 5,
+              height: 30,
+              child: TimelineFrameCellsRow(
                 layer: layer,
-                frameStartIndex: 0,
-                frameEndIndexExclusive: 5,
+                drawnFrameCount: 5,
                 geometry: geometry,
+                crossAxisExtent: 30,
+                exposureStateForLayer: instructionCellExposureState,
+                instructionDefById: (_) => null,
+                onSelectLayer: (_) {},
+                onSelectFrame: (_) {},
                 commaDrag: TimelineCommaDragCallbacks(
                   onBegin: (_, _, _) => true,
                   onUpdate: (_) {},
                   onEnd: () {},
                   onCancel: () {},
                 ),
-                axis: Axis.horizontal,
-                crossAxisExtent: 30,
               ),
             ),
           ),
         ),
       );
-      final painters = tester
-          .widgetList<CustomPaint>(find.byType(CustomPaint))
-          .map((paint) => paint.painter)
-          .whereType<BlockEdgeGripPainter>()
-          .toList();
-      expect(painters, hasLength(2), reason: 'premise: both edges');
-      for (final painter in painters) {
-        expect(painter.on, (
-          state: shown ? TimelineBlockState.shown : TimelineBlockState.hidden,
-          paper: layerMarkColor(layer.mark),
-          ground: null,
-        ));
-        final drawn = listenToGridShapes();
-        painter.paint(TestRecordingCanvas(), const Size(16, 15));
+      final painter = timelineRowChromePainter(tester, 'cam-1')!;
+      expect(
+        painter.gripsOnPaper,
+        isFalse,
+        reason: 'over the span\'s mark, which covers its paper: drawn here',
+      );
+      final drawn = listenToGridShapes();
+      painter.paint(TestRecordingCanvas(), const Size(48.0 * 5, 30));
+      expect(drawn.grips, hasLength(2), reason: 'premise: both edges');
+      for (final grip in drawn.grips) {
         // As ARGB: an op keeps its colour in 32 bits.
         expect(
-          drawn.grips.single.color.toARGB32(),
-          timelineBlockGripColor(BlockEdgeGripInk.rest, painter.on).toARGB32(),
+          grip.color.toARGB32(),
+          timelineBlockGripColor(BlockEdgeGripInk.rest, (
+            state: shown ? TimelineBlockState.shown : TimelineBlockState.hidden,
+            paper: layerMarkColor(layer.mark),
+            ground: null,
+          )).toARGB32(),
           reason: 'it paints the block it stands on',
         );
       }
+    });
+
+    testWidgets('$state: a conte strip\'s grips stand on its row\'s colour '
+        'label too, as its eye shows the row', (tester) async {
+      const mark = LayerMark(process: LayerProcess.finish);
+      await pumpStoryboardHost(
+        tester,
+        Project(
+          id: const ProjectId('p'),
+          name: 'P',
+          createdAt: DateTime.utc(2026),
+          tracks: [
+            Track(
+              id: const TrackId('t'),
+              name: 'V1',
+              cuts: [
+                Cut(
+                  id: const CutId('c'),
+                  name: '1',
+                  duration: 24,
+                  canvasSize: const CanvasSize(width: 640, height: 360),
+                  layers: const [],
+                ),
+              ],
+              seLayers: [
+                Layer(
+                  id: const LayerId('s'),
+                  name: 'S1',
+                  kind: LayerKind.se,
+                  mark: mark,
+                  isVisible: shown,
+                  frames: [Frame(id: const FrameId('f'), duration: 1)],
+                  timeline: const {
+                    0: TimelineExposure.drawing(FrameId('f'), length: 4),
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      final painter = timelineRowChromePainter(
+        tester,
+        's',
+        prefix: 'storyboard',
+      )!;
+      expect(painter.gripGround, layerMarkColor(mark));
+      final row = painter.gripRow!;
+      expect((row.layer.id, row.shown), (const LayerId('s'), shown));
+      expect(
+        row.ground,
+        TimelineGridLaw.maybeOf(
+          tester.element(timelineRowChromeFinder('s', prefix: 'storyboard')),
+        )?.ground,
+      );
     });
   }
 }

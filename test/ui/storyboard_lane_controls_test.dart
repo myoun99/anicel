@@ -47,6 +47,7 @@ import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart'
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/named_finders.dart';
 import '../helpers/storyboard_twirls.dart';
+import 'timeline/timeline_row_chrome_probe.dart';
 
 /// One second at half amplitude → 24 frames at 24 fps.
 final _peaks = AudioPeaks(
@@ -820,8 +821,13 @@ void main() {
 
       // 12px per frame; the recognizer's slop eats ~20px, so 48px lands a
       // whole-frame delta (same allowance as the XSheet grip tests).
-      await tester.drag(
-        find.byKey(const ValueKey<String>('storyboard-se-grip-lane-se-0-end')),
+      await tester.dragFrom(
+        timelineRowChromeCenter(
+          tester,
+          'lane-se',
+          'block-edge-grip-end-lane-se-0',
+          prefix: 'storyboard',
+        ),
         const Offset(48, 0),
       );
       await tester.pumpAndSettle();

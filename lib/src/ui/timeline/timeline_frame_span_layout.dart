@@ -105,9 +105,9 @@ class TimelineFrameSpanParentData extends ContainerBoxParentData<RenderBox> {
 /// The rect [placement] resolves to under [frames], in a row [crossAxisExtent]
 /// across — THE resolution.
 ///
-/// The span layout lays its children out by it and the dense rows' edit
-/// chrome hit-tests by it, so an edge grip placed as a widget on a sparse row
-/// and one painted by a dense row's chrome land on the same pixels by
+/// The span layout lays its children out by it and a row's edit chrome draws
+/// and hit-tests its grips by it, so a warning, a word or a drop place laid
+/// as a widget and the grip beside it land on the same pixels by
 /// construction rather than by a parity test between two formulas.
 Rect timelineFrameSpanRect(
   TimelineFrameSpanPlacement placement,
@@ -152,9 +152,9 @@ Rect timelineFrameSpanRect(
 /// Positions its children by frame span off the LIVE geometry.
 ///
 /// This is the sparse rows' counterpart to the painted rows' painter: the SE
-/// name boxes, dialogue, waveforms, drop targets, CAM chips and edge grips
-/// stay widgets, but their positions resolve during LAYOUT instead of being
-/// baked in at build time. That is what lets those rows keep their memo
+/// name boxes, dialogue, waveforms, drop targets and CAM chips stay widgets,
+/// but their positions resolve during LAYOUT instead of being baked in at
+/// build time. That is what lets those rows keep their memo
 /// through a zoom step — before this, a zoom moved a build-time scalar and
 /// every span widget in every sparse row was reconstructed (measured at 24
 /// layers: three sparse rows owned 156 of a zoom step's 439 rebuilds and 141

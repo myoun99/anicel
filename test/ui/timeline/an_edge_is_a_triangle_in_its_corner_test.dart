@@ -616,26 +616,11 @@ void main() {
     }
   });
 
-  test('both painters draw the round end grown by ONE DEVICE PIXEL — the dense '
-      'rows\' chrome and the widget grip alike, so the paper\'s edge never '
-      'shows past a hovered mark', () {
+  test('the chrome draws the round end grown by ONE DEVICE PIXEL, so the '
+      'paper\'s edge never shows past a hovered mark', () {
     const cell = 24.0;
     const r = 6.0;
     for (final ratio in const [1.0, 2.0]) {
-      // The widget grip paints into its own box, at its own origin.
-      final widgetBox = gripBox(TimelineBlockEdge.end, length: 5, cell: cell);
-      final widget = listenToGridShapes().streams;
-      BlockEdgeGripPainter(
-        edge: TimelineBlockEdge.end,
-        axis: Axis.horizontal,
-        ink: BlockEdgeGripInk.hovered,
-        devicePixelRatio: ratio,
-        geometry: ValueNotifier(frames(cell)),
-      ).paint(_canvas(), widgetBox.size);
-      final widgetGrip = widget.single.ops;
-      expect(widgetGrip[6], 256, reason: 'the widget grip at ${ratio}x');
-      expect(widgetGrip[5], timelineGridQ8(r * ratio));
-
       final geometry = ValueNotifier(frames(cell));
       addTearDown(geometry.dispose);
       final chrome = listenToGridShapes().streams;
@@ -666,7 +651,7 @@ void main() {
         devicePixelRatio: ratio,
       ).paint(_canvas(), const Size(1000, cross));
       final chromeGrip = chrome.single.ops;
-      expect(chromeGrip[6], 256, reason: 'the dense rows\' chrome at ${ratio}x');
+      expect(chromeGrip[6], 256, reason: 'at ${ratio}x');
       expect(
         chromeGrip[5],
         timelineGridQ8(r * ratio),
@@ -682,8 +667,8 @@ void main() {
   // painters that draw a grip themselves stand it where its paper's edge
   // stands — on the nearest one — not half of one off it, inking two
   // columns (cut-blocks-need-a-line-between-them ②, 검증/서피스 12-03).
-  test('the chrome and the widget grip stand a grip\'s ends along the frames '
-      'on whole device pixels where its block\'s edge falls between two', () {
+  test('the chrome stands a grip\'s ends along the frames on whole device '
+      'pixels where its block\'s edge falls between two', () {
     const ratio = 1.5;
     // The grip's ends in device pixels from the pixels it was written in.
     (double, double) ends(Int32List grip) =>
@@ -727,25 +712,6 @@ void main() {
       reason: 'the chrome\'s grip from 221 to 233, the device pixel its '
           'paper\'s edge stands on',
     );
-
-    // A one-frame block of 5.3, from logical pixel 16 to 21: its grip the
-    // block's whole length, 7.5 device pixels from the widget's own origin.
-    final widget = listenToGridShapes().streams;
-    BlockEdgeGripPainter(
-      edge: TimelineBlockEdge.end,
-      axis: Axis.horizontal,
-      ink: BlockEdgeGripInk.rest,
-      devicePixelRatio: ratio,
-      geometry: ValueNotifier(frames(5.3)),
-    ).paint(
-      _canvas(),
-      gripBox(TimelineBlockEdge.end, length: 1, cell: 5.3).size,
-    );
-    expect(
-      ends(widget.single.ops),
-      (0.0, 8.0),
-      reason: 'the widget grip\'s far end on the device pixel nearest it',
-    );
   });
 
   test('the dense rows hand every triangle its own block\'s corner AT THIS '
@@ -778,78 +744,43 @@ void main() {
     }
   });
 
-  test('the widget grip rounds its end by THIS zoom\'s block corner — at 25% '
-      'half a cell, not 100%\'s 6', () {
-    const cell = 6.0;
-    final r = timelineBlockCornerRadiusAt(
-      cellExtent: cell,
-      crossExtent: paper,
-    ).x;
-    expect(r, lessThan(6), reason: 'the rung must round less than 100%');
-    final box = gripBox(TimelineBlockEdge.end, length: 5, cell: cell);
-    final geometry = ValueNotifier(frames(cell));
-    addTearDown(geometry.dispose);
-    final written = listenToGridShapes().streams;
-    BlockEdgeGripPainter(
-      edge: TimelineBlockEdge.end,
-      axis: Axis.horizontal,
-      ink: BlockEdgeGripInk.rest,
-      devicePixelRatio: 1,
-      geometry: geometry,
-    ).paint(_canvas(), box.size);
-    expect(
-      written.single.ops[5],
-      timelineGridQ8(r),
-      reason: 'the round end is the block\'s at this zoom (r $r)',
-    );
-  });
-
-  test('a rebuild that hands the widget grip a fresh handle repaints it at '
-      'ANOTHER zoom and not at the same one — the cell is compared by value',
-      () {
-    BlockEdgeGripPainter at(double cell) {
-      final geometry = ValueNotifier(frames(cell));
-      addTearDown(geometry.dispose);
-      return BlockEdgeGripPainter(
-        edge: TimelineBlockEdge.end,
-        axis: Axis.horizontal,
-        ink: BlockEdgeGripInk.rest,
-        devicePixelRatio: 1,
-        geometry: geometry,
-      );
-    }
-
-    final at100 = at(24);
-    expect(
-      at(6).shouldRepaint(at100),
-      isTrue,
-      reason: 'the box is 100%\'s size at both — only the cell says the '
-          'round end changed',
-    );
-    expect(
-      at(24).shouldRepaint(at100),
-      isFalse,
-      reason: 'a fresh handle at the same zoom is the same picture',
-    );
-  });
-
-  testWidgets('the widget grip repaints its round end on a zoom step that '
-      'leaves its box as it was — the box is 100%\'s size, the corner is the '
-      'cell\'s', (tester) async {
+  testWidgets('a zoom step repaints the round end where it leaves the box as '
+      'it was — the box is 100%\'s size, the corner is the cell\'s', (
+    tester,
+  ) async {
     final geometry = ValueNotifier(frames(24));
     addTearDown(geometry.dispose);
     await tester.pumpWidget(
       Center(
         child: SizedBox(
-          width: grip,
-          height: 13,
+          width: 1000,
+          height: cross,
           child: CustomPaint(
-            painter: BlockEdgeGripPainter(
-              edge: TimelineBlockEdge.end,
-              axis: Axis.horizontal,
-              ink: BlockEdgeGripInk.rest,
-              devicePixelRatio: 1,
+            painter: TimelineRowEditChromePainter(
+              resolver: TimelineRowChromeResolver(
+                gripBlocks: const [
+                  (
+                    ordinal: 0,
+                    startIndex: 0,
+                    endIndexExclusive: 5,
+                    startGrip: true,
+                    endGrip: false,
+                  ),
+                ],
+                gripIdScope: 'probe',
+                layer: null,
+                baseLayer: null,
+                crossAxisExtent: paper,
+                axis: Axis.horizontal,
+                includeRunEdges: false,
+              ),
               geometry: geometry,
+              colorScheme: const ColorScheme.dark(),
+              face: const TextStyle(),
+              hoveredId: null,
+              operatingId: null,
+              draggingGripId: null,
+              devicePixelRatio: 1,
             ),
           ),
         ),

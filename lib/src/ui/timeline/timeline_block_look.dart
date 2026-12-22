@@ -259,6 +259,24 @@ TimelineBlockFace timelineRowFaceOf(
   ground: TimelineGridLaw.maybeOf(context)?.ground,
 );
 
+/// What the grips of [layer]'s row stand on: the ground its blocks' colour
+/// label is (⑲ — a purple row's grips go black by the same ground law its
+/// numbers follow), and each block as the row draws it (I-129): its eye,
+/// its cels where it tells what they hold ([content]) and the host's ground.
+({Color ground, TimelineBlockRow row}) timelineRowGripsStandOn(
+  BuildContext context,
+  Layer layer, {
+  TimelineCelContentSource? content,
+}) => (
+  ground: layerMarkColor(layer.mark),
+  row: (
+    layer: layer,
+    shown: RailEyes.of(context, layer).shown,
+    content: content,
+    ground: TimelineGridLaw.maybeOf(context)?.ground,
+  ),
+);
+
 /// The look of what [layer]'s row draws in its colour label
 /// ([timelineRowFaceOf]), with words in [ink] — the block's own by default.
 ///
