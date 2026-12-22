@@ -192,19 +192,27 @@ void main() {
       'behind',
     );
 
-    // Drawn as the mock draws a knob: the grey line out of the key to each,
-    // then each — behind, then ahead over it — white, edged in the accent,
-    // 9 across at rest as every handle is (H79-Q1 「동그란 점도 같이」).
-    // ↩️The end behind was a smaller grey-edged dot only the knob ahead
+    // Drawn as the mock draws a knob: the line out of the key to each — in
+    // the accent over white, read on any ground as the key's cross is
+    // (F-738) — then each — behind, then ahead over it — white, edged in
+    // the accent, 9 across at rest as every handle is (H79-Q1 「동그란 점도
+    // 같이」). ↩️The line was one grey, lost on the grey round the canvas;
+    // the end behind was a smaller grey-edged dot only the knob ahead
     // pulled; the mock's knob was r 6.5.
-    const grey = Color(0xFF7C8184);
     final view = box(tester).viewport;
     final key = view.canvasToViewportOffset(c5);
     final ahead = view.canvasToViewportOffset(shown.single.ahead!.at);
     final behind = view.canvasToViewportOffset(shown.single.behind!.at);
-    var knobs = paints
-      ..line(p1: key, p2: behind, color: grey)
-      ..line(p1: key, p2: ahead, color: grey);
+    var knobs = paints;
+    for (final (color, strokeWidth) in [
+      (Colors.white, 3.0),
+      (AppColors.accent, 1.5),
+    ]) {
+      for (final end in [behind, ahead]) {
+        knobs = knobs
+          ..line(p1: key, p2: end, color: color, strokeWidth: strokeWidth);
+      }
+    }
     for (final end in [behind, ahead]) {
       knobs = knobs
         ..circle(x: end.dx, y: end.dy, radius: 4.5, color: Colors.white)
