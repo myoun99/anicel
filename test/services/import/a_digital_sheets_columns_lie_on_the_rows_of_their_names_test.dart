@@ -1,7 +1,10 @@
+import 'dart:collection';
+
 import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/digital_sheet.dart';
+import 'package:anicel/src/models/import/picture_run.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -1020,6 +1023,58 @@ void main() {
     });
   });
 
+  group('🎯whose drawings a run is, by the sheets that came with it', () {
+    List<RunPicture> run(int count) => [
+      for (var i = 1; i <= count; i += 1) RunPicture(file: 'A$i', number: '$i'),
+    ];
+
+    DigitalSheet sheet({required int action, required int cell}) {
+      List<(String?, int)> held(int count) => [
+        for (var i = 1; i <= count; i += 1) ('$i', 2),
+      ];
+      return DigitalSheet(
+        cut: '12',
+        duration: 24,
+        action: [column('A', held(action))],
+        cell: [column('A', held(cell))],
+      );
+    }
+
+    test('is worked out once for as long as they are the ones', () {
+      final blocks = BlocksOfRuns();
+      const first = [0];
+      const second = [1];
+      final pictures = run(3);
+      final before = BlocksOfRuns.debugWorkedOut;
+      for (var i = 0; i < 5; i += 1) {
+        expect(
+          blocks.of(first, 'A', pictures, () => [sheet(action: 1, cell: 3)]),
+          DigitalSheetBlock.cell,
+        );
+      }
+      expect(BlocksOfRuns.debugWorkedOut - before, 1);
+      expect(
+        blocks.of(second, 'A', pictures, () => [sheet(action: 3, cell: 3)]),
+        DigitalSheetBlock.action,
+        reason: 'another lot of sheets says for itself',
+      );
+      expect(
+        blocks.of(first, 'A', run(1), () => [sheet(action: 1, cell: 3)]),
+        DigitalSheetBlock.action,
+        reason: 'and so does another run',
+      );
+    });
+
+    test('and reads none of its numbers where no column is called so', () {
+      final blocks = BlocksOfRuns();
+      expect(blocks.of(const [], 'A', _Unread(), () => const []), isNull);
+      expect(
+        blocks.of(const [0], 'B', _Unread(), () => [sheet(action: 1, cell: 3)]),
+        isNull,
+      );
+    });
+  });
+
   test('a block the sheet leaves as it was keeps its note beside one that moved', () {
     final plain = row('A', [('1', 6), ('2', 6)]);
     final noted = plain.copyWith(
@@ -1036,4 +1091,19 @@ void main() {
     expect(laid.timeline[0]!.memo?.note, 'careful');
     expect(laid.timeline[6]!.length, 18);
   });
+}
+
+/// A run whose pictures are not to be read.
+class _Unread extends ListBase<RunPicture> {
+  @override
+  int get length => fail('read');
+
+  @override
+  set length(int value) => fail('written');
+
+  @override
+  RunPicture operator [](int index) => fail('read');
+
+  @override
+  void operator []=(int index, RunPicture value) => fail('written');
 }
