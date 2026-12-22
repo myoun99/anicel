@@ -1659,8 +1659,14 @@ final _bodies = cloneBodies('lib');
 /// 188 → 187 (2026-12-23, an-edge-in-hand-is-the-rows). 🔬
 /// `near_clones.dart --top 2000` on the lane over master (`91dadeeba`):
 /// one gone, none added — the pair 70 → 69 above tells of.
+///
+/// 187 → 186 (2026-12-23, a-correction-has-more-than-one-suffix). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`91dadeeba`): one
+/// gone, none added — `ReviseLetters.without | ReviseLetters.read` (72%): a
+/// correction keeps a list of suffixes, so taking one from every list is no
+/// longer shaped as finding whose one is.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 187;
+  const ceiling = 186;
 
   test(
     'near-miss copies across bodies do not grow past their count',

@@ -177,6 +177,12 @@ const _ringsOfTheirOwn = <String, String>{
       'the row, so the ring that says whether it comes in leads the row in '
       'the rail\'s section slot, as the export window\'s Cels list wears its '
       'own',
+  'lib/src/ui/import/suffix_memory_row.dart':
+      'a row of the import window\'s label LIST, whose every row leads with '
+      'its mark — a stage\'s colour, this one\'s ring in the same column: the '
+      'drawing 유저 chose 2026-12-22 '
+      '(a-correction-is-known-by-more-than-one-suffix-Q1). The ring alone '
+      'presses, as the settings row\'s does',
   'lib/src/ui/timeline/colour_edit_rows.dart':
       'a colour edit row: a press on its name RUNS the row and closes the '
       'list, so the ring right of its bar that previews it (I-164) cannot '
