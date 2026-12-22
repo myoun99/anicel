@@ -296,6 +296,12 @@ List<Map<String, dynamic>> _framesWritten(
 /// block's line on through them (타임라인/콘티, I-162 2026-11-05) — and a
 /// held cel's ghosts wrote its number again, one cel read as two (R26 #26).
 ///
+/// A column held on to the sheet's end writes a null cell on the frame past
+/// it, as Clip Studio and OpenToonz do: Harmony's import knows a cel's end by
+/// the next one alone, and the last drawing was one frame long there. The
+/// Toei's program and Clip Studio read the same sheet with it and without
+/// (all four, 검증/메인PC 2026-12-22).
+///
 /// A number the hand ringed writes its ring beside it ([_frameEntry],
 /// I-185); [ringed] says whether any did.
 ({List<Map<String, dynamic>> frames, bool ringed}) _cellTrackFrames(
@@ -314,6 +320,8 @@ List<Map<String, dynamic>> _framesWritten(
     frames: [
       for (final (:frame, :value, :ring) in column)
         _frameEntry(frame, [value], ring: ring),
+      if (column.lastOrNull case final last? when last.value != xdtsNullCell)
+        _frameEntry(duration, const [xdtsNullCell]),
     ],
     ringed: column.any((written) => written.ring != null),
   );

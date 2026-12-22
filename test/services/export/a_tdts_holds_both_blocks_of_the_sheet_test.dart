@@ -189,7 +189,11 @@ void main() {
             .single as Map<String, dynamic>,
         xdtsFieldCell,
       ))
-        said(track),
+        // The XDTS alone closes a column on the frame past the sheet's last.
+        [
+          for (final (frame, value) in said(track))
+            if (frame < both.duration) (frame, value),
+        ],
     ];
 
     final action = [for (final track in tracksOf(table, 0)) said(track)];

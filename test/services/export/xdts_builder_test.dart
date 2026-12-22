@@ -393,9 +393,28 @@ void main() {
         4: ghost(a1, 2, TimelineRunEdgeSide.end, TimelineRunEdgeMode.repeat),
         6: ghost(a2, 2, TimelineRunEdgeSide.end, TimelineRunEdgeMode.repeat),
       }),
-      [(0, 'A1'), (2, 'A2'), (4, 'A1'), (6, 'A2')],
+      [(0, 'A1'), (2, 'A2'), (4, 'A1'), (6, 'A2'), (8, 'SYMBOL_NULL_CELL')],
       reason: 'an end repeat',
     );
+  });
+
+  // Harmony's import knows a cel's end by the next one alone (검증/메인PC
+  // 2026-12-22).
+  test('🎯a column held to the sheet\'s end says so on the frame past it; one '
+      'that ended before says it once', () {
+    expect(
+      _celValuesOfRow({
+        0: const TimelineExposure.drawing(FrameId('a1'), length: 8),
+      }),
+      [(0, 'A1'), (8, 'SYMBOL_NULL_CELL')],
+    );
+    expect(
+      _celValuesOfRow({
+        0: const TimelineExposure.drawing(FrameId('a1'), length: 7),
+      }),
+      [(0, 'A1'), (7, 'SYMBOL_NULL_CELL')],
+    );
+    expect(_celValuesOfRow({}), [(0, 'SYMBOL_NULL_CELL')]);
   });
 
   // 🗣️I-72-block-without-instruction: a span with no mark is 「(없음)」 —
