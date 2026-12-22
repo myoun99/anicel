@@ -1211,6 +1211,25 @@ external int planChainChange(
   Pointer<Uint32> change,
 );
 
+@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
+  symbol: 'gpu_engine_plan_chain_bright',
+)
+external int planChainBright(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Uint32> bright,
+);
+
+@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>, Uint32)>(
+  symbol: 'gpu_engine_plan_chain_glow',
+)
+external int planChainGlow(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Uint32> glow,
+  int back,
+);
+
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Int32)>(
   symbol: 'gpu_engine_plan_chain_mix',
 )
@@ -1218,7 +1237,7 @@ external int planChainMix(
   Pointer<Planned> plan,
   int chain,
   int mix,
-  int head,
+  int back,
   int by,
 );
 

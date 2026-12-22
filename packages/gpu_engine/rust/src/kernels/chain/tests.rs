@@ -53,7 +53,7 @@ const TILES: [(i32, i32); 6] = [(-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1)
 
 /// [`RECT`]'s tiles holding `pixel`, as a chain reads them: the store's
 /// page of them, tile after tile row by row.
-fn tiles(pixel: impl Fn(i32, i32) -> u32) -> wgpu::Buffer {
+pub(super) fn tiles(pixel: impl Fn(i32, i32) -> u32) -> wgpu::Buffer {
     tiles_on(composite_rig().engine, pixel)
 }
 
@@ -67,7 +67,7 @@ fn tiles_on(engine: &Engine, pixel: impl Fn(i32, i32) -> u32) -> wgpu::Buffer {
 /// `tiles` through `ops`, held as the chain put them — a spare of the
 /// tests' engine, the next run's to write over once let go of —, or
 /// `None` where the chain refused them.
-fn chained(tiles: wgpu::Buffer, ops: &[Op]) -> Option<Lent> {
+pub(super) fn chained(tiles: wgpu::Buffer, ops: &[Op]) -> Option<Lent> {
     chained_over(tiles, Stored { pages: &[], sets: &[] }, ops)
 }
 
@@ -96,14 +96,14 @@ pub(crate) fn put_over(engine: &Engine, rect: TileRect, picture: [i32; 4], pixel
 }
 
 /// Every pixel of [`RECT`], row by row of the canvas.
-fn pixels() -> impl Iterator<Item = (i32, i32)> {
+pub(super) fn pixels() -> impl Iterator<Item = (i32, i32)> {
     let side = TILE as i32;
     (0..2 * side).flat_map(move |y| (-side..2 * side).map(move |x| (x, y)))
 }
 
 /// What `out` holds over [`RECT`], A<<24|B<<16|G<<8|R, in [`pixels`]'
 /// order.
-fn held(out: &Lent) -> Vec<u32> {
+pub(super) fn held(out: &Lent) -> Vec<u32> {
     let bytes = read_buffer(composite_rig().engine, out.buffer());
     pixels()
         .map(|(x, y)| u32::from_le_bytes(pixel_at(&bytes, &TILES, x, y)))
@@ -665,7 +665,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
     chained(tiles(picture), &[gaussian.clone(), reading]).expect("chain");
     let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: Some(map) };
     let in_the_chain = held(&chained(tiles(picture), &[gaussian.clone(), lensed.clone()]).expect("chain"));
-    let mixed = Op::Mix { mix: WHOLE / 3, against: Against::Op, by: None };
+    let mixed = Op::Mix { mix: WHOLE / 3, against: Against::Back(1), by: None };
     let mixing = [gaussian.clone(), lensed.clone(), mixed.clone()];
     let mixed_in_the_chain = held(&chained(tiles(picture), &mixing).expect("chain"));
     assert_ne!(mixed_in_the_chain, in_the_chain, "⛔premise: the mix lays the lens over less");
@@ -1106,17 +1106,17 @@ fn a_mix_between_two_blurs_hands_its_pixels_on_unrounded() {
         let mix = Op::Mix { mix, against, by: None };
         in_turn(&[first.clone(), mix, second.clone()])
     };
-    assert_same(&mixed(WHOLE, Against::Op), &in_turn(&[first.clone(), second.clone()]));
-    assert_same(&mixed(0, Against::Op), &in_turn(std::slice::from_ref(&second)));
-    let halfway = mixed(32768, Against::Op);
-    assert_ne!(halfway, mixed(WHOLE, Against::Op));
-    assert_ne!(halfway, mixed(0, Against::Op));
+    assert_same(&mixed(WHOLE, Against::Back(1)), &in_turn(&[first.clone(), second.clone()]));
+    assert_same(&mixed(0, Against::Back(1)), &in_turn(std::slice::from_ref(&second)));
+    let halfway = mixed(32768, Against::Back(1));
+    assert_ne!(halfway, mixed(WHOLE, Against::Back(1)));
+    assert_ne!(halfway, mixed(0, Against::Back(1)));
     let second_first = Op::Gaussian(blur(0.6, 1.2, Edge::Nothing));
     let after = |against| {
         let mix = Op::Mix { mix: 32768, against, by: None };
         in_turn(&[second_first.clone(), first.clone(), mix, second.clone()])
     };
-    assert_ne!(after(Against::Op), after(Against::Head), "against the op, not the head");
+    assert_ne!(after(Against::Back(1)), after(Against::Head), "against the op, not the head");
     assert_same(&mixed(32768, Against::Head), &halfway);
     // A mix of what keys put — their pass on bytes, no plane of theirs —
     // hands the blur after it tiles.
@@ -1124,14 +1124,14 @@ fn a_mix_between_two_blurs_hands_its_pixels_on_unrounded() {
         runs: vec![key_run(KEY_RED, false, half)],
     });
     let keyed = |mix| {
-        let mix = Op::Mix { mix, against: Against::Op, by: None };
+        let mix = Op::Mix { mix, against: Against::Back(1), by: None };
         in_turn(&[keys.clone(), mix, second.clone()])
     };
     assert_same(&keyed(WHOLE), &in_turn(&[keys.clone(), second.clone()]));
     // A mix of a mix — an adjustment's of an effect's own — hands on as the
     // op they mix does: a blur's plane, keys' tiles.
     let twice = |mixed: &Op| {
-        let mixes = [Against::Op, Against::Head].map(|against| Op::Mix { mix: WHOLE, against, by: None });
+        let mixes = [Against::Back(1), Against::Head].map(|against| Op::Mix { mix: WHOLE, against, by: None });
         in_turn(&[mixed.clone(), mixes[0].clone(), mixes[1].clone(), second.clone()])
     };
     assert_same(&twice(&first), &in_turn(&[first.clone(), second.clone()]));

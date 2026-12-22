@@ -13,6 +13,8 @@
 //!   folds them into, which Flutter's `ColorFilter.matrix` runs now;
 //! - the colour change (`change.wgsl`): fx Change Color and Change to
 //!   Color, a colour changed in HLS where it is chosen;
+//! - the bright part (`bright.wgsl`): what of a picture fx Glow blurs, and
+//!   the glow (`blur::glow`): the light that comes of it laid with it;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
 //!   a way a pass, as Flutter's `ImageFilter.blur` runs it now;
 //! - the blur along a way (`blur::line`): fx Directional and Radial Blur's
@@ -28,6 +30,7 @@ pub(crate) mod matrix_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use crate::kernels::blend::mode;
 use crate::kernels::shared::{le_words, q};
 
 /// The colour key walk; its host defines `key_word` (the file's head has
@@ -114,5 +117,44 @@ pub(crate) fn change_words(words: [u32; CHANGE_WORDS]) -> Option<[u32; CHANGE_WO
         && made(4, to_hue, TURN - 1, TURN / 2)
         && made(5, to_light, WHITE, WHITE)
         && made(6, to_saturation, ONE, ONE);
+    whole.then_some(words)
+}
+
+/// How bright one straight pixel is past a threshold; its host defines
+/// `bright_word` (the file's head has its words).
+pub(crate) const BRIGHT_WGSL: &str = include_str!("bright.wgsl");
+
+/// The words of one threshold.
+pub(crate) const BRIGHT_WORDS: usize = 3;
+
+/// `words` as `bright.wgsl` may run them; `None` where what is asked is
+/// none of its four, or a word is past the 16-bit scale.
+pub(crate) fn bright_words(words: [u32; BRIGHT_WORDS]) -> Option<[u32; BRIGHT_WORDS]> {
+    let [asked, none, way] = words;
+    (asked < 4 && none <= 65535 && (1..=65535).contains(&way)).then_some(words)
+}
+
+/// The words of one glow as it is laid (blur/glow.wgsl's `Glow`, put.wgsl's
+/// three left out).
+pub(crate) const GLOW_WORDS: usize = 10;
+
+/// `words` as glow.wgsl may run them; `None` where a word is past what its
+/// sums hold: an operation it has none of, an intensity of 256, a colour, a
+/// place or a cycle that is none.
+pub(crate) fn glow_words(words: [u32; GLOW_WORDS]) -> Option<[u32; GLOW_WORDS]> {
+    // The light alone (glow.wgsl's `GLOW_ALONE`), beside blend.wgsl's modes
+    // over what lies beneath.
+    const ALONE: u32 = 32;
+    let [operation, picture, times, part, cycle, first, second, loops, phase, middle] = words;
+    let whole = ((mode::ADD..=mode::NORMAL).contains(&operation) || operation == ALONE)
+        && picture < 3
+        && times < 256
+        && part <= 65535
+        && cycle < 5
+        && first < 1 << 24
+        && second < 1 << 24
+        && loops <= 127 << 8
+        && phase < 1 << 16
+        && (1..1 << 16).contains(&middle);
     whole.then_some(words)
 }

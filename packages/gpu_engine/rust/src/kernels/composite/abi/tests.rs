@@ -353,6 +353,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         0.0, 2.0, 120.0, 40.0, 1.0, 0.05, 0.0, 1.0, 1.0, 0.0, 0.0, 1.02,
     ];
     let picture = [0, 0, 2 * TILE as i32, TILE as i32];
+    let (bright, glow) = ([1, 9000, 40000], [6, 1, 2, 777, 3, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]);
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {
@@ -380,16 +381,17 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         }
         let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, paper.as_ptr(), 2, 0);
         assert_eq!(lensed, 0);
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 0, -1), 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 1, -1), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 1);
         let past = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 4, wide.as_ptr());
         assert_eq!(past, -1, "an edge past the menu's four");
         let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 3, wide.as_ptr());
         assert_eq!(across, 0);
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1, 0), 0);
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1, 7), -1, "a map the plan has not");
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 1, 0), -1, "a mix past whole");
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 2, 0), -1, "against neither");
+        assert_eq!(gpu_engine_plan_chain_bright(plan, 1, bright.as_ptr()), 0);
+        assert_eq!(gpu_engine_plan_chain_glow(plan, 1, glow.as_ptr(), 2), 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 0), 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 7), -1, "a map the plan has not");
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 0, 0), -1, "a mix past whole");
         gpu_engine_plan_open(plan, false);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, 0, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 60000, MULTIPLY), 1);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, 0, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 50000, SCREEN), 1);
@@ -435,7 +437,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                     lens: lens_of(&lens, true, Some(Paper { rect: paper, edge: Edge::Reflect })),
                     map: Some(drawn),
                 },
-                Op::Mix { mix: 30000, against: Against::Op, by: None },
+                Op::Mix { mix: 30000, against: Against::Back(1), by: None },
             ],
             rect: TileRect { x0: 0, y0: 0, columns: 2, rows: 1 },
             held: None,
@@ -447,7 +449,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 picture: wide,
                 edge: Edge::Wrap,
                 puts: wide,
-            }), Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
+            }), Op::Bright(bright), Op::Glow { glow, against: Against::Back(2) },
+            Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
         },
@@ -545,6 +548,15 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert_eq!(gpu_engine_plan_chain_change(plan, 0, [1 << 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].as_ptr()), -1);
         assert!(last_error().contains("a colour change word"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_change(plan, 0, [0; 12].as_ptr()), 0);
+        assert_eq!(gpu_engine_plan_chain_bright(plan, 0, [4, 0, 1].as_ptr()), -1);
+        assert!(last_error().contains("a threshold word"), "{}", last_error());
+        let glow = [1, 1, 1, 0, 0, 0, 0, 0, 0, 1];
+        assert_eq!(gpu_engine_plan_chain_glow(plan, 0, glow.as_ptr(), 0), -1);
+        assert!(last_error().contains("no op's picture"), "{}", last_error());
+        assert_eq!(gpu_engine_plan_chain_glow(plan, 0, [0; 10].as_ptr(), 1), -1);
+        assert!(last_error().contains("a glow word"), "{}", last_error());
+        assert_eq!(gpu_engine_plan_chain_glow(plan, 1, glow.as_ptr(), 1), -1);
+        assert!(last_error().contains("no effect chain 1"), "{}", last_error());
         let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0, 0);
         assert_eq!(lensed, -1);
         assert!(last_error().contains("no blur map 0"), "{}", last_error());

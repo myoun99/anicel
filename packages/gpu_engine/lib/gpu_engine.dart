@@ -325,6 +325,12 @@ Pointer<Double> _doubles(Arena arena, List<double> values) =>
     arena<Double>(_held(values.length))
       ..asTypedList(values.length).setAll(0, values);
 
+/// [words] as the engine reads a kernel's: a word below nothing as the i32
+/// it is.
+Pointer<Uint32> _words(Arena arena, List<int> words) =>
+    arena<Uint32>(_held(words.length))
+      ..asTypedList(words.length).setAll(0, words);
+
 /// [matrix], checked to be `ColorFilter.matrix`'s twenty.
 List<double> _twenty(List<double> matrix) {
   if (matrix.length != 20) {
@@ -3587,21 +3593,58 @@ class GpuPlan implements _OfAnEngine {
       throw ArgumentError('a colour change of ${change.length} words, not 12');
     }
     _checked(
-      using((arena) {
-        final words = arena<Uint32>(change.length)
-          ..asTypedList(change.length).setAll(0, change);
-        return rust.planChainChange(_plan, chain, words);
-      }),
+      using(
+        (arena) =>
+            rust.planChainChange(_plan, chain, _words(arena, change)),
+      ),
+    );
+  }
+
+  /// Adds to effect chain [chain] the bright part of what it reads, past
+  /// the threshold of [bright] — its three words (`bright.wgsl`): what fx
+  /// Glow blurs.
+  void chainBright(int chain, List<int> bright) {
+    if (bright.length != 3) {
+      throw ArgumentError('a threshold of ${bright.length} words, not 3');
+    }
+    _checked(
+      using(
+        (arena) =>
+            rust.planChainBright(_plan, chain, _words(arena, bright)),
+      ),
+    );
+  }
+
+  /// Adds to effect chain [chain] fx Glow's light, which the op before it
+  /// put, laid with what the op [back] before this one was handed, as
+  /// [glow] says — its ten words (`glow.wgsl`).
+  void chainGlow(int chain, List<int> glow, {required int back}) {
+    if (glow.length != 10) {
+      throw ArgumentError('a glow of ${glow.length} words, not 10');
+    }
+    _checked(
+      using(
+        (arena) =>
+            rust.planChainGlow(_plan, chain, _words(arena, glow), back),
+      ),
     );
   }
 
   /// Adds to effect chain [chain] its mix: what the op before put laid
-  /// against what that op was handed — or, where [head], what the chain
-  /// was: an adjustment's — at [mix] (65535 whole), and at each pixel as
-  /// much of it as the picture of map [by] ([mapDrawn]) covers it, where
-  /// one is named: an adjustment layer's masks.
-  void chainMix(int chain, int mix, {bool head = false, int? by}) =>
-      _checked(rust.planChainMix(_plan, chain, mix, head ? 1 : 0, by ?? -1));
+  /// against what the op [back] before this one was handed — as many as
+  /// its effect has ops — or, where [head], what the chain was: an
+  /// adjustment's — at [mix] (65535 whole), and at each pixel as much of
+  /// it as the picture of map [by] ([mapDrawn]) covers it, where one is
+  /// named: an adjustment layer's masks.
+  void chainMix(
+    int chain,
+    int mix, {
+    int back = 1,
+    bool head = false,
+    int? by,
+  }) => _checked(
+    rust.planChainMix(_plan, chain, mix, head ? 0 : back, by ?? -1),
+  );
 
   /// Adds to effect chain [chain] the runs of key chain [keys], every key
   /// against the alpha of what the op reads.
@@ -4929,8 +4972,7 @@ class GpuScreen implements _OfAnEngine {
         screens.length,
         engine._its(composite)._composite,
         engine._engine,
-        arena<Uint32>(_held(words.length))
-          ..asTypedList(words.length).setAll(0, words),
+        _words(arena, words),
         words.length,
         _doubles(arena, cameras),
         cameras.length ~/ 6,

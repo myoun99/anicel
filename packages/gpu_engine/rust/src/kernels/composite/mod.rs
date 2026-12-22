@@ -115,14 +115,14 @@ use crate::device::{Encoding, Engine, GoesOnAtRest};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::blend::mode::NORMAL;
-use crate::kernels::chain::{Against, Chain, Chained, Op, Stored, laid_as, live, mixes_against, tiles_of, with_drawn};
+use crate::kernels::chain::{Against, Chain, Chained, Op, Stored, laid_as, lays_against, live, tiles_of, with_drawn};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::{KEY_WGSL, MATRIX_WGSL, MATRIX_WORDS};
 use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::plugin::Pace;
 use crate::kernels::pool::{Lying, Stamps};
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
+    Encoded, ISQRT_WGSL, LUMA_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
     ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
     passes_on_the_plan, range, room, runs, storage_format, tiles_a_page, tiles_a_pass, whole,
 };
@@ -2408,7 +2408,7 @@ impl Composite {
         // first reads none ([`live`]), but where it mixes against it.
         let reads_under = chained.is_none_or(|chained| {
             let live = live(&chained.ops);
-            !matches!(live, [Op::Put(_), ..]) || mixes_against(live, Against::Head)
+            !matches!(live, [Op::Put(_), ..]) || lays_against(live, Against::Head)
         });
         let under = match *step {
             Step::Row { set, .. } if reads_under => {
@@ -2939,6 +2939,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
         KEY_WGSL,
         MATRIX_WGSL,
         PREMULTIPLY_WGSL,
+        LUMA_WGSL,
         BYTE_WGSL,
         OUTLINE_WGSL,
         STILL_WGSL,

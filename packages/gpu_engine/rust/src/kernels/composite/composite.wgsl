@@ -507,14 +507,6 @@ fn step_holds(at: u32, entry: u32) -> bool {
     && plan[entry + 1u] - plan[at + 4u] < plan[at + 6u];
 }
 
-// How bright a matte's colour is, on the 16-bit scale: 0.299, 0.587 and
-// 0.114 of its red, green and blue, rounded half up — After Effects'
-// weights and not luma.wgsl's, as its pure colours let that much through
-// (track_matte.dart's `matteLightOf`, which reads it the same). At most
-// 1000 · 65535 + 500: a u32.
-fn matte_light(colour: vec3<u32>) -> u32 {
-  return (299u * colour.x + 587u * colour.y + 114u * colour.z + 500u) / 1000u;
-}
 
 @compute @workgroup_size(16, 16, 1)
 fn composite(
@@ -676,7 +668,7 @@ fn composite(
         if (composite_with_mattes) {
           var left = head.w;
           if (plan[at + 1u] == 1u) {
-            left = blend_mul(left, matte_light(head.xyz));
+            left = blend_mul(left, luma_601(head.xyz));
           }
           if (plan[at + 2u] == 1u) {
             left = W_ONE - left;

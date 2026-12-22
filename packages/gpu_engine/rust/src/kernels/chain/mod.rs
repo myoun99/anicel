@@ -10,7 +10,10 @@
 //! A colour matrix and a key run are the executor's own row laid over
 //! nothing ([`Composite::copied_through`]) — a matrix a blur meets its own
 //! pass, unrounded (`effects::blur::colour`, I-226 ①), as a colour change
-//! always is; a blur is its kernel's (`effects::blur`). A plan names a
+//! always is; a blur is its kernel's (`effects::blur`). An effect of more
+//! ops than one — a glow's bright part, its blur, the light laid with the
+//! picture — lays against what its first was handed ([`Against::Back`]).
+//! A plan names a
 //! chain on a row or on a buffer's close
 //! ([`Chained`]), and the executor runs it before it walks the steps,
 //! laying what it puts as a row ([`laid_as`]): a row's chain runs in the
@@ -29,6 +32,8 @@
 //! connection-round-checklist 11-07 00:39).
 
 #[cfg(test)]
+mod glow_tests;
+#[cfg(test)]
 pub(crate) mod tests;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -40,7 +45,8 @@ use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
 use crate::kernels::effects::blur::colour::{Colour, ColourPass};
-use crate::kernels::effects::{CHANGE_WORDS, MATRIX_WORDS};
+use crate::kernels::effects::{BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, MATRIX_WORDS};
+use crate::kernels::effects::blur::glow::GlowPass;
 use crate::kernels::effects::blur::mix::{Laying, MixPass};
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
 use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
@@ -56,6 +62,13 @@ pub(crate) enum Op<'a> {
     /// A colour change's words (`effects::change_words`): fx Change Color
     /// and Change to Color.
     Change([u32; CHANGE_WORDS]),
+    /// A threshold's words (`effects::bright_words`): the bright part of
+    /// what it reads, for fx Glow to blur.
+    Bright([u32; BRIGHT_WORDS]),
+    /// fx Glow's light — what the op before it put, the bright part
+    /// blurred — laid as its words say (`effects::glow_words`) with what
+    /// the op `against` names was handed: its own effect's picture.
+    Glow { glow: [u32; GLOW_WORDS], against: Against },
     /// A run of colour keys, keyed as a row's are (`KeyChain`): every key
     /// against the alpha of what the op reads, a run longer than
     /// `KEYS_PER_RUN` in the executor's runs of it — a key right after a key
@@ -93,8 +106,8 @@ pub(crate) enum Op<'a> {
     /// none. A chain run with it fails: its hold let go of what it kept,
     /// and no picture the step is missing from is laid, or kept.
     Held,
-    /// What the op before it put, laid against what that op was handed —
-    /// or what the chain was ([`Against::Head`]) — at `mix` of 65535
+    /// What the op before it put, laid against what its effect was handed
+    /// — or what the chain was ([`Against::Head`]) — at `mix` of 65535
     /// ([`MixPass`]): AE's Effect Opacity, an adjustment's mix (I-226 ②) —
     /// at each pixel as much of it as the picture `by` covers it, where one
     /// is named: an adjustment layer's masks (card fx-masks-and-mattes).
@@ -121,11 +134,13 @@ pub(crate) enum Put {
     Made { tiles: Lent, rect: TileRect, hands: Hands },
 }
 
-/// What a mix lays what the op before it put against ([`Op::Mix`]).
+/// What an op that lays lays what the op before it put against
+/// ([`Op::against`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Against {
-    /// What that op was handed: its own effect's mix.
-    Op,
+    /// What the op so many before it was handed, one the op right before:
+    /// its own effect's, as many back as the effect has ops.
+    Back(usize),
     /// What the chain was handed: an adjustment's, over all of it.
     Head,
 }
@@ -287,8 +302,8 @@ impl<'a> Op<'a> {
     /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
     /// Camera Lens Blur, whose passes read and put through held.wgsl, a
     /// colour matrix, whose pass does where it meets one, and a colour
-    /// change, whose pass always does ([`ColourPass`]), a mix, which reads
-    /// what was put as it lies ([`Laying`]),
+    /// change and a bright part, whose pass always does ([`ColourPass`]), a
+    /// mix and a glow, which read what was put as it lies ([`Laying`]),
     /// a read for a lens run apart, which keeps what it is handed for the
     /// lens and hands it on as it is, and what that lens made, where it is
     /// held so ([`Put::Made`]) — it is handed nothing.
@@ -307,10 +322,20 @@ impl<'a> Op<'a> {
                 | Op::Lens { .. }
                 | Op::Matrix(_)
                 | Op::Change(_)
+                | Op::Bright(_)
+                | Op::Glow { .. }
                 | Op::Mix { .. }
                 | Op::Read { unrounded: true, .. }
                 | Op::Put(Put::Made { hands: Hands::Plane, .. })
         )
+    }
+
+    /// What it lays what the op before it put against, where it lays.
+    fn against(&self) -> Option<Against> {
+        match *self {
+            Op::Glow { against, .. } | Op::Mix { against, .. } => Some(against),
+            _ => None,
+        }
     }
 
     /// The steps this op's map is drawn from, where it names a map drawn
@@ -371,6 +396,7 @@ pub(crate) struct Chain {
     line: LineBlur,
     lens: LensBlur,
     colour: ColourPass,
+    glow: GlowPass,
     mix: MixPass,
 }
 
@@ -381,6 +407,7 @@ impl Chain {
             line: LineBlur::new(engine),
             lens: LensBlur::new(engine),
             colour: ColourPass::new(engine),
+            glow: GlowPass::new(engine),
             mix: MixPass::new(engine),
         }
     }
@@ -486,39 +513,54 @@ impl Chain {
             (ops, Some(tiles)) => (tiles, ops),
             (_, None) => return fail("a chain that reads what it runs on was handed nothing"),
         };
-        // What the chain was handed is held on only where a mix lays
-        // against it, as what an op was is only where its own mix follows.
-        let head = tiles.filter(|_| mixes_against(live, Against::Head));
+        // What the chain was handed is held on only where an op lays
+        // against it, and what an op was till the last that does has run.
+        let head = tiles.filter(|_| lays_against(live, Against::Head));
         let hands = hands_on(ops, plane_fits(engine, rect));
-        let (mut handed, mut taken) = (None, Hands::Tiles);
+        let mut handed: Vec<Option<(Lent, Hands)>> = vec![None; ops.len()];
+        let mut taken = Hands::Tiles;
         for (at, (op, &next)) in ops.iter().zip(&hands).enumerate() {
-            put = match *op {
-                Op::Mix { mix, against, by } => {
+            if last_against(ops, at).is_some() {
+                handed[at] = Some((put.clone(), taken));
+            }
+            put = match op.against() {
+                Some(against) => {
                     let laid_against = match against {
-                        Against::Op => handed.take(),
+                        Against::Back(back) => at.checked_sub(back).and_then(|op| handed[op].clone()),
                         Against::Head => head.clone().map(|head| (head, Hands::Tiles)),
                     };
                     let Some((against, handed_as)) = laid_against else {
-                        return fail("a mix has nothing handed to lay what was put against");
-                    };
-                    let by = match by {
-                        Some(MapTiles::Drawn(_)) => return fail("a map drawn from rows is the executor's to draw first"),
-                        Some(MapTiles::Laid(by)) => Some(by.buffer()),
-                        None => None,
+                        return fail("an op that lays has nothing handed to lay what was put against");
                     };
                     let (handed, put) = ((against.buffer(), handed_as), (put.buffer(), taken));
-                    self.mix.run(engine, Laying { handed, put, rect, to: next }, (mix, by), None)?
+                    self.laid(engine, Laying { handed, put, rect, to: next }, op)?
                 }
-                _ => {
-                    if matches!(ops.get(at + 1), Some(Op::Mix { against: Against::Op, .. })) {
-                        handed = Some((put.clone(), taken));
-                    }
-                    self.ran(engine, composite, stored, (&put, [taken, next]), rect, op)?
-                }
+                None => self.ran(engine, composite, stored, (&put, [taken, next]), rect, op)?,
             };
+            for (of, handed) in handed.iter_mut().enumerate().take(at) {
+                if last_against(ops, of) == Some(at) {
+                    *handed = None;
+                }
+            }
             taken = next;
         }
         Some(put)
+    }
+
+    /// What `op`, which lays, makes of the two pictures of `laying`.
+    fn laid(&self, engine: &Engine, laying: Laying<'_>, op: &Op) -> Option<Lent> {
+        match *op {
+            Op::Glow { ref glow, .. } => self.glow.run(engine, laying, glow),
+            Op::Mix { mix, by, .. } => {
+                let by = match by {
+                    Some(MapTiles::Drawn(_)) => return fail("a map drawn from rows is the executor's to draw first"),
+                    Some(MapTiles::Laid(by)) => Some(by.buffer()),
+                    None => None,
+                };
+                self.mix.run(engine, laying, (mix, by), None)
+            }
+            _ => fail("an op that lays nothing is not laid"),
+        }
     }
 
     fn ran(
@@ -548,6 +590,7 @@ impl Chain {
             }
             Op::Matrix(matrix) => self.colour.run(engine, (tiles, rect, hands), Colour::Matrix(matrix)),
             Op::Change(change) => self.colour.run(engine, (tiles, rect, hands), Colour::Change(change)),
+            Op::Bright(bright) => self.colour.run(engine, (tiles, rect, hands), Colour::Bright(bright)),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
             Op::Line { plate, edge, passes } => {
@@ -580,7 +623,7 @@ impl Chain {
                 as_taken => self.colour.run(engine, (made.buffer(), rect, as_taken), UNCHANGED),
             },
             Op::Held => fail("a step under a hold is run, and the hold keeps none of its chain"),
-            Op::Mix { .. } => fail("a mix is the chain's to lay, after the op it mixes"),
+            Op::Glow { .. } | Op::Mix { .. } => fail("an op that lays is the chain's to run, after what it lays"),
         }
     }
 }
@@ -621,9 +664,17 @@ const UNCHANGED: Colour<'static> = Colour::Matrix(&[
     0, 0, 0, 1 << 16, 0,
 ]);
 
-/// Whether a mix of `ops` lays what was put against what `against` names.
-pub(crate) fn mixes_against(ops: &[Op], against: Against) -> bool {
-    ops.iter().any(|op| matches!(op, Op::Mix { against: mixed, .. } if *mixed == against))
+/// Whether an op of `ops` lays what was put against what `against` names.
+pub(crate) fn lays_against(ops: &[Op], against: Against) -> bool {
+    ops.iter().any(|op| op.against() == Some(against))
+}
+
+/// The last of `ops` that lays against what op `handed` was handed, if any.
+fn last_against(ops: &[Op], handed: usize) -> Option<usize> {
+    let lays = |(at, op): (usize, &Op)| {
+        matches!(op.against(), Some(Against::Back(back)) if at.checked_sub(back) == Some(handed))
+    };
+    ops.iter().enumerate().rposition(lays)
 }
 
 /// Whether a binding holds a plane over `rect` ([`Hands::Plane`]): past

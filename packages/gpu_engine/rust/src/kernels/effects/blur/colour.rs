@@ -1,13 +1,13 @@
 //! A chain's colour matrix where a blur hands it a plane or it hands one
-//! to a blur, and its colour changes wherever they stand (colour.wgsl) —
-//! no blur, but kept with them, as it reads and stores a pixel as they do
-//! (held.wgsl).
+//! to a blur, and its colour changes and a glow's bright part wherever they
+//! stand (colour.wgsl) — no blur, but kept with them, as it reads and
+//! stores a pixel as they do (held.wgsl).
 
 use super::{Dispatch, GROUP, Hands, TileRect, compile, run};
 use crate::device::Engine;
 use crate::kernels::composite::{Lent, TILE};
-use crate::kernels::effects::{CHANGE_WGSL, CHANGE_WORDS, MATRIX_WGSL, MATRIX_WORDS};
-use crate::kernels::shared::room;
+use crate::kernels::effects::{BRIGHT_WGSL, BRIGHT_WORDS, CHANGE_WGSL, CHANGE_WORDS, MATRIX_WGSL, MATRIX_WORDS};
+use crate::kernels::shared::{LUMA_WGSL, room};
 
 /// What a pass makes of each pixel's colour.
 #[derive(Clone, Copy)]
@@ -16,17 +16,21 @@ pub(crate) enum Colour<'a> {
     Matrix(&'a [u32; MATRIX_WORDS]),
     /// A colour change's (`effects::change_words`).
     Change(&'a [u32; CHANGE_WORDS]),
+    /// How bright it is past a threshold (`effects::bright_words`).
+    Bright(&'a [u32; BRIGHT_WORDS]),
 }
 
 pub(crate) struct ColourPass {
     matrix: wgpu::ComputePipeline,
     change: wgpu::ComputePipeline,
+    bright: wgpu::ComputePipeline,
 }
 
 impl ColourPass {
     pub(crate) fn new(engine: &Engine) -> Self {
-        let entry = |entry| compile(engine, &[MATRIX_WGSL, CHANGE_WGSL], include_str!("colour.wgsl"), entry);
-        Self { matrix: entry("matrix_run"), change: entry("change_run") }
+        let more = [MATRIX_WGSL, CHANGE_WGSL, LUMA_WGSL, BRIGHT_WGSL];
+        let entry = |entry| compile(engine, &more, include_str!("colour.wgsl"), entry);
+        Self { matrix: entry("matrix_run"), change: entry("change_run"), bright: entry("bright_run") }
     }
 
     /// `colour` over what is handed in over `rect` (`hands[0]`), handed on
@@ -41,6 +45,7 @@ impl ColourPass {
         let (pipeline, mut words) = match colour {
             Colour::Matrix(words) => (&self.matrix, words.to_vec()),
             Colour::Change(words) => (&self.change, words.to_vec()),
+            Colour::Bright(words) => (&self.bright, words.to_vec()),
         };
         words.resize(MATRIX_WORDS, 0);
         let dispatch = Dispatch {
