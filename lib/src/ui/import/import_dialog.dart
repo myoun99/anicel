@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
+import '../../core/names_alike.dart' show sameRowName;
 import '../../core/progress_share.dart';
 import '../../models/attached_layer_resolve.dart' show attachedGroupMembers;
 import '../../models/canvas_size.dart';
@@ -33,6 +34,8 @@ import '../../models/reference_swap.dart' show ReferenceRedraw;
 import '../../models/sheet_laying_settings.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
 import '../../services/import/digital_sheet_reader.dart';
+import '../../services/import/digital_sheet_rows.dart'
+    show DigitalSheetBlock, celBlocksSaid, framesOnColumn;
 import '../../services/import/import_layer_spot.dart';
 import '../../services/import/media_import_planner.dart';
 import '../../services/media/media_byte_source.dart'
@@ -56,7 +59,8 @@ import '../dialogs/cloud_wait.dart';
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../open_projects.dart';
-import '../session/digital_sheet_laying.dart' show DigitalSheetLaid;
+import '../session/digital_sheet_laying.dart'
+    show BroughtTogether, DigitalSheetLaid;
 import '../session/row_span_selection.dart' show RowSpanSelection;
 import '../session/trimmed_pieces.dart' show TrimmedPieces;
 import '../timeline/layer_label_controls.dart'
@@ -721,18 +725,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// it is made, and the row is where the window asks what the placement
   /// is.
   ImportFileSettings _seedFor(String path) {
-    final named = _seed.copyWith(
-      mark: labelOfPickedPicture(
-        mediaFileName(path),
-        folderName: SessionScratch.personsFolderOf(path),
-        letters: _letters,
-        // By its names: whether it is placed is the seed's own answer. A
-        // picture set apart from its run is a picture of its own.
-        inARun:
-            !_isApart(path) &&
-            (_namedRunOf(path) ?? _columnsOnePictureOf(path)) != null,
-      ),
-    );
+    final named = _seed.copyWith(mark: _labelSaidOf(path));
     final preset = _poolEntryFor(path)?.preset;
     return preset == null
         ? named
@@ -743,6 +736,58 @@ class _ImportDialogState extends State<ImportDialog> {
             pictureKind: preset.pictureKind,
           );
   }
+
+  /// The colour label [path]'s row starts with: the one its names say
+  /// ([labelOfPickedPicture]) — and where they say none, a run's that a
+  /// timesheet coming in with it has on its 동화 column more than on its 원화
+  /// one ([_SheetRowsOfTheWindow.blockOf]), 동화.
+  ///
+  /// The label is what its sheet is laid by ([RowsUnderASheet]), so where a
+  /// run is to go is said here, on its row, and changed here.
+  LayerMark _labelSaidOf(String path) {
+    // By its names: whether it is placed is the seed's own answer. A
+    // picture set apart from its run is a picture of its own.
+    final run = _isApart(path)
+        ? null
+        : _namedRunOf(path) ?? _columnsOnePictureOf(path);
+    LayerMark said({required bool inARun}) => labelOfPickedPicture(
+      mediaFileName(path),
+      folderName: SessionScratch.personsFolderOf(path),
+      letters: _letters,
+      inARun: inARun,
+    );
+    final byName = said(inARun: false);
+    if (run == null || byName != LayerMark.none) {
+      return byName;
+    }
+    return switch (_sheetRows.blockOf(
+      _rowNameOf(path, run: run),
+      run.pictures,
+    )) {
+      final DigitalSheetBlock block when block == DigitalSheetBlock.cell =>
+        block.bornLabel,
+      _ => said(inARun: true),
+    };
+  }
+
+  /// What the row of [path]'s [run] is called, wearing [mark] — by the names
+  /// of the FILES, the letters of a correction in it, without one. A
+  /// correction's are the [letters] of the work it comes into, this one's
+  /// where it is no other.
+  String _rowNameOf(
+    String path, {
+    required PictureRun run,
+    LayerMark mark = LayerMark.none,
+    ReviseLetters? letters,
+  }) => pictureNamesOf(
+    (
+      name: mediaFileNameParts(path).name,
+      folder: SessionScratch.personsFolderOf(path),
+    ),
+    mark: mark,
+    letters: letters ?? _letters,
+    runLetters: run.letters,
+  ).row;
 
   /// The file names of each folder a picked picture lives in, read ONCE.
   final Map<String, List<String>?> _folderNames = {};
@@ -774,7 +819,7 @@ class _ImportDialogState extends State<ImportDialog> {
     return _namedRuns.putIfAbsent(normalizedMediaPath(path), () {
       final at = _besideOf(path);
       return (
-        run: pictureRunOf(mediaFileName(path), at.keys),
+        run: pictureRunOf(mediaFileName(path), at.keys, letters: _letters),
         at: at,
       );
     });
@@ -868,22 +913,18 @@ class _ImportDialogState extends State<ImportDialog> {
     if (mediaAssetKindForPath(path) != MediaAssetKind.image) {
       return null;
     }
-    final alone = pictureRunAlone(mediaFileName(path));
-    return alone != null && _onAColumn(path, alone.pictures) ? alone : null;
+    final alone = pictureRunAlone(mediaFileName(path), letters: _letters);
+    return alone != null && _onAColumn(path, alone, alone.pictures)
+        ? alone
+        : null;
   }
 
-  /// Whether a timesheet that comes in with [path] has [pictures], its run's,
-  /// on a column — by the name the FILES say, the letters of a correction in
-  /// it: a column's A is drawn on A1 · A2, and A1s · A2s correct them.
-  bool _onAColumn(String path, List<RunPicture> pictures) => _sheetRows.draws(
-    pictureNamesOf(
-      mediaFileNameParts(path).name,
-      folderName: SessionScratch.personsFolderOf(path),
-      mark: LayerMark.none,
-      letters: _letters,
-    ).row,
-    pictures,
-  );
+  /// Whether a timesheet that comes in with [path] has [pictures], of its
+  /// [run], on a column — by the name the FILES say, the letters of a
+  /// correction in it: a column's A is drawn on A1 · A2, and A1s · A2s
+  /// correct them.
+  bool _onAColumn(String path, PictureRun run, List<RunPicture> pictures) =>
+      _sheetRows.draws(_rowNameOf(path, run: run), pictures);
 
   /// The letters the work these files come into reads a correction by.
   ReviseLetters get _letters =>
@@ -934,7 +975,7 @@ class _ImportDialogState extends State<ImportDialog> {
     final kept = _runKeptOf(path);
     return run == null || kept == null
         ? null
-        : kept.length > 1 || _onAColumn(path, kept)
+        : kept.length > 1 || _onAColumn(path, run, kept)
         ? run
         : null;
   }
@@ -2411,12 +2452,12 @@ class _ImportDialogState extends State<ImportDialog> {
     }
     return into.session.importDoors.importPictureRun(
       files: files,
-      name: pictureNamesOf(
-        mediaFileNameParts(path).name,
-        folderName: SessionScratch.personsFolderOf(path),
+      name: _rowNameOf(
+        path,
+        run: _runOf(path)!,
         mark: into.settings.mark,
         letters: into.session.projectSettings.labelWords.letters,
-      ).row,
+      ),
       settings: into.settings,
       spot: into.spot,
       onReadProgress: (done, total) =>

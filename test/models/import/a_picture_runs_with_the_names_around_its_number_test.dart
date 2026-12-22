@@ -2,18 +2,26 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/import/picture_run.dart';
+import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/revise_letters.dart';
 
 /// F-392 (유저 2026-10-17): a picked picture's NUMBERED RUN is the pictures
 /// named the same but for their last number — 「그냥 A면 이라는거 없이
 /// 숫자면 연속되도록 … 숫자뒤 s가 붙은거끼리 이어져야함」 — and it holds one
 /// size: 「중간에 해상도 다른거만나면 항목으로서 독립시키도록」.
 void main() {
+  PictureRun? runOf(
+    String picked,
+    Iterable<String> names, {
+    ReviseLetters letters = ReviseLetters.standard,
+  }) => pictureRunOf(picked, names, letters: letters);
+
   List<String> filesOf(PictureRun? run) => [
     for (final picture in run!.pictures) picture.file,
   ];
 
   test('numbers alone run — in their numbers\' order, 2 before 10', () {
-    final run = pictureRunOf('2.jpg', [
+    final run = runOf('2.jpg', [
       '10.jpg',
       '1.jpg',
       '2.jpg',
@@ -32,10 +40,10 @@ void main() {
       'number is the name\'s', () {
     const names = ['A1.jpg', 'A2.jpg', 'A1s.jpg', 'A2s.jpg', 'A3s.jpg'];
 
-    final plain = pictureRunOf('A1.jpg', names);
+    final plain = runOf('A1.jpg', names);
     expect(filesOf(plain), ['A1.jpg', 'A2.jpg']);
 
-    final suffixed = pictureRunOf('A2s.jpg', names);
+    final suffixed = runOf('A2s.jpg', names);
     expect(filesOf(suffixed), ['A1s.jpg', 'A2s.jpg', 'A3s.jpg']);
     expect(suffixed!.pictures.first.shown, 'A1s');
   });
@@ -62,15 +70,119 @@ void main() {
       ('a1s.png', ['a1s.png', 'a2s.png']),
     ]) {
       expect(
-        filesOf(pictureRunOf(picked, names)),
+        filesOf(runOf(picked, names)),
         run,
         reason: picked,
       );
     }
   });
 
+  // 🗣️유저 2026-12-22 (-Q3): 「A 레이어의 셀 3a 로」.
+  group('🎯a cel slipped in between two runs with them', () {
+    List<(String, String)> framesOf(PictureRun? run) => [
+      for (final picture in run!.pictures) (picture.file, picture.frame),
+    ];
+
+    test('in its place, whichever of them is picked — a correction\'s letters '
+        'are none', () {
+      const names = [
+        'A4.png',
+        'A3b.png',
+        'A1.png',
+        'A3.png',
+        'A3a.png',
+        'A3s.png',
+        'A1s.png',
+        'A1_.png',
+        'B3a.png',
+      ];
+      for (final picked in ['A1.png', 'A3a.png', 'A4.png']) {
+        final run = runOf(picked, names);
+        expect(framesOf(run), [
+          ('A1.png', '1'),
+          ('A3.png', '3'),
+          ('A3a.png', '3a'),
+          ('A3b.png', '3b'),
+          ('A4.png', '4'),
+        ], reason: picked);
+        expect(run!.letters, isEmpty, reason: picked);
+      }
+      expect(framesOf(runOf('A3s.png', names)), [
+        ('A1s.png', '1'),
+        ('A3s.png', '3'),
+      ]);
+      expect(runOf('B3a.png', names), isNull);
+      expect(framesOf(pictureRunAlone('B3a.png', letters: ReviseLetters.standard)), [('B3a.png', '3a')]);
+    });
+
+    test('but letters EVERY number has are another set\'s, which runs apart — '
+        'and one slipped in there is still the others\'', () {
+      const names = [
+        'A1.png',
+        'A2.png',
+        'A3.png',
+        'A1a.png',
+        'A02a.png',
+        'A3a.png',
+        'A2b.png',
+      ];
+      final plain = runOf('A2b.png', names);
+      expect(framesOf(plain), [
+        ('A1.png', '1'),
+        ('A2.png', '2'),
+        ('A2b.png', '2b'),
+        ('A3.png', '3'),
+      ]);
+      expect(plain!.letters, isEmpty);
+      final apart = runOf('A02a.png', names);
+      expect(framesOf(apart), [
+        ('A1a.png', '1'),
+        ('A02a.png', '2'),
+        ('A3a.png', '3'),
+      ]);
+      expect(apart!.letters, 'a');
+      const size = CanvasSize(width: 8, height: 8);
+      expect(
+        sameSizeRunOf(
+          apart,
+          'A1a.png',
+          (file) => file == 'A3a.png' ? null : size,
+        )!.letters,
+        'a',
+      );
+      expect(plain, isNot(apart));
+    });
+
+    test('and a correction\'s letters are the work\'s own: read as none, they '
+        'would be a cel\'s', () {
+      const names = ['A1.png', 'A2.png', 'A3.png', 'A2sk.png'];
+      final own = ReviseLetters.standard.over(const {
+        LayerRevise.animationDirector: 'sk',
+      });
+      expect(framesOf(runOf('A1.png', names, letters: own)), [
+        ('A1.png', '1'),
+        ('A2.png', '2'),
+        ('A3.png', '3'),
+      ]);
+      expect(framesOf(runOf('A1.png', names)), [
+        ('A1.png', '1'),
+        ('A2.png', '2'),
+        ('A2sk.png', '2sk'),
+        ('A3.png', '3'),
+      ]);
+    });
+
+    test('one number has nothing to say of the others: A1 and A1a are A\'s 1 '
+        'and its 1a', () {
+      expect(framesOf(runOf('A1.png', ['A1.png', 'A1a.png'])), [
+        ('A1.png', '1'),
+        ('A1a.png', '1a'),
+      ]);
+    });
+  });
+
   test('the LAST number is the run\'s', () {
-    final run = pictureRunOf('shot_012_0002.png', [
+    final run = runOf('shot_012_0002.png', [
       'shot_012_0001.png',
       'shot_012_0002.png',
       'shot_013_0001.png',
@@ -92,12 +204,12 @@ void main() {
     ];
 
     for (final picked in ['A1.png', '_BOOK2.png', 'BG.png']) {
-      expect(pictureRunOf(picked, names), isNull, reason: picked);
+      expect(runOf(picked, names), isNull, reason: picked);
     }
   });
 
   group('a run holds one size', () {
-    final run = pictureRunOf('1.png', [
+    final run = runOf('1.png', [
       '1.png',
       '2.png',
       '3.png',

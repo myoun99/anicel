@@ -407,6 +407,212 @@ void main() {
     }
   });
 
+  // 🐛검증/서피스 2026-12-22, on the studios' own sheets: a 동화 folder's
+  // pictures were laid by the 원화's timing, the 동화's cels all blank.
+  group('🎯whose drawings the pictures are, the sheet says', () {
+    const cel = LayerMark(process: LayerProcess.inbetween);
+    const layout = LayerMark(process: LayerProcess.layout);
+
+    /// [name]'s 동화 row, beside the 원화 one of the same name ([row]).
+    Layer inbetweens(String name, List<(String, int)> shown) =>
+        row(name, shown).copyWith(id: LayerId('cell-$name'), mark: cel);
+
+    /// The pictures `A1` … in a folder [of] theirs, one after the last [red].
+    Future<List<String>> drawn(
+      WidgetTester tester,
+      String of,
+      List<String> names, {
+      int red = 0x10,
+    }) async => (await tester.runAsync(
+      () async => [
+        for (final (index, name) in names.indexed)
+          await writeSolidPng(
+            await Directory('${temp.path}/$of').create(recursive: true),
+            '$name.png',
+            rgba: (red + index) << 24 | 0x2233FF,
+          ),
+      ],
+    ))!;
+
+    /// Each row of the open cut: its stage, what it shows, and which of its
+    /// cels have a picture.
+    List<(LayerProcess?, String, String)> shown(EditorSessionManager session) {
+      final cut = session.requireActiveCut;
+      return [
+        for (final layer in cut.layers)
+          (
+            layer.mark.process,
+            '${layer.name} ${blocks(layer).join(' ')}',
+            [
+              for (final frame in layer.frames)
+                if (session.layerStack.celHoldsAPicture(
+                  cut,
+                  layer.id,
+                  frame.id,
+                ))
+                  frame.name,
+            ].join(' '),
+          ),
+      ];
+    }
+
+    LayerMark? labelled(WidgetTester tester, String path) =>
+        table(tester).labelOf!(path)?.mark;
+
+    final both = cut('12', [
+      row('A', [('1', 12), ('2', 12)]),
+      inbetweens('A', [('1', 6), ('2', 6), ('3', 12)]),
+    ]);
+
+    testWidgets('the 동화 column writes the more of them: they come in 동화, '
+        'said on their row, and lie as it says', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A0001', 'A0002', 'A0003']);
+      final sheet = writeTdts('c012.tdts', [both]);
+      final session = await open(
+        tester,
+        [...pictures, sheet],
+        cuts: [cut('12', const [])],
+      );
+      expect(labelled(tester, pictures.first), cel);
+      await import(tester);
+      expect(shown(session), unorderedEquals([
+        (LayerProcess.key, 'A 0+12 1 12+12 2', ''),
+        (LayerProcess.inbetween, 'A 0+6 1 6+6 2 12+12 3', '1 2 3'),
+      ]));
+    });
+
+    testWidgets('and they lie on the 원화 where the person says so', (
+      tester,
+    ) async {
+      final pictures = await drawn(tester, 'A', ['A0001', 'A0002', 'A0003']);
+      final session = await open(
+        tester,
+        [...pictures, writeTdts('c012.tdts', [both])],
+        cuts: [cut('12', const [])],
+      );
+      table(tester).onLabelEdited!([pictures.first], (_) => layout);
+      await tester.pump();
+      expect(labelled(tester, pictures.first), layout);
+      await import(tester);
+      expect(shown(session), unorderedEquals([
+        (LayerProcess.layout, 'A 0+12 1 12+12 2', '1 2 3'),
+        (LayerProcess.inbetween, 'A 0+6 1 6+6 2 12+12 3', ''),
+      ]));
+    });
+
+    testWidgets('both columns write them all: the 원화\'s, as LO', (
+      tester,
+    ) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2']);
+      final session = await open(
+        tester,
+        [...pictures, writeTdts('c012.tdts', [both])],
+        cuts: [cut('12', const [])],
+      );
+      expect(labelled(tester, pictures.first), layout);
+      await import(tester);
+      expect(shown(session), unorderedEquals([
+        (LayerProcess.layout, 'A 0+12 1 12+12 2', '1 2'),
+        (LayerProcess.inbetween, 'A 0+6 1 6+6 2 12+12 3', ''),
+      ]));
+    });
+
+    testWidgets('a folder that names their stage speaks first (H96)', (
+      tester,
+    ) async {
+      final pictures = await drawn(
+        tester,
+        'csm_13_085_gen',
+        ['A1', 'A2', 'A3'],
+      );
+      await open(
+        tester,
+        [...pictures, writeTdts('c012.tdts', [both])],
+        cuts: [cut('12', const [])],
+      );
+      expect(
+        labelled(tester, pictures.first),
+        const LayerMark(process: LayerProcess.key),
+      );
+    });
+
+    testWidgets('our own file of the 동화 alone beside them: it is laid on '
+        'theirs, and no blank row is made', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2']);
+      final sheet = writeXdts(
+        'c012_douga_ts.xdts',
+        cut('12', [
+          row('A', [('2', 12), ('1', 12)]),
+        ]),
+      );
+      final session = await open(
+        tester,
+        [...pictures, sheet],
+        cuts: [cut('12', const [])],
+      );
+      expect(labelled(tester, pictures.first), cel);
+      await import(tester);
+      expect(shown(session), [
+        (LayerProcess.inbetween, 'A 0+12 2 12+12 1', '1 2'),
+      ]);
+    });
+
+    testWidgets('a folder of each beside our two files: each its own', (
+      tester,
+    ) async {
+      final genga = await drawn(tester, 'genga', ['A1', 'A2']);
+      final douga = await drawn(tester, 'douga', ['A1', 'A2', 'A3'], red: 0x80);
+      final session = await open(
+        tester,
+        [
+          ...genga,
+          ...douga,
+          writeXdts('c012_genga_ts.xdts', cut('12', [both.layers.first])),
+          writeXdts(
+            'c012_douga_ts.xdts',
+            cut('12', [
+              both.layers.last.copyWith(
+                mark: const LayerMark(process: LayerProcess.key),
+              ),
+            ]),
+          ),
+        ],
+        cuts: [cut('12', const [])],
+      );
+      await import(tester);
+      final rows = shown(session);
+      expect(rows.map((row) => (row.$2, row.$3)), unorderedEquals([
+        ('A 0+12 1 12+12 2', '1 2'),
+        ('A 0+6 1 6+6 2 12+12 3', '1 2 3'),
+      ]));
+    });
+
+    testWidgets('a column called in small letters has the pictures in '
+        'capitals, and a cel slipped in between two its own', (tester) async {
+      final pictures = await drawn(
+        tester,
+        'A',
+        ['A0001', 'A0002', 'A0002a', 'A0003'],
+      );
+      final sheet = writeXdts(
+        'c012.xdts',
+        cut('12', [
+          row('a', [('1', 6), ('2', 6), ('2a', 6), ('3', 6)]),
+        ]),
+      );
+      final session = await open(
+        tester,
+        [...pictures, sheet],
+        cuts: [cut('12', const [])],
+      );
+      expect(table(tester).rows, hasLength(2));
+      await import(tester);
+      expect(shown(session), [
+        (LayerProcess.layout, 'A 0+6 1 6+6 2 12+6 2a 18+6 3', '1 2 2a 3'),
+      ]);
+    });
+  });
+
   // 🗣️유저 2026-12-22 (F-741): 「xdts같은거만 하나만 임포트해서 타임라인
   // 바꾸는것도 포함된거지」 — in a new project, whose own blank A is still
   // there beside the A the pictures came in as.
@@ -484,6 +690,58 @@ void main() {
         laid,
       );
       expect(layers, hasLength(laid.length));
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  // 🐛캔버스 베이스 패널 2026-12-22, on this lane before it landed: a row of
+  // every name was made for each file.
+  testWidgets('🎯a cut\'s three files opened together — what an export of ours '
+      'writes of it — are laid on its own rows, beside its pictures or not', (
+    tester,
+  ) async {
+    const inbetweened = LayerMark(process: LayerProcess.inbetween);
+    final genga = row('A', [('1', 12), ('2', 12)]);
+    final douga = row('A', [('1', 6), ('2', 6), ('3', 12)]);
+    final rows = [
+      genga,
+      douga.copyWith(id: const LayerId('cell-A'), mark: inbetweened),
+    ];
+    for (final (there, pictures, tdts) in [
+      (rows, const <String>[], true),
+      (const <Layer>[], const <String>[], true),
+      (const <Layer>[], ['A1', 'A2', 'A3'], true),
+      // The two halves alone: the pictures are the 동화's, as its file writes
+      // more of them, and the 원화's leaves it them.
+      (const <Layer>[], ['A1', 'A2', 'A3'], false),
+    ]) {
+      final session = await open(
+        tester,
+        [
+          for (final name in pictures)
+            (await tester.runAsync(() => writeSolidPng(temp, '$name.png')))!,
+          if (tdts) writeTdts('c012.tdts', [cut('12', rows)]),
+          writeXdts('c012_genga_ts.xdts', cut('12', [genga])),
+          writeXdts('c012_douga_ts.xdts', cut('12', [douga])),
+        ],
+        cuts: [cut('12', there)],
+      );
+      final before = session.repository.requireProject();
+      await import(tester);
+      if (there.isNotEmpty) {
+        expect(session.repository.requireProject(), before);
+      }
+      expect(
+        [
+          for (final layer in session.requireActiveCut.layers)
+            (layer.mark.process, '${blocks(layer)}'),
+        ],
+        unorderedEquals([
+          (LayerProcess.key, '[0+12 1, 12+12 2]'),
+          (LayerProcess.inbetween, '[0+6 1, 6+6 2, 12+12 3]'),
+        ]),
+        reason: '$pictures $tdts',
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     }
   });

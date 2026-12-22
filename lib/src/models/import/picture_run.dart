@@ -1,11 +1,12 @@
 import '../../core/collection_equality.dart';
+import '../../core/names_alike.dart' show sameRowName;
 import '../../core/names_by_value.dart' show compareDigitsByValue;
 import '../canvas_size.dart';
 import '../layer_mark.dart';
 import '../leading_zeros.dart';
 import '../media_asset.dart';
 import '../revise_letters.dart';
-import 'cut_folder_parse.dart' show suffixWithoutCorrection;
+import 'cut_folder_parse.dart' show pictureSuffixOf;
 
 /// THE PICTURES A PICKED ONE COMES IN WITH — its NUMBERED RUN, one layer's
 /// frames (I-76 → F-392).
@@ -23,6 +24,14 @@ import 'cut_folder_parse.dart' show suffixWithoutCorrection;
 /// picture of another size stands in it, the run stops there
 /// ([sameSizeRunOf]).
 ///
+/// 🗣️유저 2026-12-22 (-Q3): 「A 레이어의 셀 3a 로」 — a cel slipped in between
+/// two is one of theirs: `A3` · `A3a` · `A3b` · `A4` run together, its
+/// letters read as the cut folder reads them ([pictureSuffixOf]), a
+/// correction's never among them. But letters that EVERY number has say
+/// another set of drawings, not one slipped in: `A1a` · `A2a` · `A3a` run
+/// apart from `A1` · `A2` · `A3` ([letters]). ↩️Whatever followed the
+/// number was the run's, and `A3a` came in as a row called 「Aa」.
+///
 /// ↩️It was read with the cut folder's grammar (I-76): a layer symbol and a
 /// cel number, so `1.jpg` was no cel, `A1s` was an insertion in `A1`'s run
 /// and `A2_` folded into `A2` as its revision. The FOLDER import still reads
@@ -33,17 +42,24 @@ import 'cut_folder_parse.dart' show suffixWithoutCorrection;
 /// `_BOOK2` and `_BOOK3` are two books, and a timesheet's pages are no
 /// frames.
 class PictureRun {
-  const PictureRun({required this.pictures});
+  const PictureRun({required this.pictures, this.letters = ''});
 
   /// In the order of their numbers.
   final List<RunPicture> pictures;
 
-  @override
-  bool operator ==(Object other) =>
-      other is PictureRun && listEquals(other.pictures, pictures);
+  /// The letters every one of them has after its number, which are the
+  /// row's and not a cel's ([pictureNamesOf]) — none for the run that holds
+  /// the cels slipped in.
+  final String letters;
 
   @override
-  int get hashCode => Object.hashAll(pictures);
+  bool operator ==(Object other) =>
+      other is PictureRun &&
+      other.letters == letters &&
+      listEquals(other.pictures, pictures);
+
+  @override
+  int get hashCode => Object.hash(letters, Object.hashAll(pictures));
 }
 
 /// What a placed picture's name says: the [row] it makes, and the [frame]
@@ -51,12 +67,20 @@ class PictureRun {
 /// drawn one's.
 typedef PictureNames = ({String row, String? frame});
 
-/// What a picture called [name] — its file's name without the extension, or
-/// the pool's for it — names: its frame by the LAST number in it, and its
+/// A picture as its name is read: its file's, without the extension, or the
+/// pool's for it — and the folder it is in, null where that is none of the
+/// person's.
+typedef PictureNamed = ({String name, String? folder});
+
+/// What [picture] names: its frame by the LAST number in its name, and its
 /// row by what stands around that — `A` and `1` of `A1`, `shot` and `1` of
-/// `shot_0001` — or, where nothing does (`1`), by [folderName], the folder
-/// it is in. A name with no number, or a `_` name (rule E), is its row's
-/// whole.
+/// `shot_0001` — or, where nothing does (`1`), by its folder. A name with no
+/// number, or a `_` name (rule E), is its row's whole.
+///
+/// The letters of a cel slipped in between two are the frame's: `3a` of
+/// `A3a` (🗣️유저 2026-12-22: 「A 레이어의 셀 3a 로」) — but where they are
+/// [runLetters], which every picture it runs with has too
+/// ([PictureRun.letters]), they are the row's.
 ///
 /// The frame is the number without the zeros a file name pads it with
 /// ([withoutLeadingZeros], I-206's law): 🗣️F-741 (유저 2026-12-21): 「셀
@@ -79,31 +103,37 @@ typedef PictureNames = ({String row, String? frame});
 /// ↩️`A1s` · `A2s` came in as 「As」 wearing 작감 (F-392). The two still run
 /// apart from `A1` · `A2`.
 PictureNames pictureNamesOf(
-  String name, {
-  required String? folderName,
+  PictureNamed picture, {
   required LayerMark mark,
   required ReviseLetters letters,
+  String runLetters = '',
 }) {
+  final (:name, :folder) = picture;
   final read = _readName(name);
   if (read == null) {
     return (row: name, frame: null);
   }
   final (:before, :digits, :after) = read;
-  final unlabelled = mark.revise == null
-      ? null
-      : suffixWithoutCorrection(after, letters);
-  final around = _trimmed('$before${unlabelled ?? after}');
+  final (:insertion, :correction, :rest) = pictureSuffixOf(after, letters);
+  final ofTheRow = insertion == runLetters;
+  final around = _trimmed(
+    '$before'
+    '${ofTheRow ? insertion : ''}'
+    '${mark.revise == null ? correction : ''}'
+    '$rest',
+  );
   return (
-    row: around.isNotEmpty ? around : (folderName ?? name),
-    frame: withoutLeadingZeros(digits),
+    row: around.isNotEmpty ? around : (folder ?? name),
+    frame: withoutLeadingZeros('$digits${ofTheRow ? '' : insertion}'),
   );
 }
 
 /// What a cel a timesheet calls [cel] on its column [column] is called as a
-/// frame: its number, where nothing stands around that but the column's own
-/// name before it — A's `A0001`, `0001` and `1` are each `1`, as the picture
-/// of each name in the column's folder is ([pictureNamesOf]). Any other name
-/// stays its own, short of its zeros: A's `B1` is `B1`.
+/// frame: the name without the column's own before its number
+/// ([sameRowName]) — A's `A0001`, `0001` and `1` are each `1`, and its
+/// `A0006a` is `6a`, as the picture of each name in the column's folder is
+/// ([pictureNamesOf]). Any other name stays its own, short of its zeros:
+/// A's `B1` is `B1`.
 ///
 /// ⚠️A letter AFTER the number tells the cel from the one of the number
 /// alone — `6a` stands between 6 and 7 — whatever the column is called: on a
@@ -123,19 +153,22 @@ PictureNames pictureNamesOf(
 String frameNameOnColumn(String cel, {required String column}) {
   final name = cel.trim();
   final row = column.trim();
-  if (name.startsWith(row)) {
-    final rest = name.substring(row.length);
-    if (_fourDigits.hasMatch(rest)) {
-      return withoutLeadingZeros(rest);
-    }
+  final ofTheToeis = name.length - _toeiDigits;
+  if (ofTheToeis >= 0 &&
+      _digitsAlone.hasMatch(name.substring(ofTheToeis)) &&
+      sameRowName(name.substring(0, ofTheToeis), row)) {
+    return withoutLeadingZeros(name.substring(ofTheToeis));
   }
-  final read = _readName(name);
-  final wearsTheColumns =
-      read != null && read.after.isEmpty && _trimmed(read.before) == row;
-  return withoutLeadingZeros(wearsTheColumns ? read.digits : name);
+  final before = _readName(name)?.before ?? '';
+  return withoutLeadingZeros(
+    sameRowName(_trimmed(before), row) ? name.substring(before.length) : name,
+  );
 }
 
-final RegExp _fourDigits = RegExp(r'^\d{4}$');
+/// How many digits the Toei's program writes a cel's number in.
+const int _toeiDigits = 4;
+
+final RegExp _digitsAlone = RegExp(r'^\d+$');
 
 /// One picture of a [PictureRun].
 class RunPicture {
@@ -144,7 +177,8 @@ class RunPicture {
   /// The file's name in its folder.
   final String file;
 
-  /// The number as the name spells it — the file's, `0001` of `A0001`.
+  /// The number as the name spells it — the file's, `0001` of `A0001` — and
+  /// the letters of a cel slipped in after it, `0003a` of `A0003a`.
   final String number;
 
   /// What the picture's frame is called: its number without the zeros
@@ -164,31 +198,77 @@ class RunPicture {
 
 /// The run [picked] is part of among [names] — the file names of the folder
 /// it lives in — or null when no other picture runs with it.
-PictureRun? pictureRunOf(String picked, Iterable<String> names) {
-  final key = _runKeyOf(picked);
+PictureRun? pictureRunOf(
+  String picked,
+  Iterable<String> names, {
+  required ReviseLetters letters,
+}) {
+  final key = _runKeyOf(picked, letters);
   if (key == null) {
     return null;
   }
-  final pictures = [
+  final around = [
     for (final name in names)
-      if (_runKeyOf(name) case final other? when other.sameRunAs(key))
-        (picture: RunPicture(file: name, number: other.digits), key: other),
-  ]..sort((a, b) => a.key.compareTo(b.key, a.picture.file, b.picture.file));
-  if (pictures.length < 2) {
-    return null;
+      if (_runKeyOf(name, letters) case final other?
+          when other.sameNameAs(key))
+        (file: name, key: other),
+  ];
+  final everyones = _lettersOnEveryNumber([
+    for (final (file: _, key: other) in around) other,
+  ]);
+  final runs = everyones.contains(key.insertion) ? key.insertion : '';
+  final run = [
+    for (final each in around)
+      if (runs.isEmpty
+          ? !everyones.contains(each.key.insertion)
+          : each.key.insertion == runs)
+        each,
+  ]..sort((a, b) => a.key.compareTo(b.key, a.file, b.file));
+  return run.length < 2
+      ? null
+      : PictureRun(
+          letters: runs,
+          pictures: [
+            for (final (:file, key: other) in run)
+              RunPicture(
+                file: file,
+                number: '${other.digits}${runs.isEmpty ? other.insertion : ''}',
+              ),
+          ],
+        );
+}
+
+/// The letters after a number that every number of [pictures] has a picture
+/// with: another set of them, not cels slipped in ([PictureRun]). One number
+/// says nothing of that: `A1` and `A1a` are A's 1 and its 1a.
+Set<String> _lettersOnEveryNumber(List<_RunKey> pictures) {
+  final numbersOf = <String, Set<String>>{};
+  for (final picture in pictures) {
+    (numbersOf[picture.insertion] ??= {}).add(
+      withoutLeadingZeros(picture.digits),
+    );
   }
-  return PictureRun(pictures: [for (final entry in pictures) entry.picture]);
+  final numbers = numbersOf.values.expand((each) => each).toSet();
+  return {
+    if (numbers.length > 1)
+      for (final MapEntry(key: letters, value: theirs) in numbersOf.entries)
+        if (letters.isNotEmpty && theirs.length == numbers.length) letters,
+  };
 }
 
 /// [picked] as the one picture of a run of its own, numbered as a run's are
 /// — null for a name with no number, or a `_` name. A digital timesheet that
 /// comes in with it says whether it is one: a column of one drawing is drawn
 /// on one file.
-PictureRun? pictureRunAlone(String picked) {
-  final key = _runKeyOf(picked);
+PictureRun? pictureRunAlone(String picked, {required ReviseLetters letters}) {
+  final key = _runKeyOf(picked, letters);
   return key == null
       ? null
-      : PictureRun(pictures: [RunPicture(file: picked, number: key.digits)]);
+      : PictureRun(
+          pictures: [
+            RunPicture(file: picked, number: '${key.digits}${key.insertion}'),
+          ],
+        );
 }
 
 /// [run] as far as [picked]'s size holds on either side of it — [sizeOf]
@@ -215,7 +295,10 @@ PictureRun? sameSizeRunOf(
   }
   return last == first
       ? null
-      : PictureRun(pictures: run.pictures.sublist(first, last + 1));
+      : PictureRun(
+          letters: run.letters,
+          pictures: run.pictures.sublist(first, last + 1),
+        );
 }
 
 /// [name], a picture's without its extension, read: what stands before its
@@ -236,18 +319,25 @@ PictureRun? sameSizeRunOf(
 }
 
 /// The file called [fileName] as a picture of a run: its name read
-/// ([_readName]), and its extension apart.
-_RunKey? _runKeyOf(String fileName) {
+/// ([_readName] · [pictureSuffixOf], a correction by [letters]), and its
+/// extension apart.
+_RunKey? _runKeyOf(String fileName, ReviseLetters letters) {
   final (:name, :extension) = mediaFileNameParts(fileName);
   final read = _readName(name);
-  return read == null
-      ? null
-      : _RunKey(
-          before: read.before,
-          digits: read.digits,
-          after: read.after,
-          extension: extension.toLowerCase(),
-        );
+  if (read == null) {
+    return null;
+  }
+  final (:insertion, :correction, :rest) = pictureSuffixOf(
+    read.after,
+    letters,
+  );
+  return _RunKey(
+    before: read.before,
+    digits: read.digits,
+    insertion: insertion,
+    after: '$correction$rest',
+    extension: extension.toLowerCase(),
+  );
 }
 
 /// A name's LAST number, and what stands either side of it.
@@ -261,28 +351,33 @@ class _RunKey {
   const _RunKey({
     required this.before,
     required this.digits,
+    required this.insertion,
     required this.after,
     required this.extension,
   });
 
   final String before;
   final String digits;
+
+  /// The letters of a cel slipped in between two, and [after] what is left
+  /// of the name past them.
+  final String insertion;
   final String after;
   final String extension;
 
-  bool sameRunAs(_RunKey other) =>
+  /// Whether the two are named the same but for their numbers and the
+  /// letters of a cel slipped in.
+  bool sameNameAs(_RunKey other) =>
       other.before == before &&
       other.after == after &&
       other.extension == extension;
 
-  /// By the number's value — `2` before `10` — then by how it is spelled,
-  /// then by [file] against [otherFile].
-  int compareTo(_RunKey other, String file, String otherFile) {
-    final value = compareDigitsByValue(digits, other.digits);
-    if (value != 0) {
-      return value;
-    }
-    final spelled = digits.compareTo(other.digits);
-    return spelled != 0 ? spelled : file.compareTo(otherFile);
-  }
+  /// By the number's value — `2` before `10` — then by the letters slipped
+  /// in, then by how the number is spelled, then by [file] against
+  /// [otherFile], `3` before `3a` before `3b`.
+  int compareTo(_RunKey other, String file, String otherFile) => [
+    compareDigitsByValue(digits, other.digits),
+    digits.compareTo(other.digits),
+    file.compareTo(otherFile),
+  ].firstWhere((order) => order != 0, orElse: () => 0);
 }

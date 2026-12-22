@@ -60,7 +60,12 @@ void main() {
         ],
       ),
       marked: sheetBooksOf(layers),
-      on: (layers: layers, brought: const {}, pictured: pictured),
+      on: (
+        layers: layers,
+        brought: const {},
+        pictured: pictured,
+        spokenFor: const {},
+      ),
       nextLayerId: () => LayerId('made-${made += 1}'),
     );
   }

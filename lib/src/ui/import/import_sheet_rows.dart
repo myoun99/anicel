@@ -96,20 +96,45 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   ///
   /// ⚠️Asked by the answer the person gave, not by where the sheet goes of
   /// itself ([_seedOf]), which asks in turn whether a picture is placed.
-  bool draws(String name, List<RunPicture> pictures) => _rows.entries
-      .where((row) => _into[row.key] is! _LeftOut)
-      .expand((row) => row.value.sheet.celRows)
-      .where((column) => column.name.trim() == name)
-      .map(
-        (column) => {
-          for (final cel in column.cels)
-            if (cel.number case final number?)
-              frameNameOnColumn(number, column: name),
-        },
-      )
+  bool draws(String name, List<RunPicture> pictures) => _comingToLay
+      .expand((sheet) => sheet.celRows)
+      .where((column) => sameRowName(column.name, name))
+      .map(framesOnColumn)
       .any(
         (drawn) => pictures.every((picture) => drawn.contains(picture.frame)),
       );
+
+  Iterable<DigitalSheet> get _comingToLay => _rows.entries
+      .where((row) => _into[row.key] is! _LeftOut)
+      .map((row) => row.value.sheet);
+
+  /// The block of the sheets coming in whose column called [name] writes the
+  /// more of [pictures], a run's: the one they are the drawings of. Null where
+  /// no column of either writes one; of two that write as many, the 원화's.
+  ///
+  /// 🗣️(판단 = 관제 2026-12-22, 유저께 알림) 「시트가 그 그림이 어느 칸의 것인지
+  /// 말해 준다」 — a studio's TDTS has the timing of both, 원화 A to its 8 and
+  /// 동화 A to its 15, and fifteen drawings came in on the 원화's (검증/서피스,
+  /// 27 cuts of 27).
+  DigitalSheetBlock? blockOf(String name, List<RunPicture> pictures) {
+    final frames = {for (final picture in pictures) picture.frame};
+    int written(DigitalSheetBlock block) => [
+      0,
+      for (final sheet in _comingToLay)
+        for (final said in celBlocksSaid(sheet))
+          if (said.of == block)
+            for (final column in said.columns)
+              if (sameRowName(column.name, name))
+                framesOnColumn(column).intersection(frames).length,
+    ].reduce(math.max);
+    final action = written(DigitalSheetBlock.action);
+    final cell = written(DigitalSheetBlock.cell);
+    return cell > action
+        ? DigitalSheetBlock.cell
+        : action > 0
+        ? DigitalSheetBlock.action
+        : null;
+  }
 
   /// The cut [key]'s sheet is of by its number, where that is not the open
   /// one — the first of the name.
@@ -333,18 +358,34 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// pictures landed in — whatever cut a sheet makes after it.
   void lay(_SheetsAsked asked, _ImportTally tally) {
     final open = session.activeCutOrNull;
-    for (final (:key, :into, :others) in asked.sheets) {
+    // Each cut as the pictures left it: what a sheet laid before makes there
+    // came in with none.
+    final onto = {
+      for (final (:key, :into, others: _) in asked.sheets)
+        key: switch (into) {
+          _OntoACut.open => open,
+          _OntoACut.numbered => _numberedCut(key),
+          _ => null,
+        },
+    };
+    for (final (:key, into: _, :others) in asked.sheets) {
       final held = _rows[key]!;
+      final cut = onto[key];
       try {
         final laid = _layOne(
           held.sheet,
           others: others,
-          onto: switch (into) {
-            _OntoACut.open => open,
-            _OntoACut.numbered => _numberedCut(key),
-            _ => null,
-          },
-          there: asked.rows,
+          onto: cut,
+          together: (
+            rows: {
+              for (final layer in [...?cut?.layers])
+                if (!asked.rows.contains(layer.id)) layer.id,
+            },
+            sheets: [
+              for (final MapEntry(key: other, value: its) in onto.entries)
+                if (its?.id == cut?.id) _rows[other]!.sheet,
+            ],
+          ),
         );
         if (laid == null) {
           continue;
@@ -373,7 +414,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     DigitalSheet sheet, {
     required Cut? onto,
     required RowsNotOnSheet others,
-    required Set<LayerId> there,
+    required BroughtTogether together,
   }) {
     final door = session.digitalSheets;
     if (onto != null) {
@@ -381,10 +422,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
         sheet,
         cutId: onto.id,
         others: others,
-        brought: {
-          for (final layer in onto.layers)
-            if (!there.contains(layer.id)) layer.id,
-        },
+        together: together,
       );
     }
     final landing = session.importLanding.newCutLanding(spot);

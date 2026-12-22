@@ -37,6 +37,17 @@ typedef DigitalSheetLaid = ({
   List<String> soundsLost,
 });
 
+/// What one press brings to the cut a sheet is laid on.
+typedef BroughtTogether = ({
+  /// The rows that came in with the sheets: a column goes to one of those
+  /// before another of its name.
+  Set<LayerId> rows,
+
+  /// Every sheet laid on the cut, the one being laid with them: each leaves
+  /// the others the rows that came in for them ([broughtForAnother]).
+  List<DigitalSheet> sheets,
+});
+
 /// A DIGITAL TIMESHEET LAID ON A CUT, whichever door it came by: the sheet
 /// file itself, one beside pictures brought in, or the sheet of a cut that
 /// is there (card a-digital-timesheet-comes-in-and-goes-out-whole).
@@ -82,29 +93,29 @@ class DigitalSheetLaying {
   /// The rows of [cutId] its sheet prints that [sheet] does not name — what
   /// [RowsNotOnSheet] is asked of.
   List<LayerId> rowsNotOn(DigitalSheet sheet, {required CutId cutId}) {
-    final on = _rowsOf(_positionOf(cutId).cut, const {});
+    final on = _rowsOf(_positionOf(cutId).cut);
     return [
-      for (final (block, columns) in _blocksSaid(sheet))
-        ...rowsNotNamed(columns, block: block, on: on),
+      for (final (:of, :columns) in celBlocksSaid(sheet))
+        ...rowsNotNamed(columns, block: of, on: on),
     ];
   }
 
-  /// [sheet] laid on [cutId]. [brought] are the rows that came in with it —
-  /// a column goes to one of those before another of its name, and [others]
-  /// is not asked of them: it was answered before they were there.
+  /// [sheet] laid on [cutId], [together] with what the press brought there.
+  /// [others] is not asked of the rows that came in: it was answered before
+  /// they were there.
   DigitalSheetLaid lay(
     DigitalSheet sheet, {
     required CutId cutId,
     RowsNotOnSheet others = RowsNotOnSheet.leave,
-    Set<LayerId> brought = const {},
+    BroughtTogether together = _alone,
   }) {
     final left = [
       for (final row in rowsNotOn(sheet, cutId: cutId))
-        if (!brought.contains(row)) row,
+        if (!together.rows.contains(row)) row,
     ];
     late DigitalSheetLaid laid;
     _asOneStep(() {
-      laid = _lay(sheet, cutId, brought);
+      laid = _lay(sheet, cutId, together);
       switch (others) {
         case RowsNotOnSheet.leave:
           break;
@@ -140,9 +151,10 @@ class DigitalSheetLaying {
           duration: sheet.duration,
         ),
       );
-      laid = _lay(sheet, cutId, {
-        for (final row in _positionOf(cutId).cut.layers) row.id,
-      });
+      laid = _lay(sheet, cutId, (
+        rows: {for (final row in _positionOf(cutId).cut.layers) row.id},
+        sheets: const [],
+      ));
     });
     return laid;
   }
@@ -154,10 +166,13 @@ class DigitalSheetLaying {
       ..notifyChanged();
   }
 
+  /// A sheet laid by itself.
+  static const BroughtTogether _alone = (rows: {}, sheets: []);
+
   DigitalSheetLaid _lay(
     DigitalSheet sheet,
     CutId cutId,
-    Set<LayerId> brought,
+    BroughtTogether together,
   ) {
     final words = _readCameraworks(sheet, cutId);
     _project.cutCommandCoordinator
@@ -170,10 +185,7 @@ class DigitalSheetLaying {
     final was = _positionOf(cutId);
     final drawn = _drawnFramesOf(was);
     final head = _layLengthAndTransitions(sheet, cutId, words);
-    for (final said in _blocksSaid(sheet)) {
-      _layCels(said, sheet, cutId, brought);
-    }
-    _layBooks(sheet, cutId, brought);
+    _layCels(sheet, cutId, together);
     _layMemo(sheet.memo, cutId);
     _layDirections(words.directions, cutId);
     if (words.camera case final camera?) {
@@ -187,7 +199,7 @@ class DigitalSheetLaying {
     final under = (start: start, end: start + sheet.duration);
     // A cut that came in with its sheet had no lines: the ones under it are
     // other cuts'.
-    final anew = was.cut.layers.every((row) => brought.contains(row.id))
+    final anew = was.cut.layers.every((row) => together.rows.contains(row.id))
         ? (start: start, end: start)
         : framesSaidAnew(
             cut: (
@@ -198,24 +210,6 @@ class DigitalSheetLaying {
             sheet: under,
           );
     return (soundsLost: _layLines(sheet, cutId, (sheet: under, anew: anew)));
-  }
-
-  /// The cel blocks [sheet] says something in, null for the one it does not
-  /// say which it is. A block with nothing on it is how a blank sheet is
-  /// printed — a 原画 sheet's CELL block is — and lays nothing over the rows
-  /// of the cut.
-  static Iterable<(DigitalSheetBlock?, List<DigitalSheetCelRow>)> _blocksSaid(
-    DigitalSheet sheet,
-  ) sync* {
-    for (final (block, columns) in [
-      (DigitalSheetBlock.action, sheet.action),
-      (DigitalSheetBlock.cell, sheet.cell),
-      (null, sheet.eitherBlock),
-    ]) {
-      if (columns != null && columns.any((column) => column.cels.isNotEmpty)) {
-        yield (block, columns);
-      }
-    }
   }
 
   CutPosition _positionOf(CutId cutId) =>
@@ -316,34 +310,70 @@ class DigitalSheetLaying {
     return under.head;
   }
 
+  /// [sheet]'s cel columns on their rows, block by block, and its books over
+  /// the ACTION block's.
   void _layCels(
-    (DigitalSheetBlock?, List<DigitalSheetCelRow>) said,
     DigitalSheet sheet,
     CutId cutId,
-    Set<LayerId> brought,
+    BroughtTogether together,
   ) {
-    final (block, columns) = said;
-    final cut = _positionOf(cutId).cut;
-    final laid = layCelColumns(
-      columns,
-      block: block,
-      on: _rowsOf(cut, brought),
-      playbackFrameCount: cut.duration,
-      drawnFrameCount: sheet.duration,
-      unnamedMark: _unnamedMark(),
+    final all = [
+      for (final each in {sheet, ...together.sheets}) ...celBlocksSaid(each),
+    ];
+    // The rows as [said]'s columns find them: not one that came in for
+    // another's.
+    RowsUnderASheet under(CelBlockSaid said) {
+      final cut = _positionOf(cutId).cut;
+      return _rowsOf(
+        cut,
+        brought: together.rows,
+        spokenFor: broughtForAnother(
+          said,
+          all: all,
+          rows: cut.layers.where((row) => together.rows.contains(row.id)),
+        ),
+      );
+    }
+
+    for (final said in celBlocksSaid(sheet)) {
+      final on = under(said);
+      final laid = layCelColumns(
+        said.columns,
+        block: said.of,
+        on: on,
+        playbackFrameCount: _positionOf(cutId).cut.duration,
+        drawnFrameCount: sheet.duration,
+        unnamedMark: _unnamedMark(),
+        nextLayerId: _layerIds.mint,
+        nextFrameId: _frameIds.mintFrameId,
+      );
+      _fileRows(on.layers, laid, cutId);
+    }
+    final on = under((
+      of: DigitalSheetBlock.action,
+      columns: sheet.action ?? const [],
+    ));
+    final withBooks = layBooks(
+      sheet,
+      marked: SheetSources.of(cut: _positionOf(cutId).cut).actionBooks,
+      on: on,
       nextLayerId: _layerIds.mint,
-      nextFrameId: _frameIds.mintFrameId,
     );
-    _fileRows(cut.layers, laid, cutId);
+    _fileRows(on.layers, withBooks, cutId);
   }
 
-  RowsUnderASheet _rowsOf(Cut cut, Set<LayerId> brought) => (
+  RowsUnderASheet _rowsOf(
+    Cut cut, {
+    Set<LayerId> brought = const {},
+    Set<LayerId> spokenFor = const {},
+  }) => (
     layers: cut.layers,
     brought: brought,
     pictured: {
       for (final row in cut.layers)
         if (_holdsAPicture(cut, row)) row.id,
     },
+    spokenFor: spokenFor,
   );
 
   /// The rows of a cut that were [had] as they are [laid], each a step of its
@@ -355,20 +385,16 @@ class DigitalSheetLaying {
       if (was == null) {
         _addRow(layer, cutId, at: index);
       } else if (was != layer) {
-        _replaceRow(was, layer);
+        // Its kind first, which the rows it is linked to and the ones riding
+        // it turn with (`UpdateLayerKindCommand`).
+        _project.cutCommandCoordinator.updateLayerKind(
+          cutId: cutId,
+          layerId: layer.id,
+          kind: layer.kind,
+        );
+        _replaceRow(_positionOf(cutId).cut.layers.byId(layer.id)!, layer);
       }
     }
-  }
-
-  void _layBooks(DigitalSheet sheet, CutId cutId, Set<LayerId> brought) {
-    final cut = _positionOf(cutId).cut;
-    final laid = layBooks(
-      sheet,
-      marked: SheetSources.of(cut: cut).actionBooks,
-      on: _rowsOf(cut, brought),
-      nextLayerId: _layerIds.mint,
-    );
-    _fileRows(cut.layers, laid, cutId);
   }
 
   /// [memo] as the one memo of the cut's sheet, on its left: a sheet has

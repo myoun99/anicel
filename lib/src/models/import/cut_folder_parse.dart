@@ -450,23 +450,32 @@ final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
 /// What stands after a cel's number in its name: letters, then marks.
 final RegExp _celSuffix = RegExp(r'^([A-Za-z]*)((?:_+[A-Za-z]*)*)$');
 
-/// [suffix] — what stands after the number in a picture's name — without
-/// the letters that say whose correction it is ([_readSuffix]): `s` of
-/// `A1s` leaves nothing, `a_s` of `G3a_s` leaves `a`. Null where none of it
-/// says one, by [table].
-String? suffixWithoutCorrection(String suffix, ReviseLetters table) {
+/// What stands after the number in a picture's name, as a cel's is read
+/// ([_readSuffix]) and as it is written: the letters of a cel slipped in
+/// between two (`a` of `A3a` and of `G3a_s`), the ones that say whose
+/// correction it is, with the mark between (`s` of `A1s`, `_s` of `G3a_s`),
+/// and what is left — all of it where it reads as no cel's (`A3 rough`).
+typedef PictureSuffix = ({String insertion, String correction, String rest});
+
+/// [suffix] read, a correction's letters by [table].
+PictureSuffix pictureSuffixOf(String suffix, ReviseLetters table) {
   final match = _celSuffix.firstMatch(suffix);
   if (match == null) {
-    return null;
+    return (insertion: '', correction: '', rest: suffix);
   }
-  final (:insertion, :correction, :marks) = _readSuffix(
+  final (:insertion, correction: _, :marks) = _readSuffix(
     match.group(1)!.toLowerCase(),
     match.group(2)!.toLowerCase(),
     table,
   );
-  return correction == null
-      ? null
-      : '${suffix.substring(0, insertion.length)}$marks';
+  return (
+    insertion: suffix.substring(0, insertion.length),
+    correction: suffix.substring(
+      insertion.length,
+      suffix.length - marks.length,
+    ),
+    rest: suffix.substring(suffix.length - marks.length),
+  );
 }
 
 /// Every mark character deepens the revision.

@@ -93,8 +93,7 @@ void main() {
     );
     expect(
       pictureNamesOf(
-        name,
-        folderName: null,
+        (name: name, folder: null),
         mark: const LayerMark(
           process: LayerProcess.key,
           revise: LayerRevise.direction,

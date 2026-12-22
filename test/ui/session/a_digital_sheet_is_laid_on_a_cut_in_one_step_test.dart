@@ -22,6 +22,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
 import 'package:anicel/src/services/import/digital_sheet_reader.dart';
+import 'package:anicel/src/services/import/digital_sheet_rows.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timesheet/cut_sheet_document.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -477,6 +478,219 @@ void main() {
         others != RowsNotOnSheet.delete,
       );
     }
+  });
+
+  /// The rows of the first cut that show the drawing [number] alone.
+  List<String> rowsShowing(EditorSessionManager s, String number) => [
+    for (final layer in cutOf(s).layers)
+      if (layer.kind != LayerKind.instruction &&
+          layer.kind != LayerKind.camera &&
+          blocks(layer).length == 1 &&
+          layer.frames
+                  .singleWhere(
+                    (frame) => frame.id == layer.timeline[0]?.frameId,
+                    orElse: () => layer.frames.first,
+                  )
+                  .name ==
+              number)
+        layer.id.value,
+  ];
+
+  // 🗣️(판단 = 관제 2026-12-22): 「함께 온 행 — 라벨을 묻지 않는다」 · 「이번
+  // 놓기에서 다른 시트나 다른 칸이 이미 가진 행은 후보가 아니다」.
+  group('🎯two blocks and the rows that came in for them', () {
+    DigitalSheetCelRow one(String number) =>
+        (name: 'A', cels: [cel(0, 30, number)]);
+    const duration = 30;
+
+    testWidgets('one sheet of both: the 동화 A that came in is not had by the '
+        'ACTION block, laid first', (tester) async {
+      final s = session();
+      s.digitalSheets.lay(
+        DigitalSheet(
+          cut: '301',
+          duration: duration,
+          action: [one('G')],
+          cell: [one('D')],
+        ),
+        cutId: cut301,
+        together: (rows: {const LayerId('t')}, sheets: const []),
+      );
+      expect(rowsShowing(s, 'G'), ['a']);
+      expect(rowsShowing(s, 'D'), ['t']);
+    });
+
+    testWidgets('one that came in alone goes to the block that writes on it, '
+        'and the other finds its own', (tester) async {
+      final s = session();
+      s.digitalSheets.lay(
+        DigitalSheet(
+          cut: '301',
+          duration: duration,
+          action: const [(name: 'A', cels: []), (name: 'Z', cels: [])],
+          cell: [one('D')],
+        ),
+        cutId: cut301,
+        together: (rows: {const LayerId('a')}, sheets: const []),
+      );
+      expect(rowsShowing(s, 'D'), ['a']);
+      expect(blocks(cutOf(s).layers.byId(const LayerId('t'))!), {0: 12, 12: 12});
+    });
+
+    testWidgets('two sheets of a cut, one laid after the other: each on its '
+        'own, and neither on the other\'s', (tester) async {
+      final genga = DigitalSheet(
+        cut: '301',
+        duration: duration,
+        action: [one('G')],
+      );
+      final douga = DigitalSheet(
+        cut: '301',
+        duration: duration,
+        cell: [one('D')],
+      );
+      for (final came in [
+        {const LayerId('t')},
+        {const LayerId('a')},
+        {const LayerId('a'), const LayerId('t')},
+      ]) {
+        final s = session();
+        for (final sheet in [genga, douga]) {
+          s.digitalSheets
+              .lay(
+                sheet,
+                cutId: cut301,
+                together: (
+                  rows: came,
+                  sheets: [genga, douga],
+                ),
+              );
+        }
+        expect(rowsShowing(s, 'G'), ['a'], reason: '$came');
+        expect(rowsShowing(s, 'D'), ['t'], reason: '$came');
+        expect(cutOf(s).layers, hasLength(3), reason: '$came');
+      }
+    });
+
+    // 🐛캔버스 베이스 패널 2026-12-22, on this lane before it landed: a cut's
+    // TDTS and its two XDTS, opened together, made a row of every name each.
+    testWidgets('sheets of one cut that say the same block are on one row, the '
+        'later over the former — and one that says none is on theirs', (
+      tester,
+    ) async {
+      final both = DigitalSheet(
+        cut: '301',
+        duration: duration,
+        action: [one('G')],
+        cell: [one('D')],
+      );
+      DigitalSheet of(DigitalSheetBlock? block, String number) => DigitalSheet(
+        cut: '301',
+        duration: duration,
+        action: block == DigitalSheetBlock.action ? [one(number)] : null,
+        cell: block == DigitalSheetBlock.cell ? [one(number)] : null,
+        eitherBlock: block == null ? [one(number)] : null,
+      );
+      for (final (sheets, a, t) in [
+        (
+          [
+            both,
+            of(DigitalSheetBlock.action, 'H'),
+            of(DigitalSheetBlock.cell, 'E'),
+          ],
+          'H',
+          'E',
+        ),
+        ([both, of(null, 'H')], 'H', 'D'),
+        ([of(null, 'H'), both], 'G', 'D'),
+      ]) {
+        final s = session();
+        for (final sheet in sheets) {
+          s.digitalSheets
+              .lay(
+                sheet,
+                cutId: cut301,
+                together: (rows: const {}, sheets: sheets),
+              );
+        }
+        expect(cutOf(s).layers, hasLength(3));
+        expect(rowsShowing(s, a), ['a']);
+        expect(rowsShowing(s, t), ['t']);
+      }
+    });
+
+    testWidgets('a sheet with nothing on a column leaves the row that came in '
+        'for it to the one of its own block that writes there', (tester) async {
+      final s = session();
+      final sheets = [
+        DigitalSheet(cut: '301', duration: duration, action: [one('G')]),
+        const DigitalSheet(
+          cut: '301',
+          duration: duration,
+          action: [
+            (name: 'A', cels: []),
+            (name: 'Z', cels: [
+              (start: 0, length: 30, number: '1', headMark: null, marks: {}),
+            ]),
+          ],
+        ),
+      ];
+      for (final sheet in sheets) {
+        s.digitalSheets
+            .lay(
+              sheet,
+              cutId: cut301,
+              together: (
+                rows: {const LayerId('a')},
+                sheets: sheets,
+              ),
+            );
+      }
+      expect(rowsShowing(s, 'G'), ['a']);
+    });
+  });
+
+  // 🐛캔버스 베이스 패널 2026-12-22: 「타이밍이 하나도 안 놓임: 받는 A 가 이미지
+  // 행일 때」.
+  testWidgets('🎯a sheet laid on an image row lays its timing: the row is an '
+      'animation\'s from there, and an image\'s again undone', (tester) async {
+    final s = session();
+    s.repository.updateProject((project) {
+      final track = project.tracks.single;
+      return project.copyWith(
+        tracks: [
+          track.copyWith(
+            cuts: [
+              cut(cut301, [
+                celRow('a', 'A').copyWith(kind: LayerKind.image),
+                celRow('a1', 'A+1').copyWith(
+                  kind: LayerKind.image,
+                  attachedToLayerId: const LayerId('a'),
+                ),
+              ]),
+              ...track.cuts.skip(1),
+            ],
+          ),
+        ],
+      );
+    });
+    final before = s.repository.requireProject();
+    expect(blocks(rowNamed(s, 'A')), {0: 1}, reason: 'fixture: one, held');
+    s.digitalSheets.lay(
+      DigitalSheet(
+        cut: '301',
+        duration: 30,
+        action: [
+          (name: 'A', cels: [cel(0, 6, '1'), cel(6, 6, '2')]),
+        ],
+      ),
+      cutId: cut301,
+    );
+    expect(rowNamed(s, 'A').kind, LayerKind.animation);
+    expect(rowNamed(s, 'A+1').kind, LayerKind.animation, reason: 'it rides A');
+    expect(blocks(rowNamed(s, 'A')), {0: 6, 6: 6});
+    s.historyManager.undo();
+    expect(s.repository.requireProject(), before);
   });
 
   testWidgets('🎯an O.L and a fade on the sheet stand on the track\'s transitions, '
