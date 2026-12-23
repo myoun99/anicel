@@ -7,8 +7,8 @@ import 'package:ffi/ffi.dart';
 /// in a test's process: composed as any window that is up, and seen by
 /// nobody — cloaked before it is shown, and never the one in front.
 ///
-/// Windows alone. Its thread is the test's: what the system asks of it is
-/// answered while [answersFor] runs.
+/// Windows alone. Its thread is the test's: what the system asks of it
+/// waits for [answers].
 final class UnseenAppWindow {
   UnseenAppWindow._(this._window);
 
@@ -61,22 +61,14 @@ final class UnseenAppWindow {
 
   final int _window;
 
-  /// Answers what is asked of its thread for as long as [time]: the
-  /// compositor's print of it waits for that.
-  Future<void> answersFor(Duration time) async {
-    final asked = calloc<Uint8>(64);
-    try {
-      final spent = Stopwatch()..start();
-      while (spent.elapsed < time) {
-        while (_peek(asked, 0, 0, 0, 1) != 0) {
-          _dispatch(asked);
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 2));
-      }
-    } finally {
-      calloc.free(asked);
+  /// Answers what was asked of its thread so far: the compositor's print
+  /// of it waits for that.
+  void answers() => using((arena) {
+    final asked = arena<Uint8>(64);
+    while (_peek(asked, 0, 0, 0, 1) != 0) {
+      _dispatch(asked);
     }
-  }
+  });
 
   void close() => _destroy(_window);
 }

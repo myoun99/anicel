@@ -134,20 +134,27 @@ abstract final class BeneathTheWindow {
 
   /// Calls [then] once Flutter has shown the frame being built, or the next,
   /// and those it was handed before — as long as [still] says so.
+  ///
+  /// 🚨THE FRAMES IT COUNTS ARE ASKED FOR: a stroke seen beneath the window
+  /// asks the app for none, and counted alone they came only where something
+  /// else did — a brush's cursor. 🔬2026-12-23, a stroke that went on with
+  /// nothing else asking: not looked at in 60 s.
   static void _onceShown(
     bool Function() still,
     void Function() then, [
     int frames = ScreenTurns.framesTillSubmitted + 1,
-  ]) => SchedulerBinding.instance.addPostFrameCallback((_) {
-    if (!still()) {
-      return;
-    }
-    if (frames > 0) {
-      _onceShown(still, then, frames - 1);
-      return;
-    }
-    then();
-  });
+  ]) => SchedulerBinding.instance
+    ..addPostFrameCallback((_) {
+      if (!still()) {
+        return;
+      }
+      if (frames > 0) {
+        _onceShown(still, then, frames - 1);
+        return;
+      }
+      then();
+    })
+    ..ensureVisualUpdate();
 
   /// The hole over what is seen there is laid in the frame being painted.
   ///

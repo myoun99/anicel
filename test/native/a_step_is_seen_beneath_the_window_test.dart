@@ -488,6 +488,8 @@ void main() {
       await tester.pump();
       expect(texturesLaid(tester), 0, reason: 'a hole over it');
       expect(together.seenBeneath, isTrue);
+      await tester.pumpAndSettle();
+      expect(looked, 1, reason: '⛔premise: what it asked frames for is done');
 
       for (final (step, at) in const [3.0, 4.0, 5.0].indexed) {
         float.value = floatAt(at);
@@ -697,7 +699,6 @@ void main() {
         );
         float.value = floatAt(2);
         await tester.pump();
-        await tester.pump();
         expect(texturesLaid(tester), 0, reason: '⛔premise');
         await frames(tester, till - 1);
         expect(looked, 0, reason: 'Flutter shows none of it yet');
@@ -713,6 +714,30 @@ void main() {
         }
         expect(looked, 1);
         expect(texturesLaid(tester), 0);
+      });
+
+      testWidgets('🚨though nothing else asks the app for a frame', (
+        tester,
+      ) async {
+        final (clock: _, together: _, :float, seenThrough: _) = await aCanvas(
+          tester,
+          home: CanvasViewport(),
+        );
+        float.value = floatAt(2);
+        await tester.pump();
+        await tester.pump();
+        expect(looked, 0, reason: '⛔premise');
+        await tester.pumpAndSettle();
+        expect(looked, 1);
+
+        float.value = floatAt(3);
+        await tester.pump();
+        expect(seen, hasLength(2));
+        expect(
+          tester.binding.hasScheduledFrame,
+          isFalse,
+          reason: 'found, a step asks for none again',
+        );
       });
 
       testWidgets('🚨not found, the canvas is in the app\'s own frames by '
@@ -810,10 +835,10 @@ void main() {
               markTestSkipped('no window is composed here: ${why.message}');
               return;
             }
+            addTearDown(window.close);
             try {
               under = GpuUnder(appGpuEngine);
             } on GpuRefused catch (why) {
-              window.close();
               markTestSkipped('no screen beneath a window: ${why.message}');
               return;
             }
@@ -834,19 +859,23 @@ void main() {
             );
             expect(BeneathTheWindow.inAWord, 'not yet');
 
-            // A stroke that goes on: a line more at each step.
+            // A stroke that goes on: a line more at each step, and the
+            // paper bare again before a step would find it full.
             var tile = BitmapTile.blank(size: side);
-            var steps = 0;
-            do {
+            var lines = 0;
+            void aLineMore() {
+              if (lines % side == 0) {
+                tile = BitmapTile.blank(size: side);
+              }
               for (var y = 0; y < side; y += 1) {
                 tile = writeRgbaColorToBitmapTile(
                   tile: tile,
-                  x: (y * 3 ~/ 4 + steps * 19) % side,
+                  x: (y * 3 ~/ 4 + lines * 19) % side,
                   y: y,
                   color: RgbaColor(r: 0, g: 0, b: 0, a: 255),
                 );
               }
-              steps += 1;
+              lines += 1;
               float.value = SelectionFloatPaint(
                 surface: painterOf(
                   BitmapSurface(
@@ -856,11 +885,23 @@ void main() {
                   ),
                 ),
               );
-              await frames(tester, 2);
-              await tester.runAsync(
-                () => window.answersFor(const Duration(milliseconds: 120)),
-              );
-            } while (steps < 60 && BeneathTheWindow.inAWord == 'not looked at');
+            }
+
+            aLineMore();
+            await frames(tester, 2);
+            var rounds = 0;
+            await settleAsync(
+              tester,
+              () => !const {'not yet', 'not looked at'}.contains(
+                BeneathTheWindow.inAWord,
+              ),
+              everyFrame: () {
+                window.answers();
+                if (++rounds % 6 == 0) {
+                  aLineMore();
+                }
+              },
+            );
 
             expect(BeneathTheWindow.inAWord, gone ? 'refused' : 'seen');
             await tester.pumpAndSettle();
@@ -870,7 +911,6 @@ void main() {
             expect(GpuUnder.debugLive, 1);
             BeneathTheWindow.debugForget();
             expect(GpuUnder.debugLive, 0);
-            window.close();
           },
         );
       }
@@ -905,6 +945,7 @@ void main() {
             pixels = seen.last.pixels;
           } else {
             expect(seen, isEmpty, reason: '⛔premise: seen in the app\'s');
+            expect(BeneathTheWindow.inAWord, 'none here');
             pixels = shownScreens[tester.layers
                     .whereType<TextureLayer>()
                     .single
