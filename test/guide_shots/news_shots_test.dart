@@ -23,6 +23,8 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/services/import/media_import_planner.dart'
     show ImportDestination;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
@@ -104,6 +106,15 @@ void main() {
         await _open(tester, language, _plain(sampleProject(language)));
         await _menuPicture(tester);
         await _keyPastePicture(tester);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+      'a range pasted with all it holds, ${language.name}',
+      (tester) async {
+        await _open(tester, language, _aShortStart(sampleProject(language)));
+        await _bandPastePicture(tester);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
@@ -539,6 +550,117 @@ Future<void> _keyPastePicture(WidgetTester tester) async {
       end.right + 5 * (end.center.dx - lane.center.dx) / 16,
       lane.center.dy + 14,
     ),
+    ratio: 2,
+  );
+}
+
+/// [sample]'s first cut, longer than what it holds: three of the ball's
+/// drawings, the camera moving under them and a fade in, all in its first
+/// nine frames.
+Project _aShortStart(Project sample) {
+  final track = sample.tracks.single;
+  final cut = track.cuts.first;
+  final ball = cut.layers.firstWhere((it) => it.id == ballLayer);
+  return sample.copyWith(
+    tracks: [
+      track.copyWith(
+        cuts: [
+          cut.copyWith(
+            duration: 36,
+            camera: CutCamera(
+              keyframes: {
+                0: CameraPose(center: CanvasPoint(x: 960, y: 540)),
+                8: CameraPose(center: CanvasPoint(x: 960, y: 540), zoom: 1.25),
+              },
+            ),
+            layers: [
+              for (final layer in cut.layers)
+                if (layer.id == ballLayer)
+                  ball.copyWith(
+                    timeline: {
+                      for (var i = 0; i < 3; i++)
+                        i * 3: TimelineExposure.drawing(
+                          ball.frames[i].id,
+                          length: 3,
+                        ),
+                    },
+                  )
+                else if (layer.id != shadowLayer && layer.id != conte1)
+                  layer,
+            ],
+          ),
+        ],
+        transitionLayer: track.transitionLayer.copyWith(
+          instructions: SplayTreeMap.of({
+            0: const InstructionEvent(instructionId: 'fi', length: 6),
+          }),
+        ),
+        seLayers: [
+          for (final row in track.seLayers)
+            row.copyWith(frames: const [], timeline: const {}),
+        ],
+      ),
+    ],
+  );
+}
+
+/// The cut's first nine frames taken over every row, from the camera's down
+/// to the ball's, and pasted at 14 (`range-paste.png`).
+Future<void> _bandPastePicture(WidgetTester tester) async {
+  final s = sessionOf(tester);
+  final layers = s.activeCutOrNull!.layers;
+  LayerRowAddress row(LayerKind kind) =>
+      LayerRowAddress(layers.firstWhere((it) => it.kind == kind).id);
+  await fitCanvas(tester);
+  s.selectLayer(ballLayer);
+  for (var i = 0; i < 3; i++) {
+    s.selectFrameIndex(i * 3);
+    await settle(tester, 3);
+    await penStroke(tester, ellipse(ballPath[i], 0.045, 0.08));
+    await settleReal(tester, 3);
+  }
+  Future<void> press(String button) async {
+    await bringIn(tester, byKey(button));
+    await settleReal(tester, 2);
+    await tester.tap(byKey(button));
+    await settleReal(tester, 4);
+  }
+  s.standOnRow(const LayerRowAddress(ballLayer), frameIndex: 0);
+  s.updateFrameRangeSelectionDrag(
+    layerId: ballLayer,
+    anchorIndex: 0,
+    headIndex: 8,
+    spanRows: [
+      row(LayerKind.camera),
+      LayerRowAddress(s.activeTrack.transitionLayer.id),
+      row(LayerKind.instruction),
+      for (final sound in s.activeTrack.seLayers.reversed)
+        LayerRowAddress(sound.id),
+      const LayerRowAddress(ballLayer),
+    ],
+  );
+  await settleReal(tester, 4);
+  await press('shared-copy-button');
+  s.clearFrameRangeSelection();
+  // The range's own top row that holds cels: a paste lays the clip's rows
+  // from the row stood on down.
+  s.standOnRow(row(LayerKind.instruction), frameIndex: 13);
+  await settleReal(tester, 4);
+  await press('shared-paste-independent-button');
+  final cut = s.requireActiveCut;
+  final ball = cut.layers.firstWhere((it) => it.id == ballLayer);
+  if (!s.activeTrack.transitionLayer.instructions.containsKey(13) ||
+      !cut.camera.keyframes.containsKey(21) ||
+      !ball.timeline.containsKey(19)) {
+    throw StateError('the paste left a part of the range behind');
+  }
+  await barToItsStart(tester);
+  // The rows alone, under the frames' numbers.
+  final rows = timelineRows(tester);
+  await shot(
+    tester,
+    'range-paste',
+    rect: Rect.fromLTRB(rows.left, rows.top + 36, rows.right, rows.bottom),
     ratio: 2,
   );
 }
