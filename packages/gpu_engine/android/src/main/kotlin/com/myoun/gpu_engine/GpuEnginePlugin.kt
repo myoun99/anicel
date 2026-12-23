@@ -1,7 +1,11 @@
 package com.myoun.gpu_engine
 
 import android.content.Context
+import android.graphics.PixelFormat
 import android.hardware.HardwareBuffer
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -126,5 +130,40 @@ class GpuEnginePlugin :
             // The engine's code asset, built by hook/build.dart.
             System.loadLibrary("gpu_engine_core")
         }
+
+        /**
+         * What lies beneath [view], which Flutter draws on, is seen where
+         * Flutter draws nothing: the picture the engine puts up there while
+         * a stroke is drawn (rust/src/platform/under/handed.rs). Told as the
+         * view is made, before it has a surface.
+         *
+         * The view stays where it was, under the window's own views: only
+         * its format says that not all of it is covered. ⛔Not
+         * Flutter's transparent mode, which lifts the view over them.
+         */
+        fun seenThrough(view: SurfaceView) {
+            view.holder.setFormat(PixelFormat.TRANSLUCENT)
+            view.holder.addCallback(
+                object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) = drawsOn(holder.surface)
+
+                    override fun surfaceChanged(
+                        holder: SurfaceHolder,
+                        format: Int,
+                        width: Int,
+                        height: Int,
+                    ) = Unit
+
+                    override fun surfaceDestroyed(holder: SurfaceHolder) = drawsOn(null)
+                },
+            )
+        }
+
+        /**
+         * Flutter's view draws on [surface] from here on, or on nothing till
+         * the next (rust/native/display/src/android.rs).
+         */
+        @JvmStatic
+        private external fun drawsOn(surface: Surface?)
     }
 }

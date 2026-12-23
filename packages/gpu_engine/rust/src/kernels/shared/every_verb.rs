@@ -151,7 +151,7 @@ const ON_THEIR_CALLERS: [(&str, &str); 26] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 22] = [
     (
         "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
          screen throws it on the UI's thread at each show, where a frame is built",
@@ -174,6 +174,12 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
             "gpu_engine_screen_reads_forget",
             "gpu_engine_screen_unread",
         ],
+    ),
+    (
+        "a surface's own table of what the system's compositor has still to read of it, under \
+         a lock of its own that nothing holds past the table, and its fences looked at with no \
+         wait: a screen asks it on the UI's thread (`platform/under/reads.rs`)",
+        &["gpu_engine_surface_unread"],
     ),
     (
         "opens an engine, on a thread made for it (`opened`)",
@@ -201,6 +207,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
             "gpu_engine_plugin_reads_anicel",
             "gpu_engine_rub_ground",
             "gpu_engine_under_spot_side",
+            "gpu_engine_under_surfaces_more",
         ],
     ),
     (

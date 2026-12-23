@@ -22,9 +22,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import com.myoun.gpu_engine.GpuEnginePlugin
 import com.myoun.gpu_engine.PenPoints
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterSurfaceView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.IOException
@@ -69,6 +71,13 @@ class MainActivity : FlutterActivity() {
     }
 
     private var osClipboard: OsClipboardWire? = null
+
+    // A stroke is seen beneath what Flutter draws, in no frame of its
+    // (card a-stroke-trails-three-times-tvpaints).
+    override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
+        super.onFlutterSurfaceViewCreated(flutterSurfaceView)
+        GpuEnginePlugin.seenThrough(flutterSurfaceView)
+    }
 
     // I-104 (user 2026-10-15: 「아이패드같은거 조작안하면 화면 꺼지는데 …
     // 안꺼지도록」; I-104-Q1, 2026-10-16: on the iPad and Android, always

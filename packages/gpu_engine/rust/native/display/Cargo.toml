@@ -21,3 +21,9 @@ windows = { version = "0.62", features = [
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# Whether a buffer's fence passed (src/android.rs: poll), and what the plugin
+# exports (src/ios.rs: dlsym), as libc says them; already in the lock as the
+# audio crates'.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+libc = "0.2"

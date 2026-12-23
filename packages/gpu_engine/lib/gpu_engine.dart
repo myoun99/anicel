@@ -1192,6 +1192,11 @@ class GpuSurface implements _OfAnEngine {
     );
   }
 
+  /// How many times the system's compositor reads it still, seen beneath the
+  /// app's window ([GpuUnder.show]): none where that is a copy of it, and
+  /// none of what Flutter reads ([SharedTexture.unread]).
+  int get unreadBeneath => rust.surfaceUnread(_surface);
+
   /// Fills the target with the pattern for [seed] and waits for the GPU;
   /// returns the submit-to-done time.
   Duration fill(int seed) => _ran(
@@ -5070,9 +5075,10 @@ class GpuUnder implements _OfAnEngine {
   static int get debugLive => _unfreed.length;
 
   /// [picture] seen on it, its corner at ([x], [y]) of the window's own
-  /// pixels: copied whole as it stands once what was handed over before has
-  /// drawn it, so it may be drawn on again at once. Waited for by none; a
-  /// failure is told by the next [GpuEngine.done].
+  /// pixels: as it stands once what was handed over before has drawn it, so
+  /// it may be drawn on again where the compositor reads it no more
+  /// ([GpuSurface.unreadBeneath]). Waited for by none; a failure is told by
+  /// the next [GpuEngine.done].
   ///
   /// Nothing is seen through it: nothing Flutter draws lies beneath the
   /// window, so the floor the picture lies on is drawn with it.
@@ -5088,6 +5094,11 @@ class GpuUnder implements _OfAnEngine {
         y,
         marked,
       );
+
+  /// How many surfaces more than a screen in the app's own frames one seen
+  /// here is drawn on by turns: the compositor holds what it is handed — and
+  /// none, where that is a copy.
+  static final int surfacesMore = rust.underSurfacesMore();
 
   /// The side of the spot the window is looked through at, in texels.
   static final int spotSide = rust.underSpotSide();

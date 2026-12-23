@@ -385,6 +385,8 @@ pub(crate) type DriverAsked = Box<dyn Fn() -> bool + Send>;
 pub struct Surface {
     pub(crate) texture: wgpu::Texture,
     shared: native::SharedHandle,
+    /// By whom it is read beneath the app's window (under.rs).
+    beneath: under::ReadBeneath,
 }
 
 /// The format of a surface of BGRA or RGBA 8-bit unorm texels.
@@ -443,16 +445,21 @@ const AHB_USAGE_CPU_READ_RARELY: u64 = 2;
 /// (the Vulkan spec's table of AHardwareBuffer usage equivalence).
 const AHB_USAGE_GPU_FRAMEBUFFER: u64 = 1 << 9;
 
+/// AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY (hardware_buffer.h): what the
+/// system's compositor may show as it is, drawing nothing itself.
+const AHB_USAGE_COMPOSER_OVERLAY: u64 = 1 << 11;
+
 /// The AHardwareBuffer usage a surface laid `laid` is allocated with on
 /// Android (android.rs, `allocated`): Flutter samples it, the grid's screen
-/// draws on it (`kernels/timeline/grid/lay.rs`), and the CPU may
+/// draws on it (`kernels/timeline/grid/lay.rs`), the system's compositor
+/// shows it itself (under/handed.rs), and the CPU may
 /// read it now and then where [`Laid::ForTheCpuToo`]. Written here rather
 /// than there because a host test reads it — no test machine compiles the
 /// Android file (관제 2026-11-24 02:36: the check's two layouts must be
 /// two in fact, card the-galaxy-tab-canvas-went-slow-on-build-1095).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) const fn ahb_usage(laid: Laid) -> u64 {
-    let gpu = AHB_USAGE_GPU_SAMPLED_IMAGE | AHB_USAGE_GPU_FRAMEBUFFER;
+    let gpu = AHB_USAGE_GPU_SAMPLED_IMAGE | AHB_USAGE_GPU_FRAMEBUFFER | AHB_USAGE_COMPOSER_OVERLAY;
     match laid {
         Laid::ForTheCpuToo => gpu | AHB_USAGE_CPU_READ_RARELY,
         Laid::AsTheDriverChooses => gpu,
@@ -474,6 +481,7 @@ mod laid_tests {
         for laid in [Laid::ForTheCpuToo, Laid::AsTheDriverChooses] {
             assert_ne!(ahb_usage(laid) & AHB_USAGE_GPU_SAMPLED_IMAGE, 0, "Flutter samples both");
             assert_ne!(ahb_usage(laid) & AHB_USAGE_GPU_FRAMEBUFFER, 0, "the grid's screen draws on both");
+            assert_ne!(ahb_usage(laid) & AHB_USAGE_COMPOSER_OVERLAY, 0, "the compositor shows both");
         }
     }
 }
@@ -489,7 +497,7 @@ impl Surface {
             return fail("this adapter cannot store to bgra8unorm from a compute pass");
         }
         match native::create(engine.device(), width, height, format, laid) {
-            Ok((texture, shared)) => Some(Self { texture, shared }),
+            Ok((texture, shared)) => Some(Self { texture, shared, beneath: Default::default() }),
             Err(error) => fail(error),
         }
     }

@@ -67,13 +67,16 @@ class _ATexture implements SharedTexture {
   final int id;
 
   @override
-  int get unread => 0;
+  int unread = 0;
+
+  /// Whether it is out of Flutter's hands.
+  bool gone = false;
 
   @override
   bool show(int slot) => true;
 
   @override
-  Future<void> unregister() async {}
+  Future<void> unregister() async => gone = true;
 }
 
 /// The floor what these tests show lies on.
@@ -434,36 +437,146 @@ void main() {
       });
     });
 
-    testWidgets('🚨and so on the app\'s own textures', (tester) async {
-      final own = [for (var i = 0; i < 3; i += 1) shownSurfaceOf(4, 4)];
-      final screen = ScreenTexture.debugAlternated(own, [
-        for (var i = 0; i < own.length; i += 1) _ATexture(shownFirst + i),
-      ], appGpuEngine);
-      // Past the frames that may still show the surface let go of.
-      Future<void> goesUp(PlaceBeneath? beneath) async {
-        expect(
-          await settleAsync(tester, () => screen.shownBeneath == beneath),
-          isTrue,
-        );
-        for (var n = 0; n < ScreenTurns.framesTillSubmitted; n += 1) {
-          tester.binding.scheduleFrame();
-          await tester.pump();
-        }
-      }
-
+    /// The app's own screen on [own], its first frame up in the app's: what
+    /// it draws on besides made by [more].
+    Future<ScreenTexture> anAppsScreen(
+      WidgetTester tester,
+      ScreenSurfaces own, {
+      Future<ScreenSurfaces> Function()? more,
+    }) async {
+      final (:surfaces, :textures) = own;
+      final screen = ScreenTexture.debugAlternated(
+        surfaces,
+        textures,
+        appGpuEngine,
+        more: more,
+      );
       BeneathTheWindow.debugFind(appGpuEngine);
       drawnBy(screen);
       expect(await settleAsync(tester, () => screen.showsAFrame), isTrue);
-      await goesUp(null);
+      return screen;
+    }
+
+    /// As many surfaces of their own, shown by the ids from [first] on.
+    ScreenSurfaces madeFor(int many, {int first = shownFirst}) => (
+      surfaces: [for (var i = 0; i < many; i += 1) shownSurfaceOf(4, 4)],
+      textures: [for (var i = 0; i < many; i += 1) _ATexture(first + i)],
+    );
+
+    /// The frame drawn last is up on [screen], [beneath] — and past the
+    /// frames that may still show the surface let go of.
+    Future<void> goesUp(
+      WidgetTester tester,
+      ScreenTexture screen,
+      PlaceBeneath? beneath,
+    ) async {
+      expect(
+        await settleAsync(
+          tester,
+          () => !screen.comesUp && screen.shownBeneath == beneath,
+        ),
+        isTrue,
+      );
+      for (var n = 0; n < ScreenTurns.framesTillSubmitted; n += 1) {
+        tester.binding.scheduleFrame();
+        await tester.pump();
+      }
+    }
+
+    testWidgets('🚨and so on the app\'s own textures', (tester) async {
+      final own = madeFor(3);
+      final screen = await anAppsScreen(tester, own);
+      await goesUp(tester, screen, null);
       final up = drawnBy(screen, beneath: _placeAt(0, 0));
-      await goesUp(_placeAt(0, 0));
+      await goesUp(tester, screen, _placeAt(0, 0));
       final next = drawnBy(screen, beneath: _placeAt(1, 0));
       expect(next, isNot(same(up)), reason: '⛔premise');
 
       screen.risesFromBeneath();
-      expect(own[screen.textureId.value - shownFirst], same(up));
-      await goesUp(_placeAt(1, 0));
+      expect(own.surfaces[screen.textureId.value - shownFirst], same(up));
+      await goesUp(tester, screen, _placeAt(1, 0));
       // Freed once the frame it is let go in has ended.
+      unawaited(screen.free());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('🎯where the compositor holds surfaces too, draws on more '
+        'from its first frame beneath on — none made for one whose frames '
+        'never go there', (tester) async {
+      final own = madeFor(3);
+      final made = <ScreenSurfaces>[];
+      final screen = await anAppsScreen(
+        tester,
+        own,
+        more: () async => (made..add(madeFor(1, first: 20))).last,
+      );
+      final held = ScreenTexture.liveBytes;
+      await goesUp(tester, screen, null);
+      drawnBy(screen);
+      await goesUp(tester, screen, null);
+      expect(made, isEmpty);
+
+      drawnBy(screen, beneath: _placeAt(0, 0));
+      await goesUp(tester, screen, _placeAt(0, 0));
+      expect(ScreenTexture.liveBytes - held, 4 * 4 * 4);
+
+      void ownUnread(int reads) {
+        for (final texture in own.textures.take(3)) {
+          (texture as _ATexture).unread = reads;
+        }
+      }
+
+      ownUnread(1);
+      final fourth = drawnBy(screen, beneath: _placeAt(1, 0));
+      expect(fourth, same(made.single.surfaces.single));
+      await goesUp(tester, screen, _placeAt(1, 0));
+      screen.risesFromBeneath();
+      expect(screen.textureId.value, 20, reason: 'Flutter\'s to show as any');
+
+      ownUnread(0);
+      drawnBy(screen, beneath: _placeAt(2, 0));
+      await goesUp(tester, screen, _placeAt(2, 0));
+      expect(made, hasLength(1), reason: 'once');
+
+      final before = ScreenTexture.liveBytes;
+      unawaited(screen.free());
+      await tester.pumpAndSettle();
+      expect(before - ScreenTexture.liveBytes, 4 * 4 * 4 * 4);
+      expect((made.single.textures.single as _ATexture).gone, isTrue);
+    });
+
+    testWidgets('one more that is made once the screen is let go of goes '
+        'too, and one refused leaves the screen with those it has', (
+      tester,
+    ) async {
+      final late = Completer<ScreenSurfaces>();
+      final gone = await anAppsScreen(
+        tester,
+        madeFor(3),
+        more: () => late.future,
+      );
+      drawnBy(gone, beneath: _placeAt(0, 0));
+      await goesUp(tester, gone, _placeAt(0, 0));
+      unawaited(gone.free());
+      await tester.pumpAndSettle();
+      final held = ScreenTexture.liveBytes;
+      final more = madeFor(1, first: 20);
+      late.complete(more);
+      await tester.pumpAndSettle();
+      expect((more.textures.single as _ATexture).gone, isTrue);
+      expect(() => more.surfaces.single.laidSaid, throwsA(isA<GpuRefused>()));
+      expect(ScreenTexture.liveBytes, held);
+
+      final screen = await anAppsScreen(
+        tester,
+        madeFor(3),
+        more: () async => throw GpuRefused('no memory for one more'),
+      );
+      for (final x in const [0, 1, 2]) {
+        drawnBy(screen, beneath: _placeAt(x, 0));
+        await goesUp(tester, screen, _placeAt(x, 0));
+      }
+      expect(reported, isEmpty);
       unawaited(screen.free());
       await tester.pumpAndSettle();
     });

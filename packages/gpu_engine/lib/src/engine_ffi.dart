@@ -1693,6 +1693,14 @@ external void underShow(
   bool marked,
 );
 
+@Native<Uint64 Function(Pointer<Surface>)>(
+  symbol: 'gpu_engine_surface_unread',
+)
+external int surfaceUnread(Pointer<Surface> surface);
+
+@Native<Uint32 Function()>(symbol: 'gpu_engine_under_surfaces_more')
+external int underSurfacesMore();
+
 @Native<Uint32 Function()>(symbol: 'gpu_engine_under_spot_side')
 external int underSpotSide();
 

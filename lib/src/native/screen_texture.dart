@@ -133,7 +133,14 @@ sealed class ScreenTexture with _DrawsAhead {
   static int get liveBytes => _liveBytes;
   static int _liveBytes = 0;
 
-  final int _bytes;
+  int _bytes;
+
+  /// It draws on [surfaces] more from here on.
+  void _holdsMore(int surfaces) {
+    final more = width * height * 4 * surfaces;
+    _bytes += more;
+    _liveBytes += more;
+  }
 
   /// 🔬The screens' comings and goings, for the file a loss leaves
   /// ([lossLine]): how many have been opened and freed in all, and when
@@ -424,18 +431,21 @@ sealed class ScreenTexture with _DrawsAhead {
       _SurfaceTexture.inTurn;
 
   /// The app's own screen on [surfaces], each shown by the texture of its
-  /// place in [textures]: no `flutter test` registers one.
+  /// place in [textures]: no `flutter test` registers one. [more] makes
+  /// what it draws on besides, once a frame of its is seen beneath the
+  /// window.
   @visibleForTesting
   factory ScreenTexture.debugAlternated(
     List<GpuSurface> surfaces,
     List<SharedTexture> textures,
-    GpuEngine engine,
-  ) => _AlternatedTextures._(
-    surfaces,
-    textures,
+    GpuEngine engine, {
+    Future<ScreenSurfaces> Function()? more,
+  }) => _AlternatedTextures._(
+    (surfaces: surfaces, textures: textures),
     surfaces.first.width,
     surfaces.first.height,
     engine,
+    more: more,
   );
 
   final int width;
@@ -869,6 +879,7 @@ sealed class ScreenTexture with _DrawsAhead {
       next.settle();
       if (beneath != null) {
         BeneathTheWindow.show(this, _engine, next, beneath);
+        _isSeenBeneath();
       }
     }
 
@@ -962,6 +973,9 @@ sealed class ScreenTexture with _DrawsAhead {
       together: together,
     );
   }
+
+  /// A frame of its goes beneath the window.
+  void _isSeenBeneath() {}
 
   /// Whether a surface the next frame can be drawn on is taken — else it
   /// waits for one ([ScreenTurns]).
@@ -1154,6 +1168,12 @@ final class _Ahead {
   bool finished = false;
 }
 
+/// What a screen is drawn on by turns, and the texture Flutter shows each by.
+typedef ScreenSurfaces = ({
+  List<GpuSurface> surfaces,
+  List<SharedTexture> textures,
+});
+
 /// 🚨A TEXTURE A SURFACE, EACH REGISTERED ONCE, the widget switching between
 /// them (gpu-engine-feasibility ⑤ — 보드/인프라, 11-06 03:00, an RTX 4080,
 /// release, three runs): Flutter opens a texture again only when its
@@ -1163,17 +1183,34 @@ final class _Ahead {
 /// is written while Flutter may still read it. Which is drawn on next is
 /// [ScreenTurns]'s: three, as Flutter's own producer keeps.
 final class _AlternatedTextures extends ScreenTexture {
-  /// What is made before a refusal is let go of: a screen half made is
-  /// none.
   static Future<_AlternatedTextures> open(
     GpuEngine engine,
     int width,
     int height,
   ) async {
+    Future<ScreenSurfaces> made(int many) => _made(engine, width, height, many);
+    final more = GpuUnder.surfacesMore;
+    return _AlternatedTextures._(
+      await made(_surfacesKept),
+      width,
+      height,
+      engine,
+      more: more == 0 ? null : () => made(more),
+    );
+  }
+
+  /// What is made before a refusal is let go of: a screen half made is
+  /// none.
+  static Future<ScreenSurfaces> _made(
+    GpuEngine engine,
+    int width,
+    int height,
+    int many,
+  ) async {
     final surfaces = <GpuSurface>[];
     final textures = <SharedTexture>[];
     try {
-      for (var i = 0; i < _surfacesKept; i++) {
+      for (var i = 0; i < many; i++) {
         surfaces.add(engine.surface(width, height, bgra: ScreenTexture.bgra));
       }
       for (final surface in surfaces) {
@@ -1183,26 +1220,28 @@ final class _AlternatedTextures extends ScreenTexture {
       unawaited(outOfFluttersHands(textures, surfaces));
       rethrow;
     }
-    return _AlternatedTextures._(surfaces, textures, width, height, engine);
+    return (surfaces: surfaces, textures: textures);
   }
 
   _AlternatedTextures._(
-    this._surfaces,
-    this._textures,
+    this._on,
     int width,
     int height,
-    GpuEngine engine,
-  ) : _shown = ValueNotifier(_textures.first.id),
+    GpuEngine engine, {
+    required Future<ScreenSurfaces> Function()? more,
+  }) : _more = more,
+      _shown = ValueNotifier(_on.textures.first.id),
       _turns = ScreenTurns(
-        _surfaces.length,
-        unread: (surface) => _textures[surface].unread,
+        _on.surfaces.length,
+        unread: (surface) =>
+            _on.textures[surface].unread + _on.surfaces[surface].unreadBeneath,
         micros: () => _clock.elapsedMicroseconds,
         counted: ScreenTexture.surfaceWaits,
       ),
       super(
         width,
         height,
-        surfaces: _surfaces.length,
+        surfaces: _on.surfaces.length,
         done: engine.done,
         doneWithin: engine.doneWithin,
         engine: engine,
@@ -1217,9 +1256,45 @@ final class _AlternatedTextures extends ScreenTexture {
   /// ([ScreenTurns]).
   static const int _surfacesKept = 3;
 
-  final List<GpuSurface> _surfaces;
-  final List<SharedTexture> _textures;
+  /// Grown once, where the compositor holds surfaces too ([_isSeenBeneath]).
+  final ScreenSurfaces _on;
   final ValueNotifier<int> _shown;
+
+  /// How those are made that it draws on besides once a frame of its is seen
+  /// beneath the window ([GpuUnder.surfacesMore]): none where there are
+  /// none, or they are made.
+  Future<ScreenSurfaces> Function()? _more;
+
+  /// The compositor holds what it shows and what it is to show next, and
+  /// with those out of the turn a step would wait for one: made at the first
+  /// frame that goes there, for a screen whose frames never do has no use
+  /// of them.
+  @override
+  void _isSeenBeneath() {
+    if (_more case final more?) {
+      _more = null;
+      unawaited(_drawsOnMore(more()));
+    }
+  }
+
+  Future<void> _drawsOnMore(Future<ScreenSurfaces> more) async {
+    final ScreenSurfaces made;
+    try {
+      made = await more;
+    } on GpuRefused {
+      // On those it has, then: a step waits at times.
+      return;
+    }
+    final (:surfaces, :textures) = made;
+    if (_freed) {
+      await outOfFluttersHands(textures, surfaces);
+      return;
+    }
+    _on.surfaces.addAll(surfaces);
+    _on.textures.addAll(textures);
+    _turns.grow(surfaces.length);
+    _holdsMore(surfaces.length);
+  }
 
   final ScreenTurns _turns;
 
@@ -1249,7 +1324,7 @@ final class _AlternatedTextures extends ScreenTexture {
   bool get _waitsForASurface => _waiting.contains(this);
 
   @override
-  void _draw(void Function(GpuSurface next) draw) => draw(_surfaces[_next]);
+  void _draw(void Function(GpuSurface next) draw) => draw(_on.surfaces[_next]);
 
   @override
   void _show() => _showOn(_next);
@@ -1260,7 +1335,7 @@ final class _AlternatedTextures extends ScreenTexture {
   void _showOn(int surface) {
     final byFlutter = shownBeneath == null;
     if (byFlutter) {
-      final texture = _textures[surface];
+      final texture = _on.textures[surface];
       texture.show(0);
       _shown.value = texture.id;
     }
@@ -1286,7 +1361,7 @@ final class _AlternatedTextures extends ScreenTexture {
 
   @override
   void _drawAhead(void Function(GpuSurface next) draw) =>
-      draw(_surfaces[_aheadOn!]);
+      draw(_on.surfaces[_aheadOn!]);
 
   @override
   void _showAhead() {
@@ -1363,7 +1438,7 @@ final class _AlternatedTextures extends ScreenTexture {
       SchedulerBinding.instance.cancelFrameCallbackWithId(_tick!);
       _tick = null;
     }
-    await outOfFluttersHands(_textures, _surfaces);
+    await outOfFluttersHands(_on.textures, _on.surfaces);
     _shown.dispose();
   }
 }

@@ -21,13 +21,17 @@ import '../core/stroke_by_the_span.dart';
 ///   Where Flutter tells nothing — an engine without 0007, and Windows',
 ///   whose GL opens a texture's handle on the CPU
 ///   (external_texture_d3d.cc:112-115) — none is: the frames alone answer.
+///   And the system's compositor's, where it is handed the surface itself to
+///   show beneath the window (`GpuSurface.unreadBeneath`): one more who
+///   reads them, asked by the same count.
 ///
 /// THREE SURFACES, as Flutter's own way of showing a producer's images
 /// keeps three — the one shown and two more, with no fence of whether the
 /// GPU has read them (`ImageReaderSurfaceProducer`, FlutterRenderer.java:461,
 /// `MAX_DEQUEUED_IMAGES = 2`): the one shown, the one let go of last — two
 /// frames from free —, and one to draw on. ↩️Two, alternated, till
-/// 2026-11-24: the one let go of was drawn on at the next paint.
+/// 2026-11-24: the one let go of was drawn on at the next paint. More, once
+/// the compositor is handed them ([grow]).
 ///
 /// ⚠️A WAIT FOR THE GPU'S WORD HAS AN END ([readBoundMicros]): a device that
 /// never tells would hold the canvas still. Past it the surface is drawn on
@@ -47,17 +51,27 @@ import '../core/stroke_by_the_span.dart';
 /// would leave the screens unguarded till the app is opened again.
 final class ScreenTurns {
   ScreenTurns(
-    this.surfaces, {
+    int surfaces, {
     required int Function(int surface) unread,
     required int Function() micros,
     required this.counted,
   }) : assert(surfaces >= 2, 'one is shown while the next is drawn'),
        _unread = unread,
        _micros = micros,
-       _letGoAt = List.filled(surfaces, null),
-       _unreadSeen = List.filled(surfaces, 0);
+       _letGoAt = List.filled(surfaces, null, growable: true),
+       _unreadSeen = List.filled(surfaces, 0, growable: true);
 
-  final int surfaces;
+  /// How many there are to draw on by turns.
+  int get surfaces => _letGoAt.length;
+
+  /// [more] of them from here on, none in a tree yet.
+  void grow(int more) {
+    for (var n = 0; n < more; n += 1) {
+      _letGoAt.add(null);
+      _unreadSeen.add(0);
+    }
+  }
+
   final int Function(int surface) _unread;
   final int Function() _micros;
 

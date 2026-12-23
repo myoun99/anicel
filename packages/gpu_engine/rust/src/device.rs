@@ -948,7 +948,7 @@ impl Queue {
         self.queue.write_texture(texture, data, layout, size);
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, target_os = "android", target_os = "ios"))]
     pub(crate) fn on_submitted_work_done(&self, callback: impl FnOnce() + Send + 'static) {
         self.queue.on_submitted_work_done(callback);
     }
@@ -2074,6 +2074,19 @@ impl Engine {
     /// (`_BrushEditOverlay._stepNow`), waited out all of it.
     pub(crate) fn done_then(&self, then: impl FnOnce(Result<(), String>) + Send + 'static) {
         self.done_within(WAIT_LIMIT, then);
+    }
+
+    /// Calls `then` once the GPU is through with all that was submitted —
+    /// asked by a body on this engine's thread, of what it submitted itself:
+    /// in its place, and before whoever asks for a done behind it is told
+    /// ([`Self::done_then`]). Of a device that is lost, too: nothing says how
+    /// it went, and what refused is that done's to tell.
+    #[cfg(any(test, target_os = "android", target_os = "ios"))]
+    pub(crate) fn once_through(&self, then: impl FnOnce() + Send + 'static) {
+        self.queue.flush_open();
+        self.queue.on_submitted_work_done(then);
+        // Its word comes with a poll, and none may be asked for behind this.
+        drop(Poll::asked_till(&self.polls, &self.device, self.queue.submitted_last()));
     }
 
     fn done_within(&self, limit: Duration, then: impl FnOnce(Result<(), String>) + Send + 'static) {
@@ -6713,6 +6726,37 @@ mod tests {
             tries.push(format!("told at {told_at} µs, that work done at {after_at}"));
         }
         panic!("told once the work submitted after it was done, all {TRIES} tries: {}", tries.join("; "));
+    }
+
+    // What a picture handed to a tablet's compositor goes up by
+    // (platform/under/handed.rs): none may be asked for a done behind it, and
+    // whoever is lays a hole over the picture once told.
+    #[test]
+    fn what_a_body_submitted_is_told_through_with_no_done_asked_and_before_one_that_is() {
+        use std::sync::mpsc;
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let (tell, told) = mpsc::channel();
+        let posts = || {
+            let (body, tell) = (engine.clone(), tell.clone());
+            engine.posted(move || {
+                body.queue.submit([encoder(&body).finish()]);
+                body.once_through(move || {
+                    let _ = tell.send("the body's");
+                });
+                Some(())
+            });
+        };
+        posts();
+        assert_eq!(told.recv_timeout(IN_TIME), Ok("the body's"), "with no done asked for behind it");
+        for _ in 0..8 {
+            posts();
+            let done = tell.clone();
+            engine.done_then(move |_| {
+                let _ = done.send("a done");
+            });
+            assert_eq!([(); 2].map(|()| told.recv_timeout(IN_TIME)), [Ok("the body's"), Ok("a done")]);
+        }
     }
 
     // A body handed over unwaited that panics has no caller to take the
