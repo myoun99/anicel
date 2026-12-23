@@ -941,6 +941,10 @@ enum AppStrings {
 
   /// The fold over those drawings, beside [saveCelsLostHeading]'s.
   String get saveCelsLostRoomHeading => _s('saveCelsLostRoomHeading');
+
+  /// What a save says of the drawings it was made without, their bytes
+  /// refused; they are named under [saveCelsLostHeading].
+  String get saveCelsUnreadTemplate => _s('saveCelsUnreadTemplate');
   String get projectFileVanished => _s('projectFileVanished');
 
   /// What the common window says of a job the graphics device refused
@@ -1006,6 +1010,10 @@ enum AppStrings {
   String get unreadCelCancelTip => _s('unreadCelCancelTip');
   String get unreadCelLeaveOut => _s('unreadCelLeaveOut');
   String get unreadCelLeaveOutTip => _s('unreadCelLeaveOutTip');
+  String get unreadCelSaveWithout => _s('unreadCelSaveWithout');
+  String get unreadCelSaveWithoutTip => _s('unreadCelSaveWithoutTip');
+  String get unreadCelReadAgainToSave => _s('unreadCelReadAgainToSave');
+  String get unreadCelCancelSaveTip => _s('unreadCelCancelSaveTip');
 
   /// What the common window says once the app stands on another engine,
   /// its graphics device gone (`EngineRefusals.openedAnother`,
@@ -3573,6 +3581,10 @@ enum AppStrings {
         'file they were stored in was removed while the project was open.',
     'saveCelsLostHeading': 'Affected drawings',
     'saveCelsLostGone': 'A drawing the project no longer has',
+    'saveCelsUnreadTemplate':
+        'Saved, but {count} drawing(s) would not read and were left out. '
+        'They stay unsaved and are tried again at the next save; what the '
+        'file last held of them stays.',
     'saveCelsLostRoomTemplate':
         'Saved, but {count} drawing(s) could not be included: the copy the '
         'app had set aside in its own working folder while memory was full '
@@ -3700,6 +3712,17 @@ enum AppStrings {
     'unreadCelLeaveOutTip':
         'The export goes on with this drawing left out of its files, and says '
         'what was left out when it ends. The project keeps the drawing.',
+    'unreadCelSaveWithout': 'Save without it',
+    'unreadCelSaveWithoutTip':
+        'The rest is saved, and you are told what was left out. This '
+        'drawing stays unsaved and is tried again at the next save; what '
+        'the file last held of it stays.',
+    'unreadCelReadAgainToSave':
+        'Nothing is lost. If it reads, the save goes on with it; if not, '
+        'the window stays.',
+    'unreadCelCancelSaveTip':
+        'Nothing is written. The file stays as it was, and the work stays '
+        'unsaved.',
     'gpuRefusedNotice':
         'The graphics card could not complete an operation. What you just '
         'did may not have been applied. Save, then restart the program.',
@@ -5619,6 +5642,8 @@ enum AppStrings {
         '保存しましたが、{count} 枚の絵を含められませんでした。それらが入っていたプロジェクトファイルが、開いている間に削除されました。',
     'saveCelsLostHeading': '該当する絵',
     'saveCelsLostGone': 'プロジェクトにもう無い絵',
+    'saveCelsUnreadTemplate':
+        '保存しましたが、{count} 枚の絵を読めず、除きました。その絵は未保存のまま残り、次の保存でもう一度試します。ファイルに前に保存した絵はそのままです。',
     'saveCelsLostRoomTemplate':
         '保存しましたが、{count} 枚の絵を含められませんでした。メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたそれらのコピーが、開いている間に削除されました。',
     'saveCelsLostRoomHeading': 'アプリが退避していた絵',
@@ -5686,6 +5711,11 @@ enum AppStrings {
     'unreadCelLeaveOut': '除いて書き出す',
     'unreadCelLeaveOutTip':
         'この絵を除いたまま書き出しを続け、終わったら抜けたものを知らせます。プロジェクトの絵はそのままです。',
+    'unreadCelSaveWithout': '除いて保存',
+    'unreadCelSaveWithoutTip':
+        'ほかはすべて保存し、抜けたものを知らせます。この絵は未保存のまま残り、次の保存でもう一度試します。ファイルに前に保存した絵はそのままです。',
+    'unreadCelReadAgainToSave': '失うものはありません。読めればその絵を入れて保存を続けます。読めなければ画面は残ります。',
+    'unreadCelCancelSaveTip': '何も書き込みません。ファイルは前のまま、作業は未保存のまま残ります。',
     'gpuRefusedNotice':
         'グラフィックカードが処理を完了できませんでした。直前の操作が反映されていない可能性があります。保存してからプログラムを再起動してください。',
     'gpuTooLargeNotice':
@@ -8548,6 +8578,8 @@ enum AppStrings {
         '저장했지만 그림 {count}장을 담지 못했습니다. 그 그림들이 들어 있던 프로젝트 파일이 열려 있는 동안 삭제되었습니다.',
     'saveCelsLostHeading': '해당 그림들',
     'saveCelsLostGone': '프로젝트에 더는 없는 그림',
+    'saveCelsUnreadTemplate':
+        '저장했지만 그림 {count}장을 읽지 못해 뺐습니다. 그 그림은 저장 안 된 채로 남아 다음 저장 때 다시 시도합니다. 파일에 전에 저장된 그림은 그대로입니다.',
     'saveCelsLostRoomTemplate':
         '저장했지만 그림 {count}장을 담지 못했습니다. 메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 그 그림들의 사본이 열려 있는 동안 삭제되었습니다.',
     'saveCelsLostRoomHeading': '앱이 옮겨 두었던 그림들',
@@ -8615,6 +8647,12 @@ enum AppStrings {
     'unreadCelCancelTip': '아무것도 바꾸지 않습니다. 그림은 그대로 두고, 다음에 그릴 때 다시 읽습니다.',
     'unreadCelLeaveOut': '뺀 채로 내보내기',
     'unreadCelLeaveOutTip': '이 그림을 뺀 채로 내보내기를 이어 가고, 끝나면 빠진 것을 알립니다. 프로젝트의 그림은 그대로입니다.',
+    'unreadCelSaveWithout': '뺀 채로 저장',
+    'unreadCelSaveWithoutTip':
+        '나머지를 모두 저장하고 빠진 것을 알립니다. 이 그림은 저장 안 된 채로 남아 다음 저장 때 다시 시도합니다. 파일에 전에 저장된 그림은 그대로 둡니다.',
+    'unreadCelReadAgainToSave':
+        '잃는 것은 없습니다. 읽히면 그 그림을 넣어 저장을 이어 갑니다. 안 읽히면 창이 남습니다.',
+    'unreadCelCancelSaveTip': '아무것도 쓰지 않습니다. 파일은 전 그대로이고, 작업은 저장 안 된 채로 남습니다.',
     'gpuRefusedNotice':
         '그래픽 장치가 작업을 처리하지 못했습니다. 방금 한 작업이 반영되지 않았을 수 있습니다. 저장한 뒤 앱을 다시 시작해 주세요.',
     'gpuTooLargeNotice':
@@ -11521,6 +11559,11 @@ enum AppStrings {
         'ouvert.',
     'saveCelsLostHeading': 'Dessins concernés',
     'saveCelsLostGone': 'Dessin absent du projet',
+    'saveCelsUnreadTemplate':
+        "Enregistré, mais {count} dessin(s) n'ont pas pu être lus et "
+        'manquent. Ils restent non enregistrés et seront retentés au '
+        'prochain enregistrement ; leur version déjà dans le fichier est '
+        'conservée.',
     'saveCelsLostRoomTemplate':
         'Enregistré, mais {count} dessin(s) manquent : la copie que '
         'l\'application avait mise de côté dans son propre dossier de travail '
@@ -11643,6 +11686,17 @@ enum AppStrings {
     'unreadCelLeaveOutTip':
         "L'export continue sans ce dessin dans ses fichiers et dit, à la fin, "
         'ce qui manque. Le projet garde le dessin.',
+    'unreadCelSaveWithout': 'Enregistrer sans lui',
+    'unreadCelSaveWithoutTip':
+        'Le reste est enregistré, et ce qui manque vous est dit. Ce dessin '
+        'reste non enregistré et sera retenté au prochain enregistrement ; '
+        'sa version déjà dans le fichier est conservée.',
+    'unreadCelReadAgainToSave':
+        "Rien n'est perdu. S'il se lit, l'enregistrement continue avec lui "
+        '; sinon, la fenêtre reste.',
+    'unreadCelCancelSaveTip':
+        "Rien n'est écrit. Le fichier reste tel quel, et le travail reste "
+        'non enregistré.',
     'gpuRefusedNotice':
         "La carte graphique n'a pas pu terminer une opération. Ce que vous "
         "venez de faire n'a peut-être pas été appliqué. Enregistrez, puis "
@@ -14657,6 +14711,8 @@ enum AppStrings {
     'saveCelsLostTemplate': '已保存，但有 {count} 张画面未能包含：存放它们的项目文件在项目打开期间被删除了。',
     'saveCelsLostHeading': '相关画面',
     'saveCelsLostGone': '项目中已不存在的画面',
+    'saveCelsUnreadTemplate':
+        '已保存，但有 {count} 张画面无法读取，未包含在内。这些画面保持未保存，下次保存时再次尝试；文件中之前保存的画面保持不变。',
     'saveCelsLostRoomTemplate': '已保存，但有 {count} 张画面未能包含：内存不足时应用移到自己工作文件夹里的那些画面的副本，在项目打开期间被删除了。',
     'saveCelsLostRoomHeading': '应用暂存过的画面',
     'saveFailedTitle': '无法保存',
@@ -14712,6 +14768,11 @@ enum AppStrings {
     'unreadCelCancelTip': '不做任何更改。画面保持原样，下次绘制时会重新读取。',
     'unreadCelLeaveOut': '不含此画面导出',
     'unreadCelLeaveOutTip': '不含此画面继续导出，结束后告知缺少的内容。项目中的画面保持不变。',
+    'unreadCelSaveWithout': '不含此画面保存',
+    'unreadCelSaveWithoutTip':
+        '其余内容全部保存，并告知缺少的画面。此画面保持未保存，下次保存时再次尝试；文件中之前保存的画面保持不变。',
+    'unreadCelReadAgainToSave': '不会丢失任何内容。读取成功则带上该画面继续保存；读取失败则窗口保留。',
+    'unreadCelCancelSaveTip': '不写入任何内容。文件保持原样，作品保持未保存。',
     'gpuRefusedNotice': '显卡未能完成操作。刚才的操作可能没有生效。请保存后重新启动程序。',
     'gpuTooLargeNotice': '效果或画面超出了此显卡一次能绘制的大小，因此未能绘制。调低效果的数值后会重新绘制。',
     'refusedFrameTitle': '未能绘制一帧',
@@ -17453,6 +17514,8 @@ enum AppStrings {
     'saveCelsLostTemplate': '已儲存，但有 {count} 張畫面未能包含：存放它們的專案檔案在專案開啟期間被刪除了。',
     'saveCelsLostHeading': '相關畫面',
     'saveCelsLostGone': '專案中已不存在的畫面',
+    'saveCelsUnreadTemplate':
+        '已儲存，但有 {count} 張畫面無法讀取，未包含在內。這些畫面保持未儲存，下次儲存時再次嘗試；檔案中之前儲存的畫面保持不變。',
     'saveCelsLostRoomTemplate':
         '已儲存，但有 {count} 張畫面未能包含：記憶體不足時應用程式移到自己工作資料夾裡的那些畫面的副本，在專案開啟期間被刪除了。',
     'saveCelsLostRoomHeading': '應用程式暫存過的畫面',
@@ -17509,6 +17572,11 @@ enum AppStrings {
     'unreadCelCancelTip': '不做任何變更。畫面保持原樣，下次繪製時會重新讀取。',
     'unreadCelLeaveOut': '不含此畫面匯出',
     'unreadCelLeaveOutTip': '不含此畫面繼續匯出，結束後告知缺少的內容。專案中的畫面保持不變。',
+    'unreadCelSaveWithout': '不含此畫面儲存',
+    'unreadCelSaveWithoutTip':
+        '其餘內容全部儲存，並告知缺少的畫面。此畫面保持未儲存，下次儲存時再次嘗試；檔案中之前儲存的畫面保持不變。',
+    'unreadCelReadAgainToSave': '不會遺失任何內容。讀取成功則帶上該畫面繼續儲存；讀取失敗則視窗保留。',
+    'unreadCelCancelSaveTip': '不寫入任何內容。檔案保持原樣，作品保持未儲存。',
     'gpuRefusedNotice': '顯示卡未能完成操作。剛才的操作可能沒有生效。請儲存後重新啟動程式。',
     'gpuTooLargeNotice': '效果或畫面超出了此顯示卡一次能繪製的大小，因此未能繪製。調低效果的數值後會重新繪製。',
     'refusedFrameTitle': '未能繪製影格',

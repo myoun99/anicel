@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_picture_kept_nowhere.dart';
 import '../../helpers/cels_parked_cold.dart';
 
 /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q6
@@ -206,6 +207,43 @@ void main() {
       await tester.pump();
       expect(find.byKey(pill), findsNothing, reason: 'c0 reads');
     });
+  });
+
+  testWidgets('🚨a picture pasted of a project closed since is told so too, '
+      'and the frame is painted without it — nothing comes apart', (
+    tester,
+  ) async {
+    await pump(tester);
+    final session = sessionOf(tester);
+    final store = session.renderCaches.brushFrameStore;
+    final like = session.pixelEditing.coordinator!.currentSurfaceOf(
+      keyOf(session, 'c0'),
+    );
+    store.storeBakedSurface(
+      keyOf(session, 'c1'),
+      aPictureKeptNowhere(inked(like)),
+    );
+
+    final told = <FlutterErrorDetails>[];
+    final reported = FlutterError.onError;
+    FlutterError.onError = told.add;
+    try {
+      await onC1(tester);
+      await tester.pumpAndSettle();
+    } finally {
+      FlutterError.onError = reported;
+    }
+
+    // ⛔A throw out of a paint is the framework's to report, and leaves the
+    // box it was painting unpainted.
+    expect([
+      for (final error in told)
+        if (error.library == 'rendering library') '${error.exception}',
+    ], isEmpty);
+    expect([
+      for (final error in told)
+        if (error.exception is! CelUnreadableNow) '${error.exception}',
+    ], isEmpty, reason: 'nothing else is reported');
   });
 
   testWidgets('pressed, it lists the picture as the window of such '

@@ -23,6 +23,7 @@ import '../../native/app_kernels_ahead.dart' show appEngineGetsReady;
 import '../../native/beneath_the_window.dart';
 import '../../native/engine_frame_tools.dart';
 import '../../native/screen_texture.dart' show ScreenTexture;
+import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/playback/frame_demand.dart';
 import '../brush/canvas_floor_insets.dart' show CanvasFloorInsets;
@@ -1508,7 +1509,12 @@ class _FramePictureViewState extends State<FramePictureView>
       // Drawn as it stands, which waits for them in this paint's show.
       _standing.whole = true;
       return;
-    } on StateError catch (error, stack) {
+    } on Object catch (error, stack) {
+      // A picture that would not read, as the engine's own refusal: the
+      // frame is drawn as it stands, and that is where it is told.
+      if (error is! StateError && error is! CelUnreadableNow) {
+        rethrow;
+      }
       _standing.whole = true;
       _report(
         (error, stack),

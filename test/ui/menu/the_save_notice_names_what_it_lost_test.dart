@@ -89,7 +89,7 @@ void main() {
               onPressed: () => promptSaveProjectAs(
                 context,
                 session,
-                writeArchive: (path, report, _) async {
+                writeArchive: (path, report, _, _) async {
                   File(path).writeAsBytesSync(const [7, 7, 7, 7]);
                   session.projectDoor.celsLostToAMissingFile = lost;
                   report(1);

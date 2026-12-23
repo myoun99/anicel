@@ -10,7 +10,10 @@ import 'dialogs/app_confirm_dialog.dart'
 import 'editor_session_manager.dart';
 import 'export/export_plan.dart' show sanitizeExportFileComponent;
 import 'menu/editor_top_strip.dart'
-    show promptSaveProjectAs, saveProjectShowingProgress;
+    show
+        promptSaveProjectAs,
+        saveProjectShowingProgress,
+        savedPastUnreadPictures;
 import 'session/project_file_door.dart' show SaveAsked;
 import 'text/app_strings.dart';
 
@@ -166,7 +169,7 @@ Future<_Kept> _kept(
     return _Kept.not;
   }
   if (session.projectDoor.tilesItsSaveWouldLose() > 0) {
-    return await _keptAside(session) ? _Kept.aside : _Kept.not;
+    return await _keptAside(context, session) ? _Kept.aside : _Kept.not;
   }
   return await _savedOnce(context, session) ? _Kept.inItsFile : _Kept.not;
 }
@@ -194,17 +197,25 @@ Future<bool> _savedOnce(
 /// ⚠️저장's call, not the user's (2026-12-01): its file is not among those
 /// Anicel starts again with — the work is the copy, and the run started
 /// again asks about the copy; the file stands as it was, where it was.
-Future<bool> _keptAside(EditorSessionManager session) async {
+Future<bool> _keptAside(
+  BuildContext context,
+  EditorSessionManager session,
+) async {
   final project = session.repository.requireProject();
   final path =
       '${SessionScratch.outboxFolder()}/kept-${project.id.value}/'
       '${sanitizeExportFileComponent(project.name)}$anicelProjectSuffix';
   try {
-    await session.projectDoor.writeArchiveCopy(
-      path,
-      asked: SaveAsked.byAPerson,
+    final kept = await savedPastUnreadPictures(
+      context,
+      session,
+      (leavingOut) => session.projectDoor.writeArchiveCopy(
+        path,
+        asked: SaveAsked.byAPerson,
+        leavingOut: leavingOut,
+      ),
     );
-    return true;
+    return kept != null;
   } on Object {
     return false;
   }

@@ -23,6 +23,7 @@ import 'dialogs/launch_notice_window.dart' show showLaunchNoticeIfDue;
 import 'dialogs/usage_stats_question.dart' show askUsageStatsIfUnanswered;
 import '../services/flutter_test_run.dart';
 import '../controllers/default_project_helpers.dart';
+import '../models/brush_frame_key.dart';
 import '../models/frame.dart' show InbetweenMark;
 import '../models/project.dart';
 import '../native/app_kernels_ahead.dart';
@@ -113,6 +114,7 @@ import 'dialogs/sheet_form_doors.dart' show sheetFormShelf;
 import 'editor_session_manager.dart';
 import 'editor_workspace.dart';
 import 'gpu_started_again_message.dart';
+import 'export/unread_cels_of_a_run.dart' show UnreadCelsOfARun;
 import 'menu/editor_top_strip.dart';
 import 'menu/mac_menu_bar.dart';
 import 'menu/project_open_door.dart';
@@ -995,11 +997,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // not abolished, it is the OFF position of a switch the user owns:
         // autosave on and the file follows the work every n minutes;
         // autosave off and the file changes on an explicit save alone.
-        saveProject: (path) => session.projectDoor.saveProjectToFile(
-          path,
-          // The clock, not a person — so the pen is left alone.
-          asked: SaveAsked.byTheClock,
-        ),
+        saveProject: (path) => _saveOnTheClock(session, path),
         // Only called once needsProjectFile says a real file exists.
         projectPath: () => session.projectFile.placeToSave!,
         // PEN-12 #8: a NEVER-SAVED project snapshots nowhere — instead of
@@ -2466,6 +2464,47 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  /// [session] saved on the clock into [path] — without the pictures that
+  /// would not read, nobody there to be asked of them, and the person told
+  /// which. Once of each while it stays unread, as a save that failed is
+  /// ([ProjectAutosaveService.onFailed]): the project stays unsaved for
+  /// them, so every tick tries them again, and would say it as often.
+  ///
+  /// 🗣️a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
+  /// closes-Q1 a (유저 2026-12-23): 「자동 저장은 물을 수 없으니 빼고 저장한 뒤
+  /// 빠진 그림의 이름을 알립니다」.
+  Future<void> _saveOnTheClock(
+    EditorSessionManager session,
+    String path,
+  ) async {
+    final run = UnreadCelsOfARun();
+    await run.pastUnasked(
+      () => session.projectDoor.saveProjectToFile(
+        path,
+        // The clock, not a person — so the pen is left alone.
+        asked: SaveAsked.byTheClock,
+        leavingOut: {...run.leftOut},
+      ),
+    );
+    final hooks = _hooks[session];
+    if (hooks == null) {
+      return;
+    }
+    final told = hooks.toldLeftOutOnTheClock;
+    hooks.toldLeftOutOnTheClock = run.leftOut;
+    if (run.leftOut.every(told.contains)) {
+      return;
+    }
+    _sayAbout(
+      session,
+      () async => tellWhatTheSaveCouldNotCarry(
+        context,
+        session,
+        leftOut: run.leftOut,
+      ),
+    );
+  }
+
   /// The clock's save failed: said the way a person's is, at that moment —
   /// why, and the failed copy the work went to (유저 2026-09-23,
   /// whole-write-temp-beside-the-file). The service tells once per run of
@@ -2545,6 +2584,10 @@ final class _ProjectHooks {
   /// Whether the vanished-file notice was said for the current
   /// disappearance — see `_warnIfProjectFileVanished`.
   bool toldProjectFileVanished = false;
+
+  /// The pictures the last save on the clock went without, told already —
+  /// see `_saveOnTheClock`.
+  Set<BrushFrameKey> toldLeftOutOnTheClock = const {};
 
   /// What came up while the project was behind another — said when it is
   /// on screen, in the order it came.

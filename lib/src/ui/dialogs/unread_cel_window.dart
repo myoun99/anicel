@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
+import '../../native/lost_screen.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
 import '../../services/brush_frame_store.dart'
     show AnicelCelFileRef, CelKeptIn, CelReadMiss, CelUnreadableNow;
@@ -56,9 +57,9 @@ class UnreadCelWay {
   final String? failed;
 }
 
-/// 🚨THE window a cel whose picture would not read opens — an edit's and
-/// an export's alike: WHAT would not read ([what], its places as every
-/// notice names a cel), WHY ([why]) and the ways out ([ways]), left to
+/// 🚨THE window a cel whose picture would not read opens — an edit's, an
+/// export's and a save's alike: WHAT would not read ([what], its places as
+/// every notice names a cel), WHY ([why]) and the ways out ([ways]), left to
 /// right.
 ///
 /// 🗣️유저 12-16 (an-export-goes-out-without-a-cel-it-could-not-read-a-moment
@@ -93,15 +94,53 @@ typedef PictureNotHad = ({
 
 /// The window of a picture the app could not have ([askOfAnUnreadCel]) or
 /// could not draw (`askOfARefusedFrame`): what it [says] and its [ways].
+///
+/// Asked by Windows once the screen went ([LostScreen]), as every door a
+/// save asks through then is ([askedWithWindows]).
 Future<void> askOfAPicture(
   BuildContext context,
   PictureNotHad says,
   List<UnreadCelWay> ways,
-) => showDialogVerb<bool>(
-  context,
-  (context) => _PictureWindow(says, ways),
-  staysUntilAnswered: !ways.any((way) => way.walksAway),
-);
+) => LostScreen.hasGone
+    ? _askedOfWithWindows(says, ways)
+    : showDialogVerb<bool>(
+        context,
+        (context) => _PictureWindow(says, ways),
+        staysUntilAnswered: !ways.any((way) => way.walksAway),
+      );
+
+/// [askOfAPicture] asked by Windows: the [ways] this picture has as its
+/// buttons, and asked again under what a press that did not take says
+/// ([UnreadCelWay.failed]).
+Future<void> _askedOfWithWindows(
+  PictureNotHad says,
+  List<UnreadCelWay> ways,
+) async {
+  final open = [
+    for (final way in ways)
+      if (way.press case final press?) (way: way, press: press),
+  ];
+  var title = says.title;
+  while (true) {
+    final pressed = await askedWithWindows(
+      title,
+      says.why,
+      [
+        if (says.what.isNotEmpty)
+          NoticeDetails(says.what, heading: says.heading),
+      ],
+      [for (final (:way, press: _) in open) way.label],
+    );
+    if (pressed < 0) {
+      return;
+    }
+    final (:way, :press) = open[pressed];
+    if (await press()) {
+      return;
+    }
+    title = way.failed ?? title;
+  }
+}
 
 /// The cels one edit reaches whose pictures would not read, each with its
 /// refusal ([misses] — why, and which file kept it), the hand that acts on
@@ -386,6 +425,15 @@ List<UnreadCelWay> waysToDrawOnAnUnreadCel({
   ];
 }
 
+/// The ways past a picture that would not read, for a run that can go on
+/// without it: read it again ([waysToExportPastAnUnreadCel],
+/// [waysToSavePastAnUnreadCel]), or leave it out.
+typedef WaysPastAnUnreadCel =
+    List<UnreadCelWay> Function({
+      required Future<bool> Function() readAgain,
+      required void Function() leaveOut,
+    });
+
 /// The ways out of an export that met a picture that would not read —
 /// 🗣️-Q1 (유저 12-16: 「다시 읽기 시도하는 버튼 두고, 뺀 채로 내보내는 버튼
 /// 둠」): [readAgain], and [leaveOut], the export going on without it.
@@ -408,6 +456,44 @@ List<UnreadCelWay> waysToExportPastAnUnreadCel({
       label: strings.unreadCelReadAgain,
       key: const ValueKey<String>('unread-cel-read-again'),
       tooltip: strings.unreadCelReadAgainToExport,
+      emphasis: AppWindowActionEmphasis.primary,
+      press: readAgain,
+      failed: strings.unreadCelStillUnread,
+    ),
+  ];
+}
+
+/// The ways out of a save that met a picture that would not read —
+/// 🗣️a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
+/// closes-Q1 a (유저 2026-12-23: 「창으로 묻는다(내보내기와 같은 창)」): a
+/// cancel that writes nothing, [leaveOut] — the rest saved, the picture
+/// unsaved still —, and [readAgain], the save going on with it.
+List<UnreadCelWay> waysToSavePastAnUnreadCel({
+  required Future<bool> Function() readAgain,
+  required void Function() leaveOut,
+}) {
+  final strings = AppText.strings;
+  return [
+    UnreadCelWay(
+      label: strings.commonCancel,
+      key: const ValueKey<String>('unread-cel-cancel'),
+      tooltip: strings.unreadCelCancelSaveTip,
+      press: () async => true,
+      walksAway: true,
+    ),
+    UnreadCelWay(
+      label: strings.unreadCelSaveWithout,
+      key: const ValueKey<String>('unread-cel-leave-out'),
+      tooltip: strings.unreadCelSaveWithoutTip,
+      press: () async {
+        leaveOut();
+        return true;
+      },
+    ),
+    UnreadCelWay(
+      label: strings.unreadCelReadAgain,
+      key: const ValueKey<String>('unread-cel-read-again'),
+      tooltip: strings.unreadCelReadAgainToSave,
       emphasis: AppWindowActionEmphasis.primary,
       press: readAgain,
       failed: strings.unreadCelStillUnread,

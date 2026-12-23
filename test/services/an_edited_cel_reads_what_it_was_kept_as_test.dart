@@ -676,6 +676,38 @@ void main() {
       expect(store.celsRefusedThisMoment, isEmpty);
     }, skip: nothingIsHeldHere);
 
+    test('🚨the bytes it was pasted with kept nowhere any more, the cel '
+        'pasted is told unread, gone', () async {
+      final g = named('g');
+      final pasted = pastedAs(g);
+      slotsGone();
+      // Its file gone from the room, the cel it was pasted of moves on with
+      // nothing to hold on.
+      File(park).deleteSync();
+      store.storeBakedSurface(f, cel(1, 1));
+      expect(store.keptBytesHeldOn, 0, reason: '⛔premise');
+
+      expect(
+        () => pasted.tiles[left]!.pixels,
+        throwsA(
+          isA<CelUnreadableNow>().having(
+            (miss) => miss.why,
+            'why',
+            CelReadMiss.gone,
+          ),
+        ),
+      );
+      // ⛔Mutation: thrown and told nowhere → the canvas blank with no word
+      // of it.
+      expect(store.celsRefusedThisMoment, [g]);
+      expect(store.unreadNow(g).why, CelReadMiss.gone);
+      expect(store.unreadNow(g).keptIn, CelKeptIn.runsRoom);
+      expect(await store.readAgain(g), isFalse);
+
+      store.storeBakedSurface(g, cel(2, 2));
+      expect(store.celsRefusedThisMoment, isEmpty, reason: 'drawn anew');
+    });
+
     test('the cel it was pasted of gone, the cel pasted is told unread '
         'alone', () {
       final g = named('g');

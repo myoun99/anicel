@@ -114,15 +114,20 @@ class _CelWork {
     required TransferableTypedData this.hot,
   }) : refPath = null,
        refOffset = 0,
-       refLength = 0;
+       refLength = 0,
+       keptIn = null;
 
-  /// The cel's bytes read where [ref] lies — a park in the run's room, a
-  /// stretch of a saved file.
-  _CelWork.reading(this.key, this.name, AnicelCelFileRef ref)
-    : hot = null,
-      refPath = ref.filePath,
-      refOffset = ref.dataOffset,
-      refLength = ref.length;
+  /// The cel's bytes read where [ref] lies: [keptIn], a park in the run's
+  /// room or a stretch of a saved file.
+  _CelWork.reading(
+    this.key,
+    this.name,
+    AnicelCelFileRef ref, {
+    required CelKeptIn this.keptIn,
+  }) : hot = null,
+       refPath = ref.filePath,
+       refOffset = ref.dataOffset,
+       refLength = ref.length;
 
   final BrushFrameKey key;
   final String name;
@@ -155,6 +160,9 @@ class _CelWork {
   final int refOffset;
   final int refLength;
 
+  /// Which kind of file [refPath] is; null for a cel in RAM.
+  final CelKeptIn? keptIn;
+
   /// The blob to write, resolved INSIDE the save isolate: hot comes
   /// pressed, cold passes through, a file ref reads back — and a stale key label
   /// (rekeyed cel) re-splices the header without touching pixels.
@@ -186,6 +194,12 @@ class _CelWork {
   /// short archive over the ONLY copy of it. It is retried the way the
   /// rename is, and still refused it stops the save: the old file stands
   /// with the cel in it, and the session still holds everything drawn since.
+  ///
+  /// 🚨A PARK REFUSED IS SAID OF ITS CEL ([CelUnreadableNow]), for the save
+  /// to be made again without it where the person says so
+  /// ([AnicelFileService.save]'s `leavingOut`). ⛔Not a stretch of the
+  /// project file: that file is the one the save would write over, and
+  /// leaving the cel out would write over the one place it is.
   AnicelCelBlob? resolveBlob() {
     if (hot case final pressed?) {
       return AnicelCelBlob(pressed.materialize().asUint8List());
@@ -205,6 +219,13 @@ class _CelWork {
     } on FileSystemException {
       if (!BusyFile.stands(file.path)) {
         return null;
+      }
+      if (keptIn == CelKeptIn.runsRoom) {
+        throw CelUnreadableNow(
+          key,
+          why: CelReadMiss.busy,
+          keptIn: CelKeptIn.runsRoom,
+        );
       }
       rethrow;
     }
@@ -733,6 +754,22 @@ class AnicelFileService {
     /// staging road already had: adopt the temp, replace, repoint.
     void Function(String tempPath)? onFullWriteLeftAt,
 
+    /// The cels this save is made without: their pictures would not read
+    /// ([CelUnreadableNow], which a save met with one throws, nothing of
+    /// [filePath] touched), and the person said to save without them.
+    ///
+    /// 🗣️a-cel-pasted-into-another-project-loses-its-picture-once-its-
+    /// source-closes-Q1 (유저 2026-12-23): 「창으로 묻는다(내보내기와 같은
+    /// 창)」 — the rest is saved, and one left out stays unsaved, for the
+    /// next save to try. What the file last held of it stays in it: an
+    /// append leaves its entry where it lies, a whole write takes it from
+    /// [lastSavedIn].
+    Set<BrushFrameKey> leavingOut = const {},
+
+    /// The file this project was last saved in, or null before the first
+    /// save — read for the cels [leavingOut] alone.
+    String? lastSavedIn,
+
     /// Waited for just before a whole write is renamed onto [filePath]: the
     /// readers holding that file open let go of it
     /// (`ProjectFile.readersLetGoOf`) — Windows refuses a rename onto a file
@@ -785,8 +822,10 @@ class AnicelFileService {
       null => false,
     };
     // Of the unsaved cels no owner shows, those whose bytes are not in this
-    // file: no save of it writes them, whichever way it writes.
+    // file: no save of it writes them, whichever way it writes. Nor those
+    // the person said to save without.
     final notHere = {
+      ...leavingOut,
       for (final key in unowned)
         if (!inThisFile(key)) key,
     };
@@ -1030,6 +1069,7 @@ class AnicelFileService {
           baked: baked,
           cleanRefsToVerify: clean,
           dirty: written,
+          staying: {for (final key in leavingOut) anicelCelEntryName(key)},
           filePath: filePath,
           saveDirectory: saveDirectory,
           mediaToStore: mediaToStore,
@@ -1057,6 +1097,9 @@ class AnicelFileService {
         baked: baked,
         dirty: dirty,
         left: notHere,
+        asLastSaved: lastSavedIn == null
+            ? const []
+            : await _asLastSaved(leavingOut, lastSavedIn),
         filePath: filePath,
         saveDirectory: saveDirectory,
         mediaToStore: mediaToStore,
@@ -1068,6 +1111,9 @@ class AnicelFileService {
         beforeReplacing: beforeReplacing,
         parkOf: parkOf,
       );
+      // The entry of one left out is what the file last held of it, not
+      // the picture its cel shows.
+      adopted.removeWhere((key, _) => leavingOut.contains(key));
       adoptEach(adopted, left: notHere);
       if (onFullWriteLeftAt == null) {
         await sweepStaleSaveTemps(filePath);
@@ -1080,6 +1126,22 @@ class AnicelFileService {
       }
     }
   }
+
+  /// What [filePath] last held of each of [keys] ([lastSavedOf]), for a
+  /// whole write to carry over; none of one it holds nothing of.
+  static Future<List<_CelWork>> _asLastSaved(
+    Iterable<BrushFrameKey> keys,
+    String filePath,
+  ) async => [
+    for (final key in keys)
+      if (await lastSavedOf(filePath: filePath, key: key) case final ref?)
+        _CelWork.reading(
+          key,
+          anicelCelEntryName(key),
+          ref,
+          keptIn: CelKeptIn.projectFile,
+        ),
+  ];
 
   /// The cels drawn or copied since the last save — [dirty] — that no owner
   /// in [project] shows any more ([CelOwners]).
@@ -1249,13 +1311,24 @@ class AnicelFileService {
     final surface = baked.hot[key];
     if (surface != null) {
       if (await parkOf?.call(key) case final parked?) {
-        return _CelWork.reading(key, name, parked);
+        return _CelWork.reading(
+          key,
+          name,
+          parked,
+          keptIn: CelKeptIn.runsRoom,
+        );
       }
-      return _CelWork(
-        key: key,
-        name: name,
-        hot: await pressedBlobOnAWorker(key, surface),
-      );
+      try {
+        return _CelWork(
+          key: key,
+          name: name,
+          hot: await pressedBlobOnAWorker(key, surface),
+        );
+      } on CelUnreadableNow catch (unread) {
+        // Said of the cel this save is writing: the bytes a tile of it
+        // waits in can be another's, the one it was pasted of.
+        throw unread.askedAs(key);
+      }
     }
     // 🚨★★★**A PARKED CEL IS A REF, NOT A BLOB — and that is the whole
     // point of the round that parked it.** Cooled cels used to arrive here
@@ -1272,7 +1345,9 @@ class AnicelFileService {
       parks: baked.cold,
       stretches: baked.fileRefs,
     );
-    return kept == null ? null : _CelWork.reading(key, name, kept.ref);
+    return kept == null
+        ? null
+        : _CelWork.reading(key, name, kept.ref, keptIn: kept.keptIn);
   }
 
   /// Whether the archive at [filePath] is the one [projectIdValue] names.
@@ -1447,6 +1522,10 @@ class AnicelFileService {
     /// The refs the append leaves where they are ([cleanRefsLeftInPlace]).
     required CleanRefs cleanRefsToVerify,
     required Set<BrushFrameKey> dirty,
+
+    /// The entries that stay though no clean ref claims them and nothing
+    /// is written for them: of the cels `save` is `leavingOut`.
+    required Set<String> staying,
     required String filePath,
     required String saveDirectory,
     required AnicelSessionFields sessionFields,
@@ -1526,7 +1605,7 @@ class AnicelFileService {
             // dead bytes」, which an append never did), a cel lost with its
             // file.
             for (final name in celsNoCleanRefClaims)
-              if (!rewritten.contains(name)) name,
+              if (!rewritten.contains(name) && !staying.contains(name)) name,
           },
         );
         if (sound == null) {
@@ -1854,9 +1933,13 @@ class AnicelFileService {
     baked,
     required Set<BrushFrameKey> dirty,
 
-    /// The cels no owner shows whose bytes are not in [filePath] — `save`'s
-    /// `notHere`: not written.
+    /// The cels no owner shows whose bytes are not in [filePath] and those
+    /// left out — `save`'s `notHere`: not written.
     required Set<BrushFrameKey> left,
+
+    /// What the project's file last held of the cels left out, written in
+    /// their place ([_asLastSaved]).
+    required List<_CelWork> asLastSaved,
     required String filePath,
     required String saveDirectory,
     required AnicelSessionFields sessionFields,
@@ -1910,6 +1993,7 @@ class AnicelFileService {
       writerEntries:
           1 +
           allKeys.length +
+          asLastSaved.length +
           carried.fold(0, (sum, kind) => sum + kind.sources.length) *
               anicelArchiveStreamPasses,
       onProgress: onProgress,
@@ -1924,6 +2008,7 @@ class AnicelFileService {
           key,
           anicelCelEntryName(key),
           baked.fileRefs[key]!,
+          keptIn: CelKeptIn.projectFile,
         );
       }
       return (await ready.counted(
@@ -1958,7 +2043,7 @@ class AnicelFileService {
         filePath: onFullWriteLeftAt == null ? filePath : tempPath,
         pieces: pieces,
         saveDirectory: saveDirectory,
-        works: works,
+        works: [...works, ...asLastSaved],
         mediaToStore: mediaToStore,
         carried: carried,
         sessionFields: sessionFields,

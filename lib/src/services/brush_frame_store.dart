@@ -2379,8 +2379,8 @@ class BrushFrameStore {
 
   /// Each with the bytes that would not read: a cel drawn on is kept
   /// nowhere, so what it was refused for is not to be asked of it
-  /// ([unreadNow]).
-  final Map<BrushFrameKey, ({AnicelCelFileRef ref, CelKeptIn keptIn})>
+  /// ([unreadNow]). Null where they are kept nowhere any more ([_lost]).
+  final Map<BrushFrameKey, ({AnicelCelFileRef ref, CelKeptIn keptIn})?>
   _refusedNow = {};
 
   /// Whether [key]'s kept bytes would not read the last time they were
@@ -2401,7 +2401,7 @@ class BrushFrameStore {
 
   void _refusedThisMoment(
     BrushFrameKey key,
-    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept,
+    ({AnicelCelFileRef ref, CelKeptIn keptIn})? kept,
   ) {
     final told = _refusedNow.containsKey(key);
     _refusedNow[key] = kept;
@@ -2411,7 +2411,8 @@ class BrushFrameStore {
   }
 
   void _readThisMoment(BrushFrameKey key) {
-    if (_refusedNow.remove(key) != null) {
+    if (_refusedNow.containsKey(key)) {
+      _refusedNow.remove(key);
       _refusedNowMoved.value += 1;
     }
   }
@@ -2427,6 +2428,15 @@ class BrushFrameStore {
     key,
     why: CelReadMiss.of(kept.ref.filePath),
     keptIn: kept.keptIn,
+  );
+
+  /// The refusal of [key]'s picture where no file keeps its bytes any more:
+  /// gone, from the run's room — where the app held them
+  /// ([ScratchCelFiles]).
+  static CelUnreadableNow _lost(BrushFrameKey key) => CelUnreadableNow(
+    key,
+    why: CelReadMiss.gone,
+    keptIn: CelKeptIn.runsRoom,
   );
 
   /// [_keptBlob] for a reader that takes a park that would not read for
@@ -2788,9 +2798,7 @@ class BrushFrameStore {
   /// a shell's tile whose slot the engine let go ([CelShells]) — decoded
   /// for that read alone ([CelRead.look]): the bytes held on in the
   /// run's room where an edit ended what kept them ([_heldOn]), else the
-  /// cel's own, by its name. Refused where the cel has moved on with
-  /// nothing held: a picture made of that shell is of a content nothing
-  /// asks for.
+  /// cel's own, by its name.
   ///
   /// 🚨BYTES THAT WOULD NOT READ THIS MOMENT ARE SAID SO
   /// ([CelUnreadableNow] — why, and which file), as every read of kept
@@ -2799,6 +2807,15 @@ class BrushFrameStore {
   /// held threw 「a shell of a cel that has moved on was read」 out of a
   /// frame's weighing, unheard, and out of a stroke, the stroke gone with
   /// no word (검증/서피스 12-18 16:24).
+  ///
+  /// 🚨AND SO ARE THOSE KEPT NOWHERE ANY MORE ([_lost]): mostly a content
+  /// nothing asks for, its cel moved on — but where a cel shows such a tile
+  /// its picture is gone, and it is told of that cel as any other that will
+  /// not read. ↩️Till 12-24 it was an error with no cel in it, and one
+  /// pasted cel whose source was closed kept the whole project from being
+  /// saved, naming nothing (검증/서피스 12-23, card
+  /// a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
+  /// closes).
   static BitmapSurface _readAgain(_KeptBytes from, CanvasSize canvasSize) {
     final read = from.read;
     return read.store._readKept(read, canvasSize);
@@ -2818,11 +2835,12 @@ class BrushFrameStore {
           ? _asKeptReadBy(from.key, _keptBlob)
           : null;
     } on CelUnreadableNow {
-      _refusedWhereItWaits(from, kept!);
+      _refusedWhereItWaits(from, kept);
       rethrow;
     }
     if (surface == null || surface.canvasSize != canvasSize) {
-      throw StateError('a shell of a cel that has moved on was read');
+      _refusedWhereItWaits(from, null);
+      throw _lost(from.key);
     }
     if (kept != null) {
       _readWhereItWaited(kept.ref);
@@ -2837,7 +2855,8 @@ class BrushFrameStore {
       (throw _unread(key, (ref: held, keptIn: CelKeptIn.runsRoom)));
 
   /// 🚨THE CELS WHOSE PICTURE NOW WAITS IN THE BYTES OF [from] ARE TOLD
-  /// REFUSED FOR [kept] ([celsRefusedThisMoment]), whichever cel's they
+  /// REFUSED FOR [kept] ([celsRefusedThisMoment]) — or, null, for bytes kept
+  /// nowhere any more ([_lost]) —, whichever cel's they
   /// are: one drawn on, for what its edit left ([_heldOn]), and one pasted
   /// of a kept cel, which is kept nowhere itself till a park or a save and
   /// holds that cel's very tiles ([storeCopiedSurface]).
@@ -2851,7 +2870,7 @@ class BrushFrameStore {
   /// shows.
   void _refusedWhereItWaits(
     _KeptBytes from,
-    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept,
+    ({AnicelCelFileRef ref, CelKeptIn keptIn})? kept,
   ) {
     final waiting = [
       for (final MapEntry(key: cel, value: now) in _bakedSurfaces.entries)
@@ -2867,7 +2886,7 @@ class BrushFrameStore {
   void _readWhereItWaited(AnicelCelFileRef ref) {
     final read = [
       for (final MapEntry(key: cel, value: kept) in _refusedNow.entries)
-        if (identical(kept.ref, ref)) cel,
+        if (identical(kept?.ref, ref)) cel,
     ];
     read.forEach(_readThisMoment);
   }
@@ -3912,10 +3931,11 @@ class BrushFrameStore {
   /// be had ([refuseMovieCel]) is said of its movie.
   CelUnreadableNow unreadNow(BrushFrameKey key) {
     final cel = _canonicalize(key);
-    final refused = _movieCelsRefused[cel];
-    return refused == null
-        ? _unread(key, _refusedNow[cel] ?? _kept(cel)!)
-        : CelUnreadableNow(key, why: refused, keptIn: CelKeptIn.movie);
+    if (_movieCelsRefused[cel] case final refused?) {
+      return CelUnreadableNow(key, why: refused, keptIn: CelKeptIn.movie);
+    }
+    final kept = _refusedNow[cel] ?? _kept(cel);
+    return kept == null ? _lost(key) : _unread(key, kept);
   }
 
   /// Whether [key]'s pixels at [canvasSize] are only its kept bytes — none

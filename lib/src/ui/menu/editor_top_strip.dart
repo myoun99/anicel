@@ -8,7 +8,9 @@ import '../../controllers/default_project_helpers.dart'
     show newUntitledProject;
 import '../../core/build_stamp.dart';
 import '../../core/path_names.dart';
-import '../../services/brush_frame_store.dart' show CelKeptIn;
+import '../../models/brush_frame_key.dart';
+import '../../services/brush_frame_store.dart'
+    show CelKeptIn, CelUnreadableNow;
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
 import '../../services/persistence/cel_places.dart';
@@ -50,6 +52,8 @@ import '../widgets/strip_group_rule.dart';
 import '../dialogs/folder_pick_flow.dart';
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/feedback_window.dart';
+import '../dialogs/unread_cel_window.dart'
+    show askOfAnUnreadCel, unreadCelWhyWords, waysToSavePastAnUnreadCel;
 import '../dialogs/preferences_dialog.dart';
 import '../dialogs/work_settings_window.dart';
 import '../debug/measurement_mode.dart';
@@ -61,6 +65,7 @@ import '../workspace/workspace_door_commands.dart';
 import '../export/export_plan.dart'
     show ExportFrameTask, sanitizeExportFileComponent, unnamedExportName;
 import '../export/frame_image_file.dart';
+import '../export/unread_cels_of_a_run.dart' show UnreadCelsOfARun;
 import '../import/import_warnings_notice.dart' show showWhatTheFileLeftOut;
 import '../../models/export_format_selection.dart';
 import '../../models/import/import_warning.dart' show ImportWarning;
@@ -1446,12 +1451,15 @@ Future<ProjectPick?> pickProjectFile(
 /// poured in, kept for the saves that follow ([placeStagedFileForUser]).
 /// A caller that does not go on saving there lets it go
 /// ([ProviderDocuments.letGo]).
+///
+/// [stageArchive] answers whether it wrote: false where the person called
+/// the save off, and no picker opens.
 @visibleForTesting
 Future<ProjectPick?> pickProjectSaveTarget(
   BuildContext context,
   String suggestedName,
   String initialDirectory, {
-  required Future<void> Function(String stagingPath) stageArchive,
+  required Future<bool> Function(String stagingPath) stageArchive,
 }) async {
   var name = suggestedName;
   if (!name.toLowerCase().endsWith(anicelProjectSuffix)) {
@@ -1487,7 +1495,7 @@ Future<ProjectPick?> _pickDesktopSaveTarget(
 Future<ProjectPick?> _pickScopedSaveTarget(
   BuildContext context,
   String name,
-  Future<void> Function(String stagingPath) stageArchive,
+  Future<bool> Function(String stagingPath) stageArchive,
 ) async {
   final grant = await placeStagedFileForUser(
     context,
@@ -1509,8 +1517,7 @@ Future<ProjectPick?> _pickScopedSaveTarget(
         // second write is gone now (the caller adopts what the picker
         // placed), so what is placed has to be the current state, and only
         // a fresh write is that.
-        await stageArchive(stagingPath);
-        return true;
+        return await stageArchive(stagingPath);
       } on Object catch (error) {
         // A staging failure used to return null silently — the Save As
         // button read as dead, and on the exit path it silently cancelled
@@ -1694,6 +1701,10 @@ Future<void> saveProject(
 /// a save that failed must call the close off rather than take the project
 /// down with it. Failure is reported the way every other file error in this
 /// strip is, once the window is out of the way.
+///
+/// A picture that would not read stops the save, and the person is asked of
+/// it ([savedPastUnreadPictures]): cancelled there, nothing is written and
+/// nothing more is said.
 Future<bool> saveProjectShowingProgress(
   BuildContext context,
   EditorSessionManager session,
@@ -1709,23 +1720,31 @@ Future<bool> saveProjectShowingProgress(
   // the running label; every count comes inside a named stretch now.
   final line = _SaveLine(AppText.strings.savePrepareRunning);
   try {
-    await runWithAppProgress<void>(
-      context: context,
-      title: AppText.strings.commonSave,
-      titleIcon: Icons.save_outlined,
-      runningLabel: AppText.strings.saveProgressRunning,
-      windowKey: const ValueKey<String>('save-progress-dialog'),
-      runningStatus: line,
-      task: (report) =>
-          session.projectDoor.saveProjectToFile(
-            path,
-            asked: SaveAsked.byAPerson,
-            onProgress: report,
-            onStretch: line.say,
-          ),
+    final saved = await savedPastUnreadPictures<void>(
+      context,
+      session,
+      (leavingOut) => runWithAppProgress<void>(
+        context: context,
+        title: AppText.strings.commonSave,
+        titleIcon: Icons.save_outlined,
+        runningLabel: AppText.strings.saveProgressRunning,
+        windowKey: const ValueKey<String>('save-progress-dialog'),
+        runningStatus: line,
+        task: (report) =>
+            session.projectDoor.saveProjectToFile(
+              path,
+              asked: SaveAsked.byAPerson,
+              leavingOut: leavingOut,
+              onProgress: report,
+              onStretch: line.say,
+            ),
+      ),
     );
+    if (saved == null) {
+      return false;
+    }
     if (context.mounted) {
-      _tellWhatTheSaveCouldNotCarry(context, session);
+      tellWhatTheSaveCouldNotCarry(context, session, leftOut: saved.leftOut);
     }
     return true;
   } on SaveFailure catch (failure) {
@@ -1740,6 +1759,49 @@ Future<bool> saveProjectShowingProgress(
     return false;
   } finally {
     line.dispose();
+  }
+}
+
+/// 🚨[save] — a person's, into the project's file or a copy of it — past
+/// each picture of [session] that would not read, as the person answers of
+/// it: read again, or left out of the save and of the rest of it
+/// ([UnreadCelsOfARun], the export's own). [save] is handed what it goes
+/// without, and made again each time.
+///
+/// Answers what [save] did with the pictures left out — or null where the
+/// person cancelled: nothing was written.
+///
+/// 🗣️a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
+/// closes-Q1 a (유저 2026-12-23): 「창으로 묻는다(내보내기와 같은 창)」.
+Future<({T saved, Set<BrushFrameKey> leftOut})?> savedPastUnreadPictures<T>(
+  BuildContext context,
+  EditorSessionManager session,
+  Future<T> Function(Set<BrushFrameKey> leavingOut) save,
+) async {
+  final unread = session.unreadPictures;
+  final run = UnreadCelsOfARun(ways: waysToSavePastAnUnreadCel);
+  try {
+    final saved = await run.past(
+      () => save({...run.leftOut}),
+      ask: (miss, ways) async {
+        if (context.mounted) {
+          await askOfAnUnreadCel(
+            context,
+            what: [unread.nameOf(miss.cel)],
+            why: unreadCelWhyWords([miss]),
+            ways: ways,
+          );
+        }
+      },
+      readAgain: unread.readAgain,
+    );
+    return (saved: saved, leftOut: run.leftOut);
+  } on CelUnreadableNow catch (miss) {
+    // One left out, and met all the same: no answer of the person's.
+    if (run.leftOut.contains(miss.cel)) {
+      rethrow;
+    }
+    return null;
   }
 }
 
@@ -1880,8 +1942,10 @@ Future<void> backUpFailedCopy(
       context,
       _backupNameFor(chosen),
       beside.isEmpty ? ensuredAppDocumentsDirectorySync() : beside,
-      stageArchive: (stagingPath) =>
-          backUpTo(stagingPath, running: strings.savePrepareRunning),
+      stageArchive: (stagingPath) async {
+        await backUpTo(stagingPath, running: strings.savePrepareRunning);
+        return true;
+      },
     );
     if (pick == null || !context.mounted) {
       return;
@@ -1985,17 +2049,22 @@ Future<FailedSaveCopy?> _pickFailedCopy(
 /// everything it can still reach rather than coming apart, and this is
 /// where the person is told what it could not carry.
 ///
+/// And the pictures the save was made without ([leftOut]), theirs refused
+/// and the person — or the clock — going on: unsaved still, so what is said
+/// of them is another sentence.
+///
 /// ⛔Through [showAppNotice] because F-10 says every refusal does, and from
 /// BOTH ends a save can finish at: [saveProjectShowingProgress] — the menu,
 /// the shortcut, the unsaved-work prompt — and a Save As the picker PLACED,
 /// which returns without passing through it (F-72, 2026-09-11: that end
 /// never asked, so a copy one cel short said nothing).
-void _tellWhatTheSaveCouldNotCarry(
+void tellWhatTheSaveCouldNotCarry(
   BuildContext context,
-  EditorSessionManager session,
-) {
+  EditorSessionManager session, {
+  required Set<BrushFrameKey> leftOut,
+}) {
   final lost = session.projectDoor.celsLostToAMissingFile;
-  if (lost.isEmpty) {
+  if (lost.isEmpty && leftOut.isEmpty) {
     return;
   }
   final strings = AppText.strings;
@@ -2019,6 +2088,12 @@ void _tellWhatTheSaveCouldNotCarry(
           ]
           case final cels when cels.isNotEmpty)
         (cels: cels, sentence: sentence, heading: heading),
+    if (leftOut.isNotEmpty)
+      (
+        cels: [...leftOut],
+        sentence: strings.saveCelsUnreadTemplate,
+        heading: strings.saveCelsLostHeading,
+      ),
   ];
   unawaited(
     showAppNotice(
@@ -2067,6 +2142,7 @@ typedef ProjectArchiveWriter =
       String stagingPath,
       void Function(double) report,
       void Function(SaveStretch stretch) say,
+      Set<BrushFrameKey> leavingOut,
     );
 
 Future<void> promptSaveProjectAs(
@@ -2091,15 +2167,18 @@ Future<void> promptSaveProjectAs(
   // adoption below — the two are one decision ("this file is the project
   // now") split across the picker that sits between them.
   StagedArchive? staged;
+  var leftOut = const <BrushFrameKey>{};
   final write =
       writeArchive ??
       (
         String path,
         void Function(double) report,
         void Function(SaveStretch stretch) say,
+        Set<BrushFrameKey> leavingOut,
       ) => session.projectDoor.writeArchiveCopy(
         path,
         asked: SaveAsked.byAPerson,
+        leavingOut: leavingOut,
         onProgress: report,
         onStretch: say,
       );
@@ -2135,17 +2214,23 @@ Future<void> promptSaveProjectAs(
     stageArchive: (stagingPath) async {
       final line = _SaveLine('');
       try {
-        await runWithAppProgress<void>(
-          context: context,
-          title: AppText.strings.commonSave,
-          titleIcon: Icons.save_outlined,
-          runningLabel: AppText.strings.savePrepareRunning,
-          windowKey: const ValueKey<String>('save-progress-dialog'),
-          runningStatus: line,
-          task: (report) async {
-            staged = await write(stagingPath, report, line.say);
-          },
+        final written = await savedPastUnreadPictures(
+          context,
+          session,
+          (leavingOut) => runWithAppProgress(
+            context: context,
+            title: AppText.strings.commonSave,
+            titleIcon: Icons.save_outlined,
+            runningLabel: AppText.strings.savePrepareRunning,
+            windowKey: const ValueKey<String>('save-progress-dialog'),
+            runningStatus: line,
+            task: (report) =>
+                write(stagingPath, report, line.say, leavingOut),
+          ),
         );
+        staged = written?.saved;
+        leftOut = written?.leftOut ?? const {};
+        return written != null;
       } finally {
         line.dispose();
       }
@@ -2185,7 +2270,7 @@ Future<void> promptSaveProjectAs(
     recordRecentProject(
       RecentProject(path: path, folderBookmark: pick.folderBookmark),
     );
-    _tellWhatTheSaveCouldNotCarry(context, session);
+    tellWhatTheSaveCouldNotCarry(context, session, leftOut: leftOut);
     return;
   }
   if (await saveProjectShowingProgress(context, session, path)) {

@@ -9,9 +9,9 @@ import '../dialogs/unread_cel_window.dart';
 import '../text/app_strings.dart';
 import 'export_cel_group_plan.dart' show firstExposureOf;
 
-/// The pictures one export met that would not read, and what the person
-/// said of them: [leftOut], which its files go without and its end notice
-/// names. One per export — the next asks again.
+/// The pictures one export — or one save — met that would not read, and
+/// what the person said of them: [leftOut], which its files go without and
+/// its end notice names. One per run — the next asks again.
 ///
 /// 🗣️an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q2 (유저
 /// 12-16 「추천대로」 = b): 「뺀 채로 내보내기」 pressed once leaves every
@@ -19,6 +19,11 @@ import 'export_cel_group_plan.dart' show firstExposureOf;
 /// asking — a working copy the app set aside goes with every picture it
 /// held, and asking of each stopped the export as many times.
 class UnreadCelsOfARun {
+  UnreadCelsOfARun({this.ways = waysToExportPastAnUnreadCel});
+
+  /// What the window of a picture this run met offers.
+  final WaysPastAnUnreadCel ways;
+
   /// The pictures this export's files go without.
   final Set<BrushFrameKey> leftOut = {};
 
@@ -61,7 +66,7 @@ class UnreadCelsOfARun {
     }
     var read = false;
     await ask(
-      waysToExportPastAnUnreadCel(
+      ways(
         readAgain: () async => read = await readAgain(),
         leaveOut: () {
           leftOut.add(cel);
@@ -79,7 +84,8 @@ class UnreadCelsOfARun {
   /// of the export window draws through here.
   ///
   /// It stops with the picture's why where the window went with neither
-  /// pressed, and where a picture already [leftOut] would not read again —
+  /// pressed — or its cancel, where it has one —, and where a picture
+  /// already [leftOut] would not read again —
   /// a renderer that was not handed [leftOut] draws it on, and the run
   /// would ask of it for ever.
   Future<T> past<T>(
@@ -109,6 +115,18 @@ class UnreadCelsOfARun {
         }
       }
     }
+  }
+
+  /// [render] past the pictures that would not read with nobody asked —
+  /// each [leftOut] as it is met: a save on the clock, which can put up no
+  /// window.
+  Future<T> pastUnasked<T>(Future<T> Function() render) {
+    _leavesOut = true;
+    return past(
+      render,
+      ask: (_, _) async {},
+      readAgain: (_) async => false,
+    );
   }
 }
 
