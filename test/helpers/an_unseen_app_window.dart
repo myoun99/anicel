@@ -12,17 +12,15 @@ import 'package:ffi/ffi.dart';
 final class UnseenAppWindow {
   UnseenAppWindow._(this._window);
 
-  /// One of 800 × 600 that is [white] where nothing is seen beneath it, as
-  /// the app's is — which paints over what is —, or draws nothing.
-  factory UnseenAppWindow.open({required bool white}) => using((arena) {
+  /// One of 800 × 600 that draws nothing: what lies beneath it is seen.
+  factory UnseenAppWindow.open() => using((arena) {
     Pointer<Utf16> named(String name) => name.toNativeUtf16(allocator: arena);
     final app = named('FLUTTER_RUNNER_WIN32_WINDOW');
     final flutters = named('FLUTTERVIEW');
-    for (final (name, brush) in [(app, 0), (flutters, white ? 6 : 0)]) {
+    for (final name in [app, flutters]) {
       _unregister(name, 0);
       final asked = arena<_WindowClass>()
         ..ref.answers = _user32.lookup('DefWindowProcW')
-        ..ref.background = brush
         ..ref.name = name;
       if (_register(asked) == 0) {
         throw StateError('no class of a window ${name.toDartString()}');

@@ -4896,11 +4896,15 @@ class GpuUnder implements _OfAnEngine {
   ///
   /// [floor] is what is seen where the picture shows through, its grid on
   /// the picture's texels: nothing Flutter draws lies beneath the window.
+  ///
+  /// [marked], the spot read last ([reads]) is a little off, check by check:
+  /// as no eye tells it from the picture, and [look] does.
   void show(
     GpuSurface picture,
     int x,
     int y, {
     required GpuQuadPaint floor,
+    bool marked = false,
   }) => rust.underShow(
     _engine._engine,
     _given.ofIt,
@@ -4912,27 +4916,60 @@ class GpuUnder implements _OfAnEngine {
     _q8(floor.cell ?? 0),
     _q8(floor.origin.$1),
     _q8(floor.origin.$2),
+    marked,
   );
 
-  /// Whether what is shown on it from here on is what the app's window
-  /// shows there, read off this app's own window as the compositor has it:
-  /// told as soon as what is drawn on it tells, however long that takes —
-  /// a line as good as its paper does not. True as well where the look is
-  /// given up, for the next one or as this is freed.
-  Future<bool> look() {
-    final seen = Completer<bool>();
-    rust.underLook(
+  /// The side of the spot the window is looked through at, in texels.
+  static final int spotSide = rust.underSpotSide();
+
+  /// Whether the spot of [picture], on [floor], with its corner on the texel
+  /// ([x], [y]) was read, for it to be [show]n marked: false where it is not
+  /// whole on it.
+  Future<bool> reads(
+    GpuSurface picture,
+    int x,
+    int y, {
+    required GpuQuadPaint floor,
+  }) => _asked(
+    (told, number) => rust.underReads(
       _engine._engine,
       _given.ofIt,
-      _looks.told,
-      _looks.kept(seen),
-    );
-    return seen.future;
+      _engine._its(picture)._surface,
+      x,
+      y,
+      floor.light,
+      floor.dark,
+      _q8(floor.cell ?? 0),
+      _q8(floor.origin.$1),
+      _q8(floor.origin.$2),
+      told,
+      number,
+    ),
+  );
+
+  /// Whether the app's window shows the spot [show]n marked, read off this
+  /// app's own window as the compositor has it — false as well where
+  /// something of the app's lies over it.
+  Future<bool> look() => _asked(
+    (told, number) =>
+        rust.underLook(_engine._engine, _given.ofIt, told, number),
+  );
+
+  static Future<bool> _asked(
+    void Function(
+      Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+      int number,
+    )
+    ask,
+  ) {
+    final came = Completer<bool>();
+    ask(_asks.told, _asks.kept(came));
+    return came.future;
   }
 
-  /// The looks on their way ([look]).
-  static final _looks = _Told<Completer<bool>>(
-    (_, seen, isSeen) => seen.complete(isSeen),
+  /// What was asked and not told yet ([reads], [look]).
+  static final _asks = _Told<Completer<bool>>(
+    (_, came, so) => came.complete(so),
   );
 
   /// Frees it, behind what it was shown before.

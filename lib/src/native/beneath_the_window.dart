@@ -15,12 +15,36 @@ import 'screen_turns.dart';
 typedef PlaceBeneath = ({int x, int y, GpuQuadPaint floor});
 
 /// A screen beneath the app's window, as [BeneathTheWindow] asks it: a
-/// picture seen at a place on it, whether the window shows what is seen on
-/// it from then on, and it let go of ([GpuUnder]).
+/// picture seen at a place on it — [marked], the spot of it read last a
+/// little off —, that spot of a picture read, whether the window shows the
+/// mark, and it let go of ([GpuUnder]).
 typedef ScreenBeneath = ({
-  void Function(GpuSurface picture, PlaceBeneath place) show,
+  void Function(
+    GpuSurface picture,
+    PlaceBeneath place, {
+    required bool marked,
+  })
+  show,
+  Future<bool> Function(
+    GpuSurface picture,
+    PlaceBeneath place,
+    (int, int) spot,
+  )
+  reads,
   Future<bool> Function() look,
   void Function() free,
+});
+
+/// A frame that stands still, for the window to be looked through at a spot
+/// of it ([BeneathTheWindow.looksThrough]): its picture, where it stands, the
+/// spot's corner on it, whether it stands there yet, and how it is laid
+/// again.
+typedef FrameThatStands = ({
+  GpuSurface picture,
+  PlaceBeneath place,
+  (int, int) spot,
+  bool Function() stands,
+  void Function() layAgain,
 });
 
 /// 🚨THE ONE SCREEN BENEATH THE APP'S WINDOW, AND WHOSE FRAMES ARE SEEN ON
@@ -43,7 +67,7 @@ typedef ScreenBeneath = ({
 abstract final class BeneathTheWindow {
   /// The screen, opened at the first ask — null where there is none.
   static final _held = KeptOnItsEngine<GpuEngine?, ScreenBeneath?>((engine) {
-    _leaves += 1;
+    _opened += 1;
     _found = false;
     return debugOpen(engine);
   }, (screen) => screen?.free());
@@ -54,19 +78,32 @@ abstract final class BeneathTheWindow {
   /// Which leave is under way ([left]) — none where null.
   static int? _leaving;
 
-  /// How many times what was seen there was left, or the screen was
-  /// another: what is seen there now is what was, as long as it is one.
+  /// How many times what was seen there was left.
   static int _leaves = 0;
 
-  /// Whether a frame put up there failed, or the window shows none of what
-  /// is there ([holeLaid]): none goes there again this run.
+  /// How many screens were opened: a look at one says nothing of the next.
+  static int _opened = 0;
+
+  /// Whether a frame put up there failed: none goes there again this run.
   static bool _refused = false;
 
-  /// Whether a look has found there what was shown there ([holeLaid]).
+  /// Whether a look has found there what was put there ([looksThrough]): no
+  /// frame goes there before.
   static bool _found = false;
 
-  /// What of [_leaves] is being looked at.
-  static int? _looking;
+  /// Whether the window is looked through now, and how many looks more it is
+  /// given this run: where the window shows none of what is beneath it, each
+  /// lays its hole for some frames. My choice (2026-12-23) — a look that
+  /// finds nothing says no more than that something of the app's may lie
+  /// over the spot.
+  static bool _looking = false;
+  static int _looksLeft = _looksARun;
+  static const int _looksARun = 24;
+
+  /// The spot a hole is to be laid over, on whose frame, and where that
+  /// stands.
+  static ({Object screen, PlaceBeneath place, (int, int) spot})?
+  _lookedThrough;
 
   /// How a screen beneath the window is come by on an engine: null where
   /// there is none.
@@ -80,8 +117,15 @@ abstract final class BeneathTheWindow {
     try {
       final under = GpuUnder(engine);
       return (
-        show: (picture, place) =>
-            under.show(picture, place.x, place.y, floor: place.floor),
+        show: (picture, place, {required marked}) => under.show(
+          picture,
+          place.x,
+          place.y,
+          floor: place.floor,
+          marked: marked,
+        ),
+        reads: (picture, place, spot) =>
+            under.reads(picture, spot.$1, spot.$2, floor: place.floor),
         look: under.look,
         free: under.free,
       );
@@ -95,7 +139,8 @@ abstract final class BeneathTheWindow {
       AppGpu.settings.value.beneathTheWindow &&
       !_refused &&
       (_by == null || identical(_by, screen)) &&
-      _held.of(engine) != null;
+      _held.of(engine) != null &&
+      _found;
 
   /// [picture], a frame of [screen]'s, seen there at [place] once it is
   /// drawn.
@@ -108,7 +153,7 @@ abstract final class BeneathTheWindow {
     assert(takes(screen, engine), 'a frame goes where one can');
     _by = screen;
     _leaving = null;
-    _held.of(engine)!.show(picture, place);
+    _held.of(engine)!.show(picture, place, marked: false);
   }
 
   /// [screen] shows a frame of the app's again, or none: another's may be
@@ -137,9 +182,9 @@ abstract final class BeneathTheWindow {
   /// and those it was handed before — as long as [still] says so.
   ///
   /// 🚨THE FRAMES IT COUNTS ARE ASKED FOR: a stroke seen beneath the window
-  /// asks the app for none, and counted alone they came only where something
-  /// else did — a brush's cursor. 🔬2026-12-23, a stroke that went on with
-  /// nothing else asking: not looked at in 60 s.
+  /// asks the app for none, nor does a canvas at rest, and counted alone they
+  /// came only where something else did — a brush's cursor. 🔬2026-12-23, a
+  /// stroke that went on with nothing else asking: not looked at in 60 s.
   static void _onceShown(
     bool Function() still,
     void Function() then, [
@@ -157,39 +202,89 @@ abstract final class BeneathTheWindow {
     })
     ..ensureVisualUpdate();
 
-  /// The hole over what is seen there is laid in the frame being painted.
+  /// Whether the window is to be looked through, for frames of [engine]'s to
+  /// go there.
+  static bool asksForALook(GpuEngine? engine) =>
+      AppGpu.settings.value.beneathTheWindow &&
+      !_refused &&
+      !_looking &&
+      _looksLeft > 0 &&
+      _held.of(engine) != null &&
+      !_found;
+
+  /// Where on [screen]'s frame up a hole is to be laid ([looksThrough]), and
+  /// where the picture beneath it stands.
+  static ({PlaceBeneath place, (int, int) spot})? lookedThroughAt(
+    Object screen,
+  ) => switch (_lookedThrough) {
+    (screen: final by, :final place, :final spot)
+        when identical(by, screen) =>
+      (place: place, spot: spot),
+    _ => null,
+  };
+
+  /// Looks through the window at a spot of [screen]'s frame [up], which
+  /// Flutter shows and stands still: whether what lies beneath it is seen
+  /// there. The same picture is put there with that spot marked, as no eye
+  /// tells, a hole is laid over the spot alone, and the window is read.
   ///
-  /// 🚨THE FIRST OF THEM IS LOOKED THROUGH: where the window shows none of
-  /// what lies beneath it — a driver, a session from afar —, the hole is all
-  /// the user sees of the canvas, and nothing else says so. Not seen, no
-  /// frame goes there again this run, and the canvas is back in the app's
-  /// frames (관제 2026-12-22, for the switch to land by: 「그림이 안 보이면
-  /// 스스로 지금 길로 돌아온다」). What says so is what is drawn
-  /// (rust/src/platform/under.rs), so it may be some strokes till it does.
-  static void holeLaid() {
-    if (_found || _looking == _leaves) {
-      return;
+  /// 🚨BEFORE ANY FRAME GOES THERE, AND NOT BY WHAT IS DRAWN: where a window
+  /// shows none of what lies beneath it — a driver, a session from afar —,
+  /// the hole is all the user sees. 관제 2026-12-23, for the canvas beneath
+  /// to be what an app starts with: 「창 밑의 그림이 안 보이는 기계에서는 앱을
+  /// 켤 때마다 첫 획의 1초쯤이 안 보인다」. Till one was found a stroke goes
+  /// up in the app's frames, and none of its ink is ever out of sight.
+  /// ↩️That day's first way put the first stroke there, and read off the
+  /// window whether the edges it made were seen.
+  static Future<void> looksThrough(
+    Object screen,
+    GpuEngine? engine,
+    FrameThatStands up,
+  ) async {
+    assert(asksForALook(engine), 'looked through where it says something');
+    final beneath = _held.of(engine)!;
+    final opened = _opened;
+    bool isOpen() => _opened == opened && _held.isMade;
+    bool stands() => isOpen() && up.stands();
+    _looking = true;
+    try {
+      await _shown();
+      final FrameThatStands(:picture, :place, :spot) = up;
+      if (!stands() ||
+          !await beneath.reads(picture, place, spot) ||
+          !stands()) {
+        return;
+      }
+      _looksLeft -= 1;
+      beneath.show(picture, place, marked: true);
+      _lookedThrough = (screen: screen, place: place, spot: spot);
+      up.layAgain();
+      await _shown();
+      if (stands() && await beneath.look() && isOpen()) {
+        _found = true;
+      }
+    } finally {
+      _looking = false;
+      // What lies marked beneath stays, as everything there does ([left]).
+      _lookedThrough = null;
+      // Whatever came of it: the hole goes, and a frame that came meanwhile
+      // and stands still is looked through at that paint. ↩️Only where a hole
+      // was laid: the canvas a stroke left at rest before that was looked
+      // through no more, till something else painted it.
+      up.layAgain();
     }
-    final seen = _looking = _leaves;
-    _onceShown(() => _leaves == seen, () => unawaited(_lookAt(seen)));
   }
 
-  static Future<void> _lookAt(int seen) async {
-    final found = await _held.orNull!.look();
-    if (_leaves != seen) {
-      return;
-    }
-    if (found) {
-      _found = true;
-      return;
-    }
-    refused();
-    // Who shows it asks whether it may as each frame is put together.
-    SchedulerBinding.instance.scheduleFrame();
+  /// Ends once Flutter has shown the frame being built, or the next, and
+  /// those it was handed before ([_onceShown]).
+  static Future<void> _shown() {
+    final shown = Completer<void>();
+    _onceShown(() => true, shown.complete);
+    return shown.future;
   }
 
   /// A frame put up there failed — its draw or the screen, which is not
-  /// told apart — or none of it is seen.
+  /// told apart.
   static void refused() => _refused = true;
 
   /// How it stands, in a word: the debug window's.
@@ -197,8 +292,16 @@ abstract final class BeneathTheWindow {
     _ when !AppGpu.settings.value.beneathTheWindow => 'off',
     _ when _refused => 'refused',
     null => _held.isMade ? 'none here' : 'not yet',
-    _ => _found ? 'seen' : 'not looked at',
+    _ => _found ? 'seen' : 'not seen yet',
   };
+
+  /// Test seam: the screen of [engine]'s, opened, was looked through and
+  /// found.
+  @visibleForTesting
+  static void debugFind(GpuEngine? engine) {
+    _held.of(engine);
+    _found = true;
+  }
 
   /// As a run begins: no screen, and none refused.
   @visibleForTesting
@@ -206,9 +309,11 @@ abstract final class BeneathTheWindow {
     _held.free();
     _by = null;
     _leaving = null;
-    _leaves += 1;
     _refused = false;
     _found = false;
+    _looking = false;
+    _looksLeft = _looksARun;
+    _lookedThrough = null;
     debugOpen = _open;
   }
 }

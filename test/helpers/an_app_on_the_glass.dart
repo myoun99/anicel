@@ -81,8 +81,11 @@ class AppOnTheGlass {
     }
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
-      show: (picture, place) =>
-          app._shownBeneath(picture.read(), place, picture.width),
+      // Marked, it is looked at by the engine alone, and no ink is on it yet.
+      show: (picture, place, {required marked}) => marked
+          ? null
+          : app._shownBeneath(picture.read(), place, picture.width),
+      reads: (_, _, _) => Future.value(true),
       look: () => Future.value(true),
       free: () {},
     );

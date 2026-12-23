@@ -195,6 +195,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
             "gpu_engine_mix_ground",
             "gpu_engine_plugin_reads_anicel",
             "gpu_engine_rub_ground",
+            "gpu_engine_under_spot_side",
         ],
     ),
     (

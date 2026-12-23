@@ -1661,6 +1661,7 @@ external Pointer<Under> underNew(Pointer<Engine> engine);
     Int32,
     Int32,
     Int32,
+    Bool,
   )
 >(symbol: 'gpu_engine_under_show')
 external void underShow(
@@ -1674,6 +1675,41 @@ external void underShow(
   int cell,
   int originX,
   int originY,
+  bool marked,
+);
+
+@Native<Uint32 Function()>(symbol: 'gpu_engine_under_spot_side')
+external int underSpotSide();
+
+@Native<
+  Void Function(
+    Pointer<Engine>,
+    Pointer<Under>,
+    Pointer<Surface>,
+    Uint32,
+    Uint32,
+    Uint32,
+    Uint32,
+    Int32,
+    Int32,
+    Int32,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_under_reads')
+external void underReads(
+  Pointer<Engine> engine,
+  Pointer<Under> under,
+  Pointer<Surface> surface,
+  int x,
+  int y,
+  int light,
+  int dark,
+  int cell,
+  int originX,
+  int originY,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
 );
 
 @Native<

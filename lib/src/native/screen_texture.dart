@@ -481,6 +481,56 @@ sealed class ScreenTexture with _DrawsAhead {
   /// ([BeneathTheWindow]).
   bool get goesBeneath => BeneathTheWindow.takes(this, _engine);
 
+  /// Whether the window is to be looked through at a spot of a frame that
+  /// stands still ([looksThrough]).
+  bool get isToBeLookedThrough =>
+      _lookedThrough != shownAsked && BeneathTheWindow.asksForALook(_engine);
+
+  /// Has the window looked through at [spot], a spot's corner on the frame
+  /// up, which stands at [place] — once, however often the frame that stands
+  /// still is laid. [layAgain] has it laid again, a hole over the spot or
+  /// none ([lookedThroughAt]).
+  void looksThrough({
+    required PlaceBeneath place,
+    required (int, int) spot,
+    required void Function() layAgain,
+  }) {
+    final up = _drawnOnLast;
+    if (up == null || _frames.laying != null) {
+      return;
+    }
+    final asked = _lookedThrough = shownAsked;
+    unawaited(
+      BeneathTheWindow.looksThrough(
+        this,
+        _engine,
+        (
+          picture: up,
+          place: place,
+          spot: spot,
+          stands: () =>
+              !_freed &&
+              _frames.laying == null &&
+              shownAsked == asked &&
+              shownBeneath == null,
+          layAgain: layAgain,
+        ),
+      ),
+    );
+  }
+
+  /// The frame looked through last, by its number.
+  int? _lookedThrough;
+
+  /// Where on the frame up the spot is that a hole is to be laid over now,
+  /// and where the picture beneath it stands — null where it is looked
+  /// through at none, and over a frame that came after the one that lies
+  /// beneath marked: the hole would show the one before.
+  ({PlaceBeneath place, (int, int) spot})? get lookedThroughAt =>
+      _lookedThrough == shownAsked
+      ? BeneathTheWindow.lookedThroughAt(this)
+      : null;
+
   /// What the target the frame begun last was drawn on holds of it, as who
   /// drew it said ([GpuSurface.kept]) — that frame's, the one
   /// [drawnLastFor] tells of, or nothing known: none where it was given up

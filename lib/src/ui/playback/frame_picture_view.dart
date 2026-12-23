@@ -2399,9 +2399,6 @@ class _RenderFrameScreen extends RenderBox
   void _laidOver(PlaceBeneath? over) {
     _laidBeneath = over;
     _tellTheStrokes();
-    if (over != null) {
-      BeneathTheWindow.holeLaid();
-    }
   }
 
   /// Whether the frame gone up is seen through the hole laid already: no
@@ -2452,29 +2449,74 @@ class _RenderFrameScreen extends RenderBox
   /// [texture], is seen beneath the window ([BeneathTheWindow]): the pixel
   /// of the window's that texture's corner stands on, and the floor the
   /// app lays under it. Null where it is seen in the app's frames, as every
-  /// frame is but the canvas's own picture at rest ([_isTheOneUpAgain]) —
-  /// and where nobody says what floor it lies on.
-  PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) {
-    final floor = _floor;
-    if (_overlays == null ||
-        floor == null ||
-        _stood == null ||
-        _ground != null ||
-        _cutAtCanvas != null ||
-        _panel != null ||
-        _placedOnPanel != null ||
-        !_isTheOneUpAgain(texture, corner) ||
-        !texture.goesBeneath) {
-      return null;
-    }
+  /// frame is but the canvas's own picture at rest ([_isTheOneUpAgain]).
+  PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) =>
+      _isTheCanvasItself &&
+          _isTheOneUpAgain(texture, corner) &&
+          texture.goesBeneath
+      ? _inTheWindow(corner)
+      : null;
+
+  /// Whether this box is the canvas's own picture, whole and nothing drawn
+  /// behind it but a floor somebody says ([StageFloor]): the one that is
+  /// seen beneath the window.
+  bool get _isTheCanvasItself =>
+      _overlays != null &&
+      _floor != null &&
+      _stood != null &&
+      _ground == null &&
+      _cutAtCanvas == null &&
+      _panel == null &&
+      _placedOnPanel == null;
+
+  /// Where a texture stands in the window, this box's own corner being on
+  /// its texel [corner].
+  PlaceBeneath _inTheWindow((int, int) corner) {
     final (cornerX, cornerY) = corner;
     final at = localToGlobal(Offset.zero) * _devicePixelRatio;
     return (
       x: at.dx.round() - cornerX,
       y: at.dy.round() - cornerY,
-      floor: stackPaintOfPlane(floor)!.on(corner, _devicePixelRatio),
+      floor: stackPaintOfPlane(_floor!)!.on(corner, _devicePixelRatio),
     );
   }
+
+  /// Has the window looked through at a spot of the frame up, where it is
+  /// the canvas's own at rest: a step is seen beneath the window once one
+  /// was found ([BeneathTheWindow.looksThrough]).
+  void _looksThroughTheWindow() {
+    final texture = _shownThrough.texture;
+    if (texture == null ||
+        !_isTheCanvasItself ||
+        !texture.isToBeLookedThrough) {
+      return;
+    }
+    final corner = _cornerOn(texture);
+    if (texture.shownFor != _drawnFor(corner)) {
+      return;
+    }
+    final (acrossOf, downOf) = _spots[_spot++ % _spots.length];
+    final box = size * _devicePixelRatio;
+    texture.looksThrough(
+      place: _inTheWindow(corner),
+      spot: (
+        corner.$1 + ((box.width - GpuUnder.spotSide) * acrossOf).floor(),
+        corner.$2 + ((box.height - GpuUnder.spotSide) * downOf).floor(),
+      ),
+      layAgain: _showWhatIsUp,
+    );
+  }
+
+  /// Where in its box the canvas is looked through at, one after another,
+  /// across and down: its middle first, for the docks lie about it.
+  static const List<(double, double)> _spots = [
+    (0.5, 0.5),
+    (0.35, 0.4),
+    (0.65, 0.6),
+    (0.35, 0.6),
+    (0.65, 0.4),
+  ];
+  int _spot = 0;
 
   /// Whether a frame drawn now is the one up drawn again where it is seen:
   /// the same cut, at the same frame, through the same view — and the first
@@ -3094,6 +3136,9 @@ class _RenderFrameScreen extends RenderBox
     // The layer it lays says so ([_laidOver]).
     _laidBeneath = null;
     _tellTheStrokes();
+    if (_seen.ownUp && shown != null) {
+      _looksThroughTheWindow();
+    }
     if (shown == null) {
       return;
     }
