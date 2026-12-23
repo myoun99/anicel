@@ -16,6 +16,7 @@
 
 use super::{Against, Chained, Op, Put, live};
 use crate::kernels::effects::MATRIX_WORDS;
+use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::gaussian::Blur;
 use crate::kernels::effects::blur::{Edge, TileRect};
 
@@ -113,13 +114,7 @@ impl<'a> Op<'a> {
         match self {
             Op::Lens { .. } | Op::Read { .. } | Op::Held | Op::Put(Put::Made { .. }) => true,
             Op::Mix { by, .. } => by.is_some_and(|by| by.is_laid()),
-            Op::Matrix(_)
-            | Op::Change(_)
-            | Op::Tables(_)
-            | Op::Gradient(_)
-            | Op::Noise(_)
-            | Op::Bright(_)
-            | Op::Cast(_)
+            Op::Colour(_)
             | Op::Glow { .. }
             | Op::Choke { .. }
             | Op::Keys(_)
@@ -134,20 +129,8 @@ impl<'a> Op<'a> {
     /// `whole` alone.
     fn reads(&self, puts: Pixels, whole: Pixels) -> Option<Pixels> {
         match self {
-            Op::Matrix(_)
-            | Op::Change(_)
-            | Op::Tables(_)
-            | Op::Gradient(_)
-            | Op::Noise(_)
-            | Op::Bright(_)
-            | Op::Glow { .. }
-            | Op::Choke { .. }
-            | Op::Mix { .. }
-            | Op::Keys(_) => Some(puts),
-            Op::Cast([_, _, right, down]) => {
-                let [right, down] = [*right as i32, *down as i32];
-                Some([puts[0] - right, puts[1] - down, puts[2] - right, puts[3] - down])
-            }
+            Op::Glow { .. } | Op::Choke { .. } | Op::Mix { .. } | Op::Keys(_) => Some(puts),
+            Op::Colour(colour) => Some(colour.reads(puts)),
             Op::Gaussian(blur) => blurred_from(blur, puts),
             Op::Line { plate, edge, passes } => {
                 let mut put = common(puts, *plate);
@@ -189,7 +172,7 @@ impl<'a> Op<'a> {
 
 /// Puts nothing, whatever it is handed: a blur cut to a part it puts none
 /// of.
-const NOTHING: Op<'static> = Op::Matrix([0; MATRIX_WORDS]);
+const NOTHING: Op<'static> = Op::Colour(Colour::Matrix([0; MATRIX_WORDS]));
 
 /// What of its picture `blur` reads to put `puts`: round what it puts of
 /// them, as far as each way reaches.

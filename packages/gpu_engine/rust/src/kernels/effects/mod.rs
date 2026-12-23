@@ -101,7 +101,7 @@ pub(crate) fn matrix_words(matrix: &[f64; MATRIX_WORDS]) -> Option<[u32; MATRIX_
 }
 
 /// A colour changed where it is chosen, over one straight pixel; its host
-/// defines `change_word` (the file's head has a change's words).
+/// defines `law_word` (the file's head has a change's words).
 pub(crate) const CHANGE_WGSL: &str = include_str!("change.wgsl");
 
 /// The words of one colour change.
@@ -148,8 +148,21 @@ pub(crate) struct Tables {
     pub paper: [i32; 4],
 }
 
+/// The words the app names them by: the tables', then the paper's left,
+/// top, right and bottom, an i32's bits each.
+pub(crate) const TABLES_NAMED: usize = TABLES_WORDS + 4;
+
+impl Tables {
+    /// The tables `named` says: any words are some.
+    pub(crate) fn of(named: [u32; TABLES_NAMED]) -> Option<Self> {
+        let (words, paper) = named.split_at(TABLES_WORDS);
+        let paper = <[u32; 4]>::try_from(paper).ok()?.map(|side| side as i32);
+        Some(Self { words: Box::new(words.try_into().ok()?), paper })
+    }
+}
+
 /// A colour that goes from one to another across the picture, over one
-/// straight pixel by where it lies; its host defines `gradient_word` (the
+/// straight pixel by where it lies; its host defines `law_word` (the
 /// file's head has a gradient's words).
 pub(crate) const GRADIENT_WGSL: &str = include_str!("gradient.wgsl");
 
@@ -185,7 +198,7 @@ pub(crate) fn gradient_words(named: [u32; GRADIENT_NAMED]) -> Option<[u32; GRADI
 }
 
 /// Grain over one straight pixel by where it lies; its host defines
-/// `noise_word` (the file's head has a grain's words).
+/// `law_word` (the file's head has a grain's words).
 pub(crate) const NOISE_WGSL: &str = include_str!("noise.wgsl");
 
 /// The words of one grain.
@@ -200,7 +213,7 @@ pub(crate) fn noise_words(words: [u32; NOISE_WORDS]) -> Option<[u32; NOISE_WORDS
 }
 
 /// How bright one straight pixel is past a threshold; its host defines
-/// `bright_word` (the file's head has its words).
+/// `law_word` (the file's head has its words).
 pub(crate) const BRIGHT_WGSL: &str = include_str!("bright.wgsl");
 
 /// The words of one threshold.
@@ -213,13 +226,13 @@ pub(crate) fn bright_words(words: [u32; BRIGHT_WORDS]) -> Option<[u32; BRIGHT_WO
     (asked < 3 && none <= 65535 && (1..=65535).contains(&way)).then_some(words)
 }
 
-/// The words of one cast (blur/colour.wgsl's `cast_run`): the colour a
+/// The words of one cast (blur/colour.wgsl's `cast_at`): the colour a
 /// picture casts, R|G<<8|B<<16, how much of it the whole of an alpha
 /// casts, of 65535, and how many pixels to the right and down it falls, an
 /// i32's bits each.
 pub(crate) const CAST_WORDS: usize = 4;
 
-/// `words` as `cast_run` may run them; `None` where the colour or the share
+/// `words` as `cast_at` may run them; `None` where the colour or the share
 /// is none, or it falls 65536 pixels away or farther.
 pub(crate) fn cast_words(words: [u32; CAST_WORDS]) -> Option<[u32; CAST_WORDS]> {
     let [colour, share, right, down] = words;

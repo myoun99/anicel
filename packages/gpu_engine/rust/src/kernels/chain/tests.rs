@@ -6,7 +6,7 @@
 use std::sync::OnceLock;
 
 use super::{
-    Against, Chain, ChainRead, Kept, LensSince, MapTiles, Op, Put, Stored, each_pixel, laid_as, picture_bytes, tiles_of,
+    Against, Chain, ChainRead, Colour, Kept, LensSince, MapTiles, Op, Put, Stored, each_pixel, laid_as, picture_bytes, tiles_of,
 };
 use crate::kernels::composite::tests::{
     KEY_GREEN, KEY_RED, Pool, contrast, half, key_run, keyed_by_hand, pixel_at, rig as composite_rig,
@@ -181,7 +181,7 @@ fn a_colour_matrix_is_the_executor_s_row_through_it() {
         |x, y| texel(92, x, y) & 0x00ff_ffff | (1 + (x + y).rem_euclid(3) as u32) << 24;
     for (picture, matrix) in [(hashed, contrast()), (faint, graded(1.37, -41.2))] {
         let words = matrix_words(&matrix).expect("a matrix in range");
-        let out = chained(tiles(picture), &[Op::Matrix(words)]).expect("chain");
+        let out = chained(tiles(picture), &[Op::Colour(Colour::Matrix(words))]).expect("chain");
         let stored: Vec<u32> = pixels().map(|(x, y)| picture(x, y)).collect();
         let want: Vec<u32> = each(matrix, &stored)
             .into_iter()
@@ -328,7 +328,7 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
         let first = chained(tiles(picture), &ops[..1]).expect("chain");
         held(&chained(first.buffer().clone(), &ops[1..]).expect("chain"))
     };
-    let matrix = |m| Op::Matrix(matrix_words(&m).expect("a matrix in range"));
+    let matrix = |m| Op::Colour(Colour::Matrix(matrix_words(&m).expect("a matrix in range")));
     let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
     let line = Op::Line {
         plate: PICTURE,
@@ -338,8 +338,8 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
     let both = in_turn(&[gaussian.clone(), line.clone()]);
     let same: fn(u32) -> u32 = |c| c * 257;
     let turned: fn(u32) -> u32 = |c| (255 - c) * 257;
-    let laid = |channels| Op::Tables(Tables { words: tables(channels), paper: PICTURE });
-    for identity in [matrix(graded(1.0, 0.0)), Op::Change(CHOOSES_NOTHING), laid([same; 4])] {
+    let laid = |channels| Op::Colour(Colour::Tables(Tables { words: tables(channels), paper: PICTURE }));
+    for identity in [matrix(graded(1.0, 0.0)), Op::Colour(Colour::Change(CHOOSES_NOTHING)), laid([same; 4])] {
         assert_same(&in_turn(&[gaussian.clone(), identity.clone(), line.clone()]), &both);
         for blurred in [&gaussian, &line] {
             let alone = in_turn(std::slice::from_ref(blurred));
@@ -347,7 +347,8 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
             assert_same(&in_turn(&[identity.clone(), blurred.clone()]), &alone);
         }
     }
-    for steep in [matrix(graded(3.0, -255.0)), Op::Change(GREENS_REDS), laid([turned, turned, turned, same])] {
+    let greened = Op::Colour(Colour::Change(GREENS_REDS));
+    for steep in [matrix(graded(3.0, -255.0)), greened, laid([turned, turned, turned, same])] {
         for blurred in [&gaussian, &line] {
             let ops = [blurred.clone(), steep.clone()];
             assert_ne!(in_turn(&ops), one_by_one(&ops), "the premise: a byte between the two is lost");
@@ -372,7 +373,7 @@ fn a_colour_change_leaves_what_it_does_not_choose() {
         1 => rgba(255, 0, 0, (x & 0xff) as u32),
         _ => rgba(12, (y & 0xff) as u32, 240, (x & 0xff) as u32),
     };
-    let ran = |change| held(&chained(tiles(picture), &[Op::Change(change)]).expect("chain"));
+    let ran = |change| held(&chained(tiles(picture), &[Op::Colour(Colour::Change(change))]).expect("chain"));
     let (kept, greened) = (ran(CHOOSES_NOTHING), ran(GREENS_REDS));
     for ((x, y), (kept, greened)) in pixels().zip(kept.into_iter().zip(greened)) {
         let was = picture(x, y);
@@ -394,7 +395,7 @@ fn tables_show_what_is_clear_on_the_paper_alone() {
     let ink = |x: i32, y: i32| (x + y).rem_euclid(3) == 0;
     let picture = |x: i32, y: i32| if ink(x, y) { rgba(10, 20, 30, 128) } else { rgba(9, 9, 9, 0) };
     let words = tables([|c| c * 257 + 257, |c| c * 514, |c| (255 - c) * 257, |c| 8 * 257 + c * 257 / 2]);
-    let ops = [Op::Tables(Tables { words, paper })];
+    let ops = [Op::Colour(Colour::Tables(Tables { words, paper }))];
     let got = held(&chained(tiles(picture), &ops).expect("chain"));
     for ((x, y), got) in pixels().zip(got) {
         let on_paper = (-3..70).contains(&x) && (5..200).contains(&y);
@@ -492,7 +493,7 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
         Op::Keys(KeyChain {
             runs: vec![key_run(KEY_RED, false, half)],
         }),
-        Op::Matrix(matrix_words(&graded(0.5, 40.0)).expect("a matrix in range")),
+        Op::Colour(Colour::Matrix(matrix_words(&graded(0.5, 40.0)).expect("a matrix in range"))),
         Op::Gaussian(blur(1.0, 0.7, Edge::Nothing)),
         Op::Line {
             plate: [-100, 10, 200, 240],
@@ -550,7 +551,7 @@ fn a_chain_runs_its_ops_one_after_another() {
             Op::Keys(KeyChain {
                 runs: vec![key_run(KEY_RED, false, half)],
             }),
-            Op::Matrix(matrix_words(&contrast()).expect("a matrix in range")),
+            Op::Colour(Colour::Matrix(matrix_words(&contrast()).expect("a matrix in range"))),
             Op::Gaussian(blur(1.0, 0.7, Edge::Nothing)),
             Op::Line {
                 plate: [-100, 10, 200, 240],
@@ -569,7 +570,7 @@ fn a_chain_runs_its_ops_one_after_another() {
                     },
                 }),
             },
-            Op::Matrix(tint),
+            Op::Colour(Colour::Matrix(tint)),
         ]
     };
     let whole = held(&chained(tiles(picture), &ops()).expect("chain"));
@@ -805,7 +806,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     let tiles = || Lent::alone(tiles_on(&engine, |x, y| texel(95, x, y)));
     let read = ChainRead::default();
     // A spare of the executor's, kept unrounded: what the read keeps.
-    let first = Op::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range"));
+    let first = Op::Colour(Colour::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range")));
     let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: true };
     let stored = Stored { pages: &[], sets: &[] };
     composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), (RECT, RECT), &[first, reading]).expect("read");

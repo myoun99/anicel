@@ -6,7 +6,7 @@
 // ⛔NO GRADIENT IS DEFINED HERE — the app makes its words from the effect
 // (`ColorGradient`), and `effects::gradient_words` the last two from them;
 // this runs them. They are ten, which its host reads through
-//   fn gradient_word(at: u32) -> u32
+//   fn law_word(at: u32) -> u32
 // :
 //   0, 1  where it starts, and 2, 3 how far from there it ends: across and
 //         down, 256 to the pixel, as i32s
@@ -41,7 +41,7 @@ const GRADIENT_ROUND: u32 = 1u;
 const GRADIENT_PER_PIXEL: i32 = 256;
 
 fn gradient_place(at: u32) -> vec2<i32> {
-  return vec2<i32>(i32(gradient_word(at)), i32(gradient_word(at + 1u)));
+  return vec2<i32>(i32(law_word(at)), i32(law_word(at + 1u)));
 }
 
 fn gradient_dot(a: vec2<i32>, b: vec2<i32>) -> Wide {
@@ -52,12 +52,12 @@ fn gradient_dot(a: vec2<i32>, b: vec2<i32>) -> Wide {
 // `length`, which are 2^59 at the most, each side under 2^29.
 fn gradient_along(at: vec2<i32>) -> u32 {
   let from_start = at * GRADIENT_PER_PIXEL - gradient_place(0u);
-  let length = Wide(gradient_word(8u), gradient_word(9u));
+  let length = Wide(law_word(8u), law_word(9u));
   if (all(length == Wide(0u))) {
     return 0u;
   }
   var past: Wide;
-  if (gradient_word(6u) == GRADIENT_ROUND) {
+  if (law_word(6u) == GRADIENT_ROUND) {
     past = Wide(wide_isqrt(gradient_dot(from_start, from_start)), 0u);
   } else {
     past = gradient_dot(from_start, gradient_place(2u));
@@ -78,8 +78,8 @@ fn gradient_between(none: vec3<u32>, all: vec3<u32>, share: u32) -> vec3<u32> {
 }
 
 fn gradient_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
-  let starts = blend_unpack8(gradient_word(4u)).xyz;
-  let ends = blend_unpack8(gradient_word(5u)).xyz;
+  let starts = blend_unpack8(law_word(4u)).xyz;
+  let ends = blend_unpack8(law_word(5u)).xyz;
   let shown = gradient_between(starts, ends, gradient_along(at));
-  return vec4<u32>(gradient_between(pixel.xyz, shown, gradient_word(7u)), pixel.w);
+  return vec4<u32>(gradient_between(pixel.xyz, shown, law_word(7u)), pixel.w);
 }

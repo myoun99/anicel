@@ -1058,29 +1058,34 @@ class _TreePlan {
   }) => switch (painted) {
     PaintedColour(:final matrix) => (chain) => plan.chainMatrix(chain, matrix),
     PaintedChange(:final change) => (chain) =>
-        plan.chainChange(chain, change.words),
+        plan.chainColour(chain, GpuColourLaw.change, change.words),
     GaussianBlur() => (chain) => _gaussian(
       chain,
       painted,
       reads: reads,
       puts: puts,
     ),
-    PaintedTables(:final tables) => (chain) => plan.chainTables(
+    PaintedTables(:final tables) => (chain) {
+      final (left, top, right, bottom) = _pixelsOf(paperOnWholePixels(paper));
+      plan.chainColour(
+        chain,
+        GpuColourLaw.tables,
+        [...tables.words, left, top, right, bottom],
+      );
+    },
+    PaintedGradient() => (chain) => plan.chainColour(
       chain,
-      tables.words,
-      paper: _pixelsOf(paperOnWholePixels(paper)),
+      GpuColourLaw.gradient,
+      painted.on(paper).words,
     ),
-    PaintedGradient() => (chain) =>
-        plan.chainGradient(chain, painted.on(paper).words),
     PaintedNoise(:final noise) => (chain) =>
-        plan.chainNoise(chain, noise.words),
-    PaintedBright(:final words) => (chain) => plan.chainBright(chain, words),
-    PaintedCast(:final shadow) => (chain) => plan.chainCast(
+        plan.chainColour(chain, GpuColourLaw.noise, noise.words),
+    PaintedBright(:final words) => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.bright, words),
+    PaintedCast(:final shadow) => (chain) => plan.chainColour(
       chain,
-      colour: shadow.colour,
-      share: shadow.share,
-      right: shadow.right,
-      down: shadow.down,
+      GpuColourLaw.cast,
+      [shadow.colour, shadow.share, shadow.right, shadow.down],
     ),
     PaintedChoke(:final choke) => (chain) => plan.chainChoke(
       chain,

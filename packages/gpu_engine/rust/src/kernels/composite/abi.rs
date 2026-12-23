@@ -25,14 +25,11 @@ use crate::kernels::chain::{Against, ChainRead, Chained, LensSince, MapTiles, Op
 use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::effects::blur::{Edge, Paper};
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
+use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
-use crate::kernels::effects::{
-    BRIGHT_WORDS, CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, GRADIENT_NAMED, KEYS_PER_RUN, KeyRun, MATRIX_WORDS,
-    NOISE_WORDS, TABLES_WORDS, Tables, bright_words, cast_words, change_words, choke_words, glow_words, gradient_words,
-    matrix_words, noise_words,
-};
+use crate::kernels::effects::{GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, choke_words, glow_words, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
 use crate::kernels::plugin::PluginMade;
@@ -1098,115 +1095,30 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_matrix(plan: *mut Planned, chain:
         fail::<()>("a colour matrix entry past what the matrix holds");
         return -1;
     };
-    plan.op(chain, Op::Matrix(words), None)
+    plan.op(chain, Op::Colour(Colour::Matrix(words)), None)
 }
 
-/// Adds to effect chain `chain` the colour change of `change` — its twelve
-/// words as `change.wgsl` reads them. 0, or -1 where the plan has no such
-/// chain or a word is past what the change holds; see the last error.
+/// Adds to effect chain `chain` a law of one pixel's colour: the one
+/// numbered `law`, by its `count` `words` (`Colour::named`). 0, or -1 where
+/// the plan has no such chain, it is no law's number or its words are not
+/// its own; see the last error.
 ///
 /// # Safety
-/// `plan` is live and `change` holds twelve words.
+/// `plan` is live and `words` holds `count` words.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_change(plan: *mut Planned, chain: u32, change: *const u32) -> i32 {
-    // SAFETY: see the function's contract.
-    let (plan, change) = unsafe { (&mut *plan, *change.cast::<[u32; CHANGE_WORDS]>()) };
-    let Some(words) = change_words(change) else {
-        fail::<()>("a colour change word past what the change holds");
-        return -1;
-    };
-    plan.op(chain, Op::Change(words), None)
-}
-
-/// Adds to effect chain `chain` a table a channel: `tables`, 512 words as
-/// `tables.wgsl` reads them, and `paper` — left, top, right and bottom —,
-/// inside which alone a clear pixel shows as they make it. 0, or -1 where
-/// the plan has no such chain; see the last error.
-///
-/// # Safety
-/// `plan` is live, `tables` holds 512 words and `paper` four.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_tables(
+pub unsafe extern "C" fn gpu_engine_plan_chain_colour(
     plan: *mut Planned,
     chain: u32,
-    tables: *const u32,
-    paper: *const i32,
+    law: u32,
+    words: *const u32,
+    count: u32,
 ) -> i32 {
     // SAFETY: see the function's contract.
-    let (plan, words, paper) =
-        unsafe { (&mut *plan, *tables.cast::<[u32; TABLES_WORDS]>(), *paper.cast::<[i32; 4]>()) };
-    plan.op(chain, Op::Tables(Tables { words: Box::new(words), paper }), None)
-}
-
-/// Adds to effect chain `chain` the bright part of what it reads, for a
-/// glow to blur: past the threshold of `bright`, its three words as
-/// `bright.wgsl` reads them. 0, or -1 where the plan has no such chain or
-/// a word is past what the threshold holds; see the last error.
-///
-/// # Safety
-/// `plan` is live and `bright` holds three words.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_bright(plan: *mut Planned, chain: u32, bright: *const u32) -> i32 {
-    // SAFETY: see the function's contract.
-    let (plan, bright) = unsafe { (&mut *plan, *bright.cast::<[u32; BRIGHT_WORDS]>()) };
-    let Some(words) = bright_words(bright) else {
-        fail::<()>("a threshold word past what the threshold holds");
-        return -1;
-    };
-    plan.op(chain, Op::Bright(words), None)
-}
-
-/// Adds to effect chain `chain` a gradient across its picture: `gradient`,
-/// its eight words as `effects::gradient_words` names it. 0, or -1 where
-/// the plan has no such chain or a word is past what a gradient holds; see
-/// the last error.
-///
-/// # Safety
-/// `plan` is live and `gradient` holds eight words.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_gradient(plan: *mut Planned, chain: u32, gradient: *const u32) -> i32 {
-    // SAFETY: see the function's contract.
-    let (plan, gradient) = unsafe { (&mut *plan, *gradient.cast::<[u32; GRADIENT_NAMED]>()) };
-    let Some(words) = gradient_words(gradient) else {
-        fail::<()>("a gradient word past what a gradient holds");
-        return -1;
-    };
-    plan.op(chain, Op::Gradient(words), None)
-}
-
-/// Adds to effect chain `chain` grain over its picture: `noise`, its three
-/// words as `noise.wgsl` has them. 0, or -1 where the plan has no such
-/// chain or a word is past what a grain holds; see the last error.
-///
-/// # Safety
-/// `plan` is live and `noise` holds three words.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_noise(plan: *mut Planned, chain: u32, noise: *const u32) -> i32 {
-    // SAFETY: see the function's contract.
-    let (plan, noise) = unsafe { (&mut *plan, *noise.cast::<[u32; NOISE_WORDS]>()) };
-    let Some(words) = noise_words(noise) else {
-        fail::<()>("a noise word past what a grain holds");
-        return -1;
-    };
-    plan.op(chain, Op::Noise(words), None)
-}
-
-/// Adds to effect chain `chain` what its picture casts, for a shadow to
-/// blur: `cast`, its four words as `effects::cast_words` has them. 0, or
-/// -1 where the plan has no such chain or a word is past what a cast
-/// holds; see the last error.
-///
-/// # Safety
-/// `plan` is live and `cast` holds four words.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_cast(plan: *mut Planned, chain: u32, cast: *const u32) -> i32 {
-    // SAFETY: see the function's contract.
-    let (plan, cast) = unsafe { (&mut *plan, *cast.cast::<[u32; CAST_WORDS]>()) };
-    let Some(words) = cast_words(cast) else {
-        fail::<()>("a cast word past what a cast holds");
-        return -1;
-    };
-    plan.op(chain, Op::Cast(words), None)
+    let (plan, words) = unsafe { (&mut *plan, std::slice::from_raw_parts(words, count as usize)) };
+    match Colour::named(law, words) {
+        Some(colour) => plan.op(chain, Op::Colour(colour), None),
+        None => -1,
+    }
 }
 
 /// Adds to effect chain `chain` fx Glow's light, which the op before it

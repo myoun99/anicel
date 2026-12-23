@@ -975,14 +975,14 @@ void main() {
         puts: (0, 0, 3 * gpuTileSide, gpuTileSide),
       )
       // The colours like a red, by hue, turned back and lightened.
-      ..chainChange(closeChain, const [
+      ..chainColour(closeChain, GpuColourLaw.change, const [
         1, 0x334dcc, 11139, 65535, 39322, //
         217432719, 1407440000, 0, 0,
         -77777, 23456, -20011,
       ])
       // What is bright of them, over them in two colours: once and a half
       // along the cycle, from a fifth of it on.
-      ..chainBright(closeChain, const [1, 20000, 8224])
+      ..chainColour(closeChain, GpuColourLaw.bright, const [1, 20000, 8224])
       ..chainGlow(
         closeChain,
         [screen, 1, 1, 32768, 1, 0x20c0ff, 0xff4010, 384, 13107, 30000],
@@ -990,29 +990,24 @@ void main() {
       )
       // Red turned over, green deepened, blue lifted, and what is clear
       // shown on the paper.
-      ..chainTables(
-        closeChain,
-        tablesOf([
+      ..chainColour(closeChain, GpuColourLaw.tables, [
+        ...tablesOf([
           (at) => 65535 - 257 * at,
           (at) => at * at,
           (at) => 9000 + 200 * at,
           (at) => 6000 + 233 * at,
         ]),
-        paper: (10, 5, 300, 121),
-      )
+        ...[10, 5, 300, 121],
+      ])
       // Out from a point past the left, a third of what lies under it kept.
-      ..chainGradient(closeChain, const [
+      ..chainColour(closeChain, GpuColourLaw.gradient, const [
         -2560, 9000, 60000, 20000, 0x3c1ef0, 0x10ff80, 1, 21845, //
       ])
-      ..chainNoise(closeChain, const [90, 20000, 1])
+      ..chainColour(closeChain, GpuColourLaw.noise, const [90, 20000, 1])
       // What it casts, up and to the right, and it over that.
-      ..chainCast(
-        closeChain,
-        colour: 0x204060,
-        share: 50000,
-        right: 7,
-        down: -5,
-      )
+      ..chainColour(closeChain, GpuColourLaw.cast, const [
+        0x204060, 50000, 7, -5, //
+      ])
       ..chainGlow(
         closeChain,
         const [GpuBlend.alone, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000],

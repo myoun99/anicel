@@ -3,7 +3,7 @@
 //! the two shaders' heads, never against a CPU copy of them
 //! (`kernels/mod.rs` has why).
 
-use super::{Against, Op};
+use super::{Against, Colour, Op};
 use super::tests::{blur, chained, held, pixels, tiles};
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::tests::rgba;
@@ -17,10 +17,10 @@ const PICTURE_OVER: [u32; GLOW_WORDS] = [32, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000];
 
 /// A colour change that chooses no colour: the picture as it is, handed on
 /// as a plane where the op after it takes one.
-const AS_IT_IS: Op = Op::Change([0; CHANGE_WORDS]);
+const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
 
 fn cast(share: u32, right: i32, down: i32) -> Op<'static> {
-    Op::Cast(cast_words([0xf01e3c, share, right as u32, down as u32]).expect("a cast"))
+    Op::Colour(Colour::Cast(cast_words([0xf01e3c, share, right as u32, down as u32]).expect("a cast")))
 }
 
 /// Ink of every colour in four alphas, to the last pixel of the grid.

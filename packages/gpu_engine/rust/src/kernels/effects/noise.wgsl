@@ -6,7 +6,7 @@
 // ⛔NO GRAIN IS DEFINED HERE — the app makes its words from the effect
 // (`ColorNoise`); this runs them. They are three, which its host reads
 // through
-//   fn noise_word(at: u32) -> u32
+//   fn law_word(at: u32) -> u32
 // :
 //   0  the frame it is thrown for: another frame, other numbers
 //   1  how far the highest throw lies from the lowest, of 65535: half of it
@@ -39,14 +39,14 @@ fn noise_drawn(from_place: vec3<u32>) -> vec3<u32> {
 }
 
 fn noise_thrown(value: u32, drawn: u32) -> u32 {
-  let wide = noise_word(1u);
+  let wide = law_word(1u);
   let to = i32(value + blend_mul(drawn >> 16u, wide)) - i32(wide / 2u);
   return u32(clamp(to, 0, i32(W_ONE)));
 }
 
 fn noise_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
-  let drawn = noise_drawn(vec3<u32>(vec2<u32>(at), noise_word(0u)));
-  let each = noise_word(2u) != 0u;
+  let drawn = noise_drawn(vec3<u32>(vec2<u32>(at), law_word(0u)));
+  let each = law_word(2u) != 0u;
   return vec4<u32>(
     noise_thrown(pixel.x, drawn.x),
     noise_thrown(pixel.y, select(drawn.x, drawn.y, each)),

@@ -12,7 +12,7 @@
 // two premultiplied, and is held to the alpha once, at the end.
 //
 // The light may be a shadow: fx Drop Shadow's picture is laid over what it
-// casts (colour.wgsl's cast_run) as one over a light by itself is.
+// casts (colour.wgsl's cast_at) as one over a light by itself is.
 //
 // In integers, premultiplied on the 16-bit scale between the steps, and
 // each step rounded to it once.

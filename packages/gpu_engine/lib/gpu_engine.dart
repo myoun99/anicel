@@ -3336,6 +3336,38 @@ class GpuStampLanding {
   void free() => rust.stampLandingFree(_given.letGo());
 }
 
+/// A law an effect chain makes each pixel's colour another by — that
+/// colour, and where it lies, all it reads ([GpuPlan.chainColour]) —, each
+/// by the words its kernel's head tells of.
+///
+/// ⚠️In the engine's order (rust/src/kernels/effects/blur/colour.rs,
+/// `Colour::named`): the number it is named by is the place here.
+enum GpuColourLaw {
+  /// A colour changed where it is chosen (`change.wgsl`): 12 words.
+  change,
+
+  /// Each channel through a table of its own (`tables.wgsl`): 512 words,
+  /// then the paper's left, top, right and bottom — inside which alone a
+  /// clear pixel shows as they make it.
+  tables,
+
+  /// How bright it is past a threshold (`bright.wgsl`), what fx Glow
+  /// blurs: 3 words.
+  bright,
+
+  /// A colour that goes from one to another across the picture
+  /// (`gradient.wgsl`): the 8 words `effects::gradient_words` names it by.
+  gradient,
+
+  /// Grain (`noise.wgsl`): 3 words.
+  noise,
+
+  /// What the picture casts, what fx Drop Shadow blurs: its colour,
+  /// R|G<<8|B<<16, how opaque it is there, of 65535 of the picture, and how
+  /// many whole pixels to the right and down it falls.
+  cast,
+}
+
 /// The blends the executor has beside the app's table of 1 to 27 — the C
 /// engine's stroke ids, which blend.wgsl follows (`BLEND_NORMAL` and on):
 /// the app names those itself (brush_stroke_blend.dart), these only the
@@ -3590,101 +3622,17 @@ class GpuPlan implements _OfAnEngine {
     ),
   );
 
-  /// Adds to effect chain [chain] the colour change of [change] — its
-  /// twelve words, a word below nothing as the i32 it is.
-  void chainChange(int chain, List<int> change) {
-    if (change.length != 12) {
-      throw ArgumentError('a colour change of ${change.length} words, not 12');
-    }
-    _checked(
-      using(
-        (arena) =>
-            rust.planChainChange(_plan, chain, _words(arena, change)),
-      ),
-    );
-  }
-
-  /// Adds to effect chain [chain] a table a channel — [tables], the 512
-  /// words `tables.wgsl` reads —, a clear pixel showing as they make it on
-  /// [paper] alone.
-  void chainTables(
-    int chain,
-    List<int> tables, {
-    required (int, int, int, int) paper,
-  }) {
-    if (tables.length != 512) {
-      throw ArgumentError('tables of ${tables.length} words, not 512');
-    }
-    _checked(
-      using(
-        (arena) => rust.planChainTables(
-          _plan,
-          chain,
-          _words(arena, tables),
-          _rect(arena, paper),
-        ),
-      ),
-    );
-  }
-
-  /// Adds to effect chain [chain] the bright part of what it reads, past
-  /// the threshold of [bright] — its three words (`bright.wgsl`): what fx
-  /// Glow blurs.
-  void chainBright(int chain, List<int> bright) {
-    if (bright.length != 3) {
-      throw ArgumentError('a threshold of ${bright.length} words, not 3');
-    }
-    _checked(
-      using(
-        (arena) =>
-            rust.planChainBright(_plan, chain, _words(arena, bright)),
-      ),
-    );
-  }
-
-  /// Adds to effect chain [chain] a colour that goes from one to another
-  /// across its picture, as [gradient] says — its eight words
-  /// (`effects::gradient_words`).
-  void chainGradient(int chain, List<int> gradient) {
-    if (gradient.length != 8) {
-      throw ArgumentError('a gradient of ${gradient.length} words, not 8');
-    }
-    _checked(
-      using(
-        (arena) =>
-            rust.planChainGradient(_plan, chain, _words(arena, gradient)),
-      ),
-    );
-  }
-
-  /// Adds to effect chain [chain] grain over its picture, as [noise] says —
-  /// its three words (`noise.wgsl`).
-  void chainNoise(int chain, List<int> noise) {
-    if (noise.length != 3) {
-      throw ArgumentError('a grain of ${noise.length} words, not 3');
-    }
-    _checked(
-      using(
-        (arena) => rust.planChainNoise(_plan, chain, _words(arena, noise)),
-      ),
-    );
-  }
-
-  /// Adds to effect chain [chain] what the picture it reads casts, [right]
-  /// and [down] whole pixels from it: [colour] (R|G<<8|B<<16), as opaque
-  /// there as [share] of 65535 of the picture — what fx Drop Shadow blurs.
-  void chainCast(
-    int chain, {
-    required int colour,
-    required int share,
-    required int right,
-    required int down,
-  }) => _checked(
+  /// Adds to effect chain [chain] a [law] of one pixel's colour, by its
+  /// [words] — a word below nothing as the i32 it is. The engine says so
+  /// where they are not the law's ([GpuColourLaw]).
+  void chainColour(int chain, GpuColourLaw law, List<int> words) => _checked(
     using(
-      (arena) => rust.planChainCast(
+      (arena) => rust.planChainColour(
         _plan,
         chain,
-        _words(arena, [colour, share, right, down]),
+        law.index,
+        _words(arena, words),
+        words.length,
       ),
     ),
   );

@@ -15,6 +15,7 @@ use crate::kernels::composite::{
     KeyChain, MadeOf, Over, Plan, Step, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE,
 };
 use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::{MATRIX_WORDS, matrix_words};
 use crate::kernels::pool::{Pictures, Pool, Stamps};
 use crate::kernels::shared::{ResampleMap, ResampleMode, le_bytes};
@@ -588,7 +589,7 @@ fn hold() -> &'static HeldChains {
 /// A chain over `rect` — a contrast — held as `held` names, if it names.
 fn chain(rect: TileRect, held: Option<(&'static HeldChains, u32)>) -> Chained<'static> {
     let contrast = matrix_words(&contrast()).expect("a matrix in range");
-    Chained { ops: vec![Op::Matrix(contrast)], rect, held }
+    Chained { ops: vec![Op::Colour(Colour::Matrix(contrast))], rect, held }
 }
 
 /// A buffer's close through chain 0, whole in normal.

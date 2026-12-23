@@ -738,7 +738,7 @@ final class PaintedColour extends PaintedEffect {
 }
 
 /// fx Change Color, Change to Color or Leave Color ([ColorChange]): what the
-/// engine runs (`Op::Change`, composite_tree_plan.dart).
+/// engine runs (`Colour::Change`, composite_tree_plan.dart).
 final class PaintedChange extends PaintedByPixel {
   const PaintedChange(this.change);
 
@@ -755,7 +755,7 @@ final class PaintedChange extends PaintedByPixel {
 
 /// Each channel through a table of its own ([ChannelTables]) — fx Levels,
 /// Color Balance, Exposure and Gamma/Pedestal/Gain: what the engine runs
-/// (`Op::Tables`). As a colour change it works on what shows, and is folded
+/// (`Colour::Tables`). As a colour change it works on what shows, and is folded
 /// with no colour.
 final class PaintedTables extends PaintedEffect {
   const PaintedTables(this.tables);
@@ -831,7 +831,7 @@ final class GaussianBlur extends PaintedEffect {
 }
 
 /// A gradient ramp ([ColorGradient]): the straight colours of what lies
-/// there, by where on the paper it does (`Op::Gradient`).
+/// there, by where on the paper it does (`Colour::Gradient`).
 final class PaintedGradient extends PaintedByPixel {
   const PaintedGradient(this.ramp);
 
@@ -870,7 +870,7 @@ final class PaintedGradient extends PaintedByPixel {
 }
 
 /// Grain ([ColorNoise]): the straight colours of what lies there, each
-/// thrown up or down (`Op::Noise`).
+/// thrown up or down (`Colour::Noise`).
 final class PaintedNoise extends PaintedByPixel {
   const PaintedNoise(this.noise);
 
@@ -886,7 +886,7 @@ final class PaintedNoise extends PaintedByPixel {
 }
 
 /// The bright part of a picture, past the threshold of its three [words]
-/// ([Glow.bright]): what a glow's Gaussian blurs (`Op::Bright`).
+/// ([Glow.bright]): what a glow's Gaussian blurs (`Colour::Bright`).
 final class PaintedBright extends PaintedEffect {
   const PaintedBright(this.words);
 
@@ -903,7 +903,7 @@ final class PaintedChoke extends PaintedEffect {
 }
 
 /// What a picture casts ([DropShadow]): what a drop shadow's Gaussian blurs
-/// (`Op::Cast`).
+/// (`Colour::Cast`).
 final class PaintedCast extends PaintedEffect {
   const PaintedCast(this.shadow);
 

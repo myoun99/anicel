@@ -2,7 +2,7 @@
 //! by hand from gradient.wgsl's head, never against a CPU copy of it
 //! (`kernels/mod.rs` has why).
 
-use super::Op;
+use super::{Colour, Op};
 use super::tests::{blur, chained, held, pixels, tiles};
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::tests::rgba;
@@ -13,7 +13,7 @@ const WHITE: u32 = 0xffffff;
 
 /// A colour change that chooses no colour: the picture as it is, handed on
 /// as a plane where the op after it takes one.
-const AS_IT_IS: Op = Op::Change([0; CHANGE_WORDS]);
+const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
 
 /// How far along the way each pixel lies, of 255: from black to white
 /// between two places in 256ths of a pixel, over ink of another colour.
@@ -32,7 +32,7 @@ fn along(start: (i32, i32), end: (i32, i32), round: bool) -> impl Fn(i32, i32) -
 fn gradient(places: [i32; 4], [starts, ends]: [u32; 2], round: bool, share: u32) -> Op<'static> {
     let [from_x, from_y, to_x, to_y] = places.map(|place| place as u32);
     let named = [from_x, from_y, to_x, to_y, starts, ends, u32::from(round), share];
-    Op::Gradient(gradient_words(named).expect("a gradient"))
+    Op::Colour(Colour::Gradient(gradient_words(named).expect("a gradient")))
 }
 
 /// Straight along its way, whatever lies across it, each pixel where its top

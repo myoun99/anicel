@@ -2,7 +2,7 @@
 //! throws — how far, how even, each channel's own, another each frame —,
 //! never against a CPU copy of it (`kernels/mod.rs` has why).
 
-use super::Op;
+use super::{Colour, Op};
 use super::tests::{blur, chained, held, pixels, tiles};
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::tests::rgba;
@@ -15,7 +15,7 @@ const EACH: u32 = 1;
 const COUNT: usize = 384 * 256;
 
 fn noise(frame: u32, wide: u32, does: u32) -> Op<'static> {
-    Op::Noise(noise_words([frame, wide, does]).expect("a grain"))
+    Op::Colour(Colour::Noise(noise_words([frame, wide, does]).expect("a grain")))
 }
 
 /// `ink` under `noise`, each pixel's channels.
@@ -125,7 +125,7 @@ fn a_grain_hands_its_pixels_on_unrounded() {
     let rounded = chained(tiles(ink), &[grain.clone()]).expect("chain");
     let apart = held(&chained(rounded.buffer().clone(), &[blurred]).expect("chain"));
     assert_ne!(whole, apart);
-    let as_it_is = Op::Change([0; CHANGE_WORDS]);
+    let as_it_is = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
     let of_a_plane = held(&chained(tiles(ink), &[as_it_is, grain]).expect("chain"));
     assert_eq!(of_a_plane, held(&rounded));
     assert_eq!(pixels().count(), COUNT, "⛔premise: the grid");

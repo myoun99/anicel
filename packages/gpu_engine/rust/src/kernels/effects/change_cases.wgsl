@@ -9,7 +9,7 @@
 
 var<private> change_from: u32;
 
-fn change_word(at: u32) -> u32 {
+fn law_word(at: u32) -> u32 {
   return cases[change_from + at];
 }
 
@@ -20,7 +20,7 @@ fn run_changes(@builtin(global_invocation_id) id: vec3<u32>) {
     return;
   }
   change_from = i * 14u;
-  let pixel = blend_unpack16(vec2<u32>(change_word(12u), change_word(13u)));
+  let pixel = blend_unpack16(vec2<u32>(law_word(12u), law_word(13u)));
   let pair = blend_pack16(change_16(pixel));
   results[i * 2u] = pair.x;
   results[i * 2u + 1u] = pair.y;

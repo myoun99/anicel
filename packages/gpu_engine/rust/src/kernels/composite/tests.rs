@@ -19,6 +19,7 @@ use crate::kernels::chain::{Chained, Op};
 use crate::kernels::dab::stamp::tests::{EVERYWHERE, stamps};
 use crate::kernels::dab::stamp::{Paint, Source, Stamped};
 use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::matrix_tests::{Matrix, each, graded};
@@ -815,7 +816,7 @@ fn chained_rows() -> Scene {
                 held: None,
             },
             Chained {
-                ops: vec![blur((0.0, 1.3), (0, 4)), Op::Matrix(contrast)],
+                ops: vec![blur((0.0, 1.3), (0, 4)), Op::Colour(Colour::Matrix(contrast))],
                 rect,
                 held: None,
             },

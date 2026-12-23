@@ -8,7 +8,7 @@
 // (`core/color_change.dart`, which runs the same steps over the one pixel
 // the eyedropper reads); this runs them. A change is twelve words its host
 // reads through
-//   fn change_word(at: u32) -> u32
+//   fn law_word(at: u32) -> u32
 // :
 //   0  how: bits 0-1 what chooses — red, green and blue (0), hue (1), hue
 //      and strength (2), hue, lightness and saturation each by a tolerance
@@ -144,12 +144,12 @@ fn change_strength(c: vec3<i32>) -> vec2<i32> {
 // All of a colour whose distance squared is under the tolerance's, and
 // less of one past it, by the squares.
 fn change_falloff(squares: u32) -> u32 {
-  let reach = change_word(5u);
+  let reach = law_word(5u);
   if (squares < reach) {
     return CHANGE_ONE;
   }
   let past = squares - reach;
-  let fade = change_word(6u);
+  let fade = law_word(6u);
   if (past >= fade) {
     return 0u;
   }
@@ -159,7 +159,7 @@ fn change_falloff(squares: u32) -> u32 {
 // The choice by three: each distance a share of its own tolerance, all of
 // them together 1 at the edge. A tolerance of nothing chooses nothing.
 fn change_chosen_by_three(off: vec3<u32>) -> u32 {
-  let reach = vec3<u32>(change_word(5u), change_word(6u), change_word(7u));
+  let reach = vec3<u32>(law_word(5u), law_word(6u), law_word(7u));
   if (any(reach == vec3<u32>(0u)) || any(off > reach)) {
     return 0u;
   }
@@ -169,7 +169,7 @@ fn change_chosen_by_three(off: vec3<u32>) -> u32 {
     return 0u;
   }
   let left = CHANGE_ONE - way;
-  let fade = change_word(8u);
+  let fade = law_word(8u);
   if (left >= fade) {
     return CHANGE_ONE;
   }
@@ -179,8 +179,8 @@ fn change_chosen_by_three(off: vec3<u32>) -> u32 {
 // How much of colour c, at `at`, is chosen. The most a square comes to is
 // 3·4080² by three channels and 49152² by hue, both below 2^32.
 fn change_chosen(c: vec3<u32>, at: ChangeHls) -> u32 {
-  let choice = change_word(0u) & CHANGE_CHOICE;
-  let turned = u32(abs(i32(at.hue) - i32(change_word(2u))));
+  let choice = law_word(0u) & CHANGE_CHOICE;
+  let turned = u32(abs(i32(at.hue) - i32(law_word(2u))));
   let way = min(turned, CHANGE_TURN - turned);
   if (choice == CHANGE_BY_HUE) {
     return change_falloff((way >> 2u) * (way >> 2u));
@@ -188,11 +188,11 @@ fn change_chosen(c: vec3<u32>, at: ChangeHls) -> u32 {
   if (choice == CHANGE_BY_THREE) {
     return change_chosen_by_three(vec3<u32>(
       way,
-      u32(abs(i32(at.light) - i32(change_word(3u)))),
-      u32(abs(i32(at.saturation) - i32(change_word(4u)))),
+      u32(abs(i32(at.light) - i32(law_word(3u)))),
+      u32(abs(i32(at.saturation) - i32(law_word(4u)))),
     ));
   }
-  let named = change_word(1u);
+  let named = law_word(1u);
   let bytes = vec3<u32>(named & 0xffu, (named >> 8u) & 0xffu, (named >> 16u) & 0xffu);
   let here = change_sixteenths(c);
   if (choice == CHANGE_BY_CHROMA) {
@@ -204,8 +204,8 @@ fn change_chosen(c: vec3<u32>, at: ChangeHls) -> u32 {
 }
 
 fn change_made(at: ChangeHls, chosen: u32) -> ChangeHls {
-  let how = change_word(0u);
-  let to_ = vec3<u32>(change_word(9u), change_word(10u), change_word(11u));
+  let how = law_word(0u);
+  let to_ = vec3<u32>(law_word(9u), law_word(10u), law_word(11u));
   let by = bitcast<vec3<i32>>(to_);
   let share = select(CHANGE_ONE, chosen, (how & CHANGE_MOVES_AS_CHOSEN) != 0u);
   let hue = u32(change_moved(at.hue, by.x, share) + i32(CHANGE_TURN)) % CHANGE_TURN;
@@ -223,7 +223,7 @@ fn change_made(at: ChangeHls, chosen: u32) -> ChangeHls {
 fn change_16(pixel: vec4<u32>) -> vec4<u32> {
   let c = pixel.xyz;
   let at = change_hls(c);
-  let how = change_word(0u);
+  let how = law_word(0u);
   var chosen = change_chosen(c, at);
   if ((how & CHANGE_INVERTED) != 0u) {
     chosen = CHANGE_ONE - chosen;
@@ -236,7 +236,7 @@ fn change_16(pixel: vec4<u32>) -> vec4<u32> {
   }
   var made = change_rgb(change_made(at, chosen));
   if ((how & CHANGE_TO_ITS_GREY) != 0u) {
-    made = change_toward(c, vec3<u32>(luma_601(c)), change_word(9u));
+    made = change_toward(c, vec3<u32>(luma_601(c)), law_word(9u));
   }
   return vec4<u32>(change_toward(c, made, chosen), pixel.w);
 }

@@ -1,6 +1,6 @@
 /// WHAT A PICTURE CASTS — After Effects' Drop Shadow, as the numbers the
 /// engine's ops take: one colour where the picture is opaque, fallen some
-/// whole pixels from it (`Op::Cast`), that blurred, and the picture over it.
+/// whole pixels from it (`Colour::Cast`), that blurred, and the picture over it.
 ///
 /// 🔬Read off After Effects 2027 (관제 2026-12-23, on
 /// levels-shadow-and-choker-join-the-fx-list).

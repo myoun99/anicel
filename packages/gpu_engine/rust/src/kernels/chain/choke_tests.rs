@@ -4,12 +4,12 @@
 //! puts: an alpha known at every pixel.
 
 use super::tests::{chained, held, pixels, tiles};
-use super::{Against, Op};
+use super::{Against, Colour, Op};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::effects::{CHANGE_WORDS, CHOKE_WORDS, cast_words, choke_words};
 
 const WHOLE: u32 = 65535;
-const AS_IT_IS: Op = Op::Change([0; CHANGE_WORDS]);
+const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
 const ALPHAS: [u32; 4] = [255, 0, 128, 40];
 
 /// Ink of every colour in four alphas, one of them none: its colour lies
@@ -20,7 +20,7 @@ fn ink(x: i32, y: i32) -> u32 {
 
 /// Casts `right` of what it reads, `share` of its alpha.
 fn cast(share: u32, right: i32) -> Op<'static> {
-    Op::Cast(cast_words([0xffffff, share, right as u32, 0]).expect("a cast"))
+    Op::Colour(Colour::Cast(cast_words([0xffffff, share, right as u32, 0]).expect("a cast")))
 }
 
 fn choke(low: u32, high: u32, back: usize) -> Op<'static> {

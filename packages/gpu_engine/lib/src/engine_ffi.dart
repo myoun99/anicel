@@ -1202,59 +1202,15 @@ external int planChainMatrix(
   Pointer<Double> matrix,
 );
 
-@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
-  symbol: 'gpu_engine_plan_chain_change',
-)
-external int planChainChange(
-  Pointer<Planned> plan,
-  int chain,
-  Pointer<Uint32> change,
-);
-
 @Native<
-  Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>, Pointer<Int32>)
->(symbol: 'gpu_engine_plan_chain_tables')
-external int planChainTables(
+  Int32 Function(Pointer<Planned>, Uint32, Uint32, Pointer<Uint32>, Uint32)
+>(symbol: 'gpu_engine_plan_chain_colour')
+external int planChainColour(
   Pointer<Planned> plan,
   int chain,
-  Pointer<Uint32> tables,
-  Pointer<Int32> paper,
-);
-
-@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
-  symbol: 'gpu_engine_plan_chain_bright',
-)
-external int planChainBright(
-  Pointer<Planned> plan,
-  int chain,
-  Pointer<Uint32> bright,
-);
-
-@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
-  symbol: 'gpu_engine_plan_chain_gradient',
-)
-external int planChainGradient(
-  Pointer<Planned> plan,
-  int chain,
-  Pointer<Uint32> gradient,
-);
-
-@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
-  symbol: 'gpu_engine_plan_chain_noise',
-)
-external int planChainNoise(
-  Pointer<Planned> plan,
-  int chain,
-  Pointer<Uint32> noise,
-);
-
-@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
-  symbol: 'gpu_engine_plan_chain_cast',
-)
-external int planChainCast(
-  Pointer<Planned> plan,
-  int chain,
-  Pointer<Uint32> cast,
+  int law,
+  Pointer<Uint32> words,
+  int count,
 );
 
 @Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>, Uint32)>(

@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use super::part::{Part, Pixels};
 use super::tests::lens;
-use super::{Against, Chain, ChainRead, Chained, MapTiles, Op, Put, Stored, laid_as, tiles_of};
+use super::{Against, Chain, ChainRead, Chained, Colour, MapTiles, Op, Put, Stored, laid_as, tiles_of};
 use crate::kernels::blend::mode::SCREEN;
 use crate::kernels::composite::held::HeldChains;
 use crate::kernels::composite::tests::{Pool, contrast, pixel_at, rig, texel};
@@ -78,7 +78,7 @@ fn lines() -> [Vec<LinePass>; 3] {
 }
 
 fn matrix() -> Op<'static> {
-    Op::Matrix(matrix_words(&contrast()).expect("a matrix in range"))
+    Op::Colour(Colour::Matrix(matrix_words(&contrast()).expect("a matrix in range")))
 }
 
 /// Chains of every op that reads round a pixel, or lays against what an op
@@ -88,13 +88,13 @@ fn chains() -> Vec<(String, Vec<Op<'static>>)> {
     let past = |[left, top, right, bottom]: Pixels| [left - 20, top - 20, right + 20, bottom + 20];
     let decal = |way| gaussian(way, PAPER, Edge::Nothing, past(PAPER));
     let back = |back| Against::Back(back);
-    let cast = Op::Cast([0x0020_4080, 60000, 37, -21i32 as u32]);
+    let cast = Op::Colour(Colour::Cast([0x0020_4080, 60000, 37, -21i32 as u32]));
     let mut chains = vec![
         ("a Gaussian putting past its picture".into(), vec![decal(near)]),
         ("one of two passes a way".into(), vec![decal(far)]),
         ("a colour between two".into(), vec![decal(near), matrix(), decal(near)]),
         ("a glow's".into(), vec![
-            Op::Bright([0, 20000, 30000]),
+            Op::Colour(Colour::Bright([0, 20000, 30000])),
             decal(near),
             Op::Glow { glow: GLOW, against: back(2) },
         ]),
@@ -199,7 +199,7 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     assert_eq!(read_for(vec![decal(), matrix(), decal()], ask), (Some([186, 88, 224, 116]), (1, 0, 1, 1)));
     let far = on_the_paper((30.0, 90), Edge::Repeat);
     assert_eq!(read_for(vec![far], ask), (Some([110, 11, 300, 193]), (0, 0, 3, 2)));
-    let cast = Op::Cast([0, WHOLE - 1, 137, -21i32 as u32]);
+    let cast = Op::Colour(Colour::Cast([0, WHOLE - 1, 137, -21i32 as u32]));
     assert_eq!(read_for(vec![cast.clone()], ask), (Some([63, 121, 73, 125]), (0, 0, 2, 1)));
     let shadowed = Op::Glow { glow: GLOW, against: Against::Back(1) };
     assert_eq!(read_for(vec![cast, shadowed], ask), (Some([63, 100, 210, 125]), (0, 0, 2, 1)));
@@ -258,7 +258,8 @@ fn a_chain_kept_or_run_apart_runs_whole() {
     let landed = Chained { ops: vec![lens, Op::Put(Put::Landed(0)), matrix()], rect: RECT, held: None };
     let part = landed.asked(ask).expect("asked");
     assert_eq!((tiles_of(part.chained.rect).len(), part.reads), (1, None));
-    assert!(matches!(part.chained.ops[..], [Op::Put(_), Op::Matrix(_)]), "what comes before it is run by none");
+    let runs = &part.chained.ops[..];
+    assert!(matches!(runs, [Op::Put(_), Op::Colour(Colour::Matrix(_))]), "what comes before it is run by none");
 }
 
 // A chain nothing is asked of is not run — but for one that keeps what it

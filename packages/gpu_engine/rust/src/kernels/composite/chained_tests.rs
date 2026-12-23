@@ -16,6 +16,7 @@ use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::tests::lens;
 use crate::kernels::chain::{Against, Chain, ChainRead, Chained, MapTiles, Op, Put, Stored, laid_as, tiles_of};
 use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::Focus;
@@ -76,7 +77,7 @@ fn gaussian(rect: TileRect, sigmas: (f64, f64), reaches: (u32, u32)) -> Op<'stat
 
 /// A blur, then a colour matrix between it and the final paint.
 pub(super) fn blurred() -> Vec<Op<'static>> {
-    vec![gaussian(RECT, (1.0, 0.7), (3, 2)), Op::Matrix(*matrix())]
+    vec![gaussian(RECT, (1.0, 0.7), (3, 2)), Op::Colour(Colour::Matrix(*matrix()))]
 }
 
 /// A blur along the rows alone.
