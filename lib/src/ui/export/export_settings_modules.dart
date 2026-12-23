@@ -14,7 +14,8 @@ import '../theme/app_theme.dart';
 import '../timeline/layer_label_controls.dart'
     show layerStepLabel;
 import '../widgets/app_window.dart';
-import '../widgets/number_pad.dart' show NumberPadField;
+import '../widgets/number_pad_field.dart';
+import '../widgets/value_hands.dart' show ValuePencil;
 import '../text/app_strings.dart';
 import '../text/label_words_scope.dart';
 import '../text/model_vocabulary.dart' show LayerMarkWords;
@@ -1440,7 +1441,7 @@ class ExportSequenceNamingModule extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         SizedBox(
-          width: 64,
+          width: 64 + ValuePencil.reach,
           child: _DigitsField(
             keyValue: 'export-naming-digits-field',
             digits: naming.digits,
@@ -1485,7 +1486,6 @@ class _DigitsFieldState extends State<_DigitsField> {
   Widget build(BuildContext context) {
     return AppWindowField(
       label: AppText.strings.exDigits,
-      // Typed on the number pad under the box (F-683-Q1 b).
       child: NumberPadField(
         keyValue: widget.keyValue,
         controller: _controller,

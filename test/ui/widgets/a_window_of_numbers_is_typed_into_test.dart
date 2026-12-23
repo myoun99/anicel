@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/frame_count_window.dart';
 
+import '../../helpers/number_box.dart';
 import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/text_finders.dart';
 
@@ -34,6 +36,7 @@ void main() {
     final answers = <Object?>[];
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildAppTheme(),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -93,6 +96,14 @@ void main() {
       await tester.sendKeyEvent(key);
       await tester.pump();
     }
+  }
+
+  /// Enter with the keyboard on a field: the window leaves the key to it,
+  /// and the field's own action answers.
+  Future<void> enterInAField(WidgetTester tester) async {
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
   }
 
   const enter = LogicalKeyboardKey.enter;
@@ -318,26 +329,31 @@ void main() {
       ),
     ]) {
       String side(WidgetTester tester, String which) =>
-          shown(tester, '$prefix-$which-field');
-      bool lit(WidgetTester tester, String which) => tester
-          .widget<InputDecorator>(
+          theBoxsNumber(tester, '$prefix-$which-field');
+      (bool, bool) lit(WidgetTester tester) => (
+        theBoxIsLit(tester, '$prefix-width-field'),
+        theBoxIsLit(tester, '$prefix-height-field'),
+      );
+      bool typedInto(WidgetTester tester, String which) => tester
+          .widget<EditableText>(
             find.descendant(
               of: find.byKey(ValueKey<String>('$prefix-$which-field')),
-              matching: find.byType(InputDecorator),
+              matching: find.byType(EditableText),
             ),
           )
-          .isFocused;
+          .focusNode
+          .hasFocus;
 
       testWidgets('🎯$prefix: the width, Enter, and the height as it stood '
           'until it is typed', (tester) async {
         final answers = await open(tester, ask);
-        expect((lit(tester, 'width'), lit(tester, 'height')), (true, false));
+        expect(lit(tester), (true, false));
         await type(tester, [...typed, enter]);
         expect(
           (side(tester, 'width'), side(tester, 'height')),
           ('640', '1080'),
         );
-        expect((lit(tester, 'width'), lit(tester, 'height')), (false, true));
+        expect(lit(tester), (false, true));
         await type(tester, [three, six, zero, enter]);
         await tester.pumpAndSettle();
         expect(answers, [const CanvasSize(width: 640, height: 360)]);
@@ -351,17 +367,98 @@ void main() {
         expect(answers, isEmpty, reason: '0 × 1080 is no size');
         expect(side(tester, 'width'), '0');
 
-        await tester.tap(
-          find.byKey(ValueKey<String>('$prefix-width-field')),
-        );
-        await tester.pumpAndSettle();
-        expect(theNumberPadsNumber, findsOneWidget);
-        await type(tester, [...typed, enter]);
-        await tester.pumpAndSettle();
-        expect(side(tester, 'width'), '640');
-        await type(tester, [enter]);
+        await typeInTheBox(tester, '$prefix-width-field', '640');
+        await enterInAField(tester);
+        await enterInAField(tester);
         await tester.pumpAndSettle();
         expect(answers, [const CanvasSize(width: 640, height: 1080)]);
+      });
+
+      testWidgets('🎯$prefix: typed in its boxes, Enter hands the keyboard on '
+          'to the height, all of it selected, and from there applies', (
+        tester,
+      ) async {
+        final answers = await open(tester, ask);
+        await typeInTheBox(tester, '$prefix-width-field', '640');
+        expect(typedInto(tester, 'width'), isTrue);
+        expect(lit(tester), (true, false));
+
+        await enterInAField(tester);
+        await tester.pump();
+        expect(answers, isEmpty);
+        expect(typedInto(tester, 'height'), isTrue);
+        expect(lit(tester), (false, true));
+        final height = tester.widget<TextField>(
+          find.byKey(ValueKey<String>('$prefix-height-field')),
+        );
+        expect(
+          height.controller!.selection,
+          const TextSelection(baseOffset: 0, extentOffset: 4),
+        );
+
+        await tester.enterText(
+          find.byKey(ValueKey<String>('$prefix-height-field')),
+          '360',
+        );
+        await enterInAField(tester);
+        await tester.pumpAndSettle();
+        expect(answers, [const CanvasSize(width: 640, height: 360)]);
+      });
+
+      testWidgets('$prefix: with the keyboard on a box a digit is the box\'s '
+          'alone, and an Enter held in it goes on to no other', (
+        tester,
+      ) async {
+        final answers = await open(tester, ask);
+        await pressTheBox(tester, '$prefix-width-field');
+        expect(await tester.sendKeyEvent(six), isFalse);
+        expect(side(tester, 'width'), '1920', reason: 'no window typed it');
+
+        await tester.sendKeyDownEvent(enter);
+        expect(await tester.sendKeyRepeatEvent(enter), isTrue);
+        await tester.sendKeyUpEvent(enter);
+        await tester.pump();
+        expect(typedInto(tester, 'width'), isTrue);
+        expect(answers, isEmpty);
+      });
+
+      testWidgets('$prefix: the height typed on its pad is the one box lit '
+          'under it', (tester) async {
+        final answers = await open(tester, ask);
+        await tester.tap(
+          find.byKey(ValueKey<String>('$prefix-height-field-edit')),
+        );
+        await tester.pumpAndSettle();
+        expect(lit(tester), (false, true));
+        await pressThePadsKey(tester, '7');
+        await pressThePadsKey(tester, 'enter');
+        expect(side(tester, 'height'), '7');
+        expect(answers, isEmpty, reason: 'the ✓ is the pad\'s');
+      });
+
+      testWidgets('$prefix: a press beside the boxes gives the keyboard back '
+          'to the window — its digits go to the box last typed into', (
+        tester,
+      ) async {
+        final answers = await open(tester, ask);
+        await typeInTheBox(tester, '$prefix-height-field', '360');
+        final window = tester.getRect(
+          find.byKey(ValueKey<String>('$prefix-dialog')),
+        );
+        final body = tester.getRect(
+          find.byKey(ValueKey<String>('$prefix-width-field')),
+        );
+        await tester.tapAt(
+          Offset(window.center.dx, body.top - 6),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        expect(typedInto(tester, 'height'), isFalse);
+        expect(lit(tester), (false, true));
+
+        await type(tester, [two, zero, enter]);
+        await tester.pumpAndSettle();
+        expect(answers, [const CanvasSize(width: 1920, height: 20)]);
       });
     }
   });

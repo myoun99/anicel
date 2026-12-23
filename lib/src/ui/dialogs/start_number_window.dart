@@ -44,7 +44,12 @@ class _StartNumberWindowState extends State<StartNumberWindow> {
     void apply() => Navigator.of(context).pop(_start);
     return TypedNumbers(
       numbers: () => [
-        (keyValue: _startKey, onTyped: _setStart, startsAt: null),
+        (
+          keyValue: _startKey,
+          onTyped: _setStart,
+          startsAt: null,
+          keyboard: null,
+        ),
       ],
       onEnter: apply,
       child: AppWindow(

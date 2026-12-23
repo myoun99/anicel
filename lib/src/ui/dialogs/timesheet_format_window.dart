@@ -8,7 +8,8 @@ import '../../models/timesheet_sheet_kind.dart';
 import '../../models/user_sheet_form.dart';
 import '../../services/sheet_form_library.dart';
 import '../widgets/app_tooltip.dart';
-import '../widgets/number_pad.dart' show NumberPadField;
+import '../widgets/number_pad_field.dart';
+import '../widgets/value_hands.dart' show ValuePencil;
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
 import 'dialog_verb.dart';
@@ -348,13 +349,12 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
             AppTooltip(
               message: strings.sheetStretchLineHelp,
               child: SizedBox(
-                width: 72,
-                // Typed on the number pad under the box (F-683-Q1 b).
+                width: 72 + ValuePencil.reach,
                 child: NumberPadField(
                   keyValue: '$keyValue-threshold',
                   controller: line.n,
                   enabled: line.on,
-                  decoration: const InputDecoration(prefixText: 'N  '),
+                  prefixText: 'N  ',
                 ),
               ),
             ),

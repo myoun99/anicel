@@ -22,7 +22,7 @@ import 'package:anicel/src/ui/menu/project_settings_menu.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
-import '../../helpers/number_pad_keyboard.dart';
+import '../../helpers/number_box.dart';
 
 void main() {
   late EditorSessionManager session;
@@ -244,8 +244,8 @@ void main() {
     await pumpMenu(tester, of: manager);
     await openRow(tester, 'project-settings-camera-size');
 
-    await typeInTheCell(tester, 'camera-size-width-field', '960');
-    await typeInTheCell(tester, 'camera-size-height-field', '430');
+    await typeInTheBox(tester, 'camera-size-width-field', '960');
+    await typeInTheBox(tester, 'camera-size-height-field', '430');
     await tester.pump();
     await tester.tap(
       find.byKey(const ValueKey<String>('camera-size-apply-button')),
@@ -279,6 +279,25 @@ void main() {
     expect(session.projectAudio.projectAudioSampleRate, before);
   });
 
+  testWidgets('Enter in the box of a rate of one\'s own applies it — the '
+      'rate typed, in one frame with its last digit', (tester) async {
+    await pumpMenu(tester);
+    await openRow(tester, 'project-settings-fps');
+
+    await typeInTheBox(tester, 'project-fps-field', '2');
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('project-fps-field')),
+      '25',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(
+      session.projectSettings.projectFrameRate,
+      const ProjectFrameRate.integer(25),
+    );
+  });
+
   // 🐛F-355: a 全角 IME's draft is not changed under it, so the rate reads
   // its numerals half-width — the Apply pressed before the IME commits.
   testWidgets('a rate of one\'s own typed as a 全角 draft applies', (
@@ -287,7 +306,7 @@ void main() {
     await pumpMenu(tester);
     await openRow(tester, 'project-settings-fps');
 
-    await draftInTheCell(tester, 'project-fps-field', '２５');
+    await draftInTheBox(tester, 'project-fps-field', '２５');
     await tester.tap(find.byKey(const ValueKey<String>('project-fps-apply')));
     await tester.pumpAndSettle();
 

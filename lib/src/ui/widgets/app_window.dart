@@ -16,6 +16,7 @@ import 'package:flutter/rendering.dart'
         ContainerRenderObjectMixin,
         RenderBoxContainerDefaultsMixin,
         RenderProxyBox;
+import 'package:flutter/services.dart' show TextInputFormatter;
 
 import '../layout/device_grid.dart';
 import '../layout/device_grid_scroll_controller.dart';
@@ -1089,7 +1090,16 @@ class AppWindowTextField extends StatelessWidget {
     this.errorText,
     this.multiline = false,
     this.onChanged,
+    this.onEnter,
     this.trailing,
+    this.focusNode,
+    this.selectAllOnFocus,
+    this.keyboardType,
+    this.formatters = const [],
+    this.prefixText,
+    this.style,
+    this.textAlign = TextAlign.start,
+    this.lit = false,
   });
 
   /// The cap; null stands the field alone ([AppWindowField.label]).
@@ -1106,22 +1116,54 @@ class AppWindowTextField extends StatelessWidget {
   final bool multiline;
   final ValueChanged<String>? onChanged;
 
+  /// What Enter does here in place of the window's press.
+  final VoidCallback? onEnter;
+
   /// What stands at the field's right, as wide as it is — a file name's
   /// extension.
   final Widget? trailing;
 
+  final FocusNode? focusNode;
+
+  /// Whether all of the text is selected as the field is given the keyboard
+  /// by no press; null as the platform has it.
+  final bool? selectAllOnFocus;
+
+  /// What a number's field has besides (`NumberPadField`): its keyboard, what
+  /// it takes of what is typed ([typedText]), what stands before it in the
+  /// box, and how it is written.
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter> formatters;
+  final String? prefixText;
+  final TextStyle? style;
+  final TextAlign textAlign;
+
+  /// Whether the box is drawn as one the keyboard is on, with it elsewhere.
+  final bool lit;
+
   @override
   Widget build(BuildContext context) {
-    final press = AppWindow.enterOf(context);
+    final press = onEnter ?? AppWindow.enterOf(context);
     final field = TextField(
       key: fieldKey,
       controller: controller,
+      focusNode: focusNode,
+      selectAllOnFocus: selectAllOnFocus,
       autofocus: autofocus,
       enabled: enabled,
       minLines: multiline ? 8 : 1,
       maxLines: multiline ? 12 : 1,
-      keyboardType: multiline ? TextInputType.multiline : null,
-      decoration: InputDecoration(hintText: hint, errorText: errorText),
+      keyboardType: multiline ? TextInputType.multiline : keyboardType,
+      style: style,
+      textAlign: textAlign,
+      decoration: InputDecoration(
+        hintText: hint,
+        errorText: errorText,
+        prefixText: prefixText,
+        enabledBorder: lit
+            ? Theme.of(context).inputDecorationTheme.focusedBorder
+            : null,
+      ),
       onChanged: onChanged,
       // ⛔Enter does not let go of the keyboard — the in-place field's law
       // ([InlineEditField], F-353). A stock field lets go of it on Enter,
@@ -1131,7 +1173,7 @@ class AppWindowTextField extends StatelessWidget {
       // layer name windows). Closed, the window takes the field with it.
       onEditingComplete: () {},
       onSubmitted: press == null ? null : (_) => press(),
-      inputFormatters: typedText(),
+      inputFormatters: typedText(formatters),
     );
     final trailing = this.trailing;
     return AppWindowField(

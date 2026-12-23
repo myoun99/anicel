@@ -4,10 +4,11 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/dialogs/size_fields_row.dart';
+import 'package:anicel/src/ui/shortcuts/focused_text_field.dart';
 import 'package:anicel/src/ui/timeline/layer_opacity_field.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 
-import '../../helpers/number_pad_keyboard.dart';
+import '../../helpers/number_box.dart';
 
 /// Shared widgets the audit pulled out of copies, none named by a test
 /// (2026-09-05). ↩️Three: the third, a panel's header row, went with the
@@ -29,11 +30,7 @@ void main() {
   );
 
   group('the size fields row', () {
-    // 🗣️F-683-Q1 b (유저 2026-12-10): 「상자 칸은 그대로, 칸을 누르면 그
-    // 아래 넘버패드」. ↩️The width took the keyboard as its window opened;
-    // its windows open on their yes now, as every window does (F-638).
-    testWidgets('a size is typed on the number pad under its box — digits '
-        'alone — and no box takes the keyboard as it opens', (tester) async {
+    testWidgets('no box takes the keyboard as it opens', (tester) async {
       final width = TextEditingController(text: '1920');
       final height = TextEditingController(text: '1080');
       addTearDown(width.dispose);
@@ -49,24 +46,8 @@ void main() {
         ),
       );
 
-      // The box it stood in: the theme's, lit while its pad is open.
-      bool boxLit() => tester
-          .widget<InputDecorator>(
-            find.descendant(
-              of: find.byKey(const ValueKey<String>('canvas-width-field')),
-              matching: find.byType(InputDecorator),
-            ),
-          )
-          .isFocused;
-      expect(find.byType(EditableText), findsNothing, reason: 'no field');
-      expect(boxLit(), isFalse);
-      await tester.tap(find.byKey(const ValueKey<String>('canvas-width-field')));
-      await tester.pumpAndSettle();
-      expect(theNumberPadsNumber, findsOneWidget, reason: 'its pad');
-      expect(thePadsLitKeys(tester), (minus: false, point: false));
-      expect(boxLit(), isTrue);
-      await pressThePadsKey(tester, 'enter');
-      expect(boxLit(), isFalse);
+      expect(find.byType(EditableText), findsNWidgets(2));
+      expect(focusedTextField(), isNull);
     });
 
     testWidgets('the key prefix names BOTH fields, so two windows on screen '
@@ -113,7 +94,7 @@ void main() {
         ),
       );
 
-      await typeInTheCell(tester, 'canvas-width-field', '-12.5a');
+      await typeInTheBox(tester, 'canvas-width-field', '-12.5a');
 
       expect(width.text, '125');
     });
@@ -135,8 +116,8 @@ void main() {
         ),
       );
 
-      await typeInTheCell(tester, 'canvas-width-field', '8');
-      await typeInTheCell(tester, 'canvas-height-field', '9');
+      await typeInTheBox(tester, 'canvas-width-field', '8');
+      await typeInTheBox(tester, 'canvas-height-field', '9');
 
       expect(changes, 2);
     });

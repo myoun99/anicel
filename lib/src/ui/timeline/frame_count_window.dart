@@ -120,6 +120,7 @@ class _FrameCountWindowState extends State<_FrameCountWindow> {
         keyValue: '${widget.keyPrefix}${number.keySuffix}-field',
         onTyped: (typed) => setState(() => _count = number.countOf(typed)),
         startsAt: index == 0 ? null : 0,
+        keyboard: null,
       ),
   ];
 

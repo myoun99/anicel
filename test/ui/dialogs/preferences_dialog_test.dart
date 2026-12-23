@@ -14,6 +14,7 @@ import 'package:anicel/src/models/audio_sync_settings.dart';
 
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/ime_draft.dart';
+import '../../helpers/number_box.dart';
 import '../../helpers/number_pad_keyboard.dart';
 
 /// SAVE-1: the unified Preferences dialog — sections switch in place and
@@ -297,41 +298,63 @@ void main() {
       'the fallback while no device is open', (tester) async {
     await pumpPreferences(tester, initialSection: PreferencesSection.audio);
 
-    // Typed on the number pad under its box (F-683-Q1 b).
+    // Typed in its box (F-746), and set once it is meant: Enter, the pad's
+    // ✓, or the keyboard gone from it.
     const offset = 'settings-av-offset-field';
-    final typing = find.byKey(const ValueKey<String>('$offset-input'));
-    await typeInTheCell(tester, offset, '120');
-    expect(session.appSettings.audioSyncSettings.value.offset, 120);
+    Future<void> enter() async {
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    int set() => session.appSettings.audioSyncSettings.value.offset;
+    await typeInTheBox(tester, offset, '120');
+    expect(set(), 0, reason: 'still being typed');
+    expect(
+      (tester.testTextInput.setClientArgs!['inputType']
+          as Map<String, dynamic>)['signed'],
+      isTrue,
+      reason: 'a keyboard with a minus',
+    );
+    await enter();
+    expect(set(), 120);
     expect(session.appSettings.audioSyncSettings.value.unit, AvOffsetUnit.milliseconds);
 
     // 🐛F-355: a 全角 IME's draft is not changed under it — the offset reads
     // its numerals half-width, its minus too; what the IME commits shows
     // half-width.
-    await openTheCellsKeyboard(tester, offset);
-    expect(thePadsLitKeys(tester), (minus: true, point: false));
-    await composeDraft(tester, typing, '－３０');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    expect(session.appSettings.audioSyncSettings.value.offset, -30);
-    await openTheCellsKeyboard(tester, offset);
-    await composeDraft(tester, typing, '－２０');
+    await draftInTheBox(tester, offset, '－３０');
+    await enter();
+    expect(set(), -30);
+    await draftInTheBox(tester, offset, '－２０');
     await commitDraft(tester, '－２０');
-    expect(tester.widget<TextField>(typing).controller!.text, '-20');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    expect(theBoxsNumber(tester, offset), '-20');
+    await enter();
+
+    // Its pencil's pad takes a minus and no point; a lone minus is no
+    // number, and the box shows the offset there is.
+    await tester.tap(find.byKey(const ValueKey<String>('$offset-edit')));
     await tester.pumpAndSettle();
+    expect(thePadsLitKeys(tester), (minus: true, point: false));
+    await pressThePadsKey(tester, '7');
+    await pressThePadsKey(tester, 'enter');
+    expect(set(), 7);
+    await typeInTheBox(tester, offset, '-');
+    await enter();
+    expect((set(), theBoxsNumber(tester, offset)), (7, '7'));
 
     // A typo-sized value clamps instead of being accepted as a "setup"
-    // (5000 ms of shift would just look like a sync bug).
-    await typeInTheCell(tester, offset, '5000');
-    expect(
-      session.appSettings.audioSyncSettings.value.offset,
-      AudioSyncSettings.maxMilliseconds,
-    );
-    expect(
-      theBoxsNumber(tester, offset),
-      '${AudioSyncSettings.maxMilliseconds}',
-      reason: 'the box shows the value it clamped to',
-    );
+    // (5000 ms of shift would just look like a sync bug) — the second time
+    // too, where it sets nothing.
+    for (var times = 0; times < 2; times += 1) {
+      await typeInTheBox(tester, offset, '5000');
+      await enter();
+      expect(set(), AudioSyncSettings.maxMilliseconds);
+      expect(
+        theBoxsNumber(tester, offset),
+        '${AudioSyncSettings.maxMilliseconds}',
+        reason: 'the box shows the value it clamped to',
+      );
+    }
 
     // Switching units keeps the typed number, re-clamped for the unit.
     await tester.tap(
