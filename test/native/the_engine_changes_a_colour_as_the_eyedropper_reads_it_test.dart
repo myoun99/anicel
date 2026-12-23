@@ -17,10 +17,11 @@ import '../helpers/a_row_laid_on_the_engine.dart';
 
 /// 🚨fx Change Color, Change to Color and Leave Color are written twice — the
 /// engine's `change.wgsl` over a picture, `ColorChange.through` over the one
-/// pixel the eyedropper reads — in integers, from the same words: the byte
-/// the one lays is the byte the other reads, for every way a colour is
-/// chosen and changed (the-fx-list-grows-on-its-laid-floor, 유저
-/// 2026-12-22).
+/// pixel the eyedropper reads —, and so are Color Balance (HLS) and what
+/// Invert turns over in HLS (`hls.wgsl`, `HlsChange.through`): in integers,
+/// from the same words, the byte the one lays is the byte the other reads,
+/// for every way a colour is chosen and changed
+/// (the-fx-list-grows-on-its-laid-floor, 유저 2026-12-22).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -65,6 +66,22 @@ void main() {
   }
 
   final changes = <String, (EffectKind, Map<String, double>)>{
+    'moved in HLS': (EffectKind.colorBalanceHls, {
+      'hlsHue': 77,
+      'hlsLightness': -31,
+      'hlsSaturation': 23,
+    }),
+    'lightened and dulled in HLS': (EffectKind.colorBalanceHls, {
+      'hlsHue': -163,
+      'hlsLightness': 13,
+      'hlsSaturation': -57,
+    }),
+    'all of an HLS turned over': (EffectKind.invert, {
+      'invertChannel': 4,
+      'invertBlend': 13,
+    }),
+    'a hue turned over': (EffectKind.invert, {'invertChannel': 5}),
+    'a saturation turned over': (EffectKind.invert, {'invertChannel': 7}),
     'turned by red, green and blue': (EffectKind.changeColor, {
       'hueTransform': 77,
       'colorToChange': 0xFFCC4D33 + 0.0,

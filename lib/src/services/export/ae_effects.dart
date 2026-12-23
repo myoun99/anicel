@@ -39,7 +39,8 @@ import 'ae_script.dart';
 ///   value a byte cannot tell (measured in After Effects 2027, 2026-12-22 —
 ///   `color_change.dart`, `channel_tables.dart`, `rec601Luminance`,
 ///   `fillMatrix`), and so are Color Balance and Exposure (2026-12-23,
-///   `channel_curves.dart`), Glow (2026-12-23, `glow.dart`) but for its two
+///   `channel_curves.dart`), Color Balance (HLS) and Invert (2026-12-23,
+///   `hls_change.dart`, `YiqPart`), Glow (2026-12-23, `glow.dart`) but for its two
 ///   colours, which AE reads off a table, up to three of 255 off, and
 ///   Leave Color and Gamma/Pedestal/Gain but for AE's own rounding to bytes
 ///   (`ColorChange.leave`, `PedestalCurve`).
@@ -60,8 +61,10 @@ AeEffect? aeEffectOf(
     EffectKind.hueSaturation => kin.hueSaturation(),
     EffectKind.levels => kin.levels(),
     EffectKind.colorBalance => kin.inOrder('ADBE Color Balance 2'),
+    EffectKind.colorBalanceHls => kin.inOrder('ADBE Color Balance (HLS)'),
     EffectKind.exposure => kin.exposure(),
     EffectKind.gammaPedestalGain => kin.inOrder('ADBE Gamma/Pedestal/Gain2'),
+    EffectKind.invert => kin.invert(),
     EffectKind.changeColor => kin.inOrder('ADBE Change Color'),
     EffectKind.changeToColor => kin.changeToColor(),
     EffectKind.leaveColor => kin.inOrder('ADBE Leave Color'),
@@ -221,6 +224,17 @@ class _AeKin {
         '${4 + channel.index * 7 + at}'.padLeft(4, '0'): value,
   });
 
+
+
+  /// AE's Channel counts the lines between its menu's groups: one after its
+  /// fourth word and one after every four from there.
+  AeEffect invert() => _ae('ADBE Invert', {
+    '0001': _number((at) {
+      final word = at.parameter('invertChannel').round();
+      return word + 1.0 + word ~/ 4;
+    }),
+    '0002': _same('invertBlend'),
+  });
 
   /// The Master's three from its third property, each channel's from five
   /// past the last one's, for a group's two marks stand between them.

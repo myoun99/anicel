@@ -115,6 +115,7 @@ void main() {
           ],
           [
             EffectKind.changeToColor,
+            EffectKind.invert,
             EffectKind.tint,
             EffectKind.fill,
             EffectKind.gradientRamp,

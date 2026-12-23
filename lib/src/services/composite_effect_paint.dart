@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
 import '../core/channel_curves.dart';
+import '../core/hls_change.dart';
 import '../core/channel_tables.dart';
 import '../core/color_change.dart';
 import '../core/color_gradient.dart';
@@ -335,6 +336,16 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     ),
     EffectKind.levels => _levelsPart(effect),
     EffectKind.colorBalance => _curvesPart(_balanceCurves(effect)),
+    EffectKind.colorBalanceHls => _PixelPart(
+      PaintedHls(
+        HlsChange.moved(
+          hueDegrees: effect.parameter('hlsHue'),
+          lightness: effect.parameter('hlsLightness') / 100,
+          saturation: effect.parameter('hlsSaturation') / 100,
+        ),
+      ),
+    ),
+    EffectKind.invert => _invertPart(effect),
     EffectKind.exposure => _curvesPart(_exposureCurves(effect)),
     EffectKind.gammaPedestalGain => _curvesPart([
       for (final channel in _colourChannels)
@@ -522,6 +533,47 @@ _PaintPart _levelsPart(ResolvedLayerEffect effect) {
       alpha: of(LevelsChannel.alpha),
     ),
   );
+}
+
+/// fx Invert, by the words of its Channel, in order.
+_PaintPart _invertPart(ResolvedLayerEffect effect) {
+  final laid = 1 - effect.parameter('invertBlend') / 100;
+  if (laid <= 0) {
+    return const _NoPart();
+  }
+  // As a tint, AE's: of what a pixel holds after the effect before it.
+  _PaintPart colour(List<double> matrix) => _colourPart(
+    effect,
+    lerpColorMatrixFromIdentity(matrix, laid),
+    ofWhatShows: true,
+  );
+  _PaintPart inHls({
+    bool hue = false,
+    bool lightness = false,
+    bool saturation = false,
+  }) => _PixelPart(
+    PaintedHls(
+      HlsChange.turnedOver(
+        hue: hue,
+        lightness: lightness,
+        saturation: saturation,
+        laid: laid,
+      ),
+    ),
+  );
+  return switch (effect.parameter('invertChannel').round()) {
+    // All of a YIQ turned over is all of its red, green and blue so.
+    0 || 8 => colour(invertedChannelsMatrix(const {0, 1, 2})),
+    final channel && < 4 => colour(invertedChannelsMatrix({channel - 1})),
+    4 => inHls(hue: true, lightness: true, saturation: true),
+    5 => inHls(hue: true),
+    6 => inHls(lightness: true),
+    7 => inHls(saturation: true),
+    final part && < 12 => colour(invertedYiqMatrix(YiqPart.values[part - 9])),
+    _ => _TablesPart(
+      ChannelTables.ofAlpha((alpha) => alpha + (1 - 2 * alpha) * laid),
+    ),
+  };
 }
 
 /// Red, green and blue as the ids of a parameter for each of them begin.
@@ -753,10 +805,26 @@ final class PaintedChange extends PaintedByPixel {
   ) => change.through(red, green, blue);
 }
 
+/// fx Color Balance (HLS), or fx Invert in HLS ([HlsChange]): what the
+/// engine runs (`Colour::Hls`).
+final class PaintedHls extends PaintedByPixel {
+  const PaintedHls(this.change);
+
+  final HlsChange change;
+
+  @override
+  ({int red, int green, int blue}) through(
+    int red,
+    int green,
+    int blue,
+    PixelOfPaper on,
+  ) => change.through(red, green, blue);
+}
+
 /// Each channel through a table of its own ([ChannelTables]) — fx Levels,
-/// Color Balance, Exposure and Gamma/Pedestal/Gain: what the engine runs
-/// (`Colour::Tables`). As a colour change it works on what shows, and is folded
-/// with no colour.
+/// Color Balance, Exposure and Gamma/Pedestal/Gain, and Invert's alpha: what
+/// the engine runs (`Colour::Tables`). As a colour change it works on what
+/// shows, and is folded with no colour.
 final class PaintedTables extends PaintedEffect {
   const PaintedTables(this.tables);
 

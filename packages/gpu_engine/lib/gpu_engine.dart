@@ -3366,6 +3366,9 @@ enum GpuColourLaw {
   /// R|G<<8|B<<16, how opaque it is there, of 65535 of the picture, and how
   /// many whole pixels to the right and down it falls.
   cast,
+
+  /// Every colour moved or turned over in HLS (`hls.wgsl`): 5 words.
+  hls,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C

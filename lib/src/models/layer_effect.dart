@@ -369,6 +369,47 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Color Balance (HLS): every colour's hue turned, its lightness
+  /// taken to white or to black and its saturation up or down, in HLS
+  /// (`HlsChange.moved`) — a grey stays one.
+  colorBalanceHls(
+    'colorBalanceHls',
+    label: 'Color Balance (HLS)',
+    parameters: [
+      EffectParameterSpec(
+        id: 'hlsHue',
+        label: 'Hue',
+        defaultValue: 0,
+        minimum: -1800,
+        maximum: 1800,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'hlsLightness',
+        label: 'Lightness',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'hlsSaturation',
+        label: 'Saturation',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   /// AE's Exposure: a picture's light made more or less, in stops, with an
   /// Offset over it and bent by a Gamma Correction (`ExposureCurve`) — the
   /// Master's three for red, green and blue alike, or each channel's own.
@@ -621,6 +662,60 @@ enum EffectKind {
     changesNothingAtItsDefaults: true,
     filtersSound: false,
     category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Invert: what its Channel names of every colour turned over — red,
+  /// green and blue, or one of them, HLS or a part of it, YIQ or a part of
+  /// it, or the alpha, which shows what is clear. Blend With Original of
+  /// what was is kept.
+  ///
+  /// Its names, menu and first values are AE's: it inverts as it is added.
+  invert(
+    'invert',
+    label: 'Invert',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'invertChannel',
+        label: 'Channel',
+        choices: [
+          EffectChoice(id: 'rgb', label: 'RGB'),
+          EffectChoice(id: 'red', label: 'Red'),
+          EffectChoice(id: 'green', label: 'Green'),
+          EffectChoice(id: 'blue', label: 'Blue'),
+          EffectChoice(id: 'hls', label: 'HLS'),
+          EffectChoice(id: 'hue', label: 'Hue'),
+          EffectChoice(id: 'lightness', label: 'Lightness'),
+          EffectChoice(id: 'saturation', label: 'Saturation'),
+          EffectChoice(id: 'yiq', label: 'YIQ'),
+          EffectChoice(id: 'luminance', label: 'Luminance'),
+          EffectChoice(
+            id: 'inPhaseChrominance',
+            label: 'In Phase Chrominance',
+          ),
+          EffectChoice(
+            id: 'quadratureChrominance',
+            label: 'Quadrature Chrominance',
+          ),
+          EffectChoice(id: 'alpha', label: 'Alpha'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'invertBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.channel,
   ),
 
   /// AE's Leave Color: every colour but those like its Color to Leave taken
@@ -2151,8 +2246,9 @@ enum EffectKind {
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
-  /// tint, the fill, the gradient ramp, the drop shadow and the glow, which
-  /// do as they are added what AE's do, the mask, which cuts by its shape
+  /// tint, the fill, the invert, the gradient ramp, the drop shadow and the
+  /// glow, which do as they are added what AE's do, the mask, which cuts by
+  /// its shape
   /// once one is drawn, and a plugin's, whose defaults are the plugin's to
   /// mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
@@ -2214,9 +2310,11 @@ enum EffectKind {
     changeColor ||
     changeToColor ||
     colorBalance ||
+    colorBalanceHls ||
     exposure ||
     gammaPedestalGain ||
     hueSaturation ||
+    invert ||
     leaveColor ||
     levels ||
     tint ||
@@ -2249,7 +2347,7 @@ enum EffectKind {
     brightnessContrast || hueSaturation || tint || fill => false,
     changeColor || changeToColor || leaveColor => false,
     levels || exposure || gammaPedestalGain => false,
-    colorBalance || gradientRamp => false,
+    colorBalance || colorBalanceHls || invert || gradientRamp => false,
     blur || directionalBlur || radialBlur => false,
     noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
@@ -2301,6 +2399,7 @@ enum EffectKind {
 /// (`EffectCategoryWords`, keyed by [name] in the string tables).
 enum EffectCategory {
   blurAndSharpen(label: 'Blur & Sharpen'),
+  channel(label: 'Channel'),
   colorCorrection(label: 'Color Correction'),
   generate(label: 'Generate'),
   keying(label: 'Keying'),

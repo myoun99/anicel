@@ -15,6 +15,7 @@
 library;
 
 import 'argb_channels.dart';
+import 'double_hexcone.dart';
 
 /// What chooses a colour ([ColorChange.by]): how far it is from the one
 /// named.
@@ -29,14 +30,6 @@ enum ColorChoice {
   chroma,
 }
 
-/// Six sextants of a hue, 2^16 each.
-const int _turn = 6 << 16;
-
-/// White's lightness: a colour's highest and lowest channel together.
-const int _white = 2 * 65535;
-
-/// The whole of a share, and of a saturation.
-const int _one = 1 << 16;
 
 /// The first word's bits: which choice — the last by hue, lightness and
 /// saturation each on its own —, and what becomes of it.
@@ -50,6 +43,8 @@ const int _setsSaturation = 1 << 6;
 const int _movesAsChosen = 1 << 7;
 const int _toItsGrey = 1 << 8;
 
+/// Where a colour lies in HLS, how far its channels lie apart said as a
+/// share of the most they do at its lightness ([mostChroma]).
 typedef _Hls = ({int hue, int light, int saturation});
 
 /// A colour change as the engine runs it.
@@ -79,9 +74,9 @@ final class ColorChange {
       named: chosen,
       reach: _reachOf(choice, tolerance, softness),
       made: [
-        _shortWay((hueDegrees / 360 * _turn).round()),
-        (lightness * _white).round(),
-        (saturation * _one).round(),
+        hueTurnOf(hueDegrees),
+        (lightness * hlsWhite).round(),
+        (saturation * wholeShare).round(),
       ],
     );
   }
@@ -107,7 +102,7 @@ final class ColorChange {
     how: choice.index | _inverted | _toItsGrey,
     named: kept,
     reach: _reachOf(choice, tolerance, softness),
-    made: [(amount * _one).round(), 0, 0],
+    made: [(amount * wholeShare).round(), 0, 0],
   );
 
   /// Change to Color: the colours like [from] made [to]'s hue — and its
@@ -129,15 +124,15 @@ final class ColorChange {
     bool transforms = false,
     bool showsTheChoice = false,
   }) {
-    final source = _hlsOf(_wide(argbAsRgbWord(from)));
-    final target = _hlsOf(_wide(argbAsRgbWord(to)));
+    final source = _liesAt(_wide(argbAsRgbWord(from)));
+    final target = _liesAt(_wide(argbAsRgbWord(to)));
     final sets =
         _setsHue |
         (light ? _setsLight : 0) |
         (saturated ? _setsSaturation : 0);
     final made = transforms
         ? (
-            hue: _shortWay(target.hue - source.hue),
+            hue: shorterTurn(target.hue - source.hue),
             light: target.light - source.light,
             saturation: target.saturation - source.saturation,
           )
@@ -149,10 +144,10 @@ final class ColorChange {
           (transforms ? _movesAsChosen : sets),
       named: from,
       reach: [
-        (hueTolerance * (_turn >> 1)).round(),
-        (lightnessTolerance * 8 * _white).round(),
-        (saturationTolerance * 8 * _one).round(),
-        (softness * _one).round(),
+        (hueTolerance * (hueTurn >> 1)).round(),
+        (lightnessTolerance * 8 * hlsWhite).round(),
+        (saturationTolerance * 8 * wholeShare).round(),
+        (softness * wholeShare).round(),
       ],
       made: [
         made.hue,
@@ -168,7 +163,7 @@ final class ColorChange {
     required List<int> reach,
     required List<int> made,
   }) {
-    final at = _hlsOf(_wide(argbAsRgbWord(named)));
+    final at = _liesAt(_wide(argbAsRgbWord(named)));
     return ColorChange._([
       how,
       argbAsRgbWord(named),
@@ -191,7 +186,7 @@ final class ColorChange {
     final (:reach, :fade) = switch (choice) {
       ColorChoice.rgb => (reach: 3 * _square(tolerance * 4096), fade: 1 << 25),
       ColorChoice.hue => (
-        reach: _square(tolerance * 256 / 255 * (_turn >> 3)),
+        reach: _square(tolerance * 256 / 255 * (hueTurn >> 3)),
         fade: 2814880000,
       ),
       // Its distances are whole numbers, and one just at the tolerance is
@@ -213,11 +208,6 @@ final class ColorChange {
 
   static double _square(double value) => value * value;
 
-  /// A turn as the shorter way round to the same hue.
-  static int _shortWay(int turn) {
-    final on = turn % _turn;
-    return on < _turn >> 1 ? on : on - _turn;
-  }
 
   /// The channels of [rgb], a word as the engine reads a colour
   /// ([argbAsRgbWord]), on the 16-bit scale.
@@ -231,10 +221,10 @@ final class ColorChange {
   ({int red, int green, int blue}) through(int red, int green, int blue) {
     final colour = [red, green, blue];
     final how = words[0];
-    final at = _hlsOf(colour);
+    final at = _liesAt(colour);
     var chosen = _chosen(colour, at);
     if (how & _inverted != 0) {
-      chosen = _one - chosen;
+      chosen = wholeShare - chosen;
     }
     if (how & _showsTheChoice != 0) {
       final seen = chosen - (chosen >> 16);
@@ -243,11 +233,11 @@ final class ColorChange {
     if (chosen == 0) {
       return (red: red, green: green, blue: blue);
     }
-    final [r, g, b] = _toward(
+    final [r, g, b] = movedToward(
       colour,
       how & _toItsGrey != 0
-          ? _toward(colour, List.filled(3, _brightness(colour)), words[9])
-          : _rgbOf(_made(at, chosen)),
+          ? movedToward(colour, List.filled(3, _brightness(colour)), words[9])
+          : _colourOf(_made(at, chosen)),
       chosen,
     );
     return (red: r, green: g, blue: b);
@@ -258,70 +248,24 @@ final class ColorChange {
   static int _brightness(List<int> colour) =>
       (299 * colour[0] + 587 * colour[1] + 114 * colour[2] + 500) ~/ 1000;
 
-  /// [x] of [whole], [x] at most it, in 2^16ths.
-  static int _share(int x, int whole) {
-    final down = whole.bitLength > 16 ? whole.bitLength - 16 : 0;
-    final all = whole >> down;
-    return (((x >> down) << 16) + (all >> 1)) ~/ all;
-  }
-
-  /// As much of [x] as [share] of 2^16 is.
-  static int _part(int x, int share) => (x * share + 0x8000) >> 16;
-
-  /// [value] moved [share] of the way [by] says, to either side alike.
-  static int _moved(int value, int by, int share) =>
-      by < 0 ? value - _part(-by, share) : value + _part(by, share);
-
-  /// [colour] moved [share] of the way to [made], a channel at a time.
-  static List<int> _toward(List<int> colour, List<int> made, int share) => [
-    for (final (channel, was) in colour.indexed)
-      _moved(was, made[channel] - was, share),
-  ];
-
-  static _Hls _hlsOf(List<int> colour) {
-    final [red, green, blue] = colour;
-    final high = _larger(red, _larger(green, blue));
-    final low = _smaller(red, _smaller(green, blue));
-    final light = high + low;
-    final chroma = high - low;
-    if (chroma == 0) {
-      return (hue: 0, light: light, saturation: 0);
-    }
-    int past(int sextant, int next, int before) => next >= before
-        ? (sextant << 16) + _share(next - before, chroma)
-        : ((sextant << 16) + _turn - _share(before - next, chroma)) % _turn;
+  static _Hls _liesAt(List<int> colour) {
+    final (:hue, :light, :chroma) = hlsOf(colour);
     return (
-      hue: high == red
-          ? past(0, green, blue)
-          : high == green
-          ? past(2, blue, red)
-          : past(4, red, green),
+      hue: hue,
       light: light,
-      saturation: _share(chroma, _smaller(light, _white - light)),
+      saturation: chroma == 0 ? 0 : shareOf(chroma, mostChroma(light)),
     );
   }
 
-  static List<int> _rgbOf(_Hls at) {
-    final chroma = _part(
-      _smaller(at.light, _white - at.light),
-      at.saturation,
-    );
-    int channel(int sextants) {
-      final hue = (at.hue + (sextants << 16)) % _turn;
-      final ramp = ((hue - (3 << 16)).abs() - _one).clamp(0, _one);
-      return (at.light - chroma + 1 + 2 * _part(chroma, ramp)) >> 1;
-    }
-
-    return [channel(0), channel(4), channel(2)];
-  }
-
-  static int _larger(int a, int b) => a > b ? a : b;
-
-  static int _smaller(int a, int b) => a < b ? a : b;
+  static List<int> _colourOf(_Hls at) => hlsColour((
+    hue: at.hue,
+    light: at.light,
+    chroma: partOf(mostChroma(at.light), at.saturation),
+  ));
 
   int _chosen(List<int> colour, _Hls at) {
     final turned = (at.hue - words[2]).abs();
-    final way = _smaller(turned, _turn - turned);
+    final way = turned < hueTurn - turned ? turned : hueTurn - turned;
     switch (words[0] & _choice) {
       case 1:
         return _falloff((way >> 2) * (way >> 2));
@@ -368,9 +312,9 @@ final class ColorChange {
   int _falloff(int squares) {
     final past = squares - words[5];
     if (past < 0) {
-      return _one;
+      return wholeShare;
     }
-    return past >= words[6] ? 0 : _one - _share(past, words[6]);
+    return past >= words[6] ? 0 : wholeShare - shareOf(past, words[6]);
   }
 
   /// Each distance a share of its own tolerance, all of them together 1 at
@@ -382,28 +326,28 @@ final class ColorChange {
       if (reach == 0 || off[axis] > reach) {
         return 0;
       }
-      way += _share(off[axis], reach);
+      way += shareOf(off[axis], reach);
     }
-    if (way > _one) {
+    if (way > wholeShare) {
       return 0;
     }
-    final left = _one - way;
-    return left >= words[8] ? _one : _share(left, words[8]);
+    final left = wholeShare - way;
+    return left >= words[8] ? wholeShare : shareOf(left, words[8]);
   }
 
   _Hls _made(_Hls at, int chosen) {
     final how = words[0];
-    final share = how & _movesAsChosen != 0 ? chosen : _one;
+    final share = how & _movesAsChosen != 0 ? chosen : wholeShare;
     return (
       hue: how & _setsHue != 0
           ? words[9]
-          : _moved(at.hue, words[9], share) % _turn,
+          : movedBy(at.hue, words[9], share) % hueTurn,
       light: how & _setsLight != 0
           ? words[10]
-          : _moved(at.light, words[10], share).clamp(0, _white),
+          : movedBy(at.light, words[10], share).clamp(0, hlsWhite),
       saturation: how & _setsSaturation != 0
           ? words[11]
-          : _moved(at.saturation, words[11], share).clamp(0, _one),
+          : movedBy(at.saturation, words[11], share).clamp(0, wholeShare),
     );
   }
 }

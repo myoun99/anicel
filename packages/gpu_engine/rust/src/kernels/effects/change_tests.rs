@@ -6,15 +6,13 @@
 
 use std::sync::OnceLock;
 
-use super::tests::run_cases;
-use super::{CHANGE_WGSL, CHANGE_WORDS, change_words};
-use crate::kernels::blend::BLEND_WGSL;
+use super::tests::{Pixel, law, through_law};
+use super::{CHANGE_WGSL, CHANGE_WORDS, HEXCONE_WGSL, change_words};
 use crate::kernels::composite::tests::mix;
-use crate::kernels::shared::{ISQRT_WGSL, LUMA_WGSL, pipeline};
-use crate::testing::{assert_pinned, first_engine};
+use crate::kernels::shared::LUMA_WGSL;
+use crate::testing::assert_pinned;
 
 type Change = [u32; CHANGE_WORDS];
-type Pixel = [u32; 4];
 
 const ONE: u32 = 0x10000;
 const SEXTANT: u32 = 0x10000;
@@ -32,28 +30,13 @@ const TO_ITS_GREY: u32 = 1 << 8;
 
 const RED: Pixel = [FULL, 0, 0, 300];
 
-/// The change's cases, compiled once for the whole test process.
-fn compiled() -> &'static wgpu::ComputePipeline {
-    static PIPELINE: OnceLock<wgpu::ComputePipeline> = OnceLock::new();
-    PIPELINE.get_or_init(|| {
-        let sources = [ISQRT_WGSL, BLEND_WGSL, LUMA_WGSL, CHANGE_WGSL, include_str!("change_cases.wgsl")];
-        pipeline(first_engine(), &sources, "run_changes")
-    })
-}
 
 /// Each pixel through its change on the GPU, and the pixels that came out.
 fn through(cases: &[(Change, Pixel)]) -> Vec<Pixel> {
-    let words: Vec<u32> = cases
-        .iter()
-        .flat_map(|&(change, [r, g, b, a])| {
-            let change = change_words(change).expect("a change in range");
-            change.into_iter().chain([r | (g << 16), b | (a << 16)])
-        })
-        .collect();
-    run_cases(compiled(), &[0], &words, cases.len() * 2)
-        .chunks_exact(2)
-        .map(|pair| [pair[0] & 0xffff, pair[0] >> 16, pair[1] & 0xffff, pair[1] >> 16])
-        .collect()
+    static LAW: OnceLock<wgpu::ComputePipeline> = OnceLock::new();
+    let law = LAW.get_or_init(|| law("change_16(pixel)", CHANGE_WORDS, &[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL]));
+    let held = |&(change, pixel): &(Change, Pixel)| (change_words(change).expect("a change in range"), pixel);
+    through_law(law, &cases.iter().map(held).collect::<Vec<_>>())
 }
 
 fn one(change: Change, pixel: Pixel) -> Pixel {

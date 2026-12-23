@@ -336,6 +336,7 @@ const BRIGHT: u32 = 2;
 const GRADIENT: u32 = 3;
 const NOISE: u32 = 4;
 const CAST: u32 = 5;
+const HLS: u32 = 6;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -596,7 +597,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (GRADIENT, &[0, 0, 0, 0, 0, 0, 2, 0], "a gradient of 8 words"),
             (NOISE, &[0, 65536, 0], "a grain of 3 words"),
             (CAST, &[1 << 24, 0, 0, 0], "a cast of 4 words"),
-            (CAST + 1, &[0; 4], "no colour law 6"),
+            (HLS, &[8, 0, 0, 0, 0], "a change in HLS of 5 words"),
+            (HLS + 1, &[0; 4], "no colour law 7"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

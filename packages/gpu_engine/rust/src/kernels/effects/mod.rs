@@ -13,6 +13,8 @@
 //!   folds them into, which Flutter's `ColorFilter.matrix` runs now;
 //! - the colour change (`change.wgsl`): fx Change Color, Change to Color
 //!   and Leave Color, a colour changed where it is chosen;
+//! - the change in HLS (`hls.wgsl`): fx Color Balance (HLS), and what fx
+//!   Invert turns over there, every colour moved or turned over;
 //! - the tables (`tables.wgsl`): fx Levels, each channel through one of its
 //!   own;
 //! - the gradient (`gradient.wgsl`): fx Gradient Ramp, a colour by where a
@@ -33,6 +35,8 @@
 pub(crate) mod blur;
 #[cfg(test)]
 pub(crate) mod change_tests;
+#[cfg(test)]
+pub(crate) mod hls_tests;
 #[cfg(test)]
 pub(crate) mod matrix_tests;
 #[cfg(test)]
@@ -100,6 +104,10 @@ pub(crate) fn matrix_words(matrix: &[f64; MATRIX_WORDS]) -> Option<[u32; MATRIX_
     Some(words)
 }
 
+/// HLS, the double hexcone, and what moves a number in it: what the change
+/// and the change in HLS need before them.
+pub(crate) const HEXCONE_WGSL: &str = include_str!("hexcone.wgsl");
+
 /// A colour changed where it is chosen, over one straight pixel; its host
 /// defines `law_word` (the file's head has a change's words).
 pub(crate) const CHANGE_WGSL: &str = include_str!("change.wgsl");
@@ -130,6 +138,24 @@ pub(crate) fn change_words(words: [u32; CHANGE_WORDS]) -> Option<[u32; CHANGE_WO
         && made(5, to_light, WHITE, WHITE)
         && made(6, to_saturation, ONE, ONE);
     whole.then_some(words)
+}
+
+/// Every colour moved in HLS, over one straight pixel; its host defines
+/// `law_word` (the file's head has a change's words).
+pub(crate) const HLS_WGSL: &str = include_str!("hls.wgsl");
+
+/// The words of one change in HLS.
+pub(crate) const HLS_WORDS: usize = 5;
+
+/// `words` as `hls.wgsl` may run them; `None` where it turns over what is
+/// none of its three, turns a hue the longer way round, or goes farther
+/// than the whole of a way.
+pub(crate) fn hls_words(words: [u32; HLS_WORDS]) -> Option<[u32; HLS_WORDS]> {
+    const HALF_ROUND: u32 = 3 << 16;
+    const ONE: u32 = 1 << 16;
+    let [over, turn, light, chroma, laid] = words;
+    let within = |way: u32, most: u32| (way as i32).unsigned_abs() <= most;
+    (over < 8 && within(turn, HALF_ROUND) && within(light, ONE) && within(chroma, ONE) && laid <= ONE).then_some(words)
 }
 
 /// Each channel of one straight pixel through a table of its own; its host

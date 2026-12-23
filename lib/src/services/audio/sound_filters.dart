@@ -214,6 +214,8 @@ SoundFilter soundFilterOf(ResolvedLayerEffect sample) => switch (sample.kind) {
   EffectKind.brightnessContrast ||
   EffectKind.hueSaturation ||
   EffectKind.colorBalance ||
+  EffectKind.colorBalanceHls ||
+  EffectKind.invert ||
   EffectKind.exposure ||
   EffectKind.gammaPedestalGain ||
   EffectKind.levels ||

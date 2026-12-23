@@ -19,6 +19,98 @@ typedef _Drawn = (
 /// Exposure's own channels are asked with the Master set and its Master with
 /// a channel set: the other's lanes change nothing.
 const _drawn = <_Drawn>[
+  // Its Channel at each of its words, in order.
+  (EffectKind.invert, {}, [
+    ((197, 74, 41), (58, 181, 214)),
+    ((90, 90, 90), (165, 165, 165)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 1,
+  }, [
+    ((197, 74, 41), (58, 74, 41)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 2,
+  }, [
+    ((197, 74, 41), (197, 181, 41)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 3,
+  }, [
+    ((197, 74, 41), (197, 74, 214)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 4,
+  }, [
+    ((197, 74, 41), (86.5, 185.5, 164.6)),
+    ((58, 99, 247), (135.5, 69.5, 121.2)),
+    ((90, 90, 90), (75, 255, 255)),
+    ((0, 255, 255), (127.5, 127.5, 127.5)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 5,
+  }, [
+    ((197, 74, 41), (41, 197, 164)),
+    ((74, 197, 123), (197, 148, 74)),
+    ((90, 90, 90), (90, 90, 90)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 6,
+  }, [
+    ((197, 74, 41), (214, 91, 58)),
+    ((90, 90, 90), (165, 165, 165)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 7,
+  }, [
+    ((197, 74, 41), (168.5, 90.4, 69.5)),
+    ((123, 132, 140), (12.5, 138.5, 250.5)),
+    ((90, 90, 90), (180, 0, 0)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 8,
+  }, [
+    ((197, 74, 41), (58, 181, 214)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 9,
+  }, [
+    ((197, 74, 41), (238, 115, 82)),
+    ((58, 99, 247), (105.8, 146.8, 255)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 10,
+  }, [
+    ((197, 74, 41), (36.6, 119.6, 226.7)),
+    ((74, 197, 123), (168.7, 170.1, 13.4)),
+  ]),
+  (EffectKind.invert, {
+    'invertChannel': 11,
+  }, [
+    ((197, 74, 41), (177.4, 94.4, 0)),
+    ((58, 99, 247), (11.6, 147.4, 119.6)),
+  ]),
+  (EffectKind.invert, {
+    'invertBlend': 25,
+  }, [
+    ((197, 74, 41), (92.8, 154.3, 170.8)),
+  ]),
+  (EffectKind.colorBalanceHls, {
+    'hlsHue': 40,
+    'hlsLightness': 20,
+    'hlsSaturation': 30,
+  }, [
+    ((197, 74, 41), (222.5, 203.9, 69.9)),
+    ((58, 99, 247), (165.2, 95.5, 250.5)),
+    ((123, 132, 140), (131.2, 121.8, 190.6)),
+    ((90, 90, 90), (123, 123, 123)),
+  ]),
+  (EffectKind.colorBalanceHls, {
+    'hlsSaturation': -50,
+  }, [
+    ((197, 74, 41), (158, 96.5, 80)),
+    ((0, 255, 255), (63.7, 191.2, 191.2)),
+  ]),
   (EffectKind.exposure, {
     'exposureChannels': 1,
     'masterExposure': 3,
@@ -236,8 +328,7 @@ const _drawn = <_Drawn>[
 ];
 
 void main() {
-  test('Exposure, Gamma/Pedestal/Gain and Color Balance come out as After '
-      'Effects draws them', () {
+  test('each comes out as After Effects draws it', () {
     for (final (kind, lanes, drawn) in _drawn) {
       final effect = fx(kind, lanes);
       // After Effects works a Gamma/Pedestal/Gain out in bytes.

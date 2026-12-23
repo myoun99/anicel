@@ -11,9 +11,9 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
-    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, MATRIX_WGSL,
-    MATRIX_WORDS, NOISE_WGSL, NOISE_WORDS, TABLES_WGSL, Tables, bright_words, cast_words, change_words,
-    gradient_words, noise_words,
+    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, HEXCONE_WGSL,
+    HLS_WGSL, HLS_WORDS, MATRIX_WGSL, MATRIX_WORDS, NOISE_WGSL, NOISE_WORDS, TABLES_WGSL, Tables, bright_words,
+    cast_words, change_words, gradient_words, hls_words, noise_words,
 };
 use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, room, words_buffer};
 
@@ -40,6 +40,9 @@ pub(crate) enum Colour {
     /// What the picture casts (`effects::cast_words`): one colour, fallen
     /// so many pixels away, for fx Drop Shadow to blur.
     Cast([u32; CAST_WORDS]),
+    /// A change in HLS's (`effects::hls_words`): fx Color Balance (HLS) and
+    /// what fx Invert turns over there.
+    Hls([u32; HLS_WORDS]),
 }
 
 impl Colour {
@@ -55,6 +58,7 @@ impl Colour {
             3 => ("a gradient", read(words, gradient_words, Self::Gradient)),
             4 => ("a grain", read(words, noise_words, Self::Noise)),
             5 => ("a cast", read(words, cast_words, Self::Cast)),
+            6 => ("a change in HLS", read(words, hls_words, Self::Hls)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -86,14 +90,15 @@ fn read<const GIVEN: usize, Held>(
 /// Every law's kernel: the sources it takes, and what they make of `pixel`,
 /// which lies `at` — colour.wgsl's `law_at`. Each law's place here is
 /// [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], &str); 7] = [
+const KERNELS: [(&[&str], &str); 8] = [
     (&[MATRIX_WGSL], "matrix_16(0u, pixel)"),
-    (&[LUMA_WGSL, CHANGE_WGSL], "change_16(pixel)"),
+    (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], "change_16(pixel)"),
     (&[TABLES_WGSL], "tables_16(pixel, on_the_tables_paper(at))"),
     (&[LUMA_WGSL, BRIGHT_WGSL], "bright_16(pixel)"),
     (&[WIDE_WGSL, GRADIENT_WGSL], "gradient_16(pixel, at)"),
     (&[NOISE_WGSL], "noise_16(pixel, at)"),
     (&[], "cast_at(at)"),
+    (&[HEXCONE_WGSL, HLS_WGSL], "hls_16(pixel)"),
 ];
 
 pub(crate) struct ColourPass([wgpu::ComputePipeline; KERNELS.len()]);
@@ -128,6 +133,7 @@ impl ColourPass {
             Colour::Gradient(words) => (4, words.to_vec()),
             Colour::Noise(words) => (5, words.to_vec()),
             Colour::Cast(words) => (6, words.to_vec()),
+            Colour::Hls(words) => (7, words.to_vec()),
         };
         words.resize(MATRIX_WORDS, 0);
         let dispatch = Dispatch {

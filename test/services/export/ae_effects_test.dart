@@ -349,6 +349,39 @@ void main() {
         lane + 1: at(EffectKind.colorBalance, lane),
       10: 0,
     });
+    expect(
+      numbered(EffectKind.colorBalanceHls, 'ADBE Color Balance (HLS)'),
+      {
+        for (var lane = 0; lane < 3; lane += 1)
+          lane + 1: at(EffectKind.colorBalanceHls, lane),
+      },
+    );
+  });
+
+  test('Invert is AE\'s own, its Channel counting the lines of AE\'s menu', () {
+    expect(
+      [
+        for (var channel = 0.0; channel < 13; channel += 1)
+          aeOf(
+            LayerEffect(
+              id: const EffectId('e'),
+              kind: EffectKind.invert,
+              parameters: {'invertChannel': EffectParameter(value: channel)},
+            ),
+          ).values['ADBE Invert-0001']!.value!.single,
+      ],
+      // RGB and its three; HLS and its; YIQ and its; Alpha.
+      [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 16],
+    );
+    final made = aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: EffectKind.invert,
+        parameters: {'invertBlend': EffectParameter(value: 30)},
+      ),
+    );
+    expect(made.matchName, 'ADBE Invert');
+    expect(made.values['ADBE Invert-0002']!.value, [30]);
   });
 
   test('Glow is AE\'s own: its threshold of 255 and its midpoint of 1 for '

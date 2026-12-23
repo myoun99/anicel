@@ -551,6 +551,82 @@ void main() {
     }
   });
 
+  group('Invert and Color Balance (HLS)', () {
+    ResolvedLayerEffect inverted(double channel, {double blend = 0}) => fx(
+      EffectKind.invert,
+      {'invertChannel': channel, 'invertBlend': blend},
+    );
+
+    test('a part of HLS is an op of its own, red, green, blue and YIQ a '
+        'matrix of what shows, and the alpha its table', () {
+      final before = colour(brightness: 20);
+      for (var channel = 0; channel < 13; channel += 1) {
+        final painted = paintedEffectsOf([before, inverted(channel + 0.0)]);
+        expect(painted, [
+          isA<PaintedColour>(),
+          switch (channel) {
+            4 || 5 || 6 || 7 => isA<PaintedHls>(),
+            12 => isA<PaintedTables>(),
+            _ => isA<PaintedColour>(),
+          },
+        ], reason: 'the word at $channel');
+        expect(paintedEffectsOf([inverted(channel + 0.0, blend: 100)]), isEmpty);
+      }
+      expect(
+        paintedEffectsOf([
+          before,
+          fx(EffectKind.colorBalanceHls, const {'hlsHue': 40}),
+        ]),
+        [isA<PaintedColour>(), isA<PaintedHls>()],
+      );
+      expect(
+        paintedEffectsOf([fx(EffectKind.colorBalanceHls, const {})]),
+        isEmpty,
+      );
+    });
+
+    test('Blend With Original keeps as much of what was', () {
+      for (final (channel, red, green) in [
+        // Of 200 and 40 to 55 and 215, and of a lightness of 240 to 270.
+        (0.0, 91.25, 171.25),
+        (6.0, 211.25, 51.25),
+      ]) {
+        final out = pixelThroughChain(
+          [inverted(channel, blend: 25)],
+          on: anywhere,
+          red: 200,
+          green: 40,
+          blue: 40,
+          alpha: 90,
+        );
+        expect(out.red, closeTo(red, 0.01));
+        expect(out.green, closeTo(green, 0.01));
+        expect(out.alpha, 90);
+      }
+    });
+
+    test('the alpha inverted shows what is clear, black, all over the paper',
+        () {
+      final alpha = inverted(12);
+      expect(paintedEffectsOf([alpha]).single.drawsAnywhere, isTrue);
+      expect(paintedEffectsOf([inverted(4)]).single.drawsAnywhere, isFalse);
+      ({double red, double green, double blue, int alpha}) through(
+        ResolvedLayerEffect effect,
+        int alpha,
+      ) => pixelThroughChain(
+        [effect],
+        on: anywhere,
+        red: 200,
+        green: 40,
+        blue: 7,
+        alpha: alpha,
+      );
+      expect(through(alpha, 90), (red: 200.0, green: 40.0, blue: 7.0, alpha: 165));
+      expect(through(alpha, 0), (red: 0.0, green: 0.0, blue: 0.0, alpha: 255));
+      expect(through(inverted(12, blend: 25), 40).alpha, 171);
+    });
+  });
+
   group('Glow', () {
     ResolvedLayerEffect glow(Map<String, double> lanes, {double? share}) {
       final all = fx(EffectKind.glow, lanes);

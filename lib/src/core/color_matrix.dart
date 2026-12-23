@@ -256,6 +256,59 @@ List<double> layerColorMatrix({
   ];
 }
 
+/// INVERTED: red, green or blue as far from white as it was from black —
+/// each of [channels], 0 its red — and the rest as they were.
+List<double> invertedChannelsMatrix(Set<int> channels) {
+  double scale(int channel) => channels.contains(channel) ? -1 : 1;
+  final (red, green, blue) = (scale(0), scale(1), scale(2));
+  double from(double scale) => scale < 0 ? 255 : 0;
+  return <double>[
+    red, 0, 0, 0, from(red), //
+    0, green, 0, 0, from(green),
+    0, 0, blue, 0, from(blue),
+    0, 0, 0, 1, 0,
+  ];
+}
+
+/// Rec. 601's luminance and the two chrominances of its YIQ, each by what of
+/// a colour it is and what of it each channel holds.
+///
+/// 🔬As After Effects' Invert holds them (검증 2026-12-23, 32,768 colours a
+/// part, on eleven-colour-effects-join-the-fx-list): within 0.012 of 255.
+enum YiqPart {
+  luminance([0.299, 0.587, 0.114], [1, 1, 1], middle: 0.5),
+  inPhase(
+    [0.595716, -0.274453, -0.321263],
+    [0.9563, -0.2721, -1.1070],
+    middle: 0,
+  ),
+  quadrature(
+    [0.211456, -0.522591, 0.311135],
+    [0.6210, -0.6474, 1.7046],
+    middle: 0,
+  );
+
+  const YiqPart(this.weights, this.held, {required this.middle});
+
+  final List<double> weights;
+  final List<double> held;
+
+  /// What of it is as far from its lowest as from its highest.
+  final double middle;
+}
+
+/// INVERTED in YIQ: as much of [part] as lay on the one side of its middle
+/// on the other, the other two as they were.
+List<double> invertedYiqMatrix(YiqPart part) => <double>[
+  for (var row = 0; row < 3; row += 1) ...[
+    for (var column = 0; column < 3; column += 1)
+      (row == column ? 1 : 0) - 2 * part.held[row] * part.weights[column],
+    0,
+    2 * part.held[row] * part.middle * 255,
+  ],
+  0, 0, 0, 1, 0, //
+];
+
 /// FILL — every channel the one of [color], an ARGB read as opaque, and the
 /// alpha [opacity] of what it was: After Effects' Fill at an opacity shows
 /// none of what it fills (measured there, 관제 2026-12-22).

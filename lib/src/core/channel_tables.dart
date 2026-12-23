@@ -73,6 +73,10 @@ final class ChannelTables {
     : assert(_colours.length == 3),
       _alpha = _asItIs;
 
+  /// The alpha bent by its curve, red, green and blue as they are.
+  ChannelTables.ofAlpha(this._alpha)
+    : _colours = const [_asItIs, _asItIs, _asItIs];
+
   /// After Effects' Levels, each channel's own, and [all]'s over what red's,
   /// green's and blue's put.
   ///

@@ -261,6 +261,7 @@ void main() {
     final picture = levelOf(list, 'fx-of-picture');
     expect(keysOf(picture), [
       'fx-category-blurAndSharpen',
+      'fx-category-channel',
       'fx-category-colorCorrection',
       'fx-category-generate',
       'fx-category-keying',
@@ -294,11 +295,13 @@ void main() {
           'add-effect-radialBlur',
           'add-effect-cameraLensBlur',
         ],
+        'fx-category-channel': ['add-effect-invert'],
         'fx-category-colorCorrection': [
           'add-effect-brightnessContrast',
           'add-effect-changeColor',
           'add-effect-changeToColor',
           'add-effect-colorBalance',
+          'add-effect-colorBalanceHls',
           'add-effect-exposure',
           'add-effect-gammaPedestalGain',
           'add-effect-hueSaturation',
@@ -341,6 +344,7 @@ void main() {
       ],
       [
         'ブラー＆シャープ',
+        'チャンネル',
         'カラー補正',
         '描画',
         'キーイング',

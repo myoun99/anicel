@@ -35,6 +35,7 @@ import '../services/composite_effect_paint.dart'
         PaintedEffect,
         PaintedGlow,
         PaintedGradient,
+        PaintedHls,
         PaintedMix,
         PaintedNoise,
         PaintedTables,
@@ -1059,6 +1060,8 @@ class _TreePlan {
     PaintedColour(:final matrix) => (chain) => plan.chainMatrix(chain, matrix),
     PaintedChange(:final change) => (chain) =>
         plan.chainColour(chain, GpuColourLaw.change, change.words),
+    PaintedHls(:final change) => (chain) =>
+        plan.chainColour(chain, GpuColourLaw.hls, change.words),
     GaussianBlur() => (chain) => _gaussian(
       chain,
       painted,

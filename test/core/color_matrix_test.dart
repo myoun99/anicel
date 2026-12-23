@@ -113,6 +113,62 @@ void main() {
     });
   });
 
+  group('inverted', () {
+    test('a channel is as far from white as it was from black, the others '
+        'and the alpha as they were', () {
+      const colour = [200.0, 90.0, 40.0, 128.0];
+      expect(apply(invertedChannelsMatrix(const {0, 1, 2}), colour), [
+        55,
+        165,
+        215,
+        128,
+      ]);
+      expect(apply(invertedChannelsMatrix(const {0}), colour), [
+        55,
+        90,
+        40,
+        128,
+      ]);
+      expect(apply(invertedChannelsMatrix(const {1}), colour), [
+        200,
+        165,
+        40,
+        128,
+      ]);
+      expect(apply(invertedChannelsMatrix(const {2}), colour), [
+        200,
+        90,
+        215,
+        128,
+      ]);
+    });
+
+    test('a part of YIQ lies on its other side, the other two where they '
+        'did, and twice over it is what it was', () {
+      const colour = [200.0, 90.0, 40.0, 128.0];
+      double of(YiqPart part, List<double> rgba) =>
+          part.weights[0] * rgba[0] +
+          part.weights[1] * rgba[1] +
+          part.weights[2] * rgba[2];
+      for (final part in YiqPart.values) {
+        final matrix = invertedYiqMatrix(part);
+        final out = applyUnclamped(matrix, colour);
+        for (final other in YiqPart.values) {
+          final was = of(other, colour);
+          expect(
+            of(other, out),
+            closeTo(other == part ? 510 * part.middle - was : was, 0.05),
+            reason: '$part, by $other',
+          );
+        }
+        expect(out[3], 128);
+        for (final (at, value) in applyUnclamped(matrix, out).indexed) {
+          expect(value, closeTo(colour[at], 0.05), reason: '$part twice');
+        }
+      }
+    });
+  });
+
   group('composition', () {
     test('outer ∘ inner applies inner FIRST', () {
       // Contrast and lightness do NOT commute (one pivots on mid grey, the
