@@ -11,13 +11,11 @@ void main() {
     double amount = 0.2,
     int frame = 0,
     bool eachChannel = true,
-    bool clipped = true,
   }) {
     final noise = ColorNoise.of(
       amount,
       frame: frame,
       eachChannel: eachChannel,
-      clipped: clipped,
     );
     return [
       for (var y = 0; y < 100; y += 1)
@@ -73,26 +71,19 @@ void main() {
     }
   });
 
-  test('past black and white it stays there, or comes round from the other '
-      'end', () {
-    for (final (ink, back) in [(0, 65536), (65535, -65536)]) {
-      final stays = thrown(ink);
-      final round = thrown(ink, clipped: false);
-      var came = 0;
-      for (final (n, made) in round.indexed) {
-        if (stays[n].red == ink && made.red != ink) {
-          came += 1;
-          expect((made.red - ink - back).abs(), lessThanOrEqualTo(6554));
-        } else {
-          expect(made.red, stays[n].red);
-        }
-      }
-      expect(came, closeTo(5000, 250), reason: 'half of them, from $ink');
+  // After Effects' own at an Amount of 100: over white half of what it
+  // throws is white still, and none comes round (관제 2026-12-23).
+  test('is held at black and at white', () {
+    for (final ink in [0, 65535]) {
+      final reds = [for (final made in thrown(ink)) made.red];
+      final held = reds.where((red) => red == ink).length;
+      expect(held, closeTo(5000, 250), reason: 'half of them, at $ink');
+      expect(reds.every((red) => (red - ink).abs() <= 6554), isTrue);
     }
   });
 
   test('of no amount changes nothing', () {
-    expect(thrown(1234, amount: 0, clipped: false).toSet(), {
+    expect(thrown(1234, amount: 0).toSet(), {
       (red: 1234, green: 1234, blue: 1234),
     });
   });
@@ -101,24 +92,21 @@ void main() {
   // what a finished frame looks like, so another table of them is another
   // picture of every cut that has one.
   test('each pixel of each frame has the number it has', () {
-    final noise = ColorNoise.of(
-      1,
-      frame: 24,
-      eachChannel: true,
-      clipped: false,
-    );
-    expect(noise.words, [24, 65535, 3]);
+    final noise = ColorNoise.of(1, frame: 24, eachChannel: true);
+    expect(noise.words, [24, 65535, 1]);
+    // Half the way down is thrown off, so this grey tells the number itself.
+    const ink = 65535 ~/ 2;
     expect(
       [
         for (final (x, y) in [(0, 0), (1, 0), (0, 1), (-1, -1), (1919, 1079)])
-          noise.through(0, 0, 0, x: x, y: y),
+          noise.through(ink, ink, ink, x: x, y: y),
       ],
       [
-        (blue: 49382, green: 39063, red: 13598),
-        (blue: 58827, green: 23461, red: 34111),
-        (blue: 35837, green: 21927, red: 20141),
-        (blue: 57971, green: 48699, red: 26251),
-        (blue: 58382, green: 49243, red: 37782),
+        (blue: 16613, green: 6294, red: 46365),
+        (blue: 26058, green: 56228, red: 1342),
+        (blue: 3068, green: 54694, red: 52908),
+        (blue: 25202, green: 15930, red: 59018),
+        (blue: 25613, green: 16474, red: 5013),
       ],
     );
   });

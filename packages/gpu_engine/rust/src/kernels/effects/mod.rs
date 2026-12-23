@@ -192,7 +192,7 @@ pub(crate) const NOISE_WORDS: usize = 3;
 /// one.
 pub(crate) fn noise_words(words: [u32; NOISE_WORDS]) -> Option<[u32; NOISE_WORDS]> {
     let [_, wide, does] = words;
-    (wide <= 65535 && does < 4).then_some(words)
+    (wide <= 65535 && does < 2).then_some(words)
 }
 
 /// How bright one straight pixel is past a threshold; its host defines

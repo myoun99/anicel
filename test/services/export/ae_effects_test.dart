@@ -396,28 +396,22 @@ void main() {
 
   test('Noise is AE\'s own', () {
     List<List<double>> valuesOf(AeEffect of) => [
-      for (final number in const ['0001', '0002', '0003']) still(of, number),
+      for (final number in const ['0001', '0002']) still(of, number),
     ];
     final plain = aeOf(effectOf(EffectKind.noise, const {}));
     expect(plain.matchName, 'ADBE Noise2');
     expect(valuesOf(plain), [
       [0],
       [1],
-      [1],
     ]);
     expect(
       valuesOf(
         aeOf(
-          effectOf(EffectKind.noise, {
-            'noiseAmount': 35,
-            'useColorNoise': 0,
-            'clipResultValues': 0,
-          }),
+          effectOf(EffectKind.noise, {'noiseAmount': 35, 'useColorNoise': 0}),
         ),
       ),
       [
         [35],
-        [0],
         [0],
       ],
     );

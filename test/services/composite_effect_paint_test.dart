@@ -724,12 +724,11 @@ void main() {
       expect(resolveColorOnlyMatrix([noise(const {})]), isNull);
     });
 
-    test('throws as far as its amount, for its frame, each channel its own '
-        'and none past an end till it is told', () {
+    test('throws as far as its amount, for its frame, each channel its own',
+        () {
       expect(wordsOf(noise(const {}, frame: 12)), [12, 26214, 1]);
       expect(wordsOf(noise(const {})).first, 0);
       expect(wordsOf(noise({'useColorNoise': 0}))[2], 0);
-      expect(wordsOf(noise({'clipResultValues': 0}))[2], 3);
       expect(wordsOf(noise({'noiseAmount': 100}))[1], 65535);
     });
 

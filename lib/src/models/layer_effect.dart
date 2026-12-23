@@ -1111,11 +1111,10 @@ enum EffectKind {
   ),
 
   /// AE's Noise: each pixel's colour thrown up or down by a number of its
-  /// own, half of Amount of Noise at the most each way — each channel by one
-  /// of its own with Use Color Noise, and no farther than black or white
-  /// with Clip Result Values, else round to the other (`ColorNoise`).
-  /// Another grain at every frame its [LayerEffect.basis] reads, as AE's is
-  /// at every frame.
+  /// own, half of Amount of Noise at the most each way and no farther than
+  /// black or white — each channel by one of its own with Use Color Noise
+  /// (`ColorNoise`, which has why there is no Clipping). Another grain at
+  /// every frame its [LayerEffect.basis] reads, as AE's is at every frame.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」. Its names and first values are AE's.
@@ -1133,11 +1132,6 @@ enum EffectKind {
       EffectParameterSpec.flag(
         id: 'useColorNoise',
         label: 'Use Color Noise',
-        on: true,
-      ),
-      EffectParameterSpec.flag(
-        id: 'clipResultValues',
-        label: 'Clip Result Values',
         on: true,
       ),
     ],

@@ -392,7 +392,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain_bright(plan, 1, bright.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_glow(plan, 1, glow.as_ptr(), 2), 0);
         assert_eq!(gpu_engine_plan_chain_gradient(plan, 1, gradient.as_ptr()), 0);
-        assert_eq!(gpu_engine_plan_chain_noise(plan, 1, [90, 20000, 3].as_ptr()), 0);
+        assert_eq!(gpu_engine_plan_chain_noise(plan, 1, [90, 20000, 1].as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_cast(plan, 1, cast.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_glow(plan, 1, over.as_ptr(), 1), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 0), 0);
@@ -456,7 +456,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 edge: Edge::Wrap,
                 puts: wide,
             }), Op::Bright(bright), Op::Glow { glow, against: Against::Back(2) },
-            Op::Gradient(gradient_words(gradient).expect("a gradient")), Op::Noise([90, 20000, 3]),
+            Op::Gradient(gradient_words(gradient).expect("a gradient")), Op::Noise([90, 20000, 1]),
             Op::Cast(cast), Op::Glow { glow: over, against: Against::Back(1) },
             Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },

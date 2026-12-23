@@ -50,16 +50,8 @@ void main() {
   for (final (name, lanes, frame) in <(String, Map<String, double>, int)>[
     ('a fifth of it', const {'noiseAmount': 20}, 0),
     ('all of it, at a later frame', const {'noiseAmount': 100}, 4321),
-    (
-      'in greys, round past the ends',
-      const {'noiseAmount': 60, 'useColorNoise': 0, 'clipResultValues': 0},
-      7,
-    ),
-    (
-      'in colours, round past the ends',
-      const {'noiseAmount': 33.3, 'clipResultValues': 0},
-      1,
-    ),
+    ('in greys', const {'noiseAmount': 60, 'useColorNoise': 0}, 7),
+    ('a third of it', const {'noiseAmount': 33.3}, 1),
   ]) {
     test('$name: what the engine lays is what the eyedropper reads', () async {
       final cel = BitmapSurface(

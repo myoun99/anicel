@@ -262,7 +262,6 @@ class _AeKin {
   AeEffect noise() => _ae('ADBE Noise2', {
     '0001': _same('noiseAmount'),
     '0002': _flag('useColorNoise'),
-    '0003': _flag('clipResultValues'),
   });
 
   AeEffect gaussianBlur() => _ae('ADBE Gaussian Blur 2', {

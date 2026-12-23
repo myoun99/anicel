@@ -363,7 +363,6 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
           // A sample of a frame nobody named is the first's.
           frame: effect.frame ?? 0,
           eachChannel: effect.flag('useColorNoise'),
-          clipped: effect.flag('clipResultValues'),
         ),
       ),
     ),

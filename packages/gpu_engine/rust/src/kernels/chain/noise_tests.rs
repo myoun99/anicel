@@ -9,9 +9,8 @@ use crate::kernels::effects::tests::rgba;
 use crate::kernels::effects::{CHANGE_WORDS, NOISE_WORDS, noise_words};
 
 const WHOLE: u32 = 65535;
-/// Each channel by a number of its own; round past an end.
+/// Each channel by a number of its own.
 const EACH: u32 = 1;
-const ROUND: u32 = 2;
 /// The pixels thrown.
 const COUNT: usize = 384 * 256;
 
@@ -90,22 +89,15 @@ fn a_grain_is_its_frame_s() {
     }
 }
 
-/// Past black or white it stays there, or comes round from the other.
+/// Black and white hold what is thrown past them, half of all there is over
+/// either: none comes round from the other.
 #[test]
-fn a_grain_stays_at_an_end_or_comes_round() {
-    for (ink, end, past) in [(0u32, 0u32, 255 - 26..=255u32), (255, 255, 0..=26)] {
-        let of_ink = rgba(ink, ink, ink, 255);
-        let stays = thrown(of_ink, noise(5, WHOLE / 5, EACH));
-        let round = thrown(of_ink, noise(5, WHOLE / 5, EACH | ROUND));
-        let held = stays.iter().filter(|pixel| pixel[0] == end).count();
-        assert!((COUNT * 48 / 100..COUNT * 53 / 100).contains(&held), "{held} pixels at {end}");
-        for (stays, round) in stays.iter().zip(&round) {
-            let is_past = stays[0] == end && round[0] != end;
-            assert!(!is_past || past.contains(&round[0]), "{} of an ink of {ink}", round[0]);
-            assert!(stays[0] == round[0] || stays[0] == end);
-        }
-        let came = round.iter().filter(|pixel| past.contains(&pixel[0])).count();
-        assert!(came > COUNT * 45 / 100, "{came} came round from {ink}");
+fn a_grain_is_held_at_black_and_white() {
+    for (ink, near) in [(0u32, 0..=26u32), (255, 229..=255)] {
+        let of = thrown(rgba(ink, ink, ink, 255), noise(5, WHOLE / 5, EACH));
+        let held = of.iter().filter(|pixel| pixel[0] == ink).count();
+        assert!((COUNT * 48 / 100..COUNT * 53 / 100).contains(&held), "{held} pixels at {ink}");
+        assert!(of.iter().all(|pixel| near.contains(&pixel[0])), "one far from {ink}");
     }
 }
 
@@ -117,7 +109,7 @@ fn a_grain_keeps_the_alpha() {
     let half = thrown(rgba(100, 100, 100, 128), noise(1, WHOLE / 5, EACH));
     assert!(half.iter().all(|pixel| pixel[3] == 128));
     assert!(half.iter().any(|pixel| pixel[0] != 100));
-    let none = thrown(rgba(1, 2, 3, 255), noise(1, 0, EACH | ROUND));
+    let none = thrown(rgba(1, 2, 3, 255), noise(1, 0, EACH));
     assert!(none.iter().all(|pixel| *pixel == [1, 2, 3, 255]));
 }
 
@@ -141,8 +133,8 @@ fn a_grain_hands_its_pixels_on_unrounded() {
 
 #[test]
 fn a_grain_past_what_it_holds_is_refused() {
-    let held: [u32; NOISE_WORDS] = [u32::MAX, WHOLE, EACH | ROUND];
+    let held: [u32; NOISE_WORDS] = [u32::MAX, WHOLE, EACH];
     assert_eq!(noise_words(held), Some(held));
     assert!(noise_words([0, 65536, 0]).is_none());
-    assert!(noise_words([0, 0, 4]).is_none());
+    assert!(noise_words([0, 0, 2]).is_none());
 }

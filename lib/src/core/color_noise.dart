@@ -3,7 +3,13 @@
 ///
 /// 🔬Read off After Effects 2027 (관제 2026-12-23, on
 /// levels-shadow-and-choker-join-the-fx-list): an Amount of 20 throws a
-/// tenth of all there is each way, evenly.
+/// tenth of all there is each way, evenly, and one of 100 a half, held at
+/// black and white.
+///
+/// ↩️Its Clipping is not here: at 16 bits a channel the Noise of its menu
+/// (`ADBE Noise2`) gave the same picture with it on as off, value for value
+/// (2026-12-23). Coming round from the other end with it off is the older
+/// `ADBE Noise`'s, which its menu does not have.
 ///
 /// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `noise.wgsl`: the
 /// engine runs it over a picture and this over the eyedropper's one pixel,
@@ -16,28 +22,22 @@ const int _one = 65535;
 
 const int _word = 0xFFFFFFFF;
 
-/// The last word's bits.
-const int _eachItsOwn = 1;
-const int _comesRound = 2;
-
 /// A grain as the engine runs it.
 final class ColorNoise {
   const ColorNoise._(this.words);
 
   /// Grain [amount] of the way across (0…1), half of it up and half down —
   /// as [frame] throws it; [eachChannel] by a number of its own, or all by
-  /// one; what is thrown past black or white [clipped] there, or come round
-  /// from the other.
+  /// one.
   factory ColorNoise.of(
     double amount, {
     required int frame,
     required bool eachChannel,
-    required bool clipped,
   }) => ColorNoise._(
     List.unmodifiable([
       frame.toUnsigned(32),
       (amount * _one).round(),
-      (eachChannel ? _eachItsOwn : 0) | (clipped ? 0 : _comesRound),
+      if (eachChannel) 1 else 0,
     ]),
   );
 
@@ -54,7 +54,7 @@ final class ColorNoise {
     required int y,
   }) {
     final (first, second, third) = _drawn(x, y, words[0]);
-    final each = words[2] & _eachItsOwn != 0;
+    final each = words[2] != 0;
     return (
       red: _thrown(red, first),
       green: _thrown(green, each ? second : first),
@@ -64,10 +64,7 @@ final class ColorNoise {
 
   int _thrown(int value, int drawn) {
     final wide = words[1];
-    final to = value + _part(drawn >> 16, wide) - wide ~/ 2;
-    return words[2] & _comesRound != 0
-        ? to.toUnsigned(16)
-        : to.clamp(0, _one);
+    return (value + _part(drawn >> 16, wide) - wide ~/ 2).clamp(0, _one);
   }
 
   /// As much of [a] as [b] of 65535 is, as the engine's `blend_mul`.

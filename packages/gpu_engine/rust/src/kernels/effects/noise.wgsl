@@ -11,10 +11,10 @@
 //   0  the frame it is thrown for: another frame, other numbers
 //   1  how far the highest throw lies from the lowest, of 65535: half of it
 //      up, half down
-//   2  each channel by a number of its own (1), or all three by red's; and
-//      past black or white round to the other (2), or no farther
+//   2  each channel by a number of its own (1), or all three by red's (0)
 //
-// A pixel keeps its alpha: what is clear stays clear.
+// It throws no farther than black or white, and a pixel keeps its alpha:
+// what is clear stays clear.
 //
 // 🚨INTEGERS ALONE, AND STEP FOR STEP WITH THE APP'S `ColorNoise.through`,
 // which reads the eyedropper's one pixel by the same words — so a pixel is
@@ -23,9 +23,6 @@
 // pen stands on.
 //
 // Needs blend/blend.wgsl.
-
-const NOISE_EACH_ITS_OWN: u32 = 1u;
-const NOISE_COMES_ROUND: u32 = 2u;
 
 // Three numbers of 32 bits for three (pcg3d — Jarzynski and Olano, Hash
 // Functions for GPU Rendering, 2020).
@@ -44,15 +41,12 @@ fn noise_drawn(from_place: vec3<u32>) -> vec3<u32> {
 fn noise_thrown(value: u32, drawn: u32) -> u32 {
   let wide = noise_word(1u);
   let to = i32(value + blend_mul(drawn >> 16u, wide)) - i32(wide / 2u);
-  if ((noise_word(2u) & NOISE_COMES_ROUND) != 0u) {
-    return u32(to) & W_ONE;
-  }
   return u32(clamp(to, 0, i32(W_ONE)));
 }
 
 fn noise_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
   let drawn = noise_drawn(vec3<u32>(vec2<u32>(at), noise_word(0u)));
-  let each = (noise_word(2u) & NOISE_EACH_ITS_OWN) != 0u;
+  let each = noise_word(2u) != 0u;
   return vec4<u32>(
     noise_thrown(pixel.x, drawn.x),
     noise_thrown(pixel.y, select(drawn.x, drawn.y, each)),
