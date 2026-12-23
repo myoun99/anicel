@@ -144,6 +144,17 @@ void main() {
       expect(model.movedSince(mark), isNull);
     });
 
+    test('a fill\'s tiles let go, no stroke moved', () {
+      final model = overlayOn()
+        ..showResultTiles([PromotedStrokeTile(farTile, tile, 1)]);
+      final mark = model.moveMark;
+
+      model.reset();
+
+      // Told by no region either way: by the list being another.
+      expect(model.moveMark.moves, isNot(same(mark.moves)));
+    });
+
     test('a tile handed over at pen-up', () {
       final model = overlayOn()
         ..showResultTiles([PromotedStrokeTile(farTile, tile, 1)]);

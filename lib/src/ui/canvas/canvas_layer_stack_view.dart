@@ -41,6 +41,7 @@ import '../../models/canvas_viewport.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project_background.dart';
 import '../shiage/shiage_view.dart';
+import '../timeline/memo_token.dart' show ByList;
 import '../../models/tile_coord.dart';
 import 'active_stroke_overlay.dart' show OverlayMoveMark;
 import 'bitmap_surface_painter.dart';
@@ -511,6 +512,27 @@ final class StackedFrame {
   /// live.
   LiveSurfaceTokens get tokens => _painter._liveSurfaceTokens();
 
+  /// What the live rows show, but for how far the stroke in hand has gone:
+  /// equal to what it was for as long as nothing but its steps came — a
+  /// dab's region more in the one list of its moves
+  /// ([OverlayMoveMark.moves]). A stroke that lands, or is let go of or
+  /// taken up, a float, a text in hand and a held fill's range make it
+  /// another.
+  ///
+  /// 🚨A CHANGE OF THESE IS WHOLE ONLY WITH THE BUILD THAT FOLLOWS IT: what
+  /// was in hand goes at once, and the cel that holds it now is handed by
+  /// the next build. Who draws between two frames asks this first
+  /// (`_RenderFrameScreen._onlyStepped`).
+  Object get liveButForItsSteps {
+    final reading = _FrameReading(_painter);
+    return ByList<Object?>([
+      _painter.activeSurfacePainter?.overlayModel?.moveMark.moves,
+      for (final shown in _painter._previews(reading)) shown.value,
+      for (final row in _FrameRows._liftedRowsIn(_painter.nodes))
+        reading._slotOf(row).floatTold?.value,
+    ]);
+  }
+
   /// Where the live row's pixels moved since [since], in world coordinates
   /// ([_FrameRows._liveDirtyCanvasRect]).
   ({bool located, Rect? dirty, LiveSurfaceTokens now}) movedSince(
@@ -915,23 +937,11 @@ final class _FrameRows {
     final surfacePainter = activeSurfacePainter;
     final reading = _FrameReading(this);
     final overlay = surfacePainter?.overlayModel;
-    // F-344: the text in hand floated over its hole is part of what the
-    // live surface looks like, so it is part of the tokens — by value, with
-    // the rect it covers, so a drag can be patched. ↩️F-130 put the stamp's
-    // ghost here too; since brush-fidelity-Q9 it is the overlay's tiles.
-    final landing = surfacePainter?.landingPreview?.value;
-    // I-160: the range a held fill covers, drawn over the row — by value
-    // too, so a press that moves to another region patches both.
-    final range = overlay?.fillRange;
     return (
       overlay: overlay?.shownBy ?? const <TileCoord, Object>{},
       overlayMoves: overlay?.moveMark,
       tiles: _tilesOf(surfacePainter?.surface),
-      previews: [
-        ?_floatTold(reading._activeSlot),
-        if (landing != null) (value: landing, rect: landing.drawnWorldRect),
-        if (range != null) (value: range, rect: range.bounds),
-      ],
+      previews: _previews(reading),
       lifted: {
         for (final row in _liftedRowsIn(nodes))
           row.frameKey: (
@@ -941,10 +951,28 @@ final class _FrameRows {
               null => null,
               final stored => _tilesOf(stored),
             },
-            float: _floatTold(reading._slotOf(row)),
+            float: reading._slotOf(row).floatTold,
           ),
       },
     );
+  }
+
+  /// What is drawn over the live row beside its overlay's tiles, each by its
+  /// value and the rect it covers.
+  List<({Object value, Rect rect})> _previews(_FrameReading reading) {
+    // F-344: the text in hand floated over its hole is part of what the
+    // live surface looks like, so it is part of the tokens — by value, with
+    // the rect it covers, so a drag can be patched. ↩️F-130 put the stamp's
+    // ghost here too; since brush-fidelity-Q9 it is the overlay's tiles.
+    final landing = activeSurfacePainter?.landingPreview?.value;
+    // I-160: the range a held fill covers, drawn over the row — by value
+    // too, so a press that moves to another region patches both.
+    final range = activeSurfacePainter?.overlayModel?.fillRange;
+    return [
+      ?reading._activeSlot?.floatTold,
+      if (landing != null) (value: landing, rect: landing.drawnWorldRect),
+      if (range != null) (value: range, rect: range.bounds),
+    ];
   }
 
   /// [surface]'s tiles, by coordinate — none for no surface.
@@ -952,15 +980,6 @@ final class _FrameRows {
     if (surface != null)
       for (final entry in surface.tiles.entries) entry.key: entry.value,
   };
-
-  /// The float [slot] draws over its surface, by its value (its own `==`,
-  /// exactly what a step of the hand changes) beside where the slot draws
-  /// it ([_SurfaceSlot.floated]) — null where nothing floats.
-  static ({Object value, Rect rect})? _floatTold(_SurfaceSlot? slot) =>
-      switch ((slot?.float?.value, slot?.floated)) {
-        (final value?, final rect?) => (value: value, rect: rect),
-        _ => null,
-      };
 
   /// The rows a lift holds beside the live one, wherever the folders put
   /// them.

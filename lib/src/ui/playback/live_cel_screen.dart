@@ -197,6 +197,10 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
   @override
   bool get _showsAStep => false;
 
+  // Seen beneath the window never: it carries no canvas's overlays.
+  @override
+  Object? get _liveButForItsSteps => null;
+
   @override
   EngineStackScreen _screenToShow(StackedFrame? frame) {
     final screen = _screen();

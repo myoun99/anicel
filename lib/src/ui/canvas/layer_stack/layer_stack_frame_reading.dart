@@ -46,7 +46,7 @@ class _SurfaceSlot {
   /// Where the float draws as this row shows it ([shown]), in the slot's
   /// own space — null where nothing floats. What [extent] covers past the
   /// surface, and where a change of the float lands
-  /// ([_FrameRows._floatTold]).
+  /// ([floatTold]).
   late final Rect? floated = () {
     final shown = this.shown;
     final told = shown?.preview.drawnWorldRect;
@@ -56,6 +56,15 @@ class _SurfaceSlot {
     final intoSlot = shown.canvasToRow;
     return intoSlot == null ? told : MatrixUtils.transformRect(intoSlot, told);
   }();
+
+  /// The float over the slot's surface, by its value (its own `==`, exactly
+  /// what a step of the hand changes) beside where the slot draws it
+  /// ([floated]) — null where nothing floats.
+  ({Object value, Rect rect})? get floatTold =>
+      switch ((float?.value, floated)) {
+        (final value?, final rect?) => (value: value, rect: rect),
+        _ => null,
+      };
 
   /// What the slot draws, in its own space — the law is
   /// [_FrameReading._activeSurfaceExtent]'s (F-85).
