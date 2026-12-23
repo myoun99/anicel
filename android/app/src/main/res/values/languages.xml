@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages the app speaks, each in a folder of its own and by its own
+     name (AppLanguage.displayName). Nothing shows the word: Android reads the
+     FOLDERS. It puts the first of the device's languages an app has a
+     resource in ahead of the rest before the app is told of them, and the
+     app speaks the first it is told (AppText.deviceLanguageTags) - so a
+     language with no folder here lost its device to the second one: set to
+     Traditional Chinese, then English, Anicel 1.0.1 opened in English (card
+     a-traditional-chinese-phone-with-a-second-language-starts-in-that-one).
+     raw/keep.xml keeps the word in a release. -->
+<resources>
+    <string name="app_language">English</string>
+</resources>

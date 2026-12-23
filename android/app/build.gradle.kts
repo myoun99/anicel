@@ -95,6 +95,17 @@ android {
     androidResources {
         noCompress += "ttf"
     }
+
+    // Every install holds all of the app's languages (res/values*/
+    // languages.xml): Android asks the installed app which it has. Left to
+    // itself Play hands a device its own languages' part alone, and one the
+    // device is set to later has none till Play brings it. They are a word
+    // each.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
 }
 
 // ⛔A release without the key STOPS here; it does not fall back to the debug

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A release takes out every resource no code asks for, and none asks for
+     this one: what it tells is that its languages are here (values/
+     languages.xml). Without this line 1.0.1's bundle held no language at
+     all. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/app_language" />
