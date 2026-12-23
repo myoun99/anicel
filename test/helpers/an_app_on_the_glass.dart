@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
-    show ContainerLayer, Layer, TextureLayer;
+    show ContainerLayer, Layer, RenderBox, TextureLayer;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
@@ -49,6 +49,10 @@ class AppOnTheGlass {
   /// How many of them were put up beneath the window.
   int putBeneath = 0;
 
+  /// The picture beneath the window as it is, where it is and how wide —
+  /// null where nothing is seen there.
+  ({Uint8List pixels, PlaceBeneath place, int width})? beneathNow;
+
   Uint8List? _bare;
   int _beneath = 0;
   bool _hole = false;
@@ -59,10 +63,14 @@ class AppOnTheGlass {
   /// Mounts the app with the canvas seen [beneath] the window, or in the
   /// app's own frames, at rest on a blank drawing. Its engine's tools are
   /// open ([opensTheEnginesScreens]).
+  ///
+  /// [forAPhoto], its screens are drawn as pictures, which a [photo] of the
+  /// window has: what is [seen] is not told then.
   static Future<AppOnTheGlass> open(
     WidgetTester tester, {
     required bool beneath,
     double devicePixelRatio = 1,
+    bool forAPhoto = false,
   }) async {
     // What a hand took up before, each brush remembers.
     final hand = File(
@@ -73,7 +81,8 @@ class AppOnTheGlass {
     }
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
-      show: (picture, x, y) => app._shownBeneath(picture.read()),
+      show: (picture, place) =>
+          app._shownBeneath(picture.read(), (place, picture.width)),
       hide: () => app._shownBeneath(null),
       look: () => Future.value(true),
       free: () {},
@@ -88,7 +97,7 @@ class AppOnTheGlass {
       return ScreenTexture.debugInTurn(surfaces, done: Future.value);
     };
     final shows = debugLayerOfScreen;
-    debugLayerOfScreen = TextureLayer.new;
+    debugLayerOfScreen = forAPhoto ? screenDrawnAsAPicture : TextureLayer.new;
     addTearDown(() {
       debugOpenEngineScreen = opener;
       debugLayerOfScreen = shows;
@@ -102,8 +111,11 @@ class AppOnTheGlass {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        home: HomePage(initialProject: createDefaultProject()),
+      RepaintBoundary(
+        key: _window,
+        child: MaterialApp(
+          home: HomePage(initialProject: createDefaultProject()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -116,15 +128,83 @@ class AppOnTheGlass {
     // The run's own settings are read as the app starts.
     AppGpu.settings.value = AppGpuSettings(beneathTheWindow: beneath);
     await app.inRealTime(10);
-    app._watches();
+    if (!forAPhoto) {
+      app._watches();
+    }
     await app.frames(1);
     return app;
+  }
+
+  static final _window = GlobalKey();
+
+  /// The window as the compositor puts it together: what the app draws, and
+  /// through what of it is seen through, the picture beneath it on its
+  /// floor — as the engine lays one there (rust/src/platform/under.rs,
+  /// `what_a_picture_shows_through_is_the_floor_it_lies_on`) — and which of
+  /// its pixels Flutter drew half clear over that picture.
+  Future<({Shot shot, Set<int> halfClear})> photo() async {
+    final app = await shotOfBox(
+      tester,
+      tester.renderObject<RenderBox>(find.byKey(_window)),
+    );
+    final beneath = beneathNow;
+    if (beneath == null) {
+      return (shot: app, halfClear: <int>{});
+    }
+    final (:pixels, :place, width: across) = beneath;
+    final photo = Uint8List.fromList(app.rgba);
+    final halfClear = <int>{};
+    for (var at = 0; at < photo.length; at += 4) {
+      final through = 255 - photo[at + 3];
+      final x = at ~/ 4 % app.width - place.x;
+      final y = at ~/ 4 ~/ app.width - place.y;
+      final under = (y * across + x) * 4;
+      if (through == 0 ||
+          x < 0 ||
+          y < 0 ||
+          x >= across ||
+          under >= pixels.length) {
+        continue;
+      }
+      if (through < 255) {
+        halfClear.add(at ~/ 4);
+      }
+      final floor = _colourOf(place.floor, x, y);
+      for (var channel = 0; channel < 4; channel += 1) {
+        final laid =
+            pixels[under + channel] +
+            (floor >> channel * 8 & 0xFF) * (255 - pixels[under + 3]) / 255;
+        photo[at + channel] =
+            (photo[at + channel] + laid * through / 255).round();
+      }
+    }
+    return (shot: (rgba: photo, width: app.width), halfClear: halfClear);
+  }
+
+  /// What [paint] lays on the texel ([x], [y]), `A<<24 | B<<16 | G<<8 | R`.
+  static int _colourOf(GpuQuadPaint paint, int x, int y) {
+    final cell = paint.cell;
+    if (cell == null) {
+      return paint.light;
+    }
+    final (left, top) = paint.origin;
+    final column = ((x + 0.5 - left) / cell).floor();
+    final row = ((y + 0.5 - top) / cell).floor();
+    return (column + row).isEven ? paint.light : paint.dark;
   }
 
   BrushToolState get tool => _workspace.brushTool!.value;
   set tool(BrushToolState taken) => _workspace.brushTool!.value = taken;
 
-  void _shownBeneath(Uint8List? picture) {
+  void _shownBeneath(Uint8List? picture, [(PlaceBeneath, int)? at]) {
+    beneathNow = switch ((picture, at)) {
+      (final pixels?, (final place, final width)?) => (
+        pixels: pixels,
+        place: place,
+        width: width,
+      ),
+      _ => null,
+    };
     _beneath = picture == null ? 0 : _inkOf(picture);
     putBeneath += picture == null ? 0 : 1;
     if (_hole) {

@@ -586,6 +586,10 @@ final class StackedOutline {
 /// What a [StackedQuad] lays.
 sealed class StackPaint {
   const StackPaint();
+
+  /// As the engine lays it on a target whose view's corner is on the texel
+  /// [corner], at [devicePixelRatio] texels a logical pixel.
+  GpuQuadPaint on((int, int) corner, double devicePixelRatio);
 }
 
 /// A colour, its alpha its strength: straight `0xAARRGGBB`.
@@ -593,6 +597,10 @@ final class StackColour extends StackPaint {
   const StackColour(this.argb);
 
   final int argb;
+
+  @override
+  GpuQuadPaint on((int, int) corner, double devicePixelRatio) =>
+      GpuQuadPaint.colour(gpuColourOf(argb));
 }
 
 /// A checker of [light] and [dark] (`0xAARRGGBB`): [dark] in the cells
@@ -609,6 +617,17 @@ final class StackChecker extends StackPaint {
   final int light;
   final int dark;
   final double cell;
+
+  @override
+  GpuQuadPaint on((int, int) corner, double devicePixelRatio) {
+    final (x, y) = corner;
+    return GpuQuadPaint.checker(
+      light: gpuColourOf(light),
+      dark: gpuColourOf(dark),
+      cell: cell * devicePixelRatio,
+      origin: (x.toDouble(), y.toDouble()),
+    );
+  }
 }
 
 /// A stack laid for a show ([EngineStackScreen.showStack]): the engine's
@@ -705,22 +724,12 @@ final class _Stacked {
   }
 
   void _layQuad(_Landed at, StackPaint paint) {
+    _steps.add(GpuShowQuad(at.corners, paint.on(corner, devicePixelRatio)));
     switch (paint) {
       case StackColour(:final argb):
-        _steps.add(GpuShowQuad.colour(at.corners, gpuColourOf(argb)));
         _shape.add((#colour, at.shape, argb));
       case StackChecker(:final light, :final dark, :final cell):
         _anchored = true;
-        final (x, y) = corner;
-        _steps.add(
-          GpuShowQuad.checker(
-            at.corners,
-            light: gpuColourOf(light),
-            dark: gpuColourOf(dark),
-            cell: cell * devicePixelRatio,
-            origin: (x.toDouble(), y.toDouble()),
-          ),
-        );
         _shape.add((#checker, at.shape, light, dark, cell));
     }
   }

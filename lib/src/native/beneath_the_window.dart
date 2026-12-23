@@ -8,12 +8,17 @@ import '../models/app_gpu_settings.dart';
 import 'kept_on_its_engine.dart';
 import 'screen_turns.dart';
 
+/// Where a frame is seen beneath the window: its corner's pixel of the
+/// window's, and the floor it lies on there — what the app lays under the
+/// picture (`StageFloor`), which the hole over it takes away with it
+/// ([GpuUnder.show]).
+typedef PlaceBeneath = ({int x, int y, GpuQuadPaint floor});
+
 /// A screen beneath the app's window, as [BeneathTheWindow] asks it: a
-/// picture seen on it with its corner at a pixel of the window's, nothing
-/// seen on it, whether the window shows what is seen on it from then on,
-/// and it let go of ([GpuUnder]).
+/// picture seen at a place on it, nothing seen on it, whether the window
+/// shows what is seen on it from then on, and it let go of ([GpuUnder]).
 typedef ScreenBeneath = ({
-  void Function(GpuSurface picture, int x, int y) show,
+  void Function(GpuSurface picture, PlaceBeneath place) show,
   void Function() hide,
   Future<bool> Function() look,
   void Function() free,
@@ -76,7 +81,8 @@ abstract final class BeneathTheWindow {
     try {
       final under = GpuUnder(engine);
       return (
-        show: under.show,
+        show: (picture, place) =>
+            under.show(picture, place.x, place.y, floor: place.floor),
         hide: under.hide,
         look: under.look,
         free: under.free,
@@ -93,19 +99,18 @@ abstract final class BeneathTheWindow {
       (_by == null || identical(_by, screen)) &&
       _held.of(engine) != null;
 
-  /// [picture], a frame of [screen]'s, seen there with its corner [at] a
-  /// pixel of the window's, once it is drawn.
+  /// [picture], a frame of [screen]'s, seen there at [place] once it is
+  /// drawn.
   static void show(
     Object screen,
     GpuEngine? engine,
     GpuSurface picture,
-    (int, int) at,
+    PlaceBeneath place,
   ) {
     assert(takes(screen, engine), 'a frame goes where one can');
     _by = screen;
     _leaving = null;
-    final (x, y) = at;
-    _held.of(engine)!.show(picture, x, y);
+    _held.of(engine)!.show(picture, place);
   }
 
   /// [screen] shows a frame of the app's again, or none: what is seen there

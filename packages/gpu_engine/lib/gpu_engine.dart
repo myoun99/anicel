@@ -13,7 +13,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart'
-    show ChangeNotifier, Listenable, visibleForTesting;
+    show ChangeNotifier, Listenable, immutable, visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'src/engine_ffi.dart' as rust;
@@ -4744,16 +4744,29 @@ class GpuUnder implements _OfAnEngine {
   @visibleForTesting
   static int get debugLive => _unfreed.length;
 
-  /// [picture] seen on it, its corner at ([x], [y]) of the window's own
-  /// pixels: copied whole as it stands once what was handed over before
-  /// has drawn it, so it may be drawn on again at once. Waited for by none;
-  /// a failure is told by the next [GpuEngine.done].
-  void show(GpuSurface picture, int x, int y) => rust.underShow(
+  /// [picture] seen on it over [floor], its corner at ([x], [y]) of the
+  /// window's own pixels: copied whole as it stands once what was handed
+  /// over before has drawn it, so it may be drawn on again at once. Waited
+  /// for by none; a failure is told by the next [GpuEngine.done].
+  ///
+  /// [floor] is what is seen where the picture shows through, its grid on
+  /// the picture's texels: nothing Flutter draws lies beneath the window.
+  void show(
+    GpuSurface picture,
+    int x,
+    int y, {
+    required GpuQuadPaint floor,
+  }) => rust.underShow(
     _engine._engine,
     _given.ofIt,
     _engine._its(picture)._surface,
     x,
     y,
+    floor.light,
+    floor.dark,
+    _q8(floor.cell ?? 0),
+    _q8(floor.origin.$1),
+    _q8(floor.origin.$2),
   );
 
   /// Nothing seen on it till it is shown on again; waited for as [show] is.
@@ -4939,17 +4952,19 @@ class GpuScreen implements _OfAnEngine {
         ],
         GpuShowOpen() => const [1],
         GpuShowClose(:final opacity) => [2, opacity],
-        GpuShowQuad(:final corners, :final light, cell: null) => [
-          4,
-          light,
-          ..._cornerWords(corners),
-        ],
         GpuShowQuad(
           :final corners,
-          :final light,
-          :final dark,
-          :final cell?,
-          origin: (final x, final y),
+          paint: GpuQuadPaint(:final light, cell: null),
+        ) =>
+          [4, light, ..._cornerWords(corners)],
+        GpuShowQuad(
+          :final corners,
+          paint: GpuQuadPaint(
+            :final light,
+            :final dark,
+            :final cell?,
+            origin: (final x, final y),
+          ),
         ) =>
           [
             5,
@@ -5156,13 +5171,24 @@ final class GpuShowClose extends GpuShowStep {
 }
 
 
-/// Lays a colour, or a checker of two, over the quadrilateral [corners] in
-/// normal, at the coverage its edges leave each texel — whole inside and
-/// none past an upright box of whole texels, a solid's bytes there.
+/// Lays [paint] over the quadrilateral [corners] in normal, at the coverage
+/// its edges leave each texel — whole inside and none past an upright box
+/// of whole texels, a solid's bytes there.
 final class GpuShowQuad extends GpuShowStep {
+  const GpuShowQuad(this.corners, this.paint);
+
+  final GpuCorners corners;
+  final GpuQuadPaint paint;
+}
+
+/// What a quadrilateral lays ([GpuShowQuad]), or a floor ([GpuUnder.show]):
+/// a colour, or a checker of two — the engine's `Paint`
+/// (rust/src/kernels/composite/mod.rs).
+@immutable
+final class GpuQuadPaint {
   /// [colour] — straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its
   /// strength.
-  const GpuShowQuad.colour(this.corners, int colour)
+  const GpuQuadPaint.colour(int colour)
     : light = colour,
       dark = colour,
       cell = null,
@@ -5173,21 +5199,30 @@ final class GpuShowQuad extends GpuShowStep {
   /// through [origin]: the app's checker of a plane that shows nothing,
   /// 8 logical pixels a cell from the box's corner
   /// (paper_background.dart `paintAbsentPlane`).
-  const GpuShowQuad.checker(
-    this.corners, {
+  const GpuQuadPaint.checker({
     required this.light,
     required this.dark,
     required double this.cell,
     required this.origin,
   });
 
-  final GpuCorners corners;
   final int light;
   final int dark;
 
   /// Null for a colour.
   final double? cell;
   final (double, double) origin;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GpuQuadPaint &&
+      other.light == light &&
+      other.dark == dark &&
+      other.cell == cell &&
+      other.origin == origin;
+
+  @override
+  int get hashCode => Object.hash(light, dark, cell, origin);
 }
 
 /// Cuts the buffer on top to the quadrilateral [corners]: each texel of it

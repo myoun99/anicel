@@ -8,6 +8,7 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuMask,
         GpuPlan,
         GpuPool,
+        GpuQuadPaint,
         GpuSampling,
         GpuScreen,
         GpuSheets,

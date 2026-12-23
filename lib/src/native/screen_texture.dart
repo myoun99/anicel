@@ -26,7 +26,7 @@ import 'screen_turns.dart';
 /// A frame of a screen, by the number it was asked for by, what it was
 /// drawn for, and where it is seen beneath the window — null in the app's
 /// own frames ([ScreenTexture.present]).
-typedef _Frame = ({int asked, Object? drawnFor, (int, int)? beneath});
+typedef _Frame = ({int asked, Object? drawnFor, PlaceBeneath? beneath});
 
 /// 🔬What a frame of a screen took on its way up, in microseconds
 /// ([ScreenTexture.upMicros]): its [draw] — handing it to the engine, on the
@@ -437,14 +437,14 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// Where the frame up is seen beneath the window, its corner at that pixel
   /// of the window's — null where Flutter shows it, or none is up.
-  (int, int)? get shownBeneath => _frames.shown?.beneath;
+  PlaceBeneath? get shownBeneath => _frames.shown?.beneath;
 
   /// Whether a frame begun now can be seen beneath the window
   /// ([BeneathTheWindow]).
   bool get goesBeneath => BeneathTheWindow.takes(this, _engine);
 
   /// [shownBeneath], of the frame begun last.
-  (int, int)? get drawnLastBeneath =>
+  PlaceBeneath? get drawnLastBeneath =>
       (_frames.laying ?? _frames.shown)?.beneath;
 
   /// What the target the frame begun last was drawn on holds of it, as who
@@ -530,7 +530,7 @@ sealed class ScreenTexture with _DrawsAhead {
   ({
     void Function(GpuSurface next) draw,
     Object? drawnFor,
-    (int, int)? beneath,
+    PlaceBeneath? beneath,
   })?
   _beginning;
 
@@ -575,9 +575,9 @@ sealed class ScreenTexture with _DrawsAhead {
   /// screen names it (`_RenderGridScreen._layAt`); the canvas keeps the law
   /// above.
   ///
-  /// WHERE [beneath] IS NAMED, THE FRAME IS SEEN BENEATH THE WINDOW, its
-  /// corner at that pixel of the window's ([BeneathTheWindow], which says
-  /// whether one can be) — from the compositor's next frame on, whatever
+  /// WHERE [beneath] IS NAMED, THE FRAME IS SEEN BENEATH THE WINDOW, at
+  /// that place ([BeneathTheWindow], which says whether one can be) — from
+  /// the compositor's next frame on, whatever
   /// the app's frames do. All else is as it was: one at a time, up once the
   /// GPU has finished it, and Flutter shows the one before till then.
   void present(
@@ -585,7 +585,7 @@ sealed class ScreenTexture with _DrawsAhead {
     Object? drawnFor,
     Future<void> Function(Future<void> done)? upTogether,
     Duration? upWithin,
-    (int, int)? beneath,
+    PlaceBeneath? beneath,
   }) {
     assert(
       upWithin == null || upTogether == null,

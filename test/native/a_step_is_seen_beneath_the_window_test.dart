@@ -41,8 +41,11 @@ import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/fill_range_mark.dart';
 import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
+import 'package:anicel/src/ui/canvas/paper_background.dart'
+    show absentPlaneCell, absentPlaneDark, absentPlaneLight;
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
+import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 
@@ -52,9 +55,15 @@ import '../helpers/an_unseen_app_window.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/settle_async.dart';
 
-/// A picture seen beneath the window: which surface's, where, and its
-/// pixels as it was shown.
-typedef _Seen = ({GpuSurface picture, int x, int y, Uint8List pixels});
+/// A picture seen beneath the window: which surface's, where and on what
+/// floor, and its pixels as it was shown.
+typedef _Seen = ({GpuSurface picture, PlaceBeneath place, Uint8List pixels});
+
+/// The floor what these tests show lies on.
+const _floor = Color(0xFF00FF00);
+
+PlaceBeneath _placeAt(int x, int y) =>
+    (x: x, y: y, floor: GpuQuadPaint.colour(gpuColourOf(_floor.toARGB32())));
 
 /// A pen down on a cel, its line gone on a dab at a time: what each move of
 /// the pen tells the canvas ([ActiveStrokeOverlayModel.updateRegion]).
@@ -126,8 +135,9 @@ void main() {
     BeneathTheWindow.debugOpen = (_) {
       opened += 1;
       return (
-        show: (picture, x, y) =>
-            seen.add((picture: picture, x: x, y: y, pixels: picture.read())),
+        show: (picture, place) => seen.add(
+          (picture: picture, place: place, pixels: picture.read()),
+        ),
         hide: () => hidden += 1,
         look: () {
           looked += 1;
@@ -176,7 +186,7 @@ void main() {
     );
 
     /// The surface a frame [screen] presents [beneath] is drawn on.
-    GpuSurface drawnBy(ScreenTexture screen, {(int, int)? beneath}) {
+    GpuSurface drawnBy(ScreenTexture screen, {PlaceBeneath? beneath}) {
       late GpuSurface drawnOn;
       screen.present((next) => drawnOn = next, beneath: beneath);
       return drawnOn;
@@ -188,14 +198,14 @@ void main() {
       final first = drawnBy(screen);
       final shownBy = screen.textureId.value;
 
-      final beneath = drawnBy(screen, beneath: (5, 7));
+      final beneath = drawnBy(screen, beneath: _placeAt(5, 7));
       expect(beneath, isNot(same(first)), reason: 'Flutter shows the first');
-      expect(drawnBy(screen, beneath: (6, 7)), same(beneath));
+      expect(drawnBy(screen, beneath: _placeAt(6, 7)), same(beneath));
       expect(
-        [for (final one in seen) (one.picture, one.x, one.y)],
-        [(beneath, 5, 7), (beneath, 6, 7)],
+        [for (final one in seen) (one.picture, one.place)],
+        [(beneath, _placeAt(5, 7)), (beneath, _placeAt(6, 7))],
       );
-      expect(screen.shownBeneath, (6, 7));
+      expect(screen.shownBeneath, _placeAt(6, 7));
       expect(screen.textureId.value, shownBy);
 
       final after = drawnBy(screen);
@@ -211,14 +221,14 @@ void main() {
         'back meanwhile', (tester) async {
       final screen = aScreen();
       drawnBy(screen);
-      drawnBy(screen, beneath: (0, 0));
+      drawnBy(screen, beneath: _placeAt(0, 0));
       Future<void> aFrame() {
         tester.binding.scheduleFrame();
         return tester.pump();
       }
 
       drawnBy(screen);
-      drawnBy(screen, beneath: (0, 0));
+      drawnBy(screen, beneath: _placeAt(0, 0));
       for (var frame = 0; frame < 6; frame += 1) {
         await aFrame();
       }
@@ -246,7 +256,7 @@ void main() {
       final (screen, other) = (aScreen(), aScreen());
       expect(BeneathTheWindow.takes(other, null), isTrue);
       drawnBy(screen);
-      drawnBy(screen, beneath: (0, 0));
+      drawnBy(screen, beneath: _placeAt(0, 0));
       expect(BeneathTheWindow.takes(screen, null), isTrue);
       expect(BeneathTheWindow.takes(other, null), isFalse);
 
@@ -266,7 +276,7 @@ void main() {
         final screen = aScreen(engine: engine);
         drawnBy(screen);
         expect(screen.goesBeneath, isTrue);
-        drawnBy(screen, beneath: (0, 0));
+        drawnBy(screen, beneath: _placeAt(0, 0));
         BeneathTheWindow.holeLaid();
         for (var frame = 0; frame < 4; frame += 1) {
           tester.binding.scheduleFrame();
@@ -286,7 +296,7 @@ void main() {
         'up', (tester) async {
       final screen = aScreen();
       drawnBy(screen);
-      drawnBy(screen, beneath: (0, 0));
+      drawnBy(screen, beneath: _placeAt(0, 0));
       expect(screen.drawAhead((_) {}, drawnFor: 'there'), isTrue);
       expect(screen.putUpAhead(), isTrue);
       expect(screen.shownBeneath, isNull);
@@ -307,7 +317,7 @@ void main() {
       drawnBy(screen);
       gates.last.complete();
       await pumpEventQueue();
-      drawnBy(screen, beneath: (0, 0));
+      drawnBy(screen, beneath: _placeAt(0, 0));
       expect(
         BeneathTheWindow.takes(screen, null),
         isTrue,
@@ -388,6 +398,9 @@ void main() {
       surfaceOffset: CanvasPoint(x: at, y: at),
     );
 
+    Widget onFloor(StagePlane? floor, Widget canvas) =>
+        floor == null ? canvas : StageFloor(backdrop: floor, child: canvas);
+
     /// The canvas's own picture carrying its overlays, a pen down on it,
     /// seen through [home] with its corner [at] the window's: the clock of
     /// what is drawn over it, what the canvas's pictures go up together by,
@@ -399,7 +412,12 @@ void main() {
         PicturesUpTogether together,
         _Stroke stroke,
         SelectionFloatOverlay float,
-        Future<void> Function(CanvasViewport view, {Offset at, bool lifts})
+        Future<void> Function(
+          CanvasViewport view, {
+          Offset at,
+          bool lifts,
+          StagePlane? floor,
+        })
         seenThrough,
       })
     >
@@ -408,6 +426,7 @@ void main() {
       required CanvasViewport home,
       SelectionFloatOverlay? lifted,
       Offset at = Offset.zero,
+      StagePlane? floor = (color: _floor, none: false),
     }) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -460,32 +479,36 @@ void main() {
         CanvasViewport viewport, {
         Offset at = Offset.zero,
         bool lifts = false,
+        StagePlane? floor = (color: _floor, none: false),
       }) => tester.pumpWidget(
         Padding(
           padding: EdgeInsets.only(left: at.dx, top: at.dy),
           child: onAScreen(
             screen,
             size: const Size(side * 1.0, side * 1.0),
-            under: const Color(0xFF00FF00),
+            under: _floor,
             view: PictureUpViewScope(
               view: view,
               together: together,
-              child: standingOn(
-                run,
-                key: const ValueKey<String>('frame'),
-                picture: picture,
-                nodes: nodes,
-                viewport: viewport,
-                live: lifts ? liveBesideALift : live,
-                carriesTheOverlays: true,
-                stood: stood,
+              child: onFloor(
+                floor,
+                standingOn(
+                  run,
+                  key: const ValueKey<String>('frame'),
+                  picture: picture,
+                  nodes: nodes,
+                  viewport: viewport,
+                  live: lifts ? liveBesideALift : live,
+                  carriesTheOverlays: true,
+                  stood: stood,
+                ),
               ),
             ),
           ),
         ),
       );
 
-      await seenThrough(home, at: at);
+      await seenThrough(home, at: at, floor: floor);
       final shown = run.pictures.keyOfStack(nodes, picture);
       expect(
         await settleAsync(tester, () => store.bytesOf(shown) != null),
@@ -583,7 +606,7 @@ void main() {
       // The corner of what the box holds, half of what the texture spares
       // about it.
       expect(
-        (seen.last.x, seen.last.y),
+        (seen.last.place.x, seen.last.place.y),
         (
           30 - (texture.width - shown.size.width) ~/ 2,
           20 - (texture.height - shown.size.height) ~/ 2,
@@ -786,6 +809,62 @@ void main() {
       });
     }
 
+    // 유저 2026-12-23 (card the-backdrop-is-black-while-the-canvas-is-seen-
+    // beneath-the-window): 「줌인/아웃하면 페이스트보드 밖? 배경쪽이
+    // 밝아졋다가 선 그리기 시작하면 다시 정상적으로 돌아와」.
+    testWidgets('🚨what is seen beneath lies on the floor the app lays under '
+        'the canvas: its colour, or the checker of an absent one from the '
+        'box\'s corner on — and once that is another, on that', (tester) async {
+      final (clock: _, together: _, :stroke, float: _, :seenThrough) =
+          await aCanvas(tester, home: CanvasViewport());
+      stroke.to(2);
+      await tester.pumpAndSettle();
+      expect(
+        seen.last.place.floor,
+        GpuQuadPaint.colour(gpuColourOf(_floor.toARGB32())),
+      );
+      expect(texturesLaid(tester), 0, reason: '⛔premise');
+
+      const absent = (color: _floor, none: true);
+      await seenThrough(CanvasViewport(), floor: absent);
+      await tester.pumpAndSettle();
+      expect(texturesLaid(tester), 0);
+      final shown = tester.renderObject<RenderBox>(
+        theFrameScreenIn(theFramesPicture()),
+      );
+      final texture = seen.last.picture;
+      expect(
+        seen.last.place.floor,
+        GpuQuadPaint.checker(
+          light: gpuColourOf(absentPlaneLight),
+          dark: gpuColourOf(absentPlaneDark),
+          cell: absentPlaneCell,
+          origin: (
+            (texture.width - shown.size.width) / 2,
+            (texture.height - shown.size.height) / 2,
+          ),
+        ),
+      );
+    });
+
+    for (final (said, floor) in const <(String, StagePlane?)>[
+      ('that nobody says', null),
+      ('seen through itself', (color: Color(0x8000FF00), none: false)),
+    ]) {
+      testWidgets('on a floor $said, a step goes up in the app\'s own frames', (
+        tester,
+      ) async {
+        final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+            await aCanvas(tester, home: CanvasViewport(), floor: floor);
+        for (final at in const [2.0, 3.0]) {
+          stroke.to(at);
+          await tester.pumpAndSettle();
+        }
+        expect(seen, isEmpty);
+        expect(texturesLaid(tester), 1);
+      });
+    }
+
     testWidgets('a canvas moved in the window has its picture beneath moved '
         'with its hole', (tester) async {
       final (clock: _, together: _, :stroke, float: _, :seenThrough) =
@@ -799,7 +878,10 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect((seen.last.x, seen.last.y), (before.x + 17, before.y + 9));
+      expect(
+        seen.last.place,
+        _placeAt(before.place.x + 17, before.place.y + 9),
+      );
       expect(texturesLaid(tester), 0);
     });
 
@@ -1042,8 +1124,8 @@ void main() {
               return;
             }
             BeneathTheWindow.debugOpen = (_) => (
-              show: (picture, x, y) {
-                under.show(picture, x, y);
+              show: (picture, place) {
+                under.show(picture, place.x, place.y, floor: place.floor);
                 if (gone) {
                   under.hide();
                 }

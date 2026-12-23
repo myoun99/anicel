@@ -1587,7 +1587,18 @@ external int screenBytes(Pointer<Screen> screen);
 external Pointer<Under> underNew(Pointer<Engine> engine);
 
 @Native<
-  Void Function(Pointer<Engine>, Pointer<Under>, Pointer<Surface>, Int32, Int32)
+  Void Function(
+    Pointer<Engine>,
+    Pointer<Under>,
+    Pointer<Surface>,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Int32,
+    Int32,
+    Int32,
+  )
 >(symbol: 'gpu_engine_under_show')
 external void underShow(
   Pointer<Engine> engine,
@@ -1595,6 +1606,11 @@ external void underShow(
   Pointer<Surface> surface,
   int x,
   int y,
+  int light,
+  int dark,
+  int cell,
+  int originX,
+  int originY,
 );
 
 @Native<Void Function(Pointer<Engine>, Pointer<Under>)>(

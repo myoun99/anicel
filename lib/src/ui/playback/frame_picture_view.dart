@@ -43,6 +43,8 @@ import '../canvas/canvas_layer_stack_view.dart'
 import '../canvas/frame_on_canvas.dart';
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
+import '../canvas/stage_planes_painter.dart'
+    show StageFloor, StagePlane, stackPaintOfPlane;
 import '../canvas/viewport_canvas_transform.dart' show landedViewport;
 import '../debug/picture_writes.dart';
 import '../debug/playhead_trace.dart';
@@ -1787,6 +1789,7 @@ class _FramePictureViewState extends State<FramePictureView>
     around: widget.around,
     drawnAsItsPrint: widget.drawnAsItsPrint,
     ground: widget.ground,
+    floor: StageFloor.under(context),
     cutAtCanvas: widget.cutAtCanvas,
     cut: widget.picture.cut.id,
     viewport: widget.viewport,
@@ -1920,6 +1923,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.shown,
     required this.asItStands,
     required this.ground,
+    required this.floor,
     required this.cutAtCanvas,
     required this.cut,
     required this.viewport,
@@ -1952,6 +1956,10 @@ class _FrameScreen extends LeafRenderObjectWidget {
   final EngineFramePicture? shown;
   final StackedFrame? asItStands;
   final Color? ground;
+
+  /// What the app lays under the box ([StageFloor]) — null where nobody
+  /// says.
+  final StagePlane? floor;
   final CanvasSize? cutAtCanvas;
 
   /// The cut whose canvas the box shows.
@@ -2390,7 +2398,7 @@ class _RenderFrameScreen extends RenderBox
 
   /// Where the frame the hole laid last is over is seen beneath the window
   /// ([ScreenTexture.shownBeneath]) — null where the paint laid none.
-  (int, int)? _laidBeneath;
+  PlaceBeneath? _laidBeneath;
 
   /// Whether the frame gone up is seen through the hole laid already: no
   /// paint is asked for it. And the canvas's strokes are told how its
@@ -2438,11 +2446,14 @@ class _RenderFrameScreen extends RenderBox
 
   /// Where a frame drawn now, its view's corner on the texel [corner] of
   /// [texture], is seen beneath the window ([BeneathTheWindow]): the pixel
-  /// of the window's that texture's corner stands on. Null where it is seen
-  /// in the app's frames, as every frame is but the canvas's own picture
-  /// at rest ([_isTheOneUpAgain]).
-  (int, int)? _beneathNow(ScreenTexture texture, (int, int) corner) {
+  /// of the window's that texture's corner stands on, and the floor the
+  /// app lays under it. Null where it is seen in the app's frames, as every
+  /// frame is but the canvas's own picture at rest ([_isTheOneUpAgain]) —
+  /// and where nobody says what floor it lies on.
+  PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) {
+    final floor = _floor;
     if (_overlays == null ||
+        floor == null ||
         _stood == null ||
         _ground != null ||
         _cutAtCanvas != null ||
@@ -2454,7 +2465,11 @@ class _RenderFrameScreen extends RenderBox
     }
     final (cornerX, cornerY) = corner;
     final at = localToGlobal(Offset.zero) * _devicePixelRatio;
-    return (at.dx.round() - cornerX, at.dy.round() - cornerY);
+    return (
+      x: at.dx.round() - cornerX,
+      y: at.dy.round() - cornerY,
+      floor: stackPaintOfPlane(floor)!.on(corner, _devicePixelRatio),
+    );
   }
 
   /// Whether a frame drawn now is the one up drawn again where it is seen:
@@ -2511,6 +2526,7 @@ class _RenderFrameScreen extends RenderBox
   EngineFramePicture? _shown;
   StackedFrame? _asItStands;
   Color? _ground;
+  StagePlane? _floor;
   CanvasSize? _cutAtCanvas;
   late CutId _cut;
   late CanvasViewport _viewport;
@@ -2541,6 +2557,7 @@ class _RenderFrameScreen extends RenderBox
         !identical(screen.shown, _shown) ||
         !identical(screen.asItStands, _asItStands) ||
         screen.ground != _ground ||
+        screen.floor != _floor ||
         screen.cutAtCanvas != _cutAtCanvas ||
         screen.devicePixelRatio != _devicePixelRatio;
     final moved =
@@ -2556,6 +2573,7 @@ class _RenderFrameScreen extends RenderBox
     _drawnAsItsPrint = screen.drawnAsItsPrint;
     _asItStands = screen.asItStands;
     _ground = screen.ground;
+    _floor = screen.floor;
     _cutAtCanvas = screen.cutAtCanvas;
     _viewportOrNull = screen.viewport;
     _cut = screen.cut;
@@ -2565,13 +2583,7 @@ class _RenderFrameScreen extends RenderBox
     _devicePixelRatio = screen.devicePixelRatio;
     _panel = screen.panel;
     _placedOnPanel = screen.placedOnPanel;
-    if (!identical(screen.overlays, _overlays)) {
-      if (attached) {
-        _overlays?.letGoOf(this);
-        screen.overlays?.carriedBy(this);
-      }
-      _overlays = screen.overlays;
-    }
+    _takeTheOverlays(screen.overlays);
     _takeTheStand(screen.stood);
     _together = screen.together;
     _seen.leftUp = screen.leftUp;
@@ -2593,6 +2605,18 @@ class _RenderFrameScreen extends RenderBox
       rebindListener(_repaint, screen.repaint, _drawAgain);
     }
     _repaint = screen.repaint;
+  }
+
+  /// Takes [overlays] for the clock of what is drawn over the canvas.
+  void _takeTheOverlays(PictureUpView? overlays) {
+    if (identical(overlays, _overlays)) {
+      return;
+    }
+    if (attached) {
+      _overlays?.letGoOf(this);
+      overlays?.carriedBy(this);
+    }
+    _overlays = overlays;
   }
 
   /// Takes [stood] for where the playhead stands for the frame handed —
@@ -2960,7 +2984,7 @@ class _RenderFrameScreen extends RenderBox
   void _present(
     ScreenTexture texture,
     (int, int) corner, {
-    required (int, int)? beneath,
+    required PlaceBeneath? beneath,
   }) {
     // Read before the frame is presented: its draw is the frame begun last
     // from there on.

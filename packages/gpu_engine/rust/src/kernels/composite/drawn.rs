@@ -90,6 +90,18 @@ const QUAD: usize = 2;
 const WITHIN: usize = 3;
 const CLOSED: usize = 4;
 
+/// What the draws are compiled of.
+const SOURCES: [&str; 8] = [
+    ISQRT_WGSL,
+    BLEND_WGSL,
+    WIDE_WGSL,
+    RESAMPLE_WGSL,
+    PREMULTIPLY_WGSL,
+    OUTLINE_WGSL,
+    COVER_WGSL,
+    include_str!("drawn.wgsl"),
+];
+
 /// A buffer's format: what a group is laid on before it closes.
 pub(crate) const BUFFER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -125,16 +137,6 @@ impl Drawn {
         if storage_format(format).is_none() {
             return fail(format!("a screen cannot be drawn on {format:?}"));
         }
-        let sources = [
-            ISQRT_WGSL,
-            BLEND_WGSL,
-            WIDE_WGSL,
-            RESAMPLE_WGSL,
-            PREMULTIPLY_WGSL,
-            OUTLINE_WGSL,
-            COVER_WGSL,
-            include_str!("drawn.wgsl"),
-        ];
         let over = wgpu::BlendComponent {
             src_factor: wgpu::BlendFactor::One,
             dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
@@ -154,7 +156,7 @@ impl Drawn {
             ("drawn_within", times),
             ("drawn_closed", over),
         ];
-        let pipelines = draws.map(|(entry, blend)| render_pipeline(engine, &sources, ("cover", entry), format, blend));
+        let pipelines = draws.map(|(entry, blend)| render_pipeline(engine, &SOURCES, ("cover", entry), format, blend));
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(first) = kept(&made) {
             return Some(first);
@@ -278,6 +280,55 @@ impl Drawn {
                 pass.draw(0..3, 0..1);
             }
         }
+        Some(())
+    }
+}
+
+/// The draw of a floor: a quadrilateral's own (drawn.wgsl `drawn_quad`),
+/// laid UNDER what a whole target holds — so it is seen where that shows
+/// through, by as much as it does, and the target ends opaque where the
+/// floor is. Kept by its caller, onto targets of one format
+/// (`platform/under.rs`).
+#[cfg(windows)]
+pub(crate) struct Floor(wgpu::RenderPipeline);
+
+#[cfg(windows)]
+impl Floor {
+    pub(crate) fn onto(engine: &Engine, format: wgpu::TextureFormat) -> Self {
+        let under = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::OneMinusDstAlpha,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let under = Some(wgpu::BlendState { color: under, alpha: under });
+        Self(render_pipeline(engine, &SOURCES, ("cover", "drawn_quad"), format, under))
+    }
+
+    /// `paint` under all `target` holds, encoded on `encoder`.
+    pub(crate) fn lie_under(
+        &self,
+        engine: &Engine,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::Texture,
+        paint: Paint,
+    ) -> Option<()> {
+        // A surface's sides are far within Outline::REACH.
+        let [right, bottom] = [target.width(), target.height()].map(|side| (side * 256) as i32);
+        let outline = Outline::new([[0, 0], [right, 0], [right, bottom], [0, bottom]])?;
+        let records = records(engine, &[], &[DrawStep::Quad { paint, outline }])?;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("floor drawn"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target.create_view(&wgpu::TextureViewDescriptor::default()),
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.0);
+        pass.set_bind_group(0, &bound(engine, &self.0, &records, 0, None, None), &[]);
+        pass.draw(0..3, 0..1);
         Some(())
     }
 }

@@ -5849,8 +5849,8 @@ class _CanvasViewportPanbarState extends State<_CanvasViewportPanbar> {
 
 /// The stage's floor behind the artwork (R3b): the backdrop, RGBA, or the
 /// checkerboard where it is ABSENT (F-114) — the floor the film lays under
-/// its tracks ([StageFloorPainter]). It goes down as the screen shows it,
-/// over the panel's ground ([backdropOnScreen]), as the film's does. The
+/// its tracks ([StageFloor]). It goes down as the screen shows it, over the
+/// panel's ground ([backdropOnScreen]), as the film's does. The
 /// planes over it — the pasteboard where it is, an absent paper's
 /// checkerboard — are the picture's screen's to lay, with the picture
 /// (`stagePlaneParts`); a canvas-base panel lays the floor alone.
@@ -5875,13 +5875,11 @@ class _StageFloor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: StageFloorPainter(
-        backdrop: backdropOnScreen((
-          color: stageColorOnScreen(backdropArgb),
-          none: backdropNone,
-        ), stageGround),
-      ),
+    return StageFloor(
+      backdrop: backdropOnScreen((
+        color: stageColorOnScreen(backdropArgb),
+        none: backdropNone,
+      ), stageGround),
       child: child,
     );
   }
