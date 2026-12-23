@@ -90,9 +90,12 @@ final class ScreenTurns {
   static const int readBoundMicros = 100000;
 
   /// The surface up, and the frame each other one was let go of at — null
-  /// where it was never up.
+  /// where no tree of Flutter's held it while it was up.
   int? _shown;
   final List<int?> _letGoAt;
+
+  /// Whether a tree of Flutter's has held the surface up.
+  bool _inATree = false;
 
   /// Since when the next frame has waited for a surface — null where it
   /// is not waiting.
@@ -145,11 +148,16 @@ final class ScreenTurns {
   }
 
   /// [surface], drawn on, is up at [frame]: the one up before is let go of.
-  void shown(int surface, int frame) {
+  ///
+  /// Not [byFlutter] where it is seen beneath the window: of no tree, it is
+  /// free as soon as another is up — or Flutter's to read after all, told
+  /// again so (`ScreenTexture.risesFromBeneath`).
+  void shown(int surface, int frame, {bool byFlutter = true}) {
     if (_shown case final before? when before != surface) {
-      _letGoAt[before] = frame;
+      _letGoAt[before] = _inATree ? frame : null;
     }
     _shown = surface;
+    _inATree = byFlutter;
     if (_held == surface) {
       _held = null;
     }
@@ -221,7 +229,7 @@ final class ScreenTurns {
       if (surface == _shown || surface == _held) {
         continue;
       }
-      // Never up sorts first: it was never in a tree.
+      // Of no tree sorts first.
       final at = _letGoAt[surface] ?? -1;
       if (at >= 0 && frame < at + framesTillSubmitted) {
         continue;

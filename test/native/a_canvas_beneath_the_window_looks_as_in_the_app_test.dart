@@ -91,8 +91,13 @@ void main() {
           await app.inRealTime(3);
           await aStroke(said);
         }
-        // The canvas's box another, and elsewhere: its corner's checker too.
+        // The canvas's box another, and elsewhere: its corner's checker too
+        // — from the very frame it is moved in.
         await tester.binding.setSurfaceSize(const Size(1420, 780));
+        for (final frame in const ['first', 'second', 'third']) {
+          await app.frames(1);
+          taken['a window made smaller, its $frame frame'] = await app.photo();
+        }
         await app.inRealTime(4);
         await aStroke('a window made smaller');
         await tester.pumpWidget(const SizedBox());

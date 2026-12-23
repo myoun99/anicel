@@ -4769,9 +4769,6 @@ class GpuUnder implements _OfAnEngine {
     _q8(floor.origin.$2),
   );
 
-  /// Nothing seen on it till it is shown on again; waited for as [show] is.
-  void hide() => rust.underHide(_engine._engine, _given.ofIt);
-
   /// Whether what is shown on it from here on is what the app's window
   /// shows there, read off this app's own window as the compositor has it:
   /// told as soon as what is drawn on it tells, however long that takes —

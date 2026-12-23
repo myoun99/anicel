@@ -412,10 +412,6 @@ impl Under {
         match *self {}
     }
 
-    fn stands(&mut self, _: Option<(i32, i32)>) -> Option<()> {
-        match *self {}
-    }
-
     fn look(&mut self, _: Looked) {
         match *self {}
     }
@@ -476,21 +472,6 @@ pub unsafe extern "C" fn gpu_engine_under_show(
         // thread alone (the function's contract).
         let (under, surface) = unsafe { (&mut *under, &*surface) };
         under.show(&engine, &surface.texture, floor, (x, y))
-    });
-}
-
-/// Nothing seen on `under` till it is shown on again. As
-/// [`gpu_engine_under_show`], waited for by none.
-///
-/// # Safety
-/// As [`gpu_engine_under_show`]'s.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_under_hide(engine: *const Engine, under: *mut Under) {
-    let handed = Sent(under);
-    // SAFETY: see the function's contract.
-    unsafe { &*engine }.posted(move || {
-        // SAFETY: as in [`gpu_engine_under_show`].
-        unsafe { &mut *handed.taken() }.stands(None)
     });
 }
 

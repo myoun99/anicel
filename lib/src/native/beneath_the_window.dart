@@ -15,11 +15,10 @@ import 'screen_turns.dart';
 typedef PlaceBeneath = ({int x, int y, GpuQuadPaint floor});
 
 /// A screen beneath the app's window, as [BeneathTheWindow] asks it: a
-/// picture seen at a place on it, nothing seen on it, whether the window
-/// shows what is seen on it from then on, and it let go of ([GpuUnder]).
+/// picture seen at a place on it, whether the window shows what is seen on
+/// it from then on, and it let go of ([GpuUnder]).
 typedef ScreenBeneath = ({
   void Function(GpuSurface picture, PlaceBeneath place) show,
-  void Function() hide,
   Future<bool> Function() look,
   void Function() free,
 });
@@ -83,7 +82,6 @@ abstract final class BeneathTheWindow {
       return (
         show: (picture, place) =>
             under.show(picture, place.x, place.y, floor: place.floor),
-        hide: under.hide,
         look: under.look,
         free: under.free,
       );
@@ -113,10 +111,17 @@ abstract final class BeneathTheWindow {
     _held.of(engine)!.show(picture, place);
   }
 
-  /// [screen] shows a frame of the app's again, or none: what is seen there
-  /// goes once Flutter has shown what takes the hole's place — the frames
-  /// that lay a hole are two at the most ([ScreenTurns.framesTillSubmitted])
-  /// past the one that lays it no more.
+  /// [screen] shows a frame of the app's again, or none: another's may be
+  /// seen there once Flutter has shown what takes the hole's place — the
+  /// frames that lay a hole are two at the most
+  /// ([ScreenTurns.framesTillSubmitted]) past the one that lays it no more.
+  ///
+  /// 🚨★★★NOTHING TAKES AWAY WHAT IS SEEN THERE. A frame of Flutter's with
+  /// the hole still in it, shown later than any count of frames says — its
+  /// GPU behind —, is a hole over the very picture it was laid over; and
+  /// past the last of those Flutter draws over all of it. ↩️Till 2026-12-23
+  /// it was taken away three frames later, and a hole shown after that was
+  /// one over nothing.
   static void left(Object screen) {
     if (!identical(_by, screen) || _leaving != null) {
       return;
@@ -125,7 +130,6 @@ abstract final class BeneathTheWindow {
     _onceShown(() => _leaving == leave, () {
       _leaving = null;
       _by = null;
-      _held.orNull?.hide();
     });
   }
 
@@ -180,7 +184,7 @@ abstract final class BeneathTheWindow {
       return;
     }
     refused();
-    // Who shows it asks again whether it may after each frame.
+    // Who shows it asks whether it may as each frame is put together.
     SchedulerBinding.instance.scheduleFrame();
   }
 

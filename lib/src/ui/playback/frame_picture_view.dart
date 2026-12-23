@@ -2260,12 +2260,6 @@ class _RenderFrameScreen extends RenderBox
   /// A window's frame — its box laid by the panel's view — stands moved by
   /// the pan of the panel's own view, [now] being that ([_standsMovedBy]).
   (double, double) _panStood(_DrawnFor shownFor, CanvasViewport now) {
-    // What is seen beneath the window is moved by no frame of the app's: it
-    // stands where it was shown, and all that is drawn with it, till the
-    // view's own is up.
-    if (_seen.now?.shownBeneath != null) {
-      return (0.0, 0.0);
-    }
     if (shownFor.laidAt != null) {
       return _stoodAt(
         shownFor,
@@ -2397,8 +2391,19 @@ class _RenderFrameScreen extends RenderBox
   });
 
   /// Where the frame the hole laid last is over is seen beneath the window
-  /// ([ScreenTexture.shownBeneath]) — null where the paint laid none.
+  /// ([ScreenTexture.shownBeneath]) — null where the app's last frame laid
+  /// none.
   PlaceBeneath? _laidBeneath;
+
+  /// The app's frame being put together lays this box's hole [over] that
+  /// place, or none ([FramePlace.laidOver]).
+  void _laidOver(PlaceBeneath? over) {
+    _laidBeneath = over;
+    _tellTheStrokes();
+    if (over != null) {
+      BeneathTheWindow.holeLaid();
+    }
+  }
 
   /// Whether the frame gone up is seen through the hole laid already: no
   /// paint is asked for it. And the canvas's strokes are told how its
@@ -2489,31 +2494,6 @@ class _RenderFrameScreen extends RenderBox
       texture.showsAFrame &&
       texture.shownFor == _drawnFor(corner) &&
       (texture.shownBeneath != null || _view._showsAStep);
-
-  /// Asked after each frame of the app's while a hole is laid: a box moved
-  /// in the window — its hole with it, and no paint asked of it — has its
-  /// frame shown where it stands now.
-  void _standsWhereItsHoleIs(Duration _) {
-    _watchesItsPlace = false;
-    if (!attached || _laidBeneath == null) {
-      return;
-    }
-    final texture = _shownThrough.texture;
-    if (texture != null &&
-        _beneathNow(texture, _cornerOn(texture)) != _laidBeneath) {
-      markNeedsPaint();
-    }
-    _watchItsPlace();
-  }
-
-  void _watchItsPlace() {
-    if (!_watchesItsPlace) {
-      _watchesItsPlace = true;
-      SchedulerBinding.instance.addPostFrameCallback(_standsWhereItsHoleIs);
-    }
-  }
-
-  bool _watchesItsPlace = false;
 
   /// A frame the GPU finished is up on the texture: painted again to show
   /// it ([EngineScreenTexture.standing]).
@@ -2827,11 +2807,6 @@ class _RenderFrameScreen extends RenderBox
     ) = drawnFor;
     final ratio = _devicePixelRatio;
     final now = landedViewport(_viewport, ratio, _landing);
-    // Seen beneath the window, it is moved by no frame of the app's
-    // ([_panStood]): it serves the view it was drawn for alone.
-    if (texture.drawnLastBeneath != null && viewport != now) {
-      return false;
-    }
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
       return false;
     }
@@ -3050,6 +3025,7 @@ class _RenderFrameScreen extends RenderBox
   FramePlace _placeAt(Offset offset) => (
     from: (shownFor) => _standingFrom(offset, shownFor),
     devicePixelRatio: _devicePixelRatio,
+    laidOver: _laidOver,
   );
 
   /// What feeds the frames laid on this screen: its own view, and each
@@ -3116,14 +3092,9 @@ class _RenderFrameScreen extends RenderBox
       _letGoOfTheStandIn();
     }
     final shown = _seen.ownUp ? layer : _standingIn(offset) ?? layer;
-    _laidBeneath = _seen.ownUp && shown != null
-        ? _shownThrough.texture?.shownBeneath
-        : null;
+    // The layer it lays says so ([_laidOver]).
+    _laidBeneath = null;
     _tellTheStrokes();
-    if (_laidBeneath != null) {
-      BeneathTheWindow.holeLaid();
-      _watchItsPlace();
-    }
     if (shown == null) {
       return;
     }

@@ -1613,11 +1613,6 @@ external void underShow(
   int originY,
 );
 
-@Native<Void Function(Pointer<Engine>, Pointer<Under>)>(
-  symbol: 'gpu_engine_under_hide',
-)
-external void underHide(Pointer<Engine> engine, Pointer<Under> under);
-
 @Native<
   Void Function(
     Pointer<Engine>,

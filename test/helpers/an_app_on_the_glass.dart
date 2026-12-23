@@ -50,7 +50,7 @@ class AppOnTheGlass {
   int putBeneath = 0;
 
   /// The picture beneath the window as it is, where it is and how wide —
-  /// null where nothing is seen there.
+  /// null till one is seen there.
   ({Uint8List pixels, PlaceBeneath place, int width})? beneathNow;
 
   Uint8List? _bare;
@@ -82,8 +82,7 @@ class AppOnTheGlass {
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
       show: (picture, place) =>
-          app._shownBeneath(picture.read(), (place, picture.width)),
-      hide: () => app._shownBeneath(null),
+          app._shownBeneath(picture.read(), place, picture.width),
       look: () => Future.value(true),
       free: () {},
     );
@@ -196,17 +195,10 @@ class AppOnTheGlass {
   BrushToolState get tool => _workspace.brushTool!.value;
   set tool(BrushToolState taken) => _workspace.brushTool!.value = taken;
 
-  void _shownBeneath(Uint8List? picture, [(PlaceBeneath, int)? at]) {
-    beneathNow = switch ((picture, at)) {
-      (final pixels?, (final place, final width)?) => (
-        pixels: pixels,
-        place: place,
-        width: width,
-      ),
-      _ => null,
-    };
-    _beneath = picture == null ? 0 : _inkOf(picture);
-    putBeneath += picture == null ? 0 : 1;
+  void _shownBeneath(Uint8List pixels, PlaceBeneath place, int width) {
+    beneathNow = (pixels: pixels, place: place, width: width);
+    _beneath = _inkOf(pixels);
+    putBeneath += 1;
     if (_hole) {
       seen.add(_beneath);
     }
@@ -230,6 +222,7 @@ class AppOnTheGlass {
       for (var at = layer; at != null; at = at.nextSibling) {
         final found = switch (at) {
           final TextureLayer texture => texture,
+          SeenThroughAHole(laid: final TextureLayer texture) => texture,
           final ContainerLayer under => within(under.firstChild),
           _ => null,
         };
