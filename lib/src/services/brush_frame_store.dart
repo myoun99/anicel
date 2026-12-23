@@ -2355,14 +2355,15 @@ class BrushFrameStore {
       _readThisMoment(key);
       return read;
     } on FileSystemException {
-      _refusedThisMoment(key);
+      _refusedThisMoment(key, kept);
       throw _unread(key, kept);
     }
   }
 
   /// The cels whose kept bytes would not read the last time they were
   /// read ([_keptBlob]) — a park in the run's room or a stretch of the
-  /// project file a moment away —, each till a read of them reads or they
+  /// project file a moment away —, or those an edit left held on for them
+  /// ([_readHeldOrRefused]), each till a read of them reads or they
   /// go ([_letTheKeptGo]): what the canvas says it could not read
   /// (`UnreadCelsPill`) and the app reads again (`UnreadCelsReadAgain`).
   ///
@@ -2373,13 +2374,18 @@ class BrushFrameStore {
   /// — it only tells. ↩️Such a cel was noted nowhere, so nothing could say
   /// it (검증/서피스 12-18: the frame was white paper till the next
   /// stroke).
-  Iterable<BrushFrameKey> get celsRefusedThisMoment => _refusedNow;
-  final Set<BrushFrameKey> _refusedNow = {};
+  Iterable<BrushFrameKey> get celsRefusedThisMoment => _refusedNow.keys;
+
+  /// Each with the bytes that would not read: a cel drawn on is kept
+  /// nowhere, so what it was refused for is not to be asked of it
+  /// ([unreadNow]).
+  final Map<BrushFrameKey, ({AnicelCelFileRef ref, CelKeptIn keptIn})>
+  _refusedNow = {};
 
   /// Whether [key]'s kept bytes would not read the last time they were
   /// read ([celsRefusedThisMoment]).
   bool isRefusedThisMoment(BrushFrameKey key) =>
-      _refusedNow.contains(_canonicalize(key));
+      _refusedNow.containsKey(_canonicalize(key));
 
   /// Whether [key]'s picture cannot be had as things stand: its kept bytes
   /// would not read ([isRefusedThisMoment]), or its movie's cannot be had
@@ -2392,14 +2398,19 @@ class BrushFrameStore {
   ValueListenable<int> get refusedThisMomentMoved => _refusedNowMoved;
   final ValueNotifier<int> _refusedNowMoved = ValueNotifier<int>(0);
 
-  void _refusedThisMoment(BrushFrameKey key) {
-    if (_refusedNow.add(key)) {
+  void _refusedThisMoment(
+    BrushFrameKey key,
+    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept,
+  ) {
+    final told = _refusedNow.containsKey(key);
+    _refusedNow[key] = kept;
+    if (!told) {
       _refusedNowMoved.value += 1;
     }
   }
 
   void _readThisMoment(BrushFrameKey key) {
-    if (_refusedNow.remove(key)) {
+    if (_refusedNow.remove(key) != null) {
       _refusedNowMoved.value += 1;
     }
   }
@@ -2796,7 +2807,7 @@ class BrushFrameStore {
   BitmapSurface _readKept(_KeptBytes from, CanvasSize canvasSize) {
     final held = from.held;
     final surface = held != null
-        ? _readHeldOrRefused(from.key, held)
+        ? _readHeldOrRefused(from, held)
         : identical(_keptBytes[from.key], from)
         ? _asKeptReadBy(from.key, _keptBlob)
         : null;
@@ -2806,15 +2817,36 @@ class BrushFrameStore {
     return surface;
   }
 
-  /// [_readHeld], thrown as [CelUnreadableNow] of [key] where [held]'s
-  /// file would not read: bytes held on in the run's room.
-  BitmapSurface _readHeldOrRefused(BrushFrameKey key, AnicelCelFileRef held) =>
-      _readHeld(held) ??
-      (throw CelUnreadableNow(
-        key,
-        why: CelReadMiss.of(held.filePath),
-        keptIn: CelKeptIn.runsRoom,
-      ));
+  /// [_readHeld], thrown as [CelUnreadableNow] of [from]'s cel where
+  /// [held]'s file would not read: bytes held on in the run's room.
+  ///
+  /// 🚨THE CEL IS TOLD REFUSED WHERE ITS PICTURE NOW WAITS IN THEM
+  /// ([celsRefusedThisMoment]), as one whose kept bytes would not read is
+  /// ([_keptBlob]). ↩️Till 1.0.2 it was thrown and told nowhere: a frame
+  /// standing on a cel drawn on was given up on with no cel to come back
+  /// for (`FramePictures.noteFailureAt`), so the canvas stood blank with no
+  /// word and stayed so once the room read (검증/서피스 2026-12-23).
+  /// ⛔Not of one only a step back waits in: the cel shows whole.
+  BitmapSurface _readHeldOrRefused(_KeptBytes from, AnicelCelFileRef held) {
+    final key = from.key;
+    final read = _readHeld(held);
+    if (read != null) {
+      if (identical(_refusedNow[key]?.ref, held)) {
+        _readThisMoment(key);
+      }
+      return read;
+    }
+    final kept = (ref: held, keptIn: CelKeptIn.runsRoom);
+    final now = _bakedSurfaces[key];
+    if (now != null &&
+        !_celShells.isWhole(now) &&
+        from.tiles.any(
+          (taken) => identical(now.tiles[taken.at], taken.tile.target),
+        )) {
+      _refusedThisMoment(key, kept);
+    }
+    throw _unread(key, kept);
+  }
 
   /// Why [key]'s cel standing on [picture] — its hot picture, or one a way
   /// out of its window would put on it — would not read this moment: the
@@ -3850,14 +3882,15 @@ class BrushFrameStore {
   /// Why [key] — held at a size a read of it answered none at ([holdsAt])
   /// — was not read: only its kept bytes answer none so, a park or a
   /// stretch that would not read this moment, and it is said of them as a
-  /// read of them throws it ([_keptBlob]). Its file is asked, its bytes
-  /// are not read again. A movie's that cannot be had ([refuseMovieCel])
-  /// is said of its movie.
+  /// read of them throws it ([_keptBlob]) — or of those it was refused for
+  /// ([celsRefusedThisMoment]), which a cel drawn on is kept in no more.
+  /// Its file is asked, its bytes are not read again. A movie's that cannot
+  /// be had ([refuseMovieCel]) is said of its movie.
   CelUnreadableNow unreadNow(BrushFrameKey key) {
     final cel = _canonicalize(key);
     final refused = _movieCelsRefused[cel];
     return refused == null
-        ? _unread(key, _kept(cel)!)
+        ? _unread(key, _refusedNow[cel] ?? _kept(cel)!)
         : CelUnreadableNow(key, why: refused, keptIn: CelKeptIn.movie);
   }
 

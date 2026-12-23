@@ -21,6 +21,7 @@ import '../helpers/a_room_that_refuses.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
 import '../helpers/files_written_under.dart';
+import '../helpers/os_file_modes.dart';
 import '../helpers/shells_with_no_bytes.dart';
 
 /// 🚨AN EDITED CEL HOLDS NO BYTE OF THE TILES ITS EDIT LEFT (card
@@ -550,5 +551,83 @@ void main() {
       expect(shell.tiles[left]!.hasItsBytesHere, isTrue);
       expect(shell.tiles[left]!.pixels, pixelsOf(4));
     });
+
+    /// What it was is held by another program, as a virus scan holds a
+    /// file of the run's room. Answers how to let go.
+    void Function() held() {
+      final letGo = holdUnread(park);
+      var let = false;
+      void once() {
+        if (!let) {
+          let = true;
+          letGo();
+        }
+      }
+
+      addTearDown(once);
+      return once;
+    }
+
+    /// The engine holds no slot of any tile from here.
+    void slotsGone() => engine
+      ..whole = false
+      ..slots = false;
+
+    test('🚨drawn on, a tile the edit left that would not read tells the cel '
+        'unread — its reading anew takes it back', () async {
+      final drawn = drawOn(itsShell(), 9);
+      slotsGone();
+      final letGo = held();
+
+      expect(
+        () => drawn.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      // ⛔Mutation: thrown and told nowhere → the canvas blank with no word
+      // of it, and nothing that reads the cel again (검증/서피스 12-23).
+      expect(store.celsRefusedThisMoment, [f]);
+      expect(
+        store.unreadNow(f),
+        isA<CelUnreadableNow>()
+            .having((unread) => unread.why, 'why', CelReadMiss.busy)
+            .having((unread) => unread.keptIn, 'in', CelKeptIn.runsRoom),
+      );
+      expect(await store.readAgain(f), isFalse);
+      expect(store.celsRefusedThisMoment, [f], reason: 'held still');
+
+      letGo();
+      expect(await store.readAgain(f), isTrue);
+      expect(store.celsRefusedThisMoment, isEmpty);
+      expect(store.readsAgainOf(f), 1);
+    }, skip: nothingIsHeldHere);
+
+    test('one that reads by itself is told unread no more', () {
+      final drawn = drawOn(itsShell(), 9);
+      slotsGone();
+      final letGo = held();
+      expect(
+        () => drawn.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      expect(store.isRefusedThisMoment(f), isTrue, reason: '⛔premise');
+
+      letGo();
+      expect(drawn.tiles[left]!.pixels, pixelsOf(4));
+      expect(store.isRefusedThisMoment(f), isFalse);
+    }, skip: nothingIsHeldHere);
+
+    test('a tile a step back holds that would not read tells nothing of a '
+        'cel the engine holds whole', () {
+      final shell = itsShell();
+      drawOn(shell, 9);
+      engine.slots = false;
+      held();
+
+      expect(
+        () => shell.tiles[right]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      expect(store.celsRefusedThisMoment, isEmpty);
+    }, skip: nothingIsHeldHere);
   });
 }
