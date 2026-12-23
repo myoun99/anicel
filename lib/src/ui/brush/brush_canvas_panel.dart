@@ -2006,6 +2006,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// released from the object it was taken on.
   ValueListenable<int>? _listenedCelPixels;
 
+  /// What says a cel would not read, or reads again, remembered the same way
+  /// ([_listenedCelPixels]).
+  ValueListenable<int>? _listenedCelReads;
+
   /// The colour edit list's preview this panel listens on, remembered the
   /// same way ([_listenedCelPixels]).
   PixelVerbPreview? _listenedPreview;
@@ -2037,10 +2041,20 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   ///
   /// And what the colour edit list's preview shows is cels too — drawn
   /// again as it turns (I-164).
+  ///
+  /// 🚨AND A CEL THAT READS AGAIN IS ANOTHER PICTURE THAN THE NOTHING IT WAS
+  /// SHOWN AS, with no write made of it
+  /// ([BrushFrameStore.refusedThisMomentMoved]). ↩️Untold, the row the
+  /// canvas stands on stayed drawn as nothing till something else built
+  /// this panel (🔬2026-12-23).
   void _bindCelPixelRevision() {
-    final next = widget.coordinator?.frameStore.celPixelRevision;
+    final store = widget.coordinator?.frameStore;
+    final next = store?.celPixelRevision;
     rebindListener(_listenedCelPixels, next, _handleCelPixelsChanged);
     _listenedCelPixels = next;
+    final reads = store?.refusedThisMomentMoved;
+    rebindListener(_listenedCelReads, reads, _handleCelReadsMoved);
+    _listenedCelReads = reads;
     final preview = widget.pixelVerbPreview;
     rebindListener(_listenedPreview, preview, _handleCelPixelsChanged);
     _listenedPreview = preview;
@@ -2051,6 +2065,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       setState(() {});
     }
   }
+
+  /// A read can come mid-build.
+  void _handleCelReadsMoved() => tellOutsideTheBuild(_handleCelPixelsChanged);
 
   /// The tool settings panel lives in another subtree, so the slot carries
   /// the verb and this panel — the only thing here that can reach a cel —
@@ -2146,6 +2163,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // the viewport: the widget's may already point somewhere else.
     _listenedCelPixels?.removeListener(_handleCelPixelsChanged);
     _listenedCelPixels = null;
+    _listenedCelReads?.removeListener(_handleCelReadsMoved);
+    _listenedCelReads = null;
     _listenedPreview?.removeListener(_handleCelPixelsChanged);
     _listenedPreview = null;
     _stopHearingTheHand();

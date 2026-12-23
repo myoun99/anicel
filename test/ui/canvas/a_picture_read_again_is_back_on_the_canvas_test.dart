@@ -138,15 +138,14 @@ void main() {
   }
 
   /// Lends both clocks till the cel's ink is on the canvas: whether it came.
-  Future<bool> inkComesOnScreen(WidgetTester tester) async {
-    var shown = false;
-    for (var beat = 0; beat < 12 && !shown; beat += 1) {
-      await lendBothClocks(tester, rounds: 2);
-      await tester.pump();
-      shown = await inkOnScreen(tester);
-    }
-    return shown;
-  }
+  ///
+  /// ⛔Not a number of rounds ([waitPatience]'s law): a frame goes up once
+  /// the GPU has finished it, and the GPU is shared with every other run.
+  /// ↩️It was twelve beats of 40 ms, and red once in a batch of seven runs
+  /// at once (서피스, 2026-12-23) — a frame late and a frame never asked for
+  /// told alike.
+  Future<bool> inkComesOnScreen(WidgetTester tester) =>
+      settleAsync(tester, () => inkOnScreen(tester));
 
   /// The app up standing on [row] at the first frame, the under row's
   /// second cel parked in the run's room with its file [held] by another
@@ -210,6 +209,8 @@ void main() {
     FlutterError.onError = (details) {
       if (details.exception is! CelUnreadableNow) {
         told.add('${details.exception}');
+        // Said where [body] fails first too.
+        printOnFailure('reported meanwhile: ${details.exception}');
       }
     };
     try {
@@ -282,6 +283,59 @@ void main() {
           expect(shown, isTrue, reason: 'the picture is back');
         });
       }, skip: held && !Platform.isWindows); // A lock refuses a read there.
+    }
+  }
+
+  // 🔬2026-12-23: the moment another reads it, moved along the step in 162
+  // places over both rows — 61 of them never came back, in 25 s of waiting.
+  // One round of the real clock on, what is being made is the frame left
+  // still; a few on, the frame stands without the cel and nobody has asked
+  // again.
+  for (final (stands, row) in const [
+    ('the row the canvas stands on', FrameId('u0')),
+    ('a row under the one it stands on', FrameId('o0')),
+  ]) {
+    for (final (rounds, moment) in const [
+      (1, 'as the step is on its way'),
+      (6, 'as the step has landed'),
+    ]) {
+      testWidgets('🚨a picture of $stands read by another $moment is on the '
+          'canvas, and there still when the frame is come back to', (
+        tester,
+      ) async {
+        final back = await pump(tester, row: row, held: true);
+        await nothingElseThrows(() async {
+          final session = sessionOf(tester);
+          final store = session.renderCaches.brushFrameStore;
+          final cel = keyOf(session, inked);
+          session.selectFrameIndex(1);
+          await lendBothClocks(
+            tester,
+            rounds: rounds,
+            beat: const Duration(milliseconds: 1),
+          );
+          expect(
+            store.isRefusedThisMoment(cel),
+            isTrue,
+            reason: '⛔premise: it was asked for, and would not read',
+          );
+
+          back();
+          expect(store.bakedSurfaceOrNull(cel), isNotNull);
+          expect(await inkComesOnScreen(tester), isTrue);
+          expect(find.byKey(pill), findsNothing);
+
+          for (final at in [0, 1]) {
+            session.selectFrameIndex(at);
+            expect(
+              await settleAsync(tester, () => session.currentFrameIndex == at),
+              isTrue,
+              reason: 'LIVENESS: it stands at $at',
+            );
+          }
+          expect(await inkComesOnScreen(tester), isTrue, reason: 'come back');
+        });
+      }, skip: !Platform.isWindows); // A lock refuses a read on Windows.
     }
   }
 

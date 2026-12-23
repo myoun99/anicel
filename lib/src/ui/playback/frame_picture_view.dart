@@ -567,13 +567,19 @@ class _FramePictureViewState extends State<FramePictureView>
   /// making was given up on for a cel that would not read, and the cel read.
   /// ↩️Nothing was handed to a view whose cel read: its frame stood without
   /// it till another was stepped to (12-19).
+  ///
+  /// 🚨BEING MADE IS THIS FRAME'S PICTURE BEING MADE. ↩️Any making in
+  /// flight kept it from asking, the frame's just left among them: told in
+  /// the moment after a step, it asked for nothing, and nothing told it
+  /// again — the frame stood without the cel for good, the pill gone (🔬
+  /// 2026-12-23, the moment moved along a step: 61 of 162 never came).
   void _askAgainIfLetBe() {
     final key = _showing;
     if (mounted &&
         key != null &&
         _shown == null &&
-        _making == null &&
-        _keeping == null &&
+        _making != key &&
+        _keeping?.key != key &&
         _pictures.toComeAt(key)) {
       _showing = null;
       setState(
@@ -1016,7 +1022,22 @@ class _FramePictureViewState extends State<FramePictureView>
   bool get _standsAsItsPicture =>
       widget.live != null &&
       _standsMeanwhile &&
-      _live?.leavesCelsOut == false;
+      _live?.leavesCelsOut == false &&
+      !_penShowsNoneOfItsCel;
+
+  /// Whether the row a pen is on is drawn with nothing on it where its cel
+  /// holds a picture: what it is shown as while that would not read
+  /// (`BrushFrameEditingCoordinator.shownSurfaceOf`), till who hands it has
+  /// heard that it does.
+  ///
+  /// ↩️Kept as its key's picture meanwhile, the frame was without that cel
+  /// wherever it was shown from then on (🔬2026-12-23).
+  bool get _penShowsNoneOfItsCel {
+    final cel = _celDrawnOn();
+    return cel != null &&
+        widget.live!.activeSurfacePainter!.surface.holdsNothing &&
+        _pictures.celNow(cel).drawn;
+  }
 
   /// [key]'s frame made, where the paint laid nothing of [live] to keep —
   /// a view standing bare ([_standsBare]), or one not painted.

@@ -102,10 +102,11 @@ void main() {
 
   /// The tree a canvas stands: [drawn] as stored at [opacity] — the value
   /// a hand drags — in a folder of its own where it is [blurred], and the
-  /// row a pen is on over [empty].
+  /// row a pen is on over [pen], [empty] where null.
   List<CompositeNode<CanvasStackRow>> treeOf({
     double opacity = 1,
     BrushFrameKey? drawn,
+    BrushFrameKey? pen,
     bool blurred = false,
   }) {
     final row = CompositeLeaf<CanvasStackRow>(
@@ -124,7 +125,7 @@ void main() {
       else
         row,
       CompositeLeaf<CanvasStackRow>(
-        CanvasActiveLayerRow(opacity: 1, frameKey: empty),
+        CanvasActiveLayerRow(opacity: 1, frameKey: pen ?? empty),
       ),
     ];
   }
@@ -387,6 +388,28 @@ void main() {
     await tester.pump();
 
     expect(canvas.store.holds(first), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // 🔬2026-12-23: the row stood on, drawn as nothing while its cel would not
+  // read — the frame kept so was without the cel wherever it was shown.
+  testWidgets('🚨the row a pen is on drawn as nothing where its cel holds a '
+      'picture: what stands is not kept, and the store lays the frame of the '
+      'cels', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final canvas = standing(anOverlay());
+    await theCelsRead(tester, canvas.run);
+    await handed(tester, canvas, treeOf());
+
+    final tree = treeOf(opacity: 0.5, pen: inked);
+    final key = await handed(tester, canvas, tree);
+
+    expect(canvas.store.laid.last, key, reason: 'the store lays it');
+    expect(
+      pixelsOfPicture(canvas.store.peek(key)!, world),
+      pixelsOfFrame(canvas.run.pictures.drawingNow(tree, frame).frame, world),
+    );
     await tester.pumpWidget(const SizedBox());
   });
 
