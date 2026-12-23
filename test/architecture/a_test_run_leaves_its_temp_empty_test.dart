@@ -35,6 +35,62 @@ void main() {
     );
   });
 
+  group('a run whose folder is taken from under it says so —', () {
+    late Directory parent;
+    late Directory own;
+    late List<String> said;
+    late TheRunsTemp temp;
+
+    setUp(() {
+      parent = Directory.systemTemp.createTempSync('left-vanished');
+      own = Directory('${parent.path}/qa_run_1_1');
+      said = [];
+      temp = TheRunsTemp(own, say: said.add);
+    });
+    tearDown(() => deleteTempQuietly(parent));
+
+    test('once, with what still stands beside it', () {
+      Directory('${parent.path}/qa_run_2_2').createSync();
+      expect(temp.getSystemTempDirectory().existsSync(), isTrue);
+      temp.getSystemTempDirectory();
+      expect(said, isEmpty, reason: 'CONTROL: it stands, and nothing is said');
+
+      own.deleteSync();
+      expect(temp.getSystemTempDirectory().path, own.path);
+      expect(own.existsSync(), isFalse, reason: 'said, not made again');
+      temp.getSystemTempDirectory();
+
+      expect(said, hasLength(1));
+      expect(said.single, contains('qa_run_1_1'));
+      expect(said.single, contains('Beside it stand 1: qa_run_2_2 ('));
+    });
+
+    test('and that nothing is left beside it, or no folder to be beside it '
+        'in', () {
+      temp.getSystemTempDirectory();
+      own.deleteSync();
+      temp.getSystemTempDirectory();
+      expect(said.single, contains('Nothing is left beside it'));
+
+      final room = Directory('${parent.path}/room');
+      final inside = TheRunsTemp(
+        Directory('${room.path}/qa_run_3_3'),
+        say: said.add,
+      )..getSystemTempDirectory();
+      deleteTempQuietly(room);
+      inside.getSystemTempDirectory();
+      expect(said.last, contains('The folder it was in does not answer'));
+    });
+
+    test('and nothing of a folder the run itself let go', () {
+      temp.getSystemTempDirectory();
+      deleteTempQuietly(own);
+      expect(own.existsSync(), isFalse, reason: 'CONTROL: it went');
+      temp.getSystemTempDirectory();
+      expect(said, isEmpty);
+    });
+  });
+
   test('what nothing deleted is named, with what it holds', () async {
     final temp = Directory.systemTemp.createTempSync('left-behind');
     deleteAfterSessionEnds(temp);
