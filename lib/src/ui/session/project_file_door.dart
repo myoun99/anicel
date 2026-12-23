@@ -76,33 +76,22 @@ import 'live_stroke_landing.dart';
 
 /// Who a save tells what it is doing: how far it is, and which
 /// [SaveStretch] it is in — the two lines of its window, handed down every
-/// road together (F-494) — and which spans of which file it wrote in
-/// place, for a working copy's hand-back (PICK-7).
+/// road together (F-494) —, which spans of which file it wrote in place,
+/// for a working copy's hand-back (PICK-7), and which cels it went without
+/// ([_GoneWithout]).
 typedef _SaveTold = ({
   void Function(double)? onProgress,
   void Function(SaveStretch stretch)? onStretch,
   void Function(String path, AnicelWrittenSpans wrote)? onWrote,
+  CelLeftOut? onLeftOut,
 });
-
-/// A save nobody watches.
-const _SaveTold _toldNobody = (
-  onProgress: null,
-  onStretch: null,
-  onWrote: null,
-);
 
 /// What a road of a save says of it besides the path it writes: the file the
 /// project is named after, whether the session may be bound to what is
 /// written — and so leave behind what its file holds
-/// ([ProjectFileDoor._keepWhatItLeavesBehind]) — who hears of the cels that
-/// would not read ([ProjectFileDoor.saveProjectToFile]), and who the UI said
-/// to tell.
-typedef _SaveAs = ({
-  String namedAfter,
-  bool bindsHere,
-  CelLeftOut? onLeftOut,
-  _SaveTold told,
-});
+/// ([ProjectFileDoor._keepWhatItLeavesBehind]) — and who the UI said to
+/// tell.
+typedef _SaveAs = ({String namedAfter, bool bindsHere, _SaveTold told});
 
 /// What a write takes besides its path: THE PROJECT IT IS WRITING, the
 /// media the archive stores, the conforms beside them, the fonts registered
@@ -430,9 +419,9 @@ class ProjectFileDoor {
         await _saveAndHandBack(
           filePath,
           asked: asked,
-          onLeftOut: onLeftOut,
           onProgress: onProgress,
           onStretch: onStretch,
+          onLeftOut: onLeftOut,
         );
       } finally {
         _file.endSave();
@@ -445,17 +434,17 @@ class ProjectFileDoor {
   Future<void> _saveAndHandBack(
     String filePath, {
     required SaveAsked asked,
-    required CelLeftOut? onLeftOut,
     required void Function(double)? onProgress,
     required void Function(SaveStretch stretch)? onStretch,
+    required CelLeftOut? onLeftOut,
   }) async {
     final handBack = await ProviderDocuments.handBackOf(filePath);
     AnicelWrittenSpans? wrote;
     await _saveSomewhere(
       filePath,
       asked: asked,
-      onLeftOut: onLeftOut,
       told: (
+        onLeftOut: onLeftOut,
         onProgress: handBack == null || onProgress == null
             ? onProgress
             : (done) => onProgress(done / 2),
@@ -476,6 +465,7 @@ class ProjectFileDoor {
             : (done) => onProgress(0.5 + done / 2),
         onStretch: onStretch,
         onWrote: null,
+        onLeftOut: null,
       ));
     }
   }
@@ -555,18 +545,12 @@ class ProjectFileDoor {
   Future<void> _saveSomewhere(
     String filePath, {
     required SaveAsked asked,
-    required CelLeftOut? onLeftOut,
     required _SaveTold told,
   }) async {
     final failedCopy = _file.failedCopy;
     if (failedCopy != null && asked == SaveAsked.byTheClock) {
       try {
-        await _writeFailedCopy(
-          failedCopy,
-          filePath,
-          onLeftOut: onLeftOut,
-          told: told,
-        );
+        await _writeFailedCopy(failedCopy, filePath, told: told);
       } on CelUnreadableNow {
         rethrow;
       } on Object catch (error) {
@@ -586,7 +570,6 @@ class ProjectFileDoor {
       await _writeProjectToFile(
         filePath,
         asked: asked,
-        onLeftOut: onLeftOut,
         told: told,
         leftBehind: leftBehind,
       );
@@ -596,13 +579,7 @@ class ProjectFileDoor {
       if (error is SaveNotSwappedIn) {
         leftBehind.add(error.archive);
       }
-      throw await _keptInTheFailedCopy(
-        error,
-        filePath,
-        told,
-        leftBehind,
-        onLeftOut: onLeftOut,
-      );
+      throw await _keptInTheFailedCopy(error, filePath, told, leftBehind);
     }
     if (failedCopy != null) {
       // The file took this save: the failed copy is superseded, and goes
@@ -620,9 +597,8 @@ class ProjectFileDoor {
     Object error,
     String filePath,
     _SaveTold told,
-    List<String> leftBehind, {
-    required CelLeftOut? onLeftOut,
-  }) async {
+    List<String> leftBehind,
+  ) async {
     final cause = saveFailureCauseOf(error, projectPath: filePath);
     // The failed copy asks the engine for the same bytes, and could only
     // say the same — with a file in the room to show for it.
@@ -631,12 +607,7 @@ class ProjectFileDoor {
     }
     final copy = _file.failedCopy ?? FailedSaveCopies.addressFor(filePath);
     try {
-      await _writeFailedCopy(
-        copy,
-        filePath,
-        onLeftOut: onLeftOut,
-        told: told,
-      );
+      await _writeFailedCopy(copy, filePath, told: told);
     } on CelUnreadableNow {
       rethrow;
     } on Object catch (copyError) {
@@ -662,14 +633,12 @@ class ProjectFileDoor {
   Future<void> _writeFailedCopy(
     String copy,
     String projectPath, {
-    required CelLeftOut? onLeftOut,
-    _SaveTold told = _toldNobody,
+    required _SaveTold told,
   }) async {
     final settled = _file.editCount;
     final (:lost, :carry) = await _saveArchive(copy, (
       namedAfter: projectPath,
       bindsHere: false,
-      onLeftOut: onLeftOut,
       told: told,
     ));
     celsLostToAMissingFile = lost;
@@ -701,7 +670,16 @@ class ProjectFileDoor {
           !_file.failedCopyIsCurrent &&
           projectPath != null) {
         await _settleWorkInFlight(SaveAsked.byAPerson);
-        await _writeFailedCopy(copy, projectPath, onLeftOut: onLeftOut);
+        await _writeFailedCopy(
+          copy,
+          projectPath,
+          told: (
+            onProgress: null,
+            onStretch: null,
+            onWrote: null,
+            onLeftOut: onLeftOut,
+          ),
+        );
       }
       await FailedSaveCopies.copyWhole(copy, destination);
     } finally {
@@ -766,8 +744,12 @@ class ProjectFileDoor {
     final (:lost, :carry) = await _saveArchive(path, (
       namedAfter: path,
       bindsHere: true,
-      onLeftOut: onLeftOut,
-      told: (onProgress: onProgress, onStretch: onStretch, onWrote: null),
+      told: (
+        onProgress: onProgress,
+        onStretch: onStretch,
+        onWrote: null,
+        onLeftOut: onLeftOut,
+      ),
     ), adoptRefs: false);
     celsLostToAMissingFile = lost;
     return (
@@ -960,7 +942,7 @@ class ProjectFileDoor {
         mediaToStore: media,
         conforms: conforms,
         fonts: fonts,
-        without: _GoneWithout(saving.onLeftOut),
+        without: _GoneWithout(told.onLeftOut),
         told: told,
       );
     }
@@ -1002,7 +984,7 @@ class ProjectFileDoor {
     final copying = left.fold(0, (sum, entry) => sum + entry.length);
     final whole = await onAWorker(_lengthOf(boundFile));
     final share = copying / (whole > copying ? whole : copying);
-    final (:onProgress, :onStretch, :onWrote) = told;
+    final (:onProgress, :onStretch, :onWrote, :onLeftOut) = told;
     onStretch?.call(SaveStretch.keepingLeftBehind);
     await _staging.keepLeftBehind(
       boundFile,
@@ -1017,6 +999,7 @@ class ProjectFileDoor {
           : (done) => onProgress(share + (1 - share) * done),
       onStretch: onStretch,
       onWrote: onWrote,
+      onLeftOut: onLeftOut,
     );
   }
 
@@ -1181,7 +1164,6 @@ class ProjectFileDoor {
   Future<void> _writeProjectToFile(
     String filePath, {
     required SaveAsked asked,
-    required CelLeftOut? onLeftOut,
     required List<String> leftBehind,
     required _SaveTold told,
   }) async {
@@ -1192,12 +1174,7 @@ class ProjectFileDoor {
     // file it was saved FROM as well」; the retirement is gone and the
     // capture stayed, for the reason further down.
     final previousPath = _file.path;
-    final saving = (
-      namedAfter: filePath,
-      bindsHere: true,
-      onLeftOut: onLeftOut,
-      told: told,
-    );
+    final saving = (namedAfter: filePath, bindsHere: true, told: told);
     // 🚨A Save As is「writing somewhere else」and nothing more subtle: the
     // target is not the file this session has been saving to. 유저
     // 2026-08-31 asked for it to be a full write every time — 「기존 파일에
