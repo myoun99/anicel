@@ -158,14 +158,20 @@ class FrameClipboard implements BringsMedia {
   /// band's first frame — over the open cut's cells, the cut's media start
   /// on, as a span made over them starts
   /// ([Transitions.transitionSpanCreationOrNull]) — else the playhead.
-  int _trackStartOf(ClipboardPlace place) {
-    final band = place._band;
-    if (band == null) {
-      return _selection.editingGlobalFrame;
-    }
-    final start = band.startOn(_selection.activeTrack.transitionLayer.id);
-    return band.onTrack ? start : _project.activeCutMediaStartFrame + start;
-  }
+  int _trackStartOf(ClipboardPlace place) =>
+      place._band?.trackStart ?? _selection.editingGlobalFrame;
+
+  /// The track's [frame] on [row]'s own axis: itself on a row the track
+  /// owns, the cut's own frame there on a row of the cut stood in.
+  ///
+  /// ↩️The track's frame was read as it was on every row but the conte's:
+  /// keys copied off the camera, pasted stood on the storyboard's
+  /// transition row in a cut after the first, went down past the cut's end
+  /// (12-24).
+  int _onItsOwnAxis(int frame, LayerId row) =>
+      frame -
+      _project.activeCutMediaStartFrame +
+      _project.rowAxisOffset(row);
 
   /// Where this project keeps a medium's bytes — what a copy made HERE
   /// tells a paste into another project to read ([CopiedNames.bytesOf]).
@@ -352,6 +358,7 @@ class FrameClipboard implements BringsMedia {
       return _ClipboardBand(
         rows: inCut.spanLayerIds,
         length: inCut.lengthFrames,
+        trackStart: _project.activeCutMediaStartFrame + inCut.startIndex,
         startOn: (row) => inCut.startIndex + _project.rowAxisOffset(row),
         clear: _selection.clearFrameRangeSelection,
       );
@@ -385,9 +392,10 @@ class FrameClipboard implements BringsMedia {
       rows: rows,
       length: onTrack.lengthFrames,
       onTrack: true,
+      trackStart: onTrack.startFrame,
       startOn: (row) =>
           lineOf[row]?.firstWhere((piece) => piece.layer.id == row).start ??
-          onTrack.startFrame,
+          _onItsOwnAxis(onTrack.startFrame, row),
       lineOf: lineOf,
       lineThrough: (stood) => switch (cut) {
         final cut? => lineOn[bandRowShowing(
@@ -729,11 +737,21 @@ class FrameClipboard implements BringsMedia {
   /// row every other copy reads ([TimelineController.copyRunForLayer]) came
   /// back empty for one: the button was lit, and the paste laid nothing
   /// (I-71, 🧪measured 2026-10-06).
+  ///
+  /// A row that takes no cels — the camera's, the transition's — has none
+  /// for a clip to hold: [count] empty cells.
   TimelineClipRow _runCopiedOff(
     Layer row, {
     required int index,
     required int count,
   }) {
+    if (!row.kind.takesAuthoredCels) {
+      return TimelineClipRow(
+        exposures: const {},
+        length: count,
+        timed: true,
+      );
+    }
     final cut = _cutHolding(row.id);
     if (cut == null || !isSyncedAttachedLayer(row)) {
       return _controllers.timelineController.copyRunForLayer(
@@ -1857,10 +1875,7 @@ class FrameClipboard implements BringsMedia {
   /// Where a paste on [place] starts on [row]'s own axis: the band's start
   /// there, or the cursor.
   int _startOn(ClipboardPlace place, LayerId row) =>
-      place._band?.startOn(row) ??
-      place._index -
-          _project.rowAxisOffset(place._row.id) +
-          _project.rowAxisOffset(row);
+      place._band?.startOn(row) ?? _onItsOwnAxis(_trackStartOf(place), row);
 
   /// The rows a paste at [place] of a clip [rows] rows deep lands on: a
   /// band's seats ([_seatsOf]); with none, the row stood on and the rows
@@ -2737,6 +2752,7 @@ class _ClipboardBand {
   const _ClipboardBand({
     required this.rows,
     required this.length,
+    required this.trackStart,
     required this.startOn,
     required this.clear,
     this.onTrack = false,
@@ -2757,6 +2773,9 @@ class _ClipboardBand {
 
   /// How many cells it covers on each — on a conte line, all its pieces'.
   final int length;
+
+  /// Where it starts on the track's axis.
+  final int trackStart;
 
   /// Where it starts on a row, on that row's OWN axis.
   final int Function(LayerId row) startOn;
