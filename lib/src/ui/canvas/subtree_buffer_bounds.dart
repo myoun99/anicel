@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart' show MatrixUtils, Rect;
 
 import '../../models/composite_tree.dart';
-import '../../services/composite_effect_paint.dart' show extentWithItsReach;
+import '../../models/layer_effect.dart' show ResolvedLayerEffect;
+import '../../services/composite_effect_paint.dart'
+    show resolveCompositeEffectPlan;
 import '../../services/layer_pose_matrix.dart'
     show LayerPlacement, placementMatrix;
 import '../text/cel_number_paint.dart' show celNumberExtent;
@@ -10,7 +12,7 @@ import '../text/cel_number_paint.dart' show celNumberExtent;
 /// [within] what reads the buffer — the rect each of its rows stands for
 /// ([extentOf]) under the row's own placement ([placementOf]), a folder's
 /// or an adjustment's the union of its children's, grown by how far its own
-/// chain paints past them on [paper] ([extentWithItsReach], a row's law).
+/// chain paints past them on [paper] (`extentWithItsReach`, a row's law).
 ///
 /// 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08): 「행 범위에 그
 /// 행의 번짐을 넣는다」 — of a folder and an adjustment too. ↩️Theirs was
@@ -34,8 +36,8 @@ import '../text/cel_number_paint.dart' show celNumberExtent;
 /// 129 → 79 ms of GPU, the run 151 → 124 s, the video's bytes the same.
 ///
 /// [extentOf] is the rect a row STANDS FOR, not the part of it that holds
-/// the ink: a folder's buffer — and so where its blur is worked out —
-/// reaches as far as it did when every image was whole.
+/// the ink ([subtreeCovered] says both): a folder's buffer reaches as far
+/// as it did when every image was whole.
 ///
 /// ⛔RECOMPUTED, NEVER ACCUMULATED. A rect that only ever grew would be the
 /// high-water mark of everything you had done — the "sticky / containment
@@ -46,47 +48,98 @@ Rect subtreeBufferBounds<T>(
   required Rect Function(T row) extentOf,
   required LayerPlacement? Function(T row) placementOf,
   required Rect paper,
+}) => within.intersect(
+  subtreeCovered(
+    node,
+    coverOf: (row) => _whole(extentOf(row)),
+    placementOf: placementOf,
+    paper: paper,
+  ).stands,
+);
+
+/// What a row, a folder or an adjustment covers: the rect it `stands` for,
+/// and where of that what it draws lies, its `ink` — past it all is clear.
+typedef Covered = ({Rect stands, Rect ink});
+
+/// What [node] covers, its own chain run: the rect it stands for, as
+/// [subtreeBufferBounds] has it, and its ink — each row's as [coverOf] has
+/// them, under its own placement ([placementOf]), a folder's and an
+/// adjustment's of its children's, as far past them as its own chain paints
+/// on [paper] ([coveredPastItsChain]).
+Covered subtreeCovered<T>(
+  CompositeNode<T> node, {
+  required Covered Function(T row) coverOf,
+  required LayerPlacement? Function(T row) placementOf,
+  required Rect paper,
 }) {
-  Rect standsFor(CompositeNode<T> node) => switch (node) {
+  Covered covers(CompositeNode<T> node) => switch (node) {
     CompositeLeaf(:final payload) => _placed(
-      extentOf(payload),
+      coverOf(payload),
       placementOf(payload),
     ),
     // The letters where they stand on their row's paper, laid as it lies.
     CompositeCelNumber(:final on, :final letters) => _placed(
-      celNumberExtent(letters),
+      _whole(celNumberExtent(letters)),
       placementOf(on.payload),
     ),
     // What clips is cut to the base: the base's rect is all of it. And a
     // row its matte cuts shows nowhere past the row.
     CompositeClip(base: final of) ||
     CompositeMatte(node: final of) ||
-    CompositeOpaque(:final of) ||
     // What it reads of a row is read, not drawn: its own rect is all.
-    CompositeReadsRows(node: final of) => standsFor(of),
-    CompositeBackdropBlend(:final children) => _union(children.map(standsFor)),
+    CompositeReadsRows(node: final of) => covers(of),
+    // Made opaque, it is there where it was clear.
+    CompositeOpaque(:final of) => _whole(covers(of).stands),
+    CompositeBackdropBlend(:final children) => _union(children.map(covers)),
     CompositeGroup(:final children, :final effects) ||
-    CompositeAdjustment(:final children, :final effects) => extentWithItsReach(
-      _union(children.map(standsFor)),
-      effects,
-      paper: paper,
-    ),
+    CompositeAdjustment(:final children, :final effects) =>
+      coveredPastItsChain(
+        _union(children.map(covers)),
+        effects,
+        paper: paper,
+      ),
   };
-  return within.intersect(standsFor(node));
+  return covers(node);
 }
 
-/// [rects] in one, an empty one adding nothing.
-Rect _union(Iterable<Rect> rects) => rects.fold(
-  Rect.zero,
-  (union, rect) => rect.isEmpty
-      ? union
-      : union.isEmpty
-      ? rect
-      : union.expandToInclude(rect),
+/// What a row, a folder or an adjustment covers whose own chain is
+/// [effects], [held] what it holds covers.
+Covered coveredPastItsChain(
+  Covered held,
+  List<ResolvedLayerEffect> effects, {
+  required Rect paper,
+}) {
+  final chain = resolveCompositeEffectPlan(effects, paper: paper);
+  final stands = chain.grown(held.stands);
+  return (stands: stands, ink: chain.inkPast(held.ink, stands: stands));
+}
+
+Covered _whole(Rect rect) => (stands: rect, ink: rect);
+
+/// [covered] in one, an empty rect adding nothing.
+Covered _union(Iterable<Covered> covered) => covered.fold(
+  _whole(Rect.zero),
+  (union, each) => (
+    stands: _both(union.stands, each.stands),
+    ink: _both(union.ink, each.ink),
+  ),
 );
 
-/// [extent] on a row's paper as the canvas holds it, the row lying at
-/// [placement].
-Rect _placed(Rect extent, LayerPlacement? placement) => placement == null
-    ? extent
-    : MatrixUtils.transformRect(placementMatrix(placement), extent);
+Rect _both(Rect one, Rect other) => other.isEmpty
+    ? one
+    : one.isEmpty
+    ? other
+    : one.expandToInclude(other);
+
+/// What is [covered] on a row's paper as the canvas holds it, the row lying
+/// at [placement].
+Covered _placed(Covered covered, LayerPlacement? placement) {
+  if (placement == null) {
+    return covered;
+  }
+  final matrix = placementMatrix(placement);
+  return (
+    stands: MatrixUtils.transformRect(matrix, covered.stands),
+    ink: MatrixUtils.transformRect(matrix, covered.ink),
+  );
+}

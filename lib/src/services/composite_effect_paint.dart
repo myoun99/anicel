@@ -187,12 +187,16 @@ final class _NoPart extends _PaintPart {
 /// it reads past the pixel and no `ui.ImageFilter` carries it — a step of
 /// its own ([ShadedEffect]), [reach] past its input.
 final class _StepPart extends _PaintPart {
-  const _StepPart(this.passes, {required this.reach});
+  const _StepPart(this.passes, {required this.reach, this.spread});
 
   final List<ShadedPass> passes;
 
   /// How far past its input it paints.
   final double reach;
+
+  /// How far past what is drawn it paints, across and down
+  /// ([EffectStepLead.spread]).
+  final (int, int)? spread;
 }
 
 /// A blur that reads past the paper's edge as its [BlurEdge] has it and
@@ -646,14 +650,17 @@ List<PaintedEffect> _mixedIn(
 _PaintPart _directionalBlurPart(ResolvedLayerEffect effect) {
   final length = effect.parameter('blurLength');
   final radians = effect.parameter('direction') * math.pi / 180;
+  final (dx, dy) = (alikeSin(radians), -alikeCos(radians));
+  final passes = directionalBlurPasses(dx: dx, dy: dy, length: length);
+  // Half the line each way, and the texel a sample at its end reads: one a
+  // pass, each reading what the one before it made.
+  double past(double along) => along.abs() * length / 2 + passes.length;
   return _StepPart(
-    directionalBlurPasses(
-      dx: alikeSin(radians),
-      dy: -alikeCos(radians),
-      length: length,
-    ),
-    // Half the line each way, and the texel a sample at its end reads.
-    reach: length / 2 + 1,
+    passes,
+    reach: past(1),
+    spread: BlurEdge.of(effect).keepsToThePaper
+        ? null
+        : (past(dx).ceil(), past(dy).ceil()),
   );
 }
 
@@ -819,6 +826,12 @@ List<double> onionTintColorMatrix(int argb) {
 /// shader over the whole raster, at the identity.
 sealed class EffectStepLead {
   const EffectStepLead();
+
+  /// How far past what is drawn it draws, in whole pixels across and down —
+  /// null where it may draw anywhere in its picture, whatever is drawn
+  /// there: a blur that repeats the paper's edge, one round a point, a
+  /// step run apart.
+  (int, int)? get spread;
 }
 
 /// The colour keys standing together in the chain: a draw a key, each over
@@ -828,6 +841,10 @@ final class KeyRun extends EffectStepLead {
   const KeyRun(this.keys);
 
   final List<CelColorKey> keys;
+
+  /// Keys take away alone.
+  @override
+  (int, int) get spread => (0, 0);
 }
 
 /// An effect that reads past the pixel and that no `ui.ImageFilter` carries:
@@ -847,11 +864,14 @@ final class KeyRun extends EffectStepLead {
 /// the Flutter chain ran them till it went —
 /// the-flutter-fx-chain-is-a-second-chain).
 final class ShadedEffect extends EffectStepLead {
-  const ShadedEffect(this.effect);
+  const ShadedEffect(this.effect, {required this.spread});
 
   /// ⛔UNRESOLVED, as [CompositeEffectStep.then]: its length belongs to the
   /// raster the step runs in.
   final ResolvedLayerEffect effect;
+
+  @override
+  final (int, int)? spread;
 }
 
 /// A blur repeating the paper's edge pixels past it and cut to it — a
@@ -870,6 +890,9 @@ final class PaperEdgeEffect extends EffectStepLead {
   /// ⛔UNRESOLVED, as [ShadedEffect.effect]: its radius belongs to the
   /// raster the step runs in, and the paper to where that raster lies.
   final ResolvedLayerEffect effect;
+
+  @override
+  (int, int)? get spread => null;
 }
 
 /// A plugin's effect past a cel's own pixels (🗣️I-132-Q34 a), run over the
@@ -881,6 +904,9 @@ final class PluginEffect extends EffectStepLead {
   /// The sample with its run ([ResolvedLayerEffect.run]); the step's scale
   /// is the raster's, given where it runs.
   final ResolvedLayerEffect effect;
+
+  @override
+  (int, int)? get spread => null;
 }
 
 /// One raster a chain takes before the draw that composites it — more than
@@ -951,6 +977,18 @@ class CompositeEffectPlan {
 
   /// True when the chain is what it always was: one draw, no shader.
   bool get isSingleDraw => preSteps.isEmpty;
+
+  /// [rect] as far as the chain paints past it — nothing past nothing.
+  ui.Rect grown(ui.Rect rect) =>
+      rect.isEmpty ? rect : effectBufferBounds(rect, outsetPixels);
+
+  /// Where what the chain makes of a picture lies, of all that [stands] for:
+  /// as far past the [ink] drawn there as it paints, and anywhere where a
+  /// step of it may draw there ([EffectStepLead.spread]).
+  ui.Rect inkPast(ui.Rect ink, {required ui.Rect stands}) =>
+      preSteps.any((step) => step.lead != null && step.lead?.spread == null)
+      ? stands
+      : grown(ink);
 }
 
 /// [effects] as the steps a composited picture takes. A step's own effects
@@ -968,6 +1006,9 @@ CompositeEffectPlan resolveCompositeEffectPlan(
   List<ResolvedLayerEffect> effects, {
   required ui.Rect paper,
 }) {
+  if (effects.isEmpty) {
+    return CompositeEffectPlan.none;
+  }
   // Each run is "the lead that opens it — keys, or a shaded effect — then
   // the painted effects until the next lead". The first run has no lead.
   final leads = <EffectStepLead?>[null];
@@ -980,7 +1021,10 @@ CompositeEffectPlan resolveCompositeEffectPlan(
     final key = CelColorKey.fromResolved(effect);
     if (key == null) {
       final (lead, reach) = switch (_paintPartOf(effect, paper: paper)) {
-        _StepPart(:final reach) => (ShadedEffect(effect), reach),
+        _StepPart(:final reach, :final spread) => (
+          ShadedEffect(effect, spread: spread),
+          reach,
+        ),
         _PaperEdgePart(:final reach) => (PaperEdgeEffect(effect), reach),
         _PluginPart(:final reach) => (PluginEffect(effect), reach),
         _ => (null, 0.0),
@@ -1086,9 +1130,4 @@ ui.Rect extentWithItsReach(
   ui.Rect content,
   List<ResolvedLayerEffect> effects, {
   required ui.Rect paper,
-}) => effects.isEmpty || content.isEmpty
-    ? content
-    : effectBufferBounds(
-        content,
-        resolveCompositeEffectPlan(effects, paper: paper).outsetPixels,
-      );
+}) => resolveCompositeEffectPlan(effects, paper: paper).grown(content);

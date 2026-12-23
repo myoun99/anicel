@@ -83,7 +83,6 @@ const _onlyTestsReach = <String>{
   'lib/src/services/project_lookup.dart · projectArchivedMediaPaths',
   'lib/src/services/resample/resample_kernel.dart · kResampleOutsideToken',
   'lib/src/services/tile_origin.dart · tileOriginOffset',
-  'lib/src/services/tile_origin.dart · surfaceInkWorldRect',
   'lib/src/ui/export/ae_keyframe_data.dart · buildAeTransformKeyframeData',
   'lib/src/ui/export/ae_keyframe_data.dart · bakeCameraAeSamples',
   'lib/src/ui/shortcuts/editor_action_icons.dart · actionIdsWithAFace',

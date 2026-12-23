@@ -411,7 +411,7 @@ void main() {
 
     test('grows its buffer by how far its light goes, along its dimensions',
         () {
-      expect(planOf([glow(const {})]).outsetPixels, closeTo(11.76, 1e-9));
+      expect(planOf([glow(const {})]).outsetPixels, 12);
       (int, int) reach(double dimensions) => paintedEffectsOf([
         glow({'glowDimensions': dimensions}),
       ]).whereType<GaussianBlur>().single.wholeReach;

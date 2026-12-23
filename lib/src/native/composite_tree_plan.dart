@@ -36,7 +36,6 @@ import '../services/composite_effect_paint.dart'
         PluginEffect,
         ShadedEffect,
         effectReadsRow,
-        extentWithItsReach,
         onionTintColorMatrix,
         paintedEffectsOf,
         paperEdgeBlurOf,
@@ -51,9 +50,10 @@ import '../services/mask_cut.dart' show MaskCut, masksOf;
 import '../services/shaded_passes.dart'
     show IrisGatherPass, IrisMap, IrisMapChannel, LineBoxPass, irisTurnsOf;
 import '../services/tile_origin.dart'
-    show surfaceContentWorldRect, tileCoordsWorldRect;
+    show surfaceContentWorldRect, surfaceInkWorldRect, tileCoordsWorldRect;
 import '../ui/canvas/landing_preview.dart';
-import '../ui/canvas/subtree_buffer_bounds.dart' show subtreeBufferBounds;
+import '../ui/canvas/subtree_buffer_bounds.dart'
+    show Covered, coveredPastItsChain, subtreeCovered;
 import 'engine_letters.dart';
 import 'engine_mask_plates.dart';
 import 'engine_row_pose.dart';
@@ -418,7 +418,7 @@ class _TreePlan {
     try {
       lay(GpuBlend.normal);
       plan.closeRow(
-        tiles: _tilesOf(_pixelsOf(_standsOver(buffer))),
+        tiles: _tilesOf(_pixelsOf(_covers(buffer).ink)),
         // The row that reads it is laid, so its pose has an inverse
         // ([_row]).
         inverse: gpuRowInverse(canvasToArtwork(space)!),
@@ -445,12 +445,11 @@ class _TreePlan {
     _lay(group.children);
     _cutBy(
       masksOf(group.effects, paper: paper),
-      over: () => _standsOver(group),
+      over: () => _coveredBy(group.children).ink,
     );
     final (:chain, keys: _, :colour) = _chainOf(
       group.effects,
-      holds: () => _holdsOver(group.children),
-      over: () => _standsOver(group),
+      holds: () => _coveredBy(group.children),
       space: null,
       reads: reads,
     );
@@ -510,8 +509,7 @@ class _TreePlan {
     }
     final (:chain, keys: _, :colour) = _chainOf(
       effects,
-      holds: () => _holdsOver(adjustment.children),
-      over: () => _standsOver(adjustment),
+      holds: () => _coveredBy(adjustment.children),
       space: null,
       reads: reads,
     );
@@ -535,23 +533,22 @@ class _TreePlan {
     final CompositeAdjustment(:effects, :mix) = adjustment;
     final (chain: ran, keys: _, :colour) = _chainOf(
       effects,
-      holds: () => _holdsOver(adjustment.children),
-      over: () => _standsOver(adjustment),
+      holds: () => _coveredBy(adjustment.children),
       space: null,
       reads: reads,
     );
-    final stands = _standsOver(adjustment);
+    final graded = _covers(adjustment).ink;
     final chain =
         ran ??
-        (colour == null || colorMatrixIsIdentity(colour) || stands.isEmpty
+        (colour == null || colorMatrixIsIdentity(colour) || graded.isEmpty
             ? null
             : _chainLaid([
                 (chain) => plan.chainMatrix(chain, colour),
-              ], _pixelsOf(stands)));
+              ], _pixelsOf(graded)));
     if (chain != null) {
       final first = plan.steps;
       plan.open();
-      _cover(masks, over: _pixelsOf(stands));
+      _cover(masks, over: _pixelsOf(graded));
       plan
         ..close(mode: GpuBlend.normal)
         ..chainMix(
@@ -677,22 +674,21 @@ class _TreePlan {
     return (x0: x0, y0: y0, columns: columns, rows: rows);
   }
 
-  /// The rect [node] stands for, its chain's reach in it, in the space the
-  /// steps are laid in ([_space]).
+  /// What [node] covers, its chain run, in the space the steps are laid in
+  /// ([_space]).
   // ⏳Uncut by what reads it, as the walk cut it to the view (screen-on-
   // the-engine c6): what of it lies past the view changes no pixel a run
   // puts there, only how much the chain runs over.
-  ui.Rect _standsOver(CompositeNode<EngineRow> node) => subtreeBufferBounds(
+  Covered _covers(CompositeNode<EngineRow> node) => subtreeCovered(
     node,
-    within: ui.Rect.largest,
-    extentOf: (row) => _extentOf(row, paper),
+    coverOf: (row) => _rowCovers(row, paper),
     placementOf: (row) => _inSpace(_placementOf(row)),
     paper: paper,
   );
 
-  /// The rect [children] together stand for, as [_standsOver] has one: what
-  /// a buffer they are laid in holds, before its own chain.
-  ui.Rect _holdsOver(List<CompositeNode<EngineRow>> children) => _standsOver(
+  /// What the buffer [children] are laid in holds, before its own chain, in
+  /// the space the steps are laid in ([_space]).
+  Covered _coveredBy(List<CompositeNode<EngineRow>> children) => _covers(
     CompositeGroup(
       children: children,
       opacity: 1,
@@ -788,17 +784,15 @@ class _TreePlan {
     final masks = masksOf(row.effects, paper: paper);
     // Its tiles alone, laid as they are stored.
     final alone = row.held.isEmpty && masks.isEmpty;
-    final picture = _rowExtentOf(row, paper);
-    // Its chain runs on its own picture, the whole of what it stands for —
-    // as far as the chain paints past what it holds — and is cut there,
-    // before its pose; the rows it reads drawn there too, under its pose
-    // undone. ↩️As the Flutter chain ran it (`steppedForChain`,
-    // `rowsUnderPlacement`) till it went
+    final holds = _heldBy(row);
+    // Its chain runs on its own picture, as far as it paints past what is
+    // drawn there, and is cut there, before its pose; the rows it reads
+    // drawn there too, under its pose undone. ↩️As the Flutter chain ran it
+    // (`steppedForChain`, `rowsUnderPlacement`) till it went
     // (the-flutter-fx-chain-is-a-second-chain).
     final (:chain, :keys, :colour) = _chainOf(
       row.effects,
-      holds: () => _rowContentOf(row),
-      over: () => picture,
+      holds: () => holds,
       space: pose.space,
       reads: reads,
       keysOnTheRow: alone,
@@ -826,10 +820,10 @@ class _TreePlan {
       );
       return chain;
     }
-    _openPicture(row, masks, over: picture);
+    _openPicture(row, masks, over: holds.ink);
     plan.closeRow(
       chain: chain,
-      tiles: chain == null ? _tilesOf(_pixelsOf(picture)) : null,
+      tiles: chain == null ? _tilesOf(_pixelsOf(holds.ink)) : null,
       inverse: pose.posed,
       sampling: _tiles.sampling,
       columns: _tiles.columns,
@@ -866,22 +860,27 @@ class _TreePlan {
       ? null
       : plan.matrix(matrix);
 
-  /// What [effects] lay where a draw takes them, its picture holding what
-  /// lies in the rect [holds] and standing for the rect [over], as far as
-  /// they reach past that ([extentWithItsReach]), in [space]:
-  /// the chain their steps run on that picture, reading the rows [reads]
-  /// draw, then the Gaussians the draw carries — none where nothing past
-  /// colour changes a pixel — and the colour after them: their last op, or
-  /// where nothing runs, the colour the draw lays it through.
+  /// What [effects] lay where a draw takes them over what it [holds], in
+  /// [space]: the chain their steps run on its picture, reading the rows
+  /// [reads] draw, then the Gaussians the draw carries — none where nothing
+  /// past colour changes a pixel — and the colour after them: their last
+  /// op, or where nothing runs, the colour the draw lays it through.
+  ///
+  /// Its picture is what of all it stands for the chain draws on
+  /// ([CompositeEffectPlan.inkPast]): past it all is clear, and no op runs
+  /// there. ↩️It was all it stands for, the canvas and every tile past it,
+  /// however little of it was drawn on — 🔬a blur of 60 at half its opacity
+  /// over a cel drawn on 6 × 9 tiles of 2340 × 1654, 27.4 ms a frame, 11.5
+  /// once its Gaussian read what was drawn alone, 8.6 with its picture no
+  /// larger (Surface Pro 11, 2026-12-23).
   ///
   /// A step rasters on the picture, so what it makes is cut there. A
   /// Gaussian reads what is drawn so far and puts as far past it as it
   /// reaches ([_grown]), the last as far as the picture goes: what is
   /// clear round the ink is run over by none that does not reach it.
   /// ↩️Each read and put from the picture's end, from when a folder's was
-  /// what its rows stood for alone and only what drew it grew it — the
-  /// reach counted twice, a blur of 250 on a paper of 1920 × 1080 19.3 ms
-  /// where from the ink it takes 12.5 (Surface Pro 11, 2026-12-23).
+  /// what its rows stood for alone and only what drew it grew it: the
+  /// reach counted twice.
   ///
   /// A chain that is one run of keys, [keysOnTheRow], is the row's own
   /// keys instead — keyed on its stored bytes as the chain's op keys them,
@@ -898,8 +897,7 @@ class _TreePlan {
   /// plug-in's step reads is made of ([PluginStepSource]).
   ({int? chain, int? keys, List<double>? colour}) _chainOf(
     List<ResolvedLayerEffect> effects, {
-    required ui.Rect Function() holds,
-    required ui.Rect Function() over,
+    required Covered Function() holds,
     required LayerPlacement? space,
     required _Reads reads,
     bool keysOnTheRow = false,
@@ -918,25 +916,26 @@ class _TreePlan {
     ) case (:final keys)) {
       return (chain: null, keys: keys, colour: colour);
     }
-    final stands = over();
+    final (:stands, :ink) = holds();
+    final draws = steps.inkPast(ink, stands: steps.grown(stands));
     // A folder's whose rows their poses all scale to nothing.
-    if (stands.isEmpty) {
+    if (draws.isEmpty) {
       return (chain: null, keys: null, colour: colour);
     }
-    final picture = _pixelsOf(stands);
+    final picture = _pixelsOf(draws);
     final keyedFirst = keyedBy.isNotEmpty;
     // A picture keyed first is no longer what the source holds.
     final madeOf = _MadeOf(effects, keyedFirst ? null : source);
-    // What is drawn so far lies in.
-    var ink = _pixelsOf(holds());
+    // Where what is drawn so far lies.
+    var drawn = _pixelsOf(ink);
     final ops = <void Function(int chain)>[
       if (keyedFirst) (chain) => plan.chainKeys(chain, _keyRunOf(keyedBy)),
     ];
     void paint(Iterable<PaintedEffect> painted) {
       for (final each in painted) {
-        final read = ink;
-        ink = _cutTo(picture, _grown(read, each));
-        ops.add(_paintedOp(each, reads: read, puts: ink));
+        final read = drawn;
+        drawn = _cutTo(picture, _grown(read, each));
+        ops.add(_paintedOp(each, reads: read, puts: drawn));
       }
     }
 
@@ -946,17 +945,14 @@ class _TreePlan {
           when effectReadsRow(effect) != null) {
         madeOf.last = null;
       }
+      drawn = _drawnBy(lead, drawn, picture);
       switch (_apartOf(lead, picture, space: space, reads: reads)) {
         case (:final effect, :final run):
           final ran = run(madeOf.readBy(effect, _stepSourceOf));
           ops.addAll(ran.ops);
           madeOf.last = ran.made;
         case null:
-          ops.addAll(_opsOf(lead, picture));
-      }
-      // A step may draw anywhere in the picture; a key takes away alone.
-      if (lead != null && lead is! KeyRun) {
-        ink = picture;
+          ops.addAll(_opsOf(lead, drawn));
       }
       paint(paintedEffectsOf(step.then));
     }
@@ -1095,7 +1091,7 @@ class _TreePlan {
     );
   }
 
-  /// The ops [lead] lays on a chain whose picture is [picture]
+  /// The ops [lead] lays over the [picture] it draws in of its chain's
   /// ([_leadOpsOf]) — and what they made laid over what they were handed
   /// where its effect lays less than all of it
   /// ([ResolvedLayerEffect.effectOpacity]): one op each.
@@ -1674,34 +1670,47 @@ GpuEdge _edgeOf(BlurEdge edge) => switch (edge) {
   BlurEdge.wrapAround => GpuEdge.wrapAround,
 };
 
-/// The rect [row] stands for over [paper], as a buffer holding it covers
-/// it: a row's ([_rowExtentOf]) and a solid's own.
-ui.Rect _extentOf(EngineRow row, ui.Rect paper) => switch (row) {
-  final EngineTiles row => _rowExtentOf(row, paper),
-  EngineSolid(:final rect) => rect.rect,
-};
-
-/// What [row] stands for over [paper], in its own space: its content, as
-/// far as its own chain paints past it ([extentWithItsReach]).
-ui.Rect _rowExtentOf(EngineTiles row, ui.Rect paper) =>
-    extentWithItsReach(_rowContentOf(row), row.effects, paper: paper);
-
-/// What [row] holds and draws, in its own space: the canvas with every
-/// tile it holds, what is held over it and the range marked over it, as
-/// the walk's slot draws them (`_SurfaceSlot.extent`).
-ui.Rect _rowContentOf(EngineTiles row) {
-  final extent = row.held.fold(
-    surfaceContentWorldRect(row.surface),
-    (extent, held) => switch (_reachOf(held)) {
-      null => extent,
-      final reach => extent.expandToInclude(reach),
-    },
-  );
-  return switch (row.mark) {
-    null => extent,
-    final mark => extent.expandToInclude(mark.bounds),
-  };
+/// What [row] covers over [paper] once its own chain has run, in its own
+/// space, the range marked over it with it.
+Covered _rowCovers(EngineRow row, ui.Rect paper) {
+  switch (row) {
+    case EngineSolid(:final rect):
+      return (stands: rect.rect, ink: rect.rect);
+    case EngineTiles(:final effects):
+      final (:stands, :ink) = coveredPastItsChain(
+        _heldBy(row),
+        effects,
+        paper: paper,
+      );
+      return (stands: stands, ink: _withItsMark(row, ink));
+  }
 }
+
+/// What [row]'s chain runs on, in its own space. It stands for the canvas
+/// with every tile it holds, what is held over it and the range marked over
+/// it, as the walk's slot draws them (`_SurfaceSlot.extent`); what is drawn
+/// of that lies on its tiles and what is held over them — on all of its
+/// canvas where it has none ([surfaceInkWorldRect]).
+Covered _heldBy(EngineTiles row) => (
+  stands: _withItsMark(
+    row,
+    _withWhatIsHeld(row, surfaceContentWorldRect(row.surface)),
+  ),
+  ink: _withWhatIsHeld(row, surfaceInkWorldRect(row.surface)),
+);
+
+ui.Rect _withWhatIsHeld(EngineTiles row, ui.Rect extent) => row.held.fold(
+  extent,
+  (extent, held) => switch (_reachOf(held)) {
+    null => extent,
+    final reach => extent.expandToInclude(reach),
+  },
+);
+
+ui.Rect _withItsMark(EngineTiles row, ui.Rect extent) => switch (row.mark) {
+  null => extent,
+  final mark => extent.expandToInclude(mark.bounds),
+};
 
 /// The row's pixels [held] reaches, the tiles it holds where the row's
 /// pixels read them — none for no tile, or a map that reads them from no
@@ -1750,6 +1759,18 @@ GpuLinePass _lineOf(LineBoxPass pass) => (
   each: pass.eachMap,
 );
 
+/// Where of [picture] what is drawn lies once [lead] has drawn on it, which
+/// lay in [drawn] before ([EffectStepLead.spread]).
+(int, int, int, int) _drawnBy(
+  EffectStepLead? lead,
+  (int, int, int, int) drawn,
+  (int, int, int, int) picture,
+) => switch (lead) {
+  null => drawn,
+  EffectStepLead(:final spread?) => _cutTo(picture, _spread(drawn, spread)),
+  _ => picture,
+};
+
 /// [extent] grown by how far [painted] paints past it: a Gaussian's whole
 /// pixels each way, nothing for a colour.
 (int, int, int, int) _grown(
@@ -1759,8 +1780,16 @@ GpuLinePass _lineOf(LineBoxPass pass) => (
   if (painted is! GaussianBlur) {
     return extent;
   }
+  return _spread(extent, painted.wholeReach);
+}
+
+/// [extent] and [past] it, across and down, each way.
+(int, int, int, int) _spread(
+  (int, int, int, int) extent,
+  (int, int) past,
+) {
   final (left, top, right, bottom) = extent;
-  final (x, y) = painted.wholeReach;
+  final (x, y) = past;
   return (left - x, top - y, right + x, bottom + y);
 }
 
