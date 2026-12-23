@@ -57,7 +57,6 @@ const _onlyTestsReach = <String>{
       'commitBrushDabSequenceToCanvasSurfaceState',
   'lib/src/services/commands/add_cut_command.dart · AddCutCommand',
   'lib/src/services/commands/add_frame_command.dart · AddFrameCommand',
-  'lib/src/services/import/raster_cel_import.dart · fitPlacement',
   'lib/src/services/persistence/anicel_incremental_writer.dart · '
       'parseAnicelZipLayout',
   'lib/src/services/persistence/anicel_incremental_writer.dart · '

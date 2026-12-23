@@ -31,10 +31,10 @@ import '../bitmap_surface_geometry.dart'
 import '../brush_frame_store.dart';
 import '../guide_geometry.dart' show GuideTransform;
 import '../layer_pose_matrix.dart';
-import '../media/colour_profile.dart' show readsTheColoursOf;
+import '../media/colour_profile.dart' show readsTheColoursOf, startsLikeJpeg;
 import '../media/image_viewer_document.dart' show ImageViewerDocument;
 import '../media/package_picture.dart'
-    show byEngineElsePackage, engineFrameOf;
+    show byEngineElsePackage, engineFrameOf, packagePictureFacts;
 import '../persistence/brush_drawing_binary_codec.dart'
     show AnicelLaidCel, LaidPixels, laidCelSurface;
 import '../photoshop/psd_image.dart';
@@ -42,6 +42,7 @@ import '../photoshop/psd_reader.dart';
 import '../straight_rgba_image.dart';
 import '../tile_origin.dart' show surfaceContentWorldRect;
 import 'cel_picture.dart';
+import 'picture_print.dart';
 import 'tile_cutter.dart';
 
 /// Decode-and-bake for the import system: an image FILE becomes a cel's
@@ -90,7 +91,33 @@ class DecodedImageFrame {
 /// ⚠️The image package decodes a JPEG several times slower than the engine
 /// (🔬12 MP on the Surface, 2026-11-14: 750–940 ms against 110–210 ms) —
 /// on a worker, so nothing stops, but such an import ends later.
-Future<List<DecodedImageFrame>> decodeImageFrames(Uint8List bytes) async {
+Future<List<DecodedImageFrame>> decodeImageFrames(Uint8List bytes) =>
+    _framesOf(bytes, byTheApp: _framesReadByTheApp);
+
+/// The first picture of the file [bytes] — a numbered run's cel is a still —
+/// as [decodeImageFrames] reads it, but one the engine's codec refuses is left
+/// as its file too, to be read where it is laid ([FilePicture]): a run lands
+/// once each of its pictures has read, so one that breaks off is said in time
+/// there, as a PNG that does is. Null where the file holds none.
+///
+/// 🔬A run of 83 TGAs of 2340×1652 (2026-12-23, Surface Pro 11, `flutter
+/// test`) took 3.2–3.4 s at three, four, six and eight read at once: each
+/// crossed whole from its worker, 15 MB, to be printed and cut on the isolate
+/// that paints.
+Future<CelPicture?> decodeStillPicture(Uint8List bytes) async {
+  final frames = await _framesOf(bytes, byTheApp: _stillLeftAsItsFile);
+  for (final after in frames.skip(1)) {
+    after.picture.dispose();
+  }
+  return frames.firstOrNull?.picture;
+}
+
+/// [bytes]' frames, those the engine's codec refuses read [byTheApp]
+/// ([decodeImageFrames]).
+Future<List<DecodedImageFrame>> _framesOf(
+  Uint8List bytes, {
+  required Future<List<DecodedImageFrame>> Function(Uint8List bytes) byTheApp,
+}) async {
   if (looksLikePsdBytes(bytes)) {
     return [
       DecodedImageFrame(
@@ -101,7 +128,7 @@ Future<List<DecodedImageFrame>> decodeImageFrames(Uint8List bytes) async {
   }
   return byEngineElsePackage(
     () => _framesOnTheEnginesRoad(bytes),
-    () => _framesReadByTheApp(bytes),
+    () => byTheApp(bytes),
   );
 }
 
@@ -181,22 +208,36 @@ Future<List<DecodedImageFrame>> _framesReadByTheApp(Uint8List bytes) async => [
     DecodedImageFrame(picture: frame.picture, duration: frame.duration),
 ];
 
+/// [bytes]' first picture as its file, at the size its head says — but a
+/// JPEG's read now ([_framesReadByTheApp]): its EXIF may stand it off that
+/// size.
+Future<List<DecodedImageFrame>> _stillLeftAsItsFile(Uint8List bytes) async {
+  if (startsLikeJpeg(bytes)) {
+    return _framesReadByTheApp(bytes);
+  }
+  final said = packagePictureFacts(bytes);
+  return [_asItsFile(bytes, width: said.width, height: said.height)];
+}
+
 /// Whether [descriptor]'s picture is one frame. How many it has is the
 /// codec's to say, from the file's head — nothing is decoded to count them.
 Future<bool> _isAStill(ui.ImageDescriptor descriptor) async =>
     await ImageViewerDocument.picturesIn(descriptor) <= 1;
 
-/// The still picture [bytes] as its file, read when it is laid
-/// ([FilePicture]) — at the size [descriptor] says.
+/// The still picture [bytes] as its file, at the size [descriptor] says.
 DecodedImageFrame _stillAsItsFile(
   Uint8List bytes,
   ui.ImageDescriptor descriptor,
-) => DecodedImageFrame(
-  picture: FilePicture(
-    bytes,
-    width: descriptor.width,
-    height: descriptor.height,
-  ),
+) => _asItsFile(bytes, width: descriptor.width, height: descriptor.height);
+
+/// The still picture [bytes] as its file, read when it is laid
+/// ([FilePicture]).
+DecodedImageFrame _asItsFile(
+  Uint8List bytes, {
+  required int width,
+  required int height,
+}) => DecodedImageFrame(
+  picture: FilePicture(bytes, width: width, height: height),
   duration: Duration.zero,
 );
 
@@ -341,6 +382,49 @@ Future<BitmapSurface> layCelPicture({
     return _laidOnEngine(_EngineSource(image), placement, lay.layout);
   }
   return layCut(lay, await _copied(picture, lay.cut));
+}
+
+/// [picture] laid whole as [layCelPicture] lays it, and what its pixels print
+/// as ([printOf]) — off one read of its file, where it is a file.
+///
+/// The cel is null where the lay failed: the picture reads, so it prints.
+/// Throws where it does not read.
+///
+/// 🗣️F-679 (유저 2026-12-09): 「임포트하는중도 빠르게 할수있으면 좋고」.
+Future<({PicturePrint print, BitmapSurface? cel})> layAndPrintCelPicture({
+  required CelPicture picture,
+  required CanvasSize canvas,
+  required LayerPlacement placement,
+}) async {
+  final lay = celLayOf(
+    picture: picture.size,
+    canvas: canvas,
+    placement: placement,
+    whole: true,
+  );
+  if (picture is FilePicture && lay != null) {
+    final (:print, :cel) = await printFileInWorker(picture, cut: lay.cut);
+    return (print: print, cel: await _laidOrNull(() => layCut(lay, cel!)));
+  }
+  return (
+    print: await printOf(picture),
+    cel: await _laidOrNull(
+      () => layCelPicture(
+        picture: picture,
+        canvas: canvas,
+        placement: placement,
+        whole: true,
+      ),
+    ),
+  );
+}
+
+Future<BitmapSurface?> _laidOrNull(Future<BitmapSurface> Function() lay) async {
+  try {
+    return await lay();
+  } on Object {
+    return null;
+  }
 }
 
 /// The cel a lay that puts nothing on a [canvas]-sized cel of [tileSize]
