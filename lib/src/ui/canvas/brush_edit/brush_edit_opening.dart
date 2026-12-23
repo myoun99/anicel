@@ -28,22 +28,11 @@ class _BrushEditOpening {
   /// its own.
   double? _pressDirection;
 
-  /// Whether this contact's opening holds what may be a gap the device
-  /// measured nothing in, and lays it along the curve the points around it
-  /// say the hand went along ([fillsItsGapsOf]).
-  bool _fillsItsGaps = false;
-
-  /// The press, as it was painted or as it waits — where the first
-  /// segment leaves from.
+  /// The press, as it was painted or as it waits.
   _WaitingSample? _press;
 
-  /// The contact's first move once the opening has held it — where the first
-  /// segment reaches.
-  _WaitingSample? _firstMove;
-
-  /// The gaps of a contact that fills them: where the next leaves from, the
-  /// samples it holds, and what came of those laid.
-  final _OpeningGaps _gaps = _OpeningGaps();
+  /// The landing of a contact that has one ([landsOf]).
+  _Landing? _landing;
 
   /// The samples a stroke took before its first READINGS, in the order
   /// they came, each with what it will paint — null while nothing waits.
@@ -87,15 +76,13 @@ class _BrushEditOpening {
   /// Only an input the brush's curves READ is waited for: any other changes
   /// nothing it draws.
   ///
-  /// ★And the samples of an opening that fills its gaps wait while they may
-  /// be one ([_gaps]) for the move after, which says the way its curve
-  /// arrives along ([fillsItsGapsOf], F-611) — from the press, painted or
-  /// held.
+  /// ★And the samples of a finger's landing wait for the first past it and
+  /// the one after, which say the way it is laid ([_Landing], F-611) — from
+  /// the press, painted or held.
   ({Duration since, List<_WaitingSample> samples})? _waiting;
 
-  /// How long a stroke waits for its first reading, for the corrections
-  /// of its opening and for the move after an iOS finger's first, before it
-  /// takes the device's word.
+  /// How long a stroke waits for its first reading and for the corrections
+  /// of its opening before it takes the device's word.
   ///
   /// The longest wait on record is UIKit's: seven coalesced samples at
   /// 240 Hz, 29 ms (Apple Developer Forums 96700) — and on the user's iPad
@@ -117,50 +104,43 @@ class _BrushEditOpening {
   /// Which way the stroke set off, or null until a move has said so.
   double? get pressDirection => _pressDirection;
 
-  /// Whether a contact of [kind] fills the gaps of its opening the device
-  /// measured nothing in ([gapCurve]): an iOS finger's, and no other.
+  /// Whether a contact of [kind] has a landing to be laid ([_Landing]): an
+  /// iOS finger's, and no other.
   ///
   /// 🔬F-611: UIKit makes no sample of a finger for the first 21–29 ms after
-  /// its press — none in the coalesced history the pen ledger reads ahead of
-  /// the engine, no public API below it — so that segment was the chord of
-  /// a hole, a straight line at the head of every circle; and past it (12-13,
-  /// build 1109) runs it drew straight between points it measured some
-  /// 16–20 ms apart ([runsStraight]).
+  /// its press, or for some 33 ms ones that are not the hand's way — read
+  /// from the coalesced history the pen ledger reads ahead of the engine, with
+  /// no public API below it.
   ///
   /// 🗣️★THE ONE PLACE THE LAW DIVIDES BY DEVICE (유저 2026-12-03, F-611-Q2
   /// 「아이폰·아이패드 손가락만」: 「대가가 크고 대상이 좁은데 비해 손해보는
-  /// 대상이 너무 많음. 아이폰의 결함이니 ios에만 적용」). The fill waits one
-  /// sample at every stroke's start, and a pen, a mouse or another platform
-  /// whose samples come from the press on would pay that for a shape it
-  /// already has. ⛔Against 「전플랫폼 최대한 통일」 (유저 2026-11-24) by the
+  /// 대상이 너무 많음. 아이폰의 결함이니 ios에만 적용」). A landing holds the
+  /// line back at every stroke's start, and a pen, a mouse or another platform
+  /// whose samples are the hand's from the press on would pay that for a shape
+  /// it already has. ⛔Against 「전플랫폼 최대한 통일」 (유저 2026-11-24) by the
   /// user's own word: the arc and its laying are one code, and only who
-  /// gets it is asked here. Past the first gap the opening holds each of
-  /// its samples a sample long, and a run till the step that leaves it.
-  static bool fillsItsGapsOf(PointerDeviceKind kind) =>
+  /// gets it is asked here.
+  static bool landsOf(PointerDeviceKind kind) =>
       kind == PointerDeviceKind.touch &&
       defaultTargetPlatform == TargetPlatform.iOS;
 
-  /// A contact begins with what its press [read], filling its opening's
-  /// gaps or not ([fillsItsGapsOf]).
-  void startContact(
-    ({bool pressure, bool speed}) read, {
-    required bool fillsItsGaps,
-  }) {
+  /// A contact begins with what its press [read].
+  void startContact(({bool pressure, bool speed}) read) {
     _pressureUnread = !read.pressure;
     _speedMeasured = read.speed;
     _pressDirection = null;
-    _fillsItsGaps = fillsItsGaps;
     _press = null;
-    _firstMove = null;
-    _gaps.startContact();
+    _landing = null;
   }
 
   /// The press, taken [at] at [position]: [paintPress] now — or held, when
-  /// the stroke's brush reads an input the press has not read.
+  /// the stroke's brush reads an input the press has not read. It [lands] or
+  /// not ([landsOf]).
   void press(
     void Function() paintPress, {
     required Duration at,
     required CanvasPoint position,
+    required bool lands,
   }) {
     final press = _press = _waitingSample(
       paintPress,
@@ -168,7 +148,9 @@ class _BrushEditOpening {
       position,
       opens: true,
     );
-    _gaps.leaveFrom(press);
+    if (lands) {
+      _landing = _Landing(press);
+    }
     if (_awaitsAReading) {
       _waiting = (since: at, samples: [press]);
       return;
@@ -186,52 +168,27 @@ class _BrushEditOpening {
     required Duration at,
     required ({bool pressure, bool speed}) read,
   }) {
-    final waiting = _waiting;
     final opens = _pressureUnread;
     _takeTheReadings(read, penPosition: penPosition);
-    final press = _press;
-    final isFirstMove = _firstMove == null;
-    // A contact that fills its gaps holds what may be one while its
-    // opening lasts: from its press, the move after its first, and every
-    // run of steps the device did not measure.
-    final fills =
-        _fillsItsGaps &&
-        press != null &&
-        _gaps.from != null &&
-        at - press.at <= _patience;
-    if (_fillsItsGaps && isFirstMove && press != null && !fills) {
-      _state._pressure.noteArc('late');
-    }
+    final sample = _waitingSample(paint, at, penPosition, opens: opens);
+    final lands = _landing?.holds(sample) ?? false;
     final held =
-        waiting ?? (fills ? _waiting = (since: press.at, samples: []) : null);
+        _waiting ??
+        (lands ? _waiting = (since: _press!.at, samples: []) : null);
     if (held == null) {
       return false;
-    }
-    final sample = _waitingSample(paint, at, penPosition, opens: opens);
-    if (isFirstMove) {
-      _firstMove = sample;
-    }
-    if (fills) {
-      _gaps.hold(sample);
     }
     // In the list first: the sample that brought the reading is owed a
     // correction like the ones it fills.
     held.samples.add(sample);
-    if (((_awaitsAReading || _awaitsACorrection) &&
-            at - held.since <= _patience) ||
-        (fills && _gaps.awaits)) {
+    if (lands ||
+        (_awaitsAReading || _awaitsACorrection) &&
+            at - held.since <= _patience) {
       return true;
     }
     held.samples.removeLast();
-    _gaps.letGo(sample);
-    _paintWaiting(next: penPosition);
-    if (!fills) {
-      return false;
-    }
-    // The sample that ended the gap begins the next.
-    _waiting = (since: press.at, samples: [sample]);
-    _gaps.hold(sample);
-    return true;
+    _paintWaiting();
+    return false;
   }
 
   /// What the sample at [penPosition] [read] stands in for in what waited,
@@ -252,9 +209,8 @@ class _BrushEditOpening {
             read.speed && !_speedMeasured && _reads(BrushInputSource.speed),
       );
       // The first move that leaves the press says which way the stroke set
-      // off — the direction its opening segment is drawn along.
-      // From the press, which a wait for the move after the first holds
-      // no longer.
+      // off — the direction its opening segment is drawn along. A landing
+      // says its own once it is laid ([_paintWaiting]).
       _pressDirection ??= strokeDirectionDegrees(
         from: _press!.position,
         to: penPosition,
@@ -281,8 +237,7 @@ class _BrushEditOpening {
   void clear() {
     _waiting = null;
     _press = null;
-    _firstMove = null;
-    _gaps.drop();
+    _landing = null;
   }
 
   /// Whether an input this stroke's brush reads has not been read yet in
@@ -318,8 +273,8 @@ class _BrushEditOpening {
   /// 2026-12-11, build 1108 iPhone: 「손가락묘화할때 … 처음 펜다운한곳만 점
   /// 찍히고 그릴때 스트로크 안보여. 펜업해야 생겨」). An iOS finger's press
   /// that read all its brush draws with is painted as it comes, and its
-  /// first move then waits for the next ([_awaitsTheNextMove]) with no sample
-  /// of the opening among those held. ↩️This asked for the last of them
+  /// landing then waits ([_Landing]) with no sample of the opening among
+  /// those held. ↩️This asked for the last of them
   /// unconditionally, threw at every move of such a contact with a brush
   /// that reads pressure, and the stroke stayed held till the lift.
   bool get _awaitsACorrection {
@@ -364,43 +319,37 @@ class _BrushEditOpening {
   /// own force, the one UIKit sends after the fact — not the first reading
   /// that stood in for it ([_BrushEditPressure.recordedPressure]).
   ///
-  /// The first segment of a contact that fills it is laid along its arc
-  /// before the first move is painted, when a move after it says the way —
-  /// one of those that waited, or the sample that ended the wait ([next]);
-  /// with none (a lift), it stays the straight line the device reported.
-  void _paintWaiting({CanvasPoint? next}) {
+  /// A landing is laid with them ([_Landing.laid]): its own samples let go,
+  /// and the arc's points before the first past it.
+  void _paintWaiting() {
     final (:since, :samples) = _waiting!;
     _waiting = null;
-    final fixed = _takeRecordedPressures(samples);
-    final from = _gaps.from;
-    final atThePress = identical(from, _press);
-    if (atThePress) {
-      // The opening's own wait; the gaps past it say theirs on `arc`.
-      _state._pressure.noteOpened(
-        waited: samples.last.at - since,
-        held: samples.length,
-        fixed: fixed,
-      );
+    _state._pressure.noteOpened(
+      waited: samples.last.at - since,
+      held: samples.length,
+      fixed: _takeRecordedPressures(samples),
+    );
+    final landing = _landing?.laid;
+    final said = _landing?.saidOf(landing);
+    if (said != null) {
+      _state._pressure.noteArc(said);
     }
-    final gap = _gaps.laying(next: next, atThePress: atThePress);
-    final note = _gaps.note(gap, next: next, atThePress: atThePress);
-    if (note != null) {
-      _state._pressure.noteArc(note);
-    }
-    final arc = gap?.curve.arc;
-    if (arc != null && atThePress) {
-      // The line sets off along the arc, so the press is drawn that way.
+    if (landing != null) {
+      // The line sets off the way the landing is laid, not the way its own
+      // samples went, so the press is drawn that way.
       _pressDirection =
-          strokeDirectionDegrees(from: arc[0], to: arc[1]) ?? _pressDirection;
+          strokeDirectionDegrees(
+            from: landing.press.position,
+            to: landing.arc?[1] ?? landing.past.position,
+          ) ??
+          _pressDirection;
     }
     for (final sample in samples) {
-      if (gap != null && gap.run.contains(sample)) {
-        // A point the device drew toward the one it measured: the curve
-        // stands for it.
+      if (landing != null && landing.within.contains(sample)) {
         continue;
       }
-      if (arc != null && identical(sample, gap!.end)) {
-        _fillTheGap(arc, from: from!, to: sample);
+      if (identical(sample, landing?.past)) {
+        _layTheLanding(landing!);
       }
       final own = sample.readings;
       final lean = own.lean;
@@ -413,28 +362,27 @@ class _BrushEditOpening {
         sample.paint,
       );
     }
-    _gaps.pass(gap);
   }
 
-  /// Lays the points of [arc] short of [to], as samples taken in the gap
-  /// between [from] and it: each at its share of the way in time and in what
-  /// the pen read, the curve's parameter for the share — as the
-  /// post-correction reads its curve's ([laidBezier]).
-  void _fillTheGap(
-    List<CanvasPoint> arc, {
-    required _WaitingSample from,
-    required _WaitingSample to,
-  }) {
+  /// Lays the points of [landing]'s arc short of the sample past it, as
+  /// samples taken between the press and that one: each at its share of the
+  /// way in time and in what the pen read, the curve's parameter for the
+  /// share — as the post-correction reads its curve's ([laidBezier]).
+  void _layTheLanding(_LaidLanding landing) {
+    final (:press, within: _, :past, :arc) = landing;
+    if (arc == null) {
+      return;
+    }
     final laid = laidBezier(arc);
     final steps = laid.length;
-    final span = to.at - from.at;
+    final span = past.at - press.at;
     for (var step = 1; step < steps; step += 1) {
       final share = step / steps;
       _state._stroke.paintReading(
-        readingsBetween(from.readings, to.readings, share),
+        readingsBetween(press.readings, past.readings, share),
         () => _state._stroke.paintSampleAt(
           laid[step - 1],
-          at: from.at + span * share,
+          at: press.at + span * share,
         ),
       );
     }

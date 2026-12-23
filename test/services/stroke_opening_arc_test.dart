@@ -5,18 +5,17 @@ import 'package:anicel/src/services/bezier_laying.dart';
 import 'package:anicel/src/services/stroke_opening_arc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// F-611: the arc an iOS finger's first segment is filled with, where UIKit
-/// made no sample between the press and the first move.
+/// F-611: the arc an iOS finger's landing is laid along, from the press to the
+/// first sample past it.
 void main() {
   const radius = 100.0;
 
-  /// The first gap's curve, from a press with no way of its own.
   List<CanvasPoint>? arcFrom(
     CanvasPoint press,
     CanvasPoint firstMove,
     CanvasPoint next,
   ) =>
-      gapCurve(from: press, to: firstMove, next: next, leaving: null)?.arc;
+      openingArc(press: press, past: firstMove, next: next);
 
   /// Where a finger going round a circle of [radius] four times a second is
   /// [ms] after it was pressed at the circle's top.
@@ -121,94 +120,4 @@ void main() {
       isNull,
     );
   });
-
-  // 🗣️F-611 again (유저 2026-12-13, build 1109): past the hole, UIKit drew
-  // a finger's opening in straight runs between points it measured.
-  group('a run the device drew straight', () {
-    /// Where a finger going round a circle of [radius] at [turnPerMs]
-    /// radians a millisecond is [ms] after its press.
-    CanvasPoint round(double ms, {double turnPerMs = 0.02}) => CanvasPoint(
-      x: radius * math.cos(1.9 - turnPerMs * ms),
-      y: radius * math.sin(1.9 - turnPerMs * ms),
-    );
-    const sample = 1000 / 240;
-
-    /// The run UIKit draws from [from] to [to] at a sample's pace, four
-    /// samples long, [rounded] to whole thirds of a pixel or not.
-    List<CanvasPoint> runOf(
-      CanvasPoint from,
-      CanvasPoint to, {
-      bool rounded = false,
-    }) => [
-      for (var step = 1; step < 4; step += 1)
-        CanvasPoint(
-          x: _third(from.x + (to.x - from.x) * step / 4, rounded),
-          y: _third(from.y + (to.y - from.y) * step / 4, rounded),
-        ),
-    ];
-
-    test('is told from a hand\'s samples, rounded to the device\'s pixels '
-        'or not', () {
-      final from = round(0);
-      final to = round(4 * sample);
-      expect(runsStraight(from, runOf(from, to), to), isTrue);
-      expect(
-        runsStraight(from, runOf(from, to, rounded: true), to),
-        isTrue,
-      );
-      // The hand's own samples round the same circle bend off the chord by
-      // more than the rounding past two of them.
-      final hand = [for (var at = 1; at < 4; at += 1) round(at * sample)];
-      expect(runsStraight(from, hand, to), isFalse);
-      // Past the point the run went to, the next run turns.
-      final turned = round(8 * sample);
-      expect(
-        runsStraight(from, [...runOf(from, to), to], runOf(to, turned)[0]),
-        isFalse,
-      );
-    });
-
-    test('and a hole is not one: a first move far past the press, then a '
-        'sample\'s step on', () {
-      final press = CanvasPoint(x: 0, y: 0);
-      expect(
-        runsStraight(
-          press,
-          [CanvasPoint(x: 63, y: 0)],
-          CanvasPoint(x: 73, y: 0.5)),
-        isFalse,
-      );
-    });
-
-    test('is laid along the circle through the ends of the runs, arriving '
-        'across the corner the next one turns at', () {
-      final first = round(0);
-      final corner = round(4 * sample);
-      final run = runOf(first, corner);
-      final next = runOf(corner, round(8 * sample))[0];
-      final curve = gapCurve(
-        from: first,
-        to: corner,
-        next: next,
-        leaving: null,
-        before: run.last,
-      )!;
-
-      expect(laidBezier(curve.arc).map(offTheCircle), everyElement(
-        lessThan(0.01),
-      ));
-      expect(
-        run.map(offTheCircle).reduce(math.max),
-        greaterThan(1.3),
-        reason: 'the run it is laid in place of',
-      );
-      // The way it arrives is the circle's own there — the next leaves from.
-      final tangent = (x: corner.y / radius, y: -corner.x / radius);
-      expect(curve.arriving.x * tangent.x + curve.arriving.y * tangent.y,
-          closeTo(1, 1e-9));
-    });
-  });
 }
-
-double _third(double value, bool rounded) =>
-    rounded ? (value * 3).roundToDouble() / 3 : value;
