@@ -101,6 +101,36 @@ void main() {
     );
   });
 
+  test('Sharpen, Find Edges and the two embosses are AE\'s own', () {
+    List<double> all(EffectKind kind, Map<String, double> lanes, String name) {
+      final ae = aeOf(effectOf(kind, lanes));
+      expect(ae.matchName, name);
+      return [for (final id in ae.values.keys) ...ae.values[id]!.value!];
+    }
+
+    expect(all(EffectKind.sharpen, {'sharpenAmount': 50}, 'ADBE Sharpen'), [
+      50,
+    ]);
+    expect(
+      all(EffectKind.findEdges, {
+        'invertEdges': 1,
+        'edgesBlend': 25,
+      }, 'ADBE Find Edges'),
+      [1, 0.25],
+    );
+    for (final (kind, name) in [
+      (EffectKind.emboss, 'ADBE Emboss'),
+      (EffectKind.colorEmboss, 'ADBE Color Emboss'),
+    ]) {
+      expect(all(kind, {'relief': 3, 'embossBlend': 25}, name), [
+        45,
+        3,
+        100,
+        25,
+      ]);
+    }
+  });
+
   // 🗣️I-226-Q4 A: AE has but Repeat Edge Pixels — Black off, the rest
   // on, Reflect and Wrap Around as the nearest it has.
   test('a blur\'s Border Type is AE\'s Repeat Edge Pixels, off for Black '

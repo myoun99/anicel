@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/core/pixel_law.dart' show PixelLawKind;
+import 'package:anicel/src/core/round_law.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_color.dart';
@@ -1244,6 +1245,112 @@ void main() {
         reason: '$radius',
       );
     }
+  });
+
+  group('What makes a pixel of the ones round it', () {
+    RoundLaw lawOfOne(EffectKind kind, Map<String, double> lanes) =>
+        (paintedEffectsOf([fx(kind, lanes)]).single as PaintedRound).law;
+
+    test('is an op of its own, a change of a pixel as far as it reads', () {
+      const drawn = ui.Rect.fromLTRB(20, 10, 30, 40);
+      for (final (kind, lanes, past) in [
+        (
+          EffectKind.sharpen,
+          const {'sharpenAmount': 1.0},
+          const ui.Rect.fromLTRB(19, 9, 31, 41),
+        ),
+        (
+          EffectKind.findEdges,
+          const <String, double>{},
+          const ui.Rect.fromLTRB(19, 9, 31, 41),
+        ),
+        // 2.6 across and 1.5 up: between the second and the third, and the
+        // first and the second.
+        (
+          EffectKind.emboss,
+          const {'relief': 3.0, 'embossDirection': 60.0},
+          const ui.Rect.fromLTRB(17, 8, 33, 42),
+        ),
+      ]) {
+        final plan = planOf([fx(kind, lanes)]);
+        expect(plan.finalEffects, hasLength(1), reason: '$kind');
+        expect(plan.past(drawn), past, reason: '$kind');
+        expect(plan.clearShown, isNull, reason: '$kind');
+      }
+    });
+
+    test('is told what its kernel counts by', () {
+      final sharp = lawOfOne(EffectKind.sharpen, {'sharpenAmount': 50});
+      expect(sharp.kind, RoundLawKind.sharpen);
+      expect(sharp.words, [3200], reason: '50 of 64, of 4096');
+      expect(sharp.holdsThePaper, isFalse);
+
+      final edges = lawOfOne(EffectKind.findEdges, {
+        'invertEdges': 1,
+        'edgesBlend': 25,
+      });
+      expect(edges.kind, RoundLawKind.edges);
+      expect(edges.words, [1, 49152]);
+      expect(edges.holdsThePaper, isTrue);
+
+      // Up at 0 and clockwise: to the right, a pixel and a half away.
+      final emboss = lawOfOne(EffectKind.emboss, {
+        'embossDirection': 90,
+        'relief': 1.5,
+        'embossContrast': 150,
+      });
+      expect(emboss.kind, RoundLawKind.emboss);
+      expect(emboss.words, [1536, 0, 6144, 0, 65536]);
+      expect((emboss.right, emboss.down), (2, 1));
+      expect(emboss.holdsThePaper, isTrue);
+      final up = lawOfOne(EffectKind.colorEmboss, {
+        'embossDirection': 0,
+        'embossBlend': 50,
+      });
+      expect(up.words, [0, -1024, 4096, 1, 32768]);
+    });
+
+    test('is none where nothing of it shows', () {
+      for (final (kind, lanes) in [
+        (EffectKind.sharpen, const <String, double>{}),
+        (EffectKind.findEdges, const {'edgesBlend': 100.0}),
+        (EffectKind.emboss, const {'embossBlend': 100.0}),
+        (EffectKind.colorEmboss, const {'relief': 0.0}),
+        (EffectKind.colorEmboss, const {'embossContrast': 0.0}),
+      ]) {
+        expect(paintedEffectsOf([fx(kind, lanes)]), isEmpty, reason: '$lanes');
+      }
+      // A grey one is grey all the same.
+      expect(
+        paintedEffectsOf([
+          fx(EffectKind.emboss, const {'relief': 0}),
+        ]),
+        hasLength(1),
+      );
+    });
+
+    test('at a share of its opacity is mixed with what it was handed; the '
+        'eyedropper reads a pixel as if there were none', () {
+      final half = ResolvedLayerEffect(
+        kind: EffectKind.findEdges,
+        values: const [0, 0, 50],
+      );
+      expect(paintedEffectsOf([half]), [
+        isA<PaintedRound>(),
+        isA<PaintedMix>().having((mix) => mix.share, 'share', 0.5),
+      ]);
+      expect(
+        pixelThroughChain(
+          [fx(EffectKind.emboss, const {})],
+          red: 10,
+          green: 20,
+          blue: 30,
+          alpha: 200,
+          on: anywhere,
+        ),
+        (red: 10.0, green: 20.0, blue: 30.0, alpha: 200),
+      );
+    });
   });
 
   test('a Channel Mixer is a colour laid on what shows, none as it is '

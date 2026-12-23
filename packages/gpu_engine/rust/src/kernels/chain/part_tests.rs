@@ -89,6 +89,17 @@ fn matrix() -> Op<'static> {
     Op::Colour(Colour::Matrix(matrix_words(&contrast()).expect("a matrix in range")))
 }
 
+/// A sharpening, an edge finder and an emboss lit from 2.3 across and 1.9
+/// up, on [`PAPER`].
+fn round_a_pixel() -> [Colour; 3] {
+    let [left, top, right, bottom] = PAPER.map(|side| side as u32);
+    [
+        Colour::Sharpen([4096]),
+        Colour::Edges([left, top, right, bottom, 0, 40000]),
+        Colour::Emboss([left, top, right, bottom, 2355, -1945i32 as u32, 6000, 1, 60000]),
+    ]
+}
+
 /// Chains of every op that reads round a pixel, or lays against what an op
 /// before it was handed — each with what tells it apart.
 fn chains() -> Vec<(String, Vec<Op<'static>>)> {
@@ -102,6 +113,7 @@ fn chains() -> Vec<(String, Vec<Op<'static>>)> {
         ("one of two passes a way".into(), vec![decal(far)]),
         ("a colour between two".into(), vec![decal(near), matrix(), decal(near)]),
         ("boxes putting past their picture".into(), vec![boxes(Edge::Nothing, past(PAPER))]),
+        ("laws round a pixel, one after another".into(), round_a_pixel().map(Op::Colour).into()),
         ("a glow's".into(), vec![
             Op::Colour(Colour::Bright([0, 20000, 30000])),
             decal(near),
@@ -210,6 +222,8 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     let far = on_the_paper((30.0, 90), Edge::Repeat);
     assert_eq!(read_for(vec![far], ask), (Some([110, 11, 300, 193]), (0, 0, 3, 2)));
     assert_eq!(read_for(vec![boxes(Edge::Nothing, PAPER)], ask), (Some([180, 94, 230, 110]), (1, 0, 1, 1)));
+    let read = round_a_pixel().map(|law| read_for(vec![Op::Colour(law)], ask).0);
+    assert_eq!(read, [Some([199, 99, 211, 105]), Some([199, 99, 211, 105]), Some([197, 98, 213, 106])]);
     let cast = Op::Colour(Colour::Cast([0, WHOLE - 1, 137, -21i32 as u32]));
     assert_eq!(read_for(vec![cast.clone()], ask), (Some([63, 121, 73, 125]), (0, 0, 2, 1)));
     let shadowed = Op::Glow { glow: GLOW, against: Against::Back(1) };

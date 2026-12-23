@@ -1,7 +1,8 @@
 //! A chain's laws of one pixel's colour: a matrix where a blur hands it a
 //! plane or it hands one to a blur, and every other wherever it stands
 //! (colour.wgsl) — no blur, but kept with them, as it reads and stores a
-//! pixel as they do (held.wgsl).
+//! pixel as they do (held.wgsl). Most read that pixel alone; a few the ones
+//! a little way round it (round.wgsl).
 //!
 //! A law more is its kernel's file, a variant of [`Colour`], how the app
 //! names it ([`Colour::named`]) and what of its file it runs ([`KERNELS`]).
@@ -11,16 +12,22 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
-    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, DRAWN_WGSL, GLASS_WGSL, GLASS_WORDS,
-    GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit,
-    MATRIX_WGSL, MATRIX_WORDS, NOISE_WGSL, NOISE_WORDS, SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL,
-    Tables, VIBRANCE_WGSL, VIBRANCE_WORDS, bright_words, cast_words, change_words, glass_words, gradient_words,
-    greys_words, hls_words, noise_words, shift_words, steps_words, vibrance_words,
+    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, DRAWN_WGSL, EDGES_WORDS, EMBOSS_WORDS,
+    GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL,
+    HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, NOISE_WGSL, NOISE_WORDS, SHARPEN_WORDS, SHIFT_WGSL,
+    SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, VIBRANCE_WGSL, VIBRANCE_WORDS, bright_words,
+    cast_words, change_words, edges_words, emboss_words, glass_words, gradient_words, greys_words, hls_words,
+    noise_words, sharpen_words, shift_words, steps_words, vibrance_words,
 };
 use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, room, words_buffer};
 
+/// How far pixels lie apart that a law reads between, a pixel's 1024ths
+/// (emboss.wgsl).
+const PART_BITS: u32 = 10;
+
 /// What a pass makes of each pixel's colour, by its words: a law of one
-/// pixel — its colour, and where it lies — that reads none beside it.
+/// pixel — its colour, and where it lies — or of the ones round it
+/// ([`Colour::reads`]).
 #[derive(Clone)]
 pub(crate) enum Colour {
     /// A colour matrix's (`effects::matrix_words`): fx Brightness &
@@ -58,6 +65,16 @@ pub(crate) enum Colour {
     /// A vibrance's and a saturation's (`effects::vibrance_words`): fx
     /// Vibrance.
     Vibrance(Lit<VIBRANCE_WORDS>),
+    /// So many times what a pixel is apart from the four beside it
+    /// (`effects::sharpen_words`): fx Sharpen.
+    Sharpen([u32; SHARPEN_WORDS]),
+    /// How steep the picture is, by the eight round a pixel, the paper
+    /// beside it (`effects::edges_words`): fx Find Edges.
+    Edges([u32; EDGES_WORDS]),
+    /// What the picture is apart, a little towards a light and away from it,
+    /// the paper beside it (`effects::emboss_words`): fx Emboss and Color
+    /// Emboss.
+    Emboss([u32; EMBOSS_WORDS]),
 }
 
 impl Colour {
@@ -79,15 +96,24 @@ impl Colour {
             9 => ("a grey", read(words, greys_words, Self::Greys)),
             10 => ("a glass", read(words, glass_words, Self::Glass)),
             11 => ("a vibrance", read(words, vibrance_words, Self::Vibrance)),
+            12 => ("a sharpening", read(words, sharpen_words, Self::Sharpen)),
+            13 => ("an edge finder", read(words, edges_words, Self::Edges)),
+            14 => ("an emboss", read(words, emboss_words, Self::Emboss)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
     }
 
     /// The pixels of what it is handed that it reads to put `put`: those —
-    /// or, cast, where they fell from.
+    /// or, cast, where they fell from, or the ones it reads round them too.
     pub(crate) fn reads(&self, put: [i32; 4]) -> [i32; 4] {
+        let round = |[x, y]: [i32; 2]| [put[0] - x, put[1] - y, put[2] + x, put[3] + y];
         match self {
+            Self::Sharpen(_) | Self::Edges(_) => round([1, 1]),
+            // Between two pixels, and the next one to that way.
+            Self::Emboss([_, _, _, _, across, down, ..]) => {
+                round([*across, *down].map(|by| ((by as i32).abs() >> PART_BITS) + 1))
+            }
             Self::Cast([_, _, right, down]) => {
                 let [right, down] = [*right as i32, *down as i32];
                 [put[0] - right, put[1] - down, put[2] - right, put[3] - down]
@@ -110,7 +136,7 @@ fn read<const GIVEN: usize, Held>(
 /// Every law's kernel: the sources it takes, and what they make of `pixel`,
 /// which lies `at` — colour.wgsl's `law_at`. Each law's place here is
 /// [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], &str); 13] = [
+const KERNELS: [(&[&str], &str); 16] = [
     (&[MATRIX_WGSL], "matrix_16(0u, pixel)"),
     (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], "change_16(pixel)"),
     (&[TABLES_WGSL], "tables_16(pixel, on_the_paper(0u, at))"),
@@ -124,7 +150,16 @@ const KERNELS: [(&[&str], &str); 13] = [
     (&[HEXCONE_WGSL, GREYS_WGSL], "greys_16(pixel)"),
     (&[LINEAR_WGSL, GLASS_WGSL], "glass_16(pixel)"),
     (&[HEXCONE_WGSL, LINEAR_WGSL, VIBRANCE_WGSL], "vibrance_16(pixel)"),
+    (&[ROUND_WGSL, SHARPEN_WGSL], "sharpen_16(pixel, at)"),
+    (&[ROUND_WGSL, EDGES_WGSL], "edges_16(pixel, at)"),
+    (&[ROUND_WGSL, EMBOSS_WGSL], "emboss_16(pixel, at)"),
 ];
+
+/// What the laws that read round a pixel read it by, and they.
+const ROUND_WGSL: &str = include_str!("round.wgsl");
+const SHARPEN_WGSL: &str = include_str!("sharpen.wgsl");
+const EDGES_WGSL: &str = include_str!("edges.wgsl");
+const EMBOSS_WGSL: &str = include_str!("emboss.wgsl");
 
 pub(crate) struct ColourPass([wgpu::ComputePipeline; KERNELS.len()]);
 
@@ -163,6 +198,9 @@ impl ColourPass {
             Colour::Greys(words) => (10, words, None),
             Colour::Glass(of) => (11, &of.words, Some(&of.light[..])),
             Colour::Vibrance(of) => (12, &of.words, Some(&of.light[..])),
+            Colour::Sharpen(words) => (13, words, None),
+            Colour::Edges(words) => (14, words, None),
+            Colour::Emboss(words) => (15, words, None),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let mut words = words.to_vec();

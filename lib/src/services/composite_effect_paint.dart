@@ -18,6 +18,7 @@ import '../core/color_steps.dart';
 import '../core/hls_change.dart';
 import '../core/photo_filter.dart';
 import '../core/pixel_law.dart';
+import '../core/round_law.dart';
 import '../core/vibrance.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
@@ -413,6 +414,12 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.radialBlur => _radialBlurPart(effect, paper),
     EffectKind.cameraLensBlur => _cameraLensBlurPart(effect, paper),
     EffectKind.fastBoxBlur => _boxBlurPart(effect),
+    EffectKind.sharpen => _roundPart(
+      RoundLaw.sharpen(effect.parameter('sharpenAmount')),
+    ),
+    EffectKind.colorEmboss => _embossPart(effect, ofItsOwnColour: true),
+    EffectKind.emboss => _embossPart(effect, ofItsOwnColour: false),
+    EffectKind.findEdges => _edgesPart(effect),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.glow => _glowPart(effect),
@@ -818,6 +825,40 @@ _PaintPart _chokePart(ResolvedLayerEffect effect) {
   ]);
 }
 
+_PaintPart _roundPart(RoundLaw law) => _SpatialPart([PaintedRound(law)]);
+
+/// fx Find Edges, where any of it shows over the picture.
+_PaintPart _edgesPart(ResolvedLayerEffect effect) {
+  final laid = 1 - effect.parameter('edgesBlend') / 100;
+  return laid <= 0
+      ? const _NoPart()
+      : _roundPart(
+          RoundLaw.edges(inverted: effect.flag('invertEdges'), laid: laid),
+        );
+}
+
+/// An emboss, where any of it shows over the picture — none where a pixel's
+/// own colour is lit by nothing.
+_PaintPart _embossPart(
+  ResolvedLayerEffect effect, {
+  required bool ofItsOwnColour,
+}) {
+  final relief = effect.parameter('relief');
+  final times = effect.parameter('embossContrast') / 100;
+  final laid = 1 - effect.parameter('embossBlend') / 100;
+  return laid <= 0 || (ofItsOwnColour && (relief <= 0 || times <= 0))
+      ? const _NoPart()
+      : _roundPart(
+          RoundLaw.emboss(
+            degrees: effect.parameter('embossDirection'),
+            relief: relief,
+            times: times,
+            ofItsOwnColour: ofItsOwnColour,
+            laid: laid,
+          ),
+        );
+}
+
 /// What a chain draws in its turn — a step's lead, or a painted effect — by
 /// where it takes what is drawn.
 ///
@@ -1084,6 +1125,22 @@ final class PaintedBright extends PaintedEffect {
   const PaintedBright(this.words);
 
   final List<int> words;
+}
+
+/// A [law] that makes each pixel of the ones a little way round it — fx
+/// Sharpen, Find Edges and the two embosses (`Colour::Sharpen` and its kin).
+final class PaintedRound extends PaintedEffect {
+  const PaintedRound(this.law);
+
+  final RoundLaw law;
+
+  /// It draws nowhere that nothing is drawn, but a pixel changed changes the
+  /// ones round it.
+  @override
+  ui.Rect past(ui.Rect drawn) => EdgeInsets.symmetric(
+    horizontal: law.right.toDouble(),
+    vertical: law.down.toDouble(),
+  ).inflateRect(drawn);
 }
 
 /// The picture under the matte that the effect before it — that picture
@@ -1663,14 +1720,16 @@ CompositeEffectPlan resolveCompositeEffectPlan(
   );
 }
 
-/// Whether [painted] changes a pixel: a blur, what is made by the pixel,
-/// a cast and a glow do, a colour where it is not the identity — a bright
-/// part is there for its glow, and a mix lays over what one of those made.
+/// Whether [painted] changes a pixel: a blur, what is made by the pixel or
+/// of the ones round it, a cast and a glow do, a colour where it is not the
+/// identity — a bright part is there for its glow, and a mix lays over what
+/// one of those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
     WayBlur() ||
     PaintedByPixel() ||
     PaintedCast() ||
+    PaintedRound() ||
     PaintedChoke() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),

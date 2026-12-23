@@ -1768,6 +1768,36 @@ enum EffectKind {
     category: EffectCategory.blurAndSharpen,
   ),
 
+  /// AE's Sharpen: every pixel taken from the four beside it
+  /// (`RoundLaw.sharpen`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its fourth bundle, with Color Emboss, Emboss and Find
+  /// Edges; their names, ranges and first values are AE's.
+  sharpen(
+    'sharpen',
+    label: 'Sharpen',
+    parameters: [
+      EffectParameterSpec(
+        id: 'sharpenAmount',
+        label: 'Sharpen Amount',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 4000,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'sharpenAmount',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
   /// THE colour key: its Key Operation erases every pixel within the
   /// tolerance of the key colour (Key Colors), or gives back what the keys
   /// before it erased of those (Keep Colors) — AE's Linear Color Key
@@ -2039,6 +2069,66 @@ enum EffectKind {
     changesNothingAtItsDefaults: false,
     filtersSound: false,
     category: EffectCategory.perspective,
+  ),
+
+  /// AE's Color Emboss: the picture's own colours, lit where it changes
+  /// towards a light and darkened where it changes away from one
+  /// (`RoundLaw.emboss`).
+  colorEmboss(
+    'colorEmboss',
+    label: 'Color Emboss',
+    parameters: _embossSpecs,
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// AE's Emboss: [colorEmboss]' light and dark on a middle grey.
+  emboss(
+    'emboss',
+    label: 'Emboss',
+    parameters: _embossSpecs,
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// AE's Find Edges: how steep the picture is at each pixel, dark on white
+  /// — or, inverted, light on black (`RoundLaw.edges`).
+  findEdges(
+    'findEdges',
+    label: 'Find Edges',
+    parameters: [
+      EffectParameterSpec.flag(id: 'invertEdges', label: 'Invert'),
+      EffectParameterSpec(
+        id: 'edgesBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
   ),
 
   /// AE's Glow: the bright part of the picture — past Glow Threshold, in
@@ -2642,11 +2732,11 @@ enum EffectKind {
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
   /// tint, the fill, the black & white, the photo filter, the invert, the
-  /// threshold, the posterize, the gradient ramp, the drop shadow and the
-  /// glow, which do as they are added what AE's do, the mask, which cuts by
-  /// its shape
-  /// once one is drawn, and a plugin's, whose defaults are the plugin's to
-  /// mean ([ResolvedLayerEffect.isNoOp]).
+  /// threshold, the posterize, the gradient ramp, the drop shadow, the two
+  /// embosses, the edge finder and the glow, which do as they are added what
+  /// AE's do, the mask, which cuts by its shape once one is drawn, and a
+  /// plugin's, whose defaults are the plugin's to mean
+  /// ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
 
   /// Whether this kind filters the row's SOUND, not its picture — a sound
@@ -2728,6 +2818,10 @@ enum EffectKind {
     radialBlur ||
     cameraLensBlur ||
     fastBoxBlur ||
+    sharpen ||
+    colorEmboss ||
+    emboss ||
+    findEdges ||
     noise ||
     simpleChoker ||
     dropShadow ||
@@ -2755,6 +2849,7 @@ enum EffectKind {
     posterize || shiftChannels || threshold => false,
     blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
+    sharpen || colorEmboss || emboss || findEdges => false,
     noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
@@ -2845,6 +2940,43 @@ List<LayerEffect> effectsInTheirOrder(List<LayerEffect> effects) {
             if (!effect.kind.standsFirst) effect,
         ];
 }
+
+/// An emboss's lanes, AE's Emboss's and Color Emboss's alike: where the
+/// light is, up at 0 and clockwise; how far to either side of a pixel the
+/// picture is told apart; how many percent of that; and how much of the
+/// picture stays.
+const _embossSpecs = [
+  EffectParameterSpec(
+    id: 'embossDirection',
+    label: 'Direction',
+    defaultValue: 45,
+    minimum: -1800,
+    maximum: 1800,
+    unit: EffectParameterUnit.degrees,
+  ),
+  EffectParameterSpec(
+    id: 'relief',
+    label: 'Relief',
+    defaultValue: 1,
+    minimum: 0,
+    maximum: 1000,
+    unit: EffectParameterUnit.pixels,
+  ),
+  EffectParameterSpec(
+    id: 'embossContrast',
+    label: 'Contrast',
+    defaultValue: 100,
+    minimum: 0,
+    maximum: 32767,
+  ),
+  EffectParameterSpec(
+    id: 'embossBlend',
+    label: 'Blend With Original',
+    defaultValue: 0,
+    minimum: 0,
+    maximum: 100,
+  ),
+];
 
 /// The ways a blur runs along, AE's menu: both, across alone, up and down
 /// alone.

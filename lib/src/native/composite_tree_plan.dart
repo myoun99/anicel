@@ -5,6 +5,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/color_matrix.dart';
 import '../core/pixel_law.dart' show PixelLawKind;
+import '../core/round_law.dart' show RoundLawKind;
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/canvas_size.dart';
@@ -39,6 +40,7 @@ import '../services/composite_effect_paint.dart'
         PaintedLaw,
         PaintedMix,
         PaintedNoise,
+        PaintedRound,
         PaintedShift,
         PaintedTables,
         PaperEdgeEffect,
@@ -1092,6 +1094,11 @@ class _TreePlan {
       GpuColourLaw.cast,
       [shadow.colour, shadow.share, shadow.right, shadow.down],
     ),
+    PaintedRound(:final law) => (chain) => plan.chainColour(
+      chain,
+      _roundLaw(law.kind),
+      [if (law.holdsThePaper) ..._paperWords, ...law.words],
+    ),
     PaintedChoke(:final choke) => (chain) => plan.chainChoke(
       chain,
       low: choke.low,
@@ -1122,8 +1129,15 @@ class _TreePlan {
     PixelLawKind.vibrance => GpuColourLaw.vibrance,
   };
 
-  /// The paper's left, top, right and bottom, as a law that shows what is
-  /// clear takes them after its own words: what a clear pixel shows on.
+  static GpuColourLaw _roundLaw(RoundLawKind kind) => switch (kind) {
+    RoundLawKind.sharpen => GpuColourLaw.sharpen,
+    RoundLawKind.edges => GpuColourLaw.edges,
+    RoundLawKind.emboss => GpuColourLaw.emboss,
+  };
+
+  /// The paper's left, top, right and bottom, as a law takes them: after its
+  /// own words one that shows what is clear, on the paper alone; before them
+  /// one that holds the paper's edge past it.
   List<int> get _paperWords {
     final (left, top, right, bottom) = _pixelsOf(paperOnWholePixels(paper));
     return [left, top, right, bottom];

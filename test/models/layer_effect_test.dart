@@ -124,6 +124,9 @@ void main() {
             EffectKind.colorKey,
             EffectKind.mask,
             EffectKind.dropShadow,
+            EffectKind.colorEmboss,
+            EffectKind.emboss,
+            EffectKind.findEdges,
             EffectKind.glow,
             EffectKind.posterize,
             EffectKind.threshold,
@@ -168,8 +171,13 @@ void main() {
 
   test('every blur\'s Border Type is one menu, off as it is added', () {
     for (final kind in EffectKind.values) {
-      if (kind.category == EffectCategory.blurAndSharpen) {
-        expect(kind.parameterSpec(blurEdgeSpec.id), blurEdgeSpec);
+      if (kind.category == EffectCategory.blurAndSharpen &&
+          kind.spreadsPixels) {
+        expect(
+          kind.parameterSpec(blurEdgeSpec.id),
+          blurEdgeSpec,
+          reason: '$kind',
+        );
       }
     }
     expect(blurEdgeSpec.defaultValue, 0);

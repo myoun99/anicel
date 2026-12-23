@@ -72,6 +72,10 @@ AeEffect? aeEffectOf(
     EffectKind.invert => kin.invert(),
     EffectKind.changeColor => kin.inOrder('ADBE Change Color'),
     EffectKind.channelMixer => kin.inOrder('ADBE CHANNEL MIXER'),
+    EffectKind.sharpen => kin.inOrder('ADBE Sharpen'),
+    EffectKind.colorEmboss => kin.inOrder('ADBE Color Emboss'),
+    EffectKind.emboss => kin.inOrder('ADBE Emboss'),
+    EffectKind.findEdges => kin.findEdges(),
     EffectKind.blackAndWhite => kin.inOrder('ADBE Black&White'),
     EffectKind.photoFilter => kin.photoFilter(),
     EffectKind.vibrance => kin.inOrder('ADBE Vibrance'),
@@ -328,6 +332,11 @@ class _AeKin {
     '0003': _menu('blurDimensions'),
     '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
+
+  AeEffect findEdges() => _ae('ADBE Find Edges', {
+    '0001': _flag('invertEdges'),
+    '0002': _number((at) => at.parameter('edgesBlend') / 100),
+  });
 
   AeEffect directionalBlur() => _ae('ADBE Motion Blur', {
     '0001': _same('direction'),

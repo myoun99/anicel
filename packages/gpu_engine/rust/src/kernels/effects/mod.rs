@@ -32,6 +32,9 @@
 //!   the glow (`blur/glow.wgsl`): the light that comes of it laid with it;
 //! - the matte (`blur/choke.wgsl`): fx Simple Choker, a picture under the
 //!   alpha its blurred one makes between two levels;
+//! - the sharpening, the edges and the emboss (`blur/sharpen.wgsl`,
+//!   `blur/edges.wgsl`, `blur/emboss.wgsl`): fx Sharpen, Find Edges, Emboss
+//!   and Color Emboss, a pixel by the ones a little way round it;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
 //!   a way a pass, as Flutter's `ImageFilter.blur` runs it now;
 //! - the blur along a way (`blur::line`): fx Directional and Radial Blur's
@@ -398,6 +401,38 @@ pub(crate) fn cast_words(words: [u32; CAST_WORDS]) -> Option<[u32; CAST_WORDS]> 
     let [colour, share, right, down] = words;
     let near = |way: u32| (way as i32).unsigned_abs() < 1 << 16;
     (colour < 1 << 24 && share <= 65535 && near(right) && near(down)).then_some(words)
+}
+
+/// The words of one sharpening (blur/sharpen.wgsl): how many times what a
+/// pixel is apart from the four beside it, of 4096.
+pub(crate) const SHARPEN_WORDS: usize = 1;
+
+/// `words` as sharpen.wgsl may run them; `None` where it is past 64 times,
+/// what its products hold.
+pub(crate) fn sharpen_words(words: [u32; SHARPEN_WORDS]) -> Option<[u32; SHARPEN_WORDS]> {
+    (words[0] <= 64 << 12).then_some(words)
+}
+
+/// The words of one edge finder (blur/edges.wgsl's head has them).
+pub(crate) const EDGES_WORDS: usize = 6;
+
+/// `words` as edges.wgsl may run them; `None` where its lines are neither
+/// light nor dark, or more than all of it is laid. Any paper is one.
+pub(crate) fn edges_words(words: [u32; EDGES_WORDS]) -> Option<[u32; EDGES_WORDS]> {
+    let [_, _, _, _, light, laid] = words;
+    (light < 2 && laid <= 1 << 16).then_some(words)
+}
+
+/// The words of one emboss (blur/emboss.wgsl's head has them).
+pub(crate) const EMBOSS_WORDS: usize = 9;
+
+/// `words` as emboss.wgsl may run them; `None` where the light is 1024
+/// pixels away or farther, it lights past 512 times, whose colour it lights
+/// is neither, or more than all of it is laid. Any paper is one.
+pub(crate) fn emboss_words(words: [u32; EMBOSS_WORDS]) -> Option<[u32; EMBOSS_WORDS]> {
+    let [_, _, _, _, across, down, times, own, laid] = words;
+    let near = |by: u32| (by as i32).unsigned_abs() < 1 << 20;
+    (near(across) && near(down) && times <= 512 << 12 && own < 2 && laid <= 1 << 16).then_some(words)
 }
 
 /// The two levels of one matte (blur/choke.wgsl's `Choke`, put.wgsl's three

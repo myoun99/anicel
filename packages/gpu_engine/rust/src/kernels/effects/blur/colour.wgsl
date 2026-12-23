@@ -1,9 +1,10 @@
 // A law of one pixel's colour over a chain's picture, wherever it stands —
 // a matrix where it meets a blur (I-226 ①, 🗣️유저 2026-12-16 「공통
 // 바닥부터」 — fx 사이 16bit 이상). `law_at` is the law's: it makes of a
-// pixel, straight on the 16-bit scale (held_straight), and of where it lies,
-// what is put there — no byte rounded between it and a blur. What it puts
-// is premultiplied and stored as a blur stores it (held_write).
+// pixel, straight on the 16-bit scale (held_straight), and of where it lies
+// — and, where it reads any, of the ones round it (round.wgsl) —, what is
+// put there — no byte rounded between it and a blur. What it puts is
+// premultiplied and stored as a blur stores it (held_write).
 //
 // ⛔NO LAW IS NAMED HERE: its kernel's file has it, and colour.rs's
 // `KERNELS` writes `law_at` from it. Needs that, and held.wgsl before it.

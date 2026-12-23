@@ -295,6 +295,7 @@ void main() {
           'add-effect-radialBlur',
           'add-effect-cameraLensBlur',
           'add-effect-fastBoxBlur',
+          'add-effect-sharpen',
         ],
         'fx-category-channel': [
           'add-effect-invert',
@@ -323,6 +324,9 @@ void main() {
         'fx-category-noiseAndGrain': ['add-effect-noise'],
         'fx-category-perspective': ['add-effect-dropShadow'],
         'fx-category-stylize': [
+          'add-effect-colorEmboss',
+          'add-effect-emboss',
+          'add-effect-findEdges',
           'add-effect-glow',
           'add-effect-posterize',
           'add-effect-threshold',

@@ -3337,8 +3337,9 @@ class GpuStampLanding {
 }
 
 /// A law an effect chain makes each pixel's colour another by — that
-/// colour, and where it lies, all it reads ([GpuPlan.chainColour]) —, each
-/// by the words its kernel's head tells of.
+/// colour, and where it lies, all it reads but the last three, which read
+/// the ones a little way round it ([GpuPlan.chainColour]) —, each by the
+/// words its kernel's head tells of.
 ///
 /// ⚠️In the engine's order (rust/src/kernels/effects/blur/colour.rs,
 /// `Colour::named`): the number it is named by is the place here.
@@ -3387,6 +3388,18 @@ enum GpuColourLaw {
   /// A colour made stronger where it is weak (`vibrance.wgsl`): 2 words,
   /// then the 257 of its light.
   vibrance,
+
+  /// A pixel taken from the four beside it (`blur/sharpen.wgsl`): 1 word.
+  sharpen,
+
+  /// How steep the picture is by the eight round a pixel (`blur/edges.wgsl`):
+  /// the paper's left, top, right and bottom — whose edge stands in for what
+  /// lies past it —, then 2 words.
+  edges,
+
+  /// What the picture is apart towards a light and away from it
+  /// (`blur/emboss.wgsl`): the paper as [edges]', then 5 words.
+  emboss,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C

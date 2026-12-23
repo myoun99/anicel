@@ -342,6 +342,9 @@ const SHIFT: u32 = 8;
 const GREYS: u32 = 9;
 const GLASS: u32 = 10;
 const VIBRANCE: u32 = 11;
+const SHARPEN: u32 = 12;
+const EDGES: u32 = 13;
+const EMBOSS: u32 = 14;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -619,7 +622,10 @@ fn what_a_chain_s_call_refuses_says_why() {
             (GREYS, &[0, 0, 0, 0, 0, 0, 1], "a grey of 7 words"),
             (GLASS, &[0; 267], "a glass of 267 words"),
             (VIBRANCE, &[0; 259], "a vibrance of 259 words"),
-            (VIBRANCE + 1, &[0; 4], "no colour law 12"),
+            (SHARPEN, &[64 * 4096 + 1], "a sharpening of 1 words"),
+            (EDGES, &[0, 0, 1, 1, 2, 0], "an edge finder of 6 words"),
+            (EMBOSS, &[0, 0, 1, 1, 0, 0, 0, 2, 0], "an emboss of 9 words"),
+            (EMBOSS + 1, &[0; 4], "no colour law 15"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());
