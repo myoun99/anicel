@@ -126,7 +126,7 @@ sealed class ScreenTexture with _DrawsAhead {
        _engine = engine {
     _liveBytes += _bytes;
     _opened += 1;
-    _came(_openedAt);
+    keepTheMoment(_openedAt);
   }
 
   /// What every screen open holds, in bytes, for the memory census
@@ -145,7 +145,7 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// 🔬The screens' comings and goings, for the file a loss leaves
   /// ([lossLine]): how many have been opened and freed in all, and when
-  /// the newest [_comingsKept] of each were, in microseconds since 1970 —
+  /// the newest [momentsKept] of each were, in microseconds since 1970 —
   /// the clock the engine's submits are told by.
   ///
   /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
@@ -157,12 +157,8 @@ sealed class ScreenTexture with _DrawsAhead {
   /// read off it.
   static int _opened = 0;
   static int _freedInAll = 0;
-  static final _openedAt = TheNewest<int>(_comingsKept);
-  static final _freedAt = TheNewest<int>(_comingsKept);
-  static const int _comingsKept = 64;
-
-  static void _came(TheNewest<int> at) =>
-      at.add(DateTime.now().microsecondsSinceEpoch);
+  static final _openedAt = TheNewest<int>(momentsKept);
+  static final _freedAt = TheNewest<int>(momentsKept);
 
   /// How many screens have been opened and freed in all since the app
   /// began: counted at each, whether or not anything times the engine —
@@ -173,24 +169,24 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// What a loss's file says of the screens — how many stand open, their
   /// bytes, the surfaces let go and not freed yet ([surfacesGoing]), how
-  /// many were opened and freed in all and in the two seconds before (the
-  /// newest [_comingsKept] of each), and when the newest of each was, `—`
-  /// where none: `screens open=N bytes=N surfaces-going=N opened=N freed=N
-  /// in-2s opened=N freed=N last-opened=MICROS last-freed=MICROS`.
-  static String get lossLine =>
-      lossLineAt(DateTime.now().microsecondsSinceEpoch);
-
-  /// [lossLine] as of [nowMicros].
-  @visibleForTesting
-  static String lossLineAt(int nowMicros) {
-    int within(List<int> at) =>
-        at.where((micros) => nowMicros - micros <= 2000000).length;
-    String last(List<int> at) => at.isEmpty ? '—' : '${at.last}';
+  /// many screens were opened and freed in all, and when: the newest
+  /// [momentsKept] each was opened at, was let go of at, and had its
+  /// surfaces freed at ([surfacesFreedAt]), oldest first, `—` where none:
+  /// `screens open=N bytes=N surfaces-going=N opened=N freed=N
+  /// opened-at=MICROS,… freed-at=MICROS,… surfaces-freed-at=MICROS,…`.
+  ///
+  /// ↩️It said the last of each alone, and how many there were in the two
+  /// seconds before the line was written — 🔬five and six seconds after the
+  /// driver's error in the two files read on 2026-12-23 (this card), so none
+  /// ever: whether a screen had been let go just before the error could not
+  /// be read off either.
+  static String get lossLine {
+    String moments(Iterable<int> at) => at.isEmpty ? '—' : at.join(',');
     final (:opened, :freed) = comingsInAll;
     return 'screens open=${opened - freed} bytes=$_liveBytes '
         'surfaces-going=$surfacesGoing opened=$opened freed=$freed '
-        'in-2s opened=${within(_openedAt)} freed=${within(_freedAt)} '
-        'last-opened=${last(_openedAt)} last-freed=${last(_freedAt)}';
+        'opened-at=${moments(_openedAt)} freed-at=${moments(_freedAt)} '
+        'surfaces-freed-at=${moments(surfacesFreedAt)}';
   }
 
   /// 🔬What the newest frames of every screen took from their draw to
@@ -1081,7 +1077,7 @@ sealed class ScreenTexture with _DrawsAhead {
     BeneathTheWindow.left(this);
     _liveBytes -= _bytes;
     _freedInAll += 1;
-    _came(_freedAt);
+    keepTheMoment(_freedAt);
     return _free();
   }
 

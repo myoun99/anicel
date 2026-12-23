@@ -1,6 +1,8 @@
 import 'package:flutter/scheduler.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../core/the_newest_kept.dart';
+
 /// 🚨A SURFACE FLUTTER WAS HANDED IS FREED ONCE FLUTTER READS IT NO MORE:
 /// [textures] are taken out of Flutter's hands now, and [surfaces] — what
 /// they were registered to show — are freed once the frame that may still
@@ -46,6 +48,9 @@ Future<void> outOfFluttersHands(
     surface.free();
   }
   _surfacesGoing -= going;
+  if (going > 0) {
+    keepTheMoment(_surfacesFreedAt);
+  }
 }
 
 /// How many surfaces are out of the app's hands and not freed yet: on
@@ -57,3 +62,18 @@ Future<void> outOfFluttersHands(
 /// video memory never given back.
 int get surfacesGoing => _surfacesGoing;
 int _surfacesGoing = 0;
+
+/// When surfaces were last freed here, the newest [momentsKept] times,
+/// oldest first — for a loss's file (`ScreenTexture.lossLine`).
+Iterable<int> get surfacesFreedAt => _surfacesFreedAt;
+final _surfacesFreedAt = TheNewest<int>(momentsKept);
+
+/// How many moments a loss's file is told of each thing that comes and
+/// goes. 🔬The file of 2026-12-23 14:05 had eleven screens opened since the
+/// app started.
+const int momentsKept = 16;
+
+/// Now, kept in [at] — in microseconds since 1970, the clock the engine's
+/// submits are told by.
+void keepTheMoment(TheNewest<int> at) =>
+    at.add(DateTime.now().microsecondsSinceEpoch);

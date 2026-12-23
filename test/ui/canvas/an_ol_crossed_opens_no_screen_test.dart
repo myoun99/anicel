@@ -63,7 +63,7 @@ void main() {
   /// The screens freed so far, of all the app has opened
   /// ([ScreenTexture.lossLine]).
   int freedInAll() => int.parse(
-    RegExp(r' opened=\d+ freed=(\d+) in-2s ')
+    RegExp(r' opened=\d+ freed=(\d+) opened-at=')
         .firstMatch(ScreenTexture.lossLine)![1]!,
   );
 
