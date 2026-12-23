@@ -25,7 +25,7 @@ mod tests;
 
 use std::collections::BTreeMap;
 
-use super::{Dispatch, Edge, GROUP, Hands, Held, TileRect, bands, compile, run, words_buffer};
+use super::{Dispatch, Edge, GROUP, Hands, Held, TileRect, bands, compile_unzeroed, run, words_buffer};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
@@ -213,7 +213,7 @@ pub(crate) struct LineBlur {
 impl LineBlur {
     pub(crate) fn new(engine: &Engine) -> Self {
         Self {
-            pipeline: compile(engine, &[WIDE_WGSL], include_str!("line.wgsl"), "line_blur"),
+            pipeline: compile_unzeroed(engine, &[WIDE_WGSL], include_str!("line.wgsl"), "line_blur"),
         }
     }
 
@@ -252,19 +252,7 @@ impl LineBlur {
             return fail(format!("{plate:?} is no plate inside {rect:?}"));
         }
         let [left, top, right, bottom] = plate;
-        // Read past the plate, a tap lands where line.wgsl takes it: as a
-        // whole pixel inside an i32 of Q.16, the pixel after it too.
-        let held = f64::from(PIXEL_LIMIT - 1);
-        let lands_held = |pass: &LinePass| {
-            pass.lands([left, right], [top, bottom - 1])
-                .iter()
-                .all(|&[low, high]| low > -held && high < held)
-        };
-        if edge != Edge::Nothing
-            && let Some(pass) = passes.iter().find(|pass| !lands_held(pass))
-        {
-            return fail(format!("{pass:?} lands a tap past what line.wgsl's words hold"));
-        }
+
         let mut taps = Vec::new();
         // Each pass's own words but the rows it puts, which are its band's.
         let mut own: Vec<[u32; 10]> = Vec::with_capacity(passes.len());
