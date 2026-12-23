@@ -101,10 +101,8 @@ void main() {
                 'press=${press.elapsedMilliseconds}ms '
                 'pieces=${pieces.elapsedMilliseconds}ms '
                 'count=${dabs.length} '
-                '${range == null
+                '${region == null
                     ? 'nothing'
-                    : region == null
-                    ? 'open'
                     : '${region.width}x${region.height}'}',
               );
             }

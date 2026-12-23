@@ -125,7 +125,7 @@ void main() {
         height: height,
         mask: mask,
       ),
-    ).coveredWithin(null)!;
+    ).coveredWithin(null);
   }
 
   /// The mark's cells as a row of pixels: white where the cell's column and
@@ -364,7 +364,7 @@ void main() {
         height: side,
         mask: Uint8List(side * side)..fillRange(0, side * side, 255),
       ),
-    ).coveredWithin(null)!;
+    ).coveredWithin(null);
     CompositeNode<CanvasStackRow> blurred(
       List<CompositeNode<CanvasStackRow>> children,
     ) => CompositeGroup(

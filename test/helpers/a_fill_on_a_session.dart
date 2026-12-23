@@ -76,7 +76,6 @@ Future<FillRange?> fillPressedOn(
   CanvasPoint at, {
   FloodFillOptions options = const FloodFillOptions(),
   SymmetryShape? symmetry,
-  void Function()? onOpenRegion,
 }) {
   final stoodOn = session.editingCanvas.activeBrushEditorSelection?.layerId;
   return fillRangeOn(
@@ -87,6 +86,5 @@ Future<FillRange?> fillPressedOn(
         ? null
         : session.frameVerbs.layerCanvasPoseSample(stoodOn),
     symmetry: symmetry,
-    onOpenRegion: onOpenRegion,
   );
 }

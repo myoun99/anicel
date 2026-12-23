@@ -68,7 +68,7 @@ void main() {
             height: height,
             mask: Uint8List(width * height)..fillRange(0, width * height, 255),
           ),
-        ).coveredWithin(null)!,
+        ).coveredWithin(null),
       );
 
   /// The frame [nodes] stack, the live row drawn by [live].
@@ -224,7 +224,7 @@ void main() {
         FillRangeMark(
           FillRange.over(
             FloodFillRegion(left: 8, top: 8, width: 16, height: 16, mask: mask),
-          ).coveredWithin(null)!,
+          ).coveredWithin(null),
         ),
       );
 
@@ -371,7 +371,7 @@ void main() {
       }
       final covered = FillRange.over(
         FloodFillRegion(left: 0, top: 0, width: 6, height: 6, mask: mask),
-      ).coveredWithin(null)!;
+      ).coveredWithin(null);
       expect(
         covered.outline.points,
         hasLength(2),
@@ -390,7 +390,7 @@ void main() {
       mask.fillRange(16 + 8, 16 + 12, 0);
       final contours = FillRange.over(
         FloodFillRegion(left: 0, top: 0, width: 16, height: 3, mask: mask),
-      ).coveredWithin(null)!.outline.points;
+      ).coveredWithin(null).outline.points;
       expect(
         [
           for (final contour in contours)
@@ -410,7 +410,7 @@ void main() {
         ),
       );
       final path = FillRangeMark(
-        FillRange.over(square(0, 0, 6)).coveredWithin(clip)!,
+        FillRange.over(square(0, 0, 6)).coveredWithin(clip),
       ).outline;
       expect(path.contains(const Offset(1.5, 1.5)), isTrue);
       expect(
@@ -434,7 +434,7 @@ void main() {
       }
       final covered = FillRange.over(
         FloodFillRegion(left: 5, top: 7, width: width, height: 3, mask: mask),
-      ).coveredWithin(null)!;
+      ).coveredWithin(null);
       final cover = covered.cover;
       expect(
         (cover.left, cover.top, cover.width, cover.height),
@@ -463,7 +463,7 @@ void main() {
       );
       final cover = FillRange.over(
         square(0, 0, 6),
-      ).coveredWithin(clip)!.cover;
+      ).coveredWithin(clip).cover;
       expect(cover.mask, [
         for (var at = 0; at < 36; at += 1)
           if (at % 6 < 3) 255 else 0,
@@ -493,7 +493,7 @@ void main() {
       );
       final cover = FillRange.over(
         square(0, 0, 6),
-      ).coveredWithin(clip)!.cover;
+      ).coveredWithin(clip).cover;
       // The rectangle grown a pixel by its four sides — its corners not —
       // and every pixel of that taking some of the feather inward.
       bool takes(int x, int y) =>
@@ -531,7 +531,7 @@ void main() {
       for (final clip in [beside, beyond]) {
         final covered = FillRange.over(
           square(0, 0, 6),
-        ).coveredWithin(clip)!;
+        ).coveredWithin(clip);
         expect(covered.cover.mask, everyElement(0));
         expect(covered.outline.points, isEmpty);
       }

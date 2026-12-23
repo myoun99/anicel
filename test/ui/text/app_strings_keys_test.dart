@@ -1427,7 +1427,6 @@ void main() {
     'semTrack': (s) => s.semTrack,
     'semSelectedTrack': (s) => s.semSelectedTrack,
     'sbVideoTrack': (s) => s.sbVideoTrack,
-    'noticeFillRegionOpen': (s) => s.noticeFillRegionOpen,
     'tlKindAnimation': (s) => s.tlKindAnimation,
     'tlKindStoryboard': (s) => s.tlKindStoryboard,
     'tlKindImage': (s) => s.tlKindImage,

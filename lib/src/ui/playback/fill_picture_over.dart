@@ -2,7 +2,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuFloodPicture;
 
 import '../../models/canvas_point.dart';
 import '../../models/cut.dart';
-import '../../models/dirty_region.dart';
+
 import '../../models/drawing_guide.dart' show SymmetryShape;
 import '../../models/layer_id.dart';
 import '../../native/engine_frame_tools.dart';
@@ -19,12 +19,12 @@ import 'frame_pictures.dart';
 
 /// The range a fill pressed at [point] makes on the frame [session] stands
 /// on ([fillRangeAt]): its cut's frame read by the fill's read source and
-/// the row stood on ([fillPictureOver]) — the 「현재」 of that source is the
-/// layer the eyedropper's reads (I-36) —, the apron as far as the project's
-/// pasteboard reaches (I-109), in [space]: the space [point] is in, the
-/// artwork of the row the dab lands on where that is posed. The picture is
-/// read in the space the seed arrives in, and the symmetry's copies are
-/// made in it: one [space], handed on to both.
+/// the row stood on ([fillReadsOf]) — the 「현재」 of that source is the
+/// layer the eyedropper's reads (I-36) —, the fill past the canvas as far as
+/// the project's pasteboard reaches (I-109), in [space]: the space [point]
+/// is in, the artwork of the row the dab lands on where that is posed. The
+/// picture is read in the space the seed arrives in, and the symmetry's
+/// copies are made in it: one [space], handed on to both.
 ///
 /// ⛔ONE DOOR, a canvas's and a test's that presses a fill on a session: a
 /// test that spelled the canvas's call again pinned its own spelling
@@ -36,13 +36,11 @@ Future<FillRange?> fillRangeOn(
   required LayerPlacement? space,
   double opacity = 1.0,
   SymmetryShape? symmetry,
-  void Function()? onOpenRegion,
 }) {
   final cut = session.requireActiveCut;
   return fillRangeAt(
     canvasSize: cut.canvasSize,
-    pictureOver: (box) => fillPictureOver(
-      box,
+    reads: fillReadsOf(
       pictures: session.playbackRig.framePictures,
       canvas: session.editingCanvas,
       cut: cut,
@@ -56,16 +54,16 @@ Future<FillRange?> fillRangeOn(
     options: options,
     space: space,
     symmetry: symmetry,
-    onOpenRegion: onOpenRegion,
     pasteboardReach: session.repository.requireProject().pasteboardReach,
   );
 }
 
-/// The picture a fill pressed on [cut]'s frame [frameIndex] reads over
-/// [box] of the space its seed is in (`FillPictureOver`) — the canvas, or
-/// [space], the artwork of the row the dab lands on where that is posed:
-/// the frame as the canvas shows it standing still, drawn of its cels as
-/// they are stored now ([FramePictures.drawingNow]), kept on the engine
+/// What a fill pressed on [cut]'s frame [frameIndex] reads ([FillReads]) in
+/// the space its seed is in — the canvas, or [space], the artwork of the row
+/// the dab lands on where that is posed: the frame as the canvas shows it
+/// standing still, drawn of its cels as they are stored now
+/// ([FramePictures.drawingNow]), where it draws ([fillDrawnOf]) and its
+/// picture over a box of that space, kept on the engine
 /// ([fillPictureOf]). Asked while the engine's tools are not open, it
 /// throws: before the engine opens, once it would not, and after its device
 /// was lost till the new one opens
@@ -85,10 +83,8 @@ Future<FillRange?> fillRangeOn(
 /// into what is drawn its colour. ↩️It was 「fill what you see」 — the layers
 /// over the project's paper (R10-C, 07-12; an absent paper read as black
 /// since 09-15) — and ink of the paper's colour was the paper: a fill on
-/// white ink on a white paper took the whole canvas, and with the fill
-/// past the canvas on, a white shape running onto the pasteboard flooded
-/// to the wall and was refused as open. Nor a ghost of the onion: a ghost
-/// is editing scaffolding, and walls nothing.
+/// white ink on a white paper took the whole canvas. Nor a ghost of the
+/// onion: a ghost is editing scaffolding, and walls nothing.
 ///
 /// WHICH rows is [source]'s answer, the one the eyedropper reads by too
 /// (I-36): every row as the frame shows them — a letter bounds a fill as a
@@ -102,8 +98,7 @@ Future<FillRange?> fillRangeOn(
 /// was composed tile by tile as the flood reached them (R11-③: an eager
 /// full-canvas compose on the CPU froze the tap for seconds on big
 /// canvases); on the GPU the whole frame is one run of the executor.
-Future<GpuFloodPicture> fillPictureOver(
-  DirtyRegion box, {
+FillReads fillReadsOf({
   required FramePictures pictures,
   required EditingCanvas canvas,
   required Cut cut,
@@ -147,17 +142,20 @@ Future<GpuFloodPicture> fillPictureOver(
         ),
       )
       .frame;
-  return FxPluginStages.recordedThrough(
-    () => fillPictureOf(
-      frame,
-      tools.composite,
-      tools.letters,
-      box,
-      space: space,
-      // What the frame's chains put for the canvas is what they put here.
-      holds: pictures.heldNodes,
+  return (
+    drawn: fillDrawnOf(frame, tools.letters, space: space),
+    over: (box) => FxPluginStages.recordedThrough<GpuFloodPicture>(
+      () => fillPictureOf(
+        frame,
+        tools.composite,
+        tools.letters,
+        box,
+        space: space,
+        // What the frame's chains put for the canvas is what they put here.
+        holds: pictures.heldNodes,
+      ),
+      discard: (picture) => picture.free(),
     ),
-    discard: (picture) => picture.free(),
   );
 }
 

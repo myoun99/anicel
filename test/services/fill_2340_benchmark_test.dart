@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/a_fill_on_the_engine.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -21,10 +22,11 @@ import 'package:anicel/src/services/canvas_flood_fill.dart';
 
 /// R21 fill verdict bench (user report: fill still slow at 2340×1654):
 /// the whole tap — the frame's picture and its flood on the engine, the
-/// range cut into stamp pieces, their commit — timed per stage at the
-/// user's canvas size. Prints FILL2340 lines, each tap twice: its first
-/// compiles the flood's kernels, its second is the tap a user repeats. Run
-/// with `--dart-define=BRUSH_LAB_PROFILE=true` for the inner probes too.
+/// range's mark, the range cut into stamp pieces, their commit — timed per
+/// stage at the user's canvas size: a fill inside the line art, and the same
+/// line art let out past the canvas (F-747). Prints FILL2340 lines, each tap twice: its first compiles the
+/// flood's kernels, its second is the tap a user repeats. Run with
+/// `--dart-define=BRUSH_LAB_PROFILE=true` for the inner probes too.
 void main() {
   opensTheEnginesScreens();
 
@@ -43,7 +45,7 @@ void main() {
       // Ink: a big box outline 40px from the edges — the fill floods the
       // interior (~3.6MP), the realistic "paint the cel" tap.
       const black = [0, 0, 0, 255];
-      final picture = fillPictureOfRows([
+      final reads = fillReadsOfRows([
         fillRow(
           celOfPixels(canvasSize, {
             for (var x = 40; x < canvasSize.width - 40; x += 1) ...{
@@ -58,19 +60,26 @@ void main() {
         ),
       ], canvasSize: canvasSize);
 
-      for (final gapClose in [0, 4]) {
-        for (final tap in ['first', 'again']) {
+      for (final (where, at, past, gapClose) in [
+        ('inside', CanvasPoint(x: 1170, y: 827), false, 0),
+        ('inside', CanvasPoint(x: 1170, y: 827), false, 4),
+        ('past the canvas', CanvasPoint(x: 1170, y: 827), true, 0),
+      ]) {
+        for (final tap in ['first', 'again', 'again']) {
           final floodWatch = Stopwatch()..start();
           final range = await fillRangeAt(
             canvasSize: canvasSize,
-            pictureOver: picture,
-            point: CanvasPoint(
-              x: canvasSize.width / 2,
-              y: canvasSize.height / 2,
+            reads: reads,
+            point: at,
+            options: FloodFillOptions(
+              gapClosePx: gapClose,
+              extendBeyondCanvas: past,
             ),
-            options: FloodFillOptions(gapClosePx: gapClose),
           );
           floodWatch.stop();
+          final markWatch = Stopwatch()..start();
+          range?.coveredWithin(null);
+          markWatch.stop();
           final piecesWatch = Stopwatch()..start();
           final dabs = range?.dabsIn(0xFF3366CC) ?? const [];
           piecesWatch.stop();
@@ -80,7 +89,7 @@ void main() {
             frameStore: BrushFrameStore(),
             sessionStore: BrushFrameEditSessionStore(
               canvasSize: canvasSize,
-              tileSize: 256,
+              tileSize: defaultCelTileSize,
             ),
             historyPolicy: const BrushHistoryPolicy(),
           );
@@ -90,8 +99,9 @@ void main() {
 
           // ignore: avoid_print
           print(
-            'FILL2340 gapClose=$gapClose $tap '
+            'FILL2340 $where gapClose=$gapClose $tap '
             'flood=${floodWatch.elapsedMilliseconds}ms '
+            'mark=${markWatch.elapsedMilliseconds}ms '
             'pieces=${piecesWatch.elapsedMilliseconds}ms '
             'commit=${commitWatch.elapsedMilliseconds}ms '
             'count=${dabs.length}',

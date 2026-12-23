@@ -36,7 +36,7 @@ void main() {
           height: 2,
           mask: Uint8List(4)..fillRange(0, 4, 255),
         ),
-      ).coveredWithin(null)!,
+      ).coveredWithin(null),
     );
     final canvas = _ShaderCanvas();
     List<ui.Shader?> paintBoth() {

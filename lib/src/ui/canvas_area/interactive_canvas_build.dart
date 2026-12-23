@@ -734,13 +734,6 @@ class _InteractiveCanvasBuild {
         // The same guide the brush obeys, handed down by the view that
         // read it — a symmetry that replicates strokes replicates fills.
         symmetry: symmetry,
-        // Extended fills refuse OPEN regions (the flood reached the
-        // pasteboard apron wall) — say why nothing filled.
-        onOpenRegion: () => showAppNotice(
-          _state.context,
-          title: AppText.strings.commonNotice,
-          message: AppText.strings.noticeFillRegionOpen,
-        ),
       ),
       fillsContinuously: () =>
           _state.widget.brushToolState.value.fillOptions.continuous,

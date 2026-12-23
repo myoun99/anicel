@@ -1670,6 +1670,21 @@ GpuEdge _edgeOf(BlurEdge edge) => switch (edge) {
   BlurEdge.wrapAround => GpuEdge.wrapAround,
 };
 
+/// The box all [nodes] draw on [paper] lies in, in the canvas's space: past
+/// it all is clear ([subtreeCovered]'s ink) — an empty one where they draw
+/// nothing.
+ui.Rect treeInkOn(ui.Rect paper, List<CompositeNode<EngineRow>> nodes) =>
+    subtreeCovered(
+      CompositeGroup(
+        children: nodes,
+        opacity: 1,
+        blendMode: LayerBlendMode.normal,
+      ),
+      coverOf: (row) => _rowCovers(row, paper),
+      placementOf: _placementOf,
+      paper: paper,
+    ).ink;
+
 /// What [row] covers over [paper] once its own chain has run, in its own
 /// space, the range marked over it with it.
 Covered _rowCovers(EngineRow row, ui.Rect paper) {

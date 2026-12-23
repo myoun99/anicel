@@ -1345,7 +1345,6 @@ enum AppStrings {
   String get semTrack => _s('semTrack');
   String get semSelectedTrack => _s('semSelectedTrack');
   String get sbVideoTrack => _s('sbVideoTrack');
-  String get noticeFillRegionOpen => _s('noticeFillRegionOpen');
   String get tlKindAnimation => _s('tlKindAnimation');
   String get tlKindStoryboard => _s('tlKindStoryboard');
   String get tlKindImage => _s('tlKindImage');
@@ -4889,8 +4888,6 @@ enum AppStrings {
     'semTrack': 'track',
     'semSelectedTrack': 'selected track',
     'sbVideoTrack': 'Video track',
-    'noticeFillRegionOpen':
-        'Region is not closed — nothing filled (Fill Beyond Canvas needs an enclosed area).',
     'tlKindAnimation': 'Animation',
     'tlKindStoryboard': 'Storyboard',
     'tlKindImage': 'Image',
@@ -7427,7 +7424,6 @@ enum AppStrings {
     'semTrack': 'トラック',
     'semSelectedTrack': '選択中のトラック',
     'sbVideoTrack': '映像トラック',
-    'noticeFillRegionOpen': '領域が閉じていないため塗りつぶせません（キャンバス外まで塗るには囲まれた領域が必要です）。',
     // 🗣️The row KIND's name is the user's (2026-10-02: 「애니메이션 레이어로
     // 이름바꾸자. 일본어도 アニメーション」). ⛔Not 動画 — that word is the
     // in-between PROCESS (`layerProcess.inbetween`), another axis.
@@ -9967,8 +9963,6 @@ enum AppStrings {
     'semTrack': '트랙',
     'semSelectedTrack': '선택된 트랙',
     'sbVideoTrack': '영상 트랙',
-    'noticeFillRegionOpen':
-        '영역이 닫혀 있지 않아 채우지 못했습니다 (캔버스 밖까지 채우려면 둘러싸인 영역이 필요합니다).',
     // 🗣️The row KIND's name is the user's (2026-10-02: 「애니메이션 레이어로
     // 이름바꾸자」). ⛔Not 동화 — that word is the in-between PROCESS
     // (`layerProcess.inbetween`), another axis.
@@ -12719,8 +12713,6 @@ enum AppStrings {
     'semTrack': 'piste',
     'semSelectedTrack': 'piste sélectionnée',
     'sbVideoTrack': 'Piste vidéo',
-    'noticeFillRegionOpen':
-        'La zone n\'est pas fermée — rien n\'a été rempli (le remplissage hors toile exige une zone close).',
     'tlKindAnimation': 'Animation',
     'tlKindStoryboard': 'Storyboard',
     'tlKindImage': 'Image',
@@ -15161,7 +15153,6 @@ enum AppStrings {
     'semTrack': '轨道',
     'semSelectedTrack': '选中的轨道',
     'sbVideoTrack': '视频轨道',
-    'noticeFillRegionOpen': '区域未闭合，未进行填充（画布外填充需要一个封闭区域）。',
     'tlKindAnimation': '动画',
     'tlKindStoryboard': '分镜',
     'tlKindImage': '图像',
@@ -17558,7 +17549,6 @@ enum AppStrings {
     'semTrack': '軌道',
     'semSelectedTrack': '選取的軌道',
     'sbVideoTrack': '影片軌道',
-    'noticeFillRegionOpen': '區域未閉合，未進行填充（畫布外填充需要一個封閉區域）。',
     'tlKindAnimation': '動畫',
     'tlKindStoryboard': '分鏡',
     'tlKindImage': '影像',

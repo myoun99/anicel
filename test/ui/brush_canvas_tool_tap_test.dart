@@ -39,8 +39,7 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/services/cel_text_laying.dart'
     show celSurfaceWithTextsLaid;
 
-import '../helpers/a_canvas_standing_on_a_frame.dart';
-import '../helpers/a_fill_on_the_engine.dart';
+
 import '../helpers/brush_canvas_fixture.dart';
 import '../helpers/deck_line_ants.dart';
 import '../helpers/cel_text_fixture.dart' show textOf;
@@ -895,81 +894,6 @@ void main() {
           isNonZero,
           reason: 'its clear end leaves the ink',
         );
-      });
-
-      group('an open range', () {
-        // The one range in this file a flood makes: the engine reads a
-        // picture of nothing.
-        opensTheEnginesScreens();
-
-        testWidgets('is laid as ever — it says so at the lift and holds '
-            'nothing for a gradient', (tester) async {
-          var said = 0;
-          var floods = 0;
-          var told = 0;
-          const size = CanvasSize(width: 16, height: 16);
-          final frameKeys = BrushCanvasFixture.createFrameKeys();
-          await tester.pumpWidget(
-            app(
-              BrushCanvasPanel(
-                coordinator: BrushCanvasFixture.createCoordinator(
-                  frameKeys: frameKeys,
-                ),
-                availableFrameKeys: frameKeys,
-                cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-                brushToolState: _withGradient(
-                  ValueNotifier(
-                    BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
-                  ),
-                  gradient,
-                ),
-                colorBackground: ValueNotifier(_sub),
-                viewport: seedFromRender(tester, CanvasViewport()),
-                // Nothing drawn and the fill let out past the canvas: the
-                // flood reaches the apron's wall wherever it starts.
-                fillRangeAt: (_, _) async {
-                  floods += 1;
-                  final range = await fillRangeAt(
-                    canvasSize: size,
-                    pictureOver: fillPictureOfRows(
-                      const [],
-                      canvasSize: size,
-                    ),
-                    point: CanvasPoint(x: 3, y: 3),
-                    options: const FloodFillOptions(
-                      expandPx: 0,
-                      antiAlias: false,
-                      extendBeyondCanvas: true,
-                    ),
-                    onOpenRegion: () => said += 1,
-                  );
-                  told += 1;
-                  return range;
-                },
-              ),
-            ),
-          );
-          await tester.pump();
-          final view = find.byKey(const ValueKey<String>('brush-canvas-view'));
-          for (var press = 1; press <= 2; press += 1) {
-            final pen = await tester.startGesture(
-              tester.getCenter(view),
-              kind: PointerDeviceKind.stylus,
-            );
-            await tester.pump();
-            await pen.up();
-            // The flood is told through the engine's port, on the real
-            // clock.
-            expect(
-              await settleAsync(tester, () => told == floods),
-              isTrue,
-              reason: '⛔premise: the flood was told',
-            );
-            await tester.pumpAndSettle();
-            expect(said, press, reason: 'said at each lift');
-            expect(floods, press, reason: 'each press picks');
-          }
-        });
       });
 
       testWidgets('switched off while a range is held: the next press picks '

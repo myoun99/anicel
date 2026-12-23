@@ -19,7 +19,7 @@ import '../../helpers/a_fill_on_a_session.dart';
 import '../../helpers/a_fill_on_the_engine.dart';
 import '../../helpers/fill_pieces.dart';
 
-/// WHAT A FILL PRESSED ON A CANVAS READS (`fillPictureOver`), asked as the
+/// WHAT A FILL PRESSED ON A CANVAS READS (`fillReadsOf`), asked as the
 /// canvas asks it ([fillPressedOn]): the rows its read source names
 /// (I-36), each as the frame shows it — a row clipped to the one below
 /// where its base is (I-92), a cel's letters with its drawing (🗣️유저

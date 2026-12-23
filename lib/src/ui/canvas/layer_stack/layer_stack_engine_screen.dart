@@ -1327,6 +1327,41 @@ Rect _tilesMet(Rect where) {
   return left >= right || top >= bottom ? null : (left, top, right, bottom);
 }
 
+/// The box all a fill reads of [frame] lies in ([FillReads.drawn]), in the
+/// space its seed is in: the canvas, or [space], the artwork of a row posed
+/// on it — null where the frame draws nothing.
+DirtyRegion? fillDrawnOf(
+  StackedFrame frame,
+  EngineLetters letters, {
+  GuideTransform? space,
+}) {
+  final pass = _FrameReading(frame._painter);
+  final ink = treeInkOn(
+    frame._painter.page.canvasSize.canvasRect,
+    mapCompositeLeaves<_PaintRow, EngineRow>(
+      pass._rootNodes,
+      (row) => pass._engineRowOf(row, _noRangeHeld, letters),
+    ),
+  );
+  if (ink.isEmpty) {
+    return null;
+  }
+  if (space == null) {
+    return DirtyRegion.wholePixelsOf(ink);
+  }
+  final back = canvasToArtwork(space);
+  return back == null
+      ? null
+      // A posed read takes in a pixel of the canvas round each of its own
+      // ([GpuFloodPicture.posed]).
+      : DirtyRegion.wholePixelsOf(placedRectBounds(back, ink.inflate(2)));
+}
+
+/// A frame read for a fill is its cels as they are stored: no hand is on it,
+/// so no row of it holds a range.
+GpuMask _noRangeHeld(FloodFillRegion _) =>
+    throw StateError('a frame a fill reads holds no range');
+
 /// The picture a fill pressed on [frame] reads, over the pixels [box] of
 /// the space its seed is in — the canvas, or [space], the artwork of a row
 /// posed on it: [frame]'s rows as a screen lays them ([_planned]) — blends,
@@ -1350,7 +1385,7 @@ Rect _tilesMet(Rect where) {
 /// 🗣️lens-blur-sends-every-band-in-one-submit-Q3 b (유저 2026-12-18):
 /// 「켠 채 읽는다(화면과 같은 그림)」 — each step run apart in it, a plug-in's
 /// and a lens blur's, as it shows: the press records it through them
-/// (`fillPictureOver`, [FxPluginStages.recordedThrough]). ↩️Drawn as if
+/// (`fillReadsOf`, [FxPluginStages.recordedThrough]). ↩️Drawn as if
 /// off, a press waiting for no round of them: the session's rule as the
 /// fill came to the engine (2026-11-12, 6bd7706fb), never the user's.
 ///
@@ -1374,9 +1409,7 @@ GpuFloodPicture fillPictureOf(
     frame,
     composite,
     letters,
-    // A frame read for a fill is its cels as they are stored: no hand is on
-    // it, so no row of it holds a range.
-    maskOf: (_) => throw StateError('a frame a fill reads holds no range'),
+    maskOf: _noRangeHeld,
     holds: holds,
     run: (pool, plan, world) => switch (space) {
       null => GpuFloodPicture(composite, pool, plan, extent),

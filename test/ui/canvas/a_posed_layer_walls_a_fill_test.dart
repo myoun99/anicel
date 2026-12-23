@@ -85,6 +85,7 @@ void main() {
     BitmapSurface drawn, {
     CanvasSize canvas = size,
     SymmetryShape? symmetry,
+    bool pastTheCanvas = false,
   }) async => piecesBox(
     (await fillPressedOn(
           sessionOfRows(
@@ -94,7 +95,11 @@ void main() {
             standOn: paint,
           ),
           seed,
-          options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+          options: FloodFillOptions(
+            expandPx: 0,
+            antiAlias: false,
+            extendBeyondCanvas: pastTheCanvas,
+          ),
           symmetry: symmetry,
         ))?.dabsIn(0xFF3366CC) ??
         const [],
@@ -213,6 +218,35 @@ void main() {
     );
     expect(reach.left, inInclusiveRange(4, 6));
     expect(reach.width, inInclusiveRange(26, 28));
+  });
+
+  // 🗣️F-747 (유저 2026-12-23): 「캔버스 밖까지」. How far a fill past the
+  // canvas reads is where the frame draws, as the paint layer's own pixels
+  // lie over it.
+  test('a fill past the canvas fills whole what is closed past the edge of a '
+      'paint layer posed under it, in the layer\'s own pixels', () async {
+    // The box's inside, canvas −3..10 across and 13..22 down, off the
+    // page's left edge. The paint layer shows half as large about the
+    // centre (16, 16): its own pixels are 16 + (canvas − 16) × 2, so that
+    // inside is −22..5 across and 10..29 down — past its own left edge.
+    final reach = await filledAt(
+      CanvasPoint(x: 2, y: 16),
+      [row('line'), row('paint', scale: uniformScale(0.5))],
+      celOfPixels(size, {
+        for (var x = -4; x <= 11; x += 1) ...{
+          (x, 12): const [0, 0, 0, 255],
+          (x, 23): const [0, 0, 0, 255],
+        },
+        for (var y = 12; y <= 23; y += 1) ...{
+          (-4, y): const [0, 0, 0, 255],
+          (11, y): const [0, 0, 0, 255],
+        },
+      }),
+      pastTheCanvas: true,
+    );
+    expect(reach.left, inInclusiveRange(-23, -20));
+    expect(reach.width, inInclusiveRange(25, 29));
+    expect(reach.height, inInclusiveRange(17, 21));
   });
 
   test('a line layer moved sideways walls the fill where it is drawn, '

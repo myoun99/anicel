@@ -116,7 +116,7 @@ import 'export/unread_cels_of_a_run.dart' show unreadCelNamed;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'text/app_strings.dart';
 import 'dialogs/app_confirm_dialog.dart'
-    show ConfirmChoice, ConfirmQuestion, askConfirm, showAppNotice;
+    show ConfirmChoice, ConfirmQuestion, askConfirm;
 import 'text/se_name_tag_paint.dart';
 import 'timeline/colour_edit_rows.dart';
 import 'timeline/layer_label_controls.dart';

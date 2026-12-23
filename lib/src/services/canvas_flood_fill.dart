@@ -84,12 +84,16 @@ class FloodFillOptions {
   /// the REAL barriers. 0 = off.
   final int gapClosePx;
 
-  /// Pasteboard fill: the fill boundary moves from the canvas rect to a
-  /// finite apron around it (see [pasteboardFillMarginCap]) so regions
-  /// crossing the canvas edge fill too. A flood that reaches the apron's
-  /// outer wall means the region is NOT closed — the fill aborts and the
-  /// caller reports the leak instead of flooding the surround
-  /// (the raster equivalent of Flash's closed-shape rule).
+  /// Pasteboard fill: a region that crosses the canvas's edge fills whole,
+  /// its pixels past the canvas too, as far as the pasteboard goes — and one
+  /// nothing closes out there fills as it does with this off, the canvas's
+  /// edge its wall ([fillRangeAt]).
+  ///
+  /// 🗣️F-747 (유저 2026-12-23): 「캔버스밖채우기 on했을때, 캔버스 밖까지
+  /// 안둘러쌓여있어도 칠 가능하게? 굳이 필요없는 제약이니까」. ↩️Such a region
+  /// was refused, a notice saying it was not closed, from 2026-07-21 (#626)
+  /// till then: Flash's closed-shape rule, taken over as likeness by whoever
+  /// wrote it and asked for by nobody.
   final bool extendBeyondCanvas;
 
   FloodFillOptions copyWith({
@@ -139,18 +143,14 @@ class FloodFillOptions {
   );
 }
 
-/// The extended fill's apron width per side: as far as the pasteboard
-/// reaches past the paper ([PasteboardReach.pastEdgeOf], I-109), capped so
-/// the picture a fill reads stays allocatable (a full 3×3 pasteboard
-/// picture of an 8K canvas would be gigabytes). Canvases at or under the
-/// cap get the
-/// exact pasteboard as their fill wall; larger ones get a generous apron
-/// — either way the wall is FINITE, which is what makes leak detection
-/// and "no infinite flood" structural.
-const int pasteboardFillMarginCap = 1024;
+/// The most pixels a fill past the canvas reads at once: what a buffer of
+/// 128 MiB holds of their colours, the most one is sure to be bound by on
+/// every device.
+const int _mostPixelsRead = 1 << 25;
 
-int _pasteboardFillMargin(int canvasDimension, PasteboardReach reach) =>
-    math.min(reach.pastEdgeOf(canvasDimension), pasteboardFillMarginCap);
+/// How far past the canvas it reads where what is drawn takes more than that:
+/// drawings that far out, on a paper of 8K, say.
+const int _farthestReadPastTheCanvas = 1024;
 
 /// The filled region as a coverage mask in canvas coordinates.
 class FloodFillRegion {
@@ -486,30 +486,13 @@ bool Function(TileSpan piece) _tilesReached(
 /// [fillRangeAt] when nothing was flooded at all — the seed off the box
 /// the fill reads.
 final class FillRange {
-  FillRange._({
-    required this.region,
-    required List<FloodFillRegion> reached,
-    required double opacity,
-    void Function()? onOpenRegion,
-  }) : _reached = reached,
-       _opacity = opacity,
-       _onOpenRegion = onOpenRegion;
+  /// The range of [region], already flooded — laid at [opacity].
+  FillRange.over(this.region, {double opacity = 1.0}) : _opacity = opacity;
 
-  /// The range of [region], already flooded and closed — laid at [opacity].
-  FillRange.over(FloodFillRegion region, {double opacity = 1.0})
-    : this._(region: region, reached: [region], opacity: opacity);
-
-  /// What the fill lands on: every closed copy's region in one — null when
-  /// each copy flooded to the apron's wall ([open]).
-  final FloodFillRegion? region;
-
-  /// Every copy the flood reached, closed or open — what [covers] reads, so
-  /// a press moving over a region that refuses to fill does not flood it
-  /// again at each step.
-  final List<FloodFillRegion> _reached;
+  /// What the fill lands on: every copy's region in one.
+  final FloodFillRegion region;
 
   final double _opacity;
-  final void Function()? _onOpenRegion;
 
   /// The pieces of [region] made so far, and what makes the rest
   /// ([_pieces]).
@@ -543,47 +526,29 @@ final class FillRange {
     }
   }
 
-  /// Whether nothing fills because the region is not closed — an EXTENDED
-  /// fill's flood reached the apron wall.
-  bool get open => region == null;
-
   /// Whether a flood from [point] would flood what this one did: a pixel
   /// this range's flood covered, in the seed's space.
   bool covers(CanvasPoint point) {
-    final x = point.x.floor();
-    final y = point.y.floor();
-    for (final part in _reached) {
-      final column = x - part.left;
-      final row = y - part.top;
-      if (column >= 0 &&
-          row >= 0 &&
-          column < part.width &&
-          row < part.height &&
-          part.mask[row * part.width + column] > 0) {
-        return true;
-      }
-    }
-    return false;
+    final column = point.x.floor() - region.left;
+    final row = point.y.floor() - region.top;
+    return column >= 0 &&
+        row >= 0 &&
+        column < region.width &&
+        row < region.height &&
+        region.mask[row * region.width + column] > 0;
   }
 
   /// This range and [next] as one — what a continuous fill holds as its
   /// press passes from region to region ([FloodFillOptions.continuous]).
   ///
-  /// Each region is judged as it was flooded, as a symmetry's copies are
-  /// ([fillRangeAt]): an open one adds nothing to lay, and the notice is
-  /// said only when every region was open. The closed ones merge through the
-  /// copies' one merge ([_unionRegions]) — one mask per join, which a press
-  /// whose mark changes at each join pays anyway.
-  FillRange joining(FillRange next) => FillRange._(
-    region: _unionRegions([?region, ?next.region]),
-    reached: [..._reached, ...next._reached],
+  /// They merge through the copies' one merge ([_unionRegions]) — one mask
+  /// per join, which a press whose mark changes at each join pays anyway.
+  FillRange joining(FillRange next) => FillRange.over(
+    _unionRegions([region, next.region]),
     opacity: _opacity,
-    onOpenRegion: _onOpenRegion,
   );
 
-  /// The range laid in [color] as stamp pieces ([_dabsOf]) — empty for
-  /// an [open] range, which says so ([fillRangeAt]'s `onOpenRegion`): it is
-  /// where the fill would have landed that nothing does.
+  /// The range laid in [color] as stamp pieces ([_dabsOf]).
   List<BrushDab> dabsIn(int color) => _laid(color: color).toList();
 
   /// The range laid under [gradient] (I-160) — the stamp pieces [dabsIn]
@@ -594,26 +559,17 @@ final class FillRange {
   Iterable<BrushDab> piecesUnder(FillGradient gradient) =>
       _laid(color: gradient.startColor, gradient: gradient);
 
-  Iterable<BrushDab> _laid({required int color, FillGradient? gradient}) {
-    final finished = region;
-    if (finished == null) {
-      _onOpenRegion?.call();
-      return const [];
-    }
-    return _dabsOf(
-      _pieces(finished),
-      (color: color, gradient: gradient, opacity: _opacity),
-    );
-  }
+  Iterable<BrushDab> _laid({required int color, FillGradient? gradient}) =>
+      _dabsOf(
+        _pieces(region),
+        (color: color, gradient: gradient, opacity: _opacity),
+      );
 
   /// Every pixel the fill would write into, inside [within] where a
   /// selection cuts it, in the seed's space — read in one pass as the two
-  /// marks of it ([FillRangeCover]). Null for an [open] range.
-  FillRangeCover? coveredWithin(SelectionClip? within) {
+  /// marks of it ([FillRangeCover]).
+  FillRangeCover coveredWithin(SelectionClip? within) {
     final finished = region;
-    if (finished == null) {
-      return null;
-    }
     final width = finished.width;
     final mask = within == null ? finished.mask : _within(finished, within);
     final cover = Uint8List(mask.length);
@@ -753,15 +709,63 @@ typedef FillRangeAt =
 /// The picture a fill reads over [box] of the space its seed is in: what
 /// the screen shows there with the paper left out, kept on the engine
 /// ([GpuFloodPicture]) — or null where there is none to read now. A canvas
-/// makes it (`fillPictureOver`) once each step run apart in it has run, at
+/// makes it (`fillReadsOf`) once each step run apart in it has run, at
 /// once where none is still to; [fillRangeAt] frees it.
 typedef FillPictureOver = FutureOr<GpuFloodPicture?> Function(DirtyRegion box);
 
+/// What a fill reads ([fillRangeAt]), in the space its seed is in: the
+/// picture over a box, and the box all that is drawn lies in — past it all
+/// is clear —, null where nothing is.
+typedef FillReads = ({DirtyRegion? drawn, FillPictureOver over});
+
+/// What a flood past the canvas reads: all that is [drawn] under the
+/// pasteboard's [wall], and [ring] pixels of the clear round it — null where
+/// none of that lies past the [canvas], and so nothing closes a region there.
+///
+/// 🚨★★★THE CLEAR ROUND WHAT IS DRAWN IS ONE PIECE OUT TO THE WALL, so a
+/// flood that comes to this box's edge has come to where nothing closes it
+/// ([_comesOutOf]), and no pixel past the box is ever read for it. ↩️It read
+/// an apron of 1024 pixels round the canvas whatever was drawn there — four
+/// times the canvas at 2340 × 1654 —, and a region closed farther out was
+/// open to it (till F-747, 2026-12-24).
+DirtyRegion? _boxPastTheCanvas(
+  DirtyRegion? drawn, {
+  required DirtyRegion wall,
+  required DirtyRegion canvas,
+  required int ring,
+}) {
+  final under = drawn?.intersection(wall);
+  if (under == null) {
+    return null;
+  }
+  DirtyRegion ringed(DirtyRegion box, int by) => DirtyRegion(
+    left: box.left - by,
+    top: box.top - by,
+    rightExclusive: box.rightExclusive + by,
+    bottomExclusive: box.bottomExclusive + by,
+  );
+  final read = ringed(under, ring).intersection(wall)!;
+  if (read.union(canvas) == canvas) {
+    return null;
+  }
+  return read.width * read.height <= _mostPixelsRead
+      ? read
+      : read.intersection(ringed(canvas, _farthestReadPastTheCanvas));
+}
+
+/// Whether [region] comes to an edge of [box] — a flood's, to where nothing
+/// closes it before the pasteboard's wall ([_boxPastTheCanvas]).
+bool _comesOutOf(DirtyRegion box, FloodFillRegion region) =>
+    region.left <= box.left ||
+    region.top <= box.top ||
+    region.left + region.width >= box.rightExclusive ||
+    region.top + region.height >= box.bottomExclusive;
+
 /// The flood a fill from [point] makes — the picture its canvas shows
-/// ([pictureOver]), flooded on the engine (rust/src/kernels/flood) — as a
+/// ([reads]), flooded on the engine (rust/src/kernels/flood) — as a
 /// [FillRange] laid later, in [FillRange.dabsIn]'s colour at [opacity].
-/// Null when nothing floods: the seed off the box the fill reads, or no
-/// picture to read.
+/// Null when nothing floods: the seed off the canvas where nothing closes it
+/// there, or no picture to read.
 ///
 /// 🚨★★★THE FILL READS WHAT THE SCREEN SHOWS (🗣️유저
 /// gpu-canonical-store-Q1, 2026-11-06: 「화면과 똑같은 그림을 읽는다」): the
@@ -773,17 +777,16 @@ typedef FillPictureOver = FutureOr<GpuFloodPicture?> Function(DirtyRegion box);
 /// (`LazyCanvasRasterRgb` · `floodFillRegion`, till 2026-11-12): what a
 /// fill walled on was not always what was on screen.
 ///
-/// The box is the canvas, or — with the fill past the canvas on — a finite
-/// apron around it ([pasteboardFillMarginCap]), in the space [point] is
-/// in: [space], the ARTWORK of the layer the dab lands on when it is posed
-/// (the draw-through wrap hands the seed over in it), null for the canvas.
+/// The canvas's edge is the fill's wall. With the fill past the canvas on, a
+/// copy closed out there — short of the pasteboard's wall, as far as that
+/// reaches ([pasteboardReach], I-109) — fills whole, and only one nothing
+/// closes stops at the canvas's edge. Both in the space [point] is in:
+/// [space], the ARTWORK of the layer the dab lands on when it is posed (the
+/// draw-through wrap hands the seed over in it), null for the canvas.
 ///
 /// [symmetry] makes the tap fill every copy of the seed, unioned into the
 /// same one region — see below for why the stroke path's dab replication
 /// is the wrong tool here.
-///
-/// [onOpenRegion] is told when an open range is laid ([FillRange.dabsIn]),
-/// not here: a press that rests on an open region has filled nothing yet.
 ///
 /// 🚨TOLD, NOT WAITED FOR (card the-ui-isolate-still-waits-for-the-gpu-in-
 /// places W3, 공통 2026-11-25): every copy's flood is asked of the engine
@@ -792,34 +795,29 @@ typedef FillPictureOver = FutureOr<GpuFloodPicture?> Function(DirtyRegion box);
 /// each copy was flooded in turn, the UI standing for every round of each.
 Future<FillRange?> fillRangeAt({
   required CanvasSize canvasSize,
-  required FillPictureOver pictureOver,
+  required FillReads reads,
   required CanvasPoint point,
   double opacity = 1.0,
   FloodFillOptions options = const FloodFillOptions(),
   LayerPlacement? space,
   SymmetryShape? symmetry,
-  void Function()? onOpenRegion,
   PasteboardReach pasteboardReach = PasteboardReach.whole,
 }) async {
+  final canvas = PasteboardWall(canvasSize, PasteboardReach.none).region;
   // With no pasteboard (I-109) there is nothing past the paper to fill
-  // into: the fill is the canvas's, as it is with the apron off — a region
-  // at the paper's edge is not refused as open.
-  final extended =
-      options.extendBeyondCanvas && pasteboardReach != PasteboardReach.none;
-  // Extended (pasteboard) fills widen the box by a finite apron, into
-  // negative world space; the default box IS the canvas.
-  final marginX = extended
-      ? _pasteboardFillMargin(canvasSize.width, pasteboardReach)
-      : 0;
-  final marginY = extended
-      ? _pasteboardFillMargin(canvasSize.height, pasteboardReach)
-      : 0;
-  final box = DirtyRegion.fromLTBR(
-    left: -marginX,
-    top: -marginY,
-    rightExclusive: canvasSize.width + marginX,
-    bottomExclusive: canvasSize.height + marginY,
-  );
+  // into: the fill is the canvas's, as it is with the fill past it off.
+  final past =
+      options.extendBeyondCanvas && pasteboardReach != PasteboardReach.none
+      ? _boxPastTheCanvas(
+          reads.drawn,
+          wall: PasteboardWall(canvasSize, pasteboardReach).region,
+          canvas: canvas,
+          // As far as anything drawn is told in what fills round it — the
+          // gap's close to twice its gap, then the grow and the anti-alias —,
+          // and a pixel past that.
+          ring: 2 * options.gapClosePx + options.expandPx + 2,
+        )
+      : null;
   // A symmetry guide fills every copy of the SEED, not every copy of the
   // finished region: the mirrored region is whatever the picture encloses
   // over there, which is the whole point of drawing under a symmetry.
@@ -830,9 +828,10 @@ Future<FillRange?> fillRangeAt({
   // the other side. Reflecting the seed and flooding again is the only
   // thing that reads the other side's own outline.
   //
-  // The picture is made ONCE and every flood reads it, so N copies cost N
-  // floods and not N composites — and every copy sees the same untouched
-  // picture, which is what makes the result independent of seed order.
+  // A box's picture is made ONCE and every flood over it reads it, so N
+  // copies cost N floods and not N composites — and every copy sees the
+  // same untouched picture, which is what makes the result independent of
+  // seed order.
   //
   // [symmetry] is the CANVAS's and [point] is in [space]: the copies are
   // the canvas's, read through the seed's placement like a stroke's.
@@ -847,17 +846,58 @@ Future<FillRange?> fillRangeAt({
                 ))
                   copy.apply(point),
               ])
-      // A seed that simply landed outside the box answers nothing in
-      // silence, exactly as it did before symmetry existed.
-      if (box.containsPixel(x: seed.x.floor(), y: seed.y.floor()))
-        (x: seed.x.floor(), y: seed.y.floor()),
+      (seed.x.floor(), seed.y.floor()),
   ];
-  if (seeds.isEmpty) {
-    return null;
+  // Judged per COPY: one landing in the open says nothing about the others.
+  final closed = {
+    if (past != null)
+      for (final (seed, region) in await _floodedOver(
+        past,
+        seeds,
+        reads,
+        options,
+      ))
+        if (!_comesOutOf(past, region)) seed: region,
+  };
+  final parts = [
+    ...closed.values,
+    for (final (_, region) in await _floodedOver(
+      canvas,
+      [
+        for (final seed in seeds)
+          if (!closed.containsKey(seed)) seed,
+      ],
+      reads,
+      options,
+    ))
+      region,
+  ];
+  return parts.isEmpty
+      ? null
+      : FillRange.over(_unionRegions(parts), opacity: opacity);
+}
+
+/// What each of [seeds] that lies in [box] floods of what a fill [reads]
+/// over that box, its edge their wall: finished as [options] say. None where
+/// no seed lies in it — a seed that simply landed outside answers nothing in
+/// silence, exactly as it did before symmetry existed —, or where there is
+/// no picture to read.
+Future<List<((int, int), FloodFillRegion)>> _floodedOver(
+  DirtyRegion box,
+  List<(int, int)> seeds,
+  FillReads reads,
+  FloodFillOptions options,
+) async {
+  final within = [
+    for (final seed in seeds)
+      if (box.containsPixel(x: seed.$1, y: seed.$2)) seed,
+  ];
+  if (within.isEmpty) {
+    return const [];
   }
-  final picture = await labProbe('fill.picture', () => pictureOver(box));
+  final picture = await labProbe('fill.picture', () => reads.over(box));
   if (picture == null) {
-    return null;
+    return const [];
   }
   final List<GpuFilled> filled;
   try {
@@ -866,7 +906,7 @@ Future<FillRange?> fillRangeAt({
     // refused one among them (`eagerError` off): one still on its way
     // reads it.
     filled = await Future.wait([
-      for (final (:x, :y) in seeds)
+      for (final (x, y) in within)
         EngineFloods.kernels.filled(
           picture,
           x,
@@ -880,48 +920,19 @@ Future<FillRange?> fillRangeAt({
   } finally {
     picture.free();
   }
-  final parts = <FloodFillRegion>[];
-  final reached = <FloodFillRegion>[];
-  for (final (:left, :top, :width, :height, :mask) in filled) {
-    final part = FloodFillRegion(
-      left: left,
-      top: top,
-      width: width,
-      height: height,
-      mask: mask,
-    );
-    reached.add(part);
-    if (extended) {
-      // Leak detection: a flood that reached the apron's outer wall
-      // means the region is OPEN (nothing bounded it before the wall).
-      // Refuse the fill — the raster analogue of Flash refusing to fill
-      // an unclosed shape.
-      //
-      // Judged per COPY: one copy landing in open space says nothing
-      // about the others, and dropping the whole fill because a mirror
-      // missed would make the symmetry's own copies veto the seed's.
-      final hitTheWall =
-          left <= box.left ||
-          top <= box.top ||
-          left + width >= box.rightExclusive ||
-          top + height >= box.bottomExclusive;
-      if (hitTheWall) {
-        continue;
-      }
-    }
-    parts.add(part);
-  }
-  // The notice is the OPEN-region one only when a flood actually hit the
-  // wall.
-  if (reached.isEmpty) {
-    return null;
-  }
-  return FillRange._(
-    region: _unionRegions(parts),
-    reached: reached,
-    opacity: opacity,
-    onOpenRegion: onOpenRegion,
-  );
+  return [
+    for (final (at, (:left, :top, :width, :height, :mask)) in filled.indexed)
+      (
+        within[at],
+        FloodFillRegion(
+          left: left,
+          top: top,
+          width: width,
+          height: height,
+          mask: mask,
+        ),
+      ),
+  ];
 }
 
 /// The regions a fill flooded, merged into the single region the stamp path
@@ -935,10 +946,7 @@ Future<FillRange?> fillRangeAt({
 ///
 /// A lone part is returned UNTOUCHED — the no-symmetry path, which is nearly
 /// every fill, must not pay a copy of the mask to pass through here.
-FloodFillRegion? _unionRegions(List<FloodFillRegion> parts) {
-  if (parts.isEmpty) {
-    return null;
-  }
+FloodFillRegion _unionRegions(List<FloodFillRegion> parts) {
   if (parts.length == 1) {
     return parts.first;
   }

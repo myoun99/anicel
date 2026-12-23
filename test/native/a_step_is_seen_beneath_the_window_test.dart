@@ -618,7 +618,7 @@ void main() {
                 height: 4,
                 mask: Uint8List(9 * 4)..fillRange(0, 9 * 4, 255),
               ),
-            ).coveredWithin(null)!,
+            ).coveredWithin(null),
           ),
         ),
       ),
