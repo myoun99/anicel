@@ -29,7 +29,10 @@ import 'dart:ui' show Offset;
 /// is laid says what came of it ([noteArc]): `arc=filled/4.2px let=7/33ms` —
 /// laid along an arc bent that far off its chord in canvas pixels, seven
 /// samples let go over 33 ms — or `straight` (a corner, or a lift right past
-/// it), or `lift` (within it, laid as reported). Any other says none.
+/// it), or `lift` (within it, laid as reported). Any other says none. And how
+/// it opened: `straight=39px press=in/28px` — straight that far from the
+/// press, and the press that far inside the turn the hand went on in, or
+/// `out` of it.
 /// The same build's stroke came in with no hole (`1st=4ms/6pt`) and its
 /// start still showed straight — so the line also says how long the points
 /// the OS handed in ran straight from the press ([straightRun]): `run=…`.

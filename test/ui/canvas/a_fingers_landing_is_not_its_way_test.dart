@@ -10,6 +10,7 @@ import 'package:anicel/src/services/bezier_laying.dart';
 import 'package:anicel/src/services/brush_stroke_dynamics.dart';
 import 'package:anicel/src/services/stroke_opening_arc.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
+import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -17,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_pen_on_the_canvas.dart';
 import '../../helpers/iphone_finger_openings.dart';
+import '../brush_canvas_test_helpers.dart';
 
 /// 🔬F-611 (iPhone): the first 33 ms or so of what UIKit gives of a finger are
 /// its LANDING and not the hand's way — nothing at all for 21–29 ms (builds
@@ -98,6 +100,58 @@ void main() {
     });
   });
 
+  // ⛔WHAT IS LEFT OF F-611, and no law of a curve's takes it away (a sweep of
+  // circles, 60–600 px at 0.5–4.5 px a millisecond, 12-23): the press of a fast
+  // stroke that stands outside the turn the hand goes on in stands on the way
+  // it came to the landing's end, and every smooth line from there is straight
+  // to within 2 px. Only moving the press would bend it: the dot would then
+  // wait too, and the stroke begin some px from where the finger touched.
+  // None of the eight strokes on the user's photos did it.
+  testWidgets(
+    'a fast finger whose press stands outside its own turn opens straight, as '
+    'only moving the press could help — and says so',
+    (tester) async {
+      InputInspector.visible.value = true;
+      final (:hand, :times) = _roundPressed(-17);
+      final drawn = await fingerAlong(tester, hand, times: times);
+
+      expect(
+        openingShape(_centres(drawn.committed)).straight,
+        greaterThan(70),
+      );
+      final said = _openingSaid();
+      expect(said.straight, greaterThan(70));
+      expect(said.inside, closeTo(-17, 4));
+    },
+    variant: ios,
+  );
+
+  testWidgets(
+    'one whose press stands on its turn or inside it opens round, and says so',
+    (tester) async {
+      InputInspector.visible.value = true;
+      for (final inside in [0.0, 17.0]) {
+        final (:hand, :times) = _roundPressed(inside);
+        final drawn = await fingerAlong(tester, hand, times: times);
+
+        expect(
+          openingShape(_centres(drawn.committed)).straight,
+          lessThan(41),
+          reason: '$inside px inside',
+        );
+        final said = _openingSaid();
+        expect(said.straight, lessThan(41), reason: '$inside px inside');
+        expect(said.inside, closeTo(inside, 4));
+      }
+      // The user's own fast strokes: inside, all three.
+      for (final opening in IphoneOpening.all.skip(1)) {
+        await fingerAlong(tester, opening.hand, times: opening.times);
+        expect(_openingSaid().inside, greaterThan(4), reason: opening.build);
+      }
+    },
+    variant: ios,
+  );
+
   testWidgets(
     'past its landing the line is at the finger with every sample — none '
     'waits, and none is let go',
@@ -177,6 +231,50 @@ void main() {
       for (final where in flick) {
         expect(_offTheLine(_canvas(where), line), lessThan(0.3));
       }
+    },
+    variant: ios,
+  );
+
+  testWidgets(
+    'a landing ends with its stroke: a Pencil after a finger\'s tap draws as '
+    'it goes',
+    (tester) async {
+      await fingerAlong(tester, const [Offset(40, 40)]);
+      final laid = debugStrokeDabsLaid = <BrushDab>[];
+      const from = Offset(60, 60);
+      PointerEvent pencil(int at, {required bool down}) {
+        final position = canvasGlobalOffset(tester, from + Offset(5.0 * at, 0));
+        final stamp = const Duration(seconds: 2) + _sample(at);
+        const kind = PointerDeviceKind.stylus;
+        return down
+            ? PointerDownEvent(
+                pointer: 9,
+                kind: kind,
+                position: position,
+                timeStamp: stamp,
+              )
+            : PointerMoveEvent(
+                pointer: 9,
+                kind: kind,
+                position: position,
+                timeStamp: stamp,
+              );
+      }
+
+      for (var at = 0; at <= 3; at += 1) {
+        tester.binding.handlePointerEvent(pencil(at, down: at == 0));
+        await tester.pump();
+        expect(laid.last.center.x, closeTo(from.dx + 5.0 * at, 1));
+      }
+      tester.binding.handlePointerEvent(
+        PointerUpEvent(
+          pointer: 9,
+          kind: PointerDeviceKind.stylus,
+          position: canvasGlobalOffset(tester, from + const Offset(15, 0)),
+          timeStamp: const Duration(seconds: 2) + _sample(4),
+        ),
+      );
+      await tester.pump();
     },
     variant: ios,
   );
@@ -374,23 +472,29 @@ void main() {
     'a tip that follows the stroke is laid at the press the way the arc '
     'leaves it',
     (tester) async {
-      final drawn = await drawWithPen(
-        tester,
-        _hand,
-        stabilization: null,
-        kind: PointerDeviceKind.touch,
-        times: _times,
-        rotationMode: BrushTipRotationMode.direction,
-        roundness: 0.5,
-      );
-
       final arc = _firstArc();
       final leaves = strokeDirectionDegrees(from: arc[0], to: arc[1])!;
       final chord = strokeDirectionDegrees(from: arc[0], to: arc[3])!;
       expect((leaves - chord).abs(), greaterThan(10));
-      final press = drawn.committed.first;
-      expect((press.center.x, press.center.y), (_hand[0].dx, _hand[0].dy));
-      expect(_whole(press.angleDegrees), _whole(leaves));
+      // With a sample within the landing, and with none.
+      for (final (hand, times) in [
+        (_hand, _times),
+        ([_hand.first, ..._hand.skip(2)], _pastTheLanding),
+      ]) {
+        final drawn = await drawWithPen(
+          tester,
+          hand,
+          stabilization: null,
+          kind: PointerDeviceKind.touch,
+          times: times,
+          rotationMode: BrushTipRotationMode.direction,
+          roundness: 0.5,
+        );
+
+        final press = drawn.committed.first;
+        expect((press.center.x, press.center.y), (_hand[0].dx, _hand[0].dy));
+        expect(_whole(press.angleDegrees), _whole(leaves));
+      }
     },
     variant: ios,
   );
@@ -466,7 +570,7 @@ void main() {
       (tester) async {
         final path = await pathOf(tester, _hand, _times);
         final bend = RegExp(
-          r' arc=filled/([\d.]+)px let=1/33ms$',
+          r' arc=filled/([\d.]+)px let=1/33ms ',
         ).firstMatch(path!);
         expect(bend, isNotNull, reason: path);
         // The chord of the landing strays 8.6 px off the circle, and the arc
@@ -481,7 +585,7 @@ void main() {
       (tester) async {
         final hook = IphoneOpening.all[2];
         final path = await pathOf(tester, hook.hand, hook.times);
-        expect(path, matches(RegExp(r' arc=filled/[\d.]+px let=7/33ms$')));
+        expect(path, matches(RegExp(r' arc=filled/[\d.]+px let=7/33ms ')));
       },
       variant: ios,
     );
@@ -503,13 +607,13 @@ void main() {
           corner,
           _pastTheLanding,
         );
-        expect(cornered, endsWith(' arc=straight let=0/33ms'));
+        expect(cornered, contains(' arc=straight let=0/33ms straight='));
         final past = await pathOf(
           tester,
           _hand.take(3).toList(),
           _times.take(3).toList(),
         );
-        expect(past, endsWith(' arc=straight let=1/33ms'));
+        expect(past, endsWith(' arc=straight let=1/33ms straight=81px'));
         final hook = IphoneOpening.all[2];
         final within = await pathOf(
           tester,
@@ -517,6 +621,33 @@ void main() {
           hook.times.take(4).toList(),
         );
         expect(within, endsWith(' arc=lift'));
+      },
+      variant: ios,
+    );
+
+    testWidgets(
+      'how far a hand that goes straight goes on past its landing, and no side '
+      'of a turn it does not make',
+      (tester) async {
+        final times = [for (var at = 0; at <= 30; at += 1) _sample(at)];
+        final path = await pathOf(tester, [
+          for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20),
+        ], times);
+        // Told till three landings after the press: the 23rd sample.
+        expect(path, endsWith(' arc=filled/0.0px let=7/33ms straight=115px'));
+      },
+      variant: ios,
+    );
+
+    testWidgets(
+      'laid along its arc by a finger that rests right past it, however long',
+      (tester) async {
+        const rested = Duration(milliseconds: 400);
+        final path = await pathOf(tester, _hand, [
+          ..._times.take(3),
+          for (final at in _times.skip(3)) at + rested,
+        ]);
+        expect(path, contains(' arc=filled/'));
       },
       variant: ios,
     );
@@ -583,6 +714,42 @@ List<Offset> _cornered(double turn, {required int side}) {
     for (var at = 1; at <= 8; at += 1)
       corner + Offset(math.cos(on), math.sin(on)) * (5.0 * at),
   ];
+}
+
+/// A finger going round a circle of 250 px at 3 px a millisecond past its
+/// landing, its press [inside] the circle, or below nought outside it — and
+/// off somewhere else once its opening is long over.
+({List<Offset> hand, List<Duration> times}) _roundPressed(double inside) {
+  const radius = 250.0;
+  const centre = Offset(255, 20 + radius);
+  Offset round(double along, {double off = 0}) {
+    final turn = -math.pi / 2 - along / radius;
+    return centre + Offset(math.cos(turn), math.sin(turn)) * (radius - off);
+  }
+
+  return (
+    hand: [
+      round(0, off: inside),
+      for (var at = 8; at <= 24; at += 1) round(79 + 12.5 * (at - 8)),
+      for (var at = 1; at <= 12; at += 1) round(279) + Offset(12.0 * at, 0),
+    ],
+    times: [Duration.zero, for (var at = 8; at <= 36; at += 1) _sample(at)],
+  );
+}
+
+/// What the inspector says of how the last finger's stroke opened: how far it
+/// went straight from the press, and how far inside its turn that lies.
+({double straight, double inside}) _openingSaid() {
+  final path = InputInspector.notes['path']!;
+  final said = RegExp(
+    r' straight=(\d+)px press=(in|out)/(\d+)px$',
+  ).firstMatch(path);
+  expect(said, isNotNull, reason: path);
+  final off = double.parse(said!.group(3)!);
+  return (
+    straight: double.parse(said.group(1)!),
+    inside: said.group(2) == 'in' ? off : -off,
+  );
 }
 
 List<CanvasPoint> _centres(List<BrushDab> dabs) => [

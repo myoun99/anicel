@@ -54,3 +54,25 @@ List<CanvasPoint>? openingArc({
     past,
   ];
 }
+
+/// How far [press] lies inside the turn a hand goes on in — the circle
+/// through the first, the middle and the last of [on] —, below nought outside
+/// it. Null where they lie straight and turn no way.
+double? insideTheTurn(CanvasPoint press, List<CanvasPoint> on) {
+  final from = on.first;
+  final midX = on[on.length ~/ 2].x - from.x;
+  final midY = on[on.length ~/ 2].y - from.y;
+  final toX = on.last.x - from.x;
+  final toY = on.last.y - from.y;
+  final turn = 2 * (midX * toY - midY * toX);
+  if (turn == 0) {
+    return null;
+  }
+  final mid = midX * midX + midY * midY;
+  final to = toX * toX + toY * toY;
+  final centre = CanvasPoint(
+    x: from.x + (toY * mid - midY * to) / turn,
+    y: from.y + (midX * to - toX * mid) / turn,
+  );
+  return centre.distanceTo(from) - centre.distanceTo(press);
+}

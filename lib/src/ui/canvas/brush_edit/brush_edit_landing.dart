@@ -52,13 +52,21 @@ class _Landing {
   final _WaitingSample _press;
   final Set<_WaitingSample> _within = {};
   _WaitingSample? _past;
-  CanvasPoint? _on;
+
+  /// Where the finger went from there: the first says the way on, and those
+  /// till [_told] what the `path` line says of the opening ([said]).
+  final List<CanvasPoint> _on = [];
+
+  /// Three landings after the press: far enough round for the hand's turn.
+  static final Duration _told = _lasts * 3;
 
   /// Whether [sample] waits for the landing to be laid: one of its own, or
   /// the first past it — which waits for the one after, the way on.
   bool holds(_WaitingSample sample) {
     if (_past != null) {
-      _on ??= sample.position;
+      if (_on.isEmpty || sample.at - _press.at < _told) {
+        _on.add(sample.position);
+      }
       return false;
     }
     if (sample.at - _press.at < _lasts) {
@@ -72,43 +80,60 @@ class _Landing {
   /// How the landing is laid, once the finger is past it — null before, and
   /// so for a tap or a flick that lifts within it: as the device reported it.
   _LaidLanding? get laid {
-    final (past, on) = (_past, _on);
+    final past = _past;
     return past == null
         ? null
         : (
             press: _press,
             within: _within,
             past: past,
-            arc: on == null
+            arc: _on.isEmpty
                 ? null
                 : openingArc(
                     press: _press.position,
                     past: past.position,
-                    next: on,
+                    next: _on.first,
                   ),
           );
   }
 
-  /// What the `path` line says came of the landing as it was [laid]: how far
-  /// its arc bent off its chord in canvas pixels, or `straight` with none —
-  /// a corner, or a lift right past it —, then how many samples it let go
-  /// and how long it was; `lift` for one the finger left within. Null for one
-  /// that never moved.
-  String? saidOf(_LaidLanding? laid) {
-    if (laid == null) {
+  /// What the `path` line says, at the lift, came of the landing: how far its
+  /// arc bent off its chord in canvas pixels, or `straight` with none — a
+  /// corner, or a lift right past it —, then how many samples it let go and
+  /// how long it was; `lift` for one the finger left within. Null for one that
+  /// never moved.
+  ///
+  /// And how the stroke opened: how far it went straight from the press, and
+  /// how far the press lies in the hand's turn or out of it ([insideTheTurn]).
+  /// 🔬What is left of F-611 (a sweep of circles, 12-23): a press outside the
+  /// turn of a fast stroke stands on the way the hand went, and every smooth
+  /// line from there is straight to within 2 px — only moving the press would
+  /// bend it. A long `straight` with `out` is that one, and any other is not.
+  String? get said {
+    final landing = laid;
+    if (landing == null) {
       return _within.isEmpty ? null : 'lift';
     }
-    final (:press, :within, :past, :arc) = laid;
-    final bend = arc == null
+    final (:press, :within, :past, :arc) = landing;
+    final laidAlong = arc == null ? [past.position] : laidBezier(arc);
+    final bend = laidAlong
+        .map((point) => point.distanceToSegment(press.position, past.position))
+        .fold(0.0, math.max);
+    final straight = PenPathTally.straightRun([
+      for (final point in [press.position, ...laidAlong, ..._on])
+        (at: Duration.zero, where: Offset(point.x, point.y)),
+    ])!;
+    final inside = insideTheTurn(press.position, [past.position, ..._on]);
+    final came = arc == null
         ? 'straight'
-        : 'filled/${_offTheChord(arc).toStringAsFixed(1)}px';
-    return '$bend let=${within.length}/'
-        '${((past.at - press.at).inMicroseconds / 1000).round()}ms';
+        : 'filled/${bend.toStringAsFixed(1)}px';
+    final side = inside == null
+        ? ''
+        : ' press=${inside < 0 ? 'out' : 'in'}/${inside.abs().round()}px';
+    return '$came let=${within.length}/'
+        '${((past.at - press.at).inMicroseconds / 1000).round()}ms '
+        'straight=${straight.reach.round()}px$side';
   }
-
-  static double _offTheChord(List<CanvasPoint> arc) => laidBezier(arc)
-      .map((point) => point.distanceToSegment(arc.first, arc.last))
-      .fold(0, math.max);
 }
 
 /// A landing as it is laid: from its [press] to the first sample [past] it

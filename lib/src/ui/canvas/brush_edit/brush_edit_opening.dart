@@ -130,7 +130,6 @@ class _BrushEditOpening {
     _speedMeasured = read.speed;
     _pressDirection = null;
     _press = null;
-    _landing = null;
   }
 
   /// The press, taken [at] at [position]: [paintPress] now — or held, when
@@ -224,12 +223,16 @@ class _BrushEditOpening {
     }
   }
 
-  /// The contact ended before its first readings: what waited lands with
+  /// The contact ended: what still waited for its first readings lands with
   /// what the device reported — a tap too short for the device to measure
-  /// still leaves its dot.
+  /// still leaves its dot — and its landing says how it was laid.
   void stopWaiting() {
     if (_waiting != null) {
       _paintWaiting();
+    }
+    final said = _landing?.said;
+    if (said != null) {
+      _state._pressure.noteArc(said);
     }
   }
 
@@ -330,10 +333,6 @@ class _BrushEditOpening {
       fixed: _takeRecordedPressures(samples),
     );
     final landing = _landing?.laid;
-    final said = _landing?.saidOf(landing);
-    if (said != null) {
-      _state._pressure.noteArc(said);
-    }
     if (landing != null) {
       // The line sets off the way the landing is laid, not the way its own
       // samples went, so the press is drawn that way.

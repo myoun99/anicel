@@ -120,4 +120,24 @@ void main() {
       isNull,
     );
   });
+
+  test('a press lies inside the turn the hand goes on in by how far it is '
+      'short of its circle, whichever way round, and outside by how far past', () {
+    for (final way in [1.0, -1.0]) {
+      CanvasPoint at(double turn, {double off = 0}) => CanvasPoint(
+        x: 40 + (radius - off) * math.cos(way * turn),
+        y: 70 + (radius - off) * math.sin(way * turn),
+      );
+      final on = [for (var i = 0; i < 9; i += 1) at(0.8 + i * 0.1)];
+      expect(insideTheTurn(at(0.1), on), closeTo(0, 1e-9));
+      expect(insideTheTurn(at(0.1, off: 12), on), closeTo(12, 1e-9));
+      expect(insideTheTurn(at(0.1, off: -7), on), closeTo(-7, 1e-9));
+    }
+  });
+
+  test('a hand that goes on straight turns no way, and none has a side', () {
+    final on = [for (var i = 0.0; i < 5; i += 1) CanvasPoint(x: 9 + i, y: 4)];
+    expect(insideTheTurn(CanvasPoint(x: 0, y: 0), on), isNull);
+    expect(insideTheTurn(CanvasPoint(x: 0, y: 0), on.take(1).toList()), isNull);
+  });
 }
