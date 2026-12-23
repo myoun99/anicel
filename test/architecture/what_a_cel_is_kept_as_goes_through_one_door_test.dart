@@ -17,7 +17,11 @@ import '../helpers/source_ledger.dart';
 /// (`an_edited_cel_reads_what_it_was_kept_as_test.dart`): a pass over the
 /// kept cels took a cel's ref out of its map itself till 2026-11-21
 /// (`_rewriteKeptCels` — a canvas resized, a pasteboard's wall moved), and
-/// every pin of the door passed beside it.
+/// every pin of the door passed beside it. ⚠️And a clear is a taking out
+/// of every ref at once: till 2026-12-23 this asked of `.remove(` alone,
+/// and a store let go of every cel with the maps cleared past the door
+/// (`_letGoOfEveryCel`) — a cel pasted into another project lost its
+/// picture once its source was closed.
 void main() {
   /// A line's code, its `//` comment apart.
   String code(String line) {
@@ -59,6 +63,37 @@ void main() {
       paidOff:
           'These lines are gone from the store — take them off the list '
           'here.',
+    );
+  });
+
+  test('🚨every kept ref at once leaves its map where a store lets go of '
+      'every cel, after the door — and nowhere else', () {
+    final source = File(
+      'lib/src/services/brush_frame_store.dart',
+    ).readAsLinesSync().map(code).map((line) => line.trim()).toList();
+    final cleared = [
+      for (final (index, line) in source.indexed)
+        if (line.contains('_fileCels.clear(') ||
+            line.contains('_coldCels.clear('))
+          index,
+    ];
+    final starts = source.indexOf('void _letGoOfEveryCel() {');
+    final door = source.indexWhere(
+      (line) => line.startsWith('_holdOn('),
+      starts,
+    );
+    expect(cleared, hasLength(2));
+    expect(starts, isNonNegative);
+    expect(door, greaterThan(starts));
+    expect(cleared.every((line) => line > door), isTrue);
+    // The one other place the bytes held on could go unasked.
+    expect(
+      source.where(
+        (line) =>
+            line.contains('_heldOn.clear(') ||
+            line.contains('_keptBytes.clear('),
+      ),
+      isEmpty,
     );
   });
 }

@@ -1,6 +1,9 @@
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/same_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -11,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/no_rooms_of_runs.dart';
+import '../../helpers/shells_with_no_bytes.dart';
 
 /// 🚨A SAVE A RUN THAT ENDED LEFT BEHIND IS ASKED ABOUT TILL ITS WORK IS
 /// SETTLED, AND NOT ONCE MORE (검증/메인PC 2026-12-19, card a-recovered-save-
@@ -138,6 +142,96 @@ void main() {
 
     expect(File(left).existsSync(), isFalse);
     expect(askedAboutAfterAKillNow(), isEmpty);
+  });
+
+  /// The cels [session] keeps in its file, [times] over, kept and used in a
+  /// store of their own that is closed at once — their pictures pasted
+  /// elsewhere, the engine holding no slot of them: what a project closed
+  /// leaves on its way out of that file.
+  List<BitmapSurface> pastedOutOf(
+    EditorSessionManager session, {
+    int times = 1,
+  }) {
+    final engine = ShellsWithNoBytes();
+    final kept = session.renderCaches.brushFrameStore
+        .bakedSnapshotForSave()
+        .fileRefs;
+    expect(kept, isNotEmpty, reason: 'premise: a cel its file keeps');
+    final pasted = <BitmapSurface>[];
+    for (var time = 0; time < times; time += 1) {
+      final closed = BrushFrameStore(shells: engine)..restoreFromFile(kept);
+      kept.keys.forEach(closed.bakedSurfaceOrNone);
+      closed.letGoOfBytesTheEngineHolds();
+      pasted.addAll(kept.keys.map(closed.bakedSurfaceOrNone).nonNulls);
+      closed.dispose();
+    }
+    engine
+      ..whole = false
+      ..slots = false;
+    return pasted;
+  }
+
+  /// Every tile of [pasted] reads, and shows something.
+  void readWhole(List<BitmapSurface> pasted) {
+    for (final surface in pasted) {
+      expect(surface.keptTileBytes, 0, reason: 'premise: no byte here');
+      expect(
+        surface.tiles.values.any(
+          (tile) => tile.pixels.any((byte) => byte != 0),
+        ),
+        isTrue,
+      );
+    }
+  }
+
+  // Card a-cel-pasted-into-another-project-loses-its-picture-once-its-
+  // source-closes (공통 2026-12-23): work looked through, a cel of it taken
+  // elsewhere, and the rest thrown away.
+  test('🚨thrown away with a cel of it pasted elsewhere: it goes once the '
+      'picture is out of it, asked about by no launch meanwhile', () async {
+    final left = await takenLeftSave();
+    final session = await openedOnYes(left);
+    debugWorkersRunHere = false;
+    addTearDown(() => debugWorkersRunHere = true);
+    final pasted = pastedOutOf(session);
+
+    session.projectFile.discardUnsavedWork();
+    session.dispose();
+
+    final comingOut = BrushFrameStore.comingOutOf(left);
+    expect(comingOut, isNotNull, reason: 'premise: on its way');
+    expect(File(left).existsSync(), isTrue);
+    expect(askedAboutAfterAKillNow(), isEmpty);
+    await comingOut;
+    await pumpEventQueue();
+    expect(File(left).existsSync(), isFalse);
+    readWhole(pasted);
+  });
+
+  test('🚨a save written over a file waits for what a project closed has on '
+      'its way out of it', () async {
+    final path = placedAt();
+    final session = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(session.dispose);
+    drawOnCurrentFrame(session);
+    await session.projectDoor.saveProjectToFile(
+      path,
+      asked: SaveAsked.byAPerson,
+    );
+    debugWorkersRunHere = false;
+    addTearDown(() => debugWorkersRunHere = true);
+    // Enough of them that a save which did not wait would end first.
+    final pasted = pastedOutOf(session, times: 40);
+    expect(BrushFrameStore.comingOutOf(path), isNotNull, reason: 'premise');
+
+    drawOnCurrentFrame(session);
+    await session.projectDoor.saveProjectToFile(
+      path,
+      asked: SaveAsked.byAPerson,
+    );
+
+    expect(BrushFrameStore.comingOutOf(path), isNull);
+    readWhole(pasted);
   });
 
   test('⛔let go of with nothing settled — a tab that never showed, an app '

@@ -125,6 +125,7 @@ import 'canvas/tile_picture_budget.dart';
 import 'canvas/stroke_in_flight.dart';
 import 'session/cache_budgets.dart';
 import '../services/memory_allowance.dart';
+import '../services/brush_frame_store.dart' show BrushFrameStore;
 import '../services/brush_tip_stamp_cache.dart';
 import '../services/history_manager.dart';
 import '../services/history_places.dart';
@@ -2183,18 +2184,40 @@ class EditorSessionManager extends ChangeNotifier
   /// elsewhere or thrown away ([ProjectFile.workIsSettled]): no launch asks
   /// about it again. ⛔Not where nothing was settled — a tab that never
   /// showed, an app torn down unasked — for there it is still the work.
-  void _letGoOfTheFilesItHolds() {
+  ///
+  /// Its cels go between the two — after [BrushFrameStore.filesReadFrom] is
+  /// asked (F-505), before a file goes: what another project or the
+  /// clipboard has of a cel is brought out of its file as its store lets go
+  /// ([BrushFrameStore.comingOutOf]), and a file that goes waits for that.
+  void _letGoOfTheCelsAndTheirFiles() {
     final files = {
       ?projectFile.path,
       for (final store in renderCaches.celStores) ...store.filesReadFrom,
     };
     final settled = projectFile.workIsSettled;
+    for (final store in renderCaches.celStores) {
+      store.dispose();
+    }
     for (final path in files) {
       OpenProjectFile.instance.releaseFor(path);
       if (settled && SessionScratch.isLeftSave(path)) {
-        SessionScratch.discardLeftSave(path);
+        _discardOnceLeft(path);
       }
     }
+  }
+
+  /// The left save at [path] gone ([SessionScratch.discardLeftSave]) — at
+  /// once, or, while a cel's bytes are on their way out of it
+  /// ([BrushFrameStore.comingOutOf]), once they are: noted settled meanwhile,
+  /// for a run that ends before.
+  void _discardOnceLeft(String path) {
+    final left = BrushFrameStore.comingOutOf(path);
+    if (left == null) {
+      SessionScratch.discardLeftSave(path);
+      return;
+    }
+    SessionScratch.leftSaveIsPlaced(path);
+    unawaited(left.then((_) => SessionScratch.discardLeftSave(path)));
   }
 
   /// Everything the constructor wired up or opened, in the order it must be
@@ -2328,13 +2351,7 @@ class EditorSessionManager extends ChangeNotifier
     // Listens to the standing row while a mask is being drawn: before it.
     maskDrawing.dispose,
     standing.dispose,
-    _letGoOfTheFilesItHolds,
-    // After the files: that reads what the stores read from (F-505).
-    () {
-      for (final store in renderCaches.celStores) {
-        store.dispose();
-      }
-    },
+    _letGoOfTheCelsAndTheirFiles,
     // The app's timeline tiles keep the resolvers they were baked against —
     // this project's, its whole session behind them (F-505, measured: the
     // first holder of a closed tab). The project on screen bakes its own

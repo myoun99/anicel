@@ -1,0 +1,270 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/persistence/open_project_file.dart';
+import 'package:anicel/src/services/persistence/scratch_file.dart';
+import 'package:anicel/src/services/persistence/session_scratch.dart';
+
+import '../helpers/a_room_that_refuses.dart';
+import '../helpers/cels_kept_in_a_file.dart';
+import '../helpers/cels_parked_cold.dart';
+import '../helpers/files_written_under.dart';
+import '../helpers/shells_with_no_bytes.dart';
+
+/// 🚨THE BYTES A TILE WAITS IN STAY TILL THE LAST SUCH TILE GOES, NOT TILL
+/// ITS STORE DOES (`BrushFrameStore._letGoOfEveryCel`; card a-cel-pasted-
+/// into-another-project-loses-its-picture-once-its-source-closes, 공통
+/// 2026-12-23): a picture is handed on by its surface — a paste into
+/// another project, what the clipboard holds —, and the tiles of a kept
+/// cel's shell hold no byte. ↩️The store cleared what they read as its
+/// project closed: the picture was nowhere once the engine let its slots
+/// go, and every save of the project it was pasted in threw.
+///
+/// ⛔Asked of the TILE, never of who holds it: the project it was pasted
+/// in, that one's undo, a clipboard are one case here — a surface somebody
+/// has.
+void main() {
+  const canvasSize = CanvasSize(
+    width: 2 * defaultCelTileSize,
+    height: defaultCelTileSize,
+  );
+  final left = TileCoord(x: 0, y: 0);
+  final right = TileCoord(x: 1, y: 0);
+  BrushFrameKey named(String frame) => BrushFrameKey(
+    projectId: const ProjectId('p'),
+    trackId: const TrackId('t'),
+    cutId: const CutId('c'),
+    layerId: const LayerId('l'),
+    frameId: FrameId(frame),
+  );
+  final f = named('f');
+
+  Uint8List pixelsOf(int seed) {
+    final pixels = Uint8List(BitmapTile.bytesFor(defaultCelTileSize));
+    for (var i = 0; i < pixels.length; i += 4) {
+      pixels[i] = (seed * 20 + i ~/ 4) % 251;
+      pixels[i + 3] = 255;
+    }
+    return pixels;
+  }
+
+  BitmapTile inked(int seed) =>
+      BitmapTile(size: defaultCelTileSize, pixels: pixelsOf(seed));
+
+  BitmapSurface cel(int onTheLeft, int onTheRight) => BitmapSurface(
+    canvasSize: canvasSize,
+    tileSize: defaultCelTileSize,
+    tiles: {left: inked(onTheLeft), right: inked(onTheRight)},
+  );
+
+  late ShellsWithNoBytes engine;
+  late BrushFrameStore source;
+  late BrushFrameStore other;
+
+  setUp(() {
+    engine = ShellsWithNoBytes();
+    source = BrushFrameStore(shells: engine);
+    other = BrushFrameStore(shells: engine);
+  });
+
+  /// [source]'s cel as its shell, no byte of it here: what a copy of it
+  /// takes.
+  BitmapSurface copied() {
+    expect(source.bakedSurfaceOrNone(f), isNotNull, reason: '⛔premise');
+    source.letGoOfBytesTheEngineHolds();
+    final shell = source.bakedSurfaceOrNone(f)!;
+    expect(shell.keptTileBytes, 0, reason: '⛔premise: a shell');
+    return shell;
+  }
+
+  /// The engine holds no slot of any tile from here.
+  void slotsGone() => engine
+    ..whole = false
+    ..slots = false;
+
+  void readsWhole(BitmapSurface surface) {
+    expect(surface.tiles[left]!.pixels, pixelsOf(4));
+    expect(surface.tiles[right]!.pixels, pixelsOf(5));
+  }
+
+  void waitsNoMore(BitmapTile tile) =>
+      tile.readPixels((_, pixels) => tile.keepBytesHere(pixels));
+
+  int filesInTheRoom() =>
+      filesWrittenUnder(Directory(SessionScratch.stagedFolder())).length;
+
+  /// What every way of keeping the cel answers alike.
+  void whicheverKeepsIt(void Function() keep) {
+    setUp(keep);
+
+    test('🚨pasted into another project, the cel reads once the one it came '
+        'of is closed', () async {
+      other.storeBakedSurface(named('g'), copied());
+
+      source.dispose();
+      await source.drainTiering();
+      slotsGone();
+
+      readsWhole(other.hotBakedSurfaceOrNull(named('g'))!);
+    });
+
+    test('🚨held by a clipboard alone, it reads once every cel of its store '
+        'was let go of for another project\'s', () async {
+      final clipboards = copied();
+
+      source.restoreBaked(const {});
+      await source.drainTiering();
+      slotsGone();
+
+      readsWhole(clipboards);
+    });
+
+    test('🚨an edit held it on: the tiles a step back holds read once the '
+        'project is closed', () async {
+      final before = copied();
+      source.storeBakedSurface(
+        f,
+        before.copyWith(tiles: {left: before.tiles[left]!, right: inked(9)}),
+      );
+      expect(source.keptBytesHeldOn, 1, reason: '⛔premise');
+
+      source.dispose();
+      await source.drainTiering();
+      slotsGone();
+
+      readsWhole(before);
+    });
+
+    test('and the room lets go of it with the last tile that waits, as a '
+        'store still open rests', () async {
+      final pasted = copied();
+      source.dispose();
+      await source.drainTiering();
+      final room = filesInTheRoom();
+      expect(room, isPositive, reason: '⛔premise: held in the room');
+
+      waitsNoMore(pasted.tiles[left]!);
+      other.letGoOfBytesTheEngineHolds();
+      await ScratchFile.lettingGo;
+      expect(filesInTheRoom(), room, reason: 'one waits still');
+
+      waitsNoMore(pasted.tiles[right]!);
+      other.letGoOfBytesTheEngineHolds();
+      await ScratchFile.lettingGo;
+      expect(filesInTheRoom(), room - 1);
+      expect(source.keptBytesHeldOn, 0);
+      expect(source.coldBakedBytes, 0);
+    });
+  }
+
+  group('a cel parked in the run\'s room', () {
+    whicheverKeepsIt(() => parkCold(source, {f: cel(4, 5)}));
+
+    test('is held on as it lies: no file written', () {
+      copied();
+      final room = filesInTheRoom();
+
+      source.dispose();
+
+      expect(filesInTheRoom(), room);
+    });
+  });
+
+  group('a cel the saved file keeps', () {
+    late AnicelCelFileRef kept;
+
+    whicheverKeepsIt(() => kept = keepInAFile(source, {f: cel(4, 5)})[f]!);
+
+    test('🚨its file gone after, it reads: its bytes were brought out of it',
+        () async {
+      final pasted = copied();
+      source.dispose();
+      // As its session lets go of its file, once its stores are closed.
+      OpenProjectFile.instance.releaseFor(kept.filePath);
+      await source.drainTiering();
+      File(kept.filePath).deleteSync();
+      slotsGone();
+
+      readsWhole(pasted);
+      expect(BrushFrameStore.comingOutOf(kept.filePath), isNull);
+    });
+
+    test('🚨read before they are out of it, it reads the file — who writes '
+        'that file is told to wait', () async {
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      final pasted = copied();
+      source.dispose();
+      slotsGone();
+
+      final comingOut = BrushFrameStore.comingOutOf(kept.filePath);
+      expect(comingOut, isNotNull);
+      expect(BrushFrameStore.comingOutOf('${kept.filePath}.other'), isNull);
+      readsWhole(pasted);
+
+      await comingOut;
+      File(kept.filePath).writeAsBytesSync(Uint8List(kept.length));
+      readsWhole(pasted);
+      expect(BrushFrameStore.comingOutOf(kept.filePath), isNull);
+    });
+
+    test('🚨one whose tiles are gone by its turn is not brought, and leaves '
+        'no file', () async {
+      final room = filesInTheRoom();
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      keepInAFile(source, {f: cel(4, 5), named('g'): cel(6, 7)});
+      copied();
+      source.bakedSurfaceOrNone(named('g'));
+      source.letGoOfBytesTheEngineHolds();
+      final second = source.hotBakedSurfaceOrNull(named('g'))!;
+      expect(second.keptTileBytes, 0, reason: '⛔premise: a shell');
+
+      source.dispose();
+      expect(source.keptBytesHeldOn, 2, reason: '⛔premise');
+      waitsNoMore(second.tiles[left]!);
+      waitsNoMore(second.tiles[right]!);
+      await source.drainTiering();
+      await ScratchFile.lettingGo;
+
+      expect(filesInTheRoom(), room + 1);
+      expect(source.keptBytesHeldOn, 1);
+    });
+
+    test('🚨the room refusing it, its tiles are handed their bytes',
+        () async {
+      final pasted = copied();
+      refuseTheRoom();
+      slotsGone();
+
+      source.dispose();
+      await source.drainTiering();
+
+      expect(pasted.tiles[left]!.hasItsBytesHere, isTrue);
+      expect(pasted.tiles[right]!.hasItsBytesHere, isTrue);
+      readsWhole(pasted);
+      expect(source.keptBytesHeldOn, 0);
+    });
+
+    test('used by no one, nothing is brought out of its file', () async {
+      final room = filesInTheRoom();
+      source.dispose();
+      expect(BrushFrameStore.comingOutOf(kept.filePath), isNull);
+      await source.drainTiering();
+      expect(filesInTheRoom(), room);
+    });
+  });
+}

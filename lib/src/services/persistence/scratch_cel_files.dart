@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
+import '../../core/on_a_worker.dart';
 import 'brush_drawing_binary_codec.dart';
+import 'busy_file.dart';
 import 'scratch_file.dart';
 import 'session_scratch.dart';
+import 'worker_file_reads.dart' show ReadBlock;
 
 /// Where a cooled cel's bytes live while they wait for the save that
 /// absorbs them: one file per cel in the run's 이사대기 room.
@@ -81,6 +84,49 @@ class ScratchCelFiles {
       '${workedOutAhead ? '-ahead' : ''}.cel';
 
   static int _parks = 0;
+
+  /// The [length] bytes at [offset] of the file at [path], read here and
+  /// the file let go of at once: a stretch of a saved file no project of
+  /// this run holds open any more (`BrushFrameStore._heldReadBehind`).
+  /// The file's refusal is thrown.
+  static Uint8List stretchOf(String path, int offset, int length) {
+    final read = ReadBlock.readHere(path, offset, length);
+    try {
+      return Uint8List.fromList(read.bytes);
+    } finally {
+      read.giveBack();
+    }
+  }
+
+  /// [stretchOf] the file at [from] written alone at [to], a [newPath], on
+  /// a worker — a file held this moment by another tried as one is
+  /// ([BusyFile.retried]): [to], or null where the file would not read
+  /// whole or the room refused.
+  static Future<String?> bringOnAWorker(
+    String from,
+    int offset,
+    int length, {
+    required String to,
+  }) => onAWorker(_bringing(from, offset, length, to));
+
+  /// Made here, so the closure crosses with these alone
+  /// (`onAWorkerReporting`'s 🚨).
+  static String? Function() _bringing(
+    String from,
+    int offset,
+    int length,
+    String to,
+  ) => () {
+    final read = BusyFile.retried(
+      from,
+      () => ReadBlock.readHere(from, offset, length),
+    );
+    try {
+      return read.length == length ? ScratchFile.write(to, read.bytes) : null;
+    } finally {
+      read.giveBack();
+    }
+  };
 
   /// Writes [bytes] to a [newPath] and answers it, or null when the room
   /// refused.

@@ -9,6 +9,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed;
 import '../core/caught_errors.dart';
 import '../core/in_flight.dart';
 import '../core/one_pass_at_a_time.dart';
+import '../core/turns.dart';
 import '../core/worker_count.dart';
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
@@ -31,6 +32,7 @@ import 'persistence/brush_drawing_binary_codec.dart';
 import 'persistence/compress_in_worker.dart';
 import 'persistence/busy_file.dart';
 import 'persistence/open_project_file.dart';
+import 'persistence/same_file.dart';
 import 'persistence/anicel_incremental_writer.dart' show AnicelRelocation;
 import 'persistence/scratch_cel_files.dart';
 import 'persistence/scratch_file.dart';
@@ -1668,6 +1670,12 @@ class BrushFrameStore {
       }
     }
     _letGoOfHeldBytes();
+    for (final closed in _closedHoldingOn.toList()) {
+      closed._letGoOfHeldBytes();
+      if (closed._heldOn.isEmpty) {
+        _closedHoldingOn.remove(closed);
+      }
+    }
     for (final key in _bakedSurfaces.keys.toList()) {
       final hot = _withWhatARestLetsGo(key);
       if (hot != null) {
@@ -1794,12 +1802,19 @@ class BrushFrameStore {
   /// for the tiles written down as its shells' that wait — its
   /// [_KeptBytes] theirs alone from here ([_heldOn]), and the next kept
   /// bytes of this cel another's. Where the room holds none, each is
-  /// handed its bytes ([_hand]).
-  void _holdOn(BrushFrameKey key) {
+  /// handed its bytes ([_hand]). A stretch of the saved file comes to the
+  /// room as [stretchHeld] brings it: read here as an edit lands
+  /// ([_heldReadHere]), behind where the store lets go of every cel
+  /// ([_heldReadBehind]).
+  void _holdOn(BrushFrameKey key, {_StretchHeld? stretchHeld}) {
     final from = _keptBytes.remove(key);
     final ahead = _heldAhead.remove(key);
     final held = from != null && from.tiles.any(_waits)
-        ? _heldInTheRoom(key, ahead)
+        ? _heldInTheRoom(
+            key,
+            ahead,
+            (stretch) => (stretchHeld ?? _heldReadHere)(from, stretch),
+          )
         : null;
     if (ahead != null && !identical(ahead, held)) {
       _letGoUnlessKept(ahead);
@@ -1819,9 +1834,8 @@ class BrushFrameStore {
   /// there: its park as it lies — 유저 2026-11-21 on Q6, a cel made hot
   /// keeps its park —, else its stretch of the saved file written to
   /// one, pressed as it is: what was written [ahead] ([holdOnAhead]),
-  /// else read here and written behind ([_heldWrittenBehind]). Null where
-  /// it is kept nowhere, its park's file is gone from the room or the
-  /// file will not read.
+  /// else as [stretchHeld] brings it. Null where it is kept nowhere, its
+  /// park's file is gone from the room or the file will not read.
   ///
   /// What was written ahead is the cel's kept bytes still, whatever ref
   /// names them by now — moved in their file, saved again under another
@@ -1829,6 +1843,7 @@ class BrushFrameStore {
   AnicelCelFileRef? _heldInTheRoom(
     BrushFrameKey key,
     AnicelCelFileRef? ahead,
+    AnicelCelFileRef? Function(AnicelCelFileRef stretch) stretchHeld,
   ) {
     final kept = _kept(key);
     if (kept == null) {
@@ -1837,16 +1852,19 @@ class BrushFrameStore {
     if (kept.keptIn == CelKeptIn.runsRoom) {
       return BusyFile.stands(kept.ref.filePath) ? kept.ref : null;
     }
-    if (ahead != null) {
-      return ahead;
-    }
+    return ahead ?? stretchHeld(kept.ref);
+  }
+
+  /// [stretch] of the saved file read here and written to the room behind
+  /// ([_heldWrittenBehind]): an edit's. Null where the file will not read.
+  AnicelCelFileRef? _heldReadHere(_KeptBytes _, AnicelCelFileRef stretch) {
     final Uint8List bytes;
     try {
-      bytes = _readFileRefBytes(kept.ref);
+      bytes = _readFileRefBytes(stretch);
     } on Object {
       return null;
     }
-    return _heldWrittenBehind(kept.ref, bytes);
+    return _heldWrittenBehind(stretch, bytes);
   }
 
   /// [bytes] — [ref]'s, read — held on in a new file of the run's room,
@@ -1866,21 +1884,98 @@ class BrushFrameStore {
   /// stays here: 🗣️저장 on the card, 2026-11-21 11:16, 「읽기는
   /// 손대는 순간 동기로 — 방 파일에 적는 것만 … 뒤에서」 — the next save
   /// writes over the stretch a ref no cel keeps named.
-  AnicelCelFileRef _heldWrittenBehind(AnicelCelFileRef ref, Uint8List bytes) {
-    final held = _nowInTheRoom(_heldAt(ScratchCelFiles.newPath(), ref));
-    final written = ScratchFile.writeOnAWorker(held.filePath, bytes);
-    _heldOnTheWay[held.filePath] = (
-      bytes: bytes,
-      landed: _heldLands(held, written),
+  AnicelCelFileRef _heldWrittenBehind(AnicelCelFileRef ref, Uint8List bytes) =>
+      _heldBehind(
+        ref,
+        bytes: () => bytes,
+        write: (path) => ScratchFile.writeOnAWorker(path, bytes),
+      ).held;
+
+  /// [stretch] of the saved file held on in a new file of the run's room,
+  /// read AND written there on a worker, for the tiles of [from]: what a
+  /// store that lets go of every cel leaves behind it ([_letGoOfEveryCel]).
+  /// Till it lands a read of it reads the file, where it lies.
+  ///
+  /// 🔬Not read here, as an edit's is ([_heldReadHere]): a close has every
+  /// cel its canvases used with a tile that lives still, and a read alone
+  /// is 4.3 ms a cel the median where the user keeps a project
+  /// ([WorkerFileReads]). ⛔Nor brought where its tiles are gone by its
+  /// turn: the closed project's own go as the collector finds them, and
+  /// what another holds — a paste, the clipboard — stays.
+  ///
+  /// 🚨THE FILE IS NOT TO BE WRITTEN OVER, NOR TO GO, TILL IT LANDS: no
+  /// ref names the stretch from here on, so who writes that file or
+  /// deletes it asks first ([comingOutOf]).
+  AnicelCelFileRef _heldReadBehind(
+    _KeptBytes from,
+    AnicelCelFileRef stretch,
+  ) {
+    final (:held, :landed) = _heldBehind(
+      stretch,
+      bytes: () => ScratchCelFiles.stretchOf(
+        stretch.filePath,
+        stretch.dataOffset,
+        stretch.length,
+      ),
+      write: (path) => _comingOutTurns.run(
+        () async => from.tiles.any(_waits)
+            ? await ScratchCelFiles.bringOnAWorker(
+                stretch.filePath,
+                stretch.dataOffset,
+                stretch.length,
+                to: path,
+              )
+            : null,
+      ),
     );
+    final comingOut = (path: stretch.filePath, landed: landed);
+    _comingOut.add(comingOut);
+    unawaited(landed.whenComplete(() => _comingOut.remove(comingOut)));
     return held;
   }
 
+  /// One at a time: a close may leave hundreds behind, and each is a
+  /// worker's.
+  final Turns _comingOutTurns = Turns(1);
+
+  /// The stretches on their way out of a saved file whose store let go of
+  /// every cel ([_heldReadBehind]). ⚠️Every store's: who writes the file
+  /// next is another project's.
+  static final Set<({String path, Future<void> landed})> _comingOut = {};
+
+  /// Done once nothing is on its way out of the file at [path] any more
+  /// ([_heldReadBehind]); null where nothing is. What a writer of that
+  /// file, or whoever deletes it, waits for.
+  static Future<void>? comingOutOf(String path) {
+    final landings = [
+      for (final each in _comingOut)
+        if (namesTheSameFile(each.path, path)) each.landed,
+    ];
+    return landings.isEmpty ? null : Future.wait(landings);
+  }
+
+  /// [ref]'s bytes held on in a new file of the run's room, which [write]
+  /// writes: the ref that names them, at once, and its landing. Till then
+  /// a read of them reads [bytes] ([_heldOnTheWay]).
+  ({AnicelCelFileRef held, Future<void> landed}) _heldBehind(
+    AnicelCelFileRef ref, {
+    required Uint8List Function() bytes,
+    required Future<String?> Function(String path) write,
+  }) {
+    final held = _nowInTheRoom(_heldAt(ScratchCelFiles.newPath(), ref));
+    final landed = _heldLands(held, write(held.filePath));
+    _heldOnTheWay[held.filePath] = (bytes: bytes, landed: landed);
+    return (held: held, landed: landed);
+  }
+
   /// The bytes held on that are written to the room still
-  /// ([_heldWrittenBehind]), by the file they will be: what a read of them
-  /// reads meanwhile ([_heldBlob]), and the landing a drain waits for.
-  final Map<String, ({Uint8List bytes, Future<void> landed})> _heldOnTheWay =
-      {};
+  /// ([_heldBehind]), by the file they will be: what a read of them reads
+  /// meanwhile ([_heldBlob]), and the landing a drain waits for.
+  final Map<
+    String,
+    ({Uint8List Function() bytes, Future<void> landed})
+  >
+  _heldOnTheWay = {};
 
   /// [held]'s write [written] lands: where the room refused it, each tile
   /// that waits in it is handed its bytes ([_hand]) and it is held on no
@@ -2705,12 +2800,17 @@ class BrushFrameStore {
   }
 
   /// The bytes [held] names: those on their way to its file while they
-  /// are ([_heldOnTheWay]), else its file's.
+  /// are ([_heldOnTheWay]), else its file's; null where they will not read.
   AnicelCelBlob? _heldBlob(AnicelCelFileRef held) {
     final onTheWay = _heldOnTheWay[held.filePath];
-    return onTheWay != null
-        ? AnicelCelBlob(onTheWay.bytes)
-        : _readScratchBlob(held);
+    if (onTheWay == null) {
+      return _readScratchBlob(held);
+    }
+    try {
+      return AnicelCelBlob(onTheWay.bytes());
+    } on FileSystemException {
+      return null;
+    }
   }
 
   /// [key]'s shell ([keepShellOf]) where its kept bytes at [canvasSize] are
@@ -3332,10 +3432,46 @@ class BrushFrameStore {
     }
     _dropMovieCels();
     _letGoOfEveryCel();
+    // Its session's: a tile that waits still ([_heldOn]) reaches this
+    // store, and is not to keep a closed session with it.
+    _celsStoodOn = null;
+    setLinkResolver(null);
+    if (_heldOn.isNotEmpty) {
+      _closedHoldingOn.add(this);
+    }
     _refusedNowMoved.dispose();
   }
 
+  /// The closed stores that hold bytes on still ([_heldOn]) for a tile
+  /// another project or the clipboard has: no canvas rests on one, so a
+  /// rest of any store asks them ([letGoOfBytesTheEngineHolds]).
+  static final Set<BrushFrameStore> _closedHoldingOn = {};
+
+  /// Every cel goes, whichever way the store is emptied — its project
+  /// closed ([dispose]), or another laid in its place ([_clearAllTiers]).
+  ///
+  /// 🚨THE BYTES A TILE WAITS IN STAY TILL THE LAST SUCH TILE GOES, NOT
+  /// TILL ITS STORE DOES: each cel's kept bytes go through the one door
+  /// ([_holdOn]), as an edit's do. A picture is handed on by its surface —
+  /// a paste into another project (`carryBakedPictures`), what the
+  /// clipboard holds — and its tiles hold no byte: they read what the cel
+  /// they came of is kept as. ↩️Till 1.0.2 all of it was cleared here: a
+  /// cel pasted into another project read as 「a shell of a cel that has
+  /// moved on」 once its source was closed and the engine let its slots go
+  /// — its picture nowhere, and every save of the project it was pasted in
+  /// refused (공통 2026-12-23, card a-cel-pasted-into-another-project-
+  /// loses-its-picture-once-its-source-closes).
+  ///
+  /// ⛔Not handed to whoever holds one, found by asking them (관제
+  /// 2026-12-23): the other stores, their undo, the clipboard, each way a
+  /// picture comes to be held anew — one not asked loses its picture. A
+  /// tile lives for as long as anything holds it, and that is what is
+  /// asked.
   void _letGoOfEveryCel() {
+    for (final key in _keptBytes.keys.toList()) {
+      _holdOn(key, stretchHeld: _heldReadBehind);
+    }
+    _heldAhead.keys.toList().forEach(_letTheAheadGo);
     if (_refusedNow.isNotEmpty) {
       _refusedNow.clear();
       _refusedNowMoved.value += 1;
@@ -3345,14 +3481,15 @@ class BrushFrameStore {
     clearDisplayCaches();
     _bakedSurfaces.clear();
     _shells.clear();
-    _keptBytes.clear();
-    _heldOn.clear();
-    _heldAhead.clear();
     _coldCels.clear();
     _parksSavesRead.clear();
     _fileCels.clear();
     _hotWeights.clear();
-    _coldBytes = 0;
+    // What is held on still lies in the room, a file kept twice once.
+    _coldBytes = (Set<AnicelCelFileRef>.identity()
+          ..addAll(_heldOn.map((from) => from.held).nonNulls))
+        .fold(0, (sum, held) => sum + held.length);
+    _letGoOfHeldBytes();
     _dirtySinceSave.clear();
     _dropCutAhead(_cutAhead);
     _cutAhead = null;
@@ -5123,6 +5260,12 @@ typedef _TakenTile = ({WeakReference<BitmapTile> tile, TileCoord at});
 /// of the saved file. A movie's picture that cannot be had is none of them,
 /// and not the nothing of an empty cel ([BrushFrameStore.refuseMovieCel]).
 enum _HeldAt { preview, movie, refusedMovie, hot, kept }
+
+/// How a stretch of the saved file is held on in the run's room for the
+/// tiles of [from] ([BrushFrameStore._holdOn]): the ref that names it
+/// there, or null where it will not read.
+typedef _StretchHeld =
+    AnicelCelFileRef? Function(_KeptBytes from, AnicelCelFileRef stretch);
 
 /// A cel's kept bytes as the tiles of its shells read them again
 /// ([BrushFrameStore._readAgain]): the cel's own, by its [key], while it

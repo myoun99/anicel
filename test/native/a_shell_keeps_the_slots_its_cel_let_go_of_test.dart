@@ -851,6 +851,37 @@ void main() {
 
       expect(tile.pixels, everyElement(5));
     });
+
+    // 공통 2026-12-23, card a-cel-pasted-into-another-project-loses-its-
+    // picture-once-its-source-closes: every way of it is the store's
+    // (held_bytes_outlive_their_store_test.dart); here on the engine.
+    test('🚨pasted into another project and the one it came of closed, it '
+        'reads what its cel was kept as, its slot gone', () async {
+      final ledger = EngineTileLedger(
+        appGpuEngine,
+        byteBudget: 0,
+        roomBatch: 2,
+      );
+      final source = BrushFrameStore(shells: ledger);
+      final other = BrushFrameStore(shells: ledger);
+      final [tile, beside] = landedOn(ledger, [null, null], 5);
+      source.storeBakedSurface(key, aCelOf({left: tile, right: beside}));
+      keepAsASaveDoes(source, {
+        key: aCelOf({left: aTileOf(5), right: aTileOf(5)}),
+      });
+      source.letGoOfBytesTheEngineHolds();
+      other.storeBakedSurface(key, source.bakedSurfaceOrNone(key)!);
+      expect(tile.isOnlyOnEngine, isFalse, reason: '⛔premise: a shell');
+
+      source.dispose();
+      await source.drainTiering();
+      theTwoOldestSlotsGo(ledger);
+      expect(ledger.slotOf(tile), isNull, reason: '⛔premise: its slot went');
+
+      final pasted = other.hotBakedSurfaceOrNull(key)!;
+      expect(pasted.tiles[left]!.pixels, everyElement(5));
+      expect(pasted.tiles[right]!.pixels, everyElement(5));
+    });
   });
 
   // Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file

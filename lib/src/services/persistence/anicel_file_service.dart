@@ -728,6 +728,12 @@ class AnicelFileService {
     /// [replaceWithRetry]'s to let go; the media readers are the session's.
     Future<void> Function()? beforeReplacing,
   }) async {
+    // A project closed with a cel of this very file pasted elsewhere may
+    // have its bytes on their way out of it still: what this writes over
+    // is a stretch no ref of its own names.
+    if (BrushFrameStore.comingOutOf(filePath) case final left?) {
+      await left;
+    }
     // Aux stores (the conte sheet ink, R5) ride the same archive: their
     // keys live in their own namespace, so the snapshots merge without
     // collision and each store adopts back exactly its own refs.
@@ -2506,7 +2512,8 @@ class AnicelFileService {
       final read = readBy[stores] ??= {
         for (final store in stores) ...store.filesReadFrom,
       };
-      if (read.any((path) => namesTheSameFile(path, archive))) {
+      if (read.any((path) => namesTheSameFile(path, archive)) ||
+          BrushFrameStore.comingOutOf(archive) != null) {
         return false;
       }
       OpenProjectFile.instance.releaseFor(archive);
