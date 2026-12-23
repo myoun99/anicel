@@ -15,6 +15,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/media_asset.dart' show mediaFileNameParts;
 import 'package:anicel/src/models/media_folder.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -1116,7 +1117,7 @@ void main() {
     expect(
       lines(tester).first,
       '${strings.tlKindFolder} ref ${strings.imBundleRows(2)}'
-      ' → ${strings.imIntoCutsFolder('ref')}',
+      ' → ${strings.imIntoCutsNewFolder}',
     );
 
     await import(tester);
@@ -1136,7 +1137,7 @@ void main() {
     await turnInto(tester, bundle, ImportBundleKind.media);
     expect(lines(tester), [
       '${strings.panelMedia} ref ${strings.imBundleRows(3)}'
-          ' → ${strings.imIntoMediaFolder('ref')}',
+          ' → ${strings.imIntoMediaNewFolder}',
       '  A1.png → ${strings.panelMedia}',
       '  A2.png → ${strings.panelMedia}',
       '  ref.tdts → ${strings.imExcluded}',
@@ -1375,7 +1376,9 @@ void main() {
   });
 
   testWidgets('a size of a run moved into another bundle is a row of its own '
-      'there: the rest of the run is another cut\'s', (tester) async {
+      'there: the rest of the run is another cut\'s, and runs on without it', (
+    tester,
+  ) async {
     final timed = [
       row('A', ['1', '2', '3']),
     ];
@@ -1415,7 +1418,110 @@ void main() {
       bundleKey(tester, 1),
     );
     expect(placeOf('A2'), endsWith(strings.imIntoNewLayer));
-    expect(placeOf('A3'), endsWith(cels));
+    expect(
+      [
+        for (final row in table(tester).rows)
+          if (row.inBundle == bundleKey(tester, 0)) row.name,
+      ],
+      [strings.imRunSpan('A1', 'A3', 2), 'c001'],
+    );
+  });
+
+  testWidgets('🎯one picture taken out of a media bundle leaves the rest of '
+      'its run there: none of them comes in with it', (tester) async {
+    final session = (await open(
+      tester,
+      [await folder(tester, 'c002', ['A1', 'A2', 'A3', 'B1'])],
+      cuts: [cut('1')],
+    )).session;
+    final bundle = bundleKey(tester, 0);
+    table(tester).bundles!.kind.onPick([bundle], ImportBundleKind.media);
+    await settle(tester);
+    expect(
+      [for (final row in table(tester).rows) row.name],
+      [bundle, 'A1', 'A2', 'A3', 'B1'],
+      reason: '⛔premise: a row each in the pool',
+    );
+
+    table(tester).bundles!.onMoved([rowKey(tester, 'A1')], null);
+    await settle(tester);
+    expect(
+      [for (final row in table(tester).rows) (row.name, row.inBundle)],
+      [
+        ('A1', null),
+        (bundle, null),
+        ('A2', bundle),
+        ('A3', bundle),
+        ('B1', bundle),
+      ],
+    );
+
+    // Out too, the next is its run's again — and no more than those out.
+    table(tester).bundles!.onMoved([rowKey(tester, 'A3')], null);
+    await settle(tester);
+    expect(
+      [
+        for (final row in table(tester).rows)
+          if (row.inBundle == null && row.bundle == null) row.name,
+      ],
+      [strings.imRunSpan('A1', 'A3', 2)],
+    );
+    await import(tester);
+    expect(made(session), ['1: A(1 3)']);
+    expect(
+      [
+        for (final asset in session.repository.requireProject().mediaAssets)
+          if (asset.folderId != null) mediaFileNameParts(asset.path).name,
+      ],
+      unorderedEquals(['A2', 'B1']),
+    );
+  });
+
+  testWidgets('and with the bundle let out, they run together again', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      [await folder(tester, 'c002', ['A1', 'A2', 'A3'])],
+      cuts: [cut('1')],
+    );
+    final bundle = bundleKey(tester, 0);
+    table(tester).bundles!.kind.onPick([bundle], ImportBundleKind.media);
+    await settle(tester);
+    table(tester).bundles!.onMoved([rowKey(tester, 'A1')], null);
+    await settle(tester);
+    expect(
+      [for (final row in table(tester).rows) row.name],
+      ['A1', bundle, 'A2', 'A3'],
+      reason: '⛔premise: A1 is alone',
+    );
+
+    table(tester).bundles!.onLetOut([bundle]);
+    await settle(tester);
+    expect(
+      [for (final row in table(tester).rows) row.name],
+      [strings.imRunSpan('A1', 'A3', 3)],
+    );
+  });
+
+  testWidgets('a bundle\'s line gives its name the room of the cells it has '
+      'nothing for', (tester) async {
+    await open(
+      tester,
+      [await folder(tester, 'c001_together', ['A1', 'A2'])],
+      cuts: [cut('1')],
+    );
+    final bundle = bundleKey(tester, 0);
+    table(tester).bundles!.kind.onPick([bundle], ImportBundleKind.newProject);
+    await settle(tester);
+    final note = find.descendant(
+      of: find.byKey(ValueKey<String>('import-bundle-name-$bundle')),
+      matching: find.text('c001_together'),
+    );
+    expect(
+      tester.renderObject<RenderParagraph>(note).didExceedMaxLines,
+      isFalse,
+    );
   });
 
   testWidgets('a switch of a picked row paints, and lifts no row', (

@@ -309,7 +309,9 @@ void main() {
       reason: 'a movie starts where every file starts (유저 2026-09-16)',
     );
 
-    await tester.tap(find.byKey(ValueKey<String>('import-cell-bake-$movie')));
+    final bake = find.byKey(ValueKey<String>('import-cell-bake-$movie'));
+    await tester.ensureVisible(bake);
+    await tester.tap(bake);
     await tester.pump();
 
     expect(cellText(tester, 'bake', movie), AppText.strings.commonOn);
@@ -400,7 +402,9 @@ void main() {
       // baked one at a time were 4.3 s of this file's 7.8 (heavy-tests-save).
       backend: FakeVideoBackend(frameCount: 4),
     );
-    await tester.tap(find.byKey(ValueKey<String>('import-cell-bake-$movie')));
+    final bake = find.byKey(ValueKey<String>('import-cell-bake-$movie'));
+    await tester.ensureVisible(bake);
+    await tester.tap(bake);
     await tester.pump();
     expect(cellText(tester, 'bake', movie), AppText.strings.commonOn);
 

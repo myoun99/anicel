@@ -533,8 +533,7 @@ class _TableLine extends StatelessWidget {
     required this.toggle,
     this.label,
     required this.name,
-    required this.modified,
-    required this.size,
+    this.dated,
     required this.resolution,
     required this.cell,
   });
@@ -544,8 +543,14 @@ class _TableLine extends StatelessWidget {
   final Widget Function(double width) toggle;
   final Widget? label;
   final Widget name;
-  final Widget modified;
-  final Widget size;
+
+  /// When its file was changed and how big it is — null for a line of no
+  /// file, whose name has their room too.
+  ///
+  /// ↩️A bundle's line kept both cells empty beside a name cut short:
+  /// 「c001」 was 「c…」 after 「新規プロジェクト」, on a window as wide as the
+  /// screen (검증/서피스 2026-12-24 on I-233).
+  final ({Widget modified, Widget size})? dated;
   final Widget resolution;
   final Widget Function(ImportColumn<Object?> column, double width) cell;
 
@@ -562,14 +567,16 @@ class _TableLine extends StatelessWidget {
         child: label,
       ),
       Expanded(child: name),
-      SizedBox(
-        width: metrics.modifiedWidth,
-        child: Padding(
-          padding: const EdgeInsets.only(left: ImportTableMetrics.gap),
-          child: modified,
+      if (dated case (:final modified, :final size)) ...[
+        SizedBox(
+          width: metrics.modifiedWidth,
+          child: Padding(
+            padding: const EdgeInsets.only(left: ImportTableMetrics.gap),
+            child: modified,
+          ),
         ),
-      ),
-      SizedBox(width: metrics.sizeWidth, child: size),
+        SizedBox(width: metrics.sizeWidth, child: size),
+      ],
       SizedBox(width: metrics.resolutionWidth, child: resolution),
       for (var index = 0; index < columns.length; index += 1)
         cell(columns[index], metrics.columnWidths[index]),
@@ -634,12 +641,14 @@ class _FileCells extends StatelessWidget {
           Text(row.extension, maxLines: 1, style: dim),
         ],
       ),
-      modified: Text(row.modified, style: dim, maxLines: 1),
-      size: Text(
-        row.size,
-        style: dim,
-        maxLines: 1,
-        textAlign: TextAlign.right,
+      dated: (
+        modified: Text(row.modified, style: dim, maxLines: 1),
+        size: Text(
+          row.size,
+          style: dim,
+          maxLines: 1,
+          textAlign: TextAlign.right,
+        ),
       ),
       resolution: _resolution(dim),
       cell: (column, width) => _OptionCell(
@@ -964,12 +973,14 @@ class _ImportFileTableState extends State<ImportFileTable> {
         AppText.strings.commonNameField,
         style: dim,
       ),
-      modified: Text(AppText.strings.imModified, style: dim, maxLines: 1),
-      size: Text(
-        AppText.strings.imSize,
-        style: dim,
-        maxLines: 1,
-        textAlign: TextAlign.right,
+      dated: (
+        modified: Text(AppText.strings.imModified, style: dim, maxLines: 1),
+        size: Text(
+          AppText.strings.imSize,
+          style: dim,
+          maxLines: 1,
+          textAlign: TextAlign.right,
+        ),
       ),
       resolution: Text(
         AppText.strings.imResolution,

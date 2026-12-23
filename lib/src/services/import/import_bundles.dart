@@ -189,6 +189,11 @@ final class ImportBundles {
   final Map<String, int> _in = {};
   int _made = 0;
 
+  /// How many times rows were put in a bundle or out of one: what is read by
+  /// which stand together is read anew when it has moved on.
+  int get moves => _moves;
+  int _moves = 0;
+
   /// Every bundle, in the order they were made.
   Iterable<ImportBundle> get all => _bundles.values;
 
@@ -205,6 +210,7 @@ final class ImportBundles {
 
   /// The rows at [keys] put in [bundle] — null, out of any.
   void put(Iterable<String> keys, int? bundle) {
+    _moves += 1;
     for (final key in keys) {
       if (bundle == null || !_bundles.containsKey(bundle)) {
         _in.remove(key);
@@ -222,8 +228,8 @@ final class ImportBundles {
 
   /// [id]'s rows let out of it, and it gone.
   void dissolve(int id) {
-    _in.removeWhere((_, bundle) => bundle == id);
     _bundles.remove(id);
+    put(_in.keys.where((key) => _in[key] == id).toList(), null);
   }
 
   /// The rows at [keys] gone from the window, and with them the bundles they

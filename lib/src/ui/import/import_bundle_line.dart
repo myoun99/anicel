@@ -276,8 +276,6 @@ class _BundleCells extends StatelessWidget {
         targets: targets,
         ink: ink,
       ),
-      modified: const SizedBox.shrink(),
-      size: const SizedBox.shrink(),
       resolution: Text(
         line.count,
         key: ValueKey<String>('import-bundle-count-$path'),

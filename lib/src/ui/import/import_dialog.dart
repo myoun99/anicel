@@ -516,6 +516,23 @@ class _RunningLine implements ValueListenable<String> {
 /// in any column froze the label its name had said until then.
 typedef _RowAnswers = ({ImportFileSettings settings, LayerMarkEdit label});
 
+/// What the names of the files handed in say: a picture's run by its names
+/// alone, before a size has been asked of it, with where each picture beside
+/// it stands — a run's pictures are read at the paths its names were found
+/// at — and, as they are measured, what their sizes leave of it.
+final class _NamesRead {
+  _NamesRead(this.names, {required this.moves});
+
+  final NamesByBundle names;
+
+  /// The [ImportBundles.moves] they were read at.
+  final int moves;
+
+  /// Each listed picture's run once every picture of it is measured, by its
+  /// pool key.
+  final Map<String, PictureRun?> measuredRuns = {};
+}
+
 /// Which question the 「옵션」 column asks a row.
 enum _OptionAsked {
   /// A Photoshop document's: its layers kept, or merged.
@@ -764,11 +781,11 @@ class _ImportDialogState extends State<ImportDialog> {
   Map<String, CelsBesideSpot>? _besideOthers;
 
   Map<String, CelsBesideSpot> _piecesBesideOthers() {
-    final runs = <(int?, List<RunPicture>), Map<String, PicturesOfARow>>{};
+    final runs = <List<RunPicture>, Map<String, PicturesOfARow>>{};
     for (final path in _listedFiles) {
       if (_namedRunOf(path) case final run?) {
         if (_onColumnsOfASheet(path) case final pictures?) {
-          (runs[(_bundles.of(path)?.id, run.pictures)] ??= {})[path] = pictures;
+          (runs[run.pictures] ??= {})[path] = pictures;
         }
       }
     }
@@ -1126,16 +1143,31 @@ class _ImportDialogState extends State<ImportDialog> {
   /// The file names of each folder a picked picture lives in, read ONCE.
   final Map<String, List<String>?> _folderNames = {};
 
-  /// What the names of the files handed in say — a picture's run by its names
-  /// alone among them, before a size has been asked of it, with where each
-  /// picture beside it stands: a run's pictures are read at the paths its
-  /// names were found at. Null, to be read anew, when a file is handed in.
-  NamesHandedIn? _names;
+  /// What the names of the files handed in say ([_NamesRead]). Null, to be
+  /// read anew, when a file is handed in ([_handIn]) or what they are read by
+  /// has changed ([_readRunsAgain]).
+  _NamesRead? _namesRead;
 
-  /// Each listed picture's run once every picture of it is measured — by
-  /// its pool key, as [_names] — which nothing changes after but a file
-  /// handed in ([_handIn]) and what they are read by ([_readRunsAgain]).
-  final Map<String, PictureRun?> _measuredRuns = {};
+  /// [_namesRead], by the letters the work reads a correction by now —
+  /// settings that come in with the files can change them — and by the bundle
+  /// each file stands in now.
+  _NamesRead get _names {
+    final read = _namesRead;
+    final work = _letters;
+    return read != null &&
+            read.names.work == work &&
+            read.moves == _bundles.moves
+        ? read
+        : _namesRead = _NamesRead(
+            NamesByBundle(
+              _files,
+              bundleOf: (path) => _bundles.of(path)?.id,
+              work: work,
+              listedIn: _onlyPicked ? (_) => null : _namesIn,
+            ),
+            moves: _bundles.moves,
+          );
+  }
 
   /// [path]'s run as the pictures beside it name it
   /// ([PickedFileNames.run]).
@@ -1145,20 +1177,8 @@ class _ImportDialogState extends State<ImportDialog> {
   String _runPicturePath(String path, RunPicture picture) =>
       _namesOf(path).among.at[picture.file]!;
 
-  /// What [path]'s names say ([_names]) — by the letters the work reads a
-  /// correction by now: settings that come in with it can change them.
-  PickedFileNames _namesOf(String path) {
-    final read = _names;
-    final work = _letters;
-    final names = read != null && read.work == work
-        ? read
-        : _names = NamesHandedIn(
-            _files,
-            work: work,
-            listedIn: _onlyPicked ? (_) => null : _namesIn,
-          );
-    return names.of(path);
-  }
+  /// What [path]'s names say ([_names]).
+  PickedFileNames _namesOf(String path) => _names.names.of(path);
 
   /// The names of the files in [folder], read once ([_folderNames]).
   List<String>? _namesIn(String folder) => _folderNames.putIfAbsent(folder, () {
@@ -1174,13 +1194,12 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// [paths] listed as files handed in, each asked of ([_probe]) once all
   /// of them are: a picture runs with the ones handed in beside it
-  /// ([NamesHandedIn]), so the runs read before them are read again. They stand
+  /// ([NamesByBundle]), so the runs read before them are read again. They stand
   /// in the bundle [into] — one that is listed already, where it does.
   void _handIn(Iterable<String> paths, {int? into}) {
     _bundles.put(paths.where((path) => !_files.contains(path)).toList(), into);
     _files.addAll(paths);
-    _names = null;
-    _measuredRuns.clear();
+    _namesRead = null;
     paths.forEach(_probe);
   }
 
@@ -1190,8 +1209,7 @@ class _ImportDialogState extends State<ImportDialog> {
   void _readRunsAgain(VoidCallback change) {
     setState(() {
       change();
-      _names = null;
-      _measuredRuns.clear();
+      _namesRead = null;
     });
     _files.forEach(_probeRun);
   }
@@ -1279,8 +1297,9 @@ class _ImportDialogState extends State<ImportDialog> {
   /// its pictures' sizes hold ([sameSizeRunOf]).
   PictureRun? _numberedRunOf(String path) {
     final key = normalizedMediaPath(path);
-    if (_measuredRuns.containsKey(key)) {
-      return _measuredRuns[key];
+    final measured = _names.measuredRuns;
+    if (measured.containsKey(key)) {
+      return measured[key];
     }
     final named = _namedRunOf(path);
     if (named == null) {
@@ -1293,7 +1312,7 @@ class _ImportDialogState extends State<ImportDialog> {
     if (!sizeKeys.values.every(_pictureSizeRead)) {
       return named;
     }
-    return _measuredRuns[key] = sameSizeRunOf(
+    return measured[key] = sameSizeRunOf(
       named,
       mediaFileName(path),
       (file) => _pictureSizeOf(sizeKeys[file]!),
@@ -1610,22 +1629,20 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 「A1–A5」 a dozen frames on; ↩️then as no row until they were measured.
   Map<String, List<String>> get _fileRows {
     final rows = <String, List<String>>{};
-    // By the bundle too: what stands in one is brought by a row in it.
-    final bringer = <({int? bundle, String path}), String>{};
+    final bringer = <String, String>{};
     for (final path in _files) {
-      final bundle = _bundles.of(path)?.id;
-      if (bringer[(bundle: bundle, path: normalizedMediaPath(path))]
-          case final row? when _placing(path)) {
+      if (bringer[normalizedMediaPath(path)] case final row?
+          when _placing(path)) {
         rows[row]!.add(path);
         continue;
       }
       final run = _runOf(path);
       rows[path] = [];
       for (final picture in run?.pictures ?? const <RunPicture>[]) {
-        bringer.putIfAbsent((
-          bundle: bundle,
-          path: normalizedMediaPath(_runPicturePath(path, picture)),
-        ), () => path);
+        bringer.putIfAbsent(
+          normalizedMediaPath(_runPicturePath(path, picture)),
+          () => path,
+        );
       }
     }
     return rows;
@@ -3067,15 +3084,23 @@ class _ImportDialogState extends State<ImportDialog> {
         onReading: fileReport.reading,
       );
     }
-    return _placePicture(into, path, fileReport, sourcePath: sourcePath);
+    return _placePicture(
+      into,
+      path,
+      fileReport,
+      row: path,
+      sourcePath: sourcePath,
+    );
   }
 
   /// A picture through a picture's door, as [into] says — the ordinary
-  /// image path, and a run's span that keeps one picture ([_placeRun]).
+  /// image path, and a run's span that keeps one picture ([_placeRun]) —
+  /// its name read as those [row] brings are.
   Future<bool> _placePicture(
     _Landing into,
     String picture,
     _FileReport fileReport, {
+    required String row,
     String? sourcePath,
   }) => into.session.importDoors.importImageFile(
     path: picture,
@@ -3084,7 +3109,8 @@ class _ImportDialogState extends State<ImportDialog> {
     fit: into.settings.fit,
     pictureKind: into.settings.pictureKind,
     mark: into.settings.mark,
-    letters: _namesOf(picture).lettersOf(
+    letters: _namesOf(row).among.lettersOf(
+      mediaFileName(picture),
       into.session.projectSettings.labelWords.letters,
     ),
     copyIntoProject: into.settings.mode == ImportFileMode.keepInside,
@@ -3112,7 +3138,7 @@ class _ImportDialogState extends State<ImportDialog> {
       return false;
     }
     if (files.length == 1 && _togetherRunOf(path) == null) {
-      return _placePicture(into, files.single.path, fileReport);
+      return _placePicture(into, files.single.path, fileReport, row: path);
     }
     final name = _rowNameOf(
       path,
@@ -4298,7 +4324,7 @@ class _ImportDialogState extends State<ImportDialog> {
       _placing(path) &&
       !_isApart(path) &&
       _namedRunOf(path) != null &&
-      !_measuredRuns.containsKey(normalizedMediaPath(path));
+      !_names.measuredRuns.containsKey(normalizedMediaPath(path));
 
   /// Whether [path]'s row is asked what kind of layer its pictures come in
   /// as: a placed picture — a picture file's or a PDF's — that lands as a
@@ -4343,11 +4369,11 @@ class _ImportDialogState extends State<ImportDialog> {
   /// the row and the cell a drop aimed at ([_spotLabel]).
   ///
   /// ⚠️How long is THIS SESSION'S PICK, not the user's word: an eight-letter
-  /// row with a three-digit cell — and a new cut of a three-digit number with
-  /// the size a bundle makes it at, in every window: the column is as wide
-  /// whatever the window was opened for. The app's cut takes a word's END, so
-  /// a longer name loses its cell first — the cost the answer was given with.
-  /// One list to change.
+  /// row with a three-digit cell — and what a bundle's line says of one: a new
+  /// cut of a three-digit number with the size it is made at, and a folder.
+  /// All in every window: the column is as wide whatever the window was opened
+  /// for. The app's cut takes a word's END, so a longer name loses its cell
+  /// first — the cost the answer was given with. One list to change.
   List<String> get _placeRoom => [
     AppText.strings.imIntoRowCell('ABCDEFGH', 999),
     AppText.strings.imIntoBlankCelsOf('ABCDEFGH'),
@@ -4355,6 +4381,7 @@ class _ImportDialogState extends State<ImportDialog> {
       AppText.strings.imIntoNewCutOf('999'),
       const CanvasSize(width: 9999, height: 9999),
     ),
+    AppText.strings.imIntoCutsNewFolder,
   ];
 
   /// Where each file goes: a new layer, a new cut, a new project (I-156) —
@@ -4618,7 +4645,7 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   /// Whether a picked picture comes in alone, or with the numbered run its
-  /// folder holds it in ([NamesHandedIn]).
+  /// folder holds it in ([NamesByBundle]).
   ///
   /// 🗣️I-216-Q1 = 3 (유저 2026-12-10 「둘 다」 — 「추가로 선택한 파일만? 버튼있어서
   /// 안묶고 내가 직접 선택해서 넣은거만 존재하게」): a pill of its own place on

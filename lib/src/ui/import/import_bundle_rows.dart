@@ -125,7 +125,6 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
 
   String _intoOf(ImportBundle bundle, _BundlesOwnCut cut) {
     final strings = AppText.strings;
-    final name = bundle.name;
     return switch (bundle.kind) {
       ImportBundleKind.cut => switch (cut.own) {
         final there? => _window._sheetRows.seats.existing(there),
@@ -137,10 +136,11 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
         ),
       },
       ImportBundleKind.newProject => _kindLabel(bundle.kind),
-      ImportBundleKind.folder when name.isEmpty => strings.imIntoCutsNewFolder,
-      ImportBundleKind.folder => strings.imIntoCutsFolder(name),
-      ImportBundleKind.media when name.isEmpty => strings.imIntoMediaNewFolder,
-      ImportBundleKind.media => strings.imIntoMediaFolder(name),
+      // Its line says the folder's name. ↩️Said here too, the word was cut
+      // short in every language, however wide the window (검증/메인PC
+      // 2026-12-24 on I-233).
+      ImportBundleKind.folder => strings.imIntoCutsNewFolder,
+      ImportBundleKind.media => strings.imIntoMediaNewFolder,
     };
   }
 

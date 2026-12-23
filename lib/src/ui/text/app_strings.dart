@@ -2271,8 +2271,7 @@ enum AppStrings {
   String get imEmptyBundle => _s('imEmptyBundle');
   String imBundleCount(int count) =>
       _s('imBundleCountTemplate').replaceAll('{n}', '$count');
-  String imBundleRows(int count) =>
-      _s('imBundleRowsTemplate').replaceAll('{n}', '$count');
+  String imBundleRows(int count) => _count('imBundleRows', count);
   String get imBundleNumber => _s('imBundleNumber');
   String get imLetOutOfBundle => _s('imLetOutOfBundle');
   String imIntoThatCut(String name) =>
@@ -2285,11 +2284,7 @@ enum AppStrings {
           .replaceAll('{count}', '$count');
   String imIntoNewCutOf(String name) =>
       _s('imIntoNewCutTemplate').replaceAll('{name}', name);
-  String imIntoCutsFolder(String name) =>
-      _s('imIntoCutsFolderTemplate').replaceAll('{name}', name);
   String get imIntoCutsNewFolder => _s('imIntoCutsNewFolder');
-  String imIntoMediaFolder(String name) =>
-      _s('imIntoMediaFolderTemplate').replaceAll('{name}', name);
   String get imIntoMediaNewFolder => _s('imIntoMediaNewFolder');
   String imFolderHasNoFile(String name) =>
       _s('imFolderHasNoFileTemplate').replaceAll('{name}', name);
@@ -4346,15 +4341,14 @@ enum AppStrings {
     'imBundle': 'Bundle',
     'imEmptyBundle': 'Empty bundle',
     'imBundleCountTemplate': '{n} bundles',
-    'imBundleRowsTemplate': '{n} rows',
+    'imBundleRows': '{n} rows',
+    'imBundleRowsOne': '{n} row',
     'imBundleNumber': 'Number',
     'imLetOutOfBundle': 'Unbundle',
     'imIntoThatCutTemplate': 'Existing cut {name}',
     'imIntoOneOfThoseCutsTemplate': 'Existing {place} of {count}: cut {name}',
     'imIntoNewCutTemplate': 'New cut {name}',
-    'imIntoCutsFolderTemplate': 'Folder “{name}” in the current cut',
     'imIntoCutsNewFolder': 'New folder in the current cut',
-    'imIntoMediaFolderTemplate': 'Media folder “{name}”',
     'imIntoMediaNewFolder': 'New media folder',
     'imFolderHasNoFileTemplate': '{name}: no files directly in this folder.',
     'imPictureAndSound': 'Picture + sound',
@@ -7004,15 +6998,14 @@ enum AppStrings {
     'imBundle': 'まとめ',
     'imEmptyBundle': '空のまとめ',
     'imBundleCountTemplate': 'まとめ{n}個',
-    'imBundleRowsTemplate': '{n}行',
+    'imBundleRows': '{n}行',
+    'imBundleRowsOne': '{n}行',
     'imBundleNumber': '番号',
     'imLetOutOfBundle': 'まとめを解除',
     'imIntoThatCutTemplate': '既存のカット {name}',
     'imIntoOneOfThoseCutsTemplate': '{count}つ中{place}番目のカット {name}',
     'imIntoNewCutTemplate': '新規カット {name}',
-    'imIntoCutsFolderTemplate': '現在のカットの「{name}」フォルダー',
     'imIntoCutsNewFolder': '現在のカットの新規フォルダー',
-    'imIntoMediaFolderTemplate': 'メディアの「{name}」フォルダー',
     'imIntoMediaNewFolder': 'メディアの新規フォルダー',
     'imFolderHasNoFileTemplate': '{name}: このフォルダーの直下にファイルがありません。',
     'imPictureAndSound': '絵 + 音',
@@ -9804,15 +9797,14 @@ enum AppStrings {
     'imBundle': '묶음',
     'imEmptyBundle': '빈 묶음',
     'imBundleCountTemplate': '묶음 {n}',
-    'imBundleRowsTemplate': '{n}줄',
+    'imBundleRows': '{n}줄',
+    'imBundleRowsOne': '{n}줄',
     'imBundleNumber': '번호',
     'imLetOutOfBundle': '묶음 풀기',
     'imIntoThatCutTemplate': '있는 컷 {name}에',
     'imIntoOneOfThoseCutsTemplate': '{count}개 중 {place}번째 컷 {name}에',
     'imIntoNewCutTemplate': '새 컷 {name}',
-    'imIntoCutsFolderTemplate': '현재 컷의 「{name}」 폴더',
     'imIntoCutsNewFolder': '현재 컷의 새 폴더',
-    'imIntoMediaFolderTemplate': '미디어의 「{name}」 폴더',
     'imIntoMediaNewFolder': '미디어의 새 폴더',
     'imFolderHasNoFileTemplate': '{name}: 이 폴더 바로 안에 파일이 없습니다.',
     'imPictureAndSound': '그림 + 소리',
@@ -12792,15 +12784,14 @@ enum AppStrings {
     'imBundle': 'Groupe',
     'imEmptyBundle': 'Groupe vide',
     'imBundleCountTemplate': '{n} groupes',
-    'imBundleRowsTemplate': '{n} lignes',
+    'imBundleRows': '{n} lignes',
+    'imBundleRowsOne': '{n} ligne',
     'imBundleNumber': 'Numéro',
     'imLetOutOfBundle': 'Dégrouper',
     'imIntoThatCutTemplate': 'Plan existant {name}',
-    'imIntoOneOfThoseCutsTemplate': 'Le {place} sur {count} : plan {name}',
+    'imIntoOneOfThoseCutsTemplate': 'N° {place} sur {count} : plan {name}',
     'imIntoNewCutTemplate': 'Nouveau plan {name}',
-    'imIntoCutsFolderTemplate': 'Dossier « {name} » du plan actuel',
     'imIntoCutsNewFolder': 'Nouveau dossier du plan actuel',
-    'imIntoMediaFolderTemplate': 'Dossier « {name} » des médias',
     'imIntoMediaNewFolder': 'Nouveau dossier des médias',
     'imFolderHasNoFileTemplate':
         '{name} : aucun fichier directement dans ce dossier.',
@@ -15549,15 +15540,14 @@ enum AppStrings {
     'imBundle': '成组',
     'imEmptyBundle': '空分组',
     'imBundleCountTemplate': '{n} 个分组',
-    'imBundleRowsTemplate': '{n} 行',
+    'imBundleRows': '{n} 行',
+    'imBundleRowsOne': '{n} 行',
     'imBundleNumber': '编号',
     'imLetOutOfBundle': '解散分组',
     'imIntoThatCutTemplate': '现有镜头 {name}',
     'imIntoOneOfThoseCutsTemplate': '{count} 个中第 {place} 个镜头 {name}',
     'imIntoNewCutTemplate': '新镜头 {name}',
-    'imIntoCutsFolderTemplate': '当前镜头的“{name}”文件夹',
     'imIntoCutsNewFolder': '当前镜头的新文件夹',
-    'imIntoMediaFolderTemplate': '媒体的“{name}”文件夹',
     'imIntoMediaNewFolder': '媒体的新文件夹',
     'imFolderHasNoFileTemplate': '{name}：该文件夹下没有直接存放的文件。',
     'imPictureAndSound': '画面 + 声音',
@@ -18198,15 +18188,14 @@ enum AppStrings {
     'imBundle': '群組',
     'imEmptyBundle': '空群組',
     'imBundleCountTemplate': '{n} 個群組',
-    'imBundleRowsTemplate': '{n} 列',
+    'imBundleRows': '{n} 列',
+    'imBundleRowsOne': '{n} 列',
     'imBundleNumber': '編號',
     'imLetOutOfBundle': '解散群組',
     'imIntoThatCutTemplate': '現有鏡頭 {name}',
     'imIntoOneOfThoseCutsTemplate': '{count} 個中第 {place} 個鏡頭 {name}',
     'imIntoNewCutTemplate': '新鏡頭 {name}',
-    'imIntoCutsFolderTemplate': '目前鏡頭的「{name}」資料夾',
     'imIntoCutsNewFolder': '目前鏡頭的新資料夾',
-    'imIntoMediaFolderTemplate': '媒體的「{name}」資料夾',
     'imIntoMediaNewFolder': '媒體的新資料夾',
     'imFolderHasNoFileTemplate': '{name}：這個資料夾底下沒有直接存放的檔案。',
     'imPictureAndSound': '畫面 + 聲音',

@@ -110,7 +110,6 @@ class _SheetsSeats {
     numbers: [for (final key in _its._keysIn(null)) _its._sheetOf(key).cut],
   );
 
-  /// The project's cuts by their numbers.
   /// [cut] as a bundle's line names it: which one it is, where others are
   /// called the same (판단 = 관제 2026-12-23).
   String existing(Cut cut) {
@@ -120,6 +119,7 @@ class _SheetsSeats {
         : AppText.strings.imIntoThatCut(cut.name);
   }
 
+  /// The project's cuts by their numbers.
   CutsByNumber get _cuts => _cutsRead ??= CutsByNumber(
     _its.session.repository.requireProject().tracks.expand(
       (track) => track.cuts,
