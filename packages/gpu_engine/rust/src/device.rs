@@ -1233,11 +1233,11 @@ impl Engine {
         queue: wgpu::Queue,
     ) -> Option<Self> {
         let refusals = Refusals::default();
-        let thread = EngineThread::start()?;
-        let polls = EngineThread::start()?;
-        let tells = EngineThread::start()?;
-        let compiling = EngineThread::start_many(compiling_threads())?;
-        let pages = EngineThread::start()?;
+        let thread = EngineThread::start("a body")?;
+        let polls = EngineThread::start("a poll")?;
+        let tells = EngineThread::start("a tell")?;
+        let compiling = EngineThread::start_many(compiling_threads(), "a compile")?;
+        let pages = EngineThread::start("a page's work")?;
         let thread = thread.losing(&refusals, &[&pages, &polls, &compiling]);
         let pages = pages.losing(&refusals, &[&thread, &polls, &compiling]);
         let no_page = device.create_buffer(&wgpu::BufferDescriptor {
@@ -1456,6 +1456,7 @@ impl Engine {
     /// `work`, run on the thread a pool's pages are made on ([`Engine`]'s
     /// `pages`) in its turn, its caller waiting for none of it — dropped
     /// unrun where that thread is gone ([`EngineThread::post`]).
+    #[track_caller]
     pub(crate) fn pages_posted(&self, work: impl FnOnce() + Send + 'static) {
         self.pages.post(work);
     }
@@ -1609,13 +1610,14 @@ impl Engine {
     /// (`kernels::shared`, `Kernel::pipeline`), so it is here that a body
     /// leaves the engine's thread to the bodies behind it
     /// ([`EngineThread::stands_aside`]).
+    #[track_caller]
     pub(crate) fn compiling<T: Send + 'static>(
         &self,
         work: impl FnOnce(&CompilerTurn) -> T + Send + 'static,
     ) -> T {
-        let compiles = Arc::clone(&self.compiles);
+        let (compiles, by) = (Arc::clone(&self.compiles), Location::caller());
         self.thread.stands_aside(|| {
-            self.compiling.run(move || work(&CompilerTurn(compiles))).expect("the engine's thread")
+            self.compiling.run_by(by, move || work(&CompilerTurn(compiles))).expect("the engine's thread")
         })
     }
 
@@ -2350,7 +2352,7 @@ impl Poll {
     /// and all before it — everything submitted, where none is named.
     fn asked_till(polls: &EngineThread, device: &wgpu::Device, till: Option<wgpu::SubmissionIndex>) -> Self {
         let device = device.clone();
-        let answer = polls.asked(move || polled(&device, till)).ok_or_else(last_error);
+        let answer = polls.asked(Location::caller(), move || polled(&device, till)).ok_or_else(last_error);
         Self { asked: Instant::now(), answer }
     }
 
@@ -2617,14 +2619,30 @@ pub(crate) fn storage_texture(
 /// caller waits ([`EngineThread`]) — its failure, if it fails, the caller's
 /// last error.
 fn opened(open: impl FnOnce() -> Option<Engine> + Send + 'static) -> *mut Engine {
-    let made = EngineThread::start()
+    let made = EngineThread::start("an opening")
         .and_then(|thread| thread.run(move || open().ok_or_else(last_error)))
         .and_then(|opened| opened.map_or_else(fail, Some));
     made.map_or(std::ptr::null_mut(), Engine::boxed)
 }
 
-/// Work for an [`EngineThread`].
-type Job = Box<dyn FnOnce() + Send>;
+/// Work for an [`EngineThread`], and where it was handed over.
+struct Job {
+    by: &'static Location<'static>,
+    work: Box<dyn FnOnce() + Send>,
+}
+
+/// A job a thread took and is not through with ([`Turns::received`]).
+struct UnderWay {
+    number: u64,
+    by: &'static Location<'static>,
+    since: Instant,
+}
+
+impl std::fmt::Display for UnderWay {
+    fn fmt(&self, into: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(into, "from {} for {:.1?}", self.by, self.since.elapsed())
+    }
+}
 
 /// Where a job a caller waits for stands ([`EngineThread::run_lent_within`]):
 /// handed, not yet begun.
@@ -3000,6 +3018,13 @@ struct Turns {
     /// The jobs taken in all: whether its threads go on
     /// ([`EngineThread::run_lent_within`]).
     taken: u64,
+    /// Those of them no thread is through with: what an engine that takes
+    /// no step stands in ([`EngineThread::stands_in`]). ↩️Till 2026-12-23
+    /// only who waited was told: 🔬main PC, a landing gate's crate run, 844
+    /// red behind one job past the 30 s, and nothing said whose.
+    under_way: Vec<UnderWay>,
+    /// What a job of these is, in a word ([`EngineThread::start_many`]).
+    job: &'static str,
     /// Whether no job is handed here again: a thread that waits for a turn
     /// ends.
     over: bool,
@@ -3017,16 +3042,25 @@ impl Turns {
         }
     }
 
-    /// A thread that holds a turn has taken a job.
+    /// A thread that holds a turn has taken a job, handed over `by` there:
+    /// its number, to say it is through by ([`Self::through`]).
     ///
     /// ⚠️A count that ran short stays at none and is not a panic: here a
     /// panic ends a thread that takes the engine's jobs, and every caller
     /// after it waits for good. Short, the count leaves a turn left to its
     /// leaver alone, which the pins of a body behind a wait say by name.
-    fn received(shared: &(Mutex<Self>, Condvar)) {
+    fn received(shared: &(Mutex<Self>, Condvar), by: &'static Location<'static>) -> u64 {
         let mut turns = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
         turns.queued = turns.queued.saturating_sub(1);
         turns.taken = turns.taken.wrapping_add(1);
+        let number = turns.taken;
+        turns.under_way.push(UnderWay { number, by, since: Instant::now() });
+        number
+    }
+
+    /// Its thread is through with the job `number` ([`Self::received`]).
+    fn through(shared: &(Mutex<Self>, Condvar), number: u64) {
+        shared.0.lock().unwrap_or_else(PoisonError::into_inner).under_way.retain(|job| job.number != number);
     }
 
     /// The jobs its threads have taken in all ([`Self::received`]).
@@ -3158,20 +3192,20 @@ enum Turn {
 }
 
 impl EngineThread {
-    fn start() -> Option<Self> {
-        Self::start_many(1)
+    fn start(job: &'static str) -> Option<Self> {
+        Self::start_many(1, job)
     }
 
     /// `count` threads that take what is handed to them in turn, each the
-    /// next job once it is through with its own.
-    fn start_many(count: usize) -> Option<Self> {
+    /// next once it is through with its own — `job` each of it, in a word.
+    fn start_many(count: usize, job: &'static str) -> Option<Self> {
         let (jobs, asked) = mpsc::channel::<Job>();
         let started = Self {
             jobs,
             number: THREAD_NUMBERS.fetch_add(1, Ordering::Relaxed),
             ended: Arc::default(),
             asked: Arc::new(Mutex::new(asked)),
-            turns: Arc::default(),
+            turns: Arc::new((Mutex::new(Turns { job, ..Turns::default() }), Condvar::new())),
             took: Arc::default(),
             refusals: Refusals::default(),
             beside: Vec::new(),
@@ -3202,6 +3236,21 @@ impl EngineThread {
             .fold(Turns::taken_so_far(&self.turns), |steps, turns| steps.wrapping_add(Turns::taken_so_far(turns)))
     }
 
+    /// What its engine stands in: each job taken here or beside it that no
+    /// thread is through with, the longest under way first.
+    fn stands_in(&self) -> String {
+        let mut under_way: Vec<(Instant, String)> = Vec::new();
+        for turns in std::iter::once(&self.turns).chain(&self.beside) {
+            let turns = turns.0.lock().unwrap_or_else(PoisonError::into_inner);
+            under_way.extend(turns.under_way.iter().map(|under| (under.since, format!("{} {under}", turns.job))));
+        }
+        under_way.sort_by_key(|(since, _)| *since);
+        if under_way.is_empty() {
+            return "nothing".to_owned();
+        }
+        under_way.into_iter().map(|(_, job)| job).collect::<Vec<_>>().join(", ")
+    }
+
     /// One more thread for this one's jobs, `turn` its own from the first
     /// — held, or to be waited for ([`Turns`]): it takes the jobs by the
     /// turn it holds, each the next once it is through with its own, till
@@ -3217,11 +3266,12 @@ impl EngineThread {
             TURN.set(turn);
             while TURN.get() == Turn::Held || Turns::taken(&turns) {
                 let next = asked.lock().unwrap_or_else(PoisonError::into_inner).recv();
-                let Ok(job) = next else {
+                let Ok(Job { by, work }) = next else {
                     return Turns::over(&turns);
                 };
-                Turns::received(&turns);
-                job();
+                let number = Turns::received(&turns, by);
+                work();
+                Turns::through(&turns, number);
                 // Where the job did not say so itself: no caller waited
                 // for it.
                 Turns::back(&turns);
@@ -3314,7 +3364,7 @@ impl EngineThread {
             // `a_body_back_from_its_wait_has_the_turn_a_thread_kept_for_its_next_job`
             // turns red at its 20 s.
             drop(turns);
-            self.hands(Box::new(|| {}));
+            self.hands(Location::caller(), Box::new(|| {}));
             turns = book.lock().unwrap_or_else(PoisonError::into_inner);
         }
         while turns.free == 0 && !turns.over {
@@ -3330,12 +3380,12 @@ impl EngineThread {
         waited
     }
 
-    /// Hands `job` to this one's threads, behind every one handed before
-    /// it — and to the turn a job that waits left free, where one did
-    /// ([`Turns`]).
-    fn hands(&self, job: Job) {
+    /// Hands `work`, asked `by` there, to this one's threads, behind every
+    /// one handed before it — and to the turn a job that waits left free,
+    /// where one did ([`Turns`]).
+    fn hands(&self, by: &'static Location<'static>, work: Box<dyn FnOnce() + Send>) {
         Turns::handed(&self.turns);
-        let _ = self.jobs.send(job);
+        let _ = self.jobs.send(Job { by, work });
     }
 
     /// Whether the calling thread is this one — one of these, where they
@@ -3372,19 +3422,30 @@ impl EngineThread {
     /// What `work` answers, run on this thread while the caller waits —
     /// where it is, on this thread already: a body's submit
     /// ([`Self::run_lent`]), which handed over would wait for itself.
+    #[track_caller]
     fn run<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-        match self.asked(work)?.recv() {
+        self.run_by(Location::caller(), work)
+    }
+
+    /// [`Self::run`], asked `by` there.
+    fn run_by<T: Send + 'static>(
+        &self,
+        by: &'static Location<'static>,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<T> {
+        match self.asked(by, work)?.recv() {
             Ok(worked) => Some(worked),
             Err(error) => fail(format!("the engine's thread never answered: {error}")),
         }
     }
 
-    /// What answers what `work` answers once this thread has run it — where
-    /// it is asked, on this thread already — for the caller to wait for as
-    /// long as it will: none where the thread is gone (the last error),
-    /// and no answer where it ended under `work`.
+    /// What answers what `work`, asked `by` there, answers once this thread
+    /// has run it — where it is asked, on this thread already — for the
+    /// caller to wait for as long as it will: none where the thread is gone
+    /// (the last error), and no answer where it ended under `work`.
     fn asked<T: Send + 'static>(
         &self,
+        by: &'static Location<'static>,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Option<mpsc::Receiver<T>> {
         if self.ended.load(Ordering::Acquire) {
@@ -3397,7 +3458,7 @@ impl EngineThread {
         if self.is_here() {
             job();
         } else {
-            self.hands(Box::new(job));
+            self.hands(by, Box::new(job));
         }
         Some(answered)
     }
@@ -3427,14 +3488,15 @@ impl EngineThread {
                 ended.store(true, Ordering::Release);
             }
         };
-        self.hands(Box::new(job));
+        self.hands(by, Box::new(job));
     }
 
     /// Hands `work` to this thread and returns, the caller waiting for
     /// none of it. Dropped unrun where the thread is gone.
+    #[track_caller]
     fn post(&self, work: impl FnOnce() + Send + 'static) {
         if !self.ended.load(Ordering::Acquire) {
-            self.hands(Box::new(self.till_it_ends((), move |()| work())));
+            self.hands(Location::caller(), Box::new(self.till_it_ends((), move |()| work())));
         }
     }
 
@@ -3528,8 +3590,8 @@ impl EngineThread {
             // the job reads nothing it borrows (`begins`, its own): what the
             // job reads outlives it, in one thread's hands at a time, as
             // what a call is handed.
-            let job = unsafe { std::mem::transmute::<Box<dyn FnOnce() + '_>, Job>(job) };
-            self.hands(job);
+            let job = unsafe { std::mem::transmute::<Box<dyn FnOnce() + '_>, Box<dyn FnOnce() + Send>>(job) };
+            self.hands(by, job);
         }
         let mut steps = self.steps();
         while waited.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout) {
@@ -3569,7 +3631,8 @@ impl EngineThread {
             std::mem::forget(work);
             callers.put();
         }
-        self.refusals.lose(format!("it took no step within {limit:?}, a body asked at {by} waiting"));
+        let stands_in = self.stands_in();
+        self.refusals.lose(format!("it took no step within {limit:?}, a body asked at {by} waiting; under way: {stands_in}"));
         let _: Option<()> = self.refusals.told();
         T::unanswered()
     }
@@ -3580,6 +3643,7 @@ impl EngineThread {
     /// the thread ([`Self::ended`]), as a body is run: it is let go of
     /// nowhere else. A drop that panics there ends the thread as the
     /// driver's own work does — no caller is left to take the panic.
+    #[track_caller]
     fn lets_go<T: 'static>(&self, kept: T) {
         if self.is_here() {
             return drop(kept);
@@ -3590,7 +3654,7 @@ impl EngineThread {
                 ended.store(true, Ordering::Release);
             }
         };
-        self.hands(Box::new(job));
+        self.hands(Location::caller(), Box::new(job));
     }
 }
 
@@ -5319,6 +5383,70 @@ mod tests {
         assert!(!runs.load(Ordering::SeqCst), "the body taken back ran");
     }
 
+    // 🚨An engine taken for gone says what it stood in: each job under way,
+    // where it was handed over and for how long — a compile beside it by
+    // name. ↩️Only who waited was told (till 2026-12-23): 🔬main PC, a
+    // landing gate's crate run, 844 red behind one job past the 30 s, and
+    // whose it was could not be read.
+    #[test]
+    fn an_engine_taken_for_gone_says_what_it_stood_in_and_for_how_long() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        // One that is through is under way no more.
+        let through = line!() + 1;
+        assert_eq!(engine.thread.run(|| 3), Some(3));
+        let (hold, held) = mpsc::channel::<()>();
+        let (compiles, compiled) = mpsc::channel::<()>();
+        let compile = line!() + 1;
+        engine.compiling.post(move || drop(compiled.recv()));
+        let body = line!() + 1;
+        engine.thread.post(move || drop(held.recv()));
+
+        let answered = engine.thread.run_lent_within(Duration::from_millis(200), || 7i32);
+
+        drop((hold, compiles));
+        assert_eq!(answered, -1, "⛔premise: taken back");
+        let why = last_error();
+        let under_way = why.split_once("; under way: ").expect("it says").1;
+        let told: Vec<_> = under_way.split(", ").collect();
+        assert_eq!(told.len(), 2, "{why}");
+        for (what, line) in [("a compile", compile), ("a body", body)] {
+            let job = told.iter().find_map(|job| job.strip_prefix(what)).expect(&why);
+            let (from, long) = job.split_once(" for ").expect(job);
+            assert!(from.contains(&format!("device.rs:{line}:")), "{job}");
+            let (long, millis) = long.strip_suffix("ms").map_or((long.trim_end_matches('s'), 1000.0), |long| (long, 1.0));
+            assert!(long.parse::<f64>().expect(job) * millis >= 200.0, "{job}");
+        }
+        assert!(!under_way.contains(&format!("device.rs:{through}:")), "{why}");
+    }
+
+    // A kernel's compile is told by who asked for the kernel, not by the one
+    // place every compile is handed over from.
+    #[test]
+    fn a_compile_under_way_is_told_by_who_asked_for_it() {
+        use std::sync::mpsc;
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let (begins, begun) = mpsc::channel();
+        let (hold, held) = mpsc::channel::<()>();
+        let asked = line!() + 3;
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                engine.compiling(move |_| {
+                    begins.send(()).expect("told");
+                    drop(held.recv());
+                });
+            });
+            begun.recv().expect("begun");
+            let under_way = engine.thread.stands_in();
+            drop(hold);
+            assert!(under_way.starts_with("a compile from "), "{under_way}");
+            assert!(under_way.contains(&format!("device.rs:{asked}:")), "{under_way}");
+        });
+    }
+
     // 🚨A body behind bodies that run and end is waited for, however long
     // they take in all: a thread at work is not one lost. ↩️Counted from
     // its hand-over (2026-11-25, never landed), it was taken back here, and
@@ -5554,7 +5682,7 @@ mod tests {
                 let _ = self.1.recv_timeout(IN_TIME);
             }
         }
-        let thread = super::EngineThread::start().expect("a thread");
+        let thread = super::EngineThread::start("a job").expect("a thread");
         let ((stopped, stops), (goes, go), (answered, answer)) = (mpsc::channel(), mpsc::channel(), mpsc::channel());
         std::thread::scope(|scope| {
             let thread = &thread;
