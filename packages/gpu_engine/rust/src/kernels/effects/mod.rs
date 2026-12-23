@@ -35,6 +35,8 @@
 //! - the sharpening, the edges and the emboss (`blur/sharpen.wgsl`,
 //!   `blur/edges.wgsl`, `blur/emboss.wgsl`): fx Sharpen, Find Edges, Emboss
 //!   and Color Emboss, a pixel by the ones a little way round it;
+//! - the move (`blur/moved.wgsl`): fx Twirl, Spherize and Bulge, a pixel
+//!   read from another place round a centre;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
 //!   a way a pass, as Flutter's `ImageFilter.blur` runs it now;
 //! - the blur along a way (`blur::line`): fx Directional and Radial Blur's
@@ -233,22 +235,33 @@ pub(crate) const LINEAR_WGSL: &str = include_str!("linear.wgsl");
 /// The words of a light's table.
 pub(crate) const LIGHT_WORDS: usize = 257;
 
-/// What a law that works in light is told: its own `words`, and the curve
-/// that is its `light`.
+/// What a law that goes by a table of its own is told: its `words`, and the
+/// table.
 #[derive(Clone)]
-pub(crate) struct Lit<const WORDS: usize> {
+pub(crate) struct Tabled<const WORDS: usize, const TABLE: usize> {
     pub words: [u32; WORDS],
-    pub light: Box<[u32; LIGHT_WORDS]>,
+    pub table: Box<[u32; TABLE]>,
 }
+
+impl<const WORDS: usize, const TABLE: usize> Tabled<WORDS, TABLE> {
+    /// The words `named` says, then the table's.
+    fn split(named: &[u32]) -> Option<Self> {
+        let (words, table) = named.split_at_checked(WORDS)?;
+        Some(Self { words: words.try_into().ok()?, table: Box::new(table.try_into().ok()?) })
+    }
+}
+
+/// One whose table is the curve that is its light.
+pub(crate) type Lit<const WORDS: usize> = Tabled<WORDS, LIGHT_WORDS>;
 
 impl<const WORDS: usize> Lit<WORDS> {
     /// The words `named` says, then the light's; `None` where the light is
     /// not more at each place than at the one before, or past one.
     fn of(named: &[u32]) -> Option<Self> {
-        let (words, light) = named.split_at_checked(WORDS)?;
-        let light = Box::new(<[u32; LIGHT_WORDS]>::try_from(light).ok()?);
+        let lit = Self::split(named)?;
+        let light = &lit.table;
         let rises = light.windows(2).all(|pair| pair[0] < pair[1]) && light[LIGHT_WORDS - 1] <= 1 << 24;
-        rises.then_some(Self { words: words.try_into().ok()?, light })
+        rises.then_some(lit)
     }
 }
 
@@ -433,6 +446,59 @@ pub(crate) fn emboss_words(words: [u32; EMBOSS_WORDS]) -> Option<[u32; EMBOSS_WO
     let [_, _, _, _, across, down, times, own, laid] = words;
     let near = |by: u32| (by as i32).unsigned_abs() < 1 << 20;
     (near(across) && near(down) && times <= 512 << 12 && own < 2 && laid <= 1 << 16).then_some(words)
+}
+
+/// Each pixel read from another place round a centre; its host defines
+/// `law_word` and `table_word` (the file's head has the words and the
+/// table). Needs shared/wide.wgsl and blur/round.wgsl.
+pub(crate) const MOVED_WGSL: &str = include_str!("blur/moved.wgsl");
+
+/// The words of one move and those of its table, and those the app names one
+/// by: its own, then its table's.
+pub(crate) const MOVED_WORDS: usize = 9;
+pub(crate) const MOVED_TABLE: usize = 2 * (MOVED_STEPS + 1);
+pub(crate) const MOVED_NAMED: usize = MOVED_WORDS + MOVED_TABLE;
+const MOVED_STEPS: usize = 2048;
+
+pub(crate) type Moved = Tabled<MOVED_WORDS, MOVED_TABLE>;
+
+/// `named` as `moved.wgsl` may run it; `None` where no pixel moves, or one
+/// that does lies 2^16 pixels or more from the centre, 2^20 from the
+/// picture's own corner or 2^12 of the table's steps out, or is read from
+/// eight times its own way or 2^15 pixels past those that move — past what
+/// the sums there hold.
+pub(crate) fn moved_words(named: [u32; MOVED_NAMED]) -> Option<Moved> {
+    let moved = Moved::split(&named)?;
+    let [centre_x, centre_y, across, down, left, top, right, bottom, past] = moved.words.map(|word| word as i32);
+    let near = |centre: i32, steps: i32, [first, end]: [i32; 2]| {
+        let far = [first, end - 1].map(|at| (i64::from(at) * 1024 - i64::from(centre)).abs());
+        let most = far[0].max(far[1]);
+        let counted = first > -(1 << 20) && end < 1 << 20;
+        counted && end > first && steps > 0 && most < 1 << 26 && most * i64::from(steps) >> 10 < 1 << 28
+    };
+    let whole = near(centre_x, across, [left, right])
+        && near(centre_y, down, [top, bottom])
+        && (0..1 << 15).contains(&past)
+        && moved.table.iter().all(|&times| (times as i32).unsigned_abs() < 8 << 24);
+    whole.then_some(moved)
+}
+
+impl Moved {
+    /// What it reads to put `put`: that — and, where any of it moves, all
+    /// that the pixels that move are read from.
+    pub(crate) fn reads(&self, put: [i32; 4]) -> [i32; 4] {
+        let [_, _, _, _, left, top, right, bottom, past] = self.words.map(|word| word as i32);
+        let moves = put[0] < right && put[1] < bottom && put[2] > left && put[3] > top;
+        if !moves {
+            return put;
+        }
+        [
+            put[0].min(left - past),
+            put[1].min(top - past),
+            put[2].max(right + past),
+            put[3].max(bottom + past),
+        ]
+    }
 }
 
 /// The two levels of one matte (blur/choke.wgsl's `Choke`, put.wgsl's three

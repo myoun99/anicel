@@ -17,7 +17,7 @@ use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
-use crate::kernels::effects::{GLOW_WORDS, matrix_words};
+use crate::kernels::effects::{GLOW_WORDS, MOVED_NAMED, matrix_words, moved_words};
 use crate::testing::read_buffer;
 
 /// The tiles a whole chain runs over here: 640 × 512 pixels, past the
@@ -109,6 +109,24 @@ fn round_a_pixel() -> [Colour; 3] {
     ]
 }
 
+/// A twirl of 40 pixels across and 25 down, 20 pixels in from [`PAPER`]'s
+/// left and halfway down it, that draws in.
+fn moved() -> Colour {
+    let [left, top, _, bottom] = PAPER;
+    let (centre, down) = (left + 20, (top + bottom) / 2);
+    let steps = (MOVED_NAMED - 9) / 2 - 1;
+    let each = [40, 25].map(|reach| (steps as i32 * 65536) / reach);
+    let mut words = vec![centre * 1024, down * 1024, each[0], each[1]];
+    words.extend([centre - 39, down - 24, centre + 40, down + 25, 1]);
+    for step in 0..=steps {
+        let out = step as f64 / steps as f64;
+        let turn = 2.0 * (1.0 - out);
+        words.extend([turn.cos(), turn.sin()].map(|times| ((0.4 + 0.6 * out) * times * 16_777_216.0) as i32));
+    }
+    let words: Vec<u32> = words.into_iter().map(|word| word as u32).collect();
+    Colour::Moved(moved_words(words.try_into().expect("a move's words")).expect("a move"))
+}
+
 /// Chains of every op that reads round a pixel, or lays against what an op
 /// before it was handed — each with what tells it apart.
 fn chains() -> Vec<(String, Vec<Op<'static>>)> {
@@ -130,6 +148,7 @@ fn chains() -> Vec<(String, Vec<Op<'static>>)> {
             extremes(Edge::Repeat, PAPER),
         ]),
         ("laws round a pixel, one after another".into(), round_a_pixel().map(Op::Colour).into()),
+        ("a move between two others".into(), vec![decal(near), Op::Colour(moved()), decal(near)]),
         ("a glow's".into(), vec![
             Op::Colour(Colour::Bright([0, 20000, 30000])),
             decal(near),

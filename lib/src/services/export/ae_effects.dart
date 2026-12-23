@@ -78,6 +78,9 @@ AeEffect? aeEffectOf(
     EffectKind.findEdges => kin.findEdges(),
     EffectKind.minimax => kin.inOrder('ADBE Minimax'),
     EffectKind.mosaic => kin.inOrder('ADBE Mosaic'),
+    EffectKind.bulge => kin.inOrder('ADBE Bulge'),
+    EffectKind.spherize => kin.inOrder('ADBE Spherize'),
+    EffectKind.twirl => kin.inOrder('ADBE Twirl'),
     EffectKind.blackAndWhite => kin.inOrder('ADBE Black&White'),
     EffectKind.photoFilter => kin.photoFilter(),
     EffectKind.vibrance => kin.inOrder('ADBE Vibrance'),
@@ -475,6 +478,7 @@ class _AeKin {
         EffectParameterUnit.choice => _menu(spec.id),
         EffectParameterUnit.color => _color(spec.id),
         EffectParameterUnit.flag => _flag(spec.id),
+        EffectParameterUnit.point => _point(spec.id),
         _ => _same(spec.id),
       },
   });

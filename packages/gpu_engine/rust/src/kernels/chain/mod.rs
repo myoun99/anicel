@@ -44,6 +44,8 @@ pub(crate) mod part;
 #[cfg(test)]
 mod part_tests;
 #[cfg(test)]
+mod moved_tests;
+#[cfg(test)]
 mod round_tests;
 #[cfg(test)]
 mod shadow_tests;

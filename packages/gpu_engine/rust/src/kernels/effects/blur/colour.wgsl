@@ -3,8 +3,8 @@
 // 바닥부터」 — fx 사이 16bit 이상). `law_at` is the law's: it makes of a
 // pixel, straight on the 16-bit scale (held_straight), and of where it lies
 // — and, where it reads any, of the ones round it (round.wgsl) —, what is
-// put there — no byte rounded between it and a blur. What it puts is
-// premultiplied and stored as a blur stores it (held_write).
+// put there, premultiplied — no byte rounded between it and a blur. It is
+// stored as a blur stores it (held_write).
 //
 // ⛔NO LAW IS NAMED HERE: its kernel's file has it, and colour.rs's
 // `KERNELS` writes `law_at` from it. Needs that, and held.wgsl before it.
@@ -13,7 +13,7 @@
 // clear has the paper's left, top, right and bottom among them as i32s — the
 // tables these alone, a shift after its own four.
 @group(0) @binding(3) var<uniform> colour_words: array<vec4<u32>, 5>;
-// The channels' tables, or a light's.
+// The channels' tables, a light's, or a move's.
 @group(0) @binding(4) var<storage, read> colour_table: array<u32>;
 
 fn law_word(at: u32) -> u32 {
@@ -47,17 +47,21 @@ fn cast_at(at: vec2<i32>) -> vec4<u32> {
   return vec4<u32>(blend_unpack8(words.x).xyz, blend_mul(alpha, words.y));
 }
 
+// A pixel that is `shown` straight, as it is put.
+fn law_laid(shown: vec4<u32>) -> vec4<u32> {
+  return vec4<u32>(
+    blend_mul(shown.x, shown.w),
+    blend_mul(shown.y, shown.w),
+    blend_mul(shown.z, shown.w),
+    shown.w,
+  );
+}
+
 @compute @workgroup_size(8, 8)
 fn colour_run(@builtin(global_invocation_id) id: vec3<u32>) {
   if (id.x >= held.grid_columns * TILE_SIDE || id.y >= held.grid_rows * TILE_SIDE) {
     return;
   }
   let at = vec2<i32>(held.grid_x0 + i32(id.x), held.grid_y0 + i32(id.y));
-  let shown = law_at(held_straight(at.x, at.y), at);
-  held_write(at.x, at.y, vec4<u32>(
-    blend_mul(shown.x, shown.w),
-    blend_mul(shown.y, shown.w),
-    blend_mul(shown.z, shown.w),
-    shown.w,
-  ));
+  held_write(at.x, at.y, law_at(at));
 }

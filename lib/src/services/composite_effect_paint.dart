@@ -18,6 +18,7 @@ import '../core/color_steps.dart';
 import '../core/hls_change.dart';
 import '../core/photo_filter.dart';
 import '../core/pixel_law.dart';
+import '../core/moved_about.dart';
 import '../core/round_law.dart';
 import '../core/vibrance.dart';
 import '../models/canvas_size.dart';
@@ -254,6 +255,16 @@ final class _MosaicPart extends _PaintPart {
   const _MosaicPart();
 }
 
+/// What reads each pixel from another place round a centre: a step of its
+/// own, its centre standing on the paper ([MovedEffect]) — no [law] where it
+/// is asked with no paper, by a reader that does no spatial work and skips
+/// it.
+final class _MovedPart extends _PaintPart {
+  const _MovedPart(this.law);
+
+  final MovedAbout? law;
+}
+
 /// A plugin's effect: a step of its own over the picture before it, read
 /// back from the GPU ([PluginEffect]), [reach] past its input.
 final class _PluginPart extends _PaintPart {
@@ -428,6 +439,9 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.findEdges => _edgesPart(effect),
     EffectKind.minimax => _minimaxPart(effect),
     EffectKind.mosaic => const _MosaicPart(),
+    EffectKind.bulge => _bulgePart(effect, paper),
+    EffectKind.spherize => _spherizePart(effect, paper),
+    EffectKind.twirl => _twirlPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.glow => _glowPart(effect),
@@ -867,6 +881,89 @@ _PaintPart _chokePart(ResolvedLayerEffect effect) {
 
 _PaintPart _roundPart(RoundLaw law) => _SpatialPart([PaintedRound(law)]);
 
+/// Where [effect]'s point [id] stands on [paper] ([ResolvedLayerEffect
+/// .pointOnPaper]), in the pixels that lies in.
+(double, double) _placeOn(
+  ui.Rect paper,
+  ResolvedLayerEffect effect,
+  String id,
+) {
+  final point = effect.pointOnPaper(
+    id,
+    CanvasSize(width: paper.width.round(), height: paper.height.round()),
+  );
+  return (paper.left + point.x, paper.top + point.y);
+}
+
+/// A [law] of where [paper]'s pixels are read from, those as far out as
+/// [reach] of its centre — none where that is under a pixel.
+_PaintPart _movedPart(
+  ui.Rect? paper, {
+  required double reach,
+  required MovedAbout Function(ui.Rect paper) law,
+}) => reach < MovedAbout.leastReach
+    ? const _NoPart()
+    : _MovedPart(paper == null ? null : law(paper));
+
+/// fx Twirl. Its radius is a percent of the paper's diagonal.
+_PaintPart _twirlPart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  final degrees = effect.parameter('twirlAngle');
+  final (width, height) = (paper?.width ?? 1, paper?.height ?? 1);
+  final radius =
+      effect.parameter('twirlRadius') / 100 *
+      _twirlReach *
+      math.sqrt(width * width + height * height);
+  return degrees == 0
+      ? const _NoPart()
+      : _movedPart(
+          paper,
+          reach: radius,
+          law: (paper) => MovedAbout.twirl(
+            _placeOn(paper, effect, 'twirlCenter'),
+            degrees: degrees,
+            radius: radius,
+          ),
+        );
+}
+
+/// How far out a twirl of all of a paper's diagonal turns pixels, of that —
+/// ⚠️not of the longer side, as After Effects' help has it: read off a paper
+/// of 256 by 256 and one of 512 by 256 (검증 2026-12-23).
+const double _twirlReach = 0.879;
+
+/// fx Spherize.
+_PaintPart _spherizePart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  final radius = effect.parameter('sphereRadius');
+  return _movedPart(
+    paper,
+    reach: radius,
+    law: (paper) => MovedAbout.spherize(
+      _placeOn(paper, effect, 'sphereCenter'),
+      radius: radius,
+    ),
+  );
+}
+
+/// fx Bulge, where it has any height. Its taper is of its width.
+_PaintPart _bulgePart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  final across = effect.parameter('bulgeWidth');
+  final down = effect.parameter('bulgeDown');
+  final height = effect.parameter('bulgeHeight');
+  return height == 0
+      ? const _NoPart()
+      : _movedPart(
+          paper,
+          reach: math.min(across, down),
+          law: (paper) => MovedAbout.bulge(
+            _placeOn(paper, effect, 'bulgeCenter'),
+            across: across,
+            down: down,
+            height: height,
+            taper: effect.parameter('taperRadius') / across,
+          ),
+        );
+}
+
 /// fx Find Edges, where any of it shows over the picture.
 _PaintPart _edgesPart(ResolvedLayerEffect effect) {
   final laid = 1 - effect.parameter('edgesBlend') / 100;
@@ -1171,17 +1268,9 @@ final class PaintedGradient extends PaintedByPixel {
 
   /// It on [paper], in the pixels that lies in.
   ColorGradient on(ui.Rect paper) {
-    (double, double) end(String id) {
-      final point = ramp.pointOnPaper(
-        id,
-        CanvasSize(width: paper.width.round(), height: paper.height.round()),
-      );
-      return (paper.left + point.x, paper.top + point.y);
-    }
-
     return ColorGradient.between(
-      end('rampStart'),
-      end('rampEnd'),
+      _placeOn(paper, ramp, 'rampStart'),
+      _placeOn(paper, ramp, 'rampEnd'),
       startColor: ramp.color('rampStartColor'),
       endColor: ramp.color('rampEndColor'),
       // The words of Ramp Shape, in order: Linear Ramp, Radial Ramp.
@@ -1213,6 +1302,7 @@ final class PaintedBright extends PaintedEffect {
 
   final List<int> words;
 }
+
 
 /// A [law] that makes each pixel of the ones a little way round it — fx
 /// Sharpen, Find Edges and the two embosses (`Colour::Sharpen` and its kin).
@@ -1307,11 +1397,15 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
       // looks exactly like "the artist set Amount to 0".
       case _SplitPart(:final splitBy):
         assert(false, splitBy);
-      case _StepPart() || _PaperEdgePart() || _MosaicPart() || _PluginPart():
+      case _StepPart() ||
+          _PaperEdgePart() ||
+          _MosaicPart() ||
+          _MovedPart() ||
+          _PluginPart():
         assert(
           false,
-          'A shaded effect, a blur on the paper, a mosaic and a plugin are '
-          'steps of their own — see resolveCompositeEffectPlan.',
+          'A shaded effect, a blur on the paper, a mosaic, a move and a '
+          'plugin are steps of their own — see resolveCompositeEffectPlan.',
         );
       case _NoPart():
         break;
@@ -1363,11 +1457,8 @@ _PaintPart _radialBlurPart(ResolvedLayerEffect effect, ui.Rect? paper) {
   if (paper == null) {
     return const _StepPart([]);
   }
-  final point = effect.pointOnPaper(
-    'center',
-    CanvasSize(width: paper.width.round(), height: paper.height.round()),
-  );
-  final center = paper.topLeft + ui.Offset(point.x, point.y);
+  final (centerX, centerY) = _placeOn(paper, effect, 'center');
+  final center = ui.Offset(centerX, centerY);
   final farthest = [
     paper.topLeft,
     paper.topRight,
@@ -1653,6 +1744,34 @@ final class MosaicEffect extends EffectStepLead {
   bool get drawsAnywhere => false;
 }
 
+/// fx Twirl, Spherize and Bulge: each pixel read from another place round a
+/// centre on the paper, as [law] says (`Colour::Moved`).
+final class MovedEffect extends EffectStepLead {
+  const MovedEffect(this.effect, this.law);
+
+  final ResolvedLayerEffect effect;
+  final MovedAbout law;
+
+  /// A pixel changed where one that moves is read from may change any of
+  /// those that move.
+  @override
+  ui.Rect past(ui.Rect drawn) {
+    final (left, top, right, bottom) = law.moves;
+    final moves = ui.Rect.fromLTRB(
+      left.toDouble(),
+      top.toDouble(),
+      right.toDouble(),
+      bottom.toDouble(),
+    );
+    return moves.inflate(law.past.toDouble()).overlaps(drawn)
+        ? drawn.expandToInclude(moves)
+        : drawn;
+  }
+
+  @override
+  bool get drawsAnywhere => false;
+}
+
 /// A plugin's effect past a cel's own pixels (🗣️I-132-Q34 a), run over the
 /// step's input read back from the GPU — where a route can wait for it
 /// (`FxPluginStages`); drawn as if off where it cannot.
@@ -1805,6 +1924,7 @@ CompositeEffectPlan resolveCompositeEffectPlan(
           paper: paper,
         ),
         _MosaicPart() => MosaicEffect(effect, paper: paper),
+        _MovedPart(:final law?) => MovedEffect(effect, law),
         _PluginPart(:final reach) => PluginEffect(effect, reach: reach),
         _ => null,
       };
@@ -1874,6 +1994,7 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedByPixel() ||
     PaintedCast() ||
     PaintedRound() ||
+
     PaintedChoke() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),

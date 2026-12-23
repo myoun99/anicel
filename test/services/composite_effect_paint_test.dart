@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart' show EdgeInsets;
@@ -1413,6 +1415,136 @@ void main() {
         const ui.Rect.fromLTRB(0, 0, 16, 16),
         reason: 'no farther than the paper',
       );
+    });
+  });
+
+  group('What reads each pixel from another place', () {
+    const paper = ui.Rect.fromLTWH(10, 20, 100, 50);
+    MovedEffect moved(
+      EffectKind kind,
+      Map<String, double> lanes, {
+      Map<String, CanvasPoint?> points = const {},
+    }) =>
+        resolveCompositeEffectPlan([
+              fx(kind, lanes, points: points),
+            ], paper: paper).preSteps.single.lead!
+            as MovedEffect;
+
+    test('lies round where its centre stands on the paper, as far out as its '
+        'radius', () {
+      final sphere = moved(EffectKind.spherize, {'sphereRadius': 12.5});
+      expect(sphere.law.centre, (60, 45), reason: 'the paper\'s middle');
+      expect(sphere.law.moves, (48, 33, 73, 58));
+      final put = moved(
+        EffectKind.spherize,
+        {'sphereRadius': 12.5},
+        points: {'sphereCenter': CanvasPoint(x: 5.25, y: 7)},
+      );
+      expect(put.law.centre, (15.25, 27));
+
+      // Keyed past what the engine counts, it is held where it does.
+      final off = moved(
+        EffectKind.spherize,
+        {'sphereRadius': 12.5},
+        points: {'sphereCenter': CanvasPoint(x: 4e6, y: -4e6)},
+      );
+      expect(off.law.centre, (524288, -524288));
+
+      // A percent of the diagonal, and 0.879 of that.
+      final twirl = moved(EffectKind.twirl, {'twirlAngle': 5});
+      final diagonal = math.sqrt(100 * 100 + 50 * 50);
+      expect(twirl.law.across, closeTo(0.3 * 0.879 * diagonal, 1e-9));
+      expect(twirl.law.down, twirl.law.across);
+
+      final bulge = moved(EffectKind.bulge, {'bulgeDown': 20});
+      expect((bulge.law.across, bulge.law.down), (50, 20));
+      expect(bulge.law.moves, (10, 25, 111, 66));
+    });
+
+    test('takes a change where any it moves is read from to all it moves, '
+        'and no other', () {
+      const moves = ui.Rect.fromLTRB(48, 33, 73, 58);
+      final sphere = moved(EffectKind.spherize, {'sphereRadius': 12.5});
+      for (final (drawn, past) in [
+        (
+          const ui.Rect.fromLTRB(20, 40, 48.5, 41),
+          const ui.Rect.fromLTRB(20, 33, 73, 58),
+        ),
+        (const ui.Rect.fromLTRB(47.5, 40, 47.75, 41), moves),
+        (
+          const ui.Rect.fromLTRB(20, 40, 47, 41),
+          const ui.Rect.fromLTRB(20, 40, 47, 41),
+        ),
+        (
+          const ui.Rect.fromLTRB(50, 59.5, 51, 70),
+          const ui.Rect.fromLTRB(50, 59.5, 51, 70),
+        ),
+      ]) {
+        final want = past == moves ? drawn.expandToInclude(moves) : past;
+        expect(sphere.past(drawn), want, reason: '$drawn');
+      }
+      expect(sphere.law.past, 1);
+      // Drawn in by twice its ball and more, past its rim: at 0.7 of the way
+      // out, no farther than 1.41 of it.
+      final drawnIn = moved(EffectKind.bulge, {'bulgeHeight': -4});
+      expect(drawnIn.law.past, 22);
+      expect(moved(EffectKind.bulge, {'bulgeHeight': -1}).law.past, 1);
+    });
+
+    test('is told what its kernel counts by', () {
+      final words = moved(EffectKind.bulge, {'bulgeDown': 20}).law.words;
+      expect(words, hasLength(9 + 2 * 2049));
+      expect(words.take(9), [
+        60 * 1024,
+        45 * 1024,
+        (2048 * 65536 / 50).round(),
+        (2048 * 65536 / 20).round(),
+        10,
+        25,
+        111,
+        66,
+        1,
+      ]);
+      (double, double) times(Uint32List words, int step) {
+        final [across, turned] = Int32List.sublistView(words, 9)
+            .sublist(2 * step, 2 * step + 2);
+        return (across / (1 << 24), turned / (1 << 24));
+      }
+
+      // A ball's middle shows two over pi of what lies round it.
+      expect(times(words, 0).$1, closeTo(2 / math.pi, 1e-6));
+      expect(times(words, 2048), (1, 0));
+
+      // A quarter turn clockwise is read from a quarter the other way.
+      final twirl = moved(EffectKind.twirl, {'twirlAngle': 90}).law.words;
+      expect(times(twirl, 0), (0, -1));
+      expect(times(twirl, 2048), (1, 0));
+
+      // Let go of from half of the way out on: nothing till there.
+      final let = moved(EffectKind.bulge, {'taperRadius': 25}).law.words;
+      final whole = moved(EffectKind.bulge, const {}).law.words;
+      expect(times(let, 1000), times(whole, 1000));
+      expect(times(let, 1030).$1, greaterThan(times(whole, 1030).$1));
+      final (halfway, all) = (times(let, 1536).$1, times(whole, 1536).$1);
+      expect((1 - halfway) / (1 - all), closeTo(0.4937, 0.0001));
+    });
+
+    test('is none where it moves no pixel', () {
+      for (final (kind, lanes) in [
+        (EffectKind.twirl, const <String, double>{}),
+        (EffectKind.twirl, const {'twirlRadius': 80.0}),
+        (EffectKind.twirl, const {'twirlAngle': 90.0, 'twirlRadius': 0.0}),
+        (EffectKind.spherize, const {'sphereRadius': 0.4}),
+        (EffectKind.bulge, const {'bulgeHeight': 0.0}),
+        (EffectKind.bulge, const {'bulgeWidth': 0.0}),
+        (EffectKind.bulge, const {'bulgeDown': 0.0}),
+      ]) {
+        final plan = resolveCompositeEffectPlan(
+          [fx(kind, lanes)],
+          paper: paper,
+        );
+        expect(plan.preSteps, isEmpty, reason: '$kind $lanes');
+      }
     });
   });
 

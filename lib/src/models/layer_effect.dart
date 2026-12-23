@@ -1399,6 +1399,123 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Bulge: what lies round its centre pushed out as by a ball under it
+  /// — or, its height under 0, drawn in (`MovedAbout.bulge`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — the first of its fifth bundle, with Spherize and Twirl; their
+  /// names, ranges and first values are AE's. Left out: Pinning, and the
+  /// Antialiasing a quality of AE's own asks for.
+  bulge(
+    'bulge',
+    label: 'Bulge',
+    parameters: [
+      EffectParameterSpec(
+        id: 'bulgeWidth',
+        label: 'Horizontal Radius',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 8000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'bulgeDown',
+        label: 'Vertical Radius',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 8000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.point(id: 'bulgeCenter', label: 'Bulge Center'),
+      EffectParameterSpec(
+        id: 'bulgeHeight',
+        label: 'Bulge Height',
+        defaultValue: 1,
+        minimum: -4,
+        maximum: 4,
+      ),
+      EffectParameterSpec(
+        id: 'taperRadius',
+        label: 'Taper Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 8000,
+        unit: EffectParameterUnit.pixels,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Spherize: what lies round its centre laid round a ball
+  /// (`MovedAbout.spherize`).
+  spherize(
+    'spherize',
+    label: 'Spherize',
+    parameters: [
+      EffectParameterSpec(
+        id: 'sphereRadius',
+        label: 'Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 2500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.point(id: 'sphereCenter', label: 'Center of Sphere'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'sphereRadius',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Twirl: what lies round its centre turned about it, most at the
+  /// centre and none at its radius (`MovedAbout.twirl`).
+  twirl(
+    'twirl',
+    label: 'Twirl',
+    parameters: [
+      EffectParameterSpec(
+        id: 'twirlAngle',
+        label: 'Angle',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'twirlRadius',
+        label: 'Twirl Radius',
+        defaultValue: 30,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.point(id: 'twirlCenter', label: 'Twirl Center'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
   /// AE's Fill: whatever is drawn, all of it in one Color, as opaque as its
   /// Opacity leaves it — what it fills shows through at none. Red to begin
   /// with, as AE's.
@@ -2830,11 +2947,11 @@ enum EffectKind {
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
   /// tint, the fill, the black & white, the photo filter, the invert, the
-  /// threshold, the posterize, the gradient ramp, the drop shadow, the two
-  /// embosses, the edge finder, the mosaic and the glow, which do as they
-  /// are added what AE's do, the mask, which cuts by its shape once one is
-  /// drawn, and a plugin's, whose defaults are the plugin's to mean
-  /// ([ResolvedLayerEffect.isNoOp]).
+  /// threshold, the posterize, the gradient ramp, the bulge, the drop
+  /// shadow, the two embosses, the edge finder, the mosaic and the glow,
+  /// which do as they are added what AE's do, the mask, which cuts by its
+  /// shape once one is drawn, and a plugin's, whose defaults are the
+  /// plugin's to mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
 
   /// Whether this kind filters the row's SOUND, not its picture — a sound
@@ -2922,6 +3039,9 @@ enum EffectKind {
     findEdges ||
     minimax ||
     mosaic ||
+    bulge ||
+    spherize ||
+    twirl ||
     noise ||
     simpleChoker ||
     dropShadow ||
@@ -2951,6 +3071,7 @@ enum EffectKind {
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
     sharpen || colorEmboss || emboss || findEdges => false,
     minimax || mosaic => false,
+    bulge || spherize || twirl => false,
     noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
@@ -3003,6 +3124,7 @@ enum EffectCategory {
   blurAndSharpen(label: 'Blur & Sharpen'),
   channel(label: 'Channel'),
   colorCorrection(label: 'Color Correction'),
+  distort(label: 'Distort'),
   generate(label: 'Generate'),
   keying(label: 'Keying'),
   matte(label: 'Matte'),

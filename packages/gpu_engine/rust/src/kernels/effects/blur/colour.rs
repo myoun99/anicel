@@ -14,10 +14,10 @@ use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
     BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, DRAWN_WGSL, EDGES_WORDS, EMBOSS_WORDS,
     GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL,
-    HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, NOISE_WGSL, NOISE_WORDS, SHARPEN_WORDS, SHIFT_WGSL,
-    SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, VIBRANCE_WGSL, VIBRANCE_WORDS, bright_words,
+    HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL, Moved, NOISE_WGSL, NOISE_WORDS, SHARPEN_WORDS,
+    SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, VIBRANCE_WGSL, VIBRANCE_WORDS, bright_words,
     cast_words, change_words, edges_words, emboss_words, glass_words, gradient_words, greys_words, hls_words,
-    noise_words, sharpen_words, shift_words, steps_words, vibrance_words,
+    moved_words, noise_words, sharpen_words, shift_words, steps_words, vibrance_words,
 };
 use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, room, words_buffer};
 
@@ -75,6 +75,9 @@ pub(crate) enum Colour {
     /// the paper beside it (`effects::emboss_words`): fx Emboss and Color
     /// Emboss.
     Emboss([u32; EMBOSS_WORDS]),
+    /// Each pixel read from another place round a centre
+    /// (`effects::moved_words`): fx Twirl, Spherize and Bulge.
+    Moved(Moved),
 }
 
 impl Colour {
@@ -99,13 +102,15 @@ impl Colour {
             12 => ("a sharpening", read(words, sharpen_words, Self::Sharpen)),
             13 => ("an edge finder", read(words, edges_words, Self::Edges)),
             14 => ("an emboss", read(words, emboss_words, Self::Emboss)),
+            15 => ("a move", read(words, moved_words, Self::Moved)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
     }
 
     /// The pixels of what it is handed that it reads to put `put`: those —
-    /// or, cast, where they fell from, or the ones it reads round them too.
+    /// or, cast, where they fell from, or the ones it reads round them too,
+    /// or all a move may read them from.
     pub(crate) fn reads(&self, put: [i32; 4]) -> [i32; 4] {
         let round = |[x, y]: [i32; 2]| [put[0] - x, put[1] - y, put[2] + x, put[3] + y];
         match self {
@@ -118,6 +123,7 @@ impl Colour {
                 let [right, down] = [*right as i32, *down as i32];
                 [put[0] - right, put[1] - down, put[2] - right, put[3] - down]
             }
+            Self::Moved(moved) => moved.reads(put),
             _ => put,
         }
     }
@@ -133,26 +139,46 @@ fn read<const GIVEN: usize, Held>(
     <[u32; GIVEN]>::try_from(words).ok().and_then(held).map(law)
 }
 
-/// Every law's kernel: the sources it takes, and what they make of `pixel`,
-/// which lies `at` — colour.wgsl's `law_at`. Each law's place here is
-/// [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], &str); 16] = [
-    (&[MATRIX_WGSL], "matrix_16(0u, pixel)"),
-    (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], "change_16(pixel)"),
-    (&[TABLES_WGSL], "tables_16(pixel, on_the_paper(0u, at))"),
-    (&[LUMA_WGSL, BRIGHT_WGSL], "bright_16(pixel)"),
-    (&[WIDE_WGSL, DRAWN_WGSL, GRADIENT_WGSL], "gradient_16(pixel, at)"),
-    (&[DRAWN_WGSL, NOISE_WGSL], "noise_16(pixel, at)"),
-    (&[], "cast_at(at)"),
-    (&[HEXCONE_WGSL, HLS_WGSL], "hls_16(pixel)"),
-    (&[LUMA_WGSL, STEPS_WGSL], "steps_16(pixel)"),
-    (&[LUMA_WGSL, HEXCONE_WGSL, SHIFT_WGSL], "shift_16(pixel, on_the_paper(1u, at))"),
-    (&[HEXCONE_WGSL, GREYS_WGSL], "greys_16(pixel)"),
-    (&[LINEAR_WGSL, GLASS_WGSL], "glass_16(pixel)"),
-    (&[HEXCONE_WGSL, LINEAR_WGSL, VIBRANCE_WGSL], "vibrance_16(pixel)"),
-    (&[ROUND_WGSL, SHARPEN_WGSL], "sharpen_16(pixel, at)"),
-    (&[ROUND_WGSL, EDGES_WGSL], "edges_16(pixel, at)"),
-    (&[ROUND_WGSL, EMBOSS_WGSL], "emboss_16(pixel, at)"),
+/// What a law's kernel makes of the pixel that lies `at`, in its own words.
+enum Makes {
+    /// Of its straight colour, `pixel`, a straight one.
+    Straight(&'static str),
+    /// Of others, one as it is put: premultiplied.
+    Laid(&'static str),
+}
+use Makes::{Laid, Straight};
+
+impl Makes {
+    /// colour.wgsl's `law_at`.
+    fn law(&self) -> String {
+        let makes = match self {
+            Straight(makes) => format!("let pixel = held_straight(at.x, at.y); return law_laid({makes});"),
+            Laid(makes) => format!("return {makes};"),
+        };
+        format!("fn law_at(at: vec2<i32>) -> vec4<u32> {{ {makes} }}")
+    }
+}
+
+/// Every law's kernel: the sources it takes, and what they make. Each law's
+/// place here is [`ColourPass::run`]'s to name.
+const KERNELS: [(&[&str], Makes); 17] = [
+    (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
+    (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
+    (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
+    (&[LUMA_WGSL, BRIGHT_WGSL], Straight("bright_16(pixel)")),
+    (&[WIDE_WGSL, DRAWN_WGSL, GRADIENT_WGSL], Straight("gradient_16(pixel, at)")),
+    (&[DRAWN_WGSL, NOISE_WGSL], Straight("noise_16(pixel, at)")),
+    (&[], Straight("cast_at(at)")),
+    (&[HEXCONE_WGSL, HLS_WGSL], Straight("hls_16(pixel)")),
+    (&[LUMA_WGSL, STEPS_WGSL], Straight("steps_16(pixel)")),
+    (&[LUMA_WGSL, HEXCONE_WGSL, SHIFT_WGSL], Straight("shift_16(pixel, on_the_paper(1u, at))")),
+    (&[HEXCONE_WGSL, GREYS_WGSL], Straight("greys_16(pixel)")),
+    (&[LINEAR_WGSL, GLASS_WGSL], Straight("glass_16(pixel)")),
+    (&[HEXCONE_WGSL, LINEAR_WGSL, VIBRANCE_WGSL], Straight("vibrance_16(pixel)")),
+    (&[ROUND_WGSL, SHARPEN_WGSL], Straight("sharpen_16(pixel, at)")),
+    (&[ROUND_WGSL, EDGES_WGSL], Straight("edges_16(pixel, at)")),
+    (&[ROUND_WGSL, EMBOSS_WGSL], Straight("emboss_16(pixel, at)")),
+    (&[WIDE_WGSL, ROUND_WGSL, MOVED_WGSL], Laid("moved_at(at)")),
 ];
 
 /// What the laws that read round a pixel read it by, and they.
@@ -167,8 +193,7 @@ impl ColourPass {
     pub(crate) fn new(engine: &Engine) -> Self {
         Self(engine.side_by_side(KERNELS.map(|(sources, makes)| {
             move || {
-                let law = format!("fn law_at(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {{ return {makes}; }}");
-                compile(engine, &[sources, &[&law]].concat(), include_str!("colour.wgsl"), "colour_run")
+                compile(engine, &[sources, &[&makes.law()]].concat(), include_str!("colour.wgsl"), "colour_run")
             }
         })))
     }
@@ -198,11 +223,12 @@ impl ColourPass {
             Colour::Steps(words) => (8, words, None),
             Colour::Shift(words) => (9, words, None),
             Colour::Greys(words) => (10, words, None),
-            Colour::Glass(of) => (11, &of.words, Some(&of.light[..])),
-            Colour::Vibrance(of) => (12, &of.words, Some(&of.light[..])),
+            Colour::Glass(of) => (11, &of.words, Some(&of.table[..])),
+            Colour::Vibrance(of) => (12, &of.words, Some(&of.table[..])),
             Colour::Sharpen(words) => (13, words, None),
             Colour::Edges(words) => (14, words, None),
             Colour::Emboss(words) => (15, words, None),
+            Colour::Moved(of) => (16, &of.words, Some(&of.table[..])),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let mut words = words.to_vec();

@@ -12,17 +12,17 @@
 //
 // Needs round.wgsl before it.
 
-// The picture `by` from `at`, between the four pixels round it: 65535 · 1024
-// · 1024 is past a u32, so 22 bits of what lies between two go down, and the
-// four under them — a sixtieth of the last bit put — do not.
+// The picture `by` from `at`, as it is seen from there, between the four
+// pixels round it.
 fn emboss_between(at: vec2<i32>, by: vec2<i32>) -> vec3<i32> {
-  let first = at + (by >> vec2<u32>(10u));
-  let part = vec2<u32>(by & vec2<i32>(1023));
-  let above = round_seen(first, at).xyz * (1024u - part.x) + round_seen(first + vec2<i32>(1, 0), at).xyz * part.x;
-  let below = round_seen(first + vec2<i32>(0, 1), at).xyz * (1024u - part.x)
-      + round_seen(first + vec2<i32>(1, 1), at).xyz * part.x;
-  let both = (above >> vec3<u32>(4u)) * (1024u - part.y) + (below >> vec3<u32>(4u)) * part.y;
-  return vec3<i32>((both + 32768u) >> vec3<u32>(16u));
+  let first = at + (by >> vec2<u32>(ROUND_PART_BITS));
+  return vec3<i32>(round_mixed(
+    round_seen(first, at),
+    round_seen(first + vec2<i32>(1, 0), at),
+    round_seen(first + vec2<i32>(0, 1), at),
+    round_seen(first + vec2<i32>(1, 1), at),
+    vec2<u32>(by & vec2<i32>(ROUND_PARTS - 1)),
+  ).xyz);
 }
 
 fn emboss_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {

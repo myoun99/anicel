@@ -3337,9 +3337,9 @@ class GpuStampLanding {
 }
 
 /// A law an effect chain makes each pixel's colour another by — that
-/// colour, and where it lies, all it reads but the last three, which read
-/// the ones a little way round it ([GpuPlan.chainColour]) —, each by the
-/// words its kernel's head tells of.
+/// colour, and where it lies, all it reads but the last four: three read
+/// the ones a little way round it, one another place ([GpuPlan.chainColour])
+/// —, each by the words its kernel's head tells of.
 ///
 /// ⚠️In the engine's order (rust/src/kernels/effects/blur/colour.rs,
 /// `Colour::named`): the number it is named by is the place here.
@@ -3400,6 +3400,10 @@ enum GpuColourLaw {
   /// What the picture is apart towards a light and away from it
   /// (`blur/emboss.wgsl`): the paper as [edges]', then 5 words.
   emboss,
+
+  /// Each pixel read from another place round a centre, by how far it lies
+  /// from it (`blur/moved.wgsl`): 9 words, then the 4098 of its table.
+  moved,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C

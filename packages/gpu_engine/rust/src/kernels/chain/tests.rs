@@ -41,8 +41,8 @@ fn chain() -> &'static Chain {
 
 // One more effect is one more compile, and no more of a wait: the app
 // stands behind its window till the chain's are through (`Chain::new`). At
-// the least the 27 there are first: eight passes', the lens's three and the
-// sixteen colour laws'.
+// the least the 28 there are first: eight passes', the lens's three and the
+// seventeen colour laws'.
 #[test]
 fn a_chains_passes_are_handed_to_the_compiler_at_once() {
     let engine = an_engine_of_its_own();
@@ -57,9 +57,9 @@ fn a_chains_passes_are_handed_to_the_compiler_at_once() {
     assert_eq!(handed(&|jobs| jobs == 0), 0, "each hold on a thread of its own");
     std::thread::scope(|scope| {
         scope.spawn(|| Chain::new(&engine));
-        let at_once = handed(&|jobs| jobs >= 27);
+        let at_once = handed(&|jobs| jobs >= 28);
         drop(held);
-        assert!(at_once >= 27, "{at_once} at once");
+        assert!(at_once >= 28, "{at_once} at once");
     });
 }
 

@@ -32,6 +32,7 @@ import '../services/composite_effect_paint.dart'
         GaussianBlur,
         KeyRun,
         MosaicEffect,
+        MovedEffect,
         PaintedBright,
         PaintedCast,
         PaintedChoke,
@@ -41,6 +42,7 @@ import '../services/composite_effect_paint.dart'
         PaintedGradient,
         PaintedLaw,
         PaintedMix,
+
         PaintedNoise,
         PaintedRound,
         PaintedShift,
@@ -1101,6 +1103,7 @@ class _TreePlan {
       _roundLaw(law.kind),
       [if (law.holdsThePaper) ..._paperWords, ...law.words],
     ),
+
     PaintedChoke(:final choke) => (chain) => plan.chainChoke(
       chain,
       low: choke.low,
@@ -1204,7 +1207,8 @@ class _TreePlan {
     final share = switch (lead) {
       ShadedEffect(:final effect) ||
       PaperEdgeEffect(:final effect) ||
-      MosaicEffect(:final effect) => effect.effectOpacity,
+      MosaicEffect(:final effect) ||
+      MovedEffect(:final effect) => effect.effectOpacity,
       _ => 1.0,
     };
     return ops.isEmpty || share >= 1
@@ -1249,6 +1253,9 @@ class _TreePlan {
         blocks: (across, down),
         sharp: sharp,
       ),
+    ],
+    MovedEffect(:final law) => [
+      (chain) => plan.chainColour(chain, GpuColourLaw.moved, law.words),
     ],
     PluginEffect() => throw StateError('a plug-in runs apart'),
   };

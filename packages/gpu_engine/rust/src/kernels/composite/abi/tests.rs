@@ -345,6 +345,7 @@ const VIBRANCE: u32 = 11;
 const SHARPEN: u32 = 12;
 const EDGES: u32 = 13;
 const EMBOSS: u32 = 14;
+const MOVED: u32 = 15;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -639,7 +640,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (SHARPEN, &[64 * 4096 + 1], "a sharpening of 1 words"),
             (EDGES, &[0, 0, 1, 1, 2, 0], "an edge finder of 6 words"),
             (EMBOSS, &[0, 0, 1, 1, 0, 0, 0, 2, 0], "an emboss of 9 words"),
-            (EMBOSS + 1, &[0; 4], "no colour law 15"),
+            (MOVED, &[0; 9], "a move of 9 words"),
+            (MOVED + 1, &[0; 4], "no colour law 16"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

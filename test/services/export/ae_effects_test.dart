@@ -101,13 +101,15 @@ void main() {
     );
   });
 
-  test('Sharpen, Find Edges and the two embosses are AE\'s own', () {
-    List<double> all(EffectKind kind, Map<String, double> lanes, String name) {
-      final ae = aeOf(effectOf(kind, lanes));
-      expect(ae.matchName, name);
-      return [for (final id in ae.values.keys) ...ae.values[id]!.value!];
-    }
+  /// The values [kind]'s own of AE's, [name]d so, takes of [lanes], all of
+  /// them in its order.
+  List<double> all(EffectKind kind, Map<String, double> lanes, String name) {
+    final ae = aeOf(effectOf(kind, lanes));
+    expect(ae.matchName, name);
+    return [for (final id in ae.values.keys) ...ae.values[id]!.value!];
+  }
 
+  test('Sharpen, Find Edges and the two embosses are AE\'s own', () {
     expect(all(EffectKind.sharpen, {'sharpenAmount': 50}, 'ADBE Sharpen'), [
       50,
     ]);
@@ -131,13 +133,26 @@ void main() {
     }
   });
 
-  test('Minimax and Mosaic are AE\'s own', () {
-    List<double> all(EffectKind kind, Map<String, double> lanes, String name) {
-      final ae = aeOf(effectOf(kind, lanes));
-      expect(ae.matchName, name);
-      return [for (final id in ae.values.keys) ...ae.values[id]!.value!];
-    }
+  test('Bulge, Spherize and Twirl are AE\'s own', () {
+    expect(
+      all(EffectKind.bulge, {
+        'bulgeDown': 20,
+        'bulgeHeight': -1.5,
+        'taperRadius': 7,
+      }, 'ADBE Bulge'),
+      [50, 20, paper.width / 2, paper.height / 2, -1.5, 7],
+    );
+    expect(
+      all(EffectKind.spherize, {'sphereRadius': 30}, 'ADBE Spherize'),
+      [30, paper.width / 2, paper.height / 2],
+    );
+    expect(
+      all(EffectKind.twirl, {'twirlAngle': 45}, 'ADBE Twirl'),
+      [45, 30, paper.width / 2, paper.height / 2],
+    );
+  });
 
+  test('Minimax and Mosaic are AE\'s own', () {
     expect(
       all(EffectKind.minimax, {
         'minimaxRadius': 3,

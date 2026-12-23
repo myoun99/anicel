@@ -119,6 +119,7 @@ void main() {
             EffectKind.invert,
             EffectKind.photoFilter,
             EffectKind.tint,
+            EffectKind.bulge,
             EffectKind.fill,
             EffectKind.gradientRamp,
             EffectKind.colorKey,
