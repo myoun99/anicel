@@ -297,6 +297,60 @@ void main() {
     expect(levels.values.keys.last, 'ADBE Pro Levels2-0036');
   });
 
+  test('Exposure, Gamma/Pedestal/Gain and Color Balance are AE\'s own, value '
+      'for value, a group\'s two marks between Exposure\'s channels', () {
+    /// [kind]'s lanes each at a value of its own, by the number of AE's
+    /// property it went to.
+    Map<int, double> numbered(EffectKind kind, String matchName) {
+      final made = aeOf(
+        LayerEffect(
+          id: const EffectId('e'),
+          kind: kind,
+          parameters: {
+            for (final (at, spec) in kind.parameters.indexed)
+              spec.id: EffectParameter(
+                value: spec.clamp(
+                  spec.minimum + (spec.maximum - spec.minimum) * (at + 1) / 32,
+                ),
+              ),
+          },
+        ),
+      );
+      expect(made.matchName, matchName);
+      return {
+        for (final MapEntry(:key, :value) in made.values.entries)
+          int.parse(key.substring(matchName.length + 1)): value.value!.single,
+      };
+    }
+
+    double at(EffectKind kind, int lane) {
+      final EffectParameterSpec(:minimum, :maximum) = kind.parameters[lane];
+      return minimum + (maximum - minimum) * (lane + 1) / 32;
+    }
+
+    final exposure = numbered(EffectKind.exposure, 'ADBE Exposure2');
+    expect(exposure.keys, [1, 3, 4, 5, 8, 9, 10, 13, 14, 15, 18, 19, 20, 22]);
+    expect(exposure.values, [
+      1,
+      for (var lane = 1; lane < 13; lane += 1) at(EffectKind.exposure, lane),
+      0,
+    ]);
+    final gain = numbered(
+      EffectKind.gammaPedestalGain,
+      'ADBE Gamma/Pedestal/Gain2',
+    );
+    expect(gain, {
+      for (var lane = 0; lane < 10; lane += 1)
+        lane + 1: at(EffectKind.gammaPedestalGain, lane),
+    });
+    final balance = numbered(EffectKind.colorBalance, 'ADBE Color Balance 2');
+    expect(balance, {
+      for (var lane = 0; lane < 9; lane += 1)
+        lane + 1: at(EffectKind.colorBalance, lane),
+      10: 0,
+    });
+  });
+
   test('Glow is AE\'s own: its threshold of 255 and its midpoint of 1 for '
       'our hundred, each operation the number AE has it at', () {
     final glow = aeOf(

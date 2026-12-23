@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
+import '../core/channel_curves.dart';
 import '../core/channel_tables.dart';
 import '../core/color_change.dart';
 import '../core/color_gradient.dart';
@@ -333,6 +334,18 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
     ),
     EffectKind.levels => _levelsPart(effect),
+    EffectKind.colorBalance => _curvesPart(_balanceCurves(effect)),
+    EffectKind.exposure => _curvesPart(_exposureCurves(effect)),
+    EffectKind.gammaPedestalGain => _curvesPart([
+      for (final channel in _colourChannels)
+        PedestalCurve(
+          gamma: effect.parameter('${channel}Gamma'),
+          pedestal: effect.parameter('${channel}Pedestal'),
+          gain: effect.parameter('${channel}Gain'),
+          blackStretch: effect.parameter('blackStretch'),
+        ).of,
+    ]),
+
     // AE's cuts to what a pixel holds between two effects, and a white
     // brightened past white would come out past the colour white goes to —
     // as under a layer colour ([_ColourPart.ofWhatShows]).
@@ -509,6 +522,57 @@ _PaintPart _levelsPart(ResolvedLayerEffect effect) {
       alpha: of(LevelsChannel.alpha),
     ),
   );
+}
+
+/// Red, green and blue as the ids of a parameter for each of them begin.
+const _colourChannels = ['red', 'green', 'blue'];
+
+/// Each of the three bent by its curve of [colours], the alpha as it is.
+_PaintPart _curvesPart(List<ChannelCurve> colours) =>
+    _TablesPart(ChannelTables.of(colours));
+
+
+/// fx Exposure's curves: the Master's for the three, or each channel's own
+/// — the words of its Channels, in order.
+List<ChannelCurve> _exposureCurves(ResolvedLayerEffect effect) {
+  ChannelCurve of(String channel) => ExposureCurve(
+    exposure: effect.parameter('${channel}Exposure'),
+    offset: effect.parameter('${channel}Offset'),
+    gamma: effect.parameter('${channel}GammaCorrection'),
+    inLight: !effect.flag('bypassLinearLight'),
+  ).of;
+  final master = effect.parameter('exposureChannels').round() == 0;
+  return [
+    for (final channel in _colourChannels) of(master ? 'master' : channel),
+  ];
+}
+
+/// fx Color Balance's curves, each value a percent.
+List<ChannelCurve> _balanceCurves(ResolvedLayerEffect effect) {
+  List<double> of(String range) => [
+    for (final channel in const ['Red', 'Green', 'Blue'])
+      effect.parameter('$range${channel}Balance') / 100,
+  ];
+  final (shadows, midtones, highlights) = (
+    of('shadow'),
+    of('midtone'),
+    of('highlight'),
+  );
+  final curves = effect.flag('preserveLuminosity')
+      ? BalanceCurve.keepingLight(
+          shadows: shadows,
+          midtones: midtones,
+          highlights: highlights,
+        )
+      : [
+          for (var channel = 0; channel < 3; channel += 1)
+            BalanceCurve(
+              shadow: shadows[channel],
+              midtone: midtones[channel],
+              highlight: highlights[channel],
+            ),
+        ];
+  return [for (final curve in curves) curve.of];
 }
 
 /// fx Change to Color's change. Its tolerances are a percent of 2, as After
@@ -689,8 +753,10 @@ final class PaintedChange extends PaintedByPixel {
   ) => change.through(red, green, blue);
 }
 
-/// fx Levels ([ChannelTables]): what the engine runs (`Op::Tables`). As a
-/// colour change it works on what shows, and is folded with no colour.
+/// Each channel through a table of its own ([ChannelTables]) — fx Levels,
+/// Color Balance, Exposure and Gamma/Pedestal/Gain: what the engine runs
+/// (`Op::Tables`). As a colour change it works on what shows, and is folded
+/// with no colour.
 final class PaintedTables extends PaintedEffect {
   const PaintedTables(this.tables);
 

@@ -38,10 +38,11 @@ import 'ae_script.dart';
 /// - Change Color, Change to Color, Levels, Tint and Fill are AE's own to a
 ///   value a byte cannot tell (measured in After Effects 2027, 2026-12-22 —
 ///   `color_change.dart`, `channel_tables.dart`, `rec601Luminance`,
-///   `fillMatrix`), and so is Glow
-///   (2026-12-23, `glow.dart`) but for its two colours, which AE reads off
-///   a table, up to three of 255 off, and Leave Color but for AE's own
-///   rounding to bytes (`ColorChange.leave`).
+///   `fillMatrix`), and so are Color Balance and Exposure (2026-12-23,
+///   `channel_curves.dart`), Glow (2026-12-23, `glow.dart`) but for its two
+///   colours, which AE reads off a table, up to three of 255 off, and
+///   Leave Color and Gamma/Pedestal/Gain but for AE's own rounding to bytes
+///   (`ColorChange.leave`, `PedestalCurve`).
 /// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
 ///   values as they are: their names and ranges are AE's (I-132-Q4, their
 ///   forms the app's). Their menus are AE's words in AE's order, counted
@@ -58,13 +59,18 @@ AeEffect? aeEffectOf(
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
     EffectKind.levels => kin.levels(),
-    EffectKind.changeColor => kin.changeColor(),
+    EffectKind.colorBalance => kin.inOrder('ADBE Color Balance 2'),
+    EffectKind.exposure => kin.exposure(),
+    EffectKind.gammaPedestalGain => kin.inOrder('ADBE Gamma/Pedestal/Gain2'),
+    EffectKind.changeColor => kin.inOrder('ADBE Change Color'),
     EffectKind.changeToColor => kin.changeToColor(),
-    EffectKind.leaveColor => kin.leaveColor(),
-    EffectKind.tint => kin.tint(),
+    EffectKind.leaveColor => kin.inOrder('ADBE Leave Color'),
+    EffectKind.tint => kin.inOrder('ADBE Tint'),
     EffectKind.fill => kin.fill(),
     EffectKind.gradientRamp => kin.gradientRamp(),
-    EffectKind.noise => kin.noise(),
+    // Its throws are After Effects' own: as far and as even, each pixel
+    // another number.
+    EffectKind.noise => kin.inOrder('ADBE Noise2'),
     EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.directionalBlur => kin.directionalBlur(),
@@ -215,17 +221,22 @@ class _AeKin {
         '${4 + channel.index * 7 + at}'.padLeft(4, '0'): value,
   });
 
-  AeEffect changeColor() => _ae('ADBE Change Color', {
-    '0001': _menu('changeColorView'),
-    '0002': _same('hueTransform'),
-    '0003': _same('lightnessTransform'),
-    '0004': _same('saturationTransform'),
-    '0005': _color('colorToChange'),
-    '0006': _same('matchingTolerance'),
-    '0007': _same('matchingSoftness'),
-    '0008': _menu('matchColors'),
-    '0009': _flag('invertColorCorrectionMask'),
+
+  /// The Master's three from its third property, each channel's from five
+  /// past the last one's, for a group's two marks stand between them.
+  AeEffect exposure() => _ae('ADBE Exposure2', {
+    '0001': _menu('exposureChannels'),
+    for (final (channel, name)
+        in const ['master', 'red', 'green', 'blue'].indexed)
+      for (final (at, value) in const [
+        'Exposure',
+        'Offset',
+        'GammaCorrection',
+      ].indexed)
+        '${3 + channel * 5 + at}'.padLeft(4, '0'): _same('$name$value'),
+    '0022': _flag('bypassLinearLight'),
   });
+
 
   /// Its tolerances are 0…2 to a script, whole at 2, and its softness 0…1.
   AeEffect changeToColor() => _ae('ADBE Change To Color', {
@@ -240,19 +251,6 @@ class _AeKin {
     '0009': _flag('viewCorrectionMatte'),
   });
 
-  AeEffect leaveColor() => _ae('ADBE Leave Color', {
-    '0001': _same('amountToDecolor'),
-    '0002': _color('colorToLeave'),
-    '0003': _same('leaveTolerance'),
-    '0004': _same('edgeSoftness'),
-    '0005': _menu('matchColors'),
-  });
-
-  AeEffect tint() => _ae('ADBE Tint', {
-    '0001': _color('mapBlackTo'),
-    '0002': _color('mapWhiteTo'),
-    '0003': _same('amountToTint'),
-  });
 
   AeEffect fill() => _ae('ADBE Fill', {
     '0002': _color('fillColor'),
@@ -268,12 +266,6 @@ class _AeKin {
     '0007': _number((at) => at.parameter('rampBlend') / 100),
   });
 
-  /// ⚠️Its throws are After Effects' own: as far and as even, each pixel
-  /// another number.
-  AeEffect noise() => _ae('ADBE Noise2', {
-    '0001': _same('noiseAmount'),
-    '0002': _flag('useColorNoise'),
-  });
 
   AeEffect simpleChoker() =>
       _ae('ADBE Simple Choker', {'0002': _same('chokeMatte')});
@@ -412,6 +404,18 @@ class _AeKin {
       ],
     };
   }
+
+  /// [matchName]'s effect whose properties are the app's own, value for
+  /// value and in its order, from its first on.
+  AeEffect inOrder(String matchName) => _ae(matchName, {
+    for (final (at, spec) in effect.kind.parameters.indexed)
+      '${at + 1}'.padLeft(4, '0'): switch (spec.unit) {
+        EffectParameterUnit.choice => _menu(spec.id),
+        EffectParameterUnit.color => _color(spec.id),
+        EffectParameterUnit.flag => _flag(spec.id),
+        _ => _same(spec.id),
+      },
+  });
 
   /// [matchName]'s effect of [values], at its effect opacity where its kind
   /// takes one ([EffectKind.takesEffectOpacity]) — AE's Compositing Options

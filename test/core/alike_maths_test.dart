@@ -35,6 +35,20 @@ void main() {
     }
   });
 
+  test('a power is near the device\'s own, and itself where it changes '
+      'nothing', () {
+    for (final x in [1e-9, 0.01, 0.5, 0.999, 3.0, 1e6]) {
+      for (final power in [0.1, 1 / 2.4, 2.4, 7.0]) {
+        final own = math.pow(x, power);
+        expect(alikePower(x, power), closeTo(own, own * 1e-13),
+            reason: '$x to the $power');
+      }
+      expect(alikePower(x, 1), x);
+      expect(alikePower(1, x), 1);
+      expect(alikePower(0, x), 0);
+    }
+  });
+
   test('the bits the libm crate\'s own test pins near pi', () {
     // libm 0.2.16's sin.rs `test_near_pi`.
     expect(

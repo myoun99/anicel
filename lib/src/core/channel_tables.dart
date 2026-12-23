@@ -1,6 +1,6 @@
 /// EACH CHANNEL THROUGH A TABLE OF ITS OWN — a colour effect whose every
-/// channel is answered by that channel alone, After Effects' Levels the
-/// first of them.
+/// channel is answered by that channel alone: After Effects' Levels, and
+/// those `channel_curves.dart` bends a channel by.
 ///
 /// 🚨INTEGERS ALONE FROM THE TABLES ON, STEP FOR STEP WITH THE ENGINE'S
 /// `tables.wgsl`: the engine reads them over a picture and this over the
@@ -11,6 +11,7 @@ library;
 import 'dart:typed_data';
 
 import 'alike_maths.dart';
+import 'channel_curves.dart' show ChannelCurve;
 
 /// One channel's levels, each a share of all there is, 0…1: what is in from
 /// [inputBlack] to [inputWhite] spread over all of it, bent by [gamma], and
@@ -60,30 +61,40 @@ final class ChannelLevels {
     0 || 1 => share,
     _ when gamma == 1 => share,
     _ when gamma <= 0 => 0,
-    _ => alikeExp(alikeLog(share) / gamma),
+    _ => alikePower(share, 1 / gamma),
   };
 }
 
-/// Red's, green's, blue's and the alpha's tables, as the engine reads them:
-/// After Effects' Levels, each channel's own, and [all]'s over what red's,
-/// green's and blue's put.
-///
-/// 🔬Its order, read off After Effects 2027 (관제 2026-12-23, on
-/// levels-shadow-and-choker-join-the-fx-list): greys through red's own and
-/// the three's together lie 0.01 of 255 from this at most, and 27 the other
-/// way about.
+/// Red's, green's, blue's and the alpha's tables, as the engine reads them.
 final class ChannelTables {
+  /// Red, green and blue each bent by its curve of [_colours], the alpha as
+  /// it is.
+  ChannelTables.of(this._colours)
+    : assert(_colours.length == 3),
+      _alpha = _asItIs;
+
+  /// After Effects' Levels, each channel's own, and [all]'s over what red's,
+  /// green's and blue's put.
+  ///
+  /// 🔬Its order, read off After Effects 2027 (관제 2026-12-23, on
+  /// levels-shadow-and-choker-join-the-fx-list): greys through red's own and
+  /// the three's together lie 0.01 of 255 from this at most, and 27 the
+  /// other way about.
   ChannelTables.levels({
-    required this.all,
+    required ChannelLevels all,
     required ChannelLevels red,
     required ChannelLevels green,
     required ChannelLevels blue,
-    required this.alpha,
-  }) : _colours = [red, green, blue];
+    required ChannelLevels alpha,
+  }) : _colours = [
+         for (final own in [red, green, blue]) (value) => all.of(own.of(value)),
+       ],
+       _alpha = alpha.of;
 
-  final ChannelLevels all;
-  final ChannelLevels alpha;
-  final List<ChannelLevels> _colours;
+  final List<ChannelCurve> _colours;
+  final ChannelCurve _alpha;
+
+  static double _asItIs(double value) => value;
 
   static const int _whole = 65535;
   static const int _tableWords = 128;
@@ -105,10 +116,9 @@ final class ChannelTables {
       }
     }
 
-    for (final (table, own) in _colours.indexed) {
-      lay(table, (at) => all.of(own.of(at / 255)));
+    for (final (table, curve) in [..._colours, _alpha].indexed) {
+      lay(table, (at) => curve(at / 255));
     }
-    lay(3, (at) => alpha.of(at / 255));
     return words;
   }
 
@@ -117,7 +127,7 @@ final class ChannelTables {
       (share * _whole).round().clamp(0, _whole);
 
   /// Whether what is clear comes out showing.
-  bool get showsTheClear => _wide(alpha.of(0)) > 0;
+  bool get showsTheClear => _wide(_alpha(0)) > 0;
 
   /// One straight pixel through the four, each channel 0…65535 — a clear
   /// one as the black it is.

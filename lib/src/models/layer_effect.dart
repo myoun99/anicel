@@ -279,6 +279,307 @@ enum EffectKind {
     filtersSound: false,
     category: EffectCategory.colorCorrection,
   ),
+  /// AE's Color Balance: what is dark, between and light of red, of green
+  /// and of blue taken up or down, each on its own (`BalanceCurve`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its third bundle, the colour effects left: this, Exposure
+  /// and Gamma/Pedestal/Gain, whose names and first values are AE's and
+  /// whose laws were read off what it drew.
+  colorBalance(
+    'colorBalance',
+    label: 'Color Balance',
+    parameters: [
+      EffectParameterSpec(
+        id: 'shadowRedBalance',
+        label: 'Shadow Red Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'shadowGreenBalance',
+        label: 'Shadow Green Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'shadowBlueBalance',
+        label: 'Shadow Blue Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'midtoneRedBalance',
+        label: 'Midtone Red Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'midtoneGreenBalance',
+        label: 'Midtone Green Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'midtoneBlueBalance',
+        label: 'Midtone Blue Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'highlightRedBalance',
+        label: 'Highlight Red Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'highlightGreenBalance',
+        label: 'Highlight Green Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'highlightBlueBalance',
+        label: 'Highlight Blue Balance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec.flag(
+        id: 'preserveLuminosity',
+        label: 'Preserve Luminosity',
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Exposure: a picture's light made more or less, in stops, with an
+  /// Offset over it and bent by a Gamma Correction (`ExposureCurve`) — the
+  /// Master's three for red, green and blue alike, or each channel's own.
+  ///
+  /// Its Exposure goes 20 stops either way, not AE's 100: twenty take the
+  /// darkest a byte can tell to white, and white to under a byte's one.
+  exposure(
+    'exposure',
+    label: 'Exposure',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'exposureChannels',
+        label: 'Channels',
+        choices: [
+          EffectChoice(id: 'masterChannel', label: 'Master'),
+          EffectChoice(id: 'individualChannels', label: 'Individual Channels'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'masterExposure',
+        label: 'Exposure',
+        defaultValue: 0,
+        minimum: -20,
+        maximum: 20,
+      ),
+      EffectParameterSpec(
+        id: 'masterOffset',
+        label: 'Offset',
+        defaultValue: 0,
+        minimum: -2,
+        maximum: 2,
+      ),
+      EffectParameterSpec(
+        id: 'masterGammaCorrection',
+        label: 'Gamma Correction',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'redExposure',
+        label: 'Red Exposure',
+        defaultValue: 0,
+        minimum: -20,
+        maximum: 20,
+      ),
+      EffectParameterSpec(
+        id: 'redOffset',
+        label: 'Red Offset',
+        defaultValue: 0,
+        minimum: -2,
+        maximum: 2,
+      ),
+      EffectParameterSpec(
+        id: 'redGammaCorrection',
+        label: 'Red Gamma Correction',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'greenExposure',
+        label: 'Green Exposure',
+        defaultValue: 0,
+        minimum: -20,
+        maximum: 20,
+      ),
+      EffectParameterSpec(
+        id: 'greenOffset',
+        label: 'Green Offset',
+        defaultValue: 0,
+        minimum: -2,
+        maximum: 2,
+      ),
+      EffectParameterSpec(
+        id: 'greenGammaCorrection',
+        label: 'Green Gamma Correction',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'blueExposure',
+        label: 'Blue Exposure',
+        defaultValue: 0,
+        minimum: -20,
+        maximum: 20,
+      ),
+      EffectParameterSpec(
+        id: 'blueOffset',
+        label: 'Blue Offset',
+        defaultValue: 0,
+        minimum: -2,
+        maximum: 2,
+      ),
+      EffectParameterSpec(
+        id: 'blueGammaCorrection',
+        label: 'Blue Gamma Correction',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec.flag(
+        id: 'bypassLinearLight',
+        label: 'Bypass Linear Light Conversion',
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Gamma/Pedestal/Gain: what black and white of red, of green and of
+  /// blue go to, a Gamma between them, and the dark lifted by a Black
+  /// Stretch (`PedestalCurve`).
+  ///
+  /// AE's Gamma goes to 32,000 and its other two as far either way; here a
+  /// gamma goes as far as [exposure]'s, and the others five times the
+  /// whole.
+  gammaPedestalGain(
+    'gammaPedestalGain',
+    label: 'Gamma/Pedestal/Gain',
+    parameters: [
+      EffectParameterSpec(
+        id: 'blackStretch',
+        label: 'Black Stretch',
+        defaultValue: 1,
+        minimum: 1,
+        maximum: 4,
+      ),
+      EffectParameterSpec(
+        id: 'redGamma',
+        label: 'Red Gamma',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'redPedestal',
+        label: 'Red Pedestal',
+        defaultValue: 0,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'redGain',
+        label: 'Red Gain',
+        defaultValue: 1,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'greenGamma',
+        label: 'Green Gamma',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'greenPedestal',
+        label: 'Green Pedestal',
+        defaultValue: 0,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'greenGain',
+        label: 'Green Gain',
+        defaultValue: 1,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'blueGamma',
+        label: 'Blue Gamma',
+        defaultValue: 1,
+        minimum: 0.1,
+        maximum: 10,
+      ),
+      EffectParameterSpec(
+        id: 'bluePedestal',
+        label: 'Blue Pedestal',
+        defaultValue: 0,
+        minimum: -5,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'blueGain',
+        label: 'Blue Gain',
+        defaultValue: 1,
+        minimum: -5,
+        maximum: 5,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   // 🗣️I-132-Q4 (유저 2026-10-27): 「이름 · 범위만 AE 에 맞추고 식은 지금대로」
   // — the names and ranges are AE's Hue/Saturation (Adobe's help, read
   // 2026-10-27: Master Hue −180…180, Master Saturation and Lightness
@@ -1450,6 +1751,7 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+
   /// The CEL NUMBER (I-65): the row's name and its drawing's, in letters
   /// laid over the row's picture — 「A1」 — where [LayerEffect.stand] puts
   /// them ([drawsItsOwnPicture]).
@@ -1911,6 +2213,9 @@ enum EffectKind {
     brightnessContrast ||
     changeColor ||
     changeToColor ||
+    colorBalance ||
+    exposure ||
+    gammaPedestalGain ||
     hueSaturation ||
     leaveColor ||
     levels ||
@@ -1943,7 +2248,8 @@ enum EffectKind {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
     changeColor || changeToColor || leaveColor => false,
-    levels || gradientRamp => false,
+    levels || exposure || gammaPedestalGain => false,
+    colorBalance || gradientRamp => false,
     blur || directionalBlur || radialBlur => false,
     noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,

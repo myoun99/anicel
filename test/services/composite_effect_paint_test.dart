@@ -533,6 +533,24 @@ void main() {
     });
   });
 
+  test('Exposure, Gamma/Pedestal/Gain and Color Balance are each an op of '
+      'their own that leaves the alpha, and none just added', () {
+    for (final (kind, lane) in [
+      (EffectKind.exposure, 'masterExposure'),
+      (EffectKind.gammaPedestalGain, 'redGain'),
+      (EffectKind.colorBalance, 'midtoneBlueBalance'),
+    ]) {
+      final set = fx(kind, {lane: 2});
+      expect(
+        paintedEffectsOf([colour(brightness: 20), set]),
+        [isA<PaintedColour>(), isA<PaintedTables>()],
+        reason: kind.label,
+      );
+      expect(planOf([set]).outsetPixels, EdgeInsets.zero, reason: kind.label);
+      expect(paintedEffectsOf([fx(kind, const {})]), isEmpty);
+    }
+  });
+
   group('Glow', () {
     ResolvedLayerEffect glow(Map<String, double> lanes, {double? share}) {
       final all = fx(EffectKind.glow, lanes);

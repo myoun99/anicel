@@ -133,6 +133,11 @@ double alikeExp(double x) {
   return k == 0 ? y : _scaledByTwoTo(y, k);
 }
 
+/// [x], 0 or more, to the [power], above 0 — itself to the last bit by a
+/// power of one —, the same on every device ([alikeSin]).
+double alikePower(double x, double power) =>
+    power == 1 ? x : alikeExp(alikeLog(x) * power);
+
 /// The natural logarithm of [x], the same on every device ([alikeSin]):
 /// [x] as 2^k·(1 + f), √2/2 ≤ 1 + f < √2, the logarithm of 1 + f by msun's
 /// fit.
