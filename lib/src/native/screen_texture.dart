@@ -19,6 +19,7 @@ import '../core/the_newest_kept.dart';
 import '../core/ui_work_clock.dart';
 import '../ui/debug/playhead_trace.dart' show PlayheadTrace;
 import 'beneath_the_window.dart';
+import 'kept_on_its_engine.dart';
 import 'out_of_flutters_hands.dart';
 import 'screen_turns.dart';
 
@@ -768,24 +769,18 @@ sealed class ScreenTexture with _DrawsAhead {
   /// them ([GpuSheets]): made at the first frame that asks, made again for
   /// a frame of another engine, and freed with it — a test's screen
   /// ([debugOnSurface]) as the app's.
-  GpuSheets sheetsOn(GpuEngine engine) {
-    if (_sheets case (:final on, :final sheets) when identical(on, engine)) {
-      return sheets;
-    }
-    _sheets?.sheets.free();
-    final sheets = GpuSheets(engine);
-    _sheets = (on: engine, sheets: sheets);
-    return sheets;
-  }
+  GpuSheets sheetsOn(GpuEngine engine) => _sheets.of(engine);
 
-  ({GpuEngine on, GpuSheets sheets})? _sheets;
+  final _sheets = KeptOnItsEngine<GpuEngine, GpuSheets>(
+    GpuSheets.new,
+    (sheets) => sheets.free(),
+  );
 
   /// Frees the texture, once Flutter shows it no more — a frame the GPU
   /// is still drawing put up nowhere, though where the GPU fails it that
   /// is reported by name as ever ([present]).
   Future<void> free() {
-    _sheets?.sheets.free();
-    _sheets = null;
+    _sheets.free();
     _freed = true;
     BeneathTheWindow.left(this);
     _liveBytes -= _bytes;

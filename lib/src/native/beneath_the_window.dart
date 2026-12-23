@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../models/app_gpu_settings.dart';
+import 'kept_on_its_engine.dart';
 import 'screen_turns.dart';
 
 /// A screen beneath the app's window, as [BeneathTheWindow] asks it: a
@@ -36,7 +37,12 @@ typedef ScreenBeneath = ({
 /// ([AppGpuSettings.beneathTheWindow]): asked of each frame as it is drawn,
 /// so that thrown, it holds from the next one on.
 abstract final class BeneathTheWindow {
-  static ({GpuEngine? on, ScreenBeneath? screen})? _held;
+  /// The screen, opened at the first ask — null where there is none.
+  static final _held = KeptOnItsEngine<GpuEngine?, ScreenBeneath?>((engine) {
+    _leaves += 1;
+    _found = false;
+    return debugOpen(engine);
+  }, (screen) => screen?.free());
 
   /// The screen whose frames are seen on it.
   static Object? _by;
@@ -85,21 +91,7 @@ abstract final class BeneathTheWindow {
       AppGpu.settings.value.beneathTheWindow &&
       !_refused &&
       (_by == null || identical(_by, screen)) &&
-      _on(engine) != null;
-
-  /// The screen on [engine], opened at the first ask — and again where the
-  /// app's engine is another since.
-  static ScreenBeneath? _on(GpuEngine? engine) {
-    if (_held case (:final on, :final screen) when identical(on, engine)) {
-      return screen;
-    }
-    _held?.screen?.free();
-    final screen = debugOpen(engine);
-    _held = (on: engine, screen: screen);
-    _leaves += 1;
-    _found = false;
-    return screen;
-  }
+      _held.of(engine) != null;
 
   /// [picture], a frame of [screen]'s, seen there with its corner [at] a
   /// pixel of the window's, once it is drawn.
@@ -113,7 +105,7 @@ abstract final class BeneathTheWindow {
     _by = screen;
     _leaving = null;
     final (x, y) = at;
-    _on(engine)!.show(picture, x, y);
+    _held.of(engine)!.show(picture, x, y);
   }
 
   /// [screen] shows a frame of the app's again, or none: what is seen there
@@ -128,7 +120,7 @@ abstract final class BeneathTheWindow {
     _onceShown(() => _leaving == leave, () {
       _leaving = null;
       _by = null;
-      _held?.screen?.hide();
+      _held.orNull?.hide();
     });
   }
 
@@ -174,7 +166,7 @@ abstract final class BeneathTheWindow {
   }
 
   static Future<void> _lookAt(int seen) async {
-    final found = await _held!.screen!.look();
+    final found = await _held.orNull!.look();
     if (_leaves != seen) {
       return;
     }
@@ -192,19 +184,17 @@ abstract final class BeneathTheWindow {
   static void refused() => _refused = true;
 
   /// How it stands, in a word: the debug window's.
-  static String get inAWord => switch (_held) {
+  static String get inAWord => switch (_held.orNull) {
     _ when !AppGpu.settings.value.beneathTheWindow => 'off',
     _ when _refused => 'refused',
-    null => 'not yet',
-    (on: _, screen: null) => 'none here',
+    null => _held.isMade ? 'none here' : 'not yet',
     _ => _found ? 'seen' : 'not looked at',
   };
 
   /// As a run begins: no screen, and none refused.
   @visibleForTesting
   static void debugForget() {
-    _held?.screen?.free();
-    _held = null;
+    _held.free();
     _by = null;
     _leaving = null;
     _leaves += 1;

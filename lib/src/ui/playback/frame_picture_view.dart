@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../../core/display_filter.dart' show PictureLanding;
+import '../../core/once_a_microtask.dart';
 import '../../core/one_pass_at_a_time.dart';
 import '../../core/tree_nodes.dart';
 import '../../core/ui_work_clock.dart';
@@ -2326,21 +2327,16 @@ class _RenderFrameScreen extends RenderBox
   void _drawAgain() {
     if (_laidBeneath == null) {
       markNeedsPaint();
-      return;
+    } else {
+      _atTheTurnsEnd.ask();
     }
-    if (_drawsAtTheTurnsEnd) {
-      return;
-    }
-    _drawsAtTheTurnsEnd = true;
-    scheduleMicrotask(() {
-      _drawsAtTheTurnsEnd = false;
-      if (attached && !_drawnBeneath()) {
-        markNeedsPaint();
-      }
-    });
   }
 
-  bool _drawsAtTheTurnsEnd = false;
+  late final OnceAMicrotask _atTheTurnsEnd = OnceAMicrotask(() {
+    if (attached && !_drawnBeneath()) {
+      markNeedsPaint();
+    }
+  });
 
   /// Where the frame the hole laid last is over is seen beneath the window
   /// ([ScreenTexture.shownBeneath]) — null where the paint laid none.

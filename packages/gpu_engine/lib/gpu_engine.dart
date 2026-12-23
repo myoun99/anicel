@@ -4159,9 +4159,6 @@ class GpuHeldChains implements _OfAnEngine {
   @override
   final GpuEngine _engine;
 
-  /// The engine whose plans name it.
-  GpuEngine get engine => _engine;
-
   Pointer<rust.HeldChains> get _held => _given.ofIt;
   final _Held<rust.HeldChains> _given;
 
@@ -4675,7 +4672,7 @@ class GpuUnder implements _OfAnEngine {
   /// One on [_engine], showing nothing yet. ⛔Refused where the platform has
   /// none or the app shows no window ([GpuRefused]).
   GpuUnder(this._engine) : _given = _Held(_made(_engine), _name) {
-    _live += 1;
+    _unfreed.add(this);
   }
 
   static Pointer<rust.Under> _made(GpuEngine engine) {
@@ -4693,11 +4690,12 @@ class GpuUnder implements _OfAnEngine {
 
   final _Held<rust.Under> _given;
 
+  static final _unfreed = <GpuUnder>{};
+
   /// How many are not freed: what the tests that show the app's window ask
   /// as they end — in any other none can be made.
   @visibleForTesting
-  static int get debugLive => _live;
-  static int _live = 0;
+  static int get debugLive => _unfreed.length;
 
   /// [picture] seen on it, its corner at ([x], [y]) of the window's own
   /// pixels: copied whole as it stands once what was handed over before
@@ -4737,8 +4735,8 @@ class GpuUnder implements _OfAnEngine {
 
   /// Frees it, behind what it was shown before.
   void free() {
+    _unfreed.remove(this);
     rust.underFree(_given.letGo());
-    _live -= 1;
   }
 }
 

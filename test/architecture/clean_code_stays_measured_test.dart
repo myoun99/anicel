@@ -1557,7 +1557,15 @@ void main() {
   /// `timelineRowInstructionEdgeGrips` and `_StoryboardSeRow._edgeGrip`,
   /// which laid a widget a grip, are gone. 🔬`clean_code_diff` over master
   /// (`91dadeeba`) names those three.
-  const wideSignatures = 496;
+  ///
+  /// 496 → 497 on 2026-12-23, one named (a-stroke-trails-three-times-
+  /// tvpaints): `ScreenTexture.present` (five) took `beneath`, the pixel
+  /// of the app's window a frame is seen at beneath it. ⛔Not folded into
+  /// `drawnFor`: that is what the frame shows, compared to know whether the
+  /// one up is still right — where it is seen is another question, and a
+  /// box that moves asks it alone. 🔬`clean_code_diff` over master
+  /// (`ecc693359`) names that one added and nothing gone.
+  const wideSignatures = 497;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
