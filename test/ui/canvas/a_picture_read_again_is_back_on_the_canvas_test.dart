@@ -17,6 +17,7 @@ import 'package:anicel/src/services/brush_frame_store.dart'
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/session/unread_cels_read_again.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -136,6 +137,15 @@ void main() {
     }
     return ink > 20;
   }
+
+  /// Whether the row the canvas stands on, as a hand on it draws it
+  /// ([LiveRows]), has nothing on it.
+  bool penDrawsNothing(WidgetTester tester) => tester
+      .widget<FramePictureView>(theFramesPicture(within: mainCanvasPanel()))
+      .live!
+      .activeSurfacePainter!
+      .surface
+      .holdsNothing;
 
   /// Lends both clocks till the cel's ink is on the canvas: whether it came.
   ///
@@ -324,6 +334,11 @@ void main() {
           expect(store.bakedSurfaceOrNull(cel), isNotNull);
           expect(await inkComesOnScreen(tester), isTrue);
           expect(find.byKey(pill), findsNothing);
+          expect(
+            penDrawsNothing(tester),
+            row == const FrameId('o0'),
+            reason: 'what a stroke draws the row over is the picture too',
+          );
 
           for (final at in [0, 1]) {
             session.selectFrameIndex(at);
