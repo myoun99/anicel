@@ -18,7 +18,41 @@ typedef _Drawn = (
 ///
 /// Exposure's own channels are asked with the Master set and its Master with
 /// a channel set: the other's lanes change nothing.
+///
+/// The Channel Mixer's: on what-reads-round-a-pixel-joins-the-fx-list.
 const _drawn = <_Drawn>[
+  (EffectKind.channelMixer, {
+    'mixRedRed': 50,
+    'mixRedGreen': 30,
+    'mixRedBlue': -20,
+    'mixRedConstant': 10,
+    'mixGreenRed': -40,
+    'mixGreenGreen': 120,
+    'mixGreenBlue': 30,
+    'mixGreenConstant': -5,
+    'mixBlueRed': 0,
+    'mixBlueGreen': 60,
+    'mixBlueBlue': 40,
+    'mixBlueConstant': 0,
+  }, [
+    ((197, 74, 41), (138, 9.5, 60.8)),
+    ((74, 197, 123), (97, 231, 167.4)),
+    ((58, 99, 247), (34.8, 157, 158.2)),
+    ((156, 189, 82), (143.8, 176.3, 146.2)),
+    ((123, 132, 140), (98.6, 138.4, 135.2)),
+    ((255, 16, 230), (111.8, 0, 101.6)),
+  ]),
+  (EffectKind.channelMixer, {
+    'mixRedRed': 30,
+    'mixRedGreen': 50,
+    'mixRedBlue': 20,
+    'mixRedConstant': 5,
+    'monochrome': 1,
+  }, [
+    ((197, 74, 41), (117, 117, 117)),
+    ((58, 99, 247), (129, 129, 129)),
+    ((255, 16, 230), (143.2, 143.2, 143.2)),
+  ]),
   (EffectKind.blackAndWhite, {}, [
     ((197, 74, 41), (110, 110, 110)),
     ((74, 197, 123), (133, 133, 133)),

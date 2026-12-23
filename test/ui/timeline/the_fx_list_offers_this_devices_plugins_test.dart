@@ -294,6 +294,7 @@ void main() {
           'add-effect-directionalBlur',
           'add-effect-radialBlur',
           'add-effect-cameraLensBlur',
+          'add-effect-fastBoxBlur',
         ],
         'fx-category-channel': [
           'add-effect-invert',
@@ -304,6 +305,7 @@ void main() {
           'add-effect-brightnessContrast',
           'add-effect-changeColor',
           'add-effect-changeToColor',
+          'add-effect-channelMixer',
           'add-effect-colorBalance',
           'add-effect-colorBalanceHls',
           'add-effect-exposure',

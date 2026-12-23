@@ -129,6 +129,7 @@ void main() {
     for (final kind in [
       EffectKind.blur,
       EffectKind.cameraLensBlur,
+      EffectKind.fastBoxBlur,
       EffectKind.directionalBlur,
       EffectKind.radialBlur,
     ]) {

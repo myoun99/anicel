@@ -24,7 +24,9 @@ use crate::fail;
 use crate::kernels::chain::{Against, ChainRead, Chained, LensSince, MapTiles, Op, Put};
 use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::effects::blur::{Edge, Paper};
-use crate::kernels::effects::blur::gaussian::{Blur, Way};
+use crate::kernels::effects::blur::boxed::BoxWay;
+use crate::kernels::effects::blur::gaussian::Way;
+use crate::kernels::effects::blur::ways::Blur;
 use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
@@ -1246,29 +1248,60 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
     edge: u32,
     puts: *const i32,
 ) -> i32 {
-    let Some(edge) = Edge::of_menu(edge) else {
-        fail::<()>(format!("an edge of {edge}, none of the menu's four"));
+    // SAFETY: see the function's contract.
+    let (plan, sigmas, reaches, over) = unsafe {
+        let (sigmas, reaches) = (*sigmas.cast::<[f64; 2]>(), *reaches.cast::<[u32; 2]>());
+        (&mut *plan, sigmas, reaches, blur_over(picture, edge, puts))
+    };
+    let Some(over) = over else {
         return -1;
     };
-    // SAFETY: see the function's contract.
-    let (plan, sigmas, reaches, picture, puts) = unsafe {
-        (
-            &mut *plan,
-            *sigmas.cast::<[f64; 2]>(),
-            *reaches.cast::<[u32; 2]>(),
-            *picture.cast::<[i32; 4]>(),
-            *puts.cast::<[i32; 4]>(),
-        )
-    };
     let way = |at: usize| Way { sigma: sigmas[at], reach: reaches[at] };
-    let blur = Blur {
-        across: way(0),
-        down: way(1),
-        picture,
-        edge,
-        puts,
+    plan.op(chain, Op::Gaussian(over([way(0), way(1)])), None)
+}
+
+/// Adds to effect chain `chain` fx Fast Box Blur: `times` boxes across, each
+/// of `radii[0]` 64ths of a pixel either side, then as many down of
+/// `radii[1]` — a way of no radius not blurred —, what it reads and puts as
+/// `gpu_engine_plan_chain_gaussian`'s. 0, or -1 as that does.
+///
+/// # Safety
+/// `plan` is live, `radii` holds two words, `picture` and `puts` four.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_boxes(
+    plan: *mut Planned,
+    chain: u32,
+    radii: *const u32,
+    times: u32,
+    picture: *const i32,
+    edge: u32,
+    puts: *const i32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, radii, over) = unsafe { (&mut *plan, *radii.cast::<[u32; 2]>(), blur_over(picture, edge, puts)) };
+    let Some(over) = over else {
+        return -1;
     };
-    plan.op(chain, Op::Gaussian(blur), None)
+    plan.op(chain, Op::Boxes(over(radii.map(|radius| BoxWay { radius, times }))), None)
+}
+
+/// A blur of two ways, across and down, over the `picture` it reads, past it
+/// as `edge` has it, and what it `puts` — none where the edge is none of the
+/// menu's four; see the last error.
+///
+/// # Safety
+/// `picture` and `puts` hold four words each.
+unsafe fn blur_over<W>(
+    picture: *const i32,
+    edge: u32,
+    puts: *const i32,
+) -> Option<impl FnOnce([W; 2]) -> Blur<W>> {
+    let Some(edge) = Edge::of_menu(edge) else {
+        return fail(format!("an edge of {edge}, none of the menu's four"));
+    };
+    // SAFETY: see the function's contract.
+    let (picture, puts) = unsafe { (*picture.cast::<[i32; 4]>(), *puts.cast::<[i32; 4]>()) };
+    Some(move |[across, down]: [W; 2]| Blur { across, down, picture, edge, puts })
 }
 
 /// Adds to effect chain `chain` fx Directional or Radial Blur's `count`

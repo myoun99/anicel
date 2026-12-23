@@ -11,6 +11,7 @@ use crate::kernels::blend::mode::SCREEN;
 use crate::kernels::composite::held::HeldChains;
 use crate::kernels::composite::tests::{Pool, contrast, pixel_at, rig, texel};
 use crate::kernels::composite::{Lent, TileSet, WHOLE};
+use crate::kernels::effects::blur::boxed::{BoxWay, Boxes};
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
@@ -58,6 +59,13 @@ fn on_the_paper(way: (f64, u32), edge: Edge) -> Op<'static> {
     gaussian(way, PAPER, edge, PAPER)
 }
 
+/// Two boxes of 9.5 pixels either side across and two of 3 down, over
+/// [`PAPER`] by `edge`, putting `puts`.
+fn boxes(edge: Edge, puts: Pixels) -> Op<'static> {
+    let way = |radius| BoxWay { radius, times: 2 };
+    Op::Boxes(Boxes { across: way(608), down: way(192), picture: PAPER, edge, puts })
+}
+
 /// A turn by `cos` and `sin`, scaled by `by`, as a pass's map.
 fn turned((cos, sin): (f64, f64), by: f64) -> [f64; 4] {
     [cos * by, sin * by, -sin * by, cos * by]
@@ -93,6 +101,7 @@ fn chains() -> Vec<(String, Vec<Op<'static>>)> {
         ("a Gaussian putting past its picture".into(), vec![decal(near)]),
         ("one of two passes a way".into(), vec![decal(far)]),
         ("a colour between two".into(), vec![decal(near), matrix(), decal(near)]),
+        ("boxes putting past their picture".into(), vec![boxes(Edge::Nothing, past(PAPER))]),
         ("a glow's".into(), vec![
             Op::Colour(Colour::Bright([0, 20000, 30000])),
             decal(near),
@@ -113,6 +122,7 @@ fn chains() -> Vec<(String, Vec<Op<'static>>)> {
     for edge in EDGES {
         chains.push((format!("a Gaussian on the paper, {edge:?}"), vec![on_the_paper(near, edge)]));
         chains.push((format!("a far one on the paper, {edge:?}"), vec![on_the_paper(far, edge)]));
+        chains.push((format!("boxes on the paper, {edge:?}"), vec![boxes(edge, PAPER)]));
         for (name, passes) in ["along", "about", "in"].into_iter().zip(lines()) {
             chains.push((format!("a line {name}, {edge:?}"), vec![Op::Line { plate: PAPER, edge, passes }]));
         }
@@ -199,6 +209,7 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     assert_eq!(read_for(vec![decal(), matrix(), decal()], ask), (Some([186, 88, 224, 116]), (1, 0, 1, 1)));
     let far = on_the_paper((30.0, 90), Edge::Repeat);
     assert_eq!(read_for(vec![far], ask), (Some([110, 11, 300, 193]), (0, 0, 3, 2)));
+    assert_eq!(read_for(vec![boxes(Edge::Nothing, PAPER)], ask), (Some([180, 94, 230, 110]), (1, 0, 1, 1)));
     let cast = Op::Colour(Colour::Cast([0, WHOLE - 1, 137, -21i32 as u32]));
     assert_eq!(read_for(vec![cast.clone()], ask), (Some([63, 121, 73, 125]), (0, 0, 2, 1)));
     let shadowed = Op::Glow { glow: GLOW, against: Against::Back(1) };

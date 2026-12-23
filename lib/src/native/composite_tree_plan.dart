@@ -22,6 +22,7 @@ import '../services/cel_source_effect_pass.dart'
     show CelColorKey, KeyRgbaTables, keyRgbaTablesOf;
 import '../services/composite_effect_paint.dart'
     show
+        BoxBlur,
         ChainDraw,
         CompositeEffectPlan,
         CompositeEffectStep,
@@ -43,6 +44,7 @@ import '../services/composite_effect_paint.dart'
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
+        WayBlur,
         effectReadsRow,
         onionTintColorMatrix,
         paintedEffectsOf,
@@ -1060,7 +1062,7 @@ class _TreePlan {
     PaintedColour(:final matrix) => (chain) => plan.chainMatrix(chain, matrix),
     PaintedLaw(:final law) => (chain) =>
         plan.chainColour(chain, _engineLaw(law.kind), law.words),
-    GaussianBlur() => (chain) => _gaussian(
+    WayBlur() => (chain) => _blurred(
       chain,
       painted,
       reads: reads,
@@ -1127,23 +1129,36 @@ class _TreePlan {
     return [left, top, right, bottom];
   }
 
-  /// [blur] on [chain] — the Gaussian itself over the whole pixels each
-  /// way reaches — reading [reads] and putting [puts].
-  void _gaussian(
+  /// [blur] on [chain] — the Gaussian itself over the whole pixels each way
+  /// reaches, or its boxes — reading [reads] and putting [puts].
+  void _blurred(
     int chain,
-    GaussianBlur blur, {
+    WayBlur blur, {
     required (int, int, int, int) reads,
     required (int, int, int, int) puts,
   }) {
     final (x, y) = blur.wholeReach;
-    plan.chainGaussian(
-      chain,
-      across: (sigma: blur.sigmaX, reach: x),
-      down: (sigma: blur.sigmaY, reach: y),
-      picture: reads,
-      edge: _edgeOf(blur.edge),
-      puts: puts,
-    );
+    final edge = _edgeOf(blur.edge);
+    switch (blur) {
+      case GaussianBlur(:final sigmaX, :final sigmaY):
+        plan.chainGaussian(
+          chain,
+          across: (sigma: sigmaX, reach: x),
+          down: (sigma: sigmaY, reach: y),
+          picture: reads,
+          edge: edge,
+          puts: puts,
+        );
+      case BoxBlur(:final radii, :final times):
+        plan.chainBoxes(
+          chain,
+          radii: radii,
+          times: times,
+          picture: reads,
+          edge: edge,
+          puts: puts,
+        );
+    }
   }
 
   /// The ops [lead] lays over the [picture] it draws in of its chain's
@@ -1468,7 +1483,7 @@ class _TreePlan {
 
   /// [rect], a paper on whole pixels, cut out of [picture] — or null where
   /// none of it is there: the cut leaves nothing ([_nothingLeft]).
-  // The one cut of the paper out of a chain's picture — a Gaussian's
+  // The one cut of the paper out of a chain's picture — a way blur's
   // ([_onThePaper]), a lens's ([_lensStep]) and a blur along a way's
   // ([_line]), made one at the third (rule of three, I-226 ④c).
   static (int, int, int, int)? _cutOf(
@@ -1496,12 +1511,12 @@ class _TreePlan {
   /// the walk draws it over the paper cut out alone (`cutAndBlurred`).
   void _onThePaper(
     int chain,
-    GaussianBlur blur,
+    WayBlur blur,
     (int, int, int, int) picture,
   ) {
     final cut = _cutOrNothing(chain, paperOnWholePixels(paper), picture);
     if (cut != null) {
-      _gaussian(chain, blur, reads: cut, puts: cut);
+      _blurred(chain, blur, reads: cut, puts: cut);
     }
   }
 

@@ -59,6 +59,7 @@ use crate::kernels::composite::{
 use crate::kernels::effects::blur::colour::{Colour, ColourPass};
 use crate::kernels::effects::{CHOKE_WORDS, GLOW_WORDS};
 use crate::kernels::effects::blur::mix::{Laying, MixPass, WordsPass};
+use crate::kernels::effects::blur::boxed::{BoxBlur, Boxes};
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
 use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
 use crate::kernels::shared::room;
@@ -91,6 +92,8 @@ pub(crate) enum Op<'a> {
     Keys(KeyChain),
     /// fx Gaussian Blur, the Gaussian itself a way a pass.
     Gaussian(Blur),
+    /// fx Fast Box Blur, a box a pass.
+    Boxes(Boxes),
     /// fx Directional or Radial Blur's passes over `plate`, reading past it
     /// as `edge` has it.
     Line { plate: [i32; 4], edge: Edge, passes: Vec<LinePass> },
@@ -320,8 +323,9 @@ impl MapTiles<'_> {
 impl<'a> Op<'a> {
     /// Whether it takes its pixels unrounded from the op before it and
     /// hands them on so to the op after it, where that one does too
-    /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
-    /// Camera Lens Blur, whose passes read and put through held.wgsl, a
+    /// ([`Hands::Plane`]): fx Gaussian Blur, Fast Box Blur, Directional or
+    /// Radial Blur and Camera Lens Blur, whose passes read and put through
+    /// held.wgsl, a
     /// colour, whose pass does ([`ColourPass`]) — a matrix's where it meets
     /// such an op —, a mix, a glow and a choke, which read what was put as
     /// it lies ([`Laying`]),
@@ -339,6 +343,7 @@ impl<'a> Op<'a> {
         matches!(
             self,
             Op::Gaussian(_)
+                | Op::Boxes(_)
                 | Op::Line { .. }
                 | Op::Lens { .. }
                 | Op::Colour(_)
@@ -414,6 +419,7 @@ pub(crate) struct Chained<'a> {
 /// on the executor's where no blur meets it.
 pub(crate) struct Chain {
     gaussian: Gaussian,
+    boxes: BoxBlur,
     line: LineBlur,
     lens: LensBlur,
     colour: ColourPass,
@@ -426,6 +432,7 @@ impl Chain {
     pub(crate) fn new(engine: &Engine) -> Self {
         Self {
             gaussian: Gaussian::new(engine),
+            boxes: BoxBlur::new(engine),
             line: LineBlur::new(engine),
             lens: LensBlur::new(engine),
             colour: ColourPass::new(engine),
@@ -617,6 +624,7 @@ impl Chain {
             Op::Colour(colour) => self.colour.run(engine, (tiles, rect, hands), colour),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
+            Op::Boxes(blur) => self.boxes.run(engine, (tiles, rect, hands), blur),
             Op::Line { plate, edge, passes } => {
                 self.line.run(engine, (tiles, rect, hands), (*plate, *edge), passes)
             }

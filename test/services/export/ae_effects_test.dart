@@ -71,6 +71,36 @@ void main() {
     expect(still(ae, '0003'), [1]);
   });
 
+  test('a Fast Box Blur and a Channel Mixer are AE\'s own', () {
+    final box = aeOf(
+      effectOf(EffectKind.fastBoxBlur, {
+        'blurRadius': 12.5,
+        'iterations': 2,
+        'blurDimensions': 1,
+      }),
+    );
+    expect(box.matchName, 'ADBE Box Blur2');
+    expect(
+      [for (var at = 1; at < 5; at += 1) still(box, '000$at').single],
+      [12.5, 2, 2, 0],
+    );
+    final mixed = aeOf(
+      effectOf(EffectKind.channelMixer, {
+        'mixRedGreen': -30,
+        'mixBlueConstant': 7,
+        'monochrome': 1,
+      }),
+    );
+    expect(mixed.matchName, 'ADBE CHANNEL MIXER');
+    expect(
+      [
+        for (var at = 1; at < 14; at += 1)
+          still(mixed, '$at'.padLeft(4, '0')).single,
+      ],
+      [100, -30, 0, 0, 0, 100, 0, 0, 0, 0, 100, 7, 1],
+    );
+  });
+
   // 🗣️I-226-Q4 A: AE has but Repeat Edge Pixels — Black off, the rest
   // on, Reflect and Wrap Around as the nearest it has.
   test('a blur\'s Border Type is AE\'s Repeat Edge Pixels, off for Black '
@@ -78,6 +108,7 @@ void main() {
     for (final (kind, box) in [
       (EffectKind.blur, '0003'),
       (EffectKind.cameraLensBlur, '0021'),
+      (EffectKind.fastBoxBlur, '0004'),
     ]) {
       final ae = [
         for (var word = 0; word < 4; word++)

@@ -3807,6 +3807,33 @@ class GpuPlan implements _OfAnEngine {
     }),
   );
 
+  /// Adds to effect chain [chain] fx Fast Box Blur: [times] boxes across,
+  /// then as many down, each of its of [radii] — across, then down, in 64ths
+  /// of a pixel — either side; reading [picture] and putting [puts] as
+  /// [chainGaussian] does.
+  void chainBoxes(
+    int chain, {
+    required (int, int) radii,
+    required int times,
+    required (int, int, int, int) picture,
+    GpuEdge edge = GpuEdge.black,
+    required (int, int, int, int) puts,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainBoxes(
+        _plan,
+        chain,
+        arena<Uint32>(2)
+          ..[0] = radii.$1
+          ..[1] = radii.$2,
+        times,
+        _rect(arena, picture),
+        edge.id,
+        _rect(arena, puts),
+      ),
+    ),
+  );
+
   /// Adds to effect chain [chain] fx Directional or Radial Blur's [passes]
   /// over [plate] — past it as its [edge] has it — inside the chain's
   /// tiles.

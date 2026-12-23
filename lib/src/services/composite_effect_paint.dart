@@ -244,7 +244,7 @@ final class _StepPart extends _PaintPart {
 final class _PaperEdgePart extends _PaintPart {
   const _PaperEdgePart(this.blur);
 
-  final GaussianBlur blur;
+  final WayBlur blur;
 }
 
 /// A plugin's effect: a step of its own over the picture before it, read
@@ -323,6 +323,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
         amount: effect.parameter('amountToDecolor') / 100,
       ),
     ),
+    EffectKind.channelMixer => _mixerPart(effect),
     EffectKind.levels => _levelsPart(effect),
     EffectKind.colorBalance => _curvesPart(_balanceCurves(effect)),
     EffectKind.colorBalanceHls => _PixelPart.of(
@@ -411,6 +412,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.directionalBlur => _directionalBlurPart(effect),
     EffectKind.radialBlur => _radialBlurPart(effect, paper),
     EffectKind.cameraLensBlur => _cameraLensBlurPart(effect, paper),
+    EffectKind.fastBoxBlur => _boxBlurPart(effect),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.glow => _glowPart(effect),
@@ -545,6 +547,25 @@ _PaintPart _vibrancePart(ResolvedLayerEffect effect) {
   return vibrance.changesNothing
       ? const _NoPart()
       : _PixelPart.of(vibrance);
+}
+
+/// fx Channel Mixer, each value a percent: of what a pixel holds after the
+/// effect before it, as AE's.
+_PaintPart _mixerPart(ResolvedLayerEffect effect) {
+  List<double> row(String of) => [
+    for (final from in const ['Red', 'Green', 'Blue', 'Constant'])
+      effect.parameter('mix$of$from') / 100,
+  ];
+  final red = row('Red');
+  return _colourPart(
+    effect,
+    mixedChannelsMatrix(
+      effect.flag('monochrome')
+          ? [red, red, red]
+          : [red, row('Green'), row('Blue')],
+    ),
+    ofWhatShows: true,
+  );
 }
 
 /// fx Shift Channels: the words of each of its menus, in order.
@@ -718,18 +739,32 @@ _ColourPart _colourPart(
   );
 }
 
-/// A Gaussian: a filter the composite draw carries, or a step where it
-/// reads past the paper's edge ([PaperEdgeEffect]).
-_PaintPart _blurPart(ResolvedLayerEffect effect) {
-  final blur = GaussianBlur.along(
+/// A Gaussian ([_wayPart]).
+_PaintPart _blurPart(ResolvedLayerEffect effect) => _wayPart(
+  GaussianBlur.along(
     effect.parameter('blurDimensions'),
     radius: effect.parameter('blurriness'),
     edge: BlurEdge.of(effect),
+  ),
+);
+
+/// Boxes ([_wayPart]) — nothing where they are narrower than the engine
+/// tells from none.
+_PaintPart _boxBlurPart(ResolvedLayerEffect effect) {
+  final blur = BoxBlur.along(
+    effect.parameter('blurDimensions'),
+    radius: effect.parameter('blurRadius'),
+    times: effect.parameter('iterations').round(),
+    edge: BlurEdge.of(effect),
   );
-  return blur.edge.keepsToThePaper
-      ? _PaperEdgePart(blur)
-      : _SpatialPart([blur]);
+  return blur.wholeReach == (0, 0) ? const _NoPart() : _wayPart(blur);
 }
+
+/// [blur]: what the composite draw carries, or a step where it reads past
+/// the paper's edge ([PaperEdgeEffect]).
+_PaintPart _wayPart(WayBlur blur) => blur.edge.keepsToThePaper
+    ? _PaperEdgePart(blur)
+    : _SpatialPart([blur]);
 
 /// A glow: its bright part, that blurred — not where its radius is none —
 /// and the light laid with the picture the bright part came of.
@@ -883,42 +918,11 @@ final class PaintedShift extends PaintedByPixel {
   WidePixel through(WidePixel pixel, PixelOfPaper on) => shift.through(pixel);
 }
 
-/// fx Gaussian Blur at a draw's scale ([_blurPart]) as the engine takes it:
-/// its sigma each way, how far each way it reaches past a pixel
-/// ([blurSpreadForRadius]), and whether it repeats its input's edge — the
-/// engine lays the Gaussian itself from these numbers (🗣️유저
-/// gpu-canonical-store-Q2, composite_tree_plan.dart).
+/// A blur laid a way at a time, the rows first, as the engine takes it
+/// (ways.rs): a Gaussian, or boxes.
 @immutable
-final class GaussianBlur extends PaintedEffect {
-  /// One of the radius [across] and [down].
-  GaussianBlur({
-    required double across,
-    required double down,
-    required this.edge,
-  }) : sigmaX = across * blurSigmaPerRadius,
-       sigmaY = down * blurSigmaPerRadius,
-       reachX = blurSpreadForRadius(across),
-       reachY = blurSpreadForRadius(down);
-
-  /// A blur of [radius] along [dimensions], the words of a menu of them in
-  /// order: both ways, across alone, up and down alone.
-  factory GaussianBlur.along(
-    double dimensions, {
-    required double radius,
-    required BlurEdge edge,
-  }) {
-    final way = dimensions.round();
-    return GaussianBlur(
-      across: way == 2 ? 0 : radius,
-      down: way == 1 ? 0 : radius,
-      edge: edge,
-    );
-  }
-
-  final double sigmaX;
-  final double sigmaY;
-  final double reachX;
-  final double reachY;
+sealed class WayBlur extends PaintedEffect {
+  const WayBlur({required this.edge});
 
   /// What it reads past its input's edge ([BlurEdge]) — nothing, Black, or
   /// the input's own pixels: again, mirrored or wrapped round. Not as a
@@ -930,10 +934,10 @@ final class GaussianBlur extends PaintedEffect {
   final BlurEdge edge;
 
   /// The whole pixels its spread touches each way: how far the engine's
-  /// weights reach either side of a pixel, and so how far past its input it
+  /// passes reach either side of a pixel, and so how far past its input it
   /// paints ([past]) — one answer for both, or a reach put short leaves
   /// its last pixels out.
-  (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
+  (int, int) get wholeReach;
 
   /// Nothing past its input read again: what its [edge] has read there is
   /// its step's to say ([PaperEdgeEffect]).
@@ -944,6 +948,81 @@ final class GaussianBlur extends PaintedEffect {
       horizontal: x.toDouble(),
       vertical: y.toDouble(),
     ).inflateRect(drawn);
+  }
+
+  /// [radius] across and down along [dimensions], the words of a menu of
+  /// them in order: both ways, across alone, up and down alone.
+  static (double, double) _along(double dimensions, double radius) =>
+      switch (dimensions.round()) {
+        1 => (radius, 0),
+        2 => (0, radius),
+        _ => (radius, radius),
+      };
+}
+
+/// fx Gaussian Blur ([_blurPart]) as the engine takes it: its sigma each
+/// way, and how far each way it reaches past a pixel
+/// ([blurSpreadForRadius]) — the engine lays the Gaussian itself from these
+/// numbers (🗣️유저 gpu-canonical-store-Q2, composite_tree_plan.dart).
+final class GaussianBlur extends WayBlur {
+  /// One of the radius [across] and [down].
+  GaussianBlur({
+    required double across,
+    required double down,
+    required super.edge,
+  }) : sigmaX = across * blurSigmaPerRadius,
+       sigmaY = down * blurSigmaPerRadius,
+       reachX = blurSpreadForRadius(across),
+       reachY = blurSpreadForRadius(down);
+
+  /// A blur of [radius] along [dimensions] ([WayBlur._along]).
+  factory GaussianBlur.along(
+    double dimensions, {
+    required double radius,
+    required BlurEdge edge,
+  }) {
+    final (across, down) = WayBlur._along(dimensions, radius);
+    return GaussianBlur(across: across, down: down, edge: edge);
+  }
+
+  final double sigmaX;
+  final double sigmaY;
+  final double reachX;
+  final double reachY;
+
+  @override
+  (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
+}
+
+/// fx Fast Box Blur ([_boxBlurPart]) as the engine takes it: how far its box
+/// goes each way, in [parts] of a pixel, and how many [times] it is laid
+/// (boxed.rs).
+///
+/// 🔬As After Effects' lays it (검증 2026-12-23, on
+/// what-reads-round-a-pixel-joins-the-fx-list): a box 2·radius + 1 pixels
+/// long, what a radius runs on past a pixel taken of the next one out — to
+/// 0.02 of 255 once and three times over.
+final class BoxBlur extends WayBlur {
+  BoxBlur.along(
+    double dimensions, {
+    required double radius,
+    required this.times,
+    required super.edge,
+  }) : radii = switch (WayBlur._along(dimensions, radius * parts)) {
+         (final across, final down) => (across.round(), down.round()),
+       };
+
+  /// A pixel's, the engine's `boxed::PARTS`.
+  static const int parts = 64;
+
+  /// Across, then down.
+  final (int, int) radii;
+  final int times;
+
+  @override
+  (int, int) get wholeReach {
+    int reach(int radius) => (radius / parts).ceil() * times;
+    return (reach(radii.$1), reach(radii.$2));
   }
 }
 
@@ -1359,7 +1438,7 @@ final class PaperEdgeEffect extends EffectStepLead {
   const PaperEdgeEffect(this.effect, this.blur, {required this.paper});
 
   final ResolvedLayerEffect effect;
-  final GaussianBlur blur;
+  final WayBlur blur;
   final ui.Rect paper;
 
   @override
@@ -1584,12 +1663,12 @@ CompositeEffectPlan resolveCompositeEffectPlan(
   );
 }
 
-/// Whether [painted] changes a pixel: a Gaussian, what is made by the pixel,
+/// Whether [painted] changes a pixel: a blur, what is made by the pixel,
 /// a cast and a glow do, a colour where it is not the identity — a bright
 /// part is there for its glow, and a mix lays over what one of those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
-    GaussianBlur() ||
+    WayBlur() ||
     PaintedByPixel() ||
     PaintedCast() ||
     PaintedChoke() ||

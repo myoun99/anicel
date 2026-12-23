@@ -5,56 +5,10 @@
 // weights sum to 65536, so a sum of 65535s is 65535·65536 at most and, with
 // the half, stays inside a u32 — and every sum on the way to it is less.
 //
-// Needs held.wgsl and edge.wgsl before it.
+// Needs way.wgsl before it: each pass's own word is where its weights begin.
 
-// One pass: along the rows (down 0) or the columns (down 1), how many
-// pixels it reads either side and how far apart, the pixels it puts —
-// [first, end) along, lines [line_first, line_end) across —, how it reads
-// past [edge_first, edge_end) along and [cross_first, cross_end) across,
-// and where its weights begin (gaussian.rs's `Pass::words`).
-struct GaussianPass {
-  down: u32,
-  taps: u32,
-  stride: u32,
-  first: i32,
-  end: i32,
-  line_first: i32,
-  line_end: i32,
-  edge: u32,
-  edge_first: i32,
-  edge_end: i32,
-  cross_first: i32,
-  cross_end: i32,
-  weights: u32,
-}
-
-@group(0) @binding(3) var<uniform> gaussian_: GaussianPass;
 // Each pass's weights, its middle's first, in the passes' order.
 @group(0) @binding(4) var<storage, read> gaussian_weights: array<u32>;
-
-// The pixel the pass reads at `p` along `line`: past the picture, as its
-// edge has it (edge.wgsl).
-fn gaussian_tap(line: i32, p: i32) -> vec4<u32> {
-  var at = p;
-  var across = line;
-  if (p < gaussian_.edge_first || p >= gaussian_.edge_end
-      || line < gaussian_.cross_first || line >= gaussian_.cross_end) {
-    if (gaussian_.edge == EDGE_NOTHING) {
-      return vec4<u32>(0u);
-    }
-    at = edge_at(p, gaussian_.edge_first, gaussian_.edge_end, gaussian_.edge);
-    across = edge_at(
-      line,
-      gaussian_.cross_first,
-      gaussian_.cross_end,
-      gaussian_.edge,
-    );
-  }
-  if (gaussian_.down == 1u) {
-    return held_read(across, at);
-  }
-  return held_read(at, across);
-}
 
 // 🚨★★WHAT A WORKGROUP READS IT READS ONCE, INTO A WINDOW IT SHARES
 // (gaussian-shared-rows, 2026-11-08): a thread a pixel reading its own
@@ -85,16 +39,16 @@ var<workgroup> gaussian_window: array<vec2<u32>, GAUSSIAN_WINDOW>;
 // its threads go a stride on from each other along the way: the columns'
 // eight lines, 32 pixels down them; the rows' one line, 256 pixels along
 // it, or where they go strides up to eight pixels of it, side by side.
-// Gaussian.rs's `Pass::dispatch` counts the groups by these.
+// Gaussian.rs's `groups` counts the workgroups by these.
 fn gaussian_beside(down: bool) -> u32 {
-  return select(min(gaussian_.stride, 8u), 8u, down);
+  return select(min(way_.stride, 8u), 8u, down);
 }
 
 // The pixel a workgroup puts or reads at `beside` of those side by side and
 // `step` strides along from `first` of `line`: its line, and how far along.
 fn gaussian_place(line: i32, first: i32, beside: u32, step: i32) -> vec2<i32> {
-  let along = first + step * i32(gaussian_.stride);
-  if (gaussian_.down == 1u) {
+  let along = first + step * i32(way_.stride);
+  if (way_.down == 1u) {
     return vec2<i32>(line + i32(beside), along);
   }
   return vec2<i32>(line, along + i32(beside));
@@ -109,18 +63,18 @@ fn gaussian_blur(
   @builtin(workgroup_id) group: vec3<u32>,
   @builtin(local_invocation_index) thread: u32,
 ) {
-  let down = gaussian_.down == 1u;
+  let down = way_.down == 1u;
   let beside = gaussian_beside(down);
   let steps = GAUSSIAN_THREADS / beside;
   let stretch = i32(GAUSSIAN_WINDOW / beside);
-  let taps = i32(gaussian_.taps);
+  let taps = i32(way_.each_side);
   // The groups a stride apart of each other take the pixels between.
-  let between = gaussian_.stride / select(beside, 1u, down);
+  let between = way_.stride / select(beside, 1u, down);
   let along = select(group.x, group.y, down);
-  let first = gaussian_.first
+  let first = way_.first
     + i32((along % between) * select(beside, 1u, down)
-      + (along / between) * steps * gaussian_.stride);
-  let line_first = gaussian_.line_first + i32(select(group.y, group.x * beside, down));
+      + (along / between) * steps * way_.stride);
+  let line_first = way_.line_first + i32(select(group.y, group.x * beside, down));
   let mine = i32(thread / beside);
   let put = gaussian_place(line_first, first, thread % beside, mine);
   let line = put.x;
@@ -129,13 +83,13 @@ fn gaussian_blur(
   // What the workgroup's taps cover, in strides from its first pixel:
   // [−taps, steps + taps).
   let end = i32(steps) + taps;
-  let middle = gaussian_.weights;
+  let middle = way_.own;
   var sum = vec4<u32>(0u);
   for (var at = -taps; at < end; at += stretch) {
     let held = min(stretch, end - at);
     for (var k = thread; k < u32(held) * beside; k += GAUSSIAN_THREADS) {
       let tapped = gaussian_place(line_first, first, k % beside, at + i32(k / beside));
-      gaussian_window[k] = blend_pack16(gaussian_tap(tapped.x, tapped.y));
+      gaussian_window[k] = blend_pack16(way_tap(tapped.x, tapped.y));
     }
     workgroupBarrier();
     // By the tap's distance, not its place: the threads of a stretch held
@@ -150,13 +104,8 @@ fn gaussian_blur(
     workgroupBarrier();
   }
 
-  if (p >= gaussian_.end || line >= gaussian_.line_end) {
+  if (p >= way_.end || line >= way_.line_end) {
     return;
   }
-  let pixel = (sum + vec4<u32>(32768u)) >> vec4<u32>(16u);
-  if (down) {
-    held_write(line, p, pixel);
-  } else {
-    held_write(p, line, pixel);
-  }
+  way_put(line, p, (sum + vec4<u32>(32768u)) >> vec4<u32>(16u));
 }

@@ -71,6 +71,7 @@ AeEffect? aeEffectOf(
     EffectKind.gammaPedestalGain => kin.inOrder('ADBE Gamma/Pedestal/Gain2'),
     EffectKind.invert => kin.invert(),
     EffectKind.changeColor => kin.inOrder('ADBE Change Color'),
+    EffectKind.channelMixer => kin.inOrder('ADBE CHANNEL MIXER'),
     EffectKind.blackAndWhite => kin.inOrder('ADBE Black&White'),
     EffectKind.photoFilter => kin.photoFilter(),
     EffectKind.vibrance => kin.inOrder('ADBE Vibrance'),
@@ -87,6 +88,7 @@ AeEffect? aeEffectOf(
     EffectKind.noise => kin.inOrder('ADBE Noise2'),
     EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.blur => kin.gaussianBlur(),
+    EffectKind.fastBoxBlur => kin.fastBoxBlur(),
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
     EffectKind.cameraLensBlur => kin.cameraLensBlur(),
@@ -318,6 +320,13 @@ class _AeKin {
     ),
     '0002': _menu('blurDimensions'),
     '0003': _repeatEdgePixels(),
+  }, nearer: _edgeNearer());
+
+  AeEffect fastBoxBlur() => _ae('ADBE Box Blur2', {
+    '0001': _same('blurRadius'),
+    '0002': _same('iterations'),
+    '0003': _menu('blurDimensions'),
+    '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
 
   AeEffect directionalBlur() => _ae('ADBE Motion Blur', {

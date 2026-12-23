@@ -17,7 +17,7 @@
 use super::{Against, Chained, Op, Put, live};
 use crate::kernels::effects::MATRIX_WORDS;
 use crate::kernels::effects::blur::colour::Colour;
-use crate::kernels::effects::blur::gaussian::Blur;
+use crate::kernels::effects::blur::ways::{Blur, Spread};
 use crate::kernels::effects::blur::{Edge, TileRect};
 
 /// Pixels, [left, top, right, bottom): at least one.
@@ -119,6 +119,7 @@ impl<'a> Op<'a> {
             | Op::Choke { .. }
             | Op::Keys(_)
             | Op::Gaussian(_)
+            | Op::Boxes(_)
             | Op::Line { .. }
             | Op::Put(Put::Landed(_)) => false,
         }
@@ -132,6 +133,7 @@ impl<'a> Op<'a> {
             Op::Glow { .. } | Op::Choke { .. } | Op::Mix { .. } | Op::Keys(_) => Some(puts),
             Op::Colour(colour) => Some(colour.reads(puts)),
             Op::Gaussian(blur) => blurred_from(blur, puts),
+            Op::Boxes(blur) => blurred_from(blur, puts),
             Op::Line { plate, edge, passes } => {
                 let mut put = common(puts, *plate);
                 let mut reads = put;
@@ -154,13 +156,8 @@ impl<'a> Op<'a> {
     /// none of them.
     fn cut(&self, puts: Option<Pixels>, run: Pixels) -> Op<'a> {
         match self {
-            Op::Gaussian(blur) => {
-                let puts = puts.and_then(|puts| common(blur.puts, puts));
-                match (puts, common(blur.picture, run)) {
-                    (Some(puts), Some(picture)) => Op::Gaussian(Blur { puts, picture, ..*blur }),
-                    _ => NOTHING,
-                }
-            }
+            Op::Gaussian(blur) => cut_to(blur, puts, run).map_or(NOTHING, Op::Gaussian),
+            Op::Boxes(blur) => cut_to(blur, puts, run).map_or(NOTHING, Op::Boxes),
             Op::Line { plate, edge, passes } => match common(*plate, run) {
                 Some(plate) => Op::Line { plate, edge: *edge, passes: passes.clone() },
                 None => NOTHING,
@@ -174,11 +171,19 @@ impl<'a> Op<'a> {
 /// of.
 const NOTHING: Op<'static> = Op::Colour(Colour::Matrix([0; MATRIX_WORDS]));
 
+/// `blur` over the tiles of the pixels `run` alone, to put `puts` of them —
+/// none where it puts none.
+fn cut_to<W: Spread>(blur: &Blur<W>, puts: Option<Pixels>, run: Pixels) -> Option<Blur<W>> {
+    let puts = common(blur.puts, puts?)?;
+    let picture = common(blur.picture, run)?;
+    Some(Blur { puts, picture, ..*blur })
+}
+
 /// What of its picture `blur` reads to put `puts`: round what it puts of
 /// them, as far as each way reaches.
-fn blurred_from(blur: &Blur, puts: Pixels) -> Option<Pixels> {
+fn blurred_from<W: Spread>(blur: &Blur<W>, puts: Pixels) -> Option<Pixels> {
     let [left, top, right, bottom] = common(puts, blur.puts)?;
-    let [x, y] = [blur.across.reach, blur.down.reach].map(|reach| reach as i32);
+    let [x, y] = blur.reaches().map(|reach| reach as i32);
     kept(blur.edge, [left - x, right + x], [top - y, bottom + y], blur.picture)
 }
 

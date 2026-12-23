@@ -256,6 +256,19 @@ List<double> layerColorMatrix({
   ];
 }
 
+/// MIXED: red, green and blue each so much of the three and of white, by its
+/// row of [shares].
+///
+/// 🔬As After Effects' Channel Mixer mixes them (검증 2026-12-23, 32,768
+/// colours, on what-reads-round-a-pixel-joins-the-fx-list): within 0.01 of
+/// 255.
+List<double> mixedChannelsMatrix(List<List<double>> shares) => [
+  for (final [red, green, blue, constant] in shares) ...[
+    red, green, blue, 0, constant * 255, //
+  ],
+  0, 0, 0, 1, 0,
+];
+
 /// INVERTED: red, green or blue as far from white as it was from black —
 /// each of [channels], 0 its red — and the rest as they were.
 List<double> invertedChannelsMatrix(Set<int> channels) {

@@ -166,6 +166,15 @@ void main() {
     });
   });
 
+  test('every blur\'s Border Type is one menu, off as it is added', () {
+    for (final kind in EffectKind.values) {
+      if (kind.category == EffectCategory.blurAndSharpen) {
+        expect(kind.parameterSpec(blurEdgeSpec.id), blurEdgeSpec);
+      }
+    }
+    expect(blurEdgeSpec.defaultValue, 0);
+  });
+
   group('resolveLayerEffectsAt', () {
     test('samples in list order and drops the no-ops', () {
       final resolved = resolveLayerEffectsAt(

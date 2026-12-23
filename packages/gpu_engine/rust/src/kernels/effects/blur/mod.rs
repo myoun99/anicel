@@ -2,8 +2,10 @@
 //! executor runs before a plan lays its result as a row: it reads tiles a
 //! composite put and puts blurred tiles in their place
 //! (gpu-canonical-store ② (a)).
-//! - `gaussian` — fx Gaussian Blur, the Gaussian itself a way a pass.
-//! - `boxes` — the blur brush's box law, which its dab runs
+//! - `ways` — what a blur laid a way at a time goes by, whatever it sums:
+//!   where each pass reads and puts. fx Gaussian Blur is one (`gaussian`,
+//!   the Gaussian itself a way a pass), and fx Fast Box Blur (`boxed`).
+//! - `boxes` — the box law, and the blur brush's boxes, which its dab runs
 //!   (kernels/dab/blur.rs).
 //! - `line` — a blur along a way: fx Directional Blur and Radial Blur.
 //! - `lens` — fx Camera Lens Blur: its row sums, its light, and the mean
@@ -23,6 +25,7 @@
 //! 16-bit scale in planes between their passes (`held.wgsl`) — one way in
 //! and one way out, so two blurs of one picture cannot store it apart.
 
+pub(crate) mod boxed;
 pub(crate) mod boxes;
 pub(crate) mod colour;
 pub(crate) mod gaussian;
@@ -32,6 +35,7 @@ pub(crate) mod line;
 pub(crate) mod mix;
 #[cfg(test)]
 mod pictures;
+pub(crate) mod ways;
 
 use crate::device::Engine;
 use crate::fail;

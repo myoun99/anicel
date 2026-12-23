@@ -1208,6 +1208,56 @@ void main() {
     expect(only(blur(4)).wholeReach, (4, 4));
   });
 
+  test('a Fast Box Blur is its boxes: how wide each way in a 64th of a '
+      'pixel, how many, and as far as they reach together', () {
+    BoxBlur boxes(double radius, {double times = 3, double along = 0}) =>
+        paintedEffectsOf([
+              fx(EffectKind.fastBoxBlur, {
+                'blurRadius': radius,
+                'iterations': times,
+                'blurDimensions': along,
+              }),
+            ]).single
+            as BoxBlur;
+    final both = boxes(12.52);
+    expect((both.radii, both.times), ((801, 801), 3));
+    expect(both.wholeReach, (39, 39));
+    expect(boxes(12, times: 2, along: 1).radii, (768, 0));
+    expect(boxes(12, times: 2, along: 1).wholeReach, (24, 0));
+    expect(boxes(12, times: 1, along: 2).radii, (0, 768));
+    expect(boxes(12, times: 1, along: 2).wholeReach, (0, 12));
+    expect(
+      planOf([
+        fx(EffectKind.fastBoxBlur, const {'blurRadius': 12.52}),
+      ]).outsetPixels,
+      const EdgeInsets.all(39),
+    );
+  });
+
+  test('a box of less than its 64th of a pixel is none', () {
+    for (final (radius, draws) in [(0.0, false), (0.007, false), (0.01, true)]) {
+      expect(
+        paintedEffectsOf([
+          fx(EffectKind.fastBoxBlur, {'blurRadius': radius}),
+        ]).isNotEmpty,
+        draws,
+        reason: '$radius',
+      );
+    }
+  });
+
+  test('a Channel Mixer is a colour laid on what shows, none as it is '
+      'added', () {
+    expect(paintedEffectsOf([fx(EffectKind.channelMixer, const {})]), isEmpty);
+    expect(
+      paintedEffectsOf([
+        colour(brightness: 40),
+        fx(EffectKind.channelMixer, const {'mixRedGreen': 50}),
+      ]),
+      [isA<PaintedColour>(), isA<PaintedColour>()],
+    );
+  });
+
   test('🗣️I-132-Q3: Blur Dimensions says which way the blurriness runs', () {
     (double, double) sigmasOf(int dimensions) => switch (paintedEffectsOf([
       blur(4, dimensions: dimensions),

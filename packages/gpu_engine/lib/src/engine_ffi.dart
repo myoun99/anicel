@@ -1373,6 +1373,27 @@ external int planChainGaussian(
   Int32 Function(
     Pointer<Planned>,
     Uint32,
+    Pointer<Uint32>,
+    Uint32,
+    Pointer<Int32>,
+    Uint32,
+    Pointer<Int32>,
+  )
+>(symbol: 'gpu_engine_plan_chain_boxes')
+external int planChainBoxes(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Uint32> radii,
+  int times,
+  Pointer<Int32> picture,
+  int edge,
+  Pointer<Int32> puts,
+);
+
+@Native<
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
     Pointer<Int32>,
     Uint32,
     Pointer<Uint32>,

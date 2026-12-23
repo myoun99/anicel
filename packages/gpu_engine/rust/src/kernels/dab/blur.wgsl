@@ -39,6 +39,13 @@ const BLUR_PASSES: u32 = 8u;
 const BLUR_PASS_WORDS: u32 = 6u;
 const BLUR_GRID: u32 = 44u;
 
+// Its boxes are whole pixels wide (box.wgsl).
+const BLUR_PARTS: u32 = 1u;
+
+fn blur_part() -> u32 {
+  return 0u;
+}
+
 // What one dispatch of a dab puts for the next to read: the rows' blur, or
 // the planes a pass a dispatch alternates between.
 @group(0) @binding(1) var<storage, read_write> blur_between: array<u32>;

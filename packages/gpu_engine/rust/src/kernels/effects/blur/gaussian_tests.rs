@@ -11,7 +11,8 @@ use super::super::pictures::{
     Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, white, wrapped,
 };
 use super::super::{Dispatch, Edge, Hands, Held, TileRect, bands, plane_turns};
-use super::{Blur, Gaussian, MOST_REACH, Taps, Way, integers, stride_of, taps_of, ways, weights};
+use super::super::ways::MOST_REACH;
+use super::{Blur, Gaussian, Taps, Way, integers, stride_of, taps_of, weights};
 use crate::device::Engine;
 use crate::kernels::composite::TILE_TEXELS;
 use crate::kernels::effects::tests::rgba;
@@ -56,7 +57,7 @@ fn blurred(rect: TileRect, blur: &Blur, pixel: impl Fn(i32, i32) -> u32) -> Opti
 
 /// The bytes the largest plane holds for `band` of `blur`.
 fn planes(blur: &Blur, band: [i32; 2]) -> u64 {
-    super::planes(blur, &ways(blur), band)
+    super::super::ways::planes(blur, &blur.reads().0, band)
 }
 
 /// A way of sigma 1 reaching 3: weights 26152 · 15862 · 3539 · 291 from
@@ -152,11 +153,11 @@ fn a_way_in_two_is_the_one_sum_to_under_half_a_byte() {
     for reach in (50..=500).chain([799, 800, 1500]) {
         let way = to_three_sigma(reach);
         let [spline, places] = &taps_of(way)[..] else { panic!("{reach} goes in two") };
-        assert!(spline.reach() + places.reach() <= reach, "{reach}");
         let r = reach as i32;
         let mut both = vec![0.0; 2 * reach as usize + 1];
         let of = |taps: &Taps, d: i32| f64::from(taps.weights[d.unsigned_abs() as usize]) / 65536.0;
         let (near, far) = (spline.each_side() as i32, places.each_side() as i32);
+        assert!(near + far * places.stride as i32 <= r, "{reach}");
         for k in -far..=far {
             for d in -near..=near {
                 both[(r + k * places.stride as i32 + d) as usize] += of(places, k) * of(spline, d);
@@ -374,48 +375,6 @@ fn reflect_and_wrap_read_the_paper_mirrored_and_wrapped_round() {
             assert_eq!(cut > 1, rect == LEDGER_TILES, "⛔premise: {edge:?} on {rect:?} in {cut} bands");
             for (got, how) in [(blurred(rect, &blur, pattern), "whole"), (blur_in(rect, &blur, pattern, room), "bands")] {
                 assert!(got.expect("blur").words == want.words, "{edge:?} on {rect:?}, {how}");
-            }
-        }
-    }
-}
-
-/// Each edge, read by ways that go in two, is the same blur of the picture
-/// laid out past it by hand with nothing past that — byte for byte, whole
-/// and in bands: each of its passes finds the picture past its edge as the
-/// pass before left it, and the lines a band's plane holds past it — a wrap
-/// holds them, where a band is near the picture's side — where they lie.
-#[test]
-fn a_far_blur_reads_past_every_edge_as_one_laid_out_by_hand() {
-    let (across, down) = (to_three_sigma(52), to_three_sigma(100));
-    assert_eq!([across, down].map(stride_of), [2, 4], "⛔premise: both go in two");
-    let near = TileRect { x0: -1, y0: -1, columns: 3, rows: 3 };
-    let tall = TileRect { x0: -1, y0: -1, columns: 4, rows: 8 };
-    type Lands = fn(i32, [i32; 2]) -> Option<i32>;
-    let edges: [(Edge, Lands); 4] = [
-        (Edge::Nothing, |p, [first, end]| (first..end).contains(&p).then_some(p)),
-        (Edge::Repeat, |p, [first, end]| Some(p.clamp(first, end - 1))),
-        (Edge::Reflect, |p, at| Some(mirrored(p, at))),
-        (Edge::Wrap, |p, at| Some(wrapped(p, at))),
-    ];
-    // One the ways reach past the far side of, and one its bands do not.
-    for (rect, paper) in [(near, [-20, 30, 60, 90]), (tall, [-72, -20, 328, 780])] {
-        for (edge, lands) in edges {
-            let [left, top, right, bottom] = paper;
-            let laid = |x: i32, y: i32| match (lands(x, [left, right]), lands(y, [top, bottom])) {
-                (Some(x), Some(y)) => pattern(x, y),
-                _ => 0,
-            };
-            // What the taps of a pixel of the paper reach is on the tiles.
-            let puts = [left, top, right, bottom];
-            let by_hand = Blur { across, down, picture: rect.pixels(), edge: Edge::Nothing, puts };
-            let want = blurred(rect, &by_hand, laid).expect("by hand");
-            assert!(want.words.iter().any(|&word| word != 0), "⛔premise: the paper shows");
-            let blur = Blur { across, down, picture: paper, edge, puts };
-            let room = (rect.tiles() * TILE_TEXELS * 4).max(planes(&blur, [top, top + 8]));
-            let cut = bands([top, bottom], |band| planes(&blur, band) <= room).map_or(0, |cut| cut.len());
-            assert_eq!(cut > 1, rect == tall, "⛔premise: {edge:?} on {rect:?} in {cut} bands");
-            for (got, how) in [(blurred(rect, &blur, pattern), "whole"), (blur_in(rect, &blur, pattern, room), "bands")] {
-                assert!(got.expect("blur").words == want.words, "{edge:?} of {paper:?}, {how}");
             }
         }
     }

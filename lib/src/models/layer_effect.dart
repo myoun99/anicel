@@ -347,6 +347,115 @@ enum EffectKind {
     filtersSound: false,
     category: EffectCategory.colorCorrection,
   ),
+
+  /// AE's Channel Mixer: each of red, green and blue so many percent of the
+  /// three and of a constant — or, by its Monochrome, the three all what red
+  /// comes to (`mixedChannelsMatrix`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its fourth bundle, with Fast Box Blur; their names, ranges
+  /// and first values are AE's.
+  channelMixer(
+    'channelMixer',
+    label: 'Channel Mixer',
+    parameters: [
+      EffectParameterSpec(
+        id: 'mixRedRed',
+        label: 'Red-Red',
+        defaultValue: 100,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixRedGreen',
+        label: 'Red-Green',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixRedBlue',
+        label: 'Red-Blue',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixRedConstant',
+        label: 'Red-Const',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixGreenRed',
+        label: 'Green-Red',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixGreenGreen',
+        label: 'Green-Green',
+        defaultValue: 100,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixGreenBlue',
+        label: 'Green-Blue',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixGreenConstant',
+        label: 'Green-Const',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixBlueRed',
+        label: 'Blue-Red',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixBlueGreen',
+        label: 'Blue-Green',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixBlueBlue',
+        label: 'Blue-Blue',
+        defaultValue: 100,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec(
+        id: 'mixBlueConstant',
+        label: 'Blue-Const',
+        defaultValue: 0,
+        minimum: -200,
+        maximum: 200,
+      ),
+      EffectParameterSpec.flag(id: 'monochrome', label: 'Monochrome'),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   /// AE's Color Balance: what is dark, between and light of red, of green
   /// and of blue taken up or down, each on its own (`BalanceCurve`).
   ///
@@ -1350,18 +1459,7 @@ enum EffectKind {
         maximum: 500,
         unit: EffectParameterUnit.pixels,
       ),
-      EffectParameterSpec.choice(
-        id: 'blurDimensions',
-        label: 'Blur Dimensions',
-        choices: [
-          EffectChoice(
-            id: 'horizontalAndVertical',
-            label: 'Horizontal and Vertical',
-          ),
-          EffectChoice(id: 'horizontal', label: 'Horizontal'),
-          EffectChoice(id: 'vertical', label: 'Vertical'),
-        ],
-      ),
+      _blurDimensionsSpec,
       // Past the paper's edge the blur reads the edge's own pixels, and
       // what it draws stays on the paper — 🗣️I-132-Q14 (유저 2026-10-28):
       // the edge is the paper's (canvas's), on a layer and a folder alike,
@@ -1617,6 +1715,46 @@ enum EffectKind {
         id: 'useLinearWorkingSpace',
         label: 'Use Linear Working Space',
       ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'blurRadius',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
+  /// AE's Fast Box Blur: every pixel the mean of the box about it, laid
+  /// `iterations` times over (`BoxBlur`) — three as it is added, near a
+  /// Gaussian, and one a plain box.
+  ///
+  /// Its radius goes as far as the other blurs' here, its iterations as far
+  /// as AE's. Its Border Type is the menu every blur has, off as theirs is.
+  fastBoxBlur(
+    'fastBoxBlur',
+    label: 'Fast Box Blur',
+    parameters: [
+      EffectParameterSpec(
+        id: 'blurRadius',
+        label: 'Blur Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'iterations',
+        label: 'Iterations',
+        defaultValue: 3,
+        minimum: 1,
+        maximum: 50,
+      ),
+      _blurDimensionsSpec,
+      blurEdgeSpec,
     ],
     spreadsPixels: true,
     runsOnSourcePixels: false,
@@ -2039,14 +2177,7 @@ enum EffectKind {
       EffectParameterSpec.choice(
         id: 'glowDimensions',
         label: 'Glow Dimensions',
-        choices: [
-          EffectChoice(
-            id: 'horizontalAndVertical',
-            label: 'Horizontal and Vertical',
-          ),
-          EffectChoice(id: 'horizontal', label: 'Horizontal'),
-          EffectChoice(id: 'vertical', label: 'Vertical'),
-        ],
+        choices: _blurWays,
       ),
     ],
     spreadsPixels: true,
@@ -2574,6 +2705,7 @@ enum EffectKind {
     brightnessContrast ||
     changeColor ||
     changeToColor ||
+    channelMixer ||
     colorBalance ||
     colorBalanceHls ||
     exposure ||
@@ -2595,6 +2727,7 @@ enum EffectKind {
     directionalBlur ||
     radialBlur ||
     cameraLensBlur ||
+    fastBoxBlur ||
     noise ||
     simpleChoker ||
     dropShadow ||
@@ -2616,12 +2749,12 @@ enum EffectKind {
   bool get runsApart => switch (this) {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
-    changeColor || changeToColor || leaveColor => false,
+    changeColor || changeToColor || channelMixer || leaveColor => false,
     levels || exposure || gammaPedestalGain => false,
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     posterize || shiftChannels || threshold => false,
     blackAndWhite || photoFilter || vibrance => false,
-    blur || directionalBlur || radialBlur => false,
+    blur || directionalBlur || radialBlur || fastBoxBlur => false,
     noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
@@ -2712,6 +2845,20 @@ List<LayerEffect> effectsInTheirOrder(List<LayerEffect> effects) {
             if (!effect.kind.standsFirst) effect,
         ];
 }
+
+/// The ways a blur runs along, AE's menu: both, across alone, up and down
+/// alone.
+const _blurWays = [
+  EffectChoice(id: 'horizontalAndVertical', label: 'Horizontal and Vertical'),
+  EffectChoice(id: 'horizontal', label: 'Horizontal'),
+  EffectChoice(id: 'vertical', label: 'Vertical'),
+];
+
+const _blurDimensionsSpec = EffectParameterSpec.choice(
+  id: 'blurDimensions',
+  label: 'Blur Dimensions',
+  choices: _blurWays,
+);
 
 /// What fx Shift Channels takes a channel from, in the order of
 /// `ChannelSource`.

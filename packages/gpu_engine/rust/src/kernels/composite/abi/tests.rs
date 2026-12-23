@@ -420,6 +420,9 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(past, -1, "an edge past the menu's four");
         let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 3, wide.as_ptr());
         assert_eq!(across, 0);
+        let past = gpu_engine_plan_chain_boxes(plan, 1, [100, 230].as_ptr(), 2, repeat.as_ptr(), 4, wide.as_ptr());
+        assert_eq!(past, -1, "an edge past the menu's four");
+        assert_eq!(gpu_engine_plan_chain_boxes(plan, 1, [100, 230].as_ptr(), 2, repeat.as_ptr(), 1, wide.as_ptr()), 0);
         assert_eq!(coloured(plan, 1, BRIGHT, &bright), 0);
         assert_eq!(gpu_engine_plan_chain_glow(plan, 1, glow.as_ptr(), 2), 0);
         assert_eq!(coloured(plan, 1, GRADIENT, &gradient), 0);
@@ -489,7 +492,15 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 picture: wide,
                 edge: Edge::Wrap,
                 puts: wide,
-            }), Op::Colour(Colour::Bright(bright)), Op::Glow { glow, against: Against::Back(2) },
+            }),
+            Op::Boxes(Blur {
+                across: BoxWay { radius: 100, times: 2 },
+                down: BoxWay { radius: 230, times: 2 },
+                picture: repeat,
+                edge: Edge::Repeat,
+                puts: wide,
+            }),
+            Op::Colour(Colour::Bright(bright)), Op::Glow { glow, against: Against::Back(2) },
             Op::Colour(Colour::Gradient(gradient_words(gradient).expect("a gradient"))),
             Op::Colour(Colour::Noise([90, 20000, 1])),
             Op::Colour(Colour::Cast(cast)), Op::Colour(Colour::Change(change)),
