@@ -20,7 +20,9 @@
 //! - the grain (`noise.wgsl`): fx Noise, a colour thrown by a number of the
 //!   pixel's own;
 //! - the bright part (`bright.wgsl`): what of a picture fx Glow blurs, and
-//!   the glow (`blur::glow`): the light that comes of it laid with it;
+//!   the glow (`blur/glow.wgsl`): the light that comes of it laid with it;
+//! - the matte (`blur/choke.wgsl`): fx Simple Choker, a picture under the
+//!   alpha its blurred one makes between two levels;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
 //!   a way a pass, as Flutter's `ImageFilter.blur` runs it now;
 //! - the blur along a way (`blur::line`): fx Directional and Radial Blur's
@@ -223,6 +225,17 @@ pub(crate) fn cast_words(words: [u32; CAST_WORDS]) -> Option<[u32; CAST_WORDS]> 
     let [colour, share, right, down] = words;
     let near = |way: u32| (way as i32).unsigned_abs() < 1 << 16;
     (colour < 1 << 24 && share <= 65535 && near(right) && near(down)).then_some(words)
+}
+
+/// The two levels of one matte (blur/choke.wgsl's `Choke`, put.wgsl's three
+/// left out): what is clear up to, of 255, and what is opaque from.
+pub(crate) const CHOKE_WORDS: usize = 2;
+
+/// `words` as choke.wgsl may run them; `None` where the second is no level
+/// over the first.
+pub(crate) fn choke_words(words: [u32; CHOKE_WORDS]) -> Option<[u32; CHOKE_WORDS]> {
+    let [low, high] = words;
+    (low < high && high <= 255).then_some(words)
 }
 
 /// The words of one glow as it is laid (blur/glow.wgsl's `Glow`, put.wgsl's

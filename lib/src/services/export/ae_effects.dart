@@ -65,6 +65,7 @@ AeEffect? aeEffectOf(
     EffectKind.fill => kin.fill(),
     EffectKind.gradientRamp => kin.gradientRamp(),
     EffectKind.noise => kin.noise(),
+    EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
@@ -273,6 +274,9 @@ class _AeKin {
     '0001': _same('noiseAmount'),
     '0002': _flag('useColorNoise'),
   });
+
+  AeEffect simpleChoker() =>
+      _ae('ADBE Simple Choker', {'0002': _same('chokeMatte')});
 
   AeEffect gaussianBlur() => _ae('ADBE Gaussian Blur 2', {
     '0001': _number(

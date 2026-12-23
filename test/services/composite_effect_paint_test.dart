@@ -884,6 +884,49 @@ void main() {
     });
   });
 
+  group('Simple Choker', () {
+    ResolvedLayerEffect choker(double matte, {double? share}) {
+      final all = fx(EffectKind.simpleChoker, {'chokeMatte': matte});
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+      );
+    }
+
+    test('is the picture blurred, and what that makes of it — mixed, at a '
+        'share, with what the blur was handed', () {
+      final painted = paintedEffectsOf([
+        colour(brightness: 20),
+        choker(-5, share: 40),
+        colour(brightness: 10),
+      ]);
+      expect(painted, [
+        isA<PaintedColour>(),
+        isA<GaussianBlur>()
+            .having((blur) => blur.edge, 'edge', BlurEdge.black)
+            .having((blur) => blur.sigmaX, 'sigmaX', closeTo(1.88755, 1e-4))
+            .having((blur) => blur.sigmaY, 'sigmaY', closeTo(1.88755, 1e-4)),
+        isA<PaintedChoke>()
+            .having((each) => each.choke.low, 'low', 12)
+            .having((each) => each.choke.high, 'high', 51),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.4)
+            .having((mix) => mix.back, 'back', 2),
+        isA<PaintedColour>(),
+      ]);
+      expect(planOf([choker(-5)]).finalEffects, hasLength(1));
+      expect(planOf([choker(-5)]).outsetPixels, const EdgeInsets.all(6));
+      expect(resolveColorOnlyMatrix([choker(-5)]), isNull);
+    });
+
+    test('of nothing is none, nor of too little to blur by', () {
+      expect(choker(0).isNoOp, isTrue);
+      expect(choker(-0.01).isNoOp, isFalse);
+      expect(paintedEffectsOf([choker(-0.01)]), isEmpty);
+      expect(planOf([choker(0.01)]).outsetPixels, EdgeInsets.zero);
+    });
+  });
+
   // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — an effect's opacity
   // mixes what it makes over what it was handed: a colour's folded into
   // its matrix, a Gaussian's the mix after it.

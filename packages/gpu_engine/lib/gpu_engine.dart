@@ -3705,6 +3705,17 @@ class GpuPlan implements _OfAnEngine {
     );
   }
 
+  /// Adds to effect chain [chain] fx Simple Choker's matte: what the op
+  /// [back] before this one was handed, under the alpha that what the op
+  /// before put makes between [low], where it is clear, and [high], where
+  /// it is opaque, of 255.
+  void chainChoke(
+    int chain, {
+    required int low,
+    required int high,
+    required int back,
+  }) => _checked(rust.planChainChoke(_plan, chain, low, high, back));
+
   /// Adds to effect chain [chain] its mix: what the op before put laid
   /// against what the op [back] before this one was handed — as many as
   /// its effect has ops — or, where [head], what the chain was: an

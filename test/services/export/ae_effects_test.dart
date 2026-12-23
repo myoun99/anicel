@@ -432,6 +432,12 @@ void main() {
     );
   });
 
+  test('Simple Choker is AE\'s own', () {
+    final choker = aeOf(effectOf(EffectKind.simpleChoker, {'chokeMatte': -7}));
+    expect(choker.matchName, 'ADBE Simple Choker');
+    expect(still(choker, '0002'), [-7]);
+  });
+
   test('Drop Shadow is AE\'s own, its opacity of 255 for our hundred', () {
     final shadow = aeOf(
       LayerEffect(

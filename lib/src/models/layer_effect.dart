@@ -1167,6 +1167,35 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// AE's Simple Choker: the picture shrunk by Choke Matte, or grown where
+  /// it is under 0 — by what its blurred alpha makes between two levels
+  /// (`SimpleChoke`, which has why there is no View).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first value are AE's.
+  simpleChoker(
+    'simpleChoker',
+    label: 'Simple Choker',
+    parameters: [
+      EffectParameterSpec(
+        id: 'chokeMatte',
+        label: 'Choke Matte',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.matte,
+  ),
+
   /// AE's Noise: each pixel's colour thrown up or down by a number of its
   /// own, half of Amount of Noise at the most each way and no farther than
   /// black or white — each channel by one of its own with Use Color Noise
@@ -1893,6 +1922,7 @@ enum EffectKind {
     radialBlur ||
     cameraLensBlur ||
     noise ||
+    simpleChoker ||
     dropShadow ||
     glow ||
     colorKey => true,
@@ -1915,7 +1945,7 @@ enum EffectKind {
     changeColor || changeToColor || leaveColor => false,
     levels || gradientRamp => false,
     blur || directionalBlur || radialBlur => false,
-    noise || dropShadow || glow => false,
+    noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
@@ -1968,6 +1998,7 @@ enum EffectCategory {
   colorCorrection(label: 'Color Correction'),
   generate(label: 'Generate'),
   keying(label: 'Keying'),
+  matte(label: 'Matte'),
   noiseAndGrain(label: 'Noise & Grain'),
   perspective(label: 'Perspective'),
   stylize(label: 'Stylize'),

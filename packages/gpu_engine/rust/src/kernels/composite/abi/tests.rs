@@ -395,6 +395,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain_noise(plan, 1, [90, 20000, 1].as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_cast(plan, 1, cast.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_glow(plan, 1, over.as_ptr(), 1), 0);
+        assert_eq!(gpu_engine_plan_chain_choke(plan, 1, 12, 230, 2), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 0), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 7), -1, "a map the plan has not");
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 0, 0), -1, "a mix past whole");
@@ -458,6 +459,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             }), Op::Bright(bright), Op::Glow { glow, against: Against::Back(2) },
             Op::Gradient(gradient_words(gradient).expect("a gradient")), Op::Noise([90, 20000, 1]),
             Op::Cast(cast), Op::Glow { glow: over, against: Against::Back(1) },
+            Op::Choke { between: [12, 230], against: Against::Back(2) },
             Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
@@ -568,6 +570,12 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert!(last_error().contains("a noise word"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_cast(plan, 0, [1 << 24, 0, 0, 0].as_ptr()), -1);
         assert!(last_error().contains("a cast word"), "{}", last_error());
+        for (low, high, back) in [(9, 9, 1), (9, 256, 1), (9, 10, 0)] {
+            assert_eq!(gpu_engine_plan_chain_choke(plan, 0, low, high, back), -1);
+            assert!(last_error().contains("a choke"), "{}", last_error());
+        }
+        assert_eq!(gpu_engine_plan_chain_choke(plan, 1, 9, 10, 1), -1);
+        assert!(last_error().contains("no effect chain 1"), "{}", last_error());
         let glow = [1, 1, 1, 0, 0, 0, 0, 0, 0, 1];
         assert_eq!(gpu_engine_plan_chain_glow(plan, 0, glow.as_ptr(), 0), -1);
         assert!(last_error().contains("no op's picture"), "{}", last_error());

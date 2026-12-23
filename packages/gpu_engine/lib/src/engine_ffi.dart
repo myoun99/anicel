@@ -1267,6 +1267,17 @@ external int planChainGlow(
   int back,
 );
 
+@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Uint32)>(
+  symbol: 'gpu_engine_plan_chain_choke',
+)
+external int planChainChoke(
+  Pointer<Planned> plan,
+  int chain,
+  int low,
+  int high,
+  int back,
+);
+
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Int32)>(
   symbol: 'gpu_engine_plan_chain_mix',
 )

@@ -30,7 +30,7 @@ use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::{
     BRIGHT_WORDS, CAST_WORDS, CHANGE_WORDS, GLOW_WORDS, GRADIENT_NAMED, KEYS_PER_RUN, KeyRun, MATRIX_WORDS,
-    NOISE_WORDS, TABLES_WORDS, Tables, bright_words, cast_words, change_words, glow_words, gradient_words,
+    NOISE_WORDS, TABLES_WORDS, Tables, bright_words, cast_words, change_words, choke_words, glow_words, gradient_words,
     matrix_words, noise_words,
 };
 use crate::kernels::mask::{Mask, MaskBox};
@@ -1231,6 +1231,31 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_glow(
         return -1;
     };
     plan.op(chain, Op::Glow { glow: words, against: against(back) }, None)
+}
+
+/// Adds to effect chain `chain` fx Simple Choker's matte: what the op
+/// `back` before this one was handed, under the alpha that what the op
+/// before put makes between the levels `low` and `high`, of 255. 0, or -1
+/// where the plan has no such chain, `high` is no level over `low` or
+/// `back` is none; see the last error.
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_choke(
+    plan: *mut Planned,
+    chain: u32,
+    low: u32,
+    high: u32,
+    back: u32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    let Some(between) = choke_words([low, high]).filter(|_| back > 0) else {
+        fail::<()>("levels a choke has none between, or a choke of no op's picture");
+        return -1;
+    };
+    plan.op(chain, Op::Choke { between, against: against(back) }, None)
 }
 
 /// What an op that lays lays against, as the C ABI says it: what the op

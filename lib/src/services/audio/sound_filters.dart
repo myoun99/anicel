@@ -223,6 +223,7 @@ SoundFilter soundFilterOf(ResolvedLayerEffect sample) => switch (sample.kind) {
   EffectKind.fill ||
   EffectKind.gradientRamp ||
   EffectKind.noise ||
+  EffectKind.simpleChoker ||
   EffectKind.blur ||
   EffectKind.directionalBlur ||
   EffectKind.radialBlur ||

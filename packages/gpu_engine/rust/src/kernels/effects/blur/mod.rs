@@ -15,8 +15,9 @@
 //! - `mix` — no blur: what an op of a chain put laid against what it was
 //!   handed, or what the chain was — AE's Effect Opacity, an adjustment's
 //!   mix (I-226 ②) —, kept here as `colour` is.
-//! - `glow` — no blur: fx Glow's light, blurred by the Gaussian, laid with
-//!   the picture it comes of, as a mix lays (`mix`).
+//!   So are what an effect makes of its picture and that blurred
+//!   (`mix::WordsPass`): fx Glow's light laid with the picture it comes of
+//!   (glow.wgsl), fx Simple Choker's matte cut out of it (choke.wgsl).
 //!
 //! They read and store a pixel alike, and keep it premultiplied on the
 //! 16-bit scale in planes between their passes (`held.wgsl`) — one way in
@@ -25,7 +26,6 @@
 pub(crate) mod boxes;
 pub(crate) mod colour;
 pub(crate) mod gaussian;
-pub(crate) mod glow;
 pub(crate) mod iris;
 pub(crate) mod lens;
 pub(crate) mod line;

@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart' show immutable;
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
 import '../models/layer_effect.dart';
+import 'softness.dart';
 
 /// One shadow as the engine takes it.
 @immutable
@@ -39,29 +40,9 @@ final class DropShadow {
       // degrees has it, is a last bit short of 10.
       right: (far * alikeSin(way)).truncate(),
       down: (-far * alikeCos(way)).truncate(),
-      reach: _reachOf(shadow.parameter('shadowSoftness')),
+      reach: 3 * math.sqrt(softnessVariance(shadow.parameter('shadowSoftness'))),
       isAlone: shadow.flag('shadowOnly'),
     );
-  }
-
-  /// How far a shadow's Gaussian reaches for its Softness — three sigma, as
-  /// a Gaussian here does, and nowhere at none.
-  ///
-  /// 🔬After Effects 2027 blurs it by three boxes on end, each reaching
-  /// 0.1845 of the Softness either side of a pixel, the last pixel each way
-  /// by the part of it reached (2026-12-23: eleven softnesses from 0.1 to
-  /// 35, each a hundred thousandth of the whole apart, root mean square). A
-  /// blur here is the Gaussian itself (🗣️gpu-canonical-store-Q2), so this is
-  /// the one as wide as the three: its variance theirs. An edge under it
-  /// lies within 3.3 of 255 of theirs at each of the eight from 1 up.
-  static double _reachOf(double softness) {
-    final radius = 0.1845 * softness;
-    final whole = radius.floor();
-    final past = whole + 1;
-    final squares =
-        whole * past * (whole + past) / 6 + (radius - whole) * past * past;
-    final variance = 3 * 2 * squares / (2 * radius + 1);
-    return 3 * math.sqrt(variance);
   }
 
   /// The colour, R|G<<8|B<<16.
@@ -73,7 +54,8 @@ final class DropShadow {
   final int right;
   final int down;
 
-  /// How far its Gaussian reaches, both ways.
+  /// How far its Gaussian reaches, both ways: three sigma — nowhere at no
+  /// Softness.
   final double reach;
 
   /// Whether the shadow is all there is: the picture is not laid over it.

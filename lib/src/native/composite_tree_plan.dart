@@ -30,6 +30,7 @@ import '../services/composite_effect_paint.dart'
         PaintedBright,
         PaintedCast,
         PaintedChange,
+        PaintedChoke,
         PaintedColour,
         PaintedEffect,
         PaintedGlow,
@@ -1081,6 +1082,12 @@ class _TreePlan {
       share: shadow.share,
       right: shadow.right,
       down: shadow.down,
+    ),
+    PaintedChoke(:final choke) => (chain) => plan.chainChoke(
+      chain,
+      low: choke.low,
+      high: choke.high,
+      back: 1,
     ),
     PaintedGlow(:final operation, :final light, :final back) => (chain) =>
         plan.chainGlow(

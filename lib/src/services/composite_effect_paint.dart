@@ -24,6 +24,7 @@ import 'drop_shadow.dart';
 import 'fx_plugin_values.dart' show fxPluginRowsOf, fxPluginValuesOf;
 import 'glow.dart';
 import 'shaded_passes.dart';
+import 'simple_choke.dart';
 
 /// How much a blur RADIUS parameter spreads, as a Gaussian sigma. A radius
 /// is the visible reach of the blur; three sigma covers it, so a radius of
@@ -388,6 +389,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.radialBlur => _radialBlurPart(effect, paper),
     EffectKind.cameraLensBlur => _cameraLensBlurPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
+    EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.glow => _glowPart(effect),
     // ⛔A KEY IS A LEAD OF THE PLAN, NEVER A PAINT: `resolveCompositeEffectPlan`
     // takes each into a `KeyRun` before a paint is resolved. A color key
@@ -609,6 +611,20 @@ _PaintPart _shadowPart(ResolvedLayerEffect effect) {
   ]);
 }
 
+/// A choker: the picture blurred, and the matte that makes of the picture
+/// itself — nothing where the choke is too small to blur by anything, whose
+/// levels are the whole of an alpha's.
+_PaintPart _chokePart(ResolvedLayerEffect effect) {
+  final choke = SimpleChoke.of(effect.parameter('chokeMatte'));
+  if (choke.reach <= 0) {
+    return const _NoPart();
+  }
+  return _SpatialPart([
+    GaussianBlur(across: choke.reach, down: choke.reach, edge: BlurEdge.black),
+    PaintedChoke(choke),
+  ]);
+}
+
 /// What a run of a chain's painted effects paints, one after another
 /// ([paintedEffectsOf]).
 sealed class PaintedEffect {
@@ -800,6 +816,15 @@ final class PaintedBright extends PaintedEffect {
   const PaintedBright(this.words);
 
   final List<int> words;
+}
+
+/// The picture under the matte that the effect before it — that picture
+/// blurred — makes between the two levels of [choke] (`Op::Choke`). Past
+/// what the blur draws there is none.
+final class PaintedChoke extends PaintedEffect {
+  const PaintedChoke(this.choke);
+
+  final SimpleChoke choke;
 }
 
 /// What a picture casts ([DropShadow]): what a drop shadow's Gaussian blurs
@@ -1392,6 +1417,7 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedByPixel() ||
     PaintedTables() ||
     PaintedCast() ||
+    PaintedChoke() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
     PaintedBright() || PaintedMix() => false,
