@@ -475,8 +475,8 @@ void main() {
         expect(at(spec.id, 9), 0);
         expect(at(spec.id, 10), 1);
         // ⛔The control: the same keys on a number lane of the kind pass
-        // between.
-        final number = kind.parameters.firstWhere(
+        // between — its effect opacity, where it has no other.
+        final number = kind.specs.firstWhere(
           (other) => other.unit == EffectParameterUnit.number ||
               other.unit == EffectParameterUnit.pixels,
         );

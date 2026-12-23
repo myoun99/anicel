@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/color_matrix.dart';
+import '../core/pixel_law.dart' show PixelLawKind;
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/canvas_size.dart';
@@ -29,15 +30,15 @@ import '../services/composite_effect_paint.dart'
         KeyRun,
         PaintedBright,
         PaintedCast,
-        PaintedChange,
         PaintedChoke,
         PaintedColour,
         PaintedEffect,
         PaintedGlow,
         PaintedGradient,
-        PaintedHls,
+        PaintedLaw,
         PaintedMix,
         PaintedNoise,
+        PaintedShift,
         PaintedTables,
         PaperEdgeEffect,
         PluginEffect,
@@ -1047,35 +1048,34 @@ class _TreePlan {
     }
   }
 
-  /// The op [painted] lays on a chain: a colour, a colour change, tables —
-  /// what is clear showing as they make it on the paper alone —, a bright
-  /// part or what is cast over its tiles, a Gaussian reading [reads] and
-  /// putting [puts], or what the one before made laid with an earlier
-  /// picture — a glow, a mix.
+  /// The op [painted] lays on a chain: a colour, or a law of one pixel over
+  /// its tiles — what is clear showing as it makes it on the paper alone —,
+  /// a Gaussian reading [reads] and putting [puts], or what the one before
+  /// made laid with an earlier picture — a glow, a mix.
   void Function(int chain) _paintedOp(
     PaintedEffect painted, {
     required (int, int, int, int) reads,
     required (int, int, int, int) puts,
   }) => switch (painted) {
     PaintedColour(:final matrix) => (chain) => plan.chainMatrix(chain, matrix),
-    PaintedChange(:final change) => (chain) =>
-        plan.chainColour(chain, GpuColourLaw.change, change.words),
-    PaintedHls(:final change) => (chain) =>
-        plan.chainColour(chain, GpuColourLaw.hls, change.words),
+    PaintedLaw(:final law) => (chain) =>
+        plan.chainColour(chain, _engineLaw(law.kind), law.words),
     GaussianBlur() => (chain) => _gaussian(
       chain,
       painted,
       reads: reads,
       puts: puts,
     ),
-    PaintedTables(:final tables) => (chain) {
-      final (left, top, right, bottom) = _pixelsOf(paperOnWholePixels(paper));
-      plan.chainColour(
-        chain,
-        GpuColourLaw.tables,
-        [...tables.words, left, top, right, bottom],
-      );
-    },
+    PaintedTables(:final tables) => (chain) => plan.chainColour(
+      chain,
+      GpuColourLaw.tables,
+      [...tables.words, ..._paperWords],
+    ),
+    PaintedShift(:final shift) => (chain) => plan.chainColour(
+      chain,
+      GpuColourLaw.shift,
+      [...shift.words, ..._paperWords],
+    ),
     PaintedGradient() => (chain) => plan.chainColour(
       chain,
       GpuColourLaw.gradient,
@@ -1110,6 +1110,19 @@ class _TreePlan {
         ),
     PaintedMix(:final share, :final back) => _mixed(share, back: back),
   };
+
+  static GpuColourLaw _engineLaw(PixelLawKind kind) => switch (kind) {
+    PixelLawKind.change => GpuColourLaw.change,
+    PixelLawKind.hls => GpuColourLaw.hls,
+    PixelLawKind.steps => GpuColourLaw.steps,
+  };
+
+  /// The paper's left, top, right and bottom, as a law that shows what is
+  /// clear takes them after its own words: what a clear pixel shows on.
+  List<int> get _paperWords {
+    final (left, top, right, bottom) = _pixelsOf(paperOnWholePixels(paper));
+    return [left, top, right, bottom];
+  }
 
   /// [blur] on [chain] — the Gaussian itself over the whole pixels each
   /// way reaches — reading [reads] and putting [puts].

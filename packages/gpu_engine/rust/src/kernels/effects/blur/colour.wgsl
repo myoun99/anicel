@@ -8,8 +8,9 @@
 // ⛔NO LAW IS NAMED HERE: its kernel's file has it, and colour.rs's
 // `KERNELS` writes `law_at` from it. Needs that, and held.wgsl before it.
 
-// The law's words, all but the channel tables' — of those, the paper's
-// left, top, right and bottom as i32s.
+// The law's words, all but the channel tables'. A law that shows what is
+// clear has the paper's left, top, right and bottom among them as i32s — the
+// tables these alone, a shift after its own four.
 @group(0) @binding(3) var<uniform> colour_words: array<vec4<u32>, 5>;
 @group(0) @binding(4) var<storage, read> colour_tables: array<u32>;
 
@@ -25,9 +26,9 @@ fn table_word(at: u32) -> u32 {
   return colour_tables[at];
 }
 
-// Whether `at` is on the paper the tables' words tell of.
-fn on_the_tables_paper(at: vec2<i32>) -> bool {
-  let paper = vec4<i32>(colour_words[0]);
+// Whether `at` is on the paper the words from the `fours`th four on tell of.
+fn on_the_paper(fours: u32, at: vec2<i32>) -> bool {
+  let paper = vec4<i32>(colour_words[fours]);
   return all(at >= paper.xy) && all(at < paper.zw);
 }
 

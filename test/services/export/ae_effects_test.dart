@@ -358,6 +358,37 @@ void main() {
     );
   });
 
+  test('Shift Channels, Posterize and Threshold are AE\'s own, a level 0…1 '
+      'to a script', () {
+    AeEffect of(EffectKind kind, Map<String, double> lanes) => aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: kind,
+        parameters: {
+          for (final MapEntry(:key, :value) in lanes.entries)
+            key: EffectParameter(value: value),
+        },
+      ),
+    );
+    final shift = of(EffectKind.shiftChannels, const {
+      'takeAlphaFrom': 8,
+      'takeRedFrom': 0,
+      'takeBlueFrom': 9,
+    });
+    expect(shift.matchName, 'ADBE Shift Channels');
+    expect(
+      [for (final channel in shift.values.values) channel.value!.single],
+      [9, 1, 3, 10],
+    );
+    expect(shift.values.keys.last, 'ADBE Shift Channels-0004');
+    final posterize = of(EffectKind.posterize, const {'posterizeLevel': 5});
+    expect(posterize.matchName, 'ADBE Posterize');
+    expect(posterize.values['ADBE Posterize-0001']!.value, [5]);
+    final threshold = of(EffectKind.threshold, const {'thresholdLevel': 51});
+    expect(threshold.matchName, 'ADBE Threshold2');
+    expect(threshold.values['ADBE Threshold2-0001']!.value, [0.2]);
+  });
+
   test('Invert is AE\'s own, its Channel counting the lines of AE\'s menu', () {
     expect(
       [

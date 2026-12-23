@@ -12,6 +12,7 @@ import 'dart:typed_data';
 
 import 'alike_maths.dart';
 import 'channel_curves.dart' show ChannelCurve;
+import 'pixel_law.dart';
 
 /// One channel's levels, each a share of all there is, 0…1: what is in from
 /// [inputBlack] to [inputWhite] spread over all of it, bent by [gamma], and
@@ -133,20 +134,15 @@ final class ChannelTables {
   /// Whether what is clear comes out showing.
   bool get showsTheClear => _wide(_alpha(0)) > 0;
 
-  /// One straight pixel through the four, each channel 0…65535 — a clear
-  /// one as the black it is.
-  ({int red, int green, int blue, int alpha}) through(
-    int red,
-    int green,
-    int blue,
-    int alpha,
-  ) {
-    int colour(int table, int value) => _through(table, alpha == 0 ? 0 : value);
+  /// One straight pixel through the four — a clear one as the black it is.
+  WidePixel through(WidePixel pixel) {
+    int colour(int table, int value) =>
+        _through(table, pixel.alpha == 0 ? 0 : value);
     return (
-      red: colour(0, red),
-      green: colour(1, green),
-      blue: colour(2, blue),
-      alpha: _through(3, alpha),
+      red: colour(0, pixel.red),
+      green: colour(1, pixel.green),
+      blue: colour(2, pixel.blue),
+      alpha: _through(3, pixel.alpha),
     );
   }
 

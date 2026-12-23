@@ -16,6 +16,7 @@ library;
 
 import 'argb_channels.dart';
 import 'double_hexcone.dart';
+import 'pixel_law.dart';
 
 /// What chooses a colour ([ColorChange.by]): how far it is from the one
 /// named.
@@ -48,7 +49,7 @@ const int _toItsGrey = 1 << 8;
 typedef _Hls = ({int hue, int light, int saturation});
 
 /// A colour change as the engine runs it.
-final class ColorChange {
+final class ColorChange implements PixelLaw {
   ColorChange._(this.words) : assert(words.length == 12);
 
   /// Change Color: the colours like [chosen] turned [hueDegrees], and their
@@ -196,7 +197,11 @@ final class ColorChange {
     return [reach.round(), (fade * softness).round(), 0, 0];
   }
 
+  @override
+  PixelLawKind get kind => PixelLawKind.change;
+
   /// The change as `change.wgsl` reads it (its head has the layout).
+  @override
   final List<int> words;
 
   /// Whether no colour comes out another, whatever is chosen: it is moved
@@ -217,8 +222,8 @@ final class ColorChange {
     ((rgb >> 16) & 0xff) * 257,
   ];
 
-  /// One straight colour through the change, each channel 0…65535.
-  ({int red, int green, int blue}) through(int red, int green, int blue) {
+  @override
+  WideColour through(int red, int green, int blue) {
     final colour = [red, green, blue];
     final how = words[0];
     final at = _liesAt(colour);

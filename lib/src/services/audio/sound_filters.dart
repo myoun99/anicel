@@ -216,6 +216,9 @@ SoundFilter soundFilterOf(ResolvedLayerEffect sample) => switch (sample.kind) {
   EffectKind.colorBalance ||
   EffectKind.colorBalanceHls ||
   EffectKind.invert ||
+  EffectKind.posterize ||
+  EffectKind.shiftChannels ||
+  EffectKind.threshold ||
   EffectKind.exposure ||
   EffectKind.gammaPedestalGain ||
   EffectKind.levels ||

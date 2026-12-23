@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/channel_tables.dart';
+import 'package:anicel/src/core/pixel_law.dart';
 
 /// After Effects' Levels as tables (`channel_tables.dart`), each number
 /// here worked out by hand from the law read off it (관제 2026-12-22).
@@ -63,8 +64,12 @@ void main() {
       () {
     const half = ChannelLevels(outputWhite: 0.5);
     const cut = ChannelLevels(inputBlack: 0.5);
-    ({int red, int green, int blue, int alpha}) white(ChannelTables tables) =>
-        tables.through(65535, 65535, 65535, 65535);
+    WidePixel white(ChannelTables tables) => tables.through((
+      red: 65535,
+      green: 65535,
+      blue: 65535,
+      alpha: 65535,
+    ));
     expect(
       white(tablesOf(red: half)),
       (red: 32768, green: 65535, blue: 65535, alpha: 65535),
@@ -110,7 +115,12 @@ void main() {
       (240, 58981, 58981),
     ]) {
       final at = grey * 257;
-      final made = tables.through(at, at, at, 65535);
+      final made = tables.through((
+        red: at,
+        green: at,
+        blue: at,
+        alpha: 65535,
+      ));
       expect(made.red, closeTo(red, 3), reason: '$grey');
       expect(made.green, closeTo(green, 3), reason: '$grey');
       expect(made.blue, closeTo(green, 3), reason: '$grey');
@@ -122,8 +132,8 @@ void main() {
     final tables = tablesOf(red: const ChannelLevels(outputWhite: 0.5));
     // Bytes 1 and 2 come out as 129 (128.5) and 257; 100 of the 257
     // between them is 178.8.
-    expect(tables.through(357, 357, 0, 65535).red, 179);
-    expect(tables.through(357, 357, 0, 65535).green, 357);
+    final made = tables.through((red: 357, green: 357, blue: 0, alpha: 65535));
+    expect((made.red, made.green), (179, 357));
   });
 
   test('plain levels give every byte back, and each value alone moves one',
@@ -149,14 +159,15 @@ void main() {
       'of none comes out some', () {
     const lifted = ChannelLevels(outputBlack: 0.2);
     final shown = tablesOf(all: lifted, alpha: lifted);
+    const clear = (red: 65535, green: 300, blue: 9, alpha: 0);
     expect(shown.showsTheClear, isTrue);
     expect(
-      shown.through(65535, 300, 9, 0),
+      shown.through(clear),
       (red: 13107, green: 13107, blue: 13107, alpha: 13107),
     );
-    for (final clear in [tablesOf(all: lifted), tablesOf(red: lifted)]) {
-      expect(clear.showsTheClear, isFalse);
-      expect(clear.through(65535, 300, 9, 0).alpha, 0);
+    for (final tables in [tablesOf(all: lifted), tablesOf(red: lifted)]) {
+      expect(tables.showsTheClear, isFalse);
+      expect(tables.through(clear).alpha, 0);
     }
   });
 }

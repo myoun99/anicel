@@ -23,7 +23,9 @@ import '../helpers/a_row_laid_on_the_engine.dart';
 /// 🚨fx Levels is read twice — the engine's `tables.wgsl` over a picture,
 /// `ChannelTables.through` over the one pixel the eyedropper reads — in
 /// integers, from the same words: the byte the one lays is the byte the
-/// other reads (levels-shadow-and-choker-join-the-fx-list).
+/// other reads (levels-shadow-and-choker-join-the-fx-list). So is fx Shift
+/// Channels, the other law of one pixel that makes its alpha another
+/// (`shift.wgsl`, `ChannelShift.through`).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -39,12 +41,11 @@ void main() {
     composite.free();
   });
 
-  ResolvedLayerEffect levelsOf(Map<String, double> lanes) =>
+  ResolvedLayerEffect effectOf(EffectKind kind, Map<String, double> lanes) =>
       ResolvedLayerEffect(
-        kind: EffectKind.levels,
+        kind: kind,
         values: [
-          for (final spec in EffectKind.levels.specs)
-            lanes[spec.id] ?? spec.defaultValue,
+          for (final spec in kind.specs) lanes[spec.id] ?? spec.defaultValue,
         ],
       );
 
@@ -76,38 +77,46 @@ void main() {
     },
   );
 
-  final levels = <String, Map<String, double>>{
-    'the three together': {
+  final effects = <String, (EffectKind, Map<String, double>)>{
+    'the three together': (EffectKind.levels, {
       'rgbInputBlack': 25,
       'rgbInputWhite': 180,
       'rgbGamma': 1.5,
       'rgbOutputBlack': 50,
       'rgbOutputWhite': 230,
-    },
-    'each on its own': {
+    }),
+    'each on its own': (EffectKind.levels, {
       'redInputBlack': 200,
       'redInputWhite': 40,
       'greenGamma': 0.4,
       'blueOutputBlack': 255,
       'blueOutputWhite': 0,
-    },
-    'the alpha cut hard': {
+    }),
+    'the alpha cut hard': (EffectKind.levels, {
       'alphaInputBlack': 90,
       'alphaInputWhite': 140,
       'rgbGamma': 0.7,
-    },
-    'the alpha turned over': {
+    }),
+    'the alpha turned over': (EffectKind.levels, {
       'alphaOutputBlack': 255,
       'alphaOutputWhite': 0,
       'redOutputBlack': 120,
-    },
+    }),
+    'the alpha all there is': (EffectKind.shiftChannels, {
+      'takeAlphaFrom': 8,
+      'takeRedFrom': 3,
+    }),
+    'the alpha a channel, and a channel it': (EffectKind.shiftChannels, {
+      'takeAlphaFrom': 2,
+      'takeGreenFrom': 0,
+    }),
   };
 
-  for (final MapEntry(key: name, value: set) in levels.entries) {
+  for (final MapEntry(key: name, value: (kind, set)) in effects.entries) {
     test('$name: what the engine lays is what the eyedropper reads', () async {
       final was = colours();
       for (final share in [100.0, 40.0]) {
-        final effect = levelsOf({...set, 'effectOpacity': share});
+        final effect = effectOf(kind, {...set, 'effectOpacity': share});
         final laid = await aRowLaidOnTheEngine(
           composite,
           letters,
@@ -164,7 +173,13 @@ void main() {
   // After Effects' cel is the comp's size, so an alpha turned over there
   // fills the comp round what is drawn. A folder whose rows stand for less
   // than the paper is no less of one.
-  test('what is clear shows all over the paper, and not past it', () {
+  void showsTheClear(
+    EffectKind kind,
+    Map<String, double> lanes, {
+    required List<int> shown,
+    required List<int> inked,
+  }) => test('${kind.label}: what is clear shows all over the paper, and not '
+      'past it', () {
     const canvas = CanvasSize(width: 200, height: 160);
     final pixels = Uint8List(side * side * 4);
     for (var at = 0; at < pixels.length; at += 4) {
@@ -178,18 +193,13 @@ void main() {
         TileCoord(x: -1, y: 0): BitmapTile(size: side, pixels: pixels),
       },
     );
-    final over = levelsOf({
-      'alphaOutputBlack': 255,
-      'alphaOutputWhite': 0,
-      'rgbOutputBlack': 51,
-    });
     final ledger = EngineTileLedger(appGpuEngine);
     addTearDown(ledger.pool.free);
     final row = EngineTiles(
       lineage: cel,
       surface: cel,
       placement: null,
-      effects: [over],
+      effects: [effectOf(kind, lanes)],
       keyedBy: const [],
       held: const [],
     );
@@ -227,9 +237,22 @@ void main() {
       final onPaper = x >= 0 && x < 200 && y < 160;
       expect(
         laid.sublist(at, at + 4),
-        onPaper ? [51, 51, 51, 255] : [0, 0, 0, 0],
+        onPaper ? shown : (x < 0 && y < side ? inked : [0, 0, 0, 0]),
         reason: '($x, $y)',
       );
     }
   });
+
+  showsTheClear(
+    EffectKind.levels,
+    {'alphaOutputBlack': 255, 'alphaOutputWhite': 0, 'rgbOutputBlack': 51},
+    shown: [51, 51, 51, 255],
+    inked: [0, 0, 0, 0],
+  );
+  showsTheClear(
+    EffectKind.shiftChannels,
+    {'takeAlphaFrom': 8, 'takeBlueFrom': 8},
+    shown: [0, 0, 255, 255],
+    inked: [10, 20, 255, 255],
+  );
 }

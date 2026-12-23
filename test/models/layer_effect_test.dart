@@ -123,6 +123,8 @@ void main() {
             EffectKind.mask,
             EffectKind.dropShadow,
             EffectKind.glow,
+            EffectKind.posterize,
+            EffectKind.threshold,
             EffectKind.celNumber,
           ],
         );

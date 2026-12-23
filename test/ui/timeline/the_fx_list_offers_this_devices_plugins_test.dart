@@ -295,7 +295,10 @@ void main() {
           'add-effect-radialBlur',
           'add-effect-cameraLensBlur',
         ],
-        'fx-category-channel': ['add-effect-invert'],
+        'fx-category-channel': [
+          'add-effect-invert',
+          'add-effect-shiftChannels',
+        ],
         'fx-category-colorCorrection': [
           'add-effect-brightnessContrast',
           'add-effect-changeColor',
@@ -314,7 +317,11 @@ void main() {
         'fx-category-matte': ['add-effect-simpleChoker'],
         'fx-category-noiseAndGrain': ['add-effect-noise'],
         'fx-category-perspective': ['add-effect-dropShadow'],
-        'fx-category-stylize': ['add-effect-glow'],
+        'fx-category-stylize': [
+          'add-effect-glow',
+          'add-effect-posterize',
+          'add-effect-threshold',
+        ],
         'fx-category-text': ['add-effect-celNumber'],
       },
     );

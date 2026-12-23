@@ -80,6 +80,18 @@ void main() {
       'invertChannel': 4,
       'invertBlend': 13,
     }),
+    'cut to black and white': (EffectKind.threshold, {}),
+    'cut to levels': (EffectKind.posterize, {'posterizeLevel': 9}),
+    'its channels what it is as a whole': (EffectKind.shiftChannels, {
+      'takeRedFrom': 5,
+      'takeGreenFrom': 7,
+      'takeBlueFrom': 6,
+    }),
+    'its channels others and how bright it is': (EffectKind.shiftChannels, {
+      'takeRedFrom': 4,
+      'takeGreenFrom': 0,
+      'takeBlueFrom': 1,
+    }),
     'a hue turned over': (EffectKind.invert, {'invertChannel': 5}),
     'a saturation turned over': (EffectKind.invert, {'invertChannel': 7}),
     'turned by red, green and blue': (EffectKind.changeColor, {

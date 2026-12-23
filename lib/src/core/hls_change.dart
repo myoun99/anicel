@@ -11,6 +11,7 @@
 library;
 
 import 'double_hexcone.dart';
+import 'pixel_law.dart';
 
 /// The first word's bits: what of a colour is turned over.
 const int _turnsHueOver = 1;
@@ -18,7 +19,7 @@ const int _turnsLightOver = 1 << 1;
 const int _turnsChromaOver = 1 << 2;
 
 /// A change in HLS as the engine runs it.
-final class HlsChange {
+final class HlsChange implements PixelLaw {
   HlsChange._(this.words) : assert(words.length == 5);
 
   /// Color Balance (HLS): every colour's hue turned [hueDegrees], what is
@@ -56,14 +57,18 @@ final class HlsChange {
     (laid * wholeShare).round(),
   ]);
 
+  @override
+  PixelLawKind get kind => PixelLawKind.hls;
+
   /// The change as `hls.wgsl` reads it (its head has the layout).
+  @override
   final List<int> words;
 
   static const List<int> _black = [0, 0, 0];
   static const List<int> _white = [65535, 65535, 65535];
 
-  /// One straight colour through the change, each channel 0…65535.
-  ({int red, int green, int blue}) through(int red, int green, int blue) {
+  @override
+  WideColour through(int red, int green, int blue) {
     final [does, turn, light, chroma, laid] = words;
     final colour = [red, green, blue];
     final at = hlsOf(

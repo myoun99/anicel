@@ -718,6 +718,48 @@ enum EffectKind {
     category: EffectCategory.channel,
   ),
 
+  /// AE's Shift Channels: the alpha, the red, the green and the blue each
+  /// taken from another, or from what the colour is as a whole
+  /// (`ChannelShift`) — each from itself as it is added.
+  shiftChannels(
+    'shiftChannels',
+    label: 'Shift Channels',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'takeAlphaFrom',
+        label: 'Take Alpha From',
+        choices: _channelSources,
+      ),
+      EffectParameterSpec.choice(
+        id: 'takeRedFrom',
+        label: 'Take Red From',
+        choices: _channelSources,
+        defaultValue: 1,
+      ),
+      EffectParameterSpec.choice(
+        id: 'takeGreenFrom',
+        label: 'Take Green From',
+        choices: _channelSources,
+        defaultValue: 2,
+      ),
+      EffectParameterSpec.choice(
+        id: 'takeBlueFrom',
+        label: 'Take Blue From',
+        choices: _channelSources,
+        defaultValue: 3,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.channel,
+  ),
+
   /// AE's Leave Color: every colour but those like its Color to Leave taken
   /// to a grey, Amount to Decolor of the way (`ColorChange.leave`).
   ///
@@ -1846,6 +1888,56 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+  /// AE's Posterize: each channel cut to so many levels, black and white
+  /// among them (`ColorSteps.posterize`). Seven as it is added, as AE's.
+  posterize(
+    'posterize',
+    label: 'Posterize',
+    parameters: [
+      EffectParameterSpec(
+        id: 'posterizeLevel',
+        label: 'Level',
+        defaultValue: 7,
+        minimum: 2,
+        maximum: 255,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
+  /// AE's Threshold: white where a pixel is brighter than its Level, of a
+  /// byte's 255 as [levels]' are, and black elsewhere
+  /// (`ColorSteps.threshold`). Half as it is added, as AE's.
+  threshold(
+    'threshold',
+    label: 'Threshold',
+    parameters: [
+      EffectParameterSpec(
+        id: 'thresholdLevel',
+        label: 'Level',
+        defaultValue: 127.5,
+        minimum: 0,
+        maximum: 255,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
 
   /// The CEL NUMBER (I-65): the row's name and its drawing's, in letters
   /// laid over the row's picture — 「A1」 — where [LayerEffect.stand] puts
@@ -2246,9 +2338,9 @@ enum EffectKind {
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
-  /// tint, the fill, the invert, the gradient ramp, the drop shadow and the
-  /// glow, which do as they are added what AE's do, the mask, which cuts by
-  /// its shape
+  /// tint, the fill, the invert, the threshold, the posterize, the gradient
+  /// ramp, the drop shadow and the glow, which do as they are added what
+  /// AE's do, the mask, which cuts by its shape
   /// once one is drawn, and a plugin's, whose defaults are the plugin's to
   /// mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
@@ -2315,6 +2407,9 @@ enum EffectKind {
     gammaPedestalGain ||
     hueSaturation ||
     invert ||
+    posterize ||
+    shiftChannels ||
+    threshold ||
     leaveColor ||
     levels ||
     tint ||
@@ -2348,6 +2443,7 @@ enum EffectKind {
     changeColor || changeToColor || leaveColor => false,
     levels || exposure || gammaPedestalGain => false,
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
+    posterize || shiftChannels || threshold => false,
     blur || directionalBlur || radialBlur => false,
     noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
@@ -2439,6 +2535,21 @@ List<LayerEffect> effectsInTheirOrder(List<LayerEffect> effects) {
             if (!effect.kind.standsFirst) effect,
         ];
 }
+
+/// What fx Shift Channels takes a channel from, in the order of
+/// `ChannelSource`.
+const _channelSources = [
+  EffectChoice(id: 'alpha', label: 'Alpha'),
+  EffectChoice(id: 'red', label: 'Red'),
+  EffectChoice(id: 'green', label: 'Green'),
+  EffectChoice(id: 'blue', label: 'Blue'),
+  EffectChoice(id: 'luminance', label: 'Luminance'),
+  EffectChoice(id: 'hue', label: 'Hue'),
+  EffectChoice(id: 'lightness', label: 'Lightness'),
+  EffectChoice(id: 'saturation', label: 'Saturation'),
+  EffectChoice(id: 'fullOn', label: 'Full On'),
+  EffectChoice(id: 'fullOff', label: 'Full Off'),
+];
 
 /// The ids of what the canvas edits of a mask ([EffectKind.mask]): what it
 /// is drawn as and the command that draws it, and where its shape lies.

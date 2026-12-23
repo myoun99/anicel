@@ -15,6 +15,8 @@
 //!   and Leave Color, a colour changed where it is chosen;
 //! - the change in HLS (`hls.wgsl`): fx Color Balance (HLS), and what fx
 //!   Invert turns over there, every colour moved or turned over;
+//! - the cut to steps (`steps.wgsl`): fx Threshold and Posterize, and the
+//!   shift (`shift.wgsl`): fx Shift Channels, a channel taken from another;
 //! - the tables (`tables.wgsl`): fx Levels, each channel through one of its
 //!   own;
 //! - the gradient (`gradient.wgsl`): fx Gradient Ramp, a colour by where a
@@ -39,6 +41,10 @@ pub(crate) mod change_tests;
 pub(crate) mod hls_tests;
 #[cfg(test)]
 pub(crate) mod matrix_tests;
+#[cfg(test)]
+pub(crate) mod shift_tests;
+#[cfg(test)]
+pub(crate) mod steps_tests;
 #[cfg(test)]
 pub(crate) mod tables_tests;
 #[cfg(test)]
@@ -156,6 +162,38 @@ pub(crate) fn hls_words(words: [u32; HLS_WORDS]) -> Option<[u32; HLS_WORDS]> {
     let [over, turn, light, chroma, laid] = words;
     let within = |way: u32, most: u32| (way as i32).unsigned_abs() <= most;
     (over < 8 && within(turn, HALF_ROUND) && within(light, ONE) && within(chroma, ONE) && laid <= ONE).then_some(words)
+}
+
+/// One straight pixel cut to steps; its host defines `law_word` (the file's
+/// head has the words).
+pub(crate) const STEPS_WGSL: &str = include_str!("steps.wgsl");
+
+/// The words of one cut to steps.
+pub(crate) const STEPS_WORDS: usize = 2;
+
+/// `words` as `steps.wgsl` may run them; `None` where it goes by neither, a
+/// brightness is none, or there is one step or none, or more than a byte
+/// tells apart.
+pub(crate) fn steps_words(words: [u32; STEPS_WORDS]) -> Option<[u32; STEPS_WORDS]> {
+    match words {
+        [0, 0..=65535] | [1, 2..=255] => Some(words),
+        _ => None,
+    }
+}
+
+/// One straight pixel's channels taken from others; its host defines
+/// `law_word` (the file's head has its first four words).
+pub(crate) const SHIFT_WGSL: &str = include_str!("shift.wgsl");
+
+/// The words of one shift: where the four are taken from, then the paper's
+/// left, top, right and bottom, an i32's bits each — inside which alone a
+/// clear pixel shows, as [`Tables`]' does.
+pub(crate) const SHIFT_WORDS: usize = 8;
+
+/// `words` as `shift.wgsl` may run them; `None` where a channel is taken
+/// from what is none of its ten.
+pub(crate) fn shift_words(words: [u32; SHIFT_WORDS]) -> Option<[u32; SHIFT_WORDS]> {
+    words[..4].iter().all(|&source| source < 10).then_some(words)
 }
 
 /// Each channel of one straight pixel through a table of its own; its host

@@ -40,7 +40,9 @@ import 'ae_script.dart';
 ///   `color_change.dart`, `channel_tables.dart`, `rec601Luminance`,
 ///   `fillMatrix`), and so are Color Balance and Exposure (2026-12-23,
 ///   `channel_curves.dart`), Color Balance (HLS) and Invert (2026-12-23,
-///   `hls_change.dart`, `YiqPart`), Glow (2026-12-23, `glow.dart`) but for its two
+///   `hls_change.dart`, `YiqPart`), Threshold, Posterize and Shift Channels
+///   (2026-12-23, `color_steps.dart`, `channel_shift.dart`), Glow
+///   (2026-12-23, `glow.dart`) but for its two
 ///   colours, which AE reads off a table, up to three of 255 off, and
 ///   Leave Color and Gamma/Pedestal/Gain but for AE's own rounding to bytes
 ///   (`ColorChange.leave`, `PedestalCurve`).
@@ -66,6 +68,9 @@ AeEffect? aeEffectOf(
     EffectKind.gammaPedestalGain => kin.inOrder('ADBE Gamma/Pedestal/Gain2'),
     EffectKind.invert => kin.invert(),
     EffectKind.changeColor => kin.inOrder('ADBE Change Color'),
+    EffectKind.shiftChannels => kin.inOrder('ADBE Shift Channels'),
+    EffectKind.posterize => kin.inOrder('ADBE Posterize'),
+    EffectKind.threshold => kin.threshold(),
     EffectKind.changeToColor => kin.changeToColor(),
     EffectKind.leaveColor => kin.inOrder('ADBE Leave Color'),
     EffectKind.tint => kin.inOrder('ADBE Tint'),
@@ -235,6 +240,11 @@ class _AeKin {
     }),
     '0002': _same('invertBlend'),
   });
+
+
+  /// AE's Level is 0…1 to a script.
+  AeEffect threshold() =>
+      _ae('ADBE Threshold2', {'0001': _byte('thresholdLevel')});
 
   /// The Master's three from its third property, each channel's from five
   /// past the last one's, for a group's two marks stand between them.

@@ -19,6 +19,59 @@ typedef _Drawn = (
 /// Exposure's own channels are asked with the Master set and its Master with
 /// a channel set: the other's lanes change nothing.
 const _drawn = <_Drawn>[
+  (EffectKind.posterize, {}, [
+    ((36, 36, 36), (0, 0, 0)),
+    ((37, 37, 37), (42.5, 42.5, 42.5)),
+    ((145, 73, 219), (127.5, 85, 255)),
+  ]),
+  // Two thirds of the way is the middle's last there.
+  (EffectKind.posterize, {
+    'posterizeLevel': 3,
+  }, [
+    ((170, 171, 84), (127.5, 255, 0)),
+  ]),
+  (EffectKind.posterize, {
+    'posterizeLevel': 100,
+  }, [
+    ((2, 3, 50), (0, 2.6, 48.9)),
+    ((51, 102, 253), (51.5, 100.5, 255)),
+  ]),
+  (EffectKind.threshold, {}, [
+    ((206, 74, 197), (0, 0, 0)),
+    ((49, 181, 58), (255, 255, 255)),
+  ]),
+  (EffectKind.threshold, {
+    'thresholdLevel': 204,
+  }, [
+    ((214, 189, 255), (0, 0, 0)),
+    ((255, 173, 230), (255, 255, 255)),
+  ]),
+  (EffectKind.threshold, {
+    'thresholdLevel': 255,
+  }, [
+    ((255, 255, 255), (255, 255, 255)),
+    ((255, 255, 247), (0, 0, 0)),
+  ]),
+  (EffectKind.threshold, {
+    'thresholdLevel': 0,
+  }, [
+    ((0, 0, 0), (0, 0, 0)),
+    ((0, 0, 8), (255, 255, 255)),
+  ]),
+  (EffectKind.shiftChannels, {
+    'takeRedFrom': 4,
+    'takeGreenFrom': 5,
+    'takeBlueFrom': 6,
+  }, [
+    ((25, 16, 8), (17.8, 20, 16.5)),
+  ]),
+  (EffectKind.shiftChannels, {
+    'takeRedFrom': 7,
+    'takeGreenFrom': 8,
+    'takeBlueFrom': 9,
+  }, [
+    ((33, 33, 214), (175.3, 255, 0)),
+  ]),
   // Its Channel at each of its words, in order.
   (EffectKind.invert, {}, [
     ((197, 74, 41), (58, 181, 214)),

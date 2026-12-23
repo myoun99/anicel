@@ -4,6 +4,7 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
+import 'package:anicel/src/core/pixel_law.dart' show PixelLawKind;
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_color.dart';
@@ -42,6 +43,9 @@ void main() {
         effects,
         paper: const ui.Rect.fromLTWH(0, 0, 64, 48),
       );
+
+  Matcher lawOf(PixelLawKind kind) =>
+      isA<PaintedLaw>().having((painted) => painted.law.kind, 'law', kind);
 
   test('an empty chain paints nothing and grows no buffer', () {
     expect(paintedEffectsOf(const []), isEmpty);
@@ -258,7 +262,7 @@ void main() {
       ]);
       expect(painted, [
         isA<PaintedColour>(),
-        isA<PaintedChange>(),
+        lawOf(PixelLawKind.change),
         isA<PaintedColour>(),
       ]);
       expect(resolveColorOnlyMatrix([turned()]), isNull);
@@ -274,7 +278,7 @@ void main() {
     test('at a share of its opacity it is mixed after it, and the '
         'eyedropper reads the mix', () {
       final painted = paintedEffectsOf([turned(share: 40)]);
-      expect(painted.first, isA<PaintedChange>());
+      expect(painted.first, lawOf(PixelLawKind.change));
       expect((painted.last as PaintedMix).share, 0.4);
       expect(through([turned()], 255, 0, 0), (
         red: 0.0,
@@ -314,7 +318,7 @@ void main() {
                   ...lanes,
                 }),
               ]).single
-              as PaintedChange).change;
+              as PaintedLaw).law as ColorChange;
       ColorChange wanted({
         bool light = false,
         bool saturated = false,
@@ -358,7 +362,7 @@ void main() {
         }),
       ]);
       expect(
-        (painted.single as PaintedChange).change.words,
+        (painted.single as PaintedLaw).law.words,
         ColorChange.leave(
           kept: 0xFF3366E6,
           choice: ColorChoice.hue,
@@ -386,7 +390,7 @@ void main() {
         }),
       ]);
       expect(
-        (painted.single as PaintedChange).change.words,
+        (painted.single as PaintedLaw).law.words,
         ColorChange.by(
           chosen: 0xFF3366E6,
           choice: ColorChoice.chroma,
@@ -565,7 +569,7 @@ void main() {
         expect(painted, [
           isA<PaintedColour>(),
           switch (channel) {
-            4 || 5 || 6 || 7 => isA<PaintedHls>(),
+            4 || 5 || 6 || 7 => lawOf(PixelLawKind.hls),
             12 => isA<PaintedTables>(),
             _ => isA<PaintedColour>(),
           },
@@ -577,7 +581,7 @@ void main() {
           before,
           fx(EffectKind.colorBalanceHls, const {'hlsHue': 40}),
         ]),
-        [isA<PaintedColour>(), isA<PaintedHls>()],
+        [isA<PaintedColour>(), lawOf(PixelLawKind.hls)],
       );
       expect(
         paintedEffectsOf([fx(EffectKind.colorBalanceHls, const {})]),
@@ -624,6 +628,65 @@ void main() {
       expect(through(alpha, 90), (red: 200.0, green: 40.0, blue: 7.0, alpha: 165));
       expect(through(alpha, 0), (red: 0.0, green: 0.0, blue: 0.0, alpha: 255));
       expect(through(inverted(12, blend: 25), 40).alpha, 171);
+    });
+  });
+
+  group('Threshold, Posterize and Shift Channels', () {
+    test('are each an op of their own', () {
+      final before = colour(brightness: 20);
+      for (final (effect, made) in [
+        (fx(EffectKind.threshold, const {}), lawOf(PixelLawKind.steps)),
+        (fx(EffectKind.posterize, const {}), lawOf(PixelLawKind.steps)),
+        (
+          fx(EffectKind.shiftChannels, const {'takeRedFrom': 4}),
+          isA<PaintedShift>(),
+        ),
+      ]) {
+        expect(paintedEffectsOf([before, effect]), [
+          isA<PaintedColour>(),
+          made,
+        ], reason: effect.kind.label);
+        expect(planOf([effect]).outsetPixels, EdgeInsets.zero);
+      }
+      expect(
+        paintedEffectsOf([fx(EffectKind.shiftChannels, const {})]),
+        isEmpty,
+        reason: 'each channel from itself',
+      );
+    });
+
+    test('an alpha taken from all there is shows what is clear, black, all '
+        'over the paper, and no other does', () {
+      ResolvedLayerEffect alphaFrom(double source) => fx(
+        EffectKind.shiftChannels,
+        {'takeAlphaFrom': source, 'takeRedFrom': 8},
+      );
+      for (var source = 1.0; source < 10; source += 1) {
+        expect(
+          paintedEffectsOf([alphaFrom(source)]).single.drawsAnywhere,
+          source == 8,
+          reason: 'its word at $source',
+        );
+      }
+      ({double red, double green, double blue, int alpha}) through(
+        double source,
+        int alpha,
+      ) => pixelThroughChain(
+        [alphaFrom(source)],
+        on: anywhere,
+        red: 200,
+        green: 40,
+        blue: 7,
+        alpha: alpha,
+      );
+      expect(
+        through(8, 0),
+        (red: 255.0, green: 0.0, blue: 0.0, alpha: 255),
+      );
+      expect(
+        through(2, 90),
+        (red: 255.0, green: 40.0, blue: 7.0, alpha: 40),
+      );
     });
   });
 

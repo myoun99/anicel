@@ -3369,6 +3369,13 @@ enum GpuColourLaw {
 
   /// Every colour moved or turned over in HLS (`hls.wgsl`): 5 words.
   hls,
+
+  /// A colour cut to black and white or to steps (`steps.wgsl`): 2 words.
+  steps,
+
+  /// Channels taken from others (`shift.wgsl`): 4 words, then the paper's
+  /// left, top, right and bottom, as [tables]'.
+  shift,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C

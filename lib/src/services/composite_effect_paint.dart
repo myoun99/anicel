@@ -7,12 +7,15 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
 import '../core/channel_curves.dart';
-import '../core/hls_change.dart';
+import '../core/channel_shift.dart';
 import '../core/channel_tables.dart';
 import '../core/color_change.dart';
 import '../core/color_gradient.dart';
 import '../core/color_matrix.dart';
 import '../core/color_noise.dart';
+import '../core/color_steps.dart';
+import '../core/hls_change.dart';
+import '../core/pixel_law.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
@@ -126,10 +129,11 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
         (r, g, b) = (filtered.r, filtered.g, filtered.b);
         a = _byte(filtered.a);
       } else if (part is _PixelPart) {
-        final made = part.made.through(_wide(r), _wide(g), _wide(b), on);
-        (r, g, b) = _laidOver((r, g, b), made, effect.effectOpacity);
-      } else if (part is _TablesPart) {
-        final laid = _tabled((r, g, b, a), part.tables, effect.effectOpacity);
+        final made = part.made.through(
+          (red: _wide(r), green: _wide(g), blue: _wide(b), alpha: a * 257),
+          on,
+        );
+        final laid = _laidOver((r, g, b, a), made, effect.effectOpacity);
         (r, g, b) = laid.colour;
         a = laid.alpha;
       }
@@ -147,30 +151,18 @@ typedef PixelOfPaper = ({CanvasSize paper, int x, int y});
 
 int _byte(double channel) => channel.round().clamp(0, 255);
 
-/// What an op [made] of [colour], on the engine's 16-bit scale as its op
-/// runs it, laid over what it was at [share] of it.
-(double, double, double) _laidOver(
-  (double, double, double) colour,
-  ({int red, int green, int blue}) made,
-  double share,
-) {
-  final (r, g, b) = colour;
-  double laid(double was, int is_) => was + (is_ / 257 - was) * share;
-  return (laid(r, made.red), laid(g, made.green), laid(b, made.blue));
-}
-
 /// [channel] on the engine's 16-bit scale.
 int _wide(double channel) => (channel * 257).round().clamp(0, 65535);
 
-/// [pixel] through [tables], laid with what it was at [share] of it — each
-/// colour by how much its own alpha covers, as the engine mixes the two.
-({(double, double, double) colour, int alpha}) _tabled(
+/// What an op [made] of [pixel], on the engine's 16-bit scale as its op runs
+/// it, laid with what it was at [share] of it — each colour by how much its
+/// own alpha covers, as the engine mixes the two.
+({(double, double, double) colour, int alpha}) _laidOver(
   (double, double, double, int) pixel,
-  ChannelTables tables,
+  WidePixel made,
   double share,
 ) {
   final (r, g, b, a) = pixel;
-  final made = tables.through(_wide(r), _wide(g), _wide(b), a * 257);
   final (kept, laid) = (a * (1 - share), made.alpha / 257 * share);
   if (kept + laid == 0) {
     return (colour: (r, g, b), alpha: 0);
@@ -207,22 +199,16 @@ final class _ColourPart extends _PaintPart {
   final bool ofWhatShows;
 }
 
-/// Each pixel's colour made another by that colour and where it lies, as no
-/// matrix makes it: an op of its own ([PaintedByPixel]).
+/// Each pixel made another by itself and where it lies, as no matrix makes
+/// it: an op of its own ([PaintedByPixel]).
 final class _PixelPart extends _PaintPart {
   const _PixelPart(this.made);
 
+  /// One whose pixel's colour alone is made another, by [law].
+  _PixelPart.of(PixelLaw law) : made = PaintedLaw(law);
+
   final PaintedByPixel made;
 }
-
-/// Each channel through a table of its own: an op of its own
-/// ([PaintedTables]).
-final class _TablesPart extends _PaintPart {
-  const _TablesPart(this.tables);
-
-  final ChannelTables tables;
-}
-
 
 /// The part a paint carries past colour, one op after another: a Gaussian —
 /// or a glow's three, its bright part, that blurred, and the light laid
@@ -336,16 +322,21 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     ),
     EffectKind.levels => _levelsPart(effect),
     EffectKind.colorBalance => _curvesPart(_balanceCurves(effect)),
-    EffectKind.colorBalanceHls => _PixelPart(
-      PaintedHls(
-        HlsChange.moved(
-          hueDegrees: effect.parameter('hlsHue'),
-          lightness: effect.parameter('hlsLightness') / 100,
-          saturation: effect.parameter('hlsSaturation') / 100,
-        ),
+    EffectKind.colorBalanceHls => _PixelPart.of(
+      HlsChange.moved(
+        hueDegrees: effect.parameter('hlsHue'),
+        lightness: effect.parameter('hlsLightness') / 100,
+        saturation: effect.parameter('hlsSaturation') / 100,
       ),
     ),
     EffectKind.invert => _invertPart(effect),
+    EffectKind.threshold => _PixelPart.of(
+      ColorSteps.threshold(effect.parameter('thresholdLevel') / 255),
+    ),
+    EffectKind.posterize => _PixelPart.of(
+      ColorSteps.posterize(effect.parameter('posterizeLevel').round()),
+    ),
+    EffectKind.shiftChannels => _PixelPart(PaintedShift(_shiftOf(effect))),
     EffectKind.exposure => _curvesPart(_exposureCurves(effect)),
     EffectKind.gammaPedestalGain => _curvesPart([
       for (final channel in _colourChannels)
@@ -507,7 +498,19 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 }
 
 _PaintPart _changePart(ColorChange change) =>
-    change.changesNothing ? const _NoPart() : _PixelPart(PaintedChange(change));
+    change.changesNothing ? const _NoPart() : _PixelPart.of(change);
+
+/// fx Shift Channels: the words of each of its menus, in order.
+ChannelShift _shiftOf(ResolvedLayerEffect effect) {
+  ChannelSource from(String id) =>
+      ChannelSource.values[effect.parameter(id).round()];
+  return ChannelShift(
+    alpha: from('takeAlphaFrom'),
+    red: from('takeRedFrom'),
+    green: from('takeGreenFrom'),
+    blue: from('takeBlueFrom'),
+  );
+}
 
 /// A gradient ramp, where any of it shows over the picture.
 _PaintPart _gradientPart(ResolvedLayerEffect effect) =>
@@ -524,13 +527,15 @@ _PaintPart _levelsPart(ResolvedLayerEffect effect) {
     outputBlack: effect.parameter(channel.outputBlack) / 255,
     outputWhite: effect.parameter(channel.outputWhite) / 255,
   );
-  return _TablesPart(
-    ChannelTables.levels(
-      all: of(LevelsChannel.rgb),
-      red: of(LevelsChannel.red),
-      green: of(LevelsChannel.green),
-      blue: of(LevelsChannel.blue),
-      alpha: of(LevelsChannel.alpha),
+  return _PixelPart(
+    PaintedTables(
+      ChannelTables.levels(
+        all: of(LevelsChannel.rgb),
+        red: of(LevelsChannel.red),
+        green: of(LevelsChannel.green),
+        blue: of(LevelsChannel.blue),
+        alpha: of(LevelsChannel.alpha),
+      ),
     ),
   );
 }
@@ -551,14 +556,12 @@ _PaintPart _invertPart(ResolvedLayerEffect effect) {
     bool hue = false,
     bool lightness = false,
     bool saturation = false,
-  }) => _PixelPart(
-    PaintedHls(
-      HlsChange.turnedOver(
-        hue: hue,
-        lightness: lightness,
-        saturation: saturation,
-        laid: laid,
-      ),
+  }) => _PixelPart.of(
+    HlsChange.turnedOver(
+      hue: hue,
+      lightness: lightness,
+      saturation: saturation,
+      laid: laid,
     ),
   );
   return switch (effect.parameter('invertChannel').round()) {
@@ -570,8 +573,10 @@ _PaintPart _invertPart(ResolvedLayerEffect effect) {
     6 => inHls(lightness: true),
     7 => inHls(saturation: true),
     final part && < 12 => colour(invertedYiqMatrix(YiqPart.values[part - 9])),
-    _ => _TablesPart(
-      ChannelTables.ofAlpha((alpha) => alpha + (1 - 2 * alpha) * laid),
+    _ => _PixelPart(
+      PaintedTables(
+        ChannelTables.ofAlpha((alpha) => alpha + (1 - 2 * alpha) * laid),
+      ),
     ),
   };
 }
@@ -581,7 +586,7 @@ const _colourChannels = ['red', 'green', 'blue'];
 
 /// Each of the three bent by its curve of [colours], the alpha as it is.
 _PaintPart _curvesPart(List<ChannelCurve> colours) =>
-    _TablesPart(ChannelTables.of(colours));
+    _PixelPart(PaintedTables(ChannelTables.of(colours)));
 
 
 /// fx Exposure's curves: the Master's for the three, or each channel's own
@@ -764,23 +769,20 @@ sealed class PaintedEffect implements ChainDraw {
   bool get drawsAnywhere => false;
 }
 
-/// An effect that makes each pixel's straight colour another by that colour
-/// and where it lies, its alpha kept — a law the engine runs over a picture
-/// and [through] over the eyedropper's one pixel, from the same words. It
-/// works on what shows, so no colour before it is folded into it, nor one
-/// after.
+/// An effect that makes each straight pixel another by that pixel and where
+/// it lies — the engine runs it over a picture and [through] over the
+/// eyedropper's one pixel, from the same words. It works on what shows, so
+/// no colour before it is folded into it, nor one after.
 sealed class PaintedByPixel extends PaintedEffect {
   const PaintedByPixel();
 
-  /// What it makes of a colour, each channel on the engine's 16-bit scale,
-  /// of the pixel [on].
-  ({int red, int green, int blue}) through(
-    int red,
-    int green,
-    int blue,
-    PixelOfPaper on,
-  );
+  /// What it makes of [pixel], the one [on] the paper.
+  WidePixel through(WidePixel pixel, PixelOfPaper on);
 }
+
+/// [made] of [pixel]'s colour, as opaque as it was.
+WidePixel _coloured(WidePixel pixel, WideColour made) =>
+    (red: made.red, green: made.green, blue: made.blue, alpha: pixel.alpha);
 
 /// The colour effects standing together, folded into one 4×5 matrix.
 final class PaintedColour extends PaintedEffect {
@@ -789,49 +791,49 @@ final class PaintedColour extends PaintedEffect {
   final List<double> matrix;
 }
 
-/// fx Change Color, Change to Color or Leave Color ([ColorChange]): what the
-/// engine runs (`Colour::Change`, composite_tree_plan.dart).
-final class PaintedChange extends PaintedByPixel {
-  const PaintedChange(this.change);
+/// A [law] of one pixel's colour, by that colour alone — fx Change Color's
+/// and its two kin's, Color Balance (HLS)'s and Invert's in HLS, Threshold's
+/// and Posterize's.
+final class PaintedLaw extends PaintedByPixel {
+  const PaintedLaw(this.law);
 
-  final ColorChange change;
-
-  @override
-  ({int red, int green, int blue}) through(
-    int red,
-    int green,
-    int blue,
-    PixelOfPaper on,
-  ) => change.through(red, green, blue);
-}
-
-/// fx Color Balance (HLS), or fx Invert in HLS ([HlsChange]): what the
-/// engine runs (`Colour::Hls`).
-final class PaintedHls extends PaintedByPixel {
-  const PaintedHls(this.change);
-
-  final HlsChange change;
+  final PixelLaw law;
 
   @override
-  ({int red, int green, int blue}) through(
-    int red,
-    int green,
-    int blue,
-    PixelOfPaper on,
-  ) => change.through(red, green, blue);
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => _coloured(
+    pixel,
+    law.through(pixel.red, pixel.green, pixel.blue),
+  );
 }
 
 /// Each channel through a table of its own ([ChannelTables]) — fx Levels,
 /// Color Balance, Exposure and Gamma/Pedestal/Gain, and Invert's alpha: what
-/// the engine runs (`Colour::Tables`). As a colour change it works on what
-/// shows, and is folded with no colour.
-final class PaintedTables extends PaintedEffect {
+/// the engine runs (`Colour::Tables`).
+final class PaintedTables extends PaintedByPixel {
   const PaintedTables(this.tables);
 
   final ChannelTables tables;
 
   @override
   bool get drawsAnywhere => tables.showsTheClear;
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) =>
+      tables.through(pixel);
+}
+
+/// fx Shift Channels, each channel taken from another ([ChannelShift]): what
+/// the engine runs (`Colour::Shift`).
+final class PaintedShift extends PaintedByPixel {
+  const PaintedShift(this.shift);
+
+  final ChannelShift shift;
+
+  @override
+  bool get drawsAnywhere => shift.showsTheClear;
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => shift.through(pixel);
 }
 
 /// fx Gaussian Blur at a draw's scale ([_blurPart]) as the engine takes it:
@@ -906,14 +908,12 @@ final class PaintedGradient extends PaintedByPixel {
   final ResolvedLayerEffect ramp;
 
   @override
-  ({int red, int green, int blue}) through(
-    int red,
-    int green,
-    int blue,
-    PixelOfPaper on,
-  ) => this
-      .on(on.paper.canvasRect)
-      .through(red, green, blue, (x: on.x, y: on.y));
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => _coloured(
+    pixel,
+    this
+        .on(on.paper.canvasRect)
+        .through(pixel.red, pixel.green, pixel.blue, (x: on.x, y: on.y)),
+  );
 
   /// It on [paper], in the pixels that lies in.
   ColorGradient on(ui.Rect paper) {
@@ -945,12 +945,10 @@ final class PaintedNoise extends PaintedByPixel {
   final ColorNoise noise;
 
   @override
-  ({int red, int green, int blue}) through(
-    int red,
-    int green,
-    int blue,
-    PixelOfPaper on,
-  ) => noise.through(red, green, blue, (x: on.x, y: on.y));
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => _coloured(
+    pixel,
+    noise.through(pixel.red, pixel.green, pixel.blue, (x: on.x, y: on.y)),
+  );
 }
 
 /// The bright part of a picture, past the threshold of its three [words]
@@ -1055,8 +1053,7 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
         }
       case _PixelPart(:final made):
         painted.addAll(_mixedIn([made], effect));
-      case _TablesPart(:final tables):
-        painted.addAll(_mixedIn([PaintedTables(tables)], effect));
+
       case _SpatialPart(:final made):
         painted.addAll(_mixedIn(made, effect));
     }
@@ -1539,15 +1536,13 @@ CompositeEffectPlan resolveCompositeEffectPlan(
   );
 }
 
-/// Whether [painted] changes a pixel: a Gaussian, a colour made by the
-/// pixel, tables, a cast and a glow do, a colour where it is not the
-/// identity — a bright part is there for its glow, and a mix lays over what
-/// one of those made.
+/// Whether [painted] changes a pixel: a Gaussian, what is made by the pixel,
+/// a cast and a glow do, a colour where it is not the identity — a bright
+/// part is there for its glow, and a mix lays over what one of those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
     GaussianBlur() ||
     PaintedByPixel() ||
-    PaintedTables() ||
     PaintedCast() ||
     PaintedChoke() ||
     PaintedGlow() => true,
