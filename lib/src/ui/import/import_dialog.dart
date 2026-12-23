@@ -1408,6 +1408,28 @@ class _ImportDialogState extends State<ImportDialog> {
   /// The size read of the picture at pool key [key] ([_pictureSizeRead]).
   CanvasSize? _pictureSizeOf(String key) => _facts[key]?.size ?? _runSizes[key];
 
+  /// The row at [key] as the cut of its bundle is measured by it — null for
+  /// one that brings no picture. A run is numbered by the names of its files,
+  /// one picture alone by its own.
+  BundledPictures? _bundledPicturesOf(String key) {
+    if (_ownKindOf(key) != null ||
+        !_fileComesIn(key) ||
+        !_placesPicture(key)) {
+      return null;
+    }
+    final names = _namesOf(key);
+    final run = _runOf(key) ?? names.alone;
+    return (
+      numbered: run?.pictures.length ?? 0,
+      onASheet:
+          run != null &&
+          _sheetRows.written.drawsSomeOf(key, names.rowOf(run), [
+            for (final picture in run.pictures) picture.frame,
+          ]),
+      size: _pictureSizeOf(normalizedMediaPath(key)),
+    );
+  }
+
   /// Whether each MOVIE in the batch has a sound, by its pool key — the
   /// conform answers, and the 「소리」 column asks only of a movie with one.
   final Map<String, bool> _movieSound = {};
@@ -1534,6 +1556,7 @@ class _ImportDialogState extends State<ImportDialog> {
             _placesPicture(path))
           (path: path, here: !_landsInANewProject(path)),
     ],
+    cutSizeOf: _bundleRows.cutSizeOf,
     registering: widget.poolOnly,
   );
 
@@ -2649,7 +2672,9 @@ class _ImportDialogState extends State<ImportDialog> {
           ? null
           : (
               session: press.session,
-              spot: cels ?? at.spot,
+              spot:
+                  cels ??
+                  (at.makesTheCut ? press.spotOfTheCutOf(home) : at.spot),
               settings: home is! _InItsBundle
                   ? settings
                   : (await _onTheClockOf(press.session, path, settings))
@@ -4318,12 +4343,19 @@ class _ImportDialogState extends State<ImportDialog> {
   /// the row and the cell a drop aimed at ([_spotLabel]).
   ///
   /// ⚠️How long is THIS SESSION'S PICK, not the user's word: an eight-letter
-  /// row with a three-digit cell. The app's cut takes a word's END, so a
-  /// longer name loses its cell first — the cost the answer was given with.
+  /// row with a three-digit cell — and, where bundles stand, a new cut of a
+  /// three-digit number with the size it is made at. The app's cut takes a
+  /// word's END, so a longer name loses its cell first — the cost the answer
+  /// was given with.
   /// One list to change.
   List<String> get _placeRoom => [
     AppText.strings.imIntoRowCell('ABCDEFGH', 999),
     AppText.strings.imIntoBlankCelsOf('ABCDEFGH'),
+    if (_bundlesStand)
+      _BundleRowsOfTheWindow.madeAt(
+        AppText.strings.imIntoNewCutOf('999'),
+        const CanvasSize(width: 9999, height: 9999),
+      ),
   ];
 
   /// Where each file goes: a new layer, a new cut, a new project (I-156) —
@@ -4459,7 +4491,8 @@ class _ImportDialogState extends State<ImportDialog> {
     AboveActiveLayerSpot() ||
     LayerSlotSpot() ||
     InFolderSpot() => AppText.strings.imIntoNewLayer,
-    NewCutSpot() => importIntoLabel(ImportDestination.newCut),
+    NewCutSpot() ||
+    NewCutOfASizeSpot() => importIntoLabel(ImportDestination.newCut),
     RowFramesSpot(:final layerId, :final frameIndex) =>
       AppText.strings.imIntoRowCell(
         widget.session.layerById(layerId)?.name ?? '',

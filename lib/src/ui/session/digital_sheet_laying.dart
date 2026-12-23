@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import '../../models/camera_instruction.dart';
+import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_metadata.dart' show CutMetadata;
@@ -149,14 +150,19 @@ class DigitalSheetLaying {
     return laid;
   }
 
-  /// A cut made for [sheet] at [landing], at the open cut's canvas as every
-  /// new cut's is.
-  CutId makeCutFor(DigitalSheet sheet, {required CutLanding landing}) {
+  /// A cut made for [sheet] at [landing], of [canvasSize] — null, at the open
+  /// cut's canvas as every new cut's is.
+  CutId makeCutFor(
+    DigitalSheet sheet, {
+    required CutLanding landing,
+    CanvasSize? canvasSize,
+  }) {
     final cutId = mintCutId();
     _asOneStep(
       () => _project.cutCommandCoordinator.createCut(
         cutId: cutId,
         trackId: landing.trackId,
+        canvasSize: canvasSize,
         placement: (
           index: landing.index,
           leadingGapFrames: landing.leadingGapFrames,

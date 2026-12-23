@@ -86,13 +86,15 @@ void main() {
     layers: rows,
   );
 
-  /// A folder of the disk called [name], with [pictures] right inside it and
-  /// a timesheet of each of [sheets], all in one file.
+  /// A folder of the disk called [name], with [pictures] right inside it —
+  /// each of its [sizes], or 8 across — and a timesheet of each of [sheets],
+  /// all in one file.
   Future<String> folder(
     WidgetTester tester,
     String name,
     List<String> pictures, {
     List<Cut> sheets = const [],
+    Map<String, CanvasSize> sizes = const {},
   }) async {
     final at = Directory('${temp.path}/$name')..createSync(recursive: true);
     await tester.runAsync(() async {
@@ -100,6 +102,8 @@ void main() {
         await writeSolidPng(
           at,
           '$picture.png',
+          width: sizes[picture]?.width ?? 8,
+          height: sizes[picture]?.height ?? 8,
           rgba: (0x10 + index) << 24 | 0x2233FF,
         );
       }
@@ -242,11 +246,16 @@ void main() {
     await press(tester, 'import-option-bundle-kind-${kind.name}');
   }
 
-  Future<void> import(WidgetTester tester) async {
+  /// Import pressed and waited out — [allIn], with nothing it has to say.
+  Future<void> import(WidgetTester tester, {bool allIn = true}) async {
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     await pumpPastTheWaitWindow(tester);
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(ImportDialog), findsNothing, reason: 'it is all in');
+    expect(
+      find.byType(ImportDialog),
+      allIn ? findsNothing : findsOneWidget,
+      reason: allIn ? 'it is all in' : 'it says what is on no frame',
+    );
   }
 
   /// What [session]'s project holds, a line a cut: its rows of drawings from
@@ -606,6 +615,252 @@ void main() {
     Rect of(String part) =>
         tester.getRect(find.byKey(ValueKey<String>('import-bundle-$part-$key')));
     expect(of('into').left - of('count').right, greaterThanOrEqualTo(6));
+  });
+
+  group('the cut a bundle makes is the size of its cels', () {
+    const wide = CanvasSize(width: 40, height: 10);
+    const cel = CanvasSize(width: 20, height: 10);
+    const other = CanvasSize(width: 24, height: 12);
+    final a = row('A', ['1', '2']);
+    final b = row('B', ['1', '2']);
+
+    /// Each cut [session]'s project holds, by its name: its size and how long.
+    Map<String, (CanvasSize, int)> cutsOf(EditorSessionManager session) => {
+      for (final cut
+          in session.repository.requireProject().tracks.expand(
+            (track) => track.cuts,
+          ))
+        cut.name: (cut.canvasSize, cut.duration),
+    };
+
+    /// Where each bundle's line says it goes, its pictures measured.
+    Future<List<String>> said(WidgetTester tester) async {
+      await settleAsync(
+        tester,
+        () => table(tester).rows.every(
+          (row) => row.bundle != null || row.resolution.isNotEmpty,
+        ),
+        step: const Duration(milliseconds: 200),
+      );
+      return [
+        for (final row in table(tester).rows)
+          if (row.bundle case final line?) line.into,
+      ];
+    }
+
+    for (final (what, sheets, sized, size, long, allIn) in [
+      ('no sheet: the run\'s, not the background\'s before it', <Cut>[],
+          {'_BG': wide, 'A1': cel, 'A2': cel, 'B1': other}, cel, null, true),
+      ('a sheet: the same, and the sheet\'s length', [cut('12', [a, b])],
+          {'_BG': wide, 'A1': cel, 'A2': cel}, cel, 24, true),
+      ('a sheet that calls the second run alone: that one\'s',
+          [cut('12', [b])],
+          {'A1': cel, 'A2': cel, 'B1': other, 'B2': other}, other, 24, false),
+      ('a numbered picture alone, no run beside it: its own', <Cut>[],
+          {'_BG': wide, 'A1': cel}, cel, null, true),
+      ('no numbered picture: the first picture\'s', <Cut>[],
+          {'BG': wide, 'memo': cel}, wide, null, true),
+      ('nor any with a sheet: the first picture\'s all the same',
+          [cut('12', [a])], {'BG': wide}, wide, 24, true),
+    ]) {
+      testWidgets('🎯$what', (tester) async {
+        final session = (await open(
+          tester,
+          [
+            await folder(
+              tester,
+              'c012',
+              [...sized.keys],
+              sizes: sized,
+              sheets: sheets,
+            ),
+          ],
+          cuts: [cut('1')],
+        )).session;
+        expect(await said(tester), [
+          '${strings.imIntoNewCutOf('12')} · ${size.width}×${size.height}',
+        ]);
+
+        await import(tester, allIn: allIn);
+        expect(cutsOf(session)['12']?.$1, size);
+        if (long != null) {
+          expect(cutsOf(session)['12']?.$2, long);
+        }
+        expect(cutsOf(session)['1'], (const CanvasSize(width: 8, height: 8), 24));
+      });
+    }
+
+    testWidgets('🎯its size alone is theirs: the row that makes it says how '
+        'long it is, and the rows stand in their order', (tester) async {
+      Future<EditorSessionManager> of(CanvasSize background) async {
+        final session = (await open(
+          tester,
+          [
+            await folder(
+              tester,
+              'c012',
+              ['_BG', 'A1', 'A2', 'A3'],
+              sizes: {'_BG': background},
+            ),
+          ],
+          cuts: [cut('1')],
+        )).session;
+        await import(tester);
+        return session;
+      }
+
+      final wider = await of(wide);
+      final (size, long) = cutsOf(wider)['12']!;
+      expect(size, const CanvasSize(width: 8, height: 8));
+      expect(long, wider.repository.requireProject().fps, reason: 'a still\'s');
+      expect(made(wider), ['1: ', '12: A(1 2 3) _BG(-)']);
+    });
+
+    testWidgets('🎯a background wider than the cut stands 1:1 about its middle, '
+        'as in a cut that was there', (tester) async {
+      final session = (await open(
+        tester,
+        [
+          await folder(
+            tester,
+            'c012',
+            ['_BG', 'A1', 'A2'],
+            sizes: {'_BG': wide, 'A1': cel, 'A2': cel},
+          ),
+        ],
+        cuts: [cut('1')],
+      )).session;
+      await import(tester);
+      final made = session.repository
+          .requireProject()
+          .tracks
+          .single
+          .cuts
+          .singleWhere((cut) => cut.name == '12');
+      final row = made.layers.singleWhere((row) => row.name == '_BG');
+      final picture = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
+        session.brushFrameKeyForCut(made, row.id, row.frames.single.id),
+      )!;
+      expect(picture.canvasSize, cel);
+      final tiles = picture.tiles.keys;
+      expect(tiles.map((at) => at.x).toSet(), {-1, 0}, reason: 'past the left');
+    });
+
+    testWidgets('a new project\'s bundle makes its cut so too', (tester) async {
+      final opened = await open(
+        tester,
+        [
+          await folder(
+            tester,
+            'c012',
+            ['_BG', 'A1', 'A2'],
+            sizes: {'_BG': wide, 'A1': cel, 'A2': cel},
+          ),
+        ],
+        cuts: [cut('1')],
+      );
+      await turnInto(tester, bundleKey(tester, 0), ImportBundleKind.newProject);
+      await import(tester);
+      expect(cutsOf(opened.projects.sessions.last).values.single.$1, cel);
+    });
+
+    testWidgets('a cut that is there keeps its size, and its line says none',
+        (tester) async {
+      final session = (await open(
+        tester,
+        [
+          await folder(
+            tester,
+            'c012',
+            ['A1', 'A2'],
+            sizes: {'A1': cel, 'A2': cel},
+          ),
+        ],
+        cuts: [cut('1'), cut('12')],
+      )).session;
+      expect(await said(tester), [strings.imIntoThatCut('12')]);
+      await import(tester);
+      expect(cutsOf(session)['12']?.$1, const CanvasSize(width: 8, height: 8));
+    });
+
+    testWidgets('a bundle of a sheet alone makes one of the size of the cut '
+        'stood in, whatever was made before it, and says none', (tester) async {
+      final session = (await open(
+        tester,
+        [
+          await folder(
+            tester,
+            'c011',
+            ['A1', 'A2'],
+            sizes: {'A1': cel, 'A2': cel},
+          ),
+          await folder(tester, 'c012', const [], sheets: [
+            cut('12', [a]),
+          ]),
+        ],
+        cuts: [cut('1')],
+      )).session;
+      expect((await said(tester)).last, strings.imIntoNewCutOf('12'));
+      await import(tester);
+      expect(cutsOf(session)['11']?.$1, cel);
+      expect(cutsOf(session)['12']?.$1, const CanvasSize(width: 8, height: 8));
+    });
+
+    testWidgets('a picture switched off says nothing of it', (tester) async {
+      final session = (await open(
+        tester,
+        [
+          await folder(
+            tester,
+            'c012',
+            ['A1', 'A2', 'B1', 'B2'],
+            sizes: {'A1': wide, 'A2': wide, 'B1': cel, 'B2': cel},
+          ),
+        ],
+        cuts: [cut('1')],
+      )).session;
+      final run = rowKeyIn(tester, bundleKey(tester, 0));
+      table(tester).onSwitched!([run], false);
+      await settle(tester);
+      expect(await said(tester), [
+        '${strings.imIntoNewCutOf('12')} · ${cel.width}×${cel.height}',
+      ]);
+      await import(tester);
+      expect(cutsOf(session)['12']?.$1, cel);
+    });
+
+    testWidgets('🎯two dropped between two cuts stand there one after the '
+        'other, each of its own cels\' size', (tester) async {
+      final session = (await open(
+        tester,
+        [
+          await folder(
+            tester,
+            'c012',
+            ['_BG', 'A1', 'A2'],
+            sizes: {'_BG': wide, 'A1': cel, 'A2': cel},
+          ),
+          await folder(
+            tester,
+            'c013',
+            ['_BG', 'A1', 'A2'],
+            sizes: {'_BG': wide, 'A1': other, 'A2': other},
+          ),
+        ],
+        cuts: [cut('1'), cut('2')],
+        spot: const NewCutSpot(index: 1, leadingGapFrames: 0),
+      )).session;
+      await import(tester);
+      expect(
+        [for (final MapEntry(:key, :value) in cutsOf(session).entries) (key, value.$1)],
+        [
+          ('1', const CanvasSize(width: 8, height: 8)),
+          ('12', cel),
+          ('13', other),
+          ('2', const CanvasSize(width: 8, height: 8)),
+        ],
+      );
+    });
   });
 
   testWidgets('a pool that has a folder of the bundle\'s name takes its files '

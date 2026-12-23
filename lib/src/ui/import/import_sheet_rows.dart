@@ -70,6 +70,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     required this.spot,
     required this.bundles,
     required this.pictures,
+    required this.cutSizeOf,
     required this.registering,
   });
 
@@ -88,6 +89,10 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// The rows of pictures in no bundle the same press places, by a file of
   /// each — and whether in this project, rather than each in a new one.
   final List<({String path, bool here})> Function() pictures;
+
+  /// The size of the cut a bundle makes
+  /// ([_BundleRowsOfTheWindow.cutSizeOf]).
+  final CanvasSize? Function(ImportBundle bundle) cutSizeOf;
 
   /// Whether the window was opened to register files for later: what it
   /// brings touches no cut until the person says so.
@@ -526,6 +531,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
         for (final bundle in bundles.all)
           if (bundle.kind != ImportBundleKind.newProject) _askedBundle(bundle),
       ],
+      sizeOf: cutSizeOf,
       sheetOf: (path) => homes[sets[path] ??= _setOfPictures(path)],
     );
   }
@@ -539,6 +545,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
         if (bundles.of(key)?.id == bundle.id) _asked(key),
     ],
     bundles: [_askedBundle(bundle)],
+    sizeOf: cutSizeOf,
     sheetOf: (_) => null,
   );
 

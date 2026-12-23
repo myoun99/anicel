@@ -1,3 +1,4 @@
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/import/cut_folder_parse.dart';
 import 'package:anicel/src/services/import/digital_sheet_cuts.dart';
 import 'package:anicel/src/services/import/import_bundles.dart';
@@ -28,6 +29,36 @@ void main() {
       test('$name is ${number ?? 'of none'}', () {
         expect(cutNumberInFolderName(name), number);
       });
+    }
+  });
+
+  group('🎯the size of the cut a bundle makes', () {
+    const first = CanvasSize(width: 1, height: 1);
+    const second = CanvasSize(width: 2, height: 2);
+    const third = CanvasSize(width: 3, height: 3);
+    BundledPictures pictures(
+      int numbered,
+      CanvasSize? size, {
+      bool onASheet = false,
+    }) => (numbered: numbered, onASheet: onASheet, size: size);
+
+    for (final (what, rows, size) in [
+      ('a run\'s, past a picture before it',
+          [pictures(0, first), pictures(8, second), pictures(8, third)],
+          second),
+      ('a row\'s a sheet calls, past a run before it',
+          [pictures(8, first), pictures(1, second, onASheet: true)], second),
+      ('a run\'s, past a numbered picture alone before it',
+          [pictures(1, first), pictures(2, second)], second),
+      ('a numbered picture\'s alone, past one of no number',
+          [pictures(0, first), pictures(1, second)], second),
+      ('the first picture\'s, none of them numbered',
+          [pictures(0, first), pictures(0, second)], first),
+      ('⚠️not of a row whose pixels could not be read',
+          [pictures(8, null, onASheet: true), pictures(0, second)], second),
+      ('none, with no picture', <BundledPictures>[], null),
+    ]) {
+      test('is $what', () => expect(sizeOfABundlesCut(rows), size));
     }
   });
 

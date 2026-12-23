@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -52,7 +51,7 @@ void main() {
         displayName: 'frame.psd',
         cutId: const CutId('c'),
         duration: 12,
-        canvas: const CanvasSize(width: 1, height: 1),
+        canvas: null,
         fit: MediaFitMode.none,
         mint: ImportIdMint(
           nextLayerId: () => LayerId('L${layers += 1}'),

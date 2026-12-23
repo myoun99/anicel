@@ -59,8 +59,9 @@ class PsdExpansion {
 /// has no layer stack to expand (a flattened PSD — which the MERGE reading
 /// handles perfectly well).
 ///
-/// [newCut]: the stack makes a cut of its own — laid out at the document's
-/// own size, and standing in it unwrapped ([planPsdExpansion]).
+/// [newCut]: the stack makes a cut of its own, and stands in it unwrapped
+/// ([planPsdExpansion]). It is laid out on [canvas] — null, at the
+/// document's own size.
 ///
 /// Each layer's pixels are cut where the document is read ([_readAndCut]):
 /// the isolate that paints takes their tiles, and lays on the engine only
@@ -73,7 +74,7 @@ Future<PsdExpansion?> readPsdExpansion({
   required String displayName,
   required CutId cutId,
   required int duration,
-  required CanvasSize canvas,
+  required CanvasSize? canvas,
   required MediaFitMode fit,
   required ImportIdMint mint,
   required bool newCut,
@@ -81,7 +82,7 @@ Future<PsdExpansion?> readPsdExpansion({
   // Off the UI isolate: a layout PSD is routinely a hundred megabytes, and
   // its layer section is the expensive half.
   final read = await Isolate.run(
-    () => _readAndCut(bytes, canvas: canvas, fit: fit, newCut: newCut),
+    () => _readAndCut(bytes, canvas: canvas, fit: fit),
   );
   if (read == null) {
     return null;
@@ -138,19 +139,17 @@ typedef _ReadAndCut = ({
 /// ([psdLayersLaid]) cut where it was read — or null when it has no layers.
 _ReadAndCut? _readAndCut(
   Uint8List bytes, {
-  required CanvasSize canvas,
+  required CanvasSize? canvas,
   required MediaFitMode fit,
-  required bool newCut,
 }) {
   final document = readPsdDocument(bytes);
   if (document.layers.isEmpty) {
     return null;
   }
-  // A NEW cut is made at the document's own size, which is only known once
-  // the header has been read — here.
-  final laidOn = newCut
-      ? CanvasSize(width: document.width, height: document.height)
-      : canvas;
+  // The document's own size is only known once the header has been read —
+  // here.
+  final laidOn =
+      canvas ?? CanvasSize(width: document.width, height: document.height);
   final laid = psdLayersLaid(document: document, canvas: laidOn, fit: fit);
   final cuts = <int, ({CelLay lay, AnicelLaidCel cel})>{};
   try {

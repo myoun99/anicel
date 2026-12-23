@@ -120,19 +120,30 @@ class ImportArrival {
     return stillHoldIn(cut);
   }
 
-  /// This arrival on a canvas of [size] — the destination gate has already
-  /// run; only the canvas a NEW cut is made at changes.
+  /// The canvas its pictures are laid on, where it is known before the file
+  /// is read: the cut it joins has one, and a bundle says its new cut's
+  /// ([NewCutOfASizeSpot]). Null where the file's own size makes it.
+  CanvasSize? get canvasKnown => switch ((targetCut, spot)) {
+    (final cut?, _) => cut.canvasSize,
+    (_, NewCutOfASizeSpot(:final size)) => size,
+    _ => null,
+  };
+
+  /// This arrival on the canvas its pictures are laid on, now that the file
+  /// is read and is of [size] — the destination gate has already run; only
+  /// the canvas a NEW cut is made at changes.
   ///
   /// A new cut is made at its file's own size, so the 1:1 fit the window
   /// locks for it fills it exactly (유저 2026-09-11: 「새 컷 캔버스크기:
-  /// 추천대로」). The size is only known once the file has been read, which
-  /// is why this exists instead of the gate answering it.
+  /// 추천대로」) — but where its canvas is known ([canvasKnown]). The size is
+  /// only known once the file has been read, which is why this exists
+  /// instead of the gate answering it.
   ///
   /// An id already minted travels with the copy, so one import spends one
   /// cut number whichever of the two is read.
-  ImportArrival withCanvasSize(CanvasSize size) => ImportArrival(
+  ImportArrival withAFileOf(CanvasSize size) => ImportArrival(
     targetCut: targetCut,
-    canvasSize: size,
+    canvasSize: canvasKnown ?? size,
     mint: mint,
     source: source,
     displayName: displayName,
@@ -197,8 +208,9 @@ class ImportLanding {
 
   /// [spot] laid [frames] — what [spotAfter] answers for it.
   void _laid(ImportLayerSpot? spot, int frames) {
-    if (spot != null) {
-      _landedLast = (at: spot, next: spot.following(frames));
+    final at = spot is NewCutOfASizeSpot ? spot.at : spot;
+    if (at != null) {
+      _landedLast = (at: at, next: at.following(frames));
     }
   }
 
@@ -282,15 +294,17 @@ class ImportLanding {
   /// 현재컷 다음에 생기는것 이라던가」, -Q2 「새 컷 버튼의 자리 규칙 전부
   /// (길이만 임포트 것)」 — its name the file's (-Q1). ↩️Every entrance but
   /// a drop appended at the track's end.
-  CutLanding? newCutLanding(ImportLayerSpot? spot) => spot is NewCutSpot
-      ? (
-          trackId: _selection.selectedTrackId,
-          index: spot.index,
-          leadingGapFrames: spot.leadingGapFrames,
-        )
-      : _placement.landingOfANewCut(
-          _project.cutCommandCoordinator.newCutIndexOn,
-        );
+  CutLanding? newCutLanding(ImportLayerSpot? spot) => switch (spot) {
+    NewCutOfASizeSpot(:final at?) => newCutLanding(at),
+    NewCutSpot(:final index, :final leadingGapFrames) => (
+      trackId: _selection.selectedTrackId,
+      index: index,
+      leadingGapFrames: leadingGapFrames,
+    ),
+    _ => _placement.landingOfANewCut(
+      _project.cutCommandCoordinator.newCutIndexOn,
+    ),
+  };
 
   /// A SOUND's gate. Its place is the track's SE rows: let go on an SE row's
   /// cell ([SeCellSpot]) it needs that row on this track and no cut at all —
