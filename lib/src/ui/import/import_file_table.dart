@@ -984,10 +984,17 @@ class _ImportFileTableState extends State<ImportFileTable> {
     );
   }
 
+  /// The room the list keeps past its last row, where bundles can stand: a row
+  /// let go there is out of any ([_BundleDropList]). ↩️None till 2026-12-24 —
+  /// a list as long as the window, its every row in a bundle, had no place to
+  /// take one out to (검증/메인PC on I-233).
+  double _roomPastTheRows(ImportTableMetrics metrics) =>
+      widget.bundles == null ? 0 : metrics.rowHeight;
+
   Widget _rowList(ThemeData theme, ImportTableMetrics metrics) =>
       ListView.builder(
         controller: _scroll,
-        padding: EdgeInsets.zero,
+        padding: EdgeInsets.only(bottom: _roomPastTheRows(metrics)),
         itemCount: widget.rows.length,
         itemExtent: metrics.rowHeight,
         itemBuilder: (context, index) =>
@@ -1182,7 +1189,8 @@ class _ImportFileTableState extends State<ImportFileTable> {
         axis: Axis.vertical,
         offset: _scroll.hasClients ? _scroll.offset : 0,
         viewportExtent: constraints.maxHeight,
-        contentExtent: widget.rows.length * metrics.rowHeight,
+        contentExtent:
+            widget.rows.length * metrics.rowHeight + _roomPastTheRows(metrics),
         onOffsetChanged: (offset) {
           if (_scroll.hasClients) {
             _scroll.jumpTo(offset);

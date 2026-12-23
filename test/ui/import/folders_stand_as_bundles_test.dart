@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -24,6 +25,7 @@ import 'package:anicel/src/services/audio/conform_pcm_codec.dart'
 import 'package:anicel/src/services/export/tdts_builder.dart';
 import 'package:anicel/src/services/import/import_bundles.dart';
 import 'package:anicel/src/services/import/import_layer_spot.dart';
+import 'package:anicel/src/services/media/media_facts.dart';
 import 'package:anicel/src/services/persistence/app_accent_settings_store.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
@@ -34,8 +36,10 @@ import 'package:anicel/src/ui/menu/opened_files_door.dart';
 import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/answered_drag_chip.dart';
+import 'package:anicel/src/ui/widgets/ellipsis_text.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart';
@@ -806,6 +810,73 @@ void main() {
       expect(cutsOf(session)['12']?.$1, const CanvasSize(width: 8, height: 8));
     });
 
+    testWidgets('nor does one of a sound alone', (tester) async {
+      final alone = await folder(tester, 'c012', const []);
+      File('$alone/A.wav').writeAsBytesSync(
+        encodeConform(samples: Float32List(480), channels: 1, sampleRate: 48000),
+      );
+      final session = (await open(
+        tester,
+        [
+          await folder(
+            tester,
+            'c011',
+            ['A1', 'A2'],
+            sizes: {'A1': cel, 'A2': cel},
+          ),
+          alone,
+        ],
+        cuts: [cut('1')],
+      )).session;
+      await import(tester);
+      expect(cutsOf(session)['11']?.$1, cel);
+      expect(cutsOf(session)['12']?.$1, const CanvasSize(width: 8, height: 8));
+    });
+
+    testWidgets('🎯its line says a size once every picture of it is measured, '
+        'in the room its column has', (tester) async {
+      const page = CanvasSize(width: 2340, height: 1654);
+      final held = Completer<void>();
+      ImportDialog.readFacts = (kind, path, hold) async {
+        final cels = !path.contains('_BG');
+        if (cels) {
+          await held.future;
+        }
+        return (size: cels ? page : wide, pictures: 1, rate: null);
+      };
+      addTearDown(() => ImportDialog.readFacts = readMediaFacts);
+      ImportDialog.readSize = (path, hold) async => page;
+      addTearDown(() => ImportDialog.readSize = readPictureSize);
+      await open(
+        tester,
+        [
+          await folder(tester, 'c012', ['_BG', 'A1', 'A2']),
+        ],
+        cuts: [cut('1')],
+      );
+      await settle(tester);
+      final line = find.byKey(
+        ValueKey<String>('import-bundle-into-${bundleKey(tester, 0)}'),
+      );
+      expect(
+        tester.widget<EllipsisText>(line).data,
+        strings.imIntoNewCutOf('12'),
+      );
+
+      held.complete();
+      await settle(tester);
+      await settle(tester);
+      expect(
+        tester.widget<EllipsisText>(line).data,
+        '${strings.imIntoNewCutOf('12')} · 2340×1654',
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(line).didExceedMaxLines,
+        isFalse,
+        reason: 'not one digit of it cut off',
+      );
+    });
+
     testWidgets('a picture switched off says nothing of it', (tester) async {
       final session = (await open(
         tester,
@@ -1187,6 +1258,46 @@ void main() {
     expect(
       [for (final row in table(tester).rows) row.inBundle],
       [null, bundle, bundle, bundle],
+    );
+  });
+
+  testWidgets('🎯a row is taken out under the last one, the list longer than '
+      'the window and every row of it in a bundle', (tester) async {
+    await open(
+      tester,
+      [
+        await folder(tester, 'c014', [
+          for (var at = 0; at < 60; at += 1) 'memo${'x' * at}',
+        ]),
+      ],
+      cuts: [cut('1')],
+    );
+    final list = find.descendant(
+      of: find.byType(ImportFileTable),
+      matching: find.byType(ListView),
+    );
+    final scrolled = tester.widget<ListView>(list).controller!;
+    expect(scrolled.position.maxScrollExtent, greaterThan(0));
+    scrolled.jumpTo(scrolled.position.maxScrollExtent);
+    await tester.pump();
+
+    final last = table(tester).rows.last;
+    expect(last.inBundle, isNotNull, reason: '⛔premise');
+    final row = tester.getRect(nameOf(last.path));
+    final view = tester.getRect(list);
+    table(tester).picked.rows.value = [last.path];
+    await tester.pump();
+    await dragOnto(
+      tester,
+      nameOf(last.path),
+      Offset(row.center.dx, view.bottom - 4),
+    );
+    expect(
+      [
+        for (final row in table(tester).rows)
+          if (row.bundle == null && row.inBundle == null) row.path,
+      ],
+      [last.path],
     );
   });
 

@@ -4343,19 +4343,18 @@ class _ImportDialogState extends State<ImportDialog> {
   /// the row and the cell a drop aimed at ([_spotLabel]).
   ///
   /// ⚠️How long is THIS SESSION'S PICK, not the user's word: an eight-letter
-  /// row with a three-digit cell — and, where bundles stand, a new cut of a
-  /// three-digit number with the size it is made at. The app's cut takes a
-  /// word's END, so a longer name loses its cell first — the cost the answer
-  /// was given with.
+  /// row with a three-digit cell — and a new cut of a three-digit number with
+  /// the size a bundle makes it at, in every window: the column is as wide
+  /// whatever the window was opened for. The app's cut takes a word's END, so
+  /// a longer name loses its cell first — the cost the answer was given with.
   /// One list to change.
   List<String> get _placeRoom => [
     AppText.strings.imIntoRowCell('ABCDEFGH', 999),
     AppText.strings.imIntoBlankCelsOf('ABCDEFGH'),
-    if (_bundlesStand)
-      _BundleRowsOfTheWindow.madeAt(
-        AppText.strings.imIntoNewCutOf('999'),
-        const CanvasSize(width: 9999, height: 9999),
-      ),
+    _BundleRowsOfTheWindow.madeAt(
+      AppText.strings.imIntoNewCutOf('999'),
+      const CanvasSize(width: 9999, height: 9999),
+    ),
   ];
 
   /// Where each file goes: a new layer, a new cut, a new project (I-156) —
