@@ -263,10 +263,18 @@ void main() {
       );
 
       test('a closed region crossing the canvas edge fills whole, off-canvas '
-          'pixels included', () async {
+          'pixels included — of one picture', () async {
+        final reads = readsOf(boxAcrossLeftEdge());
+        final asked = <DirtyRegion>[];
         final dab = (await fillRangeAt(
           canvasSize: canvasSize,
-          reads: readsOf(boxAcrossLeftEdge()),
+          reads: (
+            drawn: reads.drawn,
+            over: (box) {
+              asked.add(box);
+              return reads.over(box);
+            },
+          ),
           point: CanvasPoint(x: 0, y: 3),
           options: past,
         ))!.dabsIn(0xFF3366CC).single;
@@ -277,6 +285,7 @@ void main() {
         expect((stamp.width, stamp.height), (6, 2));
         expect(dab.center, CanvasPoint(x: 1, y: 4));
         expect(dab.size, 6);
+        expect(asked, hasLength(1), reason: 'the canvas is not asked for too');
       });
 
       test('the same region WITHOUT the option clips at the canvas edge '
@@ -350,6 +359,27 @@ void main() {
             );
           }
         });
+      });
+
+      test('what is drawn is told by its tiles, and not as the whole page '
+          'it lies on', () {
+        const page = CanvasSize(width: 1024, height: 1024);
+        final reads = fillReadsOfRows([
+          fillRow(
+            celOfPixels(page, {
+              for (final at in boxAcrossLeftEdge()) at: const [0, 0, 0, 255],
+            }),
+          ),
+        ], canvasSize: page);
+        expect(
+          reads.drawn,
+          DirtyRegion(
+            left: -128,
+            top: 0,
+            rightExclusive: 128,
+            bottomExclusive: 128,
+          ),
+        );
       });
 
       test('it reads what is drawn past the canvas, once — and the canvas '

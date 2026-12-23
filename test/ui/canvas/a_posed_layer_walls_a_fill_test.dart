@@ -225,28 +225,31 @@ void main() {
   // lie over it.
   test('a fill past the canvas fills whole what is closed past the edge of a '
       'paint layer posed under it, in the layer\'s own pixels', () async {
-    // The box's inside, canvas −3..10 across and 13..22 down, off the
-    // page's left edge. The paint layer shows half as large about the
-    // centre (16, 16): its own pixels are 16 + (canvas − 16) × 2, so that
-    // inside is −22..5 across and 10..29 down — past its own left edge.
+    // The box's inside, canvas −99..19 on a page of 512, off its left edge.
+    // The paint layer shows half as large about the centre (256, 256): its
+    // own pixels are 256 + (canvas − 256) × 2, so that inside is −454..−218
+    // across and 146..262 down — tiles past where it lies on the canvas. The
+    // press, canvas (10, 230), reaches it in those.
+    const canvas = CanvasSize(width: 512, height: 512);
     final reach = await filledAt(
-      CanvasPoint(x: 2, y: 16),
+      CanvasPoint(x: -236, y: 204),
       [row('line'), row('paint', scale: uniformScale(0.5))],
-      celOfPixels(size, {
-        for (var x = -4; x <= 11; x += 1) ...{
-          (x, 12): const [0, 0, 0, 255],
-          (x, 23): const [0, 0, 0, 255],
+      celOfPixels(canvas, {
+        for (var x = -100; x <= 20; x += 1) ...{
+          (x, 200): const [0, 0, 0, 255],
+          (x, 260): const [0, 0, 0, 255],
         },
-        for (var y = 12; y <= 23; y += 1) ...{
-          (-4, y): const [0, 0, 0, 255],
-          (11, y): const [0, 0, 0, 255],
+        for (var y = 200; y <= 260; y += 1) ...{
+          (-100, y): const [0, 0, 0, 255],
+          (20, y): const [0, 0, 0, 255],
         },
       }),
+      canvas: canvas,
       pastTheCanvas: true,
     );
-    expect(reach.left, inInclusiveRange(-23, -20));
-    expect(reach.width, inInclusiveRange(25, 29));
-    expect(reach.height, inInclusiveRange(17, 21));
+    expect(reach.left, inInclusiveRange(-456, -452));
+    expect(reach.width, inInclusiveRange(234, 240));
+    expect(reach.height, inInclusiveRange(114, 120));
   });
 
   test('a line layer moved sideways walls the fill where it is drawn, '
