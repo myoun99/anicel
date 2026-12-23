@@ -592,8 +592,8 @@ void main() {
         isA<PaintedColour>(),
       ]);
       final blurred = painted[2] as GaussianBlur;
-      expect(blurred.sigmaX, closeTo(2.4, 1e-9));
-      expect(blurred.sigmaY, closeTo(2.4, 1e-9));
+      expect(blurred.sigmaX, closeTo(2.36715, 1e-4));
+      expect(blurred.sigmaY, closeTo(2.36715, 1e-4));
       expect(blurred.edge, BlurEdge.black);
       expect(resolveColorOnlyMatrix([shadow(const {})]), isNull);
     });
@@ -650,8 +650,8 @@ void main() {
       expect(outset(270), const EdgeInsets.only(left: 40));
       expect(outset(135), const EdgeInsets.only(right: 28, bottom: 28));
       final soft = outset(90, softness: 10);
-      expect(soft.left, closeTo(7.2, 1e-9));
-      expect(soft.right, closeTo(47.2, 1e-9));
+      expect(soft.left, 8);
+      expect(soft.right, 48);
       // One over another falls on from where the first fell.
       expect(
         planOf([
@@ -733,7 +733,7 @@ void main() {
     expect(planOf([blur(6)]).outsetPixels, const EdgeInsets.all(6));
     expect(
       planOf([blur(9, dimensions: 2)]).outsetPixels,
-      const EdgeInsets.all(9),
+      const EdgeInsets.symmetric(vertical: 9),
     );
     const bounds = ui.Rect.fromLTWH(0, 0, 10, 10);
     expect(

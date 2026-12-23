@@ -44,11 +44,25 @@ final class DropShadow {
     );
   }
 
-  /// How far a shadow's Gaussian reaches for its Softness — nowhere at
-  /// none: After Effects' sigma is 0.19 of it and half a pixel, and a
-  /// Gaussian here reaches three of its own.
-  static double _reachOf(double softness) =>
-      softness > 0 ? (0.19 * softness + 0.5) * 3 : 0;
+  /// How far a shadow's Gaussian reaches for its Softness — three sigma, as
+  /// a Gaussian here does, and nowhere at none.
+  ///
+  /// 🔬After Effects 2027 blurs it by three boxes on end, each reaching
+  /// 0.1845 of the Softness either side of a pixel, the last pixel each way
+  /// by the part of it reached (2026-12-23: eleven softnesses from 0.1 to
+  /// 35, each a hundred thousandth of the whole apart, root mean square). A
+  /// blur here is the Gaussian itself (🗣️gpu-canonical-store-Q2), so this is
+  /// the one as wide as the three: its variance theirs. An edge under it
+  /// lies within 3.3 of 255 of theirs at each of the eight from 1 up.
+  static double _reachOf(double softness) {
+    final radius = 0.1845 * softness;
+    final whole = radius.floor();
+    final past = whole + 1;
+    final squares =
+        whole * past * (whole + past) / 6 + (radius - whole) * past * past;
+    final variance = 3 * 2 * squares / (2 * radius + 1);
+    return 3 * math.sqrt(variance);
+  }
 
   /// The colour, R|G<<8|B<<16.
   final int colour;

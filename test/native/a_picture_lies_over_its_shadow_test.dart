@@ -153,6 +153,8 @@ void main() {
   // The square's edge at 64, the shadow of it where it stands.
   test('softened, its edge is as soft as After Effects\'', () async {
     for (final (softness, wanted) in [
+      (1.5, [0, 17, 177, 254, 255]),
+      (3.0, [0, 30, 166, 250, 255]),
       (5.0, [0, 37, 161, 246, 255]),
       (10.0, [18, 69, 148, 216, 248]),
       (25.0, [66, 100, 137, 173, 204]),
