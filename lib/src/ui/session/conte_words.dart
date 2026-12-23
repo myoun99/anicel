@@ -1,7 +1,11 @@
 import '../../models/cut_id.dart';
 import '../../models/exposure_memo.dart';
+import '../../models/layer.dart';
+import '../../models/layer_id.dart';
+import '../../models/layer_kind.dart';
 import '../../models/storyboard_coverage.dart';
 import '../../models/timeline_row_address.dart';
+import '../../models/track_conte_row.dart' show trackConteRowId;
 import '../../models/track_conte_words_row.dart';
 import '../../models/track_id.dart';
 import '../storyboard_layer_policy.dart';
@@ -56,19 +60,62 @@ class ConteWords {
           );
   }
 
-  /// The words blocks THE band holds: every one its frames reach, where it
-  /// swept the row — none with no band.
+  /// The words blocks a span on [trackId]'s row means, in their order: the
+  /// one shown at [from], then every one starting after it and before
+  /// [until] — to the row's end, with no selection. The blocks a synced
+  /// row's cut and paste mean by the same span (`celsOfBlocksIn`).
+  List<ConteWordsBlock> meantBy(
+    TrackId trackId, {
+    required int from,
+    int? until,
+  }) => [
+    for (final block in _blocksOn(trackId))
+      if (block.endFrameExclusive > from &&
+          (until == null || block.startFrame < until))
+        block,
+  ];
+
+  /// The words blocks THE band holds, where it swept the row — none with no
+  /// band.
   List<ConteWordsBlock> get underTheBand {
     final band = _selection.trackFrameRangeSelection.value;
     return band == null ||
             !band.coversRow(LayerRowAddress(trackConteWordsRowId(band.trackId)))
         ? const []
-        : [
-            for (final block in _blocksOn(band.trackId))
-              if (band.overlaps(block.startFrame, block.endFrameExclusive))
-                block,
-          ];
+        : meantBy(
+            band.trackId,
+            from: band.startFrame,
+            until: band.endFrameExclusive,
+          );
   }
+
+  /// The words blocks a copy takes the words of: the band's, or with no
+  /// band the one stood on. None under a band that holds the conte row too:
+  /// the panels it takes there bring their words with them, the words being
+  /// the panel's own.
+  List<ConteWordsBlock> get taken {
+    final band = _selection.trackFrameRangeSelection.value;
+    if (band == null) {
+      return _selection.frameRangeSelection.value == null
+          ? [?stoodOn]
+          : const [];
+    }
+    return band.coversRow(LayerRowAddress(trackConteRowId(band.trackId)))
+        ? const []
+        : underTheBand;
+  }
+
+  /// [layerId]'s words row as a row a press stands on: one holding no cels,
+  /// as the track's transition row is — null for every other id.
+  static Layer? rowOf(LayerId layerId) =>
+      trackIdOfConteWordsRow(layerId) == null
+      ? null
+      : Layer(
+          id: layerId,
+          name: '',
+          kind: LayerKind.transition,
+          frames: const [],
+        );
 
   /// Writes the words of a conte cell, undoably.
   ///
@@ -87,15 +134,25 @@ class ConteWords {
     }
   }
 
-  /// Takes the words off [blocks], in one undo step named [description].
-  void empty(Iterable<ConteWordsBlock> blocks, {required String description}) {
-    _project.historyManager.runAsOneStep(description, () {
-      for (final block in blocks) {
-        _writeOne(cutId: block.cutId, cellIndex: block.cellIndex, words: '');
+  /// Writes each block its words, in one undo step named [description] — the
+  /// press they are part of says the change. One that has them already takes
+  /// no write.
+  void writeEach(
+    Iterable<(ConteWordsBlock, String)> written, {
+    required String description,
+  }) => _project.historyManager.runAsOneStep(description, () {
+    for (final (block, words) in written) {
+      if (block.words != words) {
+        _writeOne(cutId: block.cutId, cellIndex: block.cellIndex, words: words);
       }
-    });
-    _changes.notifyChanged();
-  }
+    }
+  });
+
+  /// Takes the words off [blocks], as [writeEach] writes them.
+  void empty(Iterable<ConteWordsBlock> blocks, {required String description}) =>
+      writeEach([
+        for (final block in blocks) (block, ''),
+      ], description: description);
 
   bool _writeOne({
     required CutId cutId,

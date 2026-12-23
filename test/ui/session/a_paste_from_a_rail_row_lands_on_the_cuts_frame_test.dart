@@ -3,6 +3,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/track_conte_words_row.dart';
 import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
@@ -47,6 +48,7 @@ void main() {
 
     for (final row in [
       LayerRowAddress(s.activeTrack.transitionLayer.id),
+      LayerRowAddress(trackConteWordsRowId(s.activeTrack.id)),
     ]) {
       s.standOnRow(
         row,

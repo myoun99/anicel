@@ -97,10 +97,13 @@ class CellVerbs {
   bool get canEmptyWordsStoodOn =>
       _wordsADeleteEmpties([?_conteWords.stoodOn]).isNotEmpty;
 
-  void emptyWordsStoodOn() => _conteWords.empty(
-    _wordsADeleteEmpties([?_conteWords.stoodOn]),
-    description: _deleteStep,
-  );
+  void emptyWordsStoodOn() {
+    _conteWords.empty(
+      _wordsADeleteEmpties([?_conteWords.stoodOn]),
+      description: _deleteStep,
+    );
+    _changes.notifyChanged();
+  }
 
   /// Those of [blocks] with words to take.
   static List<ConteWordsBlock> _wordsADeleteEmpties(
