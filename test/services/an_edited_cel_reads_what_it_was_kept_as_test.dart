@@ -629,5 +629,67 @@ void main() {
       );
       expect(store.celsRefusedThisMoment, isEmpty);
     }, skip: nothingIsHeldHere);
+
+    /// The cel pasted under a name of its own as it stands ([itsShell]):
+    /// the very picture, its tiles the cel's.
+    BitmapSurface pastedAs(BrushFrameKey under) {
+      store.storeCopiedSurface(under, itsShell(), source: f);
+      final pasted = store.hotBakedSurfaceOrNull(under)!;
+      expect(store.isCelParked(under), isFalse, reason: '⛔premise: its own');
+      return pasted;
+    }
+
+    test('🚨pasted, the bytes it was kept as would not read: the cel pasted '
+        'is told unread too, and its reading anew takes it back', () async {
+      final g = named('g');
+      final pasted = pastedAs(g);
+      slotsGone();
+      final letGo = held();
+
+      expect(
+        () => pasted.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      // ⛔Mutation: told of the cel the bytes are kept as alone → the frame
+      // the pasted one stands on blank for good (검증/서피스 12-23).
+      expect(store.celsRefusedThisMoment, unorderedEquals([f, g]));
+      expect(store.unreadNow(g).why, CelReadMiss.busy);
+      expect(await store.readAgain(g), isFalse);
+
+      letGo();
+      expect(await store.readAgain(g), isTrue);
+      expect(store.isRefusedThisMoment(g), isFalse);
+    }, skip: nothingIsHeldHere);
+
+    test('the cel pasted reads by itself: neither is told unread', () {
+      final pasted = pastedAs(named('g'));
+      slotsGone();
+      final letGo = held();
+      expect(
+        () => pasted.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      expect(store.celsRefusedThisMoment, hasLength(2), reason: '⛔premise');
+
+      letGo();
+      expect(pasted.tiles[left]!.pixels, pixelsOf(4));
+      expect(store.celsRefusedThisMoment, isEmpty);
+    }, skip: nothingIsHeldHere);
+
+    test('the cel it was pasted of gone, the cel pasted is told unread '
+        'alone', () {
+      final g = named('g');
+      final pasted = pastedAs(g);
+      store.storeBakedSurface(f, BitmapSurface(canvasSize: canvasSize));
+      expect(store.hotBakedSurfaceOrNull(f), isNull, reason: '⛔premise');
+      slotsGone();
+      held();
+
+      expect(
+        () => pasted.tiles[left]!.pixels,
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      expect(store.celsRefusedThisMoment, [g]);
+    }, skip: nothingIsHeldHere);
   });
 }

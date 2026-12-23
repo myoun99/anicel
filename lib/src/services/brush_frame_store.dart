@@ -2363,7 +2363,8 @@ class BrushFrameStore {
   /// The cels whose kept bytes would not read the last time they were
   /// read ([_keptBlob]) — a park in the run's room or a stretch of the
   /// project file a moment away —, or those an edit left held on for them
-  /// ([_readHeldOrRefused]), each till a read of them reads or they
+  /// or of the cel it was pasted of ([_refusedWhereItWaits]), each till a
+  /// read of them reads or they
   /// go ([_letTheKeptGo]): what the canvas says it could not read
   /// (`UnreadCelsPill`) and the app reads again (`UnreadCelsReadAgain`).
   ///
@@ -2806,46 +2807,69 @@ class BrushFrameStore {
   /// [_readAgain] of [from], this store's own.
   BitmapSurface _readKept(_KeptBytes from, CanvasSize canvasSize) {
     final held = from.held;
-    final surface = held != null
-        ? _readHeldOrRefused(from, held)
-        : identical(_keptBytes[from.key], from)
-        ? _asKeptReadBy(from.key, _keptBlob)
-        : null;
+    final kept = held != null
+        ? (ref: held, keptIn: CelKeptIn.runsRoom)
+        : _kept(from.key);
+    final BitmapSurface? surface;
+    try {
+      surface = held != null
+          ? _readHeldOrRefused(from.key, held)
+          : identical(_keptBytes[from.key], from)
+          ? _asKeptReadBy(from.key, _keptBlob)
+          : null;
+    } on CelUnreadableNow {
+      _refusedWhereItWaits(from, kept!);
+      rethrow;
+    }
     if (surface == null || surface.canvasSize != canvasSize) {
       throw StateError('a shell of a cel that has moved on was read');
+    }
+    if (kept != null) {
+      _readWhereItWaited(kept.ref);
     }
     return surface;
   }
 
-  /// [_readHeld], thrown as [CelUnreadableNow] of [from]'s cel where
-  /// [held]'s file would not read: bytes held on in the run's room.
+  /// [_readHeld], thrown as [CelUnreadableNow] of [key] where [held]'s
+  /// file would not read: bytes held on in the run's room.
+  BitmapSurface _readHeldOrRefused(BrushFrameKey key, AnicelCelFileRef held) =>
+      _readHeld(held) ??
+      (throw _unread(key, (ref: held, keptIn: CelKeptIn.runsRoom)));
+
+  /// 🚨THE CELS WHOSE PICTURE NOW WAITS IN THE BYTES OF [from] ARE TOLD
+  /// REFUSED FOR [kept] ([celsRefusedThisMoment]), whichever cel's they
+  /// are: one drawn on, for what its edit left ([_heldOn]), and one pasted
+  /// of a kept cel, which is kept nowhere itself till a park or a save and
+  /// holds that cel's very tiles ([storeCopiedSurface]).
   ///
-  /// 🚨THE CEL IS TOLD REFUSED WHERE ITS PICTURE NOW WAITS IN THEM
-  /// ([celsRefusedThisMoment]), as one whose kept bytes would not read is
-  /// ([_keptBlob]). ↩️Till 1.0.2 it was thrown and told nowhere: a frame
-  /// standing on a cel drawn on was given up on with no cel to come back
-  /// for (`FramePictures.noteFailureAt`), so the canvas stood blank with no
-  /// word and stayed so once the room read (검증/서피스 2026-12-23).
-  /// ⛔Not of one only a step back waits in: the cel shows whole.
-  BitmapSurface _readHeldOrRefused(_KeptBytes from, AnicelCelFileRef held) {
-    final key = from.key;
-    final read = _readHeld(held);
-    if (read != null) {
-      if (identical(_refusedNow[key]?.ref, held)) {
-        _readThisMoment(key);
-      }
-      return read;
+  /// ↩️Till 1.0.2 the refusal was told of a cel read by its own kept bytes
+  /// alone ([_keptBlob]): a frame standing on one of these was given up on
+  /// with no cel to come back for (`FramePictures.noteFailureAt`), so the
+  /// canvas stood blank with no word and stayed so once the room read
+  /// (검증/서피스 2026-12-23: a cel pasted, then the room held).
+  /// ⛔Not one the engine holds whole: only a step back waits, and the cel
+  /// shows.
+  void _refusedWhereItWaits(
+    _KeptBytes from,
+    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept,
+  ) {
+    final waiting = [
+      for (final MapEntry(key: cel, value: now) in _bakedSurfaces.entries)
+        if (from.waitsIn(now) && !_celShells.isWhole(now)) cel,
+    ];
+    for (final cel in waiting) {
+      _refusedThisMoment(cel, kept);
     }
-    final kept = (ref: held, keptIn: CelKeptIn.runsRoom);
-    final now = _bakedSurfaces[key];
-    if (now != null &&
-        !_celShells.isWhole(now) &&
-        from.tiles.any(
-          (taken) => identical(now.tiles[taken.at], taken.tile.target),
-        )) {
-      _refusedThisMoment(key, kept);
-    }
-    throw _unread(key, kept);
+  }
+
+  /// The bytes [ref] names read: whichever cel was refused for them
+  /// ([_refusedWhereItWaits]) is no more.
+  void _readWhereItWaited(AnicelCelFileRef ref) {
+    final read = [
+      for (final MapEntry(key: cel, value: kept) in _refusedNow.entries)
+        if (identical(kept.ref, ref)) cel,
+    ];
+    read.forEach(_readThisMoment);
   }
 
   /// Why [key]'s cel standing on [picture] — its hot picture, or one a way
@@ -5420,6 +5444,12 @@ final class _KeptBytes {
 
   /// The tiles written down as reading these — weak, each where it lies.
   final List<_TakenTile> tiles = [];
+
+  /// Whether a tile of [surface] is one of [tiles], where it lies.
+  bool waitsIn(BitmapSurface surface) => tiles.any((taken) {
+    final tile = taken.tile.target;
+    return tile != null && identical(surface.tiles[taken.at], tile);
+  });
 
   /// What a tile made to read this reads now: itself, or the last of
   /// what it [follows].
