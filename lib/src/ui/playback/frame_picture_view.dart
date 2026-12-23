@@ -93,10 +93,9 @@ typedef StackRun = ({Listenable landings, FramePictures pictures});
 /// images of one frame, and their edges drew apart (F-465).
 /// A float or a lift in hand is a change like any other, told where it
 /// lands a step of the hand at a time (`LiveSurfaceTokens`). Where a change
-/// cannot be told by where it lands — a pose that turns the row off the
-/// canvas's axes, a posed row's own chain or blend, a cel a lift holds
-/// that is not in hand — the frame is drawn as it stands, on a screen of
-/// this view's that is no picture of the frame, until its key moves.
+/// cannot be told by where it lands — a cel a lift holds that is not in
+/// hand — the frame is drawn as it stands, on a screen of this view's that
+/// is no picture of the frame, until its key moves.
 ///
 /// 🚨★★★SHOWN THROUGH A TEXTURE OF ITS OWN, PRESENTED IN ITS PAINT
 /// ([_RenderFrameScreen]): a picture written into shows at the next paint.

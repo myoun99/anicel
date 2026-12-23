@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show Rect;
+import 'dart:ui' show Rect, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -28,23 +28,21 @@ import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
-/// 🚨A STEP UNDER A FOLDER OR AN ADJUSTMENT THAT SPREADS IS TOLD BY ITS
-/// SPREAD — where it moved, grown by as far as each chain it passes
-/// through reads past a pixel, the row's own chain among them; a step on a
-/// row posed along the axes with no chain of its own, through its pose —
-/// and one on a row turned off them, or posed under a chain of its own, is
-/// not told at all ([StackedFrame.movedSince]): a canvas that stands
-/// patches the first into its picture and draws the frame as it stands for
-/// the second (one-picture-per-frame, 유저 2026-10-25 「원본 기준 위에서
-/// 푼다」). ↩️A spread anywhere over the row was not told, and the row's own
-/// until it read its spread off the canvas's grid
-/// (nested-folder-buffers-read-past-the-view-Q1 = c); no pose was told
-/// until 2026-10-30.
+/// 🚨A STEP IS TOLD WHEREVER ITS ROW LIES — what its dab moved, grown by as
+/// far as each chain it passes through reads past a pixel, the row's own
+/// chain among them, through the row's pose ([StackedFrame.movedSince]): a
+/// canvas that stands patches it into its picture (one-picture-per-frame,
+/// 유저 2026-10-25 「원본 기준 위에서 푼다」). ↩️A spread anywhere over the
+/// row was not told, and the row's own until it read its spread off the
+/// canvas's grid (nested-folder-buffers-read-past-the-view-Q1 = c); no pose
+/// was told until 2026-10-30, and none off the axes, or under a chain or a
+/// blend of the row's own, until 2026-12-23 — the frame drawn as it stands
+/// at each step. And a step under any was its tile's width.
 ///
 /// The width is asserted, not that a rect came: a rect that is not grown
 /// by the spread still comes, and patches a step whose blur it cuts.
 void main() {
-  // 24×8 at tile size 8: the dab's tile is 8 wide.
+  // 24×8 at tile size 8; the dab moves (0, 2)–(5, 7) of it.
   const canvasSize = CanvasSize(width: 24, height: 8);
   final blur = [
     ResolvedLayerEffect(kind: EffectKind.blur, values: [4, 0]),
@@ -154,8 +152,8 @@ void main() {
     expect(moved.located, isTrue);
     expect(
       moved.dirty,
-      const Rect.fromLTRB(-5, -5, 13, 13),
-      reason: 'the 8-wide tile, the blur\'s 4 on each side and the hairline',
+      const Rect.fromLTRB(-5, -3, 10, 12),
+      reason: 'the dab, the blur\'s 4 on each side and the hairline',
     );
   });
 
@@ -167,7 +165,7 @@ void main() {
       ]),
     ]);
     expect(moved.located, isTrue);
-    expect(moved.dirty, const Rect.fromLTRB(-9, -9, 17, 17));
+    expect(moved.dirty, const Rect.fromLTRB(-9, -7, 14, 16));
   });
 
   testWidgets('a row under a blurring adjustment: grown by its blur', (
@@ -181,59 +179,68 @@ void main() {
       ),
     ]);
     expect(moved.located, isTrue);
-    expect(moved.dirty, const Rect.fromLTRB(-5, -5, 13, 13));
+    expect(moved.dirty, const Rect.fromLTRB(-5, -3, 10, 12));
   });
 
-  // The tile where each pose lays it, and the hairline past it.
-  for (final (name, pose, dirty) in [
-    ('moved', const GuideTransform(1, 0, 0, 1, 3, 0), const Rect.fromLTRB(
-      2,
-      -1,
-      12,
-      9,
-    )),
-    ('doubled', const GuideTransform(2, 0, 0, 2, 0, 0), const Rect.fromLTRB(
-      -1,
-      -1,
-      17,
-      17,
-    )),
-    ('flipped', const GuideTransform(-1, 0, 0, 1, 24, 0), const Rect.fromLTRB(
-      15,
-      -1,
-      25,
-      9,
-    )),
-    ('turned a quarter', const GuideTransform(0, 1, -1, 0, 8, 2),
-        const Rect.fromLTRB(-1, 1, 9, 11)),
-  ]) {
-    testWidgets('a row $name: told where its pose lays the step', (
-      tester,
-    ) async {
-      final moved = await aDabUnder(tester, [row(placement: pose)]);
-      expect(moved.located, isTrue);
-      expect(moved.dirty, dirty);
-    });
-  }
-
-  testWidgets('⛔a row doubled that blurs of its own is not told', (
-    tester,
-  ) async {
-    final moved = await aDabUnder(tester, [
-      row(placement: const GuideTransform(2, 0, 0, 2, 0, 0), effects: blur),
-    ]);
-    expect(moved.located, isFalse);
-  });
-
-  testWidgets('⛔a row doubled that adds is not told', (tester) async {
-    final moved = await aDabUnder(tester, [
+  // The dab where each pose lays it, half a pixel past it — a pixel is laid
+  // by its centre — and the hairline.
+  for (final (name, placed, dirty) in [
+    (
+      'moved',
+      row(placement: const GuideTransform(1, 0, 0, 1, 3, 0)),
+      const Rect.fromLTRB(1.5, 0.5, 9.5, 8.5),
+    ),
+    (
+      'doubled',
+      row(placement: const GuideTransform(2, 0, 0, 2, 0, 0)),
+      const Rect.fromLTRB(-1.5, 2.5, 11.5, 15.5),
+    ),
+    (
+      'flipped',
+      row(placement: const GuideTransform(-1, 0, 0, 1, 24, 0)),
+      const Rect.fromLTRB(17.5, 0.5, 25.5, 8.5),
+    ),
+    (
+      'turned a quarter',
+      row(placement: const GuideTransform(0, 1, -1, 0, 8, 2)),
+      const Rect.fromLTRB(-0.5, 0.5, 7.5, 8.5),
+    ),
+    (
+      'turned off the axes',
+      row(placement: const GuideTransform(0.8, 0.6, -0.6, 0.8, 3, 0)),
+      const Rect.fromLTRB(-2.7, 0.1, 7.3, 10.1),
+    ),
+    (
+      'doubled that adds',
       row(
         placement: const GuideTransform(2, 0, 0, 2, 0, 0),
         blendMode: LayerBlendMode.add,
       ),
-    ]);
-    expect(moved.located, isFalse);
-  });
+      const Rect.fromLTRB(-1.5, 2.5, 11.5, 15.5),
+    ),
+    // Its blur is as wide as the row lies: its 4 are 8 of the canvas's.
+    (
+      'doubled that blurs of its own',
+      row(placement: const GuideTransform(2, 0, 0, 2, 0, 0), effects: blur),
+      const Rect.fromLTRB(-9.5, -5.5, 19.5, 23.5),
+    ),
+  ]) {
+    testWidgets('a row $name: told where its pose lays the step', (
+      tester,
+    ) async {
+      final moved = await aDabUnder(tester, [placed]);
+      expect(moved.located, isTrue);
+      final told = moved.dirty!;
+      for (final (side, want) in [
+        (told.left, dirty.left),
+        (told.top, dirty.top),
+        (told.right, dirty.right),
+        (told.bottom, dirty.bottom),
+      ]) {
+        expect(side, closeTo(want, 1e-9), reason: '$told, not $dirty');
+      }
+    });
+  }
 
   testWidgets('a row that adds, unposed: told where the step is', (
     tester,
@@ -244,19 +251,12 @@ void main() {
     expect(moved.dirty, const Rect.fromLTRB(-1, 1, 6, 8));
   });
 
-  testWidgets('⛔a row turned off the axes is not told', (tester) async {
-    final moved = await aDabUnder(tester, [
-      row(placement: const GuideTransform(0.8, 0.6, -0.6, 0.8, 3, 0)),
-    ]);
-    expect(moved.located, isFalse);
-  });
-
   testWidgets('a row that blurs of its own: grown by its own blur', (
     tester,
   ) async {
     final moved = await aDabUnder(tester, [row(effects: blur)]);
     expect(moved.located, isTrue);
-    expect(moved.dirty, const Rect.fromLTRB(-5, -5, 13, 13));
+    expect(moved.dirty, const Rect.fromLTRB(-5, -3, 10, 12));
   });
 
   testWidgets('a row that blurs of its own in a blurred folder: grown by '
@@ -265,7 +265,7 @@ void main() {
       blurredFolder([row(effects: blur)]),
     ]);
     expect(moved.located, isTrue);
-    expect(moved.dirty, const Rect.fromLTRB(-9, -9, 17, 17));
+    expect(moved.dirty, const Rect.fromLTRB(-9, -7, 14, 16));
   });
 
   // I-132-Q3: a spin reaches as far as the paper's farthest corner moves
@@ -290,12 +290,12 @@ void main() {
     ]);
     expect(moved.located, isTrue);
     final dirty = moved.dirty!;
-    // The tile, the reach on each side and the hairline.
+    // The dab, the reach on each side and the hairline.
     for (final (side, was) in [
       (dirty.left, -reach - 1),
-      (dirty.top, -reach - 1),
-      (dirty.right, 8 + reach + 1),
-      (dirty.bottom, 8 + reach + 1),
+      (dirty.top, 2 - reach - 1),
+      (dirty.right, 5 + reach + 1),
+      (dirty.bottom, 7 + reach + 1),
     ]) {
       expect(side, closeTo(was, 1e-9));
     }
@@ -344,16 +344,16 @@ void main() {
         'row\'s chain', (tester) async {
       final moved = await aDabUnder(tester, [reading()]);
       expect(moved.located, isTrue);
-      expect(moved.dirty, const Rect.fromLTRB(-5, -5, 13, 13));
+      expect(moved.dirty, const Rect.fromLTRB(-5, -3, 10, 12));
       final blurred = await aDabUnder(tester, [reading(after: blur)]);
-      expect(blurred.dirty, const Rect.fromLTRB(-9, -9, 17, 17));
+      expect(blurred.dirty, const Rect.fromLTRB(-9, -7, 14, 16));
     });
 
     testWidgets('shown as well: told where it stands and where it is read, '
         'both', (tester) async {
       final moved = await aDabUnder(tester, [row(), reading(after: blur)]);
       expect(moved.located, isTrue);
-      expect(moved.dirty, const Rect.fromLTRB(-9, -9, 17, 17));
+      expect(moved.dirty, const Rect.fromLTRB(-9, -7, 14, 16));
     });
 
     testWidgets('read by a row in a blurred folder: grown by both', (
@@ -362,15 +362,28 @@ void main() {
       final moved = await aDabUnder(tester, [
         blurredFolder([reading()]),
       ]);
-      expect(moved.dirty, const Rect.fromLTRB(-9, -9, 17, 17));
+      expect(moved.dirty, const Rect.fromLTRB(-9, -7, 14, 16));
     });
 
-    testWidgets('⛔read by a posed row: not told — its chain reads past a '
-        'pixel, as a posed row\'s own does', (tester) async {
+    // The dab in the reader's own pixels, (0, 1)–(2.5, 3.5) and the half a
+    // pixel past it, grown by its chain's 4 there and laid as it lies.
+    testWidgets('read by a posed row: told where its pose lays what it makes '
+        'of it', (tester) async {
       final moved = await aDabUnder(tester, [
         reading(placement: const GuideTransform(2, 0, 0, 2, 0, 0)),
       ]);
-      expect(moved.located, isFalse);
+      expect(moved.located, isTrue);
+      expect(moved.dirty, const Rect.fromLTRB(-10.5, -8.5, 15.5, 17.5));
+    });
+
+    testWidgets('read by a row posed onto a line: shown nowhere', (
+      tester,
+    ) async {
+      final moved = await aDabUnder(tester, [
+        reading(placement: const GuideTransform(0, 0, 0, 1, 12, 0)),
+      ]);
+      expect(moved.located, isTrue);
+      expect(moved.dirty!.size, const Size(2, 2));
     });
   });
 }

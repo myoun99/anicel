@@ -1137,8 +1137,8 @@ final class _FrameRows {
 
   /// What the overlay's pictures moved from [kept] to [now] where what
   /// shows them did ([shownMoved]), in the live row's space: the pixels the
-  /// stroke moved ([ActiveStrokeOverlayModel.movedSince]) where a change
-  /// there shows there and nowhere else, and the tiles it moved elsewhere.
+  /// stroke moved ([ActiveStrokeOverlayModel.movedSince]), or the tiles it
+  /// did where they cannot be told.
   ///
   /// 🚨A TILE IS WHAT A PICTURE IS MADE OF, NOT WHAT MOVED. ↩️A step of a
   /// 20 px line wrote about 46,000 texels into the frame's picture to change
@@ -1150,14 +1150,14 @@ final class _FrameRows {
   /// 13.3–16.1 / 21–22 → 11.9–13.7 / 18 ms. Quiet at 60% the times do not
   /// move: there a step is held for the frame, and the raster has room.
   ///
-  /// ⛔NOT THROUGH A POSE OR A SPREAD, where a change does not show as
-  /// itself: those keep the tiles. A tile's quad holds all it shows, however
-  /// a pose samples it; a dab's rect does not, and past it a row enlarged
-  /// reads half a texel, as wide on the canvas as the row is enlarged. And a
-  /// spread's raster is as large as the patch, which on Vulkan comes apart
-  /// from the frame along the patch's edge
-  /// (a-blur-under-a-clip-cuts-its-edge-on-vulkan): left on the tile, that
-  /// edge stays off the ink.
+  /// Through a pose and a spread too: the engine lays a patch's tiles as it
+  /// lays the frame's, in whole numbers. ↩️Those kept the tiles, whose quad
+  /// alone held all a pose sampled of them, and off whose ink the edge of a
+  /// blur's raster stayed, which on Vulkan came apart from the frame
+  /// (a-blur-under-a-clip-cuts-its-edge-on-vulkan), till 2026-12-23 —
+  /// Flutter's own rasters, gone since (the-flutter-fx-chain-is-a-second-
+  /// chain). A dab in the middle of a tile under a blur of 20 was laid over
+  /// nine tiles for one.
   Rect? _whereTheOverlayMoved(
     LiveSurfaceTokens kept,
     LiveSurfaceTokens now,
@@ -1172,17 +1172,7 @@ final class _FrameRows {
     if (tiles == null || mark == null) {
       return tiles;
     }
-    final moved = painter.overlayModel?.movedSince(mark)?.rect;
-    final showsAsItself =
-        moved != null &&
-        _whereTheRowShows(
-              nodes,
-              moved,
-              _isTheLiveRow,
-              paper: page.canvasSize.canvasRect,
-            ) ==
-            moved;
-    return showsAsItself ? moved : tiles;
+    return painter.overlayModel?.movedSince(mark)?.rect ?? tiles;
   }
 
   /// Where a change at [rect] of the pixels of the row [isRow] picks shows
@@ -1247,14 +1237,7 @@ final class _FrameRows {
         _whereTheRowShows(node.children, rect, isRow, paper: paper);
     switch (node) {
       case CompositeLeaf(payload: final _SurfaceRow row):
-        // A chain of the row's own that spreads is told by its spread, as a
-        // folder's is: the row reads it off a raster on the canvas's grid
-        // (`_FrameReading._paintSurfaceRow`). ↩️It was not told until
-        // that raster (nested-folder-buffers-read-past-the-view-Q1 = c,
-        // 2026-10-27): its blur rode a `saveLayer` the patch's clip cut,
-        // and at 200% the patch came apart from the frame along the
-        // stroke's tile by a band 2.5 canvas pixels wide.
-        return _spreadThroughItsPose(row, rect, paper);
+        return _shownByTheRow(row, rect, paper);
       case CompositeGroup(:final effects):
       case CompositeAdjustment(:final effects):
         return switch (inside()) {
@@ -1307,16 +1290,21 @@ final class _FrameRows {
   }
 
   /// [at] — where what [reader]'s chain reads changed — as far past as that
-  /// chain reads past a pixel; null where that cannot be told: a posed
-  /// row's, whose chain of its own reads past a pixel as a reader's does
-  /// ([_spreadThroughItsPose]).
+  /// chain reads past a pixel: a posed row's in its own space, where it
+  /// reads what lies under it with its pose undone.
   static Rect? _readerSpreads(
     CompositeNode<_PaintRow> reader,
     Rect at,
     Rect paper,
   ) => switch (reader) {
-    CompositeLeaf(payload: final _SurfaceRow row) =>
-      row.placement == null ? _spreadBy(row.effects, at, paper) : null,
+    CompositeLeaf(payload: final _SurfaceRow row) => switch (row.placement) {
+      null => _spreadBy(row.effects, at, paper),
+      final placed => switch (canvasToArtwork(placed)) {
+        // Posed onto a line, it shows nowhere.
+        null => Rect.zero,
+        final back => _shownByTheRow(row, _pixelsAt(back, at), paper),
+      },
+    },
     CompositeGroup(:final effects) ||
     CompositeAdjustment(:final effects) => _spreadBy(effects, at, paper),
     // Only a row, a folder or an adjustment reads rows.
@@ -1329,48 +1317,32 @@ final class _FrameRows {
     CompositeReadsRows() => null,
   };
 
-  /// [rect] — a change in [row]'s artwork — where it shows on the canvas:
-  /// grown by as far as its own chain reads past a pixel on an unposed row;
-  /// through its pose where the pose keeps the axes
-  /// ([GuideTransform.keepsTheAxes]) and the row wears no chain of its own
-  /// and blends normal; null otherwise — told nothing, the frame drawn as
-  /// it stands.
+  /// [rect] — pixels of [row]'s artwork — where they show on the canvas: as
+  /// far past them as the row's own chain takes them, through its pose.
   ///
-  /// ⛔A POSED ROW'S OWN CHAIN OR BLEND IS NOT TOLD. 🔬A blur of its own on
-  /// a row enlarged 2.5× came apart from the frame laid whole by 1–2/255
-  /// over the whole of its spread at every view — its raster as large as
-  /// the patch, as a blur under a clip comes apart by the size of what it
-  /// reads (a-blur-under-a-clip-cuts-its-edge-on-vulkan-Q1); the same row
-  /// adding (`plus`) by up to 8/255 along a line of the patch (the tester's
-  /// Vulkan, 2026-10-30).
-  ///
-  /// ⛔A TURN THAT LEAVES THE AXES IS NOT TOLD. 🔬Impeller covers an edge
-  /// that does not lie along the pixel grid by what falls on each side of
-  /// it, and where a sample lies on it depends on the size of the raster it
-  /// is drawn into — not on where the raster's origin is (the tester's
-  /// Vulkan, 2026-10-30: four tiles of one page turned by 30° and enlarged
-  /// 2.5×, by one `drawAtlas` or a `drawImageRect` each, drawn again from
-  /// another origin into a raster of the same size 0 apart, into one of
-  /// another size 5–6 pixels apart by up to 8/255; the tester's Skia, which
-  /// cuts an edge by a pixel's centre, a pixel by 32). A patch is a raster
-  /// of its own size, so on a turned row its tiles' seams came apart from
-  /// the frame laid whole — a few pixels on them at every view, patched
-  /// where the step moved or over the whole picture alike. A pose that
-  /// keeps the axes lays every edge along the grid, and its patch is the
-  /// frame laid whole (moved, halved, stretched, enlarged, flipped, turned
-  /// a quarter, at half opacity, in a blurred folder: 0 apart, and the
-  /// 1/255 the tester halves a level by at 50% on a 1.5 screen).
-  /// ↩️Every pose was refused until then (2026-10-27).
-  static Rect? _spreadThroughItsPose(_SurfaceRow row, Rect rect, Rect paper) =>
-      switch (row.placement) {
-        null => _spreadBy(row.effects, rect, paper),
-        final placed
-            when placed.keepsTheAxes &&
-                row.effects.isEmpty &&
-                row.blendMode == LayerBlendMode.normal =>
-          MatrixUtils.transformRect(placementMatrix(placed), rect),
-        _ => null,
-      };
+  /// Whatever the pose, the chain and the blend: the engine lays each pixel
+  /// of a patch from what lies under it alone, in whole numbers, so no size
+  /// or origin of the patch says anything of it. ↩️A row turned off the axes
+  /// was not told, nor one posed with a chain or a blend of its own, and the
+  /// frame was drawn as it stands at every step of a stroke there: Impeller
+  /// covered an edge off the grid by where a sample fell in a raster of that
+  /// size (a page turned by 30° 5–6 pixels apart by up to 8/255), and blurred
+  /// by the size of what it read (1–2/255 on a row enlarged 2.5×, `plus` by
+  /// up to 8 — the tester's Vulkan, 2026-10-30). Every pose was refused till
+  /// 2026-10-27, and these till 2026-12-23.
+  static Rect _shownByTheRow(_SurfaceRow row, Rect rect, Rect paper) {
+    final past = _spreadBy(row.effects, rect, paper);
+    return switch (row.placement) {
+      null => past,
+      final placed => _pixelsAt(placed, past),
+    };
+  }
+
+  /// The pixels [rect]'s are laid on by [placement]: those whose centres it
+  /// lays within it (`canvasResolutionSampling`: a row is laid nearest), so
+  /// half of each past where they lie.
+  static Rect _pixelsAt(LayerPlacement placement, Rect rect) =>
+      placedRectBounds(placement, rect).inflate(0.5);
 
   /// [rect] grown by as far as [effects] read past a pixel, on [paper].
   static Rect _spreadBy(
