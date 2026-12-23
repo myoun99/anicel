@@ -579,6 +579,32 @@ void main() {
     expect(anew.tiles.single, isNotNull);
   });
 
+  test('a grid on several pages is asked anew once a slot of any of them is '
+      'let go', () {
+    final ledger = EngineTileLedger(appGpuEngine, debugTilesAPage: 2);
+    addTearDown(ledger.free);
+    final tiles = {
+      for (var x = 0; x < 5; x += 1) TileCoord(x: x, y: 0): tileOf(60 + x),
+    };
+    List<GpuTile?> asked() =>
+        ledger.held((hold) => hold.gridOf(a, tiles)).tiles;
+    final laid = asked();
+    expect(
+      {for (final at in laid) at!.page},
+      hasLength(3),
+      reason: 'the premise: on three pages',
+    );
+
+    for (final tile in tiles.values) {
+      ledger.retire(tile);
+      // Its slot is another's by now.
+      ledger.held((hold) => hold.slotsOf(b, [tileOf(70)]));
+
+      expect(asked(), [for (final tile in tiles.values) ledger.slotOf(tile)]);
+      expect(ledger.slotOf(tile), isNotNull);
+    }
+  });
+
   // 🗣️관제 2026-12-24 (card a-stroke-trails-three-times-tvpaints): 「바뀌지
   // 않은 행의 타일 목록은 엔진이 들고, 걸음은 바뀐 행만 넘긴다」.
   test('a map of tiles is handed to the engine once, and again once a slot '

@@ -187,15 +187,19 @@ void main() {
   });
 
   group('tileRangeOf', () {
-    test("is the box of the tiles, the pasteboard's too", () {
-      expect(
-        tileRangeOf([
-          TileCoord(x: 2, y: -3),
-          TileCoord(x: -1, y: 0),
-          TileCoord(x: 0, y: 5),
-        ]),
-        (firstX: -1, lastX: 2, firstY: -3, lastY: 5),
-      );
+    test("is the box of the tiles, the pasteboard's too, whichever comes "
+        'first', () {
+      final tiles = [
+        TileCoord(x: 2, y: -3),
+        TileCoord(x: -1, y: 0),
+        TileCoord(x: 0, y: 5),
+      ];
+      for (var first = 0; first < tiles.length; first += 1) {
+        expect(
+          tileRangeOf([...tiles.skip(first), ...tiles.take(first)]),
+          (firstX: -1, lastX: 2, firstY: -3, lastY: 5),
+        );
+      }
     });
 
     test('of no tile is none', () {
