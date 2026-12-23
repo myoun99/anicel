@@ -59,7 +59,7 @@ void main() {
     expect(over.of(0.25), 0.75);
   });
 
-  test('each channel has its own, and the three together theirs before it',
+  test('each channel has its own, and the three together theirs after it',
       () {
     const half = ChannelLevels(outputWhite: 0.5);
     const cut = ChannelLevels(inputBlack: 0.5);
@@ -75,12 +75,46 @@ void main() {
       white(tablesOf(alpha: half)),
       (red: 65535, green: 65535, blue: 65535, alpha: 32768),
     );
-    // White made half, then cut under a half: nothing. The other way about
-    // it would be the half.
+    // Red's white made half, then cut under a half: nothing. The other way
+    // about it would be the half.
     expect(
-      white(tablesOf(all: half, red: cut)),
-      (red: 0, green: 32768, blue: 32768, alpha: 65535),
+      white(tablesOf(all: cut, red: half)),
+      (red: 0, green: 65535, blue: 65535, alpha: 65535),
     );
+  });
+
+  // Read off After Effects 2027's own render (관제 2026-12-23).
+  test('red\'s levels and the three\'s together answer as After Effects does',
+      () {
+    final tables = tablesOf(
+      all: const ChannelLevels(
+        inputBlack: 0.1,
+        inputWhite: 0.7,
+        gamma: 1.5,
+        outputBlack: 0.2,
+        outputWhite: 0.9,
+      ),
+      red: const ChannelLevels(
+        inputBlack: 0.2,
+        inputWhite: 0.9,
+        gamma: 0.5,
+        outputBlack: 0.1,
+        outputWhite: 0.8,
+      ),
+    );
+    for (final (grey, red, green) in const [
+      (0, 13107, 13107),
+      (60, 14053, 30101),
+      (100, 22177, 41499),
+      (178, 45397, 58881),
+      (240, 58981, 58981),
+    ]) {
+      final at = grey * 257;
+      final made = tables.through(at, at, at, 65535);
+      expect(made.red, closeTo(red, 3), reason: '$grey');
+      expect(made.green, closeTo(green, 3), reason: '$grey');
+      expect(made.blue, closeTo(green, 3), reason: '$grey');
+    }
   });
 
   test('a value between two bytes lies as far between what they come out as',

@@ -65,8 +65,13 @@ final class ChannelLevels {
 }
 
 /// Red's, green's, blue's and the alpha's tables, as the engine reads them:
-/// After Effects' Levels, [all]'s over red, green and blue, and each
-/// channel's own.
+/// After Effects' Levels, each channel's own, and [all]'s over what red's,
+/// green's and blue's put.
+///
+/// 🔬Its order, read off After Effects 2027 (관제 2026-12-23, on
+/// levels-shadow-and-choker-join-the-fx-list): greys through red's own and
+/// the three's together lie 0.01 of 255 from this at most, and 27 the other
+/// way about.
 final class ChannelTables {
   ChannelTables.levels({
     required this.all,
@@ -100,9 +105,8 @@ final class ChannelTables {
       }
     }
 
-    final together = [for (var at = 0; at < 256; at += 1) all.of(at / 255)];
     for (final (table, own) in _colours.indexed) {
-      lay(table, (at) => own.of(together[at]));
+      lay(table, (at) => all.of(own.of(at / 255)));
     }
     lay(3, (at) => alpha.of(at / 255));
     return words;
