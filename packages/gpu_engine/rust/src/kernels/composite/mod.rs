@@ -89,6 +89,9 @@ mod made_of_tests;
 mod moved;
 #[cfg(test)]
 mod moved_tests;
+mod parts;
+#[cfg(test)]
+mod parts_tests;
 mod passes;
 #[cfg(test)]
 mod picture_cost;
@@ -129,6 +132,7 @@ use crate::kernels::shared::{
 use crate::platform::stores;
 
 use held::HeldChains;
+use parts::{Asked, parts_of};
 pub(crate) use spares::{Lent, Spares};
 use passes::{Next, OnePerOutput, Passes};
 use step_cost::CutShort;
@@ -2263,8 +2267,10 @@ impl Composite {
         Some((pages, sets, gathered))
     }
 
-    /// `plan`'s steps with every effect chain run, the innermost first, and
-    /// the pages and tile sets they then lay. A chained row's tiles over its
+    /// `plan`'s steps with every effect chain run, the innermost first, each
+    /// as far as the output `tiles` ask of it ([`parts_of`]) — a step they
+    /// ask nothing of left out —, and the pages and tile sets the steps then
+    /// lay. A chained row's tiles over its
     /// chain's rectangle, as they are stored ([`Composite::copied`]), go
     /// through the chain and are laid as a set of their own. A chained
     /// buffer's steps — from its open to its close, their own chains run —
@@ -2281,8 +2287,8 @@ impl Composite {
     /// so over the chain's rectangle first, as they show by themselves.
     ///
     /// A buffer closed as a row ([`Step::CloseRow`]) is one so too, over
-    /// its chain's rectangle, or over its own tiles that the output `tiles`
-    /// read through its pose where it names no chain — and is laid posed.
+    /// its chain's rectangle, or over its own tiles where it names no
+    /// chain — and is laid posed.
     /// But one over its own tiles whose row stands where the canvas does
     /// is none: its steps stay in the walk, closed there
     /// ([`Step::CloseInPlace`]).
@@ -2308,6 +2314,7 @@ impl Composite {
         // on nothing.
         let mut opens: Vec<(usize, bool)> = Vec::new();
         let closes = closes_of(plan.steps);
+        let parts = parts_of(plan, tiles);
         // A buffer whose chain's hold keeps what it put: its close, and that.
         let mut kept: Option<(usize, Lent)> = None;
         for (index, step) in plan.steps.iter().enumerate() {
@@ -2315,34 +2322,28 @@ impl Composite {
                 continue;
             }
             if let (Step::Open, Some(close)) = (step, closes[index])
+                && parts[close].is_some()
                 && let Some(made) = held_over(plan, &plan.steps[close])
             {
                 kept = Some((close, made));
                 continue;
             }
-            let chained = chain_of(step).map(|at| &plan.chains[at]);
-            let rect = match (*step, chained) {
-                (_, Some(chained)) => chained.rect,
+            match *step {
                 // Closed where it is, its steps left in the walk
                 // ([`Step::CloseInPlace`]) — but for one opened on the
                 // buffer under it, which `made` refuses below.
-                (
-                    Step::CloseRow {
-                        over: Over::Tiles(over),
-                        map,
-                        matrix,
-                        opacity,
-                        mode,
-                    },
-                    None,
-                ) if map.stays() && matches!(opens.last(), Some(&(_, true))) => {
+                Step::CloseRow {
+                    over: Over::Tiles(over),
+                    map,
+                    matrix,
+                    opacity,
+                    mode,
+                } if map.stays() && matches!(opens.last(), Some(&(_, true))) => {
                     opens.pop();
                     steps.push(Step::CloseInPlace { over, matrix, opacity, mode });
                     continue;
                 }
-                (Step::CloseRow { over: Over::Tiles(rect), map, .. }, None) => {
-                    read_through(rect, &map, tiles)
-                }
+                _ if runs_first(step) => {}
                 _ => {
                     match step.nesting() {
                         Nesting::Opens => opens.push((steps.len(), matches!(step, Step::Open))),
@@ -2354,7 +2355,18 @@ impl Composite {
                     steps.push(*step);
                     continue;
                 }
+            }
+            // Nothing of it is asked: it is left out, and with it the steps
+            // of the buffer it closes.
+            let Some(part) = &parts[index] else {
+                if let Nesting::Closes = step.nesting()
+                    && let Some((open, _)) = opens.pop()
+                {
+                    steps.truncate(open);
+                }
+                continue;
             };
+            let (rect, chained) = (part.rect(), part.chain().map(|(chained, _)| chained));
             let found = match step {
                 Step::Row { .. } => held_over(plan, step),
                 _ => kept.take().map(|(_, made)| made),
@@ -2376,7 +2388,7 @@ impl Composite {
                     }
                     let now = Plan { pages: &pages, sets: &sets, ..*plan };
                     let laying = (&mut opens, &mut steps);
-                    let made = self.made(engine, &now, (index, step), rect, laying, budget)?;
+                    let made = self.made(engine, &now, (index, step), part, laying, budget)?;
                     if let Some((held, id)) = chained.and_then(|chained| chained.held) {
                         held.keep(id, rect, made.clone());
                     }
@@ -2390,8 +2402,8 @@ impl Composite {
         Some((pages, sets, steps, lent))
     }
 
-    /// What step `index`, `step`, of `plan` puts over `rect`, run
-    /// ([`Composite::chained`]): a row's tiles as they are stored, or the
+    /// What step `index`, `step`, of `plan` puts of the `part` asked of it,
+    /// run ([`Composite::chained`]): a row's tiles as they are stored, or the
     /// steps of the buffer it closes — taken off the steps laid so far where
     /// the opens say it opened — composited alone, through its chain where
     /// it names one.
@@ -2400,11 +2412,11 @@ impl Composite {
         engine: &Engine,
         plan: &Plan,
         (index, step): (usize, &Step),
-        rect: TileRect,
+        part: &Asked,
         (opens, steps): (&mut Vec<(usize, bool)>, &mut Vec<Step>),
         budget: Budget,
     ) -> Option<Lent> {
-        let read = tiles_of(rect);
+        let read = tiles_of(part.rect());
         let page = tiles_a_page(engine)?;
         // ⚠️No test reaches this refusal, as none reaches `gathered`'s:
         // a page holds 2048 tiles at WebGPU's least binding.
@@ -2412,10 +2424,10 @@ impl Composite {
             let count = read.len();
             return fail(format!("step {index} runs on {count} tiles; a page holds {page}"));
         }
-        let chained = chain_of(step).map(|at| &plan.chains[at]);
+        let chained = part.chain();
         // What it runs on is made where its chain reads it — one that puts
         // first reads none ([`live`]), but where it mixes against it.
-        let reads_under = chained.is_none_or(|chained| {
+        let reads_under = chained.is_none_or(|(chained, _)| {
             let live = live(&chained.ops);
             !matches!(live, [Op::Put(_), ..]) || lays_against(live, Against::Head)
         });
@@ -2450,12 +2462,13 @@ impl Composite {
     /// `under` — tiles over `chained`'s rectangle, `read` — through its ops:
     /// the tiles the last put. Each map a lens blur reads from rows is
     /// those rows drawn alone over the rectangle first, as they show by
-    /// themselves — their own chains run.
+    /// themselves — their own chains run. `whole` is the rectangle of the
+    /// chain it is a part of (`Part::whole`).
     fn through(
         &self,
         engine: &Engine,
         plan: &Plan,
-        chained: &Chained,
+        (chained, whole): (&Chained, TileRect),
         under: Option<Lent>,
         read: &[(i32, i32)],
         budget: Budget,
@@ -2476,7 +2489,7 @@ impl Composite {
         let ops = with_drawn(live, &drawn);
         // A chain reads its tiles and puts others: what it read stays.
         let stored = Stored { pages: plan.pages, sets: plan.sets };
-        self.chains(engine).run(engine, self, stored, under, chained.rect, &ops)
+        self.chains(engine).run(engine, self, stored, under, (chained.rect, whole), &ops)
     }
 
     /// The output tiles one submit holds of a walk of `steps` steps that
@@ -3057,35 +3070,6 @@ fn closes_of(steps: &[Step]) -> Vec<Option<usize>> {
         }
     }
     closes
-}
-
-/// The tiles of `rect` whose pixels `map` reads for the output `tiles` —
-/// every one where it is a homography, which bounds no read; none for no
-/// output.
-fn read_through(rect: TileRect, map: &ResampleMap, tiles: &[(i32, i32)]) -> TileRect {
-    let side = i64::from(TILE);
-    let columns = tiles.iter().map(|&(column, _)| i64::from(column));
-    let rows = tiles.iter().map(|&(_, row)| i64::from(row));
-    let bounds = (columns.clone().min(), columns.max(), rows.clone().min(), rows.max());
-    let (Some(x0), Some(x1), Some(y0), Some(y1)) = bounds else {
-        return TileRect { columns: 0, rows: 0, ..rect };
-    };
-    let Some([left, top, right, bottom]) =
-        map.reads(x0 * side, y0 * side, (x1 + 1) * side, (y1 + 1) * side)
-    else {
-        return rect;
-    };
-    let [x0, y0] = [rect.x0, rect.y0].map(i64::from);
-    let (x1, y1) = (x0 + i64::from(rect.columns), y0 + i64::from(rect.rows));
-    let (from_x, from_y) = (left.div_euclid(side).max(x0), top.div_euclid(side).max(y0));
-    let to_x = (right + side - 1).div_euclid(side).min(x1).max(from_x);
-    let to_y = (bottom + side - 1).div_euclid(side).min(y1).max(from_y);
-    TileRect {
-        x0: from_x as i32,
-        y0: from_y as i32,
-        columns: (to_x - from_x) as u32,
-        rows: (to_y - from_y) as u32,
-    }
 }
 
 /// Whether `steps` name a chain whose lens blur reads a map drawn from

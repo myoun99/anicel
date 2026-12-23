@@ -40,11 +40,11 @@ const MAP_LIMIT: f64 = (1u64 << 24) as f64;
 const PIXEL_LIMIT: i32 = 1 << 15;
 const SHIFT_LIMIT: f64 = (1u64 << 31) as f64;
 const IDENTITY: [f64; 4] = [1.0, 0.0, 0.0, 1.0];
-/// The rows past where a band's taps land, each side, that the plane its
-/// pass reads holds besides: line.wgsl's Q.20 maps and Q.16 shifts land a
+/// The rows, or the columns, past where a pass's taps land, each side, that
+/// are held for it besides: line.wgsl's Q.20 maps and Q.16 shifts land a
 /// tap within 1/32 of a pixel of the doubles here (an entry 2^-21 off, a
-/// way under 2^15 pixels), so one row would do — two keep clear of it.
-const SPARE_ROWS: i32 = 2;
+/// way under 2^15 pixels), so one would do — two keep clear of it.
+const SPARE: i32 = 2;
 
 /// One pass of a blur along a way — the app's `LineBoxPass` with its maps
 /// worked out (`DirectionalBlurShader.shaderFor`'s `first` and `each`):
@@ -161,21 +161,26 @@ impl LinePass {
         lands
     }
 
+    /// The columns, then the rows, this pass reads putting the pixels `put`:
+    /// from the one before the first tap to the one after the last, SPARE
+    /// more each side — on the plate or past it.
+    pub(crate) fn spans(&self, [left, top, right, bottom]: [i32; 4]) -> [[i32; 2]; 2] {
+        // A tap at y falls between rows ⌊y − ½⌋ and the one after it.
+        let first = |low: f64| (low - 0.5).floor() as i32 - SPARE;
+        let end = |high: f64| (high - 0.5).floor() as i32 + 2 + SPARE;
+        self.lands([left, right], [top, bottom - 1]).map(|[low, high]| [first(low), end(high)])
+    }
+
     /// The rows of `plate` this pass reads putting its rows `put`, every
-    /// column of them: from the row above the highest tap to the row below
-    /// the lowest, SPARE_ROWS more each side — the rows of the plate those
-    /// are where `edge` reads past it ([`Edge::hull`]). None where it puts
-    /// none.
+    /// column of them ([`Self::spans`]) — the rows of the plate those are
+    /// where `edge` reads past it ([`Edge::hull`]). None where it puts none.
     fn reads(&self, (plate, edge): ([i32; 4], Edge), put: [i32; 2]) -> [i32; 2] {
         let [left, top, right, bottom] = plate;
         if put[0] >= put[1] {
             return [put[0], put[0]];
         }
-        let [_, [low, high]] = self.lands([left, right], [put[0], put[1] - 1]);
-        // A tap at y falls between rows ⌊y − ½⌋ and the one after it.
-        let first = (low - 0.5).floor() as i32 - SPARE_ROWS;
-        let end = (high - 0.5).floor() as i32 + 2 + SPARE_ROWS;
-        edge.hull([first, end], [top, bottom])
+        let [_, rows] = self.spans([left, put[0], right, put[1]]);
+        edge.hull(rows, [top, bottom])
     }
 }
 

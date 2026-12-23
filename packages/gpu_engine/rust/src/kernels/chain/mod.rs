@@ -40,6 +40,9 @@ mod glow_tests;
 mod gradient_tests;
 #[cfg(test)]
 mod noise_tests;
+pub(crate) mod part;
+#[cfg(test)]
+mod part_tests;
 #[cfg(test)]
 mod shadow_tests;
 #[cfg(test)]
@@ -322,6 +325,13 @@ pub(crate) enum MapTiles<'a> {
     Drawn(&'a [Step]),
 }
 
+impl MapTiles<'_> {
+    /// Whether it is tiles laid over the chain's rectangle already.
+    fn is_laid(self) -> bool {
+        matches!(self, MapTiles::Laid(_))
+    }
+}
+
 impl<'a> Op<'a> {
     /// Whether it takes its pixels unrounded from the op before it and
     /// hands them on so to the op after it, where that one does too
@@ -414,7 +424,8 @@ pub(crate) fn with_drawn<'b>(ops: &[Op<'b>], drawn: &'b [Option<Lent>]) -> Vec<O
 /// the app runs its steps, the ONE rectangle of tiles they all run over
 /// — a row's in its own space, a folder's on the canvas — and the hold
 /// that keeps what it puts under the number the app gives it, if any
-/// ([`HeldChains`]).
+/// ([`HeldChains`]). A walk runs as much of it as its tiles ask
+/// ([`Chained::asked`]).
 pub(crate) struct Chained<'a> {
     pub(crate) ops: Vec<Op<'a>>,
     pub(crate) rect: TileRect,
@@ -527,14 +538,16 @@ impl Chain {
     /// ([`Hands::Plane`], [`Op::holds_planes`]) — where a binding holds the
     /// plane, twice the tiles' bytes. ⚠️Past that the two hand tiles, as
     /// every op did before (I-226 ①, 캔버스 베이스 2026-12-16: the device's
-    /// binding is what holds a chain's rectangle at all).
+    /// binding is what holds a chain's rectangle at all). Which of the two
+    /// is `whole`'s to say, the rectangle of the chain that `rect` is a part
+    /// of — itself where it is no part ([`part`]).
     pub(crate) fn run(
         &self,
         engine: &Engine,
         composite: &Composite,
         stored: Stored,
         tiles: Option<Lent>,
-        rect: TileRect,
+        (rect, whole): (TileRect, TileRect),
         ops: &[Op],
     ) -> Option<Lent> {
         let live = live(ops);
@@ -550,7 +563,7 @@ impl Chain {
         // What the chain was handed is held on only where an op lays
         // against it, and what an op was till the last that does has run.
         let head = tiles.filter(|_| lays_against(live, Against::Head));
-        let hands = hands_on(ops, plane_fits(engine, rect));
+        let hands = hands_on(ops, plane_fits(engine, whole));
         let mut handed: Vec<Option<(Lent, Hands)>> = vec![None; ops.len()];
         let mut taken = Hands::Tiles;
         for (at, (op, &next)) in ops.iter().zip(&hands).enumerate() {
@@ -775,23 +788,4 @@ pub(crate) fn laid_as(rect: TileRect, page: u16) -> TileSet {
     }
 }
 
-/// The rectangle a chain reaching `reach` pixels runs over for the output
-/// `tiles`: theirs, grown by as many whole tiles as `reach` takes each way —
-/// what a pixel of them reads, however many ops it passes through.
-// ⏳The tests alone ask it until the app cuts its chains into ops and asks
-// it for their rectangle (connection-round-checklist 11-06 23:57) — through
-// the C ABI, not a copy of it in Dart.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn reaching(tiles: &[(i32, i32)], reach: u32) -> Option<TileRect> {
-    let grow = reach.div_ceil(TILE) as i32;
-    let left = tiles.iter().map(|&(column, _)| column).min()? - grow;
-    let top = tiles.iter().map(|&(_, row)| row).min()? - grow;
-    let right = tiles.iter().map(|&(column, _)| column).max()? + grow + 1;
-    let bottom = tiles.iter().map(|&(_, row)| row).max()? + grow + 1;
-    Some(TileRect {
-        x0: left,
-        y0: top,
-        columns: (right - left) as u32,
-        rows: (bottom - top) as u32,
-    })
-}
+

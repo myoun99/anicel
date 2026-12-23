@@ -6,8 +6,7 @@
 use std::sync::OnceLock;
 
 use super::{
-    Against, Chain, ChainRead, Kept, LensSince, MapTiles, Op, Put, Stored, each_pixel, laid_as, picture_bytes, reaching,
-    tiles_of,
+    Against, Chain, ChainRead, Kept, LensSince, MapTiles, Op, Put, Stored, each_pixel, laid_as, picture_bytes, tiles_of,
 };
 use crate::kernels::composite::tests::{
     KEY_GREEN, KEY_RED, Pool, contrast, half, key_run, keyed_by_hand, pixel_at, rig as composite_rig,
@@ -75,7 +74,7 @@ pub(super) fn chained(tiles: wgpu::Buffer, ops: &[Op]) -> Option<Lent> {
 /// [`chained`], the ops reading `stored` beside the tiles.
 fn chained_over(tiles: wgpu::Buffer, stored: Stored, ops: &[Op]) -> Option<Lent> {
     let rig = composite_rig();
-    chain().run(rig.engine, &rig.composite, stored, Some(Lent::alone(tiles)), RECT, ops)
+    chain().run(rig.engine, &rig.composite, stored, Some(Lent::alone(tiles)), (RECT, RECT), ops)
 }
 
 /// The tiles over `rect` holding `pixels` at `picture`, clear elsewhere:
@@ -513,7 +512,7 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
     let ran = |op: &Op| {
         let tiles = Lent::alone(tiles_on(&engine, |x, y| spotted(95, x, y)));
         let stored = Stored { pages: std::slice::from_ref(&map_tiles), sets: &sets };
-        let put = chain.run(&engine, &composite, stored, Some(tiles), RECT, std::slice::from_ref(op));
+        let put = chain.run(&engine, &composite, stored, Some(tiles), (RECT, RECT), std::slice::from_ref(op));
         let bytes = read_buffer(&engine, put.expect("chain").buffer());
         bytes[..TILES.len() * TILE_TEXELS as usize * 4].to_vec()
     };
@@ -809,7 +808,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     let first = Op::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range"));
     let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: true };
     let stored = Stored { pages: &[], sets: &[] };
-    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), RECT, &[first, reading]).expect("read");
+    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), (RECT, RECT), &[first, reading]).expect("read");
     let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect: RECT, rows: Vec::new(), map: None };
 
     let Lens { iris, radius, fringe, light, .. } = lens();
@@ -1026,20 +1025,6 @@ fn a_read_or_a_put_of_a_set_the_plan_has_not_is_refused() {
         assert_eq!(crate::last_error(), "no tile set 0 of 0");
     }
     assert!(read.kept().is_none(), "a read refused keeps nothing");
-}
-
-/// A chain runs over its output's tiles grown by whole tiles, as many each
-/// way as its reach takes: none for none, one for up to a tile's side, two
-/// past it.
-#[test]
-fn a_chain_runs_over_whole_tiles_as_far_as_it_reaches() {
-    let out = [(2, -1), (4, 0)];
-    let rect = |reach| reaching(&out, reach).map(|rect| (rect.x0, rect.y0, rect.columns, rect.rows));
-    assert_eq!(rect(0), Some((2, -1, 3, 2)));
-    assert_eq!(rect(1), Some((1, -2, 5, 4)));
-    assert_eq!(rect(TILE), Some((1, -2, 5, 4)));
-    assert_eq!(rect(TILE + 1), Some((0, -3, 7, 6)));
-    assert!(reaching(&[], 5).is_none());
 }
 
 /// A mix of what [`RECT`]'s tiles hand — every pixel `handed`, straight

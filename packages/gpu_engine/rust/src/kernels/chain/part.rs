@@ -1,0 +1,209 @@
+//! What of a chain runs for an ask of some of the pixels it puts
+//! ([`Chained::asked`]): worked back from its last op to its first, each
+//! reading round what is asked of it as far as its kernel does, so the
+//! chain runs over the tiles those reads lie on and no more.
+//!
+//! 🚨WHY (캔버스 베이스 2026-12-23): a step of a stroke lays again the few
+//! tiles its dab reached (`Screen::compose`), and the chain of the row it is
+//! drawn on ran over all of the row's ink for them.
+//!
+//! 🚨IT PUTS THERE WHAT THE WHOLE CHAIN WOULD, TO THE BYTE: a kept picture's
+//! other tiles were made of the whole, or of another part. So what its ops
+//! hand each other is the whole one's to say ([`Part::whole`]: a plane where
+//! a binding holds the whole's), and an op cut to the part keeps the edges
+//! it reads past ([`Edge::kept`]). What it puts outside the ask is no
+//! picture's: only the ask is right.
+
+use super::{Against, Chained, Op, Put, live};
+use crate::kernels::effects::MATRIX_WORDS;
+use crate::kernels::effects::blur::gaussian::Blur;
+use crate::kernels::effects::blur::{Edge, TileRect};
+
+/// Pixels, [left, top, right, bottom): at least one.
+pub(crate) type Pixels = [i32; 4];
+
+/// The pixels `a` and `b` have in common — none where they have none.
+pub(crate) fn common(a: Pixels, b: Pixels) -> Option<Pixels> {
+    let both = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+    (both[0] < both[2] && both[1] < both[3]).then_some(both)
+}
+
+/// The box round `a` and `b`.
+fn round(a: Pixels, b: Pixels) -> Pixels {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
+
+/// `into` the box round it and `pixels`, where there are any.
+fn add(into: &mut Option<Pixels>, pixels: Option<Pixels>) {
+    *into = match (*into, pixels) {
+        (Some(a), Some(b)) => Some(round(a, b)),
+        (a, b) => a.or(b),
+    };
+}
+
+/// A chain as an ask of some of its pixels runs it ([`Chained::asked`]).
+pub(crate) struct Part<'a> {
+    /// Its ops that run ([`live`]) cut to the tiles they run over, its `rect`.
+    pub(crate) chained: Chained<'a>,
+    /// The rectangle the whole chain runs over: what says how its ops hand
+    /// each other their pixels (`Chain::run`).
+    pub(crate) whole: TileRect,
+    /// What of what the chain is handed it reads: what is asked of the row
+    /// or the buffer it runs on. None where it reads none of it.
+    pub(crate) reads: Option<Pixels>,
+}
+
+impl<'a> Chained<'a> {
+    /// What of it runs to put the pixels `asked` of it: none where it puts
+    /// none of them, and so none of it is to run.
+    ///
+    /// Whole, whatever part is asked: one a hold keeps — what it keeps is
+    /// laid for asks to come —, and one with an op whose tiles are the whole
+    /// rectangle's ([`Op::runs_whole`]). One that keeps what it reads for a
+    /// step run apart runs though nothing of it is asked: the host waits for
+    /// what it reads ([`Op::Read`]).
+    pub(crate) fn asked(&self, asked: Option<Pixels>) -> Option<Part<'a>> {
+        let (ops, whole) = (live(&self.ops), self.rect.pixels());
+        let waited = ops.iter().any(|op| matches!(op, Op::Read { .. }));
+        let in_part = self.held.is_none() && !ops.iter().any(Op::runs_whole);
+        let asked = match asked.and_then(|asked| common(asked, whole)) {
+            None if !waited => return None,
+            Some(asked) if in_part => asked,
+            _ => whole,
+        };
+        let needs = needs(ops, asked, whole);
+        let rect = self.rect.lain_on(needs.iter().flatten().copied().fold(asked, round));
+        let ops = if asked == whole {
+            ops.to_vec()
+        } else {
+            let run = rect.pixels();
+            ops.iter().zip(&needs[1..]).map(|(op, &puts)| op.cut(puts, run)).collect()
+        };
+        Some(Part { chained: Chained { ops, rect, held: self.held }, whole: self.rect, reads: needs[0] })
+    }
+}
+
+/// What of what each of `ops` is handed is read for the pixels `asked` of
+/// what the last puts, and then those — none where none is —, each within
+/// the chain's own pixels, `whole`: past them it is handed nothing.
+fn needs(ops: &[Op], asked: Pixels, whole: Pixels) -> Vec<Option<Pixels>> {
+    let mut needs = vec![None; ops.len()];
+    needs.push(Some(asked));
+    for (at, op) in ops.iter().enumerate().rev() {
+        let Some(puts) = needs[at + 1] else {
+            continue;
+        };
+        add(&mut needs[at], op.reads(puts, whole).and_then(|reads| common(reads, whole)));
+        // What it lays that against: handed to an op before it, or the chain.
+        let handed = op.against().and_then(|against| match against {
+            Against::Back(back) => at.checked_sub(back),
+            Against::Head => Some(0),
+        });
+        if let Some(handed) = handed {
+            add(&mut needs[handed], Some(puts));
+        }
+    }
+    needs
+}
+
+impl<'a> Op<'a> {
+    /// Whether it takes tiles laid over the whole of its chain's rectangle,
+    /// or keeps them for a step run apart over it: such a chain runs whole.
+    fn runs_whole(&self) -> bool {
+        match self {
+            Op::Lens { .. } | Op::Read { .. } | Op::Held | Op::Put(Put::Made { .. }) => true,
+            Op::Mix { by, .. } => by.is_some_and(|by| by.is_laid()),
+            Op::Matrix(_)
+            | Op::Change(_)
+            | Op::Tables(_)
+            | Op::Gradient(_)
+            | Op::Noise(_)
+            | Op::Bright(_)
+            | Op::Cast(_)
+            | Op::Glow { .. }
+            | Op::Choke { .. }
+            | Op::Keys(_)
+            | Op::Gaussian(_)
+            | Op::Line { .. }
+            | Op::Put(Put::Landed(_)) => false,
+        }
+    }
+
+    /// What of what the op before it put it reads to put `puts` — none
+    /// where it reads none of it. One that runs whole is asked for the
+    /// `whole` alone.
+    fn reads(&self, puts: Pixels, whole: Pixels) -> Option<Pixels> {
+        match self {
+            Op::Matrix(_)
+            | Op::Change(_)
+            | Op::Tables(_)
+            | Op::Gradient(_)
+            | Op::Noise(_)
+            | Op::Bright(_)
+            | Op::Glow { .. }
+            | Op::Choke { .. }
+            | Op::Mix { .. }
+            | Op::Keys(_) => Some(puts),
+            Op::Cast([_, _, right, down]) => {
+                let [right, down] = [*right as i32, *down as i32];
+                Some([puts[0] - right, puts[1] - down, puts[2] - right, puts[3] - down])
+            }
+            Op::Gaussian(blur) => blurred_from(blur, puts),
+            Op::Line { plate, edge, passes } => {
+                let mut put = common(puts, *plate);
+                let mut reads = put;
+                for pass in passes.iter().rev() {
+                    put = put.and_then(|put| {
+                        let [across, down] = pass.spans(put);
+                        kept(*edge, across, down, *plate)
+                    });
+                    add(&mut reads, put);
+                }
+                reads
+            }
+            Op::Put(_) => None,
+            Op::Lens { .. } | Op::Read { .. } | Op::Held => Some(whole),
+        }
+    }
+
+    /// It run over the tiles of the pixels `run` alone, to put `puts` of
+    /// them: what it reads and puts cut to those — nothing put where it puts
+    /// none of them.
+    fn cut(&self, puts: Option<Pixels>, run: Pixels) -> Op<'a> {
+        match self {
+            Op::Gaussian(blur) => {
+                let puts = puts.and_then(|puts| common(blur.puts, puts));
+                match (puts, common(blur.picture, run)) {
+                    (Some(puts), Some(picture)) => Op::Gaussian(Blur { puts, picture, ..*blur }),
+                    _ => NOTHING,
+                }
+            }
+            Op::Line { plate, edge, passes } => match common(*plate, run) {
+                Some(plate) => Op::Line { plate, edge: *edge, passes: passes.clone() },
+                None => NOTHING,
+            },
+            _ => self.clone(),
+        }
+    }
+}
+
+/// Puts nothing, whatever it is handed: a blur cut to a part it puts none
+/// of.
+const NOTHING: Op<'static> = Op::Matrix([0; MATRIX_WORDS]);
+
+/// What of its picture `blur` reads to put `puts`: round what it puts of
+/// them, as far as each way reaches.
+fn blurred_from(blur: &Blur, puts: Pixels) -> Option<Pixels> {
+    let [left, top, right, bottom] = common(puts, blur.puts)?;
+    let [x, y] = [blur.across.reach, blur.down.reach].map(|reach| reach as i32);
+    kept(blur.edge, [left - x, right + x], [top - y, bottom + y], blur.picture)
+}
+
+/// The pixels of `paper` a cut of it holds for reads of the columns
+/// `across` and the rows `down` ([`Edge::kept`]) — none where they take
+/// none of it.
+fn kept(edge: Edge, across: [i32; 2], down: [i32; 2], paper: Pixels) -> Option<Pixels> {
+    let [left, right] = edge.kept(across, [paper[0], paper[2]]);
+    let [top, bottom] = edge.kept(down, [paper[1], paper[3]]);
+    (left < right && top < bottom).then_some([left, top, right, bottom])
+}

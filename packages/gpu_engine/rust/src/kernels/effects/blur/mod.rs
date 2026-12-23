@@ -98,6 +98,17 @@ impl TileRect {
             && bottom <= grid[3]
     }
 
+    /// Its tiles that `pixels` — [left, top, right, bottom) — lie on.
+    pub(crate) fn lain_on(&self, [left, top, right, bottom]: [i32; 4]) -> TileRect {
+        let side = TILE as i32;
+        let [x0, y0] = [left, top].map(|first| first.div_euclid(side));
+        let [x1, y1] = [right, bottom].map(|end| (end + side - 1).div_euclid(side));
+        let (x0, y0) = (x0.max(self.x0), y0.max(self.y0));
+        let x1 = x1.min(self.x0 + self.columns as i32);
+        let y1 = y1.min(self.y0 + self.rows as i32);
+        TileRect { x0, y0, columns: (x1 - x0).max(0) as u32, rows: (y1 - y0).max(0) as u32 }
+    }
+
     /// Whether each of its tiles is one of `outer`'s.
     pub(crate) fn lies_in(&self, outer: TileRect) -> bool {
         let ([left, top, right, bottom], grid) = (self.pixels(), outer.pixels());
@@ -273,6 +284,19 @@ impl Edge {
                     _ => [first, end],
                 }
             }
+        }
+    }
+
+    /// The run of the paper's lines, [first, end), a cut of the paper holds
+    /// for reads over the lines `span`, [from, to), to take there what they
+    /// take on all of it: those they take ([`Edge::hull`]) — the edge among
+    /// them where one past it repeats it — but all of them where one past it
+    /// mirrors or wraps, taken by how long the paper is.
+    pub(crate) fn kept(self, span: [i32; 2], paper: [i32; 2]) -> [i32; 2] {
+        let past = span[0] < paper[0] || span[1] > paper[1];
+        match self {
+            Self::Reflect | Self::Wrap if past => paper,
+            _ => self.hull(span, paper),
         }
     }
 }
