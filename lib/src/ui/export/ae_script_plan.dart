@@ -24,6 +24,7 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
+import '../../models/project_frame_rate.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/track_matte_resolve.dart' show trackMatteOf;
@@ -98,6 +99,7 @@ List<AeComp> aeCompsOf({
     final laying = _CanvasLaying(
       cut: cut,
       frames: run.frames,
+      rate: project.frameRate,
       banks: _banksIn(cut, project, listed, listedBanks),
       comps: comps,
     );
@@ -597,12 +599,14 @@ class _CanvasLaying {
   _CanvasLaying({
     required this.cut,
     required this.frames,
+    required this.rate,
     required this.banks,
     required this.comps,
   });
 
   final Cut cut;
   final int frames;
+  final ProjectFrameRate rate;
   final Map<LayerId, _Bank> banks;
   final List<AeComp> comps;
 
@@ -1056,7 +1060,7 @@ class _CanvasLaying {
     for (final effect in chain) {
       final kin = aeEffectOf(
         effect,
-        frames: frames,
+        comp: (frames: frames, rate: rate),
         paper: cut.canvasSize,
         blocks: blocks,
       );

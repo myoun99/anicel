@@ -20,7 +20,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/fx_plugin_values.dart';
-import 'package:anicel/src/services/fx_plugins/device_fx_plugin_binding.dart';
+import 'package:anicel/src/services/fx_plugins/device_fx_binding.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/a_cut_as_surfaces.dart';
@@ -199,7 +199,7 @@ void main() {
       const FrameId('m0'): celWith({(1, 1): red}),
       const FrameId('m2'): celWith({(2, 2): red}),
     };
-    final binding = deviceFxPluginBinding(
+    final binding = deviceFxBinding(
       runnerFor: (plugin) => plugin.id == description.id ? shift : null,
       frameRate: ProjectFrameRate.fps24,
       surfaceOf: (layer, frame) => cels[frame.id],
@@ -259,7 +259,7 @@ void main() {
       final image = row('a', kind: LayerKind.image, effects: [pluginOn()]);
       expect(bound(image, const [], 0).single.run, isNotNull);
 
-      final elsewhere = deviceFxPluginBinding(
+      final elsewhere = deviceFxBinding(
         runnerFor: (_) => null,
         frameRate: ProjectFrameRate.fps24,
         surfaceOf: (layer, frame) => null,

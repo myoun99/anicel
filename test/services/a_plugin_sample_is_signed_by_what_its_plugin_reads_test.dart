@@ -6,7 +6,7 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
-import 'package:anicel/src/services/fx_plugins/device_fx_plugin_binding.dart';
+import 'package:anicel/src/services/fx_plugins/device_fx_binding.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/a_plugin_that_shifts.dart';
@@ -41,7 +41,7 @@ void main() {
   /// [effect] sampled at [frame] and bound there to [runner] — unbound
   /// where there is none.
   ResolvedLayerEffect sampledAt(int frame, ShiftingFxPlugin? runner) =>
-      deviceFxPluginBinding(
+      deviceFxBinding(
         runnerFor: (_) => runner,
         frameRate: ProjectFrameRate.fps24,
         surfaceOf: (_, _) => null,

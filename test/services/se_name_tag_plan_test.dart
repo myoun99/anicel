@@ -9,6 +9,7 @@ import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/transform_track.dart';
@@ -75,10 +76,33 @@ void main() {
   List<ResolvedSeNameTag> resolve(List<Layer> rows, {int globalFrame = 0}) =>
       resolveSeNameTagsAt(
         trackSeLayers: rows,
-        shown: (globalFrame: globalFrame, cutId: const CutId('cut')),
+        shown: (
+          globalFrame: globalFrame,
+          rate: ProjectFrameRate.fps24,
+          cutId: const CutId('cut'),
+        ),
         cameraFrame: camera,
         shot: atRest,
       );
+
+  test('waves on a row run its tag by the project\'s clock', () {
+    final row = seRow(id: 'se', name: 'S1', seName: 'A').copyWith(
+      effects: [
+        LayerEffect(id: const EffectId('e'), kind: EffectKind.waveWarp),
+      ],
+    );
+    for (final (frame, phase) in [(0, 0), (6, -512), (11, -11 * 2048 / 24)]) {
+      expect(
+        resolve([row], globalFrame: frame)
+            .single
+            .effects
+            .single
+            .parameter('wavePhase'),
+        phase,
+        reason: '$frame',
+      );
+    }
+  });
 
   test('a covered row shows the name and the dialogue as SEPARATE runs, and '
       'the stacked default lands INSIDE THE SHOT — the canvas is bigger '

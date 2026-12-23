@@ -119,7 +119,11 @@ class SeEntries {
           globalLayersShowingDragPreview(track.seLayers, preview),
           opacityPreview,
         ),
-        shown: (globalFrame: shown, cutId: cut.id),
+        shown: (
+          globalFrame: shown,
+          rate: _projectSettings.projectFrameRate,
+          cutId: cut.id,
+        ),
         cameraFrame: _camera.cameraFrameSize,
         shot: shot,
       ),

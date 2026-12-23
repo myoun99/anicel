@@ -138,6 +138,7 @@ class EffectParameterSpec {
     required this.minimum,
     required double maximum,
     this.unit = EffectParameterUnit.number,
+    this.holds = false,
     this.ownWords = false,
   }) : assert(
          unit != EffectParameterUnit.choice &&
@@ -169,6 +170,7 @@ class EffectParameterSpec {
        minimum = 0,
        _maximum = null,
        restsAt = paperMiddle,
+       holds = true,
        unit = EffectParameterUnit.choice;
 
   /// A colour ([EffectParameterUnit.color]), [defaultValue] until a key or a
@@ -182,6 +184,7 @@ class EffectParameterSpec {
        minimum = 0,
        _maximum = 0xFFFFFFFF + 0.0,
        restsAt = paperMiddle,
+       holds = false,
        unit = EffectParameterUnit.color,
        choices = const [];
 
@@ -198,6 +201,7 @@ class EffectParameterSpec {
        minimum = 0,
        _maximum = 1,
        restsAt = paperMiddle,
+       holds = true,
        unit = EffectParameterUnit.flag,
        choices = const [];
 
@@ -211,6 +215,7 @@ class EffectParameterSpec {
   }) : defaultValue = 0,
        minimum = 0,
        _maximum = 0,
+       holds = false,
        unit = EffectParameterUnit.point,
        choices = const [];
 
@@ -224,6 +229,7 @@ class EffectParameterSpec {
        minimum = 0,
        _maximum = 0,
        restsAt = paperMiddle,
+       holds = false,
        unit = EffectParameterUnit.layer,
        choices = const [];
 
@@ -234,6 +240,7 @@ class EffectParameterSpec {
       minimum = 0,
       _maximum = 0,
       restsAt = paperMiddle,
+      holds = false,
       unit = EffectParameterUnit.path,
       choices = const [],
       ownWords = false;
@@ -244,6 +251,7 @@ class EffectParameterSpec {
       minimum = 0,
       _maximum = 0,
       restsAt = paperMiddle,
+      holds = false,
       unit = EffectParameterUnit.command,
       choices = const [],
       ownWords = false;
@@ -272,10 +280,10 @@ class EffectParameterSpec {
   /// The largest value — a menu's last word.
   double get maximum => _maximum ?? (choices.length - 1).toDouble();
 
-  /// Whether the value steps from key to key: nothing lies between two of a
-  /// menu's words, nor between on and off.
-  bool get _steps =>
-      unit == EffectParameterUnit.choice || unit == EffectParameterUnit.flag;
+  /// Whether the value stands from a key to the next: nothing lies between
+  /// two of a menu's words, nor between on and off — nor between two speeds
+  /// After Effects runs by ([EffectKind.running]).
+  final bool holds;
 
   /// Whether it holds a number, its keys a number's
   /// ([LayerEffect.parameters]) — every unit but the ones whose value is
@@ -307,12 +315,12 @@ class EffectParameterSpec {
       'Position does, over LayerEffect.points, a path in maskPathKeySpace, '
       'over LayerEffect.paths, and a row and a command not at all.',
     );
-    return _steps ? menuKeySpace : doubleKeySpace;
+    return holds ? menuKeySpace : doubleKeySpace;
   }
 
   /// How a key made on this lane leaves — a step's holds, so its mark says
   /// the step [keySpace] takes; null where a key leaves as it always has.
-  KeyExit? get keyExit => _steps ? KeyExit.hold : null;
+  KeyExit? get keyExit => holds ? KeyExit.hold : null;
 
   double clamp(double value) => value.clamp(minimum, maximum).toDouble();
 }

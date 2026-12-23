@@ -1,6 +1,6 @@
 import '../../models/bitmap_surface.dart';
 import '../../models/cut.dart';
-import '../../models/fx_plugin_binding.dart';
+import '../../models/fx_binding.dart';
 import '../../models/fx_plugin_description.dart';
 import '../../models/fx_plugin_run.dart';
 import '../../models/layer.dart';
@@ -10,10 +10,11 @@ import '../cut_frame_composite_plan.dart'
     show LayerFrameSurfaceResolver, layerDrawingAt;
 import 'fx_plugin_outcomes.dart';
 
-/// The binding a route that knows the device and the project runs plugins
-/// by: each plugin of a chain through [runnerFor] — this device's build of
-/// it, null where it has none — at [frameRate], each row a plugin reads as
-/// [surfaceOf] holds its cel.
+/// The binding of a route that knows the device and the project: what runs
+/// on by itself where its frame's second at [frameRate] has it
+/// ([effectsOnTheClock]), and each plugin of a chain through [runnerFor] —
+/// this device's build of it, null where it has none — at that rate, each
+/// row a plugin reads as [surfaceOf] holds its cel.
 ///
 /// 🗣️I-132-Q34 a (유저 2026-10-30): 「어디에 걸어도 돌고」 — every plugin of
 /// the chain, not the head's alone, and every chain: a row's, a folder's,
@@ -25,20 +26,21 @@ import 'fx_plugin_outcomes.dart';
 ///
 /// A plugin is told the frame its sample is of ([ResolvedLayerEffect.frame])
 /// — the V row's chain is sampled on the track's axis — and reads the rows
-/// it names at the cut's [FxPluginBinding] frame.
+/// it names at the cut's [FxBinding] frame.
 ///
 /// Each run tells [outcomes] how it went at that same frame, the one its
 /// header reads its lanes at, where it is worn ([FxPluginRun.told],
 /// [ResolvedLayerEffect.worn]) — and is told as it is bound how its sample
 /// went there before ([FxPluginOutcomes.toldFor]); null tells nobody.
-FxPluginBinding deviceFxPluginBinding({
+FxBinding deviceFxBinding({
   required FxPluginRunner? Function(FxPluginDescription plugin) runnerFor,
   required ProjectFrameRate frameRate,
   required LayerFrameSurfaceResolver surfaceOf,
   FxPluginOutcomes? outcomes,
 }) => (effects, {required cut, required frameIndex}) {
-  if (!effects.any((effect) => effect.kind == EffectKind.plugin)) {
-    return effects;
+  final timed = effectsOnTheClock(effects, frameRate);
+  if (!timed.any((effect) => effect.kind == EffectKind.plugin)) {
+    return timed;
   }
   ResolvedLayerEffect bound(ResolvedLayerEffect plugin) {
     final runner = runnerFor(plugin.plugin!);
@@ -74,7 +76,7 @@ FxPluginBinding deviceFxPluginBinding({
   }
 
   return List.unmodifiable([
-    for (final effect in effects)
+    for (final effect in timed)
       if (effect.kind == EffectKind.plugin) bound(effect) else effect,
   ]);
 };

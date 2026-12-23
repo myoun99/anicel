@@ -16,7 +16,7 @@ import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
-import 'package:anicel/src/services/fx_plugins/device_fx_plugin_binding.dart';
+import 'package:anicel/src/services/fx_plugins/device_fx_binding.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/a_plugin_that_shifts.dart';
@@ -80,7 +80,7 @@ void main() {
     const FrameId('m0'): BitmapSurface(canvasSize: paper),
     const FrameId('m2'): BitmapSurface(canvasSize: paper),
   };
-  final binding = deviceFxPluginBinding(
+  final binding = deviceFxBinding(
     runnerFor: (_) => ShiftingFxPlugin(by: 1),
     frameRate: ProjectFrameRate.fps24,
     surfaceOf: (_, frame) => cels[frame.id],

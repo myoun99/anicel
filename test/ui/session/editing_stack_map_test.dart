@@ -81,7 +81,7 @@ void main() {
       frameIndex: 0,
       activeLayerId: s.activeLayerId,
       movieLaidAt: s.movieCels.laidAt,
-      plugins: null,
+      binding: null,
     );
     return (
       map,
@@ -206,7 +206,7 @@ void main() {
       frameIndex: 0,
       activeLayerId: s.activeLayerId,
       movieLaidAt: s.movieCels.laidAt,
-      plugins: null,
+      binding: null,
     );
 
     final nodes = map.mapTree(
@@ -247,7 +247,7 @@ void main() {
         frameIndex: frameIndex,
         activeLayerId: s.activeLayerId,
         movieLaidAt: s.movieCels.laidAt,
-        plugins: null,
+        binding: null,
       );
       return (
         map,
@@ -418,7 +418,7 @@ void main() {
       frameIndex: 0,
       activeLayerId: s.activeLayerId,
       movieLaidAt: s.movieCels.laidAt,
-      plugins: marking,
+      binding: marking,
     );
 
     test('the row drawn on where it shows nothing yet — what its first '

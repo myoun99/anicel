@@ -5,7 +5,7 @@ import '../../models/brush_frame_key.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 
-import '../../models/fx_plugin_binding.dart';
+import '../../models/fx_binding.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
@@ -60,7 +60,7 @@ class EditingCanvas {
       TimelineDragPreview? dragPreview,
     )
     ghostsAt,
-    required FxPluginBinding Function(Cut cut) pluginsIn,
+    required FxBinding Function(Cut cut) bindingIn,
     required List<ResolvedSeNameTag> Function(
       Cut cut,
       int frameIndex,
@@ -69,7 +69,7 @@ class EditingCanvas {
     )
     nameTagsAt,
   }) : _ghostsAt = ghostsAt,
-       _pluginsIn = pluginsIn,
+       _bindingIn = bindingIn,
        _nameTagsAt = nameTagsAt,
        _trackFx = trackFx,
        _project = project,
@@ -88,8 +88,8 @@ class EditingCanvas {
   final TransformPose? Function(BrushFrameKey key) _movieLaidAt;
 
   /// What runs the plugins a cut's chains run on this canvas
-  /// (`EditorSessionManager.fxPluginsIn`).
-  final FxPluginBinding Function(Cut cut) _pluginsIn;
+  /// (`EditorSessionManager.fxBindingIn`).
+  final FxBinding Function(Cut cut) _bindingIn;
 
   /// The SE rows' name tags at a cut's frame, a drag in flight showing, and
   /// an opacity drag ([layersShowingOpacityPreview], F-605) —
@@ -252,7 +252,7 @@ class EditingCanvas {
     frameIndex: frameIndex,
     activeLayerId: activeLayerId,
     movieLaidAt: _movieLaidAt,
-    plugins: _pluginsIn(cut),
+    binding: _bindingIn(cut),
   );
 
   /// [stack] as a RUN shows it: the same tree with no row standing live. A
@@ -482,7 +482,7 @@ class EditingCanvas {
     List<ResolvedLayerEffect> chain,
   ) => underTheCutsFx(
     cutNodes,
-    _pluginsIn(cut)(
+    _bindingIn(cut)(
       chain,
       cut: cut,
       frameIndex: frameIndex,

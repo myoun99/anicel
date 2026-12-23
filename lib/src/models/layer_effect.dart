@@ -13,6 +13,7 @@ import 'fx_plugin_description.dart';
 import 'fx_plugin_run.dart';
 import 'layer_id.dart';
 import 'mask_outline.dart';
+import 'project_frame_rate.dart';
 import 'property_track.dart';
 import 'string_id.dart';
 import 'unread_json.dart';
@@ -1498,9 +1499,7 @@ enum EffectKind {
   ),
 
   /// AE's Ripple: rings that run out from a centre, less and less to its
-  /// radius (`MovedAbout.ripple`). ⚠️Its Wave Speed is not here yet: a sample
-  /// knows its frame, and no second (캔버스 베이스 2026-12-24); keys on its
-  /// phase run it till then.
+  /// radius (`MovedAbout.ripple`), at its Wave Speed ([running]).
   ripple(
     'ripple',
     label: 'Ripple',
@@ -1520,6 +1519,14 @@ enum EffectKind {
           EffectChoice(id: 'asymmetric', label: 'Asymmetric'),
           EffectChoice(id: 'symmetric', label: 'Symmetric'),
         ],
+      ),
+      EffectParameterSpec(
+        id: 'rippleSpeed',
+        label: 'Wave Speed',
+        defaultValue: 1,
+        minimum: -15,
+        maximum: 15,
+        holds: true,
       ),
       EffectParameterSpec(
         id: 'rippleWidth',
@@ -1546,6 +1553,7 @@ enum EffectKind {
         unit: EffectParameterUnit.degrees,
       ),
     ],
+    strength: 'rippleRadius',
     spreadsPixels: true,
     runsOnSourcePixels: false,
     drawsItsOwnPicture: false,
@@ -1620,9 +1628,8 @@ enum EffectKind {
   ),
 
   /// AE's Wave Warp: waves that go one way over the picture, each pixel
-  /// drawn to the side by as much (`MovedAbout.wave`). Left out: its Wave
-  /// Speed, as [ripple]'s, and the Antialiasing a quality of AE's own asks
-  /// for.
+  /// drawn to the side by as much (`MovedAbout.wave`), at its Wave Speed
+  /// ([running]). Left out: the Antialiasing a quality of AE's own asks for.
   waveWarp(
     'waveWarp',
     label: 'Wave Warp',
@@ -1665,6 +1672,14 @@ enum EffectKind {
         minimum: -3600,
         maximum: 3600,
         unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'waveSpeed',
+        label: 'Wave Speed',
+        defaultValue: 1,
+        minimum: -100,
+        maximum: 100,
+        holds: true,
       ),
       EffectParameterSpec.choice(
         id: 'wavePinning',
@@ -3270,7 +3285,24 @@ enum EffectKind {
   /// though its values stand still, so a sample of it says which frame it is
   /// of ([ResolvedLayerEffect.frame]): a plug-in is told its frame, and
   /// grain is thrown anew at each.
+  ///
+  /// One that runs on by itself reads it too, while it does ([running]).
   bool get readsTheFrame => this == plugin || this == noise;
+
+  /// What an effect of this kind runs on by while its lanes stand still —
+  /// null for one that stands still with them.
+  ///
+  /// 🔬After Effects 2027 (검증/메인PC 12-24, on
+  /// what-moves-the-pixels-joins-the-fx-list): the speed at a moment times
+  /// all the time up to it, from the layer's start — not what the speeds
+  /// before it came to, so past a key the waves leap — and out from a
+  /// ripple's middle, against the way its phase goes. Its keys hold there
+  /// too ([EffectParameterSpec.holds]).
+  EffectRunning? get running => switch (this) {
+    ripple => (speed: 'rippleSpeed', phase: 'ripplePhase', turn: 360),
+    waveWarp => (speed: 'waveSpeed', phase: 'wavePhase', turn: 2048),
+    _ => null,
+  };
 
   /// Every parameter an effect of this kind has: its own ([parameters]),
   /// then its effect opacity where it takes one ([takesEffectOpacity]).
@@ -4112,6 +4144,11 @@ class LayerEffect {
       'LayerEffect($kind, enabled: $enabled, parameters: $parameters)';
 }
 
+/// What an effect runs on by ([EffectKind.running]): the lane of its
+/// [speed], the turns a second, and the lane of its [phase] they take back,
+/// [turn] of it each.
+typedef EffectRunning = ({String speed, String phase, double turn});
+
 /// Whose chain an effect is sampled in ([resolveLayerEffectsAt]): the row —
 /// or the V row's track — whose lanes it is ([owner]), and the row whose
 /// picture it runs over ([wearer]) — the owner itself but on an attach row,
@@ -4197,7 +4234,9 @@ class ResolvedLayerEffect {
   final MaskDrawn? drawn;
 
   /// The frame the sample is of, of a kind that is another at another frame
-  /// ([EffectKind.readsTheFrame]) — null for every other kind's.
+  /// ([EffectKind.readsTheFrame]), and of one running on by itself till it
+  /// stands where that frame's second has it ([onTheClock]) — null for every
+  /// other's.
   ///
   /// ★A plugin is told the frame it runs at (anicel_frame), so its
   /// picture may move from frame to frame where its values stand still, and
@@ -4209,7 +4248,7 @@ class ResolvedLayerEffect {
   ///
   /// 🚨★BOUND, ITS RUN SAYS IT ([==]; card the-first-stroke-on-a-frame-
   /// come-to-runs-its-plugins-once ③, 2026-11-25): the run is told this
-  /// frame (`deviceFxPluginBinding`) and is signed by it only where its
+  /// frame (`deviceFxBinding`) and is signed by it only where its
   /// plugin reads the moment (`FxPluginRunner.readsTheMoment` — card
   /// a-plugin-step-is-keyed-by-a-moment-it-may-not-read, 11-16). ↩️This
   /// was compared beside the run, so a plug-in that reads no moment was
@@ -4250,7 +4289,7 @@ class ResolvedLayerEffect {
   /// What a plugin's effect is run with at this frame ([FxPluginRun]) —
   /// null for every other kind, and for a plugin's where it does not run:
   /// 🗣️I-132-Q34 a, anywhere in any chain, on a route that binds it, on a
-  /// device that has the plugin (`deviceFxPluginBinding`). A plugin's
+  /// device that has the plugin (`deviceFxBinding`). A plugin's
   /// effect without one changes no pixel.
   final FxPluginRun? run;
 
@@ -4258,32 +4297,58 @@ class ResolvedLayerEffect {
   /// is drawn in — the sample itself where it is no mask drawn.
   ResolvedLayerEffect maskLaid(MaskLaid laid) => switch (drawn) {
     null => this,
-    (:final shape, :final path, laid: _) => ResolvedLayerEffect(
-      kind: kind,
-      plugin: plugin,
-      values: values,
-      stand: stand,
-      points: points,
-      layers: layers,
+    (:final shape, :final path, laid: _) => _but(
       drawn: (shape: shape, path: path, laid: laid),
-      frame: frame,
-      worn: worn,
-      run: run,
     ),
   };
 
   /// This sample run with [run].
-  ResolvedLayerEffect withRun(FxPluginRun run) => ResolvedLayerEffect(
+  ResolvedLayerEffect withRun(FxPluginRun run) => _but(run: run);
+
+  /// This sample as it stands when its [frame] comes at [rate]: where it
+  /// runs on by itself ([EffectKind.running]), its phase as far on as its
+  /// speed has taken it, at no speed and of no frame — so two frames it
+  /// stands alike at show one picture, as any other's do.
+  ResolvedLayerEffect onTheClock(ProjectFrameRate rate) {
+    final running = kind.running;
+    final at = frame;
+    if (running == null || at == null) {
+      return this;
+    }
+    final (:speed, :phase, :turn) = running;
+    final seconds = at * rate.denominator / rate.numerator;
+    final gone = turn * parameter(speed) * seconds;
+    return _but(
+      onTime: [
+        for (final EffectParameterSpec(:id) in specs)
+          if (id == speed)
+            0
+          else if (id == phase)
+            parameter(id) - gone
+          else
+            parameter(id),
+      ],
+    );
+  }
+
+  /// This sample but for what is given — [onTime] its values where its
+  /// frame's second has them, which leaves it of no frame.
+  ResolvedLayerEffect _but({
+    List<double>? onTime,
+    Map<String, LayerId?>? layers,
+    MaskDrawn? drawn,
+    FxPluginRun? run,
+  }) => ResolvedLayerEffect(
     kind: kind,
     plugin: plugin,
-    values: values,
+    values: onTime ?? values,
     stand: stand,
     points: points,
-    layers: layers,
-    drawn: drawn,
-    frame: frame,
+    layers: layers ?? this.layers,
+    drawn: drawn ?? this.drawn,
+    frame: onTime == null ? frame : null,
     worn: worn,
-    run: run,
+    run: run ?? this.run,
   );
 
   double parameter(String id) {
@@ -4312,18 +4377,7 @@ class ResolvedLayerEffect {
   ResolvedLayerEffect get namingNoRow =>
       layers.values.every((row) => row == null)
       ? this
-      : ResolvedLayerEffect(
-          kind: kind,
-          plugin: plugin,
-          values: values,
-          stand: stand,
-          points: points,
-          layers: {for (final parameter in layers.keys) parameter: null},
-          drawn: drawn,
-          frame: frame,
-          worn: worn,
-          run: run,
-        );
+      : _but(layers: {for (final parameter in layers.keys) parameter: null});
 
   /// Whether this sample changes no pixel: at its defaults, at its kind's
   /// [EffectKind.strength] of nothing, or laying none of what it makes
@@ -4592,13 +4646,16 @@ ResolvedLayerEffect sampleLayerEffectAt(
 }) {
   final read = fxReadFrame(effect.basis, blocks, frameIndex);
   final time = read.toDouble();
+  double valueOf(EffectParameterSpec spec) =>
+      spec.clamp(effectValueAt(effect, spec, time));
+  final runsOn = switch (effect.kind.running) {
+    final running? => valueOf(effect.kind.parameterSpec(running.speed)!) != 0,
+    null => false,
+  };
   return ResolvedLayerEffect(
     kind: effect.kind,
     plugin: effect.plugin,
-    values: [
-      for (final spec in effect.specs)
-        spec.clamp(effectValueAt(effect, spec, time)),
-    ],
+    values: [for (final spec in effect.specs) valueOf(spec)],
     stand: effect.kind.drawsItsOwnPicture
         ? effectStandAt(effect.stand, time)
         : null,
@@ -4608,7 +4665,7 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
     layers: effect.layers,
     drawn: maskDrawnAt(effect, time),
-    frame: effect.kind.readsTheFrame ? read : null,
+    frame: effect.kind.readsTheFrame || runsOn ? read : null,
     worn: switch ((effect.kind.runsApart, worn)) {
       (true, (:final owner, :final wearer)) => (
         owner: owner,
@@ -4619,6 +4676,17 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
   );
 }
+
+/// [effects] each as it stands when its frame comes at [rate]
+/// ([ResolvedLayerEffect.onTheClock]) — [effects] itself where none of them
+/// runs on by itself.
+List<ResolvedLayerEffect> effectsOnTheClock(
+  List<ResolvedLayerEffect> effects,
+  ProjectFrameRate rate,
+) =>
+    effects.any((effect) => effect.kind.running != null && effect.frame != null)
+    ? frozenList([for (final effect in effects) effect.onTheClock(rate)])
+    : effects;
 
 /// [color] as the step the composite lays ([EffectKind.layerColor]): after
 /// everything a row's chain makes of its picture, before the row's strength

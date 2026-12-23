@@ -10,15 +10,16 @@ import '../../models/layer_effect.dart';
 import '../../models/levels_channel.dart';
 import '../../models/mask_outline.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
+import '../../models/project_frame_rate.dart';
 import '../../models/timeline_exposure.dart';
 import '../glow.dart' show Glow, GlowOperation;
 import '../guide_geometry.dart' show GuideTransform;
 import '../mask_cut.dart';
 import 'ae_script.dart';
 
-/// [effect] as the After Effects effect nearest it, over a comp [frames]
-/// long on [paper] — null for a kind After Effects has none of: a cel
-/// number, a plugin's. Those are not carried (Q2 「날것으로 — 이펙트 없이」).
+/// [effect] as the After Effects effect nearest it, over [comp] on [paper] —
+/// null for a kind After Effects has none of: a cel number, a plugin's.
+/// Those are not carried (Q2 「날것으로 — 이펙트 없이」).
 ///
 /// 🗣️ae-script-export-Q5 (유저 2026-10-16): 「앱 계산은 앱 것 — AE 탭은
 /// 가장 가까운 AE 이펙트로」 — 「환산표는 AE 에서 한 번 재서 만든다」. The
@@ -56,10 +57,11 @@ import 'ae_script.dart';
 ///   Camera Lens Blur's map layer is not named.
 AeEffect? aeEffectOf(
   LayerEffect effect, {
-  required int frames,
+  required ({int frames, ProjectFrameRate rate}) comp,
   required CanvasSize paper,
   required SplayTreeMap<int, TimelineExposure>? blocks,
 }) {
+  final (:frames, :rate) = comp;
   final kin = _AeKin(effect, frames: frames, paper: paper, blocks: blocks);
   return switch (effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
@@ -80,8 +82,8 @@ AeEffect? aeEffectOf(
     EffectKind.mosaic => kin.inOrder('ADBE Mosaic'),
     EffectKind.bulge => kin.bulge(),
     EffectKind.opticsCompensation => kin.inOrder('ADBE Optics Compensation'),
-    EffectKind.ripple => kin.ripple(),
-    EffectKind.waveWarp => kin.waveWarp(),
+    EffectKind.ripple => kin.ripple(rate),
+    EffectKind.waveWarp => kin.waveWarp(rate),
     EffectKind.spherize => kin.inOrder('ADBE Spherize'),
     EffectKind.twirl => kin.inOrder('ADBE Twirl'),
     EffectKind.blackAndWhite => kin.inOrder('ADBE Black&White'),
@@ -345,29 +347,28 @@ class _AeKin {
 
   /// ⛔Its speed told as none: left to After Effects' own first value it runs
   /// a turn a second, and here it stands where its phase does.
-  AeEffect ripple() => _ae('ADBE Ripple', {
+  AeEffect ripple(ProjectFrameRate rate) => _ae('ADBE Ripple', {
     '0001': _same('rippleRadius'),
     '0002': _point('rippleCenter'),
     '0003': _menu('rippleConversion'),
-    '0004': _number((_) => 0),
+    '0004': _run('rippleSpeed', rate),
     '0005': _same('rippleWidth'),
     '0006': _same('rippleHeight'),
-    '0007': _same('ripplePhase'),
+    '0007': _run('ripplePhase', rate),
   });
 
-  /// Its speed as [ripple]'s. After Effects' menu of its pins holds two lines
-  /// that are none.
-  AeEffect waveWarp() => _ae('ADBE Wave Warp', {
+  /// After Effects' menu of its pins holds two lines that are none.
+  AeEffect waveWarp(ProjectFrameRate rate) => _ae('ADBE Wave Warp', {
     '0001': _menu('waveType'),
     '0002': _same('waveHeight'),
     '0003': _same('waveWidth'),
     '0004': _same('waveDirection'),
-    '0005': _number((_) => 0),
+    '0005': _run('waveSpeed', rate),
     '0006': _number((at) {
       final pins = at.parameter('wavePinning').round();
       return pins < 3 ? pins + 1 : pins + (pins < 7 ? 2 : 3);
     }),
-    '0007': _same('wavePhase'),
+    '0007': _run('wavePhase', rate),
   });
 
   AeEffect fastBoxBlur() => _ae('ADBE Box Blur2', {
@@ -550,6 +551,19 @@ class _AeKin {
       _channel((at) => [value(at)]);
 
   AeChannel _same(String id) => _number((at) => at.parameter(id));
+
+  /// The speed or the phase of what runs on by itself ([EffectKind.running]):
+  /// as its lane has it, for After Effects' clock runs as the app's — but
+  /// over a row read by its blocks, which stands still through each and After
+  /// Effects' does not: there it is at no speed, its phase where each frame
+  /// has it ([ResolvedLayerEffect.onTheClock]).
+  AeChannel _run(String id, ProjectFrameRate rate) => _number(
+    (at) => (_standsThroughBlocks ? at.onTheClock(rate) : at).parameter(id),
+  );
+
+  late final bool _standsThroughBlocks = samples.indexed.any(
+    (each) => (each.$2.frame ?? each.$1) != each.$1,
+  );
 
   AeChannel _color(String id) => _channel((at) => _aeColor(at.color(id)));
 

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
-import '../services/fx_plugins/device_fx_plugin_binding.dart';
+import '../services/fx_plugins/device_fx_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
 import '../services/layer_color_preset_library.dart';
@@ -58,7 +58,7 @@ import '../models/cut_id.dart';
 import '../models/cut_position.dart';
 import '../models/frame.dart';
 import '../models/frame_id.dart';
-import '../models/fx_plugin_binding.dart';
+import '../models/fx_binding.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart' show EffectId;
 import '../models/layer_id.dart';
@@ -2572,7 +2572,7 @@ class EditorSessionManager extends ChangeNotifier
     movieLaidAt: (key) => movieCels.laidAt(key),
     ghostsAt: (cut, frameIndex, dragPreview) =>
         onionSkin.ghostsAt(cut, frameIndex, dragPreview),
-    pluginsIn: fxPluginsIn,
+    bindingIn: fxBindingIn,
     nameTagsAt: (cut, frameIndex, dragPreview, opacityPreview) =>
         seEntries.seNameTagsForCutFrame(
           cut,
@@ -2582,10 +2582,10 @@ class EditorSessionManager extends ChangeNotifier
         ),
   );
 
-  /// What runs the plugins [cut]'s chains run on this device
-  /// ([deviceFxPluginBinding]): its builds ([InstalledFxPlugins.runnerFor]),
+  /// What [cut]'s chains are bound by on this device ([deviceFxBinding]):
+  /// its builds of the plugins they run ([InstalledFxPlugins.runnerFor]),
   /// the project's frame rate, and each row's cel as the store holds it.
-  FxPluginBinding fxPluginsIn(Cut cut) => deviceFxPluginBinding(
+  FxBinding fxBindingIn(Cut cut) => deviceFxBinding(
     runnerFor: fxPlugins.runnerFor,
     frameRate: repository.requireProject().frameRate,
     surfaceOf: (layer, frame) =>

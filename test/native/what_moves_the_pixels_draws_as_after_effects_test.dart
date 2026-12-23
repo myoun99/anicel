@@ -7,6 +7,7 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
@@ -386,6 +387,39 @@ const _drawnWide = <_Drawn>[
   ),
 ];
 
+/// (A frame at 24 a second, what runs on by itself to it.) What After Effects
+/// drew of the two by their speeds alone (검증/메인PC 2026-12-24).
+const _run = <(int, _Drawn)>[
+  // A quarter of a turn outward.
+  (6, (EffectKind.ripple, {..._rings, 'rippleSpeed': 1}, null, 0.1, [
+    ((148, 128), [152.8, 128, 128, 255]),
+    ((128, 100), [128, 96.2, 128, 255]),
+    ((170, 150), [168, 148.9, 128, 255]),
+  ])),
+  (3, (EffectKind.ripple, {..._rings, 'rippleSpeed': 5}, null, 0.1, [
+    ((148, 128), [144.6, 128, 128, 255]),
+    ((100, 100), [97.9, 97.9, 128, 255]),
+    ((170, 150), [173.6, 151.9, 128, 255]),
+  ])),
+  (3, (EffectKind.waveWarp, {..._waves, 'waveSpeed': 3}, null, 0.3, [
+    ((128, 128), [128, 146.8, 128, 255]),
+    ((128, 100), [128, 118.8, 128, 255]),
+    ((170, 150), [170, 143.7, 128, 255]),
+  ])),
+  (3, (EffectKind.waveWarp, {..._waves, 'waveSpeed': -2}, null, 0.3, [
+    ((128, 128), [128, 109.7, 128, 255]),
+    ((100, 100), [100, 89.2, 128, 255]),
+    ((170, 150), [170, 167.5, 128, 255]),
+  ])),
+];
+
+/// Rings 40 wide, each pixel pushed out of them.
+const _rings = {
+  'rippleRadius': 50.0,
+  'rippleWidth': 40.0,
+  'rippleConversion': 1.0,
+};
+
 /// Waves 20 high and 60 wide.
 const _waves = {'waveHeight': 20.0, 'waveWidth': 60.0};
 
@@ -424,11 +458,12 @@ void main() {
   );
 
   const wide = Rect.fromLTWH(0, 0, 512, 256);
-  Future<void> movesAs(_Drawn case_, {Rect? paper}) async {
+  Future<void> movesAs(_Drawn case_, {Rect? paper, int? frame}) async {
     final (kind, lanes, centre, off, drawn) = case_;
     final effect = fx(
       kind,
       lanes,
+      frame: frame,
       points: {
         for (final spec in kind.parameters)
           if (spec.unit == EffectParameterUnit.point)
@@ -437,7 +472,7 @@ void main() {
               null => null,
             },
       },
-    );
+    ).onTheClock(ProjectFrameRate.fps24);
     final laid = await aRowLaidOnTheEngine(
       composite,
       letters,
@@ -463,6 +498,10 @@ void main() {
     final (kind, lanes, centre, _, _) = each;
     test('${kind.label} $lanes at $centre moves as After Effects moves it',
         () => movesAs(each));
+  }
+  for (final (frame, each) in _run) {
+    test('${each.$1.label} ${each.$2} has run as far by frame $frame as After '
+        'Effects has it', () => movesAs(each, frame: frame));
   }
   for (final each in _drawnWide) {
     test('${each.$1.label} ${each.$2} at ${each.$3} on a wide paper moves as '

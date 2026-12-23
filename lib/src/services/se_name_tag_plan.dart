@@ -7,7 +7,8 @@ import '../models/cut.dart';
 import '../models/cut_id.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart'
-    show ResolvedLayerEffect, resolveLayerEffectsAt;
+    show ResolvedLayerEffect, effectsOnTheClock, resolveLayerEffectsAt;
+import '../models/project_frame_rate.dart';
 import '../models/se_name_tag.dart';
 import '../models/storyboard_coverage.dart' show storyboardCoverageCells;
 import '../models/text_cel_style.dart';
@@ -200,15 +201,16 @@ List<ResolvedSeNameTag> resolveSeNameTagsAt({
 
   /// The TRACK frame shown, and the cut whose picture the tags stand over
   /// there — each line says its delivery in it (F-386), the O.L margins'
-  /// heard speaker included.
-  required ({int globalFrame, CutId cutId}) shown,
+  /// heard speaker included. The frame comes at the project's rate, which a
+  /// tag's effects that run on by themselves run by ([effectsOnTheClock]).
+  required ({int globalFrame, ProjectFrameRate rate, CutId cutId}) shown,
   required CanvasSize cameraFrame,
 
   /// Where the shot lies on the canvas at this frame
   /// ([ResolvedSeNameTag.shot]).
   required LayerPlacement shot,
 }) {
-  final (:globalFrame, :cutId) = shown;
+  final (:globalFrame, :rate, :cutId) = shown;
   if (globalFrame < 0) {
     return const [];
   }
@@ -261,11 +263,14 @@ List<ResolvedSeNameTag> resolveSeNameTagsAt({
           layer: layer,
           frameIndex: globalFrame,
         ),
-        effects: resolveLayerEffectsAt(
-          effects: layer.effects,
-          frameIndex: globalFrame,
-          blocks: layer.fxBlocks,
-          worn: (owner: layer.id, wearer: layer.id),
+        effects: effectsOnTheClock(
+          resolveLayerEffectsAt(
+            effects: layer.effects,
+            frameIndex: globalFrame,
+            blocks: layer.fxBlocks,
+            worn: (owner: layer.id, wearer: layer.id),
+          ),
+          rate,
         ),
         content: TextCelContent(
           text: name,

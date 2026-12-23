@@ -835,7 +835,7 @@ void main() {
   ResolvedLayerEffect brightened(double by) =>
       fx(EffectKind.brightnessContrast, {'brightness': by});
   // Sampled and bound at [frame] as every route samples one
-  // (`sampleLayerEffectAt`, `deviceFxPluginBinding`).
+  // (`sampleLayerEffectAt`, `deviceFxBinding`).
   ResolvedLayerEffect aPluginAt(
     FxPluginRunner runner,
     int frame, {

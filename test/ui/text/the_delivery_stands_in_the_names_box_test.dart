@@ -8,6 +8,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/se_line_type.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -57,7 +58,11 @@ void main() {
     );
     return resolveSeNameTagsAt(
       trackSeLayers: [row],
-      shown: (globalFrame: 3, cutId: const CutId('cut')),
+      shown: (
+        globalFrame: 3,
+        rate: ProjectFrameRate.fps24,
+        cutId: const CutId('cut'),
+      ),
       cameraFrame: camera,
       shot: const LayerPlacement.identity(),
     ).single;

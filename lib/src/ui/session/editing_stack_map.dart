@@ -2,7 +2,7 @@ import '../../models/brush_frame_key.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
-import '../../models/fx_plugin_binding.dart';
+import '../../models/fx_binding.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
@@ -37,12 +37,12 @@ class EditingStackMap {
     required this.frameIndex,
     required this.activeLayerId,
     required TransformPose? Function(BrushFrameKey key) movieLaidAt,
-    required FxPluginBinding? plugins,
+    required FxBinding? binding,
     this.dragPreview,
   }) : _opacityVerbs = opacityVerbs,
        _project = project,
        _movieLaidAt = movieLaidAt,
-       _plugins = plugins;
+       _binding = binding;
 
   final OpacityVerbs _opacityVerbs;
   final ProjectAccess _project;
@@ -61,18 +61,18 @@ class EditingStackMap {
   /// it has until the move's own is decoded.
   final TransformPose? Function(BrushFrameKey key) _movieLaidAt;
 
-  /// What runs the plugins the chains run ([FxPluginBinding]) — so every
-  /// row the stack hands on carries its plugin's run, the row drawn on and
-  /// a ghost at its own frame among them, and every folder and adjustment.
-  final FxPluginBinding? _plugins;
+  /// What the chains are bound by ([FxBinding]) — so every row the stack
+  /// hands on stands where its second has it and carries its plugin's run,
+  /// the row drawn on and a ghost at its own frame among them, and every
+  /// folder and adjustment.
+  final FxBinding? _binding;
 
-  /// [effects] — a chain of [stackCut] at [frameIndex] — with its plugins
-  /// run.
+  /// [effects] — a chain of [stackCut] at [frameIndex] — bound.
   List<ResolvedLayerEffect> _bound(
     List<ResolvedLayerEffect> effects,
     int frameIndex,
   ) =>
-      _plugins?.call(effects, cut: stackCut, frameIndex: frameIndex) ??
+      _binding?.call(effects, cut: stackCut, frameIndex: frameIndex) ??
       effects;
 
   double activeLayerOpacity = 1.0;

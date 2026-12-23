@@ -21,7 +21,7 @@ import 'package:anicel/src/models/string_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
-import 'package:anicel/src/services/fx_plugins/device_fx_plugin_binding.dart';
+import 'package:anicel/src/services/fx_plugins/device_fx_binding.dart';
 import 'package:anicel/src/services/fx_plugins/fx_plugin_outcomes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
@@ -83,7 +83,7 @@ void main() {
     );
     final outcomes = FxPluginOutcomes();
     addTearDown(outcomes.dispose);
-    final binding = deviceFxPluginBinding(
+    final binding = deviceFxBinding(
       runnerFor: (_) => outgrown,
       frameRate: ProjectFrameRate.fps24,
       surfaceOf: (_, _) => null,
@@ -148,7 +148,7 @@ void main() {
       reason: 'kept, not opened again each frame',
     );
     final effect = shiftingFxPluginLayerEffect();
-    final binding = deviceFxPluginBinding(
+    final binding = deviceFxBinding(
       runnerFor: plugins.runnerFor,
       frameRate: ProjectFrameRate.fps24,
       surfaceOf: (_, _) => null,

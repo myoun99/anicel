@@ -1,10 +1,16 @@
+import 'dart:collection';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/mask_outline.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/export/ae_effects.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
@@ -27,8 +33,16 @@ void main() {
         },
       );
 
-  AeEffect aeOf(LayerEffect effect, {int frames = 1}) =>
-      aeEffectOf(effect, frames: frames, paper: paper, blocks: null)!;
+  AeEffect aeOf(
+    LayerEffect effect, {
+    int frames = 1,
+    SplayTreeMap<int, TimelineExposure>? blocks,
+  }) => aeEffectOf(
+    effect,
+    comp: (frames: frames, rate: ProjectFrameRate.fps24),
+    paper: paper,
+    blocks: blocks,
+  )!;
 
   List<double> still(AeEffect effect, String number) =>
       effect.values['${effect.matchName}-$number']!.value!;
@@ -151,14 +165,14 @@ void main() {
       }, 'ADBE Optics Compensation'),
       [70, 1, 3, paper.width / 2, paper.height / 2],
     );
-    // Neither runs by itself here, so neither does there: a speed of none.
     expect(
       all(EffectKind.ripple, {
         'rippleRadius': 40,
         'rippleConversion': 1,
+        'rippleSpeed': -2.5,
         'ripplePhase': 30,
       }, 'ADBE Ripple'),
-      [40, paper.width / 2, paper.height / 2, 2, 0, 20, 20, 30],
+      [40, paper.width / 2, paper.height / 2, 2, -2.5, 20, 20, 30],
     );
     // Two of the lines of its menu of pins are none: the fourth, the ninth.
     for (final (pins, item) in [(0, 1), (2, 3), (3, 5), (6, 8), (7, 10), (8, 11)]) {
@@ -167,10 +181,11 @@ void main() {
           'waveType': 3,
           'waveHeight': 12,
           'waveDirection': 45,
+          'waveSpeed': 7,
           'wavePinning': pins.toDouble(),
           'wavePhase': 60,
         }, 'ADBE Wave Warp'),
-        [4, 12, 40, 45, 0, item, 60],
+        [4, 12, 40, 45, 7, item, 60],
       );
     }
     expect(
@@ -181,6 +196,41 @@ void main() {
       all(EffectKind.twirl, {'twirlAngle': 45}, 'ADBE Twirl'),
       [45, 30, paper.width / 2, paper.height / 2],
     );
+  });
+
+  test('waves run on in After Effects by its own clock — but over a row read '
+      'by its blocks, which stands through each: there their phase says where '
+      'they stand', () {
+    final waves = LayerEffect(
+      id: const EffectId('e'),
+      kind: EffectKind.waveWarp,
+      basis: FxBasis.block,
+      parameters: {
+        'waveSpeed': EffectParameter(value: 3),
+        'wavePhase': EffectParameter(value: 100),
+      },
+    );
+    AeEffect over(SplayTreeMap<int, TimelineExposure>? blocks) =>
+        aeOf(waves, frames: 8, blocks: blocks);
+    AeChannel of(AeEffect ae, String number) =>
+        ae.values['ADBE Wave Warp-$number']!;
+
+    final straight = over(null);
+    expect(of(straight, '0005').value, [3]);
+    expect(of(straight, '0007').value, [100]);
+
+    final stood = over(
+      SplayTreeMap.of({
+        for (final (at, cel) in const [(0, 'a'), (4, 'b')])
+          at: TimelineExposure.drawing(FrameId(cel), length: 4),
+      }),
+    );
+    expect(of(stood, '0005').value, [0]);
+    // Half a turn gone by frame four.
+    expect(of(stood, '0007').frames, [
+      for (var frame = 0; frame < 8; frame += 1)
+        if (frame < 4) [100] else [100 - 1024],
+    ]);
   });
 
   test('Minimax and Mosaic are AE\'s own', () {
@@ -1045,7 +1095,12 @@ void main() {
       }),
     ]) {
       expect(
-        aeEffectOf(effect, frames: 1, paper: paper, blocks: null),
+        aeEffectOf(
+          effect,
+          comp: (frames: 1, rate: ProjectFrameRate.fps24),
+          paper: paper,
+          blocks: null,
+        ),
         isNull,
         reason: effect.label,
       );
