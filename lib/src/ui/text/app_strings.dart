@@ -14834,7 +14834,7 @@ enum AppStrings {
     'effectParameter.glowOperation': '发光操作',
     'effectParameter.glowColors': '发光颜色',
     'effectParameter.colorLooping': '颜色循环',
-    'effectParameter.colorLoops': '颜色循环',
+    'effectParameter.colorLoops': '循环次数',
     'effectParameter.colorPhase': '色彩相位',
     'effectParameter.glowMidpoint': 'A 和 B 中点',
     'effectParameter.glowColorA': '颜色 A',
