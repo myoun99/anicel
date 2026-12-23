@@ -79,7 +79,16 @@ void main() {
       hasLength(2),
       reason: 'each input once, into env',
     );
-    expect(workflow, contains('dart tool/store_notes.dart'));
+    expect(
+      workflow,
+      contains(r'run: dart tool/store_notes.dart "$RUNNER_TEMP/notes"'),
+    );
+    expect(
+      workflow,
+      contains(r'STORE_NOTES="$RUNNER_TEMP/notes/app-store"'),
+      reason: 'the App Store\'s own folder: deliver stops at one beside the '
+          'languages that is not one, and Microsoft\'s is',
+    );
     expect(workflow, contains(r'bundle exec fastlane "$platform" submit'));
   });
 }

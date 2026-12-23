@@ -6,8 +6,12 @@
 ///
 ///   `dart tool/store_notes.dart <folder>`
 ///
-/// writes `<folder>/<App Store locale>/release_notes.txt` for fastlane's
-/// deliver, and `<folder>/microsoft/<language>.txt` for the Microsoft Store.
+/// writes `<folder>/app-store/<App Store locale>/release_notes.txt` for
+/// fastlane's deliver, and `<folder>/microsoft/<language>.txt` for the
+/// Microsoft Store. Each store's folder holds its own alone: deliver stops at
+/// a folder beside the languages that is not one (`Loader.language_folders`,
+/// "Unsupported directory name(s)", read 2026-12-23). ↩️The App Store's stood
+/// in `<folder>` itself, `microsoft` beside them — before any was submitted.
 ///
 /// ⚖️THE SECTIONS' HEADS AND EACH ITEM'S OWN HEAD: what's new runs to 20–28
 /// KB a language, the App Store takes 4000 characters and Partner Center
@@ -43,13 +47,20 @@ const kMicrosoftStoreNotesLimit = 1500;
 
 /// The app's languages: each one's App Store locale, and the line that
 /// sends a reader to [kUpdatesPage].
-const kStoreLanguages = {
+///
+/// ⚖️[appStore] is null where the App Store listing has no such language:
+/// deliver adds a language it finds notes in to the version
+/// (`verify_available_version_languages!`), with no description and no
+/// screenshots — nothing to send to review. A listing in Traditional Chinese
+/// is written first, then its locale here ('zh-Hant'). Partner Center needs
+/// no such word: a listing it lacks is passed by (`nextSubmission`).
+const Map<String, ({String? appStore, String more})> kStoreLanguages = {
   'ja': (appStore: 'ja', more: 'すべての変更点'),
   'ko': (appStore: 'ko', more: '바뀐 점 전체'),
   'en': (appStore: 'en-US', more: 'All changes'),
   'fr': (appStore: 'fr-FR', more: 'Toutes les modifications'),
   'zhHans': (appStore: 'zh-Hans', more: '全部变化'),
-  'zhHant': (appStore: 'zh-Hant', more: '全部變更'),
+  'zhHant': (appStore: null, more: '全部變更'),
 };
 
 /// The longest an item's own head may run before it is cut.
@@ -133,16 +144,18 @@ void writeStoreNotes(String out) {
   for (final MapEntry(key: language, value: store) in kStoreLanguages.entries) {
     final whatsNew =
         File('assets/launch/$language/whats_new.md').readAsStringSync();
-    File('$out/${store.appStore}/release_notes.txt')
-      ..createSync(recursive: true)
-      ..writeAsStringSync(
-        storeNotes(
-          whatsNew,
-          platform: WhatsNewPlatform.apple,
-          limit: kAppStoreNotesLimit,
-          more: store.more,
-        ),
-      );
+    if (store.appStore case final locale?) {
+      File('$out/app-store/$locale/release_notes.txt')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          storeNotes(
+            whatsNew,
+            platform: WhatsNewPlatform.apple,
+            limit: kAppStoreNotesLimit,
+            more: store.more,
+          ),
+        );
+    }
     File('$out/microsoft/$language.txt')
       ..createSync(recursive: true)
       ..writeAsStringSync(

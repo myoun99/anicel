@@ -189,8 +189,9 @@ end
 # Info.plist (ITSAppUsesNonExemptEncryption), and said again here for a
 # review that asks it anyway.
 # Read from the environment: BUILD_NUMBER, APP_VERSION and STORE_NOTES, the
-# folder tool/store_notes.dart wrote — only release_notes.txt is in it, so
-# no other field of the listing is touched.
+# `app-store` folder tool/store_notes.dart wrote — a folder for each language
+# the listing has and nothing else, and only release_notes.txt in them, so no
+# other field of the listing is touched and no language is added to it.
 def submit_for_review(platform:)
   deliver(
     api_key: asc_key,
