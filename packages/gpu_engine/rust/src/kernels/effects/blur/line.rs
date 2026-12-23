@@ -23,6 +23,8 @@
 #[path = "line_tests.rs"]
 mod tests;
 
+use std::collections::BTreeMap;
+
 use super::{Dispatch, Edge, GROUP, Hands, Held, TileRect, bands, compile, run, words_buffer};
 use crate::device::Engine;
 use crate::fail;
@@ -37,7 +39,6 @@ pub(crate) const MOST_TAPS: u32 = 32;
 const MAP_LIMIT: f64 = (1u64 << 24) as f64;
 const PIXEL_LIMIT: i32 = 1 << 15;
 const SHIFT_LIMIT: f64 = (1u64 << 31) as f64;
-#[cfg_attr(not(test), allow(dead_code))]
 const IDENTITY: [f64; 4] = [1.0, 0.0, 0.0, 1.0];
 /// The rows past where a band's taps land, each side, that the plane its
 /// pass reads holds besides: line.wgsl's Q.20 maps and Q.16 shifts land a
@@ -104,6 +105,38 @@ impl LinePass {
             }
         }
         Some(words)
+    }
+
+    /// The pixels its taps fall on round any pixel, where none of them turns
+    /// or scales — so each falls as far from every pixel —: how far across
+    /// and down each lies, and its weight, all the taps' shares of it by
+    /// line.wgsl's own `line_tap`. None where a map does more than shift, or
+    /// a shift passes what its word holds.
+    ///
+    /// 🔬A line's taps a pixel apart fall between the same pixels, four
+    /// reads a tap: `what_a_line_costs` has what reading each once takes.
+    fn texels(&self) -> Option<Vec<[u32; 3]>> {
+        if self.first != IDENTITY || self.each != IDENTITY {
+            return None;
+        }
+        // By rows, as the pixels lie.
+        let mut weights = BTreeMap::<(i32, i32), u32>::new();
+        for (_, shift) in self.maps() {
+            let mut near = [(0, 0); 2];
+            for (near, shift) in near.iter_mut().zip(shift) {
+                let shift = q(shift, 16, SHIFT_LIMIT)? as i32;
+                *near = (shift >> 16, ((shift & 0xffff) as u32 + 128) >> 8);
+            }
+            let [(x, across), (y, down)] = near;
+            for (y, down) in [(y, 256 - down), (y + 1, down)] {
+                for (x, across) in [(x, 256 - across), (x + 1, across)] {
+                    if across * down > 0 {
+                        *weights.entry((y, x)).or_default() += across * down;
+                    }
+                }
+            }
+        }
+        Some(weights.into_iter().map(|((y, x), weight)| [x as u32, y as u32, weight]).collect())
     }
 
     /// Where the taps of the pixels of `columns` × `rows` land, each first
@@ -229,18 +262,19 @@ impl LineBlur {
         }
         let mut taps = Vec::new();
         // Each pass's own words but the rows it puts, which are its band's.
-        let mut own: Vec<[u32; 9]> = Vec::with_capacity(passes.len());
+        let mut own: Vec<[u32; 10]> = Vec::with_capacity(passes.len());
         for pass in passes {
-            let (Some(words), Some(x), Some(y)) = (
-                pass.words(),
-                q(pass.centre[0], 16, SHIFT_LIMIT),
-                q(pass.centre[1], 16, SHIFT_LIMIT),
-            ) else {
+            let texels = pass.texels().unwrap_or_default();
+            let words = if texels.is_empty() { pass.words() } else { Some(texels.concat()) };
+            let (Some(words), Some(x), Some(y)) =
+                (words, q(pass.centre[0], 16, SHIFT_LIMIT), q(pass.centre[1], 16, SHIFT_LIMIT))
+            else {
                 return fail(format!("{pass:?} reaches past what its words hold"));
             };
             own.push([
                 taps.len() as u32,
                 pass.taps,
+                texels.len() as u32,
                 x as i32 as u32,
                 y as i32 as u32,
                 left as u32,

@@ -101,9 +101,11 @@ fn a_second_pass_blurs_what_the_first_left() {
 
 /// White on the plate, red all round it. A tap's pixel past the plate is
 /// nothing — never the red: taps a pixel apart give the first and last
-/// column ¾ (49151). And a tap past the plate is nothing however much of it
-/// would fall on it: taps a pixel and a half apart give ½ there, not 5/8.
-/// Past the plate nothing is put.
+/// column ¾ (49151). And a tap past the plate still falls on it as far as
+/// it does: taps a pixel and a half apart give 5/8 there (40959), as they
+/// would were the plate wider and clear. ↩️½: a tap past the plate was
+/// nothing whole, as the Flutter chain's decal had it, so where a plate
+/// ended showed in what it held. Past the plate nothing is put.
 #[test]
 fn past_the_plate_is_nothing() {
     let plate = [60, 50, 70, 70];
@@ -122,12 +124,159 @@ fn past_the_plate_is_nothing() {
     assert_eq!(pixel_apart.row(60, 59..71), white(&row));
     let half_more = blur(ONE_TILE, plate, &[LinePass::along([1.5, 0.0], 2)], picture)
         .expect("blur");
-    let mut row = vec![0, 128];
+    let mut row = vec![0, 159];
     row.extend([255; 8]);
-    row.extend([128, 0]);
+    row.extend([159, 0]);
     assert_eq!(half_more.row(60, 59..71), white(&row));
     for (x, y) in [(65, 49), (65, 70), (0, 0), (127, 127)] {
         assert_eq!(half_more.at(x, y), 0, "({x}, {y})");
+    }
+}
+
+/// A tap past the plate by more than a word holds is past it still: five
+/// times as far from a centre 16384 pixels off is 65536 pixels off the
+/// plate, which 32 bits of Q.16 bring back onto it.
+#[test]
+fn a_tap_past_its_words_is_past_the_plate() {
+    let far = 16384.0;
+    let across = [5.0, 0.0, 0.0, 1.0];
+    let down = [1.0, 0.0, 0.0, 5.0];
+    for (centre, first) in [
+        ([-far, 60.5], across),
+        ([far, 60.5], across),
+        ([60.5, -far], down),
+        ([60.5, far], down),
+    ] {
+        let pass = about(centre, first, IDENTITY, 1);
+        let blurred = blur(ONE_TILE, WHOLE_TILE, &[pass], |_, _| WHITE).expect("blur");
+        for row in 0..128 {
+            assert_eq!(blurred.row(row, 0..128), vec![0; 128], "row {row} about {centre:?}");
+        }
+    }
+}
+
+/// `pass` put a tap at a time, as one that turns or scales is: its first
+/// map a hair off standing still, which its word rounds away.
+fn tap_by_tap(pass: LinePass) -> LinePass {
+    LinePass { first: [1.0 + 1e-9, 0.0, 0.0, 1.0], ..pass }
+}
+
+/// Taps that all only shift are one list of the pixels they fall on, each
+/// once, by rows, weighed by every tap's share of it: two a pixel apart ½ ·
+/// 1 · ½ of a tap's 2^16; two a pixel and a half apart along and half a
+/// pixel down, a quarter in from the pixels' own places. A pass that turns
+/// or scales has none.
+#[test]
+fn a_straight_pass_lists_the_pixels_its_taps_fall_on() {
+    let at = |x: i32, y: i32, weight: u32| [x as u32, y as u32, weight];
+    assert_eq!(
+        LinePass::along([1.0, 0.0], 2).texels(),
+        Some(vec![at(-1, 0, 32768), at(0, 0, 65536), at(1, 0, 32768)]),
+    );
+    assert_eq!(
+        LinePass::along([1.5, 0.5], 2).texels(),
+        Some(vec![
+            at(-1, -1, 192 * 64),
+            at(0, -1, 64 * 64),
+            at(-1, 0, 192 * 192),
+            at(0, 0, 2 * 64 * 192),
+            at(1, 0, 192 * 192),
+            at(0, 1, 64 * 64),
+            at(1, 1, 192 * 64),
+        ]),
+    );
+    for turned in [
+        tap_by_tap(LinePass::along([1.0, 0.0], 2)),
+        about(MIDDLE, IDENTITY, QUARTER_TURN, 2),
+        about(MIDDLE, QUARTER_TURN, IDENTITY, 2),
+    ] {
+        assert_eq!(turned.texels(), None, "{turned:?}");
+    }
+}
+
+/// Summed pixel by pixel, a line puts what it puts tap by tap, byte for
+/// byte: short and long, at any slant, the most taps there are, one after
+/// another, past every edge.
+#[test]
+fn a_line_puts_the_same_by_its_pixels_as_by_its_taps() {
+    let along = LinePass::along;
+    let lines = [
+        vec![along([1.5, -0.5], 7)],
+        vec![along([0.0, 0.93], MOST_TAPS)],
+        vec![along([0.31, 0.77], 9), along([2.79, 6.93], 9)],
+        vec![along([-0.6, 0.35], 6), along([-3.6, 2.1], 6), along([-21.6, 12.6], 6)],
+    ];
+    let inside = [-100, 10, 250, 200];
+    for passes in lines {
+        let taps: Vec<LinePass> = passes.iter().copied().map(tap_by_tap).collect();
+        for edge in [Edge::Nothing, Edge::Repeat, Edge::Reflect, Edge::Wrap] {
+            let put = |passes: &[LinePass]| {
+                blur_past(LEDGER_TILES, (inside, edge), passes, pattern).expect("blur").words
+            };
+            assert!(put(&passes) == put(&taps), "{passes:?} {edge:?}");
+        }
+    }
+}
+
+/// Where a plate ends does not show in what it holds: a picture is blurred
+/// alike over a plate as large as it is and over one wider, clear past it —
+/// a line and a pass that turns.
+#[test]
+fn a_plate_wider_than_its_picture_blurs_it_alike() {
+    let picture = [-60, 30, 140, 200];
+    let [left, top, right, bottom] = picture;
+    let on = |x: i32, y: i32| (left..right).contains(&x) && (top..bottom).contains(&y);
+    let line = LinePass::along([1.4, -0.7], 5);
+    let turned = about([20.5, 90.5], [0.995, 0.0998, -0.0998, 0.995], IDENTITY, 3);
+    for pass in [line, tap_by_tap(line), turned] {
+        let shown = |x, y| if on(x, y) { pattern(x, y) } else { 0 };
+        let tight = blur(LEDGER_TILES, picture, &[pass], pattern).expect("tight");
+        let wide = blur(LEDGER_TILES, LEDGER_TILES.pixels(), &[pass], shown).expect("wide");
+        for (x, y) in (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y))) {
+            assert_eq!(tight.at(x, y), wide.at(x, y), "{pass:?} at ({x}, {y})");
+        }
+    }
+}
+
+/// 🔬What a line costs over a new project's canvas (2340 × 1654), each the
+/// quickest of nine — by its pixels and tap by tap, the two in turn. Run by
+/// hand: `cargo test --release what_a_line_costs -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_line_costs() {
+    let Rig { engine, blur: line } = rig();
+    let rect = TileRect { x0: 0, y0: 0, columns: 19, rows: 13 };
+    let plate = [0, 0, 2340, 1654];
+    let tiles = tiles(engine, rect, pattern);
+    let took = |passes: &[LinePass]| {
+        let started = std::time::Instant::now();
+        let out = line
+            .run(engine, (&tiles, rect, [Hands::Tiles; 2]), (plate, Edge::Nothing), passes)
+            .expect("blur");
+        crate::testing::done_here(engine).expect("done");
+        drop(out);
+        started.elapsed().as_secs_f64() * 1000.0
+    };
+    // The app's own plan of a length (`lineBoxPlan`): its passes, its taps.
+    for (length, passes, taps) in [(5, 1, 5), (20, 1, 20), (60, 2, 8), (300, 2, 18), (1000, 2, 32)] {
+        for (dx, dy) in [(1.0, 0.0), (0.5, -0.866_025_4), (0.0, 1.0)] {
+            let apart = f64::from(length) / f64::from(taps).powi(passes);
+            let lines: Vec<LinePass> = (0..passes)
+                .map(|pass| {
+                    let step = apart * f64::from(taps).powi(pass);
+                    LinePass::along([dx * step, dy * step], taps as u32)
+                })
+                .collect();
+            let by_tap: Vec<LinePass> = lines.iter().copied().map(tap_by_tap).collect();
+            let mut least = [f64::MAX; 2];
+            for _ in 0..9 {
+                for (least, passes) in least.iter_mut().zip([&lines, &by_tap]) {
+                    *least = least.min(took(passes));
+                }
+            }
+            let [pixels, taps] = least;
+            println!("{length:>5} long along ({dx}, {dy}): {pixels:.2} ms, tap by tap {taps:.2}");
+        }
     }
 }
 
