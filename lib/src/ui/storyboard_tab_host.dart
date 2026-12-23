@@ -1254,6 +1254,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     onLayerOpacityChangeEnd: _rowPresses.commitOpacity,
                     onLayerMarkSelected: _rowPresses.pickMark,
                     layerKindMenu: _rowPresses.kindMenu,
+                    onToggleAttachSynced: _rowPresses.toggleAttachSynced,
                     onOpenLayerColor: (anchorContext, rowId, ofThePair) =>
                         openLayerColorWindow(
                           anchorContext,

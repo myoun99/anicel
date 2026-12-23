@@ -54,6 +54,8 @@ class CameraPathOverlay extends StatefulWidget {
     required this.standing,
     this.printedAt,
     this.toCanvas,
+    this.look = CameraPathLook.own,
+    this.writtenFirst,
   });
 
   /// How large the export writes a camera's work, in its file's pixels
@@ -114,6 +116,14 @@ class CameraPathOverlay extends StatefulWidget {
   /// canvas already.
   final CanvasPoint Function(CanvasPoint point)? toCanvas;
 
+  /// How it is told from another shown with it.
+  final CameraPathLook look;
+
+  /// The path shown with it whose keys' words are written before its own:
+  /// its labels keep clear of them, and of the ones that path keeps clear
+  /// of in turn.
+  final CameraPathOverlay? writtenFirst;
+
   /// [point] of [path] on the screen.
   Offset _place(Offset point) {
     final at = CanvasPoint(x: point.dx, y: point.dy);
@@ -145,6 +155,9 @@ class CameraPathOverlay extends StatefulWidget {
   /// a camera at 1 — else as they are.
   CameraMarkSizes get _shownSizes {
     final printed = printedAt;
+    final sizes = look.ringed
+        ? CameraPathOverlay.sizes.ringed
+        : CameraPathOverlay.sizes;
     return printed == null
         ? sizes
         : sizesOnTheCanvas(
@@ -152,20 +165,30 @@ class CameraPathOverlay extends StatefulWidget {
           ).withWordsOf(sizes).scaledBy(viewport.zoom);
   }
 
-  /// What it draws, in screen pixels.
-  List<SheetMark> get marks {
+  /// What the export writes of it: its trail, and at every key its cross
+  /// and its label, clear of the words already [written]
+  /// ([cameraPathMarks]).
+  Iterable<SheetMark> _keyMarks(List<Rect> written) {
     final (:from, :to) = settings.framesShownAt(playhead);
-    return [
-      ...cameraPathMarks(
-        path,
-        place: _place,
-        sizes: _shownSizes,
-        layer: SheetPaintLayer.picture,
-        from: from,
-        to: to,
-      ),
-      if (standing && settings.show == CameraPathShow.spaceAndTime)
-        ...cameraPathTicks(
+    return cameraPathMarks(
+      path,
+      place: _place,
+      sizes: _shownSizes,
+      layer: SheetPaintLayer.picture,
+      from: from,
+      to: to,
+      written: written,
+    );
+  }
+
+  /// Its crosses in time from frame [from] to [to], clear of the words
+  /// already [written] ([cameraPathTicks]) — none where it shows no time.
+  Iterable<SheetMark> _tickMarks(
+    List<Rect> written, {
+    required int? from,
+    required int? to,
+  }) => standing && settings.show == CameraPathShow.spaceAndTime
+      ? cameraPathTicks(
           path,
           place: _place,
           every: settings.tickEvery,
@@ -175,9 +198,38 @@ class CameraPathOverlay extends StatefulWidget {
           labelSize: tickLabelSize,
           labelGap: tickLabelGap,
           layer: SheetPaintLayer.picture,
+          look: look,
           from: from,
           to: to,
-        ),
+          written: written,
+        )
+      : const [];
+
+  /// Where the words stand that were written before its own
+  /// ([writtenFirst]): at that path's keys, and at the frame the playhead
+  /// stands on — where an anchor's path and its position's always meet.
+  List<Rect> get _wordsFirst {
+    final first = writtenFirst;
+    if (first == null) {
+      return const [];
+    }
+    final before = first._wordsFirst;
+    return [
+      ...before,
+      for (final mark in first._keyMarks(before).followedBy(
+        first._tickMarks(before, from: playhead, to: playhead),
+      ))
+        if (mark is SheetWords) mark.slot,
+    ];
+  }
+
+  /// What it draws, in screen pixels.
+  List<SheetMark> get marks {
+    final (:from, :to) = settings.framesShownAt(playhead);
+    final written = _wordsFirst;
+    return [
+      ..._keyMarks(written),
+      ..._tickMarks(written, from: from, to: to),
     ];
   }
 
@@ -200,6 +252,8 @@ class CameraPathOverlay extends StatefulWidget {
     standing: standing,
     printedZoom: printedAt?.zoom,
     toCanvas: toCanvas,
+    look: look,
+    writtenFirst: writtenFirst?._drawnFrom(context),
     accent: AppColors.accent,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
   );

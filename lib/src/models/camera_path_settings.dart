@@ -21,8 +21,14 @@ enum CameraPathRange {
   aroundPlayhead,
 }
 
-/// How the canvas shows a camera's path — a user preference, not project
-/// data, one for every open project as the onion skin's pegs are.
+/// How the canvas shows a path that keys walk — a user preference, not
+/// project data, one for every open project as the onion skin's pegs are.
+///
+/// 🗣️Kept twice (every-path-is-bent-where-its-key-stands, 유저
+/// 2026-12-20): the camera's path by one ([settings]), and every fx's — a
+/// row's position and anchor point, an effect's points — by another
+/// ([ofFx]). 「그건 카메라행이니까 카메라 행 전용버튼이야. 그거랑
+/// 연관지으려는 이유가 뭐야?」 ↩️One value said both.
 class CameraPathSettings {
   const CameraPathSettings({
     this.show = CameraPathShow.spaceAndTime,
@@ -105,7 +111,11 @@ class CameraPathSettings {
   int get hashCode => Object.hash(show, range, tickEvery, around);
 
   /// The LIVE app-wide value (the workspace colours' idiom): the canvas
-  /// reads it, and the session restores and persists it.
+  /// reads it, and the session restores and persists it — the camera's.
   static final ValueNotifier<CameraPathSettings> settings =
+      ValueNotifier<CameraPathSettings>(const CameraPathSettings());
+
+  /// The fx's, kept the same way.
+  static final ValueNotifier<CameraPathSettings> ofFx =
       ValueNotifier<CameraPathSettings>(const CameraPathSettings());
 }

@@ -23,9 +23,11 @@ void main() {
   group('the segment curve', () {
     test('two straight ramps are time itself', () {
       for (final x in [0.0, 0.1, 0.25, 0.5, 0.8, 1.0]) {
+        expect(progress(linearKeyHandle, linearKeyHandle, x), x);
         expect(
-          progress(linearKeyHandle, linearKeyHandle, x),
-          closeTo(x, 1e-9),
+          progress((influence: 0.7, speed: 1), linearKeyHandle, x),
+          x,
+          reason: 'however far one reaches',
         );
       }
     });
@@ -138,7 +140,7 @@ void main() {
       expect(at(track, 10), 100);
     });
 
-    test('an auto key at a peak stops level there', () {
+    test('an auto key at a peak whose sides are even stops level there', () {
       final track = PropertyTrack<double>()
           .withKey(0, 0)
           .withKey(
@@ -168,22 +170,6 @@ void main() {
       }
     });
 
-    test('an auto key past a peak never climbs over it', () {
-      final track = PropertyTrack<double>()
-          .withKey(0, 0)
-          .withKey(
-            10,
-            100,
-            incoming: KeySide.auto,
-            outgoing: KeySide.auto,
-          )
-          .withKey(20, 50);
-      for (var frame = 10; frame <= 20; frame += 1) {
-        expect(at(track, frame), inInclusiveRange(50, 100));
-      }
-      expect(at(track, 11), greaterThan(99), reason: 'level at the peak');
-    });
-
     test('an auto key in a flat stretch keeps it flat', () {
       final track = PropertyTrack<double>()
           .withKey(0, 5)
@@ -196,16 +182,15 @@ void main() {
 
     test('a value space puts every value at 0 between two equal ones — '
         'there is no line to fall on', () {
-      expect(doubleKeySpace.inverseLerp(5, 5, 9), 0);
+      expect(doubleKeySpace.inverseLerp!(5, 5, 9), 0);
       expect(
-        pointKeySpace.inverseLerp(
+        pointKeySpace.inverseLerp!(
           CanvasPoint(x: 3, y: 4),
           CanvasPoint(x: 3, y: 4),
           CanvasPoint(x: 9, y: 1),
         ),
         0,
       );
-      expect(argbKeySpace.inverseLerp(0xFF102030, 0xFF102030, 0xFFFFFFFF), 0);
     });
 
     test('an auto point on an even run moves like the ramp through it', () {
@@ -247,16 +232,6 @@ void main() {
         ),
         0xFF323232,
       );
-    });
-
-    test('an auto key never throws the curve past the values it joins', () {
-      final track = PropertyTrack<double>()
-          .withKey(0, 0)
-          .withKey(10, 10, incoming: KeySide.auto)
-          .withKey(20, 1000);
-      for (var frame = 0; frame <= 10; frame += 1) {
-        expect(at(track, frame), inInclusiveRange(0, 10));
-      }
     });
 
     test('an auto side at the first or last key is a straight one', () {
@@ -422,6 +397,23 @@ void main() {
         ),
         KeyExit.hold,
       );
+    });
+
+    test('a handle pulled makes an ease of a straight side and of a smooth '
+        'one, and none of a hold; the speed it gives none of, an ease keeps '
+        'and a straight side had: the average', () {
+      const both = KeySideEdit<KeyExit>.pulled(influence: 0.2, speed: -1);
+      const pulled = EaseSide(influence: 0.2, speed: -1);
+      expect(both.applyTo(KeySide.linear), pulled);
+      expect(both.applyTo(KeySide.auto), pulled);
+      expect(both.applyTo(ownEase), pulled);
+      expect(both.applyTo(KeyExit.hold), KeyExit.hold);
+      const along = KeySideEdit<KeyExit>.pulled(influence: 0.2);
+      expect(
+        along.applyTo(KeySide.linear),
+        const EaseSide(influence: 0.2, speed: 1),
+      );
+      expect(along.applyTo(ownEase), ownEase.copyWith(influence: 0.2));
     });
 
     test('a range of keys is written key by key, each keeping what the '

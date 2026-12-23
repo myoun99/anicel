@@ -32,6 +32,9 @@ pub(crate) const NO_PAGE_BYTES: u64 = 4;
 /// One wgpu device and its queue.
 #[derive(Clone)]
 pub struct Engine {
+    /// What the adapter was found by: a screen of the engine's own is made
+    /// on it (`platform::Under`).
+    pub(crate) instance: wgpu::Instance,
     pub(crate) adapter: wgpu::Adapter,
     /// ⛔Private to this type, as the `wgpu::Queue` is to [`Queue`]: a
     /// kernel takes it by [`Engine::device`], which counts the hands that
@@ -99,6 +102,10 @@ pub struct Engine {
     /// clone (`told_body`), so each measured it again — 🔬44 waits for
     /// the GPU a run, every run (the app's plug-in tests, main PC).
     pub(crate) plugin_pace: Arc<OnceLock<crate::kernels::plugin::Pace>>,
+    /// Whether it was opened to bake (`platform::bakes`): what the app
+    /// compiles ahead is made on it, and nothing is timed
+    /// (`Composite::paced`).
+    pub(crate) bakes: bool,
     /// The pool every picture the engine keeps has its tiles in
     /// (kernels/pool's `Pictures`).
     pub(crate) pictures: crate::kernels::pool::Pictures,
@@ -793,6 +800,13 @@ impl Queue {
         }
     }
 
+    /// `taken` — a screen's next picture, drawn on by what was submitted —
+    /// put up on its screen.
+    pub(crate) fn puts_up(&self, taken: wgpu::SurfaceTexture) {
+        self.flush_open();
+        self.queue.present(taken);
+    }
+
     /// The submission the last submit through here was given
     /// ([`Queue::submit_by`]) — none before the first.
     fn submitted_last(&self) -> Option<wgpu::SubmissionIndex> {
@@ -1067,7 +1081,7 @@ impl Engine {
     fn open(luid: u64) -> Option<Self> {
         let instance = platform::instance();
         match platform::adapter_of(&instance, luid)? {
-            Some(adapter) => Self::on(adapter),
+            Some(adapter) => Self::on(instance, adapter),
             None => fail(format!(
                 "no adapter has LUID {luid:#x}: {}",
                 platform::adapters_said(&platform::adapters(&instance)?)
@@ -1083,7 +1097,7 @@ impl Engine {
         if adapters.len() != 1 {
             return fail(format!("{} adapters, not one", adapters.len()));
         }
-        Self::on(adapters.remove(0))
+        Self::on(instance, adapters.remove(0))
     }
 
     /// Opens on the platform's first adapter: cargo's tests', where no
@@ -1153,18 +1167,19 @@ impl Engine {
         match platform::adapters(&instance)?.into_iter().next() {
             Some(adapter) => {
                 let limits = limits(&adapter.limits())?;
-                Self::within(adapter, limits)
+                Self::within(instance, adapter, limits)
             }
             None => fail("no adapter"),
         }
     }
 
-    pub(crate) fn on(adapter: wgpu::Adapter) -> Option<Self> {
+    pub(crate) fn on(instance: wgpu::Instance, adapter: wgpu::Adapter) -> Option<Self> {
         let limits = asked(&adapter.limits())?;
-        Self::within(adapter, limits)
+        Self::within(instance, adapter, limits)
     }
 
     fn within(
+        instance: wgpu::Instance,
         adapter: wgpu::Adapter,
         required_limits: wgpu::Limits,
     ) -> Option<Self> {
@@ -1191,7 +1206,8 @@ impl Engine {
             Ok((device, queue)) => {
                 platform::keep_shaders(&device);
                 platform::let_go_of_shader_ir(&device);
-                let engine = Self::on_device(adapter, device, queue)?;
+                let mut engine = Self::on_device(instance, adapter, device, queue)?;
+                engine.bakes = platform::bakes();
                 let (lost, noting) = (engine.refusals.clone(), engine.refusals.clone());
                 engine.device.set_device_lost_callback(move |reason, message| {
                     lost.lose(format!("{reason:?} {message}").trim_end().to_owned());
@@ -1210,7 +1226,12 @@ impl Engine {
     /// What the device says of itself — its loss, an error no scope caught
     /// — is told to the engine that opened it ([`Self::within`]): a device
     /// has one of each to say it to.
-    fn on_device(adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Option<Self> {
+    fn on_device(
+        instance: wgpu::Instance,
+        adapter: wgpu::Adapter,
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+    ) -> Option<Self> {
         let refusals = Refusals::default();
         let thread = EngineThread::start()?;
         let polls = EngineThread::start()?;
@@ -1257,6 +1278,7 @@ impl Engine {
             compiles: Arc::new(Compiles::of(&device)),
             apart: Apart::default(),
             plugin_pace: Arc::default(),
+            bakes: false,
             pictures: Default::default(),
             work: Default::default(),
             spares,
@@ -1266,6 +1288,7 @@ impl Engine {
             waits_went: WaitsWent::default(),
             posted_refused: PostedRefused::default(),
             blocks: Blocks::default(),
+            instance,
             adapter,
             device,
         })
@@ -1277,7 +1300,12 @@ impl Engine {
     /// are told to this one, which opened it.
     #[cfg(test)]
     pub(crate) fn beside(&self) -> Option<Self> {
-        Self::on_device(self.adapter.clone(), self.device.clone(), self.queue.queue.clone())
+        Self::on_device(
+            self.instance.clone(),
+            self.adapter.clone(),
+            self.device.clone(),
+            self.queue.queue.clone(),
+        )
     }
 
     /// Blocks until the GPU has finished everything submitted, or fails by
@@ -1401,6 +1429,12 @@ impl Engine {
     /// runs on ([`Self::on_thread`]).
     pub(crate) fn is_its_thread(&self) -> bool {
         self.thread.is_here()
+    }
+
+    /// Whether it is timed ([`gpu_engine_timed`]).
+    #[cfg(test)]
+    pub(crate) fn is_timed(&self) -> bool {
+        self.thread.took.timed()
     }
 
     /// What stands in the place of a page a pool gave back

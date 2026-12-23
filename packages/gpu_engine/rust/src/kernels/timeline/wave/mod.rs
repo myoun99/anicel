@@ -7,11 +7,14 @@
 //! lane to say):
 //! - A peak is q16: round(min(|s|, 1) · 65535).
 //! - A strip pixel e's edge stands at bucket (e·256 + lead_q8) · bps · den /
-//!   (frame_q8 · num) — worked out here in u128 ([`edge_of`]), never in the
+//!   (frame_q8 · num) — worked out here in i128 ([`run_of`]), never in the
 //!   shader, so a column is the same whichever tile it falls in.
-//! - A column shows the most of the line through the peaks over its
-//!   stretch; the line runs from the first bucket to the last, and a column
-//!   with none of it shows nothing.
+//! - A bucket is a stretch of the sound, and a column shows the most of the
+//!   buckets any of it lies in; a column in none shows nothing. ↩️The most
+//!   of the straight line through the peaks, each laid at its stretch's
+//!   start: a band rose toward a sound all through the bucket before it,
+//!   some half a frame early (the-waveform-starts-half-a-frame-before-the-
+//!   sound, 2026-12-19).
 //! - A row is covered by how much of it the band overlaps — not the spec's
 //!   reach − distance + ½, which draws a line of half a pixel through
 //!   silence.
@@ -58,21 +61,27 @@ pub(crate) const MOST_LANES: usize = 64;
 /// ⚠️Mine, as [`MOST_LANES`] is: refused past it, not drawn narrower.
 pub(crate) const MOST_ACROSS_Q8: i32 = 1 << 24;
 
-/// A sound's peaks on the GPU, with the table of their range maxima the
-/// pass reads a column's peaks from.
+/// A sound's peaks on the GPU, each lane in a chain of levels the pass reads
+/// a column's most from.
 pub(crate) struct WavePeaks {
     words: wgpu::Buffer,
     lanes: u32,
     buckets: u32,
-    levels: u32,
+    /// How many u16 a lane's chain takes.
+    chain: u32,
 }
 
 impl WavePeaks {
-    /// `lanes`' peaks (q16), uploaded with level k of each lane's table —
-    /// the most of the 2^k buckets from each bucket — up to the largest 2^k
-    /// a lane holds. None, with the last error, for no lane, an empty one,
-    /// lanes of different lengths, more than [`MOST_LANES`], or a table
-    /// past what the device binds.
+    /// `lanes`' peaks (q16), uploaded a chain a lane: its buckets, then a
+    /// level over them, each block the most of two of the level below —
+    /// the last alone where that has an odd count — and so on up to one.
+    /// Twice the buckets in all. ↩️The most of the 2^k buckets from every
+    /// bucket, for every k: half an hour of stereo would take 43 MB of it
+    /// at 300 buckets a second, where its chain takes 4.
+    ///
+    /// None, with the last error, for no lane, an empty one, lanes of
+    /// different lengths, more than [`MOST_LANES`], or chains past what the
+    /// device binds.
     pub(crate) fn new(engine: &Engine, lanes: &[&[u16]]) -> Option<Self> {
         let Some(buckets) = lanes.first().map(|lane| lane.len()) else {
             return fail("a sound with no lane has no waveform".to_owned());
@@ -83,27 +92,26 @@ impl WavePeaks {
         if lanes.len() > MOST_LANES {
             return fail(format!("{} lanes is more than {MOST_LANES}", lanes.len()));
         }
-        let levels = buckets.ilog2() as usize + 1;
-        let bytes = (lanes.len() * levels * buckets).div_ceil(2) * 4;
+        let chain = chain_of(buckets);
+        let bytes = (lanes.len() * chain).div_ceil(2) * 4;
         let most = engine.device().limits().max_storage_buffer_binding_size as usize;
         if bytes > most {
-            return fail(format!("a table of {bytes} bytes is past the {most} bound"));
+            return fail(format!("chains of {bytes} bytes are past the {most} bound"));
         }
-        let mut table: Vec<u16> = Vec::with_capacity(lanes.len() * levels * buckets);
+        let mut chains: Vec<u16> = Vec::with_capacity(lanes.len() * chain);
         for lane in lanes {
-            let start = table.len();
-            table.extend_from_slice(lane);
-            for level in 1..levels {
-                let below = start + (level - 1) * buckets;
-                let half = 1 << (level - 1);
-                for i in 0..buckets {
-                    // Past the last whole block a level holds no query.
-                    let next = table[below + (i + half).min(buckets - 1)];
-                    table.push(table[below + i].max(next));
+            let mut below = chains.len();
+            chains.extend_from_slice(lane);
+            while chains.len() - below > 1 {
+                let level = chains.len();
+                for at in (below..level).step_by(2) {
+                    let next = if at + 1 < level { chains[at + 1] } else { 0 };
+                    chains.push(chains[at].max(next));
                 }
+                below = level;
             }
         }
-        let words: Vec<u8> = table
+        let words: Vec<u8> = chains
             .chunks(2)
             .map(|pair| pair[0] as u32 | (*pair.get(1).unwrap_or(&0) as u32) << 16)
             .flat_map(|word| word.to_le_bytes())
@@ -113,9 +121,21 @@ impl WavePeaks {
             words,
             lanes: lanes.len() as u32,
             buckets: buckets as u32,
-            levels: levels as u32,
+            chain: chain as u32,
         })
     }
+}
+
+/// How many u16 the chain over `buckets` takes: them, and half as many
+/// again, rounded up, level over level to one.
+fn chain_of(buckets: usize) -> usize {
+    let mut level = buckets;
+    let mut chain = buckets;
+    while level > 1 {
+        level = level.div_ceil(2);
+        chain += level;
+    }
+    chain
 }
 
 /// Where a strip shows its sound, and how: what WaveformPainter takes, in
@@ -164,23 +184,24 @@ fn fault_in(view: &WaveView) -> Option<String> {
     None
 }
 
-/// Where strip pixel `e`'s edge stands in a lane of `buckets`: the bucket,
-/// and how far on toward the next, q16 (rounded down) — held to the first
-/// and the last bucket.
-fn edge_of(view: &WaveView, buckets: u32, e: i64) -> [u32; 2] {
-    let lead_q8 = view.leading_frames as i64 * view.frame_q8 as i64;
-    let numer = (e * 256 + lead_q8) as i128
-        * view.buckets_per_second as i128
-        * view.fps.1 as i128;
-    let denom = view.frame_q8 as i128 * view.fps.0 as i128;
-    if numer <= 0 {
+/// The buckets strip pixel `e`'s column lies in, of a lane of `buckets`: the
+/// first, and the one past the last — the same where it lies in none, past
+/// either end of the sound or of the strip.
+fn run_of(view: &WaveView, buckets: u32, e: i64) -> [u32; 2] {
+    if !(0..view.length as i64).contains(&e) {
         return [0, 0];
     }
-    let bucket = numer / denom;
-    if bucket >= (buckets - 1) as i128 {
-        return [buckets - 1, 0];
-    }
-    [bucket as u32, (((numer % denom) << 16) / denom) as u32]
+    let lead_q8 = view.leading_frames as i64 * view.frame_q8 as i64;
+    // Where an edge stands, as a fraction over `pace` buckets.
+    let edge = |e: i64| {
+        (e * 256 + lead_q8) as i128 * view.buckets_per_second as i128 * view.fps.1 as i128
+    };
+    let pace = view.frame_q8 as i128 * view.fps.0 as i128;
+    let held = |bucket: i128| bucket.clamp(0, buckets as i128) as u32;
+    [
+        held(edge(e).div_euclid(pace)),
+        held((edge(e + 1) + pace - 1).div_euclid(pace)),
+    ]
 }
 
 /// A sound a batch lays over a tile: `peaks` over what `tile` holds as
@@ -194,7 +215,7 @@ pub(crate) struct Waved<'a> {
 /// A waveform tile's pass, one pipeline per texture format it has been run
 /// on.
 pub(crate) struct WaveTile {
-    /// The plane a batch's words and edges lie on, a part a sound.
+    /// The plane a batch's words and runs lie on, a part a sound.
     work: Work,
     /// What a tile holds is read from as the band is laid over it, one a
     /// format, as big as the largest tile it has held: the batch copies
@@ -291,7 +312,7 @@ impl WaveTile {
 
     /// Encodes each of `waved` on `encoder`, in order: the tile copied to
     /// its under, then a pass laying the band over it — each sound's words
-    /// and edges a part of the one plane the batch's passes share
+    /// and runs a part of the one plane the batch's passes share
     /// ([`Work`], [`range`]); the caller submits, and what reads a tile
     /// after comes after it on the same queue. None, with the last error,
     /// for a view it refuses or a batch past what the device binds: nothing
@@ -331,7 +352,7 @@ impl WaveTile {
                 view.vertical as u32,
                 peaks.lanes,
                 peaks.buckets,
-                peaks.levels,
+                peaks.chain,
                 view.across_q8 as u32,
                 scale_q8,
                 view.rgba,
@@ -341,17 +362,14 @@ impl WaveTile {
             ] {
                 bytes.extend(value.to_le_bytes());
             }
-            let edges_at = aligned(&mut bytes, align);
+            let runs_at = aligned(&mut bytes, align);
             let along = if view.vertical { tile.height() } else { tile.width() };
-            // A column past either end of the strip has its two edges at
-            // the same place, and shows nothing of the band.
-            for x in 0..=along as i64 {
-                let e = (view.along0 as i64 + x).clamp(0, view.length as i64);
-                for word in edge_of(view, peaks.buckets, e) {
+            for x in 0..along as i64 {
+                for word in run_of(view, peaks.buckets, view.along0 as i64 + x) {
                     bytes.extend(word.to_le_bytes());
                 }
             }
-            parts.push((words_at..edges_at, edges_at..bytes.len() as u64));
+            parts.push((words_at..runs_at, runs_at..bytes.len() as u64));
         }
         let groups: Vec<(u32, u32)> = waved
             .iter()
@@ -371,7 +389,7 @@ impl WaveTile {
         }
         let plane = self.work.of(engine, bytes.len() as u64);
         engine.queue.write_buffer(&plane, 0, &bytes);
-        for ((((wave, (words, edges)), pipeline), under), groups) in
+        for ((((wave, (words, runs)), pipeline), under), groups) in
             waved.iter().zip(parts).zip(&pipelines).zip(&unders).zip(groups)
         {
             encoder.copy_texture_to_texture(
@@ -397,7 +415,7 @@ impl WaveTile {
                         },
                         wgpu::BindGroupEntry {
                             binding: 2,
-                            resource: range(&plane, edges),
+                            resource: range(&plane, runs),
                         },
                         wgpu::BindGroupEntry {
                             binding: 3,

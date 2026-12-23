@@ -7,11 +7,11 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/onion_skin_settings.dart';
 import '../../models/project.dart';
-import '../../services/commands/link_mirror.dart' show conteHeadTargets;
+import '../../services/commands/link_mirror.dart' show headMirrorRows;
 import '../../services/cut_frame_composite_plan.dart'
     show CutFrameCompositeGhost, rowEffectsAt;
 import '../../services/onion_skin_plan.dart';
-import '../../services/project_lookup.dart' show layerAnywhereOrNull;
+import '../../services/project_lookup.dart' show cutIdOfLayer, layerAnywhereOrNull;
 import '../timeline/timeline_drag_preview.dart'
     show TimelineDragPreview, cutShowingDragPreview;
 import 'session_roles.dart';
@@ -79,20 +79,26 @@ class OnionSkin {
   bool isLayerOnionSkinEnabled(LayerId layerId) =>
       _ghosting.contains(layerId);
 
-  /// The rows whose onion is ONE with [layerId]'s: a row of its track's
-  /// conte, the rows at its place of the conte in every cut of the track
-  /// ([conteHeadTargets]); any other row, itself alone.
+  /// The rows whose onion is ONE with [layerId]'s: every row that wears its
+  /// head ([headMirrorRows]) — its self in each 겸용 cut, and, of a row of
+  /// its track's conte, the rows at its place of the conte in every cut of
+  /// the track — and itself alone where it wears none but its own.
+  ///
+  /// 🗣️F-743 (유저 2026-12-22) had every button of a linked cut's row be one
+  /// with its twin's, the eye alone aside (F-278: 「보이기만 독립적으로」).
   ///
   /// 🗣️I-89-Q22 (유저 2026-10-16): 「어니언도 콘티행 기본적으로 버튼
   /// 글로벌이니까 넣음」 — the conte panel draws the row once for every cut,
   /// and its onion with it. ⛔Not a set written once per cut: a conte born
   /// into a cut afterwards wears the row's onion as it wears its head,
   /// because the set is READ through the row ([_ghosting]).
-  List<LayerId> _onionRowsOf(LayerId layerId) =>
-      switch (conteHeadTargets(_project.repository.requireProject(), layerId)) {
-        [] => [layerId],
-        final rows => [for (final row in rows) row.layerId],
-      };
+  List<LayerId> _onionRowsOf(LayerId layerId) {
+    final project = _project.repository.requireProject();
+    return switch (cutIdOfLayer(project, layerId)) {
+      null => [layerId],
+      final cutId => headMirrorRows(project, cutId: cutId, layerId: layerId),
+    };
+  }
 
   /// [layerIds] with every row whose onion is one with an entry of it
   /// ([_onionRowsOf]) — what ghosts — read again only when the set or the

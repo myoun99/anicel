@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show immutable;
 
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
+import '../core/color_change.dart';
 import '../core/color_matrix.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_effect.dart';
@@ -107,6 +108,9 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
           a.toDouble(),
         );
         (r, g, b) = (filtered.r, filtered.g, filtered.b);
+        a = _byte(filtered.a);
+      } else if (part is _ChangePart) {
+        (r, g, b) = _changed((r, g, b), part.change, effect.effectOpacity);
       }
     } else if (!key.isNoOp) {
       runInput ??= a;
@@ -117,6 +121,20 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
 }
 
 int _byte(double channel) => channel.round().clamp(0, 255);
+
+/// [colour] through [change], laid over what it was at [share] of it — on
+/// the engine's 16-bit scale, as its op runs it.
+(double, double, double) _changed(
+  (double, double, double) colour,
+  ColorChange change,
+  double share,
+) {
+  final (r, g, b) = colour;
+  int wide(double channel) => (channel * 257).round().clamp(0, 65535);
+  final made = change.through(wide(r), wide(g), wide(b));
+  double laid(double was, int is_) => was + (is_ / 257 - was) * share;
+  return (laid(r, made.red), laid(g, made.green), laid(b, made.blue));
+}
 
 /// What ONE sampled effect is to a paint — the one place each kind's paint
 /// is written (I-132 「fx 하나 = 한 곳」): a colour matrix, a spatial filter, or
@@ -137,8 +155,17 @@ final class _ColourPart extends _PaintPart {
   /// Whether it recolours the pixels as they SHOW — what the effects before
   /// it made, cut to what a pixel holds. Such a colour is never folded onto
   /// the one before: the fold carries a brightening past white, and white
-  /// itself came out past the sub colour ([EffectKind.layerColor]).
+  /// itself came out past the sub colour ([EffectKind.layerColor], a
+  /// [EffectKind.tint] or [EffectKind.fill] at part of its strength).
   final bool ofWhatShows;
+}
+
+/// A colour changed where it is chosen, by a measure no matrix holds: an
+/// op of its own ([PaintedChange]).
+final class _ChangePart extends _PaintPart {
+  const _ChangePart(this.change);
+
+  final ColorChange change;
 }
 
 /// The part a paint carries past colour: a Gaussian.
@@ -228,6 +255,45 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
         saturation: effect.parameter('saturation'),
         lightness: effect.parameter('lightness'),
       ),
+    ),
+    EffectKind.changeColor => _changePart(
+      ColorChange.by(
+        chosen: effect.color('colorToChange'),
+        // The words of Match Colors, in order.
+        choice: ColorChoice.values[effect.parameter('matchColors').round()],
+        tolerance: effect.parameter('matchingTolerance') / 100,
+        softness: effect.parameter('matchingSoftness') / 100,
+        hueDegrees: effect.parameter('hueTransform'),
+        lightness: effect.parameter('lightnessTransform') / 100,
+        saturation: effect.parameter('saturationTransform') / 100,
+        inverted: effect.flag('invertColorCorrectionMask'),
+        // The words of View, in order: the picture, the mask.
+        showsTheChoice: effect.parameter('changeColorView').round() == 1,
+      ),
+    ),
+    EffectKind.changeToColor => _changePart(_changeToColor(effect)),
+    // AE's cuts to what a pixel holds between two effects, and a white
+    // brightened past white would come out past the colour white goes to —
+    // as under a layer colour ([_ColourPart.ofWhatShows]).
+    EffectKind.tint => _colourPart(
+      effect,
+      lerpColorMatrixFromIdentity(
+        layerColorMatrix(
+          main: effect.color('mapBlackTo'),
+          sub: effect.color('mapWhiteTo'),
+          luminance: rec601Luminance,
+        ),
+        effect.parameter('amountToTint') / 100,
+      ),
+      ofWhatShows: true,
+    ),
+    EffectKind.fill => _colourPart(
+      effect,
+      fillMatrix(
+        effect.color('fillColor'),
+        opacity: effect.parameter('fillOpacity') / 100,
+      ),
+      ofWhatShows: true,
     ),
     EffectKind.layerColor => _ColourPart(
       layerColorMatrix(
@@ -341,17 +407,45 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
   return _PluginPart(reach: math.min(math.max(0, reach).toDouble(), across));
 }
 
+_PaintPart _changePart(ColorChange change) =>
+    change.changesNothing ? const _NoPart() : _ChangePart(change);
+
+/// fx Change to Color's change. Its tolerances are a percent of 2, as After
+/// Effects keeps them.
+ColorChange _changeToColor(ResolvedLayerEffect effect) {
+  // The words of Change, in order: Hue; Hue & Lightness; Hue & Saturation;
+  // Hue, Lightness & Saturation.
+  final what = effect.parameter('changeWhat').round();
+  return ColorChange.to(
+    from: effect.color('changeFrom'),
+    to: effect.color('changeTo'),
+    hueTolerance: effect.parameter('hueTolerance') / 50,
+    lightnessTolerance: effect.parameter('lightnessTolerance') / 50,
+    saturationTolerance: effect.parameter('saturationTolerance') / 50,
+    softness: effect.parameter('changeSoftness') / 100,
+    light: what == 1 || what == 3,
+    saturated: what == 2 || what == 3,
+    // The words of Change By, in order: Setting, Transforming.
+    transforms: effect.parameter('changeBy').round() == 1,
+    showsTheChoice: effect.flag('viewCorrectionMatte'),
+  );
+}
+
 /// A colour kind's [matrix] at [effect]'s opacity
 /// ([ResolvedLayerEffect.effectOpacity]): the matrix itself where it lays
 /// all it makes, else the blend with the identity — its mix folded in, as
-/// an adjustment's is ([lerpColorMatrixFromIdentity]). A colour kind keeps
-/// alpha, so the fold is the mix wherever the matrix leaves a pixel in
-/// range, as AE's float mix is everywhere; where it would clip, the fold
-/// mixes before the clip.
-_ColourPart _colourPart(ResolvedLayerEffect effect, List<double> matrix) {
+/// an adjustment's is ([lerpColorMatrixFromIdentity]) — the mix wherever
+/// the matrix leaves a pixel in range, as AE's float mix is everywhere;
+/// where it would clip, the fold mixes before the clip.
+_ColourPart _colourPart(
+  ResolvedLayerEffect effect,
+  List<double> matrix, {
+  bool ofWhatShows = false,
+}) {
   final opacity = effect.effectOpacity;
   return _ColourPart(
     opacity >= 1 ? matrix : lerpColorMatrixFromIdentity(matrix, opacity),
+    ofWhatShows: ofWhatShows,
   );
 }
 
@@ -388,6 +482,15 @@ final class PaintedColour extends PaintedEffect {
   final List<double> matrix;
 }
 
+/// fx Change Color or Change to Color ([ColorChange]): what the engine runs
+/// (`Op::Change`, composite_tree_plan.dart). It works on what shows, so no
+/// colour before it is folded into it, nor one after.
+final class PaintedChange extends PaintedEffect {
+  const PaintedChange(this.change);
+
+  final ColorChange change;
+}
+
 /// fx Gaussian Blur at a draw's scale ([_blurPart]) as the engine takes it:
 /// its sigma each way, how far each way it reaches past a pixel
 /// ([blurSpreadForRadius]), and whether it repeats its input's edge — the
@@ -417,13 +520,16 @@ final class GaussianBlur extends PaintedEffect {
   /// this, till the Flutter chain went (the-flutter-fx-chain-is-a-second-chain).
   final BlurEdge edge;
 
-  /// How far past its input it paints: the farther way's reach.
-  double get reach => math.max(reachX, reachY);
+  /// How far past its input it paints: the farther way's whole pixels.
+  double get reach {
+    final (x, y) = wholeReach;
+    return math.max(x, y).toDouble();
+  }
 
   /// The whole pixels its spread touches each way: how far the engine's
-  /// weights reach either side of a pixel, and so how far past what it
-  /// reads a chain puts it — one answer for both, or a reach put short
-  /// leaves its last pixels out.
+  /// weights reach either side of a pixel, and so how far past its input it
+  /// paints ([reach]) — one answer for both, or a reach put short leaves
+  /// its last pixels out.
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
 }
 
@@ -468,15 +574,22 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
         } else {
           painted.add(PaintedColour(next));
         }
+      case _ChangePart(:final change):
+        painted.addAll(_mixedIn(PaintedChange(change), effect));
       case _SpatialPart(:final blur):
-        painted.add(blur);
-        if (effect.effectOpacity case final share when share < 1) {
-          painted.add(PaintedMix(share));
-        }
+        painted.addAll(_mixedIn(blur, effect));
     }
   }
   return painted;
 }
+
+/// [made] of [effect], and its mix where it lays less than all of it.
+List<PaintedEffect> _mixedIn(PaintedEffect made, ResolvedLayerEffect effect) =>
+    [
+      made,
+      if (effect.effectOpacity case final share when share < 1)
+        PaintedMix(share),
+    ];
 
 /// A directional blur: a step of passes along its way.
 _PaintPart _directionalBlurPart(ResolvedLayerEffect effect) {
@@ -885,11 +998,12 @@ double _reachOf(List<PaintedEffect> painted) => painted.fold(
   (reach, each) => each is GaussianBlur ? reach + each.reach : reach,
 );
 
-/// Whether [painted] changes a pixel: a Gaussian does, a colour where it is
-/// not the identity — and a mix lays over what one of those made.
+/// Whether [painted] changes a pixel: a Gaussian and a colour change do, a
+/// colour where it is not the identity — and a mix lays over what one of
+/// those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
-    GaussianBlur() => true,
+    GaussianBlur() || PaintedChange() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
     PaintedMix() => false,
   },

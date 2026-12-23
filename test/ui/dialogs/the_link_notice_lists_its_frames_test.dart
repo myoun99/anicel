@@ -11,10 +11,16 @@ import '../../helpers/text_finders.dart';
 void main() {
   const list = ValueKey<String>('app-notice-details-list');
 
-  Future<void> pump(WidgetTester tester, List<String> targets) async {
+  Future<void> pump(
+    WidgetTester tester,
+    List<String> targets, {
+    LinkSubject subject = LinkSubject.frames,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: FrameNameConflictDialog(targets: targets)),
+        home: Scaffold(
+          body: FrameNameConflictDialog(targets: targets, subject: subject),
+        ),
       ),
     );
     await tester.pump();
@@ -37,6 +43,56 @@ void main() {
       find.text('${AppText.strings.frameNameConflictListHeading} (2)'),
       findsOneWidget,
     );
+  });
+
+  for (final (subject, :title, :body, :heading) in [
+    (
+      LinkSubject.frames,
+      title: 'Frame name already exists',
+      body: AppText.strings.frameNameConflictBody,
+      heading: 'Frames to link',
+    ),
+    (
+      LinkSubject.pastedFrames,
+      title: 'Frame name already exists',
+      body: AppText.strings.linkedPasteConflictBody,
+      heading: 'Frames to link',
+    ),
+    (
+      LinkSubject.keys,
+      title: 'Key name already exists',
+      body: AppText.strings.keyNameConflictBody,
+      heading: 'Rows the keys are on',
+    ),
+  ]) {
+    testWidgets('of ${subject.name} it speaks their own words', (tester) async {
+      await pump(tester, const ['1 · V1'], subject: subject);
+
+      for (final words in [title, body, '$heading (1)']) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
+    });
+  }
+
+  testWidgets('an offer handed no name taken asks nothing, and takes neither '
+      'answer', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final took = <String>[];
+
+    await offerLink<String>(
+      tester.element(find.byType(Scaffold)),
+      null,
+      onConflict: (
+        subject: (_) => LinkSubject.frames,
+        lines: (_) => const ['1 · A · 2'],
+        join: (_) => took.add('join'),
+        decline: () => took.add('decline'),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(FrameNameConflictDialog), findsNothing);
+    expect(took, isEmpty);
   });
 
   testWidgets('one frame is a list of one', (tester) async {

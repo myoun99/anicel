@@ -67,6 +67,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_lane_key_picked.dart';
 import '../../helpers/a_row_by_its_name.dart';
 import '../../helpers/conte_track_fixture.dart';
 import '../../helpers/drawn_shapes.dart';
@@ -220,6 +221,21 @@ void main() {
     return session;
   }
 
+  /// The lanes' hooks a pick is read by — [selection] — and nothing told.
+  TimelineLaneRangeHooks picksReadFrom(
+    ValueListenable<TimelineLaneSelection?> selection,
+  ) => TimelineLaneRangeHooks(
+    selection: selection,
+    onSelectUpdate: (_, _, _, _, _) {},
+    onTapAt: (_, _, _) {},
+    onTapClear: () {},
+    moveLands: (_) => true,
+    onMoveBegin: () => false,
+    onMoveUpdate: (_, {stretch, values, landings}) {},
+    onMoveEnd: () {},
+    onMoveCancel: () {},
+  );
+
   Finder graphOf(String key) =>
       find.byKey(ValueKey<String>('storyboard-lane-graph-$key'));
 
@@ -258,17 +274,7 @@ void main() {
     final session = await pump(
       tester,
       project(),
-      laneRange: TimelineLaneRangeHooks(
-        selection: picked,
-        onSelectUpdate: (_, _, _, _, _) {},
-        onTapAt: (_, _, _) {},
-        onTapClear: () {},
-        moveLands: (_) => true,
-        onMoveBegin: () => false,
-        onMoveUpdate: (_, {stretch, values, landings}) {},
-        onMoveEnd: () {},
-        onMoveCancel: () {},
-      ),
+      laneRange: picksReadFrom(picked),
     );
     const band = ValueKey<String>('storyboard-lane-range-selection');
     expect(find.byKey(band), findsOneWidget, reason: 'fixture: a lane\'s');
@@ -792,6 +798,8 @@ void main() {
     final fxKey = laneGroupKey(carrier, effectGroupLaneId(blur));
     final blurred = LayerEffect.defaults(id: blur, kind: EffectKind.blur);
     final blurriness = blurred.parameters['blurriness']!;
+    final picked = ValueNotifier<TimelineLaneSelection?>(null);
+    addTearDown(picked.dispose);
     final session = await pump(
       tester,
       project(
@@ -821,9 +829,11 @@ void main() {
         open: {seKey: const LaneGraph(), fxKey: const LaneGraph()},
       ),
       laneEdits: true,
+      laneRange: picksReadFrom(picked),
     );
     Track track() => session.repository.requireProject().tracks.single;
-    // The one handle [key]'s graph shows — its key on 0, leaving — pulled.
+    // The one handle [key]'s graph shows with its key on 0 picked — that
+    // key's, leaving — pulled.
     Future<void> pull(String key) async {
       await tester.ensureVisible(graphOf(key));
       await tester.pumpAndSettle();
@@ -838,6 +848,10 @@ void main() {
           tester.widget<CustomPaint>(paint).painter!
               as TimelineLaneGraphPainter;
       final box = tester.renderObject<RenderBox>(paint);
+      final line = painter.own.singleWhere(
+        (line) => line.lane.keyedFrames.contains(0),
+      );
+      picked.value = laneKeyPicked(line.layer.id, line.lane.laneId, 0);
       final handle = painter.handlesIn(box.size).single;
       expect((handle.frame, handle.leaving), (0, true), reason: '⛔전제');
       final gesture = await tester.startGesture(

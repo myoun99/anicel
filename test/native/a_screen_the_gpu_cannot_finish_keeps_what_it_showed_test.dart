@@ -51,13 +51,14 @@ void main() {
     surface.free();
   });
 
-  TextureLayer presented(void Function() draw) =>
-      screen.presented(
-            (_, _) => draw(),
-            drawnFor: const Object(),
-            place: (from: (_) => Offset.zero, devicePixelRatio: 1),
-          )
-          as TextureLayer;
+  TextureLayer presented(void Function() draw) {
+    screen.texture!.present((_) => draw());
+    return EngineScreenTexture.layerOf(screen.texture!, (
+          from: (_) => Offset.zero,
+          devicePixelRatio: 1,
+        ))
+        as TextureLayer;
+  }
 
   test('a frame that failed is shown as the one before it, by name', () {
     final failure = StateError('the GPU did not finish within 30s');

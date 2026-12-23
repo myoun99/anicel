@@ -3580,6 +3580,21 @@ class GpuPlan implements _OfAnEngine {
     ),
   );
 
+  /// Adds to effect chain [chain] the colour change of [change] — its
+  /// twelve words, a word below nothing as the i32 it is.
+  void chainChange(int chain, List<int> change) {
+    if (change.length != 12) {
+      throw ArgumentError('a colour change of ${change.length} words, not 12');
+    }
+    _checked(
+      using((arena) {
+        final words = arena<Uint32>(change.length)
+          ..asTypedList(change.length).setAll(0, change);
+        return rust.planChainChange(_plan, chain, words);
+      }),
+    );
+  }
+
   /// Adds to effect chain [chain] its mix: what the op before put laid
   /// against what that op was handed — or, where [head], what the chain
   /// was: an adjustment's — at [mix] (65535 whole), and at each pixel as
@@ -4144,9 +4159,6 @@ class GpuHeldChains implements _OfAnEngine {
   @override
   final GpuEngine _engine;
 
-  /// The engine whose plans name it.
-  GpuEngine get engine => _engine;
-
   Pointer<rust.HeldChains> get _held => _given.ofIt;
   final _Held<rust.HeldChains> _given;
 
@@ -4649,6 +4661,82 @@ class GpuSheets implements _OfAnEngine {
   void free() {
     _unfreed.remove(this);
     rust.shownFree(_given.letGo());
+  }
+}
+
+/// A screen of the engine's own beneath the app's window
+/// (rust/src/platform/under.rs): a picture shown on it is seen from the
+/// compositor's next frame on, in no frame of Flutter's — wherever Flutter
+/// lays nothing over it.
+class GpuUnder implements _OfAnEngine {
+  /// One on [_engine], showing nothing yet. ⛔Refused where the platform has
+  /// none or the app shows no window ([GpuRefused]).
+  GpuUnder(this._engine) : _given = _Held(_made(_engine), _name) {
+    _unfreed.add(this);
+  }
+
+  static Pointer<rust.Under> _made(GpuEngine engine) {
+    final made = rust.underNew(engine._engine);
+    if (made == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    return made;
+  }
+
+  static const String _name = 'a screen beneath the window';
+
+  @override
+  final GpuEngine _engine;
+
+  final _Held<rust.Under> _given;
+
+  static final _unfreed = <GpuUnder>{};
+
+  /// How many are not freed: what the tests that show the app's window ask
+  /// as they end — in any other none can be made.
+  @visibleForTesting
+  static int get debugLive => _unfreed.length;
+
+  /// [picture] seen on it, its corner at ([x], [y]) of the window's own
+  /// pixels: copied whole as it stands once what was handed over before
+  /// has drawn it, so it may be drawn on again at once. Waited for by none;
+  /// a failure is told by the next [GpuEngine.done].
+  void show(GpuSurface picture, int x, int y) => rust.underShow(
+    _engine._engine,
+    _given.ofIt,
+    _engine._its(picture)._surface,
+    x,
+    y,
+  );
+
+  /// Nothing seen on it till it is shown on again; waited for as [show] is.
+  void hide() => rust.underHide(_engine._engine, _given.ofIt);
+
+  /// Whether what is shown on it from here on is what the app's window
+  /// shows there, read off this app's own window as the compositor has it:
+  /// told as soon as what is drawn on it tells, however long that takes —
+  /// a line as good as its paper does not. True as well where the look is
+  /// given up, for the next one or as this is freed.
+  Future<bool> look() {
+    final seen = Completer<bool>();
+    rust.underLook(
+      _engine._engine,
+      _given.ofIt,
+      _looks.told,
+      _looks.kept(seen),
+    );
+    return seen.future;
+  }
+
+  /// The looks on their way ([look]).
+  static final _looks = _Told<Completer<bool>>(
+    (_, seen, isSeen) => seen.complete(isSeen),
+  );
+
+  /// Frees it, behind what it was shown before.
+  void free() {
+    _unfreed.remove(this);
+    rust.underFree(_given.letGo());
   }
 }
 
@@ -8051,13 +8139,9 @@ final class GpuWavePeaks implements Finalizable, _OfAnEngine {
           throw GpuRefused(_lastError());
         }
         final kept = GpuWavePeaks._(engine, made, peaks.length, buckets);
-        // Its table's bytes (rust WavePeaks::new): a level a doubling of
-        // the buckets it holds the most of.
-        _freed.attach(
-          kept,
-          made.cast(),
-          externalSize: count * buckets.bitLength * 2,
-        );
+        // Its chains' bytes (rust WavePeaks::new): the buckets, and as many
+        // again in the levels over them.
+        _freed.attach(kept, made.cast(), externalSize: count * 2 * 2);
         return kept;
       });
 

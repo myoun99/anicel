@@ -66,6 +66,8 @@ import 'timeline_grid_metrics.dart' show timelineFirstOnStride;
 import 'timeline_grid_screen.dart';
 import 'timeline_grid_tile_picture.dart' show TimelineGridTilePicture;
 import 'timeline_grid_tile_store.dart';
+import 'timeline_row_built_to.dart'
+    show TimelineRowBuiltTo, timelineRowBuiltTo;
 import 'timeline_se_row_visual.dart' show TimelineRowSounds;
 import '../effective_device_pixel_ratio.dart';
 import '../repaint_props.dart';
@@ -841,7 +843,12 @@ class TimelineRowCellsPainter extends CustomPainter
     // cell at [to]. Paper that stopped at [to] left that pixel part-covered —
     // a line of ground wherever two tiles of one block met. The lines below
     // reach through [to] for the same sliver.
-    close(to < frameEndIndexExclusive && joins(to, lookAt(to)) ? to + 1 : to);
+    // ⛔Where the row is cut ([TimelineFrameGeometry.rowDrawsTo]), never
+    // where the axis ends: a block runs on past that — a sound of the track
+    // past its cut — and a tile that stopped short there left the line where
+    // the axis grew on (2026-12-22).
+    final runsOn = to < geometry.value.rowDrawsTo(windowBucket);
+    close(runsOn && joins(to, lookAt(to)) ? to + 1 : to);
 
     final lines = <({Rect rect, Color color})>[];
     if (blockFrameLines) {
@@ -1102,31 +1109,33 @@ class TimelineRowCellsPainter extends CustomPainter
   }
 
   /// The tile grid's spans under [window], in order (`shown`), and the one
-  /// past each edge a paint keeps warm (`ahead`) — none from the
-  /// [builtFrames] the axis ends at on — the grid rides the SHARED window
-  /// policy ([timelineFrameWindowSpanFor], UI-R18 O7 T2).
+  /// past each edge a paint keeps warm (`ahead`) — none past both the
+  /// [builtFrames] the axis ends at and the row's last block, where it is
+  /// blank — the grid rides the SHARED window policy
+  /// ([timelineFrameWindowSpanFor], UI-R18 O7 T2).
   ///
   /// 🗣️a-live-dock-frame-costs-a-whole-draw-Q8: a row with a window draws
   /// it whole ([TimelineFrameGeometry.rowDrawnFrames]), so its last tile is
-  /// a span like every other, not one cut where the axis ends; and a span
-  /// the axis ends before holds nothing a row draws, so it is asked for
-  /// nothing.
-  /// What a runway's growth reaches past the end is blank either way, and
-  /// no row is painted again for it. ↩️The last tile was cut at the axis'
-  /// end — a growth asked for it again. A row with no window still cuts it
-  /// there: it draws every frame up to the end.
+  /// a span like every other, not one cut where the axis ends, and no row
+  /// is painted again for a runway's growth: what it reaches is blank, or
+  /// drawn already. ↩️The last tile was cut at the axis' end — a growth
+  /// asked for it again. ↩️And then no span was asked for past that end,
+  /// where an S row holds the sounds after the cut's: a growth into the next
+  /// span showed none of them. A row with no window still cuts its last tile
+  /// at the end: it draws every frame up to it.
   ({List<(int, int)> shown, List<(int, int)> ahead}) _tileGridIn(
     ({int startIndex, int endIndexExclusive}) window,
     int builtFrames,
   ) {
     final span = timelineFrameWindowSpanFor(frameCellExtent);
-    final cut = geometry.value.rowDrawsItsWindow(windowBucket)
-        ? null
+    final windowed = geometry.value.rowDrawsItsWindow(windowBucket);
+    final blankFrom = windowed
+        ? math.max(builtFrames, _cellEdges.last)
         : builtFrames;
     (int, int)? spanAt(int tile) {
       final start = tile * span;
-      final end = math.min(start + span, cut ?? start + span);
-      return start < 0 || start >= builtFrames || end <= start
+      final end = windowed ? start + span : math.min(start + span, builtFrames);
+      return start < 0 || start >= blankFrom || end <= start
           ? null
           : (start, end);
     }
@@ -1178,9 +1187,10 @@ class TimelineRowCellsPainter extends CustomPainter
         page.bucket,
         viewportMainExtent: viewportMainExtent,
         cellExtent: frameCellExtent,
+        // The row has a window, so it draws that whole ([_tileGridIn]).
         frames: (
           startIndex: frameStartIndex,
-          endIndexExclusive: page.builtFrames,
+          endIndexExclusive: TimelineFrameGeometry.noEnd,
         ),
       ),
       page.builtFrames,
@@ -1976,8 +1986,10 @@ Widget timelineRowCellsPaintArea({
 
 
   /// The sounds the strip draws on its paper, for the layer the row shows
-  /// ([TimelineRowCellsPainter.sounds]).
-  TimelineRowSounds? Function(BuildContext context, Layer shown)? soundsFor,
+  /// ([TimelineRowCellsPainter.sounds]) — of the blocks before the frame the
+  /// row is built to ([timelineRowBuiltTo]).
+  TimelineRowSounds? Function(BuildContext context, Layer shown, int builtTo)?
+  soundsFor,
 
   /// The grips the strip draws with its paper, as the row's chrome stands
   /// them on what it shows ([TimelineRowCellsPainter.paperGrips]).
@@ -2184,7 +2196,11 @@ class _RowCellsPicture extends StatelessWidget {
   final Axis axis;
   final CustomPainter? Function(BuildContext context, Layer shown)?
   foregroundPainterFor;
-  final TimelineRowSounds? Function(BuildContext context, Layer shown)?
+  final TimelineRowSounds? Function(
+    BuildContext context,
+    Layer shown,
+    int builtTo,
+  )?
   soundsFor;
   final TimelineRowPaperGrips? Function(BuildContext context)? paperGripsFor;
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
@@ -2200,9 +2216,27 @@ class _RowCellsPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final berth = BerthRow.shows(context);
-    final layer = berth?.shown ?? builtFor;
-    final world = berth?.world;
+    final layer = BerthRow.shows(context)?.shown ?? builtFor;
+    final soundsFor = this.soundsFor;
+    return soundsFor == null
+        ? _pictureOf(context, layer, sounds: null)
+        : TimelineRowBuiltTo(
+            reach: (axisEnd) => timelineRowBuiltTo(layer, axisEnd),
+            geometry: geometry,
+            builder: (context, builtTo) => _pictureOf(
+              context,
+              layer,
+              sounds: soundsFor(context, layer, builtTo),
+            ),
+          );
+  }
+
+  Widget _pictureOf(
+    BuildContext context,
+    Layer layer, {
+    required TimelineRowSounds? sounds,
+  }) {
+    final world = BerthRow.shows(context)?.world;
     final law = TimelineGridLaw.maybeOf(context);
     final painter = TimelineRowCellsPainter(
       layer: layer,
@@ -2243,7 +2277,7 @@ class _RowCellsPicture extends StatelessWidget {
       // I-129: the eye its rail shows — heard past the row memo, as the
       // rail's own plate and name hear it.
       shown: RailEyes.of(context, layer).shown,
-      sounds: soundsFor?.call(context, layer),
+      sounds: sounds,
       paperGrips: paperGripsFor?.call(context),
     );
     // The row lays its tiles on its grid's screen, where there is one

@@ -85,24 +85,40 @@ void main() {
       expect(at(bent, 5).y, lessThan(0), reason: 'the way in swings out');
     });
 
-    test('time sees the timed keys alone: a roving key changes no '
-        'neighbouring way\'s pace', () {
-      PropertyTrack<CanvasPoint> track({required bool roving}) =>
-          PropertyTrack(
-            keys: {
-              0: PropertyKey(p(0, 0)),
-              if (roving) 10: PropertyKey(p(50, 50), roving: true),
-              20: PropertyKey(p(100, 0), outgoing: KeySide.auto),
-              30: PropertyKey(p(200, 0)),
-            },
+    // 🔬After Effects 27.0's own answers (by script, 2026-12-23). ↩️A smooth
+    // key past a run read it as straight from its first key to its last.
+    test('a smooth key past one goes at the pace of the whole way there, the '
+        'roving key bending it, and of its time from the last timed key', () {
+      PropertyTrack<CanvasPoint> track(CanvasPoint? through) => PropertyTrack(
+        keys: {
+          0: PropertyKey(p(0, 0)),
+          if (through != null) 10: PropertyKey(through, roving: true),
+          20: PropertyKey(p(100, 0), outgoing: KeySide.auto),
+          30: PropertyKey(p(200, 0)),
+        },
+      );
+      for (final (through, asked) in [
+        (null, [108.248, 117.666, 147.918, 189.705]),
+        (p(50, 0), [108.248, 117.666, 147.918, 189.705]),
+        (p(50, 50), [108.974, 118.633, 148.781, 189.827]),
+        (p(50, 200), [113.731, 124.966, 154.423, 190.627]),
+      ]) {
+        for (final (index, time) in const [21.0, 22.0, 25.0, 29.0].indexed) {
+          final place = at(track(through), time);
+          expect(
+            place.x,
+            closeTo(asked[index], 0.02),
+            reason: 'through $through at $time',
           );
-      for (final time in [22.0, 25.0, 28.5]) {
-        expectNear(
-          at(track(roving: true), time),
-          at(track(roving: false), time),
-          '$time',
-        );
+          expect(place.y, closeTo(0, 1e-6));
+        }
       }
+    });
+
+    test('only a key that keeps its time has a pace of its own', () {
+      final track = turning();
+      expect(track.paceFrom(0, pathKeySpace)?.to, 20);
+      expect(track.paceFrom(10, pathKeySpace), isNull);
     });
 
     test('a key that keeps its time is still met on its frame', () {

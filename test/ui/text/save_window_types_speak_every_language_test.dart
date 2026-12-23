@@ -49,6 +49,7 @@ void main() {
     AppLanguage.ko,
     AppLanguage.fr,
     AppLanguage.zhHans,
+    AppLanguage.zhHant,
   ]) {
     test('${language.name} names every type a save window is handed', () {
       expect([

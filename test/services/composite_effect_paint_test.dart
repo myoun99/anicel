@@ -1,10 +1,13 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
+
+import '../helpers/an_effect_sampled.dart';
 
 /// The ONE translation from resolved effect samples to what a draw paints
 /// (R6): what the engine lays (composite_tree_plan.dart), so its contract
@@ -104,6 +107,255 @@ void main() {
       [white.red.round(), white.green.round(), white.blue.round(), white.alpha],
       [0x80, 0x40, 0x20, 200],
     );
+  });
+
+  // 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
+  // 바꾸기 fx 들부터」.
+  group('Tint and Fill', () {
+    const ink = 0xFF201040;
+    const paper = 0xFFE0C060;
+    ResolvedLayerEffect tint({double amount = 100}) => fx(EffectKind.tint, {
+      'mapBlackTo': ink + 0.0,
+      'mapWhiteTo': paper + 0.0,
+      'amountToTint': amount,
+    });
+    ResolvedLayerEffect fill({double opacity = 100}) => fx(EffectKind.fill, {
+      'fillColor': ink + 0.0,
+      'fillOpacity': opacity,
+    });
+
+    List<int> through(List<ResolvedLayerEffect> chain, int r, int g, int b) {
+      final made = pixelThroughChain(
+        chain,
+        red: r,
+        green: g,
+        blue: b,
+        alpha: 90,
+      );
+      return [
+        made.red.round(),
+        made.green.round(),
+        made.blue.round(),
+        made.alpha,
+      ];
+    }
+
+    test('a tint takes black to the one colour and white to the other, what '
+        'lies between by its luminance, and keeps the alpha', () {
+      expect(through([tint()], 0, 0, 0), [0x20, 0x10, 0x40, 90]);
+      expect(through([tint()], 255, 255, 255), [0xE0, 0xC0, 0x60, 90]);
+      // Green shows 0.587 of the way, AE's luminance.
+      expect(through([tint()], 0, 255, 0), [145, 119, 83, 90]);
+    });
+
+    test('a tint just added takes the hue out, as AE\'s does', () {
+      expect(
+        through([fx(EffectKind.tint, const {})], 0, 255, 0),
+        [150, 150, 150, 90],
+      );
+    });
+
+    test('a fill is all one colour, whatever was there, and keeps the '
+        'alpha — red as it is added', () {
+      expect(through([fill()], 12, 200, 77), [0x20, 0x10, 0x40, 90]);
+      expect(
+        through([fx(EffectKind.fill, const {})], 12, 200, 77),
+        [255, 0, 0, 90],
+      );
+      expect(
+        (paintedEffectsOf([fill()]).single as PaintedColour).matrix.skip(15),
+        [0, 0, 0, 1, 0],
+        reason: 'what the engine is handed keeps it too',
+      );
+    });
+
+    test('a tint of an amount lies that far from what was there; a fill at '
+        'an opacity shows none of it, and is that much less there', () {
+      expect(through([tint(amount: 25)], 0, 0, 0), [8, 4, 16, 90]);
+      expect(through([fill(opacity: 50)], 0, 255, 0), [0x20, 0x10, 0x40, 45]);
+      expect(through([fill(opacity: 0)], 0, 255, 0).last, 0);
+    });
+
+    test('a fill at a share of its effect opacity is the two pictures '
+        'crossfaded, each by what it leaves of the alpha', () {
+      final half = fx(EffectKind.fill, {
+        'fillColor': ink + 0.0,
+        'fillOpacity': 50,
+      });
+      final shared = ResolvedLayerEffect(
+        kind: EffectKind.fill,
+        values: [...half.values, 40],
+      );
+      // 0.6 of the picture as it was over 0.4 of one half as there: 0.8
+      // there, a quarter of it the fill's.
+      expect(through([shared], 0, 200, 100), [8, 154, 91, 72]);
+      expect(
+        (paintedEffectsOf([shared]).single as PaintedColour).matrix[18],
+        closeTo(0.8, 1e-9),
+      );
+    });
+
+    test('🚨each is laid on what shows, never folded onto a brightening '
+        'past white', () {
+      final bright = colour(brightness: 60);
+      expect(
+        through([bright, tint()], 255, 255, 255),
+        [0xE0, 0xC0, 0x60, 90],
+      );
+      for (final shown in [tint(), fill()]) {
+        expect(paintedEffectsOf([bright, shown]), hasLength(2));
+        expect(resolveColorOnlyMatrix([bright, shown]), isNull);
+      }
+    });
+  });
+
+  // What each makes of a colour is pinned on After Effects' own answers
+  // (color_change_test), and the engine's on this one
+  // (the_engine_changes_a_colour_as_the_eyedropper_reads_it_test).
+  group('Change Color and Change to Color', () {
+    ResolvedLayerEffect turned({double degrees = 120, double? share}) {
+      final all = fx(EffectKind.changeColor, {
+        'colorToChange': 0xFFFF0000 + 0.0,
+        'hueTransform': degrees,
+      });
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+      );
+    }
+
+    ({double red, double green, double blue, int alpha}) through(
+      List<ResolvedLayerEffect> chain,
+      int r,
+      int g,
+      int b,
+    ) => pixelThroughChain(chain, red: r, green: g, blue: b, alpha: 90);
+
+    test('a colour changed is an op of its own, between the colours either '
+        'side of it', () {
+      final painted = paintedEffectsOf([
+        colour(brightness: 20),
+        turned(),
+        colour(brightness: 10),
+        colour(contrast: 10),
+      ]);
+      expect(painted, [
+        isA<PaintedColour>(),
+        isA<PaintedChange>(),
+        isA<PaintedColour>(),
+      ]);
+      expect(resolveColorOnlyMatrix([turned()]), isNull);
+      expect(planOf([turned()]).finalEffects, hasLength(1));
+      expect(planOf([turned()]).outsetPixels, 0);
+    });
+
+    test('one that moves nothing, whatever it chooses, is no op', () {
+      expect(paintedEffectsOf([turned(degrees: 0)]), isEmpty);
+      expect(planOf([turned(degrees: 360)]).finalEffects, isEmpty);
+    });
+
+    test('at a share of its opacity it is mixed after it, and the '
+        'eyedropper reads the mix', () {
+      final painted = paintedEffectsOf([turned(share: 40)]);
+      expect(painted.first, isA<PaintedChange>());
+      expect((painted.last as PaintedMix).share, 0.4);
+      expect(through([turned()], 255, 0, 0), (
+        red: 0.0,
+        green: 255.0,
+        blue: 0.0,
+        alpha: 90,
+      ));
+      expect(through([turned(share: 40)], 255, 0, 0), (
+        red: 153.0,
+        green: 102.0,
+        blue: 0.0,
+        alpha: 90,
+      ));
+      expect(through([turned()], 0, 0, 255).blue, 255.0, reason: 'not red');
+    });
+
+    test('the mask shown is a grey of how much each colour is chosen', () {
+      final mask = fx(EffectKind.changeColor, {
+        'colorToChange': 0xFFFF0000 + 0.0,
+        'changeColorView': 1,
+      });
+      expect(through([mask], 250, 0, 0), (
+        red: 255.0,
+        green: 255.0,
+        blue: 255.0,
+        alpha: 90,
+      ));
+      expect(through([mask], 0, 0, 255).red, 0.0);
+    });
+
+    test('each of Change to Color\'s words says what is set and how', () {
+      ColorChange changeOf(Map<String, double> lanes) =>
+          (paintedEffectsOf([
+                fx(EffectKind.changeToColor, {
+                  'changeFrom': 0xFFCC4D33 + 0.0,
+                  'changeTo': 0xFF3366E6 + 0.0,
+                  ...lanes,
+                }),
+              ]).single
+              as PaintedChange).change;
+      ColorChange wanted({
+        bool light = false,
+        bool saturated = false,
+        bool transforms = false,
+        bool matte = false,
+      }) => ColorChange.to(
+        from: 0xFFCC4D33,
+        to: 0xFF3366E6,
+        // 5, 50 and 50 percent, as After Effects opens it.
+        hueTolerance: 0.1,
+        lightnessTolerance: 1,
+        saturationTolerance: 1,
+        softness: 0.5,
+        light: light,
+        saturated: saturated,
+        transforms: transforms,
+        showsTheChoice: matte,
+      );
+      expect(changeOf(const {}).words, wanted().words);
+      expect(changeOf({'changeWhat': 1}).words, wanted(light: true).words);
+      expect(changeOf({'changeWhat': 2}).words, wanted(saturated: true).words);
+      expect(
+        changeOf({'changeWhat': 3, 'changeBy': 1}).words,
+        wanted(light: true, saturated: true, transforms: true).words,
+      );
+      expect(
+        changeOf({'viewCorrectionMatte': 1}).words,
+        wanted(matte: true).words,
+      );
+    });
+
+    test('each of Change Color\'s lanes is its change\'s', () {
+      final painted = paintedEffectsOf([
+        fx(EffectKind.changeColor, {
+          'hueTransform': 30,
+          'lightnessTransform': -20,
+          'saturationTransform': 10,
+          'colorToChange': 0xFF3366E6 + 0.0,
+          'matchingTolerance': 25,
+          'matchingSoftness': 35,
+          'matchColors': 2,
+          'invertColorCorrectionMask': 1,
+        }),
+      ]);
+      expect(
+        (painted.single as PaintedChange).change.words,
+        ColorChange.by(
+          chosen: 0xFF3366E6,
+          choice: ColorChoice.chroma,
+          tolerance: 0.25,
+          softness: 0.35,
+          hueDegrees: 30,
+          lightness: -0.2,
+          saturation: 0.1,
+          inverted: true,
+        ).words,
+      );
+    });
   });
 
   // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — an effect's opacity

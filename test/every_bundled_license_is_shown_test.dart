@@ -35,6 +35,7 @@ void main() {
     expect(texts, contains("'assets/licenses/PATENTS-libwebp.txt'"));
     expect(texts, contains("'assets/licenses/rust_crates.json'"));
     expect(texts, contains("'assets/fonts/OFL-NotoSansSC.txt'"));
+    expect(texts, contains("'assets/fonts/OFL-NotoSansTC.txt'"));
     for (final text in texts) {
       expect(main, contains(text), reason: '$text is bundled but not shown');
     }

@@ -428,6 +428,67 @@ void main() {
     expect(find.text('원화'), findsNothing);
   });
 
+  // 🗣️every-path-is-bent-where-its-key-stands (유저 2026-12-20): 「fx버튼안에
+  // fx설정버튼」 — a level of control rows, which a submenu refused to draw.
+  testWidgets('a control row stands in a submenu as it does in a list: its '
+      'caption in the rows\' gutter, its control pressed with both levels '
+      'left open', (tester) async {
+    final turned = ValueNotifier(0);
+    addTearDown(turned.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              key: const ValueKey<String>('flyout-anchor'),
+              onPressed: () => showPanelFlyout(
+                context,
+                entries: [
+                  PanelFlyoutItem(
+                    keyValue: 'settings',
+                    label: 'Settings',
+                    submenuBuilder: () => [
+                      const PanelFlyoutHeader('Path'),
+                      PanelFlyoutRow(
+                        keyValue: 'turn-row',
+                        label: 'Turn',
+                        listenable: turned,
+                        builder: (_) => GestureDetector(
+                          onTap: () => turned.value += 1,
+                          child: Text('${turned.value} turns'),
+                        ),
+                      ),
+                      PanelFlyoutItem(
+                        keyValue: 'plain',
+                        label: 'Plain',
+                        onSelected: () {},
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('flyout-anchor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    final gutter = tester.getTopLeft(find.text('Plain')).dx;
+    expect(tester.getTopLeft(find.text('Path')).dx, gutter);
+    expect(tester.getTopLeft(find.text('Turn')).dx, gutter);
+
+    await tester.tap(find.text('0 turns'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 turns'), findsOneWidget, reason: 'shown as it is');
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Plain'), findsOneWidget);
+  });
+
   // 🚨A CONTROL ROW IS DRAWN AT FULL STRENGTH (유저 2026-09-10: 「한번 그냥
   // 흐리지않게 해보자」). A row is a DISABLED PopupMenuItem so a knob never
   // doubles as a command — and a disabled item also dims what it holds:

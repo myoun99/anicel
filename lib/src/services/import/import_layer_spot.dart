@@ -1,5 +1,6 @@
 import '../../models/import/import_destination.dart';
 import '../../models/layer_id.dart';
+import '../../models/layer_mark.dart';
 
 /// Where a placement lands, when a DROP decided it: a place in the ACTIVE
 /// cut, or a NEW cut's place on the track — or, on a reference row, the
@@ -34,6 +35,11 @@ sealed class ImportLayerSpot {
   /// 컷이 없는 상태에서 캔버스 떨구면 새 컷 고정이고, 있으면 새 레이어/새 컷
   /// 지정가능」.
   ImportDestination? get answeredDestination;
+
+  /// The row whose cels the pictures become, where they make no row of their
+  /// own: they are that row's pixels, so always baked, and nothing of a new
+  /// row — its kind, its label — is asked. Null everywhere else.
+  LayerId? get celsOf => null;
 
   /// Where the next file of the same drop lands once one [laid] frames
   /// here — one after another, in the pool's order (🗣️F-702-Q3 「고른 것
@@ -109,6 +115,9 @@ final class RowFramesSpot extends ImportLayerSpot {
       ImportDestination.activeCutLayer;
 
   @override
+  LayerId get celsOf => layerId;
+
+  @override
   RowFramesSpot following(int laid) =>
       RowFramesSpot(layerId: layerId, frameIndex: frameIndex + laid);
 
@@ -120,6 +129,27 @@ final class RowFramesSpot extends ImportLayerSpot {
 
   @override
   int get hashCode => Object.hash(layerId, frameIndex);
+}
+
+/// The blank cels of [layerId] the pictures are the drawings of
+/// (`rowOfTheBlankCelsOf`) — no drop's: what the import window answers first
+/// for pictures of a row that is there and not drawn, and the row says.
+final class BlankCelsSpot extends ImportLayerSpot {
+  const BlankCelsSpot(this.layerId, {this.said = LayerMark.none});
+
+  final LayerId layerId;
+
+  /// The label the pictures' names say, which the row wears once they are its
+  /// drawings, as one they came in as would — a sheet's row is born 원화, and
+  /// these may be the LO (상담 2026-12-22).
+  final LayerMark said;
+
+  @override
+  ImportDestination? get answeredDestination =>
+      ImportDestination.activeCutLayer;
+
+  @override
+  LayerId get celsOf => layerId;
 }
 
 /// A SOUND let go on an SE row's empty cell: a new block on [layerId] from

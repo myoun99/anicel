@@ -73,7 +73,13 @@ void main() {
   // ⛔`en` is the one language this cannot be asked of: its row lives at the
   // call site by contract, so asking would be asking the registry whether it
   // agrees with itself.
-  const tables = ['_jaValues', '_koValues', '_frValues', '_zhHansValues'];
+  const tables = [
+    '_jaValues',
+    '_koValues',
+    '_frValues',
+    '_zhHansValues',
+    '_zhHantValues',
+  ];
 
   test('⛔fixture premise: there are actions and tables to check', () {
     expect(registryIds, hasLength(greaterThan(20)));

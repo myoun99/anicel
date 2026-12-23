@@ -757,7 +757,7 @@ class ExportDialogState extends State<ExportDialog> {
         directions: _celDirections(cut, standing.sheetIn(rows)),
         camera: _celCamera(cut, standing.sheetIn(rows)),
         guides: _celGuides(cut, standing.sheetIn(rows)),
-        laysOver: _tab == ExportTab.cels,
+        laysOver: _laysOverCels,
       ),
       rows: rows,
       standing: row?.idValue,
@@ -874,46 +874,25 @@ class ExportDialogState extends State<ExportDialog> {
     );
   }
 
-  /// A row's switch: every file of the row turned off, or back on
-  /// (export-four-tabs ③). On a row whose stack holds no picture there is
-  /// no file to turn: its BASE is put back in, and its files come with it
-  /// (ⓑ, 유저 2026-10-09: 「가」).
+  /// A row's switch ([exportRowSwitched]). On a row whose stack holds no
+  /// picture there is no file to turn: its BASE is put back in, and its
+  /// files come with it (ⓑ, 유저 2026-10-09: 「가」) — the row on, if it had
+  /// been switched off while it held some.
   void _switchCelRow(Cut cut, ExportCelsBoardRow row, bool on) {
-    final files = [
-      for (final sheet in row.sheets)
-        if (sheet.planned) sheet,
-    ];
-    if (files.isNotEmpty) {
-      _turnCelFiles(files, off: !on);
+    if (row.sheets.any((sheet) => sheet.planned)) {
+      _editCelOverrides(
+        (overrides) => exportRowSwitched(overrides, row.sheets, on: on),
+      );
       return;
     }
     if (on && row is ExportCelsLayerRow) {
+      final base = row.layer.id;
+      _editCelDelta(cut.id, (delta) => delta.withRowOff(base, false));
       _toggleCelRows(cut, [
         for (final layer in cut.layers)
-          if (layer.id == row.layer.id) layer,
+          if (layer.id == base) layer,
       ], true);
     }
-  }
-
-  /// Turns [files] off, or back on — each in the delta of its own cut (a
-  /// 겸용 group's cuts each keep a timesheet): a block's press is one file,
-  /// a row's switch every file of its row.
-  void _turnCelFiles(Iterable<ExportListSheet> files, {required bool off}) {
-    _session.repository.updateExportOverrides((overrides) {
-      var next = overrides;
-      for (final file in files) {
-        next = next.withCelsDelta(
-          file.deltaCut,
-          file.offIn(
-            next.deltaFor(file.deltaCut) ?? ExportCelsCutDelta(),
-            off: off,
-          ),
-        );
-      }
-      return next;
-    });
-    setState(() {});
-    _settleStanding();
   }
 
   /// Moves where the Cels list stands, and shows it.
@@ -974,7 +953,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// pointer is (유저 2026-10-06: 「나갈 수 없는 그림은 작동하려하면 이유
   /// 띄우자」). ↩️The block's own press, till F-688 gave it the switch over
   /// it.
-  void _switchCelSheet(ExportListSheet sheet) {
+  void _switchCelSheet(ExportCelsBoardRow row, ExportListSheet sheet) {
     final refused = sheet.refused;
     if (refused != null) {
       final strings = AppText.strings;
@@ -985,7 +964,14 @@ class ExportDialogState extends State<ExportDialog> {
       });
       return;
     }
-    _turnCelFiles([sheet], off: !sheet.skipped);
+    _editCelOverrides(
+      (overrides) => exportFileSwitched(
+        overrides,
+        row.sheets,
+        sheet,
+        off: !sheet.skipped,
+      ),
+    );
   }
 
   /// The direction drawings of [cut] the band offers to lay over the
@@ -1274,6 +1260,13 @@ class ExportDialogState extends State<ExportDialog> {
       ? _specs.aeScript.written
       : _specs.cels;
 
+  /// Whether the tab stood on lays what the hand laid over a cel in its
+  /// file — the band's directions, camera and guides. Not the AE Script's:
+  /// there a direction and the camera's path are guide layers of their own,
+  /// never in a cel (ae-script-export-Q3 「AE 가이드 레이어로 따로」), and
+  /// the guides, of the Cels list's band alone, are not laid.
+  bool get _laysOverCels => _tab == ExportTab.cels;
+
   /// Whether the tab stood on writes the cels the Cels list picks.
   bool get _picksCels =>
       _tab == ExportTab.cels || _tab == ExportTab.aeScript;
@@ -1305,7 +1298,9 @@ class ExportDialogState extends State<ExportDialog> {
       activeCutId: _activeCut.id,
       spec: spec,
       drawn: _session.layerStack.celHoldsAPicture,
-      overrides: _overrides,
+      // ↩️What was laid over a cel in the Cels tab went into the AE Script
+      // tab's file of it as well, where no pill said so (2026-12-23).
+      overrides: _laysOverCels ? _overrides : _overrides.withNothingLaidOver(),
       fileExtension: spec.format.stillFormat.fileExtension,
       sheetPagesOf: _sheetPagesOf,
       strengthWords: sheetStrengthWords(_session),
@@ -3822,14 +3817,15 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// The AE Script tab's run: the cels the list shows bright, written as
-  /// the tab writes them ([AeScriptExportSpec.written]), the camera's path
+  /// the tab writes them ([AeScriptExportSpec.written]), each row's colour
+  /// left to the script ([AeCelPlan]), the camera's path
   /// of each cut it lays as a guide ([AeScriptExportSpec.guideCamera]), then
   /// the script that lays them out in After Effects beside them
   /// ([aeCompsOf]).
   Future<String> _exportAeScript() async {
     final ae = _specs.aeScript;
     final spec = ae.written;
-    final plan = _celGroupPlan();
+    final plan = AeCelPlan.of(_project, _celGroupPlan());
     final renderer = ExportFrameRenderer.forFormat(
       session: _session,
       layerFx: spec.layerFx,
@@ -3851,7 +3847,7 @@ class ExportDialogState extends State<ExportDialog> {
     String fileNameFor(int index) => index < cels.length
         ? cels[index].fileName
         : paths[index - cels.length].fileName;
-    // The script lays what the run wrote ([aeLaidOf]).
+    // The script lays what the run wrote ([AeCelPlan.laid]).
     final wrote = <String>{};
     try {
       return await _runImageExport(
@@ -3874,7 +3870,7 @@ class ExportDialogState extends State<ExportDialog> {
         thenWrite: [
           _AfterFile.whole(
             () => _writeAeScript(
-              aeLaidOf(plan, wrote),
+              plan.laid(wrote),
               scope: spec.scope,
               cameraPaths: {
                 for (final (:cut, :fileName) in paths)
@@ -3909,7 +3905,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// the [cameraPaths] already written — and the sound of each cut beside
   /// it ([_writeAeSounds]), named by [claim].
   Future<void> _writeAeScript(
-    ExportCelGroupPlan plan, {
+    AeCelPlan plan, {
     required ExportScopeKind scope,
     required Map<CutId, String> cameraPaths,
     required String Function(String name) claim,
@@ -5108,13 +5104,19 @@ class ExportDialogState extends State<ExportDialog> {
   void _editCelDelta(
     CutId cutId,
     ExportCelsCutDelta Function(ExportCelsCutDelta delta) edit,
+  ) => _editCelOverrides(
+    (overrides) => overrides.withCelsDelta(
+      cutId,
+      edit(overrides.deltaFor(cutId) ?? ExportCelsCutDelta()),
+    ),
+  );
+
+  /// Rewrites what the hand did to the project's lists, and shows the
+  /// result.
+  void _editCelOverrides(
+    ExportProjectOverrides Function(ExportProjectOverrides overrides) edit,
   ) {
-    _session.repository.updateExportOverrides(
-      (overrides) => overrides.withCelsDelta(
-        cutId,
-        edit(overrides.deltaFor(cutId) ?? ExportCelsCutDelta()),
-      ),
-    );
+    _session.repository.updateExportOverrides(edit);
     setState(() {});
     _settleStanding();
   }

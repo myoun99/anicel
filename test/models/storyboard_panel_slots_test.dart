@@ -87,27 +87,31 @@ void main() {
   });
 
   test('a cut with NO conte row gives from the cut itself, down to one '
-      'frame', () {
+      'frame — and pulled past that it goes, as a panel does (I-237)', () {
     final before = [cut(cutA, duration: 3), cut(cutB, duration: 4)];
     final panels = panelSlotsOfCuts(before);
+    CutLayoutPlan pulledBy(int frames) {
+      final layout = planBlockRunLeadEdge(
+        slots: [for (final panel in panels) panel.slot],
+        targetIndex: 1,
+        frameDelta: -frames,
+      );
+      return cutsFromPanelLayout(
+        panels: panels,
+        leadingGaps: layout.leadingGaps,
+        lengths: layout.lengths,
+        before: before,
+      );
+    }
 
-    final layout = planBlockRunLeadEdge(
-      slots: [for (final panel in panels) panel.slot],
-      targetIndex: 1,
-      frameDelta: -999,
-    );
-
-    final read = cutsFromPanelLayout(
-      panels: panels,
-      leadingGaps: layout.leadingGaps,
-      lengths: layout.lengths,
-      before: before,
-    );
     expect(
-      read.durations,
+      pulledBy(2).durations,
       {cutA: 1, cutB: 6},
       reason: 'the cut in front is one panel, so it is squeezed to one frame',
     );
+    final past = pulledBy(999);
+    expect(past.durations, {cutB: 7});
+    expect(past.removed, {cutA});
   });
 
   /// ↩️WHAT THE RETIRED LAW'S PIN GUARDED, kept because the property is

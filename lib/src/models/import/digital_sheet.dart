@@ -13,6 +13,7 @@ class DigitalSheet {
     required this.cut,
     this.scene = '',
     this.episode = '',
+    this.tab = '',
     required this.duration,
     this.action,
     this.cell,
@@ -31,6 +32,10 @@ class DigitalSheet {
   /// alone writes, ours the two joined (`tdtsTimeSheet`). ⛔Not the work's
   /// episode: nothing read back may write it there (F-731).
   final String episode;
+
+  /// The name of its timetable: what its tab is called in the Toei's program,
+  /// where the sheet of one cut may have several (`readDigitalSheets`).
+  final String tab;
 
   /// How many frames the sheet runs.
   final int duration;
@@ -63,6 +68,15 @@ class DigitalSheet {
   /// What is typed on the sheet, whole — its 指示, which a TDTS alone writes
   /// ([CutMetadata.writtenMemo]).
   final String memo;
+
+  /// Whether anything is written on it: a tab made and never filled has its
+  /// columns' names alone.
+  bool get isWrittenOn =>
+      celRows.any((row) => row.cels.isNotEmpty) ||
+      dialogs.any((row) => row.lines.isNotEmpty) ||
+      cameraworks.any((row) => row.works.isNotEmpty) ||
+      books.isNotEmpty ||
+      memo.isNotEmpty;
 }
 
 /// A cel column by its name: the drawings held on it, in order.

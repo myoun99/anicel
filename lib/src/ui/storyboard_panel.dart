@@ -189,7 +189,7 @@ import 'timeline/layer_row_drag.dart'
         layerRowDragChips,
         timelineRowAddressOfDragSubject;
 import 'timeline/timeline_block_look.dart'
-    show TimelineBlockRow, timelineRowLookOf;
+    show TimelineBlockRow, timelineRowGripsStandOn, timelineRowLookOf;
 import 'timeline/timeline_block_markers.dart'
     show timelineBlockMarkerAcrossOn, timelineRowBlockMarkers;
 import 'timeline/timeline_cel_content_source.dart';
@@ -251,8 +251,6 @@ import 'timeline/timeline_cell_style.dart'
         timelineRangeSelectionBandDecorationAt,
         timelineSelectedFrameBorderColor,
         timelineStandingWashDecorationAt;
-import 'timeline/timeline_exposure_comma_drag_handle.dart'
-    show TimelineBlockEdgeGrip, timelineBlockEdgeGripPlacement;
 import 'timeline/timeline_row_edit_chrome.dart'
     show
         TimelineChromeGroundsOf,
@@ -302,7 +300,6 @@ import '../models/camera_instruction.dart' show CameraInstructionDef;
 import 'timeline/timeline_instruction_row_visual.dart'
     show
         timelineRowBlockWarnings,
-        timelineRowInstructionEdgeGrips,
         timelineRowInstructionOverlays;
 import 'timeline/ruler_marker_layer.dart' show RulerMarkerHooks;
 import 'timeline/timeline_frame_ruler.dart';
@@ -886,6 +883,7 @@ class StoryboardPanel extends StatefulWidget {
     this.onLayerMarkSelected,
     this.layerKindMenu,
     this.onOpenLayerColor,
+    this.onToggleAttachSynced,
     this.onToggleLayerTimesheet,
     this.layerOnTimesheetOf,
     this.onToggleLayerOnionSkin,
@@ -1602,6 +1600,10 @@ class StoryboardPanel extends StatefulWidget {
   /// What a press on one of a conte row's two colours opens, as the
   /// timeline's (`LayerColorDots`).
   final LayerColorOpener? onOpenLayerColor;
+
+  /// What a press on a conte attach row's arrow turns, as the timeline's
+  /// (I-229).
+  final ValueChanged<LayerId>? onToggleAttachSynced;
 
   /// B5③ (2026-08-17, ordered twice before): the timeline rows' timesheet
   /// toggle on this rail's rows too — the SAME session verb the timeline
@@ -3951,6 +3953,7 @@ class _StoryboardRailHead extends KeptPiece {
     this.onLayerOpacityChanged,
     this.kindMenu,
     this.onOpenLayerColor,
+    this.onToggleAttachSynced,
     this.onToggleLayerTimesheet,
     this.onToggleLayerOnionSkin,
     this.onionSkinEnabled = false,
@@ -3999,6 +4002,7 @@ class _StoryboardRailHead extends KeptPiece {
   final void Function(LayerId layerId, double opacity)? onLayerOpacityChangeEnd;
   final LayerKindMenu? kindMenu;
   final LayerColorOpener? onOpenLayerColor;
+  final ValueChanged<LayerId>? onToggleAttachSynced;
 
   /// The sheet toggle, where the row is handed one
   /// ([_StoryboardRailSweep.handsSheetToggle]): a conte row's writes its
@@ -4060,6 +4064,7 @@ class _StoryboardRailHead extends KeptPiece {
     onLayerOpacityChangeEnd != null,
     kindMenu != null,
     onOpenLayerColor != null,
+    onToggleAttachSynced != null,
     onToggleLayerTimesheet != null,
     onToggleLayerOnionSkin != null,
     onionSkinEnabled,
@@ -4118,6 +4123,10 @@ class _StoryboardRailHead extends KeptPiece {
           takes: (_, kind) => menu.takes(rowId, kind),
           pick: (_, kind) => menu.pick(rowId, kind),
         ),
+        null => null,
+      },
+      onToggleAttachSynced: switch (onToggleAttachSynced) {
+        final toggle? => (_) => toggle(rowId),
         null => null,
       },
       onOpenLayerColor: switch (onOpenLayerColor) {
@@ -4631,6 +4640,48 @@ class _StoryboardBlockMarkers extends StatelessWidget {
   );
 }
 
+/// The comma grips on the blocks of [layer]'s row, on the track's axis —
+/// THE timeline's chrome layer ([TimelineRowEditChromeLayer]), as the V and
+/// the conte rows mount it. No cells under these rows draw them with their
+/// paper, so it draws them itself.
+///
+/// ↩️A widget a grip, which went with its block: the edge of a row's last
+/// block, pulled over the one ahead, was let go of there (I-237, 12-23).
+Positioned _storyboardRowGrips(
+  BuildContext context, {
+  required Layer layer,
+  required TimelineFrameGeometryHandle geometry,
+  required ValueListenable<int> windowBucket,
+  required double height,
+  required TimelineCommaDragCallbacks commaDrag,
+}) {
+  final (:ground, :row) = timelineRowGripsStandOn(context, layer);
+  return Positioned.fill(
+    key: const ValueKey<String>('storyboard-row-edit-chrome-slot'),
+    child: TimelineRowEditChromeLayer(
+      paintName: 'storyboard-edit-chrome-${layer.id}',
+      layerId: layer.id,
+      resolver: TimelineRowChromeResolver(
+        gripBlocks: timelineLayerGripBlocks(layer),
+        gripIdScope: layer.id.value,
+        layer: layer,
+        baseLayer: null,
+        // I-44: on the paper, which stops a seam short of the row.
+        crossAxisExtent: timelineRowPaperExtent(height),
+        axis: Axis.horizontal,
+        includeRunEdges: false,
+      ),
+      geometry: geometry,
+      axis: Axis.horizontal,
+      gripGround: ground,
+      gripRow: row,
+      windowBucket: windowBucket,
+      grips: TimelineRowGripCallbacks.ofRow(layer.id, commaDrag),
+      runEdit: null,
+    ),
+  );
+}
+
 /// The TRACK-owned TRANSITION row on the global frame axis: the O.L / F.I /
 /// F.O spans exactly as stored, marks and grips included.
 ///
@@ -4641,9 +4692,9 @@ class _StoryboardBlockMarkers extends StatelessWidget {
 /// mark on its own side.
 ///
 /// Everything drawn here is the direction row's own machinery: the paper
-/// span, [timelineRowInstructionOverlays] for the marks and
-/// [TimelineBlockEdgeGrip] for the edges. Nothing about a mark is re-drawn
-/// for this row.
+/// span, [timelineRowInstructionOverlays] for the marks and the row's edit
+/// chrome for the edges ([_storyboardRowGrips]). Nothing about a mark is
+/// re-drawn for this row.
 class _StoryboardTransitionRow extends KeptPiece
     with _StoryboardRowRunLabels {
   const _StoryboardTransitionRow({
@@ -4873,18 +4924,16 @@ class _StoryboardTransitionRow extends KeptPiece
     // priority), the same order the SE row and the cut row already mount.
     final commaDrag = this.commaDrag;
     if (commaDrag != null) {
-      final grips = timelineRowInstructionEdgeGrips(
-        layer: layer,
-        frameStartIndex: 0,
-        frameEndIndexExclusive: _trackEnd,
-        geometry: frameGeometry,
-        commaDrag: commaDrag,
-        axis: Axis.horizontal,
-        crossAxisExtent: height,
+      spans.add(
+        _storyboardRowGrips(
+          context,
+          layer: layer,
+          geometry: frameGeometry,
+          windowBucket: windowBucket,
+          height: height,
+          commaDrag: commaDrag,
+        ),
       );
-      if (grips.isNotEmpty) {
-        spans.add(_spanLayer(grips));
-      }
     }
     // D26: the refusal marker on the AUTHORING axis too — the one
     // predicate, answered by global key here — over the grips, so a hover
@@ -5295,31 +5344,16 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     // (blockStartIsGlobal) so the session skips the active-cut window.
     final seCommaDrag = this.seCommaDrag;
     if (seCommaDrag != null) {
-      final grips = <Widget>[];
-      // Each grip names its block by its place on the WHOLE row, as the
-      // session counts it.
-      for (final (blockOrdinal, block) in blocks.indexed) {
-        if (!_inWindow(block, window)) {
-          continue;
-        }
-        for (final edge in TimelineBlockEdge.values) {
-          grips.add(
-            _edgeGrip(
-              edge,
-              block,
-              layer,
-              blockOrdinal,
-              seCommaDrag,
-              frameGeometry,
-            ),
-          );
-        }
-      }
-      if (grips.isNotEmpty) {
-        spans.add(
-          _gripLayer(keep(grips)),
-        );
-      }
+      spans.add(
+        _storyboardRowGrips(
+          context,
+          layer: layer,
+          geometry: frameGeometry,
+          windowBucket: windowBucket,
+          height: height,
+          commaDrag: seCommaDrag,
+        ),
+      );
     }
     // A sound let go on an EMPTY cell: a new block from that cell. Last,
     // like every drop place — it takes no pointer until a drag is in flight.
@@ -5336,17 +5370,6 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// The press's conversion, in the row's box.
   int? _frameAtX(double x) => _storyboardRowFrameAt(frameGeometry, x);
 
-  Positioned _gripLayer(List<Widget> grips) {
-    return Positioned.fill(
-      child: TimelineFrameSpanLayout(
-        geometry: frameGeometry,
-        crossAxisExtent: height,
-        axis: Axis.horizontal,
-        children: grips,
-      ),
-    );
-  }
-
   /// One drop place per EMPTY gap of this row — the timeline's SE row law
   /// (「SE 행의 빈 칸 → 새 블록」) on the track axis this row draws. Over the
   /// gaps only, as the timeline's are, so a block is never the place to
@@ -5357,23 +5380,18 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     _SeRowPass pass,
     StoryboardMediaDrop drop,
   ) {
-    final (:layer, :blocks, :window, nameFrames: _, :keep, readings: _) =
-        pass;
+    final (
+      :layer,
+      blocks: _,
+      :window,
+      nameFrames: _,
+      :keep,
+      readings: _,
+    ) = pass;
     // As far as the window reaches, not to where the axis ends (Q8): the
     // runway a drag past the end grows lays no drop place out again.
-    final end = window.endIndexExclusive;
-    // The walk asks cell by cell, and a track runs to thousands of frames.
-    // Past the row's last block nothing covers a cell, so the walk stops
-    // there and the rest is one gap — the answer inside it is still
-    // [emptyGapsBetween]'s.
-    final walked = blocks.isEmpty
-        ? 0
-        : math.min(blocks.last.endIndexExclusive, end);
     final gaps = [
-      for (final gap in [
-        ...emptyGapsBetween(layer, 0, walked),
-        if (walked < end) (startIndex: walked, length: end - walked),
-      ])
+      for (final gap in emptyGapsBetween(layer, 0, window.endIndexExclusive))
         if (frameRangesOverlap(
           gap.startIndex,
           gap.startIndex + gap.length,
@@ -5410,39 +5428,6 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
               ),
             ),
         ]),
-      ),
-    );
-  }
-
-  TimelineFrameSpan _edgeGrip(
-    TimelineBlockEdge edge,
-    TimelineDrawingBlock block,
-    Layer layer,
-    int blockOrdinal,
-    TimelineCommaDragCallbacks seCommaDrag,
-    TimelineFrameGeometryHandle gripGeometry,
-  ) {
-    return TimelineFrameSpan(
-      placement: timelineBlockEdgeGripPlacement(
-        edge: edge,
-        block: (
-          startIndex: block.startIndex,
-          endIndexExclusive: block.endIndexExclusive,
-        ),
-        // I-44: on the SE paper, which stops a seam short of the row.
-        crossAxisExtent: timelineRowPaperExtent(height),
-      ),
-      child: TimelineBlockEdgeGrip(
-        key: ValueKey<String>(
-          'storyboard-se-grip-${layer.id}-$blockOrdinal'
-          '-${edge.name}',
-        ),
-        layer: layer,
-        blockStartIndex: block.startIndex,
-        blockOrdinal: blockOrdinal,
-        edge: edge,
-        geometry: gripGeometry,
-        callbacks: seCommaDrag,
       ),
     );
   }
@@ -5761,8 +5746,6 @@ class _StoryboardLaneStripRow extends StatelessWidget {
       child: TimelineLaneFrameRow(
         layer: carrier,
         lane: lane,
-        frameStartIndex: 0,
-        frameEndIndexExclusive: frameGeometry.value.frameEndIndexExclusive,
         geometry: frameGeometry,
         windowIsStill: windowIsStill,
         metrics: metrics,

@@ -39,7 +39,7 @@ const _mayNameALanguage = <String, String>{
 void main() {
   test('no file outside the string tables names a language to pick its '
       'words', () {
-    final namedLanguage = RegExp(r'AppLanguage\.(ja|ko|fr|zhHans)\b');
+    final namedLanguage = RegExp(r'AppLanguage\.(ja|ko|fr|zhHans|zhHant)\b');
     final offenders = <String>[];
     for (final dir in const [
       'lib/src/core',
@@ -63,7 +63,7 @@ void main() {
 
   test('every file allowed to name a language still does', () {
     // A stale entry would wave a future offender through by its path.
-    final namedLanguage = RegExp(r'AppLanguage\.(ja|ko|fr|zhHans)\b');
+    final namedLanguage = RegExp(r'AppLanguage\.(ja|ko|fr|zhHans|zhHant)\b');
     for (final path in _mayNameALanguage.keys) {
       expect(
         namedLanguage.hasMatch(File(path).readAsStringSync()),

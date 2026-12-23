@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuCompositeVariant;
 import 'package:anicel/main.dart';
+import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 
@@ -56,6 +57,38 @@ void main() {
     MeasurementMode.tentWindow.value = true;
     MeasurementMode.reset();
     expect(MeasurementMode.tentWindow.value, isFalse);
+  });
+
+  // 유저 2026-12-22, 「마스터엔 별도로 착지시키거나 가능한가. pc에서 그거로
+  // 사용하게」: off till thrown — and through the app's settings, which keep
+  // it between runs, beside whatever else they hold.
+  testWidgets('whether strokes are seen beneath the window is the debug '
+      "window's head's to throw, and the app's settings' to keep", (
+    tester,
+  ) async {
+    addTearDown(AppGpu.debugReset);
+    MeasurementMode.debugWindow.value = true;
+    await tester.pumpWidget(const AnicelApp());
+    await tester.pump();
+    AppGpu.settings.value = const AppGpuSettings(
+      pluginShare: FxPluginShare.tenMillion,
+    );
+    await tester.pump();
+    final button = find.byKey(
+      const ValueKey<String>('debug-window-beneath-the-window'),
+    );
+    await tester.tap(button);
+    await tester.pump();
+    expect(
+      AppGpu.settings.value,
+      const AppGpuSettings(
+        pluginShare: FxPluginShare.tenMillion,
+        beneathTheWindow: true,
+      ),
+    );
+    await tester.tap(button);
+    await tester.pump();
+    expect(AppGpu.settings.value.beneathTheWindow, isFalse);
   });
 
   // The composite's variant is none in every build till the debug window's

@@ -83,11 +83,7 @@ void main() {
         home: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
-            child: timelineLaneRowFrom(row, layer, grid, (
-              startIndex: 0,
-              endIndexExclusive: frames,
-              laneRange: null,
-            )),
+            child: timelineLaneRowFrom(row, layer, grid, laneRange: null),
           ),
         ),
       ),

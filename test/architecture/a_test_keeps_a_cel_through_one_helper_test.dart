@@ -92,6 +92,9 @@ void main() {
       1,
       'an empty open that clears every tier',
     ),
+    'test/ui/brush/'
+            'an_edit_stands_on_the_picture_of_a_cel_just_read_again_test.dart':
+        (1, 'opens what a real save of the edited cels wrote'),
   };
 
   /// The files that call the store's COLD entrance themselves, how many

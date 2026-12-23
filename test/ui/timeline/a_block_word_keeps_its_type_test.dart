@@ -572,8 +572,6 @@ void main() {
                     keyMarks: {2: KeyMark.linear},
                     keyNames: {2: 'Walk'},
                   ),
-                  frameStartIndex: 0,
-                  frameEndIndexExclusive: 12,
                   geometry: geometry,
                   metrics: TimelineGridMetrics.defaults.copyWith(
                     frameCellWidth: cell,

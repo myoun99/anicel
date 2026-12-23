@@ -146,6 +146,11 @@ bool exportCelsHeadsAStack(
     layer.kind.exportsCels &&
     exportCelsListsRow(layer, layers, spec);
 
+/// The base of the STACK [row] is a row of — the list's row its files stand
+/// on, whichever row of the stack their cels are (🗣️H88).
+LayerId exportCelsStackOf(Layer row, List<Layer> layers) =>
+    attachGroupBaseOf(row, layers) ?? row.id;
+
 /// Resolves which of [cut]'s layers the Cels export covers under [spec]'s
 /// rules and the cut's manual [delta].
 ///

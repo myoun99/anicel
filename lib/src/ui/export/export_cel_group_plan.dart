@@ -78,10 +78,11 @@ class ExportCelGroupTask {
   /// the label on the file.
   final Layer baseLayer;
 
-  /// Where the export WINDOW lists this cel, when that is another cut than
-  /// the one it is composited in — a 겸용 group's cel shown by a sibling
-  /// (F-300): the cut the plan was laid from and the bundle's axis there.
-  /// Null where [cut] and [baseLayer] are those themselves.
+  /// Where the export WINDOW lists this cel, when that is not where it is
+  /// composited: a 겸용 group's cel shown by a sibling (F-300), or a row of
+  /// a stack the AE Script tab lays by itself (`AeCelPlan`) — the cut the
+  /// plan was laid from and the bundle's axis there. Null where [cut] and
+  /// [baseLayer] are those themselves.
   ///
   /// The window thinks in the cut it stands on (유저: 「출력창은 현재컷을
   /// 기준으로 생각하긴한다만」) — its list is one cut's rows, a tick answers
@@ -242,9 +243,22 @@ class ExportCelSheet extends ExportListSheet {
 
   ExportCelRef get ref => (row: row.id, cel: frame.id);
 
+  /// The base of the stack its row of the list is ([exportCelsStackOf]).
+  LayerId get _stack => exportCelsStackOf(row, cut.layers);
+
+  @override
+  bool isOffIn(ExportCelsCutDelta delta) => delta.skippedCels.contains(ref);
+
   @override
   ExportCelsCutDelta offIn(ExportCelsCutDelta delta, {required bool off}) =>
       delta.withCelSkipped(ref, off);
+
+  @override
+  bool isRowOffIn(ExportCelsCutDelta delta) => delta.offRows.contains(_stack);
+
+  @override
+  ExportCelsCutDelta rowOffIn(ExportCelsCutDelta delta, {required bool off}) =>
+      delta.withRowOff(_stack, off);
 }
 
 /// The preview cache key for [task]: everything its picture depends on.
@@ -352,6 +366,13 @@ class ExportCelGroupPlan {
   int get length => writtenCels.length + writtenDocuments.length;
 }
 
+/// Whether [member]'s cels are [axis]'s, one for one: [axis] itself, or a
+/// SYNCED attach row riding it. Any other row of a stack keeps a time of its
+/// own — a cel of [axis] may be up through several of its drawings.
+bool celsRideTheAxis(Layer member, Layer axis) =>
+    member.id == axis.id ||
+    isSyncedAttachedLayer(member) && member.attachedToLayerId == axis.id;
+
 /// The frame [member] contributes to the cel numbered by [baseFrame] of
 /// the axis layer [base]:
 /// - the axis itself is the frame;
@@ -384,7 +405,7 @@ Frame? celGroupMemberFrame({
     return layer.frameById(id);
   }
 
-  if (isSyncedAttachedLayer(member) && member.attachedToLayerId == base.id) {
+  if (celsRideTheAxis(member, base)) {
     return byId(member, member.baseFrameLinks[baseFrame.id]);
   }
   final firstExposure = firstExposureOf(base, baseFrame.id);
@@ -965,8 +986,8 @@ ExportCelGroupTask _cel(
 }) {
   final ref = (row: listed.row.id, cel: listed.frame.id);
   final delta = cut.delta;
-  // Whether the hand put it in one of [cut]'s list's sets: turned it off
-  // ([ExportCelsCutDelta.skippedCels]), or laid the camera's work
+  // Whether the hand put it in one of [cut]'s list's sets: turned its block
+  // off ([ExportCelsCutDelta.skippedCels]), or laid the camera's work
   // ([ExportCelsCutDelta.cameraOver]) or the guides
   // ([ExportCelsCutDelta.guidesOver]) over it.
   bool held(Set<ExportCelRef>? cels) => cels?.contains(ref) ?? false;
@@ -981,7 +1002,12 @@ ExportCelGroupTask _cel(
     baseFrame: placed.baseFrame,
     celName: listed.celName,
     fileName: fileName,
-    skipped: held(delta?.skippedCels),
+    skipped:
+        held(delta?.skippedCels) ||
+        (delta?.offRows.contains(
+              exportCelsStackOf(listed.row, cut.cut.layers),
+            ) ??
+            false),
     overlays: _overlaysOn(cut, listed.row, ref),
     cameraLaid: held(delta?.cameraOver),
     guidesLaid: held(delta?.guidesOver),
@@ -1346,11 +1372,8 @@ Cut _ownerOf(_CutRun entry) {
 }
 
 /// The files of [document], listed in [entry]'s cut. Each answers to the
-/// delta of the cut the document is OF: the file turned off there — its
-/// block, or its row's switch, which turns every page.
-///
-/// ↩️Its row had an off of its own there, which refused every page and
-/// took their names back from the run (export-four-tabs ③).
+/// delta of the cut the document is OF: the file turned off there, by its
+/// block or with its row.
 Iterable<ExportDocumentSheet> _filesOf(
   _Document document,
   _CutRun entry,
@@ -1375,12 +1398,13 @@ Iterable<ExportDocumentSheet> _filesOf(
       half: half,
       holds: holds,
       skipped:
-          delta?.skippedPages.contains((
-            document: kind,
-            page: page,
-            half: half,
-          )) ??
-          false,
+          delta != null &&
+          (delta.offDocuments.contains(kind) ||
+              delta.skippedPages.contains((
+                document: kind,
+                page: page,
+                half: half,
+              ))),
       fileName: entry.run.namer.uniqueDocumentName(
         projectName: entry.run.project.name,
         cutName: entry.cutName,

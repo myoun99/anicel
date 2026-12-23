@@ -13,12 +13,13 @@ void main() {
     String name, {
     String? folder = 'walk',
     LayerMark mark = LayerMark.none,
+    String runLetters = '',
   }) {
     final names = pictureNamesOf(
-      name,
-      folderName: folder,
+      (name: name, folder: folder),
       mark: mark,
       letters: ReviseLetters.standard,
+      runLetters: runLetters,
     );
     return (names.row, names.frame);
   }
@@ -47,6 +48,26 @@ void main() {
     }
   });
 
+  test('🎯a name in full width says the same frame, its row as spelled', () {
+    for (final (name, row, frame) in [
+      ('Ａ1', 'Ａ', '1'),
+      ('Ａ０００１', 'Ａ', '1'),
+      ('A１ａ', 'A', '1a'),
+      ('Ａ＿１', 'Ａ', '1'),
+      ('Ａ1（修）', 'Ａ（修）', '1'),
+      ('＿BOOK２', '＿BOOK２', null),
+    ]) {
+      expect(namesOf(name), (row, frame), reason: name);
+    }
+    expect(
+      namesOf('Ａ1ｓ', mark: const LayerMark(
+        process: LayerProcess.key,
+        revise: LayerRevise.animationDirector,
+      )),
+      ('Ａ', '1'),
+    );
+  });
+
   test('a name that is a number alone is the frame\'s, and the row is its '
       'folder\'s — or, in none, the picture\'s own', () {
     expect(namesOf('12'), ('walk', '12'));
@@ -57,6 +78,24 @@ void main() {
       () {
     expect(namesOf('BG'), ('BG', null));
     expect(namesOf('_BOOK2'), ('_BOOK2', null));
+  });
+
+  test('🎯the letters of a cel slipped in between two are the frame\'s — but '
+      'the row\'s where every picture it runs with has them', () {
+    // 🗣️유저 2026-12-22: 「A 레이어의 셀 3a 로」.
+    for (final (name, row, frame) in [
+      ('A3a', 'A', '3a'),
+      ('A0003a', 'A', '3a'),
+      ('A_3B', 'A', '3B'),
+      ('3a', 'walk', '3a'),
+      ('A3a_', 'A', '3a'),
+      ('A3a_s', 'A_s', '3a'),
+      ('A3 rough', 'A rough', '3'),
+    ]) {
+      expect(namesOf(name), (row, frame), reason: name);
+    }
+    expect(namesOf('A3a', runLetters: 'a'), ('Aa', '3'));
+    expect(namesOf('A3b', runLetters: 'a'), ('A', '3b'));
   });
 
   test('🎯a cel on a sheet\'s column is the frame a picture of its name would '
@@ -75,15 +114,22 @@ void main() {
       ('B1', 'A', 'B1'),
       ('B0001', 'A', 'B1'),
       (' B1 ', 'A', 'B1'),
-      ('a1', 'A', 'a1'),
-      ('A1s', 'A', 'A1s'),
+      // Whichever case and width the column is called in.
+      ('a1', 'A', '1'),
+      ('A0001', 'a', '1'),
+      ('Ａ1', 'a', '1'),
+      // As spelled: who asks compares it in one width.
+      ('Ａ１', 'a', '１'),
+      ('A1s', 'A', '1s'),
       ('1a', 'A', '1a'),
       // 🐛What stands after the number is the cel's own, the column's name or
       // not: 6a is a drawing between 6 and 7.
       ('6a', 'a', '6a'),
       ('006a', 'a', '6a'),
       ('6A', 'A', '6A'),
-      ('a6a', 'a', 'a6a'),
+      ('a6a', 'a', '6a'),
+      ('A0006a', 'a', '6a'),
+      ('b6a', 'a', 'b6a'),
       ('1_', 'A', '1_'),
       ("1'", 'A', "1'"),
       // A column's own number is no frame's.
@@ -91,6 +137,7 @@ void main() {
       ('BG2_0003', 'BG2', '3'),
       // The Toei's: the column's name whole, and four digits.
       ('A_10001', 'A_1', '1'),
+      ('a_10001', 'A_1', '1'),
       ('セル10012', ' セル1 ', '12'),
       ('12', '1', '12'),
       ('112', '1', '112'),
@@ -116,8 +163,6 @@ void main() {
         ('A3_ss', LayerRevise.chiefAnimationDirector, 'A'),
         ('A3_s__', LayerRevise.animationDirector, 'A'),
         ('a3S', LayerRevise.animationDirector, 'a'),
-        // The insertion letter is no correction's: it stays, as written.
-        ('G3A_s', LayerRevise.animationDirector, 'GA'),
       ]) {
         expect(
           namesOf(
@@ -128,6 +173,20 @@ void main() {
           reason: name,
         );
       }
+    });
+
+    test('and the letter of a cel slipped in is none of theirs: it is the '
+        'frame\'s, as written', () {
+      expect(
+        namesOf(
+          'G3A_s',
+          mark: const LayerMark(
+            process: LayerProcess.layout,
+            revise: LayerRevise.animationDirector,
+          ),
+        ),
+        ('G', '3A'),
+      );
     });
 
     test('are the row\'s where it wears none — they are all that tells it '
@@ -144,8 +203,9 @@ void main() {
         process: LayerProcess.layout,
         revise: LayerRevise.animationDirector,
       );
-      expect(namesOf('A3x', mark: mark), ('Ax', '3'));
-      // Two in one run of letters name none (rule N).
+      expect(namesOf('A3x', mark: mark), ('A', '3x'));
+      // Two in one run of letters name none (rule N) — and are no cel's
+      // either, which has one letter (판단 = 관제 2026-12-22).
       expect(namesOf('A3es', mark: mark), ('Aes', '3'));
       expect(namesOf('A3 rough', mark: mark), ('A rough', '3'));
     });

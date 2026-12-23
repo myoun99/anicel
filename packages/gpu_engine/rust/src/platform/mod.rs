@@ -44,6 +44,7 @@ mod android;
 mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
+pub(crate) mod under;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod vulkan;
 #[cfg(all(test, any(target_os = "android", target_os = "linux")))]
@@ -107,6 +108,10 @@ pub(crate) fn instance() -> wgpu::Instance {
     #[cfg(windows)]
     {
         desc.backend_options.dx12.shader_compiler = windows::shader_compiler();
+        // The engine's thread stands behind no screen's compositor: a step
+        // is shown over the one on its way (under.rs), not after it.
+        desc.backend_options.dx12.latency_waitable_object =
+            wgpu::Dx12UseFrameLatencyWaitableObject::DontWait;
         if let Some(model) = dxc_model(*SHADERS_COMPILED_AS.lock().unwrap_or_else(PoisonError::into_inner)) {
             // SAFETY: a model the pinned DXC compiles for (rust/build.rs —
             // v1.9, 6.0 to 6.9), and none of the engine's kernels asks for a
@@ -121,6 +126,12 @@ pub(crate) fn instance() -> wgpu::Instance {
 /// The shader model each engine opened from now on compiles its shaders
 /// for ([`gpu_engine_compile_shaders_as`]) — none, the device's own.
 static SHADERS_COMPILED_AS: Mutex<Option<u32>> = Mutex::new(None);
+
+/// Whether an engine opened now is a bake's: one that compiles for a model
+/// said to it ([`gpu_engine_compile_shaders_as`]), not for its device's.
+pub(crate) fn bakes() -> bool {
+    SHADERS_COMPILED_AS.lock().unwrap_or_else(PoisonError::into_inner).is_some()
+}
 
 /// DXC's shader model `said` names — `60` for 6.0 to `69` for 6.9 —, none
 /// where it names none.

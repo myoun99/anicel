@@ -629,7 +629,7 @@ enum TimelineFrameMark { second, beat, base }
 /// seconds ([timelineSecondLineEverySeconds]), a 6f BEAT while beats hold
 /// ([timelineSixLinesHold]), the faint BASE on its cadence — null where
 /// each of them thins this boundary out. A second is ruled wherever one
-/// begins, as the ruler marks it ([timelineOnSecondBoundary]); it used to be
+/// begins, as the ruler marks it ([timelineSecondFrames]); it used to be
 /// ruled only where a second fell on a 6f beat, so 25 and 30 fps ruled
 /// seconds the ruler did not mark.
 TimelineFrameMark? timelineFrameMarkAt({

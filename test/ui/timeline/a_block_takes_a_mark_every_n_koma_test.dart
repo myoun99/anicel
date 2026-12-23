@@ -25,6 +25,8 @@ import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart';
 import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/command_pill.dart' show PillNameCell;
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show flyoutRowsOf;
 import 'package:anicel/src/ui/widgets/pill_strip.dart' show Pill;
 import 'package:anicel/src/ui/widgets/window_number.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -412,6 +414,23 @@ void main() {
     ),
   );
 
+  /// The 「프레임」 button, whose list holds the row (F-732).
+  final frameList = find.descendant(
+    of: pill,
+    matching: find.byWidgetPredicate(
+      (w) => w is PillNameCell && w.keyValue == 'timeline-frame-menu-button',
+    ),
+  );
+
+  Future<void> pressTheRow(WidgetTester tester) async {
+    await tester.ensureVisible(frameList);
+    await tester.pumpAndSettle();
+    await tester.tap(frameList);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('mark-every-button')));
+    await tester.pumpAndSettle();
+  }
+
   final window = find.byKey(const ValueKey<String>('mark-every-dialog'));
 
   Future<void> typeAndApply(WidgetTester tester, String count) async {
@@ -420,9 +439,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // 🗣️I-58-Q1 (유저 2026-10-18): 「토글은 지금 자리, 새 버튼만 ● 오른쪽」.
-  testWidgets('the button stands right after the ●, and its window takes '
-      'the count the way every count of frames is typed', (tester) async {
+  // 🗣️F-732 (유저 2026-12-20): 「중간나누기 마크 자동추가 버튼을 프레임 버튼
+  // 안으로」. ↩️It stood right after the ● (I-58-Q1).
+  testWidgets('it is a row of the 「프레임」 list, and its window takes the '
+      'count the way every count of frames is typed', (tester) async {
     final session = await pumpEditor(tester);
 
     final order = [
@@ -431,28 +451,20 @@ void main() {
       ))
         button.keyValue,
     ];
-    expect(
-      order.indexOf('mark-every-button'),
-      order.indexOf('toggle-mark-button') + 1,
-      reason: '● 바로 오른쪽 — and the toggle keeps its place before the ●: '
-          '$order',
-    );
+    expect(order, isNot(contains('mark-every-button')));
     // 🗣️I-130: 「기존 중간나누기 버튼 왼쪽에 중간나누기 마크1 버튼 신설」.
     expect(
       order.indexOf('toggle-mark-one-button'),
       order.indexOf('toggle-mark-button') - 1,
     );
     expect(
-      order.indexOf('auto-frame-toggle-button'),
+      order.indexOf('blank-exposure-button'),
       order.indexOf('toggle-mark-one-button') - 1,
     );
 
     standOn(session, idA, 1);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(inThePill('mark-every-button'));
-    await tester.pumpAndSettle();
-    await tester.tap(inThePill('mark-every-button'));
-    await tester.pumpAndSettle();
+    await pressTheRow(tester);
 
     expect(window, findsOneWidget);
     expect(
@@ -466,7 +478,7 @@ void main() {
         ),
       ),
       findsOneWidget,
-      reason: 'the window is called what its button is',
+      reason: 'the window is called what its row is',
     );
     await typeAndApply(tester, '3');
 
@@ -476,13 +488,6 @@ void main() {
 
   Finder markPick(InbetweenMark mark) =>
       find.byKey(ValueKey<String>('mark-every-mark-${mark.name}'));
-
-  Future<void> openWindow(WidgetTester tester) async {
-    await tester.ensureVisible(inThePill('mark-every-button'));
-    await tester.pumpAndSettle();
-    await tester.tap(inThePill('mark-every-button'));
-    await tester.pumpAndSettle();
-  }
 
   bool picked(WidgetTester tester, InbetweenMark mark) =>
       tester.widget<Pill>(markPick(mark)).selected;
@@ -495,7 +500,7 @@ void main() {
     standOn(session, idA, 1);
     await tester.pumpAndSettle();
 
-    await openWindow(tester);
+    await pressTheRow(tester);
     expect(
       (picked(tester, InbetweenMark.one), picked(tester, InbetweenMark.two)),
       (false, true),
@@ -522,7 +527,7 @@ void main() {
       reason: 'remembered where a restart reads it',
     );
 
-    await openWindow(tester);
+    await pressTheRow(tester);
     expect(
       (picked(tester, InbetweenMark.one), picked(tester, InbetweenMark.two)),
       (true, false),
@@ -540,13 +545,13 @@ void main() {
     int? opensOn() =>
         tester.widget<WindowNumber>(find.byType(WindowNumber).first).value;
 
-    await openWindow(tester);
+    await pressTheRow(tester);
     expect(opensOn(), 3, reason: 'a number, not the 「-」 of none to show');
     await typeAndApply(tester, '2');
     expect(marksAt(session, idA, 0), [1, 3, 5, 7, 9]);
     expect(AppFrameCountSettings.settings.value.lastEveryCount, 2);
 
-    await openWindow(tester);
+    await pressTheRow(tester);
     expect(opensOn(), 2, reason: '마지막에 적용한값 기억');
     await typeOnThePad(tester, 'mark-every-field', '6');
     await tester.tap(find.text(AppText.strings.commonCancel));
@@ -568,7 +573,7 @@ void main() {
       const AppFrameGridSettings(unnamedMark: InbetweenMark.one),
     );
 
-    await openWindow(tester);
+    await pressTheRow(tester);
     expect(
       (picked(tester, InbetweenMark.one), picked(tester, InbetweenMark.two)),
       (true, false),
@@ -581,7 +586,7 @@ void main() {
       const AppFrameGridSettings(unnamedMark: InbetweenMark.one),
     );
 
-    await openWindow(tester);
+    await pressTheRow(tester);
     expect(
       (picked(tester, InbetweenMark.one), picked(tester, InbetweenMark.two)),
       (false, true),
@@ -594,7 +599,7 @@ void main() {
     final session = await pumpEditor(tester);
     standOn(session, idA, 1);
     await tester.pumpAndSettle();
-    await openWindow(tester);
+    await pressTheRow(tester);
 
     void besideTheNumber(String field) {
       final number = tester.getRect(find.byKey(ValueKey<String>(field)));
@@ -629,7 +634,7 @@ void main() {
     final session = await pumpEditor(tester);
     standOn(session, idA, 1);
     await tester.pumpAndSettle();
-    await openWindow(tester);
+    await pressTheRow(tester);
 
     // 🗣️I-130: 「속이 찬 점을 마크2, 속이 빈 그냥 선으로 된 원을 마크1」.
     for (final (mark, button, face, action) in [
@@ -662,12 +667,12 @@ void main() {
     }
   });
 
-  // ⚠️The pill is memoized on what its buttons read and baked into a
-  // raster, so a change that only THIS button reads has to reach it too.
   testWidgets('it lights with the block under the playhead', (tester) async {
     final session = await pumpEditor(tester);
-    final button = inThePill('mark-every-button');
-    bool lit() => tester.widget<AppIconButton>(button).onPressed != null;
+    // The row as the button's list would open it now.
+    bool lit() => flyoutRowsOf(
+      tester.widget<PillNameCell>(frameList).entriesBuilder(),
+    ).singleWhere((row) => row.keyValue == 'mark-every-button').enabled;
 
     // Each a block's head, where the ● is dark either way.
     standOn(session, idC, 0);

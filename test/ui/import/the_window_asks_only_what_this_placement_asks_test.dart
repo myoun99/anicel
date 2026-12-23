@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerKindDisplayName;
 
+import '../../helpers/import_rows.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
@@ -160,8 +161,14 @@ void main() {
     );
     expect(
       cellWord(tester, 'bake', png),
-      AppText.strings.commonOff,
-      reason: 'a placed file is a reference until someone asks to bake it',
+      AppText.strings.commonOn,
+      reason: 'a placed picture is the row\'s own pixels until someone says '
+          'otherwise (I-233, 유저 2026-12-21: 「래스터라이즈 기본값 켬으로」)',
+    );
+    expect(
+      cellWord(tester, 'file', png),
+      '—',
+      reason: 'so there is no file to keep',
     );
   });
 
@@ -261,6 +268,7 @@ void main() {
     final s = session();
     await s.mediaPool.importMediaFiles([pooled!], copyIntoProject: false);
     await open(tester, s, [pooled, fresh!]);
+    await rasterizeNone(tester);
 
     expect(column('file'), findsOneWidget, reason: 'the new file needs it');
     expect(
@@ -331,6 +339,7 @@ void main() {
     final s = session();
     final layersBefore = s.requireActiveCut.layers.length;
     await open(tester, s, [png!]);
+    await rasterizeNone(tester);
     expect(
       cellWord(tester, 'file', png),
       AppText.strings.imModeKeep,

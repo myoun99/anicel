@@ -134,8 +134,7 @@ import 'timeline/instance_editor_commands.dart'
 import 'timeline/layer_name_commands.dart' show deleteRowSelectionWithDialog;
 import 'timeline/marker_commands.dart' show editRulerMarkerAtPlayhead;
 import 'timeline/merge_layer_rows.dart';
-import 'timeline/frame_pill_windows.dart'
-    show showMarkEveryDialog, showTimelineCommaCountDialog;
+import 'timeline/frame_pill_windows.dart' show showTimelineCommaCountDialog;
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
 import 'text/app_strings.dart';
@@ -369,6 +368,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     cameraLookSettingsStore: _unlessTesting(AppCameraLookSettingsStore.new),
     frameCountSettingsStore: _unlessTesting(AppFrameCountSettingsStore.new),
     cameraPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.new),
+    fxPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.ofFx),
     pixelVerbSettingsStore: _unlessTesting(AppPixelVerbSettingsStore.new),
     sheetLayingSettingsStore: _unlessTesting(AppSheetLayingSettingsStore.new),
     layerColorSettingsStore: _unlessTesting(AppLayerColorSettingsStore.new),
@@ -724,6 +724,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // The debug window's census adds up every open project, and sits
     // above every route, where none is in reach.
     DebugWindow.openSessions = () => _projects.sessions;
+    DebugWindow.appSettings = _appSettings;
     _pointAtProjectOnScreen();
     widget.onRepositoryCreated?.call(_session.repository);
     unawaited(_shortcuts.restore());
@@ -1439,6 +1440,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     DebugWindow.openSessions = null;
+    DebugWindow.appSettings = null;
     // The pan flag is app-wide: a shell that goes away must not keep it.
     _keyHolds.dispose();
     PencilInteractionService.instance.onPencilTap = null;
@@ -1735,22 +1737,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (panel.canToggleMark) {
           panel.toggleMark(InbetweenMark.two);
         }
-      // I-58: the ● every n koma — its button's window, on the panel being
-      // worked in.
-      case EditorActionIds.frameMarkEvery:
-        final panel = _workingPanel;
-        if (panel.canMarkEvery) {
-          unawaited(showMarkEveryDialog(context, _session, panel: panel));
-        }
       // I-186: the marker button's press, in the colour its caret picked.
       case EditorActionIds.frameBlockMarker:
         final panel = _workingPanel;
         if (panel.canToggleMarker) {
           panel.toggleMarker();
         }
-      // I-40: the frame pill's standing switch, by key — its button's press.
-      case EditorActionIds.frameAutoCreate:
-        toggleAutoCreateFrameOnDraw(_session);
       case EditorActionIds.timelinePushBlocks:
         final row = _workingPanel.shiftCurrentRow;
         if (_session.blockShift.canPushBlocks(currentRow: row)) {

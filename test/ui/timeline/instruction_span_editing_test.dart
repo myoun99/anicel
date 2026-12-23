@@ -49,7 +49,7 @@ void main() {
     // The start edge is a block's front edge, by the one rule (I-21 ·
     // I-179 — 「블록을 사용하는거라면 모든것에 법 통일적용」).
     test('start edge drawn out spends the gap, then the span in front gives '
-        'frames down to one — its head held, the end fixed', () {
+        'frames — its head held, the end fixed — and goes (I-237)', () {
       final map = _map({2: pan, 12: fade});
 
       final moved = instructionMapWithEdgeShifted(
@@ -60,16 +60,24 @@ void main() {
       )!;
       expect(moved, {2: pan.copyWith(length: 4), 6: fade.copyWith(length: 10)});
 
+      final besideIt = instructionMapWithEdgeShifted(
+        map,
+        spanStartIndex: 12,
+        startEdge: true,
+        delta: -9,
+      )!;
+      expect(besideIt, {
+        2: pan.copyWith(length: 1),
+        3: fade.copyWith(length: 13),
+      });
+
       final asFarAsItGoes = instructionMapWithEdgeShifted(
         map,
         spanStartIndex: 12,
         startEdge: true,
         delta: -99,
       )!;
-      expect(asFarAsItGoes, {
-        2: pan.copyWith(length: 1),
-        3: fade.copyWith(length: 13),
-      });
+      expect(asFarAsItGoes, {0: fade.copyWith(length: 16)});
     });
 
     test('start edge pulled back holds one frame, then takes the span and '

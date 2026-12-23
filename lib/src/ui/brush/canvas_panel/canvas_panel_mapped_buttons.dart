@@ -268,6 +268,7 @@ class _CanvasPanelMappedButtons {
   /// the canvas has become since (F-232 — an ending that stood behind a
   /// gate left the tool held).
   void up(PointerEvent event) {
+    _state._letGoOfReading(event.pointer);
     if (_handedOver.remove(event.pointer)) {
       _state._toolHolds.handOver?.call(event);
     }
@@ -316,7 +317,7 @@ class _CanvasPanelMappedButtons {
     if (_state._brush.tool != CanvasTool.eyedropper) {
       return;
     }
-    _state._tap.eyedropperPick()?.call(
+    _state._tap.eyedropperPick(event.pointer)?.call(
       _state._viewportState.canvasPointOf(event),
     );
   }

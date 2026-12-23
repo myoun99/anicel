@@ -129,7 +129,7 @@ void main() {
     await pumpArea(tester, s);
     final box = boxOf(tester);
     expect(box.scale, isNotNull, reason: 'a corner scales, as a layer\'s');
-    expect(box.cross, isNotNull, reason: 'the cross places the anchor');
+    expect(box.crosses, hasLength(1), reason: 'the cross places the anchor');
 
     // A quarter of a circle clockwise about the pivot, well outside the
     // tag's box.
@@ -171,7 +171,7 @@ void main() {
     await pumpArea(tester, s);
     final before = onTheCanvas(tagOf(s));
     final box = boxOf(tester);
-    final cross = box.viewport.canvasToViewportOffset(box.cross!.at);
+    final cross = box.viewport.canvasToViewportOffset(box.crosses.single.at);
     final start = box.viewport.viewportOffsetToCanvas(cross);
     final end = box.viewport.viewportOffsetToCanvas(
       cross + const Offset(40, 0),

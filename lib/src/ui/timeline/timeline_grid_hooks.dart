@@ -141,6 +141,7 @@ class TimelineGridHooks {
     required this.onLayerMarkSelected,
     this.layerKindMenu,
     this.onOpenLayerColor,
+    this.onToggleAttachSynced,
     this.onToggleLayerClip,
     this.layerMatte,
     this.commaDrag,
@@ -511,6 +512,10 @@ class TimelineGridHooks {
   /// What a press on one of a row's two colours opens (`LayerColorDots`);
   /// null leaves them pictures.
   final LayerColorOpener? onOpenLayerColor;
+
+  /// What a press on an attach row's arrow turns (I-229); null leaves it a
+  /// picture.
+  final ValueChanged<LayerId>? onToggleAttachSynced;
 
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;

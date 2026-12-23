@@ -38,6 +38,10 @@ Object laneRowSlice(Layer layer, String laneId) {
       return track.anchorPoint;
     case 'position':
       return track.position;
+    case 'position-x':
+      return track.halves?.x ?? track;
+    case 'position-y':
+      return track.halves?.y ?? track;
     case 'scale':
       return track.scale;
     case 'rotation':

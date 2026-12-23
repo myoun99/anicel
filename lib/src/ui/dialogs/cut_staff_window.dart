@@ -25,11 +25,14 @@ typedef CutStaffSave = ({
 /// 「컷 설정이 아니라 스태프 버튼이니까 이름 제대로 변경」). Opens on [cut]'s
 /// names and folds; pops a [CutStaffSave], or null when cancelled.
 class CutStaffWindow extends StatefulWidget {
-  const CutStaffWindow({super.key, required this.cut});
+  const CutStaffWindow({super.key, required this.cut, this.used = const []});
 
   /// The first addressed cut's: its own names, by label slug
   /// (`CutMetadata.staff`), and the folds it was last saved with.
   final CutMetadata cut;
+
+  /// The staff written in the project so far ([StaffProcessFolds.used]).
+  final List<String> used;
 
   @override
   State<CutStaffWindow> createState() => _CutStaffWindowState();
@@ -76,6 +79,7 @@ class _CutStaffWindowState extends State<CutStaffWindow> {
         child: StaffProcessFolds(
           fields: _staff,
           keyPrefix: 'cut-staff',
+          used: widget.used,
           open: widget.cut.openStaffFolds,
           onOpenChanged: (open) => _open = open,
         ),

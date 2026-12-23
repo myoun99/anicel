@@ -30,12 +30,11 @@ class _TimelineExposureEdge {
   }
 
   /// The largest applicable portion of [delta] for an edge shift: an end
-  /// edge shrinking stops at length 1; a start edge pulled back sweeps on
-  /// through the blocks behind it to the row's last frame (I-179), and
-  /// start-edge growth stops when the pushed chain would cross frame 0 —
-  /// or, for a MOVIE kept as a reference, at the file's first frame — each
-  /// as far as the shared lead-edge rule lets it go. Growth toward the
-  /// open end is unlimited.
+  /// edge shrinking stops at length 1; a start edge sweeps on through the
+  /// blocks it is pulled over, back to the row's last frame (I-179) and
+  /// forward to its first (I-237) — or, for a MOVIE kept as a reference, to
+  /// the file's first frame, and for a row that covers its cut, to where
+  /// its conte starts. Growth toward the open end is unlimited.
   int clampExposureEdgeDelta({
     required Layer layer,
     required int blockStartIndex,
@@ -57,12 +56,11 @@ class _TimelineExposureEdge {
         // Shrink from the end: keep at least one frame.
         return delta < 1 - length ? 1 - length : delta;
       case TimelineBlockEdge.start:
-        // Pulled back, as far as the edge sweeps (I-179); grown backward,
-        // the empty space in front plus what the block it touches can give
-        // up before IT would fall under one frame — the shared lead-edge
+        // As far as the edge sweeps, either way — the shared lead-edge
         // rule's own limits, asked rather than re-derived (I-21). A movie's
         // head is additionally capped by the frames of the file before its
-        // in point ([_referenceAfterEdge]).
+        // in point ([_referenceAfterEdge]), and a conte's by the のりしろ
+        // before it, which is the first panel's to hold (F-227).
         final room = _leadEdgeRoom(
           ghostFreeTimeline(layer),
           blockStartIndex: blockStartIndex,
@@ -73,6 +71,8 @@ class _TimelineExposureEdge {
         }
         final maxGrow = isMovieReference(layer)
             ? math.min(room, layer.mediaReference!.frameOffset)
+            : layer.kind.coversWithoutGaps
+            ? blockStartIndex - storyboardConteStart(layer.timeline)
             : room;
         return delta < -maxGrow ? -maxGrow : delta;
     }
@@ -195,7 +195,7 @@ class _TimelineExposureEdge {
         // model (I-21). The frame axis used to walk backwards with its
         // own copy of the contact rules — the same algorithm the cut axis
         // read from [planBlockRunLeadEdge], spelled twice. It is spelled
-        // once now: nothing in front moves, the neighbour trades frames
+        // once now: nothing in front moves, the neighbour gives frames
         // across the boundary, and the target's end holds by arithmetic.
         _applyLeadEdge(layout, targetIndex: targetIndex, delta: delta);
     }
@@ -210,27 +210,31 @@ class _TimelineExposureEdge {
     return layout.toTimeline();
   }
 
-  /// [layer] after a LEAD-edge drag of the block starting at
-  /// [blockStartIndex], reaching [reach] blocks in front — the SELECTION's
-  /// answer when a range is live, one when it is not.
-  ///
-  /// The bulk path needs the rule at LAYER level (it rewrites whole rows
-  /// per drag step) and the single-grip path needs it at timeline level;
-  /// both arrive here, so "how a lead edge lays out" is written once.
-  Layer? leadEdgeLayerForBlock({
+  /// [layer] after the lead edge of a band's block — the one starting at
+  /// [blockStartIndex] — is pulled forward [pull] frames, the [reach] blocks
+  /// in front of it packed ([planBlockRunPacking], I-21).
+  Layer? packedLayerForBlock({
     required Layer layer,
     required int blockStartIndex,
-    required int delta,
-    int reach = 1,
+    required int pull,
+    required int reach,
   }) {
     final layout = _BlockLayout.of(ghostFreeTimeline(layer));
     final targetIndex = layout.blocks.indexWhere(
       (block) => block.startIndex == blockStartIndex,
     );
-    if (targetIndex == -1 || delta == 0) {
+    if (targetIndex == -1 || pull == 0) {
       return null;
     }
-    _applyLeadEdge(layout, targetIndex: targetIndex, delta: delta, reach: reach);
+    _lay(
+      layout,
+      planBlockRunPacking(
+        slots: _slotsOf(layout),
+        targetIndex: targetIndex,
+        pull: pull,
+        reach: reach,
+      ),
+    );
     // F-137: the bulk's lead edge reads the row the single grip reads — the
     // ghost-free one — and puts the ghosts back the same way.
     return _laidOut(layer, layer, layout.toTimeline());
@@ -257,8 +261,8 @@ class _TimelineExposureEdge {
   /// ⛔DERIVED, NOT RE-DERIVED. The room used to be computed here from the
   /// axis's own arithmetic ("every gap up to frame 0"), which was a second
   /// statement of a limit the planner already owns — and the two would
-  /// have parted the moment either moved. I-21 moved it, and I-179 the
-  /// other way (↩️a pull back stopped here at the block's last frame).
+  /// have parted the moment either moved. I-21 moved it, then I-179 one
+  /// way and I-237 the other.
   int _leadEdgeRoom(
     SplayTreeMap<int, TimelineExposure> timeline, {
     required int blockStartIndex,
@@ -286,7 +290,7 @@ class _TimelineExposureEdge {
   /// [layer] after the lead edge of a band's blocks on it — those starting
   /// at [blockStarts] — is pulled back [pull] frames: thinned out
   /// ([planBlockRunThinning], I-179-Q1), laid out and handed back as
-  /// [leadEdgeLayerForBlock]'s is.
+  /// [packedLayerForBlock]'s is.
   Layer? thinnedLayerForBlocks({
     required Layer layer,
     required Iterable<int> blockStarts,
@@ -313,7 +317,6 @@ class _TimelineExposureEdge {
     _BlockLayout layout, {
     required int targetIndex,
     required int delta,
-    int reach = 1,
   }) {
     _lay(
       layout,
@@ -321,7 +324,6 @@ class _TimelineExposureEdge {
         slots: _slotsOf(layout),
         targetIndex: targetIndex,
         frameDelta: delta,
-        limits: (minLength: 1, reach: reach),
       ),
     );
   }

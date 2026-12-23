@@ -4,7 +4,7 @@ import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../export/export_settings_modules.dart' show ExportAccordion;
 import '../text/app_strings.dart';
-import '../widgets/app_window.dart';
+import '../widgets/used_name_field.dart';
 
 /// One name field per colour label [holder] keeps ([staffHolderOf]), in
 /// the order the label popover lists them ([everyLayerMark] — the one
@@ -47,6 +47,7 @@ class StaffProcessFolds extends StatefulWidget {
     super.key,
     required this.fields,
     required this.keyPrefix,
+    this.used = const [],
     this.open = staffFoldsOpenAtFirst,
     this.onOpenChanged,
   });
@@ -56,6 +57,10 @@ class StaffProcessFolds extends StatefulWidget {
 
   /// What the folds' and the fields' keys start with — the window's name.
   final String keyPrefix;
+
+  /// The staff written in the project so far, for each field to pick from
+  /// (`staffUsedIn`).
+  final List<String> used;
 
   /// The stages whose folds are open as the window opens — a cut's, as 컷
   /// 설정 last saved them (`CutMetadata.openStaffFolds`).
@@ -120,7 +125,7 @@ class _StaffProcessFoldsState extends State<StaffProcessFolds> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final mark in marks) ...[
-              AppWindowTextField(
+              UsedNameField(
                 label: switch (mark.revise) {
                   null => strings.staffWorker,
                   final revise => strings.layerReviseName(
@@ -130,6 +135,7 @@ class _StaffProcessFoldsState extends State<StaffProcessFolds> {
                 },
                 fieldKey: ValueKey<String>('$prefix-staff-${mark.keySlug}'),
                 controller: widget.fields[mark],
+                used: widget.used,
               ),
               const SizedBox(height: 6),
             ],

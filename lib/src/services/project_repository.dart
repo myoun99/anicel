@@ -944,7 +944,11 @@ class ProjectRepository {
 
   /// Writes [cutId]'s rows whole, as ONE write — for an edit whose rows
   /// change together, which the invariants above would settle otherwise
-  /// between two writes of them (`SetCutLayersCommand`).
+  /// between two writes of them: a merge (I-78-Q8) changes a base's cels and
+  /// the cell links of the synced attach rows riding it at once, and written
+  /// one row at a time the always-mirror invariant
+  /// ([cutWithReconciledAttachedMirrors]) gives the rider an empty cel for
+  /// every cel of the base it meets in between, which an undo leaves behind.
   void setCutLayers({required CutId cutId, required List<Layer> layers}) {
     _mutate(_cut, cutId, (cut) => cut.copyWith(layers: layers));
   }
@@ -1031,30 +1035,6 @@ class ProjectRepository {
   // layers + the tracks' SE rows): layer ids are globally unique, and
   // track-owned SE layers must reach the same commands. The cutId
   // parameter stays for API stability but no longer scopes the search.
-
-  void updateLayerTimesheet({
-    // Unread — the write is layer-addressed; null from gap-state flips of
-    // track fixtures (B5③).
-    required CutId? cutId,
-    required LayerId layerId,
-    required bool onTimesheet,
-  }) {
-    updateLayer(
-      layerId: layerId,
-      update: (layer) => layer.copyWith(onTimesheet: onTimesheet),
-    );
-  }
-
-  void updateLayerClip({
-    required CutId cutId,
-    required LayerId layerId,
-    required bool clipsToBelow,
-  }) {
-    updateLayer(
-      layerId: layerId,
-      update: (layer) => layer.copyWith(clipsToBelow: clipsToBelow),
-    );
-  }
 
   void updateCameraInstructionSet(CameraInstructionSet instructionSet) {
     updateProject(

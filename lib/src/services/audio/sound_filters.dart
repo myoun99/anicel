@@ -213,6 +213,10 @@ SoundFilter soundFilterOf(ResolvedLayerEffect sample) => switch (sample.kind) {
   ),
   EffectKind.brightnessContrast ||
   EffectKind.hueSaturation ||
+  EffectKind.changeColor ||
+  EffectKind.changeToColor ||
+  EffectKind.tint ||
+  EffectKind.fill ||
   EffectKind.blur ||
   EffectKind.directionalBlur ||
   EffectKind.radialBlur ||

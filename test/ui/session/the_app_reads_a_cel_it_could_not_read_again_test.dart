@@ -211,6 +211,37 @@ void main() {
     again.dispose();
   });
 
+  testWidgets('one another reader read meanwhile is told of all the same, '
+      'once', (tester) async {
+    final key = cel('a');
+    final back = refused(key);
+    final again = UnreadCelsReadAgain(
+      noted: noted,
+      store: store,
+      unread: pictures..byTheStore = true,
+    );
+    back();
+    expect(store.bakedSurfaceOrNull(key), isNotNull);
+    expect(
+      store.celsRefusedThisMoment,
+      isEmpty,
+      reason: '⛔premise: unread no more',
+    );
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.runAsync(() => Future<void>.delayed(
+      const Duration(milliseconds: 300),
+    ));
+
+    // ⛔Mutation: those unread now alone → what was drawn without it, a
+    // cut's thumbnail, is never told that it reads.
+    expect(pictures.asked, [key]);
+    await tester.pump(const Duration(seconds: 10));
+    expect(pictures.asked, [key]);
+    expect(again.isSet, isFalse);
+    again.dispose();
+  });
+
   testWidgets('let go of, it reads nothing more', (tester) async {
     final again = UnreadCelsReadAgain(
       noted: noted,

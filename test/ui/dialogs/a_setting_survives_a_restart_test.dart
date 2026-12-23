@@ -11,11 +11,11 @@ import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/session/editor_app_settings.dart';
 import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
-import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart'
     show standUpTheCanvasOn;
 import '../../helpers/draw_on_current_frame.dart';
+import '../flyout_test_helpers.dart' show tapCommandButton;
 
 /// 🗣️F-191 (유저 2026-09-27): 「환경설정에서 필압곡선이나 속도곡선이 앱
 /// 재기동하면 초기화되있음. 앱 설정으로서 저장하게하고 설정창 등
@@ -185,19 +185,17 @@ void main() {
     expect(AppInput.settings.value.rotationSnapDegrees, dragged);
   });
 
-  testWidgets('the toolbar\'s 「프레임 자동 생성」 is written down too', (
+  testWidgets('the 「프레임」 list\'s 프레임 자동 생성 is written down too', (
     tester,
   ) async {
     final store = _RecordingInputStore();
     await pumpTheToolbar(tester, run(store));
     final before = AppInput.settings.value.autoCreateFrameOnDraw;
 
-    await tester.tap(
-      find.byWidgetPredicate(
-        (w) => w is AppIconButton && w.keyValue == 'auto-frame-toggle-button',
-      ),
+    await tapCommandButton(
+      tester,
+      const ValueKey<String>('auto-frame-toggle-button'),
     );
-    await tester.pumpAndSettle();
     expect(AppInput.settings.value.autoCreateFrameOnDraw, !before);
     expect(store.saved?.autoCreateFrameOnDraw, !before);
 
@@ -205,15 +203,14 @@ void main() {
     expect(AppInput.settings.value.autoCreateFrameOnDraw, !before);
   });
 
-  /// 🗣️I-13-Q2 (유저 2026-10-16): 「기억한다(앱 설정에 저장)」 — the knob in
-  /// 2치화's row of the 색 편집 list, which previews its drag through the
-  /// live value exactly as the Preferences sliders do.
-  testWidgets('2치화\'s cut turned in the 색 편집 list is the one the next '
-      'run opens with', (tester) async {
+  /// The 색 편집 list, open in a run that keeps its settings in [pixelVerbs].
+  Future<void> openTheColourEditList(
+    WidgetTester tester,
+    _RecordingPixelVerbStore pixelVerbs,
+  ) async {
     addTearDown(
       () => PixelVerbSettings.settings.value = const PixelVerbSettings(),
     );
-    final pixelVerbs = _RecordingPixelVerbStore();
     final session = run(_RecordingInputStore(), pixelVerbs: pixelVerbs);
     // The list opens on a cel with a drawing in it, with the editing stack
     // the canvas hands the pixel verbs (`PixelEditing`) — no canvas is up
@@ -236,6 +233,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(head);
     await tester.pumpAndSettle();
+  }
+
+  /// 🗣️I-13-Q2 (유저 2026-10-16): 「기억한다(앱 설정에 저장)」 — the knob in
+  /// 2치화's row of the 색 편집 list, which previews its drag through the
+  /// live value exactly as the Preferences sliders do.
+  testWidgets('2치화\'s cut turned in the 색 편집 list is the one the next '
+      'run opens with', (tester) async {
+    final pixelVerbs = _RecordingPixelVerbStore();
+    await openTheColourEditList(tester, pixelVerbs);
 
     final drag = await tester.startGesture(
       tester.getCenter(
@@ -257,6 +263,44 @@ void main() {
     run(_RecordingInputStore(), pixelVerbs: pixelVerbs);
     await tester.pump();
     expect(PixelVerbSettings.settings.value.binarizeThreshold, turned);
+  });
+
+  /// The same list's 「대상 색 변환」 (I-235): the colour its chip holds, by
+  /// the same law — live while its window is up, written once as it closes.
+  testWidgets('the target colour picked in its chip\'s window is the one the '
+      'next run opens with', (tester) async {
+    final pixelVerbs = _RecordingPixelVerbStore();
+    await openTheColourEditList(tester, pixelVerbs);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('shared-replace-target-colour')),
+    );
+    await tester.pumpAndSettle();
+    final wheel = tester.getRect(
+      find.byKey(const ValueKey<String>('color-picker-wheel')),
+    );
+    await tester.tapAt(wheel.center);
+    await tester.pumpAndSettle();
+    final picked = PixelVerbSettings.settings.value.targetColour;
+    expect(
+      picked,
+      isNot(PixelVerbSettings.defaultTargetColour),
+      reason: '⛔premise: a press in the wheel picks',
+    );
+    expect(pixelVerbs.saves, 0, reason: 'nothing written while it is up');
+
+    await tester.tapAt(const Offset(5, 695));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('color-picker-wheel')),
+      findsNothing,
+    );
+    expect(pixelVerbs.saved?.targetColour, picked);
+    expect(pixelVerbs.saves, 1);
+
+    PixelVerbSettings.settings.value = const PixelVerbSettings();
+    run(_RecordingInputStore(), pixelVerbs: pixelVerbs);
+    await tester.pump();
+    expect(PixelVerbSettings.settings.value.targetColour, picked);
   });
 }
 

@@ -31,6 +31,7 @@ class WorkSettingsWindow extends StatefulWidget {
     required this.initialInfo,
     required this.projectName,
     this.pictures = const [],
+    this.usedStaff = const [],
   });
 
   final TimesheetInfo initialInfo;
@@ -38,6 +39,9 @@ class WorkSettingsWindow extends StatefulWidget {
   /// The media pool's images — what the work's pictures are picked from
   /// (답 logo-home 「작품 설정 한 곳」: 「미디어 풀 그림을 한 번 고르면」).
   final List<MediaAsset> pictures;
+
+  /// The staff written in the project so far ([StaffProcessFolds.used]).
+  final List<String> usedStaff;
 
   /// What the forms print for a work with no title — shown faintly in the
   /// empty title, as what the paper will carry.
@@ -137,6 +141,7 @@ class _WorkSettingsWindowState extends State<WorkSettingsWindow> {
               child: StaffProcessFolds(
                 fields: _staff,
                 keyPrefix: 'work-settings',
+                used: widget.usedStaff,
               ),
             ),
           ],

@@ -888,28 +888,14 @@ Future<void> _handle(HttpRequest req) async {
       case '/intake':
         newId = _intake(body);
       case '/edit':
-        final text = '${body['text'] ?? ''}'.trim();
-        // ⛔A GUARD ONLY THE PAGE ENFORCES IS A GUARD THAT CAN BE SKIPPED.
-        // An empty write here sets `said` and `title` to '' — the card loses
-        // its own words. The box is empty by default now, so this is one
-        // stray Enter away rather than something nobody would ever send.
-        if (text.isEmpty) break;
-        final first = text.split('\n').first;
-        // Still the user's own words, so still `said` — and `said` does
-        // TWO things, which is why this looked like an edit box for so long.
-        // ⚠️The HEAD is last-wins: `said` and `title` become this text, so
-        // the card's one-line summary is whatever was written most recently.
-        // 🚨The STORY appends: `readBoard` runs every distinct `said` through
-        // `stage(..., '유저 메모')`, so each press leaves its own dated line
-        // (identical text is deduped, which is why re-submitting an unchanged
-        // box used to look like nothing happened).
-        _append({
-          'kind': 'item',
-          'id': body['id'],
-          'title': first.length > 70 ? '${first.substring(0, 70)}…' : first,
-          'said': text,
-          'ts': _now(),
-        });
+        final id = '${body['id']}';
+        final line = addedWordRecord(
+          card: _board().where((c) => c.id == id).firstOrNull,
+          id: id,
+          text: '${body['text'] ?? ''}',
+          now: _now,
+        );
+        if (line != null) _append(line);
       case '/purge':
         _purge('${body['id']}');
       case '/refresh':
@@ -1286,13 +1272,10 @@ String _intake(Map<String, dynamic> body) {
     _ => ('F', '피드백'),
   };
   final id = _nextId(prefix);
-  final firstLine = text.split('\n').first;
   _append({
     'kind': 'item',
     'id': id,
-    'title': firstLine.isEmpty
-        ? '(스크린샷만)'
-        : (firstLine.length > 70 ? '${firstLine.substring(0, 70)}…' : firstLine),
+    'title': text.isEmpty ? _onlyAShot : _titleOf(text),
     // 🚨`said`, and NOT also `note`. This is the user's own writing; the panel
     // labels it as theirs. The whole redesign turns on never letting my words
     // and theirs share a field — and writing both would print the same
@@ -1724,6 +1707,48 @@ Map<String, dynamic>? moveRecord({
     'id': id,
     'at': to,
     'said': '$to${ro(to)} 옮김',
+    'ts': now(),
+  };
+}
+
+/// The title of a filing that came with a picture and no words.
+const _onlyAShot = '(스크린샷만)';
+
+/// The first line of [text], as long as a card's head shows.
+String _titleOf(String text) {
+  final first = text.split('\n').first;
+  return first.length > 70 ? '${first.substring(0, 70)}…' : first;
+}
+
+/// The line a word added to a card in 분류 전 is written as, or null for a
+/// box sent empty — ⛔a guard only the page enforces is a guard that can be
+/// skipped.
+///
+/// The word is the user's, so it is `said`: the story takes each distinct one
+/// as its own dated 유저 메모 line.
+///
+/// 🚨IT DOES NOT NAME THE CARD ONCE THE CARD HAS A NAME. 유저 12-21 filed 995
+/// letters on I-233 and 26 seconds later added one line; that line became the
+/// title, the card was sorted by it, and the request before it went unread
+/// for a day (card a-second-word-on-a-card-never-covers-the-first). ↩️The
+/// title was the word written last, from when this box corrected a filing —
+/// it adds to one now (유저 2026-08-31: 「추가로 메모다는거잖아. 그 구조는
+/// 좋은데」). A filing of a picture alone has no name yet, and takes it from
+/// the first word it is given.
+Map<String, dynamic>? addedWordRecord({
+  required BoardCard? card,
+  required String id,
+  required String text,
+  required String Function() now,
+}) {
+  final word = text.trim();
+  if (word.isEmpty) return null;
+  final title = card?.title ?? '';
+  return {
+    'kind': 'item',
+    'id': id,
+    if (title.isEmpty || title == _onlyAShot) 'title': _titleOf(word),
+    'said': word,
     'ts': now(),
   };
 }
@@ -2452,9 +2477,8 @@ String _itemCardBody(BoardCard e) {
     // longer takes — and pressing it unchanged wrote nothing at all, because
     // identical text dedupes.
     //
-    // ⚠️Empty box ⇒ empty submit must be REFUSED. The head fields ARE
-    // last-wins, so a blank press would leave the card with no summary and
-    // no title. The story is right above; this box is only its next line.
+    // ⚠️Empty box ⇒ empty submit must be REFUSED ([addedWordRecord]): it
+    // says nothing. The story is right above; this box is only its next line.
     // 🚨★★★AND ITS STORY, ALWAYS. A card in 분류 전 used to show the edit box
     // and NOTHING ELSE, so a card that arrived here because the user pressed
     // 「나중에 로」 showed no sign of having been asked — the request was in

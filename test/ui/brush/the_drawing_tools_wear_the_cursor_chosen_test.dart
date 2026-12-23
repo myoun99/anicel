@@ -70,7 +70,7 @@ void main() {
             toolCursorsEnabled: toolCursorsEnabled,
             onPressNeedsCel: onPressNeedsCel,
             onAutoFrameSettled: onAutoFrameSettled,
-            sampleColorAt: samples ? (_, _) => 0xFF123456 : null,
+            openColourSampler: samples ? () => (_, _) => 0xFF123456 : null,
             onEyedropperPick: samples ? (_) {} : null,
           ),
         ),

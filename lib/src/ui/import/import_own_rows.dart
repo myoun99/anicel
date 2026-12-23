@@ -49,6 +49,16 @@ abstract base class _RowsOfTheirOwn {
 
   Object? answerOf(String column, String key);
 
+  /// Whether [value] is an answer [key]'s row gives in the [column] column —
+  /// the one it is asked for, or one of several ([ImportColumn.gave]).
+  bool gave(String column, String key, Object? value) =>
+      value == answerOf(column, key);
+
+  /// The words the [column] column keeps room for while these rows are in it
+  /// ([ImportColumn.keepsRoomFor]) — null where theirs are no longer than
+  /// they are said.
+  List<String>? roomFor(String column) => null;
+
   /// Whether [key]'s row can give [value], one of its answers.
   bool canAnswer(String column, String key, Object? value) => true;
 
@@ -82,6 +92,14 @@ abstract base class _RowsOfTheirOwn {
 const String _intoColumnId = 'into';
 const String _optionColumnId = 'option';
 
+/// The words the [column] column keeps room for on account of [kinds]
+/// ([_RowsOfTheirOwn.roomFor]).
+List<String>? _roomOf(String column, List<_RowsOfTheirOwn> kinds) => kinds
+    .where((rows) => rows.keys.isNotEmpty)
+    .map((rows) => rows.roomFor(column))
+    .nonNulls
+    .firstOrNull;
+
 /// [column], which asks the files, as the rows of every one of [kinds]
 /// answer it too. A press speaks for the selection of every kind.
 ImportColumn<Object?> _askedOfOwnRows(
@@ -110,7 +128,10 @@ ImportColumn<Object?> _askedOfOwnRows(
       final rows? => rows.wordOf(id, key, value),
       null => column.wordOf?.call(key, value),
     },
-    keepsRoomFor: column.keepsRoomFor,
+    keepsRoomFor: column.keepsRoomFor ?? _roomOf(id, kinds),
+    gave: (key, value) =>
+        kindOf(key)?.gave(id, key, value) ?? column.hasGiven(key, value),
+    opensAQuestion: column.opensAQuestion,
     valueOf: (key) => switch (kindOf(key)) {
       final rows? => rows.answerOf(id, key),
       null => column.valueOf(key),

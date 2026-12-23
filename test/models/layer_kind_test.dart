@@ -180,13 +180,10 @@ void _theCapabilityTable() {
     LayerKind.image,
     LayerKind.instruction,
   });
-  column('linksIntoLinkedCut', (kind) => kind.linksIntoLinkedCut, {
-    LayerKind.animation,
-    LayerKind.storyboard,
-    LayerKind.image,
-    LayerKind.folder,
-    LayerKind.camera,
-    LayerKind.adjustment,
+  // 🗣️F-555-Q1 (유저 2026-11-04): 「완전 글로벌인 se행만」.
+  column('isTrackOwned', (kind) => kind.isTrackOwned, {
+    LayerKind.se,
+    LayerKind.transition,
   });
   column('isSingletonPerCut', (kind) => kind.isSingletonPerCut, {
     LayerKind.storyboard,
@@ -249,12 +246,15 @@ void _theCapabilityTable() {
     LayerKind.se,
     LayerKind.instruction,
   });
-  column('joinsLinkedCutConvert', (kind) => kind.joinsLinkedCutConvert, {
+  // 🗣️F-744 (유저 2026-12-22): 「글로벌아닌이상 링크되야하고」.
+  column('linksIntoLinkedCut', (kind) => kind.linksIntoLinkedCut, {
     LayerKind.animation,
     LayerKind.storyboard,
     LayerKind.image,
+    LayerKind.instruction,
     LayerKind.folder,
     LayerKind.camera,
+    LayerKind.adjustment,
   });
   column('mirrorsEffects', (kind) => kind.mirrorsEffects, {
     LayerKind.adjustment,

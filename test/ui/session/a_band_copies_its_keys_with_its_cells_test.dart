@@ -24,7 +24,6 @@ import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/dialogs/frame_name_conflict_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/paste_linked_asking_first.dart';
-import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/place_lines.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
@@ -388,7 +387,7 @@ void main() {
       ], framePlace: s.framePlaceLabel),
       ...rowPlaceLines(project, _c),
     ]);
-    expect(window.message, AppText.strings.linkedPasteConflictBody);
+    expect(window.subject, LinkSubject.pastedFrames);
   });
 
   testWidgets('where only a key joins, the window lists the keys\' row with '
@@ -422,6 +421,6 @@ void main() {
       find.byType(FrameNameConflictDialog),
     );
     expect(window.targets, rowPlaceLines(s.repository.requireProject(), _b));
-    expect(window.message, isNull, reason: 'the keys\' paste says none');
+    expect(window.subject, LinkSubject.keys);
   });
 }

@@ -35,12 +35,12 @@ import '../../helpers/named_finders.dart';
 /// 🗣️F-222 (유저 2026-09-28): 「변형툴 사용시 내부 사각형 드래그하면
 /// 이동한다던가. 바깥은 회전이라던가. 이런거 싹 fx에 서있을때도 조작할떄
 /// 가능하도록. 지금은 브러시도구인상태로 fx서있을때 조작하려하면
-/// 프레임없다거나 그런거뜸」 — and F-222-box-Q4 「선택 · 잘라내기만 빼고
-/// 모든 도구」.
+/// 프레임없다거나 그런거뜸」 — and F-736 (유저 2026-12-20): 「도구를
+/// 묻지않고 해당 동작이 우선으로 작동. 법 최대한 단순화」.
 ///
-/// Standing on a row's transform, the CANVAS is that row's box under every
-/// tool but the two that draw an area on it; under those two the box keeps
-/// its corners and its cross, and the empty canvas is the tool's.
+/// Standing on a row's transform, the CANVAS is that row's box whatever
+/// tool is in hand. ↩️The select and the cut tool kept the empty canvas
+/// (F-222-box-Q4 「선택 · 잘라내기만 빼고 모든 도구」, 유저 10-01).
 void main() {
   const row = LayerId('ro-row');
   const cel = FrameId('ro-cel');
@@ -241,75 +241,63 @@ void main() {
     );
   });
 
-  testWidgets('the SELECT tool in hand, the inside of the box is the '
-      'marquee\'s — and a corner is still the box\'s', (tester) async {
+  // 🗣️F-736 (유저 2026-12-20): 「도구를 묻지않고 해당 동작이 우선으로
+  // 작동」. ↩️The select and the cut tool drew their area inside the box.
+  testWidgets('WHATEVER tool is in hand, a drag inside the box moves the row '
+      'and one outside turns it — and the tool takes neither', (tester) async {
     final session = await open(
       tester,
       standOn: onTheTransform,
-      tool: CanvasTool.select,
+      tool: CanvasTool.brush,
     );
-    final commands = tester
-        .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first)
-        .selectionCommands!;
-    expect(commands.region, isNull, reason: 'the premise');
+    final panel = tester.widget<BrushCanvasPanel>(
+      find.byType(BrushCanvasPanel).first,
+    );
+    final commands = panel.selectionCommands!;
+    final slot = panel.cutPieceSlot!;
+    final ink = session.renderCaches.layerContentBoundsAt(
+      committedRow(session),
+      0,
+    );
+    ({Object? position, Object? rotation}) keyed() {
+      final track = committedRow(session).transformTrack;
+      return (
+        position: track.position.keyAt(0)?.value,
+        rotation: track.rotation.keyAt(0)?.value,
+      );
+    }
 
-    await drag(
-      tester,
-      onScreen(tester, awayFromTheHandles(boxOf(tester).corners)),
-      const Offset(40, 30),
-    );
-    expect(commands.region, isNotNull, reason: 'a marquee was drawn');
+    for (final (index, tool) in CanvasTool.values.indexed) {
+      await useTool(tester, tool);
+      // There and back, so the box is where the canvas shows it for each.
+      final way = index.isEven ? 1.0 : -1.0;
+
+      final before = keyed();
+      await drag(
+        tester,
+        onScreen(tester, awayFromTheHandles(boxOf(tester).corners)),
+        Offset(30 * way, 0),
+      );
+      final moved = keyed();
+      expect(moved.position, isNot(before.position), reason: '$tool inside');
+      expect(moved.rotation, before.rotation, reason: '$tool inside');
+
+      await drag(
+        tester,
+        onScreen(tester, boxOf(tester).corners[2]) + const Offset(30, 30),
+        Offset(0, 20 * way),
+      );
+      final turned = keyed();
+      expect(turned.rotation, isNot(moved.rotation), reason: '$tool outside');
+      expect(turned.position, moved.position, reason: '$tool outside');
+
+      expect(commands.region, isNull, reason: '$tool drew no marquee');
+      expect(slot.isEmpty, isTrue, reason: '$tool cut no piece');
+    }
     expect(
-      committedRow(session).transformTrack.position.isEmpty,
-      isTrue,
-      reason: 'the row did not move',
-    );
-
-    await drag(
-      tester,
-      onScreen(tester, boxOf(tester).corners[2]),
-      const Offset(30, 30),
-    );
-    expect(
-      committedRow(session).transformTrack.scale.keyAt(0),
-      isNotNull,
-      reason: 'the corner is the box\'s whatever tool is in hand',
-    );
-  });
-
-  testWidgets('the CUT tool in hand, the inside of the box is the cut\'s '
-      'outline — and a corner is still the box\'s', (tester) async {
-    final session = await open(
-      tester,
-      standOn: onTheTransform,
-      tool: CanvasTool.cut,
-    );
-    final slot = tester
-        .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
-        .cutPieceSlot!;
-    expect(slot.isEmpty, isTrue, reason: 'the premise');
-
-    await drag(
-      tester,
-      onScreen(tester, awayFromTheHandles(boxOf(tester).corners)),
-      const Offset(40, 30),
-    );
-    expect(slot.isNotEmpty, isTrue, reason: 'a piece was cut');
-    expect(
-      committedRow(session).transformTrack.position.isEmpty,
-      isTrue,
-      reason: 'the row did not move',
-    );
-
-    await drag(
-      tester,
-      onScreen(tester, boxOf(tester).corners[2]),
-      const Offset(30, 30),
-    );
-    expect(
-      committedRow(session).transformTrack.scale.keyAt(0),
-      isNotNull,
-      reason: 'the corner is the box\'s whatever tool is in hand',
+      session.renderCaches.layerContentBoundsAt(committedRow(session), 0),
+      ink,
+      reason: 'and nothing was drawn on the cel',
     );
   });
 
@@ -338,7 +326,7 @@ void main() {
       reason: 'the premise: the row moved',
     );
     expect(
-      moved.cross!.at,
+      moved.crosses.single.at,
       moved.pose.center,
       reason: 'the cross went with the position — AE\'s mark, never apart '
           'from the pivot',
@@ -347,8 +335,8 @@ void main() {
     final positionBefore = committedRow(session).transformTrack.position
         .keyAt(0)!
         .value;
-    final value = moved.cross!.value;
-    moved.cross!.landing.committed(CanvasPoint(x: value.x, y: value.y + 40));
+    final value = moved.crosses.single.value;
+    moved.crosses.single.landing.committed(CanvasPoint(x: value.x, y: value.y + 40));
     await pumpFrames(tester);
 
     final track = committedRow(session).transformTrack;
@@ -359,8 +347,8 @@ void main() {
       reason: 'and only the anchor — the position is untouched',
     );
     expect(
-      boxOf(tester).cross!.at,
-      moved.cross!.at,
+      boxOf(tester).crosses.single.at,
+      moved.crosses.single.at,
       reason: 'so the cross stays where the position is, and the picture '
           'moved under it',
     );

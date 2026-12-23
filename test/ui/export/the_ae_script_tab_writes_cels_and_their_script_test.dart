@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -16,10 +17,12 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/export_overrides.dart';
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -40,6 +43,7 @@ import 'package:anicel/src/ui/export/export_dialog.dart';
 import 'package:anicel/src/ui/export/export_format_availability.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
+import '../../helpers/export_cels_alone.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/written_wav.dart';
@@ -67,13 +71,17 @@ void main() {
   Frame frame(String id, String name) =>
       Frame(id: FrameId(id), duration: 1, name: name);
 
-  /// A (two cels) · B (one) · a paper row · a direction row, the camera
-  /// [camera].
+  /// A (two cels, a frame each unless [timelineOfA] says), [ridingA] on it ·
+  /// B (one) · a paper row · a direction row, the camera [camera].
   EditorSessionManager film({
     List<Layer> seLayers = const [],
     List<LayerEffect> effectsOfA = const [],
+    LayerColor? colourOfA,
+    Map<int, TimelineExposure>? timelineOfA,
+    Layer? ridingA,
     AudioConformStore? sounds,
     CutCamera? camera,
+    ExportCelsCutDelta? byHand,
   }) => EditorSessionManager(
     audioConformStore: sounds,
     initialProject: Project(
@@ -81,6 +89,9 @@ void main() {
       name: 'Project',
       cameraSize: const CanvasSize(width: 32, height: 18),
       createdAt: DateTime.utc(2026),
+      exportOverrides: ExportProjectOverrides(
+        celsCutDeltas: {cutId: ?byHand},
+      ),
       tracks: [
         Track(
           id: const TrackId('track'),
@@ -104,9 +115,12 @@ void main() {
                   id: const LayerId('a'),
                   name: 'A',
                   frames: [frame('a1', '1'), frame('a2', '2')],
+                  timeline: timelineOfA,
                   effects: effectsOfA,
+                  layerColor: colourOfA,
                   mark: key,
                 ),
+                ?ridingA,
                 Layer(
                   id: const LayerId('b'),
                   name: 'B',
@@ -170,8 +184,9 @@ void main() {
   Future<ExportDialogState> pumpAeScript(
     WidgetTester tester,
     EditorSessionManager session,
-    Directory into,
-  ) async {
+    Directory into, {
+    String tab = 'aeScript',
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 660));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     theTreeGoesFirst(tester);
@@ -187,23 +202,31 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(
-      find.byKey(const ValueKey<String>('export-tab-aeScript')),
-    );
+    await tester.tap(find.byKey(ValueKey<String>('export-tab-$tab')));
     await tester.pump();
     return tester.state<ExportDialogState>(find.byType(ExportDialog));
   }
 
-  /// The alpha of the written [png] at ([x], [y]).
-  Future<int> alphaOf(File png, int x, int y) async {
+  /// The pixel of the written [png] at ([x], [y]).
+  Future<(int, int, int, int)> pixelOf(File png, int x, int y) async {
     final codec = await ui.instantiateImageCodec(png.readAsBytesSync());
     final image = (await codec.getNextFrame()).image;
     final bytes = (await image.toByteData(
       format: ui.ImageByteFormat.rawRgba,
     ))!;
     image.dispose();
-    return bytes.getUint8((y * 8 + x) * 4 + 3);
+    final at = (y * 8 + x) * 4;
+    return (
+      bytes.getUint8(at),
+      bytes.getUint8(at + 1),
+      bytes.getUint8(at + 2),
+      bytes.getUint8(at + 3),
+    );
   }
+
+  /// The alpha of the written [png] at ([x], [y]).
+  Future<int> alphaOf(File png, int x, int y) async =>
+      (await pixelOf(png, x, y)).$4;
 
   testWidgets('🎯the run writes the picked cels and the script that lays '
       'them out, named after the cut', (tester) async {
@@ -290,6 +313,146 @@ void main() {
     expect(inNotice(AppText.strings.exLeftOutOfTheFile), findsOneWidget);
     expect(inNotice('A'), findsOneWidget);
   });
+  // 검증 2026-12-23 (card
+  // a-layer-colour-leaves-for-after-effects-as-it-shows): the black came
+  // out of the app red already, and After Effects' Tint read that red as
+  // the grey it weighs and laid the colour a second time.
+  testWidgets('🎯a row in a colour goes out as it is drawn, its colour the '
+      'script\'s alone', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('qa-ae-script-colour');
+    deleteAfterSessionEnds(temp);
+    final session = film(colourOfA: const LayerColor(main: 0xFFFF0000));
+    addTearDown(session.dispose);
+    draw(session);
+
+    final state = await pumpAeScript(tester, session, temp);
+    await tester.runAsync(state.export);
+    await tester.pump();
+
+    expect(
+      await tester.runAsync(() => pixelOf(File('${temp.path}/A1.png'), 1, 1)),
+      black,
+      reason: 'the cel holds the colour the script lays',
+    );
+    final script = File('${temp.path}/CUT1.jsx').readAsStringSync();
+    expect('ADBE Tint-0001'.allMatches(script), hasLength(1));
+  });
+
+  testWidgets('a cel whose rows go out a file each is named in the script '
+      'where its file was written', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('qa-ae-script-rows');
+    deleteAfterSessionEnds(temp);
+    final session = film(
+      colourOfA: const LayerColor(main: 0xFFFF0000),
+      ridingA: Layer(
+        id: const LayerId('s'),
+        name: 'S',
+        mark: key,
+        frames: [frame('s1', '1'), frame('s2', '2')],
+        attachedToLayerId: const LayerId('a'),
+        baseFrameLinks: const {
+          FrameId('a1'): FrameId('s1'),
+          FrameId('a2'): FrameId('s2'),
+        },
+      ),
+    );
+    addTearDown(session.dispose);
+    draw(session);
+    // Its second cel is nothing yet.
+    session.renderCaches.brushFrameStore.storeBakedSurface(
+      session.brushFrameKeyForCut(
+        session.cutById(cutId)!,
+        const LayerId('s'),
+        const FrameId('s1'),
+      ),
+      dot(black, 3, 3),
+    );
+
+    final state = await pumpAeScript(tester, session, temp);
+    await tester.runAsync(state.export);
+    await tester.pump();
+
+    expect(filesWrittenUnder(temp), [
+      'A1.png',
+      'A1_S.png',
+      'A2.png',
+      'B1.png',
+      'CUT1.jsx',
+    ]);
+    final script = File('${temp.path}/CUT1.jsx').readAsStringSync();
+    expect(script, contains('footage("A1_S.png")'));
+    expect(script, isNot(contains('A2_S.png')));
+  });
+
+  testWidgets('a drawing of a free attach row its base\'s cel is held '
+      'through goes out in a file of its own, and is named in the script', (
+    tester,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('qa-ae-script-free');
+    deleteAfterSessionEnds(temp);
+    final session = film(
+      timelineOfA: const {
+        0: TimelineExposure.drawing(FrameId('a1'), length: 2),
+      },
+      ridingA: Layer(
+        id: const LayerId('s'),
+        name: 'S',
+        mark: key,
+        frames: [frame('s1', '1'), frame('s2', '2')],
+        timeline: const {
+          0: TimelineExposure.drawing(FrameId('s1'), length: 1),
+          1: TimelineExposure.drawing(FrameId('s2'), length: 1),
+        },
+        attachedToLayerId: const LayerId('a'),
+        attachedMode: AttachedMode.free,
+      ),
+    );
+    addTearDown(session.dispose);
+    draw(session);
+    for (final (cel, at) in [('s1', 3), ('s2', 5)]) {
+      session.renderCaches.brushFrameStore.storeBakedSurface(
+        session.brushFrameKeyForCut(
+          session.cutById(cutId)!,
+          const LayerId('s'),
+          FrameId(cel),
+        ),
+        dot(black, at, at),
+      );
+    }
+
+    final state = await pumpAeScript(tester, session, temp);
+    await tester.runAsync(state.export);
+    await tester.pump();
+
+    expect(filesWrittenUnder(temp), [
+      'A1.png',
+      'A1_S.png',
+      'A1_S_2.png',
+      'B1.png',
+      'CUT1.jsx',
+    ]);
+    await tester.runAsync(() async {
+      for (final (file, ink) in [
+        ('A1.png', 1),
+        ('A1_S.png', 3),
+        ('A1_S_2.png', 5),
+      ]) {
+        expect(
+          {
+            for (final at in [1, 3, 5])
+              if (await alphaOf(File('${temp.path}/$file'), at, at) > 0) at,
+          },
+          {ink},
+          reason: file,
+        );
+      }
+    });
+    expect(
+      File('${temp.path}/CUT1.jsx').readAsStringSync(),
+      contains('footage("A1_S_2.png")'),
+    );
+  });
+
   testWidgets('a cel is the drawing alone — no paper under it, its ground '
       'open', (tester) async {
     final temp = Directory.systemTemp.createTempSync('qa-ae-script-paper');
@@ -432,14 +595,20 @@ void main() {
       'a guide over the canvas comp — and none when it is switched off',
       (tester) async {
     // ae-script-export-Q3 「AE 가이드 레이어로 따로」: the path is drawn
-    // once for the cut, on the canvas, not into any cel.
+    // once for the cut, on the canvas, not into any cel — one the Cels tab
+    // lays it over too, which this tab has no pill to say.
     CameraPose at(double x) =>
         CameraPose(center: CanvasPoint(x: x, y: 4));
     final moving = CutCamera(keyframes: {0: at(2), 1: at(6)});
 
     final temp = Directory.systemTemp.createTempSync('qa-ae-script-path');
     deleteAfterSessionEnds(temp);
-    final session = film(camera: moving);
+    final session = film(
+      camera: moving,
+      byHand: ExportCelsCutDelta(
+        cameraOver: {(row: const LayerId('a'), cel: const FrameId('a1'))},
+      ),
+    );
     addTearDown(session.dispose);
     draw(session);
     final state = await pumpAeScript(tester, session, temp);
@@ -474,5 +643,37 @@ void main() {
       File('${off.path}/CUT1.jsx').readAsStringSync(),
       isNot(contains('CUT1_camera.png')),
     );
+  });
+
+  testWidgets('the camera\'s path laid over a cel in the Cels tab goes out '
+      'on that tab\'s cel', (tester) async {
+    AppExport.settings.value = exportSettingsWritingCelsAlone();
+    final temp = Directory.systemTemp.createTempSync('qa-cels-path');
+    deleteAfterSessionEnds(temp);
+    CameraPose at(double x) =>
+        CameraPose(center: CanvasPoint(x: x, y: 4));
+    final session = film(
+      camera: CutCamera(keyframes: {0: at(2), 1: at(6)}),
+      byHand: ExportCelsCutDelta(
+        cameraOver: {(row: const LayerId('a'), cel: const FrameId('a1'))},
+      ),
+    );
+    addTearDown(session.dispose);
+    draw(session);
+    final state = await pumpAeScript(tester, session, temp, tab: 'cels');
+    await tester.runAsync(state.export);
+    await tester.pump();
+
+    Future<(int, int, int, int)?> between(String cel) => tester.runAsync(
+      () => pixelOf(
+        File(
+          '${temp.path}/'
+          '${filesWrittenUnder(temp).singleWhere((path) => path.endsWith(cel))}',
+        ),
+        4,
+        4,
+      ),
+    );
+    expect(await between('A1.png'), isNot(await between('A2.png')));
   });
 }

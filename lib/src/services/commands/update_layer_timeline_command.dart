@@ -1,5 +1,9 @@
 import '../../core/collection_equality.dart';
+import '../../models/cut_id.dart';
+import '../../models/direction_spans_normalize.dart';
 import '../../models/layer.dart';
+import '../../models/layer_link_registry.dart';
+import '../../models/project.dart';
 import '../../models/timeline_repeat.dart';
 import '../../models/track_transitions.dart';
 import '../command.dart';
@@ -17,27 +21,45 @@ import '../project_repository.dart';
 /// were identical before the edit — no delta math needed). Exposures of
 /// a member that referenced a now-removed cel are swept: the cel ceased
 /// to exist everywhere ("한 실체"). One undo restores every member.
+///
+/// 🚨A DIRECTION ROW'S BANK SAYS THINGS (F-744). Its drawings are named by
+/// what their blocks say ([directionDrawingsNamed]) — the start, the end and
+/// the instruction, 🗣️I-72: 「세개 같으면 같은 링크로서」 — and a drawing says
+/// one thing wherever it is shown. So for such a row:
+/// - the bank the members adopt is the one the write leaves, its drawings
+///   named: a block laid in one cut is found by its words in the others;
+/// - an edit that [says] something is said on every member's blocks of the
+///   drawings it said it on;
+/// - any other edit — a paste, a move — carries blocks, not words: a
+///   drawing the row or a member already says something on keeps it, or a
+///   copy older than the last edit would say the old words again, and one
+///   drawing would wear two names in two cuts.
 class UpdateLayerTimelineCommand implements Command {
   UpdateLayerTimelineCommand({
     required this.repository,
     required this.before,
     required this.after,
+    this.says = false,
   });
 
   final ProjectRepository repository;
   final Layer before;
   final Layer after;
 
-  List<({Layer before, Layer after})>? _mirrorPairs;
+  /// Whether what the blocks of [after], a direction row, SAY is the edit
+  /// (`CutCommandCoordinator.updateDirectionSpans`).
+  final bool says;
+
+  ({Layer row, List<({Layer before, Layer after})> mirrors})? _landing;
 
   @override
   String get description => 'Update layer timeline ${after.id}';
 
   @override
   void execute() {
-    _mirrorPairs ??= _computeMirrorPairs();
-    repository.replaceLayer(layer: after);
-    for (final pair in _mirrorPairs!) {
+    final landing = _landing ??= _land();
+    repository.replaceLayer(layer: landing.row);
+    for (final pair in landing.mirrors) {
       repository.replaceLayer(layer: pair.after);
     }
   }
@@ -45,45 +67,35 @@ class UpdateLayerTimelineCommand implements Command {
   @override
   void undo() {
     repository.replaceLayer(layer: before);
-    for (final pair in _mirrorPairs ?? const <({Layer before, Layer after})>[]) {
+    for (final pair
+        in _landing?.mirrors ?? const <({Layer before, Layer after})>[]) {
       repository.replaceLayer(layer: pair.before);
     }
   }
 
-  List<({Layer before, Layer after})> _computeMirrorPairs() {
+  ({Layer row, List<({Layer before, Layer after})> mirrors}) _land() {
     // Lane-only edits (exposure moves, holds — the overwhelming
     // majority) leave the bank untouched: no mirror, no overhead beyond
     // this list compare.
-    if (listEquals(before.frames, after.frames)) {
-      return const [];
+    final saysThings = after.kind.spansRideBlocks;
+    if (!saysThings && listEquals(before.frames, after.frames)) {
+      return (row: after, mirrors: const []);
     }
     final project = repository.requireProject();
-    final cutId = cutIdOfLayer(project, after.id);
-    if (cutId == null) {
-      return const []; // Track-owned SE rows are never linked.
+    final members = _otherMembers(project);
+    final row = saysThings
+        ? _said(project, [for (final (:layer, cut: _) in members) layer])
+        : after;
+    if (!says && listEquals(before.frames, row.frames)) {
+      return (row: row, mirrors: const []);
     }
-    final group = project.linkRegistry.groupOf(
-      cutId: cutId,
-      layerId: after.id,
-    );
-    if (group == null) {
-      return const [];
-    }
-
-    final bankFrameIds = {for (final frame in after.frames) frame.id};
-    final pairs = <({Layer before, Layer after})>[];
-    for (final member in group.members) {
-      if (member.cutId == cutId && member.layerId == after.id) {
-        continue;
-      }
-      final memberBefore = requireLayer(
-        project,
-        cutId: member.cutId,
-        layerId: member.layerId,
-      );
+    final said = saysThings ? saidByDirectionDrawings(row) : null;
+    final bankFrameIds = {for (final frame in row.frames) frame.id};
+    final mirrors = <({Layer before, Layer after})>[];
+    for (final (layer: memberBefore, :cut) in members) {
       var memberAfter = memberBefore.copyWith(
         // Adopt the canonical bank (order and metadata included).
-        frames: after.frames,
+        frames: row.frames,
         // Sweep exposures of cels that left the bank — their own lanes
         // stay untouched otherwise.
         timeline: {
@@ -93,15 +105,55 @@ class UpdateLayerTimelineCommand implements Command {
               entry.key: entry.value,
         },
       );
+      if (said != null) {
+        memberAfter = directionRowSaying(memberAfter, said);
+      }
       memberAfter = rederiveRunBehaviors(
         memberAfter,
-        drawnFrameCount: cutDrawnFrameCount(project, member.cutId)!,
+        drawnFrameCount: cutDrawnFrameCount(project, cut)!,
       );
-      if (memberAfter == memberBefore) {
-        continue;
+      if (memberAfter != memberBefore) {
+        mirrors.add((before: memberBefore, after: memberAfter));
       }
-      pairs.add((before: memberBefore, after: memberAfter));
     }
-    return pairs;
+    return (row: row, mirrors: mirrors);
+  }
+
+  /// [after], a direction row, as it lands beside [members], the rows its
+  /// drawings are shared with: saying what it was written to, or what its
+  /// drawings say already ([says]) — and each drawing named by it.
+  Layer _said(Project project, List<Layer> members) => directionDrawingsNamed(
+    says
+        ? after
+        : directionRowSaying(after, {
+            for (final member in members) ...saidByDirectionDrawings(member),
+            ...saidByDirectionDrawings(before),
+          }),
+    defById: project.cameraInstructions.defById,
+  );
+
+  /// The other rows of [after]'s link group, each with the cut it stands
+  /// in — none for a row linked to no other.
+  List<({Layer layer, CutId cut})> _otherMembers(Project project) {
+    final cutId = cutIdOfLayer(project, after.id);
+    if (cutId == null) {
+      return const []; // Track-owned SE rows are never linked.
+    }
+    final group = project.linkRegistry.groupOf(
+      cutId: cutId,
+      layerId: after.id,
+    );
+    return [
+      for (final member in group?.members ?? const <LayerLinkMember>[])
+        if (member.cutId != cutId || member.layerId != after.id)
+          (
+            layer: requireLayer(
+              project,
+              cutId: member.cutId,
+              layerId: member.layerId,
+            ),
+            cut: member.cutId,
+          ),
+    ];
   }
 }

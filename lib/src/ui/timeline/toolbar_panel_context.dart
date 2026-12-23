@@ -1773,7 +1773,8 @@ class StoryboardToolbarPanelContext
   }
 
   /// The cuts this panel's 링크 독립 means: its EDIT TARGET's cuts rung —
-  /// the selected cut range, else the cut under the cursor on a track row.
+  /// the selected cut range, else — no other selection taking the press from
+  /// the cursor — the cut under it on a track row.
   ///
   /// ★The storyboard's ladder is [editTarget], so the three verbs this
   /// panel resolves for itself cannot disagree about which cut is meant.
@@ -1787,30 +1788,49 @@ class StoryboardToolbarPanelContext
     if (named.isNotEmpty) {
       return named;
     }
+    if (_selectionTakesThePressFromTheCursor) {
+      return const [];
+    }
     final cut = session.activeCutOrNull;
     return cut == null ? const [] : [cut.id];
   }
 
+  /// Whether this panel's 링크 독립 is the frame axis's
+  /// ([CellVerbs.unlinkCells]): over one of the timeline's own cells
+  /// ([_timelinesCells]), or over the KEYS on the lanes a selection covers
+  /// or you stand on ([LaneVerbs.lanesPressed]).
+  ///
+  /// ⛔Not the timeline's whole answer ([EditorSessionManager.unlinkSubject]):
+  /// its first rung is the ROWS selected over there, no press of this panel's.
+  bool get _unlinksOnTheFrameAxis =>
+      _timelinesCells != null || session.laneVerbs.lanesPressed.isNotEmpty;
+
   /// The cuts first, as on every ladder of this panel; with none meant, a
   /// cel of the timeline's own cells — a cell band's, or the panel the
-  /// conte row is stood on — is unlinked as the timeline unlinks it
-  /// ([_timelinesCells]). 🧪2026-10-08: F-186 named 링크 독립 among the
-  /// band's verbs and this rung never asked it — two panels of one cel
+  /// conte row is stood on — or a key is unlinked as the timeline unlinks it
+  /// ([_unlinksOnTheFrameAxis]). 🧪2026-10-08: F-186 named 링크 독립 among
+  /// the band's verbs and this rung never asked it — two panels of one cel
   /// under a band lit the timeline's button and left this one dark.
   @override
   bool get canUnlink => _unlinkCutIds.isEmpty
-      ? _timelinesCells?.canUnlink ?? false
+      ? _unlinksOnTheFrameAxis && session.cells.canUnlinkCells
       : _unlinkCutIds.any(session.cutVerbs.cutIsLinked);
 
   @override
-  void unlink() => _unlinkCutIds.isEmpty
-      ? _timelinesCells?.unlink()
-      : session.cutVerbs.unlinkCuts(_unlinkCutIds);
+  void unlink() {
+    if (_unlinkCutIds.isNotEmpty) {
+      session.cutVerbs.unlinkCuts(_unlinkCutIds);
+    } else if (_unlinksOnTheFrameAxis) {
+      session.cells.unlinkCells();
+    }
+  }
 
   @override
-  Iterable<Object> get drawingsUnlinked => _unlinkCutIds.isEmpty
-      ? _timelinesCells?.drawingsUnlinked ?? const []
-      : session.cutVerbs.drawingsUnlinkedOf(_unlinkCutIds);
+  Iterable<Object> get drawingsUnlinked => _unlinkCutIds.isNotEmpty
+      ? session.cutVerbs.drawingsUnlinkedOf(_unlinkCutIds)
+      : _unlinksOnTheFrameAxis
+      ? session.cells.celsUnlinked
+      : const [];
 
   /// 🗣️F-455 — the cut pill's 컷 복제 came here, cuts being this panel's
   /// noun (R5q1): the selected cuts, else the cut you stand on (유저 확정

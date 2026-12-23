@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/lru.dart';
+import 'kept_on_its_engine.dart';
 
 /// 🚨★WHAT A FRAME'S CHAINS PUT, HELD ON THE ENGINE (folder holding, 관제
 /// 2026-11-08 22:14 — what the canvas held under and over its pen and what
@@ -70,22 +71,22 @@ final class EngineChainHolds {
   /// engine's plans had named a number in it ([GpuHeldChains] has why it
   /// is one engine's now) — 브러시/렌더링, the user asleep; theirs to
   /// overturn.
-  GpuHeldChains heldOf(GpuEngine engine) {
-    if (_held case final held? when identical(held.engine, engine)) {
-      return held;
-    }
-    free();
-    return _held = GpuHeldChains(engine);
-  }
+  GpuHeldChains heldOf(GpuEngine engine) => _held.of(engine);
 
-  GpuHeldChains? _held;
+  late final _held = KeptOnItsEngine<GpuEngine, GpuHeldChains>(
+    GpuHeldChains.new,
+    (held) {
+      clear();
+      held.free();
+    },
+  );
 
   final int Function() _room;
 
   late final Lru<Object, _Hold> _holds = Lru(
     limit: _room,
     costOf: (hold) => hold.bytes,
-    letGo: (_, hold) => _held?.letGo(hold.id),
+    letGo: (_, hold) => _held.orNull?.letGo(hold.id),
   );
 
   /// The holds asked for and not yet weighed ([settleOnce]), each with the
@@ -187,7 +188,7 @@ final class EngineChainHolds {
     List<({Object key, _Hold hold})> named,
     void Function()? laid,
   ) {
-    final held = _held;
+    final held = _held.orNull;
     for (final (:key, :hold) in named) {
       hold.runs -= 1;
       if (hold.runs > 0 || !identical(_asked[key], hold)) {
@@ -262,7 +263,7 @@ final class EngineChainHolds {
   void _letGoUnstood(Object key, _Hold hold) {
     if (hold.standers.isEmpty) {
       _holds.take(key);
-      _held?.letGo(hold.id);
+      _held.orNull?.letGo(hold.id);
     }
   }
 
@@ -288,7 +289,7 @@ final class EngineChainHolds {
   /// the engine's thread in turn.
   void clear() {
     for (final hold in [..._holds.values, ..._asked.values]) {
-      _held?.letGo(hold.id);
+      _held.orNull?.letGo(hold.id);
     }
     _holds.clear();
     _asked.clear();
@@ -298,8 +299,7 @@ final class EngineChainHolds {
   /// after is given a hold made for its engine ([heldOf]).
   void free() {
     clear();
-    _held?.free();
-    _held = null;
+    _held.free();
   }
 }
 

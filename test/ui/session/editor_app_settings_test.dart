@@ -79,6 +79,7 @@ void main() {
     AppFrameGridSettings.settings.value = const AppFrameGridSettings();
     AppFrameCountSettings.settings.value = const AppFrameCountSettings();
     CameraPathSettings.settings.value = const CameraPathSettings();
+    CameraPathSettings.ofFx.value = const CameraPathSettings();
     PixelVerbSettings.settings.value = const PixelVerbSettings();
     SheetLayingSettings.settings.value = const SheetLayingSettings();
     LayerColorSettings.settings.value = const LayerColorSettings();
@@ -105,6 +106,7 @@ void main() {
       'grid',
       'count',
       'campath',
+      'fxpath',
       'pixelverbs',
       'sheetlaying',
       'layercolor',
@@ -138,6 +140,9 @@ void main() {
         ),
         cameraPathSettingsStore: AppCameraPathSettingsStore(
           filePath: path('campath'),
+        ),
+        fxPathSettingsStore: AppCameraPathSettingsStore(
+          filePath: path('fxpath'),
         ),
         pixelVerbSettingsStore: AppPixelVerbSettingsStore(
           filePath: path('pixelverbs'),
@@ -246,6 +251,15 @@ void main() {
         around: 4,
       ),
     );
+    // And the fx's paths, by a value of their own.
+    appSettingsOf(first).setFxPathSettings(
+      const CameraPathSettings(
+        show: CameraPathShow.off,
+        range: CameraPathRange.aroundPlayhead,
+        tickEvery: 3,
+        around: 9,
+      ),
+    );
     // What the colour edit list's knobs hold (I-13-Q2 = a, 「기억한다」) —
     // every field off its default.
     appSettingsOf(first).setPixelVerbSettings(
@@ -312,6 +326,7 @@ void main() {
           AppFrameCountSettings.settings.value.lastEveryMark ==
               InbetweenMark.two &&
           CameraPathSettings.settings.value.tickEvery == 6 &&
+          CameraPathSettings.ofFx.value.tickEvery == 3 &&
           PixelVerbSettings.settings.value.binarizeThreshold == 179 &&
           SheetLayingSettings.settings.value.rowsNotOnSheet ==
               RowsNotOnSheet.hide &&
@@ -353,6 +368,15 @@ void main() {
         range: CameraPathRange.aroundPlayhead,
         tickEvery: 6,
         around: 4,
+      ),
+    );
+    expect(
+      CameraPathSettings.ofFx.value,
+      const CameraPathSettings(
+        show: CameraPathShow.off,
+        range: CameraPathRange.aroundPlayhead,
+        tickEvery: 3,
+        around: 9,
       ),
     );
     expect(

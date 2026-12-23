@@ -60,7 +60,12 @@ void main() {
         ],
       ),
       marked: sheetBooksOf(layers),
-      on: (layers: layers, brought: const {}, pictured: pictured),
+      on: (
+        layers: layers,
+        brought: const {},
+        holdsAPicture: (row, _) => pictured.contains(row),
+        spokenFor: const {},
+      ),
       nextLayerId: () => LayerId('made-${made += 1}'),
     );
   }
@@ -82,6 +87,14 @@ void main() {
       reason: 'and the cut\'s own sheet marks them as it was told',
     );
     expect(sheetBooksOf(rows).map((marked) => marked.boundary), [1, 3]);
+  });
+
+  // 🐛2026-12-22 (상담): it went over the first.
+  test('🎯before the first column, it is under that one\'s row — or the first '
+      'there is', () {
+    const first = [(boundary: 0, label: 'BOOK')];
+    expect(named(laid(first, [row('A'), row('B')])), ['BOOK', 'A', 'B']);
+    expect(named(laid(first, [row('B'), row('C')])), ['BOOK', 'B', 'C']);
   });
 
   test('over a column the cut has no row for, it stands on the nearest '
@@ -115,16 +128,17 @@ void main() {
   test('over the row the column is laid on: of two of its name, the one with a '
       'picture', () {
     final blank = row('A').copyWith(id: const LayerId('blank'));
+    final drawn = row('A', picture: '1');
     expect(
       [
         for (final row in laid(
           const [(boundary: 1, label: 'BOOK')],
-          [blank, row('C'), row('A'), row('B')],
-          pictured: {row('A').id},
+          [blank, row('C'), drawn, row('B')],
+          pictured: {drawn.id},
         ))
           row.id.value,
       ],
-      ['blank', 'row-C-', 'row-A-', 'made-1', 'row-B-'],
+      ['blank', 'row-C-', 'row-A-1', 'made-1', 'row-B-'],
     );
   });
 

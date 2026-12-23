@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import '../../models/canvas_point.dart';
 import '../../core/argb_channels.dart';
+import '../../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
 import '../../models/canvas_size.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
@@ -32,6 +33,9 @@ import 'ae_script.dart';
 /// - Linear Color Key cuts at Matching Tolerance × 2.55 off the key, one
 ///   channel off or all three — the app's tolerance; two channels off, AE
 ///   lets about 15 % more through.
+/// - Change Color, Change to Color, Tint and Fill are AE's own to a value a
+///   byte cannot tell (measured in After Effects 2027, 2026-12-22 —
+///   `color_change.dart`, `rec601Luminance`, `fillMatrix`).
 /// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
 ///   values as they are: their names and ranges are AE's (I-132-Q4, their
 ///   forms the app's). Their menus are AE's words in AE's order, counted
@@ -47,6 +51,10 @@ AeEffect? aeEffectOf(
   return switch (effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
+    EffectKind.changeColor => kin.changeColor(),
+    EffectKind.changeToColor => kin.changeToColor(),
+    EffectKind.tint => kin.tint(),
+    EffectKind.fill => kin.fill(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
@@ -82,12 +90,34 @@ AeMask aeMaskOf(
 /// The colour a row shows in, as After Effects' Tint — Map Black To its
 /// main colour and Map White To its sub, all of it: what it is there, laid
 /// after every other effect of the layer as the app lays it.
-AeEffect aeLayerColorOf(LayerColor color) => AeEffect(
-  matchName: 'ADBE Tint',
+///
+/// The picture goes to the Tint in the app's own grey ([_aeAppGrey]): AE's
+/// Tint weighs a colour by Rec. 601, the app's layer colour by Rec. 709
+/// (`luminanceR` and its kin), and only of a grey do the two say the same.
+/// ↩️The Tint stood alone: a painted colour came out up to 33 of 255 off
+/// what the app shows (measured in After Effects 2027, 2026-12-22).
+List<AeEffect> aeLayerColorOf(LayerColor color) => [
+  _aeAppGrey,
+  AeEffect(
+    matchName: 'ADBE Tint',
+    values: {
+      'ADBE Tint-0001': AeChannel.still(_aeColor(color.main)),
+      'ADBE Tint-0002': AeChannel.still(_aeColor(color.sub)),
+      'ADBE Tint-0003': const AeChannel.still([100]),
+    },
+  ),
+];
+
+/// A picture in the app's grey: After Effects' Channel Mixer, Monochrome,
+/// its red the app's luminance in per cents — the app's grey within 2 of
+/// 65535 on 32,768 colours (measured in After Effects 2027, 2026-12-22).
+const _aeAppGrey = AeEffect(
+  matchName: 'ADBE CHANNEL MIXER',
   values: {
-    'ADBE Tint-0001': AeChannel.still(_aeColor(color.main)),
-    'ADBE Tint-0002': AeChannel.still(_aeColor(color.sub)),
-    'ADBE Tint-0003': const AeChannel.still([100]),
+    'ADBE CHANNEL MIXER-0001': AeChannel.still([luminanceR * 100]),
+    'ADBE CHANNEL MIXER-0002': AeChannel.still([luminanceG * 100]),
+    'ADBE CHANNEL MIXER-0003': AeChannel.still([luminanceB * 100]),
+    'ADBE CHANNEL MIXER-0013': AeChannel.still([1]),
   },
 );
 
@@ -158,6 +188,42 @@ class _AeKin {
     '0006': _same('lightness'),
   });
 
+  AeEffect changeColor() => _ae('ADBE Change Color', {
+    '0001': _menu('changeColorView'),
+    '0002': _same('hueTransform'),
+    '0003': _same('lightnessTransform'),
+    '0004': _same('saturationTransform'),
+    '0005': _color('colorToChange'),
+    '0006': _same('matchingTolerance'),
+    '0007': _same('matchingSoftness'),
+    '0008': _menu('matchColors'),
+    '0009': _flag('invertColorCorrectionMask'),
+  });
+
+  /// Its tolerances are 0…2 to a script, whole at 2, and its softness 0…1.
+  AeEffect changeToColor() => _ae('ADBE Change To Color', {
+    '0001': _color('changeFrom'),
+    '0002': _color('changeTo'),
+    '0003': _menu('changeWhat'),
+    '0004': _menu('changeBy'),
+    '0005': _number((at) => at.parameter('hueTolerance') / 50),
+    '0006': _number((at) => at.parameter('lightnessTolerance') / 50),
+    '0007': _number((at) => at.parameter('saturationTolerance') / 50),
+    '0008': _number((at) => at.parameter('changeSoftness') / 100),
+    '0009': _flag('viewCorrectionMatte'),
+  });
+
+  AeEffect tint() => _ae('ADBE Tint', {
+    '0001': _color('mapBlackTo'),
+    '0002': _color('mapWhiteTo'),
+    '0003': _same('amountToTint'),
+  });
+
+  AeEffect fill() => _ae('ADBE Fill', {
+    '0002': _color('fillColor'),
+    '0005': _number((at) => at.parameter('fillOpacity') / 100),
+  });
+
   AeEffect gaussianBlur() => _ae('ADBE Gaussian Blur 2', {
     '0001': _number(
       (at) => at.parameter('blurriness') * aeBlurrinessPerBlurriness,
@@ -204,7 +270,7 @@ class _AeKin {
   AeEffect linearColorKey() => _ae(
     'ADBE Linear Color Key2',
     {
-      '0003': _channel((at) => _aeColor(at.color('keyColor'))),
+      '0003': _color('keyColor'),
       '0005': _number((at) => at.parameter('tolerance') / 2.55),
       '0006': const AeChannel.still([0]),
       '0007': _menu('keyOperation'),
@@ -298,6 +364,8 @@ class _AeKin {
       _channel((at) => [value(at)]);
 
   AeChannel _same(String id) => _number((at) => at.parameter(id));
+
+  AeChannel _color(String id) => _channel((at) => _aeColor(at.color(id)));
 
   AeChannel _menu(String id) =>
       _number((at) => at.parameter(id).roundToDouble() + 1);

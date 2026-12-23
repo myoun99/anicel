@@ -2092,15 +2092,6 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
   ),
-  // 🗣️I-58 (유저 2026-10-01): the ● every n koma — 「중간나누기 마크
-  // 자동추가」 — from each selected block's head, else from the playhead's
-  // cell (F-402). No key was said for it.
-  const EditorActionDefinition(
-    id: EditorActionIds.frameMarkEvery,
-    label: 'Auto-add In-between Marks',
-    shelf: ShortcutShelf.framePill,
-    defaultActivators: [],
-  ),
   // 🗣️I-186 (유저 2026-12-01): 「중간나누기 자동지정버튼 오른쪽에 마크버튼」 —
   // a marker on the selection's cells, else the cursor's. No key was said
   // for it.
@@ -2339,15 +2330,25 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [],
     menuRow: true,
   ),
-  // The frame pill's standing switch (F-61) — a button, not a row, so the
-  // shell presses what the button presses. 🗣️I-58 (유저 2026-10-18): 「빈
-  // 칸에 그리면 프레임 자동 생성은 프레임 자동 생성」. ↩️It read 'Make a
-  // frame where there is none'.
+  // The frame pill's standing switch (F-61), a row of the 「프레임」 list since
+  // F-732. 🗣️I-58 (유저 2026-10-18): 「빈 칸에 그리면 프레임 자동 생성은
+  // 프레임 자동 생성」. ↩️It read 'Make a frame where there is none'.
   const EditorActionDefinition(
     id: EditorActionIds.frameAutoCreate,
     label: 'Auto-create Frames',
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
+    menuRow: true,
+  ),
+  // 🗣️I-58 (유저 2026-10-01): the ● every n koma — 「중간나누기 마크
+  // 자동추가」 — from each selected block's head, else from the playhead's
+  // cell (F-402). No key was said for it.
+  const EditorActionDefinition(
+    id: EditorActionIds.frameMarkEvery,
+    label: 'Auto-add In-between Marks',
+    shelf: ShortcutShelf.framePill,
+    defaultActivators: [],
+    menuRow: true,
   ),
   // The fx pill's rows, after the frame pill's — the bar's order: its
   // presets first, as its menu shows them.

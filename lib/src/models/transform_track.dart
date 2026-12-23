@@ -2,16 +2,30 @@ import 'dart:collection';
 
 import 'camera_pose.dart';
 import 'canvas_point.dart';
-import 'key_path_walk.dart';
+import 'key_value_spaces.dart';
+import 'position_halves.dart';
 import 'property_track.dart';
 import 'transform_pose.dart';
 
+export 'key_value_spaces.dart';
+export 'position_halves.dart';
 export 'transform_pose.dart';
 
 /// The AE-unified transform property set, in After Effects order. Display
 /// conventions live at the UI/clipboard layer (Scale shown as zoom·100 %,
 /// Rotation shown with AE's clockwise-positive sign, Opacity as ·100 %).
-enum TransformPropertyId { anchorPoint, position, scale, rotation, opacity }
+///
+/// Position is one property or two: [positionX] and [positionY] stand in its
+/// place while it is told apart ([TransformTrack.halves]).
+enum TransformPropertyId {
+  anchorPoint,
+  position,
+  positionX,
+  positionY,
+  scale,
+  rotation,
+  opacity,
+}
 
 /// The two lanes of a [TransformTrack] whose keys walk a path ([walksAPath]).
 typedef _PathLanes = ({
@@ -59,19 +73,28 @@ class TransformTrack {
         keys: _poseComponentKeys(keyframes, (pose) => pose.rotationDegrees),
       ),
       opacity = PropertyTrack.empty(),
+      halves = null,
       _written = null;
 
   /// The five lanes as given — but for the roving keys of the two whose
   /// keys walk a path ([walksAPath]), each on the frame its run passes it
   /// nearest ([PropertyTrack.withRovingKeysSlotted], I-89 ④): a roving
   /// key's frame is never anywhere else, whichever edit made the track.
+  ///
+  /// ⛔[halves] is asked of every caller, null and all: a lane left out of a
+  /// track built anew is a lane lost, and nothing says so.
   TransformTrack.properties({
     required PropertyTrack<CanvasPoint> anchorPoint,
     required PropertyTrack<CanvasPoint> position,
+    required this.halves,
     required this.scale,
     required this.rotation,
     required this.opacity,
-  }) : anchorPoint = anchorPoint.withRovingKeysSlotted(pathKeySpace),
+  }) : assert(
+         halves == null || position.isEmpty,
+         'A position is keyed whole or told apart, never both.',
+       ),
+       anchorPoint = anchorPoint.withRovingKeysSlotted(pathKeySpace),
        position = position.withRovingKeysSlotted(pathKeySpace),
        _written = (anchorPoint: anchorPoint, position: position);
 
@@ -85,7 +108,17 @@ class TransformTrack {
   static final TransformTrack _empty = TransformTrack();
 
   final PropertyTrack<CanvasPoint> anchorPoint;
+
+  /// The position as one value — with no key while it is told apart
+  /// ([halves]), as After Effects' is.
+  ///
+  /// ⛔Where the row STANDS is not read here: [resolveAtTime] reads whichever
+  /// of the two it is, [withPositionKeyed] writes it.
   final PropertyTrack<CanvasPoint> position;
+
+  /// The position told apart into its X and its Y, or null while it is one
+  /// value ([position]). Told apart it stays so with no key on either.
+  final PositionHalves? halves;
 
   /// [anchorPoint] and [position] as the edit that made this track wrote
   /// them, before their roving keys were placed — what the name link reads
@@ -108,16 +141,26 @@ class TransformTrack {
   TransformTrack copyWith({
     PropertyTrack<CanvasPoint>? anchorPoint,
     PropertyTrack<CanvasPoint>? position,
+    PropertyTrack<double>? positionX,
+    PropertyTrack<double>? positionY,
     PropertyTrack<CanvasPoint>? scale,
     PropertyTrack<double>? rotation,
     PropertyTrack<double>? opacity,
   }) {
+    final halves = this.halves;
+    assert(
+      halves != null || (positionX == null && positionY == null),
+      'A position keyed whole has no X and no Y to write.',
+    );
     return TransformTrack.properties(
       // The two path lanes as written, so an edit of another lane after
       // theirs in the same verb leaves the link their own edit to read
       // ([writtenPosition]); placed again, each stands as it stood.
       anchorPoint: anchorPoint ?? writtenAnchorPoint,
       position: position ?? writtenPosition,
+      halves: halves == null
+          ? null
+          : (x: positionX ?? halves.x, y: positionY ?? halves.y),
       scale: scale ?? this.scale,
       rotation: rotation ?? this.rotation,
       opacity: opacity ?? this.opacity,
@@ -125,18 +168,36 @@ class TransformTrack {
   }
 
   /// Every property, in AE's order — what a reading of the whole track walks
-  /// (its keys, the group header's marks and names) rather than naming the
-  /// five again.
+  /// (its keys, the group header's marks and names) rather than naming them
+  /// again: five, or six with the position told apart.
   List<PropertyTrack<Object?>> get lanes => [
     anchorPoint,
-    position,
+    ...positionLanes,
     scale,
     rotation,
     opacity,
   ];
 
+  /// The position's lanes: one, or its two halves.
+  List<PropertyTrack<Object?>> get positionLanes => switch (halves) {
+    (:final x, :final y) => [x, y],
+    null => [position],
+  };
+
   bool get isEmpty => lanes.every((lane) => lane.isEmpty);
   bool get isNotEmpty => !isEmpty;
+
+  /// Whether nothing was ever done to it: no key, and its position not told
+  /// apart — what a file leaves out.
+  bool get isUntouched => isEmpty && halves == null;
+
+  /// Whether a key moves, sizes or turns what it carries — the lanes that
+  /// make a pose; an animated Opacity alone makes none.
+  bool get poses =>
+      anchorPoint.isNotEmpty ||
+      positionLanes.any((lane) => lane.isNotEmpty) ||
+      scale.isNotEmpty ||
+      rotation.isNotEmpty;
 
   /// The union of every property's keyed frames, first to last.
   Set<int> get keyedFrames => SplayTreeSet<int>()
@@ -156,22 +217,51 @@ class TransformTrack {
   /// POSE FACADE: the resolved pose at [frameIndex] when ANY property keys
   /// there, null otherwise.
   TransformPose? keyframeAt(int frameIndex) {
-    final keyed =
-        anchorPoint.keyAt(frameIndex) != null ||
-        position.keyAt(frameIndex) != null ||
-        scale.keyAt(frameIndex) != null ||
-        rotation.keyAt(frameIndex) != null ||
-        opacity.keyAt(frameIndex) != null;
-    if (!keyed) {
+    if (lanes.every((lane) => lane.keyAt(frameIndex) == null)) {
       return null;
     }
     return resolveAt(frameIndex: frameIndex, orElse: _defaultFacadePose);
   }
 
+  /// The row standing at [center] at [frameIndex]: a key of its position
+  /// there, or of its X and of its Y where they are told apart — a hand
+  /// that puts the picture down says both. The one write of where it stands.
+  TransformTrack withPositionKeyed(int frameIndex, CanvasPoint center) =>
+      switch (halves) {
+        (:final x, :final y) => copyWith(
+          positionX: x.withKey(frameIndex, center.x),
+          positionY: y.withKey(frameIndex, center.y),
+        ),
+        null => copyWith(
+          position: pathLaneKeyed(position, frameIndex, center),
+        ),
+      };
+
+  /// This track with its position whole, keyed as [position] — whichever of
+  /// the two it was.
+  TransformTrack withPositionWhole(PropertyTrack<CanvasPoint> position) =>
+      _standingBy(position, null);
+
+  /// This track with its position told apart into [halves] — whichever of
+  /// the two it was.
+  TransformTrack withPositionHalves(PositionHalves halves) =>
+      _standingBy(PropertyTrack.empty(), halves);
+
+  TransformTrack _standingBy(
+    PropertyTrack<CanvasPoint> position,
+    PositionHalves? halves,
+  ) => TransformTrack.properties(
+    anchorPoint: writtenAnchorPoint,
+    position: position,
+    halves: halves,
+    scale: scale,
+    rotation: rotation,
+    opacity: opacity,
+  );
+
   /// POSE FACADE: keys position+scale+rotation together at [frameIndex].
   TransformTrack withKeyframe(int frameIndex, TransformPose pose) {
-    return copyWith(
-      position: pathLaneKeyed(position, frameIndex, pose.center),
+    return withPositionKeyed(frameIndex, pose.center).copyWith(
       scale: scale.withKey(frameIndex, pose.scale),
       rotation: rotation.withKey(frameIndex, pose.rotationDegrees),
     );
@@ -182,6 +272,13 @@ class TransformTrack {
     return TransformTrack.properties(
       anchorPoint: anchorPoint.withoutKey(frameIndex),
       position: position.withoutKey(frameIndex),
+      halves: switch (halves) {
+        (:final x, :final y) => (
+          x: x.withoutKey(frameIndex),
+          y: y.withoutKey(frameIndex),
+        ),
+        null => null,
+      },
       scale: scale.withoutKey(frameIndex),
       rotation: rotation.withoutKey(frameIndex),
       opacity: opacity.withoutKey(frameIndex),
@@ -211,11 +308,7 @@ class TransformTrack {
       space: pointKeySpace,
     );
     return TransformPose(
-      center: position.resolveAtTime(
-        time: time,
-        orElse: () => fallback().center,
-        space: pathKeySpace,
-      ),
+      center: _centerAt(time, () => fallback().center),
       scaleX: scales.x,
       scaleY: scales.y,
       rotationDegrees: rotation.resolveAtTime(
@@ -226,43 +319,97 @@ class TransformTrack {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-    if (anchorPoint.isNotEmpty)
-      'anchorPoint': anchorPoint.toJson((value) => value.toJson()),
-    if (position.isNotEmpty)
-      'position': position.toJson((value) => value.toJson()),
-    if (scale.isNotEmpty) 'scale': scale.toJson((value) => value.toJson()),
-    if (rotation.isNotEmpty) 'rotation': rotation.toJson((value) => value),
-    if (opacity.isNotEmpty) 'opacity': opacity.toJson((value) => value),
-  };
+  /// Where it stands at [time] — its position, or its X and its Y — [rest]
+  /// while it has no key.
+  CanvasPoint _centerAt(double time, CanvasPoint Function() rest) =>
+      switch (halves) {
+        final halves? => positionHalvesAt(halves, time, rest),
+        null => position.resolveAtTime(
+          time: time,
+          orElse: rest,
+          space: pathKeySpace,
+        ),
+      };
+
+  /// [rest]: where it stands with no key, for the `position` of one told
+  /// apart ([_positionAsWasSaid]).
+  Map<String, dynamic> toJson({CanvasPoint? rest}) {
+    final whole = _positionAsWasSaid(rest);
+    return {
+      if (anchorPoint.isNotEmpty)
+        'anchorPoint': anchorPoint.toJson((value) => value.toJson()),
+      if (whole.isNotEmpty)
+        'position': whole.toJson((value) => value.toJson()),
+      // Both, keyed or not: that they are there is what says it is told
+      // apart.
+      if (halves case (:final x, :final y)) ...{
+        'positionX': x.toJson((value) => value),
+        'positionY': y.toJson((value) => value),
+      },
+      if (scale.isNotEmpty) 'scale': scale.toJson((value) => value.toJson()),
+      if (rotation.isNotEmpty) 'rotation': rotation.toJson((value) => value),
+      if (opacity.isNotEmpty) 'opacity': opacity.toJson((value) => value),
+    };
+  }
+
+  /// The position as a file has always said it: its own keys; and told
+  /// apart, the two halves' put together ([positionKeysPutTogether]) for a
+  /// build from before the two (format 42 and older), which passes the
+  /// halves over and would stand the picture in the middle of its canvas.
+  /// This build reads the halves and not this ([TransformTrack.fromJson]).
+  ///
+  /// A half with no key stands at [rest]'s; where the writer cannot say it
+  /// — a track's own rows are posed in a frame they do not know — nothing
+  /// is said rather than a place made up.
+  PropertyTrack<CanvasPoint> _positionAsWasSaid(CanvasPoint? rest) {
+    final halves = this.halves;
+    if (halves == null) {
+      return position;
+    }
+    final (:x, :y) = halves;
+    if (rest == null && (x.isEmpty || y.isEmpty)) {
+      return PropertyTrack.empty();
+    }
+    return PropertyTrack(
+      keys: positionKeysPutTogether(
+        halves,
+        rest: rest ?? CanvasPoint(x: 0, y: 0),
+      ),
+    );
+  }
 
   factory TransformTrack.fromJson(Map<String, dynamic> json) {
     // ↩️A pose-keyed track ({'keyframes': [{index, pose}]}) migrated to
     // per-property keys here — the shape of files whose format is refused
     // by its number now (the save law, 유저 2026-10-06).
+    PropertyTrack<double> numbers(String lane) => PropertyTrack.fromJson(
+      json[lane] as List?,
+      (value) => (value! as num).toDouble(),
+    );
+    final apart =
+        json.containsKey('positionX') || json.containsKey('positionY');
     return TransformTrack.properties(
       anchorPoint: PropertyTrack.fromJson(
         json['anchorPoint'] as List?,
         (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
         roves: true,
       ),
-      position: PropertyTrack.fromJson(
-        json['position'] as List?,
-        (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
-        roves: true,
-      ),
+      position: apart
+          ? PropertyTrack.empty()
+          : PropertyTrack.fromJson(
+              json['position'] as List?,
+              (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
+              roves: true,
+            ),
+      halves: apart
+          ? (x: numbers('positionX'), y: numbers('positionY'))
+          : null,
       scale: PropertyTrack.fromJson(
         json['scale'] as List?,
         (value) => CanvasPoint.fromJson(value! as Map<String, dynamic>),
       ),
-      rotation: PropertyTrack.fromJson(
-        json['rotation'] as List?,
-        (value) => (value! as num).toDouble(),
-      ),
-      opacity: PropertyTrack.fromJson(
-        json['opacity'] as List?,
-        (value) => (value! as num).toDouble(),
-      ),
+      rotation: numbers('rotation'),
+      opacity: numbers('opacity'),
     );
   }
 
@@ -279,13 +426,14 @@ class TransformTrack {
       other is TransformTrack &&
           other.anchorPoint == anchorPoint &&
           other.position == position &&
+          other.halves == halves &&
           other.scale == scale &&
           other.rotation == rotation &&
           other.opacity == opacity;
 
   @override
   int get hashCode =>
-      Object.hash(anchorPoint, position, scale, rotation, opacity);
+      Object.hash(anchorPoint, position, halves, scale, rotation, opacity);
 
   @override
   String toString() => 'TransformTrack(keyframes: $keyframes)';
@@ -297,11 +445,13 @@ class TransformTrack {
 /// Lanes stay SEPARATE because the naming space is one property: Rotation's
 /// "A" and Position's "A" are different names by construction, which is
 /// what lets one name sit on a whole pose without the numbers colliding
-/// (user 2026-07-30). It is also why this is five maps and not one.
+/// (user 2026-07-30). It is also why this is a map a lane and not one.
 class TransformNamedChanges {
   const TransformNamedChanges({
     this.anchorPoint = const {},
     this.position = const {},
+    this.positionX = const {},
+    this.positionY = const {},
     this.scale = const {},
     this.rotation = const {},
     this.opacity = const {},
@@ -309,6 +459,8 @@ class TransformNamedChanges {
 
   final Map<String, NamedKeyValue<CanvasPoint>> anchorPoint;
   final Map<String, NamedKeyValue<CanvasPoint>> position;
+  final Map<String, NamedKeyValue<double>> positionX;
+  final Map<String, NamedKeyValue<double>> positionY;
   final Map<String, NamedKeyValue<CanvasPoint>> scale;
   final Map<String, NamedKeyValue<double>> rotation;
   final Map<String, NamedKeyValue<double>> opacity;
@@ -316,6 +468,8 @@ class TransformNamedChanges {
   bool get isEmpty =>
       anchorPoint.isEmpty &&
       position.isEmpty &&
+      positionX.isEmpty &&
+      positionY.isEmpty &&
       scale.isEmpty &&
       rotation.isEmpty &&
       opacity.isEmpty;
@@ -330,10 +484,23 @@ TransformNamedChanges transformNamedKeyChanges(
 ) => TransformNamedChanges(
   anchorPoint: movedNamedKeys(before.anchorPoint, after.writtenAnchorPoint),
   position: movedNamedKeys(before.position, after.writtenPosition),
+  positionX: _movedHalf(before, after, (halves) => halves.x),
+  positionY: _movedHalf(before, after, (halves) => halves.y),
   scale: movedNamedKeys(before.scale, after.scale),
   rotation: movedNamedKeys(before.rotation, after.rotation),
   opacity: movedNamedKeys(before.opacity, after.opacity),
 );
+
+/// What [before] → [after] moved of one half of a position told apart in
+/// both — telling it apart, and putting it together again, move no name.
+Map<String, NamedKeyValue<double>> _movedHalf(
+  TransformTrack before,
+  TransformTrack after,
+  PropertyTrack<double> Function(PositionHalves halves) half,
+) => switch ((before.halves, after.halves)) {
+  (final was?, final now?) => movedNamedKeys(half(was), half(now)),
+  _ => const {},
+};
 
 /// [track] with every name in [changes] set to its value and type — the
 /// other half of the link, applied to the written row AND to its 겸용
@@ -348,6 +515,13 @@ TransformTrack transformTrackWithNamedKeys(
   return TransformTrack.properties(
     anchorPoint: track.anchorPoint.withNamedKeys(changes.anchorPoint),
     position: track.position.withNamedKeys(changes.position),
+    halves: switch (track.halves) {
+      (:final x, :final y) => (
+        x: x.withNamedKeys(changes.positionX),
+        y: y.withNamedKeys(changes.positionY),
+      ),
+      null => null,
+    },
     scale: track.scale.withNamedKeys(changes.scale),
     rotation: track.rotation.withNamedKeys(changes.rotation),
     opacity: track.opacity.withNamedKeys(changes.opacity),
@@ -355,8 +529,9 @@ TransformTrack transformTrackWithNamedKeys(
 }
 
 /// The property a BARE transform lane id addresses ('anchor-point',
-/// 'position', 'scale', 'rotation', 'opacity'); null when [laneId] is
-/// something else — an `fx:` parameter lane, a group header.
+/// 'position', 'position-x', 'position-y', 'scale', 'rotation',
+/// 'opacity'); null when [laneId] is something else — an `fx:` parameter
+/// lane, a group header.
 ///
 /// The lane ids are the UI's display spelling and the enum is the model's,
 /// so the translation lives here rather than being re-guessed at each verb
@@ -365,6 +540,8 @@ TransformPropertyId? transformPropertyOfLaneId(String laneId) =>
     switch (laneId) {
       'anchor-point' => TransformPropertyId.anchorPoint,
       'position' => TransformPropertyId.position,
+      'position-x' => TransformPropertyId.positionX,
+      'position-y' => TransformPropertyId.positionY,
       'scale' => TransformPropertyId.scale,
       'rotation' => TransformPropertyId.rotation,
       'opacity' => TransformPropertyId.opacity,
@@ -407,15 +584,31 @@ PropertyTrack<CanvasPoint> pathLaneKeyed(
   path: lane.keyAt(frameIndex) == null ? KeyPath.auto : null,
 );
 
+/// Whether [track] has the lane [property] names: its position is one lane
+/// or two ([TransformTrack.halves]), and every other property is always its
+/// one.
+bool transformTrackHasLane(
+  TransformTrack track,
+  TransformPropertyId property,
+) => switch (property) {
+  TransformPropertyId.position => track.halves == null,
+  TransformPropertyId.positionX ||
+  TransformPropertyId.positionY => track.halves != null,
+  _ => true,
+};
+
 /// [property]'s lane of [track], read without knowing its value type — so
 /// a key's NAME and its TYPE (the key window's two halves) and whether it
-/// may rove come off the same read.
+/// may rove come off the same read. A half of a position that is not told
+/// apart has no key.
 PropertyTrack<Object?> transformLaneOf(
   TransformTrack track,
   TransformPropertyId property,
 ) => switch (property) {
   TransformPropertyId.anchorPoint => track.anchorPoint,
   TransformPropertyId.position => track.position,
+  TransformPropertyId.positionX => track.halves?.x ?? PropertyTrack.empty(),
+  TransformPropertyId.positionY => track.halves?.y ?? PropertyTrack.empty(),
   TransformPropertyId.scale => track.scale,
   TransformPropertyId.rotation => track.rotation,
   TransformPropertyId.opacity => track.opacity,
@@ -430,6 +623,8 @@ PropertyTrack<CanvasPoint>? transformPathLaneOf(
 ) => switch (property) {
   TransformPropertyId.anchorPoint => track.anchorPoint,
   TransformPropertyId.position => track.position,
+  TransformPropertyId.positionX ||
+  TransformPropertyId.positionY ||
   TransformPropertyId.scale ||
   TransformPropertyId.rotation ||
   TransformPropertyId.opacity => null,
@@ -500,101 +695,6 @@ CanvasPoint? resolveAnchorTrackAtTime(
     space: pathKeySpace,
   );
 }
-
-double lerpDouble(double a, double b, double t) => a + (b - a) * t;
-
-/// [lerpDouble] undone: where [value] falls from [a] (0) to [b] (1).
-double inverseLerpDouble(double a, double b, double value) =>
-    a == b ? 0 : (value - a) / (b - a);
-
-/// A number's [KeyValueSpace].
-const KeyValueSpace<double> doubleKeySpace = KeyValueSpace(
-  lerp: lerpDouble,
-  inverseLerp: inverseLerpDouble,
-);
-
-/// A point's [KeyValueSpace] — Scale's two numbers. ↩️Anchor Point's too,
-/// until its keys walked a path ([pathKeySpace]).
-const KeyValueSpace<CanvasPoint> pointKeySpace = KeyValueSpace(
-  lerp: CanvasPoint.lerp,
-  inverseLerp: CanvasPoint.inverseLerp,
-);
-
-/// The [KeyValueSpace] of a lane whose keys walk a path ([walksAPath]) —
-/// Position's and Anchor Point's: a point's, its segments walking the path
-/// in space their keys bend ([keyPathBetween], I-89 ④).
-const KeyValueSpace<CanvasPoint> pathKeySpace = KeyValueSpace(
-  lerp: CanvasPoint.lerp,
-  inverseLerp: CanvasPoint.inverseLerp,
-  walk: keyPathBetween,
-);
-
-/// An ARGB colour's [KeyValueSpace], channel by channel like [lerpArgb].
-const KeyValueSpace<int> argbKeySpace = KeyValueSpace(
-  lerp: lerpArgb,
-  inverseLerp: _inverseLerpArgb,
-);
-
-/// A boolean's [KeyValueSpace]: it never tweens ([lerpHold]), so no
-/// value falls between two keys.
-const KeyValueSpace<bool> boolHoldKeySpace = KeyValueSpace(
-  lerp: lerpHold,
-  inverseLerp: _nothingBetween,
-);
-
-/// A menu's [KeyValueSpace]: the number of the word it holds, which never
-/// tweens either ([lerpHold]) — 🗣️I-132-Q6 (유저 2026-10-27): 「값이 메뉴,
-/// 키프레임은 계단」. In the space, not in the keys' sides, so keys pasted
-/// in from a number lane step all the same. An effect's flag, 1 or 0, walks
-/// in it too (`EffectParameterUnit.flag`).
-const KeyValueSpace<double> menuKeySpace = KeyValueSpace(
-  lerp: lerpHold,
-  inverseLerp: _nothingBetween,
-);
-
-/// ARGB interpolation, channel by channel (R5 #7 — the first colour lanes).
-///
-/// Straight sRGB, not linear light: these are UI inks picked off a swatch
-/// roster, and someone who keys white → red expects the midpoint they see
-/// in the picker. Gamma-correct blending is the compositor's business, not
-/// the value track's.
-int lerpArgb(int a, int b, double t) {
-  int channel(int shift) {
-    final from = (a >> shift) & 0xFF;
-    final to = (b >> shift) & 0xFF;
-    return (from + (to - from) * t).round().clamp(0, 255);
-  }
-
-  return (channel(24) << 24) |
-      (channel(16) << 16) |
-      (channel(8) << 8) |
-      channel(0);
-}
-
-/// A value that never tweens: half a shown line is not a state (R5 #7),
-/// and half of a menu's two words is neither (I-132-Q6).
-///
-/// Written as a lerp rather than special-cased at each call so a flag or a
-/// menu lane rides the ordinary [PropertyTrack.resolveAt] path — the value
-/// HOLDS until the next key, which is what AE's checkbox and pop-up
-/// properties do.
-T lerpHold<T>(T a, T b, double t) => a;
-
-/// [lerpArgb] undone: [value]'s channels projected onto the line from [a]
-/// to [b].
-double _inverseLerpArgb(int a, int b, int value) {
-  var along = 0.0;
-  var length = 0.0;
-  for (final shift in const [24, 16, 8, 0]) {
-    final from = (a >> shift) & 0xFF;
-    final step = ((b >> shift) & 0xFF) - from;
-    along += (((value >> shift) & 0xFF) - from) * step;
-    length += step * step;
-  }
-  return length == 0 ? 0 : along / length;
-}
-
-double _nothingBetween<T>(T a, T b, T value) => 0;
 
 Map<int, PropertyKey<T>> _poseComponentKeys<T>(
   Map<int, TransformPose>? keyframes,

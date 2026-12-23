@@ -15,6 +15,7 @@ void main() {
     layerNamesAppearingInTarget: ['only-here'],
     layerNamesAppearingInOrigin: ['only-there'],
     replacedDrawings: replaced,
+    replacedEffects: ['2 · A · Blur'],
     joiningFrameCount: 2,
     linksAnything: true,
   );
@@ -65,7 +66,7 @@ void main() {
     expect(find.text('A'), findsOneWidget);
     expect(find.text('B'), findsOneWidget);
     expect(
-      find.textContaining('replaced by the origin\'s (원본 승리)'),
+      find.textContaining("will be replaced by the origin's."),
       findsOneWidget,
     );
     // I-18 link-notice-Q1 「겸용 변환 안내문을 목록으로」: the drawings it
@@ -81,6 +82,9 @@ void main() {
         reason: drawing,
       );
     }
+    // …and the effects that go with the target's chains.
+    expect(find.text('Effects to delete (1)'), findsOneWidget);
+    expect(find.text('2 · A · Blur'), findsOneWidget);
     expect(
       find.textContaining('2 drawing(s) join the shared set.'),
       findsOneWidget,

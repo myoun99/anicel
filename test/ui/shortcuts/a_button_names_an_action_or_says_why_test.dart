@@ -57,8 +57,8 @@ const ledger = <String, Why>{
   // A palette's lock (I-131, 10-28): it locks the palette whose name row it
   // stands on.
   "color/color_palettes.dart | 'palette-\${palette.id}-lock'": Why.aRow,
-  // A kept preset's rename, export and delete (I-224, 유저 2026-12-20 「각
-  // 항목마다 이름변경 삭제」): the preset whose row they end.
+  // A kept preset's rename, export and delete (the preset window's rows,
+  // 유저 2026-12-20: 「해당 항목의 오른쪽에 버튼두도록」): its own preset's.
   "dialogs/kept_preset_window.dart | _key('\${preset.id}-\$part')": Why.aRow,
   "menu/editor_top_strip.dart | 'project-tab-close-\$index'": Why.aRow,
   // A cut's link and sync buttons (I-150): its cut's, as the layer's
@@ -107,6 +107,11 @@ const ledger = <String, Why>{
   // in — the transform's, in the Transform's — into its row's pictures.
   'timeline/timeline_lane_rows.dart | '
           "'\$_keyPrefix-lane-group-rasterize-\${layer.id}-\${lane.laneId}'":
+      Why.aRow,
+  // A Position's switch: it tells the lane it stands on apart into its X
+  // and its Y, and puts the two together.
+  'timeline/timeline_lane_rows.dart | '
+          "'\$_keyPrefix-lane-apart-\${layer.id}-\${lane.laneId}'":
       Why.aRow,
   // The reference popover's refresh (I-205 ②): it reads again the files of
   // the rows the popover was opened on, as the rasterize beside it bakes
@@ -165,6 +170,10 @@ const ledger = <String, Why>{
   // ── THE DOOR TO A SECOND LEVEL ──────────────────────────────────────
   // A value's pencil: it opens the value's number pad and runs nothing.
   'widgets/value_hands.dart | keyValue': Why.aSecondLevel,
+  // The ▾ by a name's field (I-236): it opens the names the project has used
+  // and writes nothing — the row picked there writes the field.
+  "widgets/used_name_field.dart | '\${fieldKey.value}-used'":
+      Why.aSecondLevel,
   "menu/editor_top_strip.dart | 'top-strip-brush-group-button'":
       Why.aSecondLevel,
   // The strip's popover buttons, made by one widget.
@@ -217,6 +226,7 @@ const ledger = <String, Why>{
   "debug/debug_window.dart | 'debug-window-repaints'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-tent-window'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-composite-variant'": Why.inAWindow,
+  "debug/debug_window.dart | 'debug-window-beneath-the-window'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-close'": Why.inAWindow,
   "debug/input_inspector.dart | 'input-inspector-clear'": Why.inAWindow,
   "debug/input_inspector.dart | 'input-inspector-close'": Why.inAWindow,

@@ -70,6 +70,74 @@ void main() {
       expect(one, isNot(off));
     });
 
+    test('a row is switched off and back on beside what its drawings say, '
+        'and a document\'s as a stack\'s', () {
+      // F-745 (유저 2026-12-22): 「행 on/off해도 블록 개별로 한건
+      // 남아있도록」.
+      const a = LayerId('a');
+      final blocks = ExportCelsCutDelta().withCelSkipped(ref('a', 'f1'), true);
+      final off = blocks
+          .withRowOff(a, true)
+          .withDocumentOff(ExportCelKind.timesheet, true);
+      expect(off.offRows, {a});
+      expect(off.offDocuments, {ExportCelKind.timesheet});
+      expect(off.skippedCels, blocks.skippedCels);
+      expect(off, isNot(blocks));
+      expect(
+        off
+            .withRowOff(a, false)
+            .withDocumentOff(ExportCelKind.timesheet, false),
+        blocks,
+      );
+
+      for (final one in [
+        ExportCelsCutDelta().withRowOff(a, true),
+        ExportCelsCutDelta().withDocumentOff(ExportCelKind.envelope, true),
+      ]) {
+        expect(one.isEmpty, isFalse);
+        expect(one, isNot(ExportCelsCutDelta()));
+        expect(one.leavesTheRules, isTrue);
+        expect(one.hasRowExceptions, isFalse);
+        expect(one.withoutRowExceptions(), one);
+        expect(one.backOnTheRules().isEmpty, isTrue);
+        final back = ExportCelsCutDelta.fromJson(one.toJson());
+        expect(back, one);
+        expect(back.hashCode, one.hashCode);
+      }
+      expect(
+        ExportCelsCutDelta()
+            .withRowOff(const LayerId('b'), true)
+            .withRowOff(a, true)
+            .toJson()['offRows'],
+        ['a', 'b'],
+        reason: 'one spelling, whatever order the hand worked in',
+      );
+      expect(blocks.toJson().keys, isNot(contains('offRows')));
+      expect(blocks.toJson().keys, isNot(contains('offDocuments')));
+    });
+
+    test('with nothing laid over any drawing, the rest stands', () {
+      final cel = ref('a', 'f1');
+      final kept = ExportCelsCutDelta()
+          .withCelSkipped(ref('a', 'f2'), true)
+          .withLayerOverride(const LayerId('b'), false);
+      final laid = kept
+          .withDirectionOver(cel, ref('dir', 'd1'), true)
+          .withCameraOver(cel, true)
+          .withGuidesOver(cel, true);
+      expect(laid.withNothingLaidOver(), kept);
+      expect(
+        ExportProjectOverrides(
+          excludedCutIds: {const CutId('c2')},
+          celsCutDeltas: {const CutId('c1'): laid},
+        ).withNothingLaidOver(),
+        ExportProjectOverrides(
+          excludedCutIds: {const CutId('c2')},
+          celsCutDeltas: {const CutId('c1'): kept},
+        ),
+      );
+    });
+
     test('a direction is laid over ONE drawing, and taken off it', () {
       // 유저 2026-10-06: 「BG의 1번 그림에 디렉션레이어의 1번을
       // 얹고싶다거나」.

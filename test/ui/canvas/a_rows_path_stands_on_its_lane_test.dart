@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/camera_work_marks.dart' show CameraPathLook;
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -32,6 +33,8 @@ import 'package:anicel/src/ui/canvas/canvas_viewport_offset.dart';
 import 'package:anicel/src/ui/canvas/row_transform_box.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
+    show transformGroupHeaderLane;
 
 import '../../helpers/camera_path_drawn.dart';
 
@@ -41,10 +44,16 @@ import '../../helpers/camera_path_drawn.dart';
 /// laid where the layer's position shows — through its folders, or an SE
 /// row's shot — and its curved keys' handles worked there, one undo each.
 /// Its anchor point's path by the same code, standing on that lane, laid
-/// on its picture as it stands now (anchor-walks-a-path-Q1 A).
+/// on its picture as it stands now (anchor-walks-a-path-Q1 A). Standing on
+/// the transform's header, both (every-path-is-bent-where-its-key-stands,
+/// 유저 2026-12-20: 「머리줄엔 조작가능한게 전부 나오니까」) — shown as the
+/// fx's settings say, and not the camera's.
 void main() {
-  void reset() =>
-      CameraPathSettings.settings.value = const CameraPathSettings();
+  void reset() {
+    CameraPathSettings.settings.value = const CameraPathSettings();
+    CameraPathSettings.ofFx.value = const CameraPathSettings();
+  }
+
   setUp(reset);
   tearDown(reset);
 
@@ -224,11 +233,22 @@ void main() {
     );
     // 🗣️F-368 (유저 2026-10-16): 「공간이든 공간+시간이든 공간이라는
     // 정보로서」 — its handles in space as in space and time.
-    CameraPathSettings.settings.value = const CameraPathSettings(
+    CameraPathSettings.ofFx.value = const CameraPathSettings(
       show: CameraPathShow.space,
     );
     await tester.pump();
     expect(box(tester).tangents, hasLength(1), reason: 'in space too');
+    reset();
+    await tester.pump();
+
+    // 🗣️「그건 카메라행이니까 카메라 행 전용버튼이야」 — the camera's path
+    // switched off leaves the row's.
+    CameraPathSettings.settings.value = const CameraPathSettings(
+      show: CameraPathShow.off,
+    );
+    await tester.pump();
+    expect(path(), findsOneWidget, reason: 'the camera\'s setting is its own');
+    expect(box(tester).tangents, hasLength(1));
     reset();
     await tester.pump();
 
@@ -252,7 +272,7 @@ void main() {
     s.standOnRow(const LaneRowAddress(row, 'position'));
     await tester.pump();
     expect(path(), findsOneWidget, reason: '⛔전제');
-    CameraPathSettings.settings.value = const CameraPathSettings(
+    CameraPathSettings.ofFx.value = const CameraPathSettings(
       show: CameraPathShow.off,
     );
     await tester.pump();
@@ -370,6 +390,148 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('🎯standing on the transform\'s header the canvas draws both '
+      'paths, its anchor\'s and its position\'s, and each one\'s handle '
+      'bends its own key', (tester) async {
+    PropertyTrack<CanvasPoint> walked() => PropertyTrack<CanvasPoint>()
+        .withKey(0, a)
+        .withKey(5, b, path: KeyPath.auto)
+        .withKey(10, c);
+    final s = sessionIn(
+      TransformPose(center: centre),
+      track: TransformTrack.empty().copyWith(
+        position: walked(),
+        anchorPoint: walked(),
+      ),
+      lane: transformGroupHeaderLane.laneId,
+    );
+    addTearDown(s.dispose);
+    TransformTrack rowTrack() =>
+        s.requireActiveCut.layers.byId(row)!.transformTrack;
+    await pumpArea(tester, s);
+
+    List<CameraPathOverlay> shown() =>
+        tester.widgetList<CameraPathOverlay>(path()).toList();
+    expect(
+      [for (final each in shown()) each.key],
+      const [ValueKey<String>('position'), ValueKey<String>('anchor-point')],
+    );
+    final looks = [CameraPathLook.own, CameraPathLook.anchor];
+    expect([for (final each in shown()) each.look], looks);
+    for (final (index, each) in shown().indexed) {
+      final strokes = each.marks.whereType<SheetStroke>();
+      expect(
+        {for (final look in looks) look.tickAheadArgb}.intersection({
+          for (final stroke in strokes) stroke.argb,
+        }),
+        {looks[index].tickAheadArgb},
+        reason: 'the frames ahead, in its own colour',
+      );
+      expect(
+        strokes.where((stroke) => stroke.closed),
+        hasLength(looks[index].ringed ? 3 : 0),
+        reason: 'a ring a key of the anchor\'s',
+      );
+    }
+    // Both set out from one point: the anchor's name for its first key
+    // stands across the cross from the position's, not beside it.
+    final [first, across] = [
+      for (final each in shown())
+        each.marks
+            .whereType<SheetWords>()
+            .firstWhere((words) => words.text == '1f')
+            .slot,
+    ];
+    expect(across.right, lessThan(first.left));
+    expect(across.bottom, lessThan(first.top));
+    // A step of the playhead keeps both: a path read again at every step
+    // is drawn again at every step.
+    final kept = [for (final each in shown()) each.path];
+    s.selectFrameIndex(1);
+    await tester.pump();
+    for (final (index, each) in shown().indexed) {
+      expect(each.playhead, 1);
+      expect(each.path, same(kept[index]));
+    }
+    // The anchor stands on the position at every frame, so its path meets
+    // that one's where the playhead stands: that frame's two words never
+    // cover each other, however near the keys' own stand.
+    for (var frame = 1; frame < 10; frame += 1) {
+      s.selectFrameIndex(frame);
+      await tester.pump();
+      final [firstNow, acrossNow] = [
+        for (final each in shown())
+          each.marks
+              .whereType<SheetWords>()
+              .singleWhere((words) => words.text == '${frame + 1}f')
+              .slot,
+      ];
+      expect(
+        acrossNow.overlaps(firstNow),
+        isFalse,
+        reason: '${frame + 1}f: $firstNow and $acrossNow',
+      );
+    }
+    s.selectFrameIndex(0);
+    await tester.pump();
+    expect(box(tester).crosses, hasLength(1), reason: 'the header\'s box');
+    expect(box(tester).tangents, hasLength(2), reason: 'a handle a path');
+    // At frame 0 the anchor stands on the position: each path lies where
+    // its values do.
+    for (final each in box(tester).tangents) {
+      expectNear(each.at, b, 'the key at 5');
+    }
+
+    final bent = CanvasPoint(x: b.x + 50, y: b.y + 50);
+    box(tester).tangents[0].ahead!.landing.committed(bent);
+    await tester.pump();
+    expectJoined(pathAt5(s), (x: 50, y: 50), 200 / 3, 'the position\'s');
+    expect(rowTrack().anchorPoint.keyAt(5)!.path, KeyPath.auto);
+    s.undo();
+    await tester.pump();
+
+    box(tester).tangents[1].ahead!.landing.committed(bent);
+    await tester.pump();
+    expectJoined(
+      rowTrack().anchorPoint.keyAt(5)!.path,
+      (x: 50, y: 50),
+      200 / 3,
+      'the anchor\'s',
+    );
+    expect(pathAt5(s), KeyPath.auto, reason: 'the position\'s left alone');
+    s.undo();
+
+    // One lane shows its own alone.
+    for (final lane in ['anchor-point', 'position']) {
+      s.standOnRow(LaneRowAddress(row, lane));
+      await tester.pump();
+      expect([for (final each in shown()) each.key], [ValueKey<String>(lane)]);
+      expect(box(tester).tangents, hasLength(1));
+    }
+
+    await drain(tester);
+  });
+
+  testWidgets('an anchor keyed nowhere walks no path: the header shows the '
+      'position\'s alone — and, the transform switched off, none', (
+    tester,
+  ) async {
+    final s = sessionIn(
+      TransformPose(center: centre),
+      lane: transformGroupHeaderLane.laneId,
+    );
+    addTearDown(s.dispose);
+    await pumpArea(tester, s);
+    expect(overlay(tester).key, const ValueKey<String>('position'));
+    expect(box(tester).tangents, hasLength(1));
+
+    s.effectsAndFx.toggleLayerTransformFx(row);
+    await tester.pump();
+    expect(path(), findsNothing);
+
+    await drain(tester);
+  });
+
   testWidgets('an SE row\'s stands where its shot lies on the canvas, its '
       'keys on the cut\'s frames though the row keys the track\'s', (
     tester,
@@ -428,7 +590,7 @@ void main() {
 
     // Kept to six frames either side of the playhead — the cut's frames,
     // where the keys at 0 and 5 stand.
-    CameraPathSettings.settings.value = const CameraPathSettings(
+    CameraPathSettings.ofFx.value = const CameraPathSettings(
       range: CameraPathRange.aroundPlayhead,
       around: 6,
     );
@@ -437,7 +599,7 @@ void main() {
     // And back from it: four either side of 10 keep the key at 10 alone,
     // the cut's 0 and 5 before its 6.
     s.selectFrameIndex(10);
-    CameraPathSettings.settings.value = const CameraPathSettings(
+    CameraPathSettings.ofFx.value = const CameraPathSettings(
       range: CameraPathRange.aroundPlayhead,
       around: 4,
     );

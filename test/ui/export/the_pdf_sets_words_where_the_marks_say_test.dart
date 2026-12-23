@@ -112,10 +112,10 @@ void main() {
       String action = '',
     }) async => pdfFontsSetIn(await pdfOf(tester, oneCut(name, action: action)));
 
-    test('the letter is one only the last face has', () {
+    test('the letter is one only the Simplified face has', () {
       expect(has(AppTypography.bundledFiles, chineseOnly), isFalse);
       expect(has(AppTypography.bundledFallbackFiles, chineseOnly), isFalse);
-      expect(has(AppTypography.chineseFiles, chineseOnly), isTrue);
+      expect(has(AppTypography.simplifiedFiles, chineseOnly), isTrue);
     });
 
     testWidgets('a letter neither face has is set in it, at the bold word\'s '
@@ -141,6 +141,26 @@ void main() {
       final faces = await facesOf(tester, name: '漢한~', action: '漢한~');
       expect(faces, containsAll(['NanumGothicBold', 'NanumGothic']));
       expect(faces.where((face) => face.startsWith('NotoSansSC')), isEmpty);
+    });
+
+    // 🗣️I-230-Q1 (유저 2026-12-20): the Traditional face closes the order.
+    // The letter is of a name, and none of the three before it has it.
+    testWidgets('what none of the three has is the Traditional face\'s', (
+      tester,
+    ) async {
+      const traditionalOnly = '𠀡';
+      for (final files in [
+        AppTypography.bundledFiles,
+        AppTypography.bundledFallbackFiles,
+        AppTypography.simplifiedFiles,
+      ]) {
+        expect(has(files, traditionalOnly), isFalse, reason: files.regular);
+      }
+      expect(has(AppTypography.traditionalFiles, traditionalOnly), isTrue);
+      expect(
+        await facesOf(tester, name: '1', action: traditionalOnly),
+        contains('NotoSansTC-Regular'),
+      );
     });
   });
 }

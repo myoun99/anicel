@@ -1,10 +1,8 @@
-import 'dart:collection';
-
 import '../core/mapped_or_same.dart';
 import 'cut.dart';
 import 'layer.dart';
 import 'layer_kind.dart';
-import 'timeline_exposure.dart';
+import 'layer_rewritten.dart';
 
 /// 🗣️F-634 (유저 2026-12-01): 「se레이어 블록에 중간나누기 마크 찍을수있는데
 /// 못찍도록. 이유는 se레이어는 셀이 아님.」
@@ -36,24 +34,11 @@ Layer layerWithTheMarksItTakes(Layer layer) => layer.kind.takesInbetweenMarks
 
 final Expando<Layer> _putDown = Expando('a row with its marks put down');
 
-/// ⛔SECOND: `_spansOnTheirBlocks` (`direction_spans_normalize.dart`) is
-/// the same walk — a field put down off a row's blocks and its drawings,
-/// the row itself where none held one. Two, so not merged (3의 규칙,
-/// CLAUDE.md 절대명령 1); a third such walk merges the three.
-Layer _withNoMarks(Layer layer) {
-  SplayTreeMap<int, TimelineExposure>? next;
-  for (final MapEntry(key: start, value: entry) in layer.timeline.entries) {
-    if (entry.breakdownMarks.isNotEmpty) {
-      (next ??= SplayTreeMap.of(layer.timeline))[start] = entry.copyWith(
-        breakdownMarks: const {},
-      );
-    }
-  }
-  final frames = mappedOrSame(
-    layer.frames,
-    (frame) => frame.headMark == null ? frame : frame.copyWith(headMark: null),
-  );
-  return next == null && identical(frames, layer.frames)
-      ? layer
-      : layer.copyWith(timeline: next, frames: frames);
-}
+Layer _withNoMarks(Layer layer) => layerRewritten(
+  layer,
+  block: (entry) => entry.breakdownMarks.isEmpty
+      ? entry
+      : entry.copyWith(breakdownMarks: const {}),
+  drawing: (frame) =>
+      frame.headMark == null ? frame : frame.copyWith(headMark: null),
+);

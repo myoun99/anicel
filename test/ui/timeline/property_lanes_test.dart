@@ -1000,6 +1000,22 @@ void main() {
       expect(added.position.isEmpty, isTrue, reason: 'one lane');
     });
 
+    test('an anchor nobody resolved takes no new key, and gives up the one '
+        'it has', () {
+      TransformTrack? toggled(int frame) => transformTrackWithLaneKeyToggled(
+        TransformTrack.empty().copyWith(
+          anchorPoint: PropertyTrack<CanvasPoint>()
+              .withKey(4, CanvasPoint(x: 1, y: 1)),
+        ),
+        laneId: 'anchor-point',
+        frameIndex: frame,
+        resolvedPose: TransformPose(center: CanvasPoint(x: 0, y: 0)),
+      );
+
+      expect(toggled(8), isNull);
+      expect(toggled(4)!.anchorPoint.isEmpty, isTrue);
+    });
+
     test('lane-range shift (UI-R23 #3 part 2) moves ONLY the named lane\'s '
         'keys in range; landings below 0 or on an unshifted key void', () {
       final track = TransformTrack.empty().copyWith(

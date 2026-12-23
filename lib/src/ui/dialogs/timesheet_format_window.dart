@@ -230,7 +230,10 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
       _ => null,
     };
     final strings = AppText.strings;
-    PanelFlyoutItem row(CompanySheet paper, {required bool inLibrary}) {
+    // [kept] is the paper as the device keeps it, which its ▸ asks for: the
+    // one the row shows is on its picture's path, and the library knows a
+    // picture by its name alone ([SheetFormLibrary.paperOf]).
+    PanelFlyoutItem row(CompanySheet paper, {UserSheetForm? kept}) {
       final form = paper.form;
       final key = 'timesheet-format-paper-form-${form.id}';
       return PanelFlyoutItem(
@@ -239,7 +242,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         selected: form.id == chosen?.id,
         warning: _rowsLeftOffOn(paper),
         onSelected: () => setState(() => _kind = paper),
-        submenuBuilder: papers == null || fitting == null || !inLibrary
+        submenuBuilder: papers == null || fitting == null || kept == null
             ? null
             : () => [
                 PanelFlyoutItem(
@@ -247,7 +250,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
                   label: strings.sheetFormRefit,
                   icon: Icons.grid_on,
                   onSelected: () => unawaited(
-                    refitSheetForm(context, papers, form, fitting: fitting),
+                    refitSheetForm(context, papers, kept, fitting: fitting),
                   ),
                 ),
                 PanelFlyoutItem(
@@ -255,14 +258,14 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
                   label: strings.sheetFormExport,
                   icon: Icons.upload_file_outlined,
                   onSelected: () =>
-                      unawaited(exportSheetForm(context, papers, form)),
+                      unawaited(exportSheetForm(context, papers, kept)),
                 ),
                 PanelFlyoutItem(
                   keyValue: '$key-delete',
                   label: strings.commonDelete,
                   icon: Icons.delete_outline,
                   danger: true,
-                  onSelected: () => unawaited(papers.remove(form.id)),
+                  onSelected: () => unawaited(papers.remove(kept.id)),
                 ),
               ],
       );
@@ -271,8 +274,8 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
     return [
       PanelFlyoutHeader(strings.sheetFormsMine),
       if (chosen != null && !kept.any((form) => form.id == chosen.id))
-        row(CompanySheet(chosen), inLibrary: false),
-      for (final form in kept) row(papers!.paperOf(form), inLibrary: true),
+        row(CompanySheet(chosen)),
+      for (final form in kept) row(papers!.paperOf(form), kept: form),
       const PanelFlyoutDivider(),
       PanelFlyoutItem(
         keyValue: 'timesheet-format-paper-import',

@@ -1,9 +1,13 @@
+import 'dart:collection';
+
 import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/digital_sheet.dart';
+import 'package:anicel/src/models/import/picture_run.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -66,7 +70,13 @@ void main() {
     List<Layer> layers, {
     Set<LayerId> brought = const {},
     Set<LayerId> pictured = const {},
-  }) => (layers: layers, brought: brought, pictured: pictured);
+    Set<LayerId> spokenFor = const {},
+  }) => (
+    layers: layers,
+    brought: brought,
+    holdsAPicture: (row, _) => pictured.contains(row),
+    spokenFor: spokenFor,
+  );
 
   List<Layer> lay(
     List<DigitalSheetCelRow> columns,
@@ -75,13 +85,19 @@ void main() {
     int duration = 24,
     Set<LayerId> brought = const {},
     Set<LayerId> pictured = const {},
+    Set<LayerId> spokenFor = const {},
   }) {
     var rows = 0;
     var cels = 0;
     return layCelColumns(
       columns,
       block: block,
-      on: rowsOn(layers, brought: brought, pictured: pictured),
+      on: rowsOn(
+        layers,
+        brought: brought,
+        pictured: pictured,
+        spokenFor: spokenFor,
+      ),
       playbackFrameCount: duration,
       drawnFrameCount: duration,
       unnamedMark: InbetweenMark.one,
@@ -89,6 +105,12 @@ void main() {
       nextFrameId: (_) => FrameId('cel${cels += 1}'),
     );
   }
+
+  /// The 동화 row called [name].
+  Layer cell(String name, List<(String, int)> held) =>
+      row(name, held, process: LayerProcess.inbetween);
+  const rowA = LayerId('row-A');
+  const cellA = LayerId('cell-A');
 
   List<String> names(List<Layer> laid) => [
     for (final layer in laid) layer.name,
@@ -278,6 +300,41 @@ void main() {
     }
   });
 
+  // Clip Studio's own file, 2026-12-22.
+  test('🎯A2 and 2 on one column are two drawings, each as it is written — a '
+      'column that says only A2 says the row\'s 2', () {
+    final said = [('A2', 12), ('2', 12)];
+    for (final (there, bank) in [
+      (const <Layer>[], ['A2', '2']),
+      ([row('A', [('2', 24)])], ['2', 'A2']),
+      ([row('A', [('A2', 24)])], ['A2', '2']),
+      ([row('A', [('0002', 24)], more: ['A2'])], ['0002', 'A2']),
+    ]) {
+      final laid = lay([column('A', said)], there).single;
+      expect(
+        [for (final (_, number, length) in held(laid)) (number, length)],
+        [('A2', 12), (bank.contains('0002') ? '0002' : '2', 12)],
+        reason: '$bank',
+      );
+      expect(laid.frames.map((cel) => cel.name), bank);
+    }
+    expect(
+      held(lay([column('A', [('A2', 24)])], [row('A', [('2', 24)])]).single),
+      [(0, '2', 24)],
+    );
+  });
+
+  test('a cel is the row\'s in either width, and as it is written where the '
+      'row has none', () {
+    expect(
+      held(lay([column('A', [('１', 24)])], [row('A', [('1', 24)])]).single),
+      [(0, '1', 24)],
+    );
+    expect(held(lay([column('A', [('１', 24)])], const []).single), [
+      (0, '１', 24),
+    ]);
+  });
+
   test('a cel is the frame spelled as it is before the one of its number, '
       'and the first of those where none is', () {
     final laid = lay([
@@ -378,9 +435,6 @@ void main() {
   // laid on the 원화 rows alone: a cut whose one A is a 동화 row had a second A
   // made beside it, blank.
   group('a file that does not say which block it is', () {
-    Layer cell(String name, List<(String, int)> held) =>
-        row(name, held, process: LayerProcess.inbetween);
-
     /// What each row shows, by its id.
     Map<String, List<(int, String?, int)>> shown(List<Layer> laid) => {
       for (final layer in laid) layer.id.value: held(layer),
@@ -497,6 +551,262 @@ void main() {
         [const LayerId('row-Y')],
       );
     });
+  });
+
+  // 🗣️(판단 = 관제 2026-12-22): half the 동화 columns of the studios' files
+  // are called in small letters, and the pictures of every one in capitals.
+  group('🎯a row is called by its name in either case and width', () {
+    test('where none is spelled as the column is', () {
+      for (final (theirs, columns) in [
+        ('A', 'a'),
+        ('a', 'A'),
+        ('Ａ', 'a'),
+        ('A 1', 'ａ　１'),
+      ]) {
+        final laid = lay([column(columns, [('1', 24)])], [
+          row(theirs, [('2', 24)]),
+        ]);
+        expect(names(laid), [theirs], reason: '$columns on $theirs');
+        expect(held(laid.single), [(0, '1', 24)]);
+      }
+      expect(
+        names(lay([column('B', [('1', 24)])], [row('A', [('2', 24)])])),
+        ['A', 'B'],
+        reason: 'CONTROL',
+      );
+    });
+
+    test('and the one that is, first — wherever they stand', () {
+      final layers = [row('A', [('9', 24)]), row('a', [('9', 24)])];
+      for (final there in [layers, layers.reversed.toList()]) {
+        final one = lay([column('a', [('1', 24)])], there);
+        expect(
+          {for (final layer in one) layer.name: held(layer).single.$2},
+          {'A': '9', 'a': '1'},
+        );
+        final both = lay([
+          column('a', [('1', 24)]),
+          column('A', [('2', 24)]),
+        ], there);
+        expect(
+          {for (final layer in both) layer.name: held(layer).single.$2},
+          {'A': '2', 'a': '1'},
+        );
+      }
+    });
+
+    // 🐛2026-12-22 (상담): our own sheet of a cut whose row is called Ａ.
+    test('and the one written on before the blank one that is spelled as the '
+        'row is', () {
+      final laid = lay(
+        [column('Ａ', [('1', 6), ('2', 18)]), column('A', [])],
+        [row('A', const [], more: ['1', '2'])],
+      );
+      expect(names(laid), ['A']);
+      expect(held(laid.single), [(0, '1', 6), (6, '2', 18)]);
+    });
+
+    test('so a row the sheet names so is not one it does not name', () {
+      expect(
+        rowsNotNamed(
+          [column('ａ', [('1', 24)])],
+          block: DigitalSheetBlock.action,
+          on: rowsOn([row('A', [('1', 24)]), row('B', [('1', 24)])]),
+        ),
+        [const LayerId('row-B')],
+      );
+    });
+
+    test('and its cels are the column\'s in either', () {
+      expect(
+        framesOnColumn(column('a', [('A0001', 8), ('2a', 8), (null, 8)])),
+        {'1', '2a'},
+      );
+    });
+  });
+
+  group('🎯a row that came in with the sheet is its column\'s, whichever its '
+      'label is', () {
+    final layers = [row('A', [('9', 24)]), cell('A', [('9', 24)])];
+    List<String?> laidOn(
+      DigitalSheetBlock? block, {
+      required Set<LayerId> brought,
+      String name = 'A',
+      List<Layer>? there,
+      Set<LayerId> spokenFor = const {},
+    }) => [
+      for (final layer in lay(
+        [column(name, [('1', 24)])],
+        there ?? layers,
+        block: block,
+        brought: brought,
+        spokenFor: spokenFor,
+      ))
+        if (held(layer).single.$2 == '1') layer.id.value,
+    ];
+
+    test('before one that was there of the block\'s own, spelled alike or '
+        'not', () {
+      expect(laidOn(DigitalSheetBlock.cell, brought: {rowA}), ['row-A']);
+      expect(laidOn(DigitalSheetBlock.action, brought: {cellA}), ['cell-A']);
+      expect(
+        laidOn(
+          DigitalSheetBlock.cell,
+          name: 'a',
+          brought: {rowA},
+          there: [row('A', [('9', 24)]), cell('a', [('9', 24)])],
+        ),
+        ['row-A'],
+      );
+      expect(laidOn(DigitalSheetBlock.cell, brought: const {}), ['cell-A']);
+    });
+
+    test('the one of the block\'s label before the other\'s', () {
+      for (final (block, id) in [
+        (DigitalSheetBlock.action, 'row-A'),
+        (DigitalSheetBlock.cell, 'cell-A'),
+        (null, 'row-A'),
+      ]) {
+        for (final there in [layers, layers.reversed.toList()]) {
+          expect(
+            laidOn(block, brought: {rowA, cellA}, there: there),
+            [id],
+            reason: '$block',
+          );
+        }
+      }
+    });
+
+    // 상담 2026-12-22: LO and 원화 pictures of one cut, brought with its sheet.
+    test('🎯and of two of the block, the one of the stage it is a sheet of, '
+        'whichever stands first — the other where that has no picture', () {
+      final lo = row(
+        'A',
+        [('9', 24)],
+        process: LayerProcess.layout,
+      ).copyWith(id: const LayerId('lo'));
+      final finished = row(
+        'A',
+        [('9', 24)],
+        process: LayerProcess.finish,
+      ).copyWith(id: const LayerId('finished'));
+      final columns = [
+        column('A', [('1', 24)]),
+      ];
+      for (final (block, there, its) in [
+        (DigitalSheetBlock.action, [lo, layers.first], 'row-A'),
+        (null, [lo, layers.first], 'row-A'),
+        (DigitalSheetBlock.cell, [finished, layers.last], 'cell-A'),
+      ]) {
+        for (final rows in [there, there.reversed.toList()]) {
+          final ids = {for (final layer in rows) layer.id};
+          String laidOn(Set<LayerId> pictured) => lay(
+            columns,
+            rows,
+            block: block,
+            brought: ids,
+            pictured: pictured,
+          ).singleWhere((layer) => held(layer).single.$2 == '1').id.value;
+          expect(laidOn(ids), its, reason: '$block');
+          final other = there.first.id;
+          expect(laidOn({other}), other.value, reason: '$block');
+        }
+      }
+      // A column for each lays them as they stand.
+      expect(
+        [
+          for (final layer in lay(
+            [
+              column('A', [('1', 24)]),
+              column('A', [('2', 24)]),
+            ],
+            [lo, layers.first],
+            brought: {lo.id, rowA},
+            pictured: {lo.id, rowA},
+          ))
+            held(layer).single.$2,
+        ],
+        ['1', '2'],
+      );
+    });
+
+    test('but none another column has', () {
+      expect(
+        laidOn(DigitalSheetBlock.cell, brought: {rowA}, spokenFor: {rowA}),
+        ['cell-A'],
+      );
+      expect(
+        laidOn(
+          DigitalSheetBlock.cell,
+          brought: {rowA},
+          spokenFor: {rowA, cellA},
+        ),
+        ['made1'],
+      );
+    });
+
+    test('and one another block writes on is left to it: one of its label, '
+        'and one this block has nothing for', () {
+      const action = DigitalSheetBlock.action;
+      const cel = DigitalSheetBlock.cell;
+      CelBlockSaid says(DigitalSheetBlock? of, {bool blank = false}) => (
+        of: of,
+        columns: [
+          column('a', [if (!blank) ('1', 24)]),
+          column('Z', [('1', 24)]),
+        ],
+      );
+      for (final (said, beside, left) in [
+        // Both write on an A: each has the one of its label.
+        (says(action), [says(cel)], {cellA}),
+        (says(cel), [says(action)], {rowA}),
+        // Nobody else does, and so both are to be had.
+        (says(action), [says(cel, blank: true)], <LayerId>{}),
+        (says(cel), <CelBlockSaid>[], <LayerId>{}),
+        (says(action), [says(action)], <LayerId>{}),
+        // This one writes nothing there: the other's, whatever the label.
+        (says(action, blank: true), [says(cel)], {rowA, cellA}),
+        (says(cel, blank: true), [says(action)], {rowA, cellA}),
+        // …though it is of the same block.
+        (says(action, blank: true), [says(action)], {rowA, cellA}),
+        // One that does not say its block may be either's: on theirs.
+        (says(null), [says(cel)], <LayerId>{}),
+        (says(cel), [says(null)], <LayerId>{}),
+      ]) {
+        expect(
+          broughtForAnother(
+            said,
+            all: [said, ...beside],
+            rows: [...layers, row('B', [('1', 24)])],
+          ),
+          left,
+          reason: '${said.of} beside ${beside.map((each) => each.of)}',
+        );
+      }
+    });
+  });
+
+  // 🐛캔버스 베이스 패널 2026-12-22: one picture brought in is an image row.
+  test('🎯an image row the sheet says more of than one picture to the end is '
+      'an animation row; one it says no more of stays', () {
+    final image = row('A', [('1', 24)]).copyWith(kind: LayerKind.image);
+    for (final (said, kind) in [
+      ([('1', 6), ('2', 18)], LayerKind.animation),
+      ([('1', 12)], LayerKind.animation),
+      ([('2', 24)], LayerKind.image),
+      ([('1', 24)], LayerKind.image),
+      (<(String, int)>[], LayerKind.image),
+    ]) {
+      final laid = lay([
+        column('A', said),
+        column('B', [('1', 24)]),
+      ], [image]).first;
+      expect(laid.kind, kind, reason: '$said');
+      expect(
+        [for (final (_, number, length) in held(laid)) (number, length)],
+        said,
+      );
+    }
   });
 
   test('a file that says its block keeps to it, a lone row of the other\'s or '
@@ -634,6 +944,137 @@ void main() {
     );
   });
 
+  test('🎯nor does it where the row starts with a blank nobody named, which a '
+      'sheet does not write — a drawn one it leaves out goes', () {
+    final starts = row('A', [('', 1)]);
+    for (final (pictured, left) in [
+      (<LayerId>{}, true),
+      ({rowA}, false),
+    ]) {
+      final laid = lay([column('A', [])], [starts], pictured: pictured).single;
+      expect(identical(laid, starts), left, reason: 'pictured $pictured');
+      expect(laid.timeline.isEmpty, !left);
+    }
+  });
+
+  // 🐛2026-12-22 (상담): a new project's own A stayed an LO under a 원화 sheet,
+  // beside the 원화 B the sheet made.
+  group('🎯a row nobody has touched is labelled as one the sheet makes', () {
+    const layout = LayerProcess.layout;
+    const key = LayerMark(process: LayerProcess.key);
+    final asBorn = row('A', const [], process: layout);
+    final itsFirstCel = row('A', [('', 1)], process: layout);
+    final sheet = [
+      column('A', [('1', 24)]),
+    ];
+
+    LayerMark under(Layer row, {bool pictured = false}) => lay(
+      sheet,
+      [row],
+      pictured: {if (pictured) row.id},
+    ).single.mark;
+
+    test('with its first cel or none, by either name of the sheet\'s block', () {
+      expect(asBorn.mark, LayerMark.bornOfKind(LayerKind.animation));
+      for (final row in [asBorn, itsFirstCel]) {
+        expect(under(row), key);
+        expect(lay(sheet, [row], block: null).single.mark, key);
+      }
+    });
+
+    test('but not one a hand has been on: labelled, written, or drawn', () {
+      for (final mark in [
+        const LayerMark(process: LayerProcess.roughKey),
+        const LayerMark(process: layout, revise: LayerRevise.direction),
+        const LayerMark(process: layout, take: 2),
+        LayerMark.none,
+      ]) {
+        final labelled = asBorn.copyWith(mark: mark);
+        expect(under(labelled), mark, reason: '$mark');
+      }
+      for (final (how, touched, pictured) in [
+        ('a named cel', row('A', [('1', 1)], process: layout), false),
+        ('a held cel', row('A', [('', 6)], process: layout), false),
+        (
+          'a named cel on no frame',
+          row('A', const [], process: layout, more: ['1']),
+          false,
+        ),
+        ('a picture', itsFirstCel, true),
+        (
+          'a picture on no frame',
+          row('A', const [], process: layout, more: ['']),
+          true,
+        ),
+      ]) {
+        expect(under(touched, pictured: pictured), asBorn.mark, reason: how);
+      }
+    });
+
+    test('nor one the sheet says nothing of', () {
+      for (final columns in [
+        [column('A', [])],
+        [
+          column('B', [('1', 24)]),
+        ],
+      ]) {
+        expect(lay(columns, [itsFirstCel]).first, same(itsFirstCel));
+      }
+    });
+  });
+
+  group('🎯whose drawings a run is, by the sheets that came with it', () {
+    List<RunPicture> run(int count) => [
+      for (var i = 1; i <= count; i += 1) RunPicture(file: 'A$i', number: '$i'),
+    ];
+
+    DigitalSheet sheet({required int action, required int cell}) {
+      List<(String?, int)> held(int count) => [
+        for (var i = 1; i <= count; i += 1) ('$i', 2),
+      ];
+      return DigitalSheet(
+        cut: '12',
+        duration: 24,
+        action: [column('A', held(action))],
+        cell: [column('A', held(cell))],
+      );
+    }
+
+    test('is worked out once for as long as they are the ones', () {
+      final blocks = BlocksOfRuns();
+      const first = [0];
+      const second = [1];
+      final pictures = run(3);
+      final before = BlocksOfRuns.debugWorkedOut;
+      for (var i = 0; i < 5; i += 1) {
+        expect(
+          blocks.of(first, 'A', pictures, () => [sheet(action: 1, cell: 3)]),
+          DigitalSheetBlock.cell,
+        );
+      }
+      expect(BlocksOfRuns.debugWorkedOut - before, 1);
+      expect(
+        blocks.of(second, 'A', pictures, () => [sheet(action: 3, cell: 3)]),
+        DigitalSheetBlock.action,
+        reason: 'another lot of sheets says for itself',
+      );
+      expect(
+        blocks.of(first, 'A', run(1), () => [sheet(action: 1, cell: 3)]),
+        DigitalSheetBlock.action,
+        reason: 'and so does another run',
+      );
+    });
+
+    test('and reads none of its numbers where no column is called so', () {
+      final blocks = BlocksOfRuns();
+      expect(blocks.of(const [], 'A', _Unread(), () => const []), isNull);
+      expect(
+        blocks.of(const [0], 'B', _Unread(), () => [sheet(action: 1, cell: 3)]),
+        isNull,
+      );
+    });
+  });
+
   test('a block the sheet leaves as it was keeps its note beside one that moved', () {
     final plain = row('A', [('1', 6), ('2', 6)]);
     final noted = plain.copyWith(
@@ -650,4 +1091,19 @@ void main() {
     expect(laid.timeline[0]!.memo?.note, 'careful');
     expect(laid.timeline[6]!.length, 18);
   });
+}
+
+/// A run whose pictures are not to be read.
+class _Unread extends ListBase<RunPicture> {
+  @override
+  int get length => fail('read');
+
+  @override
+  set length(int value) => fail('written');
+
+  @override
+  RunPicture operator [](int index) => fail('read');
+
+  @override
+  void operator []=(int index, RunPicture value) => fail('written');
 }

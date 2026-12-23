@@ -7,6 +7,7 @@ import '../import/fit_flyout_button.dart';
 import '../widgets/app_window.dart';
 import 'dialog_verb.dart' show submitActions;
 import 'size_fields_row.dart';
+import '../widgets/typed_numbers.dart';
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart' show halfWidthInt;
 import '../input/control_press_claim.dart';
@@ -109,80 +110,26 @@ class CanvasSizeDialog extends StatefulWidget {
 }
 
 class _CanvasSizeDialogState extends State<CanvasSizeDialog> {
-  late final TextEditingController _widthController = TextEditingController(
-    text: '${widget.initialSize.width}',
-  );
-  late final TextEditingController _heightController = TextEditingController(
-    text: '${widget.initialSize.height}',
-  );
   CanvasResizeAnchor _anchor = CanvasResizeAnchor.center;
   MediaFitMode _fit = MediaFitMode.born;
 
   @override
-  void dispose() {
-    _widthController.dispose();
-    _heightController.dispose();
-    super.dispose();
-  }
-
-  CanvasResizeRequest? get _enteredRequest => switch (CanvasSizeDialog
-      .enteredSize(_widthController, _heightController)) {
-    final size? => CanvasResizeRequest(
-      size: size,
-      anchor: _anchor,
-      fit: _fit,
-    ),
-    null => null,
-  };
-
-  void _applyPreset(CanvasSize size) {
-    setState(() {
-      _widthController.text = '${size.width}';
-      _heightController.text = '${size.height}';
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final keys = confirmDialogKeys('canvas-size');
-    final enteredRequest = _enteredRequest;
     final strings = AppText.strings;
-
-    return AppWindow(
+    return SizeWindow(
+      keyPrefix: 'canvas-size',
       windowKey: keys.window,
+      actionKeys: (cancel: keys.decline, submit: keys.accept),
       title: strings.canvasSizeTitle,
       titleIcon: Icons.crop_outlined,
-      onClose: () => Navigator.of(context).pop(),
-      width: 460,
-      body: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizeFieldsRow(
-            keyPrefix: 'canvas-size',
-            widthController: _widthController,
-            heightController: _heightController,
-            onChanged: () => setState(() {}),
-          ),
-          const SizedBox(height: 12),
-          SizePresetsRow(
-            keyPrefix: 'canvas-size',
-            groups: canvasSizePresetGroups,
-            entered: enteredRequest?.size,
-            onPicked: _applyPreset,
-            onAdjustOnCanvas: widget.onAdjustOnCanvas,
-          ),
-          const SizedBox(height: 12),
-          ..._placeFields(),
-        ],
-      ),
-      actions: submitActions(
-        context,
-        label: strings.commonResize,
-        keys: (cancel: keys.decline, submit: keys.accept),
-        onSubmit: enteredRequest == null
-            ? null
-            : () => Navigator.of(context).pop(enteredRequest),
+      initialSize: widget.initialSize,
+      presets: canvasSizePresetGroups,
+      onAdjustOnCanvas: widget.onAdjustOnCanvas,
+      rest: [const SizedBox(height: 12), ..._placeFields()],
+      submitLabel: strings.commonResize,
+      onSubmit: (size) => Navigator.of(context).pop(
+        CanvasResizeRequest(size: size, anchor: _anchor, fit: _fit),
       ),
     );
   }
@@ -215,6 +162,137 @@ class _CanvasSizeDialogState extends State<CanvasSizeDialog> {
           : null,
     ),
   ];
+}
+
+/// THE WINDOW THAT IS FOR A SIZE: a width and a height ([SizeFieldsRow]),
+/// typed into from the keyboard as it stands ([TypedNumbers]), the presets
+/// that fill them ([SizePresetsRow]), and [rest] under them.
+///
+/// 🚨ONE window for the canvas's size and the camera's. ↩️Each spelled it
+/// out around the rows the two shared — the fields' text, a preset picked,
+/// the submit — till typing into it would have made that a copy more
+/// (I-238, 2026-12-23). The new cut's window is not one: it is a name's and
+/// a length's too.
+class SizeWindow extends StatefulWidget {
+  const SizeWindow({
+    super.key,
+    required this.keyPrefix,
+    required this.windowKey,
+    required this.actionKeys,
+    required this.title,
+    required this.titleIcon,
+    required this.initialSize,
+    required this.presets,
+    required this.submitLabel,
+    required this.onSubmit,
+    this.onAdjustOnCanvas,
+    this.rest = const [],
+  });
+
+  /// What its fields and its presets are keyed under.
+  final String keyPrefix;
+  final ValueKey<String> windowKey;
+  final ({ValueKey<String> cancel, ValueKey<String> submit}) actionKeys;
+  final String title;
+  final IconData titleIcon;
+  final CanvasSize initialSize;
+  final List<List<SizePreset>> presets;
+  final String submitLabel;
+
+  /// Handed the size entered; it stands off while there is none
+  /// ([CanvasSizeDialog.enteredSize]).
+  final ValueChanged<CanvasSize> onSubmit;
+
+  /// [SizePresetsRow.onAdjustOnCanvas].
+  final VoidCallback? onAdjustOnCanvas;
+
+  /// What the window asks besides its size.
+  final List<Widget> rest;
+
+  @override
+  State<SizeWindow> createState() => _SizeWindowState();
+}
+
+class _SizeWindowState extends State<SizeWindow> {
+  late final TextEditingController _width = TextEditingController(
+    text: '${widget.initialSize.width}',
+  );
+  late final TextEditingController _height = TextEditingController(
+    text: '${widget.initialSize.height}',
+  );
+
+  @override
+  void dispose() {
+    _width.dispose();
+    _height.dispose();
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
+  void _applyPreset(CanvasSize size) {
+    setState(() {
+      _width.text = '${size.width}';
+      _height.text = '${size.height}';
+    });
+  }
+
+  List<TypedNumber> _numbers() => [
+    for (final (side, controller) in [('width', _width), ('height', _height)])
+      (
+        keyValue: '${widget.keyPrefix}-$side-field',
+        onTyped: (typed) {
+          controller.text = '$typed';
+          _changed();
+        },
+        startsAt: null,
+      ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final entered = CanvasSizeDialog.enteredSize(_width, _height);
+    final submit = entered == null ? null : () => widget.onSubmit(entered);
+    return TypedNumbers(
+      numbers: _numbers,
+      onEnter: submit,
+      child: AppWindow(
+        windowKey: widget.windowKey,
+        title: widget.title,
+        titleIcon: widget.titleIcon,
+        onClose: () => Navigator.of(context).pop(),
+        // The presets row with 「캔버스에서 조정」 overflowed 380.
+        width: 460,
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizeFieldsRow(
+              keyPrefix: widget.keyPrefix,
+              widthController: _width,
+              heightController: _height,
+              onChanged: _changed,
+            ),
+            const SizedBox(height: 12),
+            SizePresetsRow(
+              keyPrefix: widget.keyPrefix,
+              groups: widget.presets,
+              entered: entered,
+              onPicked: _applyPreset,
+              onAdjustOnCanvas: widget.onAdjustOnCanvas,
+            ),
+            ...widget.rest,
+          ],
+        ),
+        actions: submitActions(
+          context,
+          label: widget.submitLabel,
+          keys: widget.actionKeys,
+          onSubmit: submit,
+        ),
+      ),
+    );
+  }
 }
 
 /// The Photoshop-style 3×3 anchor picker.

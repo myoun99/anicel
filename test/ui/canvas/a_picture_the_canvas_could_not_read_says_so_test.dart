@@ -13,6 +13,8 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/brush_frame_store.dart'
     show CelUnreadableNow;
+import 'package:anicel/src/services/playback/playback_scope.dart';
+import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -37,6 +39,7 @@ void main() {
   const cels = ['c0', 'c1'];
   const pill = ValueKey<String>('unread-cels-pill');
   const words = ValueKey<String>('unread-cels-pill-words');
+  const list = ValueKey<String>('unread-cels-pill-list');
   const window = ValueKey<String>('unread-cel-window');
   const close = ValueKey<String>('unread-cel-close');
 
@@ -210,26 +213,6 @@ void main() {
     await pump(tester);
     await nothingElseThrows(() async {
       final session = await onC1(tester);
-      // The pill stands under the paper and does not move for the room
-      // (F-332) — past the view's edge, or under a panel over the canvas:
-      // the view is zoomed out till it is in sight, as a hand brings it
-      // back.
-      bool inSight() {
-        final words$ = tester.renderObject(find.byKey(words));
-        return tester
-            .hitTestOnBinding(tester.getCenter(find.byKey(words)))
-            .path
-            .any((entry) => entry.target == words$);
-      }
-
-      for (var i = 0; i < 16 && !inSight(); i += 1) {
-        await tester.tap(
-          find.byKey(const ValueKey<String>('canvas-viewport-zoom-out')),
-        );
-        await tester.pump();
-        await tester.pump();
-      }
-
       await tester.tap(find.byKey(words));
       await tester.pumpAndSettle();
 
@@ -247,6 +230,62 @@ void main() {
       await tester.tap(find.byKey(close));
       await tester.pumpAndSettle();
       expect(find.byKey(window), findsNothing);
+    });
+  });
+
+  // ↩️It stood under the paper: fitted, that is behind the bar and the
+  // timeline, and at 100% past the view (검증/메인PC 2026-12-22, 1.0.1's app).
+  testWidgets('it is in sight at once, and stays where it is as the view '
+      'moves', (tester) async {
+    await pump(tester);
+    await nothingElseThrows(() async {
+      await onC1(tester);
+      final stood = tester.getRect(find.byKey(pill));
+      void inSight(String when) {
+        for (final part in const [words, list]) {
+          expect(
+            find.byKey(part).hitTestable(),
+            findsOneWidget,
+            reason: '$when: $part',
+          );
+        }
+        expect(tester.getRect(find.byKey(pill)), stood, reason: when);
+      }
+
+      inSight('as the app stands');
+      for (final button in const ['fit', 'zoom-in', 'zoom-in', 'zoom-out']) {
+        await tester.tap(
+          // The canvas's own: the viewer wears the same pill.
+          find.descendant(
+            of: find.byType(MainCanvasBrushHost),
+            matching: find.byKey(ValueKey<String>('canvas-viewport-$button')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        inSight('after $button');
+      }
+    });
+  });
+
+  testWidgets('a run has no warning over it, and it is back as the run ends '
+      'on that frame', (tester) async {
+    await pump(tester);
+    await nothingElseThrows(() async {
+      final session = await onC1(tester);
+      expect(find.byKey(pill), findsOneWidget, reason: '⛔premise');
+
+      final playback = session.playbackRig.playback;
+      playback.play(scope: PlaybackScope.activeCut);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(pill), findsNothing);
+
+      playback.stop();
+      await tester.pump();
+      session.selectFrameIndex(1);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(pill), findsOneWidget);
     });
   });
 

@@ -41,6 +41,7 @@ void main() {
           return [time];
         },
         sides: const {},
+        pace: (_) => null,
         way: null,
       ),
     );

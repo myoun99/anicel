@@ -78,6 +78,21 @@ class TrackFrameRangeSelection {
     endFrameExclusive: span.endExclusive,
   );
 
+  /// This selection on the rows its own are [now].
+  TrackFrameRangeSelection followed(RowsNow now) => switch (rowsFollowed(
+    spanRows,
+    now,
+  )) {
+    final rows? => TrackFrameRangeSelection(
+      trackId: trackId,
+      anchorRow: now(anchorRow).first,
+      rows: rows,
+      startFrame: startFrame,
+      endFrameExclusive: endFrameExclusive,
+    ),
+    null => this,
+  };
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||

@@ -426,16 +426,16 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('🚨a sound whose last frame the window counts only because its '
-        'peaks round up is carried as EVERY frame of the span — silence past '
-        'its end — and the door keeps all of them', (tester) async {
+    testWidgets('🚨a sound that ends inside its last frame is carried as EVERY '
+        'frame of the span — silence past its end — and the door keeps all of '
+        'them', (tester) async {
       final s = session();
       final rate = s.projectSettings.projectFrameRate;
-      // 51800 samples: 25.9 frames of sound at 24fps, which the conform's
-      // 80-a-second buckets round up to 87 × 600 = 52200 — past frame 26's
-      // end, so the window counts 27 frames.
+      // 53950 samples: 26.98 frames of sound at 24fps. Its last bucket ends
+      // at 338 × 160 = 54080, past frame 27's end, and counts no frame.
       const rateHz = 48000;
-      final samples = Int16List(51800 * 2);
+      const long = 53950;
+      final samples = Int16List(long * 2);
       for (var i = 0; i < samples.length; i += 1) {
         samples[i] = 5000;
       }
@@ -454,9 +454,8 @@ void main() {
       );
       expect(
         peaks!.durationFrames(rate),
-        greaterThan(rate.framesCoveringExactSeconds(51800, rateHz)),
-        reason: 'the premise: the window counts a frame the samples do not '
-            'reach',
+        27,
+        reason: 'the window counts the frames the samples reach, and no more',
       );
       final counted = peaks.durationFrames(rate);
 
@@ -487,9 +486,7 @@ void main() {
       expect(
         s.activeTrack.seLayers.first.timeline[start]?.length,
         cut.frames,
-        reason: 'the block is the span the window showed — a piece that '
-            'stopped at the last sample would measure a frame short, and the '
-            'door would keep one less',
+        reason: 'the block is the span the window showed',
       );
       await tester.pumpAndSettle();
     });
@@ -804,8 +801,7 @@ void main() {
         tester,
       ) async {
         final s = session();
-        // 300 frames of 23.976 at 48 kHz: 1001 of the conform's buckets,
-        // so no bucket rounds the length up past the pull's 300.
+        // 300 frames of 23.976 at 48 kHz.
         final samples = Int16List(600600 * 2);
         final data = samples.buffer.asUint8List();
         final source = inTemp('take.wav');

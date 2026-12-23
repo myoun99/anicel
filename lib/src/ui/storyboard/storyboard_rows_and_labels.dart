@@ -1157,6 +1157,7 @@ class _StoryboardRowsAndLabels {
       opacityDragPreview: widget.opacityDragPreview,
       kindMenu: widget.layerKindMenu,
       onOpenLayerColor: widget.onOpenLayerColor,
+      onToggleAttachSynced: widget.onToggleAttachSynced,
       onToggleLayerTimesheet: _sheetToggleOf(rowId),
       onToggleLayerOnionSkin: widget.onToggleLayerOnionSkin,
       onionSkinEnabled:

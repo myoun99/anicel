@@ -5,9 +5,9 @@ import 'link_registry_snapshot_command.dart';
 import '../project_lookup.dart';
 
 /// Writes several cuts' rows whole, and the link table, as ONE write taken
-/// back as one — what `SetCutLayersCommand` is for one cut, for an edit a
-/// 겸용 layer's other cuts share: a merge across them (I-78-Q9), whose
-/// rows go from every cut at once and whose results are ONE layer after.
+/// back as one, for an edit a 겸용 layer's other cuts share: a merge across
+/// them (I-78-Q9), whose rows go from every cut at once and whose results
+/// are ONE layer after.
 ///
 /// The table goes first, so each cut written after it reads its rows'
 /// links as they will stand; and every cut is written in one write of the

@@ -55,8 +55,21 @@ impl Composite {
     /// takes any plan in its charges — once each, kept on the engine and
     /// here. Where one could not be, a walk goes as one of an engine not
     /// measured does ([`Composite::a_submit`]).
+    ///
+    /// 🚨A BAKE MAKES THE KERNELS TIMED HERE AND RUNS NONE (card
+    /// the-arm64-bake-ends-before-its-test-does, 2026-12-22): it cuts no
+    /// walk by what it would time, and its device is whatever the build
+    /// machine has. ↩️It timed them, and round 1113's ARM64 build stopped:
+    /// on that runner, whose one device is WARP, the first run of the pass
+    /// that takes any plan ended the process (0xC0000409) with its DXIL
+    /// made for shader model 6.0 or 6.2 — a model the bake says, not the
+    /// device's own; made for 6.6 or 6.8 it ran, as it did for 6.0 on the
+    /// main PC's WARP, x64.
     pub(crate) fn paced(&self, engine: &Engine) -> Option<()> {
         engine.on_thread(|| {
+            if engine.bakes {
+                return Pace::compiled(engine);
+            }
             Pace::of(engine)?;
             let full = Compiled::full(None, self.pages.per_pass());
             if self.passes.charges(full).is_none() {

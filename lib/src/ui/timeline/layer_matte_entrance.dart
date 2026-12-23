@@ -6,6 +6,7 @@ import 'axis_turn.dart' show offsetAlong, partAcross, partAlong;
 import 'layer_drop_policy.dart' show layerRowsOf;
 import 'layer_matte_link.dart';
 import 'layer_placement_entrance.dart' show stripPlaceAt;
+import 'layer_rail_window.dart' show LayerRailWindow;
 import 'property_lane_model.dart' show TimelineDisplayRow;
 import 'timeline_edge_auto_pan.dart' show edgeAutoPanApply;
 import 'timeline_row_edges.dart';
@@ -73,9 +74,13 @@ class LayerMatteEntranceState extends State<LayerMatteEntrance> {
   }
 
   /// Told when the rows are carried along under a pointer that stands
-  /// still.
-  Listenable? get scrolled =>
-      Scrollable.maybeOf(context, axis: widget.rowAxis)?.position;
+  /// still: by their scroll, and by a push of the window their rail stands
+  /// in, across them (F-734: a notch over the sheet's headers pushes it, and
+  /// the line stayed where the button had been).
+  Listenable get rowsMoved => Listenable.merge([
+    Scrollable.maybeOf(context, axis: widget.rowAxis)?.position,
+    context.findAncestorWidgetOfExactType<LayerRailWindow>()?.rail.offset,
+  ]);
 
   /// Where on the screen the matte button of each of [rows] stands, asked
   /// anew each time it is called: [button] is the one of [pressed], and

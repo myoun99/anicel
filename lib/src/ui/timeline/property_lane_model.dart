@@ -11,6 +11,7 @@ import '../../models/key_side.dart' show KeyExit, KeySide, KeySidesEdit;
 import '../../models/layer.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
+import '../../models/property_track.dart' show KeyPace, PropertyTrack;
 import '../../models/se_name_tag.dart' show SeNameTag;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_row_address.dart';
@@ -130,6 +131,7 @@ class PropertyLaneRow {
     this.choiceHeld,
     this.scrubValue,
     this.linkable = false,
+    this.apart,
     this.showsKeyNavigator = true,
     this.isGroupHeader = false,
     this.groupExpanded = false,
@@ -268,6 +270,13 @@ class PropertyLaneRow {
   /// downstream switches on a lane id to find out.
   final bool linkable;
 
+  /// The switch that tells a position apart into its X and its Y — After
+  /// Effects' Separate Dimensions — on the lanes that wear it: off on the
+  /// position whole, on on each of its halves. Null on every other lane.
+  /// The label cell wears it where a chain would stand
+  /// ([PropertyLaneEditCallbacks.onTellApart]).
+  final bool? apart;
+
   /// Whether the label cell shows the keyframe navigator (◀ ◆ ▶). Lanes
   /// without key semantics (an SE row's one-value Pan) hide it.
   final bool showsKeyNavigator;
@@ -365,14 +374,17 @@ typedef LaneStretchWord = ({int from, int to, String word});
 /// A lane as a header graph draws it ([PropertyLaneRow.curve]): the numbers
 /// it holds [at] a time — a frame, or a time between two — each drawn in
 /// its colour of [parts], in order; the [sides] of each of its keys by
-/// frame, which its handles stand for (I-89 ③); and, where its values walk
-/// a path (a position's, I-89 ④), the [way] from a key on — the next key
-/// that keeps its time, and how far — which a speed graph paces its
-/// handles by (I-89-Q5 B). Null where they lerp, from each key to the next.
+/// frame, which its handles stand for (I-89 ③); the [pace] from a key on —
+/// the next key that keeps its time, and the handles that bend the line
+/// between the two ([PropertyTrack.paceFrom]); and, where its values walk a
+/// path (a position's, I-89 ④), the [way] from a key on — that next key,
+/// and how far — which a speed graph paces its handles by (I-89-Q5 B). Null
+/// where they lerp.
 typedef LaneCurve = ({
   List<Color> parts,
   List<double> Function(double time) at,
   Map<int, ({KeySide incoming, KeyExit outgoing})> sides,
+  ({int to, KeyPace pace})? Function(int from) pace,
   ({int to, double length})? Function(int from)? way,
 });
 
@@ -571,6 +583,7 @@ class PropertyLaneEditCallbacks {
     this.onSetKeySides,
     this.onPreviewKeySides,
     this.valueLink,
+    this.onTellApart,
     this.keyedNow,
     this.valueNow,
     this.command,
@@ -664,6 +677,10 @@ class PropertyLaneEditCallbacks {
   /// off their rows.
   final PropertyLaneValueLink? valueLink;
 
+  /// A [PropertyLaneRow.apart] lane's switch pressed: the position told
+  /// apart, or put together again. Null leaves the switch off their rows.
+  final void Function(Layer layer, {required bool apart})? onTellApart;
+
   /// These edits, landing on [layer] whichever row hands them over — a row
   /// that wears a layer under an address of its own (the storyboard's
   /// camera row, whose lanes are those of the camera of the cut it stands
@@ -673,6 +690,7 @@ class PropertyLaneEditCallbacks {
     final previewValue = onPreviewValue;
     final setKeySides = onSetKeySides;
     final previewKeySides = onPreviewKeySides;
+    final tellApart = onTellApart;
     final keyed = keyedNow;
     final value = valueNow;
     final command = this.command;
@@ -704,6 +722,9 @@ class PropertyLaneEditCallbacks {
           : (_, lane, frameIndex, sides) =>
                 previewKeySides(layer, lane, frameIndex, sides),
       valueLink: valueLink,
+      onTellApart: tellApart == null
+          ? null
+          : (_, {required apart}) => tellApart(layer, apart: apart),
       keyedNow: keyed == null
           ? null
           : (_, lane, frameIndex) => keyed(layer, lane, frameIndex),

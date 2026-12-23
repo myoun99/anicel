@@ -1,12 +1,12 @@
-import 'dart:collection';
-
 import '../core/mapped_or_same.dart';
 import 'camera_instruction.dart';
 import 'cut.dart';
-import 'frame.dart';
+import 'exposure_instruction.dart';
+import 'frame.dart' show isWrittenDrawingName;
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_kind.dart';
+import 'layer_rewritten.dart';
 import 'timeline_exposure.dart';
 
 /// [cut] with no block carrying an instruction where its row's spans do not
@@ -40,66 +40,82 @@ Cut cutWithSpansOnTheirBlocks(
   final layers = mappedOrSame(
     cut.layers,
     (layer) => layer.kind.spansRideBlocks
-        ? _namedByWhatTheySay(layer, defById)
+        ? directionDrawingsNamed(layer, defById: defById)
         : _spansOnTheirBlocks(layer),
   );
   return identical(layers, cut.layers) ? cut : cut.copyWith(layers: layers);
 }
 
-/// ⛔SECOND: `_withNoMarks` (`inbetween_marks_normalize.dart`) is the same
-/// walk — a field put down off a row's blocks and its drawings, the row
-/// itself where none held one. Two, so not merged (3의 규칙, CLAUDE.md
-/// 절대명령 1); a third such walk merges the three.
-Layer _spansOnTheirBlocks(Layer layer) {
-  SplayTreeMap<int, TimelineExposure>? next;
-  for (final MapEntry(key: start, value: entry) in layer.timeline.entries) {
-    if (entry.ghost || entry.instruction == null) {
-      continue;
+Layer _spansOnTheirBlocks(Layer layer) => layerRewritten(
+  layer,
+  block: (entry) => entry.ghost || entry.instruction == null
+      ? entry
+      : entry.copyWith(instruction: () => null),
+  drawing: (frame) =>
+      isWrittenDrawingName(frame.name) ? frame.copyWith(name: null) : frame,
+);
+
+/// What each drawing of [row], a direction row, SAYS: the writing on the
+/// first block a person laid that shows it — null for one whose blocks say
+/// nothing. A drawing no block of the row shows is not in the answer: the
+/// row does not know.
+Map<FrameId, ExposureInstruction?> saidByDirectionDrawings(Layer row) {
+  final said = <FrameId, ExposureInstruction?>{};
+  for (final entry in row.timeline.values) {
+    if (entry case TimelineExposure(ghost: false, :final frameId?)) {
+      said.putIfAbsent(frameId, () => entry.instruction);
     }
-    (next ??= SplayTreeMap.of(layer.timeline))[start] = entry.copyWith(
-      instruction: () => null,
-    );
   }
-  final frames = mappedOrSame(
-    layer.frames,
-    (frame) => isWrittenDrawingName(frame.name)
-        ? frame.copyWith(name: null)
-        : frame,
-  );
-  return next == null && identical(frames, layer.frames)
-      ? layer
-      : layer.copyWith(timeline: next, frames: frames);
+  return said;
 }
 
-/// [layer]'s drawings, each named by what the first block showing it says.
-Layer _namedByWhatTheySay(
-  Layer layer,
-  CameraInstructionDef? Function(String instructionId) defById,
-) {
-  final said = <FrameId, String?>{};
-  for (final entry in layer.timeline.values) {
-    if (entry case TimelineExposure(ghost: false, :final frameId?)) {
-      said.putIfAbsent(
-        frameId,
-        () => linkNameOfWriting(
-          entry.instruction,
-          switch (entry.instruction?.instructionId) {
-            final id? => defById(id),
-            null => null,
-          },
-        ),
-      );
+/// [row], a direction row, with each drawing [said] names saying what it
+/// says there, on every block that shows it.
+///
+/// ★WHAT A DRAWING'S BLOCKS SAY IS ONE THING, as the drawing is
+/// (I-72-direction-link) — on the row it is written on, and on every row
+/// the drawing is shared with: a 겸용's direction row holds the same
+/// drawings (F-744), so what one cut writes the others say
+/// (`UpdateLayerTimelineCommand`'s mirror).
+Layer directionRowSaying(
+  Layer row,
+  Map<FrameId, ExposureInstruction?> said,
+) => layerRewritten(
+  row,
+  block: (entry) {
+    final drawing = entry.frameId;
+    if (entry.ghost ||
+        !said.containsKey(drawing) ||
+        entry.instruction == said[drawing]) {
+      return entry;
     }
-  }
-  final frames = mappedOrSame(
-    layer.frames,
-    (frame) => switch (said[frame.id]) {
-      final name when said.containsKey(frame.id) && name != frame.name =>
+    return entry.copyWith(instruction: () => said[drawing]);
+  },
+);
+
+/// [layer], a direction row, with each drawing its blocks show named by
+/// what they say ([saidByDirectionDrawings]).
+Layer directionDrawingsNamed(
+  Layer layer, {
+  required CameraInstructionDef? Function(String instructionId) defById,
+}) {
+  final names = {
+    for (final MapEntry(key: drawing, value: writing)
+        in saidByDirectionDrawings(layer).entries)
+      drawing: linkNameOfWriting(
+        writing,
+        switch (writing?.instructionId) {
+          final id? => defById(id),
+          null => null,
+        },
+      ),
+  };
+  return layerRewritten(
+    layer,
+    drawing: (frame) => switch (names[frame.id]) {
+      final name when names.containsKey(frame.id) && name != frame.name =>
         frame.copyWith(name: name),
       _ => frame,
     },
   );
-  return identical(frames, layer.frames)
-      ? layer
-      : layer.copyWith(frames: frames);
 }

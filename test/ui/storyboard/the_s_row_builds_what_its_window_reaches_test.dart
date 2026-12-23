@@ -5,6 +5,7 @@
 // panel's window now, as the painters beside it draw theirs.
 import '../../helpers/screens_left_of_the_engine.dart';
 import '../../helpers/storyboard_host.dart' show conteZoomShown;
+import '../timeline/timeline_row_chrome_probe.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -200,12 +201,15 @@ void main() {
 
     expect(_key('storyboard-se-paper-se-row-1-2'), findsOneWidget);
     expect(_key('storyboard-se-label-se-row-1-2'), findsOneWidget);
-    expect(_key('storyboard-se-grip-se-row-1-0-end'), findsOneWidget);
+    List<String> grips() =>
+        timelineRowChromeIds(tester, 'se-row-1', prefix: 'storyboard');
+    expect(grips(), [
+      'block-edge-grip-start-se-row-1-0',
+      'block-edge-grip-end-se-row-1-0',
+    ]);
     for (final far in [
       'storyboard-se-paper-se-row-1-3000',
       'storyboard-se-label-se-row-1-3000',
-      'storyboard-se-grip-se-row-1-1-start',
-      'storyboard-se-grip-se-row-1-1-end',
       'storyboard-se-cell-drop-se-row-1-3040',
     ]) {
       expect(_key(far), findsNothing, reason: '$far lies far past the view');
@@ -216,14 +220,15 @@ void main() {
     for (final far in [
       'storyboard-se-paper-se-row-1-3000',
       'storyboard-se-label-se-row-1-3000',
-      'storyboard-se-grip-se-row-1-1-start',
-      'storyboard-se-grip-se-row-1-1-end',
       'storyboard-se-cell-drop-se-row-1-3040',
     ]) {
       expect(_key(far), findsOneWidget, reason: '$far is in view now');
     }
     expect(_key('storyboard-se-paper-se-row-1-2'), findsNothing);
-    expect(_key('storyboard-se-grip-se-row-1-0-end'), findsNothing);
+    expect(grips(), [
+      'block-edge-grip-start-se-row-1-1',
+      'block-edge-grip-end-se-row-1-1',
+    ]);
   });
 
   // A name stands in the frames free before its block (F-358), so a sound

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/cut_metadata.dart';
+import '../models/names_used.dart' show staffUsedIn;
 import '../models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'dialogs/cut_staff_window.dart';
 import 'editor_command_actions.dart';
@@ -63,7 +64,10 @@ Future<void> _editCutStaff(
 ) => askAboutThenCommit<CutMetadata, CutStaffSave>(
   context,
   session.cutVerbs.addressedCutMetadata,
-  dialog: (cut) => CutStaffWindow(cut: cut),
+  dialog: (cut) => CutStaffWindow(
+    cut: cut,
+    used: staffUsedIn(session.repository.requireProject()),
+  ),
   commit: (save) => session.cutVerbs.saveAddressedCutStaff(
     save.names,
     openFolds: save.openFolds,

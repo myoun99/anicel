@@ -10,9 +10,11 @@ import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/project_timeline.dart';
+import 'package:anicel/src/models/storyboard_video_row_name.dart';
 import 'package:anicel/src/models/timeline_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/services/media/media_asset_uses.dart';
 import 'package:anicel/src/services/persistence/cel_places.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -157,6 +159,36 @@ void main() {
         'Video · S1 · 0+15, 1+1',
       );
     });
+  });
+
+  test('a V row is asked for by its lanes\' id and says its label — its '
+      'timeline first where that is not the open one', () {
+    Track track(String id) => Track(id: TrackId(id), name: 'V', cuts: const []);
+    final project = Project(
+      id: const ProjectId('p'),
+      name: 'P',
+      createdAt: DateTime.utc(2026),
+      timelines: [
+        ProjectTimeline(
+          id: const TimelineId('main'),
+          number: 1,
+          tracks: [track('t1'), track('t2')],
+        ),
+        ProjectTimeline(
+          id: const TimelineId('pv'),
+          number: 2,
+          name: '예고',
+          tracks: [track('away')],
+        ),
+      ],
+    );
+    List<String> linesOf(String id) =>
+        rowPlaceLines(project, trackTransformLaneCarrierId(TrackId(id)));
+
+    expect(linesOf('t1'), [storyboardVideoRowName(0)]);
+    expect(linesOf('t2'), [storyboardVideoRowName(1)]);
+    expect(linesOf('away'), ['예고 · ${storyboardVideoRowName(0)}']);
+    expect(linesOf('gone'), isEmpty);
   });
 
   group('linkPartnerLines — where a linked row\'s pictures are shared', () {

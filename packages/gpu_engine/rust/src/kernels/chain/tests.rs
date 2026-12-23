@@ -22,7 +22,7 @@ use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::matrix_tests::{each, graded};
-use crate::kernels::effects::matrix_words;
+use crate::kernels::effects::{CHANGE_WORDS, matrix_words};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
 use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
@@ -328,7 +328,6 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
         held(&chained(first.buffer().clone(), &ops[1..]).expect("chain"))
     };
     let matrix = |m| Op::Matrix(matrix_words(&m).expect("a matrix in range"));
-    let identity = matrix(graded(1.0, 0.0));
     let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
     let line = Op::Line {
         plate: PICTURE,
@@ -336,13 +335,48 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
         passes: vec![LinePass::along([1.5, 0.5], 7)],
     };
     let both = in_turn(&[gaussian.clone(), line.clone()]);
-    assert_same(&in_turn(&[gaussian.clone(), identity.clone(), line.clone()]), &both);
-    for blurred in [gaussian, line] {
-        let alone = in_turn(std::slice::from_ref(&blurred));
-        assert_same(&in_turn(&[blurred.clone(), identity.clone()]), &alone);
-        assert_same(&in_turn(&[identity.clone(), blurred.clone()]), &alone);
-        let steep = [blurred, matrix(graded(3.0, -255.0))];
-        assert_ne!(in_turn(&steep), one_by_one(&steep), "the premise: a byte between the two is lost");
+    for identity in [matrix(graded(1.0, 0.0)), Op::Change(CHOOSES_NOTHING)] {
+        assert_same(&in_turn(&[gaussian.clone(), identity.clone(), line.clone()]), &both);
+        for blurred in [&gaussian, &line] {
+            let alone = in_turn(std::slice::from_ref(blurred));
+            assert_same(&in_turn(&[blurred.clone(), identity.clone()]), &alone);
+            assert_same(&in_turn(&[identity.clone(), blurred.clone()]), &alone);
+        }
+    }
+    for steep in [matrix(graded(3.0, -255.0)), Op::Change(GREENS_REDS)] {
+        for blurred in [&gaussian, &line] {
+            let ops = [blurred.clone(), steep.clone()];
+            assert_ne!(in_turn(&ops), one_by_one(&ops), "the premise: a byte between the two is lost");
+        }
+    }
+}
+
+/// A colour change (`change.wgsl`'s words) that chooses no colour.
+const CHOOSES_NOTHING: [u32; CHANGE_WORDS] = [0; CHANGE_WORDS];
+
+/// One that turns every colour within a sextant of red by two sextants,
+/// less the further it is: red goes green.
+const GREENS_REDS: [u32; CHANGE_WORDS] =
+    [1, 0x0000ff, 0, 65535, 1 << 16, 1, 16384 * 16384, 0, 0, 2 << 16, 0, 0];
+
+/// A colour change between tiles: no pixel of a colour it does not choose
+/// is another, at any alpha, and one it chooses keeps its alpha.
+#[test]
+fn a_colour_change_leaves_what_it_does_not_choose() {
+    let picture = |x: i32, y: i32| match (x + y).rem_euclid(4) {
+        0 => rgba(255, 0, 0, 255),
+        1 => rgba(255, 0, 0, (x & 0xff) as u32),
+        _ => rgba(12, (y & 0xff) as u32, 240, (x & 0xff) as u32),
+    };
+    let ran = |change| held(&chained(tiles(picture), &[Op::Change(change)]).expect("chain"));
+    let (kept, greened) = (ran(CHOOSES_NOTHING), ran(GREENS_REDS));
+    for ((x, y), (kept, greened)) in pixels().zip(kept.into_iter().zip(greened)) {
+        let was = picture(x, y);
+        let is_clear = was >> 24 == 0;
+        let red = (x + y).rem_euclid(4) < 2;
+        let green = rgba(0, 255, 0, was >> 24);
+        assert_eq!(kept, if is_clear { 0 } else { was }, "({x}, {y})");
+        assert_eq!(greened, if is_clear { 0 } else if red { green } else { was }, "({x}, {y})");
     }
 }
 
@@ -723,28 +757,33 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
 
 /// What a read kept stays held till the lens run apart over it is through,
 /// whoever lets go of the read meanwhile: a spare that came home is the
-/// next walk's to write over. A lens of a while — the chain's picture
-/// 1536 square, radius 150 — is handed over, and while it runs the read
-/// is let go of: nothing comes home to the spares.
+/// next walk's to write over. The read is let go of in the body right
+/// behind the lens's, and nothing comes home to the spares.
+///
+/// 🚨WHILE IT RUNS BY THE THREAD'S TURNS, NOT BY THE CLOCK (card a-lens-
+/// test-loses-its-race-when-the-machine-is-busy, 2026-12-22): that a lens
+/// is through is told in a body handed over once the GPU is
+/// (`batched_then`), so a body handed over before the lens has begun is
+/// run before its end, however slow the machine. Both are handed over
+/// while the engine's thread stands — by a word of this test's, with no
+/// limit of its own as `gpu_engine_stand_hold` has. ↩️Till then the lens
+/// was made long, 1536 square at a radius of 150, and the read let go of
+/// as this thread came to it: a landing's gate on a busy machine came to
+/// it after the lens (11:10), and the landing went back 25 minutes.
 #[test]
 fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
-    let rect = TileRect { x0: 0, y0: 0, columns: 12, rows: 12 };
-    let picture = rect.pixels();
-    let tiles = || {
-        let mut pool = Pool::default();
-        pool.drawn(|x, y| texel(95, x, y), (rect.x0, rect.y0), (rect.columns, rect.rows), |_, _| Some(0));
-        Lent::alone(pool.upload(&engine).swap_remove(0))
-    };
+    let tiles = || Lent::alone(tiles_on(&engine, |x, y| texel(95, x, y)));
     let read = ChainRead::default();
     // A spare of the executor's, kept unrounded: what the read keeps.
     let first = Op::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range"));
     let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: true };
     let stored = Stored { pages: &[], sets: &[] };
-    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), rect, &[first, reading]).expect("read");
+    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), RECT, &[first, reading]).expect("read");
+    let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect: RECT, rows: Vec::new(), map: None };
 
-    let Lens { iris, fringe, light, .. } = lens();
+    let Lens { iris, radius, fringe, light, .. } = lens();
     let thirteen = [
         iris.roundness,
         iris.aspect,
@@ -754,7 +793,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
         iris.half_side[1],
         iris.side[0],
         iris.side[1],
-        150.0,
+        radius,
         fringe,
         light.gain,
         light.threshold,
@@ -762,6 +801,8 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     ];
     let (mut put, mut made) = ([0; 4], std::ptr::null_mut());
     let number = numbered();
+    let (go, stands) = std::sync::mpsc::channel::<()>();
+    engine.posted(move || stands.recv().ok());
     // SAFETY: each holds what its count says and lives till it is told;
     // the composite was made on the engine.
     let handed = unsafe {
@@ -769,7 +810,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
             &composite,
             &engine,
             &read,
-            picture.as_ptr(),
+            PICTURE.as_ptr(),
             iris.sides,
             thirteen.as_ptr(),
             light.linear,
@@ -785,7 +826,6 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
         )
     };
     assert!(handed, "{}", last_error());
-    let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect, rows: Vec::new(), map: None };
     let (home, let_go) = (engine.clone(), read.clone());
     let (tell, heard) = std::sync::mpsc::channel();
     engine.posted(move || {
@@ -794,6 +834,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
         let_go.keep(alone);
         tell.send((running, before, home.spares.bytes())).ok()
     });
+    go.send(()).expect("the thread stands");
     let (running, before, after) = heard.recv().expect("the read let go of");
     assert_eq!(told_within(number, std::time::Duration::from_secs(120)), Some(true));
     // SAFETY: made by the run, freed once.

@@ -29,7 +29,7 @@ void main() {
       frames: frames,
       unkeyed: () => unkeyed,
       space: space,
-      same: (a, b) => (a - b).abs() <= 1e-9 * (a.abs() > 1 ? a.abs() : 1),
+      same: sameNumber,
     ),
   );
 
@@ -39,6 +39,11 @@ void main() {
     double unkeyed = 0,
     KeyValueSpace<double> space = doubleKeySpace,
   }) => track.resolveAtTime(time: time, orElse: () => unkeyed, space: space);
+
+  /// How near a half is to the whole it was cut from: a way's time is found
+  /// within 1e-10 of it (`segmentCurveParameter`), and these values go a
+  /// hundred along one.
+  const near = 1e-7;
 
   /// Every frame of [frames] outside [start]..[end] of [now] as [was] shows
   /// it — and every frame inside at rest.
@@ -58,7 +63,7 @@ void main() {
           inside
               ? 0
               : at(was, frame.toDouble(), unkeyed: unkeyed, space: space),
-          1e-9,
+          near,
         ),
         reason: 'frame $frame',
       );
@@ -97,6 +102,20 @@ void main() {
     }
   });
 
+  test('a way just as even by an ease at its average speed keeps the ease, '
+      'and is straight on the edge', () {
+    const even = EaseSide(influence: 0.6, speed: 1);
+    final track = numbers({
+      0: const PropertyKey(0, outgoing: even),
+      20: const PropertyKey(100),
+    });
+    final now = cleared(track, start: 6, end: 10);
+    expectKept(track, now, start: 6, end: 10);
+    expect(now.keys.keys, [0, 5, 6, 9, 10, 20]);
+    expect(now.keys[0]!.outgoing, even);
+    expect(now.keys[5]!.incoming, KeySide.linear);
+  });
+
   test('🎯an eased way the range cuts keeps its curve outside — between '
       'frames as well — its key\'s handle set to the half\'s', () {
     const ease = EaseSide(influence: 0.6, speed: 0);
@@ -107,7 +126,7 @@ void main() {
     final now = cleared(track, start: 8, end: 14);
     expectKept(track, now, start: 8, end: 14);
     for (final time in [0.5, 3.25, 6.9, 14.4, 17.75, 19.5]) {
-      expect(at(now, time), closeTo(at(track, time), 1e-9), reason: '$time');
+      expect(at(now, time), closeTo(at(track, time), near), reason: '$time');
     }
     expect(now.keys[0]!.outgoing, isNot(ease), reason: 'its half is shorter');
     expect(now.keys[0]!.outgoing, isA<EaseSide>());
@@ -124,7 +143,7 @@ void main() {
     final now = cleared(track, start: 8, end: 12);
     expectKept(track, now, start: 8, end: 12);
     for (final time in [1.5, 4.5, 5.5]) {
-      expect(at(now, time), closeTo(at(track, time), 1e-9), reason: '$time');
+      expect(at(now, time), closeTo(at(track, time), near), reason: '$time');
     }
     expect(now.keys[6]!.incoming, isA<EaseSide>());
     expect(now.keys[0]!.outgoing, KeySide.auto, reason: 'it reads 6 alone');
@@ -160,10 +179,10 @@ void main() {
     });
     final head = cleared(track, start: 0, end: 10);
     expectKept(track, head, start: 0, end: 10);
-    expect(head.keys.keys.first, 9, reason: 'the range\'s own key');
+    expect(head.keys.keys, [9, 10, 20], reason: 'the range\'s own key first');
     final tail = cleared(track, start: 15, end: frames);
     expectKept(track, tail, start: 15, end: frames);
-    expect(tail.keys.keys.last, 15, reason: 'the range\'s own key');
+    expect(tail.keys.keys, [0, 14, 15], reason: 'the range\'s own key last');
   });
 
   test('a range a frame in from either end keeps that frame', () {
@@ -273,10 +292,10 @@ void main() {
     });
 
     test('stays on a key the cut leaves as it was — an ease a third of its '
-        'way, whose half is the same ease', () {
+        'way, met by another, whose half is the same ease', () {
       final track = numbers({
         0: const PropertyKey(0, outgoing: EaseSide(), name: 'A'),
-        20: const PropertyKey(100),
+        20: const PropertyKey(100, incoming: EaseSide(speed: 1)),
       });
       final now = cleared(track, start: 8, end: 12);
       expect(now.keys[0], track.keys[0]);

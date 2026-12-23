@@ -18,10 +18,16 @@ import '../timeline/memo_token.dart';
 ///
 /// 🧭THE BAND IS gpu-int-spec-timeline ②'s, column by column (관제 F-71 ⑤,
 /// 2026-11-05): each device pixel column along the strip stands as high as
-/// the straight line through the buckets reaches inside that column — the
-/// line at the column's two ends and every bucket between them — and the
-/// band is that height either side of the center, so a silent stretch
-/// draws nothing. The same one definition zoomed in or out. ↩️It was one
+/// the loudest bucket any of it lies in, and the band is that height either
+/// side of the center, so a silent stretch draws nothing. The same one
+/// definition zoomed in or out.
+///
+/// 🚨A BUCKET IS A STRETCH OF THE SOUND, NOT A POINT IN IT (card
+/// the-waveform-starts-half-a-frame-before-the-sound, 2026-12-19). ↩️The
+/// column stood as high as the straight line through the buckets, each laid
+/// at its stretch's start: a band rose toward a sound all through the bucket
+/// before it, and fell all through its last — 🔬a sound from frame 3 drawn
+/// from 2.46, one from frame 25 from 24.44 (Surface, release). ↩️It was one
 /// polygon with a vertex per bucket: 🔬a five-minute sound's whole-file row
 /// on the viewer (11 buckets a pixel) cost 0.75–0.8ms of raster on every
 /// playing frame, both rows 1.0–1.2ms, re-tessellated each frame; a column
@@ -186,7 +192,6 @@ class WaveformPainter extends CustomPainter with RepaintOnProps {
   }) {
     final (:first, :end, :extent) = shown;
     final (:center, :reach) = across;
-    final last = (envelope.length - 1).toDouble();
     final pixelsPerBucket = _pixelsPerBucket;
     final leadingPixels = _leadingPixels;
     var drawn = false;
@@ -209,16 +214,14 @@ class WaveformPainter extends CustomPainter with RepaintOnProps {
       // The strip's own end cuts its last column: a clip trimmed short
       // stops its band where its block does.
       final to = math.min(extent, (column + 1) / devicePixelRatio);
-      // Read on the envelope's own line, from its first bucket to its last
-      // — a trim landing mid-bucket starts the band on the line rather
-      // than a bucket short (the "ends flicker while sliding" artifact),
-      // and a column before the file, past it or on a one-bucket sound has
-      // no stretch of it and stands nowhere.
+      // A trim landing mid-bucket starts the band in that bucket rather
+      // than one short (the "ends flicker while sliding" artifact), and a
+      // column before the file or past it has none of it and stands nowhere.
       final height =
-          _highest(
+          _loudest(
             envelope,
-            from: math.max(0.0, (from + leadingPixels) / pixelsPerBucket),
-            to: math.min(last, (to + leadingPixels) / pixelsPerBucket),
+            from: (from + leadingPixels) / pixelsPerBucket,
+            to: (to + leadingPixels) / pixelsPerBucket,
           ) *
           reach;
       if (height == run.height && from == run.to) {
@@ -232,35 +235,30 @@ class WaveformPainter extends CustomPainter with RepaintOnProps {
     return drawn;
   }
 
-  /// The highest the straight line through [envelope]'s buckets stands
-  /// [from] one place [to] another, in buckets — at one of the two ends or
-  /// on a bucket between them, as a straight line is highest at an end —
-  /// or 0 where there is no stretch between them.
-  static double _highest(
+  /// The loudest of [envelope]'s buckets any of the stretch [from] one
+  /// place [to] another lies in, in buckets — 0 where none of it does.
+  ///
+  /// An edge that stands between two buckets comes out a hair to one side
+  /// of it in doubles, and the bucket past it is not the stretch's: a
+  /// column would take the next one's sound ([_hair]).
+  static double _loudest(
     Float32List envelope, {
     required double from,
     required double to,
   }) {
-    if (to <= from) {
-      return 0;
+    final end = math.min(envelope.length, (to - _hair).ceil());
+    var loudest = 0.0;
+    for (
+      var bucket = math.max(0, (from + _hair).floor());
+      bucket < end;
+      bucket += 1
+    ) {
+      loudest = math.max(loudest, envelope[bucket]);
     }
-    var highest = math.max(_lineAt(envelope, from), _lineAt(envelope, to));
-    for (var bucket = from.floor() + 1; bucket < to; bucket += 1) {
-      highest = math.max(highest, envelope[bucket]);
-    }
-    return highest;
+    return loudest;
   }
 
-  /// The line through [envelope]'s buckets at [at], from its first bucket
-  /// to its last.
-  static double _lineAt(Float32List envelope, double at) {
-    final bucket = at.floor();
-    if (bucket >= envelope.length - 1) {
-      return envelope[envelope.length - 1];
-    }
-    final t = at - bucket;
-    return envelope[bucket] * (1 - t) + envelope[bucket + 1] * t;
-  }
+  static const double _hair = 1e-6;
 
   @override
   Object get props => (

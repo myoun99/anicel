@@ -446,6 +446,15 @@ final guideWorkflows = [
       ],
       see: 'canvas-size',
     ),
+    // 🗣️유저 2026-12-22: 「수정작업의 임포트쪽, 클립이나 tvpp있으면 그거로
+    // 직접 연다고도 써주고」 — first of the three ways the material comes in.
+    GuideStep(
+      'program-file',
+      icon: 'top-strip-project-button',
+      paths: [_openFiles],
+      see: 'files',
+      section: 'other-apps',
+    ),
     GuideStep(
       'material-folder',
       icon: 'top-strip-project-button',

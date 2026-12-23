@@ -17,27 +17,76 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const letters = ReviseLetters.standard;
 
-  test('🎯every correction has letters of its own, and a cel named by them '
-      'comes in wearing its label — after an underscore too', () {
-    expect(
-      {for (final revise in LayerRevise.values) letters.of(revise)},
-      hasLength(LayerRevise.values.length),
-      reason: 'no two alike',
-    );
+  test('🎯every correction has letters of its own, and a cel named by any '
+      'of them comes in wearing its label — after an underscore too', () {
+    final every = [
+      for (final revise in LayerRevise.values) ...letters.allOf(revise),
+    ];
+    expect({...every}, hasLength(every.length), reason: 'no two alike');
     for (final revise in LayerRevise.values) {
-      final own = letters.of(revise);
-      expect(own, isNotEmpty, reason: revise.jsonValue);
-      for (final name in ['A1$own.png', 'A1_$own.png', 'a12$own.png']) {
+      expect(letters.allOf(revise), isNotEmpty, reason: revise.jsonValue);
+      for (final name in [
+        for (final own in letters.allOf(revise)) ...[
+          'A1$own.png',
+          'A1_$own.png',
+          'a12$own.png',
+        ],
+      ]) {
         expect(
           labelOfPickedPicture(
             name,
-            folderName: 'csm_13_074_gen',
+            folders: (folder: 'csm_13_074_gen', above: null),
             letters: letters,
           ),
           LayerMark(process: LayerProcess.key, revise: revise),
           reason: name,
         );
       }
+    }
+  });
+
+  // 🗣️a-correction-is-known-by-more-than-one-suffix (유저 2026-12-22): 「s가
+  // 작감으로 고정되서 들어오는데 … sk일때도있으니까」 — read by both, filed
+  // under the one it always was.
+  test('🎯작감 is known by s and sk, and goes out under s', () {
+    expect(letters.read('s'), LayerRevise.animationDirector);
+    expect(letters.read('sk'), LayerRevise.animationDirector);
+    expect(letters.of(LayerRevise.animationDirector), 's');
+    expect(
+      pictureNamesOf(
+        (name: 'A1sk', folder: null),
+        mark: const LayerMark(
+          process: LayerProcess.key,
+          revise: LayerRevise.animationDirector,
+        ),
+        letters: letters,
+      ),
+      (row: 'A', frame: '1'),
+    );
+  });
+
+  test('the letters of a name that stand where a correction\'s do, and '
+      'whose they are', () {
+    const known = LayerRevise.animationDirector;
+    for (final (name, said) in [
+      ('A1zz.png', (letters: 'zz', correction: null)),
+      ('A1ZZ.png', (letters: 'zz', correction: null)),
+      ('A1_zz.png', (letters: 'zz', correction: null)),
+      ('G3a_zz.png', (letters: 'zz', correction: null)),
+      ('A1zz_.png', (letters: 'zz', correction: null)),
+      ('A3a.png', (letters: 'a', correction: null)),
+      ('A1s.png', (letters: 's', correction: known)),
+      ('A1_sk.png', (letters: 'sk', correction: known)),
+      ('A1s_zz.png', (letters: 's', correction: known)),
+      ('A1.png', null),
+      ('A1__.png', null),
+      // In either width, as the rest of a name is read.
+      ('Ａ１ｚｚ.png', (letters: 'zz', correction: null)),
+      ('_BG1zz.png', null),
+      ('storyboard1zz.png', null),
+      ('zz.png', null),
+    ]) {
+      expect(correctionLettersIn(name, letters), said, reason: name);
     }
   });
 
@@ -52,11 +101,12 @@ void main() {
       'two tables that say the same are one', () {
     // Made twice over, as a file read twice is: not one constant.
     ReviseLetters read() => ReviseLetters({
-      for (final revise in [LayerRevise.direction]) revise: 'EN',
+      for (final revise in [LayerRevise.direction]) revise: ['EN', 'Dir'],
     });
     final own = read();
     expect(own.of(LayerRevise.direction), 'EN');
     expect(own.read('en'), LayerRevise.direction);
+    expect(own.read('dir'), LayerRevise.direction);
     expect(own.of(LayerRevise.director), isEmpty);
     expect(own, read());
     expect(own.hashCode, read().hashCode);
@@ -68,7 +118,7 @@ void main() {
       'they come in by — wearing the label, and the row\'s name without '
       'them', () {
     final work = LabelWords.none
-        .withSuffix(LayerRevise.direction, 'en')
+        .withSuffixes(LayerRevise.direction, const ['en', 'dir'])
         .letters;
     final name = celGroupFileBase(
       projectName: 'p',
@@ -86,15 +136,14 @@ void main() {
     expect(
       labelOfPickedPicture(
         '$name.png',
-        folderName: 'csm_13_074_gen',
+        folders: (folder: 'csm_13_074_gen', above: null),
         letters: work,
       ),
       const LayerMark(process: LayerProcess.key, revise: LayerRevise.direction),
     );
     expect(
       pictureNamesOf(
-        name,
-        folderName: null,
+        (name: name, folder: null),
         mark: const LayerMark(
           process: LayerProcess.key,
           revise: LayerRevise.direction,
@@ -106,7 +155,7 @@ void main() {
     expect(
       labelOfPickedPicture(
         '$name.png',
-        folderName: 'csm_13_074_gen',
+        folders: (folder: 'csm_13_074_gen', above: null),
         letters: letters,
       ),
       isNot(

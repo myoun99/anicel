@@ -244,7 +244,7 @@ void main() {
         'frame\'s hairline is the outline', (tester) async {
       await pumpBox(tester);
       final box = tester.widget<RowTransformBox>(find.byType(RowTransformBox));
-      expect(box.cross, isNull);
+      expect(box.crosses, isEmpty);
       expect(box.outlined, isFalse);
     });
 

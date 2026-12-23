@@ -213,6 +213,12 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     (s) => s.cameraPath,
   ),
   _one(
+    'fx_path_settings.json',
+    AppCameraPathSettingsStore.version,
+    SettingsReader.appSettings,
+    (s) => s.fxSettings,
+  ),
+  _one(
     'pixel_verb_settings.json',
     AppPixelVerbSettingsStore.version,
     SettingsReader.appSettings,

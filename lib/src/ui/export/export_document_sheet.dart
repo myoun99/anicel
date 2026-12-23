@@ -92,9 +92,8 @@ class ExportDocumentSheet extends ExportListSheet {
   @override
   final bool skipped;
 
-  /// A page of a document whose kind is written is always a file: its row
-  /// turns its pages off ([skipped]) — ↩️its row had an off of its own
-  /// that refused every page (export-four-tabs ③).
+  /// A page of a document whose kind is written is always a file: its row's
+  /// switch turns it off ([skipped]) and refuses nothing.
   @override
   ExportCelRefusal? get refused => null;
 
@@ -129,8 +128,19 @@ class ExportDocumentSheet extends ExportListSheet {
   ExportDocumentPage get ref => (document: kind, page: page, half: half);
 
   @override
+  bool isOffIn(ExportCelsCutDelta delta) => delta.skippedPages.contains(ref);
+
+  @override
   ExportCelsCutDelta offIn(ExportCelsCutDelta delta, {required bool off}) =>
       delta.withPageSkipped(ref, off);
+
+  @override
+  bool isRowOffIn(ExportCelsCutDelta delta) =>
+      delta.offDocuments.contains(kind);
+
+  @override
+  ExportCelsCutDelta rowOffIn(ExportCelsCutDelta delta, {required bool off}) =>
+      delta.withDocumentOff(kind, off);
 }
 
 /// What a document file is called before its prefix and its extension.

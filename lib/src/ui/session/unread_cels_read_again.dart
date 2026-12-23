@@ -13,8 +13,9 @@ import '../dialogs/unread_cel_window.dart' show UnreadPictures;
 /// often while any is — a making of it threw ([UnreadableCels]) or its
 /// kept bytes would not read the last time they were read
 /// ([BrushFrameStore.celsRefusedThisMoment]) —, each where [unread] keeps
-/// it: the canvas told of one that reads, its note taken back, and so it
-/// comes back with nothing said (the app solved it).
+/// it: whatever shows it told of one that reads, its note taken back, and so
+/// it comes back with nothing said (the app solved it) — one another reader
+/// read meanwhile too ([_waiting]).
 ///
 /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q6
 /// a (유저 2026-12-18: 「a로하자」): 「못 읽은 셀이 있을 때만 2초마다 다시
@@ -76,6 +77,14 @@ final class UnreadCelsReadAgain {
     ..._store.celsRefusedThisMoment,
   };
 
+  /// The cels heard to be unread whose reading none was told of yet. ⛔Not
+  /// only those unread still: one a step of the playhead or a save read
+  /// meanwhile is unread no more, and what was drawn without it and asks
+  /// again only as it is told — a cut's thumbnail (`_rendered` there
+  /// remembers a failure at what it was asked of) — stood without it till
+  /// the next edit.
+  final Set<BrushFrameKey> _waiting = {};
+
   /// How long the app waits between passes.
   final Duration every;
 
@@ -88,7 +97,11 @@ final class UnreadCelsReadAgain {
   bool get isSet => _next != null || _reading;
 
   void _heard() {
-    if (_disposed || _next != null || _reading || _unreadNow.isEmpty) {
+    if (_disposed) {
+      return;
+    }
+    _waiting.addAll(_unreadNow);
+    if (_next != null || _reading || _waiting.isEmpty) {
       return;
     }
     _next = Timer(every, _pass);
@@ -98,11 +111,12 @@ final class UnreadCelsReadAgain {
     _next = null;
     _reading = true;
     try {
-      for (final cel in _unreadNow) {
+      for (final cel in [..._waiting]) {
         if (_disposed) {
           return;
         }
         if (await _unread.readAgain(cel) && !_disposed) {
+          _waiting.remove(cel);
           _noted.clear(cel);
         }
       }

@@ -11,6 +11,7 @@ import 'attached_placement.dart';
 import 'audio_clip.dart';
 import 'block_marker.dart';
 import 'camera_instruction.dart';
+import 'canvas_size.dart';
 import 'conte_key.dart';
 import 'exposure_instruction.dart';
 import 'exposure_memo.dart';
@@ -503,14 +504,16 @@ class Layer {
     },
   );
 
-  Map<String, dynamic> toJson() => switch (unread) {
+  /// [posedOn]: the canvas it is posed on, where its holder knows it
+  /// ([TransformTrack.toJson]).
+  Map<String, dynamic> toJson({CanvasSize? posedOn}) => switch (unread) {
     // A row of a kind this build has no word for goes back as the file
     // wrote it, with what this build was told of it: its id, its name and
     // where it stands — its folder, the conte it rides, the base it is
     // attached to and on which side — which this build's laws of where a
     // row stands read and lay.
     final unread? => {...unread.json, ..._toldOfAny},
-    null => _ownJson(),
+    null => _ownJson(posedOn),
   };
 
   /// The fields [unread] leaves out: what this build was told of the row
@@ -535,7 +538,7 @@ class Layer {
     },
   };
 
-  Map<String, dynamic> _ownJson() => {
+  Map<String, dynamic> _ownJson(CanvasSize? posedOn) => {
     'id': id.toJson(),
     'name': name,
     'frames': frames.map((frame) => frame.toJson()).toList(),
@@ -575,13 +578,7 @@ class Layer {
     if (seNameTag != null) 'seNameTag': seNameTag!.toJson(),
     if (folderId != null) 'folderId': folderId!.toJson(),
     if (conteKey case final key?) 'conteKey': key.value,
-    if (transformTrack.isNotEmpty) 'transform': transformTrack.toJson(),
-    // Default true omitted — pre-R8 files read back with their FX applied.
-    if (!transformEnabled) 'transformEnabled': false,
-    if (transformBasis != FxBasis.frame)
-      'transformBasis': transformBasis.toJson(),
-    if (effects.isNotEmpty)
-      'effects': [for (final effect in effects) effect.toJson()],
+    ..._fxJson(posedOn),
     if (attachedToLayerId != null) ...{
       'attachedTo': attachedToLayerId!.toJson(),
       'attachedPlacement': attachedPlacement.toJson(),
@@ -594,6 +591,20 @@ class Layer {
             {'base': entry.key.toJson(), 'frame': entry.value.toJson()},
         ],
     },
+  };
+
+  /// What the row's picture is put through: its transform and its effects.
+  Map<String, dynamic> _fxJson(CanvasSize? posedOn) => {
+    if (!transformTrack.isUntouched)
+      'transform': transformTrack.toJson(
+        rest: posedOn == null ? null : layerIdentityPose(posedOn).center,
+      ),
+    // Default true omitted — pre-R8 files read back with their FX applied.
+    if (!transformEnabled) 'transformEnabled': false,
+    if (transformBasis != FxBasis.frame)
+      'transformBasis': transformBasis.toJson(),
+    if (effects.isNotEmpty)
+      'effects': [for (final effect in effects) effect.toJson()],
   };
 
   static LayerId? _folderIdOf(Map<String, dynamic> json) =>

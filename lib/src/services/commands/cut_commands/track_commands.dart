@@ -131,12 +131,17 @@ class _TrackCommands {
     Set<int> excludeFramesOnSource = const {},
   }) {
     final project = _coordinator.repository.requireProject();
+    final itself = project.linkRegistry.rowAcrossItsSync(
+      cutId: cutId,
+      layerId: layerId,
+    );
     for (final target in linkMirrorTargets(
       project,
       cutId: cutId,
       layerId: layerId,
     )) {
-      final isSource = target.cutId == cutId && target.layerId == layerId;
+      // In its 동기컷's other cuts the row is itself, key for key (I-150-Q3).
+      final isSource = itself.contains((target.cutId, target.layerId));
       final track = transformTrackOfRow(
         project,
         cutId: target.cutId,

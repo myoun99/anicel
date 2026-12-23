@@ -17,6 +17,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
+import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -157,6 +158,33 @@ void main() {
       reason: 'the row that moves shows another cel: the picture follows',
     );
     expect(pictured(tester), 2);
+  });
+
+  // 🔬The main canvas, 2026-12-22: the frame the canvas was last TURNED to
+  // was kept as a value, which a run does not write — stopped on the frame
+  // it began on (a range played, its first), a step back to the frame stood
+  // on before it was no news, and the picture the run ended on stayed under
+  // the playhead.
+  testWidgets('🚨after a run, a step back to the frame stood on before it '
+      'shows that frame', (tester) async {
+    final session = await pumpApp(tester);
+    session.frameScrub.scrubGlobalFrame(1);
+    await tester.pumpAndSettle();
+    expect(pictured(tester), 1, reason: '⛔premise');
+
+    final playback = session.playbackRig.playback;
+    playback.play(scope: PlaybackScope.activeCut, startGlobalFrame: 2);
+    await tester.pump();
+    playback.stop();
+    await tester.pumpAndSettle();
+    expect(session.currentFrameIndex, 2, reason: '⛔premise');
+    expect(pictured(tester), 2, reason: 'what the run ended on');
+
+    session.frameScrub.scrubGlobalFrame(1);
+    await tester.pumpAndSettle();
+
+    expect(session.currentFrameIndex, 1);
+    expect(pictured(tester), 1);
   });
 
   testWidgets('⛔a step onto another cel of the row stood on builds the host '

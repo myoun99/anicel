@@ -142,10 +142,13 @@ void main() {
     );
 
     final ofOne = holds.heldOf(one);
-    first.chainHeld(ofFirst, ofOne, holds.idOf('shown'));
+    final number = holds.idOf('shown');
+    first.chainHeld(ofFirst, ofOne, number);
     expect(holds.heldOf(one), same(ofOne), reason: 'one for an engine');
+    expect(holds.idOf('shown'), number, reason: '⛔premise');
 
     next.chainHeld(ofNext, holds.heldOf(other), holds.idOf('shown'));
+    expect(holds.idOf('shown'), isNot(number), reason: 'given once (F-610)');
     first.chainHeld(ofFirst, holds.heldOf(one), holds.idOf('shown'));
   });
 }

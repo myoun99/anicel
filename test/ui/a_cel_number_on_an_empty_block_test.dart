@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
-import 'package:anicel/src/models/app_frame_grid_settings.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -63,8 +62,9 @@ void main() {
                   if (layer.id == row.id) ...[
                     layer.copyWith(
                       frames: [
+                        // Named: an in-between has no number (F-742).
                         for (final id in cels)
-                          Frame(id: FrameId(id), duration: 1),
+                          Frame(id: FrameId(id), name: id, duration: 1),
                       ],
                       timeline: {
                         for (final (at, id) in cels.indexed)
@@ -432,25 +432,35 @@ void main() {
     }
   });
 
-  // 🗣️F-489 — an unnamed drawing's number is its row's name and the mark
-  // picked in Preferences, and a pick rewrites it where the canvas stands.
-  testWidgets('a mark picked for the unnamed drawing rewrites its number on '
-      'the canvas', (tester) async {
-    addTearDown(
-      () => AppFrameGridSettings.settings.value = const AppFrameGridSettings(),
-    );
-    final session = await pump(tester);
+  // 🗣️F-742 (유저 2026-12-22): 「동화마크인 경우 화면에 안찍히게. 수동으로
+  // 동화마크 지정했더라도」. ↩️The mark picked in Preferences was written
+  // (F-489), and a pick rewrote it here.
+  testWidgets('a drawing whose name is taken off shows no number where the '
+      'canvas stands, and a mark given it by hand brings none; named again, '
+      'its number is back', (tester) async {
+    final session = await pump(tester, numbered: false);
     final places = placesOf(tester, session);
-    final two = await shot(tester, places.letters);
+    final plain = await shot(tester, places.letters);
+    number(tester, session);
+    await settle(tester);
+    final numbered = await shot(tester, places.letters);
+    expect(apart(plain, numbered), greaterThan(0), reason: 'LIVENESS');
 
-    AppFrameGridSettings.settings.value = const AppFrameGridSettings(
-      unnamedMark: InbetweenMark.one,
+    session.frameVerbs.renameSelectedFrame('');
+    await settle(tester);
+    expect(row(session).frames.first.celNumber, isNull, reason: '⛔premise');
+    expect(apart(plain, await shot(tester, places.letters)), 0);
+    session.layerMarks.toggleMarkAtCurrentFrame(InbetweenMark.one);
+    expect(
+      row(session).frames.first.headMark,
+      InbetweenMark.one,
+      reason: '⛔premise',
     );
     await settle(tester);
-    expect(apart(two, await shot(tester, places.letters)), greaterThan(0));
-
-    AppFrameGridSettings.settings.value = const AppFrameGridSettings();
+    expect(apart(plain, await shot(tester, places.letters)), 0);
+    session.undo();
+    session.undo();
     await settle(tester);
-    expect(apart(two, await shot(tester, places.letters)), 0);
+    expect(apart(numbered, await shot(tester, places.letters)), 0);
   });
 }

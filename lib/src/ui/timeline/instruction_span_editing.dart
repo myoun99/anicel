@@ -41,9 +41,9 @@ SplayTreeMap<int, InstructionEvent>? instructionMapWithEdgeShifted(
 /// The START edge of the span at [spanStartIndex] dragged [delta] frames by
 /// the one rule every block's front edge follows ([planBlockRunLeadEdge]):
 /// its end holds; drawn out, it spends the empty frames in front and then
-/// the span it touches gives frames, down to one (I-21); pulled back past
-/// its last frame, it sweeps on and every span it passes whole is gone
-/// (I-179). Every span re-laid keeps its markers to its end, as every block
+/// the span it touches gives frames (I-21); pulled either way, it sweeps on
+/// and every span it passes whole is gone (I-179, I-237). Every span re-laid
+/// keeps its markers to its end, as every block
 /// a front edge re-lays does (the timeline controller's
 /// `_BlockLayout.toTimeline`). Null when nothing moves.
 ///

@@ -93,7 +93,7 @@ class LinkDuplicateLayerCommand implements Command {
     repository.updateProject((project) {
       _registryBefore = project.linkRegistry;
       final source = requireCut(project, cutId);
-      final seat = newRowPlacement(source.layers, insertionIndex).index;
+      final seat = newRowPlacement(source.layers, insertionIndex);
       var laid = (project: project, groups: project.linkRegistry.groups);
       for (final use in _uses) {
         laid = _laid(
@@ -102,12 +102,23 @@ class LinkDuplicateLayerCommand implements Command {
           aimedAt: use.cutId == cutId
               ? insertionIndex
               : mirroredInsertionIndex(
-                  project,
-                  source: source,
-                  sourceIndex: seat,
-                  sibling: requireCut(project, use.cutId),
+                  project.linkRegistry,
+                  source: (
+                    cutId: cutId,
+                    layers: source.layers,
+                    index: seat.index,
+                  ),
+                  sibling: (
+                    cutId: use.cutId,
+                    layers: requireCut(project, use.cutId).layers,
+                  ),
+                  folderId: _asHeldBy(
+                    project,
+                    use.cutId,
+                    intoFolder ?? seat.folderId,
+                  ),
                 ),
-          intoFolder: _folderIn(project, use.cutId),
+          intoFolder: _asHeldBy(project, use.cutId, intoFolder),
         );
       }
       return laid.project.copyWith(
@@ -122,17 +133,17 @@ class LinkDuplicateLayerCommand implements Command {
     _hasExecuted = true;
   }
 
-  /// [intoFolder] as the cut [use] stands in holds it.
-  LayerId? _folderIn(Project project, CutId use) => switch (intoFolder) {
-    null => null,
-    final folder when use == cutId => folder,
-    final folder => linkCounterpartIn(
-      project,
-      cutId: cutId,
-      layerId: folder,
-      targetCutId: use,
-    ),
-  };
+  /// [folder], a folder of [cutId] or none, as the cut [use] stands in holds
+  /// it.
+  LayerId? _asHeldBy(Project project, CutId use, LayerId? folder) =>
+      folder == null || use == cutId
+      ? folder
+      : linkCounterpartIn(
+          project,
+          cutId: cutId,
+          layerId: folder,
+          targetCutId: use,
+        );
 
   /// [use]'s group copied in its cut, the copies laid where a NEW row would
   /// be asked for [aimedAt] — in [intoFolder] when one is named — and each

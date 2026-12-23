@@ -351,6 +351,7 @@ void main() {
                       context: context,
                       builder: (_) => const FrameNameConflictDialog(
                         targets: ['1 · A · 3'],
+                        subject: LinkSubject.frames,
                       ),
                     );
                   },

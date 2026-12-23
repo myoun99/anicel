@@ -24,7 +24,7 @@ import '../text/readout_text.dart';
 import 'property_lane_model.dart';
 import 'scale_lane_form.dart';
 import 'se_name_tag_lane_policy.dart' show seNameTagGroupLaneId;
-import 'transform_lane_editing.dart' show opacityLaneNumbers;
+import 'transform_lane_editing.dart' show laneIdsHeldAs, opacityLaneNumbers;
 
 /// The AE-style 'Transform' GROUP HEADER row leading the transform lanes —
 /// the twirl-down's structural spine: Transform first, Effects stack below
@@ -166,6 +166,7 @@ List<PropertyLaneRow> cameraPropertyLanes(
 }) => transformPropertyLanes(
   track,
   scaleForm: scaleLaneFormOf(row),
+  tellsApart: true,
   poseAt: canvasSize == null
       ? null
       : (time) => TransformPose.ofCamera(
@@ -194,6 +195,11 @@ List<PropertyLaneRow> cameraPropertyLanes(
 /// [laneIdOf] names each member's row: a reference's fx is these lanes
 /// under ids of its own (F-374, `reference:position`, …).
 ///
+/// [tellsApart]: whether the position wears the switch that tells it apart
+/// into its X and its Y — After Effects' Separate Dimensions, which a
+/// layer's and a camera's Position have, and no point of an effect
+/// ([PropertyLaneRow.apart]). Told apart, the two stand in its place.
+///
 /// [shownFrame] is the frame whose value the canvas shows at a frame — the
 /// head of its block where the group reads by blocks (I-120-Q12); the value
 /// column prints that one ([_reading]). Null: each frame its own.
@@ -206,6 +212,7 @@ List<PropertyLaneRow> transformPropertyLanes(
   double Function(double time)? opacityAt,
   int Function(int frame)? shownFrame,
   String Function(String laneId) laneIdOf = _itsOwnLaneId,
+  bool tellsApart = false,
 }) {
   const point = [LaneCurvePalette.across, LaneCurvePalette.down];
   return [
@@ -225,15 +232,40 @@ List<PropertyLaneRow> transformPropertyLanes(
         ),
         scrubValue: (label, delta) =>
             scrubTransformLaneValue('anchor-point', label, delta),
-        walks: pathKeySpace,
+        space: pathKeySpace,
       ),
-    transformPositionLane(
-      track,
-      laneId: laneIdOf('position'),
-      label: AppText.strings.tlLanePosition,
-      poseAt: poseAt,
-      shownFrame: shownFrame,
-    ),
+    if (track.halves case (:final x, :final y)) ...[
+      _positionHalfLane(
+        (
+          keys: x,
+          laneId: laneIdOf('position-x'),
+          label: AppText.strings.tlLanePositionX,
+          colour: LaneCurvePalette.across,
+          of: (center) => center.x,
+        ),
+        poseAt: poseAt,
+        shownFrame: shownFrame,
+      ),
+      _positionHalfLane(
+        (
+          keys: y,
+          laneId: laneIdOf('position-y'),
+          label: AppText.strings.tlLanePositionY,
+          colour: LaneCurvePalette.down,
+          of: (center) => center.y,
+        ),
+        poseAt: poseAt,
+        shownFrame: shownFrame,
+      ),
+    ] else
+      transformPositionLane(
+        track,
+        laneId: laneIdOf('position'),
+        label: AppText.strings.tlLanePosition,
+        poseAt: poseAt,
+        shownFrame: shownFrame,
+        apart: tellsApart ? false : null,
+      ),
     _lane(
       laneIdOf('scale'),
       AppText.strings.tlLaneScale,
@@ -253,6 +285,7 @@ List<PropertyLaneRow> transformPropertyLanes(
       ),
       scrubValue: scaleForm.scrubbed,
       linkable: scaleForm.links,
+      space: pointKeySpace,
     ),
     _lane(
       laneIdOf('rotation'),
@@ -267,6 +300,7 @@ List<PropertyLaneRow> transformPropertyLanes(
       ),
       scrubValue: (label, delta) =>
           scrubTransformLaneValue('rotation', label, delta),
+      space: doubleKeySpace,
     ),
     if (includeAnchorAndOpacity)
       _lane(
@@ -284,6 +318,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         scrubValue: (label, delta) =>
             scrubTransformLaneValue('opacity', label, delta),
         bar: percentLaneBar(100),
+        space: doubleKeySpace,
       ),
   ];
 }
@@ -291,13 +326,15 @@ List<PropertyLaneRow> transformPropertyLanes(
 /// [track]'s Position row, as [laneId] and named [label] — the transform's
 /// own, and an effect's point's (I-132-Q12 b: a Position of its own, named
 /// as its effect names it), valued where [poseAt] stands it — its value
-/// column at [shownFrame] ([transformPropertyLanes]).
+/// column at [shownFrame] ([transformPropertyLanes]) — with the switch that
+/// tells it apart where [apart] is not null.
 PropertyLaneRow transformPositionLane(
   TransformTrack track, {
   required String laneId,
   required String label,
   TransformPose Function(double time)? poseAt,
   int Function(int frame)? shownFrame,
+  bool? apart,
 }) => _lane(
   laneId,
   label,
@@ -311,7 +348,41 @@ PropertyLaneRow transformPositionLane(
   ),
   scrubValue: (label, delta) =>
       scrubTransformLaneValue('position', label, delta),
-  walks: pathKeySpace,
+  space: pathKeySpace,
+  apart: apart,
+);
+
+/// One half of a position told apart, its X or its Y: its keys, the row it
+/// is, the colour the whole draws it in, and which of a centre's two it is.
+typedef _PositionHalf = ({
+  PropertyTrack<double> keys,
+  String laneId,
+  String label,
+  Color colour,
+  double Function(CanvasPoint center) of,
+});
+
+/// [half] as a row of one number, with the switch that puts the two
+/// together.
+PropertyLaneRow _positionHalfLane(
+  _PositionHalf half, {
+  required TransformPose Function(double time)? poseAt,
+  required int Function(int frame)? shownFrame,
+}) => _lane(
+  half.laneId,
+  half.label,
+  half.keys,
+  _reading(
+    poseAt,
+    (pose) => [half.of(pose.center)],
+    parts: [half.colour],
+    printed: (pose) => columnValueText(half.of(pose.center)),
+    shownFrame: shownFrame,
+  ),
+  scrubValue: (label, delta) =>
+      scrubTransformLaneValue('position-x', label, delta),
+  space: doubleKeySpace,
+  apart: true,
 );
 
 String _itsOwnLaneId(String laneId) => laneId;
@@ -350,13 +421,21 @@ _LaneReading _reading<V>(
 
 /// Canonical display order of the transform lanes (the AE order
 /// [transformPropertyLanes] emits) — the lane-row span (R26 #3) resolves
-/// anchor→head against this.
+/// anchor→head against this. A position told apart shows its two halves in
+/// its place ([transformLaneOrder]).
 const List<String> transformLaneDisplayOrder = [
   'anchor-point',
   'position',
   'scale',
   'rotation',
   'opacity',
+];
+
+/// [transformLaneDisplayOrder] of a transform whose position is told
+/// [apart], or whole — what its header stands for.
+List<String> transformLaneOrder({required bool apart}) => [
+  for (final laneId in transformLaneDisplayOrder)
+    ...laneIdsHeldAs(laneId, apart: apart),
 ];
 
 /// Whether [headerLaneId] leads a row's TRANSFORM: the Transform group's
@@ -397,7 +476,11 @@ Set<CanvasManipulator> canvasManipulatorsForLane(String? laneId) {
     return const {CanvasManipulator.transformBox, CanvasManipulator.anchorPoint};
   }
   return switch (laneId) {
-    'position' || 'scale' || 'rotation' => const {
+    'position' ||
+    'position-x' ||
+    'position-y' ||
+    'scale' ||
+    'rotation' => const {
       CanvasManipulator.transformBox,
     },
     'anchor-point' => const {CanvasManipulator.anchorPoint},
@@ -468,6 +551,13 @@ String? scrubTransformLaneValue(
           '${columnValueText(x + dragDelta.dx)}, ${columnValueText(y + dragDelta.dy)}',
         null => null,
       };
+    // A half of the position scrubs as it does in the whole's own box — a
+    // pixel of the canvas a pixel of the hand, not a one-number lane's half
+    // ([scrubbedNumber]): the number is the same one, told apart.
+    case 'position-x':
+    case 'position-y':
+      final at = columnValueOf(currentLabel);
+      return at == null ? null : columnValueText(at + dragDelta.dx);
     case 'rotation':
       final degrees = columnValueOf(currentLabel);
       if (degrees == null) {
@@ -485,17 +575,19 @@ String? scrubTransformLaneValue(
   return null;
 }
 
-/// [track]'s lane, its line drawn off [reading] — walking the path [walks]
-/// lays, where it is given one ([LaneCurve.way]).
+/// [track]'s lane, its line drawn off [reading], its values passing between
+/// its keys in [space] — along the path that lays, where it lays one
+/// ([LaneCurve.way]).
 PropertyLaneRow _lane<T>(
   String id,
   String label,
   PropertyTrack<T> track,
   _LaneReading reading, {
+  required KeyValueSpace<T> space,
   String? Function(String currentLabel, Offset dragDelta)? scrubValue,
   bool linkable = false,
-  KeyValueSpace<T>? walks,
   LaneValueBar? bar,
+  bool? apart,
 }) {
   return PropertyLaneRow(
     laneId: id,
@@ -507,12 +599,14 @@ PropertyLaneRow _lane<T>(
     scrubValue: scrubValue,
     linkable: linkable,
     bar: bar,
+    apart: apart,
     curve: switch (reading.curve) {
       (:final parts, :final at) => (
         parts: parts,
         at: at,
         sides: track.sidesByFrame,
-        way: walks == null ? null : (from) => track.wayFrom(from, walks),
+        pace: (from) => track.paceFrom(from, space),
+        way: space.walk == null ? null : (from) => track.wayFrom(from, space),
       ),
       null => null,
     },

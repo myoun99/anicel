@@ -9,8 +9,9 @@
 //!
 //! A colour matrix and a key run are the executor's own row laid over
 //! nothing ([`Composite::copied_through`]) — a matrix a blur meets its own
-//! pass, unrounded (`effects::blur::colour`, I-226 ①); a blur is its kernel's
-//! (`effects::blur`). A plan names a chain on a row or on a buffer's close
+//! pass, unrounded (`effects::blur::colour`, I-226 ①), as a colour change
+//! always is; a blur is its kernel's (`effects::blur`). A plan names a
+//! chain on a row or on a buffer's close
 //! ([`Chained`]), and the executor runs it before it walks the steps,
 //! laying what it puts as a row ([`laid_as`]): a row's chain runs in the
 //! row's own space, before its pose, and a folder's on the canvas
@@ -38,8 +39,8 @@ use crate::kernels::composite::held::HeldChains;
 use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
-use crate::kernels::effects::MATRIX_WORDS;
-use crate::kernels::effects::blur::colour::ColourPass;
+use crate::kernels::effects::blur::colour::{Colour, ColourPass};
+use crate::kernels::effects::{CHANGE_WORDS, MATRIX_WORDS};
 use crate::kernels::effects::blur::mix::MixPass;
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
 use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
@@ -52,6 +53,9 @@ use crate::kernels::effects::blur::line::{LineBlur, LinePass};
 pub(crate) enum Op<'a> {
     /// A colour matrix's words (`effects::matrix_words`).
     Matrix([u32; MATRIX_WORDS]),
+    /// A colour change's words (`effects::change_words`): fx Change Color
+    /// and Change to Color.
+    Change([u32; CHANGE_WORDS]),
     /// A run of colour keys, keyed as a row's are (`KeyChain`): every key
     /// against the alpha of what the op reads, a run longer than
     /// `KEYS_PER_RUN` in the executor's runs of it — a key right after a key
@@ -282,7 +286,8 @@ impl<'a> Op<'a> {
     /// hands them on so to the op after it, where that one does too
     /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
     /// Camera Lens Blur, whose passes read and put through held.wgsl, a
-    /// colour matrix, whose pass does where it meets one ([`ColourPass`]),
+    /// colour matrix, whose pass does where it meets one, and a colour
+    /// change, whose pass always does ([`ColourPass`]),
     /// a read for a lens run apart, which keeps what it is handed for the
     /// lens and hands it on as it is, and what that lens made, where it is
     /// held so ([`Put::Made`]) — it is handed nothing. A mix hands on as
@@ -301,6 +306,7 @@ impl<'a> Op<'a> {
                 | Op::Line { .. }
                 | Op::Lens { .. }
                 | Op::Matrix(_)
+                | Op::Change(_)
                 | Op::Read { unrounded: true, .. }
                 | Op::Put(Put::Made { hands: Hands::Plane, .. })
         )
@@ -538,7 +544,8 @@ impl Chain {
             Op::Matrix(matrix) if hands == [Hands::Tiles; 2] => {
                 coloured(Through { keys: None, matrix: Some(matrix) })
             }
-            Op::Matrix(matrix) => self.colour.run(engine, (tiles, rect, hands), matrix),
+            Op::Matrix(matrix) => self.colour.run(engine, (tiles, rect, hands), Colour::Matrix(matrix)),
+            Op::Change(change) => self.colour.run(engine, (tiles, rect, hands), Colour::Change(change)),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
             Op::Line { plate, edge, passes } => {
@@ -559,7 +566,7 @@ impl Chain {
                     [taken, next] if taken == next => Some(held.clone()),
                     // Kept unrounded for a lens, and the op after it takes
                     // tiles — or the other way about.
-                    _ => self.colour.run(engine, (tiles, rect, hands), &UNCHANGED),
+                    _ => self.colour.run(engine, (tiles, rect, hands), UNCHANGED),
                 }
             }
             Op::Put(Put::Landed(set)) => stored.copied(engine, composite, *set, rect),
@@ -568,7 +575,7 @@ impl Chain {
             }
             Op::Put(Put::Made { tiles: made, hands: as_made, .. }) => match [*as_made, hands[1]] {
                 [made_so, next] if made_so == next => Some(made.clone()),
-                as_taken => self.colour.run(engine, (made.buffer(), rect, as_taken), &UNCHANGED),
+                as_taken => self.colour.run(engine, (made.buffer(), rect, as_taken), UNCHANGED),
             },
             Op::Held => fail("a step under a hold is run, and the hold keeps none of its chain"),
             Op::Mix { .. } => fail("a mix is the chain's to lay, after the op it mixes"),
@@ -605,12 +612,12 @@ fn laid<'m, T>(map: &Option<BlurMap<MapTiles<'m>>>, tiles: impl FnOnce(&'m Lent)
 /// ([`Put::Made`]) — the colour pass rounding a plane to tiles as a blur's
 /// own last pass does, or widening tiles as a blur reads them
 /// (a_colour_a_blur_meets_is_handed_unrounded).
-const UNCHANGED: [u32; MATRIX_WORDS] = [
+const UNCHANGED: Colour<'static> = Colour::Matrix(&[
     1 << 16, 0, 0, 0, 0, //
     0, 1 << 16, 0, 0, 0, //
     0, 0, 1 << 16, 0, 0, //
     0, 0, 0, 1 << 16, 0,
-];
+]);
 
 /// Whether a mix of `ops` lays what was put against what `against` names.
 pub(crate) fn mixes_against(ops: &[Op], against: Against) -> bool {

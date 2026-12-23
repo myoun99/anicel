@@ -244,13 +244,23 @@ impl Pace {
         engine.plugin_pace.get().copied()
     }
 
-    fn measured(engine: &Engine) -> Option<Self> {
+    /// The probe's kernels made, and none run: all a bake asks of the pace
+    /// (`Composite::paced`).
+    pub(crate) fn compiled(engine: &Engine) -> Option<()> {
+        Self::probe(engine).map(drop)
+    }
+
+    fn probe(engine: &Engine) -> Option<Plugin> {
         let kernel = open(PROBE).unwrap_or_else(|refusal| panic!("the host's probe: {refusal}"));
-        let turn = kernel.loops()[0].turn as f64;
-        let plugin = match Plugin::open(engine, kernel) {
-            Ok(plugin) => plugin,
-            Err(why) => return fail(format!("the device refused the probe: {why}")),
-        };
+        match Plugin::open(engine, kernel) {
+            Ok(plugin) => Some(plugin),
+            Err(why) => fail(format!("the device refused the probe: {why}")),
+        }
+    }
+
+    fn measured(engine: &Engine) -> Option<Self> {
+        let plugin = Self::probe(engine)?;
+        let turn = plugin.kernel.loops()[0].turn as f64;
         let lane = turn_time(engine, &plugin, GROUP, 1 << 12)? / turn;
         let pixel = turn_time(engine, &plugin, FULL, 1 << 8)? / turn / (FULL * FULL) as f64;
         Some(Self { lane, pixel })

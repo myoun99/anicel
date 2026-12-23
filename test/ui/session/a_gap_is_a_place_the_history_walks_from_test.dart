@@ -24,7 +24,13 @@ class _Edit implements Command {
 /// The two laws the walk (I-41) asks, each pinned on its own.
 void main() {
   group('🎯an entry is made where the action left the user — a gap too', () {
-    const cut = (cut: CutId('pasted'), layer: null, frame: 0);
+    const cut = (
+      cut: CutId('pasted'),
+      layer: null,
+      lane: null,
+      rail: null,
+      frame: 0,
+    );
 
     test('stamped in a gap, an entry made on a cut is made nowhere', () {
       StandingPlace? now = cut;
@@ -65,14 +71,28 @@ void main() {
       final there = (
         cut: session.requireActiveCut.id,
         layer: null,
+        lane: null,
+        rail: null,
         frame: 0,
       );
       expect(session.standing.isElsewhere(there, from: null), isTrue);
     });
 
     test('a cut that is gone is nowhere, from a gap or a cut', () {
-      const there = (cut: CutId('gone'), layer: null, frame: 0);
-      final here = (cut: session.requireActiveCut.id, layer: null, frame: 0);
+      const there = (
+        cut: CutId('gone'),
+        layer: null,
+        lane: null,
+        rail: null,
+        frame: 0,
+      );
+      final here = (
+        cut: session.requireActiveCut.id,
+        layer: null,
+        lane: null,
+        rail: null,
+        frame: 0,
+      );
       expect(session.standing.isElsewhere(there, from: null), isFalse);
       expect(session.standing.isElsewhere(there, from: here), isFalse);
     });

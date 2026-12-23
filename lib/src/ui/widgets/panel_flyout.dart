@@ -108,7 +108,8 @@ class PanelFlyoutRow extends PanelFlyoutEntry {
 /// ONCE and leaves the list open, for the next row and the one after.
 ///
 /// Its rows are not chosen: a press on one does nothing, its command is all
-/// it does. Top level only, as [PanelFlyoutRow] is.
+/// it does. Top level only: a level beside the list is laid out once, at
+/// the height it opened with.
 class PanelFlyoutLiveRows extends PanelFlyoutEntry {
   const PanelFlyoutLiveRows({
     required this.keyValue,
@@ -909,43 +910,12 @@ Future<bool?> _showFlyout(
           // list. The CHILD still gets the pointer — a disabled
           // PopupMenuItem only drops its own handler, and its
           // GestureDetector hit-tests children before itself.
-          PanelFlyoutRow(
-            :final label,
-            :final builder,
-            :final listenable,
-            :final height,
-          ) =>
+          PanelFlyoutRow(:final height) =>
             PopupMenuItem<PanelFlyoutItem>(
               key: ValueKey<String>(entry.keyValue),
               enabled: false,
               height: height,
-              child: Row(
-                children: [
-                  if (label != null) ...[
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textDim,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Flexible(
-                    // 🗣️THE PAGE TURNER'S LAW, as the pill keeps it for the
-                    // very controls a row here holds once they fold: a row
-                    // too wide for the list shows all of it, smaller —
-                    // never one that runs off it. ⚠️Where it fits, nothing
-                    // is scaled. ↩️At twice the OS text size the view's
-                    // row ran 73px past the list
-                    // (`canvas-settings-view-row-runs-over-at-2x`).
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: _liveControls(builder, listenable),
-                    ),
-                  ),
-                ],
-              ),
+              child: _knobsBody(entry),
             ),
           // Disabled for the reason a knob row is: the rows take no tap and
           // never close the list — their commands do the work, at once.
@@ -1336,6 +1306,28 @@ Widget _warnedBelow(PanelFlyoutItem entry, Widget row) {
     ],
   );
 }
+
+/// A row of controls ([PanelFlyoutRow]) as either level draws it: its
+/// caption, where it has one, and its controls.
+Widget _knobsBody(PanelFlyoutRow entry) => Row(
+  children: [
+    if (entry.label case final label?) ...[
+      Text(label, style: TextStyle(fontSize: 11, color: AppColors.textDim)),
+      const SizedBox(width: 8),
+    ],
+    Flexible(
+      // 🗣️THE PAGE TURNER'S LAW, as the pill keeps it for the very controls
+      // a row here holds once they fold: a row too wide for the list shows
+      // all of it, smaller — never one that runs off it. ⚠️Where it fits,
+      // nothing is scaled. ↩️At twice the OS text size the view's row ran
+      // 73px past the list (`canvas-settings-view-row-runs-over-at-2x`).
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: _liveControls(entry.builder, entry.listenable),
+      ),
+    ),
+  ],
+);
 
 /// [builder]'s controls, rebuilt on [listenable] where there is one, and at
 /// full strength in a row the list has disabled — a knobs row's, and a
@@ -1769,16 +1761,17 @@ class _SubmenuLayer extends StatelessWidget {
     // heights are the parent's own table ([showPanelFlyout]), so the two
     // levels cannot disagree about how tall a row is.
     //
-    // ⛔[PanelFlyoutRow] stays out, loudly: it carries a builder and a
-    // listenable, and rendering it here would be a second implementation of
-    // what the parent's `showMenu` does for it. No caller passes one — nor
-    // [PanelFlyoutLiveRows], for the same reason.
+    // A row of controls is the parent list's own, body and all
+    // ([_knobsBody]). ↩️It was refused here while the parent drew it inline,
+    // and the Fx button's settings (유저 2026-12-20: 「fx버튼안에 fx설정버튼」)
+    // are a level of them.
+    //
+    // ⛔[PanelFlyoutLiveRows] stays out, loudly: its rows come and go, and
+    // this level is laid out at the height it opened with. No caller passes
+    // one.
     assert(
-      !request.entries.any(
-        (entry) => entry is PanelFlyoutRow || entry is PanelFlyoutLiveRows,
-      ),
-      'a submenu cannot draw a PanelFlyoutRow or PanelFlyoutLiveRows — put '
-      'it on the top level',
+      !request.entries.any((entry) => entry is PanelFlyoutLiveRows),
+      'a submenu cannot draw a PanelFlyoutLiveRows — put it on the top level',
     );
     // ⛔Nor a header's command: a header here is drawn as its label alone.
     // Nor a row's warning: this level lays out from the table of fixed
@@ -1836,21 +1829,25 @@ class _SubmenuLayer extends StatelessWidget {
             children: [
               for (final entry in request.entries)
                 switch (entry) {
-                  PanelFlyoutHeader(:final label) => SizedBox(
-                    height: 24,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: AppColors.textDim,
-                        ),
+                  PanelFlyoutHeader(:final label) => Container(
+                    height: _headerHeight,
+                    padding: flyoutRowPadding,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: AppColors.textDim,
                       ),
                     ),
                   ),
                   PanelFlyoutDivider() => const Divider(height: 6),
-                  PanelFlyoutRow() ||
+                  PanelFlyoutRow(:final keyValue, :final height) => Container(
+                    key: ValueKey<String>(keyValue),
+                    height: height,
+                    padding: flyoutRowPadding,
+                    child: _knobsBody(entry),
+                  ),
                   PanelFlyoutLiveRows() => const SizedBox.shrink(),
                   // ★THE PARENT LIST'S REPORTER, one level down: a row here
                   // with a child of its own opens it beside this level, and

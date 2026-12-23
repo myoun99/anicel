@@ -40,6 +40,7 @@ const _end = '<!-- shortcuts:end -->';
       AppLanguage.en => (action: 'Action', key: 'Key', or: 'or'),
       AppLanguage.fr => (action: 'Action', key: 'Touche', or: 'ou'),
       AppLanguage.zhHans => (action: '操作', key: '按键', or: '或'),
+      AppLanguage.zhHant => (action: '操作', key: '按鍵', or: '或'),
     };
 
 /// Re-writes the generated part of `<language>/shortcuts.md` under
@@ -98,7 +99,8 @@ Map<String, Object> shortcutKeymap() {
   final names = <String, Map<String, String>>{};
   final or = <String, String>{};
   try {
-    for (final language in _guideLanguages) {
+    // Every language the app speaks has its folder in the guide.
+    for (final language in AppLanguage.values) {
       AppText.settings.value = AppLanguageSettings(
         programLanguage: language,
         notationLanguage: language,
@@ -123,15 +125,6 @@ Map<String, Object> shortcutKeymap() {
     'keys': keys,
   };
 }
-
-/// The languages the guide is written in — one folder each.
-const _guideLanguages = [
-  AppLanguage.ko,
-  AppLanguage.ja,
-  AppLanguage.en,
-  AppLanguage.fr,
-  AppLanguage.zhHans,
-];
 
 /// Every action that ships with a key in any preset, one table per shelf,
 /// in [language] (I-63, 유저 2026-10-03: 「이를 가이드페이지에도 두

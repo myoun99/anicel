@@ -756,7 +756,8 @@ fn took_at_once(engine: &Engine, blur: &LensBlur, (rect, lens): (TileRect, &Lens
 /// is ([`grown_past`]): 12 columns of tiles at a radius
 /// of 150, their rows twice as many each time to 96 — a binding holds them
 /// —, then the radius. ↩️12 × 12 tiles at 150, fixed, till 관제 12-19
-/// 00:2x: 24.9 ms on the main PC.
+/// 00:2x: 24.9 ms on the main PC. ↩️Four radii at the most, to 1200, till
+/// 관제 12-22: 776 ms there where 800 were asked.
 fn a_blur_of_a_while(engine: &Engine, blur: &LensBlur, past: Duration) -> Option<(TileRect, Lens)> {
     let scene = |size: u32| {
         let rows = 12 << size.min(3);
@@ -767,7 +768,7 @@ fn a_blur_of_a_while(engine: &Engine, blur: &LensBlur, past: Duration) -> Option
         let (rect, lens) = scene(size);
         took_at_once(engine, blur, (rect, &lens))
     };
-    grown_past(past, 0..=6, took).map(|(size, _)| scene(size))
+    grown_past(past, 0..=8, took).map(|(size, _)| scene(size))
 }
 
 /// 🔬What a row of the iris costs a gather on this device, in its pace's

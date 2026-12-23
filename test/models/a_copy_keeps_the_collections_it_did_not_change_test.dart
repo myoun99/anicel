@@ -282,6 +282,12 @@ void main() {
           made.delta.skippedPages,
           delta.skippedPages,
         ),
+        ('ExportCelsCutDelta.offRows', made.delta.offRows, delta.offRows),
+        (
+          'ExportCelsCutDelta.offDocuments',
+          made.delta.offDocuments,
+          delta.offDocuments,
+        ),
         ('LayerLinkRegistry.groups', made.links.groups, links1.groups),
         ('LayerLinkRegistry.syncs', made.links.syncs, links1.syncs),
         (

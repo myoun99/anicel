@@ -7,6 +7,8 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_folder.dart'
+    show folderStructureProblem;
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -157,23 +159,6 @@ void main() {
     ], idsAfterFirst);
   });
 
-  test('a PER-USE fixture kind does not mirror (instruction rows belong to '
-      'their own cut)', () {
-    final pair = makeLinkedPair();
-    final sourceBefore = cutById(pair.source).layers.length;
-
-    session.layerStack.addLayerOfKind(LayerKind.instruction);
-
-    expect(
-      cutById(pair.source).layers,
-      hasLength(sourceBefore),
-      reason:
-          'LayerKind.linksIntoLinkedCut is the one predicate for this — CAM '
-          'rows are per-use fixtures every cut already has',
-    );
-    expect(session.layerVerbs.isLayerLinked(session.activeLayer!.id), isFalse);
-  });
-
   test('🚨an attach row added on the CONTE of a 겸용 cut appears in its '
       'sibling too — a storyboard row riding the conte is not the cut\'s one '
       'conte', () {
@@ -259,6 +244,11 @@ void main() {
       cutById(pair.source).layers.map((layer) => layer.id),
       contains(siblingFolderId),
       reason: 'the anchor resolves to a folder that lives in THIS cut',
+    );
+    expect(
+      folderStructureProblem(cutById(pair.source).layers),
+      isNull,
+      reason: 'and it stands in that folder\'s run, not above it',
     );
   });
 

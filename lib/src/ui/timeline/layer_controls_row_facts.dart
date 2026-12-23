@@ -195,6 +195,7 @@ Widget layerControlsRowFrom(
     onLayerMarkSelected: hooks.onLayerMarkSelected,
     kindMenu: hooks.layerKindMenu,
     onOpenLayerColor: hooks.onOpenLayerColor,
+    onToggleAttachSynced: hooks.onToggleAttachSynced,
     onToggleLayerClip: hooks.onToggleLayerClip,
     matteFace: facts.matteFace,
     matte: hooks.layerMatte,

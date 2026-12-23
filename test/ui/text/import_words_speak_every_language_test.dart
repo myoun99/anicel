@@ -23,6 +23,7 @@ void main() {
     AppLanguage.ko,
     AppLanguage.fr,
     AppLanguage.zhHans,
+    AppLanguage.zhHant,
   ];
 
   /// ★A NEW WARNING ADDS ITS KEY HERE. The keys are the raising sites'
@@ -58,6 +59,7 @@ void main() {
     'stagedCopy',
     'soundMissing',
     'clipRead',
+    'clipLightTable',
     'clipFps',
     'clipUnplaced',
     'clipNoSuchCel',

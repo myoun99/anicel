@@ -185,9 +185,14 @@ enum BooleanMix {
         : BooleanMix.mixed;
   }
 
-  /// What a press asks of everything under the switch: on — unless every
-  /// one of them already is, and then off.
-  bool get pressTurnsOn => this != BooleanMix.on;
+  /// What a press asks for: off while anything under the switch is on, and
+  /// on again from there.
+  ///
+  /// 🗣️F-745 (유저 2026-12-22): 「행 on/off해도 블록 개별로 한건
+  /// 남아있도록」 — some on and some off is a row that is ON, as the hand has
+  /// left it. ↩️A press on a mixed switch turned every one on, and what the
+  /// hand had turned off with it.
+  bool get pressTurnsOn => this == BooleanMix.off;
 }
 
 /// 🚨THE BOOLEAN OVER MANY — [BooleanDot]'s ring, wearing HALF its dot
@@ -281,7 +286,7 @@ class _HalfDotPainter extends CustomPainter with RepaintOnProps {
 }
 
 /// [BooleanMixDot] as a control of its own — pressed, it hands [onChanged]
-/// what every thing under it should become ([BooleanMix.pressTurnsOn]).
+/// what it should become ([BooleanMix.pressTurnsOn]).
 class BooleanMixDotButton extends StatelessWidget {
   const BooleanMixDotButton({
     super.key,

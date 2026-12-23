@@ -104,6 +104,184 @@ enum EffectKind {
     filtersSound: false,
     category: EffectCategory.colorCorrection,
   ),
+
+  /// AE's Change Color: the colours like its Color to Change, as far off as
+  /// its Matching Tolerance has it by Red, Green and Blue, by Hue or by
+  /// Chroma, turned and moved in HLS (`ColorChange.by`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
+  /// 바꾸기 fx 들부터」. Its names, ranges and first values are AE's.
+  changeColor(
+    'changeColor',
+    label: 'Change Color',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'changeColorView',
+        label: 'View',
+        choices: [
+          EffectChoice(id: 'correctedLayer', label: 'Corrected Layer'),
+          EffectChoice(
+            id: 'colorCorrectionMask',
+            label: 'Color Correction Mask',
+          ),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'hueTransform',
+        label: 'Hue Transform',
+        defaultValue: 0,
+        minimum: -1800,
+        maximum: 1800,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'lightnessTransform',
+        label: 'Lightness Transform',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'saturationTransform',
+        label: 'Saturation Transform',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec.color(
+        id: 'colorToChange',
+        label: 'Color To Change',
+        defaultValue: 0xFF0000FF,
+      ),
+      EffectParameterSpec(
+        id: 'matchingTolerance',
+        label: 'Matching Tolerance',
+        defaultValue: 15,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'matchingSoftness',
+        label: 'Matching Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.choice(
+        id: 'matchColors',
+        label: 'Match Colors',
+        choices: [
+          EffectChoice(id: 'usingRgb', label: 'Using RGB'),
+          EffectChoice(id: 'usingHue', label: 'Using Hue'),
+          EffectChoice(id: 'usingChroma', label: 'Using Chroma'),
+        ],
+      ),
+      EffectParameterSpec.flag(
+        id: 'invertColorCorrectionMask',
+        label: 'Invert Color Correction Mask',
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Change to Color: the colours like its From made To's hue — and
+  /// lightness and saturation, as Change says — or moved as far as From is
+  /// from To (`ColorChange.to`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
+  /// 바꾸기 fx 들부터」. Its names, ranges and first values are AE's: From
+  /// and To both white, and so a pale colour turned red's hue as it is
+  /// added. AE's three tolerances stand in a group of that name; here the
+  /// name goes with each.
+  changeToColor(
+    'changeToColor',
+    label: 'Change to Color',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'changeFrom',
+        label: 'From',
+        defaultValue: LayerColor.white,
+      ),
+      EffectParameterSpec.color(
+        id: 'changeTo',
+        label: 'To',
+        defaultValue: LayerColor.white,
+      ),
+      EffectParameterSpec.choice(
+        id: 'changeWhat',
+        label: 'Change',
+        choices: [
+          EffectChoice(id: 'changeHue', label: 'Hue'),
+          EffectChoice(id: 'changeHueLightness', label: 'Hue & Lightness'),
+          EffectChoice(id: 'changeHueSaturation', label: 'Hue & Saturation'),
+          EffectChoice(
+            id: 'changeHueLightnessSaturation',
+            label: 'Hue, Lightness & Saturation',
+          ),
+        ],
+      ),
+      EffectParameterSpec.choice(
+        id: 'changeBy',
+        label: 'Change By',
+        choices: [
+          EffectChoice(id: 'settingToColor', label: 'Setting To Color'),
+          EffectChoice(
+            id: 'transformingToColor',
+            label: 'Transforming To Color',
+          ),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'hueTolerance',
+        label: 'Hue Tolerance',
+        defaultValue: 5,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'lightnessTolerance',
+        label: 'Lightness Tolerance',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'saturationTolerance',
+        label: 'Saturation Tolerance',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'changeSoftness',
+        label: 'Softness',
+        defaultValue: 50,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.flag(
+        id: 'viewCorrectionMatte',
+        label: 'View Correction Matte',
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
   // 🗣️I-132-Q4 (유저 2026-10-27): 「이름 · 범위만 AE 에 맞추고 식은 지금대로」
   // — the names and ranges are AE's Hue/Saturation (Adobe's help, read
   // 2026-10-27: Master Hue −180…180, Master Saturation and Lightness
@@ -145,6 +323,85 @@ enum EffectKind {
     changesNothingAtItsDefaults: true,
     filtersSound: false,
     category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Tint: black to `mapBlackTo`, white to `mapWhiteTo` and what lies
+  /// between to the mix its luminance says — a layer colour's own matrix
+  /// ([layerColor]) by AE's luminance — at `amountToTint` of it.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
+  /// 바꾸기 fx 들부터」. Named and first set as AE's: it takes the hue out as
+  /// it is added, as a colour key keys (🗣️I-226-Q5 「넣자마자 … 전혀
+  /// 문제없음」).
+  tint(
+    'tint',
+    label: 'Tint',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'mapBlackTo',
+        label: 'Map Black To',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec.color(
+        id: 'mapWhiteTo',
+        label: 'Map White To',
+        defaultValue: LayerColor.white,
+      ),
+      EffectParameterSpec(
+        id: 'amountToTint',
+        label: 'Amount to Tint',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'amountToTint',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Fill: whatever is drawn, all of it in one Color, as opaque as its
+  /// Opacity leaves it — what it fills shows through at none. Red to begin
+  /// with, as AE's.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
+  /// 바꾸기 fx 들부터」. AE's Fill Mask, All Masks, Invert Mask and the two
+  /// feathers say which of the layer's masks it fills: a mask here is an
+  /// effect that cuts the row before every other ([mask]), so there is none
+  /// to pick.
+  fill(
+    'fill',
+    label: 'Fill',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'fillColor',
+        label: 'Color',
+        defaultValue: 0xFFFF0000,
+      ),
+      EffectParameterSpec(
+        id: 'fillOpacity',
+        label: 'Opacity',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
   ),
 
   /// AE's Gaussian Blur: `blurriness` each way along its `blurDimensions`.
@@ -992,8 +1249,9 @@ enum EffectKind {
   /// Whether a sample at its parameters' defaults changes no pixel — every
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
-  /// the cel number, whose letters are what it does, the colour key, which
-  /// keys as it is added as AE's does, the mask, which cuts by its shape
+  /// the cel number, whose letters are what it does, the colour key, the
+  /// tint and the fill, which do as they are added what AE's do, the mask,
+  /// which cuts by its shape
   /// once one is drawn, and a plugin's, whose defaults are the plugin's to
   /// mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
@@ -1052,7 +1310,11 @@ enum EffectKind {
   /// filter and an unread kind lay no picture.
   bool get takesEffectOpacity => switch (this) {
     brightnessContrast ||
+    changeColor ||
+    changeToColor ||
     hueSaturation ||
+    tint ||
+    fill ||
     blur ||
     directionalBlur ||
     radialBlur ||
@@ -1073,8 +1335,10 @@ enum EffectKind {
   /// ([ResolvedLayerEffect.worn]).
   bool get runsApart => switch (this) {
     plugin || cameraLensBlur => true,
-    brightnessContrast || hueSaturation || blur || directionalBlur => false,
-    radialBlur || colorKey || celNumber || mask || layerColor => false,
+    brightnessContrast || hueSaturation || tint || fill => false,
+    changeColor || changeToColor => false,
+    blur || directionalBlur || radialBlur => false,
+    colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
 
@@ -1118,6 +1382,7 @@ enum EffectKind {
 enum EffectCategory {
   blurAndSharpen(label: 'Blur & Sharpen'),
   colorCorrection(label: 'Color Correction'),
+  generate(label: 'Generate'),
   keying(label: 'Keying'),
   text(label: 'Text');
 
@@ -2061,11 +2326,11 @@ class ResolvedLayerEffect {
     if (kind.takesEffectOpacity && effectOpacity <= 0) {
       return true;
     }
-    if (!kind.changesNothingAtItsDefaults) {
-      return false;
-    }
     if (kind.strength case final strength? when parameter(strength) <= 0) {
       return true;
+    }
+    if (!kind.changesNothingAtItsDefaults) {
+      return false;
     }
     for (
       var index = 0;

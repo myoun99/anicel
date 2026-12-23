@@ -70,7 +70,11 @@ typedef CameraworkCut = ({
 /// it again but one whose words that name would lose; ones that stand
 /// somewhere put the camera there and stay a direction. The five screen
 /// changes are the transition row's — an O.L only where there is the cut it
-/// crosses into.
+/// crosses into, and of two over one another the first column's: a track goes
+/// through one at a time. What the transition row does not take is a direction
+/// of its own column. 🐛2026-12-22 (상담): an F.O and a W.O of two columns
+/// over the same frames threw, the sheet half laid — and of two that started
+/// together the first was gone with no word.
 ///
 /// [duration] is the sheet's.
 CameraworksRead readCameraworks(
@@ -135,7 +139,12 @@ CameraworksRead readCameraworks(
       final def = event.defIn(words.vocabulary.defById);
       if (def != null &&
           cameraInstructionIsTransition(def) &&
-          _hasItsCuts(def, work, duration: duration, neighbours: neighbours)) {
+          _hasItsCuts(def, work, duration: duration, neighbours: neighbours) &&
+          !transitions.entries.any(
+            (other) =>
+                other.key < work.start + work.length &&
+                work.start < other.key + other.value.length,
+          )) {
         transitions[work.start] = event;
       } else if (!rowWrites(
         work,
@@ -171,7 +180,8 @@ ExposureInstruction _writingOf(
   );
   return ExposureInstruction(
     instructionId: instructionId,
-    text: work.text.isEmpty ? text : work.text,
+    // A PAN UP's word is its text here, and what stands beside it follows.
+    text: work.text.isEmpty ? text : [?text, work.text].join(' '),
     valueA: work.endA,
     valueB: work.endB,
     strength: strength,

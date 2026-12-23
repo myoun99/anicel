@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -8,6 +9,7 @@ import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/app_faces.dart';
 import '../../helpers/cel_photo_fixture.dart';
+import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/conte_book.dart';
 import '../../helpers/device_viewport.dart';
 import '../../helpers/fixed_thumbnails.dart';
@@ -179,12 +181,14 @@ void main() {
     String bandOf(ContePlacedCell cell) => 'band-${cell.source.startFrame}';
 
     /// [seen]: the panel's view of the sheet, by where its picture lies —
-    /// the sheet as it is, when null.
+    /// the sheet as it is, when null. [holding]: what stands in the store
+    /// before the panel does.
     Future<Offset> pump(
       WidgetTester tester,
       CameraPose pose, {
       TransformPose? rowPose,
       CanvasViewport Function(Rect picture)? seen,
+      void Function(BrushFrameStore store, BrushFrameKey cel)? holding,
     }) async {
       final drawn = cut(rowPose: rowPose);
       page = layoutConteSheet(
@@ -221,6 +225,7 @@ void main() {
         conteCelOf: (cut) => null,
         refusalOf: (_) => null,
       ), (id) => stroke).single;
+      holding?.call(store, picture.window.key);
 
       await tester.binding.setSurfaceSize(
         Size(metrics.pageWidth + 40, metrics.pageHeight + 40),
@@ -293,6 +298,87 @@ void main() {
         isFalse,
         reason: 'unzoomed, it would have gone twice as far',
       );
+    });
+
+    // 관제 2026-12-23, the canvas's question asked of a picture: its window
+    // shows a cel that would not read as nothing till it is told that it
+    // does, and a pen can come down first.
+    testWidgets('🚨a stroke on a picture whose cel reads again, its window '
+        'showing nothing still, lands on what the cel holds — and one undo '
+        'is what it held', (tester) async {
+      final held = BitmapSurface(
+        canvasSize: canvas,
+        tileSize: defaultCelTileSize,
+        tiles: {
+          for (var y = 0; y * defaultCelTileSize < canvas.height; y += 1)
+            for (var x = 0; x * defaultCelTileSize < canvas.width; x += 1)
+              TileCoord(x: x, y: y): BitmapTile(
+                size: defaultCelTileSize,
+                pixels: Uint8List.fromList([
+                  for (
+                    var at = 0;
+                    at < defaultCelTileSize * defaultCelTileSize;
+                    at += 1
+                  ) ...const [0x30, 0x60, 0x90, 0xFF],
+                ]),
+              ),
+        },
+      );
+      Map<TileCoord, Uint8List> pixelsOf(BitmapSurface? surface) => {
+        for (final MapEntry(:key, :value) in surface!.tiles.entries)
+          key: Uint8List.fromList(value.pixels),
+      };
+
+      /// The cel once drawn on, and once that is undone.
+      Future<List<Map<TileCoord, Uint8List>>> drawnOn({
+        required bool away,
+      }) async {
+        void Function()? back;
+        final origin = await pump(
+          tester,
+          CameraPose(center: CanvasPoint(x: 320, y: 180)),
+          holding: (store, cel) {
+            final path = keepInAFile(store, {cel: held})[cel]!.filePath;
+            if (away) {
+              final gone = File(path).renameSync('$path.away');
+              back = () => gone.renameSync(path);
+            }
+          },
+        );
+        final cel = picture.window.key;
+        expect(
+          cels.sessionStateFor(canvas, cel).canvasState.currentSurface
+              .holdsNothing,
+          away,
+          reason: '⛔premise: shown as nothing where it would not read',
+        );
+        back?.call();
+        expect(store.bakedSurfaceOrNull(cel), isNotNull);
+
+        final middle = picture.shown.center;
+        await stroke(tester, origin, [
+          middle,
+          middle + const Offset(12, 0),
+          middle + const Offset(24, 0),
+        ]);
+        expect(history.undoCount, 1, reason: '⛔premise: one stroke');
+        final drawn = pixelsOf(store.bakedSurfaceOrNull(cel));
+        history.undo();
+        await tester.pump();
+        final undone = pixelsOf(store.bakedSurfaceOrNull(cel));
+        await tester.pumpWidget(const SizedBox());
+        return [drawn, undone];
+      }
+
+      final [expected, _] = await drawnOn(away: false);
+      expect(
+        expected,
+        isNot(pixelsOf(held)),
+        reason: '⛔premise: the stroke is seen on it',
+      );
+      final [drawn, undone] = await drawnOn(away: true);
+      expect(drawn, expected);
+      expect(undone, pixelsOf(held));
     });
 
     // 🗣️F-256-Q1 (유저 2026-10-06): 「가른다 — AE 처럼 Scale X · Y(마이너스 =

@@ -51,6 +51,7 @@ void main() {
       AppLanguage.ko,
       AppLanguage.ja,
       AppLanguage.zhHans,
+      AppLanguage.zhHant,
     ]) {
       AppText.settings.value = AppLanguageSettings(programLanguage: language);
       final family = AppTypography.familyFor(language);
@@ -131,6 +132,7 @@ void main() {
     expect(AppTypography.fallbackFor(AppLanguage.ja), [
       'Nanum Gothic',
       'Noto Sans SC',
+      'Noto Sans TC',
     ]);
     expect(
       AppTypography.fallbackFor(AppLanguage.ko),
@@ -144,56 +146,74 @@ void main() {
     );
   });
 
-  test('🚨중국어는 간체 글꼴이 앞에 선다 — 그 뒤는 다른 언어의 순서 그대로', () {
+  test('🚨중국어는 제 글꼴이 앞에 선다 — 간체는 간체, 번체는 번체, 그 뒤는 '
+      '다른 언어의 순서 그대로', () {
     // 🗣️gpu-int-spec-word-bake-Q2 (유저 2026-11-05): 「중국어 글꼴을
     // 번들한다」. 한자의 자형은 앞에 선 글꼴이 정하므로 중국어 UI 의 한자는
     // 간체 글꼴이 그린다. ↩️I-4-Q10 은 중국어를 OS 에 맡겼다 — BIZ 에 앱의
     // 중국어 한자가 다 없어서 한 문장 안에서 두 얼굴로 섞였기 때문이다.
+    // 🗣️I-230-Q1 (유저 2026-12-20): 번체는 대만 글꼴이.
     expect(AppTypography.familyFor(AppLanguage.zhHans), 'Noto Sans SC');
-    // Behind it the bundled two, in their order — it is the last of the
-    // others' itself (Q21).
-    expect(AppTypography.fallbackFor(AppLanguage.zhHans), [
+    expect(AppTypography.familyFor(AppLanguage.zhHant), 'Noto Sans TC');
+    // Behind it the others, in their order — it stands in that order itself
+    // in every other UI (Q21).
+    final order = [
       AppTypography.familyFor(AppLanguage.ja),
-      ...AppTypography.bundledFallback,
-    ]);
+      ...AppTypography.fallbackFor(AppLanguage.ja),
+    ];
+    for (final language in [AppLanguage.zhHans, AppLanguage.zhHant]) {
+      final own = AppTypography.familyFor(language);
+      expect(AppTypography.fallbackFor(language), [
+        for (final family in order)
+          if (family != own) family,
+      ]);
+    }
     // Its files are declared UNDER its family, as the others' are.
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    final start = pubspec.indexOf(RegExp(r'- family: Noto Sans SC\r?\n'));
-    expect(start, isNot(-1));
-    final next = pubspec.indexOf('- family:', start + 1);
-    expect(
-      pubspec.substring(start, next == -1 ? null : next),
-      allOf(
-        contains('- asset: ${AppTypography.chineseFiles.regular}'),
-        contains('- asset: ${AppTypography.chineseFiles.bold}'),
-      ),
-    );
+    for (final (family, files) in [
+      ('Noto Sans SC', AppTypography.simplifiedFiles),
+      ('Noto Sans TC', AppTypography.traditionalFiles),
+    ]) {
+      final start = pubspec.indexOf(RegExp('- family: $family\\r?\\n'));
+      expect(start, isNot(-1), reason: family);
+      final next = pubspec.indexOf('- family:', start + 1);
+      expect(
+        pubspec.substring(start, next == -1 ? null : next),
+        allOf(
+          contains('- asset: ${files.regular}'),
+          contains('- asset: ${files.bold}'),
+        ),
+        reason: family,
+      );
+    }
   });
 
-  test('🚨간체 글꼴이 앱의 중국어 한자를 전부 갖는다 — 한 자도 BIZ 로 '
-      '새지 않는다', () {
+  test('🚨두 중국어 글꼴이 저마다 앱의 제 한자를 전부 갖는다 — 한 자도 BIZ '
+      '로 새지 않는다', () {
     // 한 자라도 빠지면 그 자는 뒤의 BIZ 가 일본 자형으로 그린다 — I-4-Q10 이
     // 막으려던 「한 문장 안의 두 얼굴」이 돌아온다. 🔬11-05: 한자 803자,
     // 전부 있다. By their written paths, so a change to either file runs
     // this (`affected_tests`).
     final source = File('lib/src/ui/text/app_strings.dart').readAsStringSync();
-    final start = source.indexOf('_zhHansValues = <String, String>{');
-    expect(start, isNot(-1), reason: '⛔전제: 중국어 표를 찾았다');
-    final table = source.substring(start, source.indexOf('\n  };', start));
-    final han = {
-      for (final rune in table.runes)
-        if (rune >= 0x4E00 && rune <= 0x9FFF) rune,
-    };
-    expect(han, isNotEmpty, reason: '⛔전제: 표의 한자를 읽었다');
-    final covered = TtfParser(
-      ByteData.view(
-        File(AppTypography.chineseFiles.regular).readAsBytesSync().buffer,
-      ),
-    ).charToGlyphIndexMap;
-    expect([
-      for (final rune in han)
-        if (!covered.containsKey(rune)) String.fromCharCode(rune),
-    ], isEmpty);
+    for (final (name, files) in [
+      ('_zhHansValues', AppTypography.simplifiedFiles),
+      ('_zhHantValues', AppTypography.traditionalFiles),
+    ]) {
+      final start = source.indexOf('$name = <String, String>{');
+      expect(start, isNot(-1), reason: '⛔전제: $name 표를 찾았다');
+      final table = source.substring(start, source.indexOf('\n  };', start));
+      final han = table.runes
+          .where((it) => it >= 0x4E00 && it <= 0x9FFF)
+          .toSet();
+      expect(han, isNotEmpty, reason: '⛔전제: $name 의 한자를 읽었다');
+      final covered = TtfParser(
+        ByteData.view(File(files.regular).readAsBytesSync().buffer),
+      ).charToGlyphIndexMap;
+      expect([
+        for (final rune in han)
+          if (!covered.containsKey(rune)) String.fromCharCode(rune),
+      ], isEmpty, reason: name);
+    }
   });
 
   test('⛔선언한 폰트만 부른다 — pubspec 에 없는 이름은 조용히 OS 로 떨어진다', () {
@@ -232,6 +252,7 @@ void main() {
     expect(AppTypography.fallbackFor(AppLanguage.ja), [
       ...AppTypography.bundledFallback,
       AppTypography.familyFor(AppLanguage.zhHans),
+      AppTypography.familyFor(AppLanguage.zhHant),
     ]);
     final pubspec = File('pubspec.yaml').readAsStringSync();
     for (final (family, files) in [

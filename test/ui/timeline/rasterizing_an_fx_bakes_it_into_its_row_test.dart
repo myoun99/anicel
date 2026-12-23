@@ -1703,6 +1703,46 @@ void main() {
       }
     });
 
+    test('the transform\'s position told apart: each half keeps the frames '
+        'its band leaves, and stands at rest on the ones it bakes', () {
+      const rest = 0.0;
+      final moving = TransformTrack.empty().withPositionHalves((
+        x: PropertyTrack<double>().withKey(0, 10).withKey(8, 90),
+        y: PropertyTrack.empty(),
+      ));
+      final s = plain([
+        rowA(
+          effects: const [],
+          transformTrack: moving,
+          timeline: {
+            0: const TimelineExposure.drawing(FrameId('a-1'), length: 9),
+          },
+        ),
+      ], duration: 9);
+      double at(PropertyTrack<double> half, int frame) => half.resolveAt(
+        frameIndex: frame,
+        orElse: () => rest,
+        space: doubleKeySpace,
+      );
+
+      final halves = s.layerMerging
+          .planOfFx(const LayerId('a'), null, band: (start: 2, end: 6))!
+          .row
+          .transformTrack
+          .halves!;
+
+      for (final frame in [0, 1, 6, 7, 8]) {
+        expect(
+          at(halves.x, frame),
+          closeTo(at(moving.halves!.x, frame), 1e-6),
+          reason: 'frame $frame',
+        );
+      }
+      expect(at(halves.x, 2), isNot(closeTo(at(moving.halves!.x, 2), 1e-6)));
+      expect(at(halves.x, 5), at(halves.x, 2), reason: 'one rest, held');
+      expect(halves.y.isEmpty, isTrue, reason: 'it rested all along');
+    });
+
     test('a band is cut to the frames the cut draws; one over every one of '
         'them bakes the row whole, as no band does; one holding none of '
         'them bakes nothing', () {

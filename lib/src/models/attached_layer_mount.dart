@@ -91,6 +91,23 @@ Map<FrameId, FrameId>? attachedLinksForMount({
   return links;
 }
 
+/// The cell links [row], a FREE attach row of [base]'s, takes as it turns
+/// SYNCED — or null where it cannot: its blocks are not the base's
+/// ([attachedLinksForMount]), and the base's exposures would stand in their
+/// place with its pictures unseen under them.
+///
+/// A row holding nothing has nothing to stand in the place of. It takes no
+/// link here and the mirror gives it every one, as it gives a row born
+/// synced (`FoldersAndAttachments.addAttachedLayer`). ⛔Not the mount's
+/// answer: an empty row dragged onto a base mounts FREE (유저 2026-08-07),
+/// where nobody asked for the base's timing — here that is what was asked.
+Map<FrameId, FrameId>? attachedLinksForSync({
+  required Layer row,
+  required Layer base,
+}) => row.timeline.isEmpty
+    ? const {}
+    : attachedLinksForMount(row: row, base: base);
+
 /// The cel each authored block of [layer] exposes, in frame order (parallel
 /// to [attachExposureShape]).
 List<FrameId> _blockCelIds(Layer layer) {
@@ -253,23 +270,69 @@ LayerAttachment attachmentForMount({
   // (same predicate, same inputs), so this cannot fire — but standing down
   // to FREE keeps it impossible for a caller's mistake to publish empty
   // mirror cels.
-  if (links != null) {
-    return LayerAttachment(
-      attachedToLayerId: base.id,
-      placement: placement,
-      mode: AttachedMode.synced,
-      timeline: const {},
-      baseFrameLinks: links,
-    );
-  }
-  return LayerAttachment(
-    attachedToLayerId: base.id,
-    placement: placement,
-    mode: AttachedMode.free,
-    timeline: standaloneRow.timeline,
-    baseFrameLinks: const {},
-  );
+  return links == null
+      ? _freeRide(standaloneRow, base: base, placement: placement)
+      : _syncedRide(base: base, placement: placement, links: links);
 }
+
+/// [standaloneRow] ([attachmentForMount]'s), a row riding [base], with its
+/// timing contract turned to [mode] on the side it rides — null where it
+/// cannot turn ([attachedLinksForSync]).
+///
+/// 🗣️I-229 (유저 2026-12-20): 「어태치 레이어라면 어태치 화살표아이콘 눌러서
+/// 어태치타입(프리,싱크) 변경가능하게. 변경시 규칙은 기존 관련 어태치규칙
+/// 참고해서 통일」 — turned FREE it keeps the blocks it was seen with, as a
+/// row let go does ([detachedLayer]); turned SYNCED it wears the base's, as
+/// a row mounted on one it agrees with does.
+LayerAttachment? attachmentTurned(
+  AttachedMode mode, {
+  required Layer standaloneRow,
+  required Layer base,
+}) {
+  final placement = standaloneRow.attachedPlacement;
+  return switch (mode) {
+    AttachedMode.free => _freeRide(
+      standaloneRow,
+      base: base,
+      placement: placement,
+    ),
+    AttachedMode.synced => switch (attachedLinksForSync(
+      row: standaloneRow,
+      base: base,
+    )) {
+      final links? => _syncedRide(
+        base: base,
+        placement: placement,
+        links: links,
+      ),
+      null => null,
+    },
+  };
+}
+
+LayerAttachment _freeRide(
+  Layer standaloneRow, {
+  required Layer base,
+  required AttachedPlacement placement,
+}) => LayerAttachment(
+  attachedToLayerId: base.id,
+  placement: placement,
+  mode: AttachedMode.free,
+  timeline: standaloneRow.timeline,
+  baseFrameLinks: const {},
+);
+
+LayerAttachment _syncedRide({
+  required Layer base,
+  required AttachedPlacement placement,
+  required Map<FrameId, FrameId> links,
+}) => LayerAttachment(
+  attachedToLayerId: base.id,
+  placement: placement,
+  mode: AttachedMode.synced,
+  timeline: const {},
+  baseFrameLinks: links,
+);
 
 /// The attach relationships ONE drop makes and breaks.
 ///

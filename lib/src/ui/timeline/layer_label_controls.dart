@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show BoxHitTestEntry;
 import '../input/control_press_claim.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/field_slider.dart';
+import '../../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
@@ -1053,6 +1054,14 @@ class LayerTimesheetToggleButton extends StatelessWidget {
   }
 }
 
+/// The ARROW of an attach row or of the folder over a group: which side of
+/// its base it stands on, and what a press on it turns — null where the
+/// list hands in no press.
+typedef LayerAttachArrow = ({
+  AttachedPlacement placement,
+  ValueChanged<LayerId>? onToggleSynced,
+});
+
 /// The attach ARROW, in the TIMESHEET slot (R10 R3).
 ///
 /// It used to sit in the type cell, where it displaced the kind icon — so
@@ -1064,21 +1073,48 @@ class LayerTimesheetToggleButton extends StatelessWidget {
 ///
 /// [Icons.subdirectory_arrow_right] points DOWN-right natively; the
 /// above-placement arrow is that glyph mirrored vertically.
+///
+/// 🗣️I-229 (유저 2026-12-20): 「어태치 화살표아이콘 눌러서 어태치타입(프리,
+/// 싱크) 변경가능하게」 — a button on an attach row, its press the
+/// [arrow]'s; the folder over a group wears the arrow alone, and so does a
+/// list that hands in no press. Two ways, so one button that turns to the other
+/// (F-691: 「버튼 하나로 하고 누를때마다 바뀌게」), its tip the way in force.
 class LayerAttachArrowCell extends StatelessWidget {
   const LayerAttachArrowCell({
     super.key,
     required this.keyPrefix,
-    required this.idValue,
-    required this.placement,
+    required this.layer,
+    required this.arrow,
   });
 
   final String keyPrefix;
-  final String idValue;
-  final AttachedPlacement placement;
+  final Layer layer;
+  final LayerAttachArrow arrow;
 
   @override
   Widget build(BuildContext context) {
+    final (:placement, :onToggleSynced) = arrow;
     final above = placement == AttachedPlacement.above;
+    final name = '$keyPrefix-layer-attach-arrow-${layer.id}';
+    if (onToggleSynced case final toggle? when isAttachedLayer(layer)) {
+      return RailGlyphButton(
+        name: name,
+        tooltip: isSyncedAttachedLayer(layer)
+            ? AppText.strings.tlAttachSynced
+            : AppText.strings.tlAttachFree,
+        glyph: RailIconGlyph(
+          Icons.subdirectory_arrow_right,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          flipped: above,
+        ),
+        size: const AppIconButtonBox(
+          width: layerTimesheetSlotWidth,
+          height: layerTimesheetSlotWidth,
+          iconSize: 16,
+        ),
+        onPressed: () => toggle(layerIdNow(context, layer.id)),
+      );
+    }
     return SizedBox(
       width: layerTimesheetSlotWidth,
       height: layerTimesheetSlotWidth,
@@ -1089,10 +1125,7 @@ class LayerAttachArrowCell extends StatelessWidget {
           child: ExcludeSemantics(
             child: Transform.flip(
               flipY: above,
-              child: Named(
-                '$keyPrefix-layer-attach-arrow-$idValue',
-                child: layerAttachmentArrowIcon(context),
-              ),
+              child: Named(name, child: layerAttachmentArrowIcon(context)),
             ),
           ),
         ),
@@ -1144,6 +1177,7 @@ class LayerMarkChip extends StatelessWidget {
     this.axis = Axis.horizontal,
     this.isVisible = true,
     this.writtenOut = false,
+    this.listHead,
   });
 
   /// The chip for [layer]'s row: its id, its mark and its `isVisible`
@@ -1201,6 +1235,11 @@ class LayerMarkChip extends StatelessWidget {
   /// Whether the colour plate writes its words unabbreviated — a big row's
   /// chip, which stands the whole row ([LayerMarkPlate.writtenOut]).
   final bool writtenOut;
+
+  /// The rows this chip's label list has under its head, made as the list
+  /// opens ([layerMarkFlyoutList]) — the import window's own; null for a
+  /// chip whose list is the labels alone.
+  final List<PanelFlyoutEntry> Function()? listHead;
 
   @override
   Widget build(BuildContext context) {
@@ -1288,6 +1327,7 @@ class LayerMarkChip extends StatelessWidget {
       // answers from the ONE [LayerRevise] set, so renaming a revise renames
       // it everywhere and 원화 can drop 동화검사 without the others noticing.
       entriesBuilder: () => layerMarkFlyoutList(
+        underTheHead: listHead?.call() ?? const [],
         onSelected: (option) => onMarkSelected(
           layerIdNow(context, layerId),
           (_) => option,
@@ -1306,9 +1346,11 @@ class LayerMarkChip extends StatelessWidget {
 /// The colour-label flyout as a list of its own: [layerMarkFlyoutEntries]
 /// under a head row whose gear opens the work's 「색 라벨 설정」 (each-labels-
 /// short-form-and-suffix-are-set-from-its-list: 「색라벨리스트팝오버에서
-/// 설정버튼」).
+/// 설정버튼」) — and, between the two, what its opener has to ask with the
+/// label ([underTheHead]).
 List<PanelFlyoutEntry> layerMarkFlyoutList({
   required void Function(LayerMark mark) onSelected,
+  List<PanelFlyoutEntry> underTheHead = const [],
 }) => [
   PanelFlyoutHeader(
     AppText.strings.tlLayerMark,
@@ -1320,6 +1362,7 @@ List<PanelFlyoutEntry> layerMarkFlyoutList({
       onPressed: () => LabelWordsScope.settingsOnScreen?.call(),
     ),
   ),
+  ...underTheHead,
   ...layerMarkFlyoutEntries(onSelected: onSelected),
 ];
 

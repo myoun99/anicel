@@ -219,6 +219,7 @@ List<PropertyLaneRow> propertyLanesForRow({
       layer.transformTrack,
       scaleForm: scaleLaneFormOf(layer),
       includeAnchorAndOpacity: true,
+      tellsApart: true,
       shownFrame: (frame) => shownFrame(layer.transformBasis, frame),
       poseAt: centre == null || source == null
           ? null

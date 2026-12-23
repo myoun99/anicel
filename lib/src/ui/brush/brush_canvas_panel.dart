@@ -49,7 +49,7 @@ import '../../models/brush_edit_canvas_input_settings.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/dirty_region.dart';
 import '../../services/canvas_color_sampler.dart'
-    show CanvasColourSampler, HeldCels;
+    show CanvasColourSamplerOpener, HeldCels;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_paint_clip.dart';
 import '../../services/canvas_read_source.dart';
@@ -393,7 +393,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.viewLimit,
     this.book,
     this.contentStrokeActive,
-    this.sampleColorAt,
+    this.openColourSampler,
     this.paperColor = ProjectBackground.defaultPaperArgb,
     this.paperNone = false,
     this.onPaperColorChanged,
@@ -457,6 +457,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.transport,
     this.documentName,
     this.documentAbsent = false,
+    this.warning,
     this.bottomBarHostToken,
   }) : assert(
          coordinator != null || contentOverride != null,
@@ -768,6 +769,21 @@ class BrushCanvasPanel extends StatefulWidget {
   /// F-289 mock: the name stays in its place, in the ink of what is off).
   final bool documentAbsent;
 
+  /// What the canvas warns of — nothing of it while there is nothing
+  /// ([UnreadCelsPill]) — in the middle of what is seen of the canvas's
+  /// width, over the bars across its bottom, whatever the view does.
+  ///
+  /// ↩️It stood under the paper, where the pills of the canvas's verbs do
+  /// (`CanvasTargetPill`), and so past the view's edge or under a panel with
+  /// them: fitted, the paper ends at the bar, and the warning lay behind it
+  /// (검증/메인PC 2026-12-22, 1.0.1's app). F-332 lets a verb's pill go where
+  /// it cannot be seen because the verb has other doors (Enter, Escape); a
+  /// warning not seen is none.
+  ///
+  /// The furniture is built again for another instance of it, so a host
+  /// hands the same one back while it says the same ([keptWhileSame]).
+  final Widget? warning;
+
   /// Equality token for [bottomBarLeading] AND [bottomBarSettings] — the
   /// bottom bar is memoized by its inputs (R13-3) and widget instances are
   /// rebuilt per host build, so the host names what its own controls
@@ -953,9 +969,10 @@ class BrushCanvasPanel extends StatefulWidget {
   /// navigation exactly as it does for the panel's own strokes.
   final ValueListenable<bool>? contentStrokeActive;
 
-  /// Samples the VISIBLE composite color at a canvas point (P5); null
-  /// disables the eyedropper tool and Alt-picks.
-  final CanvasColourSampler? sampleColorAt;
+  /// Samples the VISIBLE composite color at a canvas point (P5), a press
+  /// through one reading ([CanvasColourSamplerOpener]); null disables the
+  /// eyedropper tool and Alt-picks.
+  final CanvasColourSamplerOpener? openColourSampler;
 
   /// R28 #9: the surface colors and their commit handlers. The paper is
   /// the PROJECT's (it goes out in exports); the pasteboard is the working
@@ -1805,27 +1822,68 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     return _anEditMayBegin();
   }
 
-  /// [BrushCanvasPanel.sampleColorAt] with the cels as this panel shows
-  /// them ([_celsAsShown]) — null where nothing samples.
+  /// [BrushCanvasPanel.openColourSampler] with the cels as this panel shows
+  /// them ([_celsAsShown]) — null where nothing samples. The reading of the
+  /// press under way where one picks ([_holdReadingFor]), for the pick and
+  /// for the swatch beside it alike, and one opened on what is shown now
+  /// everywhere else.
   int? Function(CanvasPoint point)? get _colourAt =>
-      switch (widget.sampleColorAt) {
+      switch (widget.openColourSampler) {
         null => null,
-        final sample => (point) => sample(point, _celsAsShown()),
+        final open => (point) =>
+            (_pressReading?.colourAt ?? _readingOf(open))(point),
       };
+
+  /// The picture this canvas shows now, for as long as the answer is held:
+  /// the cut's as [open] has it, and the cels this panel draws itself.
+  int? Function(CanvasPoint point) _readingOf(CanvasColourSamplerOpener open) {
+    final sample = open();
+    final cels = _celsAsShown();
+    return (point) => sample(point, cels);
+  }
+
+  /// What the press that is picking reads, from its first pick to its lift
+  /// — null while none picks.
+  ///
+  /// 관제 2026-12-22 「가 안으로 짓는다」 — After Effects 27 looked at: every
+  /// eyedropper there reads the colour on the screen, and a drag of one
+  /// changes nothing till it lifts. Ours follows the drag, so the picture is
+  /// held for it: read anew at each move, a colour the picks turn the
+  /// picture by would be handed back what it had just made.
+  ({int pointer, int? Function(CanvasPoint point) colourAt})? _pressReading;
+
+  /// Holds the picture as it is shown now for [pointer]'s press to pick
+  /// from till it lifts, where it holds none yet.
+  void _holdReadingFor(int pointer) {
+    if (_pressReading?.pointer != pointer) {
+      _pressReading = switch (widget.openColourSampler) {
+        null => null,
+        final open => (pointer: pointer, colourAt: _readingOf(open)),
+      };
+    }
+  }
+
+  /// [pointer] lifted: the next press, and the swatch, read what is shown
+  /// then.
+  void _letGoOfReading(int pointer) {
+    if (_pressReading?.pointer == pointer) {
+      _pressReading = null;
+    }
+  }
 
   /// The cels this panel draws itself, as it draws them — read off what it
   /// hands the composite: the row in hand's painter with what floats over
-  /// it (a lift's float, the text in hand), and the rows a lift holds beside
-  /// it ([_CanvasPanelLift.liftedRows]).
+  /// it (a lift's float, the text in hand), and the rows held beside it
+  /// ([_rowsHeldBeside]).
   ///
   /// The row's colour keys are none here: its chain runs over the pixel a
   /// pick reads, as over a stored cel's.
   ///
-  /// ⛔Nor is the colour edit list's preview ([PixelVerbPreview]): it is what
-  /// a row WOULD do. 대상 색 변환's own window picks the target while that
-  /// row's preview is up (I-235), and a colour read off the preview is the
-  /// one the target had just turned into — the next move of the same drag
-  /// would take that for the target, and the one after it the first again.
+  /// ↩️The colour edit list's preview was read as the cels under it (공통
+  /// 2026-12-22, I-235): 대상 색 변환's window picks the target while that
+  /// row's preview is up, and each move of a drag took what the one before
+  /// had turned the colour into. A press holds what it was made on now
+  /// ([_pressReading]), and a pick is of what is shown there as everywhere.
   ///
   /// ⚠️What floats is asked of a row as the pick comes to it, not of every
   /// row held: a row that shows its landing makes the first one waited
@@ -1836,16 +1894,12 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         float?.shownOn(const [], canvasToRow: _lift.canvasToRowOf(key));
     final own = widget.coordinator?.activeFrameKey;
     final painter = _memoActiveSurfacePainter;
-    final previewed = widget.pixelVerbPreview?.cels()[own];
     final beside = {
-      for (final MapEntry(:key, :value) in _lift.liftedRows.entries)
+      for (final MapEntry(:key, :value) in _rowsHeldBeside().entries)
         key.cel: (key: key, held: value),
     };
     return (row, cel) {
       if (own != null && painter != null && own.cel == (row, cel)) {
-        if (identical(painter.surface, previewed)) {
-          return null;
-        }
         return shownWith(
           painter.surface,
           painter.floatsOver(floating(own, _selectionFloat.value)),
@@ -1952,6 +2006,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// released from the object it was taken on.
   ValueListenable<int>? _listenedCelPixels;
 
+  /// What says a cel would not read, or reads again, remembered the same way
+  /// ([_listenedCelPixels]).
+  ValueListenable<int>? _listenedCelReads;
+
   /// The colour edit list's preview this panel listens on, remembered the
   /// same way ([_listenedCelPixels]).
   PixelVerbPreview? _listenedPreview;
@@ -1983,10 +2041,20 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   ///
   /// And what the colour edit list's preview shows is cels too — drawn
   /// again as it turns (I-164).
+  ///
+  /// 🚨AND A CEL THAT READS AGAIN IS ANOTHER PICTURE THAN THE NOTHING IT WAS
+  /// SHOWN AS, with no write made of it
+  /// ([BrushFrameStore.refusedThisMomentMoved]). ↩️Untold, the row the
+  /// canvas stands on stayed drawn as nothing till something else built
+  /// this panel (🔬2026-12-23).
   void _bindCelPixelRevision() {
-    final next = widget.coordinator?.frameStore.celPixelRevision;
+    final store = widget.coordinator?.frameStore;
+    final next = store?.celPixelRevision;
     rebindListener(_listenedCelPixels, next, _handleCelPixelsChanged);
     _listenedCelPixels = next;
+    final reads = store?.refusedThisMomentMoved;
+    rebindListener(_listenedCelReads, reads, _handleCelReadsMoved);
+    _listenedCelReads = reads;
     final preview = widget.pixelVerbPreview;
     rebindListener(_listenedPreview, preview, _handleCelPixelsChanged);
     _listenedPreview = preview;
@@ -1997,6 +2065,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       setState(() {});
     }
   }
+
+  /// A read can come mid-build.
+  void _handleCelReadsMoved() => tellOutsideTheBuild(_handleCelPixelsChanged);
 
   /// The tool settings panel lives in another subtree, so the slot carries
   /// the verb and this panel — the only thing here that can reach a cel —
@@ -2092,6 +2163,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // the viewport: the widget's may already point somewhere else.
     _listenedCelPixels?.removeListener(_handleCelPixelsChanged);
     _listenedCelPixels = null;
+    _listenedCelReads?.removeListener(_handleCelReadsMoved);
+    _listenedCelReads = null;
     _listenedPreview?.removeListener(_handleCelPixelsChanged);
     _listenedPreview = null;
     _stopHearingTheHand();
@@ -3154,9 +3227,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     // ★THE CEL QUESTION, NOT THE ROW'S (H19): a cut COPIES — it reads the
     // cel and writes nothing — so a lane, which refuses the STROKE, does
-    // not refuse it. 🗣️F-222-box-Q4 「선택 · 잘라내기만 빼고 모든 도구」
-    // leaves the cut its canvas on an fx row; through the verbs' guard it
-    // drew its outline there and silently cut nothing.
+    // not refuse it. A lane that stands no box on the canvas leaves the cut
+    // its presses (F-736); through the verbs' guard it drew its outline
+    // there and silently cut nothing.
     final coordinator = widget.celEditable ? widget.coordinator : null;
     // The outline is drawn on the canvas; the pixels are the row's own
     // (a-marquee-on-a-posed-row) — and the PIECE stays those pure pixels in
@@ -4387,6 +4460,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     this.leftPill,
     this.documentName,
     this.documentAbsent = false,
+    this.warning,
     this.bottomOverlaySpan = 0,
     this.leftRailBand,
     this.rightRailBand,
@@ -4446,6 +4520,9 @@ class _CanvasEditorPanelShell extends StatelessWidget {
 
   /// See [BrushCanvasPanel.documentAbsent].
   final bool documentAbsent;
+
+  /// See [BrushCanvasPanel.warning].
+  final Widget? warning;
 
   double get _transportCover => transportCover(
     transport,
@@ -4532,6 +4609,17 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         if (transport case final transport?)
           _transportSeat(transport, colorScheme),
         if (documentName != null || leftPill != null) _leftEdge(context),
+        if (warning case final warning?)
+          Positioned(
+            left: _capsuleMargin,
+            right: (onFloor ? 0 : lane) + _capsuleMargin,
+            bottom: _overTheBars,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: 1,
+              child: warning,
+            ),
+          ),
         Positioned(
           // The pill answers the same way the horizontal bar does (유저,
           // R4): it holds the window's centre across the axis it sits on,
@@ -4687,6 +4775,13 @@ class _CanvasEditorPanelShell extends StatelessWidget {
       _floorBarBottomOnTheCanvas +
       (transport == null ? 0 : transport!.height + _capsuleMargin);
 
+  /// How far up the box a thing lying on the canvas stands clear of what
+  /// runs across its bottom — the bar, and the transport where there is one:
+  /// the document's name, and the warning.
+  double get _overTheBars => onFloor
+      ? _floorBarBottom + _acrossBand
+      : _transportCover + _acrossLane + _capsuleMargin;
+
   /// [_floorBarBottom] as the canvas has it: no transport, which only a
   /// panel laid on the floor brings ([_LeftEdgeSeat.centreBottom], F-607).
   double get _floorBarBottomOnTheCanvas =>
@@ -4753,9 +4848,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         cover: cover,
         onFloor: onFloor,
         top: cover.top + pillBandIn(context),
-        nameBottom: onFloor
-            ? _floorBarBottom + _acrossBand
-            : _transportCover + _acrossLane + _capsuleMargin,
+        nameBottom: _overTheBars,
         // Only a floor has a left pill ([CanvasFloorInsets.leftPill]).
         centreBottom: _floorBarBottomOnTheCanvas + _acrossBand,
         nameRight: (onFloor ? cover.right + _tallBand : lane) + _capsuleMargin,

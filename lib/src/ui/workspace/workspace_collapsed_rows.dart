@@ -367,6 +367,7 @@ class _WorkspaceCollapsedRows {
       onToggleLayerMute: (_) {},
       onLayerTotalVolumeChangeEnd: (_, _) {},
       onOpenLayerColor: (_, _, _) {},
+      onToggleAttachSynced: (_) {},
       onOpenLayerReference: (_, _) async {},
       onOpenLayerLinks: (_, _, _) async {},
       onOpenCameraPath: (_) async {},
@@ -523,8 +524,6 @@ class _WorkspaceCollapsedRows {
           TimelineLaneFrameRow(
             layer: layer,
             lane: lane,
-            frameStartIndex: geometry.value.frameStartIndex,
-            frameEndIndexExclusive: geometry.value.frameEndIndexExclusive,
             geometry: geometry,
             metrics: metrics,
             // Display-only: the overlay is inside an `IgnorePointer`, so

@@ -202,8 +202,8 @@ void main() {
     final overrides = session.repository.requireProject().exportOverrides;
     expect(overrides.deltaFor(second)?.skippedCels, {
       (row: const LayerId('e'), cel: const FrameId('e-f1')),
-      (row: const LayerId('d'), cel: const FrameId('d-f1')),
     });
+    expect(overrides.deltaFor(second)?.offRows, {const LayerId('d')});
     expect(overrides.deltaFor(second)?.layerOverrides, {
       const LayerId('d'): false,
     });

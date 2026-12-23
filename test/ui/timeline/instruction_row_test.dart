@@ -18,10 +18,6 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineRowPaperExtent;
-import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
-    show BlockEdgeGrip;
-import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart'
-    show TimelineFrameCellsRow;
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
@@ -29,6 +25,7 @@ import '../../helpers/block_word_finder.dart';
 import '../../helpers/the_classic_rail.dart';
 import '../../helpers/timeline_host.dart';
 import 'timeline_cell_probe.dart';
+import 'timeline_row_chrome_probe.dart';
 import '../../helpers/named_finders.dart';
 
 const _cutId = CutId('inst-cut');
@@ -514,42 +511,14 @@ void main() {
       find.named('timeline-row-cells-inst-cam'),
     );
     final paper = timelineRowPaperExtent(row.height);
-    final start = tester.getRect(
-      find.byKey(
-        const ValueKey<String>('timeline-block-edge-grip-start-inst-cam-0'),
-      ),
+    Rect grip(String edge) => timelineRowChromeGlobalRect(
+      tester,
+      'inst-cam',
+      'block-edge-grip-$edge-inst-cam-0',
     );
-    expect(start.bottom, row.top + paper);
-    expect(start.height, paper / 2);
-    expect(
-      tester
-          .getRect(
-            find.byKey(
-              const ValueKey<String>('timeline-block-edge-grip-end-inst-cam-0'),
-            ),
-          )
-          .top,
-      row.top,
-    );
-  });
-
-  testWidgets('the span\'s grips listen to their ROW\'s live geometry — a '
-      'zoom step moves their round end and their drag with the row, not a '
-      'copy of it (the box is 100%\'s size, 유저 2026-09-26)', (tester) async {
-    await _open(tester, _project(), surface: _wide);
-
-    for (final edge in ['start', 'end']) {
-      final key = find.byKey(
-        ValueKey<String>('timeline-block-edge-grip-$edge-inst-cam-0'),
-      );
-      final grip = tester.widget<BlockEdgeGrip>(
-        find.descendant(of: key, matching: find.byType(BlockEdgeGrip)),
-      );
-      final row = tester.widget<TimelineFrameCellsRow>(
-        find.ancestor(of: key, matching: find.byType(TimelineFrameCellsRow)),
-      );
-      expect(identical(grip.geometry, row.geometry), isTrue, reason: edge);
-    }
+    expect(grip('start').bottom, row.top + paper);
+    expect(grip('start').height, paper / 2);
+    expect(grip('end').top, row.top);
   });
 
   testWidgets('end grip resizes an instruction span with one undo', (
@@ -569,17 +538,18 @@ void main() {
       onRepositoryCreated: (repo) => repository = repo,
     );
 
-    final endGrip = find.byKey(
-      const ValueKey<String>('timeline-block-edge-grip-end-inst-cam-0'),
+    final endGrip = timelineRowChromeCenter(
+      tester,
+      'inst-cam',
+      'block-edge-grip-end-inst-cam-0',
     );
-    expect(endGrip, findsOneWidget);
 
     // Lengthen by 2 frames (the 19.2px cells a cut opens at, F-403;
     // ↩️24px). R10: the pixels the drag spends winning the arena are
     // TRAVEL, not overhead, so the TOTAL is what counts — 19 and the rest
     // of two cells, exactly.
     const twoCells = 2 * TimelineZoomLimits.referencePixelsPerFrame;
-    final gesture = await tester.startGesture(tester.getCenter(endGrip));
+    final gesture = await tester.startGesture(endGrip);
     await gesture.moveBy(const Offset(19, 0));
     await tester.pump();
     await gesture.moveBy(const Offset(twoCells - 19, 0));

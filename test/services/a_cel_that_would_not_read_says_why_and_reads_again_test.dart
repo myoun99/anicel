@@ -341,6 +341,30 @@ void main() {
     expect(redAt(store, x: 6, y: 6), 0x30, reason: 'on the picture');
   });
 
+  test('🚨read again once the hand drew on it: its session stands as the hand '
+      'left it', () async {
+    final (:store, park: _, :back) = parkedAway();
+    final coordinator = over(store);
+    expect(
+      () => coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]),
+      throwsA(isA<CelUnreadableNow>()),
+    );
+    back();
+    coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]);
+    final drawnOn = coordinator.sessionStore.sessionOrNull(cel);
+    expect(drawnOn, isNotNull, reason: '⛔premise');
+
+    // The app's own pass, come to a cel the hand read meanwhile.
+    expect(await coordinator.readAgain(cel), isTrue);
+
+    expect(
+      identical(coordinator.sessionStore.sessionOrNull(cel), drawnOn),
+      isTrue,
+      reason: 'begun anew, it has lost the steps it kept to undo by',
+    );
+    expect(redAt(store, x: 1, y: 1), lessThan(0x30), reason: 'it landed');
+  });
+
   test(
     '🚨read again tries a held park again as a save tries a held file — '
     'one let go a moment later reads',

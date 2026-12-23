@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/services/audio/audio_peaks_extractor.dart';
+import 'package:anicel/src/ui/menu/project_settings_menu.dart';
 
 /// The waveform envelope computed from decoded PCM, taking the loudest
 /// channel instead of a mono downmix.
@@ -158,6 +159,41 @@ void main() {
     });
   });
 
+  test('🚨a sound lasts as long as its samples, not its buckets — a take of '
+      'any number of frames, pulled to 24, is that many', () {
+    const take = ProjectFrameRate.ntsc(24);
+    for (final frames in [1, 2, 3, 100, 300, 301]) {
+      final fold =
+          AudioPeaksOfWindows(
+            channels: 1,
+            sampleRate: rate,
+            bucketsPerSecond: waveformBucketsPerSecond,
+          )..add(Float32List(take.frameToSample(frames, rate) ~/ 2))
+           ..add(
+             Float32List((take.frameToSample(frames, rate) + 1) ~/ 2),
+           );
+      final peaks = fold.finish();
+      expect(
+        peaks.long,
+        (samples: take.frameToSample(frames, rate), sampleRate: rate),
+        reason: 'every window of it',
+      );
+      expect(peaks.durationFrames(take), frames, reason: '$frames, its own');
+      expect(
+        peaks.durationFrames(
+          ProjectFrameRate.fps24,
+          pull: (numerator: 1001, denominator: 1000),
+        ),
+        frames,
+        reason: '$frames, pulled',
+      );
+      expect(
+        peaks.durationSeconds,
+        take.frameToSample(frames, rate) / rate,
+      );
+    }
+  });
+
   test('🎯folded a window at a time, the envelope is the whole buffer\'s — a '
       'bucket runs on across a window\'s edge (a conform\'s making measures '
       'its sound so)', () {
@@ -165,14 +201,15 @@ void main() {
     for (var index = 0; index < samples.length; index += 1) {
       samples[index] = ((index * 37) % 199 - 99) / 100.0;
     }
-    // 300 Hz at 40 a second: seven frames a bucket, so the cuts land inside
-    // buckets as well as on their edges.
+    // 300 Hz at 40 a second: seven frames and a half a bucket, so the cuts
+    // land inside buckets as well as on their edges.
     final whole = peaksFromSamples(
       samples: samples,
       channels: 2,
       sampleRate: 300,
+      bucketsPerSecond: 40,
     );
-    const cuts = [0, 3, 7, 10, 11, 500, 1001];
+    const cuts = [0, 3, 8, 10, 11, 500, 1001];
     final fold = AudioPeaksOfWindows(
       channels: 2,
       sampleRate: 300,
@@ -187,7 +224,43 @@ void main() {
 
     expect(folded.peaks, whole.peaks);
     expect(folded.lanes, whole.lanes);
-    expect(whole.peaks, hasLength(143), reason: '1001 / 7, the last whole');
+    expect(whole.peaks, hasLength(134), reason: '1001 / 7.5, the last in part');
+  });
+
+  test('🚨a bucket ends where its stretch of time does, whole samples or not '
+      '— a sound near the end of a long file is folded where it stands', () {
+    // 44.1 kHz at 80 a second: 551.25 samples a bucket. ↩️Folded 551 at a
+    // time, the 59th second landed in bucket 4722 and the minute took 4803.
+    const cd = 44100;
+    final samples = Float32List(60 * cd);
+    samples[59 * cd] = 0.5;
+    samples[30 * cd - 1] = 0.25;
+    // Bucket 1 starts a quarter past sample 551: that one is bucket 0's.
+    samples[551] = 0.75;
+    samples[552] = 1;
+    final peaks = peaksFromSamples(
+      samples: samples,
+      channels: 1,
+      sampleRate: cd,
+      bucketsPerSecond: 80,
+    ).peaks;
+    expect(peaks, hasLength(60 * 80));
+    expect(
+      [
+        for (var bucket = 0; bucket < peaks.length; bucket += 1)
+          if (peaks[bucket] > 0) (bucket, peaks[bucket]),
+      ],
+      [(0, 0.75), (1, 1), (30 * 80 - 1, 0.25), (59 * 80, 0.5)],
+      reason: 'either side of bucket 1\'s start, the last sample of second 29 '
+          'and the first of second 59',
+    );
+  });
+
+  test('a sound\'s buckets are whole samples at every rate a project may '
+      'have', () {
+    for (final rate in ProjectSettingsMenu.audioSampleRatePresets) {
+      expect(rate % waveformBucketsPerSecond, 0, reason: '$rate Hz');
+    }
   });
 
   // 🗣️F-71-Q4 (유저 2026-11-05) 「L · R 두 줄」.

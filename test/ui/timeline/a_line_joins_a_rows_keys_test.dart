@@ -91,8 +91,6 @@ void main() {
     Widget band = TimelineLaneFrameRow(
       layer: layer,
       lane: lane,
-      frameStartIndex: frameStartIndex,
-      frameEndIndexExclusive: frameEndIndexExclusive,
       geometry: geometry,
       metrics: metrics,
       axis: axis,
@@ -272,8 +270,8 @@ void main() {
     });
   });
 
-  group('a band shows the part of the line its window holds', () {
-    testWidgets('a window opening past the first key: the line comes in at '
+  group('a band is built to the first key its axis ends before', () {
+    testWidgets('an axis opening past the first key: the line comes in at '
         'its edge and stops at the last mark', (tester) async {
       await pumpBand(
         tester,
@@ -286,8 +284,10 @@ void main() {
       expect(stroke.to, atMark(tester, 'position', 9));
     });
 
-    testWidgets('a window closing before the last key: the line leaves at '
-        'its edge', (tester) async {
+    // ↩️The line left at the band's own last edge: a wider view found it
+    // stopping there (2026-12-22).
+    testWidgets('an axis ending before the last key: the line runs on to '
+        'that key\'s cell, where a wider view finds it', (tester) async {
       await pumpBand(
         tester,
         laneOf({8, 30}),
@@ -296,10 +296,10 @@ void main() {
       );
       final stroke = strokeOf(tester);
       expect(stroke.from, atMark(tester, 'position', 8));
-      expect(stroke.to.dx, 6 * cell, reason: 'the band\'s own last edge');
+      expect(stroke.to.dx, (30 - 6) * cell);
     });
 
-    testWidgets('a window between two keys far apart: edge to edge', (
+    testWidgets('an axis between two keys far apart: from its edge on', (
       tester,
     ) async {
       await pumpBand(
@@ -309,11 +309,11 @@ void main() {
         frameEndIndexExclusive: 12,
       );
       final stroke = strokeOf(tester);
-      expect((stroke.from.dx, stroke.to.dx), (0, 6 * cell));
+      expect((stroke.from.dx, stroke.to.dx), (0, (30 - 6) * cell));
     });
 
-    testWidgets('a window keeps the line out of the ring it holds, where the '
-        'ring stands — and of none it does not hold', (tester) async {
+    testWidgets('the line is kept out of the ring the band builds, where the '
+        'ring stands — and of none it does not', (tester) async {
       await pumpBand(
         tester,
         laneOf(

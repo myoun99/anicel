@@ -9,11 +9,6 @@
 int timelineSecondFrames(int framesPerSecond) =>
     framesPerSecond > 0 ? framesPerSecond : 24;
 
-/// Whether a second begins at [frameIndex] — where the ruler writes its
-/// mark and the grid rules its second line.
-bool timelineOnSecondBoundary(int frameIndex, int framesPerSecond) =>
-    frameIndex % timelineSecondFrames(framesPerSecond) == 0;
-
 /// The SECONDS a second's marks step by as the view widens — the ruler's
 /// seconds and the grid's second lines both (I-22, 유저 09-12 「여기까지
 /// 오면 초수도 생략해야할텐데 1초, 3초 ,5초 뭐 이런식으로? 1초 5초 10초 …

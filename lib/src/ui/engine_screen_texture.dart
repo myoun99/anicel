@@ -2,9 +2,19 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:flutter/rendering.dart' show Layer, TextureLayer;
+import 'package:flutter/rendering.dart'
+    show Layer, PictureLayer, TextureLayer;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
-import 'dart:ui' show FilterQuality, Offset, Rect, Size;
+import 'dart:ui'
+    show
+        BlendMode,
+        Canvas,
+        FilterQuality,
+        Offset,
+        Paint,
+        PictureRecorder,
+        Rect,
+        Size;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../native/app_gpu_engine.dart';
@@ -33,7 +43,7 @@ debugLayerOfScreen = TextureLayer.new;
 const int _screenSideStep = 512;
 
 /// Where a box lays the frame up on its texture
-/// ([EngineScreenTexture.presented], [EngineScreenTexture.standing]): its
+/// ([EngineScreenTexture.layerOf], [EngineScreenTexture.standing]): its
 /// corner [from] what that frame was drawn for
 /// ([ScreenTexture.shownFor]; null where none is up), one texel a device
 /// pixel of [devicePixelRatio].
@@ -139,29 +149,8 @@ final class EngineScreenTexture {
     return true;
   }
 
-  /// [draw] presented on the texture open, [draw] told its size, as drawn
-  /// for [drawnFor] — and the layer of the frame up on it, laid at [place]:
-  /// the one drawn, once the GPU has finished it — put up as [upTogether]
-  /// says ([ScreenTexture.present]).
-  Layer presented(
-    void Function(GpuSurface next, (int, int) size) draw, {
-    required Object drawnFor,
-    required FramePlace place,
-    Future<void> Function(Future<void> done)? upTogether,
-  }) {
-    final texture = _texture!;
-    texture.present(
-      (next) => draw(next, (texture.width, texture.height)),
-      drawnFor: drawnFor,
-      upTogether: upTogether,
-    );
-    // After it is presented: a frame that failed, or is still being drawn,
-    // stands as it stood.
-    return layerOf(texture, place);
-  }
-
-  /// The frame the texture open shows already, nothing drawn, by a layer
-  /// as [presented]'s: null where none has been presented on it.
+  /// The frame up on the texture open, by a layer laid at [place]: null
+  /// where none has been presented on it.
   Layer? standing(FramePlace place) {
     final texture = _texture;
     return texture == null || !texture.showsAFrame
@@ -185,18 +174,26 @@ final class EngineScreenTexture {
   }
 
   /// What [texture] shows now, laid at [place] — a box's own, or the
-  /// picture another left up for it ([PicturesLeftUp]).
-  static Layer layerOf(
-    ScreenTexture texture,
-    FramePlace place,
-  ) => shownOver(
-    place.from(texture.shownFor) &
+  /// picture another left up for it ([PicturesLeftUp]). Of a frame seen
+  /// beneath the window ([ScreenTexture.shownBeneath]) that is a hole in
+  /// what Flutter has drawn there, for it to be seen through.
+  static Layer layerOf(ScreenTexture texture, FramePlace place) {
+    final rect =
+        place.from(texture.shownFor) &
         Size(
           texture.width / place.devicePixelRatio,
           texture.height / place.devicePixelRatio,
-        ),
-    texture.textureId.value,
-  );
+        );
+    return texture.shownBeneath == null
+        ? shownOver(rect, texture.textureId.value)
+        : _holeOver(rect);
+  }
+
+  static Layer _holeOver(Rect rect) {
+    final recorder = PictureRecorder();
+    Canvas(recorder).drawRect(rect, Paint()..blendMode = BlendMode.clear);
+    return PictureLayer(rect)..picture = recorder.endRecording();
+  }
 
   /// The layer showing the frame up of the texture [textureId] over [rect]
   /// — every screen of the engine's, the canvas's and the frame grids',

@@ -12,7 +12,9 @@ import '../../core/home_folded.dart';
 import '../../core/press_aftermath.dart';
 import '../../core/stroke_by_the_span.dart';
 import '../../core/the_longest.dart';
+import '../../models/app_gpu_settings.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
+import '../../native/beneath_the_window.dart';
 import '../../native/engine_tile_ledger.dart';
 import '../../native/out_of_flutters_hands.dart' show surfacesGoing;
 import '../../native/qa_memory.dart';
@@ -27,6 +29,7 @@ import '../layout/device_grid_audit.dart';
 import '../layout/top_strip_bottom.dart';
 import '../raster_watch.dart';
 import '../screen_canary.dart';
+import '../session/editor_app_settings.dart';
 import '../widgets/app_icon_button.dart';
 import 'debug_type.dart';
 import 'engine_stages.dart';
@@ -116,6 +119,10 @@ class DebugWindow extends StatefulWidget {
   /// them (`HomePage`), as a viewer pushes its bytes: the window sits above
   /// every route, where no project is in reach. None before it does.
   static Iterable<EditorSessionManager> Function()? openSessions;
+
+  /// The app's settings, for the head's switch that is kept between runs —
+  /// pushed as [openSessions] is. None before it does.
+  static EditorAppSettings? appSettings;
 
   /// The key every column's lines stand under — what a test reads them by,
   /// apart from the head's and the bars' words, which say figures of
@@ -377,6 +384,24 @@ class _Head extends StatelessWidget {
                     GpuCompositeVariant.values[(variant.index + 1) %
                         GpuCompositeVariant.values.length],
                 icon: const Icon(Icons.science_outlined),
+              ),
+            ),
+            // And whether a stroke's steps are seen beneath the window (유저
+            // 2026-12-22, 「마스터엔 별도로 착지시키거나 가능한가. pc에서 그거로
+            // 사용하게」): the one of them kept between runs.
+            ValueListenableBuilder<AppGpuSettings>(
+              valueListenable: AppGpu.settings,
+              builder: (context, settings, _) => AppIconButton(
+                keyValue: 'debug-window-beneath-the-window',
+                tooltip: 'Strokes Beneath the Window',
+                size: AppIconButtonSize.micro,
+                isSelected: settings.beneathTheWindow,
+                onPressed: () => DebugWindow.appSettings?.setGpuSettings(
+                  settings.copyWith(
+                    beneathTheWindow: !settings.beneathTheWindow,
+                  ),
+                ),
+                icon: const Icon(Icons.flip_to_back),
               ),
             ),
             AppIconButton(
@@ -823,6 +848,7 @@ List<String> engineLines({GpuAllocatorBlocks? blocks}) {
     ...longestLines(),
     ' watch  raster ${RasterWatch.stood.value == null ? 'drawing' : 'stood'}  '
         'pixel ${ScreenCanary.notSaid.value == null ? 'said' : 'not said'}  '
+        'beneath ${BeneathTheWindow.inAWord}  '
         'grid on ${grid.onGrid} off ${grid.violations.length} '
         'unmeasured ${grid.unmeasurable}',
   ];

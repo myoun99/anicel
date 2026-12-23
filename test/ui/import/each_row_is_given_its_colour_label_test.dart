@@ -13,14 +13,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/label_words.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
-    show LayerMarkChip;
+    show LayerMarkChip, layerStepLabel;
+import 'package:anicel/src/ui/widgets/boolean_dot.dart';
 
 import '../../helpers/import_rows.dart';
 import '../../helpers/named_finders.dart';
@@ -68,9 +71,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
+  /// The window on [paths], its [rows] up — a row each, where not said.
   Future<EditorSessionManager> open(
     WidgetTester tester,
     List<String> paths, {
+    List<String>? rows,
     bool poolOnly = false,
   }) async {
     tester.view.physicalSize = const Size(1400, 1600);
@@ -93,7 +98,9 @@ void main() {
     expect(
       await settleAsync(
         tester,
-        () => paths.every((path) => chipOf(path).evaluate().isNotEmpty),
+        () => (rows ?? paths).every(
+          (path) => chipOf(path).evaluate().isNotEmpty,
+        ),
         step: const Duration(milliseconds: 50),
       ),
       isTrue,
@@ -239,6 +246,258 @@ void main() {
 
     expect(chip(tester, files['A1s']!).mark, LayerMark.none);
     expect(chip(tester, files['C1']!).mark, keyDrawing);
+  });
+
+  // 🗣️a-correction-is-known-by-more-than-one-suffix (유저 2026-12-22):
+  // 「나중에 임포트창에서 접미사 발견되면? … 작감으로 인식할 접미사같은거
+  // 만들어서」 — and -Q1, 「추천대로」: a switch at the top of the list.
+  group('a suffix nobody has', () {
+    /// `A1zz` · `B1zz` · `C1` · `D1s`, or [names], in a 원화 folder, by
+    /// name.
+    Future<Map<String, String>> aFolderOfZz(
+      WidgetTester tester, [
+      List<String> names = const ['A1zz', 'B1zz', 'C1', 'D1s'],
+    ]) async =>
+        (await tester.runAsync(() async {
+          final folder = await Directory(
+            '${tempDir.path}${Platform.pathSeparator}csm_13_085_gen',
+          ).create();
+          return {
+            for (final (index, name) in names.indexed)
+              name: await writeSolidPng(
+                folder,
+                '$name.png',
+                rgba: 0x10203000 + index * 0x10 + 0xF,
+              ),
+          };
+        }))!;
+
+    const directed = LayerMark(
+      process: LayerProcess.key,
+      revise: LayerRevise.direction,
+    );
+
+    Future<void> press(WidgetTester tester, String key) async {
+      await tester.tap(find.byKey(ValueKey<String>(key)));
+      await flyout(tester);
+    }
+
+    Future<void> openTheList(WidgetTester tester, String path) async {
+      await tester.tap(find.named('import-layer-mark-$path'));
+      await flyout(tester);
+    }
+
+    Future<void> pick(WidgetTester tester, LayerMark mark) async {
+      await press(tester, 'layer-mark-stage-${mark.process!.jsonValue}');
+      await press(tester, 'layer-mark-option-${mark.keySlug}');
+    }
+
+    BooleanDotButton keeper(WidgetTester tester) =>
+        tester.widget<BooleanDotButton>(
+          find.ancestor(
+            of: find.byKey(
+              const ValueKey<String>('import-keep-suffix-switch'),
+            ),
+            matching: find.byType(BooleanDotButton),
+          ),
+        );
+
+    testWidgets('🎯kept with the correction picked, every row that wears it '
+        'is that correction\'s — one undo step of the work\'s — and it lands '
+        'so', (tester) async {
+      final files = await aFolderOfZz(tester);
+      final s = await open(tester, files.values.toList());
+      expect(chip(tester, files['A1zz']!).mark, keyDrawing);
+      expect(chip(tester, files['B1zz']!).mark, keyDrawing);
+
+      await openTheList(tester, files['A1zz']!);
+      expect(find.text(AppText.strings.imKeepSuffixOf('zz')), findsOneWidget);
+      expect(keeper(tester).value, isFalse, reason: 'off as the list opens');
+      await press(tester, 'import-keep-suffix-switch');
+      expect(keeper(tester).value, isTrue, reason: 'and the list stays up');
+      await pick(tester, directed);
+
+      expect(chip(tester, files['A1zz']!).mark, directed);
+      expect(chip(tester, files['B1zz']!).mark, directed);
+      expect(chip(tester, files['C1']!).mark, keyDrawing);
+      expect(chip(tester, files['D1s']!).mark, keyCorrected);
+      final words = s.projectSettings.labelWords;
+      expect(words, LabelWords.none.knownAlsoBy(LayerRevise.direction, 'zz'));
+
+      final added = await place(tester, s);
+      expect(
+        {for (final layer in added) (layer.name, layer.mark)},
+        {
+          ('A', directed),
+          ('B', directed),
+          ('C', keyDrawing),
+          ('D', keyCorrected),
+        },
+      );
+      // The steps themselves: the session's undo may walk to where an edit
+      // was made before it takes it back.
+      s.historyManager.undo();
+      expect(s.projectSettings.labelWords, words, reason: 'the import\'s own');
+      s.historyManager.undo();
+      expect(s.projectSettings.labelWords, LabelWords.none);
+      expect(s.historyManager.canUndo, isFalse);
+    });
+
+    testWidgets('is kept by nothing but the switch and a correction — a list '
+        'opened again has it off, and a stage\'s own material keeps none', (
+      tester,
+    ) async {
+      final files = await aFolderOfZz(tester);
+      final s = await open(tester, files.values.toList());
+
+      await openTheList(tester, files['A1zz']!);
+      await pick(tester, directed);
+      expect(s.projectSettings.labelWords, LabelWords.none);
+      expect(chip(tester, files['A1zz']!).mark, directed);
+      expect(chip(tester, files['B1zz']!).mark, keyDrawing);
+
+      await openTheList(tester, files['B1zz']!);
+      await press(tester, 'import-keep-suffix-switch');
+      await pick(tester, keyDrawing);
+      expect(s.projectSettings.labelWords, LabelWords.none);
+
+      await openTheList(tester, files['B1zz']!);
+      expect(keeper(tester).value, isFalse);
+      await pick(tester, directed);
+      expect(s.projectSettings.labelWords, LabelWords.none);
+    });
+
+    testWidgets('the switch stands in every list and is dead where there is '
+        'nothing to keep: no suffix, or one that is somebody\'s, whose the '
+        'row says', (tester) async {
+      final files = await aFolderOfZz(tester);
+      await open(tester, files.values.toList());
+      final head = find.byKey(const ValueKey<String>('import-keep-suffix'));
+
+      await openTheList(tester, files['A1zz']!);
+      final stood = tester.getSize(head);
+      expect(keeper(tester).onChanged, isNotNull);
+      await press(tester, 'layer-mark-option-none');
+
+      await openTheList(tester, files['C1']!);
+      expect(find.text(AppText.strings.imKeepSuffix), findsOneWidget);
+      expect(keeper(tester).onChanged, isNull);
+      expect(tester.getSize(head).height, stood.height);
+      await press(tester, 'layer-mark-option-none');
+
+      await openTheList(tester, files['D1s']!);
+      expect(
+        find.text(
+          AppText.strings.imSuffixIs(
+            's',
+            layerStepLabel(LayerRevise.animationDirector),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(keeper(tester).onChanged, isNull);
+      expect(tester.getSize(head).height, stood.height);
+    });
+
+    testWidgets('🎯the work\'s letters changed while the window stands — '
+        '「색 라벨 설정」 over it — read every row again, one answered in '
+        'another column too; a label picked by hand stays, and a take picked '
+        'by hand goes on with what is read', (tester) async {
+      final files = await aFolderOfZz(tester);
+      final s = await open(tester, files.values.toList());
+      // A1zz is answered in another column, B1zz's label is picked.
+      await press(tester, 'import-switch-${files['A1zz']}');
+      await openTheList(tester, files['B1zz']!);
+      await press(tester, 'layer-mark-option-none');
+      await tester.tap(find.named('import-layer-take-${files['A1zz']}'));
+      await flyout(tester);
+      await press(tester, 'layer-take-option-2');
+      expect(chip(tester, files['A1zz']!).mark, keyDrawing.withTake(2));
+
+      s.projectSettings.setLabelWords(
+        LabelWords.none.knownAlsoBy(LayerRevise.direction, 'zz'),
+      );
+      await tester.pump();
+
+      expect(chip(tester, files['A1zz']!).mark, directed.withTake(2));
+      expect(chip(tester, files['B1zz']!).mark, LayerMark.none);
+      expect(chip(tester, files['C1']!).mark, keyDrawing);
+    });
+
+    testWidgets('🎯and which pictures run together: a letter nobody has is a '
+        'cel\'s slipped in on the row of its number, and a correction\'s has '
+        'a row of its own', (tester) async {
+      final files = await aFolderOfZz(tester, const [
+        'A1',
+        'A2',
+        'A3',
+        'A1z',
+        'A2z',
+      ]);
+      final s = await open(
+        tester,
+        files.values.toList(),
+        rows: [files['A1']!],
+      );
+      final corrected = chipOf(files['A1z']!);
+      final reading = find.byKey(
+        ValueKey<String>('import-reading-${files['A1']!}'),
+      );
+      expect(
+        await settleAsync(
+          tester,
+          () => reading.evaluate().isEmpty,
+          step: const Duration(milliseconds: 50),
+        ),
+        isTrue,
+        reason: '⛔premise: every size read, the run is the one measured',
+      );
+      expect(chip(tester, files['A1']!).mark, keyDrawing);
+      expect(corrected, findsNothing, reason: 'its 1z and 2z');
+
+      s.projectSettings.setLabelWords(
+        LabelWords.none.knownAlsoBy(LayerRevise.direction, 'z'),
+      );
+      await tester.pump();
+      expect(corrected, findsOneWidget);
+
+      final added = await place(tester, s);
+      expect(
+        {
+          for (final layer in added)
+            (layer.name, layer.mark, layer.frames.length),
+        },
+        {('A', keyDrawing, 3), ('A', directed, 2)},
+      );
+    });
+
+    testWidgets('🎯a suffix on a few of the numbers has a row to be kept from',
+        (tester) async {
+      final files = await aFolderOfZz(tester, const [
+        'A1',
+        'A2',
+        'A3',
+        'A1zz',
+        'A2zz',
+      ]);
+      final s = await open(
+        tester,
+        files.values.toList(),
+        rows: [files['A1']!, files['A1zz']!],
+      );
+      await openTheList(tester, files['A1zz']!);
+      await press(tester, 'import-keep-suffix-switch');
+      await pick(tester, directed);
+
+      final added = await place(tester, s);
+      expect(
+        {
+          for (final layer in added)
+            (layer.name, layer.mark, layer.frames.length),
+        },
+        {('A', keyDrawing, 3), ('A', directed, 2)},
+      );
+    });
   });
 
   testWidgets('a row that makes no row — every row of a pool\'s door — wears '

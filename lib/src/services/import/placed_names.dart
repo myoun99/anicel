@@ -23,8 +23,7 @@ PictureNames placedNamesOf(
     mediaAssetKindForPath(path) == MediaAssetKind.image &&
         (pictures ?? 1) == 1
     ? pictureNamesOf(
-        name,
-        folderName: SessionScratch.personsFolderOf(path),
+        (name: name, folder: SessionScratch.personsFolderOf(path)),
         mark: mark,
         letters: letters,
       )

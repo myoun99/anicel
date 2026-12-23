@@ -87,9 +87,10 @@ void main() {
         : null,
     turn: turns == null ? null : into(turns),
     turnSpace: turnSpace,
-    cross: anchors == null
-        ? null
-        : (at: anchor, value: anchor, landing: into(anchors)),
+    crosses: [
+      if (anchors != null)
+        (at: anchor, value: anchor, landing: into(anchors)),
+    ],
     tangents: tangents,
   );
 
@@ -720,11 +721,13 @@ void main() {
         viewport: CanvasViewport(),
         presses: RowBoxPresses.viewport,
         onCancelled: () {},
-        cross: (
-          at: anchor,
-          value: CanvasPoint(x: 260, y: 150),
-          landing: into(anchors),
-        ),
+        crosses: [
+          (
+            at: anchor,
+            value: CanvasPoint(x: 260, y: 150),
+            landing: into(anchors),
+          ),
+        ],
       ),
     );
 
@@ -758,8 +761,7 @@ void main() {
     expect(moves, [CanvasPoint(x: 230, y: 140)]);
   });
 
-  group('whose press it is (F-222-box-Q4 「선택 · 잘라내기만 빼고 모든 '
-      '도구」)', () {
+  group('whose press it is ([RowBoxPresses])', () {
     Future<List<Offset>> pumpOverATool(
       WidgetTester tester, {
       required RowBoxPresses presses,

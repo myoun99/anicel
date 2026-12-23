@@ -126,6 +126,7 @@ final class ControlsRowFace {
             a.clipsToBelow == b.clipsToBelow &&
             layerColorShownBy(a) == layerColorShownBy(b) &&
             isAttachedLayer(a) == isAttachedLayer(b) &&
+            a.attachedMode == b.attachedMode &&
             a.attachedPlacement == b.attachedPlacement &&
             _isReference(a) == _isReference(b) &&
             a.unreadEntries.isEmpty == b.unreadEntries.isEmpty);
@@ -153,6 +154,7 @@ final class ControlsRowFace {
     layer.clipsToBelow,
     layerColorShownBy(layer),
     isAttachedLayer(layer),
+    layer.attachedMode,
     layer.attachedPlacement,
     _isReference(layer),
     layer.unreadEntries.isEmpty,
@@ -192,6 +194,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     required this.onLayerMarkSelected,
     this.kindMenu,
     this.onOpenLayerColor,
+    this.onToggleAttachSynced,
     this.onToggleLayerClip,
     this.matteFace,
     this.matte,
@@ -294,6 +297,10 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// What a press on one of the row's two colours opens
   /// ([LayerColorDots]); null leaves them pictures.
   final LayerColorOpener? onOpenLayerColor;
+
+  /// What a press on an attach row's arrow turns ([LayerAttachArrowCell]);
+  /// null leaves it a picture.
+  final ValueChanged<LayerId>? onToggleAttachSynced;
 
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;
@@ -791,7 +798,13 @@ class TimelineLayerControlsRow extends StatelessWidget {
       keyPrefix: keyPrefix,
       layer: layer,
       onToggle: onToggleLayerTimesheet,
-      attachArrowPlacement: attachArrowPlacement,
+      attachArrow: switch (attachArrowPlacement) {
+        final placement? => (
+          placement: placement,
+          onToggleSynced: onToggleAttachSynced,
+        ),
+        null => null,
+      },
     ),
     // A big row's label stands the whole row instead ([_onTheFirstLine]).
     mark: big ? null : _markChip(),

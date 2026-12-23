@@ -60,7 +60,32 @@ void main() {
     expect(emptyGapsBetween(_row('.AA.'), 1, 3), isEmpty);
   });
 
+  test('a gap is no longer than the range, however far off the next block '
+      'stands', () {
+    expect(emptyGapsBetween(_row('A....B'), 0, 3), [
+      (startIndex: 1, length: 2),
+    ]);
+    expect(emptyGapsBetween(_row('AAA..B'), 0, 3), isEmpty);
+  });
+
   test('a ghost exposure is authoring room and counts as empty (D20)', () {
     expect(emptyGapsBetween(_row('AAaa'), 0, 4), [(startIndex: 2, length: 2)]);
+    expect(
+      emptyGapsBetween(_row('A.aaB.'), 0, 6),
+      [(startIndex: 1, length: 3), (startIndex: 5, length: 1)],
+      reason: 'one run with the empty cell before it',
+    );
+  });
+
+  test('no frame before the first is a gap', () {
+    expect(emptyGapsBetween(_row('.A'), -3, 2), [(startIndex: 0, length: 1)]);
+  });
+
+  test('a range running past every block is asked at once: the rest is one '
+      'gap', () {
+    expect(emptyGapsBetween(_row('A..B'), 0, 1 << 30), [
+      (startIndex: 1, length: 2),
+      (startIndex: 4, length: (1 << 30) - 4),
+    ]);
   });
 }

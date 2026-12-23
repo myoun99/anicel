@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../models/app_frame_count_settings.dart';
-import '../../models/app_input_settings.dart' show AppInput;
 import '../cut_command_group.dart';
 import '../editor_session_manager.dart';
 import '../playback/playback_stillness.dart';
@@ -664,35 +663,26 @@ class TimelineActionToolbar extends StatelessWidget {
           _canCreateInstance,
           panelContext.canBlankExposure,
           panelContext.canToggleMark,
-          panelContext.canMarkEvery,
           panelContext.canToggleMarker,
           session.languageSettings.value,
         ),
-        // ★The group HEARS THE SETTINGS, for 프레임 자동 생성's state —
-        // [PanelFlyoutItem.checked], which no gate here carries. This group
-        // is memoized on [_StaticCommandGroup.gates] and baked into a
-        // [CommandGroupZone]; the toolbar does not rebuild when
-        // `AppInput.settings` moves, so a plain read here would show
-        // yesterday's state for ever. A listener inside the bake is safe — a
-        // rebuild ends in `markNeedsPaint`, which is exactly what the raster
-        // captures on. ⛔What must never go in is another repaint BOUNDARY; a
-        // `ValueListenableBuilder` is not one. ↩️It wrapped the toggle
-        // alone; the group's buttons are one list now (I-188), so a settings
-        // move builds the group's seven again — a settings move, not a tick.
-        // The marker's glyph wears the colour its caret picked (I-186), so
-        // the frame count settings that keep it are heard the same way.
+        // ★The group HEARS THE FRAME COUNT SETTINGS, for the marker's glyph:
+        // it wears the colour its caret picked (I-186), which no gate here
+        // carries. This group is memoized on [_StaticCommandGroup.gates] and
+        // baked into a [CommandGroupZone]; the toolbar does not rebuild when
+        // the settings move, so a plain read here would show yesterday's
+        // colour for ever. A listener inside the bake is safe — a rebuild
+        // ends in `markNeedsPaint`, which is exactly what the raster captures
+        // on. ⛔What must never go in is another repaint BOUNDARY; a
+        // `ListenableBuilder` is not one.
         builder: (context) => ListenableBuilder(
-          listenable: Listenable.merge([
-            AppInput.settings,
-            AppFrameCountSettings.settings,
-          ]),
+          listenable: AppFrameCountSettings.settings,
           builder: (context, _) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다 · 블록 마커 —
-              // their decisions at their rows
+              // ＋ · × · ○ · ● · 블록 마커 — their decisions at their rows
               // ([TimelinePillButtons.frameMakeButtons]).
-              for (final button in _buttons.frameMakeButtons(context))
+              for (final button in _buttons.frameMakeButtons())
                 // The marker's caret (I-186) is the ＋'s strap.
                 if (button.row.submenuBuilder == null)
                   _pillButton(button)

@@ -14,7 +14,7 @@ import 'editor_drag_session.dart';
 /// section comment that used to introduce it in the session manager applies
 /// unchanged).
 ///
-/// The grip widget, the callback shape and the pure span edit are the
+/// The grip, the callback shape and the pure span edit are the
 /// direction row's, unchanged. What differs is WHICH map the delta lands in
 /// (the track's, on the global axis) and which command commits it — so this
 /// is its own small verb rather than a branch inside the exposure drag,

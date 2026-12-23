@@ -12,7 +12,13 @@ import 'package:anicel/src/services/history_manager.dart';
 /// `a-text-walked-into-a-gap-lands-at-its-size`).
 void main() {
   StandingPlace at(int frame) =>
-      (cut: const CutId('cut'), layer: null, frame: frame);
+      (
+        cut: const CutId('cut'),
+        layer: null,
+        lane: null,
+        rail: null,
+        frame: frame,
+      );
 
   late HistoryManager history;
   late StandingPlace here;

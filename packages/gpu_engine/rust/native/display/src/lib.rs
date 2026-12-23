@@ -32,7 +32,7 @@ mod tests;
 mod win;
 
 #[cfg(windows)]
-pub use win::app_window;
+pub use win::{Beneath, Shown, app_window, shown_of};
 
 /// A real vblank and the refresh period: `out2[0]` the vblank, in
 /// microseconds; `out2[1]` the period, in NANOseconds (a period is a

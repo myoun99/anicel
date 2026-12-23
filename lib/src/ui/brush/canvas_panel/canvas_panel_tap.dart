@@ -363,7 +363,7 @@ class _CanvasPanelTap {
         return (point) =>
             _trail.press(slot.piece, point, shift: _stampShiftHeld);
       case CanvasTool.eyedropper:
-        return eyedropperPick();
+        return eyedropperPick(_pressPointer);
       case CanvasTool.fill:
         // R22-A: fill taps are handled by the interactive view's stroke
         // pipeline (fillRangeAt) — the result tiles on the tap frame, and the
@@ -387,13 +387,19 @@ class _CanvasPanelTap {
   /// arrive from inside the draw-through wrap, in the posed layer's
   /// artwork, and was carried back out through the pose; read by the panel
   /// it is on the canvas to begin with.
-  void Function(CanvasPoint point)? eyedropperPick() {
+  ///
+  /// [pointer] is whose press picks: all of it from the picture its first
+  /// pick was made on ([_BrushCanvasPanelState._holdReadingFor]).
+  void Function(CanvasPoint point)? eyedropperPick(int? pointer) {
     final sample = _state._colourAt;
     final pick = _state.widget.onEyedropperPick;
     if (sample == null || pick == null) {
       return null;
     }
     return (point) {
+      if (pointer != null) {
+        _state._holdReadingFor(pointer);
+      }
       final color = sample(point);
       if (color != null) {
         pick(color);

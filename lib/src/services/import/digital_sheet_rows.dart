@@ -1,21 +1,27 @@
 import 'dart:collection';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../../core/collection_equality.dart';
+import '../../core/names_alike.dart';
 import '../../models/attached_layer_resolve.dart' show attachedGroupEndIndex;
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/import/digital_sheet.dart';
-import '../../models/import/picture_run.dart' show frameNameOnColumn;
+import '../../models/import/picture_run.dart'
+    show RunPicture, frameNameOnColumn;
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
+import '../../models/leading_zeros.dart';
 import '../../models/new_row_placement.dart';
 import '../../models/sheet_sources.dart'
     show SheetBooks, sheetBookNameOf, sheetBookTag;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_run_behavior.dart' show TimelineRunEdgeMark;
+import '../export/xdts_builder.dart' show withoutUnsaidDrawings;
 import 'digital_sheet_reader.dart' show celsOnSheetOf;
 
 /// The two blocks of cel columns a sheet has: the ACTION block's rows
@@ -24,11 +30,15 @@ enum DigitalSheetBlock {
   action,
   cell;
 
+  /// The block a cel row called as a column of either is of.
+  static DigitalSheetBlock of(Layer row) =>
+      layerTakesTheCelBlock(row) ? cell : action;
+
   /// Whether [row] is of this block's — one [layerTakesSheetCelColumn]
   /// answers for, whether its sheet switch is on or off.
   bool holds(Layer row) =>
       layerTakesSheetCelColumn(row.copyWith(onTimesheet: true)) &&
-      layerTakesTheCelBlock(row) == (this == cell);
+      of(row) == this;
 
   /// The label a row made for the block is born with: the one that puts it
   /// there ([layerTakesTheCelBlock]).
@@ -41,30 +51,171 @@ enum DigitalSheetBlock {
 }
 
 /// The rows of a cut a sheet is laid on, and what they do not say themselves:
-/// which are the ones [brought] in with the sheet, its pictures, and which
-/// have a picture on any of their cels ([pictured]).
+/// which are the ones [brought] in with the sheet, its pictures, which of
+/// their cels have a picture, and which are not to be had — [spokenFor],
+/// another block's ([broughtForAnother]).
 typedef RowsUnderASheet = ({
   List<Layer> layers,
   Set<LayerId> brought,
-  Set<LayerId> pictured,
+  bool Function(LayerId row, FrameId cel) holdsAPicture,
+  Set<LayerId> spokenFor,
 });
 
+/// The cel columns a sheet says something in, of one block — [of] none where
+/// the file does not say which of the two they are.
+typedef CelBlockSaid = ({
+  DigitalSheetBlock? of,
+  List<DigitalSheetCelRow> columns,
+});
+
+/// The cel blocks [sheet] says something in. A block with nothing on it is
+/// how a blank sheet is printed — a 原画 sheet's CELL block is — and lays
+/// nothing over the rows of the cut.
+List<CelBlockSaid> celBlocksSaid(DigitalSheet sheet) => [
+  for (final (of, columns) in [
+    (DigitalSheetBlock.action, sheet.action),
+    (DigitalSheetBlock.cell, sheet.cell),
+    (null, sheet.eitherBlock),
+  ])
+    if (columns != null && columns.any((column) => column.cels.isNotEmpty))
+      (of: of, columns: columns),
+];
+
+/// Of [rows], which came in with the sheets being laid on one cut, the ones
+/// [said] leaves to another of [all] that writes on a column of the name:
+/// the ones of that block's label and not of its own, and the ones it writes
+/// nothing on itself.
+///
+/// A row that came in is had by a column of either block (판단 = 관제
+/// 2026-12-22: 「함께 온 행 — 라벨을 묻지 않는다」), so without this the first
+/// block laid would have them all. A row that was there is had by its label
+/// alone, which is one block's: no two are ever laid on one.
+///
+/// ⛔Not kept from another of the SAME block: two sheets of a cut that say it
+/// — our TDTS and the 원화 half of our XDTS, opened together — are laid on
+/// the same rows, the later over the former, and one that does not say its
+/// block may be either's. ↩️(Not landed) the rows a sheet was on were kept
+/// from every sheet after it, and each made a row of its own of every name
+/// (캔버스 베이스 패널 2026-12-22).
+Set<LayerId> broughtForAnother(
+  CelBlockSaid said, {
+  required Iterable<CelBlockSaid> all,
+  required Iterable<Layer> rows,
+}) {
+  bool writesOn(CelBlockSaid block, Layer row) => block.columns.any(
+    (column) => column.cels.isNotEmpty && sameRowName(column.name, row.name),
+  );
+  // Whether [row] is of [other]'s label and not of [said]'s, which says one.
+  bool isOthers(CelBlockSaid other, Layer row) =>
+      said.of?.holds(row) == false && (other.of?.holds(row) ?? false);
+  return {
+    for (final row in rows)
+      if (all.any(
+        (other) =>
+            writesOn(other, row) &&
+            (!writesOn(said, row) || isOthers(other, row)),
+      ))
+        row.id,
+  };
+}
+
+/// What a name is met by, each before the next: the name as it is spelled,
+/// then in either case and width ([sameRowName]).
+const List<bool Function(String name, String other)> _sameNames = [
+  _spelledTheSame,
+  sameRowName,
+];
+
+bool _spelledTheSame(String name, String other) => name.trim() == other.trim();
+
 /// The row of [rows] each of [names] is, by its place among them — one row
-/// no more than one name's. ⚠️As Clip Studio finds them (관제 2026-12-19,
-/// the program itself), whatever their orders.
-Map<int, Layer> rowsByName(Iterable<String> names, Iterable<Layer> rows) {
+/// no more than one name's, and none a null's. ⚠️As Clip Studio finds them
+/// (관제 2026-12-19, the program itself), whatever their orders.
+Map<int, Layer> rowsByName(Iterable<String?> names, Iterable<Layer> rows) {
   final free = [...rows];
   final rowOf = <int, Layer>{};
-  for (final (index, name) in names.indexed) {
-    final named = free
-        .where((row) => row.name.trim() == name.trim())
-        .firstOrNull;
-    if (named != null) {
-      free.remove(named);
-      rowOf[index] = named;
+  for (final same in _sameNames) {
+    for (final (index, name) in names.indexed) {
+      final named = name == null || rowOf.containsKey(index)
+          ? null
+          : free.where((row) => same(row.name, name)).firstOrNull;
+      if (named != null) {
+        free.remove(named);
+        rowOf[index] = named;
+      }
     }
   }
   return rowOf;
+}
+
+/// What the cels on [column] are called as frames of its row
+/// ([frameNameOnColumn]), in the width they are compared in.
+Set<String> framesOnColumn(DigitalSheetCelRow column) => {
+  for (final cel in column.cels)
+    if (cel.number case final number?)
+      halfWidthOf(frameNameOnColumn(number, column: column.name)),
+};
+
+/// Which block's columns write the drawings of a run, by the sheets that came
+/// with it — WORKED OUT ONCE for all the pictures of the run, for as long as
+/// the sheets are as they were read.
+///
+/// 🐛Each picture had an answer of its own, and read the numbers of its whole
+/// run for it: a window of one run of 800 kept a core busy for most of a
+/// minute, a sheet beside it or none (검증/서피스 2026-12-23).
+final class BlocksOfRuns {
+  /// How many were worked out, for a test of that.
+  @visibleForTesting
+  static int debugWorkedOut = 0;
+
+  final Map<(Object, String, List<RunPicture>), DigitalSheetBlock?> _found =
+      {};
+
+  /// The block whose columns called [name], on [sheets], write the more of
+  /// [pictures], a run's: the one they are the drawings of. Null where no
+  /// column of either writes one; of two that write as many, the 원화's.
+  /// [cameWith] is the one object for all that [sheets] answers the same.
+  ///
+  /// 🗣️(판단 = 관제 2026-12-22, 유저께 알림) 「시트가 그 그림이 어느 칸의 것인지
+  /// 말해 준다」 — a studio's TDTS has the timing of both, 원화 A to its 8 and
+  /// 동화 A to its 15, and fifteen drawings came in on the 원화's (검증/서피스,
+  /// 27 cuts of 27). The cuts of a 겸용 write their drawings between them:
+  /// 🐛counted a cut at a time, a 원화 C of 14 on one and 4 on the other lost
+  /// its eighteen to the one 동화 of 18 (검증/서피스 2026-12-22, before it was
+  /// in any build).
+  DigitalSheetBlock? of(
+    Object cameWith,
+    String name,
+    List<RunPicture> pictures,
+    Iterable<DigitalSheet> Function() sheets,
+  ) => _found.putIfAbsent(
+    (cameWith, name, pictures),
+    () => _writing(name, pictures, sheets()),
+  );
+
+  static DigitalSheetBlock? _writing(
+    String name,
+    List<RunPicture> pictures,
+    Iterable<DigitalSheet> sheets,
+  ) {
+    debugWorkedOut += 1;
+    late final frames = {for (final picture in pictures) picture.frame};
+    int written(DigitalSheetBlock block) => {
+      for (final sheet in sheets)
+        for (final said in celBlocksSaid(sheet))
+          if (said.of == block)
+            for (final column in said.columns)
+              if (sameRowName(column.name, name))
+                ...framesOnColumn(column).intersection(frames),
+    }.length;
+    final action = written(DigitalSheetBlock.action);
+    final cell = written(DigitalSheetBlock.cell);
+    return cell > action
+        ? DigitalSheetBlock.cell
+        : action > 0
+        ? DigitalSheetBlock.action
+        : null;
+  }
 }
 
 /// Whether a column with nothing on it says of [row], found by its name,
@@ -83,13 +234,12 @@ List<LayerId> rowsNotNamed(
   required DigitalSheetBlock? block,
   required RowsUnderASheet on,
 }) {
-  final names = {for (final column in columns) column.name.trim()};
   final theirs = _placesOf(columns, said: block, on: on).block;
   return [
     for (final row in on.layers)
       if (row.onTimesheet &&
           theirs.holds(row) &&
-          !names.contains(row.name.trim()))
+          !columns.any((column) => sameRowName(column.name, row.name)))
         row.id,
   ];
 }
@@ -120,6 +270,14 @@ List<LayerId> rowsNotNamed(
 /// Of several rows of its name a column is the one that came in with the
 /// sheet, and the one with a picture ([_rowsForColumns]).
 ///
+/// A row nobody has touched ([_isAsItWasBorn]) is labelled as one made for
+/// the sheet is.
+///
+/// An IMAGE row holds one picture to its cut's end, whatever its timeline is
+/// made (D22): one the sheet says more of is an animation row. 🐛2026-12-22
+/// (캔버스 베이스 패널): a picture brought in by itself is an image row, and a
+/// sheet laid on it after changed nothing.
+///
 /// The cut is [playbackFrameCount] long and drawn for [drawnFrameCount] with
 /// the sheet on it, the sheet's own length.
 List<Layer> layCelColumns(
@@ -140,12 +298,25 @@ List<Layer> layCelColumns(
   Layer relaid(Layer row, List<DigitalSheetCel> written) {
     final cels = _asTheRowCallsThem(row, written);
     final shown = celsOnSheetOf(
-      row,
+      _asPrinted(row, on),
       duration: drawnFrameCount,
       playbackFrameCount: playbackFrameCount,
       unnamedMark: unnamedMark,
     );
-    return _sameOnSheet(shown, cels) ? row : _withCels(row, cels, nextFrameId);
+    if (_sameOnSheet(shown, cels)) {
+      return row;
+    }
+    final laid = _withCels(
+      _isAsItWasBorn(row, on) ? row.copyWith(mark: theirs.bornLabel) : row,
+      cels,
+      nextFrameId,
+    );
+    final onePicture = cels.every(
+      (cel) => cel.start == 0 && cel.length >= drawnFrameCount,
+    );
+    return row.kind.holdsSingleCel && !onePicture
+        ? laid.copyWith(kind: LayerKind.animation)
+        : laid;
   }
 
   for (final (index, (:name, :cels)) in columns.indexed) {
@@ -182,6 +353,28 @@ List<Layer> layCelColumns(
 
   return laid;
 }
+
+/// Whether [row], one of [on]'s, is as a row made from nothing is born: its
+/// kind's label on it ([LayerMark.bornOfKind]), nothing its sheet would print,
+/// and no cel in its bank with a name or a picture — a row of a 겸용 cut shows
+/// none of the cels the others do.
+///
+/// 🐛2026-12-22 (상담): a new project's own A stayed an LO under a 원화 sheet,
+/// beside the 원화 B the sheet made. ⚠️One the person called LO reads the same,
+/// and is the sheet's as well (판단 = 관제 2026-12-22).
+bool _isAsItWasBorn(Layer row, RowsUnderASheet on) =>
+    row.mark == LayerMark.bornOfKind(row.kind) &&
+    _asPrinted(row, on).timeline.isEmpty &&
+    row.frames.every(
+      (cel) => celNumberOf(cel.name) == null && !on.holdsAPicture(row.id, cel.id),
+    );
+
+/// [row], one of [on]'s, as the cut's own sheet has it
+/// ([withoutUnsaidDrawings]).
+Layer _asPrinted(Layer row, RowsUnderASheet on) => withoutUnsaidDrawings(
+  row,
+  holdsAPicture: (cel) => on.holdsAPicture(row.id, cel),
+);
 
 /// The rows [on], with one for each of [sheet]'s books they have none for: a
 /// 美術 row of no picture, by the book's name, standing over the column the
@@ -281,13 +474,31 @@ final RegExp _numberAtTheEnd = RegExp(r'\d+$');
 /// rows it does not name are that block's. ⚠️A column with nothing on it is
 /// one of that block's rows or none: a sheet prints its seven columns whatever
 /// the cut has (F-730), so a blank B there is no word of the other block's.
+/// Nor has it a row one written on is called as: 🐛2026-12-22 (상담) of a
+/// sheet's Ａ and a blank A beside it, the pictures' A was the blank one's,
+/// and Ａ a row of its own with none.
 ({DigitalSheetBlock block, Map<int, LayerId> rowOf}) _placesOf(
   List<DigitalSheetCelRow> columns, {
   required DigitalSheetBlock? said,
   required RowsUnderASheet on,
 }) {
-  final names = [for (final column in columns) column.name.trim()];
-  final found = rowsByName(names, _rowsForColumns(names, said, on));
+  final rows = _rowsForColumns(
+    [for (final column in columns) column.name.trim()],
+    said,
+    on,
+  );
+  Map<int, Layer> ofThose(Iterable<Layer> rows, {required bool written}) =>
+      rowsByName(
+        columns.map(
+          (column) => column.cels.isNotEmpty == written ? column.name : null,
+        ),
+        rows,
+      );
+  final had = ofThose(rows, written: true);
+  final found = {
+    ...had,
+    ...ofThose(rows.where((row) => !had.containsValue(row)), written: false),
+  };
   final writtenOn = [
     for (final MapEntry(key: index, value: row) in found.entries)
       if (columns[index].cels.isNotEmpty) row,
@@ -306,12 +517,15 @@ final RegExp _numberAtTheEnd = RegExp(r'\d+$');
   );
 }
 
-/// The rows [on] a sheet is laid that its columns called [names] can be, as
-/// they look through them: the ones brought in with it before the rest, each
-/// in their own order — and the rows that correct another's drawings, as
-/// their label says, after all of those. `A1` · `A2` and `A1s` · `A2s` come
-/// in as two rows called A (`pictureNamesOf`), and the sheet's A is the one
-/// corrected.
+/// THE ROWS A SHEET'S COLUMNS, called [names], ARE LAID ON — the one place
+/// that says which, of those [on] the cut. They are looked through as they
+/// come here: the ones brought in with it before the rest, each in their own
+/// order — and the rows that correct another's drawings, as their label says,
+/// after all of those. `A1` · `A2` and `A1s` · `A2s` come in as two rows
+/// called A (`pictureNamesOf`), and the sheet's A is the one corrected.
+///
+/// Among the rows of either, the ones spelled as the column is come before
+/// the ones of its name in another case or width ([_sameNames]).
 ///
 /// Where more rows of a name are alike in that than there are columns of it,
 /// the ones with a picture are the ones: 🗣️유저 2026-12-22 (F-741) 「xdts같은거만
@@ -320,41 +534,73 @@ final RegExp _numberAtTheEnd = RegExp(r'\d+$');
 /// them there is a column for, not whose the first column is: a sheet of ours
 /// has a column for the blank one too, and laid again it changes nothing.
 ///
+/// Of those, the ones of the stage the block is a sheet of ([bornLabel]: 원화,
+/// 동화) are before the block's other rows: 🐛2026-12-22 (상담) the LO and the
+/// 원화 of a cut brought with its sheet, and the LO took the timing — it
+/// stands first, as `01_LO` does before `02_原画`; 18 of 60 real cuts have
+/// both.
+///
 /// They are the rows of the block the file [said] they are of. Where it says
 /// neither they are both blocks', and of a 원화 A and a 동화 A alike in all
 /// that, the 원화 one is the one (판단 = 관제, 유저가 맡김 2026-12-20:
 /// 「없으면 원화」).
+///
+/// But a row that came in with the sheet is a column's whichever its label is
+/// (판단 = 관제 2026-12-22), one of the block's label before the other's: A1 ·
+/// A2 beside our own file of the 동화 came in as LO, and the sheet's A was a
+/// blank row beside theirs. What another column is to have ([broughtForAnother],
+/// one of a sheet laid before) is no one's ([RowsUnderASheet]).
 List<Layer> _rowsForColumns(
   List<String> names,
   DigitalSheetBlock? said,
   RowsUnderASheet on,
 ) {
-  final blocks = said == null ? DigitalSheetBlock.values : [said];
-  final rows = on.layers.where((row) => blocks.any((of) => of.holds(row)));
+  final theirs = said == null ? DigitalSheetBlock.values : [said];
+  final blocks = {...theirs, ...DigitalSheetBlock.values};
+  final free = on.layers.where((row) => !on.spokenFor.contains(row.id));
+  final pictured = {
+    for (final row in free)
+      if (row.frames.any((cel) => on.holdsAPicture(row.id, cel.id))) row.id,
+  };
   final alike = [
     for (final corrects in [false, true])
       for (final cameWithIt in [true, false])
         [
-          for (final row in rows)
+          for (final row in free)
             if ((row.mark.revise != null) == corrects &&
-                on.brought.contains(row.id) == cameWithIt)
+                on.brought.contains(row.id) == cameWithIt &&
+                (cameWithIt ? blocks : theirs).any((of) => of.holds(row)))
               row,
         ],
   ];
-  final asSought = [
-    for (final group in alike)
-      for (final hasAPicture in [true, false])
-        for (final block in blocks)
-          ...group.where(
-            (row) =>
-                on.pictured.contains(row.id) == hasAPicture && block.holds(row),
-          ),
-  ];
   final columnsLeft = [...names];
   final taken = <LayerId>{};
-  for (final row in asSought) {
-    if (columnsLeft.remove(row.name.trim())) {
-      taken.add(row.id);
+  void take(Iterable<Layer> rows, bool Function(String, String) same) {
+    for (final row in rows) {
+      final at = taken.contains(row.id)
+          ? -1
+          : columnsLeft.indexWhere((name) => same(name, row.name));
+      if (at >= 0) {
+        columnsLeft.removeAt(at);
+        taken.add(row.id);
+      }
+    }
+  }
+
+  for (final group in alike) {
+    final asSought = [
+      for (final hasAPicture in [true, false])
+        for (final block in blocks)
+          for (final ofItsStage in [true, false])
+            ...group.where(
+              (row) =>
+                  pictured.contains(row.id) == hasAPicture &&
+                  block.holds(row) &&
+                  (row.mark.process == block.bornLabel.process) == ofItsStage,
+            ),
+    ];
+    for (final same in _sameNames) {
+      take(asSought, same);
     }
   }
   return [
@@ -377,14 +623,17 @@ bool _sameOnSheet(List<DigitalSheetCel> shown, List<DigitalSheetCel> said) =>
           mapEquals(cel.marks, other.marks);
     });
 
-/// Where in [stack] the row for column [index] goes: right above the row of
-/// the nearest column before it, the rows riding that one with it; where
-/// none has a row, right under the nearest after it; and on top where no
-/// column has.
+/// Where in [stack] the row for column [index], or a book before that column,
+/// goes: right above the row of the nearest column before it, the rows riding
+/// that one with it; where none has a row, right under the first there is;
+/// and on top where no column has.
+///
+/// 🐛2026-12-22 (상담): a book under the first column went over it — the
+/// column it stands before was not asked for.
 int _seatOf(int index, Map<int, LayerId> rowOf, List<Layer> stack) {
   final columns = rowOf.keys.toList()..sort();
   final below = columns.where((column) => column < index).lastOrNull;
-  final above = columns.where((column) => column > index).firstOrNull;
+  final above = columns.where((column) => column >= index).firstOrNull;
   return below != null
       ? attachedGroupEndIndex(rowOf[below]!, stack)
       : above != null
@@ -394,20 +643,41 @@ int _seatOf(int index, Map<int, LayerId> rowOf, List<Layer> stack) {
 
 /// [cels] by the names [row] has for them: the frame that is spelled as the
 /// sheet spells it, else the one that is the same frame of the row
-/// ([frameNameOnColumn]) — a sheet's `1` is the row's `0001`, its `A0001` the
-/// row's `1` — and what a frame of its own is called where the row has none.
+/// ([frameNameOnColumn]), in either width — a sheet's `1` is the row's
+/// `0001`, its `A0001` and its `１` the row's `1` — and what a frame of its
+/// own is called where the row has none.
+///
+/// ⚠️A column with both `A2` and `2` on it says two drawings: each is called
+/// as it is written. Clip Studio writes such a one (its own file, 검증/메인PC
+/// 2026-12-22), and the two came in as one cel.
 List<DigitalSheetCel> _asTheRowCallsThem(
   Layer row,
   List<DigitalSheetCel> cels,
 ) {
+  String frameOf(String name) => frameNameOnColumn(name, column: row.name);
   final spelled = {for (final frame in row.frames) ?frame.celNumber};
-  final byFrame = {
+  Map<String, String> theRowsBy(String Function(String name) called) => {
     for (final name in spelled.toList().reversed)
-      frameNameOnColumn(name, column: row.name): name,
+      halfWidthOf(called(name)): name,
   };
+  final byFrame = theRowsBy(frameOf);
+  final asWritten = theRowsBy(withoutLeadingZeros);
+  final writtenOf = <String, Set<String>>{};
+  for (final cel in cels) {
+    if (cel.number?.trim() case final number?) {
+      (writtenOf[frameOf(number)] ??= {}).add(withoutLeadingZeros(number));
+    }
+  }
   String called(String number) {
-    final frame = frameNameOnColumn(number, column: row.name);
-    return spelled.contains(number) ? number : byFrame[frame] ?? frame;
+    if (spelled.contains(number)) {
+      return number;
+    }
+    final frame = frameOf(number);
+    if (writtenOf[frame]!.length > 1) {
+      final written = withoutLeadingZeros(number);
+      return asWritten[halfWidthOf(written)] ?? written;
+    }
+    return byFrame[halfWidthOf(frame)] ?? frame;
   }
 
   return [

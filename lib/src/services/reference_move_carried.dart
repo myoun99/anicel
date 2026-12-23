@@ -7,6 +7,7 @@ import '../models/fx_basis.dart';
 import '../models/layer.dart';
 import '../models/media_reference.dart';
 import '../models/movie_cel.dart' show isMovieReference;
+import '../models/position_told_apart.dart' show positionToldApart;
 import '../models/property_track.dart';
 import '../models/transform_track.dart';
 import 'cut_frame_composite_plan.dart'
@@ -346,7 +347,12 @@ ReferenceCarry transformCarryingReferenceMove({
       : layer.copyWith(transformTrack: TransformTrack.empty());
   final canvas = cut.canvasSize;
   final row = shown.transformTrack;
-  final own = [row.anchorPoint, row.position, row.scale, row.rotation];
+  final own = [
+    row.anchorPoint,
+    ...row.positionLanes,
+    row.scale,
+    row.rotation,
+  ];
   final track = own.every((lane) => lane.keys.length < 2)
       ? _keysCarried(shown, reference, canvas, nameIsFree)
       : _framesCarried(shown, reference, canvas, own);
@@ -370,13 +376,21 @@ TransformTrack? _keysCarried(
       (!carry.carrier.even && turns > 1)) {
     return null;
   }
-  return TransformTrack.properties(
+  final carried = TransformTrack.properties(
     anchorPoint: carry.still.anchorPoint(reference.laid.center),
     position: carry.position,
+    halves: null,
     scale: carry.scale,
     rotation: carry.rotation,
     opacity: layer.transformTrack.opacity,
   );
+  // A row that told its position apart does still where the fx says one
+  // place; a move is keyed as the fx's keys are, whole — their path is no X
+  // and Y's to walk ([positionToldApart]).
+  return layer.transformTrack.halves == null ||
+          carried.position.keys.length > 1
+      ? carried
+      : positionToldApart(carried, heldElsewhere: (_, _) => null);
 }
 
 /// Each of a row's lanes as the fx's keys carry them through its one pose.
@@ -431,15 +445,10 @@ class _KeysCarry {
     TransformPropertyId property,
     PropertyKey<T> Function(PropertyKey<T> key) carry,
   ) => PropertyTrack(
-    keys: {
-      for (final MapEntry(key: frame, value: key) in keys.keys.entries)
-        frame: carry(key).copyWith(
-          name: () => switch (key.name) {
-            final name? when nameIsFree(property, name) => name,
-            _ => null,
-          },
-        ),
-    },
+    keys: keysNamedWhere(
+      keys.keys.map((frame, key) => MapEntry(frame, carry(key))),
+      (name, _) => nameIsFree(property, name),
+    ),
   );
 }
 
@@ -467,7 +476,15 @@ class _StillLanes {
       _held(_row.anchorPoint, value, centre, _pathKeyed);
 
   PropertyTrack<CanvasPoint> position(CanvasPoint value) =>
-      _held(_row.position, value, centre, _pathKeyed);
+      _held(_ownPosition, value, centre, _pathKeyed);
+
+  /// Where the row stood, whole: told apart it says one place all along, as
+  /// every lane asked here does.
+  PropertyTrack<CanvasPoint> get _ownPosition => switch (_row.halves) {
+    (:final x, :final y) when x.isEmpty && y.isEmpty => PropertyTrack.empty(),
+    final halves? => _pathKeyed(positionHalvesAt(halves, 0, () => centre)),
+    null => _row.position,
+  };
 
   PropertyTrack<CanvasPoint> scale(CanvasPoint value) =>
       _held(_row.scale, value, uniformScale(1), _keyed);
@@ -547,11 +564,16 @@ TransformTrack? _framesCarried(
     scale: keyed([row.scale, fx.scale]),
     rotation: keyed([row.rotation, fx.rotation]),
   );
-  final fitted = transformTrackOfFramePoses(byFrame, keyedOn: keyedOn);
+  final fitted = transformTrackOfFramePoses(
+    byFrame,
+    keyedOn: keyedOn,
+    apart: row.halves != null,
+  );
   final still = _StillLanes(layer, canvas);
   return TransformTrack.properties(
     anchorPoint: still.anchorPoint(reference.laid.center),
     position: fitted.position,
+    halves: fitted.halves,
     scale: still.settled(fitted.scale, keyedOn.scale, still.scale),
     rotation: still.settled(fitted.rotation, keyedOn.rotation, still.rotation),
     opacity: row.opacity,

@@ -5,15 +5,20 @@ import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/layer.dart';
+import '../../models/layer_effect.dart' show LayerEffect;
 import '../../models/layer_id.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../../models/project_timeline.dart';
+import '../../models/storyboard_video_row_name.dart';
 import '../../models/track.dart';
+import '../../models/track_id.dart';
+import '../../models/track_transform_lane_carrier.dart';
 import '../../services/media/media_asset_uses.dart';
 import '../../services/persistence/cel_places.dart';
 import '../../services/project_lookup.dart';
 import 'app_strings.dart';
+import 'model_vocabulary.dart' show LayerEffectWords;
 
 /// What a timeline is called: its name, or the one its number gives.
 String timelineNameOf(ProjectTimeline timeline) =>
@@ -141,10 +146,46 @@ List<ImportWarning> drawingNoticesSaid(
 /// does not hold.
 ///
 /// What a lane KEY's link notice lists: the keys a join re-values sit on
-/// that row's lanes, and a key has no drawing of its own to name.
+/// that row's lanes, and a key has no drawing of its own to name. A track's
+/// V row wears lanes and is no layer: it is asked for by the id its lanes
+/// go by ([trackTransformLaneCarrierId]) and named as its label is.
 List<String> rowPlaceLines(Project project, LayerId layerId) => [
-  if (_rowOf(project, layerId) case final owned?) _placeLineOf(project, owned),
+  if (trackIdOfTransformLaneCarrier(layerId) case final trackId?)
+    ?_videoRowLine(project, trackId)
+  else if (_rowOf(project, layerId) case final owned?)
+    _placeLineOf(project, owned),
 ];
+
+/// [effects] of [layerId]'s row, each after the row as [rowPlaceLine] names
+/// it — none for a row [project] does not hold.
+List<String> rowEffectLines(
+  Project project,
+  LayerId layerId,
+  Iterable<LayerEffect> effects,
+) => [
+  for (final row in rowPlaceLines(project, layerId))
+    for (final effect in effects)
+      '$row · ${effect.labelFor(AppText.language)}',
+];
+
+/// The V row of [trackId] as a line — its name ([storyboardVideoRowName]),
+/// after its timeline's where that is not the open one ([ownerLine]); null
+/// for a track [project] does not hold.
+String? _videoRowLine(Project project, TrackId trackId) {
+  for (final timeline in project.timelines) {
+    for (final (index, track) in timeline.tracks.indexed) {
+      if (track.id == trackId) {
+        return ownerLine(
+          PlaceOwner(
+            storyboardVideoRowName(index),
+            away: placeOwnerOf(project, track: track, cut: null).away,
+          ),
+        );
+      }
+    }
+  }
+  return null;
+}
 
 /// The rows of [rows] that stand in cuts other than [cutId], each as
 /// [rowPlaceLine] names it — its timeline first where that is not the open

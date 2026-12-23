@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart' show offsetAlong;
 import 'package:anicel/src/ui/timeline/layer_matte_button.dart';
+import 'package:anicel/src/ui/timeline/layer_rail_window.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
@@ -487,6 +488,53 @@ void main() {
           );
           expect(lines(tester).from, hasLength(1));
         }
+        await gesture.up();
+        await tester.pumpAndSettle();
+      });
+    }
+
+    for (final (turned, surface) in const [
+      (TimelineOrientation.horizontal, 'timeline'),
+      (TimelineOrientation.vertical, 'xsheet'),
+    ]) {
+      testWidgets('🚨pushed along in its rail\'s window by a notch under a '
+          'pointer that stands still, the line still starts at the button '
+          '($surface)', (tester) async {
+        await open(tester, [row('a'), row('b')], orientation: turned);
+        final window = tester.widget<LayerRailWindow>(
+          find
+              .ancestor(
+                of: buttonOf('a', surface: surface),
+                matching: find.byType(LayerRailWindow),
+              )
+              .first,
+        );
+        // Shorter than the rail, so that there is somewhere to push it.
+        window.rail.value = window.naturalExtent - 40;
+        await tester.pump();
+        final over = tester.getCenter(buttonOf('b', surface: surface));
+        final gesture = await drawnOut(tester, 'a', over, surface: surface);
+        final at = over + const Offset(1, 1);
+        expectDrawnFrom(tester, ['a'], at, surface: surface);
+        final stood = lines(tester).from.single;
+        final render = tester.renderObject<RenderDragLink>(line);
+        expect(render.debugNeedsPaint, isFalse);
+
+        final notch = offsetAlong(window.axis, along: 30, across: 0);
+        await tester.sendEventToBinding(
+          TestPointer(9, PointerDeviceKind.mouse).hover(at),
+        );
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: at, scrollDelta: notch),
+        );
+        expect(window.rail.offset.value, 30, reason: '⛔premise: pushed');
+        expect(render.debugNeedsPaint, isTrue, reason: 'told of the push');
+        await tester.pump();
+        expect(
+          (lines(tester).from.single - (stood - notch)).distance,
+          lessThan(0.01),
+        );
+        expectDrawnFrom(tester, ['a'], at, surface: surface);
         await gesture.up();
         await tester.pumpAndSettle();
       });

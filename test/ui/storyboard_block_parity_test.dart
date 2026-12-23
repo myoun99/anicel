@@ -29,13 +29,12 @@ import 'package:anicel/src/ui/storyboard_playhead_mapping.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineRowPaperExtent;
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
-import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
-    show BlockEdgeGripInk, BlockEdgeGripPainter, TimelineBlockEdgeGrip;
 import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
     show timelineFrameEdge;
 
 import '../helpers/named_finders.dart';
 import '../helpers/storyboard_host.dart';
+import 'timeline/timeline_row_chrome_probe.dart';
 
 /// B5/B6 (2026-08-17): the storyboard's TRANSITION and SE blocks behave
 /// like FRAME BLOCKS — the same double-tap gate (same cell twice, or it is
@@ -57,6 +56,14 @@ const double _ppf = PanelViewMemory.defaultStoryboardPixelsPerFrame;
 /// Frame [frame]'s leading boundary on a row, as the frame axis lays it
 /// (F-220).
 double _edge(int frame) => timelineFrameEdge(frame, _ppf);
+
+/// The [edge] grip of the S row's first sound, on screen.
+Rect _seGrip(WidgetTester tester, String edge) => timelineRowChromeGlobalRect(
+  tester,
+  _seLayerId.value,
+  'block-edge-grip-$edge-$_seLayerId-0',
+  prefix: 'storyboard',
+);
 
 Cut _cut(String id, int duration) => Cut(
   id: CutId(id),
@@ -303,30 +310,25 @@ void main() {
       final rowLeft = tester.getTopLeft(row).dx;
       final rowHeight = tester.getSize(row).height;
 
-      final startGrip = find.byKey(
-        ValueKey<String>('storyboard-se-grip-$_seLayerId-0-start'),
-      );
-      final endGrip = find.byKey(
-        ValueKey<String>('storyboard-se-grip-$_seLayerId-0-end'),
-      );
+      final startGrip = _seGrip(tester, 'start');
+      final endGrip = _seGrip(tester, 'end');
       // I-44: the SE paper stops a seam short of the row (the grid sheet
       // draws that seam under the row), and the grips stand on the paper.
       final paper = timelineRowPaperExtent(rowHeight);
       // I-43: the classic cell's third along (8px — a frame or so at this
       // zoom), half the paper across — the dense rows' one placement.
       for (final grip in [startGrip, endGrip]) {
-        final size = tester.getSize(grip);
-        expect(size.width, 8);
-        expect(size.height, moreOrLessEquals(paper / 2));
+        expect(grip.width, moreOrLessEquals(8));
+        expect(grip.height, moreOrLessEquals(paper / 2));
       }
       // In the corners: the start grip in the block's first cell on the
       // FAR side (frame 1's leading edge; the bottom of the paper), the end
       // grip in its last cell on the NEAR side (frame 6's leading edge; the
       // top).
-      expect(tester.getTopLeft(startGrip).dx - rowLeft, _edge(1));
-      expect(tester.getBottomLeft(startGrip).dy - rowTop, paper);
-      expect(tester.getTopRight(endGrip).dx - rowLeft, _edge(6));
-      expect(tester.getTopRight(endGrip).dy - rowTop, 0);
+      expect(startGrip.left - rowLeft, moreOrLessEquals(_edge(1)));
+      expect(startGrip.bottom - rowTop, moreOrLessEquals(paper));
+      expect(endGrip.right - rowLeft, moreOrLessEquals(_edge(6)));
+      expect(endGrip.top - rowTop, moreOrLessEquals(0));
     });
 
     testWidgets('the SE grips read THIS row\'s cells — their round end and '
@@ -334,32 +336,25 @@ void main() {
         'which zoom it is, 유저 2026-09-26)', (tester) async {
       await _openStoryboard(tester);
 
-      for (final edge in ['start', 'end']) {
-        final grip = tester.widget<TimelineBlockEdgeGrip>(
-          find.byKey(
-            ValueKey<String>('storyboard-se-grip-$_seLayerId-0-$edge'),
-          ),
-        );
-        expect(grip.geometry.value.frameCellExtent, _ppf, reason: edge);
-      }
+      expect(
+        timelineRowChromePainter(
+          tester,
+          _seLayerId.value,
+          prefix: 'storyboard',
+        )!.geometry.value.frameCellExtent,
+        _ppf,
+      );
     });
 
     testWidgets('a REAL mouse hover on the end edge engages the grip — and '
         'leaving it lets go', (tester) async {
       await _openStoryboard(tester);
 
-      final endGrip = find.byKey(
-        ValueKey<String>('storyboard-se-grip-$_seLayerId-0-end'),
-      );
-      BlockEdgeGripInk ink() {
-        final paint = find.descendant(
-          of: endGrip,
-          matching: find.byType(CustomPaint),
-        );
-        return (tester.widget<CustomPaint>(paint.first).painter!
-                as BlockEdgeGripPainter)
-            .ink;
-      }
+      String? lit() => timelineRowChromePainter(
+        tester,
+        _seLayerId.value,
+        prefix: 'storyboard',
+      )!.hoveredId;
 
       final hover = await tester.createGesture(
         kind: PointerDeviceKind.mouse,
@@ -368,15 +363,15 @@ void main() {
       addTearDown(hover.removePointer);
       await hover.addPointer(location: Offset.zero);
       await tester.pump();
-      expect(ink(), BlockEdgeGripInk.rest);
+      expect(lit(), isNull);
 
-      await hover.moveTo(tester.getCenter(endGrip));
+      await hover.moveTo(_seGrip(tester, 'end').center);
       await tester.pump();
-      expect(ink(), BlockEdgeGripInk.hovered);
+      expect(lit(), 'block-edge-grip-end-$_seLayerId-0');
 
       await hover.moveTo(Offset.zero);
       await tester.pump();
-      expect(ink(), BlockEdgeGripInk.rest);
+      expect(lit(), isNull);
     });
 
     testWidgets('double-tapping the SAME cell of a sound block opens the SE '

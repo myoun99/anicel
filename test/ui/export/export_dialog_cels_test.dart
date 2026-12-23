@@ -702,17 +702,19 @@ void main() {
     );
   });
 
-  // export-four-tabs ③ (유저 2026-10-09): a row's switch is its FILES — 「한
-  // 장만 있을때 그 블록 빈블록만들면 해당 행 체크해제랑 동일한 로직」. ↩️It
-  // was a row exception, and a folder's switched the rows under it.
-  testWidgets('🚨a row\'s switch turns every file of its row: off, the row '
-      'dims and stays — stood on, the preview turns through its files; on, '
-      'they are all back — and no label leaves its rule', (tester) async {
+  // export-four-tabs ③ (유저 2026-10-09): a row whose files are all off IS a
+  // row switched off — 「한 장만 있을때 그 블록 빈블록만들면 해당 행
+  // 체크해제랑 동일한 로직」. ↩️Its switch turned its files one by one, and
+  // before that it was a row exception (F-745 gave it an answer of its own).
+  testWidgets('🚨a row\'s switch answers for every file of its row: off, the '
+      'row dims and stays — stood on, the preview turns through its files; '
+      'on, they are all back — and no label leaves its rule', (tester) async {
     final session = celsSession();
     await pumpCels(tester, session);
 
     await tapKey(tester, 'export-cels-switch-a');
-    expect(deltaOf(session)?.skippedCels, {ref('a', 'f1'), ref('a', 'f2')});
+    expect(deltaOf(session)?.offRows, {const LayerId('a')});
+    expect(deltaOf(session)?.skippedCels, isEmpty);
     expect(deltaOf(session)?.layerOverrides ?? const {}, isEmpty);
     expect(tester.celsBoardSwitchState('a'), BooleanMix.off);
     expect(tester.celsBoardBlocksOf('a'), [('1', false), ('2', false)]);
@@ -721,17 +723,81 @@ void main() {
     await standOn(tester, 'a');
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
 
-    // One file back: mixed — and a press on a mixed switch turns all on.
-    await switchBlock(tester, 'a', 'f1');
-    expect(tester.celsBoardSwitchState('a'), BooleanMix.mixed);
     await tapKey(tester, 'export-cels-switch-a');
     expect(deltaOf(session), isNull);
     expect(tester.celsBoardSwitchState('a'), BooleanMix.on);
     expect(celCount(tester), AppText.strings.exWrittenCount(4));
+  });
 
-    // A row with one file: its block emptied IS the row switched off.
-    await switchBlock(tester, 'c', 'x1');
-    expect(tester.celsBoardSwitchState('c'), BooleanMix.off);
+  testWidgets('🗣️F-745: a row off and on again keeps what the hand said of '
+      'each block', (tester) async {
+    // 유저 2026-12-22: 「셀출력에서 블록 개별로 on/off한게 행을 출력
+    // on/off하면 사라짐. 행 on/off해도 블록 개별로 한건 남아있도록」.
+    final session = celsSession();
+    await pumpCels(tester, session);
+    await switchBlock(tester, 'a', 'f1');
+    expect(tester.celsBoardSwitchState('a'), BooleanMix.mixed);
+
+    await tapKey(tester, 'export-cels-switch-a');
+    expect(tester.celsBoardSwitchState('a'), BooleanMix.off);
+    expect(tester.celsBoardBlocksOf('a'), [('1', false), ('2', false)]);
+    expect(celCount(tester), AppText.strings.exWrittenCount(2));
+
+    await tapKey(tester, 'export-cels-switch-a');
+    expect(tester.celsBoardSwitchState('a'), BooleanMix.mixed);
+    expect(tester.celsBoardBlocksOf('a'), [('1', false), ('2', true)]);
+    expect(celCount(tester), AppText.strings.exWrittenCount(3));
+    expect(deltaOf(session)?.skippedCels, {ref('a', 'f1')});
+  });
+
+  testWidgets('a block turned on in a row that is off comes on alone, and a '
+      'drag from it turns on those it crosses; a row whose every block the '
+      'hand turned off comes on whole', (tester) async {
+    final session = celsSession();
+    await pumpCels(tester, session);
+
+    await tapKey(tester, 'export-cels-switch-a');
+    await switchBlock(tester, 'a', 'f2');
+    expect(tester.celsBoardBlocksOf('a'), [('1', false), ('2', true)]);
+    expect(tester.celsBoardSwitchState('a'), BooleanMix.mixed);
+    expect(deltaOf(session)?.offRows, isEmpty);
+
+    await switchBlock(tester, 'a', 'f2');
+    expect(tester.celsBoardSwitchState('a'), BooleanMix.off);
+    await tapKey(tester, 'export-cels-switch-a');
+    expect(tester.celsBoardBlocksOf('a'), [('1', true), ('2', true)]);
+    expect(deltaOf(session), isNull);
+
+    await tapKey(tester, 'export-cels-switch-a');
+    await tester.dragInCelsBoard(
+      tester.celsBoardOutput('a', 'f1'),
+      tester.celsBoardOutput('a', 'f2'),
+    );
+    expect(tester.celsBoardBlocksOf('a'), [('1', true), ('2', true)]);
+    expect(deltaOf(session), isNull);
+  });
+
+  testWidgets('🗣️F-745: a row of one file is that file, whichever of the two '
+      'switches is pressed', (tester) async {
+    // 「블록이 하나뿐이면 지금처럼 블록=행 조작」.
+    final session = celsSession();
+    await pumpCels(tester, session);
+    Future<void> byRow() => tapKey(tester, 'export-cels-switch-c');
+    Future<void> byBlock() => switchBlock(tester, 'c', 'x1');
+    for (final (off, on) in [
+      (byRow, byRow),
+      (byRow, byBlock),
+      (byBlock, byRow),
+      (byBlock, byBlock),
+    ]) {
+      await off();
+      expect(tester.celsBoardSwitchState('c'), BooleanMix.off);
+      expect(tester.celsBoardBlockOf('c', 'x1').sheet.written, isFalse);
+      await on();
+      expect(tester.celsBoardSwitchState('c'), BooleanMix.on);
+      expect(tester.celsBoardBlockOf('c', 'x1').sheet.written, isTrue);
+      expect(deltaOf(session), isNull);
+    }
   });
 
   // export-four-tabs ④ (유저 2026-10-09): the attach column — 「그 파일에
@@ -930,6 +996,16 @@ void main() {
     expect(tester.celsStackLines, [('a-color', false), ('a', true)]);
     expect(tester.celsBoardSwitchState('a'), BooleanMix.on);
     expect(celCount(tester), AppText.strings.exWrittenCount(4));
+
+    // The same of a row that was off when its last picture left it: its
+    // files come back written.
+    await tapKey(tester, 'export-cels-switch-a');
+    await tester.pressCelsStackSwitch('a');
+    expect(tester.celsBoardBlocksOf('a'), isEmpty);
+    expect(deltaOf(session)?.offRows, {const LayerId('a')});
+    await tapKey(tester, 'export-cels-switch-a');
+    expect(tester.celsBoardSwitchState('a'), BooleanMix.on);
+    expect(celCount(tester), AppText.strings.exWrittenCount(4));
   });
 
   testWidgets('🗣️a block wears the drawing\'s switch: turned off it stays '
@@ -952,6 +1028,7 @@ void main() {
     expect(tester.celsBoardBlocksOf('a'), [('1', true), ('2', true)]);
 
     await switchBlock(tester, 'a', 'f2');
+    await tapKey(tester, 'export-cels-switch-a');
     await tapKey(tester, 'export-cels-switch-b');
     await tapKey(tester, 'export-cels-reset');
     expect(deltaOf(session), isNull);

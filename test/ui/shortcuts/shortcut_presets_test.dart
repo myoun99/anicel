@@ -942,6 +942,19 @@ void main() {
           as List<List<String>>;
     }
 
+    test('the keymap speaks every language the app does: a page whose '
+        'language it left out shows no key at all', () {
+      final keymap = shortcutKeymap();
+      final names = keymap['names']! as Map<String, Map<String, String>>;
+      final or = keymap['or']! as Map<String, String>;
+      final languages = [for (final it in AppLanguage.values) it.name];
+      expect(names.keys, unorderedEquals(languages));
+      expect(or.keys, unorderedEquals(languages));
+      for (final said in names.values) {
+        expect(said.keys, [for (final it in ShortcutPreset.values) it.name]);
+      }
+    });
+
     test('the keymap holds every preset\'s keys for an action', () {
       final page = shortcutTableMarkdown(AppLanguage.ko);
       final fill = actionOn(page, '채우기 도구');

@@ -162,7 +162,7 @@ void main() {
   });
 
   test('the canvas letters fall down the faces the engine is handed, in '
-      'its order — Noto Sans SC last (engine-canvas-letters-Q2)', () {
+      'its order — the Chinese UIs\' last (engine-canvas-letters-Q2)', () {
     final families = [
       for (final face in AppTypography.canvasLetterFaces) face.family,
     ];
@@ -173,6 +173,9 @@ void main() {
       ).fontFamilyFallback,
       families,
     );
-    expect(families.last, AppTypography.familyFor(AppLanguage.zhHans));
+    expect(families.sublist(2), [
+      AppTypography.familyFor(AppLanguage.zhHans),
+      AppTypography.familyFor(AppLanguage.zhHant),
+    ]);
   });
 }

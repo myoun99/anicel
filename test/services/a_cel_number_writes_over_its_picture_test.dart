@@ -26,8 +26,8 @@ import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/playback/cut_frame_composite_signature.dart';
 
 /// 🗣️I-65 (유저 2026-10-24): a CEL NUMBER fx writes the row's name and the
-/// drawing's number over the picture (Q1 a: 「A1 — 이름 없는 그림은 A●」),
-/// as one step of the chain — the fx before it on the picture alone, the
+/// drawing's number over the picture (Q1 a: 「A1」), nothing over an
+/// in-between (F-742), as one step of the chain — the fx before it on the picture alone, the
 /// fx after it on the picture and the letters (08-07: 「체인 위치 고정
 /// 반대」) — standing where its own Position and Scale put it, the row's
 /// rest at the paper's middle while they hold no key (Q2 메모 · 08-07).
@@ -327,16 +327,37 @@ void main() {
           .text,
       'BG12',
     );
+  });
+
+  // 🗣️F-742 (유저 2026-12-22): 「동화마크인 경우 화면에 안찍히게」.
+  // ↩️「A●」 (I-65-Q1 a).
+  test('over an in-between it writes nothing, in the tree the number stands '
+      'in: a link after it goes on as beside one, and with none the row is '
+      'its leaf', () {
+    Layer inbetween(List<LayerEffect> effects) =>
+        drawing(frameName: null, effects: effects);
+    final bare = planOf(inbetween([number('n')]));
+    expect(bare.single, isA<_Leaf>());
+
+    final chain = [blur('before'), number('n'), blur('after')];
+    final group = planOf(inbetween(chain)).single as _Group;
+    expect(kindsOf(group.effects), ['blur']);
+    final leaf = group.children.single as _Leaf;
+    expect(kindsOf(leaf.payload.effects), ['blur']);
+    final numbered = planOf(drawing(effects: chain)).single as _Group;
+    expect(numbered.effects, group.effects);
+    expect(numbered.children.first, isA<_Leaf>());
+    expect(numbered.children, hasLength(2), reason: '⛔premise: its letters');
+  });
+
+  test('an in-between with nothing drawn stands nowhere in the tree', () {
     expect(
-      celNumberWriting(row: drawing(), drawing: null).text,
-      'A${celNumberOrMark(null, kind: LayerKind.animation)}',
-    );
-    expect(
-      lettersOf(drawing(frameName: null, effects: [number('n')])).text,
-      'A●',
-      reason:
-          'the unnamed head\'s mark, mark 2 until another is picked (F-489) '
-          '— ↩️「A○」 from F-469 「기본마크, 앞으로 마크1 사용」',
+      planCutFrameCompositeTree(
+        cut: cutOf(drawing(frameName: null, effects: [number('n')])),
+        frameIndex: 0,
+        reading: (surfaces: (_, _) => null, plugins: null),
+      ),
+      isEmpty,
     );
   });
 

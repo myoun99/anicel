@@ -11,7 +11,8 @@ import '../../models/layer_kind.dart';
 import '../../models/new_row_placement.dart';
 import '../../services/commands/cut_command_coordinator.dart'
     show PastedLayer;
-import '../../services/commands/link_mirror.dart' show linkedCutsBeyondItsSync;
+import '../../services/commands/link_mirror.dart'
+    show deleteLeavesADirectionRow, linkedCutsBeyondItsSync;
 import '../../services/commands/row_delete.dart';
 import '../../services/wait_window.dart' show drawingsOf;
 import '../../services/project_lookup.dart'
@@ -227,7 +228,6 @@ class LayerVerbs {
     if (cut == null) {
       return false;
     }
-    final layers = cut.layers;
     return switch (activeLayer.kind) {
       LayerKind.camera => false,
       // The TRANSITION row is a track fixture like the camera: exactly one,
@@ -236,8 +236,11 @@ class LayerVerbs {
       // The sheet's fixture floors: at least two SE rows (S1·S2, now
       // track-owned) and one instruction row survive.
       LayerKind.se => _selection.activeTrack.seLayers.length > 2,
-      LayerKind.instruction =>
-        layers.where((layer) => layer.kind == LayerKind.instruction).length > 1,
+      LayerKind.instruction => deleteLeavesADirectionRow(
+        _project.repository.requireProject(),
+        cutId: cut.id,
+        layerId: activeLayer.id,
+      ),
       // R28 #14: NO drawing floor. The action section may stand empty —
       // the last action layer is deletable ("액션 레이어가 1개도 없는상황
       // 허용"). The global track is the thing that has to exist, not any

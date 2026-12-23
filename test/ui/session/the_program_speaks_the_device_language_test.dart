@@ -32,8 +32,29 @@ void main() {
       expect(AppLanguage.forDevice(['en', 'ko']), AppLanguage.en);
     });
 
-    test('every Chinese reads the one Chinese the app speaks', () {
-      expect(AppLanguage.forDevice(['zh']), AppLanguage.zhHans);
+    // As Windows, Android, iOS and macOS write a place's Chinese.
+    for (final (tag, language) in const [
+      ('zh', AppLanguage.zhHans),
+      ('zh-CN', AppLanguage.zhHans),
+      ('zh-Hans-CN', AppLanguage.zhHans),
+      ('zh-Hans-HK', AppLanguage.zhHans),
+      ('zh-SG', AppLanguage.zhHans),
+      ('zh-TW', AppLanguage.zhHant),
+      ('zh-Hant-TW', AppLanguage.zhHant),
+      ('zh-HK', AppLanguage.zhHant),
+      ('zh-Hant-HK', AppLanguage.zhHant),
+      ('zh-MO', AppLanguage.zhHant),
+      ('zh-Hant', AppLanguage.zhHant),
+    ]) {
+      test('a device that names its Chinese $tag reads ${language.name}', () {
+        expect(AppLanguage.forDevice([tag]), language);
+      });
+    }
+
+    test('a place after the language changes no other language', () {
+      expect(AppLanguage.forDevice(['ko-KR']), AppLanguage.ko);
+      expect(AppLanguage.forDevice(['fr-CA', 'en-US']), AppLanguage.fr);
+      expect(AppLanguage.forDevice(['de-DE', 'ja-JP']), AppLanguage.ja);
     });
 
     test('a device the app does not speak reads English', () {
@@ -67,7 +88,7 @@ void main() {
     final spoken = RegExp(
       r'AppText\.settings\.value =\s+'
       r'await AppLanguageSettingsStore\(\)\.load\(\) \?\?\s+'
-      r'AppLanguageSettings\.ofDevice\(AppText\.deviceLanguageCodes\(\)\);',
+      r'AppLanguageSettings\.ofDevice\(AppText\.deviceLanguageTags\(\)\);',
     ).firstMatch(source);
     expect(spoken, isNotNull, reason: 'the saved choice, else the device\'s');
     final splash = source.indexOf('LaunchSplash.preparing(AppText.strings)');
@@ -95,7 +116,7 @@ void main() {
     ) async {
       final settings = EditorAppSettings(
         languageSettingsStore: store,
-        deviceLanguageCodes: () => device,
+        deviceLanguageTags: () => device,
       );
       settings.restore();
       await settings.languageRestored;

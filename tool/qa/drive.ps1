@@ -15,12 +15,21 @@
 # launch [client-width client-height] | act <steps...> | shot <file> [x0 y0 x1 y1] | close | kill
 # Steps (slash-separated): click:X/Y rclick:X/Y dbl:X/Y drag:X1/Y1/X2/Y2 move:X/Y
 #   key:VK/VK.. (modifiers first: 16 shift 17 ctrl 18 alt) type:text wait:ms wheel:X/Y/delta
+#   down:X/Y  hold:X1/Y1/X2/Y2  up:X/Y — one press over several calls, so a
+#     picture is taken while it stays down
+#   cclick:X/Y — a click with Ctrl held: the engine asks the machine for its
+#     modifier keys at every posted key, so only the mouse message says it
+#   mdrag:X1/Y1/X2/Y2 — a drag with the middle button
 param([string]$Cmd, [Parameter(ValueFromRemainingArguments=$true)][string[]]$Args2)
 # Work folder (pid file, sandbox APPDATA, shots): $env:ANICEL_QA_DIR, else a folder beside this script.
 $S = if ($env:ANICEL_QA_DIR) { $env:ANICEL_QA_DIR } else { Join-Path $PSScriptRoot "work" }
 New-Item -ItemType Directory -Force $S | Out-Null
 # The app to drive: $env:ANICEL_QA_EXE (a release build from a lane, never the installed one).
 $exe = $env:ANICEL_QA_EXE
+# The files the app is opened with, as the Explorer hands them: $env:ANICEL_QA_HAND,
+# whole paths with | between. The buttons that open a file show the system's own
+# window, in front of whoever is at the machine.
+$hand = if ($env:ANICEL_QA_HAND) { ($env:ANICEL_QA_HAND -split '\|' | ForEach-Object { "`"$_`"" }) -join ' ' } else { $null }
 . (Join-Path $PSScriptRoot 'may_take_focus.ps1')
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
@@ -72,6 +81,7 @@ $pidFile = "$S\app.pid"
 function Top { $p = Get-Process -Id (Get-Content $pidFile) -ErrorAction Stop; [W]::Of([uint32]$p.Id) }
 function Post($h, $m, $w, $l) { [W]::PostMessage($h, [uint32]$m, [IntPtr]$w, $l) | Out-Null }
 function MMove($v, $x, $y, $btn) { Post $v 0x200 $btn ([W]::LP([int]$x, [int]$y)); Start-Sleep -Milliseconds 30 }
+function Held($v, $a, $btn) { $n = 12; for ($i = 1; $i -le $n; $i++) { $x = [int]([int]$a[0] + ([int]$a[2] - [int]$a[0]) * $i / $n); $y = [int]([int]$a[1] + ([int]$a[3] - [int]$a[1]) * $i / $n); MMove $v $x $y $btn; Start-Sleep -Milliseconds 25 } }
 function Down($v, $x, $y) { Post $v 0x201 1 ([W]::LP([int]$x, [int]$y)) }
 function Up($v, $x, $y) { Post $v 0x202 0 ([W]::LP([int]$x, [int]$y)) }
 function Key($v, $vk, $up) { if ($up) { Post $v 0x101 ([int]$vk) ([W]::KeyLP([uint32]$vk, $true)) } else { Post $v 0x100 ([int]$vk) ([W]::KeyLP([uint32]$vk, $false)) } }
@@ -84,7 +94,7 @@ switch ($Cmd) {
     # silence (audio_device's runs_silent says why there).
     $env:ANICEL_SILENT = '1'
     $before = [W]::GetForegroundWindow()
-    $appPid = [W]::Start($exe, $null, 0); Set-Content $pidFile $appPid
+    $appPid = [W]::Start($exe, $hand, 0); Set-Content $pidFile $appPid
     if (-not (Test-MayTakeFocus)) {
       # CREATE_NO_WINDOW: the watcher shows nothing either.
       [W]::Start("$PSHOME\powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSCommandPath`" watch $appPid", 0x08000000) | Out-Null
@@ -144,8 +154,13 @@ switch ($Cmd) {
         'rclick'{ MMove $v $a[0] $a[1] 0; Post $v 0x204 2 ([W]::LP([int]$a[0], [int]$a[1])); Start-Sleep -Milliseconds 60; Post $v 0x205 0 ([W]::LP([int]$a[0], [int]$a[1])) }
         'dbl'   { MMove $v $a[0] $a[1] 0; Down $v $a[0] $a[1]; Up $v $a[0] $a[1]; Start-Sleep -Milliseconds 80; Post $v 0x203 1 ([W]::LP([int]$a[0], [int]$a[1])); Up $v $a[0] $a[1] }
         'drag'  { MMove $v $a[0] $a[1] 0; Down $v $a[0] $a[1]; Start-Sleep -Milliseconds 150
-                  $n = 12; for ($i = 1; $i -le $n; $i++) { $x = [int]([int]$a[0] + ([int]$a[2] - [int]$a[0]) * $i / $n); $y = [int]([int]$a[1] + ([int]$a[3] - [int]$a[1]) * $i / $n); MMove $v $x $y 1; Start-Sleep -Milliseconds 25 }
-                  Start-Sleep -Milliseconds 150; Up $v $a[2] $a[3] }
+                  Held $v $a 1; Start-Sleep -Milliseconds 150; Up $v $a[2] $a[3] }
+        'down'  { MMove $v $a[0] $a[1] 0; Down $v $a[0] $a[1] }
+        'hold'  { Held $v $a 1 }
+        'up'    { Up $v $a[0] $a[1] }
+        'cclick'{ $at = [W]::LP([int]$a[0], [int]$a[1]); Post $v 0x200 8 $at; Start-Sleep -Milliseconds 30; Post $v 0x201 9 $at; Start-Sleep -Milliseconds 80; Post $v 0x202 8 $at }
+        'mdrag' { MMove $v $a[0] $a[1] 0; Post $v 0x207 0x10 ([W]::LP([int]$a[0], [int]$a[1])); Start-Sleep -Milliseconds 120
+                  Held $v $a 0x10; Start-Sleep -Milliseconds 120; Post $v 0x208 0 ([W]::LP([int]$a[2], [int]$a[3])) }
         'wheel' { $pt = New-Object W+POINT; $pt.X = [int]$a[0]; $pt.Y = [int]$a[1]; [W]::ClientToScreen($v, [ref]$pt) | Out-Null
                   Post $v 0x20A ([int]$a[2] -shl 16) ([W]::LP($pt.X, $pt.Y)) }
         'key'   { foreach ($vk in $a) { Key $v ([int]$vk) $false }; Start-Sleep -Milliseconds 50; [array]::Reverse($a); foreach ($vk in $a) { Key $v ([int]$vk) $true } }

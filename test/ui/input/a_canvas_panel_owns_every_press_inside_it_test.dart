@@ -494,11 +494,13 @@ void main() {
                 viewport: CanvasViewport(),
                 presses: RowBoxPresses.handles,
                 onCancelled: () {},
-                cross: (
-                  at: CanvasPoint(x: 100, y: 80),
-                  value: CanvasPoint(x: 100, y: 80),
-                  landing: (changed: (_) {}, committed: committed.add),
-                ),
+                crosses: [
+                  (
+                    at: CanvasPoint(x: 100, y: 80),
+                    value: CanvasPoint(x: 100, y: 80),
+                    landing: (changed: (_) {}, committed: committed.add),
+                  ),
+                ],
               ),
             ),
           ),

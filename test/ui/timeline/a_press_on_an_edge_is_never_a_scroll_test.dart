@@ -2,17 +2,18 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_cut_end_handle.dart';
-import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart';
 import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_policy.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_run_end_handles.dart';
@@ -200,40 +201,48 @@ void main() {
     expect(gripBegins, isEmpty);
   });
 
-  testWidgets('🚨the WIDGET grip takes a finger too — no device is sent to the '
-      'scroller from a control', (tester) async {
+  testWidgets('🚨the edge of a span takes a finger too — no device is sent to '
+      'the scroller from a control', (tester) async {
     final begins = <TimelineBlockEdge>[];
     final controller = await pumpInAScroller(
       tester,
-      Center(
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: TimelineBlockEdgeGrip(
-            layer: Layer(id: const LayerId('layer-a'), name: 'a', frames: []),
-            blockStartIndex: 0,
-            blockOrdinal: 0,
-            edge: TimelineBlockEdge.end,
-            geometry: testFrameGeometry(
-              frameCellExtent: 48,
-              frameEndIndexExclusive: 10,
-            ),
-            callbacks: TimelineCommaDragCallbacks(
-              onBegin: (_, _, edge) {
-                begins.add(edge);
-                return true;
-              },
-              onUpdate: (_) {},
-              onEnd: () {},
-              onCancel: () {},
-            ),
+      SizedBox(
+        height: 52,
+        child: TimelineFrameCellsRow(
+          layer: Layer(
+            id: const LayerId('cam'),
+            name: 'CAM',
+            kind: LayerKind.instruction,
+            frames: const [],
+            timeline: const {},
+            instructions: const {
+              0: InstructionEvent(instructionId: 'pan', length: 2),
+            },
+          ),
+          drawnFrameCount: 24,
+          geometry: testFrameGeometry(
+            frameCellExtent: 48,
+            frameEndIndexExclusive: 8,
+          ),
+          crossAxisExtent: 52,
+          exposureStateForLayer: stateFor,
+          onSelectLayer: (_) {},
+          onSelectFrame: (_) {},
+          commaDrag: TimelineCommaDragCallbacks(
+            onBegin: (_, _, edge) {
+              begins.add(edge);
+              return true;
+            },
+            onUpdate: (_) {},
+            onEnd: () {},
+            onCancel: () {},
           ),
         ),
       ),
     );
     await pullDown(
       tester,
-      tester.getCenter(find.byType(TimelineBlockEdgeGrip)),
+      timelineRowChromeCenter(tester, 'cam', 'block-edge-grip-end-cam-0'),
       PointerDeviceKind.touch,
     );
     expect(controller.offset, 0);

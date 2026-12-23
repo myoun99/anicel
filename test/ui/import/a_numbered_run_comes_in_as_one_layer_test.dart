@@ -7,7 +7,7 @@
 //
 // F-392 (10-17): 「그냥 A면 이라는거 없이 숫자면 연속되도록」 · 「중간에
 // 해상도 다른거만나면 항목으로서 독립시키도록」 — a run is the pictures named
-// the same but for their last number (`pictureRunOf`), as far as they hold
+// the same but for their last number (`PictureRunsAmong`), as far as they hold
 // one size, and it lands the way an animated picture does: one layer, a
 // picture the one before it showed folding into that one's exposure.
 import 'dart:io';
@@ -251,6 +251,34 @@ void main() {
     expect(added.single.name, 'walk');
     expect([for (final frame in added.single.frames) frame.name], ['1', '2']);
   });
+
+  // 🗣️(판단 = 관제 2026-12-22): 6 and 6a to 6i on a studio's column, of which
+  // 6e came in as a row of its own, 6's 연출 correction (검증/서피스).
+  for (final (where, side, cels) in [
+    ('in the run', 4, ['6c', '6d', '6e']),
+    ('and where another size keeps it alone', 8, ['6e']),
+  ]) {
+    testWidgets('🎯a corrector\'s letter that comes next of its number is a '
+        'cel\'s — $where', (tester) async {
+      final files = (await tester.runAsync(
+        () async => [
+          for (final (index, name) in ['C6c', 'C6d', 'C6e'].indexed)
+            await writeSolidPng(
+              tempDir,
+              '$name.png',
+              rgba: (0x10 + index) << 24 | 0x2233FF,
+              width: name == 'C6e' ? side : 4,
+              height: name == 'C6e' ? side : 4,
+            ),
+        ],
+      ))!;
+      final s = await open(tester, [files.last]);
+      final landed = (await place(tester, s)).single;
+      expect(landed.name, 'C');
+      expect(landed.mark.revise, isNull);
+      expect([for (final frame in landed.frames) frame.name], cels);
+    });
+  }
 
   testWidgets('🚨a picture of another size stops the run: each side of it '
       'comes in as its own layer, and it alone (F-392: 「중간에 해상도 '
@@ -576,6 +604,7 @@ void main() {
     final files = await writeFolder(tester);
     final s = await open(tester, [files['A1']!]);
     await keepImportSpan(tester, 2, 2);
+    await rasterizeNone(tester);
 
     expect(nameOf(tester, files['A1']!), 'A2');
     expect(
@@ -642,10 +671,10 @@ void main() {
     expect(answerable(), isTrue);
     await tester.tap(bake);
     await tester.pumpAndSettle();
-    expect(cellText(tester, 'bake', files['A1']!), AppText.strings.commonOn);
+    expect(cellText(tester, 'bake', files['A1']!), AppText.strings.commonOff);
     await tester.tap(bake);
     await tester.pumpAndSettle();
-    expect(cellText(tester, 'bake', files['A1']!), AppText.strings.commonOff);
+    expect(cellText(tester, 'bake', files['A1']!), AppText.strings.commonOn);
   });
 
   // 🗣️F-637 (유저 2026-12-02: 「사진1장 임포트시 일단 임포트되고 등록되고

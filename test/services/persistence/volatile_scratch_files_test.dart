@@ -35,6 +35,25 @@ void main() {
     );
   });
 
+  // 🗣️(판단 = 관제 2026-12-22): 「칸 이름의 폴더 위가 숫자뿐이면(컷 번호) 세지
+  // 않고 그 위 하나를 묻는다」 — a studio's 05_仕上げ/14/A.
+  test('🎯the folder over a picture\'s is asked past a cut\'s number: one, and '
+      'nothing further', () {
+    for (final (path, above) in [
+      ('/s/05_仕上げ/A/A1.tga', '05_仕上げ'),
+      ('/s/05_仕上げ/14/A/A1.tga', '05_仕上げ'),
+      ('/s/05_仕上げ/１４/A/A1.tga', '05_仕上げ'),
+      ('/s/05_仕上げ/c14/A/A1.tga', 'c14'),
+      ('/s/05_仕上げ/2/14/A/A1.tga', '2'),
+      ('14/A/A1.tga', null),
+    ]) {
+      expect(SessionScratch.personsFoldersOf(path), (
+        folder: 'A',
+        above: above,
+      ), reason: path);
+    }
+  });
+
   test('what was written reads back byte for byte', () async {
     final payload = Uint8List.fromList([1, 2, 3, 250, 0, 99]);
     final path = (await VolatileScratchFiles.write(payload))!;

@@ -336,6 +336,14 @@ class TrackSeWindow {
   ) => track.copyWith(
     anchorPoint: _taken(track.anchorPoint, placeValues, lane),
     position: _taken(track.position, placeValues, lane),
+    positionX: switch (track.halves) {
+      final halves? => _taken(halves.x, numberValues, lane),
+      null => null,
+    },
+    positionY: switch (track.halves) {
+      final halves? => _taken(halves.y, numberValues, lane),
+      null => null,
+    },
     scale: _taken(track.scale, scaleValues, lane),
     rotation: _taken(track.rotation, numberValues, lane),
     opacity: _taken(track.opacity, numberValues, lane),

@@ -102,18 +102,19 @@ void main() {
         edge: TimelineBlockEdge.start,
         delta: -10,
       ),
-      -3,
-      reason: 'the three cells in front are empty, and x is down to one',
+      -4,
+      reason: 'the three cells in front are empty, and x before them goes',
     );
   });
 
   test("a SELECTION's lead edge grows into the same ghosts the same way", () {
     final koma = _Koma({0: _d('x', 1), 4: _d('y', 1, startEdge: holdMark)});
 
-    final after = koma.controller.leadEdgeLayerForBlock(
+    final after = koma.controller.packedLayerForBlock(
       layer: koma.layer,
       blockStartIndex: 4,
-      delta: -3,
+      pull: 3,
+      reach: 1,
     )!;
 
     expect(koma.realBlocks(after), {0: ('x', 1), 1: ('y', 4)});

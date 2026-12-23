@@ -192,4 +192,7 @@ const _readsNoToolsModifier = <String, String>{
       '(F-714-Q4\'s why)',
   'lib/src/ui/widgets/field_slider.dart':
       'a slider\'s fine step under Shift',
+  'lib/src/ui/widgets/typed_numbers.dart':
+      'a digit under Ctrl or Alt is a shortcut\'s, and not typed into the '
+      'window\'s number (I-238)',
 };

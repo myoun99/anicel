@@ -228,7 +228,7 @@ class BoxOnScreen {
     final handles = scaleHandles;
     final hit = boxPressAt(
       local,
-      anchor: viewport.canvasToViewportOffset(box.affine.anchorCanvas),
+      crosses: [viewport.canvasToViewportOffset(box.affine.anchorCanvas)],
       handles: [
         for (final point in points) viewport.canvasToViewportOffset(point),
         for (final handle in handles) _scaleHandleViewport(handle, box),

@@ -134,6 +134,23 @@ void main() {
     expect(session.commits.single.instructions, {0: span(10), 12: span(3)});
   });
 
+  // I-237 (유저 2026-12-22), the way back's mirror.
+  test('the START edge pulled forward past the span in front takes it', () {
+    final session = open(
+      layer: transitionRow({0: span(4), 4: span(6), 12: span(3)}),
+      edge: TimelineBlockEdge.start,
+    );
+
+    session.drag!.update(-4);
+    expect(inFlight(session.preview)!.instructions, {
+      0: span(10),
+      12: span(3),
+    });
+
+    session.drag!.commit();
+    expect(session.commits.single.instructions, {0: span(10), 12: span(3)});
+  });
+
   test('commit lands ONE step with its own description, from the drag\'s '
       'stored after-state', () {
     final session = open();

@@ -406,7 +406,7 @@ void main() {
     expect(keyedAt3(), {maskCenterId});
     await tester.pump();
     expectAt(canvas.box!.pose.center, at(1100, 800));
-    expectAt(canvas.box!.cross!.at, at(1100, 800));
+    expectAt(canvas.box!.crosses.single.at, at(1100, 800));
     s.undo();
     await tester.pump();
 

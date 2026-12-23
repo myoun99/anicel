@@ -406,7 +406,7 @@ List<Widget> layerRailLeadingCells({
 /// I-1: the column the report named 「타임시트버튼이든 뭐 그런것들」. The
 /// claim goes on at the RAIL, not inside the button.
 ///
-/// [attachArrowPlacement] non-null is the attach row's arrow; otherwise
+/// [attachArrow] non-null is the attach row's arrow; otherwise
 /// the toggle when [layerCarriesTimesheetToggle], else null (the slot
 /// stays reserved and empty). A host that hands in no [onToggle] mounts no
 /// toggle on the row.
@@ -414,13 +414,13 @@ Widget? layerRailTimesheetCell({
   required String keyPrefix,
   required Layer layer,
   required ValueChanged<LayerId>? onToggle,
-  AttachedPlacement? attachArrowPlacement,
+  LayerAttachArrow? attachArrow,
 }) {
-  if (attachArrowPlacement != null) {
+  if (attachArrow != null) {
     return LayerAttachArrowCell(
       keyPrefix: keyPrefix,
-      idValue: '${layer.id}',
-      placement: attachArrowPlacement,
+      layer: layer,
+      arrow: attachArrow,
     );
   }
   if (onToggle == null || !layerCarriesTimesheetToggle(layer)) {

@@ -55,6 +55,7 @@ class DocumentPreviewPanel extends StatefulWidget {
     this.face,
     this.bottomBarLeading = const <Widget>[],
     this.flip,
+    this.warning,
   });
 
   /// What this panel's keys are named under — `<prefix>-page`,
@@ -101,6 +102,11 @@ class DocumentPreviewPanel extends StatefulWidget {
   /// What one finger does: flips through what the host steps, or — with
   /// none — moves the page.
   final PreviewFlip? flip;
+
+  /// Why the page stood on has no picture to come
+  /// ([BrushCanvasPanel.warning]) — null while it has one, or waits for it.
+  /// ⛔With one the panel says no wait: nothing is on its way.
+  final Widget? warning;
 
   @override
   State<DocumentPreviewPanel> createState() => _DocumentPreviewPanelState();
@@ -188,6 +194,7 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
       transport: widget.transport,
       documentName: document == null ? null : widget.documentName,
       documentAbsent: widget.documentAbsent,
+      warning: widget.warning,
       contentOverride: (context, viewport) =>
           _content(context, viewport, document),
     );
@@ -213,6 +220,7 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
         ),
         if (document != null &&
             face == null &&
+            widget.warning == null &&
             widget.pagesAndRun.rasters.imageOf(widget.page) == null)
           Positioned.fill(
             child: StandsOnTheStage(

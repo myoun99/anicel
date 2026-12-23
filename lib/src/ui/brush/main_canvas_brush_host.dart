@@ -30,7 +30,8 @@ import '../../services/command.dart';
 import '../../services/brush_frame_edit_session_store.dart';
 import '../../services/brush_frame_store.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
-import '../../services/canvas_color_sampler.dart' show CanvasColourSampler;
+import '../../services/canvas_color_sampler.dart'
+    show CanvasColourSamplerOpener;
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_flood_fill.dart' show FillRange, FillRangeAt;
 import '../../services/canvas_selection_region.dart';
@@ -82,6 +83,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.standShown,
     this.viewportOverlayBuilder,
     this.viewportControlsBuilder,
+    this.warning,
     this.viewportUnderlayBuilder,
     this.activeStrokeOverlayModel,
     this.interactiveContentOpacity = 1.0,
@@ -92,7 +94,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.fitFocusRect,
     this.autoFrame,
     this.unframedFit,
-    this.sampleColorAt,
+    this.openColourSampler,
     this.paperColor = ProjectBackground.defaultPaperArgb,
     this.paperNone = false,
     this.onPaperColorChanged,
@@ -227,6 +229,9 @@ class MainCanvasBrushHost extends StatefulWidget {
   final Widget Function(BuildContext context, CanvasViewport viewport)?
   viewportControlsBuilder;
 
+  /// Forwarded to [BrushCanvasPanel.warning].
+  final Widget? warning;
+
   /// Forwarded to [BrushCanvasPanel]: painted under the interactive canvas
   /// (paper + layers below the active one) — or, in merged mode, the whole
   /// composite tree with the active layer inside it.
@@ -281,7 +286,7 @@ class MainCanvasBrushHost extends StatefulWidget {
 
   /// Forwarded to [BrushCanvasPanel]: the P5 eyedropper's composite sampler
   /// and pick handlers, and the P6 fill dab builder.
-  final CanvasColourSampler? sampleColorAt;
+  final CanvasColourSamplerOpener? openColourSampler;
 
   /// R28 #9 pass-through: the canvas paper (project) and the pasteboard,
   /// with their commit handlers.
@@ -713,6 +718,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       standShown: widget.standShown,
       viewportOverlayBuilder: widget.viewportOverlayBuilder,
       viewportControlsBuilder: widget.viewportControlsBuilder,
+      warning: widget.warning,
       viewportUnderlayBuilder: widget.viewportUnderlayBuilder,
       activeStrokeOverlayModel: widget.activeStrokeOverlayModel,
       interactiveContentOpacity: widget.interactiveContentOpacity,
@@ -723,7 +729,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       fitFocusRect: widget.fitFocusRect,
       autoFrame: widget.autoFrame,
       unframedFit: widget.unframedFit,
-      sampleColorAt: widget.sampleColorAt,
+      openColourSampler: widget.openColourSampler,
       paperColor: widget.paperColor,
       paperNone: widget.paperNone,
       onPaperColorChanged: widget.onPaperColorChanged,

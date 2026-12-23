@@ -148,7 +148,7 @@ void main() {
     await _standOnTransformHeader(tester);
     final box = tester.widget<RowTransformBox>(find.byType(RowTransformBox));
     expect(box.move, isNotNull, reason: 'the box: position, scale, rotation');
-    expect(box.cross, isNotNull, reason: 'and the anchor\'s cross with it');
+    expect(box.crosses, hasLength(1), reason: 'and the anchor\'s cross with it');
     // F-222 ②: a blank cel's box is the canvas — the transform tool's rule
     // for a picture with nothing in it — so the position is still grabbed
     // where the crosshair used to stand alone.

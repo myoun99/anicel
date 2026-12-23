@@ -168,7 +168,7 @@ void main() {
     testWidgets('the anchor stands where the folder shows it, and lands back '
         'through it', (tester) async {
       final session = await standOnTheRowsTransform(tester, movedRight);
-      final cross = boxOf(tester).cross!;
+      final cross = boxOf(tester).crosses.single;
       expectPoint(
         cross.at,
         CanvasPoint(x: centre.x + 200, y: centre.y),

@@ -48,6 +48,7 @@ void main() {
     'noticeLayerNotDrawable': (s) => s.noticeLayerNotDrawable,
     'noticeLayerHidden': (s) => s.noticeLayerHidden,
     'noticeEditAttachOwner': (s) => s.noticeEditAttachOwner,
+    'noticeAttachNotSynced': (s) => s.noticeAttachNotSynced,
     'commonCancel': (s) => s.commonCancel,
     'commonYes': (s) => s.commonYes,
     'commonNo': (s) => s.commonNo,
@@ -106,6 +107,7 @@ void main() {
     'recordNothingRecording': (s) => s.recordNothingRecording,
     'recordTakeEmpty': (s) => s.recordTakeEmpty,
     'recordPlacementFailed': (s) => s.recordPlacementFailed,
+    'recordKeptInPool': (s) => s.recordKeptInPool,
     'recordDroppedFramesTemplate': (s) => s.recordDroppedFramesTemplate,
     'audioGainLabel': (s) => s.audioGainLabel,
     'audioPanLabel': (s) => s.audioPanLabel,
@@ -142,6 +144,9 @@ void main() {
     'frameNameConflictBody': (s) => s.frameNameConflictBody,
     'linkedPasteConflictBody': (s) => s.linkedPasteConflictBody,
     'frameNameConflictListHeading': (s) => s.frameNameConflictListHeading,
+    'keyNameConflictTitle': (s) => s.keyNameConflictTitle,
+    'keyNameConflictBody': (s) => s.keyNameConflictBody,
+    'keyNameConflictListHeading': (s) => s.keyNameConflictListHeading,
     'rulerMarkerNewTitle': (s) => s.rulerMarkerNewTitle,
     'rulerMarkerEditTitle': (s) => s.rulerMarkerEditTitle,
     'rulerMarkerTextLabel': (s) => s.rulerMarkerTextLabel,
@@ -198,6 +203,8 @@ void main() {
     'cameraPathAroundPlayhead': (s) => s.cameraPathAroundPlayhead,
     'cameraPathTickEvery': (s) => s.cameraPathTickEvery,
     'cameraPathAround': (s) => s.cameraPathAround,
+    'fxSettings': (s) => s.fxSettings,
+    'motionPath': (s) => s.motionPath,
     'convertLinkedCutTitle': (s) => s.convertLinkedCutTitle,
     'convertLinkedCutBodyTemplate': (s) => s.convertLinkedCutBodyTemplate,
     'convertLinkedCutTargetLabel': (s) => s.convertLinkedCutTargetLabel,
@@ -483,6 +490,7 @@ void main() {
     'workLogo': (s) => s.workLogo,
     'workCover': (s) => s.workCover,
     'staffWorker': (s) => s.staffWorker,
+    'namesUsed': (s) => s.namesUsed,
     'sheetVisibleBoxes': (s) => s.sheetVisibleBoxes,
     'sheetStretchLineAction': (s) => s.sheetStretchLineAction,
     'sheetStretchLineCell': (s) => s.sheetStretchLineCell,
@@ -813,8 +821,10 @@ void main() {
     'imSettingsGoInPlace': (s) => s.imSettingsGoInPlace,
     'imSettingsUnreadable': (s) => s.imSettingsUnreadable,
     'settingsRowSheetLaying': (s) => s.settingsRowSheetLaying,
+    'imIntoBlankCels': (s) => s.imIntoBlankCels,
     'imOntoOpenCut': (s) => s.imOntoOpenCut,
     'imOntoNumberedCut': (s) => s.imOntoNumberedCut,
+    'imOntoLinkedCut': (s) => s.imOntoLinkedCut,
     'imRowsNotOnSheetLeave': (s) => s.imRowsNotOnSheetLeave,
     'imRowsNotOnSheetHide': (s) => s.imRowsNotOnSheetHide,
     'imRowsNotOnSheetDelete': (s) => s.imRowsNotOnSheetDelete,
@@ -1007,6 +1017,7 @@ void main() {
     'imKeepExplain': (s) => s.imKeepExplain,
     'imReferenceExplain': (s) => s.imReferenceExplain,
     'imLinkNeedsAPath': (s) => s.imLinkNeedsAPath,
+    'imKeepSuffix': (s) => s.imKeepSuffix,
     'imOptions': (s) => s.imOptions,
     'imBundle': (s) => s.imBundle,
     'imPictureAndSound': (s) => s.imPictureAndSound,
@@ -1388,6 +1399,9 @@ void main() {
     'tlTransformGroup': (s) => s.tlTransformGroup,
     'tlLaneAnchorPoint': (s) => s.tlLaneAnchorPoint,
     'tlLanePosition': (s) => s.tlLanePosition,
+    'tlLanePositionX': (s) => s.tlLanePositionX,
+    'tlLanePositionY': (s) => s.tlLanePositionY,
+    'tlLaneTellApart': (s) => s.tlLaneTellApart,
     'tlLaneScale': (s) => s.tlLaneScale,
     'tlLaneRotation': (s) => s.tlLaneRotation,
     'tlLaneOpacity': (s) => s.tlLaneOpacity,
@@ -1457,6 +1471,8 @@ void main() {
     'tlDropOutOfFolder': (s) => s.tlDropOutOfFolder,
     'tlDropAttachSyncedTemplate': (s) => s.tlDropAttachSyncedTemplate,
     'tlDropAttachFreeTemplate': (s) => s.tlDropAttachFreeTemplate,
+    'tlAttachSynced': (s) => s.tlAttachSynced,
+    'tlAttachFree': (s) => s.tlAttachFree,
     'tlDropDetachAttach': (s) => s.tlDropDetachAttach,
     'tlAttachDropsFxTitle': (s) => s.tlAttachDropsFxTitle,
     'tlAttachDropsFxBody': (s) => s.tlAttachDropsFxBody,
@@ -1624,6 +1640,29 @@ void main() {
             'missing from the $language table — or held by another table '
             'and read by nobody',
       );
+    }
+  });
+
+  test('no other table holds a Korean letter', () {
+    // ↩️The window that links two cuts said 「원본 승리」 in English, French
+    // and Chinese (found 2026-12-20, writing the sixth table).
+    final source = File('lib/src/ui/text/app_strings.dart').readAsStringSync();
+    final tables = {
+      for (final table in RegExp(
+        r'static const _(\w+)Values = <String, String>\{(.*?)\n  \};',
+        dotAll: true,
+      ).allMatches(source))
+        table.group(1)!: table.group(2)!,
+    };
+    final hangul = RegExp('[가-힣]+');
+    expect(hangul.hasMatch(tables['ko']!), isTrue, reason: '⛔premise');
+    for (final MapEntry(key: language, value: table) in tables.entries) {
+      if (language == AppLanguage.ko.name) continue;
+      final words = table
+          .split('\n')
+          .where((line) => !line.trimLeft().startsWith('//'))
+          .expand((line) => hangul.allMatches(line).map((it) => it[0]!));
+      expect(words, isEmpty, reason: language);
     }
   });
 

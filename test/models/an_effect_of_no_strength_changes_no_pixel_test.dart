@@ -27,6 +27,10 @@ void main() {
       'amount': 0,
       'type': 1,
     }),
+    'a tint of no amount, white mapped to red': fx(EffectKind.tint, {
+      'amountToTint': 0,
+      'mapWhiteTo': 0xFFFF0000 + 0.0,
+    }),
     'a camera lens blur of no radius, its iris turned': fx(
       EffectKind.cameraLensBlur,
       {'blurRadius': 0, 'irisRotation': 30},

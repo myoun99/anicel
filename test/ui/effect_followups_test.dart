@@ -136,38 +136,6 @@ void main() {
   });
 
   group('the adjustment shares across 겸용컷 (user: 액션란은 다 공유)', () {
-    test('the link predicate takes the ACTION rows, the conte row and the '
-        'camera row (F-84)', () {
-      expect(LayerKind.adjustment.linksIntoLinkedCut, isTrue);
-      expect(LayerKind.animation.linksIntoLinkedCut, isTrue);
-      expect(LayerKind.folder.linksIntoLinkedCut, isTrue);
-      // One of each a cut, so they pair by kind (유저 2026-09-11).
-      expect(LayerKind.storyboard.linksIntoLinkedCut, isTrue);
-      expect(LayerKind.camera.linksIntoLinkedCut, isTrue);
-      expect(LayerKind.se.linksIntoLinkedCut, isFalse);
-    });
-
-    test('but 겸용 변경 does NOT relocate it — position is its meaning', () {
-      // 겸용컷 생성 copies a stack wholesale, so every row keeps its place.
-      // A CONVERT unions two different stacks and APPENDS what the other
-      // side lacks, stripped of its folder — which for an adjustment means
-      // grading the whole stack instead of the rows it was scoped to, in
-      // one of the two "shared" cuts.
-      expect(LayerKind.adjustment.joinsLinkedCutConvert, isFalse);
-      expect(LayerKind.adjustment.linksIntoLinkedCut, isTrue);
-      // Every other linking kind joins both paths.
-      for (final kind in LayerKind.values) {
-        if (kind == LayerKind.adjustment) {
-          continue;
-        }
-        expect(
-          kind.joinsLinkedCutConvert,
-          kind.linksIntoLinkedCut,
-          reason: kind.name,
-        );
-      }
-    });
-
     test(
       'only the adjustment MIRRORS its chain — every other row stays local',
       () {

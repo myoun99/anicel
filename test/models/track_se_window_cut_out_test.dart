@@ -348,6 +348,35 @@ void main() {
       );
     });
 
+    test('a Position told apart keeps each half\'s way through the window, '
+        'and an unkeyed half stays unkeyed', () {
+      final x = PropertyTrack<double>(
+        keys: {
+          4: const PropertyKey(0.0, outgoing: EaseSide(influence: 0.6)),
+          48: const PropertyKey(300.0, incoming: EaseSide(influence: 0.2)),
+        },
+      );
+      final out = window
+          .cutOut(
+            seRow(
+              transform: TransformTrack.empty().withPositionHalves((
+                x: x,
+                y: PropertyTrack.empty(),
+              )),
+            ),
+            newFrameId: mint,
+          )
+          .transformTrack
+          .halves!;
+
+      expectEveryKeyInside(out.x);
+      expect(
+        widestMove(x, out.x, doubleKeySpace, number),
+        lessThanOrEqualTo(1e-2),
+      );
+      expect(out.y.isEmpty, isTrue);
+    });
+
     test('the sound\'s Volume and Pan, and the name tag\'s members', () {
       final volume = PropertyTrack<double>(
         keys: {

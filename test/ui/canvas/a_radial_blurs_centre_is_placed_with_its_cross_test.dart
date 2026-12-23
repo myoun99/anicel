@@ -102,7 +102,7 @@ void main() {
       expect(find.byType(ErrorWidget), findsNothing, reason: lane);
       final box = boxOf(tester);
       expect(box.corners, isEmpty, reason: lane);
-      expect(box.cross?.at, CanvasPoint(x: 1170, y: 827), reason: lane);
+      expect(box.crosses.single.at, CanvasPoint(x: 1170, y: 827), reason: lane);
     }
     await wrapUp(tester);
   });
@@ -131,7 +131,7 @@ void main() {
     final at = keys.keyAt(0)!.value;
     expect(at.x - 1170, inInclusiveRange(100 / zoom - 1, 100 / zoom + 1));
     expect(at.y - 827, inInclusiveRange(40 / zoom - 1, 40 / zoom + 1));
-    expect(boxOf(tester).cross?.at, at, reason: 'the cross stands there');
+    expect(boxOf(tester).crosses.single.at, at, reason: 'the cross stands there');
 
     s.undo();
     expect(centreOf(s, row)?.position.isEmpty ?? true, isTrue);

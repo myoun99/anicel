@@ -35,14 +35,14 @@ Future<void> releaseRangeMoveAskingFirst(
     window: AppWaitWindow.working(AppText.strings.pictureTradeTitle),
     blocks: session.rangeMove.picturesTheReleaseTrades,
   );
-  final asked = joins;
-  if (asked == null || !context.mounted) {
+  if (!context.mounted) {
     return;
   }
   await offerLink<CarriedNameJoins>(
     context,
-    asked,
+    joins,
     onConflict: (
+      subject: (_) => LinkSubject.frames,
       lines: (joins) => [
         for (final row in joins)
           ...drawingPlaceLines(

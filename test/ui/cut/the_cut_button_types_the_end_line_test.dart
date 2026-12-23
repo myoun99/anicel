@@ -250,6 +250,7 @@ void main() {
       AppLanguage.ko: '컷 길이',
       AppLanguage.fr: 'Durée du plan',
       AppLanguage.zhHans: '镜头时长',
+      AppLanguage.zhHant: '鏡頭時長',
     };
     expect(named.keys.toList(), AppLanguage.values, reason: 'every language');
     for (final MapEntry(key: language, value: name) in named.entries) {

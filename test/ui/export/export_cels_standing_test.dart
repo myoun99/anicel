@@ -236,6 +236,126 @@ void main() {
       expect(of(one, 'c').state, BooleanMix.off);
     });
 
+    // F-745 (유저 2026-12-22): 「행 on/off해도 블록 개별로 한건 남아있도록」.
+    test('🚨a row switched off writes none of its files, whatever its blocks '
+        'say — a stack\'s by its base, whichever row its drawings are', () {
+      const a = LayerId('a');
+      final own = board(
+        film(),
+        delta: ExportCelsCutDelta()
+            .withCelSkipped(ref('a', '2'), true)
+            .withRowOff(a, true),
+      ).rows;
+      expect(of(own, 'a').state, BooleanMix.off);
+      expect(of(own, 'b').state, BooleanMix.on);
+
+      final rider = ExportCelsCutDelta().withLayerOverride(a, false);
+      final overrides = exportRowSwitched(
+        ExportProjectOverrides().withCelsDelta(cutId, rider),
+        of(board(film(), delta: rider).rows, 'a').sheets,
+        on: false,
+      );
+      expect(overrides.deltaFor(cutId)?.offRows, {a});
+      final off = board(film(), delta: overrides.deltaFor(cutId)).rows;
+      expect(names(of(off, 'a').sheets), ['1', '2'], reason: '⛔premise: A_r\'s');
+      expect(of(off, 'a').state, BooleanMix.off);
+    });
+
+    test('🚨a document\'s row is switched in the delta of each cut it is of, '
+        'and a page turned on in it comes on alone', () {
+      final cut = film();
+      final other = Cut(
+        id: const CutId('other'),
+        name: '302',
+        duration: 8,
+        canvasSize: cut.canvasSize,
+        layers: cut.layers,
+      );
+      ExportDocumentSheet page(Cut of, int page) => ExportDocumentSheet(
+        kind: ExportCelKind.timesheet,
+        listedIn: cut,
+        of: of,
+        named: of.name,
+        page: page,
+        pageCount: 2,
+        fileName: 'TS${of.name}_${page + 1}.png',
+      );
+      final files = [page(cut, 0), page(cut, 1), page(other, 0)];
+      List<bool> off(ExportProjectOverrides overrides) => [
+        for (final file in files)
+          switch (overrides.deltaFor(file.deltaCut)) {
+            final delta? => file.isRowOffIn(delta) || file.isOffIn(delta),
+            null => false,
+          },
+      ];
+
+      // A page the hand turned off is off again when the row comes back.
+      final byHand = exportFileSwitched(
+        ExportProjectOverrides(),
+        files,
+        files[1],
+        off: true,
+      );
+      expect(off(byHand), [false, true, false]);
+      final rowOff = exportRowSwitched(byHand, files, on: false);
+      expect(off(rowOff), [true, true, true]);
+      for (final of in [cut, other]) {
+        expect(rowOff.deltaFor(of.id)?.offDocuments, {ExportCelKind.timesheet});
+      }
+      expect(exportRowSwitched(rowOff, files, on: true), byHand);
+
+      final alone = exportFileSwitched(rowOff, files, files[2], off: false);
+      expect(off(alone), [true, true, false]);
+
+      // One cut's sheet is off as a row — the group was made since — and the
+      // other's stands: a page turned on moves nothing of the other's.
+      final half = ExportProjectOverrides().withCelsDelta(
+        cutId,
+        ExportCelsCutDelta().withDocumentOff(ExportCelKind.timesheet, true),
+      );
+      expect(
+        off(exportFileSwitched(half, files, files[0], off: false)),
+        [false, true, false],
+      );
+    });
+
+    test('a drawing that can be no file keeps its answer through its row\'s '
+        'switch and through a block\'s beside it', () {
+      final rows = board(film()).rows;
+      final [one, ...rest] = of(rows, 'b').sheets.cast<ExportCelSheet>();
+      final refused = ExportCelSheet(
+        cut: one.cut,
+        row: one.row,
+        frame: one.frame,
+        celName: one.celName,
+        word: one.word,
+        refused: ExportCelRefusal.noPicture,
+        look: one.look,
+      );
+      final files = [refused, ...rest];
+      final handed = ExportProjectOverrides().withCelsDelta(
+        cutId,
+        ExportCelsCutDelta()
+            .withCelSkipped(ref('b', '1'), true)
+            .withCelSkipped(ref('b', '2'), true)
+            .withCelSkipped(ref('b', '3'), true),
+      );
+      expect(
+        exportRowSwitched(handed, files, on: true).deltaFor(cutId)?.skippedCels,
+        {ref('b', '1')},
+      );
+      final off = exportRowSwitched(ExportProjectOverrides(), files, on: false);
+      expect(
+        exportFileSwitched(
+          off,
+          files,
+          files[1],
+          off: false,
+        ).deltaFor(cutId)?.skippedCels,
+        {ref('b', '3')},
+      );
+    });
+
     test('a row of a kind that is off is not a row of the list', () {
       final rows = board(film(), spec: const CelsExportSpec(kinds: {})).rows;
       expect(rows, isEmpty);

@@ -364,12 +364,21 @@ class _InteractiveCanvasBuild {
     // An effect that draws its own picture declares ITS box (F-477), and a
     // point its cross (I-132-Q12 b) — on its own switch, as the
     // transform's box is on the transform's ([effectBoxedOn]).
-    final effectBox =
+    final effectBoxLane =
         activeLayer != null &&
             standing is LaneRowAddress &&
-            standing.layerId == activeLayer.id
-        ? effectBoxedOn(activeLayer.effects, standing.laneId)
+            standing.layerId == activeLayer.id &&
+            effectBoxedOn(activeLayer.effects, standing.laneId) != null
+        ? standing.laneId
         : null;
+    final referenceBox =
+        effectBoxLane == null &&
+        _referenceBoxShown(
+          activeLayer,
+          standing,
+          tool,
+          rows: session.activeCutOrNull?.layers ?? const [],
+        );
     final frame = _HostFrame(
       session: session,
       tool: tool,
@@ -377,23 +386,19 @@ class _InteractiveCanvasBuild {
       boxGrabbable: boxGrabbable,
       inkBounds: inkBounds,
       crossGrabbable: crossGrabbable,
-      effectBox: effectBox,
-      referenceBox:
-          effectBox == null &&
-          _referenceBoxShown(
-            activeLayer,
-            standing,
-            tool,
-            rows: session.activeCutOrNull?.layers ?? const [],
-          ),
+      effectBoxLane: effectBoxLane,
+      referenceBox: referenceBox,
       isCameraLayerActive: isCameraLayerActive,
-      pathLane: switch (standingLane) {
-        final lane? => switch (transformPropertyOfLaneId(lane)) {
-          final property? when walksAPath(property) => property,
-          _ => null,
-        },
-        null => null,
-      },
+      // Where the box that moves their keys is, and nowhere else.
+      pathLanes:
+          activeLayer != null &&
+              standing is LaneRowAddress &&
+              standing.layerId == activeLayer.id &&
+              (effectBoxLane != null ||
+                  referenceBox ||
+                  manipulators.isNotEmpty)
+          ? canvasPathLanesOn(standing.laneId, activeLayer.effects)
+          : const [],
     );
     final colourEdit = ColourEditRows(session);
     final host = MainCanvasBrushHost(
@@ -434,7 +439,7 @@ class _InteractiveCanvasBuild {
       // is not (I-37 · F-329).
       transformCelsUnderfootChanges: Listenable.merge([
         session.frameRangeSelection,
-        _state._frameTurnedTo,
+        _state._frameTurned,
       ]),
       // F-293: the cut tool's stamp lands where 픽셀 붙여넣기 lands — the
       // ground is read by the one that reads it for the paste.
@@ -564,18 +569,35 @@ class _InteractiveCanvasBuild {
       // gap state never offers (requireActiveCut = backstop).
       // A cel the canvas holds something open over reads as it shows it —
       // held, not landed, while a held eyedropper picks ([HeldCels]).
-      sampleColorAt: (point, held) => sampleCompositeColor(
-        cut: session.requireActiveCut,
-        frameIndex: session.currentFrameIndex,
-        surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
-        held: held,
-        point: point,
-        paperColor: planes.shownPlanes.paper.paintedArgb,
-        source:
-            _state.widget.eyedropperSource?.value ??
-            CanvasReadSource.display,
-        activeLayerId: session.activeLayer?.id,
-      ),
+      // The cut as the canvas shows it, the edit in flight with it
+      // ([cutShowingDragPreview]) and the V row's fx over it — as they are
+      // when the reading is opened ([CanvasColourSamplerOpener]). ↩️It read
+      // the cut as written: with a colour window open, a colour turned in it
+      // was on the screen and a pick there gave the one before it
+      // (검증/서피스 2026-12-22) — and never the V row's fx.
+      openColourSampler: () {
+        final cut = cutShowingDragPreview(
+          session.requireActiveCut,
+          session.dragPreview.value,
+        );
+        final frameIndex = session.currentFrameIndex;
+        final overTheCut = session.editingCanvas.cutEffectsAtThePlayhead;
+        final paper = planes.shownPlanes.paper.paintedArgb;
+        final source =
+            _state.widget.eyedropperSource?.value ?? CanvasReadSource.display;
+        final activeLayerId = session.activeLayer?.id;
+        return (point, held) => sampleCompositeColor(
+          cut: cut,
+          frameIndex: frameIndex,
+          overTheCut: overTheCut,
+          surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
+          held: held,
+          point: point,
+          paperColor: paper,
+          source: source,
+          activeLayerId: activeLayerId,
+        );
+      },
       // BOTH stage colors are PROJECT data now (R3b): they go out
       // in exports, so they undo with everything else — the
       // pasteboard's app-state era (R28 #9) survives only as the
@@ -771,6 +793,7 @@ class _InteractiveCanvasBuild {
       viewportControlsBuilder: _isPlaybackActive
           ? (context, viewport) => _state._runLayer(session)
           : (context, viewport) => _controls(context, viewport, frame),
+      warning: _isPlaybackActive ? null : _warning(session),
       // 🚨T28-c: while playback owns the content a press only stops it, so no
       // tool takes the press — the same flag swaps the content in below.
       toolInputEnabled: !_isPlaybackActive,
@@ -847,11 +870,11 @@ class _InteractiveCanvasBuild {
               // picture, as a drag does.
               builder: (context, _) => ValueListenableBuilder<ShiageView>(
                 valueListenable: session.shiageView,
-                // The frame the canvas turned to, where a step hands the
-                // host back as it was ([_FrameRetargetScope]).
-                builder: (context, _, _) => ValueListenableBuilder<int>(
-                  valueListenable: _state._frameTurnedTo,
-                  builder: (context, _, _) => build(context),
+                // The canvas turned to another frame, where a step hands
+                // the host back as it was ([_FrameRetargetScope]).
+                builder: (context, _, _) => ListenableBuilder(
+                  listenable: _state._frameTurned,
+                  builder: (context, _) => build(context),
                 ),
               ),
             ),
@@ -1319,8 +1342,8 @@ class _InteractiveCanvasBuild {
           if (editing && session.shiageView.value.gaps)
             _gapMarks(viewport, frame),
 
-          if (frame.pathLane case final property? when editing)
-            _state._rowPath(frame, property, viewport, _canvasSize),
+          if (editing && frame.pathLanes.isNotEmpty)
+            _state._rowPathsOver(frame, viewport, _canvasSize),
           if (editing) _state._cameraPath(frame, viewport),
           if (editing && _cameraOverlayVisible)
             _state._cameraOverlay(frame.session, viewport),
@@ -1356,38 +1379,43 @@ class _InteractiveCanvasBuild {
   /// handles are the edges then, and a row's box under them would take the
   /// presses that are theirs.
   ///
-  /// The camera path settings say which handles of a path a box wears
-  /// (`_EditorCanvasAreaState._pathTangents`), whichever row's box it is.
-  ///
-  /// Over them, the warning of a picture of this frame that would not read
-  /// (`UnreadCelsPill` — -Q6 a), under the paper.
+  /// The camera's path settings say which handles of its path its box
+  /// wears, and the fx's which any other row's does
+  /// (`_EditorCanvasAreaState._pathTangents`).
   Widget _controls(
     BuildContext context,
     CanvasViewport viewport,
     _HostFrame frame,
   ) => ShownWithThePicture(
     shown: frame.session.playheadCursors.shown,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        ListenableBuilder(
-          listenable: Listenable.merge([
-            frame.session.canvasAdjust,
-            CameraPathSettings.settings,
-          ]),
-          builder: (context, _) =>
-              _canvasAdjust(context, viewport, frame) ??
-              _followingDragAndRun(
-                frame.session,
-                (context) => _rowBox(viewport, frame),
-              ),
-        ),
-        UnreadCelsPill(
-          session: frame.session,
-          viewport: viewport,
-          canvasSize: _canvasSize,
-        ),
-      ],
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        frame.session.canvasAdjust,
+        CameraPathSettings.settings,
+        CameraPathSettings.ofFx,
+      ]),
+      builder: (context, _) =>
+          _canvasAdjust(context, viewport, frame) ??
+          _followingDragAndRun(
+            frame.session,
+            (context) => _rowBox(viewport, frame),
+          ),
+    ),
+  );
+
+  /// The warning of a picture of this frame that would not read
+  /// ([UnreadCelsPill] — -Q6 a), with the picture it is of.
+  Widget _warning(EditorSessionManager session) => keptWhileSame<Symbol, Object>(
+    _state._canvasKept,
+    #warning,
+    (ByIdentity(session), _canvasSize),
+    () => ShownWithThePicture(
+      shown: session.playheadCursors.shown,
+      child: UnreadCelsPill(
+        session: session,
+        turned: _state._frameTurned,
+        canvasSize: _canvasSize,
+      ),
     ),
   );
 
@@ -1472,7 +1500,7 @@ class _InteractiveCanvasBuild {
     if (frame.referenceBox) {
       return _state._referenceBox(frame, viewport, _canvasSize);
     }
-    if (frame.effectBox != null) {
+    if (frame.effectBoxLane != null) {
       return _state._effectBox(frame, viewport, _canvasSize);
     }
     final layer = frame.activeLayer;
@@ -1562,10 +1590,10 @@ class _HostFrame {
     required this.boxGrabbable,
     required this.inkBounds,
     required this.crossGrabbable,
-    required this.effectBox,
+    required this.effectBoxLane,
     required this.referenceBox,
     required this.isCameraLayerActive,
-    required this.pathLane,
+    required this.pathLanes,
   });
 
   final EditorSessionManager session;
@@ -1588,12 +1616,11 @@ class _HostFrame {
   /// file it shows, where its reference says (`_referenceBoxShown`).
   final bool referenceBox;
 
-  /// The effect of the active row the canvas's box drives, and the lane
-  /// whose keys it moves — a cel number's letters, while its header or
-  /// where it stands is stood on (F-477), a point's cross while its lane
-  /// or its header is (I-132-Q12 b) — [effectBoxedOn]; null on every other
-  /// lane.
-  final ({LayerEffect effect, String lane})? effectBox;
+  /// The lane of the active row's effect stood on, where the canvas's box
+  /// is that effect's ([effectBoxedOn]) — a cel number's letters, while its
+  /// header or where it stands is stood on (F-477), a point's cross while
+  /// its lane or its header is (I-132-Q12 b); null on every other lane.
+  final String? effectBoxLane;
 
   /// The active layer's ink at the playhead, while [boxGrabbable] or
   /// [crossGrabbable] — null on a cel that shows nothing.
@@ -1601,21 +1628,9 @@ class _HostFrame {
   inkBounds;
   final bool isCameraLayerActive;
 
-  /// The active layer's lane one stands on, where its keys walk a path —
-  /// its position or its anchor point — and the box that moves its keys
-  /// is: its path is drawn, and its handles worked (I-89-Q9). Null on any
-  /// other lane.
-  final TransformPropertyId? pathLane;
-
-  /// Which presses on the canvas the row's box takes: every one, or its
-  /// cross, corners and a path's knobs alone ([RowTransformBox.presses]).
-  ///
-  /// 🗣️F-222-box-Q4 「선택 · 잘라내기만 빼고 모든 도구」: standing on the
-  /// row, the box takes the empty canvas under every tool but the two that
-  /// draw an area on it — a selection is not stopped by the kind of row
-  /// you stand on.
-  RowBoxPresses get boxPresses =>
-      tool == CanvasTool.select || tool == CanvasTool.cut
-      ? RowBoxPresses.handles
-      : RowBoxPresses.viewport;
+  /// The active layer's lanes whose paths are drawn, and their handles
+  /// worked, while the lane one stands on is ([canvasPathLanesOn],
+  /// I-89-Q9) — where the box that moves their keys is. Empty on a lane
+  /// that shows none.
+  final List<String> pathLanes;
 }

@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_work_marks.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -35,11 +37,16 @@ void main() {
 
   Offset same(Offset point) => point;
 
-  List<SheetMark> marksOf(CameraPath path) => cameraPathMarks(
+  List<SheetMark> marksOf(
+    CameraPath path, {
+    CameraMarkSizes at = sizes,
+    List<Rect> written = const [],
+  }) => cameraPathMarks(
     path,
     place: same,
-    sizes: sizes,
+    sizes: at,
     layer: SheetPaintLayer.picture,
+    written: written,
   ).toList();
 
   List<SheetWords> wordsIn(Iterable<SheetMark> marks) =>
@@ -52,6 +59,46 @@ void main() {
       expect(actual[index].dy, closeTo(point.dy, 1e-9), reason: '#$index');
     }
   }
+
+  group('told apart into its X and its Y', () {
+    final halves = (
+      x: PropertyTrack<double>()
+          .withKey(0, 0)
+          .withKey(10, 100)
+          .withKey(20, 200),
+      y: PropertyTrack<double>().withKey(10, 0).withKey(20, 100),
+    );
+    test('🎯it is the path the two walk together: a point on every frame '
+        'either is keyed on, and between them where the two stand', () {
+      final path = CameraPath.ofHalves(halves, rest: p(7, 7))!;
+      expect([for (final key in path.keys) key.frameIndex], [0, 10, 20]);
+      expectPoints(
+        [for (final key in path.keys) key.corners.single],
+        const [Offset.zero, Offset(100, 0), Offset(200, 100)],
+      );
+      expectPoints(path.frameAt(15), const [Offset(150, 50)]);
+    });
+
+    test('a half with no key walks at rest, on the cut\'s own frames', () {
+      final path = CameraPath.ofHalves(
+        (x: halves.x, y: PropertyTrack.empty()),
+        rest: p(7, 9),
+        axisOffset: 4,
+      )!;
+      expect(path.firstFrame, -4);
+      expectPoints(path.frameAt(1), const [Offset(50, 9)]);
+    });
+
+    test('two that move nothing walk none', () {
+      expect(
+        CameraPath.ofHalves(
+          (x: PropertyTrack<double>().withKey(3, 5), y: PropertyTrack.empty()),
+          rest: p(0, 0),
+        ),
+        isNull,
+      );
+    });
+  });
 
   test('its keys stand at their values, and between them it is where the '
       'lane takes it at that time — one trail, through every frame and the '
@@ -191,6 +238,124 @@ void main() {
     expect(frame.slot.right, closeTo(-2, 1e-9), reason: 'above-left');
     expect(frame.slot.bottom, closeTo(-2, 1e-9));
     expect((frame.h, frame.v), (SheetAlign.end, SheetAlign.end));
+  });
+
+  test('a label beside a cross where another path\'s word stands goes across '
+      'from it, off its own path, and its frame into a third quarter; a word '
+      'written elsewhere moves nothing', () {
+    final own = wordsIn(marksOf(pathOf(lane)));
+    final across = wordsIn(
+      marksOf(pathOf(lane), written: [own[0].slot]),
+    );
+    expect(own[0].slot.topLeft, const Offset(4, 4), reason: 'below-right');
+    expect(across[0].slot.bottomRight, const Offset(-4, -4));
+    expect((across[0].h, across[0].v), (SheetAlign.end, SheetAlign.end));
+    expect(across[2].slot, own[2].slot, reason: 'the last key stands far off');
+    // The middle key's label, below-left of it, would cover the word's last
+    // four points: it goes where it covers none of it.
+    expect(own[1].slot.overlaps(own[0].slot), isTrue, reason: 'the premise');
+    expect(across[1].slot.overlaps(own[0].slot), isFalse);
+
+    // A path that leaves through the quarter across: it stands above and
+    // right, on neither that path nor the word's line.
+    final back = wordsIn(
+      marksOf(
+        pathOf(
+          PropertyTrack<CanvasPoint>()
+              .withKey(0, p(0, 0))
+              .withKey(10, p(-100, -100))
+              .withKeyName(0, 'A'),
+        ),
+        written: [own[0].slot],
+      ),
+    );
+    expect(back[0].slot.bottomLeft, const Offset(4, -4));
+    // A word's side of the cross before the path: above and left of one
+    // whose path leaves below and right, a label stands below and left.
+    final under = wordsIn(
+      marksOf(
+        pathOf(
+          PropertyTrack<CanvasPoint>()
+              .withKey(0, p(0, 0))
+              .withKey(10, p(100, 100)),
+        ),
+        written: [across[0].slot],
+      ),
+    );
+    expect(under[0].slot.topRight, const Offset(-4, 4));
+    final frame = wordsIn(
+      cameraPathTicks(
+        pathOf(lane.withKeyName(0, 'A')),
+        place: same,
+        every: 100,
+        playhead: 0,
+        arm: 3,
+        width: 1.1,
+        labelSize: 10,
+        labelGap: 2,
+        layer: SheetPaintLayer.picture,
+        written: [own[0].slot],
+      ),
+    ).single;
+    expect(frame.text, '1f');
+    expect(frame.slot.bottomLeft, const Offset(2, -2), reason: 'above-right');
+  });
+
+  test('an anchor\'s path is told from a position\'s: every key\'s cross in a '
+      'ring of its colour, and its crosses in time in colours of their own', () {
+    List<SheetStroke> ringsIn(List<SheetMark> marks) => [
+      for (final mark in marks)
+        if (mark is SheetStroke && mark.closed) mark,
+    ];
+    expect(ringsIn(marksOf(pathOf(lane))), isEmpty);
+    final rings = ringsIn(marksOf(pathOf(lane), at: sizes.ringed));
+    expect([for (final ring in rings) ring.argb], [
+      cameraInArgb,
+      cameraBetweenArgb,
+      cameraOutArgb,
+    ]);
+    for (final (index, at) in const [
+      Offset.zero,
+      Offset(100, 0),
+      Offset(200, 100),
+    ].indexed) {
+      for (final point in rings[index].points) {
+        expect((point - at).distance, closeTo(5 + 1.6, 1e-9));
+      }
+    }
+
+    Set<int> inksOf(CameraPathLook look) => {
+      for (final mark in cameraPathTicks(
+        pathOf(lane),
+        place: same,
+        every: 4,
+        playhead: 8,
+        arm: 3,
+        width: 1.1,
+        labelSize: 10,
+        labelGap: 2,
+        layer: SheetPaintLayer.picture,
+        look: look,
+      ))
+        if (mark is SheetStroke) mark.argb,
+    };
+    expect(inksOf(CameraPathLook.own), {
+      cameraTickPastArgb,
+      cameraBetweenArgb,
+      cameraTickAheadArgb,
+    });
+    for (final look in [CameraPathLook.next, CameraPathLook.anchor]) {
+      expect(inksOf(look), {
+        look.tickPastArgb,
+        cameraBetweenArgb,
+        look.tickAheadArgb,
+      });
+      expect(
+        inksOf(look).intersection(inksOf(CameraPathLook.own)),
+        {cameraBetweenArgb},
+        reason: 'the frame it stands on alone is inked alike',
+      );
+    }
   });
 
   test('a lane whose frames run ahead of the cut\'s — a track-SE row\'s — '

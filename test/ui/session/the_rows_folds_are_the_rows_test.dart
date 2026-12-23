@@ -340,7 +340,13 @@ void main() {
     );
 
     s.standing.standOn(
-      (cut: const CutId('a'), layer: const LayerId('a-under'), frame: 0),
+      (
+        cut: const CutId('a'),
+        layer: const LayerId('a-under'),
+        lane: null,
+        rail: null,
+        frame: 0,
+      ),
     );
 
     expect(s.activeLayerId, const LayerId('a-under'));
@@ -412,7 +418,13 @@ void main() {
     );
 
     s.standing.standOn(
-      (cut: const CutId('a'), layer: const LayerId('a-under'), frame: 0),
+      (
+        cut: const CutId('a'),
+        layer: const LayerId('a-under'),
+        lane: null,
+        rail: null,
+        frame: 0,
+      ),
     );
 
     expect(s.activeLayerId, const LayerId('a-under'));

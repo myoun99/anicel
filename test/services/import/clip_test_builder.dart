@@ -236,6 +236,75 @@ Uint8List _section(String name, List<int> fields) => (BytesBuilder()
       ..add(fields))
     .toBytes();
 
+/// A `LightTableInfo` — one entry of [put] an item, as three files of the
+/// user's and sixteen saved for it held them (2026-12-22): a table with
+/// none is 15 bytes, one with one picture 393.
+Uint8List lightTableInfoBytes(
+  List<({String layer, bool itself, String file})> put,
+) {
+  List<int> count(int n) => switch (n) {
+    0 => const [0],
+    < 256 => [1, n],
+    _ => [2, n >> 8, n & 0xff],
+  };
+  List<int> text(String text) {
+    final bytes = utf8.encode(text);
+    return [...count(bytes.length), ...bytes];
+  }
+
+  List<int> yes(bool on) => [0x11, 1, if (on) 1 else 0];
+  List<int> real(double value) => [
+    0x15,
+    8,
+    ...(ByteData(8)..setFloat64(0, value)).buffer.asUint8List(),
+  ];
+  List<int> record(int items, List<int> body) => [
+    ...count(1),
+    ...text('typename'),
+    0x06,
+    ...text(''),
+    ...count(items),
+    ...body,
+  ];
+  List<int> entry(({String layer, bool itself, String file}) one) {
+    final said = <String, List<int>>{
+      'halfcolor': yes(false),
+      'clearonregist': yes(one.itself),
+      'opacity': [0x13, 2, 1, 0],
+      'linkfilepath': [0x06, ...text(one.file)],
+      'visible': yes(true),
+      'rotation': real(0),
+      'linklayerid': [0x06, ...text('0' * 36)],
+      'scalex': real(100),
+      'scaley': real(100),
+      'rotatecenterx': real(1170),
+      'isselfmirror': yes(one.itself),
+      'rotatecentery': real(827),
+      'centerx': real(1170),
+      'centery': real(827),
+      'usedrawcolor': yes(false),
+      'referlayerid': [0x06, ...text(one.layer)],
+    };
+    return record(said.length, [
+      for (final MapEntry(:key, :value) in said.entries) ...[
+        ...text(key),
+        ...value,
+      ],
+    ]);
+  }
+
+  return Uint8List.fromList(
+    record(put.length, [
+      for (final one in put)
+        if (entry(one) case final body) ...[
+          0x49,
+          ..._be32(body.length),
+          ...body,
+        ],
+    ]),
+  );
+}
+
 /// A layer's `LayerEffectInfo` in the shape one sample's held (memory
 /// `csp-clip-format-notes` §2 — s12, 10-17): every record it had, each
 /// setting at the sample's value — CLIP STUDIO's defaults, so a word read

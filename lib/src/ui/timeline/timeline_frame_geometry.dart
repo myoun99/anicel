@@ -222,13 +222,16 @@ class TimelineFrameGeometry {
     viewportMainExtent: viewExtentPx,
     cellExtent: frameCellExtent,
     frameStartIndex: frameStartIndex,
-    frameEndIndexExclusive: rowDrawsItsWindow(bucket)
-        ? _noEnd
-        : frameEndIndexExclusive,
+    frameEndIndexExclusive: rowDrawsTo(bucket),
   );
 
+  /// Where what a ROW draws off [bucket] is cut along the axis
+  /// ([rowDrawnFrames]): where the axis ends, for a row with no window.
+  int rowDrawsTo(ValueListenable<int>? bucket) =>
+      rowDrawsItsWindow(bucket) ? noEnd : frameEndIndexExclusive;
+
   /// A frame no axis reaches.
-  static const int _noEnd = 1 << 30;
+  static const int noEnd = 1 << 30;
 
   /// Whether a row draws under [other] what it draws under this
   /// ([timelineFrameDrawing]): every field it is drawn by — and where the
@@ -236,10 +239,15 @@ class TimelineFrameGeometry {
   ///
   /// 🗣️a-live-dock-frame-costs-a-whole-draw-Q8 (유저 2026-11-07): a row
   /// with a window draws its window, not what the axis' end clips
-  /// ([rowDrawnFrames]). Nothing a row draws stands past the end —
-  /// 🔬the runway a drag past it grows held no pixel of any kind of row
-  /// (animation · image · SE · camera · direction, before and after) — so
-  /// the end a drag grows repaints no row.
+  /// ([rowDrawnFrames]) — so the end a drag grows repaints no row: what it
+  /// brings into view the row has drawn already.
+  ///
+  /// ⛔So nothing a row draws may be read off the axis' end. ↩️It said
+  /// 「nothing a row draws stands past the end」 (🔬a cut's own rows, whose
+  /// blocks the axis holds), and a TRACK's row stands past it: an S row
+  /// shows the sounds after the cut's. What a row builds block by block is
+  /// built to the block past the end, and further as the axis reaches it
+  /// (`timelineRowBuiltTo`).
   bool drawsAs(TimelineFrameGeometry other) =>
       other.frameCellExtent == frameCellExtent &&
       other.frameStartIndex == frameStartIndex &&

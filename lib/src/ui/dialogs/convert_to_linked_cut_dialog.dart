@@ -168,6 +168,9 @@ class _PreviewSummary extends StatelessWidget {
             preview.linkingLayerNames,
           ),
         ..._replaced(context),
+        // In the delete window's words: they go, as they go from there.
+        if (preview.replacedEffects.isNotEmpty)
+          _listed(strings.deleteEffectsHeading, preview.replacedEffects),
         if (preview.joiningFrameCount > 0)
           line(
             strings.convertLinkedCutJoiningTemplate.replaceAll(

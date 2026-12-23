@@ -29,86 +29,105 @@ Future<void> showCameraPathSettings(
   required int countingBase,
 }) => showPanelFlyout(
   anchorContext,
-  entries: cameraPathSettingsRows(
-    write,
+  entries: pathSettingsRows(
+    PathSettingsHand.ofCamera(write),
     rulerView: rulerView,
     countingBase: countingBase,
   ),
 );
 
-/// How the canvas shows a camera's path (I-89 ④), as rows of a list: what
-/// it shows, how much of it, the frames apart its time crosses stand and
-/// how far around the playhead it reaches — each written through
-/// [onChanged].
+/// The path settings a list works — the camera's, or the fx's: the [live]
+/// value it reads and what it writes it by ([write]), the [title] its rows
+/// stand under and the [name] their keys begin with.
+class PathSettingsHand {
+  PathSettingsHand.ofCamera(this.write)
+    : live = CameraPathSettings.settings,
+      title = AppText.strings.cameraPath,
+      name = 'camera-path';
+
+  PathSettingsHand.ofFx(this.write)
+    : live = CameraPathSettings.ofFx,
+      title = AppText.strings.motionPath,
+      name = 'fx-path';
+
+  final ValueListenable<CameraPathSettings> live;
+  final ValueChanged<CameraPathSettings> write;
+  final String title;
+  final String name;
+
+  CameraPathSettings get now => live.value;
+
+  /// One of [labels] to choose, the [chosen] one tinted.
+  PanelFlyoutRow _choices<T extends Enum>(
+    String row,
+    Map<T, String> labels,
+    T Function(CameraPathSettings settings) chosen,
+    ValueChanged<T> choose,
+  ) => PanelFlyoutRow(
+    keyValue: '$name-$row',
+    listenable: live,
+    builder: (_) => PillStrip(
+      items: [
+        for (final MapEntry(key: value, value: label) in labels.entries)
+          PillItem(
+            keyValue: '$name-$row-${value.name}',
+            label: label,
+            selected: chosen(now) == value,
+            onTap: () => choose(value),
+          ),
+      ],
+    ),
+  );
+}
+
+/// How the canvas shows a path (I-89 ④), as rows of a list: what it shows,
+/// how much of it, the frames apart its time crosses stand and how far
+/// around the playhead it reaches — each written through [of].
 ///
-/// Each row reads the live value ([CameraPathSettings.settings]) at its
-/// press, so a list left open never writes back a value it opened on.
-List<PanelFlyoutEntry> cameraPathSettingsRows(
-  ValueChanged<CameraPathSettings> onChanged, {
+/// Each row reads the live value ([PathSettingsHand.now]) at its press, so
+/// a list left open never writes back a value it opened on.
+List<PanelFlyoutEntry> pathSettingsRows(
+  PathSettingsHand of, {
   required ValueListenable<FrameRulerView> rulerView,
   required int countingBase,
 }) {
   final strings = AppText.strings;
-  final counts = _CountRows(rulerView, countingBase);
+  final counts = _CountRows(of, rulerView, countingBase);
   return [
-    PanelFlyoutHeader(strings.cameraPath),
-    _choices<CameraPathShow>(
-      'camera-path-show',
+    PanelFlyoutHeader(of.title),
+    of._choices<CameraPathShow>(
+      'show',
       {
         CameraPathShow.off: strings.cameraPathOff,
         CameraPathShow.space: strings.cameraPathSpace,
         CameraPathShow.spaceAndTime: strings.cameraPathSpaceTime,
       },
       (settings) => settings.show,
-      (show) => onChanged(_now.copyWith(show: show)),
+      (show) => of.write(of.now.copyWith(show: show)),
     ),
-    _choices<CameraPathRange>(
-      'camera-path-range',
+    of._choices<CameraPathRange>(
+      'range',
       {
         CameraPathRange.allKeys: strings.cameraPathAllKeys,
         CameraPathRange.aroundPlayhead: strings.cameraPathAroundPlayhead,
       },
       (settings) => settings.range,
-      (range) => onChanged(_now.copyWith(range: range)),
+      (range) => of.write(of.now.copyWith(range: range)),
     ),
     counts.row(
-      'camera-path-tick-every',
+      'tick-every',
       strings.cameraPathTickEvery,
       (settings) => settings.tickEvery,
-      (frames) => onChanged(_now.copyWith(tickEvery: frames)),
+      (frames) => of.write(of.now.copyWith(tickEvery: frames)),
     ),
     counts.row(
-      'camera-path-around',
+      'around',
       strings.cameraPathAround,
       (settings) => settings.around,
-      (frames) => onChanged(_now.copyWith(around: frames)),
+      (frames) => of.write(of.now.copyWith(around: frames)),
     ),
   ];
 }
-
-CameraPathSettings get _now => CameraPathSettings.settings.value;
-
-/// One of [labels] to choose, the [chosen] one tinted.
-PanelFlyoutRow _choices<T extends Enum>(
-  String keyValue,
-  Map<T, String> labels,
-  T Function(CameraPathSettings settings) chosen,
-  ValueChanged<T> choose,
-) => PanelFlyoutRow(
-  keyValue: keyValue,
-  listenable: CameraPathSettings.settings,
-  builder: (_) => PillStrip(
-    items: [
-      for (final MapEntry(key: value, value: label) in labels.entries)
-        PillItem(
-          keyValue: '$keyValue-${value.name}',
-          label: label,
-          selected: chosen(_now) == value,
-          onTap: () => choose(value),
-        ),
-    ],
-  ),
-);
 
 /// The rows that each give a count of frames, read as every length reads
 /// on the rulers' [rulerView] at [countingBase] — the bare count, or its
@@ -119,39 +138,40 @@ PanelFlyoutRow _choices<T extends Enum>(
 /// ↩️These read `12f` in either view — the key labels' `13f` (a FRAME, the
 /// user's own 「프레임이름+f」), not a length's notation.
 class _CountRows {
-  const _CountRows(this.rulerView, this.countingBase);
+  const _CountRows(this.of, this.rulerView, this.countingBase);
 
+  final PathSettingsHand of;
   final ValueListenable<FrameRulerView> rulerView;
   final int countingBase;
 
   /// A count of frames, one at least, named [label]: what [read] says,
   /// turned by a drag, its steps and its pencil into [write].
   PanelFlyoutRow row(
-    String keyValue,
+    String name,
     String label,
     int Function(CameraPathSettings settings) read,
     ValueChanged<int> write,
   ) => PanelFlyoutRow(
-    keyValue: '$keyValue-row',
+    keyValue: '${of.name}-$name-row',
     label: label,
-    listenable: Listenable.merge([CameraPathSettings.settings, rulerView]),
+    listenable: Listenable.merge([of.live, rulerView]),
     builder: (_) => Row(
       mainAxisSize: MainAxisSize.min,
       children: countNumbersJoined([
         for (final number in countNumbersOf(
-          read(_now),
+          read(of.now),
           inSeconds: rulerView.value.seconds,
           countingBase: countingBase,
         ))
           DragValueLabel(
-            keyValue: '$keyValue${number.keySuffix}',
+            keyValue: '${of.name}-$name${number.keySuffix}',
             text: '${number.value}',
             unitsPerPixel: 1 / 8,
             width: 40,
             digitsOnly: true,
             steps: true,
             onDragDelta: (units) => write(
-              math.max(1, read(_now) + (units * number.unit).round()),
+              math.max(1, read(of.now) + (units * number.unit).round()),
             ),
             onEditSubmit: (text) {
               final typed = int.tryParse(text.trim());

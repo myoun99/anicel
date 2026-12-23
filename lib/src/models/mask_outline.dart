@@ -99,15 +99,11 @@ final class MaskPath {
   String toString() => 'MaskPath(${points.length} corners)';
 }
 
-/// A mask path's [KeyValueSpace]: corner by corner ([MaskPath.lerp]). An
-/// auto side reads no share of a way between two outlines — there is no one
-/// line a third falls on.
+/// A mask path's [KeyValueSpace]: corner by corner ([MaskPath.lerp]) — and
+/// no third outline has a place between two of them.
 const KeyValueSpace<MaskPath> maskPathKeySpace = KeyValueSpace(
   lerp: MaskPath.lerp,
-  inverseLerp: _noShare,
 );
-
-double _noShare(MaskPath a, MaskPath b, MaskPath value) => 0;
 
 /// How a mask joins what the masks before it leave of the picture — the
 /// words of its Mode menu, in order, After Effects' own.

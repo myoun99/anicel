@@ -5,6 +5,7 @@
 //! pose lands nothing is left out, and what is refused says why.
 
 use super::*;
+use crate::device::gpu_engine_compiles;
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::composite::tests::{assert_same_at, mix, pixel_at, rig, surface, surface_on};
 use crate::kernels::composite::kept::tests::A_REST_S_FOLDS;
@@ -536,9 +537,14 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert!(last_error().contains("33 keys"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_matrix(plan, 0, matrix.as_ptr()), -1);
         assert!(last_error().contains("no effect chain 0"), "{}", last_error());
+        assert_eq!(gpu_engine_plan_chain_change(plan, 0, [0; 12].as_ptr()), -1);
+        assert!(last_error().contains("no effect chain 0"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_keys(plan, 0, 1), -1);
         assert!(last_error().contains("no key chain 1"), "{}", last_error());
         gpu_engine_plan_chain(plan, 0, 0, 1, 1);
+        assert_eq!(gpu_engine_plan_chain_change(plan, 0, [1 << 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].as_ptr()), -1);
+        assert!(last_error().contains("a colour change word"), "{}", last_error());
+        assert_eq!(gpu_engine_plan_chain_change(plan, 0, [0; 12].as_ptr()), 0);
         let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0, 0);
         assert_eq!(lensed, -1);
         assert!(last_error().contains("no blur map 0"), "{}", last_error());
@@ -1164,6 +1170,31 @@ fn the_chains_made_ready_measure_the_engines_pace() {
     let full = Compiled::full(None, composite.pages.per_pass());
     assert!(composite.passes.charges(full).is_some_and(|charges| charges > 0), "{}", last_error());
     assert!(composite.passes.asked_for().is_empty(), "{:?}", composite.passes.asked_for());
+}
+
+// A bake's engine makes every kernel the app's makes ready with its chains,
+// the probe's among them, and runs none to time it: a kernel it left out
+// would be compiled as the app launches, and on a build machine with no GPU
+// what is timed ended the process (card the-arm64-bake-ends-before-its-
+// test-does, 2026-12-22).
+#[test]
+fn the_chains_a_bake_makes_ready_are_the_apps_and_time_nothing() {
+    let made = |bakes: bool| {
+        let mut engine = an_engine_of_its_own();
+        engine.bakes = bakes;
+        let composite = Composite::new(&engine).expect("its executor");
+        // SAFETY: both are live through the call.
+        unsafe { gpu_engine_composite_chains(&composite, &engine) };
+        let full = Compiled::full(None, composite.pages.per_pass());
+        let timed = (engine.plugin_pace.get().is_some(), composite.passes.charges(full).is_some());
+        let mut compiles = [0; 6];
+        // SAFETY: live, and six words.
+        unsafe { gpu_engine_compiles(&engine, compiles.as_mut_ptr()) };
+        (compiles[0], timed)
+    };
+    let ((baked, bake_timed), (apps, app_timed)) = (made(true), made(false));
+    assert_eq!((bake_timed, app_timed), ((false, false), (true, true)), "{}", last_error());
+    assert_eq!(baked, apps, "a kernel of the app's the bake does not make");
 }
 
 // A plan's chains run alone keep what a plug-in's read of them keeps as a

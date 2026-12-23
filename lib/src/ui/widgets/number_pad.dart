@@ -13,6 +13,7 @@ import 'app_icon_button.dart';
 import 'in_place_edit.dart';
 import 'inline_edit_field.dart';
 import 'selected_text_controller.dart';
+import 'typed_numbers.dart';
 
 /// What a typed number takes besides its digits — which of the pad's keys
 /// stay lit. 🗣️I-134 (유저 2026-10-27): 「-가 존재하는 숫자라면 -넣고 그런식
@@ -148,7 +149,8 @@ class NumberPadCell extends StatelessWidget {
 /// under it ([NumberPadCell], F-683-Q1 b). [controller] holds the number as
 /// the field's text did: what is typed is written into it, then
 /// [onChanged] hears it. The box is the theme's, as a text field draws it,
-/// lit as focused while its pad is open; `<keyValue>-text` is its number.
+/// lit as focused while its pad is open or a digit typed in its window goes
+/// to it ([TypedNumbers]); `<keyValue>-text` is its number.
 class NumberPadField extends StatefulWidget {
   const NumberPadField({
     super.key,
@@ -217,7 +219,8 @@ class _NumberPadFieldState extends State<NumberPadField> {
           decoration: (widget.decoration ?? const InputDecoration())
               .applyDefaults(theme.inputDecorationTheme)
               .copyWith(enabled: widget.enabled),
-          isFocused: _padOpen,
+          isFocused:
+              _padOpen || TypedNumbers.goesTo(context, widget.keyValue),
           isEmpty: widget.controller.text.isEmpty,
           child: Text(
             widget.controller.text,

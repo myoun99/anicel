@@ -91,6 +91,7 @@ class ImportFileSettings {
     this.runIn = 0,
     this.runOut,
     this.intoPool = false,
+    this.fillsBlankCels = true,
     this.imports = true,
   });
 
@@ -106,6 +107,12 @@ class ImportFileSettings {
   /// above the table, so one window could not place one file and register
   /// another.
   final bool intoPool;
+
+  /// Whether its pictures go in the blank cels that are waiting for them
+  /// (`rowOfTheBlankCelsOf`), where the open cut has any, rather than in a
+  /// layer of their own: 🗣️(판단 = 관제 2026-12-22) 「창에서 「새 레이어」로
+  /// 바꿀 수 있다」. Read only where [into] is the open cut.
+  final bool fillsBlankCels;
 
   /// Whether the file's row comes in at all when Import is pressed — the
   /// switch before its name (🗣️F-595 ②, 유저 2026-11-16: 「해제되있으면
@@ -156,7 +163,7 @@ class ImportFileSettings {
   /// Which pictures of a NUMBERED RUN come in — the run's IN/OUT, picked on
   /// the preview's transport as a movie's span is, the run's pictures its
   /// pages; [runOut] null means to the run's last picture. Read only of a
-  /// picture that is part of a run (`pictureRunOf`). Two or more come in as
+  /// picture that is part of a run (`PictureRunsAmong`). Two or more come in as
   /// one layer's frames; one comes in alone.
   ///
   /// 🗣️F-282 (유저 2026-10-09, 시안 ③ · ④): 「연번은 들어갈 범위만(A2–A3) —
@@ -187,6 +194,7 @@ class ImportFileSettings {
     int? runOut,
     bool clearRunOut = false,
     bool? intoPool,
+    bool? fillsBlankCels,
     bool? imports,
   }) => ImportFileSettings(
     mode: mode ?? this.mode,
@@ -202,6 +210,7 @@ class ImportFileSettings {
     runIn: runIn ?? this.runIn,
     runOut: clearRunOut ? null : (runOut ?? this.runOut),
     intoPool: intoPool ?? this.intoPool,
+    fillsBlankCels: fillsBlankCels ?? this.fillsBlankCels,
     imports: imports ?? this.imports,
   );
 
@@ -221,6 +230,7 @@ class ImportFileSettings {
       other.runIn == runIn &&
       other.runOut == runOut &&
       other.intoPool == intoPool &&
+      other.fillsBlankCels == fillsBlankCels &&
       other.imports == imports;
 
   @override
@@ -238,6 +248,7 @@ class ImportFileSettings {
     runIn,
     runOut,
     intoPool,
+    fillsBlankCels,
     imports,
   );
 }
@@ -381,6 +392,12 @@ bool importLandsInANewProject({
 /// frames starts without its sound, which can be turned on (「프레임 영역
 /// 드롭은 끔(켤 수 있음)」).
 ///
+/// 🗣️I-233 (유저 2026-12-21): 「그리고 래스터라이즈 기본값 켬으로」, and of a
+/// movie, whose every frame would be a cel (I-233-Q3, 유저 2026-12-22):
+/// 「그림은 켬, 동영상은 지금처럼 끔」 — a picture is placed as the row's own
+/// pixels until the person says otherwise, a movie as a reference. ↩️Every
+/// file started as a reference.
+///
 /// 🚨THE KIND HAS NO SAY in how a file is kept, and neither has its size:
 /// every file starts on Keep inside, the settings' own default (유저
 /// 2026-09-16: 「파일 크기 어떻든 품기/참조가능으로 바꿨으니 기본값이든
@@ -413,15 +430,20 @@ bool importLandsInANewProject({
 /// with another tool — a deliberate choice, which is exactly what it should
 /// be. (Said of the cut folder's one carry answer until F-429 made its
 /// media rows of their own, 2026-10-21.)
-ImportFileSettings seedImportSettings({ImportLayerSpot? spot}) =>
+ImportFileSettings seedImportSettings({
+  required MediaAssetKind? kind,
+  ImportLayerSpot? spot,
+}) =>
     ImportFileSettings(
+      bake: kind != MediaAssetKind.video,
       movieParts: spot is RowFramesSpot
           ? MovieParts.picture
           : MovieParts.pictureAndSound,
     );
 
-/// Whether the bake question has one answer: frames dropped on a row are
-/// that row's own pixels (08-14 「셀에 떨어뜨리면 항상 굽기」), and an
+/// Whether the bake question has one answer: pictures that become a row's
+/// cels ([ImportLayerSpot.celsOf]) are that row's own pixels (08-14 「셀에
+/// 떨어뜨리면 항상 굽기」), and an
 /// expanded PSD IS its pixels — 「one of them baked means all of them are」
 /// (the user's rule). So is a numbered run whose span keeps two pictures
 /// or more ([together]): a layer's reference names one file, and a run is
@@ -433,7 +455,7 @@ bool importBakeLocked({
   ImportLayerSpot? spot,
   bool together = false,
 }) =>
-    spot is RowFramesSpot ||
+    spot?.celsOf != null ||
     (isPsd && placing && psd == PsdPlaceMode.expand) ||
     (placing && together);
 
@@ -467,7 +489,7 @@ ImportFileSettings resolvedImportSettings(
   ImportLayerSpot? spot,
 
   /// How many pictures the numbered run [settings]' file is part of holds
-  /// (`pictureRunOf`) — null for a file in none.
+  /// (`PictureRunsAmong`) — null for a file in none.
   int? runLength,
 }) {
   final psd = importPsdLocked(spot) ? PsdPlaceMode.merge : settings.psd;

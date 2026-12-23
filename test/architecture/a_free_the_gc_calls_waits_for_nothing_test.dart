@@ -21,7 +21,8 @@ import '../helpers/engine_verbs.dart';
 /// 03:43, on the card: taken as it stands).
 ///
 /// Nor does one a verb handed over unwaited still reads and that counts
-/// nothing — a plan (B1-a, 2026-11-15; the test has why) —, nor one the
+/// nothing — a plan (B1-a, 2026-11-15; the test has why), a screen beneath
+/// the app's window (2026-12-23; the same) —, nor one the
 /// app lets go of by the hundred and that counts nothing — a frame grid's
 /// tile picture (B1, 2026-11-15; the same) —, nor a screen's, which counts
 /// and counts its part off first (「다음 문」, 2026-11-16; the same) —,
@@ -83,7 +84,15 @@ void main() {
     // the UI behind every compose it had just handed over, and nothing it
     // counted is to be counted off as it returns. ⏳브러시/렌더링, the user
     // asleep; theirs to overturn.
-    const readByWhatWasHandedOver = {'gpu_engine_plan_free'};
+    // The screen beneath the app's window is the same (card a-stroke-trails-
+    // three-times-tvpaints, 2026-12-23): what is shown on it is copied there
+    // on the engine's thread, behind the step that draws it
+    // (`GpuUnder.show`), and nothing counts what it holds.
+    // ⏳브러시/렌더링; the user's to overturn.
+    const readByWhatWasHandedOver = {
+      'gpu_engine_plan_free',
+      'gpu_engine_under_free',
+    };
     expect(
       unwaited,
       containsAll(readByWhatWasHandedOver),

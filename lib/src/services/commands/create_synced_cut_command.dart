@@ -23,8 +23,8 @@ import 'transitions_ride_the_cuts.dart';
 /// then keeps it one by): every row of a kind that links linked to the row
 /// it copies — the pictures are one — and the two of them a sync, joining
 /// the source's when it has one. Unlike a 겸용 cut ([CreateLinkedCutCommand])
-/// nothing starts over: the length, the timing, the camera's keys and the
-/// direction rows are the source's.
+/// nothing starts over: the length, the timing and the camera's keys are the
+/// source's.
 ///
 /// It takes its room as every cut landing in front of others does — THE one
 /// insertion ([projectWithCutInserted]) — in this command's own write, so

@@ -10,7 +10,8 @@ enum AppLanguage {
   ja,
   ko,
   fr,
-  zhHans;
+  zhHans,
+  zhHant;
 
   String toJson() => name;
 
@@ -20,6 +21,7 @@ enum AppLanguage {
     'ko' => AppLanguage.ko,
     'fr' => AppLanguage.fr,
     'zhHans' => AppLanguage.zhHans,
+    'zhHant' => AppLanguage.zhHant,
     _ => throw FormatException('Unknown app language: $value'),
   };
 
@@ -31,37 +33,54 @@ enum AppLanguage {
     AppLanguage.ko => '한국어',
     AppLanguage.fr => 'Français',
     AppLanguage.zhHans => '简体中文',
+    AppLanguage.zhHant => '繁體中文',
   };
 
-  /// The ISO 639 code a device names this language by.
+  /// What the usage statistics call this language.
   ///
-  /// ⚠️Every Chinese reads 简体 (F-157): it is the one Chinese the app
-  /// speaks, and a reader of either script reads it better than English —
-  /// my call, on the user's 「그런부분은 알아서 맡기고」.
+  /// ⚠️简体 stays the plain `zh` it was counted under while it was the one
+  /// Chinese the app spoke.
   String get languageCode => switch (this) {
     AppLanguage.en => 'en',
     AppLanguage.ja => 'ja',
     AppLanguage.ko => 'ko',
     AppLanguage.fr => 'fr',
     AppLanguage.zhHans => 'zh',
+    AppLanguage.zhHant => 'zh-Hant',
   };
 
-  /// The language a device that prefers [languageCodes] — in its own order,
-  /// ISO 639 codes — reads the app in: the first of them the app speaks, or
-  /// the program default when it speaks none of them.
+  /// The language a device that prefers [languageTags] — in its own order,
+  /// as the platform writes them (`ko-KR`, `zh-Hant-TW`) — reads the app in:
+  /// the first of them the app speaks, or the program default when it speaks
+  /// none of them.
   ///
   /// 🚨F-157 (유저 2026-09-17): 「앱 기본 언어 설정값, 디바이스? 의 언어 설정
   /// 기준으로」.
-  static AppLanguage forDevice(Iterable<String> languageCodes) {
-    for (final code in languageCodes) {
-      for (final language in values) {
-        if (language.languageCode == code) {
-          return language;
-        }
+  static AppLanguage forDevice(Iterable<String> languageTags) {
+    for (final tag in languageTags) {
+      if (_spokenTo(tag) case final language?) {
+        return language;
       }
     }
     return const AppLanguageSettings().programLanguage;
   }
+
+  static AppLanguage? _spokenTo(String tag) {
+    final [code, ...rest] = tag.split(RegExp('[-_]'));
+    if (code == 'zh') {
+      return _readsTraditional(rest) ? AppLanguage.zhHant : AppLanguage.zhHans;
+    }
+    return values.where((it) => it.languageCode == code).firstOrNull;
+  }
+
+  /// Whether a Chinese whose tag goes on with [subtags] is the traditional
+  /// one: its script says so, or — where it names none — its place does.
+  ///
+  /// 🗣️I-230 (유저 2026-12-20: 「대만 유저를 위해 중국어 번체? … 추가하고싶음」).
+  /// ↩️F-157 gave every Chinese 简体, the one the app spoke then.
+  static bool _readsTraditional(List<String> subtags) =>
+      !subtags.contains('Hans') &&
+      subtags.any(const {'Hant', 'TW', 'HK', 'MO'}.contains);
 }
 
 /// The two language settings together (UI-R10 #7). Defaults follow the
@@ -80,13 +99,13 @@ class AppLanguageSettings {
   });
 
   /// What an app whose user has saved no language speaks on a device that
-  /// prefers [languageCodes] (F-157): the program in the device's
+  /// prefers [languageTags] (F-157): the program in the device's
   /// ([AppLanguage.forDevice]), the notation at its default. One answer
   /// for the launch, before its first frame, and for the session's restore
   /// after it.
-  factory AppLanguageSettings.ofDevice(Iterable<String> languageCodes) =>
+  factory AppLanguageSettings.ofDevice(Iterable<String> languageTags) =>
       AppLanguageSettings(
-        programLanguage: AppLanguage.forDevice(languageCodes),
+        programLanguage: AppLanguage.forDevice(languageTags),
       );
 
   /// What the APP UI reads in (coverage rolls out incrementally — strings

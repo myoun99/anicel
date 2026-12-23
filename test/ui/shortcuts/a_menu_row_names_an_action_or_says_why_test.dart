@@ -164,6 +164,7 @@ const ledger = <String, Why>{
   "timeline/timeline_bar_menus.dart | 'fx-presets'": Why.aSecondLevel,
   "timeline/timeline_bar_menus.dart | 'fx-of-sound'": Why.aSecondLevel,
   "timeline/timeline_bar_menus.dart | 'fx-of-picture'": Why.aSecondLevel,
+  "timeline/timeline_bar_menus.dart | 'fx-settings'": Why.aSecondLevel,
   "timeline/timeline_bar_menus.dart | 'fx-category-\${category.name}'":
       Why.aSecondLevel,
   "timeline/timeline_bar_menus.dart | 'fx-plugins-of-device'":

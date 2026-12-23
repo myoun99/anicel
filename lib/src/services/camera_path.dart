@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter/foundation.dart' show listEquals;
 
@@ -11,7 +11,12 @@ import '../models/key_range_move.dart' show transformKeyAgreedNames;
 import '../models/property_track.dart';
 import '../models/sheet_marks.dart';
 import '../models/sheet_paint_layer.dart';
-import '../models/transform_track.dart' show pathKeySpace;
+import '../models/transform_track.dart'
+    show
+        PositionHalves,
+        pathKeySpace,
+        positionHalvesAt,
+        positionKeysPutTogether;
 import 'camera_frame_corners.dart';
 
 /// One key of a camera's path: its frame on the canvas, the colour its place
@@ -92,33 +97,57 @@ class CameraPath {
     PropertyTrack<CanvasPoint> lane, {
     int axisOffset = 0,
   }) {
-    final keys = lane.keys;
-    if (keys.length < 2) {
-      return null;
-    }
-    final first = keys.values.first.value;
-    if (keys.values.every((key) => key.value == first)) {
+    return _ofPoints(
+      lane.keys,
+      (time, first) => lane.resolveAtTime(
+        time: time,
+        orElse: () => first,
+        space: pathKeySpace,
+      ),
+      axisOffset: axisOffset,
+    );
+  }
+
+  /// A layer's position told apart into its X and its Y, as the path the two
+  /// walk together ([ofLane]) — a point on every frame either is keyed on,
+  /// called by the name the halves keyed there agree on. A half with no key
+  /// stands at [rest]'s. It is seen, as After Effects shows it, and bent by
+  /// no handle: neither half's keys walk a path.
+  static CameraPath? ofHalves(
+    PositionHalves halves, {
+    required CanvasPoint rest,
+    int axisOffset = 0,
+  }) {
+    return _ofPoints(
+      positionKeysPutTogether(halves, rest: rest),
+      (time, _) => positionHalvesAt(halves, time, () => rest),
+      axisOffset: axisOffset,
+    );
+  }
+
+  /// The path through the points [keys] stand at — [at] a time between them
+  /// where the walk is, handed the first key's place. Null where they walk
+  /// nowhere.
+  static CameraPath? _ofPoints(
+    Map<int, PropertyKey<CanvasPoint>> keys,
+    CanvasPoint Function(double time, CanvasPoint first) at, {
+    required int axisOffset,
+  }) {
+    final first = keys.values.firstOrNull?.value;
+    if (first == null || keys.values.every((key) => key.value == first)) {
       return null;
     }
     Offset pointOf(CanvasPoint value) => Offset(value.x, value.y);
     return CameraPath._(
-      (time) => [
-        pointOf(
-          lane.resolveAtTime(
-            time: time + axisOffset,
-            orElse: () => first,
-            space: pathKeySpace,
-          ),
-        ),
-      ],
+      (time) => [pointOf(at(time + axisOffset, first))],
       [
-        for (final (index, MapEntry(key: frame, :value))
+        for (final (index, MapEntry(key: frame, value: key))
             in keys.entries.indexed)
           (
             frameIndex: frame - axisOffset,
-            corners: [pointOf(value.value)],
+            corners: [pointOf(key.value)],
             role: CameraKeyRole.at(index, keys.length),
-            name: value.name,
+            name: key.name,
           ),
       ],
     );
@@ -219,7 +248,8 @@ class CameraPath {
 /// either side of it (I-89-Q9).
 ///
 /// [place] lays a point of the path on the surface. Only the frames [from]
-/// to [to] are written, where a surface keeps to some.
+/// to [to] are written, where a surface keeps to some. [written] are the
+/// words its points' labels keep clear of ([cameraCrossLabel]).
 Iterable<SheetMark> cameraPathMarks(
   CameraPath path, {
   required Offset Function(Offset point) place,
@@ -227,6 +257,7 @@ Iterable<SheetMark> cameraPathMarks(
   required SheetPaintLayer layer,
   int? from,
   int? to,
+  Iterable<Rect> written = const [],
 }) {
   final first = math.max(path.firstFrame, from ?? path.firstFrame);
   final last = math.min(path.lastFrame, to ?? path.lastFrame);
@@ -248,6 +279,7 @@ Iterable<SheetMark> cameraPathMarks(
     sizes: sizes,
     layer: layer,
     crossed: true,
+    written: written,
   );
 }
 
@@ -273,8 +305,9 @@ List<Offset> _eitherSide(
 /// 유저 2026-10-10: 「시간 표시가 지금 동그란 점인데 동일한 십자가로 … 점은
 /// 1f2f3f 정하는게아니라 커스텀으로」): one at the camera's centre every
 /// [every] frames counted from the cut's first, square to its frame there —
-/// grey where the [playhead] has passed, blue where it is yet to go, in ink
-/// where it stands. A key wears its own cross where a tick would fall.
+/// in [look]'s colours where the [playhead] has passed and where it is yet
+/// to go — grey and blue — and in ink where it stands. A key wears its own
+/// cross where a tick would fall.
 ///
 /// Each wears the frame it stands on beside it, in its colour, off the way
 /// the path runs ([cameraCrossLabel]: 유저 2026-10-12 「궤도 십자가? 보이는
@@ -287,7 +320,7 @@ List<Offset> _eitherSide(
 /// frame, unless it is named, and then the frame takes the next free
 /// quarter.
 ///
-/// [place], [from] and [to] as [cameraPathMarks] takes them.
+/// [place], [from], [to] and [written] as [cameraPathMarks] takes them.
 Iterable<SheetMark> cameraPathTicks(
   CameraPath path, {
   required Offset Function(Offset point) place,
@@ -298,8 +331,10 @@ Iterable<SheetMark> cameraPathTicks(
   required double labelSize,
   required double labelGap,
   required SheetPaintLayer layer,
+  CameraPathLook look = CameraPathLook.own,
   int? from,
   int? to,
+  Iterable<Rect> written = const [],
 }) sync* {
   SheetWords frameBeside(
     int frame,
@@ -317,6 +352,7 @@ Iterable<SheetMark> cameraPathTicks(
     gap: labelGap,
     layer: layer,
     after: after,
+    written: written,
   );
   final first = math.max(path.firstFrame, from ?? path.firstFrame);
   final last = math.min(path.lastFrame, to ?? path.lastFrame);
@@ -330,11 +366,7 @@ Iterable<SheetMark> cameraPathTicks(
       continue;
     }
     final corners = [for (final corner in path.frameAt(frame)) place(corner)];
-    final argb = frame < playhead
-        ? cameraTickPastArgb
-        : frame > playhead
-        ? cameraTickAheadArgb
-        : cameraBetweenArgb;
+    final argb = look.tickArgbAt(frame, playhead: playhead);
     yield* cameraCrossMarks(
       corners,
       at: cameraFrameCentre(corners),

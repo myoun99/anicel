@@ -215,6 +215,22 @@ void main() {
       );
     });
 
+    test('a position told apart arrives on it half by half', () {
+      final halves = window
+          .displayLayer(
+            withRotation(const {}).copyWith(
+              transformTrack: TransformTrack.empty().withPositionHalves((
+                x: PropertyTrack<double>().withKey(4, 1).withKey(14, 2),
+                y: PropertyTrack<double>().withKey(20, 3),
+              )),
+            ),
+          )
+          .transformTrack
+          .halves!;
+      expect(halves.x, PropertyTrack<double>().withKey(2, 2));
+      expect(halves.y, PropertyTrack<double>().withKey(8, 3));
+    });
+
     // The clone is what the RAIL shows. The value an earlier cut's key holds
     // into this cut is read off the track's row instead (F-102) — pinned in
     // test/ui/session/se_row_keys_live_on_the_track_in_every_cut_test.dart.

@@ -30,7 +30,7 @@ void main() {
   );
   tearDown(() => session.dispose());
 
-  /// Two seconds at the conform's 80 buckets a second: 48 frames at 24.
+  /// Two seconds at 80 buckets a second: 48 frames at 24.
   final twoSeconds = AudioPeaks(
     bucketsPerSecond: 80,
     peaks: Float32List.fromList([

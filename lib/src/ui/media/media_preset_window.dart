@@ -17,6 +17,7 @@ import '../timeline/layer_label_controls.dart'
     show layerKindDisplayName, layerKindIcon;
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
+import '../widgets/used_name_field.dart';
 import 'media_asset_kind_icon.dart';
 import 'media_pool_pictures.dart';
 
@@ -60,6 +61,7 @@ class MediaPresetWindow extends StatefulWidget {
     this.picture,
     this.pictures,
     this.spanEditor,
+    this.usedNames = const [],
   });
 
   final MediaAsset asset;
@@ -77,6 +79,10 @@ class MediaPresetWindow extends StatefulWidget {
   /// Null leaves start and end out — a test, or a host with nothing to
   /// play the file through.
   final MediaSpanEditor? spanEditor;
+
+  /// Who has spoken in the project so far, for a sound's tag to be picked
+  /// from (`speakersUsedIn`).
+  final List<String> usedNames;
 
   @override
   State<MediaPresetWindow> createState() => _MediaPresetWindowState();
@@ -156,17 +162,27 @@ class _MediaPresetWindowState extends State<MediaPresetWindow> {
     );
   }
 
+  static const _nameKey = ValueKey<String>('media-preset-name');
+
   /// The window's fields: the name — a sound's tag — then a sound's words
   /// or a picture's kind and fit, then the span.
   Widget _fields(AppStrings strings) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      AppWindowTextField(
-        label: _sound ? strings.seNameLabel : strings.commonNameField,
-        fieldKey: const ValueKey<String>('media-preset-name'),
-        controller: _name,
-      ),
+      if (_sound)
+        UsedNameField(
+          label: strings.seNameLabel,
+          fieldKey: _nameKey,
+          controller: _name,
+          used: widget.usedNames,
+        )
+      else
+        AppWindowTextField(
+          label: strings.commonNameField,
+          fieldKey: _nameKey,
+          controller: _name,
+        ),
       const SizedBox(height: 12),
       if (_sound)
         AppWindowTextField(

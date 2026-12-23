@@ -111,7 +111,7 @@ fn composited() -> Composited {
 }
 
 /// Each free, by its name, and a box of its own made and let go of.
-fn frees() -> [(&'static str, fn(&'static str)); 45] {
+fn frees() -> [(&'static str, fn(&'static str)); 46] {
     [
         ("gpu_engine_close", |name| {
             gives_back(name, first_engine().clone().boxed(), gpu_engine_close)
@@ -138,6 +138,16 @@ fn frees() -> [(&'static str, fn(&'static str)); 45] {
             // SAFETY: the engine is live.
             let made = unsafe { gpu_engine_shown_new(first_engine()) };
             gives_back_unwaited(name, made, gpu_engine_shown_free)
+        }),
+        ("gpu_engine_under_free", |name| {
+            #[cfg(windows)]
+            {
+                let (made, _window) = crate::platform::under::tests::beneath_a_window(first_engine());
+                gives_back_unwaited(name, first_engine().hands(made), crate::platform::under::gpu_engine_under_free)
+            }
+            // Elsewhere none is ever made.
+            #[cfg(not(windows))]
+            let _ = name;
         }),
         ("gpu_engine_mask_free", |name| {
             // SAFETY: the engine is live, and the bytes hold the mask's one.

@@ -214,7 +214,13 @@ void main() {
     // An undo's walk lands on the row inside the folder, then on the row
     // riding the base — in the 겸용 cut.
     r.s.standing.standOn(
-      (cut: r.linked, layer: r.twinOf(r.inFolder), frame: 0),
+      (
+        cut: r.linked,
+        layer: r.twinOf(r.inFolder),
+        lane: null,
+        rail: null,
+        frame: 0,
+      ),
     );
     expect(
       [r.collapsed(r.twinOf(r.folder)), r.collapsed(r.folder)],
@@ -223,7 +229,13 @@ void main() {
     );
 
     r.s.standing.standOn(
-      (cut: r.linked, layer: r.twinOf(r.rider), frame: 0),
+      (
+        cut: r.linked,
+        layer: r.twinOf(r.rider),
+        lane: null,
+        rail: null,
+        frame: 0,
+      ),
     );
     expect(
       r.s.railView.attachFoldedRowIds.value,

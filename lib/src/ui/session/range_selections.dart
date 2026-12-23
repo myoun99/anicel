@@ -428,6 +428,19 @@ class RangeSelections {
     ..clearRowSelection()
     ..rowSelection.value = held.rows;
 
+  /// The selection live — one of its four kinds that name rows — goes on
+  /// with the rows its own are [now] (`Standing.followPositions`).
+  void followRows(RowsNow now) {
+    final cells = _selection.frameRangeSelection;
+    cells.value = cells.value?.followed(now);
+    final lanes = _selection.laneRangeSelection;
+    lanes.value = lanes.value?.followed(now);
+    final track = _selection.trackFrameRangeSelection;
+    track.value = track.value?.followed(now);
+    final rows = _selection.rowSelection;
+    rows.value = rowsFollowed(rows.value, now) ?? rows.value;
+  }
+
   /// Asks the rails to scroll whatever is selected back into view.
   void revealSelection() => revealSelectionTick.value += 1;
 

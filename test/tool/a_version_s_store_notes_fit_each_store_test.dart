@@ -155,6 +155,7 @@ void main() {
       'en': 'assets/launch/en/whats_new.md',
       'fr': 'assets/launch/fr/whats_new.md',
       'zhHans': 'assets/launch/zhHans/whats_new.md',
+      'zhHant': 'assets/launch/zhHant/whats_new.md',
     };
     for (final platform in WhatsNewPlatform.values) {
       final told = {
@@ -184,6 +185,7 @@ void main() {
       'assets/launch/en/whats_new.md': 'Changed thanks to your feedback',
       'assets/launch/fr/whats_new.md': 'Changé grâce à vos retours',
       'assets/launch/zhHans/whats_new.md': '根据大家的反馈作出的改变',
+      'assets/launch/zhHant/whats_new.md': '根據大家的意見作出的改變',
     };
     expect(
       kChangedByFeedbackHeadings,
@@ -252,6 +254,7 @@ void main() {
       'en': 'assets/launch/en/whats_new.md',
       'fr': 'assets/launch/fr/whats_new.md',
       'zhHans': 'assets/launch/zhHans/whats_new.md',
+      'zhHant': 'assets/launch/zhHant/whats_new.md',
     };
     final out = Directory.systemTemp.createTempSync('store-notes');
     deleteAfterSessionEnds(out);
@@ -259,12 +262,9 @@ void main() {
     for (final MapEntry(key: language, value: path) in paths.entries) {
       final whatsNew = File(path).readAsStringSync();
       final store = kStoreLanguages[language]!.appStore;
+      final appStoreNotes = '${out.path}/app-store/$store/release_notes.txt';
       for (final (file, limit, platform) in [
-        (
-          '${out.path}/$store/release_notes.txt',
-          appStore,
-          WhatsNewPlatform.apple,
-        ),
+        if (store != null) (appStoreNotes, appStore, WhatsNewPlatform.apple),
         (
           '${out.path}/microsoft/$language.txt',
           partnerCenter,
@@ -285,10 +285,18 @@ void main() {
       // ↩️Till the mutants of 2026-12-19 the App Store's alone was read, and
       // Microsoft's drawn as Apple's stayed green.
       for (final (file, others) in [
-        (
-          '${out.path}/$store/release_notes.txt',
-          ['Android', 'Galaxy', 'Google Play', 'Microsoft', 'Windows', 'Linux'],
-        ),
+        if (store != null)
+          (
+            appStoreNotes,
+            [
+              'Android',
+              'Galaxy',
+              'Google Play',
+              'Microsoft',
+              'Windows',
+              'Linux',
+            ],
+          ),
         (
           '${out.path}/microsoft/$language.txt',
           ['Android', 'Galaxy', 'Google Play', 'iPhone', 'iPad', 'Mac', 'Linux'],
@@ -303,6 +311,28 @@ void main() {
           );
         }
       }
+    }
+  });
+
+  // fastlane's deliver reads every folder of the one it is handed as a
+  // language: it stops at one that is none ("Unsupported directory name(s)")
+  // and adds to the version one the listing lacks, with no description
+  // (deliver/loader.rb · upload_metadata.rb, read 2026-12-23).
+  test("the App Store's folder holds the languages its listing has, and "
+      'nothing else', () {
+    final out = Directory.systemTemp.createTempSync('store-notes');
+    deleteAfterSessionEnds(out);
+    writeStoreNotes(out.path);
+    List<String> inside(String folder) => [
+      for (final entry in Directory('${out.path}/$folder').listSync())
+        entry.uri.pathSegments.where((s) => s.isNotEmpty).last,
+    ]..sort();
+    expect(inside('.'), ['app-store', 'microsoft']);
+    // The listing as it was submitted for 1.0.0 (rel/app-store/listing).
+    const listed = ['en-US', 'fr-FR', 'ja', 'ko', 'zh-Hans'];
+    expect(inside('app-store'), listed);
+    for (final locale in listed) {
+      expect(inside('app-store/$locale'), ['release_notes.txt']);
     }
   });
 }

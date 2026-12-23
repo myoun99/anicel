@@ -1,24 +1,16 @@
-import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
-import '../../models/layer.dart';
 import '../../models/timeline_coverage.dart';
 import '../layout/device_grid.dart';
 import 'axis_turn.dart';
 import 'timeline_beat_lines.dart' show timelineRowPaperExtent;
 import 'timeline_block_look.dart';
 import 'timeline_cell_style.dart';
-import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_span_layout.dart';
-import 'timeline_frame_geometry.dart';
 import 'timeline_grid_shapes.dart';
 import 'timeline_grid_tile_ops.dart';
 import 'timeline_tile_raster_source.dart' show TimelineRowGrip;
 import 'timeline_zoom_limits.dart';
-import '../effective_device_pixel_ratio.dart';
-import '../widgets/owning_axis_grip.dart';
-import '../repaint_props.dart';
 
 /// How a grip reads right now. The ONLY thing a state change moves is the
 /// ink (R28 #3) — geometry is constant, so this is the whole visual state.
@@ -95,9 +87,9 @@ const double _gripCrossShare = 1 / 2;
 /// 컷블록의 위치에 존재하지않아. 내부에 존재하는느낌」): the triangles sat in
 /// the strip's corners, inside the plate.
 ///
-/// THE law for both kinds of mount: the sparse rows lay a widget out by it,
-/// and the dense rows' chrome resolves the same placement through
-/// [timelineFrameSpanRect] — one statement, two readers.
+/// Every row's chrome resolves it through [timelineFrameSpanRect].
+/// ↩️The rows of spans and the storyboard's S strips laid a widget a grip
+/// out by it, until I-237 (12-23).
 ///
 /// 🗣️I-52 (유저 2026-09-28): 「썸네일이 존재하는 블록은 엣지를 썸네일
 /// 안가리도록 하고싶으니, 띠에만 존재하도록」 · 「세로로는 해당 상단띠 전체에
@@ -255,14 +247,6 @@ Color blockEdgeGripColor(
   );
 }
 
-/// The block a grip stands on where none is told: shown, on the
-/// timeline's plain paper.
-const TimelineBlockFace blockEdgeGripOnPaper = (
-  state: TimelineBlockState.shown,
-  paper: timelineDrawingHeldColor,
-  ground: null,
-);
-
 /// A grip's colour in [ink] on a block that is [on] — the mark the ground
 /// law picks against the block's paper ([blockEdgeGripColor]), worn as the
 /// block wears its words ([timelineBlockLookOn]).
@@ -295,8 +279,7 @@ Color timelineBlockGripColor(BlockEdgeGripInk ink, TimelineBlockFace on) {
 /// block it stands on ([timelineBlockGripColor]) — in this frame
 /// ([paintTimelineGridShapes]), in the device [pixels]: its paper's, or
 /// those its box starts in ([timelineGridPixelsFrom]). THE drawing source,
-/// shared by the widget grip, the chrome painter and a row's untiled
-/// stretch.
+/// shared by the chrome painter and a row's untiled stretch.
 ///
 /// ⛔No outline arm (2026-08-17). R9 #11 wrapped the bar in the text's
 /// white outline so a resting grip read on a busy block; #1104 took the
@@ -341,381 +324,4 @@ Offset blockEdgeGripRightAngle(
     along: start ? startAlong(axis, box) : endAlong(axis, box),
     across: start ? endAcross(axis, box) : startAcross(axis, box),
   );
-}
-
-/// The widget grip's triangle, painted rather than boxed: the sparse
-/// surfaces (storyboard SE and transition strips, instruction rows) still
-/// mount a widget per grip, and this keeps their pixels identical to the
-/// painted rows'.
-class BlockEdgeGripPainter extends CustomPainter with RepaintOnProps {
-  BlockEdgeGripPainter({
-    required this.edge,
-    required this.axis,
-    required this.ink,
-    required this.devicePixelRatio,
-    required this.geometry,
-    this.on = blockEdgeGripOnPaper,
-  }) : super(repaint: timelineFrameDrawing(geometry));
-
-  final TimelineBlockEdge edge;
-  final Axis axis;
-  final BlockEdgeGripInk ink;
-
-  /// The block the grip stands on ([timelineBlockGripColor]).
-  final TimelineBlockFace on;
-
-  /// The device pixels the grip is drawn on, and its round end's bleed of
-  /// one ([writeBlockEdgeGrip]).
-  final double devicePixelRatio;
-
-  /// The LIVE frame-axis geometry, for the round end: the block's corner
-  /// follows the cell, and the box — 100%'s size since 2026-09-26 — no
-  /// longer does, so a zoom step may leave the box as it was and still
-  /// owe the corner a repaint.
-  ///
-  /// ↩️The box WAS the geometry — a third of a cell along — so nothing
-  /// needed the cell passed in (that is what used to drag every grip
-  /// through a rebuild on each zoom step), and a zoom step that resized the
-  /// box repainted it. Listening keeps that: no rebuild, only a repaint —
-  /// on what a row is drawn by, never on the axis' end a drag past it grows
-  /// ([timelineFrameDrawing], a-live-dock-frame-costs-a-whole-draw-Q8).
-  final ValueListenable<TimelineFrameGeometry> geometry;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final box = Offset.zero & size;
-    final cellExtent = geometry.value.frameCellExtent;
-    paintBlockEdgeGrip(
-      canvas,
-      (
-        box: box,
-        edge: edge,
-        paperCorner: blockEdgeGripCornerRadius(
-          box,
-          axis: axis,
-          frameCellExtent: cellExtent,
-        ),
-        color: timelineBlockGripColor(ink, on),
-        cellExtent: cellExtent,
-      ),
-      axis: axis,
-      pixels: timelineGridPixelsFrom(box, devicePixelRatio),
-    );
-  }
-
-  @override
-  // The cell by VALUE: a host that rebuilds on a zoom hands in a fresh
-  // handle, and the new cell is what must repaint — not the new object.
-  Object get props => (
-    edge,
-    axis,
-    ink,
-    on,
-    devicePixelRatio,
-    geometry.value.frameCellExtent,
-  );
-}
-
-/// The drag hooks a grip needs once its identity is already bound by the
-/// caller (R28 #3). The timeline binds layer + block, the storyboard binds
-/// the cut — below this line the two are the same grip.
-class BlockEdgeGripHooks {
-  const BlockEdgeGripHooks({
-    required this.onBegin,
-    required this.onUpdate,
-    required this.onEnd,
-    required this.onCancel,
-  });
-
-  /// Returns whether the drag may start (e.g. the block still exists).
-  final bool Function() onBegin;
-
-  /// Reports the cumulative whole-frame delta since drag start.
-  final ValueChanged<int> onUpdate;
-  final VoidCallback onEnd;
-  final VoidCallback onCancel;
-}
-
-/// The ONE block-edge grip (R28 #3): the triangle in a block's start or end
-/// corner, with the whole hover/drag state machine.
-///
-/// Both surfaces mount THIS — the timeline through [TimelineBlockEdgeGrip]
-/// and the storyboard through its cut-trim binder. The storyboard used to
-/// carry a private copy that had drifted (no hover state at all), which is
-/// exactly the split the user called out; a change to the grip's feel now
-/// lands in both places by construction.
-///
-/// Dragging reports the CUMULATIVE whole-frame delta since drag start; the
-/// session recomputes the preview from its drag-start snapshot, so the grip
-/// needs no per-step accounting.
-class BlockEdgeGrip extends StatefulWidget {
-  const BlockEdgeGrip({
-    super.key,
-    required this.edge,
-    required this.geometry,
-    required this.hooks,
-    this.axis = Axis.horizontal,
-    this.on = blockEdgeGripOnPaper,
-  });
-
-  final TimelineBlockEdge edge;
-
-  /// The block the grip stands on ([timelineBlockGripColor]).
-  final TimelineBlockFace on;
-
-  /// The LIVE frame-axis geometry — its cell READ AT DRAG TIME rather than
-  /// captured: the grip fills whatever box its mount hands it, and a mount
-  /// that positions by frame span (the sparse rows) does not rebuild it on a
-  /// zoom step — so a value frozen at build time would convert pixels to
-  /// frames at the wrong scale. The mark's round end reads the same cell
-  /// ([BlockEdgeGripPainter.geometry]).
-  ///
-  /// ↩️A `double Function()` for the cell until 2026-09-26, when the mark
-  /// started needing it too — and a function cannot say when it changed.
-  final ValueListenable<TimelineFrameGeometry> geometry;
-
-  final BlockEdgeGripHooks hooks;
-
-  /// The frame axis direction; geometry and gesture transpose with it.
-  final Axis axis;
-
-  // ⛔No device set (F-163 재발, 유저 2026-09-23: 「버튼은 무조건
-  // 강한클레임」). ↩️The timeline mount passed its edit-pan devices, so while
-  // one finger scrolls the timeline a finger on a grip went to the scroller
-  // (UI-R22F); only the storyboard's mount left it open. A grip is a control,
-  // and a press on a control is the control's on every device.
-
-  @override
-  State<BlockEdgeGrip> createState() => _BlockEdgeGripState();
-}
-
-/// One comma-drag grip on a TIMELINE block: binds the layer/block identity
-/// onto the shared [BlockEdgeGrip]. Every block shows both grips
-/// (TVPaint-style comma adjustment), in both orientations via [axis].
-class TimelineBlockEdgeGrip extends StatelessWidget {
-  const TimelineBlockEdgeGrip({
-    super.key,
-    required this.layer,
-    required this.blockStartIndex,
-    required this.blockOrdinal,
-    required this.edge,
-    required this.geometry,
-    required this.callbacks,
-    this.axis = Axis.horizontal,
-  });
-
-  /// The row whose block the grip is on — it stands on that row's colour
-  /// label as its rail's eye shows the row ([timelineRowFaceOf]), as the
-  /// block under it is drawn.
-  final Layer layer;
-
-  /// The block's start frame index at build time (its identity for the
-  /// drag; the session snapshots the layer on begin).
-  final int blockStartIndex;
-
-  /// The block's position among the layer's blocks. Keys derive from THIS,
-  /// not the start index: a start-edge drag moves the start index every
-  /// step, and a key change there would rebuild the gesture subtree and
-  /// kill the active drag.
-  final int blockOrdinal;
-  final TimelineBlockEdge edge;
-
-  /// See [BlockEdgeGrip.geometry].
-  final ValueListenable<TimelineFrameGeometry> geometry;
-
-  final TimelineCommaDragCallbacks callbacks;
-
-  /// The frame axis direction; geometry and gesture transpose with it.
-  final Axis axis;
-
-  /// The identity finders (and tests) look for. It rides a [KeyedSubtree]
-  /// rather than a `Positioned`, because WHERE a grip sits is now the mount
-  /// site's business: a frame-span layout on the sparse rows, a `Positioned`
-  /// on the storyboard.
-  Key get subtreeKey => ValueKey<String>(
-    'timeline-block-edge-grip-${edge.name}-${layer.id}-$blockOrdinal',
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    return KeyedSubtree(
-      key: subtreeKey,
-      child: BlockEdgeGrip(
-        edge: edge,
-        geometry: geometry,
-        axis: axis,
-        on: timelineRowFaceOf(context, layer),
-        hooks: BlockEdgeGripHooks(
-          onBegin: () => callbacks.onBegin(layer.id, blockStartIndex, edge),
-          onUpdate: callbacks.onUpdate,
-          onEnd: callbacks.onEnd,
-          onCancel: callbacks.onCancel,
-        ),
-      ),
-    );
-  }
-}
-
-class _BlockEdgeGripState extends State<BlockEdgeGrip> {
-  double _accumulatedDelta = 0;
-  int _lastReportedFrames = 0;
-  bool _dragging = false;
-
-  /// R27 #11: pointer resting on the grip — lights the mark.
-  bool _hovered = false;
-
-  /// R9 #12: pointer DOWN on the grip — reads as engaged straight away.
-  /// The accent used to wait for the drag recognizer to win the arena,
-  /// which is after the slop, so pressing and holding still looked like
-  /// nothing had been grabbed. The Listener below is upstream of the
-  /// arena, so it can answer at once — and it owns the release the old
-  /// code never had.
-  bool _pressed = false;
-
-  void _startDrag() {
-    final accepted = widget.hooks.onBegin();
-    if (!accepted) {
-      return;
-    }
-    setState(() {
-      _dragging = true;
-      _accumulatedDelta = 0;
-      _lastReportedFrames = 0;
-    });
-  }
-
-  /// ⚖️The chrome layer's grip tallies a drag the same way, word for word
-  /// (`_TimelineRowEditChromeLayerState._updateGripDrag` —
-  /// near-miss-copies-in-the-timeline-and-conte ⑤, 2026-12-04): two mounts
-  /// of one grip. 3의 규칙: a third mount takes them into one tally.
-  void _updateDrag(double delta) {
-    if (!_dragging) {
-      return;
-    }
-    _accumulatedDelta += delta;
-    final frames = commaDragFrameDelta(
-      accumulatedDelta: _accumulatedDelta,
-      frameCellExtent: widget.geometry.value.frameCellExtent,
-    );
-    if (frames == _lastReportedFrames) {
-      return;
-    }
-    _lastReportedFrames = frames;
-    widget.hooks.onUpdate(frames);
-  }
-
-  void _endDrag() {
-    if (!_dragging) {
-      return;
-    }
-    setState(() => _dragging = false);
-    widget.hooks.onEnd();
-  }
-
-  void _cancelDrag() {
-    if (!_dragging) {
-      return;
-    }
-    setState(() => _dragging = false);
-    widget.hooks.onCancel();
-  }
-
-  @override
-  void dispose() {
-    // A grip can unmount mid-drag when its block scrolls out; the session
-    // keeps the preview and the pointer-up never arrives here, so end the
-    // drag as committed rather than leaking an open session.
-    if (_dragging) {
-      widget.hooks.onEnd();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final horizontal = widget.axis == Axis.horizontal;
-    // R28 #3: the grip's GEOMETRY is constant — only its color reacts.
-    // R27 #11 had a hover fatten the bar (longer and thicker), and the
-    // size change read as the block itself resizing under the pointer.
-    // State is carried by ink alone now: quiet at rest, full on hover,
-    // accent while dragging. (Both surfaces mount this one widget, so
-    // the timeline and the storyboard get the same feedback.)
-    //
-    // The triangle is PAINTED through the shared helpers (R28 #4 tier 2) so
-    // the dense rows — which draw all their grips in one row-wide painter —
-    // and these widget-mounted grips cannot drift apart.
-    final mark = CustomPaint(
-      painter: BlockEdgeGripPainter(
-        edge: widget.edge,
-        axis: widget.axis,
-        ink: _dragging || _pressed
-            ? BlockEdgeGripInk.dragging
-            : _hovered
-            ? BlockEdgeGripInk.hovered
-            : BlockEdgeGripInk.rest,
-        devicePixelRatio: EffectiveDevicePixelRatio.of(context),
-        geometry: widget.geometry,
-        on: widget.on,
-      ),
-      child: const SizedBox.expand(),
-    );
-
-    return MouseRegion(
-      cursor: horizontal
-          ? SystemMouseCursors.resizeColumn
-          : SystemMouseCursors.resizeRow,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Listener(
-        onPointerDown: (_) {
-          if (!_pressed) {
-            setState(() => _pressed = true);
-          }
-        },
-        onPointerUp: (_) => _releasePress(),
-        onPointerCancel: (_) => _releasePress(),
-        // 🚨★★★**THE PRESS IS THE GRIP'S, SCROLLING INCLUDED** (F-163,
-        // 유저 2026-09-18: 「엣지 클릭한채로 세로이동하면 **세로스크롤
-        // 작동함** … **해당 법 재사용/통일해서**」). ↩️It mounted a plain
-        // single-axis drag, so a vertical pull moved 0 along this grip's
-        // own axis, never reached a threshold, and handed the timeline's
-        // vertical scroller a walkover. [OwningAxisGrip] is the splitter's
-        // own pair — the claim and the eager recogniser — reused.
-        child: OwningAxisGrip(
-          axis: widget.axis,
-          configure: (recognizer) {
-            recognizer
-              // Drag from the DOWN position (R10): the slop the recognizer
-              // spends winning the arena is real travel of the hand, and
-              // Flutter's default throws it away — so the edge settled
-              // ~18px BEHIND the pointer and stayed there for the whole
-              // gesture. The timeline's other edit drags already read
-              // `down`, the cut-end handle among them — and that one is an
-              // edge too.
-              ..dragStartBehavior = DragStartBehavior.down
-              ..onStart = ((_) {
-                _startDrag();
-              })
-              ..onUpdate = ((details) {
-                _updateDrag(details.primaryDelta!);
-              })
-              ..onEnd = ((_) {
-                _endDrag();
-              })
-              ..onCancel = _cancelDrag;
-          },
-          child: mark,
-        ),
-      ),
-    );
-  }
-
-  /// The pointer lifted (or the system took it). A drag that started keeps
-  /// its own accent through [_dragging] until the drag itself ends.
-  void _releasePress() {
-    if (!_pressed) {
-      return;
-    }
-    setState(() => _pressed = false);
-  }
 }

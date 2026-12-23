@@ -160,21 +160,19 @@ void main() {
     expect(previewOrderOf(s), [first]);
     expect(previewedDuration(s, first), firstDuration + secondDuration);
 
-    // ↩️Leftward is no longer a wall: the cut in front has frames to give
-    // (I-21). It gives them down to one and the travel stops there —
-    // asking for more changes nothing further.
-    edgeDragOf(s).updateCutEdgeDrag(-999);
+    // ↩️Leftward is no longer a wall: the cut in front gives its frames
+    // (I-21), down to one — and past that it is gone (I-237).
+    edgeDragOf(s).updateCutEdgeDrag(1 - firstDuration);
     expect(previewedDuration(s, first), 1);
-    expect(
-      previewedDuration(s, second),
-      secondDuration + firstDuration - 1,
-      reason: 'everything the neighbour had above its floor came across',
-    );
+    expect(previewedDuration(s, second), secondDuration + firstDuration - 1);
     expect(
       previewedGap(s, first),
       0,
       reason: 'the head of the film never opens — heads are pinned',
     );
+    edgeDragOf(s).updateCutEdgeDrag(-999);
+    expect(previewOrderOf(s), [second]);
+    expect(previewedDuration(s, second), secondDuration + firstDuration);
 
     edgeDragOf(s).updateCutEdgeDrag(4);
     edgeDragOf(s).endCutEdgeDrag();

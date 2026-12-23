@@ -229,12 +229,12 @@ class ImportLanding {
       case ImportDestination.newProject:
         return null;
     }
-    // A drop on a row's frames is the gate's to refuse too: a row that is
-    // not in this cut, or takes no frames, turns it away before any read.
-    if (spot is RowFramesSpot) {
-      final inCut =
-          targetCut?.layers.any((layer) => layer.id == spot.layerId) ?? false;
-      if (!inCut || !_acceptsPlacedFrames(spot.layerId)) {
+    // Pictures that become a row's cels are the gate's to refuse too: a row
+    // that is not in this cut, or takes no frames, turns them away before
+    // any read.
+    if (spot?.celsOf case final row?) {
+      final inCut = targetCut?.layers.any((layer) => layer.id == row) ?? false;
+      if (!inCut || !_acceptsPlacedFrames(row)) {
         return null;
       }
     }

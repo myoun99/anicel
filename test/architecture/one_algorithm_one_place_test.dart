@@ -138,9 +138,9 @@ import '../../tool/refactor/clone_scan.dart';
 /// laid on the row's span layer — the timeline's law (「SE 행의 빈 칸 → 새
 /// 블록」) asked on the storyboard's axis. The gaps are already one answer
 /// ([emptyGapsBetween]); what is spelled twice is laying a place over each.
-/// ⛔It is not merged: it is the SECOND. Each walks the range it owns — the
-/// timeline its visible window, the storyboard up to its row's last block
-/// with one gap after it — and each lays its own place (the timeline's
+/// ⛔It is not merged: it is the SECOND. Each asks over the range it owns —
+/// the timeline as far as its row is built, the storyboard its window — and
+/// each lays its own place (the timeline's
 /// hover-and-caret target, the storyboard's press-then-drop), so a shared
 /// layer would take both as arguments for a shape seen twice.
 /// 🔜**The third surface that lays a place over each empty gap merges all
@@ -1072,8 +1072,14 @@ import '../../tool/refactor/clone_scan.dart';
 /// `_textureModeOf | _textureModeOf`: all ten of Photoshop's ways are
 /// measured, so its reader too is a table, as Clip Studio's is. ⛔Not
 /// merged, by the rule of three, as their comments say.
+/// 70 → 69 (2026-12-23, an-edge-in-hand-is-the-rows). 🔬`clones.dart` on
+/// the lane over master (`aa7e8e7a9`): one gone, none added —
+/// `_BlockEdgeGripState._updateDrag |
+/// _TimelineRowEditChromeLayerState._updateGripDrag`, the pair the near
+/// copies below read as one algorithm. A grip is the row's, on every row,
+/// and its drag is summed in the one place that holds it (I-237).
 void main() {
-  const ceiling = 70;
+  const ceiling = 69;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1643,8 +1649,35 @@ final _bodies = cloneBodies('lib');
 /// (`385c2c390`): one gone, none added — `abbreviationFor | labelFor` of
 /// the model's vocabulary: a label's short form asks the work's own words
 /// first, which its whole name has none of.
+///
+/// 189 → 188 (2026-12-23, a-front-edge-sweeps-both-ways). 🔬
+/// `near_clones.dart --top 2000` on the lane over master: one gone, none
+/// added — `leadEdgeLayerForBlock | _leadEdgeRoom`: a lead edge sweeps
+/// either way by one plan now (I-237), and what asked for a layer after it
+/// is the packing alone (`packedLayerForBlock`), which asks no room.
+///
+/// 188 → 187 (2026-12-23, an-edge-in-hand-is-the-rows). 🔬
+/// `near_clones.dart --top 2000` on the lane over master (`91dadeeba`):
+/// one gone, none added — the pair 70 → 69 above tells of.
+///
+/// 187 → 186 (2026-12-23, a-correction-has-more-than-one-suffix). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`91dadeeba`): one
+/// gone, none added — `ReviseLetters.without | ReviseLetters.read` (72%): a
+/// correction keeps a list of suffixes, so taking one from every list is no
+/// longer shaped as finding whose one is.
+///
+/// 186 → 185 (2026-12-23, a-window-of-numbers-is-typed-into). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`ecc693359`): one
+/// gone, none added — `_CameraSizeDialogState.build |
+/// _CanvasSizeDialogState.build` (81%): the two size windows are one
+/// (`SizeWindow`).
+///
+/// 185 → 184 (2026-12-23, a-smooth-key-passes-at-one-speed). 🔬
+/// `near_clones.dart --top 2000` on the lane over master (`3930452c7`): one
+/// gone, none added — `_TrackTime.paceFrom | _TrackTime.wayFrom`: a roving
+/// key has no pace of its own, and the pace asks that first.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 189;
+  const ceiling = 184;
 
   test(
     'near-miss copies across bodies do not grow past their count',

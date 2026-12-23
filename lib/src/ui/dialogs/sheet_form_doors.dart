@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
@@ -12,6 +13,7 @@ import '../../services/preset_file.dart' show presetFileExtensions;
 import '../../services/sheet_form_library.dart';
 import '../../services/sheet_form_library_service.dart';
 import '../text/app_strings.dart';
+import 'app_confirm_dialog.dart' show showAppNotice;
 import 'folder_pick_flow.dart';
 import 'preset_file_doors.dart';
 import 'sheet_form_fitting_window.dart';
@@ -30,8 +32,25 @@ PresetShelf sheetFormShelf(SheetFormLibrary papers) => presetShelf(
   ],
 );
 
-/// [form] put in the person's hands as a preset file — nothing where its
-/// picture is gone.
+/// The picture [form] — as [papers] keeps it — was kept on, or null, the
+/// person told that it could not be read.
+Future<Uint8List?> _pictureOf(
+  BuildContext context,
+  SheetFormLibrary papers,
+  UserSheetForm form,
+) async {
+  final picture = await papers.pictureOf(form);
+  if (picture == null && context.mounted) {
+    await showAppNotice(
+      context,
+      title: AppText.strings.commonNotice,
+      message: AppText.strings.imUnreadable(form.name),
+    );
+  }
+  return picture;
+}
+
+/// [form], as [papers] keeps it, put in the person's hands as a preset file.
 ///
 /// 🗣️I-197 (유저 2026-12-07): 「물론 브러시 프리셋처럼 이거도 개별로
 /// 내보내기 가능」.
@@ -40,7 +59,7 @@ Future<void> exportSheetForm(
   SheetFormLibrary papers,
   UserSheetForm form,
 ) async {
-  final picture = await papers.pictureOf(form);
+  final picture = await _pictureOf(context, papers, form);
   if (picture == null || !context.mounted) {
     return;
   }
@@ -126,17 +145,23 @@ Future<void> _fitPicked(
   }
 }
 
-/// 「다시 맞추기…」: [form] fitted again on the picture it was kept on.
+/// 「다시 맞추기…」: [form], as [papers] keeps it, fitted again on the picture
+/// it was kept on.
 Future<void> refitSheetForm(
   BuildContext context,
   SheetFormLibrary papers,
   UserSheetForm form, {
   required SheetFormFitting fitting,
-}) => showSheetFormFitting(
-  context,
-  papers: papers,
-  fitting: fitting,
-  source: papers.paperOf(form).form.picture,
-  sourceName: form.name,
-  form: form,
-);
+}) async {
+  if (await _pictureOf(context, papers, form) == null || !context.mounted) {
+    return;
+  }
+  await showSheetFormFitting(
+    context,
+    papers: papers,
+    fitting: fitting,
+    source: papers.paperOf(form).form.picture,
+    sourceName: form.name,
+    form: form,
+  );
+}

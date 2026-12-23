@@ -111,13 +111,13 @@ class Cut {
   Map<String, dynamic> toJson() => {
     'id': id.toJson(),
     'name': name,
-    'layers': layers.map((layer) => layer.toJson()).toList(),
+    'layers': [for (final layer in layers) layer.toJson(posedOn: canvasSize)],
     'duration': duration,
     'canvasSize': canvasSize.toJson(),
     'metadata': metadata.toJson(),
     // Omitted at 0: legacy files load gap-free with no migration.
     if (leadingGapFrames > 0) 'leadingGap': leadingGapFrames,
-    'camera': camera.toJson(),
+    'camera': camera.toJson(canvas: canvasSize),
     // Omitted while empty, the same way the gap is: every existing file
     // loads guide-free with no migration step.
     if (guides.isNotEmpty) 'guides': guides.toJson(),

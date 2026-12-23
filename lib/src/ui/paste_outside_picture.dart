@@ -101,7 +101,7 @@ const _spot = AboveActiveLayerSpot();
 
 ImportFileSettings _answersOf(EditorSessionManager session) =>
     resolvedImportSettings(
-      seedImportSettings(spot: _spot),
+      seedImportSettings(kind: MediaAssetKind.image, spot: _spot),
       kind: MediaAssetKind.image,
       isPsd: false,
       placing: true,

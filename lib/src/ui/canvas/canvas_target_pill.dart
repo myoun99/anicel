@@ -37,8 +37,8 @@ const double targetPillGap = 8;
 Offset targetPillOffset({required Rect target, required Size pill}) =>
     Offset(target.center.dx - pill.width / 2, target.bottom + targetPillGap);
 
-/// The pill a canvas verb wears over its [target]: [children] side by side
-/// in a [CanvasCapsule], placed by [targetPillOffset].
+/// The pill a canvas verb wears over its [target]: [children] in a
+/// [CanvasBarPill], placed by [targetPillOffset].
 ///
 /// 🗣️I-79 (유저 2026-10-06): 「캔버스 내부 알약은 다른곳에서도 쓰니
 /// 공용화. 예를들어 변형도구 체크버튼도 이 공용화된거 쓰도록 디자인 변경」 —
@@ -67,7 +67,7 @@ class CanvasTargetPill extends StatelessWidget {
   /// What the verb works on, in this widget's own coordinates.
   final Rect target;
 
-  /// Bar buttons (`AppIconButtonSize.bar`), the view pill's.
+  /// See [CanvasBarPill.children].
   final List<Widget> children;
 
   @override
@@ -80,18 +80,7 @@ class CanvasTargetPill extends StatelessWidget {
     // buttons would turn the box. Nothing fires; the claim is the point.
     child: ControlPressClaim(
       onPressed: null,
-      child: CanvasCapsule(
-        keyValue: keyValue,
-        height: CanvasCapsule.barPillHeight,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(width: CanvasCapsule.barPillEnd),
-            ...children,
-            const SizedBox(width: CanvasCapsule.barPillEnd),
-          ],
-        ),
-      ),
+      child: CanvasBarPill(keyValue: keyValue, children: children),
     ),
   );
 }

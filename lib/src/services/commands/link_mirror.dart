@@ -3,8 +3,10 @@ import '../../models/conte_key.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart' show Layer, LayerStackQueries;
+import '../../models/layer_folder.dart' show LayerFolderQueries;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_link_registry.dart' show LayerLinkRegistry;
 import '../../models/project.dart';
 import '../../models/track_conte_laying.dart' show conteBaseOf;
 import '../../models/transform_track.dart';
@@ -14,13 +16,14 @@ import '../project_lookup.dart';
 /// every member of [layerId]'s link group, or just itself when unlinked.
 ///
 /// Commands touching shared layer properties (name, mark, kind, blend,
-/// static opacity, structure, the transform switch, and an FX chain's
-/// SHAPE) fan out through this inside ONE command execution, which is what
-/// makes the mirror drift-free and single-undo. Per-use, and never through
-/// here: the LANE VALUES (timeline entries, effect parameter values and
-/// their keyframe tracks, transform tracks) and whether a use SHOWS the
-/// layer (the eye — `UpdateLayerDisplayCommand`). Sharing a lane's numbers
-/// is the named-union link's job, not the mirror's.
+/// static opacity, structure, the transform switch, whether it prints on the
+/// sheet, its clip and its track matte, and an FX chain's SHAPE) fan out
+/// through this inside ONE command execution, which is what makes the mirror
+/// drift-free and single-undo. Per-use, and never through here: the LANE
+/// VALUES (timeline entries, effect parameter values and their keyframe
+/// tracks, transform tracks) and whether a use SHOWS the layer (the eye —
+/// `UpdateLayerDisplayCommand`). Sharing a lane's numbers is the named-union
+/// link's job, not the mirror's.
 ///
 /// ↩️This used to read 「레인만 각자, 나머지는 하나」 and list the eye and
 /// static opacity as shared. T9 (유저 확정 2026-08-13, `1d110b574` 「A link
@@ -391,6 +394,24 @@ List<({CutId cutId, LayerId layerId})> deleteMirrorTargets(
   );
 }
 
+/// Whether a DELETE of ([cutId], [layerId]), a direction row, leaves one in
+/// every cut it is taken from ([deleteMirrorTargets]) — the sheet's floor: a
+/// cut holds one direction row at the least (`withEnsuredSectionLayers`).
+///
+/// Asked of every cut since a direction row links (F-744): the row's self
+/// goes from the 겸용 cuts with it, and one of them can hold it alone.
+bool deleteLeavesADirectionRow(
+  Project project, {
+  required CutId cutId,
+  required LayerId layerId,
+}) => deleteMirrorTargets(project, cutId: cutId, layerId: layerId).every(
+  (from) =>
+      requireCut(project, from.cutId).layers
+          .where((layer) => layer.kind == LayerKind.instruction)
+          .length >
+      1,
+);
+
 /// Whether [layerId] is a row of its track's conte structure.
 bool _ridesAConte(Project project, LayerId layerId) =>
     conteHeadTargets(project, layerId).isNotEmpty &&
@@ -498,7 +519,7 @@ namedTransformWrites(
 /// structure diverged, so we stand down rather than guess). A cut whose
 /// layers are all unlinked has no siblings at all.
 List<CutId> linkedCutSiblings(Project project, {required CutId cutId}) =>
-    _siblingsOf(requireCut(project, cutId), project);
+    linkedSiblingsOf(requireCut(project, cutId), project);
 
 /// For each cut of [block] — cuts put down together, a copy's or a
 /// duplicate's — the place in [block] of the first cut before it that is
@@ -522,7 +543,9 @@ int? _placeOfFirst(Iterable<CutId> earlier, List<CutId> siblings) {
   return null;
 }
 
-List<CutId> _siblingsOf(Cut cut, Project project) {
+/// [linkedCutSiblings] of a cut at hand, in whichever timeline of [project]
+/// it stands.
+List<CutId> linkedSiblingsOf(Cut cut, Project project) {
   final registry = project.linkRegistry;
   final cutId = cut.id;
   var linkedLayerCount = 0;
@@ -599,7 +622,7 @@ final class LinkedCutGroups {
 
   /// [cut]'s group, in track order. A member no track holds is left out.
   List<Cut> of(Cut cut) {
-    final siblings = _siblingsOf(cut, _project);
+    final siblings = linkedSiblingsOf(cut, _project);
     if (siblings.isEmpty) {
       return [cut];
     }
@@ -691,8 +714,16 @@ List<LayerId>? mirroredOrderAfterMove(
   return [...rest.sublist(0, insertAt), ...carried, ...rest.sublist(insertAt)];
 }
 
-/// Where a layer inserted at [sourceIndex] of [source] must sit in
-/// [sibling]'s own list.
+/// A cut's rows as a seat is looked for among them: the cut's own, or the
+/// working copy of a command still laying them.
+typedef CutRows = ({CutId cutId, List<Layer> layers});
+
+/// A seat among them: a row inserted at [index] stands above those before
+/// it.
+typedef CutSeat = ({CutId cutId, List<Layer> layers, int index});
+
+/// Where a layer inserted at [source]'s index among its cut's rows must sit
+/// in [sibling]'s own list, in [folderId] there (none = the top level).
 ///
 /// The layer list runs bottom-up (inserting ABOVE a row is `index + 1`),
 /// so this walks DOWN from the insertion point for the nearest LINKED
@@ -700,36 +731,64 @@ List<LayerId>? mirroredOrderAfterMove(
 /// sibling does not share (its own SE/CAM fixtures) are skipped rather
 /// than counted, which is what keeps the two lists from drifting apart
 /// when their fixture rows differ. No linked neighbour below the
-/// insertion point means the bottom of the sibling's list.
+/// insertion point means the bottom of the sibling's list — of
+/// [folderId]'s run, for a row in one.
+///
+/// A counterpart that stands in another folder than the source's neighbour
+/// does is no place to stand by: one deeper than [folderId] is passed with
+/// the folder it is in, one outside it is skipped. ↩️The two stacks were
+/// taken to nest alike, which holds between the cuts a 겸용 was made of and
+/// not between two that were each their own (겸용 변경): the row would have
+/// stood in the middle of a folder's run without belonging to it
+/// ([folderStructureProblem]).
+///
+/// ⛔ONE law for every row a 겸용 cut takes because its twin did — a row
+/// added (`AddLayerCommand`), a linked paste (`LinkDuplicateLayerCommand`)
+/// and a row only one of two cuts made 겸용 held
+/// (`ConvertToLinkedCutCommand`, which put it on top of the stack).
 int mirroredInsertionIndex(
-  Project project, {
-  required Cut source,
-  required int sourceIndex,
-  required Cut sibling,
+  LayerLinkRegistry registry, {
+  required CutSeat source,
+  required CutRows sibling,
+  required LayerId? folderId,
 }) {
-  final registry = project.linkRegistry;
-  for (var index = sourceIndex - 1; index >= 0; index -= 1) {
-    if (index >= source.layers.length) {
-      continue;
-    }
-    final group = registry.groupOf(
-      cutId: source.id,
-      layerId: source.layers[index].id,
+  final below = source.layers.take(source.index).toList();
+  for (final neighbour in below.reversed) {
+    final there = registry.counterpartIn(
+      cutId: source.cutId,
+      layerId: neighbour.id,
+      targetCutId: sibling.cutId,
     );
-    if (group == null) {
-      continue;
-    }
-    for (final member in group.members) {
-      if (member.cutId != sibling.id) {
-        continue;
-      }
-      final at = sibling.layers.indexWhere(
-        (layer) => layer.id == member.layerId,
-      );
-      if (at >= 0) {
-        return at + 1;
-      }
+    final seat = _seatAboveIn(sibling.layers, there, folderId);
+    if (seat != null) {
+      return seat;
     }
   }
-  return 0;
+  if (folderId == null) {
+    return 0;
+  }
+  final bottomOfTheFolder = sibling.layers.indexWhere(
+    (row) =>
+        row.id == folderId ||
+        sibling.layers.isInsideFolder(row.folderId, folderId),
+  );
+  return bottomOfTheFolder == -1 ? sibling.layers.length : bottomOfTheFolder;
+}
+
+/// The seat right above [row] in [layers], for a row of the folder
+/// [folderId] (none = the top level): above [row] itself, or above the
+/// folder of that level it is in — null where [row] is not there, or not
+/// under [folderId].
+int? _seatAboveIn(List<Layer> layers, LayerId? row, LayerId? folderId) {
+  final at = layers.indexWhere((layer) => layer.id == row);
+  if (at == -1) {
+    return null;
+  }
+  // From the row outward, up to the folder it is to stand in.
+  final outward = [layers[at], ...layers.ancestryOf(layers[at].folderId)];
+  final level = folderId == null
+      ? outward.length
+      : outward.indexWhere((layer) => layer.id == folderId);
+  // -1: elsewhere. 0: [row] is that folder, whose members stand below it.
+  return level < 1 ? null : layers.indexOf(outward[level - 1]) + 1;
 }

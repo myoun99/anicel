@@ -1849,6 +1849,7 @@ const _speaker = {
   AppLanguage.en: 'Name',
   AppLanguage.fr: 'Nom',
   AppLanguage.zhHans: '名字',
+  AppLanguage.zhHant: '名字',
 };
 
 /// The pool's line: a greeting.
@@ -1858,6 +1859,7 @@ const _goodMorning = {
   AppLanguage.en: 'Good morning',
   AppLanguage.fr: 'Bonjour',
   AppLanguage.zhHans: '早上好',
+  AppLanguage.zhHant: '早安',
 };
 
 /// The animation's line: 「대사 내용만 見える 이렇게. 한국어론 보여
@@ -1868,6 +1870,7 @@ const _iSeeIt = {
   AppLanguage.en: 'I can see it',
   AppLanguage.fr: 'Je la vois',
   AppLanguage.zhHans: '看得见',
+  AppLanguage.zhHant: '看得見',
 };
 
 /// The S2 row of the track on screen.
@@ -1930,6 +1933,7 @@ const _conteActions = {
   AppLanguage.en: ['Walking', 'Close on the feet', 'Stops'],
   AppLanguage.fr: ['Elle marche', 'Gros plan sur les pieds', "Elle s'arrête"],
   AppLanguage.zhHans: ['走着', '脚部特写', '停下'],
+  AppLanguage.zhHant: ['走著', '腳部特寫', '停下'],
 };
 
 /// The (cut, panel) [_conteActions] are typed into, in their order.

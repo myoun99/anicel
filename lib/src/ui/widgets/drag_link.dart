@@ -27,7 +27,8 @@ class DragLink extends LeafRenderObjectWidget {
   /// they are drawn out of may be scrolled while the drag is held.
   final List<Offset> Function() from;
 
-  /// Told when they move under a pointer that stands still — by a scroll.
+  /// Told when they move under a pointer that stands still — by a scroll, or
+  /// a push of the window they stand in.
   final Listenable? moved;
 
   /// What the place under the pointer says (`DropVerdictScope`).

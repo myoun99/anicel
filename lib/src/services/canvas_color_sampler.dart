@@ -42,6 +42,16 @@ typedef HeldCels = CelPixels? Function(LayerId row, FrameId cel);
 /// canvas asking holds open ([HeldCels]). Null where there is none.
 typedef CanvasColourSampler = int? Function(CanvasPoint point, HeldCels held);
 
+/// Opens a [CanvasColourSampler] on the picture as the canvas shows it NOW
+/// — with the edit in flight it shows, a colour window's not yet written
+/// among them —, which it reads for as long as it is held.
+///
+/// ⛔HELD FOR A PRESS, opened anew for the next: what a press picks may be
+/// what the edit in flight shows — a window's own colour —, and read anew
+/// at each move it would be handed back the colour it had just turned the
+/// picture into, and the one before it at the move after.
+typedef CanvasColourSamplerOpener = CanvasColourSampler Function();
+
 /// The default blend base when the caller does not thread the project
 /// background (R10-⑥: production passes the project's paper; a
 /// transparent background blends over its opaque export-fallback color).
@@ -288,6 +298,11 @@ double _leftByMattes(
 /// inverse of its pose, so the pick matches what the screen shows. A cel
 /// the canvas holds something open over is read as [held] answers.
 ///
+/// [overTheCut] is the V row's chain at the frame, laid over the cut's
+/// finished picture as every route that draws a cut lays it
+/// (`underTheCutsFx`): on what the rows made, before any paper, and none of
+/// it on a row read alone — it is the V row's.
+///
 /// Works in every section and on every layer kind by construction: a row
 /// with no artwork simply contributes nothing (an SE row read alone picks
 /// the canvas color, which is the behaviour the user described).
@@ -300,6 +315,7 @@ int? sampleCompositeColor({
   CanvasReadSource source = CanvasReadSource.display,
   LayerId? activeLayerId,
   HeldCels? held,
+  List<ResolvedLayerEffect> overTheCut = const [],
 }) {
   CelPixels? pixelsOf(CutFrameCompositeEntry entry) {
     if (held?.call(entry.layer.id, entry.frame.id) case final shown?) {
@@ -432,9 +448,26 @@ int? sampleCompositeColor({
   // its ink's own colour. ⛔The question was the display read's alone
   // (I-163-Q4 · Q5 · Q6): the layer read keeps the paper under it.
   if (read == null) {
-    return coverage <= 0
+    if (coverage <= 0) {
+      return null;
+    }
+    final (red, green, blue) = (r / coverage, g / coverage, b / coverage);
+    if (overTheCut.isEmpty) {
+      return _opaque(red, green, blue);
+    }
+    final shown = pixelThroughChain(
+      overTheCut,
+      red: red,
+      green: green,
+      blue: blue,
+      alpha:
+          coverage *
+          255 *
+          maskedShareAt(_masksOn(overTheCut, cut.canvasSize), point),
+    );
+    return shown.alpha <= 0
         ? null
-        : _opaque(r / coverage, g / coverage, b / coverage);
+        : _opaque(shown.red, shown.green, shown.blue);
   }
   // The paper joins LAST, under the graded stack — the order the routes
   // paint in.

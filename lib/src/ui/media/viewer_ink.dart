@@ -22,9 +22,7 @@ import '../sheet/sheet_ink_layer.dart';
 class ViewerInkController extends SheetInkController<CanvasSize> {
   ViewerInkController({required BrushFrameStore store})
     : _store = store,
-      super(const {}) {
-    store.celPixelRevision.addListener(notifyListeners);
-  }
+      super(const {}, store: store);
 
   final BrushFrameStore _store;
 
@@ -46,13 +44,6 @@ class ViewerInkController extends SheetInkController<CanvasSize> {
 
   @override
   BrushFrameStore storeFor(CanvasSize plane) => _store;
-
-
-  @override
-  void dispose() {
-    _store.celPixelRevision.removeListener(notifyListeners);
-    super.dispose();
-  }
 }
 
 /// Surface pixels per unit of a page — a file of pixels is written at its

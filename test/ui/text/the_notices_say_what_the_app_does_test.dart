@@ -15,6 +15,7 @@ void main() {
       AppLanguage.ko: '두 컷',
       AppLanguage.fr: 'deux',
       AppLanguage.zhHans: '两个',
+      AppLanguage.zhHant: '兩個',
     };
     expect(two.keys, unorderedEquals(AppLanguage.values), reason: '⛔전제');
     for (final MapEntry(key: language, value: word) in two.entries) {

@@ -35,6 +35,7 @@ import '../widgets/ellipsis_text.dart';
 import '../widgets/held_row.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/overflow_scrollers.dart';
+import '../widgets/panel_flyout.dart' show PanelFlyoutEntry;
 import '../widgets/settings_rows.dart' show settingsHelpTooltip;
 import '../input/control_press_claim.dart';
 
@@ -71,6 +72,8 @@ class ImportColumn<T> {
     required this.onPick,
     this.style = ImportColumnStyle.choice,
     this.wordOf,
+    this.gave,
+    this.opensAQuestion,
     this.keepsRoomFor,
     this.valuesFor,
     this.help,
@@ -135,6 +138,20 @@ class ImportColumn<T> {
   /// file row says its span by its name — 🗣️H95). F-429-Q5: a cut folder's
   /// correction names the symbol it rides, 「A에 어태치 (싱크)」.
   final String? Function(String path, T value)? wordOf;
+
+  /// Whether [value] is an answer [path]'s row gives — null where it gives
+  /// one, [valueOf]. A row asked two things in one cell gives one of each: a
+  /// timesheet's tab, and what becomes of the rows it does not name
+  /// (🗣️유저 2026-12-22: 「임포트창에서 임포트할 탭 고르도록. 옵션같은
+  /// 항목에서」).
+  final bool Function(String path, T value)? gave;
+
+  bool hasGiven(String path, T value) =>
+      gave?.call(path, value) ?? value == valueOf(path);
+
+  /// Whether [value] is the first answer to a question of its own: a line
+  /// stands over it in the popup, where another's answers are above.
+  final bool Function(T value)? opensAQuestion;
 
   /// The words this column keeps room for, where its rows say words of
   /// their own ([wordOf], or an answer's label that carries a name): the
@@ -241,6 +258,7 @@ class ImportFileTable extends StatefulWidget {
     this.onSwitched,
     this.labelOf,
     this.onLabelEdited,
+    this.labelListHead,
   });
 
   final List<ImportFileRow> rows;
@@ -287,6 +305,10 @@ class ImportFileTable extends StatefulWidget {
   /// for ([rowsActedOnWithin]).
   final void Function(Iterable<String> paths, LayerMarkEdit edit)?
   onLabelEdited;
+
+  /// What the label list of [path]'s row has under its head, made as the
+  /// list opens ([LayerMarkChip.listHead]).
+  final List<PanelFlyoutEntry> Function(String path)? labelListHead;
 
   /// The switch's slot: the timeline rail's section band, where the export
   /// window's cels list wears its own row switch.
@@ -945,6 +967,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
         mark: said.mark,
         isVisible: on && said.asked,
         onMarkSelected: (_, change) => edit?.call(targets, change),
+        listHead: () => widget.labelListHead?.call(row.path) ?? const [],
       ),
     );
   }
@@ -995,7 +1018,7 @@ class _HeaderButton extends StatelessWidget {
             targets: paths,
             enabledFor: (value) => true,
             wordOf: column.labelOf,
-            current: null,
+            gave: (value) => false,
           )
         : null;
     return ControlPressClaim(
@@ -1081,7 +1104,7 @@ class _OptionCell extends StatelessWidget {
             targets: targets,
             enabledFor: (option) => column.enabledFor(path, option),
             wordOf: (option) => column.wordFor(path, option),
-            current: value,
+            gave: (option) => column.hasGiven(path, option),
           );
     final wordStyle = theme.textTheme.labelSmall?.copyWith(
       color: locked ? theme.disabledColor : null,
@@ -1182,9 +1205,13 @@ void _openColumnPopup(
   required Iterable<String> targets,
   required bool Function(Object? value) enabledFor,
   required String Function(Object? value) wordOf,
-  required Object? current,
+  required bool Function(Object? value) gave,
 }) {
   final rows = answers;
+  final lined = {
+    for (final value in rows)
+      if (column.opensAQuestion?.call(value) ?? false) value,
+  };
   final text = TextMeasure(context, Theme.of(context).textTheme.labelSmall);
   // A popup row is its word plus its own padding, as a table row is: at a
   // fixed 24px a larger text scale cut every answer in half.
@@ -1197,23 +1224,27 @@ void _openColumnPopup(
         132,
         text.widest(rows.map(wordOf)) + 2 * _PopupRow.padH + 8,
       ),
-      height: 8.0 + rows.length * rowHeight,
+      height:
+          8.0 + rows.length * rowHeight + lined.length * _PopupRow.lineHeight,
       builder: (context, close) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final value in rows)
+          for (final value in rows) ...[
+            if (lined.contains(value))
+              const Divider(height: _PopupRow.lineHeight),
             _PopupRow(
               keyValue: 'import-option-${column.id}-${_optionKey(value)}',
               label: wordOf(value),
               height: rowHeight,
-              selected: value == current,
+              selected: gave(value),
               enabled: enabledFor(value),
               onTap: () {
                 column.onPick(targets, value);
                 close();
               },
             ),
+          ],
         ],
       ),
     ),
@@ -1232,6 +1263,9 @@ class _PopupRow extends StatelessWidget {
 
   static const double padH = 8;
   static const double padV = 4;
+
+  /// The room a line between two questions' answers takes.
+  static const double lineHeight = 6;
 
   final String keyValue;
   final String label;

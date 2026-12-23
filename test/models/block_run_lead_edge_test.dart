@@ -81,44 +81,144 @@ void main() {
     expect(layout.leadingGaps, [0, 5], reason: 'the gap simply grew');
   });
 
-  test('growing forward spends the GAP first, then the neighbour\'s frames, '
-      'and STOPS when the neighbour is down to one', () {
-    // [0,4) then a 2-frame gap then [6,10): 2 frames of gap, and the
-    // neighbour can give 3 more before it would fall under one frame.
-    for (final asked in [-5, -999]) {
-      final layout = planBlockRunLeadEdge(
-        slots: slots([(0, 4), (2, 4)]),
-        targetIndex: 1,
-        frameDelta: asked,
-      );
+  test('growing forward spends the GAP first, then the neighbour\'s frames',
+      () {
+    // [0,4) then a 2-frame gap then [6,10).
+    final layout = planBlockRunLeadEdge(
+      slots: slots([(0, 4), (2, 4)]),
+      targetIndex: 1,
+      frameDelta: -5,
+    );
 
-      expect(
-        layout.lengths,
-        [1, 9],
-        reason: 'asked for $asked: the gap paid 2 and the neighbour paid 3, '
-            'which is everything it had above the floor',
-      );
-      expect(
-        startsOf(layout),
-        [0, 1],
-        reason: 'the neighbour still starts where it started — it got '
-            'SHORTER, it did not move',
-      );
-      expect(layout.leadingGaps, [0, 0], reason: 'the gap was spent');
-    }
+    expect(
+      layout.lengths,
+      [1, 9],
+      reason: 'the gap paid 2 and the neighbour 3',
+    );
+    expect(
+      startsOf(layout),
+      [0, 1],
+      reason: 'the neighbour still starts where it started — it got '
+          'SHORTER, it did not move',
+    );
+    expect(layout.leadingGaps, [0, 0], reason: 'the gap was spent');
   });
 
-  test('pulled into its floor, the dragged block holds there until the '
-      'edge has passed it whole — then it is gone (I-179)', () {
+  group('pulled forward past the block in front, the edge sweeps on (I-237, '
+      '유저 2026-12-22: 「앞으로 당겨서 앞에거 없앨수있게」)', () {
+    test('the block in front goes, then each one before it, as far as the '
+        'head of the axis — the end holding still', () {
+      // [0,1) [1,2) [2,3) [3,7), all glued.
+      List<int> pulled(int pull) => planBlockRunLeadEdge(
+        slots: slots([(0, 1), (0, 1), (0, 1), (0, 4)]),
+        targetIndex: 3,
+        frameDelta: -pull,
+      ).lengths;
+
+      expect(pulled(1), [1, 1, 0, 5]);
+      expect(pulled(2), [1, 0, 0, 6]);
+      expect(pulled(3), [0, 0, 0, 7]);
+      expect(pulled(99), [0, 0, 0, 7], reason: 'the axis starts at 0');
+    });
+
+    test('a block the edge stands in is shortened from its back, its head '
+        'where it was', () {
+      final layout = planBlockRunLeadEdge(
+        slots: slots([(1, 5), (0, 2), (0, 4)]),
+        targetIndex: 2,
+        frameDelta: -4,
+      );
+
+      expect(layout.lengths, [3, 0, 8]);
+      expect(startsOf(layout), [1, 4, 4]);
+      expect(layout.leadingGaps, [1, 0, 0], reason: 'no emptiness appears');
+    });
+
+    test('the gaps it crosses go with the blocks, and one it stops in is '
+        'what is left of it', () {
+      // [0,2) .. [4,6) .. [8,10)
+      BlockRunLeadEdgeLayout pulled(int pull) => planBlockRunLeadEdge(
+        slots: slots([(0, 2), (2, 2), (2, 2)]),
+        targetIndex: 2,
+        frameDelta: -pull,
+      );
+
+      expect(pulled(4).lengths, [2, 0, 6]);
+      expect(startsOf(pulled(4))[2], 4);
+      expect(pulled(5).lengths, [2, 0, 7]);
+      expect(startsOf(pulled(5)), [0, 3, 3]);
+      expect(pulled(5).leadingGaps, [0, 1, 0]);
+      expect(pulled(7).lengths, [1, 0, 9]);
+      expect(pulled(8).lengths, [0, 0, 10]);
+    });
+
+    test('past the first block it goes on over the empty head', () {
+      final layout = planBlockRunLeadEdge(
+        slots: slots([(3, 2), (0, 2)]),
+        targetIndex: 1,
+        frameDelta: -99,
+      );
+
+      expect(layout.lengths, [0, 7]);
+      expect(startsOf(layout), [0, 0]);
+    });
+
+    test('🚨what stands behind it never moves', () {
+      final layout = planBlockRunLeadEdge(
+        slots: slots([(0, 2), (0, 2), (0, 2), (1, 3)]),
+        targetIndex: 1,
+        frameDelta: -2,
+      );
+
+      expect(layout.lengths, [0, 4, 2, 3]);
+      expect(startsOf(layout).skip(2), [4, 7]);
+    });
+
+    test('🚨it is the pull back seen in a mirror: a boundary carried either '
+        'way takes what a boundary carried the other way takes of the row '
+        'turned round', () {
+      const rows = [
+        [3, 1, 2, 4],
+        [1, 1, 1, 1],
+        [2, 5, 1, 3],
+        [4, 2],
+      ];
+      for (final row in rows) {
+        final turned = row.reversed.toList();
+        for (var target = 1; target < row.length; target += 1) {
+          for (var pull = 1; pull <= 14; pull += 1) {
+            // The boundary in front of [target] is the one behind its
+            // mirror, which is in front of the block after it.
+            final forward = planBlockRunLeadEdge(
+              slots: slots([for (final length in row) (0, length)]),
+              targetIndex: target,
+              frameDelta: -pull,
+            ).lengths;
+            final back = planBlockRunLeadEdge(
+              slots: slots([for (final length in turned) (0, length)]),
+              targetIndex: row.length - target,
+              frameDelta: pull,
+            ).lengths;
+            expect(
+              forward,
+              back.reversed.toList(),
+              reason: '$row, block $target pulled $pull',
+            );
+          }
+        }
+      }
+    });
+  });
+
+  test('the dragged block keeps a frame until the edge has passed it whole '
+      '— then it is gone (I-179)', () {
     List<int> pulled(int pull) => planBlockRunLeadEdge(
       slots: slots([(0, 4), (0, 4)]),
       targetIndex: 1,
       frameDelta: pull,
-      limits: (minLength: 2, reach: 1),
     ).lengths;
 
-    expect(pulled(2), [6, 2], reason: 'down to its floor');
-    expect(pulled(3), [6, 2], reason: 'the edge holds at the floor');
+    expect(pulled(3), [7, 1]);
     expect(pulled(4), [8, 0], reason: 'passed whole, it is gone');
     expect(pulled(99), [8, 0], reason: 'as far as the row\'s last frame');
   });
@@ -148,20 +248,6 @@ void main() {
 
     expect(layout.leadingGaps, [0, 0]);
     expect(layout.lengths, [6, 4], reason: 'it grew by the 2 frames of head');
-  });
-
-  test('a block ALREADY under the floor holds still instead of throwing — '
-      'until the edge has passed it whole', () {
-    BlockRunLeadEdgeLayout pulled(int pull) => planBlockRunLeadEdge(
-      slots: slots([(0, 4), (0, 2)]),
-      targetIndex: 1,
-      frameDelta: pull,
-      limits: (minLength: 5, reach: 1),
-    );
-
-    expect(pulled(1).lengths, [4, 2], reason: 'nothing shrinks below it');
-    expect(startsOf(pulled(1)), [0, 4]);
-    expect(pulled(2).lengths, [6, 0], reason: 'passed whole, it is gone');
   });
 
   group('pulled back past its last frame, the edge sweeps on (I-179, 유저 '
@@ -232,16 +318,16 @@ void main() {
     });
   });
 
-  group('reach — how far in front the edge may trade (유저 2026-09-12)', () {
-    test('with reach 2 the squeeze WALKS: the nearest block goes to one '
-        'frame, then the next, and the squeezed ones pack forward', () {
+  group('a band\'s lead edge pulled forward packs it (유저 2026-09-12)', () {
+    test('the squeeze WALKS: the nearest block goes to one frame, then the '
+        'next, and the squeezed ones pack forward', () {
       // [0,4) [4,8) [8,12), all glued. Grow the last one's front by 5: the
       // neighbour gives 3 (4 → 1) and the one beyond it gives 2 (4 → 2).
-      final layout = planBlockRunLeadEdge(
+      final layout = planBlockRunPacking(
         slots: slots([(0, 4), (0, 4), (0, 4)]),
         targetIndex: 2,
-        frameDelta: -5,
-        limits: (minLength: 1, reach: 2),
+        pull: 5,
+        reach: 2,
       );
 
       expect(layout.lengths, [2, 1, 9]);
@@ -256,11 +342,11 @@ void main() {
     test('it stops at the HEAD of the last block it may reach', () {
       // Same run, asked for far more than exists: 3 + 3 = 6 frames are all
       // the two blocks in front can give before they hit one frame each.
-      final layout = planBlockRunLeadEdge(
+      final layout = planBlockRunPacking(
         slots: slots([(0, 4), (0, 4), (0, 4)]),
         targetIndex: 2,
-        frameDelta: -999,
-        limits: (minLength: 1, reach: 2),
+        pull: 999,
+        reach: 2,
       );
 
       expect(layout.lengths, [1, 1, 10]);
@@ -272,11 +358,12 @@ void main() {
       );
     });
 
-    test('reach 1 is the default and still stops at the first neighbour', () {
-      final layout = planBlockRunLeadEdge(
+    test('with one block of it in front it stops at that one', () {
+      final layout = planBlockRunPacking(
         slots: slots([(0, 4), (0, 4), (0, 4)]),
         targetIndex: 2,
-        frameDelta: -999,
+        pull: 999,
+        reach: 1,
       );
 
       expect(
@@ -287,14 +374,26 @@ void main() {
       expect(startsOf(layout), [0, 4, 5]);
     });
 
+    test('the row\'s FIRST block grows to the head of the axis', () {
+      final layout = planBlockRunPacking(
+        slots: slots([(3, 4), (0, 4)]),
+        targetIndex: 0,
+        pull: 999,
+        reach: 1,
+      );
+
+      expect(layout.lengths, [7, 4]);
+      expect(startsOf(layout), [0, 7]);
+    });
+
     test('gaps inside the reach are spent before the blocks are', () {
       // [0,2) gap(1) [3,5) gap(2) [7,9): growing the last by 4 spends the
       // 2-frame gap, then 2 frames of the block in front of it.
-      final layout = planBlockRunLeadEdge(
+      final layout = planBlockRunPacking(
         slots: slots([(0, 2), (1, 2), (2, 2)]),
         targetIndex: 2,
-        frameDelta: -4,
-        limits: (minLength: 1, reach: 2),
+        pull: 4,
+        reach: 2,
       );
 
       expect(layout.lengths, [2, 1, 6], reason: 'the gap paid 2, the block 1');

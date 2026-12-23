@@ -126,6 +126,7 @@ class TimelinePanel extends StatefulWidget {
     required this.onLayerMarkSelected,
     this.layerKindMenu,
     this.onOpenLayerColor,
+    this.onToggleAttachSynced,
     this.layerFxStateOf,
     this.layerLinkPartnersOf,
     this.layerSyncPartnersOf,
@@ -410,6 +411,9 @@ class TimelinePanel extends StatefulWidget {
   /// What a press on one of a row's two colours opens, both orientations
   /// (`LayerColorDots`); null leaves them pictures.
   final LayerColorOpener? onOpenLayerColor;
+
+  /// [TimelineGridHooks.onToggleAttachSynced].
+  final ValueChanged<LayerId>? onToggleAttachSynced;
 
   /// The AE-style layer fx MASTER (R8: persisted, tri-state), both
   /// orientations;
@@ -860,6 +864,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       onLayerMarkSelected: widget.onLayerMarkSelected,
       layerKindMenu: widget.layerKindMenu,
       onOpenLayerColor: widget.onOpenLayerColor,
+      onToggleAttachSynced: widget.onToggleAttachSynced,
       layerFxStateOf: widget.layerFxStateOf,
       layerLinkPartnersOf: widget.layerLinkPartnersOf,
       layerSyncPartnersOf: widget.layerSyncPartnersOf,

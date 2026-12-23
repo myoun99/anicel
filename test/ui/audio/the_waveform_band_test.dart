@@ -237,8 +237,8 @@ void main() {
   /// what the clip shows is the band as a whole paint draws it, and what
   /// the clip hides is not built.
   group('a band drawn under a clip', () {
-    // A shaped band trimmed MID-bucket, so the clip's edges fall between
-    // two vertices and a band started a bucket late would open a gap.
+    // A shaped band trimmed MID-bucket, so the clip's edges fall inside a
+    // bucket and a band started a bucket late would open a gap.
     final shaped = peaksOf(const [
       0.2, 0.9, 0.4, 1.0, 0.1, 0.7, 0.5, 0.8, //
       0.3, 0.6, 0.9, 0.2, 0.5, 1.0, 0.4, 0.7,
@@ -351,8 +351,8 @@ void main() {
   /// gpu-int-spec-timeline ②, part by part. One lane on a 64 px row: its
   /// center at 32 and its reach 31 (`share / 2 − 1`), so a column standing
   /// at height h is 2 · 31 · h px of ink thick.
-  group('a column stands as high as the line through its buckets reaches '
-      'inside it', () {
+  group('a column stands as high as the loudest bucket any of it lies in',
+      () {
     /// A column's ink in pixels: its alpha summed down it, in [pixels]
     /// [width] wide.
     double thicknessAt(Uint32List pixels, int x, {int width = 64}) {
@@ -365,52 +365,114 @@ void main() {
 
     double inkOf(double height) => 2 * 31 * height;
 
-    test('zoomed out, a column takes the highest bucket inside it', () async {
+    test('zoomed out, a column takes the highest of its buckets and none of '
+        'the next one\'s', () async {
       // 256 buckets a second on 64 px a second: four buckets a pixel.
-      // Column 0 is buckets 0 to 4 — its ends 0.2 and 0.5, and 0.9 between.
-      // Column 1 is buckets 4 to 8 — its ends 0.5 and 0.1, and 0.1 between.
+      // Column 0 is buckets 0 to 3, column 1 is 4 to 7 — the loud one at 8
+      // is column 2's first.
       final values = List<double>.filled(256, 0.25);
-      values.setAll(0, const [0.2, 0.9, 0.1, 0.3, 0.5, 0.1, 0.1, 0.1, 0.1]);
+      values.setAll(0, const [0.2, 0.9, 0.1, 0.3, 0.5, 0.1, 0.1, 0.1, 1.0]);
       final pixels = await paint(
         painter(peaks: peaksOf(values, bucketsPerSecond: 256)),
       );
       expect(thicknessAt(pixels, 0), closeTo(inkOf(0.9), 0.6));
       expect(thicknessAt(pixels, 1), closeTo(inkOf(0.5), 0.6));
+      expect(thicknessAt(pixels, 2), closeTo(inkOf(1), 0.6));
     });
 
-    test('zoomed in, a column takes the line at its far end', () async {
-      // Eight pixels a bucket, rising from 0.2 to 1.0 over the first:
-      // column 0 ends at bucket 0.125 (0.3) and column 4 at 0.625 (0.7).
-      final rising = peaksOf(const [0.2, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]);
-      final pixels = await paint(painter(peaks: rising));
-      expect(thicknessAt(pixels, 0), closeTo(inkOf(0.3), 0.6));
-      expect(thicknessAt(pixels, 4), closeTo(inkOf(0.7), 0.6));
+    test('🚨zoomed in, a bucket stands over its own stretch alone — it does '
+        'not rise through the one before it', () async {
+      // Eight pixels a bucket.
+      final pixels = await paint(
+        painter(peaks: peaksOf(const [0.2, 1.0, 0.4, 0.2, 0.2, 0.2, 0.2])),
+      );
+      for (var x = 0; x < 24; x += 1) {
+        expect(
+          thicknessAt(pixels, x),
+          closeTo(inkOf(const [0.2, 1.0, 0.4][x ~/ 8]), 0.6),
+          reason: 'column $x',
+        );
+      }
+    });
+
+    test('a column over two buckets takes the louder', () async {
+      // 96 buckets a second on 64 px a second: one and a half a pixel —
+      // column 0 lies in buckets 0 and 1, column 1 in 1 and 2.
+      final values = List<double>.filled(96, 0.25);
+      values.setAll(0, const [0.2, 0.9, 0.4]);
+      final pixels = await paint(
+        painter(peaks: peaksOf(values, bucketsPerSecond: 96)),
+      );
+      expect(thicknessAt(pixels, 0), closeTo(inkOf(0.9), 0.6));
+      expect(thicknessAt(pixels, 1), closeTo(inkOf(0.9), 0.6));
+      expect(thicknessAt(pixels, 2), closeTo(inkOf(0.25), 0.6));
+    });
+
+    test('🚨an edge that falls on a bucket\'s is neither side\'s to take, '
+        'where a double puts it a hair past or short of it', () async {
+      // 300 buckets a second at 24 frames a second, one of them loud.
+      Future<List<int>> loudColumns(double pixelsPerFrame, int loud) async {
+        final values = List<double>.filled(400, 0)..[loud] = 1;
+        final pixels = await paint(
+          painter(
+            peaks: peaksOf(values, bucketsPerSecond: 300),
+            pixelsPerFrame: pixelsPerFrame,
+          ),
+        );
+        return [
+          for (var x = 0; x < 64; x += 1)
+            if (thicknessAt(pixels, x) > 0) x,
+        ];
+      }
+
+      // At 2.4 pixels a frame column 24 starts on bucket 125, and comes out
+      // at 125.00000000000001: column 23 ends there.
+      expect(24 / (2.4 * 24 / 300), greaterThan(125), reason: 'the premise');
+      expect(await loudColumns(2.4, 125), [24]);
+      // At 3.6, column 36 — at 124.99999999999999.
+      expect(36 / (3.6 * 24 / 300), lessThan(125), reason: 'the premise');
+      expect(await loudColumns(3.6, 124), [35]);
+    });
+
+    test('a strip that starts before its file is bare up to it', () async {
+      // Three frames of it: eight pixels.
+      final pixels = await paint(painter(leadingFrames: -3));
+      for (var x = 0; x < 8; x += 1) {
+        expect(thicknessAt(pixels, x), 0, reason: 'column $x');
+      }
+      expect(thicknessAt(pixels, 8), closeTo(inkOf(1), 0.6));
     });
 
     test('⛔a silent stretch draws nothing — no line down the center',
         () async {
-      // Silent up to bucket 2 (16 px), then rising to 1.0 at bucket 3.
+      // Sound in bucket 3 alone: pixels 24 to 31.
       final pixels = await paint(
         painter(peaks: peaksOf(const [0, 0, 0, 1, 0, 0, 0, 0])),
       );
-      for (var x = 0; x < 16; x += 1) {
-        expect(thicknessAt(pixels, x), 0, reason: 'column $x is silent');
+      for (var x = 0; x < 64; x += 1) {
+        expect(
+          thicknessAt(pixels, x),
+          x >= 24 && x < 32 ? closeTo(inkOf(1), 0.6) : 0,
+          reason: 'column $x',
+        );
       }
-      expect(thicknessAt(pixels, 16), closeTo(inkOf(0.125), 0.6));
     });
 
-    test('the band runs from the first bucket to the last, and no further',
-        () async {
-      // Eight buckets eight pixels apart: the last stands at 56 px.
-      final eight = await paint(painter());
-      expect(thicknessAt(eight, 55), closeTo(inkOf(1), 0.6));
-      expect(thicknessAt(eight, 56), 0);
-      // A sound of one bucket has no stretch at all.
-      expect(inkTotal(await paint(painter(peaks: peaksOf(const [1])))), 0);
+    test('the band runs to the last bucket\'s end, and no further', () async {
+      // Seven buckets of eight pixels: 56 px.
+      final seven = await paint(
+        painter(peaks: peaksOf(List<double>.filled(7, 1))),
+      );
+      expect(thicknessAt(seven, 55), closeTo(inkOf(1), 0.6));
+      expect(thicknessAt(seven, 56), 0);
+      // One bucket is a stretch like any.
+      final one = await paint(painter(peaks: peaksOf(const [1])));
+      expect(thicknessAt(one, 7), closeTo(inkOf(1), 0.6));
+      expect(thicknessAt(one, 8), 0);
     });
 
     test('the strip\'s own end cuts the band', () async {
-      // The sound runs 56 px; its strip is 40 px long, then 39.5.
+      // The sound runs 64 px; its strip is 40 px long, then 39.5.
       Future<Uint32List> strip(double length) async {
         final recorder = ui.PictureRecorder();
         painter().paint(Canvas(recorder), Size(length, size));
@@ -432,14 +494,17 @@ void main() {
     });
 
     test('🚨a column is a DEVICE pixel, not a logical one', () async {
-      // Eight logical pixels a bucket, rising from 0 to 1: a logical pixel
-      // is two device columns at a ratio of 2, ending at buckets 1/16 and
-      // 1/8; at a ratio of 1 both halves are one column ending at 1/8.
+      // Two buckets a logical pixel, the second of each the louder: at a
+      // ratio of 2 each is a device column's own; at a ratio of 1 both
+      // halves are one column, as high as the louder.
       Future<Uint32List> twice(double ratio) async {
         final recorder = ui.PictureRecorder();
         final canvas = Canvas(recorder)..scale(2);
         painter(
-          peaks: peaksOf(const [0, 1, 1, 1, 1, 1, 1, 1]),
+          peaks: peaksOf(
+            [for (var i = 0; i < 64; i += 1) ...const [0.25, 0.5]],
+            bucketsPerSecond: 128,
+          ),
           devicePixelRatio: ratio,
         ).paint(canvas, const Size(size, size));
         final picture = recorder.endRecording();
@@ -450,13 +515,14 @@ void main() {
         return pixels;
       }
 
-      Matcher device(double height) => closeTo(2 * inkOf(height), 0.6);
+      // Its reach is a device pixel inside half the row: 31.5 logical ones
+      // at a ratio of 2, two rows of the picture each, and 31 at 1.
       final columns = await twice(2);
-      expect(thicknessAt(columns, 0, width: 128), device(1 / 16));
-      expect(thicknessAt(columns, 1, width: 128), device(1 / 8));
+      expect(thicknessAt(columns, 0, width: 128), closeTo(126 * 0.25, 0.6));
+      expect(thicknessAt(columns, 1, width: 128), closeTo(126 * 0.5, 0.6));
       final halves = await twice(1);
-      expect(thicknessAt(halves, 0, width: 128), device(1 / 8));
-      expect(thicknessAt(halves, 1, width: 128), device(1 / 8));
+      expect(thicknessAt(halves, 0, width: 128), closeTo(124 * 0.5, 0.6));
+      expect(thicknessAt(halves, 1, width: 128), closeTo(124 * 0.5, 0.6));
     });
 
     test('🚨a lane stops a DEVICE pixel short of half its share, as the '

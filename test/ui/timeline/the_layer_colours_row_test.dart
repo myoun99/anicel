@@ -18,6 +18,7 @@ import 'package:anicel/src/services/layer_color_preset_library.dart';
 import 'package:anicel/src/services/project_lookup.dart'
     show layerAnywhereOrNull;
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/color/color_wheel_panel.dart' show ColorWheel;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -353,6 +354,15 @@ void main() {
 
         await tester.tap(find.named('timeline-layer-color-$dot-$a'));
         await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ColorWheel>(
+                find.byKey(const ValueKey<String>('color-picker-wheel')),
+              )
+              .hsv,
+          HSVColor.fromColor(Color(of(first))),
+          reason: 'opened on the colour the dot shows',
+        );
         final passed = await turnTheWheel(tester, s, a);
         expect(passed.map(of).toSet().length, greaterThan(1));
         expect(s.historyManager.undoCount, steps, reason: 'not written yet');

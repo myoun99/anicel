@@ -39,8 +39,33 @@ void main() {
         'settings\' own start (유저 2026-09-16: 「파일 크기 어떻든 '
         '품기/참조가능으로 바꿨으니 기본값이든 경고줄이든 싹 다 삭제 '
         '잔존제거」)', () {
-      expect(seedImportSettings().mode, ImportFileMode.keepInside);
-      expect(seedImportSettings(), const ImportFileSettings());
+      for (final kind in [null, ...MediaAssetKind.values]) {
+        expect(
+          seedImportSettings(kind: kind).mode,
+          ImportFileMode.keepInside,
+          reason: '$kind',
+        );
+      }
+    });
+
+    // 🗣️I-233 (유저 2026-12-21): 「그리고 래스터라이즈 기본값 켬으로」.
+    test('a picture starts as the row\'s own pixels, and a movie as a '
+        'reference (판단 = 관제 2026-12-22)', () {
+      expect(
+        {
+          for (final kind in [
+            MediaAssetKind.image,
+            MediaAssetKind.pdf,
+            MediaAssetKind.video,
+          ])
+            kind: resolve(seedImportSettings(kind: kind), kind: kind).bake,
+        },
+        {
+          MediaAssetKind.image: true,
+          MediaAssetKind.pdf: true,
+          MediaAssetKind.video: false,
+        },
+      );
     });
 
     test('and a movie the user asks for STAYS kept inside', () {
@@ -266,7 +291,10 @@ void main() {
     test('a PSD row starts on expand — merge stays a choice (F-306-Q1, '
         '유저 2026-10-07: 「psd는 기본값 펼치기. 합치기 남김」)', () {
       expect(const ImportFileSettings().psd, PsdPlaceMode.expand);
-      expect(seedImportSettings().psd, PsdPlaceMode.expand);
+      expect(
+        seedImportSettings(kind: MediaAssetKind.image).psd,
+        PsdPlaceMode.expand,
+      );
       expect(PsdPlaceMode.values, contains(PsdPlaceMode.merge));
     });
 
@@ -403,7 +431,10 @@ void main() {
     test('and the fit a file starts on is 원본 크기 — not locked, the first '
         'answer (유저 2026-11-10 F-581: 「파일 임포트시, 기본값 지금 비율유지 '
         '늘림 이건거같은데 기본값은 원본크기로」)', () {
-      expect(seedImportSettings().fit, MediaFitMode.none);
+      expect(
+        seedImportSettings(kind: MediaAssetKind.image).fit,
+        MediaFitMode.none,
+      );
       expect(resolve(defaults).fit, MediaFitMode.none);
       expect(importFitLocked(defaults, placing: true), isFalse);
     });

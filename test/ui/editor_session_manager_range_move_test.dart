@@ -627,6 +627,7 @@ void main() {
           position: PropertyTrack<CanvasPoint>()
               .withKey(0, CanvasPoint(x: 1, y: 1))
               .withKey(3, CanvasPoint(x: 2, y: 2)),
+          halves: null,
           scale: PropertyTrack.empty(),
           rotation: PropertyTrack.empty(),
           opacity: PropertyTrack.empty(),
@@ -665,6 +666,7 @@ void main() {
                 8,
                 CanvasPoint(x: 3, y: 3),
               ),
+              halves: null,
               scale: PropertyTrack.empty(),
               rotation: PropertyTrack.empty(),
               opacity: PropertyTrack.empty(),
@@ -1439,6 +1441,7 @@ void main() {
               position: PropertyTrack<CanvasPoint>()
                   .withKey(2, CanvasPoint(x: 1, y: 1))
                   .withKey(8, CanvasPoint(x: 9, y: 9)),
+              halves: null,
               scale: PropertyTrack<CanvasPoint>().withKey(2, uniformScale(1.5)),
               rotation: PropertyTrack.empty(),
               opacity: PropertyTrack.empty(),
@@ -1518,6 +1521,7 @@ void main() {
                 2,
                 CanvasPoint(x: 1, y: 1),
               ),
+              halves: null,
               scale: PropertyTrack.empty(),
               rotation: PropertyTrack.empty(),
               opacity: PropertyTrack.empty(),
@@ -1569,6 +1573,7 @@ void main() {
                 2,
                 CanvasPoint(x: 1, y: 1),
               ),
+              halves: null,
               scale: PropertyTrack<CanvasPoint>().withKey(3, uniformScale(1.5)),
               rotation: PropertyTrack<double>().withKey(9, 45),
               opacity: PropertyTrack.empty(),

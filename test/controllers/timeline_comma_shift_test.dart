@@ -21,8 +21,8 @@ import '../helpers/dots_at.dart';
 /// preserving their commas, separated blocks absorb the empty ("X") gap
 /// first and move only on contact. The LEAD edge trades instead (I-21,
 /// 유저 2026-09-12, 「프리미어 프로처럼」): it moves ONE boundary, spends
-/// the gap in front before asking the block in front for frames, and stops
-/// when that block is down to one — nothing in front ever moves. Marks keep
+/// the gap in front before asking the block in front for frames, and takes
+/// what it passes whole, either way (I-179 · I-237). Marks keep
 /// to their block's END either way: 🗣️F-519 (유저 2026-10-31) 「앞엣지를
 /// 움직일때 같이움직이는데. 이게아니라 뒤엣지 움직일때 같이움직이도록」.
 ///
@@ -125,15 +125,35 @@ void main() {
       harness.expectTimeline({1: _drawing('a', 2), 3: _drawing('b', 5)});
     });
 
-    test('growing backward stops when the block in front is down to one '
-        'frame — nothing in front is ever pushed', () {
-      final harness = _Harness({0: _drawing('a', 1), 1: _drawing('b', 2)});
+    // 🗣️I-237 (유저 2026-12-22): 「블록 앞엣지로 뒤로 밀어서 뒤에거
+    // 없앨수있듯이, 앞으로 당겨서 앞에거 없앨수있게」.
+    test('pulled forward past the block in front it takes it, its cel with '
+        'it, and sweeps on to the row\'s first frame', () {
+      // A[1,2) B[2,4) .. gap .. C[6,8)
+      final harness = _Harness({
+        1: _drawing('a', 1),
+        2: _drawing('b', 2),
+        6: _drawing('c', 2),
+      });
 
-      // Requested -3: A is already at its floor, so it has nothing to give
-      // and the film in front cannot be compacted any more.
-      harness.shift(blockStart: 1, edge: TimelineBlockEdge.start, delta: -3);
+      harness.shift(blockStart: 6, edge: TimelineBlockEdge.start, delta: -4);
+      harness.expectTimeline({1: _drawing('a', 1), 2: _drawing('c', 6)});
+      expect(
+        [for (final frame in harness.layer.frames) frame.id.value],
+        ['a', 'c'],
+      );
 
-      harness.expectTimeline({0: _drawing('a', 1), 1: _drawing('b', 2)});
+      harness.shift(blockStart: 2, edge: TimelineBlockEdge.start, delta: -99);
+      harness.expectTimeline({0: _drawing('c', 8)});
+
+      harness.history.undo();
+      harness.history.undo();
+      harness.expectTimeline({
+        1: _drawing('a', 1),
+        2: _drawing('b', 2),
+        6: _drawing('c', 2),
+      });
+      expect(harness.layer.frames, hasLength(3), reason: 'cels and all');
     });
 
     test('shrinking from the front HANDS ITS FRAMES to the block in front '

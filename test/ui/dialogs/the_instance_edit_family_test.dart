@@ -68,6 +68,7 @@ void main() {
         AppLanguage.ko: '확인',
         AppLanguage.fr: 'OK',
         AppLanguage.zhHans: '确定',
+        AppLanguage.zhHant: '確定',
       };
       expect(words.keys, AppLanguage.values);
 

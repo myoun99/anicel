@@ -21,7 +21,16 @@ abstract final class EngineWavePeaks {
       ]);
 
   /// [lane] as the pass takes a peak: round(min(|s|, 1) · 65535).
-  static Uint16List q16Of(Float32List lane) => Uint16List.fromList([
-    for (final peak in lane) (peak.abs().clamp(0, 1) * 65535).round(),
-  ]);
+  ///
+  /// Straight into the list it hands over, on the thread a frame is built
+  /// on: half an hour of stereo is over a million of them
+  /// ([waveformBucketsPerSecond]).
+  static Uint16List q16Of(Float32List lane) {
+    final q16 = Uint16List(lane.length);
+    for (var index = 0; index < lane.length; index += 1) {
+      final peak = lane[index].abs();
+      q16[index] = (peak < 1 ? peak * 65535 + 0.5 : 65535.0).toInt();
+    }
+    return q16;
+  }
 }

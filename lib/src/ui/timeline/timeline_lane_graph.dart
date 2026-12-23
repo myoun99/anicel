@@ -12,14 +12,21 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/neighbour_pairs.dart';
 import '../../models/key_mark.dart' show KeyMark;
+import '../../models/key_range_shift.dart' show FrameStretch;
 import '../../models/key_side.dart'
     show
+        AutoSide,
         EaseSide,
+        KeyExit,
+        KeyHandle,
+        KeySide,
         KeySideEdit,
         KeySidesEdit,
+        LinearSide,
         keyHandleAt,
         keyHandleInfluenceAt,
         keyHandlePoint;
+import '../../models/property_track.dart' show KeyPace;
 import '../../models/timeline_frame_range.dart' show TimelineLaneSelection;
 import '../../models/timeline_row_address.dart'
     show LaneRowAddress, TimelineRowAddress;
@@ -66,6 +73,7 @@ import 'lane_graph_snap.dart'
         LaneGraphSnap,
         LaneGraphSnapKey,
         LaneGraphSnapLine,
+        laneGraphLevelNear,
         laneGraphUnsnapped;
 import 'layer_label_controls.dart' show layerMarkColor;
 import 'property_lane_model.dart';
@@ -586,12 +594,49 @@ class LaneGraphPicture extends StatefulWidget {
 /// A handle in hand: the press that took it, what the picture is held to
 /// meanwhile, and what the pull writes so far — none until it moves.
 class _HandleInHand {
-  _HandleInHand(this.handle, this.press, this.fits);
+  _HandleInHand(
+    this.handle,
+    this.press,
+    this.fits, {
+    this.twin,
+    this.levels = const [],
+  });
 
   final LaneGraphHandle handle;
   final Offset press;
   final Map<String, LaneGraphFit> fits;
+
+  /// The handle of the key's other side, where the pull takes both
+  /// ([laneGraphPull]) — null where it takes its own alone.
+  final LaneGraphHandle? twin;
+
+  /// How far across a speed graph the pull snaps to ([levelledAt]): still, and
+  /// the speeds of the keys about it, as they stood at the press.
+  final List<double> levels;
+
+  /// Where the pull has snapped — none off every level.
+  LaneGraphSnap snap = laneGraphUnsnapped;
   KeySidesEdit? edit;
+
+  /// Where [hand] pulls it with Shift held, on a graph laid along [axis].
+  /// 🔬As After Effects 2027 does, by hand (12-22): across a value graph the
+  /// handle stands LEVEL with its key wherever the hand is, and across a
+  /// speed graph it SNAPS — to still and to the speeds of the keys about it,
+  /// drawing the line it snapped to — and off them goes with the hand.
+  ({Offset at, LaneGraphSnap snap}) levelledAt(Offset hand, Axis axis) {
+    Offset across(double across) =>
+        offsetAlong(axis, along: partAlong(axis, hand), across: across);
+    if (handle.mode == LaneGraphMode.value) {
+      return (
+        at: across(partAcross(axis, handle.key)),
+        snap: laneGraphUnsnapped,
+      );
+    }
+    return switch (laneGraphLevelNear(partAcross(axis, hand), levels)) {
+      final level? => (at: across(level), snap: (time: null, across: level)),
+      null => (at: hand, snap: laneGraphUnsnapped),
+    };
+  }
 }
 
 /// A key the hand lifts with the one in hand (I-3 ②): its lane, its frame
@@ -651,7 +696,12 @@ class _KeyInHand {
   /// The line it draws where it has snapped ([LaneGraphSnapLine]) — none
   /// until the move begins.
   CustomPainter? get snapLine => switch (carry) {
-    final carry? => LaneGraphSnapLine(carry, snap),
+    final carry? => LaneGraphSnapLine(
+      axis: carry.axis,
+      frames: carry.frames,
+      alongOf: carry.alongOf,
+      snap: snap,
+    ),
     null => null,
   };
 
@@ -778,13 +828,25 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
           onPointerDown: (event) => _pressKind = event.kind,
           child: CustomPaint(
             painter: painter,
-            foregroundPainter: _keyInHand?.snapLine,
+            foregroundPainter: _keyInHand?.snapLine ?? _handleSnapLine,
             child: const SizedBox.expand(),
           ),
         ),
       ),
     );
   }
+
+  /// The line a handle in hand draws where it has snapped
+  /// ([_HandleInHand.levelledAt]).
+  CustomPainter? get _handleSnapLine => switch (_inHand) {
+    final inHand? => LaneGraphSnapLine(
+      axis: widget.frameAxis.axis,
+      frames: widget.frameAxis.geometry,
+      alongOf: laneGraphAlong,
+      snap: inHand.snap,
+    ),
+    null => null,
+  };
 
   /// Its GROUND, under the picture: wherever no handle, key, line or the
   /// box round the keys picked ([LaneGraphPicked.box])
@@ -901,6 +963,13 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     return _painter.curveAt(position, context.size!);
   }
 
+  /// Whether Alt was held (⌥ on a Mac) when the press under way went down.
+  ///
+  /// 🔬After Effects 2027, by hand (12-22): Alt held BEFORE the press turns
+  /// whether the key's two sides are one ([laneGraphSidesAreOne]) — taken up
+  /// after it, it does nothing.
+  bool _altAtPress = false;
+
   /// The device of the press under way: the drag's own down names none,
   /// and a Shift press is told by it ([aPressHoldsShift], 🗣️I-182).
   PointerDeviceKind _pressKind = PointerDeviceKind.mouse;
@@ -935,6 +1004,7 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
   /// is — and a lane stood on is what a graph draws when its group has
   /// none picked ([laneGraphDrawnLanes]): the lines beside it would go.
   void _pick(DragDownDetails details) {
+    _altAtPress = ModifierKeys.isAltPressed;
     final lanes = widget.lanes;
     final position = details.localPosition;
     final size = context.size!;
@@ -1000,7 +1070,7 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
   _KeyInHand _boxTaken(LaneGraphBoxHandle handle, Offset position, Size size) {
     final picked = _painter.pickedIn(size);
     final times = picked.keys.map(
-      (key) => TimelineLaneGraphPainter._timeOf(key.line, key.frame).toDouble(),
+      (key) => key.line.timeOf(key.frame).toDouble(),
     );
     final fits = _painter.fits;
     return _KeyInHand(
@@ -1072,73 +1142,29 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     widget.lanes!.onMoveUpdate(landed, values: _valuesRaised(inHand));
   }
 
-  /// The keys the box holds STRETCHED as far as its handle in hand has
-  /// been pulled (I-3 ⑥, AE's transform box): along the frames about the
-  /// box's other end — its anchor point with Ctrl held (⌘ on a Mac) — and
-  /// across a value graph; a corner with Shift held keeps the box's shape,
-  /// and one with Ctrl and Alt held (⌥) tapers its side, or with Shift too
-  /// moves it (graph-box-handles-more ⓑ ⓒ), and one with Alt alone goes
-  /// alone, each key along the frames as far as the one of its marks that
-  /// goes the furthest (ⓐ, [laneGraphBoxLandings]) — each mark going where
-  /// the box pulled puts it ([laneGraphBoxAcrossOf]). The view pans where
-  /// the hand reaches its edge, as under a key carried.
+  /// The keys the box holds stretched as far as its handle in hand has been
+  /// pulled ([_LaneGraphLift.stretched]). The view pans where the hand
+  /// reaches its edge, as under a key carried.
   void _stretchTo(
     _KeyInHand inHand,
     LaneGraphBoxHeld held,
     DragUpdateDetails details,
   ) {
-    final axis = widget.frameAxis.axis;
-    final frames = widget.frameAxis.geometry.value;
     edgeAutoPanApply(
       context: context,
       update: details,
-      axis: axis,
+      axis: widget.frameAxis.axis,
     );
-    final moved = details.localPosition - inHand.press;
-    final (:handle, :times, :across, pivot: _) = held;
-    final edge = handle.along > 0 ? times.high : times.low;
-    final pull = laneGraphBoxPulled(
+    final (:stretch, :landings, :values) = _lift.stretched(
+      inHand,
       held,
-      (
-        time: laneGraphTimeAt(
-          laneGraphAlong(edge, frames) + partAlong(axis, moved),
-          frames,
-        ),
-        across:
-            (handle.across > 0 ? across.high : across.low) +
-            partAcross(axis, moved),
-      ),
-      (
-        control: ModifierKeys.isControlOrCommandPressed,
-        alt: ModifierKeys.isAltPressed,
-        shift: ModifierKeys.isShiftPressed,
-      ),
+      details.localPosition - inHand.press,
     );
-    final (:anchor, :factor) = pull.time;
-    final shift = TimelineLaneGraphPainter._shiftOf(inHand.key.line);
     widget.lanes!.onMoveUpdate(
       0,
-      stretch: pull.alone == null
-          ? (anchor: anchor - shift, factor: factor)
-          : null,
-      landings: pull.alone == null
-          ? null
-          : laneGraphBoxLandings(held, pull, [
-              for (final (:lifted, :time, :across) in inHand.marks)
-                (
-                  laneId: lifted.laneId,
-                  frame: lifted.frame,
-                  time: time,
-                  across: across,
-                ),
-            ]),
-      values: _lift.valuesOf([
-        for (final (:lifted, :time, across: at) in inHand.marks)
-          (
-            lifted: lifted,
-            rise: laneGraphBoxAcrossOf(held, pull, time: time, across: at) - at,
-          ),
-      ]),
+      stretch: stretch,
+      landings: landings,
+      values: values,
     );
   }
 
@@ -1178,13 +1204,19 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
       _carry(key);
       return;
     }
-    final handle = _painter.handleAt(details.localPosition, context.size!);
+    final size = context.size!;
+    final handle = _painter.handleAt(details.localPosition, size);
     if (handle != null) {
+      final twin = _painter.twinOf(handle, size);
+      final both =
+          twin != null && laneGraphSidesAreOne(handle, twin) != _altAtPress;
       setState(
         () => _inHand = _HandleInHand(
           handle,
           details.localPosition,
           _painter.fits,
+          twin: both ? twin : null,
+          levels: _painter.speedLevelsAbout(handle, size),
         ),
       );
     }
@@ -1209,11 +1241,21 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
       return;
     }
     final handle = inHand.handle;
+    final hand = handle.at + details.localPosition - inHand.press;
+    final (:at, :snap) = ModifierKeys.isShiftPressed
+        ? inHand.levelledAt(hand, widget.frameAxis.axis)
+        : (at: hand, snap: laneGraphUnsnapped);
+    if (snap != inHand.snap) {
+      setState(() => inHand.snap = snap);
+    }
     final edit = inHand.edit = laneGraphPull(
       handle,
-      handle.at + details.localPosition - inHand.press,
-      frames: widget.frameAxis.geometry.value,
-      axis: widget.frameAxis.axis,
+      at,
+      twin: inHand.twin,
+      along: (
+        frames: widget.frameAxis.geometry.value,
+        axis: widget.frameAxis.axis,
+      ),
     );
     _edits?.onPreviewKeySides?.call(
       handle.line.layer,
@@ -1325,7 +1367,7 @@ class _LaneGraphPicks {
               each.lane.laneId == picked.laneId,
         )
         .firstOrNull;
-    final drawn = TimelineLaneGraphPainter._timeOf(line, frame);
+    final drawn = line.timeOf(frame);
     final at = anchor == null ? drawn : _ownFrameOf(anchor, drawn);
     lanes.onSelectRows!(
       {
@@ -1367,10 +1409,7 @@ class _LaneGraphPicks {
     final held = [
       for (final key in keys)
         if (rect.contains(key.at) &&
-            TimelineLaneGraphPainter._reaches(
-              key.line,
-              pressed - TimelineLaneGraphPainter._shiftOf(key.line),
-            ))
+            key.line.reaches(pressed - key.line.shift))
           key.line,
     ];
     final rows = {
@@ -1476,7 +1515,7 @@ class _LaneGraphLift {
   ) {
     final frameAxis = picture.frameAxis;
     LaneGraphSnapKey snappedBy(LaneGraphKey key) => (
-      time: TimelineLaneGraphPainter._timeOf(key.line, key.frame),
+      time: key.line.timeOf(key.frame),
       across: partAcross(frameAxis.axis, key.at),
     );
     return LaneGraphCarry(
@@ -1491,12 +1530,13 @@ class _LaneGraphLift {
       playhead: frameAxis.playhead,
       frameCount: frameAxis.frameCount,
       lands: lands,
+      raises: painter.mode == LaneGraphMode.value,
     );
   }
 
   /// The marks of [picked] a stretch raises across the graph (I-3 ⑥), each
   /// with its key's numbers and the range its line is fitted to. A speed
-  /// graph marks no key, so it boxes none to stretch.
+  /// graph boxes none to stretch ([TimelineLaneGraphPainter.pickedIn]).
   ///
   /// 🗣️graph-box-handles-scale-keys-Q1 (유저 2026-10-22): 「둘 다 (AE
   /// 그대로)」 — a line of two numbers (a position, a Scale) is stretched
@@ -1522,13 +1562,69 @@ class _LaneGraphLift {
               part: key.part,
               range: fit.ranges[key.part],
             ),
-            time: TimelineLaneGraphPainter._timeOf(
-              key.line,
-              key.frame,
-            ).toDouble(),
+            time: key.line.timeOf(key.frame).toDouble(),
             across: partAcross(axis, key.at),
           ),
     ];
+  }
+
+  /// The keys the box holds STRETCHED as far as its handle in hand has
+  /// [moved] (I-3 ⑥, AE's transform box): along the frames about the box's
+  /// other end — its anchor point with Ctrl held (⌘ on a Mac) — and across a
+  /// value graph; a corner with Shift held keeps the box's shape, and one
+  /// with Ctrl and Alt held (⌥) tapers its side, or with Shift too moves it
+  /// (graph-box-handles-more ⓑ ⓒ), and one with Alt alone goes alone, each
+  /// key along the frames as far as the one of its marks that goes the
+  /// furthest (ⓐ, [laneGraphBoxLandings]) — each mark going where the box
+  /// pulled puts it ([laneGraphBoxAcrossOf]).
+  ({FrameStretch? stretch, LaneKeyLandings? landings, LaneKeyValues? values})
+  stretched(_KeyInHand inHand, LaneGraphBoxHeld held, Offset moved) {
+    final axis = picture.frameAxis.axis;
+    final frames = picture.frameAxis.geometry.value;
+    final (:handle, :times, :across, pivot: _) = held;
+    final edge = handle.along > 0 ? times.high : times.low;
+    final pull = laneGraphBoxPulled(
+      held,
+      (
+        time: laneGraphTimeAt(
+          laneGraphAlong(edge, frames) + partAlong(axis, moved),
+          frames,
+        ),
+        across:
+            (handle.across > 0 ? across.high : across.low) +
+            partAcross(axis, moved),
+      ),
+      (
+        control: ModifierKeys.isControlOrCommandPressed,
+        alt: ModifierKeys.isAltPressed,
+        shift: ModifierKeys.isShiftPressed,
+      ),
+    );
+    final (:anchor, :factor) = pull.time;
+    final shift = inHand.key.line.shift;
+    return (
+      stretch: pull.alone == null
+          ? (anchor: anchor - shift, factor: factor)
+          : null,
+      landings: pull.alone == null
+          ? null
+          : laneGraphBoxLandings(held, pull, [
+              for (final (:lifted, :time, :across) in inHand.marks)
+                (
+                  laneId: lifted.laneId,
+                  frame: lifted.frame,
+                  time: time,
+                  across: across,
+                ),
+            ]),
+      values: valuesOf([
+        for (final (:lifted, :time, across: at) in inHand.marks)
+          (
+            lifted: lifted,
+            rise: laneGraphBoxAcrossOf(held, pull, time: time, across: at) - at,
+          ),
+      ]),
+    );
   }
 
   /// What each of [raised]'s keys says once raised its rise in pixels
@@ -2135,10 +2231,23 @@ double _laneGraphMiddle(int frame, TimelineFrameGeometry frames) =>
 /// Read between the keys as well as on them: an eased stretch can pass
 /// beyond the keys it runs between. Each time is read once for all its
 /// numbers — a point's two are one pose.
-List<LaneGraphRange> laneGraphRanges(LaneCurve curve, List<int> keyed) {
+///
+/// 🚨And out to where each number's handles stand ([tips]): a handle stands
+/// farther out than the line it bends ever goes, so a range read off the
+/// line alone left one pulled far outside the graph, where no hand could
+/// take it again (a-graph-handle-pulled-far-cannot-be-held-again).
+List<LaneGraphRange> laneGraphRanges(
+  LaneCurve curve,
+  List<int> keyed, {
+  Iterable<({int part, double value})> tips = const [],
+}) {
   final parts = curve.parts.length;
   final low = List.filled(parts, double.infinity);
   final high = List.filled(parts, double.negativeInfinity);
+  for (final (:part, :value) in tips) {
+    low[part] = math.min(low[part], value);
+    high[part] = math.max(high[part], value);
+  }
   void take(double time) {
     final numbers = curve.at(time);
     for (var part = 0; part < parts; part += 1) {
@@ -2174,23 +2283,77 @@ LaneGraphRange _spared(double low, double high) {
 
 /// How fast [curve] moves at [time] — per frame, as AE's speed graph plots
 /// it (I-89 ③ 속도) — read inside the stretch between its keys on [from]
-/// and [to]: a step ahead, and never on [to] itself, where a hold jumps.
-/// Its numbers move as one: at the speed of the point they make, a
-/// position's along its path (I-89-Q5 B — AE's one line for a point).
+/// and [to]: a step ahead, and never on [to] itself, where a hold jumps;
+/// and on either of the two, as fast as that key's side says
+/// ([_laneGraphSpeedBy]). One number goes up or down, and its speed says
+/// which ([_laneGraphGone]); several move as one: at the speed of the point
+/// they make, a position's along its path (I-89-Q5 B — AE's one line for a
+/// point).
+///
+/// ↩️A step short of the key it comes to, too: a side that reaches a frame
+/// back turns so late that the mark stood pixels off its handle, and a
+/// smooth key's two apart (card `a-smooth-key-at-a-peak-is-bent`).
 double laneGraphSpeedAt(
   LaneCurve curve,
   double time, {
   required int from,
   required int to,
 }) {
+  if (time <= from || time >= to) {
+    final by = _laneGraphSpeedBy(
+      curve,
+      (from: from, to: to),
+      leaving: time <= from,
+    );
+    if (by != null) {
+      return by;
+    }
+  }
   final at = time.clamp(from.toDouble(), to - 2 * _laneGraphSpeedStep);
-  return _laneGraphApart(curve.at(at), curve.at(at + _laneGraphSpeedStep)) /
+  return _laneGraphGone(curve.at(at), curve.at(at + _laneGraphSpeedStep)) /
       _laneGraphSpeedStep;
 }
 
-/// How far apart two readings of a line stand ([LaneCurve.at]): the
-/// distance between the points their numbers make.
-double _laneGraphApart(List<double> from, List<double> to) {
+/// How fast [curve] goes by a key either end of [span], [leaving] the first
+/// or coming to the last: its side's speed ([KeyHandle.speed]) of the
+/// average there. Null where no key's side paces the span by itself: held,
+/// or one of a run through roving keys.
+double? _laneGraphSpeedBy(
+  LaneCurve curve,
+  ({int from, int to}) span, {
+  required bool leaving,
+}) {
+  if (curve.sides[span.from]?.outgoing is! KeySide) {
+    return null;
+  }
+  return switch (curve.pace(span.from)) {
+    (:final to, :final pace) when to == span.to =>
+      _laneGraphSpeedOf(curve, leaving ? pace.leaving : pace.arriving) *
+          _laneGraphAverageSpeed(curve, span),
+    _ => null,
+  };
+}
+
+/// [side]'s speed as a speed graph of [curve] plots it, of its segment's
+/// average: which way it goes too, where the graph says so
+/// ([_laneGraphTellsTheWay]).
+double _laneGraphSpeedOf(LaneCurve curve, KeyHandle side) =>
+    _laneGraphTellsTheWay(curve) ? side.speed : side.speed.abs();
+
+/// How far a line has gone from one reading to another ([LaneCurve.at]):
+/// one number by as much as it rose, less than nothing where it fell;
+/// several, the distance between the points they make, which has no less
+/// than nothing.
+///
+/// 🔬After Effects 2027, asked by script (12-22): a rotation keyed from 90
+/// to 30 leaves at −60 a second and takes a speed of −300 as given; a
+/// position given −300 keeps 0. ↩️One number's was its size alone here, by
+/// the word 「a speed graph shows how fast, not which way (AE's)」 — mine,
+/// and true of a position only.
+double _laneGraphGone(List<double> from, List<double> to) {
+  if (from.length == 1) {
+    return to.single - from.single;
+  }
   var squares = 0.0;
   for (var part = 0; part < from.length; part += 1) {
     final gap = to[part] - from[part];
@@ -2230,23 +2393,66 @@ Iterable<({double time, double speed})> laneGraphSpeeds(
   }
 }
 
-/// The speeds [curve] is fitted to across a speed graph: from still — the
-/// timeline's foot, the sheet's left — to the fastest it goes between its
-/// [keyed] frames, with no spare either way (the mock's, 5판); read on
-/// both ends of every stretch and [_laneGraphRangeSteps] times across it.
-/// A line that never moves is given 0 to 1.
-LaneGraphRange laneGraphSpeedRange(LaneCurve curve, List<int> keyed) {
-  var fastest = 0.0;
+/// The speeds [curve] moves at by the [index]-th of its [keyed] frames: the
+/// one it comes to it at and the one it leaves it at — one where they stand
+/// as one across the [range] they are drawn over, or where it has a segment
+/// on one side alone.
+List<double> _laneGraphKeySpeeds(
+  LaneCurve curve,
+  List<int> keyed,
+  int index, {
+  required LaneGraphRange range,
+}) {
+  double at(int from, int to) => laneGraphSpeedAt(
+    curve,
+    keyed[index].toDouble(),
+    from: keyed[from],
+    to: keyed[to],
+  );
+  final speeds = [
+    if (index > 0) at(index - 1, index),
+    if (index + 1 < keyed.length) at(index, index + 1),
+  ];
+  return switch (speeds) {
+    [] => const [0],
+    // A roving key's, read a step short of it on one side and on it on the
+    // other.
+    [final into, final out]
+        when (into - out).abs() <=
+            _laneGraphOneSpeed * (range.high - range.low) =>
+      [out],
+    _ => speeds,
+  };
+}
+
+/// How far apart, of a speed graph's whole height, two speeds read by a key
+/// may stand and be one: more than reading a roving key's one a step short
+/// of it leaves, and less than a mark's own height.
+const double _laneGraphOneSpeed = 0.01;
+
+/// The speeds [curve] is fitted to across a speed graph: from the fastest
+/// it falls between its [keyed] frames to the fastest it rises, still among
+/// them — at the timeline's foot, the sheet's left, for a line that never
+/// falls — with no spare either way (the mock's, 5판); read on both ends of
+/// every stretch and [_laneGraphRangeSteps] times across it. A line that
+/// never moves is given 0 to 1. And out to its handles' speeds ([tips]), as
+/// [laneGraphRanges] reaches out to a value graph's.
+LaneGraphRange laneGraphSpeedRange(
+  LaneCurve curve,
+  List<int> keyed, {
+  Iterable<double> tips = const [],
+}) {
+  var low = tips.fold(0.0, math.min);
+  var high = tips.fold(0.0, math.max);
   for (final (from, to) in neighbourPairs(keyed)) {
     for (var step = 0; step <= _laneGraphRangeSteps; step += 1) {
       final time = from + (to - from) * step / _laneGraphRangeSteps;
-      fastest = math.max(
-        fastest,
-        laneGraphSpeedAt(curve, time, from: from, to: to),
-      );
+      final speed = laneGraphSpeedAt(curve, time, from: from, to: to);
+      low = math.min(low, speed);
+      high = math.max(high, speed);
     }
   }
-  return (low: 0, high: fastest < 1e-6 ? 1 : fastest);
+  return high - low < 1e-6 ? (low: 0, high: 1) : (low: low, high: high);
 }
 
 /// Where [value] stands across a graph [depth] deep, fitted to [range]
@@ -2387,14 +2593,73 @@ typedef LaneGraphKey = ({
 /// and each number's range — in a speed graph its one speed's.
 typedef LaneGraphFit = ({List<int> keyed, List<LaneGraphRange> ranges});
 
+/// Where a line's own frames stand on the frames its graph is laid along
+/// ([LaneGraphReach]).
+extension _LaneGraphLineFrames on LaneGraphLine {
+  /// How far they stand from them: a cut's lane's on its track's, none for a
+  /// lane on the axis its own frames are counted on.
+  int get shift => reach?.start ?? 0;
+
+  /// Where its own [frame] stands on them.
+  int timeOf(int frame) => frame + shift;
+
+  /// Whether it is drawn at [time], one of its own: everywhere on the axis
+  /// its own frames are counted on — on a track's, a cut's lane from its
+  /// first frame of its own to its last, and nowhere past them.
+  bool reaches(num time) => switch (reach) {
+    null => true,
+    (:final start, :final end) => time >= 0 && time <= end - start - 1,
+  };
+
+  /// The frames its fit is read between ([laneGraphRanges]): its [keyed]
+  /// frames — a cut's lane's, those among its own frames, and the last of
+  /// them where a key past it still bends the line up to there: fitted to
+  /// what is drawn of it (「컷 클램핑만 되도록」).
+  List<int> fittedFrames(List<int> keyed) => switch (reach) {
+    null => keyed,
+    (:final start, :final end) => {
+      for (final frame in keyed)
+        if (reaches(frame)) frame,
+      if (keyed.last > end - start - 1) end - start - 1,
+    }.toList(),
+  };
+}
+
 /// A line as a painter plots it: in dashes or not, and what it is fitted
 /// to — or null for a line with nothing to draw.
 typedef _LaneGraphPlot = ({LaneGraphLine line, bool dashed, LaneGraphFit? fit});
 
-/// A HANDLE a header graph draws (I-89 ③): the [side] of [line]'s key on
+/// A handle as its line holds it, before the graph lays it: the [bend] of
+/// the key's side on [frame] it pulls, [leaving] the key or arriving at it,
+/// on the segment [span] — how far along it each of the two stands, a share
+/// of the way, and at what value of those the graph plots: the handle [at],
+/// its key at [key], on the line of its [part]-th number. What a handle's
+/// height is measured in is the segment's [unit].
+typedef _LaneGraphTip = ({
+  int part,
+  ({int from, int to}) span,
+  ({double from, double to}) unit,
+  KeyHandle bend,
+  int frame,
+  bool leaving,
+  ({double along, double value}) at,
+  ({double along, double value}) key,
+});
+
+/// Which of a line's handles are asked for, in its own frames: those beside
+/// the keys [picks] says are picked, on the segments [where] says alone — a
+/// pull reads them again at every move, and the rest are not drawn. No
+/// [where]: on every one.
+typedef _LaneGraphShown = ({
+  bool Function(int frame) picks,
+  bool Function(int from, int to)? where,
+});
+
+/// A HANDLE a header graph draws (I-89 ③): the [bend] of [line]'s key on
 /// [frame] — the line's own, where the pull is written — it pulls —
-/// [leaving] the key, or arriving at it — drawn [at], its stem from where
-/// the key stands at [key]; and the segment it bends, from the key on
+/// [leaving] the key, or arriving at it — on the line of its [part]-th
+/// number, each of which that one side bends; drawn [at], its stem from
+/// where the key stands at [key]; and the segment it bends, from the key on
 /// [frames]' `from` to the next that keeps its time, on the frames the
 /// graph is laid along ([LaneGraphLine.reach]), as [mode] plots it: where
 /// its 0 and its 1 stand [across] the graph — the two keys' values in a
@@ -2403,8 +2668,9 @@ typedef _LaneGraphPlot = ({LaneGraphLine line, bool dashed, LaneGraphFit? fit});
 typedef LaneGraphHandle = ({
   LaneGraphLine line,
   LaneGraphMode mode,
-  EaseSide side,
+  KeyHandle bend,
   int frame,
+  int part,
   bool leaving,
   Offset at,
   Offset key,
@@ -2412,9 +2678,9 @@ typedef LaneGraphHandle = ({
   ({double from, double to}) across,
 });
 
-/// What names [handle] from one picture to the next — its line's lane, its
-/// key's frame and which way it leans — where the hand on it is told (H79):
-/// a pull moves it, and the picture is drawn anew.
+/// What names [handle] from one picture to the next — its line's lane and
+/// number, its key's frame and which way it leans — where the hand on it is
+/// told (H79): a pull moves it, and the picture is drawn anew.
 ///
 /// ⛔Not its [EaseSide]: that is what a pull writes, so the handle in hand
 /// was named anew by the first step of its drag and drawn small again
@@ -2422,52 +2688,169 @@ typedef LaneGraphHandle = ({
 Object laneGraphHandleName(LaneGraphHandle handle) => (
   handle.line.layer.id,
   handle.line.lane.laneId,
+  handle.part,
   handle.frame,
   handle.leaving,
 );
 
 /// What pulling [handle] to [position] writes (I-89 ③): its side's
 /// influence and its speed, read back off the segment as the graph — laid
-/// along by [frames] — draws it. A value graph reads them off the
-/// segment's square ([keyHandleAt], the reading [keyHandlePoint] draws the
-/// handle by); a speed graph's speed is as high as the hand, never slower
-/// than still, and the way the side went — a speed graph shows how fast,
-/// not which way (I-89-Q5 B, AE's).
+/// [along] these frames — draws it ([_laneGraphSideAt]) — and with [twin], the
+/// handle of the key's other side, that side's too: the two are ONE, and the
+/// value goes through the key at one speed.
+///
+/// 🔬After Effects 2027, by hand (12-22). Across a value graph the other
+/// handle turns to the same line and keeps its length on the screen; across
+/// a speed graph it goes as high and reaches as far as it did. ↩️Each side
+/// was pulled alone, always.
+///
+/// ⚠️A side whose segment has no height to read a speed off cannot turn, and
+/// neither then does the other: it stays as it was.
+KeySidesEdit laneGraphPull(
+  LaneGraphHandle handle,
+  Offset position, {
+  LaneGraphHandle? twin,
+  required ({TimelineFrameGeometry frames, Axis axis}) along,
+}) {
+  final own = _laneGraphSideAt(handle, position, along);
+  final other = switch ((twin, own.speed)) {
+    (final twin?, final speed?) when _laneGraphPaceUnit(twin) != 0 =>
+      _laneGraphTurned(
+        twin,
+        speed * _laneGraphPaceUnit(handle),
+        frameExtent: along.frames.frameCellExtent,
+      ),
+    _ => null,
+  };
+  final (arriving, leaving) = handle.leaving ? (other, own) : (own, other);
+  return KeySidesEdit(
+    incoming: _laneGraphSideEdit(arriving),
+    outgoing: _laneGraphSideEdit(leaving),
+  );
+}
+
+/// How far across the graph [handle]'s segment goes in a frame at its
+/// average: up its square's height a frame of it in a value graph; in a
+/// speed graph, which draws the average itself, as high as that stands. What
+/// a side's speed is read in pixels by, so two segments' are told together.
+double _laneGraphPaceUnit(LaneGraphHandle handle) {
+  final (:from, :to) = handle.frames;
+  final rise = handle.across.to - handle.across.from;
+  return switch (handle.mode) {
+    LaneGraphMode.value => rise / (to - from),
+    LaneGraphMode.speed => rise,
+  };
+}
+
+/// [twin]'s side brought to go [pace] pixels across a frame
+/// ([_laneGraphPaceUnit]): as long on the screen as it was across a value
+/// graph, its frames [frameExtent] wide each; reaching as far as it did
+/// across a speed graph.
+_LaneGraphSide _laneGraphTurned(
+  LaneGraphHandle twin,
+  double pace, {
+  required double frameExtent,
+}) {
+  final (:from, :to) = twin.frames;
+  final influence = switch (twin.mode) {
+    LaneGraphMode.value =>
+      (twin.at - twin.key).distance /
+          Offset(frameExtent, pace).distance /
+          (to - from),
+    LaneGraphMode.speed => twin.bend.influence,
+  };
+  return (
+    influence: influence.clamp(EaseSide.leastInfluence, 1.0),
+    speed: pace / _laneGraphPaceUnit(twin),
+  );
+}
+
+/// A side as a pull reads it: how far it reaches and how fast it is — null
+/// where its segment has no height to read a speed off.
+typedef _LaneGraphSide = ({double influence, double? speed});
+
+/// The side [handle] would be, standing at [position]. A value graph reads
+/// it off the segment's square ([keyHandleAt], the reading [keyHandlePoint]
+/// draws the handle by); a speed graph's speed is as high as the hand —
+/// below still the other way, for one number, as After Effects takes it
+/// ([_laneGraphGone]); of several, which show how fast alone, never slower
+/// than still, and the way the side went.
 ///
 /// A segment with no height to read a speed off — its two keys level
 /// across a value graph, a way of no length in a speed graph — takes the
 /// influence alone.
-KeySidesEdit laneGraphPull(
+_LaneGraphSide _laneGraphSideAt(
   LaneGraphHandle handle,
-  Offset position, {
-  required TimelineFrameGeometry frames,
-  required Axis axis,
-}) {
-  final along = partAlong(axis, position);
+  Offset position,
+  ({TimelineFrameGeometry frames, Axis axis}) along,
+) {
+  final (:frames, :axis) = along;
   final across = partAcross(axis, position);
   final span = handle.frames;
-  final x =
-      (laneGraphTimeAt(along, frames) - span.from) / (span.to - span.from);
+  final leaving = handle.leaving;
+  final way =
+      (laneGraphTimeAt(partAlong(axis, position), frames) - span.from) /
+      (span.to - span.from);
+  // A handle that reaches all it may stands [_laneGraphReachOf] of the way.
+  final reach = _laneGraphReachOf(handle.mode);
+  final x = leaving ? way / reach : 1 - (1 - way) / reach;
   final rise = handle.across.to - handle.across.from;
   final level = rise == 0;
   final y = level ? 0.0 : (across - handle.across.from) / rise;
-  final leaving = handle.leaving;
   final (:influence, :speed) = switch (handle.mode) {
     LaneGraphMode.value => keyHandleAt(x, y, leaving: leaving),
     LaneGraphMode.speed => (
       influence: keyHandleInfluenceAt(x, leaving: leaving),
-      speed: math.max(0.0, y) * (handle.side.speed < 0 ? -1 : 1),
+      speed: _laneGraphTellsTheWay(handle.line.lane.curve!)
+          ? y
+          : math.max(0.0, y) * (handle.bend.speed < 0 ? -1 : 1),
     ),
   };
-  final rate = level ? null : speed;
-  return handle.leaving
-      ? KeySidesEdit(
-          outgoing: KeySideEdit(influence: influence, speed: rate),
-        )
-      : KeySidesEdit(
-          incoming: KeySideEdit(influence: influence, speed: rate),
-        );
+  return (influence: influence, speed: level ? null : speed);
 }
+
+KeySideEdit<S>? _laneGraphSideEdit<S extends KeyExit>(_LaneGraphSide? side) =>
+    switch (side) {
+      (:final influence, :final speed) => KeySideEdit<S>.pulled(
+        influence: influence,
+        speed: speed,
+      ),
+      null => null,
+    };
+
+/// How far along its segment a handle of all its influence stands: all the
+/// way in a value graph — where it bends the line — and to the middle in a
+/// speed graph, so the two handles of one segment meet there and never
+/// cross. 🔬After Effects 2027's, by eye (12-22). ↩️All the way in both.
+double _laneGraphReachOf(LaneGraphMode mode) => switch (mode) {
+  LaneGraphMode.value => 1,
+  LaneGraphMode.speed => 0.5,
+};
+
+/// Whether the two sides of a key are ONE — what a plain pull of [handle],
+/// one of them, asks of [twin], the other: the value goes through the key at
+/// one speed, neither side a straight one's corner. After Effects keeps it
+/// as a switch of the key (its Continuous); here it is read off the sides as
+/// they stand, so nothing can say otherwise than what is drawn: one line
+/// through the key in a value graph, one height in a speed graph.
+bool laneGraphSidesAreOne(LaneGraphHandle handle, LaneGraphHandle twin) {
+  final sides = handle.line.lane.curve!.sides[handle.frame]!;
+  if (sides.incoming is LinearSide || sides.outgoing is LinearSide) {
+    return false;
+  }
+  // A smooth key is one by what it is, though a way beside it that goes
+  // nowhere shows none of its speed.
+  if (sides.incoming is AutoSide && sides.outgoing is AutoSide) {
+    return true;
+  }
+  double paceOf(LaneGraphHandle side) =>
+      side.bend.speed * _laneGraphPaceUnit(side);
+  return (paceOf(handle) - paceOf(twin)).abs() <= _laneGraphOnePace;
+}
+
+/// How far apart, in pixels across a frame, two sides' speeds may be and be
+/// one: what the arithmetic leaves.
+const double _laneGraphOnePace = 1e-6;
 
 /// A header graph's picture (I-89 ③): each line of [own] solid and each of
 /// [guests] dashed, every number it holds in its own colour and fitted to
@@ -2563,8 +2946,9 @@ class TimelineLaneGraphPainter extends CustomPainter {
       laneGroupKey(line.layer.id, line.lane.laneId);
 
   /// The strokes, the handles and the keys [_readIn] last read, and where
-  /// they were read for — its tools' reach among it.
+  /// they were read for — its tools' reach among it, and the keys picked.
   ({
+    TimelineLaneSelection? picks,
     Size size,
     TimelineFrameGeometry frames,
     LaneGraphDepth depth,
@@ -2574,23 +2958,6 @@ class TimelineLaneGraphPainter extends CustomPainter {
     List<LaneGraphKey> keys,
   })?
   _read;
-
-  /// How far [line]'s own frames stand from the frames its graph is laid
-  /// along: a cut's lane's on its track's ([LaneGraphReach]), none for a
-  /// lane on the axis its own frames are counted on.
-  static int _shiftOf(LaneGraphLine line) => line.reach?.start ?? 0;
-
-  /// Where [line]'s own [frame] stands on the frames its graph is laid
-  /// along ([_shiftOf]).
-  static int _timeOf(LaneGraphLine line, int frame) => frame + _shiftOf(line);
-
-  /// Whether [line] is drawn at [time], one of its own: everywhere on the
-  /// axis its own frames are counted on — on a track's, a cut's lane from
-  /// its first frame of its own to its last, and nowhere past them.
-  static bool _reaches(LaneGraphLine line, num time) => switch (line.reach) {
-    null => true,
-    (:final start, :final end) => time >= 0 && time <= end - start - 1,
-  };
 
   LaneGraphFit? _fitOf(LaneGraphLine line) {
     final curve = line.lane.curve;
@@ -2605,32 +2972,29 @@ class TimelineLaneGraphPainter extends CustomPainter {
   }
 
   /// Each number's range [line] is fitted to across its graph, read off
-  /// its [keyed] frames as they stand.
+  /// its [keyed] frames as they stand, and off its handles.
   List<LaneGraphRange> _rangesOf(
     LaneGraphLine line,
     LaneCurve curve,
     List<int> keyed,
   ) {
-    final drawn = _fittedFramesOf(line, keyed);
+    final drawn = line.fittedFrames(keyed);
+    final tips = _laneGraphTips(mode, line, keyed);
     return switch (mode) {
-      LaneGraphMode.value => laneGraphRanges(curve, drawn),
-      LaneGraphMode.speed => [laneGraphSpeedRange(curve, drawn)],
+      LaneGraphMode.value => laneGraphRanges(
+        curve,
+        drawn,
+        tips: tips.map((tip) => (part: tip.part, value: tip.at.value)),
+      ),
+      LaneGraphMode.speed => [
+        laneGraphSpeedRange(
+          curve,
+          drawn,
+          tips: tips.map((tip) => tip.at.value),
+        ),
+      ],
     };
   }
-
-  /// The frames [line]'s fit is read between ([laneGraphRanges]): its
-  /// [keyed] frames — a cut's lane's, those among its own frames, and the
-  /// last of them where a key past it still bends the line up to there:
-  /// fitted to what is drawn of it (「컷 클램핑만 되도록」).
-  static List<int> _fittedFramesOf(LaneGraphLine line, List<int> keyed) =>
-      switch (line.reach) {
-        null => keyed,
-        (:final start, :final end) => {
-          for (final frame in keyed)
-            if (_reaches(line, frame)) frame,
-          if (keyed.last > end - start - 1) end - start - 1,
-        }.toList(),
-      };
 
   /// The frames [paint] draws — the probe surface for the window's tests,
   /// as the cells painter's is.
@@ -2728,20 +3092,24 @@ class TimelineLaneGraphPainter extends CustomPainter {
   }
 
   /// Whether [selection] picks [key] — the key wears its ring.
-  bool _picks(LaneGraphKey key) => laneSelectionPicksKey(
+  bool _picks(LaneGraphKey key) => _picksKeyOf(key.line, key.frame);
+
+  /// Whether [selection] picks [line]'s key on [frame] of its own.
+  bool _picksKeyOf(LaneGraphLine line, int frame) => laneSelectionPicksKey(
     selection?.value,
-    key.line.layer.id,
-    key.line.lane.laneId,
-    key.frame,
+    line.layer.id,
+    line.lane.laneId,
+    frame,
   );
 
   /// The keys [selection] picks of those a picture [size] big marks, and
-  /// the box round them.
+  /// the box round them — none in a speed graph: a key there stands as high
+  /// as its sides are fast, and a box stretches values.
   LaneGraphPicked pickedIn(Size size) => LaneGraphPicked._(
     keysIn(size).where(_picks).toList(),
     markOf: _markOf,
     axis: axis,
-    boxed: transformBox,
+    boxed: transformBox && mode == LaneGraphMode.value,
     pivot: pivot,
   );
 
@@ -2761,8 +3129,8 @@ class TimelineLaneGraphPainter extends CustomPainter {
     final frames = frameAxis.geometry.value;
     final cell = frames.cellAt(partAlong(axis, position));
     final line = stroke.line;
-    final frame = cell - _shiftOf(line);
-    return frames.contains(cell) && _reaches(line, frame)
+    final frame = cell - line.shift;
+    return frames.contains(cell) && line.reaches(frame)
         ? (line: line, frame: frame)
         : null;
   }
@@ -2793,10 +3161,42 @@ class TimelineLaneGraphPainter extends CustomPainter {
   /// for the window's.
   List<LaneGraphHandle> handlesIn(Size size) => _readIn(size).handles;
 
-  /// Every key a picture [size] big marks, in the order they are marked —
-  /// none in a speed graph (the mock's, 5판). The probe surface for the
-  /// keys' tests.
+  /// Every key a picture [size] big marks, in the order they are marked.
+  /// The probe surface for the keys' tests.
   List<LaneGraphKey> keysIn(Size size) => _readIn(size).keys;
+
+  /// The handle of the other side of [handle]'s key, on the line of the same
+  /// number, in a picture [size] big — shown or not: null where that side
+  /// has none to bend.
+  LaneGraphHandle? twinOf(LaneGraphHandle handle, Size size) {
+    final plot = _plots.firstWhere((plot) => plot.line == handle.line);
+    return _handlesOf(
+          plot,
+          frameAxis.geometry.value,
+          depthIn(size),
+          (picks: (frame) => frame == handle.frame, where: null),
+        )
+        .where(
+          (other) =>
+              other.frame == handle.frame &&
+              other.part == handle.part &&
+              other.leaving != handle.leaving,
+        )
+        .firstOrNull;
+  }
+
+  /// How far across a speed graph [size] big a pull of [handle] may snap to
+  /// (AE's): where still is, and where the other keys' marks stand. None
+  /// across a value graph.
+  List<double> speedLevelsAbout(LaneGraphHandle handle, Size size) =>
+      handle.mode == LaneGraphMode.value
+      ? const []
+      : [
+          handle.across.from,
+          for (final key in keysIn(size))
+            if (key.line != handle.line || key.frame != handle.frame)
+              partAcross(axis, key.at),
+        ];
 
   /// The strokes, the handles and the keys a picture [size] big shows —
   /// read once for where the grid lays its window, since a mouse asks
@@ -2811,8 +3211,10 @@ class TimelineLaneGraphPainter extends CustomPainter {
     final frames = frameAxis.geometry.value;
     final window = visibleFrameWindow();
     final depth = depthIn(size);
+    final picks = selection?.value;
     if (_read case final last?
-        when last.size == size &&
+        when last.picks == picks &&
+            last.size == size &&
             last.frames == frames &&
             last.depth == depth &&
             last.window == window) {
@@ -2823,12 +3225,24 @@ class TimelineLaneGraphPainter extends CustomPainter {
       for (final plot in _plots) ..._strokesOf(plot, frames, times, depth),
     ];
     final handles = [
-      for (final plot in _plots) ..._handlesOf(plot, frames, window, depth),
+      for (final plot in _plots)
+        ..._handlesOf(
+          plot,
+          frames,
+          depth,
+          (
+            picks: (frame) => _picksKeyOf(plot.line, frame),
+            where: (from, to) =>
+                plot.line.timeOf(to) >= window.startIndex &&
+                plot.line.timeOf(from) < window.endIndexExclusive,
+          ),
+        ),
     ];
     final keys = [
       for (final plot in _plots) ..._keysOf(plot, frames, window, depth),
     ];
     _read = (
+      picks: picks,
       size: size,
       frames: frames,
       depth: depth,
@@ -2840,106 +3254,47 @@ class TimelineLaneGraphPainter extends CustomPainter {
     return (strokes: strokes, handles: handles, keys: keys);
   }
 
-  /// The handles [plot]'s line takes (the mock's, 5판): one on each side of
-  /// a key that eases toward the key beside it, on every segment [window]
-  /// shows some of — in a value graph on a line of one number, where that
-  /// side bends their segment ([keyHandlePoint]); in a speed graph on every
-  /// line, as far along as the side reaches and as high as the speed it
-  /// moves at by its key, a stem's length from it (I-89-Q5 B, AE's speed
-  /// graph).
+  /// The handles [plot]'s line takes of those [shown], laid
+  /// ([_laneGraphTips]).
   Iterable<LaneGraphHandle> _handlesOf(
     _LaneGraphPlot plot,
     TimelineFrameGeometry frames,
-    ({int startIndex, int endIndexExclusive}) window,
     LaneGraphDepth depth,
+    _LaneGraphShown shown,
   ) sync* {
     final (:line, dashed: _, :fit) = plot;
-    final curve = line.lane.curve;
-    if (curve == null ||
-        fit == null ||
-        (mode == LaneGraphMode.value && curve.parts.length != 1)) {
+    if (fit == null) {
       return;
     }
-    final (:keyed, :ranges) = fit;
-    final shift = _shiftOf(line);
-    double across(double value) =>
-        laneGraphAcross(value, ranges.single, depth, axis);
-    for (final span in _laneGraphSegmentsOf(curve, keyed)) {
-      if (span.to + shift < window.startIndex ||
-          span.from + shift >= window.endIndexExclusive) {
-        continue;
-      }
-      final eases = _laneGraphEasesToward(curve, span);
-      if (eases.isEmpty) {
-        continue;
-      }
-      final unit = _unitOf(curve, span);
-      final laid = (from: span.from + shift, to: span.to + shift);
-      Offset place(double x, double y) => offsetAlong(
-        axis,
-        along: laneGraphAlong(laid.from + x * (laid.to - laid.from), frames),
-        across: across(unit.from + y * (unit.to - unit.from)),
+    for (final tip in _laneGraphTips(mode, line, fit.keyed, shown)) {
+      final laid = (
+        from: line.timeOf(tip.span.from),
+        to: line.timeOf(tip.span.to),
       );
-      for (final (:side, :leaving) in eases) {
-        final point = keyHandlePoint(
-          (influence: side.influence, speed: side.speed),
-          leaving: leaving,
-        );
-        final frame = leaving ? span.from : span.to;
-        if (!_takesHandle(line, span, frame, point.x)) {
-          continue;
-        }
-        final end = leaving ? 0.0 : 1.0;
-        final (handle, key) = switch (mode) {
-          LaneGraphMode.value => (point.y, end),
-          LaneGraphMode.speed => (side.speed.abs(), side.speed.abs()),
-        };
-        yield (
-          line: line,
-          mode: mode,
-          side: side,
-          frame: frame,
-          leaving: leaving,
-          at: place(point.x, handle),
-          key: place(end, key),
-          frames: laid,
-          across: (from: across(unit.from), to: across(unit.to)),
-        );
-      }
+      double across(double value) =>
+          laneGraphAcross(value, fit.ranges[tip.part], depth, axis);
+      Offset place(({double along, double value}) point) => offsetAlong(
+        axis,
+        along: laneGraphAlong(
+          laid.from + point.along * (laid.to - laid.from),
+          frames,
+        ),
+        across: across(point.value),
+      );
+      yield (
+        line: line,
+        mode: mode,
+        bend: tip.bend,
+        frame: tip.frame,
+        part: tip.part,
+        leaving: tip.leaving,
+        at: place(tip.at),
+        key: place(tip.key),
+        frames: laid,
+        across: (from: across(tip.unit.from), to: across(tip.unit.to)),
+      );
     }
   }
-
-  /// What a handle's height on [span] is measured in, bottom to top: in a
-  /// value graph the numbers its two keys hold, a handle's height a share
-  /// of the way between them ([keyHandlePoint]); in a speed graph from
-  /// standing still to the speed it averages, a side's speed a multiple of
-  /// it ([EaseSide.speed]).
-  ({double from, double to}) _unitOf(
-    LaneCurve curve,
-    ({int from, int to}) span,
-  ) => switch (mode) {
-    LaneGraphMode.value => (
-      from: curve.at(span.from.toDouble()).single,
-      to: curve.at(span.to.toDouble()).single,
-    ),
-    LaneGraphMode.speed => (from: 0.0, to: _laneGraphAverageSpeed(curve, span)),
-  };
-
-  /// Whether [line] takes the handle of its key at [frame] that bends
-  /// [span] as far as [x] of the way along it.
-  ///
-  /// ⚠️Mine (I-89 ①), read off 「컷 클램핑만 되도록」: a cut's lane takes a
-  /// handle where its key is drawn — a handle is its key's — and where it
-  /// stands on the cut's own frames, past which nothing of the cut is
-  /// drawn.
-  static bool _takesHandle(
-    LaneGraphLine line,
-    ({int from, int to}) span,
-    int frame,
-    double x,
-  ) =>
-      _reaches(line, frame) &&
-      _reaches(line, span.from + x * (span.to - span.from));
 
   /// Where [line]'s numbers stand on a graph [depth] across, laid along
   /// [frames] and fitted to [ranges]: its [part]-th number at its own
@@ -2950,7 +3305,7 @@ class TimelineLaneGraphPainter extends CustomPainter {
     TimelineFrameGeometry frames,
     LaneGraphDepth depth,
   ) {
-    final shift = _shiftOf(line);
+    final shift = line.shift;
     return (time, number, part) => offsetAlong(
       axis,
       along: laneGraphAlong(time + shift, frames),
@@ -2959,8 +3314,12 @@ class TimelineLaneGraphPainter extends CustomPainter {
   }
 
   /// The keys [plot]'s line marks in [window] on a graph [depth] across —
-  /// a mark on each of its numbers' lines at every key it draws; none in a
-  /// speed graph (the mock's, 5판).
+  /// a mark on each of its numbers' lines at every key it draws; in a speed
+  /// graph on its one line, at the speed its key is come to and the one it is
+  /// left at ([_laneGraphKeySpeeds]).
+  ///
+  /// 🔬After Effects 2027's, by eye (12-22), and what a handle is shown by:
+  /// the key picked. ↩️None in a speed graph (the mock's, 5판).
   Iterable<LaneGraphKey> _keysOf(
     _LaneGraphPlot plot,
     TimelineFrameGeometry frames,
@@ -2969,17 +3328,28 @@ class TimelineLaneGraphPainter extends CustomPainter {
   ) sync* {
     final (:line, dashed: _, :fit) = plot;
     final curve = line.lane.curve;
-    if (curve == null || fit == null || mode == LaneGraphMode.speed) {
+    if (curve == null || fit == null) {
       return;
     }
     final at = _placerOf(line, fit.ranges, frames, depth);
-    final shift = _shiftOf(line);
-    for (final frame in fit.keyed) {
-      if (!_reaches(line, frame) ||
-          !frameWindowContains(window, frame + shift)) {
+    for (final (index, frame) in fit.keyed.indexed) {
+      if (!line.reaches(frame) ||
+          !frameWindowContains(window, line.timeOf(frame))) {
         continue;
       }
-      for (final (part, number) in curve.at(frame.toDouble()).indexed) {
+      final places = switch (mode) {
+        LaneGraphMode.value => curve.at(frame.toDouble()).indexed,
+        LaneGraphMode.speed => [
+          for (final speed in _laneGraphKeySpeeds(
+            curve,
+            fit.keyed,
+            index,
+            range: fit.ranges.single,
+          ))
+            (0, speed),
+        ],
+      };
+      for (final (part, number) in places) {
         yield (
           line: line,
           frame: frame,
@@ -3006,12 +3376,12 @@ class TimelineLaneGraphPainter extends CustomPainter {
       return;
     }
     final (:keyed, :ranges) = fit;
-    final shift = _shiftOf(line);
+    final shift = line.shift;
     final at = _placerOf(line, ranges, frames, depth);
     // The times it is drawn at, its own.
     final own = [
       for (final time in times)
-        if (_reaches(line, time - shift)) time - shift,
+        if (line.reaches(time - shift)) time - shift,
     ];
     // Each time read once, for all its numbers.
     final readings = switch (mode) {
@@ -3053,29 +3423,26 @@ class TimelineLaneGraphPainter extends CustomPainter {
       oldDelegate.toolsReach != toolsReach;
 }
 
-/// The segments [curve]'s handles bend, in order: from each of its
-/// [keyed] frames to the next — where it walks a path, from each that
-/// keeps its time to the next that does ([LaneCurve.way]), the roving
-/// ones between passed at the pace those two set.
-Iterable<({int from, int to})> _laneGraphSegmentsOf(
+/// The segments [curve]'s handles bend, in order, and the pace of each:
+/// from the first of its [keyed] frames to the next that keeps its time,
+/// and so on ([LaneCurve.pace]) — the roving ones between passed at the
+/// pace those two set.
+Iterable<({int from, int to, KeyPace pace})> _laneGraphSegmentsOf(
   LaneCurve curve,
   List<int> keyed,
 ) sync* {
-  final way = curve.way;
-  if (way == null) {
-    for (final (from, to) in neighbourPairs(keyed)) {
-      yield (from: from, to: to);
-    }
-    return;
-  }
   for (int? from = keyed.first; from != null;) {
-    final to = way(from)?.to;
-    if (to != null) {
-      yield (from: from, to: to);
+    final next = curve.pace(from);
+    if (next case (:final to, :final pace)) {
+      yield (from: from, to: to, pace: pace);
     }
-    from = to;
+    from = next?.to;
   }
 }
+
+/// Whether a speed graph of [curve] says which way it goes as well as how
+/// fast: one number's does ([_laneGraphGone]).
+bool _laneGraphTellsTheWay(LaneCurve curve) => curve.parts.length == 1;
 
 /// How fast [curve] moves over [span] on average — as far as it goes,
 /// along its way where it walks one, over the frames it takes: what a
@@ -3083,24 +3450,151 @@ Iterable<({int from, int to})> _laneGraphSegmentsOf(
 double _laneGraphAverageSpeed(LaneCurve curve, ({int from, int to}) span) {
   final length =
       curve.way?.call(span.from)?.length ??
-      _laneGraphApart(
+      _laneGraphGone(
         curve.at(span.from.toDouble()),
         curve.at(span.to.toDouble()),
       );
   return length / (span.to - span.from);
 }
 
-/// The sides of [span]'s two keys that ease toward each other — the
-/// first's leaving and the last's arriving, each where it is an ease.
-List<({EaseSide side, bool leaving})> _laneGraphEasesToward(
+/// The bends of [segment] a handle stands for — of its first key's leaving
+/// side and its last's arriving one, where [picks] says one of the two keys
+/// is picked: an ease's and a smooth side's, and of the picked key itself a
+/// straight side's too, standing where it bends the segment as it is
+/// ([KeyPace]), so nothing jumps under the hand that makes it an ease
+/// ([KeySideEdit.pulled]). None of a hold's: it leaves nothing to bend. With
+/// no [picks] at all, every one but a straight side's, which stands on its
+/// line — what a line is fitted to, which a pick must not move.
+///
+/// 🔬After Effects 2027, by eye (12-22): nothing picked, a graph has no
+/// handle; a key picked has its two, and with them each neighbour's that
+/// leans toward it. ↩️Every ease wore its handles always. ⛔A straight key's
+/// is this app's own: AE shows none, and pulls it out of the key another way
+/// (유저 2026-12-20, a-linear-keys-handle-is-pulled-out-in-the-graph).
+/// ⚠️Mine: only where a frame stands between the two keys — with none there
+/// is nothing to bend, and the handle would lie on its key.
+List<({KeyHandle bend, bool leaving})> _laneGraphBendsOf(
+  LaneCurve curve,
+  ({int from, int to, KeyPace pace}) segment,
+  bool Function(int frame)? picks,
+) {
+  final (:from, :to, :pace) = segment;
+  if (picks != null && !picks(from) && !picks(to)) {
+    return const [];
+  }
+  bool shows(KeySide side, int frame) => switch (side) {
+    EaseSide() => true,
+    AutoSide() => to - from > 1,
+    LinearSide() => to - from > 1 && (picks?.call(frame) ?? false),
+  };
+  return [
+    if (curve.sides[from]?.outgoing case final KeySide side
+        when shows(side, from))
+      (bend: pace.leaving, leaving: true),
+    if (curve.sides[to]?.incoming case final side? when shows(side, to))
+      (bend: pace.arriving, leaving: false),
+  ];
+}
+
+/// The handles [line] takes, in the order they are drawn: those of the
+/// segments beside the keys picked ([_laneGraphBendsOf]) — in a value graph on each of its numbers, where that side bends their
+/// segment ([keyHandlePoint]) — but on none of a line that walks a path
+/// ([LaneCurve.way]), whose ease paces it along the way and bends no number
+/// by itself; in a speed graph on every line, half as far along as the side
+/// reaches ([_laneGraphReachOf]) and as high as the speed it moves at by its
+/// key, a stem's length from it (I-89-Q5 B, AE's speed graph).
+///
+/// 🔬After Effects 2027, asked by script (12-22): a position, an effect's
+/// point and a colour hold one ease however many numbers they are; a scale
+/// holds one for each. ↩️A value graph drew handles on a line of one number
+/// alone, so a layer's scale had none.
+///
+/// [shown]: which of them — none said, every one a line is fitted to.
+Iterable<_LaneGraphTip> _laneGraphTips(
+  LaneGraphMode mode,
+  LaneGraphLine line,
+  List<int> keyed, [
+  _LaneGraphShown? shown,
+]) sync* {
+  final curve = line.lane.curve;
+  if (curve == null || (mode == LaneGraphMode.value && curve.way != null)) {
+    return;
+  }
+  // A speed graph draws one line, whatever its numbers.
+  final lines = mode == LaneGraphMode.value ? curve.parts.length : 1;
+  for (final segment in _laneGraphSegmentsOf(curve, keyed)) {
+    final span = (from: segment.from, to: segment.to);
+    if (!(shown?.where?.call(span.from, span.to) ?? true)) {
+      continue;
+    }
+    final bends = _laneGraphBendsOf(curve, segment, shown?.picks);
+    if (bends.isEmpty) {
+      continue;
+    }
+    for (var part = 0; part < lines; part += 1) {
+      final unit = _laneGraphHandleUnit(mode, curve, span, part);
+      double valueAt(double y) => unit.from + y * (unit.to - unit.from);
+      for (final (:bend, :leaving) in bends) {
+        final point = keyHandlePoint(bend, leaving: leaving);
+        final frame = leaving ? span.from : span.to;
+        final end = leaving ? 0.0 : 1.0;
+        final along = end + (point.x - end) * _laneGraphReachOf(mode);
+        if (!_laneGraphTakesHandle(line, span, frame, along)) {
+          continue;
+        }
+        final speed = _laneGraphSpeedOf(curve, bend);
+        final (handle, key) = switch (mode) {
+          LaneGraphMode.value => (point.y, end),
+          LaneGraphMode.speed => (speed, speed),
+        };
+        yield (
+          part: part,
+          span: span,
+          unit: unit,
+          bend: bend,
+          frame: frame,
+          leaving: leaving,
+          at: (along: along, value: valueAt(handle)),
+          key: (along: end, value: valueAt(key)),
+        );
+      }
+    }
+  }
+}
+
+/// What a handle's height on [span] is measured in, bottom to top: in a
+/// value graph the [part]-th numbers its two keys hold, a handle's height a
+/// share of the way between them ([keyHandlePoint]); in a speed graph from
+/// standing still to the speed it averages, a side's speed a multiple of
+/// it ([EaseSide.speed]).
+({double from, double to}) _laneGraphHandleUnit(
+  LaneGraphMode mode,
   LaneCurve curve,
   ({int from, int to}) span,
-) => [
-  if (curve.sides[span.from]?.outgoing case final EaseSide side)
-    (side: side, leaving: true),
-  if (curve.sides[span.to]?.incoming case final EaseSide side)
-    (side: side, leaving: false),
-];
+  int part,
+) => switch (mode) {
+  LaneGraphMode.value => (
+    from: curve.at(span.from.toDouble())[part],
+    to: curve.at(span.to.toDouble())[part],
+  ),
+  LaneGraphMode.speed => (from: 0.0, to: _laneGraphAverageSpeed(curve, span)),
+};
+
+/// Whether [line] takes the handle of its key at [frame] that bends
+/// [span] as far as [x] of the way along it.
+///
+/// ⚠️Mine (I-89 ①), read off 「컷 클램핑만 되도록」: a cut's lane takes a
+/// handle where its key is drawn — a handle is its key's — and where it
+/// stands on the cut's own frames, past which nothing of the cut is
+/// drawn.
+bool _laneGraphTakesHandle(
+  LaneGraphLine line,
+  ({int from, int to}) span,
+  int frame,
+  double x,
+) =>
+    line.reaches(frame) &&
+    line.reaches(span.from + x * (span.to - span.from));
 
 /// The keys a lane selection picks on a header graph's picture, in the
 /// order they are marked, and the BOX ROUND them (I-3 ⑤b, AE's transform

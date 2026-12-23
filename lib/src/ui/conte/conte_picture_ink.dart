@@ -236,9 +236,7 @@ SheetPictureOverInk _overInk(
 class ContePictureInkController extends SheetInkController<CanvasSize> {
   ContePictureInkController({required BrushFrameStore cels})
     : _cels = cels,
-      super(const {}) {
-    cels.celPixelRevision.addListener(notifyListeners);
-  }
+      super(const {}, store: cels);
 
   final BrushFrameStore _cels;
 
@@ -269,10 +267,4 @@ class ContePictureInkController extends SheetInkController<CanvasSize> {
 
   @override
   BrushFrameStore storeFor(CanvasSize plane) => _cels;
-
-  @override
-  void dispose() {
-    _cels.celPixelRevision.removeListener(notifyListeners);
-    super.dispose();
-  }
 }

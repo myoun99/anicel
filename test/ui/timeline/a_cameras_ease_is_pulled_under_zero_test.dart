@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/timeline/timeline_lane_graph.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
 
+import '../../helpers/a_lane_key_picked.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/timeline_host.dart';
 
@@ -53,6 +54,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     s.standOnRow(const LaneRowAddress(_camera, 'scale'));
+    s.laneRangeSelection.value = laneKeyPicked(_camera, 'scale', 0);
     await tester.pumpAndSettle();
 
     final paint = find.descendant(

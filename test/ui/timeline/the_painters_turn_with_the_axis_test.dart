@@ -20,6 +20,8 @@ import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart';
 import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_shapes.dart'
+    show timelineGridPixelsFrom;
 import 'package:anicel/src/ui/timeline/timeline_instruction_row_visual.dart';
 import 'package:anicel/src/ui/timeline/timeline_se_row_visual.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
@@ -78,6 +80,39 @@ class _CanvasSpy implements Canvas {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+/// The [edge] grip of a block of 24px cells, filling its box
+/// ([paintBlockEdgeGrip]).
+class _OneGrip extends CustomPainter {
+  const _OneGrip(this.edge, this.axis);
+
+  final TimelineBlockEdge edge;
+  final Axis axis;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = Offset.zero & size;
+    paintBlockEdgeGrip(
+      canvas,
+      (
+        box: box,
+        edge: edge,
+        paperCorner: blockEdgeGripCornerRadius(
+          box,
+          axis: axis,
+          frameCellExtent: 24,
+        ),
+        color: const Color(0xFF000000),
+        cellExtent: 24,
+      ),
+      axis: axis,
+      pixels: timelineGridPixelsFrom(box, 1),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OneGrip oldDelegate) => false;
 }
 
 Future<Uint32List> _rasterize(CustomPainter painter, Size size) async {
@@ -511,7 +546,7 @@ void main() {
     });
   });
 
-  group('BlockEdgeGripPainter', () {
+  group('a grip', () {
     // Whether the grip inks each probe — off its pixels: a grip is drawn
     // by the grid's raster, a picture of its own.
     Future<bool Function(Offset)> painted(
@@ -520,20 +555,7 @@ void main() {
       Size size,
     ) async {
       final pixels = await _rasterize(
-        BlockEdgeGripPainter(
-          edge: edge,
-          axis: axis,
-          ink: BlockEdgeGripInk.rest,
-          devicePixelRatio: 1,
-          // A 24px cell: the mark's round end is the block's corner there.
-          geometry: ValueNotifier(
-            const TimelineFrameGeometry(
-              frameCellExtent: 24,
-              frameStartIndex: 0,
-              frameEndIndexExclusive: 10,
-            ),
-          ),
-        ),
+        _OneGrip(edge, axis),
         size,
       );
       return (Offset p) => _inked(pixels, size, p.dx.floor(), p.dy.floor());

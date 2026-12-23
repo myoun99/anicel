@@ -1,5 +1,7 @@
 import '../../services/editing/default_layer_helpers.dart';
-import '../../models/attached_layer_resolve.dart' show groupFoldOpen;
+import '../../models/attached_layer_resolve.dart'
+    show groupFoldOpen, isSyncedAttachedLayer;
+import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
 import '../../models/cut.dart';
 import '../../models/layer.dart';
@@ -12,6 +14,8 @@ import '../../models/storyboard_coverage.dart';
 import '../../models/track_transitions.dart' show cutTransitionHandlesIn;
 import '../../models/track_matte.dart';
 import '../../models/track_matte_resolve.dart';
+import '../../services/commands/link_mirror.dart'
+    show linkMirrorRows, selvesInEveryCut;
 import '../../services/commands/update_layer_clip_command.dart';
 import '../../services/commands/update_layer_matte_command.dart';
 import '../../services/commands/update_layer_timesheet_command.dart';
@@ -23,7 +27,9 @@ import '../../services/project_lookup.dart'
         requireLayerAnywhere,
         rowTwirlsOf,
         stackWritingRow;
+import '../text/app_strings.dart';
 import '../timeline/layer_label_controls.dart' show layerKindShowsBlendControl;
+import '../widgets/cursor_notice.dart';
 import 'active_cut_controllers.dart';
 import 'row_sweep.dart';
 import 'session_roles.dart';
@@ -329,14 +335,21 @@ class LayerSwitchVerbs {
   /// so a solo ends with it ([_setEyesByHand]) —, and a press turns it back
   /// on: the matte reads it either way. Let go of, it stays off, as it does
   /// there.
+  ///
+  /// A 겸용's row is shown through its own cut's counterpart of the row lent
+  /// (`UpdateLayerMatteCommand`), and that one goes out of its cut's picture
+  /// too: an eye is each cut's own, but this one is the matte's doing.
   void setLayerMatteRow(LayerId layerId, LayerId? lent) {
     final standing = layerMatteOf(layerId);
-    if (standing?.row == lent ||
+    final cut = _rowInItsCut(layerId)?.cut;
+    if (cut == null ||
+        standing?.row == lent ||
         (lent != null &&
             !matteRowsFor(layerId).any((row) => row.id == lent))) {
       return;
     }
     void set() => _project.cutCommandCoordinator.setLayerMatte(
+      cutId: cut.id,
       layerId: layerId,
       matte: lent == null
           ? null
@@ -351,9 +364,27 @@ class LayerSwitchVerbs {
       endsTheSolo: true,
       set: () {
         set();
-        if (isLayerEyeOn(lent)) {
+        final project = _project.repository.requireProject();
+        final lending = {
+          for (final row in linkMirrorRows(
+            project,
+            cutId: cut.id,
+            layerId: layerId,
+          ))
+            _rowAnywhere(row).matte?.row,
+        };
+        final shown = [
+          for (final self in selvesInEveryCut(
+            project,
+            cutId: cut.id,
+            layerId: lent,
+          ))
+            if (lending.contains(self.layerId) && isLayerEyeOn(self.layerId))
+              self.layerId,
+        ];
+        if (shown.isNotEmpty) {
           _controllers.layerController.setLayersVisible(
-            layerIds: [lent],
+            layerIds: shown,
             visible: false,
           );
         }
@@ -369,10 +400,12 @@ class LayerSwitchVerbs {
     bool? inverted,
   }) {
     final standing = layerMatteOf(layerId);
-    if (standing == null) {
+    final cut = _rowInItsCut(layerId)?.cut;
+    if (standing == null || cut == null) {
       return;
     }
     _project.cutCommandCoordinator.setLayerMatte(
+      cutId: cut.id,
       layerId: layerId,
       matte: standing.copyWith(byLuminance: byLuminance, inverted: inverted),
     );
@@ -453,6 +486,7 @@ class LayerSwitchVerbs {
       commandFor: (cut, layer) => layer.matte != null
           ? UpdateLayerMatteCommand(
               repository: _project.repository,
+              cutId: cut.id,
               layerId: layer.id,
               matte: null,
             )
@@ -534,6 +568,42 @@ class LayerSwitchVerbs {
       layerId: targetLayer.id,
       kind: kind,
     );
+    _changes.refreshAfterCutCommand();
+    _changes.notifyChanged();
+  }
+
+  /// Whether [layerId]'s row rides its base synced — null for a row that is
+  /// no attach row.
+  bool? isAttachSynced(LayerId layerId) {
+    final row = _rowInItsCut(layerId)?.layer;
+    return row == null || !isAttachedLayer(row)
+        ? null
+        : isSyncedAttachedLayer(row);
+  }
+
+  /// Turns [layerId]'s attach row from synced to free, or back — a press on
+  /// its arrow (🗣️I-229, 유저 2026-12-20: 「어태치 화살표아이콘 눌러서
+  /// 어태치타입(프리,싱크) 변경가능하게」).
+  ///
+  /// Where its blocks are not its base's, it stays free and says so: the
+  /// base's timing over them would put pictures of its own out of sight
+  /// (`attachedLinksForSync`).
+  void toggleAttachSynced(LayerId layerId) {
+    final row = _rowInItsCut(layerId);
+    if (row == null || !isAttachedLayer(row.layer)) {
+      return;
+    }
+    final turned = _project.cutCommandCoordinator.turnAttachment(
+      cutId: row.cut.id,
+      layerId: row.layer.id,
+      mode: isSyncedAttachedLayer(row.layer)
+          ? AttachedMode.free
+          : AttachedMode.synced,
+    );
+    if (!turned) {
+      cursorNotices.show(AppText.strings.noticeAttachNotSynced);
+      return;
+    }
     _changes.refreshAfterCutCommand();
     _changes.notifyChanged();
   }

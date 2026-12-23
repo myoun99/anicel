@@ -31,7 +31,7 @@ import '../../helpers/draw_on_current_frame.dart';
 /// 복사. 완전 글로벌인 se행만 복사안하는것임. 콘티도 물론 복사하는거고」 — a
 /// linked paste is the copy put down as it stands and made a 겸용 of its
 /// source: its length, timing, camera keys and direction rows the copy's,
-/// its pictures linked by name.
+/// its rows linked, its pictures by name.
 void main() {
   // A drawn cel's picture is warmed in the quiet the binding keeps.
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -197,10 +197,15 @@ void main() {
           span.instructionId,
       ],
     );
+    // 🗣️F-744 (유저 2026-12-22): 「글로벌아닌이상 링크되야하고」. ↩️Each
+    // cut's own, copied and not linked, till then.
     expect(
-      project.linkRegistry.groupOf(cutId: made.id, layerId: direction.id),
-      isNull,
-      reason: 'the direction row copied, not linked — each cut\'s own',
+      project.linkRegistry.counterpartIn(
+        cutId: made.id,
+        layerId: direction.id,
+        targetCutId: ten.id,
+      ),
+      sourceDirection.id,
     );
     expect(s.historyManager.undoCount, steps + 1, reason: 'ONE step');
 

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/native/app_gpu_engine.dart';
+import 'package:anicel/src/native/engine_wave_peaks.dart';
 
 /// A sound's wave reaches a frame grid's picture through the package's Dart
 /// (the-waveform-is-drawn-on-the-cpu-beside-its-kernel ①): its peaks kept
@@ -74,6 +75,14 @@ void main() {
       bytes.sublist((y * width + x) * 4, (y * width + x) * 4 + 4),
   ];
 
+  test('a peak is handed over as the nearest of 65535, full scale at most',
+      () {
+    expect(
+      EngineWavePeaks.q16Of(Float32List.fromList([0, 0.5, -0.5, 1, 1.5])),
+      [0, 32768, 32768, 65535, 65535],
+    );
+  });
+
   // Full scale reaches 3 pixels of the lane's 4: rows 1 to 6 whole. The
   // colour (200, 48, 160) at 128 is kept straight, as a grid's tile is —
   // the screen premultiplies it as it lays it.
@@ -94,43 +103,32 @@ void main() {
     }
   });
 
-  // A frame of trim moves the line 4 pixels left — column 1 shows what
-  // column 5 did; a frame before the file moves it 4 right, and the strip
-  // before the file shows nothing; a picture further along the strip is the
-  // same columns.
-  test('the trim and where the picture stands move the line along', () {
+  // Bucket 1 is pixels 4 to 7 of the strip, at half scale, and nothing of
+  // the sound is drawn outside it. A frame of trim moves it 4 pixels left; a
+  // frame before the file moves it 4 right; a picture further along the
+  // strip is the same columns.
+  test('a bucket is drawn over its own stretch, where the trim and the '
+      'picture\'s place put it', () {
     const peaks = [
-      [0, full, 0, 0],
+      [0, 32768, 0, 0],
     ];
-    final falling = [
-      none,
-      white(64),
-      all,
-      all,
-      all,
-      all,
-      white(64),
-      none,
-    ];
-    expect(
-      column(drawn(peaks, view(leadingFrames: 1), 8, 8), 8, 8, 1),
-      falling,
-    );
-    expect(column(drawn(peaks, view(along0: 5), 4, 8), 4, 8, 0), falling);
-    final early = drawn(peaks, view(leadingFrames: -1), 8, 8);
-    for (var x = 0; x < 4; x++) {
-      expect(column(early, 8, 8, x), List.filled(8, none), reason: '$x');
+    final half = [none, none, white(128), all, all, white(128), none, none];
+    final silent = List.filled(8, none);
+    void expectDrawn(GpuWaveView shown, {required int from}) {
+      final bytes = drawn(peaks, shown, 16, 8);
+      for (var x = 0; x < 16; x++) {
+        expect(
+          column(bytes, 16, 8, x),
+          x >= from && x < from + 4 ? half : silent,
+          reason: 'from $from: column $x',
+        );
+      }
     }
-    expect(column(early, 8, 8, 4), [
-      none,
-      none,
-      none,
-      white(191),
-      white(191),
-      none,
-      none,
-      none,
-    ]);
+
+    expectDrawn(view(), from: 4);
+    expectDrawn(view(leadingFrames: 1), from: 0);
+    expectDrawn(view(leadingFrames: -1), from: 8);
+    expectDrawn(view(along0: 3), from: 1);
   });
 
   // A strip 3 pixels long from the picture's column 2: the sound goes on
@@ -219,9 +217,9 @@ void main() {
     );
   });
 
-  // A hundred buckets a pixel: column 1 runs from bucket 100 to 200, so it
-  // shows the peak at 105, column 2 the half one at 290, and the edge at 400
-  // stands in both of the columns it ends and starts.
+  // A hundred buckets a pixel: column 1 is buckets 100 to 199, so it shows
+  // the peak at 105, column 2 the half one at 290, and the one at 400 is
+  // column 4's first.
   test('the pace puts each column over its buckets', () {
     final peaks = List.filled(501, 0)
       ..[105] = full
@@ -246,7 +244,7 @@ void main() {
       none,
       none,
     ]);
-    expect(column(bytes, 6, 8, 3), whole);
+    expect(column(bytes, 6, 8, 3), List.filled(8, none));
     expect(column(bytes, 6, 8, 4), whole);
     expect(column(bytes, 6, 8, 5), List.filled(8, none));
   });

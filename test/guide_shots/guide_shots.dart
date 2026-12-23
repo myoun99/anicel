@@ -134,6 +134,13 @@ Future<ui.Image> _capture(WidgetTester tester, {double ratio = 1}) async {
         }
         return layer;
       };
+  // Each is asked again for this picture: a screen whose answer stands since
+  // the last scene is kept from it, and is not asked (AskedAsTheSceneIsBuilt)
+  // — read back then, it was told apart from none here. ↩️Every picture with a
+  // timeline in it was refused from 361b55f05 on (12-22).
+  for (final screen in _screensUnder(boundary.debugLayer!)) {
+    screen.markNeedsAddToScene();
+  }
   final ui.Image image;
   try {
     image = await boundary.toImage(pixelRatio: ratio);
@@ -530,6 +537,13 @@ Words wordsFor(AppLanguage language) => switch (language) {
     shadow: '影子',
     field: '原野',
     bounce: '嘭',
+  ),
+  AppLanguage.zhHant => (
+    speaker: '皮球',
+    line: '砰！',
+    shadow: '影子',
+    field: '原野',
+    bounce: '砰',
   ),
 };
 
@@ -1236,6 +1250,9 @@ Future<void> panelShots(WidgetTester tester) async {
 const railIds = [
   'rail-L1',
   'rail-L2',
+  'rail-L3',
+  'rail-L4',
+  'rail-L5',
   'rail-R1',
   'rail-R2',
   'rail-R3',
@@ -1865,10 +1882,8 @@ Future<void> scrolledWindowShot(
 const framePillButtons = [
   'new-frame-button',
   'blank-exposure-button',
-  'auto-frame-toggle-button',
   'toggle-mark-one-button',
   'toggle-mark-button',
-  'mark-every-button',
   'push-blocks-button',
   'pull-blocks-button',
   'set-comma-1-button',

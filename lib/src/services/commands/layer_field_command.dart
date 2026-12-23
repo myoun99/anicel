@@ -20,8 +20,11 @@ typedef LayerField<T> = ({
 });
 
 /// Writes ONE layer field and puts it back on undo — the plain twin of
-/// [LinkMirroredLayerFieldCommand], for the fields that are NOT shared
-/// across a link's members.
+/// [LinkMirroredLayerFieldCommand], for what is ONE row's own: a track
+/// row's sounds, and what a use's TIMING is laid with — its transform's
+/// keys, its effects', its reference's — whose shape the coordinator hands
+/// on to the other uses itself. ⛔Not for a button on a row's rail: that is
+/// one with its twin's in every 겸용 cut (F-743).
 ///
 /// ⛔SIX COMMANDS WROTE THIS WALK OUT (the audit's clone scan,
 /// 2026-09-04): the timesheet flag, the clip flag (the fill's reference
@@ -56,7 +59,7 @@ class LayerFieldCommand<T> implements Command {
   final LayerField<T> _field;
 
   /// The value before the first write — in a record, as it may be null: a
-  /// row with no track matte.
+  /// row that shows no reference.
   ({T value})? _previous;
 
   @override

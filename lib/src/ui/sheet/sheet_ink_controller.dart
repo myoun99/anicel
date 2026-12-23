@@ -12,6 +12,7 @@ import '../../services/cache_invalidation_executor.dart';
 import '../../services/commands/brush_stroke_history_command.dart';
 import '../../services/commands/cel_photo_edit_command.dart';
 import '../../services/history_manager.dart';
+import '../told_outside_the_build.dart';
 
 /// 🚨★★★WHAT EVERY SHEET'S INK CONTROLLER DOES, once.
 ///
@@ -64,15 +65,37 @@ abstract class SheetInkController<P> extends ChangeNotifier {
   /// the controller follows that, whoever made the write. (The windows hear
   /// this for themselves now, [SheetInkLayer.inkChanges], not through their
   /// hosts: a host that did not hear lost the stroke, I-127.)
-  SheetInkController(Map<P, InkPlaneSlot> planes) : _planes = planes {
-    for (final slot in planes.values) {
-      slot.store.celPixelRevision.addListener(_onCelPixelsChanged);
+  ///
+  /// 🚨AND A CEL THAT READS AGAIN ([BrushFrameStore.refusedThisMomentMoved]):
+  /// a window shows one that would not as nothing, and no write tells that
+  /// it does (🔬2026-12-23, the canvas's own row).
+  ///
+  /// [store] is the one behind every plane where a sheet makes its planes as
+  /// it comes to them, and hands none. ↩️Each of those heard its store by a
+  /// listener of its own.
+  SheetInkController(Map<P, InkPlaneSlot> planes, {BrushFrameStore? store})
+    : _planes = planes,
+      _heard = {for (final slot in planes.values) slot.store, ?store} {
+    for (final store in _heard) {
+      store.celPixelRevision.addListener(_onCelPixelsChanged);
+      store.refusedThisMomentMoved.addListener(_onCelReadsMoved);
     }
   }
 
   final Map<P, InkPlaneSlot> _planes;
 
+  /// The stores it hears.
+  final Set<BrushFrameStore> _heard;
+
   void _onCelPixelsChanged() => notifyListeners();
+
+  /// A read can come mid-build, and is told once the frame is done — the
+  /// panel may be gone by then, and this with it.
+  void _onCelReadsMoved() => tellOutsideTheBuild(() {
+    if (hasListeners) {
+      notifyListeners();
+    }
+  });
 
   /// WHICH coordinator owns [plane]'s surfaces. Throws if geometry has not
   /// been synced — the panels all build their coordinators lazily from
@@ -159,7 +182,8 @@ abstract class SheetInkController<P> extends ChangeNotifier {
   /// is also what needed a `_disposed` guard — the panel could close while
   /// a compose was in flight, a notify then threw and the image leaked —
   /// and the guard existed on ONE of the two copies this class replaced
-  /// (the header's story). With nothing in flight there is nothing to guard.
+  /// (the header's story). With nothing in flight there is nothing to guard
+  /// — but a read's word, told once its frame is done ([_onCelReadsMoved]).
   BitmapSurface? surfaceFor(P plane, BrushFrameKey key) =>
       storeFor(plane).bakedSurfaceOrNull(key);
 
@@ -179,8 +203,9 @@ abstract class SheetInkController<P> extends ChangeNotifier {
   void dispose() {
     // The stores can outlive the panel — the session keeps the envelope's
     // and the conte's for the life of the project.
-    for (final slot in _planes.values) {
-      slot.store.celPixelRevision.removeListener(_onCelPixelsChanged);
+    for (final store in _heard) {
+      store.celPixelRevision.removeListener(_onCelPixelsChanged);
+      store.refusedThisMomentMoved.removeListener(_onCelReadsMoved);
     }
     super.dispose();
   }

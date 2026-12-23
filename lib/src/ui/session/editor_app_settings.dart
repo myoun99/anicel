@@ -83,15 +83,16 @@ class EditorAppSettings {
     AppCameraLookSettingsStore? cameraLookSettingsStore,
     AppFrameCountSettingsStore? frameCountSettingsStore,
     AppCameraPathSettingsStore? cameraPathSettingsStore,
+    AppCameraPathSettingsStore? fxPathSettingsStore,
     AppPixelVerbSettingsStore? pixelVerbSettingsStore,
     AppSheetLayingSettingsStore? sheetLayingSettingsStore,
     AppLayerColorSettingsStore? layerColorSettingsStore,
     UsageStatsStore? usageStatsStore,
     AptabaseClient? usageStatsClient,
-    Iterable<String> Function()? deviceLanguageCodes,
+    Iterable<String> Function()? deviceLanguageTags,
   }) : _languageSettingsStore = languageSettingsStore,
-       _deviceLanguageCodes =
-           deviceLanguageCodes ?? AppText.deviceLanguageCodes,
+       _deviceLanguageTags =
+           deviceLanguageTags ?? AppText.deviceLanguageTags,
        _accentSettingsStore = accentSettingsStore,
        _workspaceColorsStore = workspaceColorsStore,
        _inputSettingsStore = inputSettingsStore,
@@ -105,6 +106,7 @@ class EditorAppSettings {
        _cameraLookSettingsStore = cameraLookSettingsStore,
        _frameCountSettingsStore = frameCountSettingsStore,
        _cameraPathSettingsStore = cameraPathSettingsStore,
+       _fxPathSettingsStore = fxPathSettingsStore,
        _pixelVerbSettingsStore = pixelVerbSettingsStore,
        _sheetLayingSettingsStore = sheetLayingSettingsStore,
        _layerColorSettingsStore = layerColorSettingsStore,
@@ -130,6 +132,7 @@ class EditorAppSettings {
     unawaited(_restoreCameraLookSettings());
     unawaited(_restoreFrameCountSettings());
     unawaited(_restoreCameraPathSettings());
+    unawaited(_restoreFxPathSettings());
     unawaited(_restorePixelVerbSettings());
     unawaited(_restoreSheetLayingSettings());
     unawaited(_restoreLayerColorSettings());
@@ -272,6 +275,21 @@ class EditorAppSettings {
     CameraPathSettings.settings,
     settings,
     _cameraPathSettingsStore?.save,
+  );
+
+  /// The same, of the fx's paths ([CameraPathSettings.ofFx]).
+  final AppCameraPathSettingsStore? _fxPathSettingsStore;
+
+  Future<void> _restoreFxPathSettings() => _restore(
+    CameraPathSettings.ofFx,
+    _fxPathSettingsStore?.load,
+    const CameraPathSettings(),
+  );
+
+  void setFxPathSettings(CameraPathSettings settings) => _publish(
+    CameraPathSettings.ofFx,
+    settings,
+    _fxPathSettingsStore?.save,
   );
 
   // --- Pixel verbs (I-13) ---------------------------------------------------
@@ -515,7 +533,7 @@ class EditorAppSettings {
   /// The device's preferred languages, in its own order — injectable
   /// because a test that read the operating system would pass or fail by
   /// the machine it ran on.
-  final Iterable<String> Function() _deviceLanguageCodes;
+  final Iterable<String> Function() _deviceLanguageTags;
 
   Future<void> _restoreLanguageSettings() async {
     final store = _languageSettingsStore;
@@ -534,7 +552,7 @@ class EditorAppSettings {
       return;
     }
     languageSettings.value = AppLanguageSettings.ofDevice(
-      _deviceLanguageCodes(),
+      _deviceLanguageTags(),
     );
   }
 

@@ -135,11 +135,27 @@ class PlayheadCursors {
   /// otherwise.
   int cutFrameNow() {
     final editing = _selection.currentFrameIndex;
-    if (_playbackRig.playback.globalFrameIndexListenable.value == null) {
+    final playing = _playbackRig.playback.globalFrameIndexListenable.value;
+    if (playing == null) {
       return editing;
     }
     final position = _playbackRig.playback.position;
-    return position == null ? editing : ownFrameOf(position);
+    if (position != null) {
+      return ownFrameOf(position);
+    }
+    return _playbackRig.playback.isPastTheFilm
+        ? runwayFrameAt(playing) ?? editing
+        : editing;
+  }
+
+  /// The frame of the active cut's own at the track's [trackFrame], over its
+  /// end where that is — its runway, which a take may be begun on past the
+  /// film ([CanvasPlaybackController.roll]); null with no cut active.
+  int? runwayFrameAt(int trackFrame) {
+    final cutId = _project.activeCutId;
+    final axis = _timeline.trackFrameAxis();
+    final entry = cutId == null ? null : axis.entryFor(cutId);
+    return entry == null ? null : axis.localIn(entry, trackFrame);
   }
 
   /// The frame of its cut's OWN a playing [position] stands on

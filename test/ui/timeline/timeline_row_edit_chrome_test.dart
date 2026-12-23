@@ -10,7 +10,6 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
-import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart';
 import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_policy.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
@@ -28,8 +27,7 @@ import 'timeline_row_chrome_probe.dart';
 /// ONE gesture layer. The point of the change is the cost of a zoom step, so
 /// these pin the properties that make the collapse safe:
 ///
-///  * the row mounts no per-affordance widgets at all (the regression guard —
-///    re-adding one silently brings the zoom cost back),
+///  * every affordance of the row is its one painter's,
 ///  * a press ON an affordance still belongs to it (UI-R10 #12), and
 ///  * a press anywhere ELSE still falls through to the cells, which a
 ///    row-wide layer would otherwise swallow whole.
@@ -61,6 +59,7 @@ void main() {
   Widget harness({
     required List<int> seeks,
     List<(LayerId, int, TimelineBlockEdge)>? gripBegins,
+    List<void>? gripEnds,
     List<(LayerId, int, bool)>? addBegins,
     TextStyle face = const TextStyle(),
     Layer? layer,
@@ -90,7 +89,7 @@ void main() {
                 return true;
               },
               onUpdate: (_) {},
-              onEnd: () {},
+              onEnd: () => gripEnds?.add(null),
               onCancel: () {},
             ),
             runEdit: TimelineRunEditCallbacks(
@@ -109,16 +108,9 @@ void main() {
     ),
   );
 
-  testWidgets('the row draws its whole edit chrome and mounts NO widget per '
-      'grip or run edge', (tester) async {
+  testWidgets('the row draws its whole edit chrome', (tester) async {
     await tester.pumpWidget(harness(seeks: []));
 
-    expect(
-      find.byType(BlockEdgeGrip),
-      findsNothing,
-      reason: 'the dense rows paint their grips; a widget here is the '
-          'zoom-step cost coming back',
-    );
     expect(timelineRowChromeIds(tester, 'layer-a'), [
       // Grips lead: the block edges keep comma-drag priority over a
       // neighbouring run cluster, exactly as the old Stack order gave them.
@@ -231,6 +223,66 @@ void main() {
     await tester.pump();
     expect(hovered(), isNull);
     expect(cursor(), MouseCursor.defer);
+  });
+
+  testWidgets('R9 #12: a grip reads engaged from the pointer DOWN, and lets '
+      'go on the pointer UP', (tester) async {
+    await tester.pumpWidget(harness(seeks: []));
+    const grip = 'block-edge-grip-end-layer-a-0';
+    String? engaged() =>
+        timelineRowChromePainter(tester, 'layer-a')!.draggingGripId;
+    expect(engaged(), isNull);
+
+    // Press and HOLD — no movement at all, so no drag recognizer has won.
+    final press = await tester.startGesture(
+      timelineRowChromeCenter(tester, 'layer-a', grip),
+    );
+    await tester.pump();
+    expect(
+      engaged(),
+      grip,
+      reason: 'the accent used to wait for the drag to win the arena, which '
+          'is after the slop — so a press looked like nothing was grabbed',
+    );
+
+    await press.up();
+    await tester.pump();
+    expect(engaged(), isNull);
+  });
+
+  testWidgets('a row that goes with an edge in hand lands it', (tester) async {
+    final ends = <void>[];
+    await tester.pumpWidget(harness(seeks: [], gripEnds: ends));
+    final hand = await tester.startGesture(
+      timelineRowChromeCenter(
+        tester,
+        'layer-a',
+        'block-edge-grip-end-layer-a-0',
+      ),
+    );
+    await hand.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(ends, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(ends, hasLength(1));
+    await hand.up();
+  });
+
+  testWidgets('a finger that let an edge go rests on nothing', (tester) async {
+    await tester.pumpWidget(harness(seeks: []));
+    final finger = await tester.startGesture(
+      timelineRowChromeCenter(
+        tester,
+        'layer-a',
+        'block-edge-grip-end-layer-a-0',
+      ),
+    );
+    await finger.moveBy(const Offset(60, 0));
+    await tester.pump();
+    await finger.up();
+    await tester.pump();
+    expect(timelineRowChromePainter(tester, 'layer-a')!.hoveredId, isNull);
   });
 
   testWidgets('the run glyphs are set in the app\'s face, taken from the '

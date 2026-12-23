@@ -14,8 +14,6 @@ import 'package:anicel/src/ui/storyboard_tab_host.dart' show StoryboardTabHost;
 import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
     show extentAcross, extentAlong, offsetAlong;
-import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
-    show TimelineBlockEdgeGrip;
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart'
     show BlockMoveDragPreview, CutTrimDragPreview, MovieEndDragPreview;
@@ -24,6 +22,7 @@ import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/timeline_host.dart';
+import 'timeline_row_chrome_probe.dart';
 
 /// F-495 (유저 2026-10-28): 「FI같은거 컷에 걸쳐있어서 위에 빨간줄
 /// 생기는거 … 이유가 뭔지 모르겠으니 블록에 호버하면 툴팁 띄우도록. 그리고
@@ -73,6 +72,23 @@ void main() {
       session.activeTrack.transitionLayer.id.value;
 
   String warning() => AppText.strings.tlTransitionCrossingWarning;
+
+  /// The [edge] grip of the transition row's block starting at [start], on
+  /// the [surface] its row is drawn on.
+  Rect gripOf(
+    WidgetTester tester,
+    EditorSessionManager session,
+    TimelineBlockEdge edge, {
+    required int start,
+    required String surface,
+  }) => timelineRowChromeGlobalRect(
+    tester,
+    rowId(session),
+    timelineRowGrips(tester, rowId(session), edge: edge, prefix: surface)
+        .singleWhere((grip) => grip.blockStartIndex == start)
+        .id,
+    prefix: surface,
+  );
 
   Future<EditorSessionManager> theCutView(
     WidgetTester tester, {
@@ -187,21 +203,13 @@ void main() {
         expect(find.text(warning()), findsOneWidget);
 
         // …and on its start grip, which a pointer meets first (10-30).
-        final grip = tester
-            .getRect(
-              find.descendant(
-                of: find.byType(TimelineTabHost),
-                matching: find.byWidgetPredicate(
-                  (widget) =>
-                      widget is TimelineBlockEdgeGrip &&
-                      widget.layer.id ==
-                          session.activeTrack.transitionLayer.id &&
-                      widget.edge == TimelineBlockEdge.start &&
-                      widget.blockStartIndex == crossing,
-                ),
-              ),
-            )
-            .intersect(tester.getRect(block));
+        final grip = gripOf(
+          tester,
+          session,
+          TimelineBlockEdge.start,
+          start: crossing,
+          surface: surfaceOf(xsheet: xsheet),
+        ).intersect(tester.getRect(block));
         expect(grip.isEmpty, isFalse, reason: '⛔전제: the grip is on it');
         await hoverAt(tester, const Offset(4, 4));
         expect(find.text(warning()), findsNothing, reason: 'off the block');
@@ -316,11 +324,12 @@ void main() {
           Offset(block.left + cell * (frame - start + 0.5), block.center.dy);
       bool covers(Finder finder, Offset at) =>
           tester.getRect(finder).contains(at);
-      final startGrip = find.byWidgetPredicate(
-        (widget) =>
-            widget is TimelineBlockEdgeGrip &&
-            widget.edge == TimelineBlockEdge.start &&
-            widget.blockStartIndex == start,
+      final startGrip = gripOf(
+        tester,
+        session,
+        TimelineBlockEdge.start,
+        start: start,
+        surface: 'storyboard',
       );
       expect(
         covers(
@@ -330,7 +339,7 @@ void main() {
         isTrue,
         reason: '⛔전제: the playhead stands on the fade\'s first frame',
       );
-      expect(covers(startGrip, onFrame(start)), isTrue, reason: '⛔전제');
+      expect(startGrip.contains(onFrame(start)), isTrue, reason: '⛔전제');
       expect(
         covers(
           find.byKey(const ValueKey('storyboard-cut-end-handle')),
@@ -480,37 +489,31 @@ void main() {
   });
 
   group('② the line follows the hand', () {
-    /// The end grip of the crossing fade on [host]'s row.
-    Finder endGrip(EditorSessionManager session, Type host) => find.descendant(
-      of: find.byType(host),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is TimelineBlockEdgeGrip &&
-            widget.layer.id == session.activeTrack.transitionLayer.id &&
-            widget.edge == TimelineBlockEdge.end &&
-            widget.blockStartIndex == crossingOf(session),
-      ),
-    );
-
     /// Drags the crossing fade's end five frames in, then back out, the
-    /// hand down throughout — what [line] finds at each, and once let go.
+    /// hand down throughout, on its row on [surface] — what [line] finds at
+    /// each, and once let go.
     Future<void> inAndOut(
       WidgetTester tester,
       EditorSessionManager session, {
-      required Type host,
+      required String surface,
       required Finder line,
       Axis axis = Axis.horizontal,
     }) async {
-      final grip = endGrip(session, host);
-      expect(grip, findsOneWidget, reason: '⛔전제');
+      final grip = gripOf(
+        tester,
+        session,
+        TimelineBlockEdge.end,
+        start: crossingOf(session),
+        surface: surface,
+      );
       expect(line, findsOneWidget, reason: '⛔전제: it crosses');
-      final cell = tester
-          .widget<TimelineBlockEdgeGrip>(grip)
-          .geometry
-          .value
-          .frameCellExtent;
+      final cell = timelineRowChromePainter(
+        tester,
+        rowId(session),
+        prefix: surface,
+      )!.geometry.value.frameCellExtent;
       final step = offsetAlong(axis, along: -cell, across: 0);
-      final hand = await tester.startGesture(tester.getCenter(grip));
+      final hand = await tester.startGesture(grip.center);
       for (var frame = 0; frame < 5; frame += 1) {
         await hand.moveBy(step);
         await tester.pump();
@@ -545,7 +548,7 @@ void main() {
         await inAndOut(
           tester,
           session,
-          host: TimelineTabHost,
+          surface: surfaceOf(xsheet: xsheet),
           axis: xsheet ? Axis.vertical : Axis.horizontal,
           line: find.byKey(
             ValueKey<String>(
@@ -562,7 +565,7 @@ void main() {
       await inAndOut(
         tester,
         session,
-        host: StoryboardTabHost,
+        surface: 'storyboard',
         line: find.byKey(
           ValueKey<String>(
             'storyboard-instruction-crossing-${rowId(session)}-'

@@ -18,6 +18,13 @@ enum XdtsSheetHalf {
   /// What the file's name carries for the viewer.
   final String nameMark;
 
+  /// [stem], a file's name without its extension, without the mark either
+  /// half's wears: what the two files of a cut are both called.
+  static String nameWithoutMark(String stem) => values.fold(
+    stem.toLowerCase(),
+    (name, half) => name.replaceAll(half.nameMark, ''),
+  );
+
   String get jsonValue => name;
 
   static XdtsSheetHalf? fromJson(Object? json) {

@@ -193,6 +193,10 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
   bool _hasAFrame(StackedFrame? asItStands) =>
       asItStands != null && appEngineFrameToolsOpen != null;
 
+  // A cel's window on a panel's paper: seen in the app's frames alone.
+  @override
+  bool get _showsAStep => false;
+
   @override
   EngineStackScreen _screenToShow(StackedFrame? frame) {
     final screen = _screen();

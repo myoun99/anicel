@@ -223,13 +223,13 @@ import 'session/folders_and_attachments.dart';
 import 'session/project_settings.dart';
 import 'session/frame_verbs.dart';
 import 'session/track_axis_walk.dart';
+import 'session/track_fx_over_cuts.dart';
 import 'session/standing.dart';
 import 'session/cut_move_drag.dart';
 import 'session/trimmed_pieces.dart';
 import 'session/layer_color_verbs.dart';
 import 'session/layer_switch_verbs.dart';
 import 'session/editing_canvas.dart';
-import 'track_effect_paint_policy.dart' show trackEffectsAt;
 import 'package:flutter/painting.dart' show ImageCache;
 
 /// Owns the editable project session for [HomePage]: the repository, undo
@@ -817,8 +817,8 @@ class EditorSessionManager extends ChangeNotifier
     // test file, 52,129 in 10 s of the conte playback (2026-12-03, card
     // conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
     // And of the program's own settings, what a cel number writes by: the
-    // unnamed head's mark and the notation (F-735) — a frame kept over a
-    // pick would play the letters of the one before.
+    // notation (F-735) — a frame kept over a pick would play the letters of
+    // the one before.
     // What else of the session the trees read moves the project (the
     // solo's eyes are written to the rows) or a cel the frame stacks (a
     // movie's picture laid), which a frame kept asks itself.
@@ -882,13 +882,27 @@ class EditorSessionManager extends ChangeNotifier
   /// Stop landed on a playlist GAP frame (UI-R9 #3): match the editing
   /// gap semantics — park there with NO active cut.
   /// ⚠️`void` and `async` for the same reason as [_onPlaybackStopped].
-  Future<void> _onPlaybackStoppedInGap(int globalFrame) async {
+  Future<void> _onPlaybackStoppedInGap(
+    int globalFrame, {
+    required bool pastTheFilm,
+  }) async {
     // The gap-stop twin of _onPlaybackStopped's take finish: a lane is
     // cut-independent, so a take may legitimately end over a gap.
     if (voiceRecording.isVoiceRecording.value) {
       await voiceRecording.finishTakeThroughTheNotice();
     }
-    parkGlobalFrame(globalFrame);
+    // Past the film's end a take rolls over the runway of the cut the
+    // session stands in, and crosses into nothing: the playhead is that
+    // cut's own still, and the timeline goes on showing the row the take
+    // lies on.
+    final runway = pastTheFilm
+        ? playheadCursors.runwayFrameAt(globalFrame)
+        : null;
+    if (runway == null) {
+      parkGlobalFrame(globalFrame);
+    } else {
+      goToCut(activeCutId!, runway);
+    }
   }
 
   /// Premiere-style follow: while playback crosses cut boundaries the
@@ -971,10 +985,13 @@ class EditorSessionManager extends ChangeNotifier
     int startGlobalFrame,
   ) {
     final playback = playbackRig.playback;
-    final lap = playback.lap;
+    final lap = playback.lapOverTheFilm;
     if (lap == null) {
-      return;
+      return; // Past the film's end there is no picture to make.
     }
+    // A take's roll that goes on past it never comes round
+    // ([CanvasPlaybackController.roll]).
+    final comesRound = lap == playback.lap;
     final alone = scope == PlaybackScope.activeCut;
     // Where each cut's own frame 0 stands on the film's axis: asked once a
     // cut, because the budget asks it of every picture it weighs. And how
@@ -1026,7 +1043,7 @@ class EditorSessionManager extends ChangeNotifier
     playbackRig.prerenderScheduler.follow(
       PlayingDemand(
         lap: lap,
-        loops: () => playback.loopMode == PlaybackLoopMode.loop,
+        loops: () => comesRound && playback.loopMode == PlaybackLoopMode.loop,
         playhead: () => playback.playlistFrame,
         picturesOf: alone
             ? (frame) {
@@ -1385,7 +1402,7 @@ class EditorSessionManager extends ChangeNotifier
   );
 
   // Where the user stands (Round 6): cut, row and layer.
-  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId));
+  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId), hasLane: (layerId, laneId) => laneVerbs.hasLane(layerId, laneId), lanesNow: (layerId, laneId) => laneVerbs.lanesNow(layerId, laneId));
 
   // I-41: every door that MOVES where the user stands — the cut, the row,
   // the frame, the gap — first walks off ([HistoryPlaces.leave]): the last
@@ -2543,11 +2560,13 @@ class EditorSessionManager extends ChangeNotifier
     controllers: activeCutControllers,
     opacityVerbs: opacityVerbs,
     trackSe: trackSe,
-    cutEffectsAt: (cutId, frameIndex) => trackEffectsAt(
-      effectsAndFx.trackEffectsForCut(cutId),
-      rowSpans.trackGlobalFrameOf(cutId, frameIndex),
-      enabled: effectsAndFx.isCutFxEnabled(cutId),
-      track: trackOwningCut(cutId)?.id,
+    trackFx: TrackFxOverCuts(
+      project: this,
+      selection: this,
+      dragPreview: dragPreview,
+      effectsAndFx: effectsAndFx,
+      rowSpans: rowSpans,
+      transitions: transitions,
     ),
     movieLaidAt: (key) => movieCels.laidAt(key),
     ghostsAt: (cut, frameIndex, dragPreview) =>
@@ -2708,6 +2727,11 @@ class EditorSessionManager extends ChangeNotifier
         CanvasPoint(x: space.width / 2, y: space.height / 2);
   }
 
+  /// Where [layer] stands with no key on its position: the middle of its
+  /// pose space.
+  CanvasPoint positionAtRest(Layer layer) =>
+      layerIdentityPose(_poseSpaceOf(layer)).center;
+
   /// The space [layer] is posed in ([rowPoseSpace]): the shot, or the
   /// canvas of the cut writing it.
   CanvasSize _poseSpaceOf(Layer layer) => rowPoseSpace(
@@ -2867,9 +2891,17 @@ class EditorSessionManager extends ChangeNotifier
   /// gap between cuts. What the history writes beside every entry (I-41).
   StandingPlace? get standingPlace {
     final cut = activeCutId;
-    return cut == null
-        ? null
-        : (cut: cut, layer: activeLayerId, frame: currentFrameIndex);
+    if (cut == null) {
+      return null;
+    }
+    final (:lane, :rail) = standing.standingRows;
+    return (
+      cut: cut,
+      layer: activeLayerId,
+      lane: lane,
+      rail: rail,
+      frame: currentFrameIndex,
+    );
   }
 
   /// ⚠️Through [historyPictures], never straight to the history: a step
@@ -3319,7 +3351,7 @@ class EditorSessionManager extends ChangeNotifier
       layerIds: rows,
       visible: false,
     ),
-    holdsAPicture: layerStack.rowHoldsAPicture,
+    holdsAPicture: layerStack.celHoldsAPicture,
     unnamedMark: () => AppFrameGridSettings.settings.value.unnamedMark,
   );
 
@@ -3341,6 +3373,7 @@ class EditorSessionManager extends ChangeNotifier
     conforms: audioConformStore,
     frameRate: () => projectSettings.projectFrameRate,
     holdBytes: projectFile.holdMediaBytes,
+    editing: () => pixelEditing.coordinator,
   );
 
   // The TVPaint door (session/tvpp_import_door.dart). A .tvpp opens AS A
@@ -3408,6 +3441,7 @@ class EditorSessionManager extends ChangeNotifier
     // A closure, not a tear-off: the selections reach the run through the
     // camera, and the run builds this — read at a press, never as it builds.
     selected: () => rangeSelections.onTrack(),
+    stopWhatPlays: () => playbackRig.transports.stopAll(),
     notify: notifyListeners,
   );
   @override
@@ -4007,13 +4041,15 @@ class EditorSessionManager extends ChangeNotifier
   /// program moved ([Standing.followActiveLayer], F-183 ③) — the one point
   /// every door that moves it passes, collaborators' and this class's own.
   /// The conte rows the selection and the rail's stand hold follow their
-  /// rows' seats there too ([Standing.followConteSeats], F-322), and the cut
-  /// stood in and the rail's row are told ([Standing.followStoodCut],
-  /// [Standing.followRailRow]).
+  /// rows' seats there too ([Standing.followConteSeats], F-322), and whatever
+  /// holds a position follows it told apart ([Standing.followPositions]);
+  /// then the cut stood in and the rail's row are told
+  /// ([Standing.followStoodCut], [Standing.followRailRow]).
   void _followTheAnnouncement() {
     rowSelectionVerbs.followConteSeats();
     standing.followConteSeats();
     standing.followActiveLayer();
+    standing.followPositions();
     standing.followStoodCut();
     standing.followRailRow();
   }
@@ -4192,7 +4228,8 @@ class EditorSessionManager extends ChangeNotifier
       );
 
   /// 🚨I-45 — WHAT the link-independent button would unlink right now, on
-  /// the TIMELINE: the selected linked rows, else the frame axis.
+  /// the TIMELINE: the selected linked rows, else the frame axis — its
+  /// cells and its keys ([CellVerbs.canUnlinkCells]).
   ///
   /// 유저 2026-09-20: 「링크 독립버튼. 위치는 타임라인의 공용 알약부분? 프레임
   /// 독립시키거나 레이어나 컷이나」, answered 2026-09-23 (link-independent-

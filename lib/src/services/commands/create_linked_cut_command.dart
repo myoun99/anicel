@@ -35,8 +35,10 @@ import 'transitions_ride_the_cuts.dart';
 /// - Every row whose kind links (`LayerKind.linksIntoLinkedCut`) is
 ///   copied linked: the drawing rows and the FOLDER rows holding them, and
 ///   — F-84, 유저 2026-09-11 — the conte row and the CAMERA row, which is
-///   how the linked cut has a camera at all. SE/instruction rows are fresh
-///   per-use fixtures. The camera's KEYS do not come along: its timeline
+///   how the linked cut has a camera at all, and — F-744, 유저 2026-12-22 —
+///   the DIRECTION rows: 「글로벌아닌이상 링크되야하고」, all but the track's
+///   own. ↩️A direction row was made anew here, 「a per-use fixture」, and
+///   linked nowhere. The camera's KEYS do not come along: its timeline
 ///   starts empty, as every linked row's does — 🗣️유저 2026-10-09
 ///   (I-73-camera-row-Q6): 「겸용컷이 키를 복사하는게 의도한게아님. 겸용컷은
 ///   소재는 링크되도 타임라인은 초기화되어야하는건데」. ↩️They arrived
@@ -157,8 +159,8 @@ class CreateLinkedCutCommand implements Command {
         Cut(
           id: newCutId,
           name: newName,
-          // A fresh direction row — the per-use fixture — around the linked
-          // rows.
+          // The floor every cut stands on, under a source that has lost its
+          // own: a cut holds a direction row at the least.
           layers: withEnsuredSectionLayers(newCutId, linkedLayers),
           duration: duration,
           canvasSize: source.canvasSize,

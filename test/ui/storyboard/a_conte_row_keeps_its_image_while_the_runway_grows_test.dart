@@ -30,8 +30,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_transform_lane_carrier.dart'
     show trackTransformLaneCarrierId;
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
-    show TimelineBlockEdgeGrip;
+import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
+    show TimelineRowEditChromeLayer;
 import 'package:anicel/src/ui/timeline/timeline_frame_window.dart'
     show timelineFrameWindowSpanFor;
 import 'package:anicel/src/ui/widgets/static_raster.dart';
@@ -328,8 +328,14 @@ void main() {
       }
     }
     expect(
-      find.byType(TimelineBlockEdgeGrip),
-      findsAtLeastNWidgets(8),
+      [
+        for (final chrome in tester.widgetList<TimelineRowEditChromeLayer>(
+          find.byType(TimelineRowEditChromeLayer),
+        ))
+          if (chrome.layerId != null)
+            ...chrome.resolver.gripBlocks.map((block) => block.ordinal),
+      ],
+      hasLength(greaterThanOrEqualTo(4)),
       reason: '⛔premise: each track\'s sound and span wear their grips',
     );
     expectEveryLaneFamily(before);

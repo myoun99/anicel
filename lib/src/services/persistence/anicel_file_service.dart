@@ -19,6 +19,7 @@ import '../../models/cel_owners.dart';
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/project.dart';
 import '../brush_frame_store.dart';
+import '../editing/links_without_cuts.dart' show CelRekey;
 import '../media/media_byte_source.dart';
 import '../media/project_font_sources.dart';
 import '../media/project_media_sources.dart'
@@ -26,6 +27,7 @@ import '../media/project_media_sources.dart'
 import 'brush_drawing_binary_codec.dart';
 import 'busy_file.dart';
 import 'compress_in_worker.dart';
+import 'direction_rows_linked_on_open.dart';
 import 'anicel_incremental_writer.dart';
 import 'open_project_file.dart';
 import 'same_file.dart';
@@ -50,6 +52,7 @@ class AnicelOpenResult {
     this.mediaEntryNames = const {},
     this.session = AnicelOpenedSessionFields.none,
     this.mediaMoved = const {},
+    this.celsMoved = const [],
     this.carriesNamedAnew = false,
     this.savedByANewerAnicel = false,
   });
@@ -76,6 +79,13 @@ class AnicelOpenResult {
 
   final Project project;
   final Map<BrushFrameKey, AnicelCelFileRef> cels;
+
+  /// The cels [project] keeps at another address than the file does — a
+  /// direction row's, linked as the file opened
+  /// ([projectWithItsDirectionRowsLinked]). [cels] names them as the file
+  /// does, and the session moves them once they are in its store: only a
+  /// move the store makes is one the next save writes.
+  final List<CelRekey> celsMoved;
 
   /// Pool path → the archive entry holding that asset's bytes, for the
   /// media that travels INSIDE the project.
@@ -2221,6 +2231,12 @@ class AnicelFileService {
     showsSomething: head.showsSomething,
   );
 
+  /// The cel [ref] names, read whole out of its file, open as [raf].
+  static AnicelCelBlob _celIn(RandomAccessFile raf, AnicelCelFileRef ref) {
+    raf.setPositionSync(ref.dataOffset);
+    return AnicelCelBlob(raf.readSync(ref.length));
+  }
+
   /// The cel [key] as the project file at [filePath] last saved it, for
   /// 마지막 저장 판 불러오기 (-Q2): its entry ([anicelCelEntryName]) and
   /// head, read on a worker as an open reads them ([_celHeadOf]). Null
@@ -2276,9 +2292,13 @@ class AnicelFileService {
     // Everything off the UI isolate; only the project + small refs come
     // back. No pixel bytes load here — each cel is a ~200-byte header
     // read for its key + geometry.
-    final (:document, :cels, :counted) = await onAWorkerReporting(onRead, (
-      report,
-    ) {
+    final (
+      :document,
+      :project,
+      :cels,
+      :celsMoved,
+      :counted,
+    ) = await onAWorkerReporting(onRead, (report) {
       // A save that died partway opens as the last one that finished (plus,
       // if it died committing, what it had fully written). The file stays
       // torn on disk until the next save — which the service forces down
@@ -2334,9 +2354,27 @@ class AnicelFileService {
           done += _headReadOf(entry);
           report(doneShare(done, budget));
         }
-        // The highest drawing number the read met ([countedSoFar]) — the
-        // worker's count is its own, and the run's has to pass it.
-        return (document: document, cels: cels, counted: countedSoFar());
+        // Here, beside the file: which picture a linked row keeps is asked
+        // of the cels themselves where two cuts drew one apiece.
+        final linked = document.holdsDirectionRowsApart
+            ? projectWithItsDirectionRowsLinked(
+                document.project,
+                shows: (cel) => cels[cel]?.showsSomething ?? false,
+                samePicture: (a, b) => _celIn(raf, cels[a]!).holdsThePictureOf(
+                  _celIn(raf, cels[b]!),
+                ),
+              )
+            : null;
+        linked?.superseded.forEach(cels.remove);
+        return (
+          document: document,
+          project: linked?.project ?? document.project,
+          cels: cels,
+          celsMoved: linked?.rekeys ?? const <CelRekey>[],
+          // The highest drawing number the read met ([countedSoFar]) — the
+          // worker's count is its own, and the run's has to pass it.
+          counted: countedSoFar(),
+        );
       } finally {
         raf.closeSync();
       }
@@ -2368,10 +2406,11 @@ class AnicelFileService {
       }
     }
 
-    final remapped = projectWithMediaMoved(document.project, remap);
+    final remapped = projectWithMediaMoved(project, remap);
     return AnicelOpenResult(
       project: remapped,
       cels: cels,
+      celsMoved: celsMoved,
       mediaEntryNames: mediaEntryNames,
       mediaMoved: remap,
       carriesNamedAnew: document.carriesNamedAnew,

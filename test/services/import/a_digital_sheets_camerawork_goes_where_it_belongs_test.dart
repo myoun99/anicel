@@ -49,12 +49,13 @@ void main() {
     int length = 13,
     String? endA,
     String? endB,
+    String text = '',
     List<DigitalSheetCameraValue>? camera,
   }) => (
     start: start,
     length: length,
     term: term,
-    text: '',
+    text: text,
     endA: endA,
     endB: endB,
     camera: camera,
@@ -212,6 +213,7 @@ void main() {
       TransformTrack.properties(
         anchorPoint: PropertyTrack.empty(),
         position: PropertyTrack.empty(),
+        halves: null,
         scale: PropertyTrack(
           keys: {
             0: PropertyKey(CanvasPoint(x: 1, y: 1), outgoing: out),
@@ -384,6 +386,75 @@ void main() {
         work('OL', length: 24),
       ], neighbours: (before: false, after: true)).transitions,
       isEmpty,
+    );
+  });
+
+  // 🐛2026-12-22 (상담): the two over one another threw with the sheet half
+  // laid, and of two that start together the first was gone.
+  test('🚨two of them over one another in two columns: the first column\'s is the '
+      'track\'s, and the other a direction of its own', () {
+    CameraworksRead both(
+      DigitalSheetCamerawork one,
+      DigitalSheetCamerawork other,
+    ) => readCameraworks(
+      [
+        (name: '1', works: [one]),
+        (name: '2', works: [other]),
+      ],
+      duration: 48,
+      vocabulary: CameraInstructionSet.standard,
+      cut: (
+        canvas: canvas,
+        camera: CutCamera.empty(),
+        frame: const CanvasSize(width: 720, height: 540),
+        neighbours: (before: true, after: true),
+      ),
+    );
+    List<(int, String?)> on(Map<int, InstructionEvent> row) => [
+      for (final MapEntry(key: start, value: event) in row.entries)
+        (start, event.instructionId),
+    ];
+    for (final (one, other) in [
+      (work('FO', start: 12, length: 12), work('WO', start: 18, length: 6)),
+      (work('FO', start: 18, length: 6), work('WO', start: 12, length: 7)),
+      (work('FI', length: 12), work('WI', length: 6)),
+    ]) {
+      final read = both(one, other);
+      expect(on(read.transitions), [(one.start, one.term.toLowerCase())]);
+      expect(
+        [for (final column in read.directions) (column.name, on(column.spans))]
+            .toString(),
+        [
+          ('1', const <Object>[]),
+          ('2', [(other.start, other.term.toLowerCase())]),
+        ].toString(),
+      );
+    }
+    // One after the other is no two at once, whichever column has the first.
+    final (first, second) = (
+      work('FO', start: 12, length: 6),
+      work('WI', start: 18, length: 6),
+    );
+    for (final turns in [both(first, second), both(second, first)]) {
+      expect(
+        on(turns.transitions),
+        unorderedEquals([(12, 'fo'), (18, 'wi')]),
+      );
+    }
+  });
+
+  test('a PAN UP keeps its word with what is written beside it', () {
+    expect(
+      directions(read([work('PAN UP', text: '背景のみ')])).values.single,
+      const InstructionEvent(
+        instructionId: 'pan',
+        text: 'PAN UP 背景のみ',
+        length: 13,
+      ),
+    );
+    expect(
+      directions(read([work('PAN', text: '背景のみ')])).values.single.text,
+      '背景のみ',
     );
   });
 

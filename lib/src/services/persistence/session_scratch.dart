@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../models/import/cut_folder_parse.dart'
+    show PictureFolders, isANumberAlone;
 import '../../models/media_asset.dart' show mediaParentFolderName;
 import 'anicel_project_archive.dart' show anicelProjectSuffix;
 import 'app_support_path.dart';
@@ -149,8 +151,21 @@ class SessionScratch {
   /// 연결되도록」 — `0001` · `0002` picked from Drive on Android ran as one
   /// layer named `1764432000000001`; a picture with no folder is named by
   /// itself (`pictureNamesOf`).
-  static String? personsFolderOf(String path) =>
-      isOpenedCopy(path) ? null : mediaParentFolderName(path);
+  static String? personsFolderOf(String path) => personsFoldersOf(path).folder;
+
+  /// That folder, and the one over it ([PictureFolders]).
+  static PictureFolders personsFoldersOf(String path) {
+    if (isOpenedCopy(path)) {
+      return (folder: null, above: null);
+    }
+    final over = mediaParentFolderName(path, up: 2);
+    return (
+      folder: mediaParentFolderName(path),
+      above: over != null && isANumberAlone(over)
+          ? mediaParentFolderName(path, up: 3)
+          : over,
+    );
+  }
 
   /// The folder and the file [path] names where it is a file in a folder of
   /// its own in [room] of this run's, or null.

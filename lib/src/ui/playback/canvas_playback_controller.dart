@@ -41,13 +41,15 @@ class ClockReading {
 }
 
 /// A run: the cuts it shows, the stretch of its track it plays
-/// ([PlaybackWindow]) and the frames of it its clock goes round
-/// ([PlaybackLap]) — one record, so a run never has the one without the
-/// others.
+/// ([PlaybackWindow]), the frames of it its clock goes round
+/// ([PlaybackLap]) and how many of them are the film's — past those the
+/// track lies bare ([CanvasPlaybackController.roll]) — one record, so a run
+/// never has the one without the others.
 typedef _Run = ({
   List<StoryboardTimelineLayoutEntry> playlist,
   PlaybackWindow window,
   PlaybackLap lap,
+  int filmFrames,
 });
 
 /// Real-time canvas playback state machine.
@@ -87,8 +89,10 @@ class CanvasPlaybackController extends ChangeNotifier
 
   /// Fired on [stop] when the last frame was a playlist GAP (no position):
   /// the owner parks the editing playhead there with NO active cut
-  /// (UI-R9 #3 — stopping in a gap matches the editing gap semantics).
-  final void Function(int globalFrame)? onStoppedInGap;
+  /// (UI-R9 #3 — stopping in a gap matches the editing gap semantics), and
+  /// whether the run stood past the film's end ([isPastTheFilm]).
+  final void Function(int globalFrame, {required bool pastTheFilm})?
+  onStoppedInGap;
 
   /// Fired on [play], the run's playlist and first frame in hand, so the
   /// owner can have the warmer follow it from there.
@@ -367,11 +371,94 @@ class CanvasPlaybackController extends ChangeNotifier
     }
     final onlyThese = PlaybackLap.over(found.window, selected);
     final lap = onlyThese ?? PlaybackLap.whole(found.window.frames);
+    _begin(
+      scope,
+      (
+        playlist: found.playlist,
+        window: found.window,
+        lap: lap,
+        filmFrames: found.window.frames,
+      ),
+      at: onlyThese?.start ?? lap.clamp(startGlobalFrame ?? 0),
+    );
+  }
+
+  /// Rolls the track under a take (record = play + capture) from its frame
+  /// [from] on: the film and the bare track after it, until it is stopped —
+  /// or, looping, the film as it plays there, where the take's frames up to
+  /// [reach] are all the film's.
+  ///
+  /// 🗣️A take that comes to the film's end (card a-take-begun-past-the-end-
+  /// of-the-film-is-thrown-away-Q1, 유저 2026-12-19): 「반복을 껐으면 계속
+  /// 받는다」 — and looping, its one lap is the take (loop-record-takes-Q1,
+  /// 유저 2026-09-25: 「한 바퀴에서 끝」).
+  ///
+  /// 🚨A ROLL GOES OVER THE VERY FRAMES THE TAKE LANDS ON, wherever on the
+  /// track they lie (🗣️F-178, 유저 2026-09-24 「어디에 서있든 녹음가능하게
+  /// 하고」), as a recorder runs on past the last clip. ↩️It was a [play],
+  /// which takes a start past the film to its last frame and goes round at
+  /// its end: a take pressed past it stood at the frame pressed, its run
+  /// short of it, and what was spoken came to no length and was thrown away
+  /// (card a-take-begun-past-the-end-of-the-film-is-thrown-away,
+  /// 2026-12-19) — as a range past it was never come to, and one over its
+  /// end was cut off there.
+  void roll({required int from, required int reach}) {
+    final film = _runOf(PlaybackScope.allCuts);
+    if (film == null) {
+      return;
+    }
+    if (_loopMode == PlaybackLoopMode.loop && reach <= film.window.frames) {
+      play(scope: PlaybackScope.allCuts, startGlobalFrame: from);
+      return;
+    }
+    final end = from + _untilItIsStopped;
+    _begin(
+      PlaybackScope.allCuts,
+      (
+        playlist: film.playlist,
+        window: PlaybackWindow(
+          trackId: film.window.trackId,
+          trackStart: film.window.trackStart,
+          frames: end,
+        ),
+        lap: PlaybackLap(start: from, endExclusive: end),
+        filmFrames: film.window.frames,
+      ),
+      at: from,
+    );
+  }
+
+  /// The frames of a run with no end of its own ([roll]): more than a year
+  /// of them, and as samples still a whole number a 64-bit int holds.
+  static const int _untilItIsStopped = 1 << 30;
+
+  /// Whether the run stands past the film's end, over the bare track
+  /// ([roll]).
+  bool get isPastTheFilm => switch (_run) {
+    null => false,
+    final run => _currentGlobalFrame >= run.filmFrames,
+  };
+
+  /// The frames of [lap] that are the film's, the ones that show pictures —
+  /// all of it but for a [roll] past the film's end; null where none is, or
+  /// nothing plays.
+  PlaybackLap? get lapOverTheFilm {
+    final run = _run;
+    if (run == null || run.lap.start >= run.filmFrames) {
+      return null;
+    }
+    return run.lap.endExclusive <= run.filmFrames
+        ? run.lap
+        : PlaybackLap(start: run.lap.start, endExclusive: run.filmFrames);
+  }
+
+  /// [run], of [scope], begins on its frame [at].
+  void _begin(PlaybackScope scope, _Run run, {required int at}) {
     _scope = scope;
-    _run = (playlist: found.playlist, window: found.window, lap: lap);
+    _run = run;
     _way.startAfresh();
-    _currentGlobalFrame = onlyThese?.start ?? lap.clamp(startGlobalFrame ?? 0);
-    onPlaylistWarmRequested?.call(found.playlist, scope, _currentGlobalFrame);
+    _currentGlobalFrame = at;
+    onPlaylistWarmRequested?.call(run.playlist, scope, _currentGlobalFrame);
     onStartsAt?.call(_currentGlobalFrame);
 
     _standHere();
@@ -464,6 +551,7 @@ class CanvasPlaybackController extends ChangeNotifier
     }
     final lastPosition = position;
     final lastGlobal = _run == null ? null : _currentGlobalFrame;
+    final pastTheFilm = isPastTheFilm;
     _stopTicker();
     _run = null;
     _waitingFor = null;
@@ -473,7 +561,7 @@ class CanvasPlaybackController extends ChangeNotifier
     if (lastPosition != null) {
       onStopped?.call(lastPosition);
     } else if (lastGlobal != null) {
-      onStoppedInGap?.call(lastGlobal);
+      onStoppedInGap?.call(lastGlobal, pastTheFilm: pastTheFilm);
     }
   }
 

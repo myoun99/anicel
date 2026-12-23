@@ -11,6 +11,8 @@
 //! - the colour matrix (`matrix.wgsl`): fx Brightness & Contrast and
 //!   Hue/Saturation and an onion skin's tint, the one 4×5 matrix the app
 //!   folds them into, which Flutter's `ColorFilter.matrix` runs now;
+//! - the colour change (`change.wgsl`): fx Change Color and Change to
+//!   Color, a colour changed in HLS where it is chosen;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
 //!   a way a pass, as Flutter's `ImageFilter.blur` runs it now;
 //! - the blur along a way (`blur::line`): fx Directional and Radial Blur's
@@ -19,6 +21,8 @@
 //!   its row sums and its light, the app's `iris_gather.frag`.
 
 pub(crate) mod blur;
+#[cfg(test)]
+pub(crate) mod change_tests;
 #[cfg(test)]
 pub(crate) mod matrix_tests;
 #[cfg(test)]
@@ -81,4 +85,34 @@ pub(crate) fn matrix_words(matrix: &[f64; MATRIX_WORDS]) -> Option<[u32; MATRIX_
         *word = q(value, 16, 2f64.powi(31))? as i32 as u32;
     }
     Some(words)
+}
+
+/// A colour changed where it is chosen, over one straight pixel; its host
+/// defines `change_word` (the file's head has a change's words).
+pub(crate) const CHANGE_WGSL: &str = include_str!("change.wgsl");
+
+/// The words of one colour change.
+pub(crate) const CHANGE_WORDS: usize = 12;
+
+/// `words` as `change.wgsl` may run them; `None` where one is past what its
+/// sums hold: a colour, a hue, a lightness or a saturation that is none,
+/// or a move longer than there is way to go.
+pub(crate) fn change_words(words: [u32; CHANGE_WORDS]) -> Option<[u32; CHANGE_WORDS]> {
+    const TURN: u32 = 6 << 16;
+    const ONE: u32 = 1 << 16;
+    const WHITE: u32 = 2 * 65535;
+    let [how, named, hue, light, saturation, _, _, _, _, to_hue, to_light, to_saturation] = words;
+    // Set to one that there is, or moved by no more than there is.
+    let made = |bit: u32, word: u32, most: u32, way: u32| {
+        if how >> bit & 1 == 1 { word <= most } else { (word as i32).unsigned_abs() <= way }
+    };
+    let whole = how < 1 << 8
+        && named < 1 << 24
+        && hue < TURN
+        && light <= WHITE
+        && saturation <= ONE
+        && made(4, to_hue, TURN - 1, TURN / 2)
+        && made(5, to_light, WHITE, WHITE)
+        && made(6, to_saturation, ONE, ONE);
+    whole.then_some(words)
 }

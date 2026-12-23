@@ -22,6 +22,7 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_kind_choices.dart' show canTurnInto, layerKindChoices;
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/timeline_repeat.dart' show rederiveRunBehaviors;
@@ -62,6 +63,7 @@ import 'create_synced_cut_command.dart';
 import 'dissolve_folder_command.dart';
 import 'link_mirror.dart'
     show
+        deleteLeavesADirectionRow,
         deleteMirrorTargets,
         headMirrorTargets,
         linkCounterpartIn,
@@ -502,7 +504,7 @@ class CutCommandCoordinator {
   ({String name, CanvasSize canvasSize}) plannedLinkedCut({
     required CutId sourceCutId,
   }) => _links.plannedLinkedCut(sourceCutId: sourceCutId);
-  void createLinkedCut({required CutId sourceCutId, String? name}) =>
+  CutId createLinkedCut({required CutId sourceCutId, String? name}) =>
       _links.createLinkedCut(sourceCutId: sourceCutId, name: name);
   void createLinkedCutAsItStands(
     Cut copied, {
@@ -587,6 +589,11 @@ class CutCommandCoordinator {
     attach: attach,
     description: description,
   );
+  bool turnAttachment({
+    required CutId cutId,
+    required LayerId layerId,
+    required AttachedMode mode,
+  }) => _folders.turnAttachment(cutId: cutId, layerId: layerId, mode: mode);
 
   void deleteLayer({required CutId cutId, required LayerId layerId}) {
     final cut = _requireCut(cutId);
@@ -608,11 +615,11 @@ class CutCommandCoordinator {
         LayerKind.transition => true,
         LayerKind.se =>
           cut.layers.where((other) => other.kind == LayerKind.se).length <= 2,
-        LayerKind.instruction =>
-          cut.layers
-                  .where((other) => other.kind == LayerKind.instruction)
-                  .length <=
-              1,
+        LayerKind.instruction => !deleteLeavesADirectionRow(
+          repository.requireProject(),
+          cutId: cutId,
+          layerId: layerId,
+        ),
         // R28 #14: no drawing floor — the action section may empty out.
         // An adjustment row deletes freely too: nothing depends on it, and
         // deleting it simply un-filters the stack below.
@@ -1174,6 +1181,7 @@ class CutCommandCoordinator {
   );
 
   void setLayerMatte({
+    required CutId cutId,
     required LayerId layerId,
     required TrackMatte? matte,
   }) => _executeIfChanged(
@@ -1182,6 +1190,7 @@ class CutCommandCoordinator {
     read: (layer) => layer.matte,
     command: (_) => UpdateLayerMatteCommand(
       repository: repository,
+      cutId: cutId,
       layerId: layerId,
       matte: matte,
     ),
@@ -1231,6 +1240,9 @@ class CutCommandCoordinator {
           repository: repository,
           before: before,
           after: after,
+          // What the row SAYS is the edit: every row its drawings are
+          // shared with says it too (F-744).
+          says: true,
         ),
     ]);
   }
@@ -1607,13 +1619,19 @@ class CutCommandCoordinator {
     required String name,
     Set<int> excludeFramesOnSource = const {},
   }) {
+    final project = repository.requireProject();
+    final itself = project.linkRegistry.rowAcrossItsSync(
+      cutId: cutId,
+      layerId: layerId,
+    );
     final targets = linkMirrorTargets(
-      repository.requireProject(),
+      project,
       cutId: cutId,
       layerId: layerId,
     );
     for (final target in targets) {
-      final isSource = target.cutId == cutId && target.layerId == layerId;
+      // In its 동기컷's other cuts the row is itself, key for key (I-150-Q3).
+      final isSource = itself.contains((target.cutId, target.layerId));
       final key = namedEffectKey(
         _requireLayer(cutId: target.cutId, layerId: target.layerId).effects,
         effectId: effectId,
@@ -1830,8 +1848,9 @@ class CutCommandCoordinator {
     if (layer.kind == kind) {
       return;
     }
-    if (isAttachedLayer(layer)) {
-      throw StateError('Attach layers keep their base\'s kind: $layerId');
+    if (isAttachedLayer(layer) &&
+        !canTurnInto(layer, kind, cut: _requireCut(cutId))) {
+      throw StateError('The attach row wears its base\'s kind: $layerId');
     }
     if (layer.kind.isFixed || kind.isFixed) {
       throw StateError(

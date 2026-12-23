@@ -37,29 +37,21 @@ Rect boxCrossFootprint(Offset at) =>
 /// one tangent and its mirror.
 typedef BoxTangentChrome = ({Offset at, Offset? ahead, Offset? behind});
 
-/// The line through the key between a handle's two knobs.
-const Color _tangentLineColor = Color(0xFF7C8184);
-
-/// Paints [tangents] — each its line through the key and its two knobs in
-/// [color], the one ahead over the one behind — in order, the last over
-/// the first. The knob [underHand] names — by its place among the knobs so
-/// painted — is drawn as big as it is taken ([paintHandleMark]).
+/// Paints [tangents] — each its line through the key ([_paintLineOnAny])
+/// and its two knobs in [color], the one ahead over the one behind — in
+/// order, the last over the first. The knob [underHand] names — by its
+/// place among the knobs so painted — is drawn as big as it is taken
+/// ([paintHandleMark]).
 void paintBoxTangents(
   Canvas canvas,
   List<BoxTangentChrome> tangents, {
   required Color color,
   int? underHand,
 }) {
-  final line = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1
-    ..color = _tangentLineColor;
   var knob = 0;
   for (final (:at, :ahead, :behind) in tangents) {
     final ends = [?behind, ?ahead];
-    for (final end in ends) {
-      canvas.drawLine(at, end, line);
-    }
+    _paintLineOnAny(canvas, [for (final end in ends) (at, end)], color);
     for (final end in ends) {
       paintHandleMark(
         canvas,
@@ -132,7 +124,26 @@ void paintBoxChrome(
 /// placing a CENTRE, so the thing has to say exactly which pixel it is
 /// on. A filled dot hides that pixel under itself.
 void _paintAnchorCross(Canvas canvas, Offset at, Color color) {
-  const arm = _crossArm;
+  const across = Offset(_crossArm, 0);
+  const down = Offset(0, _crossArm);
+  _paintLineOnAny(canvas, [
+    (at - across, at + across),
+    (at - down, at + down),
+  ], color);
+}
+
+/// [lines] in [color] over white: the artwork beneath can be any colour,
+/// and only the pair reads on all of them — what the ants carry it for.
+///
+/// 🗣️F-738 (유저 2026-12-20): 「핸들 직선이 카메라 오버레이랑 색이
+/// 같은경우등이 있어서 핸들 선이 하나도안보임 … 통일하면서 해결」. ↩️A path
+/// handle's line was one fixed grey, within four of the grey round the
+/// canvas, while the cross at its key was drawn as this.
+void _paintLineOnAny(
+  Canvas canvas,
+  List<(Offset, Offset)> lines,
+  Color color,
+) {
   final white = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 3
@@ -141,12 +152,9 @@ void _paintAnchorCross(Canvas canvas, Offset at, Color color) {
     ..style = PaintingStyle.stroke
     ..strokeWidth = _chromeStroke
     ..color = color;
-  // White underneath for the same reason the ants carry it: the artwork
-  // beneath can be any colour, and only the pair reads on both.
   for (final paint in [white, ink]) {
-    canvas.drawLine(at - const Offset(arm, 0), at + const Offset(arm, 0),
-        paint);
-    canvas.drawLine(at - const Offset(0, arm), at + const Offset(0, arm),
-        paint);
+    for (final (from, to) in lines) {
+      canvas.drawLine(from, to, paint);
+    }
   }
 }

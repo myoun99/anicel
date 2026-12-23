@@ -1346,6 +1346,11 @@ class FrameClipboard implements BringsMedia {
       cels: cels,
       sounds: _soundsCarriedOn(layers, cels),
       rows: rows,
+      beganOverItsRows: switch (place._band) {
+        final band? when band.rows.isNotEmpty =>
+          _celRowOf(band, band.rows.first) == null,
+        _ => false,
+      },
       lanesAlone: _laneVerbs.bandKeysBesides({
         for (final row in rows) row.layerId,
       }),
@@ -1575,7 +1580,7 @@ class FrameClipboard implements BringsMedia {
     final board = copied.rows;
     final band = place._band;
     final landings = <_PasteLanding>[];
-    for (final (i, target) in _pasteSeatsOf(place, board.length).indexed) {
+    for (final (i, target) in _pasteSeatsOf(place, copied).indexed) {
       if (board.length > 1 && i >= board.length) {
         break;
       }
@@ -1865,7 +1870,19 @@ class FrameClipboard implements BringsMedia {
   ///
   /// ⚠️「Below」 is the ↑/↓ walk's: on the X-sheet that is the same stack
   /// turned (`adjacentDisplayedRow`) — my reading, not the user's words.
-  List<Layer?> _pasteSeatsOf(ClipboardPlace place, int rows) {
+  ///
+  /// A band's top row may hold no cels — swept from the camera row down, it
+  /// is no row of the clip ([_CopiedFrameReference.beganOverItsRows]).
+  /// Stood on such a row again, the clip's rows are all below it: the first
+  /// on the first there that takes cels. ↩️The first was seated on the row
+  /// stood on, which takes none, and every one after it a row too low — the
+  /// camera's keys came down and the drawings under them did not, unsaid
+  /// (card `a-band-from-the-camera-row-pasted-on-it-loses-its-drawings`).
+  List<Layer?> _pasteSeatsOf(
+    ClipboardPlace place,
+    _CopiedFrameReference copied,
+  ) {
+    final rows = copied.rows.length;
     // A band's keys and spans banked with no cel row under it (F-715): a
     // clip no rows deep seats none.
     if (rows == 0) {
@@ -1879,7 +1896,10 @@ class FrameClipboard implements BringsMedia {
     // The row stood on keeps the clip's top row's seat — and takes nothing
     // where it takes no cels ([_seatsOf]): the rows below take the rows
     // after it, as they would under a cel row.
-    return [_seatsOf(place).firstOrNull, ..._rowsBelow(place).take(rows - 1)];
+    final stood = _seatsOf(place).firstOrNull;
+    return stood == null && copied.beganOverItsRows
+        ? _rowsBelow(place).take(rows).toList()
+        : [stood, ..._rowsBelow(place).take(rows - 1)];
   }
 
   /// The rows under the one [place] stands on, as its panel draws them
@@ -2909,6 +2929,7 @@ class _CopiedFrameReference implements BoardCopy {
     this.cels = const [],
     this.sounds = const [],
     this.rows = const [],
+    this.beganOverItsRows = false,
     this.lanesAlone = const [],
     this.transitions = const {},
   });
@@ -2937,6 +2958,10 @@ class _CopiedFrameReference implements BoardCopy {
   /// band writes ONE entry, so the single-row clipboard is this list of
   /// length one rather than a second shape standing beside it.
   final List<_CopiedRow> rows;
+
+  /// Whether the band's top row held no cels — the camera's, the
+  /// transition's — so that it is none of [rows], which all stood under it.
+  final bool beganOverItsRows;
 
   /// The clipboard that banked it — the PROJECT whose ids [layerId], [frameId]
   /// and every cel below are. A linked paste serves only that project

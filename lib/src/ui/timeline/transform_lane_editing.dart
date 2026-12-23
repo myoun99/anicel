@@ -27,56 +27,51 @@ TransformTrack? transformTrackWithLaneKeyToggled(
   CanvasPoint? resolvedAnchorPoint,
   double resolvedOpacity = 1,
 }) {
-  if (frameIndex < 0) {
+  if (frameIndex < 0 || !_hasLane(track, laneId)) {
     return null;
   }
+  PropertyTrack<T> toggled<T>(
+    PropertyTrack<T> keys,
+    T value, [
+    PropertyTrack<T> Function(PropertyTrack<T> keys, int frame, T value)?
+        keyed,
+  ]) => keys.keyAt(frameIndex) != null
+      ? keys.withoutKey(frameIndex)
+      : keyed?.call(keys, frameIndex, value) ??
+            keys.withKey(frameIndex, value);
+
   switch (laneId) {
     case 'anchor-point':
-      if (track.anchorPoint.keyAt(frameIndex) != null) {
-        return track.copyWith(
-          anchorPoint: track.anchorPoint.withoutKey(frameIndex),
-        );
-      }
-      if (resolvedAnchorPoint == null) {
-        return null;
-      }
-      return track.copyWith(
-        anchorPoint: pathLaneKeyed(
-          track.anchorPoint,
-          frameIndex,
-          resolvedAnchorPoint,
-        ),
-      );
+      final anchor =
+          resolvedAnchorPoint ?? track.anchorPoint.keyAt(frameIndex)?.value;
+      return anchor == null
+          ? null
+          : track.copyWith(
+              anchorPoint: toggled(track.anchorPoint, anchor, pathLaneKeyed),
+            );
     case 'position':
       return track.copyWith(
-        position: track.position.keyAt(frameIndex) != null
-            ? track.position.withoutKey(frameIndex)
-            : pathLaneKeyed(
-                track.position,
-                frameIndex,
-                resolvedPose.center,
-              ),
+        position: toggled(track.position, resolvedPose.center, pathLaneKeyed),
+      );
+    case 'position-x':
+    case 'position-y':
+      final (:lane, :of) = _halfOf(laneId);
+      return lane.update(
+        track,
+        <U>(keys) => toggled(keys, of(resolvedPose.center) as U),
       );
     case 'scale':
-      return track.copyWith(
-        scale: track.scale.keyAt(frameIndex) != null
-            ? track.scale.withoutKey(frameIndex)
-            : track.scale.withKey(frameIndex, resolvedPose.scale),
-      );
+      return track.copyWith(scale: toggled(track.scale, resolvedPose.scale));
     case 'rotation':
       return track.copyWith(
-        rotation: track.rotation.keyAt(frameIndex) != null
-            ? track.rotation.withoutKey(frameIndex)
-            : track.rotation.withKey(frameIndex, resolvedPose.rotationDegrees),
+        rotation: toggled(track.rotation, resolvedPose.rotationDegrees),
       );
     case 'opacity':
       return track.copyWith(
-        opacity: track.opacity.keyAt(frameIndex) != null
-            ? track.opacity.withoutKey(frameIndex)
-            : track.opacity.withKey(
-                frameIndex,
-                resolvedOpacity.clamp(0.0, 1.0).toDouble(),
-              ),
+        opacity: toggled(
+          track.opacity,
+          resolvedOpacity.clamp(0.0, 1.0).toDouble(),
+        ),
       );
   }
   return null;
@@ -121,7 +116,8 @@ TransformTrack? transformTrackWithLaneKeysWritten(
 /// Applies a value typed into a lane's value editor: sets/updates the key
 /// at [frameIndex] (AE: changing an animated value keys it at the
 /// playhead), preserving an existing key's sides. Accepted input
-/// per lane (AE display units): position/anchor `x, y`; scale as the row's
+/// per lane (AE display units): position/anchor `x, y`; a half of a
+/// position told apart its one number; scale as the row's
 /// [scaleForm] reads it — a camera's one zoom `150%`, a layer's two
 /// `150, 80%`, the one left as shown carried when [scaleLinked]
 /// ([ScaleLaneForm.typed]); rotation `45` or `45°`; opacity `75` or `75%`
@@ -138,7 +134,7 @@ TransformTrack? transformTrackWithLaneValueEdited(
   required bool scaleLinked,
   CanvasPoint? unkeyedScale,
 }) {
-  if (frameIndex < 0) {
+  if (frameIndex < 0 || !_hasLane(track, laneId)) {
     return null;
   }
   switch (laneId) {
@@ -158,6 +154,15 @@ TransformTrack? transformTrackWithLaneValueEdited(
       return track.copyWith(
         position: pathLaneKeyed(track.position, frameIndex, point),
       );
+    case 'position-x':
+    case 'position-y':
+      final at = columnValueOf(input);
+      return at == null
+          ? null
+          : _halfOf(laneId).lane.update(
+              track,
+              <U>(keys) => keys.withKey(frameIndex, at as U),
+            );
     case 'scale':
       // What the lane shows at the frame is what the typed value is read
       // against — a link carries the box that was left as it was shown.
@@ -201,18 +206,45 @@ TransformTrack? transformTrackWithLaneValueEdited(
 }
 
 /// Applies the canvas Position gizmo's drag: keys the dragged position at
-/// [frameIndex] (AE: changing an animated value keys it at the playhead),
-/// preserving an existing key's interpolation — the same rule as the value
-/// editor, minus the text form.
+/// [frameIndex] (AE: changing an animated value keys it at the playhead) —
+/// its X and its Y both where it is told apart — preserving an existing
+/// key's interpolation: the same rule as the value editor, minus the text
+/// form.
 TransformTrack transformTrackWithPositionDragged(
   TransformTrack track, {
   required int frameIndex,
   required CanvasPoint position,
-}) {
-  return track.copyWith(
-    position: pathLaneKeyed(track.position, frameIndex, position),
-  );
-}
+}) => track.withPositionKeyed(frameIndex, position);
+
+/// The two lanes a position told apart stands in ([PositionHalves]).
+const List<String> positionHalfLaneIds = ['position-x', 'position-y'];
+
+/// The lanes a row has in [laneId]'s place: a position told [apart] its two
+/// halves, a half of one that is whole the position, and every other lane
+/// itself.
+List<String> laneIdsHeldAs(String laneId, {required bool apart}) =>
+    switch (laneId) {
+      'position' when apart => positionHalfLaneIds,
+      'position-x' || 'position-y' when !apart => const ['position'],
+      _ => [laneId],
+    };
+
+/// Whether [track] has the lane [laneId] ([transformTrackHasLane]).
+bool _hasLane(TransformTrack track, String laneId) =>
+    switch (transformPropertyOfLaneId(laneId)) {
+      final property? => transformTrackHasLane(track, property),
+      null => false,
+    };
+
+/// The half of a position told apart lane [laneId] is, and which of a
+/// place's two numbers it holds.
+({
+  PropertyLaneLens<TransformTrack, double> lane,
+  double Function(CanvasPoint place) of,
+})
+_halfOf(String laneId) => laneId == 'position-x'
+    ? (lane: _positionXLens, of: (place) => place.x)
+    : (lane: _positionYLens, of: (place) => place.y);
 
 /// A path's knob carried on the canvas (I-89 ④ · ②): the key at
 /// [frameIndex] of lane [property] — one whose keys walk a path
@@ -380,56 +412,39 @@ TransformTrack? transformTrackWithGroupReset(
     return null;
   }
 
-  PropertyTrack<T>? reset<T>(
+  PropertyTrack<T> reset<T>(
     PropertyTrack<T> lane,
     T value,
     KeyValueSpace<T> space, [
     PropertyTrack<T> Function(PropertyTrack<T> lane, int frame, T value)?
         keyed,
-  ]) {
-    final next = laneResetOver(
-      lane,
-      frames,
-      (next, frame) =>
-          laneResetAt(next, frame, value, space: space, keyed: keyed),
-      keyedFramesOnly: keyedFramesOnly,
-    );
-    return next == lane ? null : next;
-  }
+  ]) => laneResetOver(
+    lane,
+    frames,
+    (next, frame) =>
+        laneResetAt(next, frame, value, space: space, keyed: keyed),
+    keyedFramesOnly: keyedFramesOnly,
+  );
+  // A half a whole position has none of stays none.
+  PropertyTrack<double>? half(PropertyTrack<double>? lane, double value) =>
+      lane == null ? null : reset(lane, value, doubleKeySpace);
 
-  final anchor = reset(
-    track.anchorPoint,
-    defaultAnchorPoint,
-    pathKeySpace,
-    pathLaneKeyed,
+  final center = identity.center;
+  final next = track.copyWith(
+    anchorPoint: reset(
+      track.anchorPoint,
+      defaultAnchorPoint,
+      pathKeySpace,
+      pathLaneKeyed,
+    ),
+    position: reset(track.position, center, pathKeySpace, pathLaneKeyed),
+    positionX: half(track.halves?.x, center.x),
+    positionY: half(track.halves?.y, center.y),
+    scale: reset(track.scale, identity.scale, pointKeySpace),
+    rotation: reset(track.rotation, identity.rotationDegrees, doubleKeySpace),
+    opacity: reset(track.opacity, 1.0, doubleKeySpace),
   );
-  final position = reset(
-    track.position,
-    identity.center,
-    pathKeySpace,
-    pathLaneKeyed,
-  );
-  final scale = reset(track.scale, identity.scale, pointKeySpace);
-  final rotation = reset(
-    track.rotation,
-    identity.rotationDegrees,
-    doubleKeySpace,
-  );
-  final opacity = reset(track.opacity, 1.0, doubleKeySpace);
-  if (anchor == null &&
-      position == null &&
-      scale == null &&
-      rotation == null &&
-      opacity == null) {
-    return null;
-  }
-  return track.copyWith(
-    anchorPoint: anchor ?? track.anchorPoint,
-    position: position ?? track.position,
-    scale: scale ?? track.scale,
-    rotation: rotation ?? track.rotation,
-    opacity: opacity ?? track.opacity,
-  );
+  return next == track ? null : next;
 }
 
 /// The transform family's lane table: where each lane id lives on the
@@ -443,8 +458,13 @@ PropertyLaneLens<TransformTrack, Object?>? transformLaneLens(String laneId) =>
       ),
       'position' => PropertyLaneLens<TransformTrack, CanvasPoint>(
         get: (track) => track.position,
-        set: (track, lane) => track.copyWith(position: lane),
+        // A position told apart has no lane whole to write.
+        set: (track, lane) => track.halves == null
+            ? track.copyWith(position: lane)
+            : track,
       ),
+      'position-x' => _positionXLens,
+      'position-y' => _positionYLens,
       'scale' => PropertyLaneLens<TransformTrack, CanvasPoint>(
         get: (track) => track.scale,
         set: (track, lane) => track.copyWith(scale: lane),
@@ -461,6 +481,22 @@ PropertyLaneLens<TransformTrack, Object?>? transformLaneLens(String laneId) =>
       ),
       _ => null,
     };
+
+/// The halves of a position told apart — no lane of a track whose position
+/// is whole ([transformTrackHasLane]), where they read no key and write
+/// none.
+final _positionXLens = PropertyLaneLens<TransformTrack, double>(
+  get: (track) => track.halves?.x ?? PropertyTrack.empty(),
+  set: (track, lane) =>
+      track.halves == null ? track : track.copyWith(positionX: lane),
+  numbers: numbersAsHeld,
+);
+final _positionYLens = PropertyLaneLens<TransformTrack, double>(
+  get: (track) => track.halves?.y ?? PropertyTrack.empty(),
+  set: (track, lane) =>
+      track.halves == null ? track : track.copyWith(positionY: lane),
+  numbers: numbersAsHeld,
+);
 
 /// How the Opacity lane reads its numbers: held 0–1, shown ·100 % (AE's
 /// display units), a number given it clamped to 0–100 % — the one reading

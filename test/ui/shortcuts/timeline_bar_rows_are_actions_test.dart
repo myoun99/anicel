@@ -65,6 +65,8 @@ final barRows = [
   EditorActionIds.layerAttachSyncedBelow,
   EditorActionIds.frameSelectRowSpan,
   EditorActionIds.frameStripLeadingZeros,
+  EditorActionIds.frameAutoCreate,
+  EditorActionIds.frameMarkEvery,
   for (final preset in SoundPreset.values) soundPresetActionId(preset),
   EditorActionIds.effectPresetsManage,
   for (final kind in effectKindsAddedAlone) addEffectActionId(kind),
@@ -133,9 +135,7 @@ int layersOf(WidgetTester tester) =>
 
 void main() {
   group('the registry', () {
-    test('holds the bar\'s menu rows on its pills, in the bar\'s order, '
-        'with the frame pill\'s switch between its rows and the fx pill\'s '
-        'rows', () {
+    test('holds the bar\'s menu rows on its pills, in the bar\'s order', () {
       const pills = {
         ShortcutShelf.cutPill,
         ShortcutShelf.layerPill,
@@ -153,22 +153,6 @@ void main() {
         ],
         barRows,
       );
-      final ids = [for (final definition in timeline) definition.id];
-      final theSwitch = ids.indexOf(EditorActionIds.frameAutoCreate);
-      expect(ids.sublist(theSwitch - 2, theSwitch), [
-        EditorActionIds.frameSelectRowSpan,
-        EditorActionIds.frameStripLeadingZeros,
-      ]);
-      expect(
-        timeline[theSwitch].menuRow,
-        isFalse,
-        reason: 'a button of the pill, not a row of a menu',
-      );
-      expect(ids.sublist(theSwitch + 1), [
-        for (final preset in SoundPreset.values) soundPresetActionId(preset),
-        EditorActionIds.effectPresetsManage,
-        for (final kind in effectKindsAddedAlone) addEffectActionId(kind),
-      ]);
     });
 
     test('a kind of layer and a kind of effect are named by composing — '
@@ -278,6 +262,10 @@ void main() {
         'addAttachedLayer',
         'selectRowSpan',
         'stripLeadingZerosOn(',
+        // ↩️Two buttons of the frame pill, which the shell pressed itself,
+        // until F-732 made them rows.
+        'showMarkEveryDialog(',
+        'toggleAutoCreateFrameOnDraw(',
         'addLayerOfKind',
         'addEffectToActiveLayer',
       ]) {
@@ -286,7 +274,7 @@ void main() {
     });
 
     test('none ships with a key — nobody named one', () {
-      for (final id in [...barRows, EditorActionIds.frameAutoCreate]) {
+      for (final id in barRows) {
         expect(
           editorActionDefinitions
               .singleWhere((definition) => definition.id == id)
@@ -554,7 +542,7 @@ void main() {
       expect(window, findsOneWidget, reason: '⛔LIVENESS');
     });
 
-    testWidgets('flips the frame pill\'s switch, as its button does', (
+    testWidgets('flips the 「프레임」 list\'s switch, as its row does', (
       tester,
     ) async {
       await pumpApp(tester);
@@ -571,41 +559,36 @@ void main() {
       await pressKeyOf(tester, EditorActionIds.frameAutoCreate);
       expect(on(), !before);
 
-      final button = find
-          .byKey(const ValueKey<String>('auto-frame-toggle-button'))
-          .first;
-      await tester.ensureVisible(button);
+      rowOf(
+        timelineRows(tester),
+        EditorActionIds.frameAutoCreate,
+      ).onSelected!();
       await tester.pumpAndSettle();
-      await tester.tap(button);
-      await tester.pumpAndSettle();
-      expect(on(), before, reason: 'the button and the key flip one switch');
+      expect(on(), before, reason: 'the row and the key flip one switch');
     });
   });
 
   group('the pills\' buttons that are actions', () {
     testWidgets('wear the action\'s name and show a key recorded for it — '
-        'the cut pill\'s ＋ and the frame pill\'s switch', (tester) async {
+        'the cut pill\'s ＋ and the frame pill\'s ×', (tester) async {
       await pumpApp(tester);
       String tooltip(String key) => tester
           .widget<AppIconButtonFace>(find.byKey(ValueKey<String>(key)).first)
           .tooltip;
       expect(tooltip('new-cut-button'), 'New cut');
-      expect(tooltip('auto-frame-toggle-button'), 'Auto-create Frames');
+      expect(tooltip('blank-exposure-button'), 'Clear');
 
       keys(tester)
         ..setActivators(EditorActionIds.cutNew, const [
           SingleActivator(k, control: true),
         ])
-        ..setActivators(EditorActionIds.frameAutoCreate, const [
+        ..setActivators(EditorActionIds.frameBlankExposure, const [
           SingleActivator(k, alt: true),
         ]);
       await tester.pumpAndSettle();
 
       expect(tooltip('new-cut-button'), 'New cut (Ctrl+K)');
-      expect(
-        tooltip('auto-frame-toggle-button'),
-        'Auto-create Frames (Alt+K)',
-      );
+      expect(tooltip('blank-exposure-button'), 'Clear (Alt+K)');
     });
 
     // 🗣️I-58 (유저 2026-10-18): 「컷 추가버튼은 새 컷이고 레이어는 레이어
@@ -613,8 +596,8 @@ void main() {
     // 삭제)하고, x버튼은 비우기 … 마크 점은 중간나누기 마크」 — then 「ㅁㅁ
     // 추가말고 새 ㅁㅁ로 하자」. ↩️The frame pill's ＋ × ● each wore a string
     // of their own.
-    testWidgets('the frame pill\'s ＋ × ● and the n-koma ● wear their '
-        'actions\' names too', (tester) async {
+    testWidgets('the frame pill\'s ＋ × ○ ● wear their actions\' names '
+        'too', (tester) async {
       await pumpApp(tester);
       // Shift+I is anicel's. Clip Studio's preset, which an install opens
       // on, takes New Frame from TVPaint's `I`, a key Clip Studio keeps for
@@ -627,7 +610,6 @@ void main() {
       expect(tooltip('blank-exposure-button'), 'Clear');
       expect(tooltip('toggle-mark-one-button'), 'In-between Mark 1');
       expect(tooltip('toggle-mark-button'), 'In-between Mark 2');
-      expect(tooltip('mark-every-button'), 'Auto-add In-between Marks');
     });
   });
 

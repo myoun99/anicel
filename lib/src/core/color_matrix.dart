@@ -33,6 +33,15 @@ const double luminanceR = 0.2126;
 const double luminanceG = 0.7152;
 const double luminanceB = 0.0722;
 
+/// Rec. 601's, which After Effects' Tint reads a colour's lightness by
+/// (measured there, 관제 2026-12-22: 32,768 colours within 0.04 of 255,
+/// where Rec. 709's are up to 33 off).
+const ({double r, double g, double b}) rec601Luminance = (
+  r: 0.299,
+  g: 0.587,
+  b: 0.114,
+);
+
 /// `outer ∘ inner`: the matrix that applies [inner] first and then
 /// [outer]. Folding a multi-part effect (hue + saturation + lightness) into
 /// ONE matrix keeps it to a single Skia filter — and, unlike chaining, it
@@ -70,12 +79,22 @@ List<double> composeColorMatrices(List<double> outer, List<double> inner) {
 /// adjustment layer's MIX fold into its own matrix and composite in ONE
 /// pass: a crossfade drawn as two src-over passes would compound alpha and
 /// make a translucent picture more opaque.
+///
+/// ⚠️A matrix that thins the picture — a [fillMatrix] at part of its
+/// opacity, whose alpha row is that share alone — weighs less in the
+/// crossfade of the two pictures: the colour it makes is there by what it
+/// leaves of the alpha, so its three rows are blended by that much of what
+/// the two leave together.
 List<double> lerpColorMatrixFromIdentity(List<double> matrix, double amount) {
   final strength = amount.clamp(0.0, 1.0);
+  final leaves = matrix[18];
+  final both = 1 - strength + strength * leaves;
+  final share = both == 0 ? strength : strength * leaves / both;
   return <double>[
     for (var index = 0; index < 20; index += 1)
       identityColorMatrix[index] +
-          (matrix[index] - identityColorMatrix[index]) * strength,
+          (matrix[index] - identityColorMatrix[index]) *
+              (index < 15 ? share : strength),
   ];
 }
 
@@ -208,13 +227,22 @@ List<double> lightnessMatrix(double lightness) {
 /// LAYER COLOUR — black to [main], white to [sub], opaque ARGB both, and
 /// what lies between to the mix of the two its luminance says: how CLIP
 /// STUDIO's レイヤーカラー shows a layer. Alpha is left as it is.
-List<double> layerColorMatrix({required int main, required int sub}) {
+/// After Effects' Tint is the same by its own [luminance].
+List<double> layerColorMatrix({
+  required int main,
+  required int sub,
+  ({double r, double g, double b}) luminance = const (
+    r: luminanceR,
+    g: luminanceG,
+    b: luminanceB,
+  ),
+}) {
   List<double> channel(int from, int to) {
     final reach = (to - from) / 255;
     return [
-      reach * luminanceR,
-      reach * luminanceG,
-      reach * luminanceB,
+      reach * luminance.r,
+      reach * luminance.g,
+      reach * luminance.b,
       0,
       from.toDouble(),
     ];
@@ -227,6 +255,16 @@ List<double> layerColorMatrix({required int main, required int sub}) {
     0, 0, 0, 1, 0, //
   ];
 }
+
+/// FILL — every channel the one of [color], an ARGB read as opaque, and the
+/// alpha [opacity] of what it was: After Effects' Fill at an opacity shows
+/// none of what it fills (measured there, 관제 2026-12-22).
+List<double> fillMatrix(int color, {required double opacity}) => <double>[
+  0, 0, 0, 0, argbRed(color).toDouble(), //
+  0, 0, 0, 0, argbGreen(color).toDouble(),
+  0, 0, 0, 0, argbBlue(color).toDouble(),
+  0, 0, 0, opacity, 0,
+];
 
 /// HUE / SATURATION / LIGHTNESS as ONE matrix, applied in that order — the
 /// single effect the UI shows as three lanes.

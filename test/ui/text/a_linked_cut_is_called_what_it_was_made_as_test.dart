@@ -16,6 +16,7 @@ void main() {
     AppLanguage.ko: '겸용',
     AppLanguage.fr: 'lié',
     AppLanguage.zhHans: '链接',
+    AppLanguage.zhHant: '連結',
   };
 
   for (final language in AppLanguage.values) {

@@ -7,8 +7,11 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/timesheet_info.dart';
 import 'package:anicel/src/models/timesheet_sheet_kind.dart';
 import 'package:anicel/src/models/user_sheet_form.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/persistence/settings_file.dart';
 import 'package:anicel/src/services/sheet_form_library.dart';
 import 'package:anicel/src/services/sheet_form_library_service.dart';
+import 'package:anicel/src/ui/dialogs/sheet_form_fitting_window.dart';
 import 'package:anicel/src/ui/dialogs/timesheet_format_window.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
@@ -214,6 +217,75 @@ void main() {
     await open(tester, kind: TimesheetSheetKind.sixSeconds);
     expect(companyPart(tester), hasLength(3));
     expect(bringing().enabled, isFalse);
+  });
+
+  group('its ▸, pressed', () {
+    /// The paper kept, its row's ▸ pressed at the row called [last].
+    Future<UserSheetForm> press(
+      WidgetTester tester,
+      String last, {
+      Future<void> Function(UserSheetForm kept)? before,
+    }) async {
+      final kept = await keep(tester, aCompanyPaper.form);
+      await tester.runAsync(() async => before?.call(kept));
+      await open(
+        tester,
+        kind: TimesheetSheetKind.sixSeconds,
+        library: papers,
+      );
+      final row = rowOf(tester, kept.id).submenuBuilder!()
+          .cast<PanelFlyoutItem>()
+          .singleWhere((row) => row.keyValue.endsWith(last));
+      row.onSelected!();
+      return kept;
+    }
+
+    Future<void> pictureGone(UserSheetForm kept) =>
+        File(papers.paperOf(kept).form.picture).delete();
+
+    // 🐛검증/서피스 2026-12-22: neither did anything — they were handed the
+    // paper on its picture's path, which the library, asked by the picture's
+    // name, holds none of.
+    testWidgets('🎯「내보내기」 hands out the paper as the device keeps it, on '
+        'its picture', (tester) async {
+      final place = '${room.path}/out.anipreset';
+      FolderPicker.debugSaveDestinationPicker =
+          ({required String suggestedName, String? initialDirectory}) async =>
+              FolderGrant.granted(path: place, kind: GrantKind.file);
+      addTearDown(() => FolderPicker.debugSaveDestinationPicker = null);
+      final kept = await press(tester, '-export');
+      final said = find.text(
+        AppText.strings.settingsExported(
+          '${kept.name} (${AppText.strings.presetKindSheetForm})',
+        ),
+      );
+      expect(await settleAsync(tester, () => tester.any(said)), isTrue);
+      final brought = sheetFormsInSettingsFile(
+        readSettingsFile(File(place).readAsStringSync())!,
+      )!.single;
+      expect(brought.form.name, kept.name);
+      expect(brought.picture, [1, 2, 3]);
+    });
+
+    testWidgets('🎯「다시 맞추기」 opens it on the picture it was kept on', (
+      tester,
+    ) async {
+      final kept = await press(tester, '-refit');
+      final window = find.byType(SheetFormFittingWindow);
+      expect(await settleAsync(tester, () => tester.any(window)), isTrue);
+      final shown = tester.widget<SheetFormFittingWindow>(window);
+      expect(shown.form, kept);
+      expect(shown.source, papers.paperOf(kept).form.picture);
+    });
+
+    for (final last in ['-export', '-refit']) {
+      testWidgets('$last says so where its picture is gone', (tester) async {
+        final kept = await press(tester, last, before: pictureGone);
+        final said = find.text(AppText.strings.imUnreadable(kept.name));
+        expect(await settleAsync(tester, () => tester.any(said)), isTrue);
+        expect(find.byType(SheetFormFittingWindow), findsNothing);
+      });
+    }
   });
 
   testWidgets('taking a paper away from its ▸ takes it off the device', (

@@ -52,6 +52,8 @@ PropertyLaneEditCallbacks sessionLaneEditCallbacks(
             toggle: () => transformOptions.value = transformOptions.value
                 .copyWith(scaleLinked: !scaleLinked()),
           ),
+    onTellApart: (layer, {required apart}) =>
+        session.laneVerbs.setPositionApart(layer.id, apart: apart),
     // The navigator toggles at the playhead, freezing the property's
     // CURRENT resolved value there (AE behavior).
     onToggleKeyAt: (layer, lane, frameIndex) =>

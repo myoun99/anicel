@@ -36,6 +36,7 @@ import 'package:anicel/src/services/cut_frame_composite_plan.dart'
     show layerPlacementAt;
 import 'package:anicel/src/services/import/media_import_planner.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/camera/camera_path_overlay.dart';
 import 'package:anicel/src/ui/canvas/row_transform_box.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -174,6 +175,56 @@ void main() {
     expect(actual.y, closeTo(expected.y, 1e-6));
   }
 
+  // 🗣️every-path-is-bent-where-its-key-stands (유저 2026-12-20): as every
+  // position does, on the group and on its own lane.
+  testWidgets('its position keyed, the path it walks stands on the canvas, '
+      'on the group and on its lane', (tester) async {
+    final (s, row, _) = await onTheCanvas(tester);
+    for (final (frame, x) in [(0, 1170), (5, 1370)]) {
+      s.laneVerbs.setLaneValueAt(
+        row.id,
+        referencePositionLaneId,
+        frame,
+        '$x, 827',
+        frameIsGlobal: false,
+        scaleLinked: false,
+        description: 'Set Position',
+      );
+    }
+    expect(referenceOf(s, row).fx.position.keys.keys, [0, 5]);
+    for (final lane in [referenceGroupLaneId, referencePositionLaneId]) {
+      s.standOnRow(LaneRowAddress(row.id, lane));
+      await tester.pump();
+      final path = tester.widget<CameraPathOverlay>(
+        find.byType(CameraPathOverlay),
+      );
+      expect([for (final key in path.path.keys) key.frameIndex], [0, 5]);
+      expect(boxOf(tester)!.tangents, hasLength(2), reason: lane);
+    }
+
+    // A handle carried bends THAT path — the file's, not the row's own.
+    final before = s.layerById(row.id)!;
+    final knob = boxOf(tester)!.tangents.first.ahead!;
+    final bent = CanvasPoint(x: knob.at.x, y: knob.at.y + 60);
+    knob.landing.changed(bent);
+    expect(s.layerById(row.id), before, reason: 'a drag writes nothing');
+    knob.landing.committed(bent);
+    await tester.pump();
+    expect(
+      referenceOf(s, row).fx.position.keyAt(0)!.path,
+      isNot(before.mediaReference!.fx.position.keyAt(0)!.path),
+    );
+    expect(s.layerById(row.id)!.transformTrack, before.transformTrack);
+    s.undo();
+    expect(s.layerById(row.id), before, reason: 'ONE undo');
+    await tester.pump();
+
+    s.standOnRow(LaneRowAddress(row.id, referenceScaleLaneId));
+    await tester.pump();
+    expect(find.byType(CameraPathOverlay), findsNothing);
+    await wrapUp(tester, s);
+  });
+
   testWidgets('🎯standing on the group, the box frames the PICTURE where its '
       'pose lays it — and stands so with the row\'s transform switched off',
       (tester) async {
@@ -188,7 +239,7 @@ void main() {
     expectPoint(corners[1], CanvasPoint(x: 1220, y: 797));
     expectPoint(corners[2], CanvasPoint(x: 1220, y: 857));
     expectPoint(corners[3], CanvasPoint(x: 1120, y: 857));
-    expect(box.cross, isNull, reason: 'its pivot is the picture\'s middle');
+    expect(box.crosses, isEmpty, reason: 'its pivot is the picture\'s middle');
 
     s.effectsAndFx.toggleLayerTransformFx(row.id);
     await tester.pump();

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, VoidCallback;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/timeline_row_address.dart';
+import '../../models/transform_track.dart' show transformPropertyOfLaneId;
 import 'effect_lane_policy.dart' show effectGroupLaneId, parseEffectLaneId;
 import 'reference_lane_policy.dart'
     show referenceGroupLaneId, referenceLaneDisplayOrder;
@@ -10,8 +11,7 @@ import 'se_name_tag_lane_policy.dart'
     show seNameTagGroupLaneId, seNameTagLaneDisplayOrder;
 import 'se_sound_lane_policy.dart'
     show seSoundGroupLaneId, seSoundLaneDisplayOrder;
-import 'transform_lane_policy.dart'
-    show transformGroupHeaderLane, transformLaneDisplayOrder;
+import 'transform_lane_policy.dart' show transformGroupHeaderLane;
 
 /// The rail's half of R10 #19: WHICH row the frame-axis verbs act on, and
 /// how to move it by pressing a label.
@@ -98,7 +98,7 @@ bool currentRowIsInsideGroup(
 /// group: an S row's name tag, whose pose it is
 /// (🗣️audio-fx-grows-like-the-pros-Q3 · Q4), every other row's Transform.
 String? laneGroupOf(String laneId, {required LayerKind kind}) =>
-    transformLaneDisplayOrder.contains(laneId)
+    transformPropertyOfLaneId(laneId) != null
     ? _poseGroupOf(kind)
     : _fixedGroupOf(laneId);
 
@@ -107,7 +107,7 @@ String? laneGroupOf(String laneId, {required LayerKind kind}) =>
 /// are, a header standing on its own kind's rows alone — no S row draws a
 /// Transform group, and no other row a name tag.
 bool laneIsInGroup(String laneId, String headerLaneId) =>
-    transformLaneDisplayOrder.contains(laneId)
+    transformPropertyOfLaneId(laneId) != null
     ? LayerKind.values.map(_poseGroupOf).contains(headerLaneId)
     : _fixedGroupOf(laneId) == headerLaneId;
 

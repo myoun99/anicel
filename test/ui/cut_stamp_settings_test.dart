@@ -210,6 +210,7 @@ void main() {
       (AppLanguage.ko, '40×24 px 를 들고 있습니다'),
       (AppLanguage.fr, 'En main : 40×24 px'),
       (AppLanguage.zhHans, '持有 40×24 px'),
+      (AppLanguage.zhHant, '持有 40×24 px'),
     ]) {
       AppText.settings.value = AppLanguageSettings(programLanguage: language);
       await pump(tester, tool: CanvasTool.cutStamp, slot: slot);

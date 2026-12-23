@@ -71,9 +71,9 @@ sealed class CutTrimDrag implements EditorDragSession {
   ///   FRONT keeps its head and trades frames across the boundary: the
   ///   previous panel of this cut, or the previous cut's last panel.
   ///   Pulled outward, the edge spends the gap in front first and then that
-  ///   block's frames, down to one; pulled back past its panel, it sweeps
-  ///   on and DELETES what it passes whole, the cut itself among them
-  ///   (I-179: 「컷블록은 앞엣지 조절해서 컷 삭제 되는게 의도」).
+  ///   block's frames; either way it sweeps on and DELETES what it passes
+  ///   whole, the cuts among them (I-179: 「컷블록은 앞엣지 조절해서 컷 삭제
+  ///   되는게 의도」 · I-237).
   ///   ↩️The cut GLUED in front used to translate wholesale with the
   ///   difference left at the head of the film, and a cut with a conte row
   ///   used its own law where nobody grew and the cut's length gave way.
@@ -437,9 +437,9 @@ sealed class CutTrimDrag implements EditorDragSession {
 
 /// The LEAD (start) edge: the END stays put and the LENGTH changes, so
 /// nothing behind moves; a GLUED predecessor rides the boundary in either
-/// direction and a separated one lets its gap absorb the move; growth is
-/// walled by frame 0, and a pull back past the grabbed panel sweeps on —
-/// the panels and the cuts it passes whole are gone (I-179).
+/// direction and a separated one lets its gap absorb the move; and the edge
+/// sweeps on, back to the track's last frame or forward to frame 0 — the
+/// panels and the cuts it passes whole are gone (I-179, I-237).
 ///
 /// Two behaviours used to live here — this one's ancestor opened the dragged
 /// cut's own leading gap, and a cut WITH a conte row went somewhere else
@@ -517,11 +517,10 @@ final class CutLeadTrimDrag extends CutTrimDrag {
       targetIndex: targetIndex,
       frameDelta: delta,
     );
-    final delta = _floorBounded(cumulativeDelta);
-    var layout = planned(delta);
+    var layout = planned(cumulativeDelta);
     final short = _cameraShortfall(panels, layout.lengths);
     if (short > 0) {
-      layout = planned(delta - short);
+      layout = planned(cumulativeDelta - cumulativeDelta.sign * short);
     }
     _plannedPanels = panels;
     _plannedPanelLengths = layout.lengths;
@@ -533,39 +532,17 @@ final class CutLeadTrimDrag extends CutTrimDrag {
     );
   }
 
-  /// [cumulativeDelta] as far as the glued cut in front lets it go when it
-  /// GROWS the cut ([_roomOf]): drawing it out pushes that cut's camera keys
-  /// in until they have no frames left (I-73-camera-row-Q4), and stops at
-  /// the last division of its conte and of the rows riding it (F-650),
-  /// which gives the frames once the gap between them is spent. Only on the
-  /// cut's FIRST panel: an inner panel trades frames inside its own cut,
-  /// whose length stays. A pull back is [_cameraShortfall]'s.
-  int _floorBounded(int cumulativeDelta) {
-    if (_panelIndex != 0) {
-      return cumulativeDelta;
-    }
-    final index = _order.indexOf(_cutId);
-    if (index <= 0) {
-      return cumulativeDelta;
-    }
-    final gap = _beforeGaps[_cutId] ?? 0;
-    // At its END, the cut in front stops at its own floor
-    // ([minimumCutDurationFor]): its camera's keys out of frames, and the
-    // last division of its conte and of a row riding it (F-650: those live
-    // inside the cut as the conte does).
-    return math.max(
-      cumulativeDelta,
-      -(gap + _roomOf(_order[index - 1], minimumCutDurationFor)),
-    );
-  }
-
   /// How many frames too short [lengths] leave a cut the edge stands in for
-  /// its camera's keys: shrinking it from its front pushes them in until
-  /// they have no frames left, and the edge HOLDS there until it has passed
-  /// the cut whole — then the cut is gone, keys and all (I-179), as a frame
-  /// block keeps its one frame and then goes. A cut that left asks nothing;
-  /// one the drag did not shorten — behind the edge, or the one in front
-  /// that grew — is never short.
+  /// its camera's keys: shrinking it, from its front or its end, pushes them
+  /// in until they have no frames left (I-73-camera-row-Q4), and the edge
+  /// HOLDS there until it has passed the cut whole — then the cut is gone,
+  /// keys and all (I-179), as a frame block keeps its one frame and then
+  /// goes. A cut that left asks nothing; one the drag did not shorten is
+  /// never short.
+  ///
+  /// ↩️The way forward also stopped at the last division of that cut's conte
+  /// and of the rows riding it (F-650): the edge takes those panels now, as
+  /// it takes the ones behind (I-237).
   int _cameraShortfall(List<StoryboardPanelSlot> panels, List<int> lengths) {
     final kept = <CutId, int>{};
     for (var i = 0; i < panels.length; i += 1) {
@@ -575,23 +552,23 @@ final class CutLeadTrimDrag extends CutTrimDrag {
     for (final MapEntry(key: id, value: length) in kept.entries) {
       final duration = _roles.project.cutById(id)?.duration ?? length;
       if (length > 0) {
-        short = math.max(
-          short,
-          duration - _roomOf(id, minimumCutDurationForCamera) - length,
-        );
+        short = math.max(short, duration - _roomOf(id) - length);
       }
     }
     return short;
   }
 
-  /// How far [id] may shrink before it reaches the floor [floorOf] reads.
-  int _roomOf(CutId id, CutFloor floorOf) {
+  /// How far [id] may shrink before its camera's keys are out of frames.
+  int _roomOf(CutId id) {
     final cut = _roles.project.cutById(id);
     if (cut == null) {
       return 0;
     }
     final project = _roles.project.repository.requireProject();
-    return math.max(0, cut.duration - cutFloorIn(project, cut, floorOf));
+    return math.max(
+      0,
+      cut.duration - cutFloorIn(project, cut, minimumCutDurationForCamera),
+    );
   }
 
   /// The conte row's division keys for [id], in the CONTE's frames (the
@@ -654,8 +631,26 @@ final class CutLeadTrimDrag extends CutTrimDrag {
           by: fronts[cutId]!,
         ),
       ),
+      ..._rowEdits(
+        _endsBroughtIn(planned),
+        _ridersOf,
+        (cutId, row) => storyboardTimelineFilledToCover(
+          timeline: row.timeline,
+          cutDuration: planned.durations[cutId]!,
+          conteStart: storyboardConteStart(row.timeline),
+        ),
+      ),
     ];
   }
+
+  /// The cut in front whose END [planned] brings in, its head holding: a row
+  /// riding its conte loses the blocks past it, as the conte loses its
+  /// panels (I-237).
+  Iterable<CutId> _endsBroughtIn(CutLayoutPlan planned) => [
+    for (final cutId in _order.take(math.max(0, _order.indexOf(_cutId))))
+      if (planned.durations[cutId] case final after?)
+        if (after < _beforeDurations[cutId]!) cutId,
+  ];
 
   /// How far [planned] moves the front of each cut it keeps whose end holds
   /// — the grabbed cut and those behind it a sweep reaches (the cuts in
