@@ -531,9 +531,13 @@ Future<void> _keyPastePicture(WidgetTester tester) async {
   await settleReal(tester, 4);
   await tester.tap(first);
   await settleReal(tester, 4);
+  await tester.ensureVisible(byKey('shared-copy-button'));
+  await settleReal(tester, 4);
   await tester.tap(byKey('shared-copy-button'));
   await settleReal(tester, 4);
   s.selectFrameIndex(4);
+  await settleReal(tester, 4);
+  await tester.ensureVisible(byKey('shared-paste-independent-button'));
   await settleReal(tester, 4);
   await tester.tap(byKey('shared-paste-independent-button'));
   await settleReal(tester, 6);
