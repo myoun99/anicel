@@ -379,9 +379,9 @@ typedef LiveRows = ({
 /// (`GpuScreen.show`); composed over the box alone, 10–13 ms
 /// (a-float-in-hand-draws-the-frame-as-it-stands).
 typedef LiveSurfaceTokens = ({
-  Map<Object, Object> overlay,
+  Map<TileCoord, Object> overlay,
   OverlayMoveMark? overlayMoves,
-  Map<Object, Object> tiles,
+  Map<TileCoord, Object> tiles,
   List<({Object value, Rect rect})> previews,
   Map<BrushFrameKey, LiftedRowTokens> lifted,
 });
@@ -393,8 +393,8 @@ typedef LiveSurfaceTokens = ({
 /// where they are not in hand: such a change cannot be told).
 typedef LiftedRowTokens = ({
   int tileSize,
-  Map<Object, Object> tiles,
-  Map<Object, Object>? stored,
+  Map<TileCoord, Object> tiles,
+  Map<TileCoord, Object>? stored,
   ({Object value, Rect rect})? float,
 });
 
@@ -908,18 +908,24 @@ final class _FrameRows {
   /// a coordinate only when a dab touched it, so an unchanged object IS
   /// "this tile did not move". A coordinate the overlay LEFT has to lose
   /// its ink (pen-up, reset).
+  ///
+  /// One map told twice moved nowhere: the cel's own, while a stroke goes
+  /// ([_tilesOf]).
   static Iterable<TileCoord> _movedCoords(
-    Map<Object, Object> last,
-    Map<Object, Object> now,
+    Map<TileCoord, Object> last,
+    Map<TileCoord, Object> now,
   ) sync* {
-    for (final entry in now.entries) {
-      if (!identical(last[entry.key], entry.value)) {
-        yield entry.key as TileCoord;
+    if (identical(last, now)) {
+      return;
+    }
+    for (final MapEntry(key: coord, value: token) in now.entries) {
+      if (!identical(last[coord], token)) {
+        yield coord;
       }
     }
     for (final coord in last.keys) {
       if (!now.containsKey(coord)) {
-        yield coord as TileCoord;
+        yield coord;
       }
     }
   }
@@ -1001,11 +1007,11 @@ final class _FrameRows {
     ];
   }
 
-  /// [surface]'s tiles, by coordinate — none for no surface.
-  static Map<Object, Object> _tilesOf(BitmapSurface? surface) => {
-    if (surface != null)
-      for (final entry in surface.tiles.entries) entry.key: entry.value,
-  };
+  /// [surface]'s tiles, by coordinate — none for no surface. Its own map,
+  /// which no one writes to: a copy of it was made at each step of a stroke,
+  /// of every tile the cel holds (till 2026-12-24).
+  static Map<TileCoord, Object> _tilesOf(BitmapSurface? surface) =>
+      surface?.tiles ?? const {};
 
   /// The rows a lift holds beside the live one, wherever the folders put
   /// them.
@@ -1082,13 +1088,13 @@ final class _FrameRows {
     // 🚨ONE TOKEN A COORDINATE, the overlay's else the cel's: pen-up hands
     // the cel the tile the overlay showed, which did not move (관제
     // 2026-11-24 ③-2). ↩️Told apart, every lift drew its stroke's box again.
-    final moved = _movedCoords(
-      {...kept.tiles, ...kept.overlay},
-      {...now.tiles, ...now.overlay},
-    ).toSet();
+    bool moved(TileCoord coord) => !identical(
+      kept.overlay[coord] ?? kept.tiles[coord],
+      now.overlay[coord] ?? now.tiles[coord],
+    );
     var dirty = _whereTheOverlayMoved(kept, now, moved);
     final tiles = tileCoordsWorldRect(
-      _movedCoords(kept.tiles, now.tiles).where(moved.contains),
+      _movedCoords(kept.tiles, now.tiles).where(moved),
       painter.surface.tileSize,
     );
     if (tiles != null) {
@@ -1185,11 +1191,11 @@ final class _FrameRows {
   Rect? _whereTheOverlayMoved(
     LiveSurfaceTokens kept,
     LiveSurfaceTokens now,
-    Set<TileCoord> shownMoved,
+    bool Function(TileCoord coord) shownMoved,
   ) {
     final painter = activeSurfacePainter!;
     final tiles = tileCoordsWorldRect(
-      _movedCoords(kept.overlay, now.overlay).where(shownMoved.contains),
+      _movedCoords(kept.overlay, now.overlay).where(shownMoved),
       painter.surface.tileSize,
     );
     final mark = kept.overlayMoves;

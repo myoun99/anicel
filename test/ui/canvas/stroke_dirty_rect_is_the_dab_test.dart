@@ -72,6 +72,7 @@ void main() {
   ) async {
     final overlay = ActiveStrokeOverlayModel(tileSize: 8);
     addTearDown(overlay.dispose);
+    final cel = committedSurface();
     final rasterizer = BrushLiveStrokeRasterizer(
       pasteboard: canvasSize.pasteboardAt(PasteboardReach.whole),
     );
@@ -88,7 +89,7 @@ void main() {
       live: (
         rows: (
           activeSurfacePainter: BitmapSurfacePainter(
-            surface: committedSurface(),
+            surface: cel,
             overlayModel: overlay,
             showTransparentBackground: false,
           ),
@@ -112,6 +113,10 @@ void main() {
     final first = frame.movedSince(before);
     expect(first.located, isTrue);
     expect(first.dirty, isNotNull, reason: 'the dab moved the live row');
+    // Of every tile a cel holds, a step moves a few: what it is measured by
+    // is the cel's own map, which a stroke leaves alone.
+    expect(first.now.tiles, same(cel.tiles), reason: 'no copy of the cel');
+    expect(before.tiles, same(first.now.tiles));
     // ⛔THE RECT IS INFLATED BY ONE PIXEL, and that is not decoration: a
     // dab writes whole texels but the composite around it need not land on
     // them — a posed sibling or a rounded edge can put ink a fraction over
