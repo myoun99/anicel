@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/engine_patch.dart';
+
 /// 🚨A GL TEXTURE TELLS ITS READS AS THE VULKAN ONE DOES, BY A FENCE
 /// (patch 0008 — 유저 2026-11-24 every-platform-knows-the-screen-was-read-Q1
 /// 「GL 펜스 패치 하나를 지금 로컬로 — Windows · 안드로이드 GLES 부터」). A GL
@@ -22,19 +24,7 @@ void main() {
   const fences = 'engine/src/flutter/impeller/renderer/backend/gles/'
       'read_fences_gles.cc';
 
-  String added(String file) {
-    final text = File(patch).readAsStringSync().replaceAll('\r\n', '\n');
-    final at = text.indexOf('diff --git a/$file b/$file');
-    expect(at, isNot(-1), reason: 'the patch changes $file');
-    final end = text.indexOf('\ndiff --git ', at + 1);
-    return text
-        .substring(at, end == -1 ? text.length : end)
-        .split('\n')
-        .where((line) => line.startsWith('+') && !line.startsWith('+++'))
-        .map((line) => line.substring(1).trim())
-        .where((line) => !line.startsWith('//'))
-        .join('\n');
-  }
+  String added(String file) => patchedLines(patch, file);
 
   test('🎯a read is told once the fence behind the frame has signalled, '
       'or its wait failed — never while it has not', () {

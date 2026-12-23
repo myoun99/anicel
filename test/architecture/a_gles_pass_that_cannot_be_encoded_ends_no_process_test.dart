@@ -1,6 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/engine_patch.dart';
 
 /// 🚨A GLES PASS THAT CANNOT BE ENCODED ENDS ITS PICTURE, NOT THE PROCESS
 /// (patch 0014 — card a-real-gpu-reset-ends-the-app-before-its-save-window).
@@ -23,19 +23,8 @@ void main() {
   const gles = 'engine/src/flutter/impeller/renderer/backend/gles';
 
   /// The lines of [file] the patch changes by [sign], its comments out.
-  String changed(String file, String sign) {
-    final text = File(patch).readAsStringSync().replaceAll('\r\n', '\n');
-    final at = text.indexOf('diff --git a/$file b/$file');
-    expect(at, isNot(-1), reason: 'the patch changes $file');
-    final end = text.indexOf('\ndiff --git ', at + 1);
-    return text
-        .substring(at, end == -1 ? text.length : end)
-        .split('\n')
-        .where((line) => line.startsWith(sign) && !line.startsWith(sign * 3))
-        .map((line) => line.substring(1).trim())
-        .where((line) => !line.startsWith('//'))
-        .join('\n');
-  }
+  String changed(String file, String sign) =>
+      patchedLines(patch, file, sign: sign);
 
   for (final pass in ['render_pass_gles.cc', 'blit_pass_gles.cc']) {
     test('🎯$pass: the check that ended the process is out, and a pass that '
