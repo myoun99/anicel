@@ -105,6 +105,15 @@ abstract interface class FxPluginRunner {
   bool get closed;
 }
 
+extension FxPluginRunnerReads on FxPluginRunner {
+  /// What of [moment] this one's plugin reads
+  /// ([FxPluginRunner.readsTheMoment]): what a run of it is signed with, and
+  /// its reach asked by.
+  Object readOf(FxPluginMoment moment) => readsTheMoment
+      ? moment
+      : (frameRate: moment.frameRate, scale: moment.scale);
+}
+
 /// Who hears how a plugin's run went — failed or drew ([FxPluginRun.told]).
 typedef FxPluginTold = void Function({required bool failed});
 
@@ -127,16 +136,10 @@ final class FxPluginRun {
     bool Function()? rowsAsBound,
   }) : rows = frozenMap(rows),
        _rowsAsBound = rowsAsBound,
-       _signedMoment = _signed(runner, moment);
+       _signedMoment = runner.readOf(moment);
 
   final FxPluginRunner runner;
   final FxPluginMoment moment;
-
-  /// What of [moment] a run of [runner] is signed with ([_signedMoment]).
-  static Object _signed(FxPluginRunner runner, FxPluginMoment moment) =>
-      runner.readsTheMoment
-      ? moment
-      : (frameRate: moment.frameRate, scale: moment.scale);
 
   /// Whether this run is still the one its binding would make now: equal
   /// ([==]) to the run bound again at its frame — its runner not let go
@@ -149,7 +152,7 @@ final class FxPluginRun {
   /// handed out again (`FramePictures._standing`, H57).
   bool get standsAsBound =>
       !runner.closed &&
-      _signed(runner, moment) == _signedMoment &&
+      runner.readOf(moment) == _signedMoment &&
       (_rowsAsBound?.call() ?? rows.isEmpty);
 
   /// The binding's word that each of [rows] is the picture its cel holds

@@ -288,6 +288,51 @@ void main() {
     expect(endless.reach(values, moment), isNull, reason: 'cut');
   });
 
+  // card an-endless-plugin-stalls-the-app: a frame's plan asks one reach
+  // over and over, and one that never ends spends all of its share.
+  test('a reach is worked out once for its values, whatever the frame where '
+      'its plugin reads none', () {
+    final endless = opened(fxPluginFixture('endless'), _blurOf());
+    final values = Float64List.fromList([6.8, 0, 0, 0]);
+    final asking = Stopwatch()..start();
+    expect(endless.reach(values, moment), isNull);
+    final once = asking.elapsed;
+    asking.reset();
+    for (var frame = 0; frame < 20; frame += 1) {
+      expect(
+        endless.reach(Float64List.fromList(values), (
+          frameIndex: frame,
+          time: frame / 24,
+          frameRate: moment.frameRate,
+          scale: moment.scale,
+        )),
+        isNull,
+      );
+    }
+    expect(asking.elapsed, lessThan(once));
+  });
+
+  test('and again for another value, frame, scale or share', () {
+    final blur = opened(fxPluginExample('blur'), _blurOf());
+    FxPluginMoment at({int frame = 3, double scale = 1}) =>
+        (frameIndex: frame, time: 0, frameRate: 24, scale: scale);
+    int? reach(double radius, {double scale = 1}) =>
+        blur.reach(Float64List.fromList([radius, 0, 0, 0]), at(scale: scale));
+    expect([reach(6), reach(8), reach(6)], [6, 8, 6]);
+    expect([reach(6, scale: 0.5), reach(6)], [3, 6]);
+
+    final byFrame = opened(_asFarAsItsFrame, _blurOf());
+    int? reachAt(int frame) => byFrame.reach(Float64List(4), at(frame: frame));
+    expect([reachAt(3), reachAt(5), reachAt(3)], [3, 5, 3]);
+
+    final spinning = opened(_spin, _blurOf());
+    expect(spinning.reach(Float64List(4), at()), isNull, reason: 'cut');
+    AppGpu.settings.value = const AppGpuSettings(
+      pluginShare: FxPluginShare.hundredMillion,
+    );
+    expect(spinning.reach(Float64List(4), at()), 0);
+  });
+
   test('a value past what the plugin reads is refused as the run is '
       'asked, and draws nothing', () async {
     final blur = opened(fxPluginExample('blur'), _blurOf());
@@ -625,6 +670,18 @@ fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
 
 fn anicel_reach() -> u32 {
   return spun() & 0u;
+}
+''';
+
+/// Reaches as many pixels as its frame's number.
+const _asFarAsItsFrame = '''
+@compute @workgroup_size(1, 1)
+fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
+  anicel_out(0u);
+}
+
+fn anicel_reach() -> u32 {
+  return u32(anicel_frame());
 }
 ''';
 
