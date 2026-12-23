@@ -1,7 +1,6 @@
 import 'dart:ui' show Offset, Rect;
 
 import '../models/bitmap_surface.dart';
-import '../models/bitmap_tile.dart';
 import '../models/pasteboard_bounds.dart';
 import '../models/placed_tile.dart';
 import '../models/tile_coord.dart';
@@ -51,49 +50,41 @@ Rect squaresMet(Rect rect, double side) {
 /// by hand — one
 /// in integers, the rest in doubles — and the painter's own tiles were about
 /// to become one more.
-Rect? tileCoordsWorldRect(Iterable<TileCoord> coords, int tileSize) {
-  final walk = coords.iterator;
-  if (!walk.moveNext()) {
-    return null;
-  }
-  var left = walk.current.x;
-  var top = walk.current.y;
-  var right = left;
-  var bottom = top;
-  while (walk.moveNext()) {
-    final coord = walk.current;
-    if (coord.x < left) left = coord.x;
-    if (coord.x > right) right = coord.x;
-    if (coord.y < top) top = coord.y;
-    if (coord.y > bottom) bottom = coord.y;
-  }
-  return Rect.fromLTRB(
-    (left * tileSize).toDouble(),
-    (top * tileSize).toDouble(),
-    ((right + 1) * tileSize).toDouble(),
-    ((bottom + 1) * tileSize).toDouble(),
-  );
-}
+Rect? tileCoordsWorldRect(Iterable<TileCoord> coords, int tileSize) =>
+    _worldRectOf(tileRangeOf(coords), tileSize);
 
-/// The tiles every rect below is measured from: [surface]'s picture as
-/// shown — its drawing with the texts it carries laid over it
+/// [tileCoordsWorldRect] of the tiles [surface] holds, as it keeps their box
+/// ([BitmapSurface.tileRange]) — its drawing's alone, whatever texts it
+/// carries.
+Rect? surfaceTilesWorldRect(BitmapSurface surface) =>
+    _worldRectOf(surface.tileRange, surface.tileSize);
+
+Rect? _worldRectOf(TileRange? range, int tileSize) => switch (range) {
+  null => null,
+  (:final firstX, :final lastX, :final firstY, :final lastY) => Rect.fromLTRB(
+    (firstX * tileSize).toDouble(),
+    (firstY * tileSize).toDouble(),
+    ((lastX + 1) * tileSize).toDouble(),
+    ((lastY + 1) * tileSize).toDouble(),
+  ),
+};
+
+/// The box of the tiles every rect below is measured from: [surface]'s
+/// picture as shown — its drawing with the texts it carries laid over it
 /// (`celSurfaceWithTextsLaid`).
 ///
 /// 🚨★★★A PICTURE'S RECT CANNOT BE MEASURED WITHOUT ITS TEXTS (R9-rest,
 /// 유저 2026-10-06: 「셀의 그림이랑 정확히 동일」): a text that reaches past
 /// the drawing grows the rect exactly as a stroke there would. A surface
 /// that carries no text comes back as the object it was.
-Map<TileCoord, BitmapTile> _tilesShownBy(BitmapSurface surface) =>
-    celSurfaceWithTextsLaid(surface).tiles;
+Rect? _tilesShownBy(BitmapSurface surface) =>
+    surfaceTilesWorldRect(celSurfaceWithTextsLaid(surface));
 
 /// The canvas rect UNIONED with every stored tile's rect — the extent of a
 /// surface's content, pasteboard and all. Integer-aligned by construction.
 Rect surfaceContentWorldRect(BitmapSurface surface) {
   final canvas = surface.canvasSize.canvasRect;
-  final tiles = tileCoordsWorldRect(
-    _tilesShownBy(surface).keys,
-    surface.tileSize,
-  );
+  final tiles = _tilesShownBy(surface);
   return tiles == null ? canvas : canvas.expandToInclude(tiles);
 }
 
@@ -106,5 +97,4 @@ Rect surfaceContentWorldRect(BitmapSurface surface) {
 /// display's pyramid its edges fell on whole texels of the whole content's
 /// level — until no picture was halved (one-picture-per-frame ②-5b-3).
 Rect surfaceInkWorldRect(BitmapSurface surface) =>
-    tileCoordsWorldRect(_tilesShownBy(surface).keys, surface.tileSize) ??
-    surfaceContentWorldRect(surface);
+    _tilesShownBy(surface) ?? surfaceContentWorldRect(surface);

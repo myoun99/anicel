@@ -2021,10 +2021,8 @@ final class _TileLaying {
 
   /// The tile set of [tiles], held as [lineage]'s: the box their
   /// coordinates span, row by row, an empty place where none is.
-  int setOf(Object lineage, Map<TileCoord, BitmapTile> tiles) {
-    final grid = hold.gridOf(lineage, tiles);
-    return plan.set(grid.x0, grid.y0, grid.columns, grid.rows, grid.tiles);
-  }
+  int setOf(Object lineage, Map<TileCoord, BitmapTile> tiles) =>
+      plan.lays(hold.setOf(lineage, tiles));
 
   /// [setOf], or a set with no tile where [tiles] has none: what a plug-in's
   /// step reads of a row with no cel, and puts where it drew nothing.

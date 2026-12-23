@@ -126,7 +126,7 @@ fn a_stamp_is_its_colour_under_the_mask_s_byte() {
     let stamped = stamp(&mask.mask(), 3, usize::MAX);
     let set = &stamped.set;
     assert_eq!((set.x0, set.y0, set.columns, set.rows), (1, 0, 1, 1));
-    assert_eq!(set.tiles, [Some(TileAt { page: 3, slot: 0 })]);
+    assert_eq!(*set.tiles, [Some(TileAt { page: 3, slot: 0 })]);
     let read = pages(&stamped);
     let at = |x, y| word(&stamped, &read, 3, (x, y));
     assert_eq!([at(130, 5), at(131, 6)], [0; 2]);
@@ -152,7 +152,7 @@ fn a_stamp_s_tiles_are_every_tile_its_box_meets() {
     let set = &stamped.set;
     assert_eq!((set.x0, set.y0, set.columns, set.rows), (-1, -1, 2, 2));
     let slots: Vec<_> = (0..4).map(|slot| Some(TileAt { page: 0, slot })).collect();
-    assert_eq!(set.tiles, slots);
+    assert_eq!(*set.tiles, slots);
     let read = pages(&stamped);
     for y in -128..128 {
         for x in -128..128 {
@@ -172,7 +172,7 @@ fn a_stamp_past_a_page_goes_on_the_next() {
     let whole = stamp(&mask.mask(), 5, usize::MAX);
     let paged = stamp(&mask.mask(), 5, 2);
     let at = |page, slot| Some(TileAt { page, slot });
-    assert_eq!(paged.set.tiles, [at(5, 0), at(5, 1), at(6, 0), at(6, 1)]);
+    assert_eq!(*paged.set.tiles, [at(5, 0), at(5, 1), at(6, 0), at(6, 1)]);
     let (read_whole, read_paged) = (pages(&whole), pages(&paged));
     assert_eq!(read_paged.len(), 2);
     assert!(read_paged.concat() == read_whole.concat());
@@ -272,7 +272,7 @@ fn a_picture_past_a_page_goes_on_the_next() {
     let whole = stamped(&source, 5, usize::MAX).expect("stamp");
     let paged = stamped(&source, 5, 2).expect("stamp");
     let at = |page, slot| Some(TileAt { page, slot });
-    assert_eq!(paged.set.tiles, [at(5, 0), at(5, 1), at(6, 0), at(6, 1)]);
+    assert_eq!(*paged.set.tiles, [at(5, 0), at(5, 1), at(6, 0), at(6, 1)]);
     let (read_whole, read_paged) = (pages(&whole), pages(&paged));
     assert_eq!(read_paged.len(), 2);
     assert!(read_paged.concat() == read_whole.concat());

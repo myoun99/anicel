@@ -249,14 +249,16 @@ impl TileAt {
 
 /// A row's picture on the canvas's tile grid: the tiles of the rectangle
 /// whose top-left tile is column `x0`, row `y0`, row by row. `None` is a
-/// tile with nothing on it.
+/// tile with nothing on it. Its copies share those tiles: what is laid is
+/// written to no more, and a walk that adds sets of its own to a plan's
+/// copies every one of them.
 #[derive(Clone)]
 pub(crate) struct TileSet {
     pub(crate) x0: i32,
     pub(crate) y0: i32,
     pub(crate) columns: u32,
     pub(crate) rows: u32,
-    pub(crate) tiles: Vec<Option<TileAt>>,
+    pub(crate) tiles: Arc<[Option<TileAt>]>,
 }
 
 /// A tile set as the app names it over the C ABI — a plan's tile sets, the
@@ -267,7 +269,24 @@ pub(crate) struct TileSet {
 /// to a set a pass binds is through where each tile lies
 /// ([`Named::lying`]). ↩️Till then the app's words were read to a
 /// [`TileSet`] at once, a tile's name and its place being one.
-pub(crate) struct Named(TileSet);
+pub(crate) struct Named {
+    names: TileSet,
+    /// It as last laid, by the pool's books of the number kept with it
+    /// ([`Lying::as_of`]), till the books say another: a set is laid at
+    /// each run, show and compose of each plan that names it, and a tile
+    /// moves once it is at rest.
+    laid: Mutex<Option<(u64, TileSet)>>,
+}
+
+/// A set the app keeps ([`Named`]) — its row's, while the row's tiles are
+/// the ones they were — and names to plan after plan: each holds it.
+///
+/// 🚨A STEP HANDS OVER WHAT IT CHANGED (card a-stroke-trails-three-times-
+/// tvpaints, 관제 2026-12-24: 「바뀌지 않은 행의 타일 목록은 엔진이 들고,
+/// 걸음은 바뀐 행만 넘긴다」). ↩️Every plan was handed every row's tiles
+/// as words, read them to names and laid each where it lies — a cut of
+/// sixty rows, at every step of a stroke.
+pub(crate) type KeptSet = Arc<Named>;
 
 impl Named {
     /// The set of `columns` × `rows` tiles whose top-left is column `x0`,
@@ -275,12 +294,21 @@ impl Named {
     /// [`TileAt::word`], or [`NO_TILE`].
     pub(crate) fn from_words(x0: i32, y0: i32, columns: u32, rows: u32, words: &[u32]) -> Self {
         let tiles = words.iter().copied().map(TileAt::of_word).collect();
-        Self(TileSet { x0, y0, columns, rows, tiles })
+        Self { names: TileSet { x0, y0, columns, rows, tiles }, laid: Mutex::default() }
     }
 
-    /// The set a pass is laid on: each tile where it lies by `lying`.
+    /// The set a pass is laid on: each tile where it lies by `lying` — it
+    /// as last laid, where the books say the number that was laid by.
     pub(crate) fn lying(&self, lying: &Lying) -> TileSet {
-        Self::laid(&self.0, lying)
+        let mut last = self.laid.lock().unwrap_or_else(PoisonError::into_inner);
+        match &*last {
+            Some((as_of, laid)) if *as_of == lying.as_of() => laid.clone(),
+            _ => {
+                let laid = Self::laid(&self.names, lying);
+                *last = Some((lying.as_of(), laid.clone()));
+                laid
+            }
+        }
     }
 
     /// [`Self::lying`] of `names` — a set whose tiles are each named by
@@ -297,7 +325,7 @@ impl TileSet {
     /// (dab/stamp.rs).
     pub(crate) fn paged(at: (i32, i32), size: (u32, u32), first_page: u16, per_page: usize) -> Option<Self> {
         let mut set = Self::unplaced(at, size)?;
-        let tiles: Option<Vec<Option<TileAt>>> = (0..set.tiles.len())
+        let tiles: Option<Arc<[Option<TileAt>]>> = (0..set.tiles.len())
             .map(|tile| {
                 let page = u16::try_from(tile / per_page).ok()?.checked_add(first_page)?;
                 let slot = u16::try_from(tile % per_page).ok()?;
@@ -331,7 +359,7 @@ impl TileSet {
             return fail("a box lies past the canvas's grid");
         };
         let count = columns as usize * rows as usize;
-        Some(Self { x0, y0, columns, rows, tiles: vec![None; count] })
+        Some(Self { x0, y0, columns, rows, tiles: vec![None; count].into() })
     }
 
     /// Every tile of the grid, placed or not, row after row, each row's
@@ -347,7 +375,7 @@ impl TileSet {
     /// tile past the grid.
     fn place(&mut self, tile: (i32, i32), at: TileAt) {
         if let Some(index) = self.index_of(tile) {
-            self.tiles[index] = Some(at);
+            Arc::make_mut(&mut self.tiles)[index] = Some(at);
         }
     }
 
@@ -355,7 +383,7 @@ impl TileSet {
     /// a tile past the grid.
     fn unplace(&mut self, tile: (i32, i32)) {
         if let Some(index) = self.index_of(tile) {
-            self.tiles[index] = None;
+            Arc::make_mut(&mut self.tiles)[index] = None;
         }
     }
 
@@ -444,7 +472,7 @@ fn placed_on(page: u16, tiles: &[(i32, i32)]) -> TileSet {
         y0,
         columns,
         rows,
-        tiles: placed,
+        tiles: placed.into(),
     }
 }
 

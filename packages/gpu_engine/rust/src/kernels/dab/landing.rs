@@ -308,7 +308,7 @@ pub(super) fn under_of(asked: &[Asked]) -> Option<TileSet> {
     for ask in asked {
         tiles[(ask.row - y0) as usize * columns as usize + (ask.column - x0) as usize] = ask.under;
     }
-    Some(TileSet { x0, y0, columns, rows, tiles })
+    Some(TileSet { x0, y0, columns, rows, tiles: tiles.into() })
 }
 
 /// The top-left column and row of the box of tiles `asked`, and how many of

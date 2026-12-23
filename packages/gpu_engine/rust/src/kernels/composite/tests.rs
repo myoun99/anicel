@@ -161,7 +161,7 @@ impl Pool {
             y0,
             columns,
             rows,
-            tiles,
+            tiles: tiles.into(),
         }
     }
 
@@ -2238,7 +2238,7 @@ fn the_screen_holds_the_canvas_premultiplied() {
         y0: 0,
         columns: 1,
         rows: 1,
-        tiles: vec![Some(TileAt { page: 0, slot: 0 })],
+        tiles: vec![Some(TileAt { page: 0, slot: 0 })].into(),
     }];
     let steps = [row(0, (10, 10), WHOLE, NORMAL)];
     let screen = Plan {
@@ -4103,7 +4103,7 @@ fn a_tile_set_read_from_words_holds_each_tile_its_word_names() {
     let named = super::Named::from_words(-3, 4, 3, 1, &[far.word(), super::NO_TILE, near.word()]);
     let set = named.lying(&crate::kernels::pool::Lying::default());
     assert_eq!((set.x0, set.y0, set.columns, set.rows), (-3, 4, 3, 1));
-    assert_eq!(set.tiles, vec![Some(far), None, Some(near)]);
+    assert_eq!(*set.tiles, [Some(far), None, Some(near)]);
 }
 
 /// `source`'s code, its comments left out: each line's, trimmed, the empty

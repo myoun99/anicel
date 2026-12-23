@@ -536,7 +536,7 @@ fn cel_of(
             tiles.push(Some(TileAt { page: 0, slot }));
         }
     }
-    let set = TileSet { x0, y0, columns, rows, tiles };
+    let set = TileSet { x0, y0, columns, rows, tiles: tiles.into() };
     (vec![filled("test cel", &words)], set)
 }
 

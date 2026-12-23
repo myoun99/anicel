@@ -14,12 +14,12 @@
 //! plan's mask (R28's `masked`) has no call yet.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 
-use crate::device::{Engine, Sent, let_go, let_go_unwaited, posted_of};
+use crate::device::{Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, posted_of};
 use crate::fail;
 use crate::kernels::chain::{Against, ChainRead, Chained, LensSince, MapTiles, Op, Put};
 use crate::kernels::effects::blur::{Hands, TileRect};
@@ -47,7 +47,7 @@ use super::kept::Kept;
 use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::shown::Shown;
 use super::{
-    Composite, Composited, KeyChain, Lent, Named, Nesting, Outline, Over, Paint, Plan, Step,
+    Composite, Composited, KeptSet, KeyChain, Lent, Named, Nesting, Outline, Over, Paint, Plan, Step,
     TILE_BYTES, TileSet, WHOLE,
 };
 
@@ -56,12 +56,7 @@ use super::{
 /// the pool lets those slots go (캔버스 베이스 패널, 11-07 22:30).
 #[derive(Default)]
 pub(crate) struct Planned {
-    sets: Vec<Named>,
-    /// Its sets as last laid — each tile where it lay by the pool's books
-    /// of the number kept with them ([`Lying::as_of`]) —, till the books
-    /// say another or a set is added: a plan is laid at each run, show
-    /// and compose of a frame, and a tile moves once it is at rest.
-    sets_laid: Mutex<Option<(u64, Arc<Vec<TileSet>>)>>,
+    sets: Vec<KeptSet>,
     keys: Vec<KeyChain>,
     matrices: Vec<[u32; MATRIX_WORDS]>,
     chains: Vec<PlannedChain>,
@@ -155,7 +150,8 @@ impl Planned {
         (pages, lying, stamps): (&[wgpu::Buffer], &Lying, Option<&Stamps>),
         run: impl FnOnce(&Plan) -> T,
     ) -> T {
-        let (chains, mask, sets) = (self.chained(), self.masked(), self.sets_lying(lying));
+        let (chains, mask) = (self.chained(), self.masked());
+        let sets: Vec<TileSet> = self.sets.iter().map(|set| set.lying(lying)).collect();
         let plan = Plan {
             pages,
             sets: &sets,
@@ -168,21 +164,6 @@ impl Planned {
             variant: 0,
         };
         run(&plan)
-    }
-
-    /// Its tile sets, each tile where it lies by `lying` — those last laid,
-    /// where the books say the number they were laid by.
-    fn sets_lying(&self, lying: &Lying) -> Arc<Vec<TileSet>> {
-        let mut laid = self.sets_laid.lock().unwrap_or_else(PoisonError::into_inner);
-        match &*laid {
-            Some((as_of, sets)) if *as_of == lying.as_of() => sets.clone(),
-            _ => {
-                let sets: Vec<TileSet> = self.sets.iter().map(|set| set.lying(lying)).collect();
-                let sets = Arc::new(sets);
-                *laid = Some((lying.as_of(), sets.clone()));
-                sets
-            }
-        }
     }
 
     /// The mask its masked steps are laid under, if it names one.
@@ -335,28 +316,47 @@ pub unsafe extern "C" fn gpu_engine_plan_free(plan: *mut Planned) {
     unsafe { let_go_unwaited(plan) };
 }
 
-/// Adds the tile set of `columns` × `rows` canvas tiles whose top-left is
-/// column `x0`, row `y0` — `tiles` row by row, each `page << 16 | slot` of
-/// the pool, or `u32::MAX` for a tile with nothing on it — and returns the
-/// index a row lays it by.
+/// The tile set of `columns` × `rows` canvas tiles whose top-left is column
+/// `x0`, row `y0` — `tiles` row by row, each `page << 16 | slot` of the
+/// pool, or `u32::MAX` for a tile with nothing on it —, the app's to name
+/// to plan after plan ([`gpu_engine_plan_set`]) while those slots are its
+/// tiles', and to let go of.
 ///
 /// # Safety
-/// `plan` is live and `tiles` holds `columns × rows` words.
+/// `tiles` holds `columns × rows` words.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_set(
-    plan: *mut Planned,
+pub unsafe extern "C" fn gpu_engine_tile_set_new(
     x0: i32,
     y0: i32,
     columns: u32,
     rows: u32,
     tiles: *const u32,
-) -> u32 {
+) -> *mut KeptSet {
     // SAFETY: see the function's contract.
-    let (plan, words) =
-        unsafe { (&mut *plan, std::slice::from_raw_parts(tiles, columns as usize * rows as usize)) };
-    plan.sets.push(Named::from_words(x0, y0, columns, rows, words));
-    // What was laid of its sets was laid of one fewer.
-    *plan.sets_laid.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
+    let words = unsafe { std::slice::from_raw_parts(tiles, columns as usize * rows as usize) };
+    hands_bytes(Arc::new(Named::from_words(x0, y0, columns, rows, words)))
+}
+
+/// Lets go of `set` — a plan that names it keeps its own hold.
+///
+/// # Safety
+/// `set` came from `gpu_engine_tile_set_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_tile_set_free(set: *mut KeptSet) {
+    // SAFETY: see the function's contract.
+    unsafe { let_go_bytes(set) };
+}
+
+/// Adds `set` to `plan`, which holds it from here on, and returns the
+/// index a row lays it by.
+///
+/// # Safety
+/// `plan` and `set` are live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_set(plan: *mut Planned, set: *const KeptSet) -> u32 {
+    // SAFETY: see the function's contract.
+    let (plan, set) = unsafe { (&mut *plan, &*set) };
+    plan.sets.push(set.clone());
     plan.sets.len() as u32 - 1
 }
 

@@ -225,7 +225,7 @@ fn paged(
             y0: rect.y0,
             columns: rect.columns,
             rows: rect.rows,
-            tiles: set,
+            tiles: set.into(),
         });
     }
     let buffers = pages

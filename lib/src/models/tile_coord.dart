@@ -131,19 +131,20 @@ TileRange tileRangeCovering({
 /// engine's grid of a cel's tiles, a carried text's plate and what two
 /// pictures differ by each took its own min and max of the coordinates.
 TileRange? tileRangeOf(Iterable<TileCoord> coords) {
-  TileRange? range;
-  for (final TileCoord(:x, :y) in coords) {
-    range = switch (range) {
-      null => (firstX: x, lastX: x, firstY: y, lastY: y),
-      (:final firstX, :final lastX, :final firstY, :final lastY) => (
-        firstX: math.min(firstX, x),
-        lastX: math.max(lastX, x),
-        firstY: math.min(firstY, y),
-        lastY: math.max(lastY, y),
-      ),
-    };
+  final walk = coords.iterator;
+  if (!walk.moveNext()) {
+    return null;
   }
-  return range;
+  final TileCoord(x: firstX, y: firstY) = walk.current;
+  var (left, top, right, bottom) = (firstX, firstY, firstX, firstY);
+  while (walk.moveNext()) {
+    final TileCoord(:x, :y) = walk.current;
+    left = math.min(left, x);
+    right = math.max(right, x);
+    top = math.min(top, y);
+    bottom = math.max(bottom, y);
+  }
+  return (firstX: left, lastX: right, firstY: top, lastY: bottom);
 }
 
 /// The range over every tile where [a] and [b] hold another tile, or one

@@ -190,7 +190,7 @@ fn a_chain_s_tiles_lie_row_by_row() {
     let set = laid_as(RECT, 3);
     assert_eq!((set.x0, set.y0, set.columns, set.rows), (-1, 0, 3, 2));
     let slots: Vec<_> = (0..6).map(|slot| Some(TileAt { page: 3, slot })).collect();
-    assert_eq!(set.tiles, slots);
+    assert_eq!(*set.tiles, slots);
 }
 
 /// A colour matrix lays what the executor's row lays through it: every

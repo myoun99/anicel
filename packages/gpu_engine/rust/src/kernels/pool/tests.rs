@@ -394,7 +394,7 @@ fn the_pages_are_what_the_write_path_copies_to_and_a_pass_reads() {
         y0: 0,
         columns: 3,
         rows: 1,
-        tiles: vec![Some(places[0]), Some(places[1]), Some(places[3])],
+        tiles: vec![Some(places[0]), Some(places[1]), Some(places[3])].into(),
     };
     let tiles = [(0, 0), (1, 0), (2, 0)];
     let read = composite

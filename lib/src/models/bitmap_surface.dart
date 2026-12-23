@@ -181,6 +181,11 @@ class BitmapSurface {
   final int tileSize;
   final Map<TileCoord, BitmapTile> _tiles;
 
+  /// The box of the tiles it holds — null where it holds none —, found once:
+  /// no one writes to a surface's tiles, and a frame asks every row's at
+  /// every step of a stroke (card a-stroke-trails-three-times-tvpaints).
+  late final TileRange? tileRange = tileRangeOf(_tiles.keys);
+
   /// The texts set above the drawing, bottom → top — 유저 2026-10-02:
   /// 「텍스트의 수직축은 해당 레이어의 가장 위임. 새로운 텍스트일수록 위에
   /// 쌓임. 즉 그림/텍스트/텍스트 이런식」. Read-only.

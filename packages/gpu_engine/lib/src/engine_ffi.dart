@@ -18,6 +18,8 @@ final class Stand extends Opaque {}
 
 final class Planned extends Opaque {}
 
+final class TileSet extends Opaque {}
+
 final class MaskPlane extends Opaque {}
 
 final class HeldChains extends Opaque {}
@@ -674,23 +676,23 @@ external Pointer<Planned> planNew(Pointer<Engine> engine);
 external void planFree(Pointer<Planned> plan);
 
 @Native<
-  Uint32 Function(
-    Pointer<Planned>,
-    Int32,
-    Int32,
-    Uint32,
-    Uint32,
-    Pointer<Uint32>,
-  )
->(symbol: 'gpu_engine_plan_set')
-external int planSet(
-  Pointer<Planned> plan,
+  Pointer<TileSet> Function(Int32, Int32, Uint32, Uint32, Pointer<Uint32>)
+>(symbol: 'gpu_engine_tile_set_new')
+external Pointer<TileSet> tileSetNew(
   int x0,
   int y0,
   int columns,
   int rows,
   Pointer<Uint32> tiles,
 );
+
+@Native<Void Function(Pointer<TileSet>)>(symbol: 'gpu_engine_tile_set_free')
+external void tileSetFree(Pointer<TileSet> set);
+
+@Native<Uint32 Function(Pointer<Planned>, Pointer<TileSet>)>(
+  symbol: 'gpu_engine_plan_set',
+)
+external int planSet(Pointer<Planned> plan, Pointer<TileSet> set);
 
 @Native<Int32 Function(Pointer<Planned>, Pointer<Double>)>(
   symbol: 'gpu_engine_plan_matrix',

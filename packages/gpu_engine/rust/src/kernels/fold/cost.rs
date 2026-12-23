@@ -104,7 +104,7 @@ fn sets(places: &[TileAt], rows: usize) -> Vec<TileSet> {
         .map(|turn| {
             let mut tiles: Vec<Option<TileAt>> = places.iter().copied().map(Some).collect();
             tiles.rotate_left(turn * places.len() / 8);
-            TileSet { x0: 0, y0: 0, columns: places.len() as u32, rows: 1, tiles }
+            TileSet { x0: 0, y0: 0, columns: places.len() as u32, rows: 1, tiles: tiles.into() }
         })
         .collect()
 }

@@ -452,7 +452,7 @@ impl Halves {
         let (xs, ys) = (tiles.iter().map(|tile| tile.0), tiles.iter().map(|tile| tile.1));
         let (x0, y0) = (xs.clone().min()?, ys.clone().min()?);
         let (columns, rows) = ((xs.max()? - x0 + 1) as u32, (ys.max()? - y0 + 1) as u32);
-        let nowhere = TileSet { x0, y0, columns, rows, tiles: vec![None; columns as usize * rows as usize] };
+        let nowhere = TileSet { x0, y0, columns, rows, tiles: vec![None; columns as usize * rows as usize].into() };
         let mut halves = [nowhere.clone(), nowhere];
         for &tile in tiles {
             for (half, at) in halves.iter_mut().zip(self.tiles.get(&tile)?) {

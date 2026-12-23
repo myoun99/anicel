@@ -1024,7 +1024,7 @@ fn a_stroke_lands_on_its_cel_as_a_row() {
     pages.extend(stroke.expect("pile").view);
     let one = |page| {
         let tiles = vec![Some(TileAt { page, slot: 0 })];
-        TileSet { x0: 0, y0: 0, columns: 1, rows: 1, tiles }
+        TileSet { x0: 0, y0: 0, columns: 1, rows: 1, tiles: tiles.into() }
     };
     let sets = [one(0), one(1)];
     let composite = Composite::new(engine).expect("compile the composite");

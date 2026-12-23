@@ -225,7 +225,7 @@ fn many_rows(engine: &Engine) -> (Vec<wgpu::Buffer>, Vec<TileSet>) {
             y0: sets[held].y0 + 2,
             columns: 2,
             rows: 2,
-            tiles: tiles[..4].to_vec(),
+            tiles: tiles[..4].into(),
         };
         sets.push(float);
     }

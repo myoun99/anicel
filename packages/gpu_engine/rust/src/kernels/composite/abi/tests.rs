@@ -38,6 +38,20 @@ fn planned() -> *mut Planned {
     unsafe { gpu_engine_plan_new(first_engine()) }
 }
 
+/// A set of `words` on the box — its first column and row, how many of
+/// each — named to `plan` as the app names one, and the app's own hold on
+/// it let go of there: the plan keeps one.
+pub(crate) fn set_on(plan: *mut Planned, (x0, y0, columns, rows): (i32, i32, u32, u32), words: &[u32]) -> u32 {
+    assert_eq!(words.len(), (columns * rows) as usize);
+    // SAFETY: `plan` is live, and `words` holds a word a tile of the box.
+    unsafe {
+        let set = gpu_engine_tile_set_new(x0, y0, columns, rows, words.as_ptr());
+        let at = gpu_engine_plan_set(plan, set);
+        gpu_engine_tile_set_free(set);
+        at
+    }
+}
+
 /// A tile of words of its own, `n`, opaque where `opaque` — else a pixel
 /// of no alpha all 0, as a pass lays one.
 fn tile(n: u32, opaque: bool) -> Vec<u8> {
@@ -109,8 +123,8 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {
-        assert_eq!(gpu_engine_plan_set(plan, 0, 0, 2, 1, [at[0].word(), at[1].word()].as_ptr()), 0);
-        assert_eq!(gpu_engine_plan_set(plan, 1, 0, 2, 1, [NO_TILE, at[2].word()].as_ptr()), 1);
+        assert_eq!(set_on(plan, (0, 0, 2, 1), &[at[0].word(), at[1].word()]), 0);
+        assert_eq!(set_on(plan, (1, 0, 2, 1), &[NO_TILE, at[2].word()]), 1);
         assert_eq!(gpu_engine_plan_matrix(plan, contrast.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_matrix(plan, warm.as_ptr()), 1);
         gpu_engine_plan_solid(plan, 0xc0_33_66_99, 10, 4, 290, 100);
@@ -129,8 +143,8 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
         gpu_engine_plan_close(plan, 50000, NORMAL, 1, -1);
     }
     let sets = [
-        TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])] },
-        TileSet { x0: 1, y0: 0, columns: 2, rows: 1, tiles: vec![None, Some(at[2])] },
+        TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])].into() },
+        TileSet { x0: 1, y0: 0, columns: 2, rows: 1, tiles: vec![None, Some(at[2])].into() },
     ];
     let row = |set, map, matrix, opacity, mode| Step::Row {
         set,
@@ -175,7 +189,7 @@ fn a_row_copied_over_nothing_lays_the_bytes_stored() {
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {
-        gpu_engine_plan_set(plan, 0, 0, 3, 1, at.iter().map(|&at| at.word()).collect::<Vec<_>>().as_ptr());
+        set_on(plan, (0, 0, 3, 1), &at.iter().map(|&at| at.word()).collect::<Vec<_>>());
         gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
     }
     let read = ran(&pool, plan, NO_EDGE).expect("run");
@@ -194,7 +208,7 @@ fn a_plan_shown_onto_a_surface_lays_the_pixels_a_run_puts() {
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {
-        gpu_engine_plan_set(plan, 0, 0, 2, 1, [at[0].word(), at[1].word()].as_ptr());
+        set_on(plan, (0, 0, 2, 1), &[at[0].word(), at[1].word()]);
         gpu_engine_plan_row(plan, 0, -1, -1, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
     }
     // Where the pose's tent reads stored pixels alone, so what it lays is
@@ -403,8 +417,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {
-        assert_eq!(gpu_engine_plan_set(plan, 0, 0, 2, 1, [at[0].word(), at[1].word()].as_ptr()), 0);
-        assert_eq!(gpu_engine_plan_set(plan, 1, 0, 1, 1, [at[2].word()].as_ptr()), 1);
+        assert_eq!(set_on(plan, (0, 0, 2, 1), &[at[0].word(), at[1].word()]), 0);
+        assert_eq!(set_on(plan, (1, 0, 1, 1), &[at[2].word()]), 1);
         assert_eq!(gpu_engine_plan_keys(plan), 0);
         for restores in [0, 1] {
             let added = gpu_engine_plan_key_run(plan, 0, red.as_ptr(), green.as_ptr(), blue.as_ptr(), restores, maps.as_ptr(), 1);
@@ -459,8 +473,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         gpu_engine_plan_close(plan, 45000, NORMAL, -1, 1);
     }
     let sets = [
-        TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])] },
-        TileSet { x0: 1, y0: 0, columns: 1, rows: 1, tiles: vec![Some(at[2])] },
+        TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])].into() },
+        TileSet { x0: 1, y0: 0, columns: 1, rows: 1, tiles: vec![Some(at[2])].into() },
     ];
     let key_run = |restores| KeyRun { red: &red, green: &green, blue: &blue, restores, maps: &maps }.words();
     let keys = [KeyChain { runs: vec![key_run(0), key_run(1)] }];
@@ -568,12 +582,12 @@ fn a_map_laid_from_a_run_is_read_as_its_tiles() {
     let plan = planned();
     // SAFETY: the plans are live; each array holds what its call reads.
     let out = unsafe {
-        gpu_engine_plan_set(laid, 0, 0, 3, 1, words.as_ptr());
+        set_on(laid, (0, 0, 3, 1), &words);
         gpu_engine_plan_row(laid, 0, -1, -1, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
         let out = run_out(&pool, laid, NO_EDGE);
         // Failed, the run hands back none — which the map would read.
         assert!(!out.is_null(), "{}", last_error());
-        gpu_engine_plan_set(plan, 0, 0, 3, 1, words.as_ptr());
+        set_on(plan, (0, 0, 3, 1), &words);
         assert_eq!(gpu_engine_plan_map_laid(plan, out, 2, 90.0, false), 0);
         gpu_engine_plan_chain(plan, 0, 0, 3, 1);
         gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0, 0);
@@ -708,7 +722,7 @@ fn a_chain_held_call_by_call_lays_what_its_hold_keeps() {
         // SAFETY: `plan` and `held` are live; each array holds what its call
         // reads.
         unsafe {
-            gpu_engine_plan_set(plan, 0, 0, 3, 1, words.as_ptr());
+            set_on(plan, (0, 0, 3, 1), &words);
             gpu_engine_plan_chain(plan, 0, 0, 3, 1);
             assert_eq!(gpu_engine_plan_chain_matrix(plan, 0, contrast.as_ptr()), 0);
             assert_eq!(gpu_engine_plan_chain_held(plan, 0, held, 11), 0);
@@ -808,8 +822,8 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
     let (plan, again) = (planned(), planned());
     // SAFETY: both plans are live; each array holds what its call reads.
     unsafe {
-        gpu_engine_plan_set(plan, 0, 0, 2, 1, [at[0].word(), at[1].word()].as_ptr());
-        gpu_engine_plan_set(again, 0, 0, 2, 1, [at[1].word(), at[0].word()].as_ptr());
+        set_on(plan, (0, 0, 2, 1), &[at[0].word(), at[1].word()]);
+        set_on(again, (0, 0, 2, 1), &[at[1].word(), at[0].word()]);
         for laid in [plan, again] {
             gpu_engine_plan_row(laid, 0, -1, -1, -1, POSED.as_ptr(), 1.0, BLEND, 2 * TILE, TILE, 65535, NORMAL);
         }
@@ -911,8 +925,8 @@ fn a_buffer_closed_as_a_row_call_by_call_composites_as_one_built_in_rust() {
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {
-        assert_eq!(gpu_engine_plan_set(plan, 0, 0, 2, 1, [at[0].word(), at[1].word()].as_ptr()), 0);
-        assert_eq!(gpu_engine_plan_set(plan, 1, 0, 1, 1, [at[2].word()].as_ptr()), 1);
+        assert_eq!(set_on(plan, (0, 0, 2, 1), &[at[0].word(), at[1].word()]), 0);
+        assert_eq!(set_on(plan, (1, 0, 1, 1), &[at[2].word()]), 1);
         assert_eq!(gpu_engine_plan_matrix(plan, warm.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 0);
         assert_eq!(gpu_engine_plan_chain_matrix(plan, 0, contrast.as_ptr()), 0);
@@ -928,8 +942,8 @@ fn a_buffer_closed_as_a_row_call_by_call_composites_as_one_built_in_rust() {
         assert_eq!(closed, 1);
     }
     let sets = [
-        TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])] },
-        TileSet { x0: 1, y0: 0, columns: 1, rows: 1, tiles: vec![Some(at[2])] },
+        TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])].into() },
+        TileSet { x0: 1, y0: 0, columns: 1, rows: 1, tiles: vec![Some(at[2])].into() },
     ];
     let identity = map(IDENTITY, ResampleMode::Blend);
     let posed = ResampleMap::new(POSED, 2.0, ResampleMode::Blend, 3 * TILE, TILE).expect("lands");
@@ -1050,7 +1064,7 @@ fn a_mark_built_call_by_call_composites_as_one_built_in_rust() {
     // SAFETY: `plan` and `mask` are live; each array holds what its call
     // reads.
     unsafe {
-        gpu_engine_plan_set(plan, 0, 0, 2, 1, [at[0].word(), at[1].word()].as_ptr());
+        set_on(plan, (0, 0, 2, 1), &[at[0].word(), at[1].word()]);
         gpu_engine_plan_row(plan, 0, -1, -1, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
         let past = [0, 0, 260, 90];
         assert_eq!(
@@ -1065,7 +1079,7 @@ fn a_mark_built_call_by_call_composites_as_one_built_in_rust() {
         gpu_engine_plan_free(plan);
         gpu_engine_mask_free(mask);
     }
-    let sets = [TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])] }];
+    let sets = [TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])].into() }];
     let posed = ResampleMap::new(POSED, 2.0, ResampleMode::Blend, 3 * TILE, TILE).expect("lands");
     let steps = [
         row(0, None, None, map(POSED, ResampleMode::Blend), 65535, NORMAL),
@@ -1136,7 +1150,7 @@ fn a_read_and_a_put_name_the_plans_tile_sets() {
     // SAFETY: `plan` and `read` are live; each slice holds what its count
     // says.
     unsafe {
-        let set = gpu_engine_plan_set(plan, 0, 0, 1, 1, [NO_TILE].as_ptr());
+        let set = set_on(plan, (0, 0, 1, 1), &[NO_TILE]);
         let chain = gpu_engine_plan_chain(plan, 0, 0, 1, 1);
         let read = gpu_engine_chain_read_new(first_engine());
         assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, [set, set].as_ptr(), 2, -1, false), 0);
@@ -1194,7 +1208,7 @@ unsafe fn side_by_side(engine: &Engine, at: &[TileAt]) -> (*mut Planned, [i32; 4
     // SAFETY: the engine is live, and each array holds what its call reads.
     unsafe {
         let plan = gpu_engine_plan_new(engine);
-        gpu_engine_plan_set(plan, 0, 0, count, 1, words.as_ptr());
+        set_on(plan, (0, 0, count, 1), &words);
         gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, count * TILE, TILE, 65535, NORMAL);
         (plan, [0, 0, (count * TILE) as i32, TILE as i32])
     }
@@ -1356,7 +1370,7 @@ fn chains_run_alone_read_as_a_compose_reads_and_make_no_picture() {
         // The two tiles side by side as a row, through a chain that reads.
         let reading = |read| {
             let plan = gpu_engine_plan_new(&engine);
-            gpu_engine_plan_set(plan, 0, 0, 2, 1, words.as_ptr());
+            set_on(plan, (0, 0, 2, 1), &words);
             let chain = gpu_engine_plan_chain(plan, 0, 0, 2, 1);
             assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, std::ptr::null(), 0, -1, false), 0);
             let (inverse, size) = (IDENTITY.as_ptr(), (2 * TILE, TILE));
@@ -1406,7 +1420,7 @@ fn chains_run_alone_of_a_plan_that_names_no_such_chain_are_refused_by_why() {
     // the plan is let go of once.
     unsafe {
         let plan = gpu_engine_plan_new(engine);
-        gpu_engine_plan_set(plan, 0, 0, 1, 1, [NO_TILE].as_ptr());
+        set_on(plan, (0, 0, 1, 1), &[NO_TILE]);
         gpu_engine_plan_row(plan, 0, -1, -1, 3, IDENTITY.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
         gpu_engine_composite_run_chains(composite, engine, &pool, plan, extent.as_ptr());
         let refused = done_here(engine).expect_err("refused");
@@ -1660,7 +1674,7 @@ fn a_row_of_three(words: &[u32]) -> *mut Planned {
     let plan = planned();
     // SAFETY: `plan` is live; each array holds what its call reads.
     unsafe {
-        gpu_engine_plan_set(plan, 0, 0, 3, 1, words.as_ptr());
+        set_on(plan, (0, 0, 3, 1), words);
         gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
     }
     plan
@@ -1684,6 +1698,44 @@ fn composed_and_shown(pool: &Pool, plan: *const Planned, extent: [i32; 4]) -> Ve
         gpu_engine_screen_free(screen);
     }
     engine.read_texture(&shown).expect("the screen shown")
+}
+
+// A set the app keeps is laid by every plan it is named to, though the app
+// lets go of it with the last on its way: as a set of its own words is, and
+// where its tiles lie once they have moved between two plans.
+#[test]
+fn a_set_the_app_keeps_is_laid_by_plan_after_plan() {
+    let engine = rig().engine;
+    let tiles = [folded_tests::tile(1, 2), folded_tests::tile(2, 16), tile(3, true)];
+    let (mut pool, at) = stored(&tiles);
+    let words: Vec<u32> = at.iter().map(|&at| at.word()).collect();
+    let extent = [0, 0, 3 * TILE as i32, TILE as i32];
+    let of_its_words = a_row_of_three(&words);
+    let want = ran(&pool, of_its_words, extent).expect("run");
+    // SAFETY: `words` holds a word a tile.
+    let set = unsafe { gpu_engine_tile_set_new(0, 0, 3, 1, words.as_ptr()) };
+    let plans = [planned(), planned()];
+    for plan in plans {
+        // SAFETY: `plan` and `set` are live; the pose holds nine numbers.
+        unsafe {
+            assert_eq!(gpu_engine_plan_set(plan, set), 0);
+            gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
+        }
+    }
+    assert!(ran(&pool, plans[0], extent).as_ref() == Some(&want), "the first plan");
+    // SAFETY: neither is used by the app again.
+    unsafe {
+        gpu_engine_plan_free(plans[0]);
+        gpu_engine_tile_set_free(set);
+    }
+    assert_eq!(settled(&mut pool, &at), 3);
+    scrubbed(engine, &pool, &at);
+    assert!(ran(&pool, plans[1], extent).as_ref() == Some(&want), "the next, its tiles moved");
+    // SAFETY: neither is used again.
+    unsafe {
+        gpu_engine_plan_free(plans[1]);
+        gpu_engine_plan_free(of_its_words);
+    }
 }
 
 // A plan names its tiles by their slots and is laid on where each lies as
@@ -1713,8 +1765,8 @@ fn a_plan_is_laid_on_where_each_of_its_tiles_lies() {
     // Laid once for the books as they stand: a frame lays its plan at each
     // run, show and compose.
     // SAFETY: `plan` is live.
-    let (planned, lying) = (unsafe { &*plan }, pool.lying());
-    assert!(Arc::ptr_eq(&planned.sets_lying(&lying), &planned.sets_lying(&pool.lying())));
+    let set = unsafe { &(&(*plan).sets)[0] };
+    assert!(Arc::ptr_eq(&set.lying(&pool.lying()).tiles, &set.lying(&pool.lying()).tiles));
     // Another pool's tiles are told apart, so neither screen is the
     // other's picture kept.
     let (as_they_are, places) = stored(&tiles);
@@ -1735,7 +1787,7 @@ fn a_plan_is_laid_on_where_each_of_its_tiles_lies() {
     for laid in [plan, other] {
         // SAFETY: `laid` is live; each array holds what its call reads.
         unsafe {
-            assert_eq!(gpu_engine_plan_set(laid, 1, 0, 1, 1, [at[1].word()].as_ptr()), 1);
+            assert_eq!(set_on(laid, (1, 0, 1, 1), &[at[1].word()]), 1);
             gpu_engine_plan_row(laid, 1, -1, -1, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 30000, MULTIPLY);
         }
     }
@@ -1776,7 +1828,7 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
         // SAFETY: every pointer is live and made on `engine`; each array
         // holds what its call reads.
         unsafe {
-            gpu_engine_plan_set(plan, 0, 0, 1, 1, [at[k].word()].as_ptr());
+            set_on(plan, (0, 0, 1, 1), &[at[k].word()]);
             gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, NEAREST, TILE, TILE, 65535, NORMAL);
             gpu_engine_screen_compose(screen, composite, engine, &pool, plan, extent.as_ptr());
         }

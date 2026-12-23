@@ -3603,6 +3603,53 @@ Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
   lens.saturation,
 ]);
 
+/// A row's tiles as the engine keeps them for the plans that lay it
+/// ([GpuPlan.lays]): [columns] × [rows] canvas tiles whose top-left is
+/// column [x0], row [y0] — [tiles] row by row, null for one with nothing on
+/// it. Good while each of those slots is its tile's, and let go of with this
+/// object; a plan it was laid on keeps its own hold.
+///
+/// 🚨HANDED OVER ONCE, NOT A PLAN (card a-stroke-trails-three-times-
+/// tvpaints, 관제 2026-12-24): a stroke's step plans the whole frame, and
+/// every row but the one drawn on is what it was at the step before.
+final class GpuTileSet implements Finalizable {
+  factory GpuTileSet(
+    int x0,
+    int y0,
+    int columns,
+    int rows,
+    List<GpuTile?> tiles,
+  ) {
+    final made = using(
+      (arena) => rust.tileSetNew(
+        x0,
+        y0,
+        columns,
+        rows,
+        _tileWords(arena, columns, rows, tiles),
+      ),
+    );
+    final set = GpuTileSet._(made);
+    _freed.attach(set, made.cast());
+    debugMade += 1;
+    return set;
+  }
+
+  GpuTileSet._(this._set);
+
+  /// Test seam: how many were handed to the engine.
+  @visibleForTesting
+  static int debugMade = 0;
+
+  static final NativeFinalizer _freed = NativeFinalizer(
+    Native.addressOf<NativeFunction<Void Function(Pointer<rust.TileSet>)>>(
+      rust.tileSetFree,
+    ).cast(),
+  );
+
+  final Pointer<rust.TileSet> _set;
+}
+
 /// A plan the executor runs, built step by step, bottom to top
 /// (rust/src/kernels/composite/abi.rs): tile sets of the pool, key chains,
 /// colour matrices, effect chains and the blur maps their lens blurs read,
@@ -3623,20 +3670,13 @@ class GpuPlan implements _OfAnEngine {
   Pointer<rust.Planned> get _plan => _given.ofIt;
   final _Held<rust.Planned> _given;
 
-  /// Adds the tile set of [columns] × [rows] canvas tiles whose top-left is
-  /// column [x0], row [y0] — [tiles] row by row, null for one with nothing
-  /// on it — and returns the index a row lays it by.
+  /// Adds [set] and returns the index a row lays it by.
+  int lays(GpuTileSet set) => rust.planSet(_plan, set._set);
+
+  /// [lays], for a set this plan alone lays ([GpuTileSet.new] has the
+  /// rest).
   int set(int x0, int y0, int columns, int rows, List<GpuTile?> tiles) =>
-      using(
-        (arena) => rust.planSet(
-          _plan,
-          x0,
-          y0,
-          columns,
-          rows,
-          _tileWords(arena, columns, rows, tiles),
-        ),
-      );
+      lays(GpuTileSet(x0, y0, columns, rows, tiles));
 
   /// Adds a key chain of no runs and returns the index a row or a chain's
   /// op keys by.
