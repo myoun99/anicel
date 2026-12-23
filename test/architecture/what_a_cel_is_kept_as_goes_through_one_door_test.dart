@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/dart_sources.dart';
 import '../helpers/source_ledger.dart';
 
 /// 🚨WHAT A CEL IS KEPT AS STOPS BEING ITS CEL'S THROUGH ONE DOOR
@@ -101,9 +102,8 @@ void main() {
   // close holds nothing on for: it is lost once the engine lets its slots
   // go, and no run shows it till a pool is full.
   test('🚨a copy takes a picture by the one door that tells its tiles', () {
-    final session = Directory('lib/src/ui/session');
     final taken = [
-      for (final file in session.listSync(recursive: true).whereType<File>())
+      for (final file in dartFilesUnder('lib/src/ui/session'))
         for (final line in file.readAsLinesSync().map(code))
           if (line.contains(RegExp(r'\b(baked|hotBaked)SurfaceOrN')))
             '${file.uri.pathSegments.last}: ${line.trim()}',

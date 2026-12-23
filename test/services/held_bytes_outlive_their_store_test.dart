@@ -129,7 +129,7 @@ void main() {
         'was let go of for another project\'s', () async {
       final clipboards = copied();
 
-      source.restoreBaked(const {});
+      parkCold(source, const {});
       await source.drainTiering();
       slotsGone();
 
