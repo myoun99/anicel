@@ -43,6 +43,7 @@ We heard that the Android app from our site would not open, and replaced the fil
 
 ## New
 
+- **Anicel now speaks Traditional Chinese** — Choose it under "Language" in "Preferences". If you have never picked a language, a device set to the Chinese of Taiwan, Hong Kong or Macau shows it from the start. It used to show Simplified Chinese.
 - **Masks** — Draw a shape on a layer and only the picture inside it shows. Add "Mask" from the "Effects" menu › "Video" › "Keying", pick a "Shape" (Rectangle, Ellipse, Regular Polygon, Polygon or Lasso), press "Draw" and draw it on the canvas. Soften its edge with "Mask Feather", and set "Mask Expansion", "Mask Opacity" and "Inverted". A layer can wear several, combined by their "Mode" (Add, Subtract, Intersect), and they can be keyed to move. The AE Script export writes them as After Effects masks.
   ![The picture of a layer](mask-before.png)
   ![An ellipse drawn on it, its edge softened](mask.png)
@@ -115,7 +116,7 @@ We heard that the Android app from our site would not open, and replaced the fil
 - **The AE Script export tells you what it left out** — What could not be carried to After Effects, such as plugins and cel numbers, and what was replaced by the nearest it has, such as a blur's "Border Type", are told with the layer's name when the export ends.
 - **A window closes the moment you press outside it** — Pressing outside a window or a list of buttons closes it at once, and so does a drag begun outside. The export window opens on the tab you last had open.
 - **One button to search the "Keyboard shortcuts" window by key** — Searching by key is now one button beside the search field: the key you are looking for is written on it, and pressing it lets the key go. Action names keep enough room not to fold over several lines, and the list scrolls sideways when the app's window is narrow.
-- **Permission windows on iPhone, iPad and Mac in the app's five languages** — The text asking for the microphone, camera or photos now follows the device's language, in Japanese, Korean, English, French or Simplified Chinese. It was in English only.
+- **Permission windows on iPhone, iPad and Mac in the app's six languages** — The text asking for the microphone, camera or photos now follows the device's language, in Japanese, Korean, English, French, Simplified Chinese or Traditional Chinese. It was in English only.
 - **The menu at the top of a Mac's screen in the app's language, and "Anicel" alone** — It holds Preferences, Hide and Quit, in the language the app speaks. Everything else is in the app's own menus and shortcuts; to minimize or go full screen, use the window's buttons or the app's. It was in English only, with items for things the app does not do.
 - **Told when a plugin needs a newer Anicel** — Installing a plugin that needs a later Anicel than this one now tells you which version it works from.
 - **Android: 64-bit devices only** — From 1.0.1 the app cannot be installed on 32-bit Android devices.
