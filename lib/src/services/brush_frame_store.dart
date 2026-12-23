@@ -3489,7 +3489,6 @@ class BrushFrameStore {
     _coldBytes = (Set<AnicelCelFileRef>.identity()
           ..addAll(_heldOn.map((from) => from.held).nonNulls))
         .fold(0, (sum, held) => sum + held.length);
-    _letGoOfHeldBytes();
     _dirtySinceSave.clear();
     _dropCutAhead(_cutAhead);
     _cutAhead = null;

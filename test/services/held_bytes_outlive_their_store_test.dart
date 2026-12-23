@@ -14,6 +14,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
@@ -219,6 +220,37 @@ void main() {
       File(kept.filePath).writeAsBytesSync(Uint8List(kept.length));
       readsWhole(pasted);
       expect(BrushFrameStore.comingOutOf(kept.filePath), isNull);
+    });
+
+    test('🚨an archive to go stays till they are out of it', () async {
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      final pasted = copied();
+      source.dispose();
+      OpenProjectFile.instance.releaseFor(kept.filePath);
+
+      AnicelFileService.retireWhenUnread(kept.filePath, const []);
+      expect(File(kept.filePath).existsSync(), isTrue);
+      await source.drainTiering();
+      AnicelFileService.retireWhenUnread(kept.filePath, const []);
+      expect(File(kept.filePath).existsSync(), isFalse);
+
+      slotsGone();
+      readsWhole(pasted);
+    });
+
+    test('🚨the file cut short before they are out of it, its tiles are '
+        'handed what the engine holds', () async {
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      final pasted = copied();
+      source.dispose();
+      OpenProjectFile.instance.releaseFor(kept.filePath);
+      File(kept.filePath).writeAsBytesSync(Uint8List(kept.length ~/ 2));
+      await source.drainTiering();
+      slotsGone();
+
+      readsWhole(pasted);
     });
 
     test('🚨one whose tiles are gone by its turn is not brought, and leaves '

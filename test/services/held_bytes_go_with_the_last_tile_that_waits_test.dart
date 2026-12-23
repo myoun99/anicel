@@ -90,4 +90,40 @@ void main() {
     expect(store.keptBytesHeldOn, 0);
     expect(store.coldBakedBytes, 0);
   });
+
+  // A picture pasted into another project reads what it came of through the
+  // store it came of (held_bytes_outlive_their_store_test.dart): what that
+  // store asks its session by is not to keep the session with it (F-505).
+  test('🚨a tile that waits in a closed project\'s bytes keeps nothing of its '
+      'session', () async {
+    final engine = ShellsWithNoBytes();
+    final store = BrushFrameStore(shells: engine);
+    keepInAFile(store, {f: ink(4)});
+
+    // In a frame of its own, so the test holds neither once it returns.
+    (WeakReference<Object>, WeakReference<Object>) asIfASessionsStore() {
+      final standsOn = <BrushFrameKey>[f];
+      final links = <BrushFrameKey, BrushFrameKey>{f: f};
+      store
+        ..setCelsStoodOn(() => standsOn)
+        ..setLinkResolver((key) => links[key] ?? key);
+      return (WeakReference(standsOn), WeakReference(links));
+    }
+
+    final (stands, links) = asIfASessionsStore();
+    store.bakedSurfaceOrNull(f);
+    store.letGoOfBytesTheEngineHolds();
+    final pasted = store.hotBakedSurfaceOrNull(f)!;
+    expect(pasted.keptTileBytes, 0, reason: '⛔premise: a shell');
+
+    store.dispose();
+    await collectGarbageUntil(
+      () => stands.target == null && links.target == null,
+    );
+
+    expect(stands.target, isNull);
+    expect(links.target, isNull);
+    engine.slots = false;
+    expect(pasted.tiles[origin]!.pixels, ink(4).tiles[origin]!.pixels);
+  });
 }
