@@ -2787,7 +2787,14 @@ void main() {
   ///
   /// 104 → 103 on 2026-12-23: `_StoryboardSeRow` came under, its grips the
   /// row's edit chrome's (I-237).
-  const longClasses = 103;
+  ///
+  /// ⚠️103 → 104 on 2026-12-24, ONE name: `BitmapSurface` crossed (599 →
+  /// 604) when a picture came to keep the box of its tiles (card
+  /// a-stroke-trails-three-times-tvpaints): one field and why it may be
+  /// kept. 🔬`clean_code_diff` against the lane's base (`b36f43ce4`) names
+  /// this one and no other. ⛔Not split to fit: the box is the tiles' own,
+  /// which this class alone holds.
+  const longClasses = 104;
 
   late CleanCodeScan scan;
   setUpAll(() {
