@@ -11,8 +11,8 @@ import '../helpers/project_scratch_folder.dart';
 /// Center clones — the packages swapped, each listing's notes in its own
 /// language, and published once certified (🗣️유저 12-20, card a-store-
 /// releases-an-update-once-its-review-passes; tool/ms_store_submission.dart).
-/// The HTTP around it (tool/ms_store_submit.sh) waits on the Entra ID app
-/// the user links; its words are pinned here.
+/// The HTTP around it (tool/ms_store_submit.sh) is asked of the Store alone;
+/// its words are pinned here.
 void main() {
   Map<String, Object?> cloned() => {
     'id': '1152921504621243680',
@@ -168,6 +168,27 @@ void main() {
       contains(r'code=$(store PUT "$API/submissions/$id" "$TMP/next.json")'),
       reason: "the clone keeps the last publish's mode — it is not what goes "
           'back (검증/메인PC 12-16)',
+    );
+  });
+
+  test('a POST that carries nothing says its length: the Store answers 411 '
+      'to one that does not (2026-12-23, 1.0.1)', () {
+    final script = File('tool/ms_store_submit.sh')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
+    expect(
+      script,
+      contains(
+        '  elif [ "\$1" = POST ]; then\n'
+        "    body=(-H 'Content-Length: 0')\n"
+        '  fi\n',
+      ),
+    );
+    final sent = RegExp(r'^ {2}curl .*"\$\{body\[@\]\}"', multiLine: true);
+    expect(
+      sent.allMatches(script),
+      hasLength(1),
+      reason: 'every method goes through the one that says it',
     );
   });
 }

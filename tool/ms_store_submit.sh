@@ -69,9 +69,17 @@ curl -sS -X POST "https://login.microsoftonline.com/$tenant/oauth2/token" \
   -o "$TMP/token.json" || die "the token was not given"
 token=$(field "$TMP/token.json" access_token)
 [ -n "$token" ] || die "the token was not given: $(field "$TMP/token.json" error_description | head -c 300)"
+# ⚠️A POST WITH NOTHING TO SAY STILL SAYS SO: curl sends no length for a POST
+# it was given no body for, and the Store's front answers 411 「Length
+# Required」 before the API hears it (2026-12-23, 1.0.1 — the first
+# submission asked for real; making one and committing one are both such).
 store() { # method, url, [body file] — the answer in $TMP/answer.json, the HTTP code out
   local body=()
-  [ -n "${3:-}" ] && body=(-H 'Content-Type: application/json' --data-binary "@$3")
+  if [ -n "${3:-}" ]; then
+    body=(-H 'Content-Type: application/json' --data-binary "@$3")
+  elif [ "$1" = POST ]; then
+    body=(-H 'Content-Length: 0')
+  fi
   curl -sS -X "$1" -H "Authorization: Bearer $token" "${body[@]}" \
     -o "$TMP/answer.json" -w '%{http_code}' "$2"
 }
