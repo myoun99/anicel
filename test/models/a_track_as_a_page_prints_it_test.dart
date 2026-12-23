@@ -111,6 +111,18 @@ ConteEntry _entry(String name, ConteHead Function(ConteHead head) made) =>
     );
 
 void main() {
+  test('one cut asked by both pages is printed for each: its shut eye open '
+      'for the one that does not print it', () {
+    final cut = _track(cutRow: _hidden).cuts.single;
+    for (final eye in [...EyeOnThePage.values, ...EyeOnThePage.values]) {
+      expect(
+        cutAsPrinted(cut, eye).layers.last.isVisible,
+        eye == EyeOnThePage.notPrinted,
+        reason: eye.name,
+      );
+    }
+  });
+
   for (final eye in EyeOnThePage.values) {
     group('a page with the eye ${eye.name}', () {
       final eyeOpened = eye == EyeOnThePage.notPrinted;
@@ -131,6 +143,16 @@ void main() {
         expect(printed.seLayers, same(track.seLayers));
         expect(printed.transitionLayer, same(track.transitionLayer));
         expect(printed.conte, same(track.conte));
+      });
+
+      test('🚨a cut is printed once: in a track made anew round it, its '
+          'print is the one it had', () {
+        final track = _track(cutRow: _folded);
+        final printed = trackAsPrinted(track, eye).cuts.single;
+        expect(printed, isNot(same(track.cuts.single)), reason: '⛔premise');
+
+        final renamed = track.copyWith(name: 'V2');
+        expect(trackAsPrinted(renamed, eye).cuts.single, same(printed));
       });
 
       test('an SE row\'s folds and twirls are put at rest, and only the SE '
