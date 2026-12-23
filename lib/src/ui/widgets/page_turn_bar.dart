@@ -4,6 +4,7 @@ import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import 'app_icon_button.dart';
 import 'drag_value_label.dart';
+import 'handed_over.dart';
 import 'transport_bar.dart';
 
 /// The page a turner stands on: [index] of [count], ZERO-based, and how its
@@ -47,7 +48,7 @@ typedef TurnedPage = ({
 /// 🪦A `leading` run rode at the strip's head: the media viewer's PLAY,
 /// under 「재생 = 페이지 넘김」. A document that runs wears the transport
 /// (F-289, 유저 2026-10-06), and this is a book's alone.
-class PageTurnBar extends StatelessWidget {
+class PageTurnBar extends StatefulWidget {
   const PageTurnBar({
     super.key,
     required this.keyPrefix,
@@ -65,12 +66,33 @@ class PageTurnBar extends StatelessWidget {
   static double heightIn(BuildContext context) =>
       TransportBar.buttonRowHeightIn(context);
 
+  @override
+  State<PageTurnBar> createState() => _PageTurnBarState();
+}
+
+class _PageTurnBarState extends State<PageTurnBar> {
+  TurnedPage get _page => widget.page;
+
+  /// The page a press counts from: the one turned to last, shown yet or not
+  /// (F-748 — two presses of ▶ inside a frame turned one page).
+  final _turned = HandedOver<int>();
+
+  /// [pages] on from there, no further than the book's ends.
+  void _turnBy(int pages) {
+    final from = _turned.orBuilt(_page.index);
+    final to = (from + pages).clamp(0, _page.count - 1);
+    if (to != from) {
+      _turned.note(to);
+      widget.onTurnTo?.call(to);
+    }
+  }
+
   static final RegExp _digit = RegExp(r'\d');
 
   /// The widest the readout gets: the last page spelled, every digit of it
   /// each digit in turn.
   double _readoutWidthIn(BuildContext context) {
-    final last = page.spell(page.count - 1);
+    final last = _page.spell(_page.count - 1);
     return TextMeasure(context, DragValueLabel.bareStyleIn(context))
         .widest(everyDigitIn((digit) => last.replaceAll(_digit, digit)))
         .ceilToDouble();
@@ -80,17 +102,18 @@ class PageTurnBar extends StatelessWidget {
   // and holds none of it — the still's law of the transport, in its place
   // (🗣️a-still-picture-preview-shows-no-playbar-Q2, [TransportBar]).
   @override
-  Widget build(BuildContext context) => page.count <= 1
+  Widget build(BuildContext context) => _page.count <= 1
       ? SizedBox(
-          key: ValueKey<String>('$keyPrefix-page-still'),
-          height: heightIn(context),
+          key: ValueKey<String>('${widget.keyPrefix}-page-still'),
+          height: PageTurnBar.heightIn(context),
         )
       : _turner(context);
 
   /// ◀ · the page · ▶ and the pencil, in the middle of the band.
   Widget _turner(BuildContext context) {
     final strings = AppText.strings;
-    final turnTo = onTurnTo;
+    final keyPrefix = widget.keyPrefix;
+    final turnTo = widget.onTurnTo;
     return Center(
       // A panel narrower than the turner gets the whole of it, smaller —
       // never a row that runs off its band, and never one missing a control.
@@ -104,14 +127,14 @@ class PageTurnBar extends StatelessWidget {
               tooltip: strings.sheetPreviousPage,
               icon: const Icon(Icons.keyboard_arrow_left),
               size: AppIconButtonSize.strip,
-              onPressed: turnTo != null && page.index > 0
-                  ? () => turnTo(page.index - 1)
+              onPressed: turnTo != null && _page.index > 0
+                  ? () => _turnBy(-1)
                   : null,
             ),
             DragValueLabel(
               keyValue: '$keyPrefix-page-readout',
               inputKeyValue: '$keyPrefix-page-input',
-              text: page.spell(page.index),
+              text: _page.spell(_page.index),
               tooltip: strings.sheetPageDrag,
               width: _readoutWidthIn(context),
               // Off with the chevrons beside it: nothing here can turn.
@@ -120,7 +143,7 @@ class PageTurnBar extends StatelessWidget {
               // documents on a twitch.
               unitsPerPixel: 1 / 8,
               digitsOnly: true,
-              onDragDelta: (units) => turnTo?.call(page.index + units.round()),
+              onDragDelta: (units) => _turnBy(units.round()),
               onEditSubmit: (text) {
                 // ↩️'3/7' meant page three too, the readout's own spelling
                 // typed back; a page is typed in digits alone now
@@ -135,8 +158,8 @@ class PageTurnBar extends StatelessWidget {
                 tooltip: strings.sheetNextPage,
                 icon: const Icon(Icons.keyboard_arrow_right),
                 size: AppIconButtonSize.strip,
-                onPressed: turnTo != null && page.index < page.count - 1
-                    ? () => turnTo(page.index + 1)
+                onPressed: turnTo != null && _page.index < _page.count - 1
+                    ? () => _turnBy(1)
                     : null,
               ),
             ),

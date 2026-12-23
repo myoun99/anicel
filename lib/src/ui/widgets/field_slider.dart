@@ -21,6 +21,7 @@ import '../timeline/axis_turn.dart';
 import '../timeline/memo_token.dart' show ByList, Kept, keptWhileSame;
 import 'ellipsis_text.dart';
 import 'ground_ink_writing.dart';
+import 'handed_over.dart';
 import 'keyboard_press.dart';
 import 'named.dart' show NamesItself;
 import 'number_pad.dart';
@@ -1243,21 +1244,26 @@ class _FieldSliderState extends State<FieldSlider> {
   ///
   /// A step is a COMPLETE edit — there is no release to wait for — so
   /// commit-on-release consumers get their commit right away.
+  ///
+  /// It counts from the step before it, shown yet or not ([HandedOver]).
   void _stepBy(int direction) {
     if (!_enabled) {
       return;
     }
     final value = widget.stepFrom(
-      widget.value,
+      _stepped.orBuilt(widget.value),
       direction,
       fine: ModifierKeys.isShiftPressed,
     );
     if (value == null) {
       return;
     }
+    _stepped.note(value);
     _emit(value);
     widget.onChangeEnd?.call(value);
   }
+
+  final _stepped = HandedOver<double>();
 
   double get _radius => FieldSlider.radiusFor(widget.height);
 

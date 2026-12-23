@@ -19,6 +19,7 @@ import '../../models/timeline_row_address.dart';
 import '../../services/cut_frame_composite_plan.dart' show layerColorShownBy;
 import '../../models/app_input_settings.dart' show AppInput;
 import '../widgets/field_slider.dart';
+import '../widgets/handed_over.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/press_menu_region.dart';
 import '../widgets/named.dart';
@@ -1277,7 +1278,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     onion: _onionToggle(context, colorScheme),
     visibility: _visibilityToggle(),
     opacity: _opacitySlot(),
-    blendStep: _blendSteps(context),
+    blendStep: _blendSteps(),
     blend: _blendCell(context),
   );
 
@@ -1484,56 +1485,18 @@ class TimelineLayerControlsRow extends StatelessWidget {
     );
   }
 
-  /// The blend's STEPS, right of the opacity bar — 🗣️I-203 (유저
-  /// 2026-12-09): 「불투명도 막대, 오른쪽에 위아래 버튼 추가. 위아래버튼은
-  /// 같은 칸 안에 위 아래 공간 나눠서. 어태치 버튼 위아래처럼. 내용은 레이어
-  /// 현재 블렌드 모드 변경. 블렌드 리스트 순서기준 위/아래로 누를때마다
-  /// 변경」 — the attach fold's split slot ([railSlotHalves]), ▲ a mode up
-  /// the chip's list ([LayerBlendMode.steppedFrom]) and ▼ one down, picked
-  /// as the chip picks. Where the chip is, so the conte panel's rows — the
-  /// timeline's own row — wear it too; a half past an end is dark.
-  Widget? _blendSteps(BuildContext context) {
+  /// The blend's STEPS ([_BlendSteps]) — where the chip is, so the conte
+  /// panel's rows — the timeline's own row — wear them too.
+  Widget? _blendSteps() {
     final onSelected = onLayerBlendModeSelected;
     if (onSelected == null || !layerKindShowsBlendControl(layer.kind)) {
       return null;
     }
-    final isGroup = layer.kind.groupsLayers;
-    Widget step(String way, IconData glyph, String tooltip, int by) {
-      final next = LayerBlendMode.steppedFrom(
-        layer.blendMode,
-        isGroup: isGroup,
-        by: by,
-      );
-      return RailGlyphButton(
-        name: '$keyPrefix-layer-blend-step-$way-${layer.id}',
-        tooltip: tooltip,
-        glyph: RailIconGlyph(glyph),
-        onPressed: next == null
-            ? null
-            : () => onSelected(layerIdNow(context, layer.id), next),
-        size: railSlotBox(
-          Axis.horizontal,
-          slot: layerBlendStepSlotWidth,
-          across: railHalfAcross,
-          iconSize: railHalfIcon,
-        ),
-      );
-    }
-
-    return railSlotHalves(
-      axis,
-      upper: step(
-        'up',
-        Icons.arrow_drop_up,
-        AppText.strings.railBlendModeUp,
-        -1,
-      ),
-      lower: step(
-        'down',
-        Icons.arrow_drop_down,
-        AppText.strings.railBlendModeDown,
-        1,
-      ),
+    return _BlendSteps(
+      keyPrefix: keyPrefix,
+      layer: layer,
+      axis: axis,
+      onSelected: onSelected,
     );
   }
 
@@ -1729,4 +1692,83 @@ final class _NameButtonLook {
 
   final RailGlyph glyph;
   final bool danger;
+}
+
+/// The blend's STEPS, right of the opacity bar — 🗣️I-203 (유저
+/// 2026-12-09): 「불투명도 막대, 오른쪽에 위아래 버튼 추가. 위아래버튼은
+/// 같은 칸 안에 위 아래 공간 나눠서. 어태치 버튼 위아래처럼. 내용은 레이어
+/// 현재 블렌드 모드 변경. 블렌드 리스트 순서기준 위/아래로 누를때마다
+/// 변경」 — the attach fold's split slot ([railSlotHalves]), ▲ a mode up
+/// the chip's list ([LayerBlendMode.steppedFrom]) and ▼ one down, picked
+/// as the chip picks; a half past an end is dark.
+class _BlendSteps extends StatefulWidget {
+  const _BlendSteps({
+    required this.keyPrefix,
+    required this.layer,
+    required this.axis,
+    required this.onSelected,
+  });
+
+  final String keyPrefix;
+  final Layer layer;
+  final Axis axis;
+  final void Function(LayerId layerId, LayerBlendMode mode) onSelected;
+
+  @override
+  State<_BlendSteps> createState() => _BlendStepsState();
+}
+
+class _BlendStepsState extends State<_BlendSteps> {
+  /// The mode a press counts from: the one picked last, shown yet or not
+  /// (F-748 — two presses inside a frame moved one mode).
+  final _picked = HandedOver<LayerBlendMode>();
+
+  LayerBlendMode? _nextTo(LayerBlendMode mode, int by) =>
+      LayerBlendMode.steppedFrom(
+        mode,
+        isGroup: widget.layer.kind.groupsLayers,
+        by: by,
+      );
+
+  void _stepBy(int by) {
+    final layer = widget.layer;
+    final next = _nextTo(_picked.orBuilt(layer.blendMode), by);
+    if (next != null) {
+      _picked.note(next);
+      widget.onSelected(layerIdNow(context, layer.id), next);
+    }
+  }
+
+  Widget _half(String way, IconData glyph, String tooltip, int by) =>
+      RailGlyphButton(
+        name: '${widget.keyPrefix}-layer-blend-step-$way-${widget.layer.id}',
+        tooltip: tooltip,
+        glyph: RailIconGlyph(glyph),
+        onPressed: _nextTo(widget.layer.blendMode, by) == null
+            ? null
+            : () => _stepBy(by),
+        size: railSlotBox(
+          Axis.horizontal,
+          slot: layerBlendStepSlotWidth,
+          across: railHalfAcross,
+          iconSize: railHalfIcon,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => railSlotHalves(
+    widget.axis,
+    upper: _half(
+      'up',
+      Icons.arrow_drop_up,
+      AppText.strings.railBlendModeUp,
+      -1,
+    ),
+    lower: _half(
+      'down',
+      Icons.arrow_drop_down,
+      AppText.strings.railBlendModeDown,
+      1,
+    ),
+  );
 }

@@ -240,6 +240,71 @@ void main() {
     expect(value, closeTo(0.49, 1e-9), reason: 'and back down, twice');
   });
 
+  // 🗣️F-748 (유저 2026-12-23): 「연타하면 … 씹히거나 느리게 반응」. ↩️Each
+  // press counted from the value the bar was built with, so those that
+  // landed before the frame did were one.
+  testWidgets('presses and notches inside one frame each step on from the '
+      'one before, each a whole edit', (tester) async {
+    var value = 0.5;
+    final ends = <double>[];
+    await pump(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => FieldSlider(
+          value: value,
+          min: 0,
+          max: 1,
+          divisions: 100,
+          label: 'Size',
+          unit: '%',
+          displayScale: 100,
+          onChanged: (next) => setState(() => value = next),
+          onChangeEnd: ends.add,
+        ),
+      ),
+    );
+    await tester.tap(up);
+    await tester.tap(up);
+    await tester.tap(up);
+    await tester.tap(down);
+    expect(ends, [0.51, 0.52, 0.53, 0.52]);
+    await tester.pump();
+    expect(find.text('52%'), findsOneWidget);
+
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(
+      pointer.hover(tester.getCenter(find.byType(FieldSlider))),
+    );
+    ends.clear();
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -20)));
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -20)));
+    expect(ends, [0.53, 0.54]);
+  });
+
+  testWidgets('a frame later the bar counts from its host again, whatever '
+      'the host made of the step', (tester) async {
+    final heard = <double>[];
+    await pump(
+      tester,
+      FieldSlider(
+        value: 0.5,
+        min: 0,
+        max: 1,
+        divisions: 100,
+        label: 'Size',
+        unit: '%',
+        displayScale: 100,
+        // It keeps its own value and builds nothing for the step.
+        onChanged: heard.add,
+      ),
+    );
+    await tester.tap(up);
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump();
+    await tester.tap(up);
+    expect(heard, [0.51, 0.51]);
+  });
+
   testWidgets('🚨a bar with STOPS steps to the next stop either way, from '
       'wherever it stands — the wheel the same (F-325)', (tester) async {
     // 유저 2026-10-09: 「브러시 사이즈의 + -버튼인 한걸음 조정 버튼, 툴 사이즈

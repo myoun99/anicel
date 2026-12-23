@@ -104,6 +104,25 @@ void main() {
     );
   });
 
+  // 🗣️F-748 (유저 2026-12-23): 「연타하면 … 씹히거나 느리게 반응」. ↩️Each
+  // press counted from the page the turner was built on.
+  testWidgets('presses inside one frame turn a page each, and none past the '
+      'book\'s ends', (tester) async {
+    final turns = <int>[];
+    await pump(tester, pageIndex: 1, pageCount: 4, onTurnTo: turns.add);
+    for (var press = 0; press < 3; press += 1) {
+      await tester.tap(find.byKey(next));
+    }
+    expect(turns, [2, 3], reason: 'the fourth is the last');
+
+    turns.clear();
+    await tester.pump();
+    for (var press = 0; press < 2; press += 1) {
+      await tester.tap(find.byKey(prev));
+    }
+    expect(turns, [0], reason: 'from the page it is built on again');
+  });
+
   testWidgets('the chevrons turn one page and disable at the ends, and the '
       'turner reads rightward — ◀ · page · ▶ unbroken, then the pencil — in '
       'the middle of its band', (tester) async {
