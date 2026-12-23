@@ -291,11 +291,13 @@ pub(crate) struct LensBlur {
 impl LensBlur {
     pub(crate) fn new(engine: &Engine) -> Self {
         let more = [WIDE_WGSL, LUMA_WGSL, PREMULTIPLY_WGSL, include_str!("light.wgsl")];
-        Self {
-            sums: LensSums::new(engine),
-            table: IrisTable::new(engine),
-            gather: compile(engine, &more, include_str!("gather.wgsl"), "iris_gather"),
-        }
+        let gather = include_str!("gather.wgsl");
+        engine.at_once(|at_once| {
+            let sums = at_once.begins(|| LensSums::new(engine));
+            let table = at_once.begins(|| IrisTable::new(engine));
+            let gather = compile(engine, &more, gather, "iris_gather");
+            Self { sums: sums.made(), table: table.made(), gather }
+        })
     }
 
     /// Blurs what is handed in over `rect` (`hands[0]`: straight RGBA8

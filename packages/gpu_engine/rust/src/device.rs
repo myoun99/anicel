@@ -661,6 +661,34 @@ impl Compiles {
     }
 }
 
+/// Works under way at once, each on a thread made for it, while who began
+/// them waits ([`Engine::at_once`]).
+pub(crate) struct AtOnce<'scope, 'env>(&'scope std::thread::Scope<'scope, 'env>);
+
+impl<'scope> AtOnce<'scope, '_> {
+    /// `work`, begun.
+    pub(crate) fn begins<T: Send + 'scope>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'scope,
+    ) -> Beginning<'scope, T> {
+        Beginning(self.0.spawn(|| (work(), built_here())))
+    }
+}
+
+/// A work begun ([`AtOnce::begins`]).
+pub(crate) struct Beginning<'scope, T>(std::thread::ScopedJoinHandle<'scope, (T, u64)>);
+
+impl<T> Beginning<'_, T> {
+    /// What it answers, once it is through — the kernels it waited for
+    /// counted as its caller's, who waited for them by it
+    /// (`gpu_engine_kernels_built_here`), and its panic its caller's.
+    pub(crate) fn made(self) -> T {
+        let (made, built) = self.0.join().unwrap_or_else(|panic| resume_unwind(panic));
+        put_built_here(built_here() + built);
+        made
+    }
+}
+
 /// How many threads the engine compiles on ([`CompilerTurn`]): one to each
 /// of the device's cores, a tablet's few among them.
 fn compiling_threads() -> usize {
@@ -1395,6 +1423,29 @@ impl Engine {
         go
     }
 
+    /// Test seam: every thread the engine compiles on held till what this
+    /// returns is let go of — what is handed the compiler meanwhile stays
+    /// handed ([`Self::compiles_handed_not_taken`]). ⚠️For an engine of a
+    /// test's own, as [`Self::polls_held`].
+    #[cfg(test)]
+    pub(crate) fn compiles_held(&self) -> Vec<mpsc::Sender<()>> {
+        let holds = (0..compiling_threads()).map(|_| {
+            let (go, held) = mpsc::channel::<()>();
+            self.compiling.post(move || {
+                let _ = held.recv();
+            });
+            go
+        });
+        holds.collect()
+    }
+
+    /// Test seam: how many compiles are handed to the engine's threads for
+    /// them and not yet taken.
+    #[cfg(test)]
+    pub(crate) fn compiles_handed_not_taken(&self) -> usize {
+        self.compiling.turns.0.lock().unwrap_or_else(PoisonError::into_inner).queued
+    }
+
     /// Test seam: how many jobs are handed to the engine's thread and not
     /// yet taken ([`Turns`]) — what a body about to wait has behind it, to
     /// leave its turn to ([`EngineThread::stands_aside`]).
@@ -1564,12 +1615,20 @@ impl Engine {
         &self,
         works: impl IntoIterator<Item = impl FnOnce() -> T + Send>,
     ) -> Vec<T> {
-        self.thread.stands_aside(|| {
-            std::thread::scope(|scope| {
-                let working: Vec<_> = works.into_iter().map(|work| scope.spawn(work)).collect();
-                working.into_iter().map(|one| one.join().unwrap_or_else(|panic| resume_unwind(panic))).collect()
-            })
+        self.at_once(|at_once| {
+            let working: Vec<_> = works.into_iter().map(|work| at_once.begins(work)).collect();
+            working.into_iter().map(Beginning::made).collect()
         })
+    }
+
+    /// What `work` answers of what it has under way at once
+    /// ([`AtOnce::begins`]): [`Self::side_by_side`] for works that answer
+    /// each a thing of its own kind — the passes a struct is made of.
+    pub(crate) fn at_once<'env, T>(
+        &self,
+        work: impl for<'scope> FnOnce(&AtOnce<'scope, 'env>) -> T,
+    ) -> T {
+        self.thread.stands_aside(|| std::thread::scope(|scope| work(&AtOnce(scope))))
     }
 
     /// A buffer holding `contents`, as long as they are padded to the
@@ -6104,6 +6163,24 @@ mod tests {
             assert_eq!(engine.side_by_side(works), ["met the other", "the other"]);
         });
         assert!(got_through, "a body waited behind one whose works ran side by side");
+    }
+
+    // The app's pin holds the kernels a body waits for at none by their
+    // count on its caller's thread, whichever thread asked for them.
+    #[test]
+    fn a_kernel_a_work_side_by_side_waits_for_is_its_callers() {
+        use crate::kernels::shared::{gpu_engine_kernels_built_here, pipeline};
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let built = gpu_engine_kernels_built_here();
+        let kernels = ["one", "another"].map(|of| {
+            move || {
+                let source = format!("@compute @workgroup_size(1)\nfn main() {{}}\n// side by side, {of}");
+                drop(pipeline(engine, &[&source], "main"));
+            }
+        });
+        engine.on_thread(|| drop(engine.side_by_side(kernels)));
+        assert_eq!(gpu_engine_kernels_built_here(), built + 2);
     }
 
     // 🚨What a body makes of its caller's own after it left the engine's

@@ -39,6 +39,30 @@ fn chain() -> &'static Chain {
     CHAIN.get_or_init(|| Chain::new(composite_rig().engine))
 }
 
+// One more effect is one more compile, and no more of a wait: the app
+// stands behind its window till the chain's are through (`Chain::new`). At
+// the least the 27 there are first: eight passes', the lens's three and the
+// sixteen colour laws'.
+#[test]
+fn a_chains_passes_are_handed_to_the_compiler_at_once() {
+    let engine = an_engine_of_its_own();
+    let handed = |there: &dyn Fn(usize) -> bool| {
+        let begun = std::time::Instant::now();
+        while !there(engine.compiles_handed_not_taken()) && begun.elapsed().as_secs() < 20 {
+            std::thread::yield_now();
+        }
+        engine.compiles_handed_not_taken()
+    };
+    let held = engine.compiles_held();
+    assert_eq!(handed(&|jobs| jobs == 0), 0, "each hold on a thread of its own");
+    std::thread::scope(|scope| {
+        scope.spawn(|| Chain::new(&engine));
+        let at_once = handed(&|jobs| jobs >= 27);
+        drop(held);
+        assert!(at_once >= 27, "{at_once} at once");
+    });
+}
+
 /// Wider than tall and left of the origin, so a tile counted by the wrong
 /// side or from the wrong corner lands elsewhere.
 const RECT: TileRect = TileRect {

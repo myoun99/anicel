@@ -441,19 +441,40 @@ pub(crate) struct Chain {
 }
 
 impl Chain {
+    /// Its passes, compiled side by side (🗣️유저 2026-11-13, 「나란히
+    /// 컴파일」): the app compiles them behind its wait window, which stands
+    /// till they are (`compileAppKernelsAhead`).
+    ///
+    /// ↩️One after another till 2026-12-23 (관제 22:03, card
+    /// a-glow-joins-the-fx-list): an effect more was its compile more of
+    /// that window. 🔬The Surface Pro 11, release, no shader kept, the 27 of
+    /// them: 7.1–10.3 s one after another, 2.5–3.4 s so — the lens's gather
+    /// alone is most of it —, the process's memory 90 MB more at its peak.
     pub(crate) fn new(engine: &Engine) -> Self {
-        Self {
-            gaussian: Gaussian::new(engine),
-            boxes: BoxBlur::new(engine),
-            extremes: ExtremeBlur::new(engine),
-            mosaics: Mosaics::new(engine),
-            line: LineBlur::new(engine),
-            lens: LensBlur::new(engine),
-            colour: ColourPass::new(engine),
-            glow: WordsPass::glow(engine),
-            choke: WordsPass::choke(engine),
-            mix: MixPass::new(engine),
-        }
+        engine.at_once(|at_once| {
+            let gaussian = at_once.begins(|| Gaussian::new(engine));
+            let boxes = at_once.begins(|| BoxBlur::new(engine));
+            let extremes = at_once.begins(|| ExtremeBlur::new(engine));
+            let mosaics = at_once.begins(|| Mosaics::new(engine));
+            let line = at_once.begins(|| LineBlur::new(engine));
+            let lens = at_once.begins(|| LensBlur::new(engine));
+            let colour = at_once.begins(|| ColourPass::new(engine));
+            let glow = at_once.begins(|| WordsPass::glow(engine));
+            let choke = at_once.begins(|| WordsPass::choke(engine));
+            let mix = at_once.begins(|| MixPass::new(engine));
+            Self {
+                gaussian: gaussian.made(),
+                boxes: boxes.made(),
+                extremes: extremes.made(),
+                mosaics: mosaics.made(),
+                line: line.made(),
+                lens: lens.made(),
+                colour: colour.made(),
+                glow: glow.made(),
+                choke: choke.made(),
+                mix: mix.made(),
+            }
+        })
     }
 
     /// fx Camera Lens Blur by `lens` over `picture`, run apart over what a

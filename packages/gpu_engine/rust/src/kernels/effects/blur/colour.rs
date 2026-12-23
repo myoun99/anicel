@@ -161,14 +161,16 @@ const SHARPEN_WGSL: &str = include_str!("sharpen.wgsl");
 const EDGES_WGSL: &str = include_str!("edges.wgsl");
 const EMBOSS_WGSL: &str = include_str!("emboss.wgsl");
 
-pub(crate) struct ColourPass([wgpu::ComputePipeline; KERNELS.len()]);
+pub(crate) struct ColourPass(Vec<wgpu::ComputePipeline>);
 
 impl ColourPass {
     pub(crate) fn new(engine: &Engine) -> Self {
-        Self(KERNELS.map(|(sources, makes)| {
-            let law = format!("fn law_at(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {{ return {makes}; }}");
-            compile(engine, &[sources, &[&law]].concat(), include_str!("colour.wgsl"), "colour_run")
-        }))
+        Self(engine.side_by_side(KERNELS.map(|(sources, makes)| {
+            move || {
+                let law = format!("fn law_at(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {{ return {makes}; }}");
+                compile(engine, &[sources, &[&law]].concat(), include_str!("colour.wgsl"), "colour_run")
+            }
+        })))
     }
 
     /// `colour` over what is handed in over `rect` (`hands[0]`), handed on
