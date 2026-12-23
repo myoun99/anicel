@@ -94,31 +94,59 @@ const _SaveTold _toldNobody = (
 /// What a road of a save says of it besides the path it writes: the file the
 /// project is named after, whether the session may be bound to what is
 /// written — and so leave behind what its file holds
-/// ([ProjectFileDoor._keepWhatItLeavesBehind]) — the cels the person said to
-/// save without ([ProjectFileDoor.saveProjectToFile]), and who the UI said
+/// ([ProjectFileDoor._keepWhatItLeavesBehind]) — who hears of the cels that
+/// would not read ([ProjectFileDoor.saveProjectToFile]), and who the UI said
 /// to tell.
 typedef _SaveAs = ({
   String namedAfter,
   bool bindsHere,
-  Set<BrushFrameKey> leavingOut,
+  CelLeftOut? onLeftOut,
   _SaveTold told,
 });
 
 /// What a write takes besides its path: THE PROJECT IT IS WRITING, the
 /// media the archive stores, the conforms beside them, the fonts registered
-/// with it, and who the UI said to tell. Made by [ProjectFileDoor._carryFor],
-/// the only place that reads either, and handed whole, so the four roads
-/// cannot disagree about what a save is.
+/// with it, what becomes of the cels that would not read ([_GoneWithout]),
+/// and who the UI said to tell. Made by [ProjectFileDoor._carryFor], the only
+/// place that reads either, and handed whole, so the four roads cannot
+/// disagree about what a save is.
 typedef _SaveCarry = ({
   Project project,
   Map<MediaCarry, MediaByteSource> mediaToStore,
   ProjectConforms conforms,
   ProjectFontsToStore fonts,
+  _GoneWithout without,
   _SaveTold told,
 });
 
 /// A write that landed: what it took, and the cels it could not.
 typedef _Saved = ({Map<BrushFrameKey, CelKeptIn> lost, _SaveCarry carry});
+
+/// What one write does of the cels whose pictures would not read: stops at
+/// the first where nobody hears of them, goes on without them and says each
+/// where somebody does — and which edits the file it made then holds.
+final class _GoneWithout {
+  _GoneWithout(this._heard);
+
+  final CelLeftOut? _heard;
+  bool _any = false;
+
+  /// What the save is handed ([AnicelFileService.save]'s `onLeftOut`).
+  CelLeftOut? get onLeftOut => switch (_heard) {
+    final heard? => (miss) {
+      _any = true;
+      heard(miss);
+    },
+    null => null,
+  };
+
+  /// The edits the file holds, asked once it is written with [settled] of
+  /// them landed ([ProjectFileDoor._settleWorkInFlight]): one short where
+  /// the write went without a cel. A picture of the project is in no file
+  /// then, so the close still asks, and the next save — the clock's too —
+  /// tries it again.
+  int asOf(int settled) => _any ? settled - 1 : settled;
+}
 
 /// What [ProjectFileDoor.writeArchiveCopy] wrote, and everything
 /// [ProjectFileDoor.adoptPlacedArchive] needs to make that archive the
@@ -365,16 +393,16 @@ class ProjectFileDoor {
   ///
   /// 🚨Throws [CelUnreadableNow] of the first cel whose picture would not
   /// read, nothing written: no file refused, and a failed copy would meet
-  /// the same cel. Made again with that cel among [leavingOut] the rest is
+  /// the same cel. Made with an ear for them ([onLeftOut]) the rest is
   /// saved, and the project stays UNSAVED — a picture of it is in no file
-  /// ([_asOfASaveWithout]). ↩️It was a [SaveFailure] that blamed the file,
+  /// ([_GoneWithout.asOf]). ↩️It was a [SaveFailure] that blamed the file,
   /// and one such cel kept every other from being saved (card
   /// a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
   /// closes, -Q1 유저 2026-12-23: 「창으로 묻는다(내보내기와 같은 창)」).
   Future<void> saveProjectToFile(
     String filePath, {
     required SaveAsked asked,
-    Set<BrushFrameKey> leavingOut = const {},
+    CelLeftOut? onLeftOut,
     void Function(double)? onProgress,
     void Function(SaveStretch stretch)? onStretch,
   }) async {
@@ -402,7 +430,7 @@ class ProjectFileDoor {
         await _saveAndHandBack(
           filePath,
           asked: asked,
-          leavingOut: leavingOut,
+          onLeftOut: onLeftOut,
           onProgress: onProgress,
           onStretch: onStretch,
         );
@@ -417,7 +445,7 @@ class ProjectFileDoor {
   Future<void> _saveAndHandBack(
     String filePath, {
     required SaveAsked asked,
-    required Set<BrushFrameKey> leavingOut,
+    required CelLeftOut? onLeftOut,
     required void Function(double)? onProgress,
     required void Function(SaveStretch stretch)? onStretch,
   }) async {
@@ -426,7 +454,7 @@ class ProjectFileDoor {
     await _saveSomewhere(
       filePath,
       asked: asked,
-      leavingOut: leavingOut,
+      onLeftOut: onLeftOut,
       told: (
         onProgress: handBack == null || onProgress == null
             ? onProgress
@@ -527,7 +555,7 @@ class ProjectFileDoor {
   Future<void> _saveSomewhere(
     String filePath, {
     required SaveAsked asked,
-    required Set<BrushFrameKey> leavingOut,
+    required CelLeftOut? onLeftOut,
     required _SaveTold told,
   }) async {
     final failedCopy = _file.failedCopy;
@@ -536,7 +564,7 @@ class ProjectFileDoor {
         await _writeFailedCopy(
           failedCopy,
           filePath,
-          leavingOut: leavingOut,
+          onLeftOut: onLeftOut,
           told: told,
         );
       } on CelUnreadableNow {
@@ -558,7 +586,7 @@ class ProjectFileDoor {
       await _writeProjectToFile(
         filePath,
         asked: asked,
-        leavingOut: leavingOut,
+        onLeftOut: onLeftOut,
         told: told,
         leftBehind: leftBehind,
       );
@@ -573,7 +601,7 @@ class ProjectFileDoor {
         filePath,
         told,
         leftBehind,
-        leavingOut: leavingOut,
+        onLeftOut: onLeftOut,
       );
     }
     if (failedCopy != null) {
@@ -593,7 +621,7 @@ class ProjectFileDoor {
     String filePath,
     _SaveTold told,
     List<String> leftBehind, {
-    required Set<BrushFrameKey> leavingOut,
+    required CelLeftOut? onLeftOut,
   }) async {
     final cause = saveFailureCauseOf(error, projectPath: filePath);
     // The failed copy asks the engine for the same bytes, and could only
@@ -606,7 +634,7 @@ class ProjectFileDoor {
       await _writeFailedCopy(
         copy,
         filePath,
-        leavingOut: leavingOut,
+        onLeftOut: onLeftOut,
         told: told,
       );
     } on CelUnreadableNow {
@@ -634,27 +662,20 @@ class ProjectFileDoor {
   Future<void> _writeFailedCopy(
     String copy,
     String projectPath, {
-    Set<BrushFrameKey> leavingOut = const {},
+    required CelLeftOut? onLeftOut,
     _SaveTold told = _toldNobody,
   }) async {
-    final asOf = _asOfASaveWithout(leavingOut, _file.editCount);
-    await _saveArchive(copy, (
+    final settled = _file.editCount;
+    final (:lost, :carry) = await _saveArchive(copy, (
       namedAfter: projectPath,
       bindsHere: false,
-      leavingOut: leavingOut,
+      onLeftOut: onLeftOut,
       told: told,
     ));
-    _file.keptInFailedCopy(copy, asOf: asOf);
+    celsLostToAMissingFile = lost;
+    _file.keptInFailedCopy(copy, asOf: carry.without.asOf(settled));
     _failedCopies.record(copy, projectPath);
   }
-
-  /// The edits a file holds that was written with [settled] of them landed
-  /// ([_settleWorkInFlight]) and without the cels [leavingOut]: one short
-  /// where any was left out. A picture of the project is in no file then, so
-  /// the close still asks, and the next save — the clock's too — tries it
-  /// again.
-  static int _asOfASaveWithout(Set<BrushFrameKey> leavingOut, int settled) =>
-      leavingOut.isEmpty ? settled : settled - 1;
 
   /// Copies the failed copy at [copy] to [destination] whole, with no save
   /// writing it meanwhile — brought up to date first when it is this
@@ -663,7 +684,14 @@ class ProjectFileDoor {
   /// 🗣️유저 2026-09-23: 「해당파일 지정해서 백업할수있게」. The session is
   /// not moved to [destination]: a backup is a copy the person keeps, and
   /// the project file is still where this session's saves belong.
-  Future<void> backUpFailedCopy(String copy, String destination) async {
+  ///
+  /// Throws [CelUnreadableNow], and goes without the cels it says to
+  /// [onLeftOut], as [saveProjectToFile] does.
+  Future<void> backUpFailedCopy(
+    String copy,
+    String destination, {
+    CelLeftOut? onLeftOut,
+  }) async {
     await _file.beginSaveWhenSettled();
     try {
       // The project it belongs to from the list, not the binding: a
@@ -673,7 +701,7 @@ class ProjectFileDoor {
           !_file.failedCopyIsCurrent &&
           projectPath != null) {
         await _settleWorkInFlight(SaveAsked.byAPerson);
-        await _writeFailedCopy(copy, projectPath);
+        await _writeFailedCopy(copy, projectPath, onLeftOut: onLeftOut);
       }
       await FailedSaveCopies.copyWhole(copy, destination);
     } finally {
@@ -725,30 +753,27 @@ class ProjectFileDoor {
   /// project: the media entry names it was written with, and the edit count
   /// it is clean as of.
   ///
-  /// Throws [CelUnreadableNow], and goes without the cels [leavingOut], as
-  /// [saveProjectToFile] does.
+  /// Throws [CelUnreadableNow], and goes without the cels it says to
+  /// [onLeftOut], as [saveProjectToFile] does.
   Future<StagedArchive> writeArchiveCopy(
     String path, {
     required SaveAsked asked,
-    Set<BrushFrameKey> leavingOut = const {},
+    CelLeftOut? onLeftOut,
     void Function(double)? onProgress,
     void Function(SaveStretch stretch)? onStretch,
   }) async {
-    final cleanAsOf = _asOfASaveWithout(
-      leavingOut,
-      await _settleWorkInFlight(asked),
-    );
+    final settled = await _settleWorkInFlight(asked);
     final (:lost, :carry) = await _saveArchive(path, (
       namedAfter: path,
       bindsHere: true,
-      leavingOut: leavingOut,
+      onLeftOut: onLeftOut,
       told: (onProgress: onProgress, onStretch: onStretch, onWrote: null),
     ), adoptRefs: false);
     celsLostToAMissingFile = lost;
     return (
       mediaInFile: {...mediaEntryNamesFor(carry.mediaToStore).values},
       fontsInFile: carry.fonts.held,
-      cleanAsOf: cleanAsOf,
+      cleanAsOf: carry.without.asOf(settled),
     );
   }
 
@@ -935,6 +960,7 @@ class ProjectFileDoor {
         mediaToStore: media,
         conforms: conforms,
         fonts: fonts,
+        without: _GoneWithout(saving.onLeftOut),
         told: told,
       );
     }
@@ -1040,7 +1066,7 @@ class ProjectFileDoor {
           null => null,
         },
         heldEntries: _file.heldArchiveEntries,
-        leavingOut: saving.leavingOut,
+        onLeftOut: carry.without.onLeftOut,
         lastSavedIn: _file.path,
         adoptRefs: adoptRefs,
         rewriteWhole: rewriteWhole,
@@ -1155,14 +1181,11 @@ class ProjectFileDoor {
   Future<void> _writeProjectToFile(
     String filePath, {
     required SaveAsked asked,
-    required Set<BrushFrameKey> leavingOut,
+    required CelLeftOut? onLeftOut,
     required List<String> leftBehind,
     required _SaveTold told,
   }) async {
-    final cleanAsOf = _asOfASaveWithout(
-      leavingOut,
-      await _settleWorkInFlight(asked),
-    );
+    final settled = await _settleWorkInFlight(asked);
     // Captured BEFORE the save moves the project path — it is what tells a
     // Save As from an ordinary save, which decides `rewriteWhole` below.
     // 🪦The comment here said 「a Save As has to retire the sidecars of the
@@ -1172,7 +1195,7 @@ class ProjectFileDoor {
     final saving = (
       namedAfter: filePath,
       bindsHere: true,
-      leavingOut: leavingOut,
+      onLeftOut: onLeftOut,
       told: told,
     );
     // 🚨A Save As is「writing somewhere else」and nothing more subtle: the
@@ -1233,7 +1256,7 @@ class ProjectFileDoor {
       filePath,
       mediaInFile: {...mediaEntryNamesFor(carry.mediaToStore).values},
       fontsInFile: carry.fonts.held,
-      cleanAsOf: cleanAsOf,
+      cleanAsOf: carry.without.asOf(settled),
     );
     _letGoOfTheFileItLeft(left, filePath);
     _changes.notifyChanged();

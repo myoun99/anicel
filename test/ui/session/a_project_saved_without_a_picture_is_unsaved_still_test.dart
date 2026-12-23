@@ -25,7 +25,11 @@ void main() {
   late EditorSessionManager s;
   late BrushFrameKey cel;
 
+  /// What the saves of a test said they went without.
+  late List<BrushFrameKey> leftOut;
+
   setUp(() {
+    leftOut = [];
     folder = Directory.systemTemp.createTempSync('anicel-unsaved-still');
     FolderPicker.debugOperatingSystem = 'windows';
     s = EditorSessionManager(initialProject: createDefaultProject());
@@ -54,6 +58,8 @@ void main() {
     s.renderCaches.brushFrameStore.storeBakedSurface(cel, picture);
     s.projectFile.markDirty();
   }
+
+  void without(CelUnreadableNow miss) => leftOut.add(miss.cel);
 
   // Asked in the test: the cel is [setUp]'s.
   Matcher tellsTheCel() => throwsA(
@@ -88,16 +94,24 @@ void main() {
     await s.projectDoor.saveProjectToFile(
       path,
       asked: SaveAsked.byAPerson,
-      leavingOut: {cel},
+      onLeftOut: without,
     );
 
+    expect(leftOut, [cel]);
     expect(s.projectFile.path, path);
     // ⛔Mutation: clean as of the save → the close asks nothing, and the
     // picture goes with the run.
     expect(s.projectFile.hasUnsavedChanges, isTrue);
 
+    leftOut.clear();
     s.renderCaches.brushFrameStore.storeBakedSurface(cel, ink(5));
-    await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byTheClock);
+    await s.projectDoor.saveProjectToFile(
+      path,
+      asked: SaveAsked.byTheClock,
+      onLeftOut: without,
+    );
+    expect(leftOut, isEmpty);
+    // ⛔Mutation: short whenever it may go without → never saved again.
     expect(s.projectFile.hasUnsavedChanges, isFalse);
   });
 
@@ -112,7 +126,7 @@ void main() {
     final written = await s.projectDoor.writeArchiveCopy(
       staged,
       asked: SaveAsked.byAPerson,
-      leavingOut: {cel},
+      onLeftOut: without,
     );
     s.projectDoor.adoptPlacedArchive(staged, staged: written);
 
@@ -147,10 +161,22 @@ void main() {
     await s.projectDoor.saveProjectToFile(
       path,
       asked: SaveAsked.byTheClock,
-      leavingOut: {cel},
+      onLeftOut: without,
     );
 
     expect(s.projectFile.failedCopy, copy);
     expect(s.projectFile.failedCopyIsCurrent, isFalse);
+
+    // The backup brings the copy up to date the same way.
+    leftOut.clear();
+    final backup = at('backup.anicel');
+    await expectLater(
+      s.projectDoor.backUpFailedCopy(copy!, backup),
+      tellsTheCel(),
+    );
+    expect(File(backup).existsSync(), isFalse);
+    await s.projectDoor.backUpFailedCopy(copy, backup, onLeftOut: without);
+    expect(leftOut, [cel]);
+    expect(File(backup).existsSync(), isTrue);
   });
 }

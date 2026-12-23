@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
@@ -6,6 +7,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
@@ -17,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_picture_kept_nowhere.dart';
+import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🗣️a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
@@ -38,8 +41,8 @@ void main() {
   late Directory folder;
   late int picked;
 
-  /// What each write was made without.
-  late List<Set<BrushFrameKey>> written;
+  /// Each write: whether it was made to go without what would not read.
+  late List<bool> written;
 
   /// What would not read, as the writer meets it.
   late List<BrushFrameKey> unread;
@@ -103,24 +106,26 @@ void main() {
     String path,
     void Function(double) report,
     Object say,
-    Set<BrushFrameKey> leavingOut,
+    CelLeftOut? onLeftOut,
   ) async {
-    written.add(leavingOut);
+    written.add(onLeftOut != null);
     for (final cel in unread) {
-      if (!leavingOut.contains(cel)) {
-        throw CelUnreadableNow(
-          cel,
-          why: CelReadMiss.busy,
-          keptIn: CelKeptIn.runsRoom,
-        );
+      final miss = CelUnreadableNow(
+        cel,
+        why: CelReadMiss.busy,
+        keptIn: CelKeptIn.runsRoom,
+      );
+      if (onLeftOut == null) {
+        throw miss;
       }
+      onLeftOut(miss);
     }
     File(path).writeAsBytesSync(const [7, 7, 7, 7]);
     report(1);
     return (
       mediaInFile: const <String>{},
       fontsInFile: const <String>{},
-      cleanAsOf: session.projectFile.editCount - (leavingOut.isEmpty ? 0 : 1),
+      cleanAsOf: session.projectFile.editCount - (unread.isEmpty ? 0 : 1),
     );
   }
 
@@ -190,12 +195,12 @@ void main() {
     // person said no.
     expect(find.byType(Dialog), findsNothing);
     expect(picked, 0);
-    expect(written, [<BrushFrameKey>{}]);
+    expect(written, [false]);
     expect(session.projectFile.path, isNull);
   });
 
-  testWidgets('🚨뺀 채로 저장: the rest is saved, the next that would not read '
-      'goes unasked, and both are told by name', (tester) async {
+  testWidgets('🚨뺀 채로 저장: the rest is saved in one more run, the next that '
+      'would not read goes unasked, and both are told by name', (tester) async {
     unread = [one, other];
     await saveAs(tester);
     await until(tester, () => up(window));
@@ -203,11 +208,8 @@ void main() {
     await until(tester, () => up(told));
 
     expect(up(window), isFalse, reason: 'asked once');
-    expect(written, [
-      <BrushFrameKey>{},
-      {one},
-      {one, other},
-    ]);
+    // ⛔Mutation: handed the cels to leave out → a run for each of them.
+    expect(written, [false, true]);
     expect(picked, 1);
     expect(session.projectFile.path, '${folder.path}/scene.anicel');
     expect(session.projectFile.hasUnsavedChanges, isTrue);
@@ -226,6 +228,21 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('one that reads by the time it is left out is in the file, and '
+      'not told', (tester) async {
+    await saveAs(tester);
+    await until(tester, () => up(window));
+    unread = [];
+    await press(tester, 'unread-cel-leave-out');
+    await until(tester, () => picked == 1);
+    await tester.pumpAndSettle();
+
+    expect(written, [false, true]);
+    // ⛔Mutation: told as pressed → a picture said unsaved that the file has.
+    expect(up(told), isFalse);
+    expect(session.projectFile.hasUnsavedChanges, isFalse);
+  });
+
   testWidgets('🚨다시 읽기: read, the save goes on with it, and nothing is '
       'told', (tester) async {
     await saveAs(tester);
@@ -235,9 +252,83 @@ void main() {
     await until(tester, () => picked == 1);
     await tester.pumpAndSettle();
 
-    expect(written, [<BrushFrameKey>{}, <BrushFrameKey>{}]);
+    expect(written, [false, false]);
     expect(up(told), isFalse);
     expect(session.projectFile.path, '${folder.path}/scene.anicel');
+  });
+
+  testWidgets('🚨실패본 백업 asks of it the same way, and the backup is made '
+      'without it and says so', (tester) async {
+    session.renderCaches.brushFrameStore
+      ..storeBakedSurface(
+        one,
+        aPictureKeptNowhere(
+          aCelOfManyColours(session.requireActiveCut.canvasSize, 9),
+        ),
+      )
+      ..storeBakedSurface(
+        other,
+        aCelOfManyColours(session.requireActiveCut.canvasSize, 5),
+      );
+    final at = folder.path.replaceAll('\\', '/');
+    final copy = '$at/room/scene.anicel';
+    File(copy)
+      ..createSync(recursive: true)
+      ..writeAsStringSync('the work');
+    session.failedSaveCopies.record(copy, '$at/work/scene.anicel');
+    session.projectFile
+      ..keptInFailedCopy(copy, asOf: session.projectFile.editCount)
+      ..markDirty();
+    final backup = '$at/backup.anicel';
+    FolderPicker.debugFileExporter =
+        ({required String sourcePath, String? suggestedName}) async {
+          File(sourcePath).copySync(backup);
+          return FolderGrant.granted(path: backup, kind: GrantKind.file);
+        };
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (built) {
+            context = built;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    // The copy is brought up to date in an isolate, which needs real time.
+    await tester.runAsync(() async {
+      Future<void> comes(Key key) async => expect(
+        await pollUntil(() async {
+          await tester.pump(const Duration(milliseconds: 16));
+          return up(key);
+        }, beat: const Duration(milliseconds: 5)),
+        isTrue,
+        reason: '$key came',
+      );
+      unawaited(backUpFailedCopy(context, session, copy: copy));
+      // ⛔Mutation: brought up to date with nobody asked → the backup throws
+      // while one picture would not read, and no file is made.
+      await comes(window);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('unread-cel-leave-out')),
+      );
+      await comes(told);
+    });
+
+    expect(
+      find.text(strings.saveCelsUnreadTemplate.replaceAll('{count}', '1')),
+      findsOneWidget,
+    );
+    final cels = (await tester.runAsync(
+      () => const AnicelFileService().open(filePath: backup),
+    ))!.cels;
+    expect(cels.keys, contains(other));
+    expect(cels.keys, isNot(contains(one)));
+    expect(session.projectFile.failedCopyIsCurrent, isFalse);
+    await tester.pumpAndSettle();
   });
 
   group('once the screen went', () {
@@ -273,8 +364,8 @@ void main() {
           },
         ),
       );
-      return savedPastUnreadPictures(context, session, (leavingOut) async {
-        await write('${folder.path}/staged', (_) {}, '', leavingOut);
+      return savedPastUnreadPictures(context, session, (onLeftOut) async {
+        await write('${folder.path}/staged', (_) {}, '', onLeftOut);
         return written.length;
       });
     }

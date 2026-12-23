@@ -5,6 +5,7 @@ import '../../models/cut.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/layer.dart' show LayerStackQueries;
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
+import '../../services/persistence/anicel_file_service.dart' show CelLeftOut;
 import '../dialogs/unread_cel_window.dart';
 import '../text/app_strings.dart';
 import 'export_cel_group_plan.dart' show firstExposureOf;
@@ -117,17 +118,35 @@ class UnreadCelsOfARun {
     }
   }
 
-  /// [render] past the pictures that would not read with nobody asked —
-  /// each [leftOut] as it is met: a save on the clock, which can put up no
-  /// window.
-  Future<T> pastUnasked<T>(Future<T> Function() render) {
-    _leavesOut = true;
-    return past(
-      render,
-      ask: (_, _) async {},
-      readAgain: (_) async => false,
-    );
-  }
+  /// [save] made past the pictures that would not read, as [past] makes a
+  /// frame — but what a save goes without it finds itself, all of them in
+  /// one run (`AnicelFileService.save`'s `onLeftOut`): handed no ear it
+  /// stops at the first, and once the person said to leave them out it is
+  /// handed one and says each. [leftOut] is what its last run went without —
+  /// one that read by then is in the file.
+  Future<T> savePast<T>(
+    Future<T> Function(CelLeftOut? onLeftOut) save, {
+    required Future<void> Function(
+      CelUnreadableNow miss,
+      List<UnreadCelWay> ways,
+    )
+    ask,
+    required Future<bool> Function(BrushFrameKey cel) readAgain,
+  }) => past(
+    () {
+      leftOut.clear();
+      return save(
+        _leavesOut
+            ? (miss) {
+                _missed[miss.cel] = miss;
+                leftOut.add(miss.cel);
+              }
+            : null,
+      );
+    },
+    ask: ask,
+    readAgain: readAgain,
+  );
 }
 
 /// A run's way past what stops a render, handed to what draws one of its

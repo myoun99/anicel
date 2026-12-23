@@ -114,7 +114,6 @@ import 'dialogs/sheet_form_doors.dart' show sheetFormShelf;
 import 'editor_session_manager.dart';
 import 'editor_workspace.dart';
 import 'gpu_started_again_message.dart';
-import 'export/unread_cels_of_a_run.dart' show UnreadCelsOfARun;
 import 'menu/editor_top_strip.dart';
 import 'menu/mac_menu_bar.dart';
 import 'menu/project_open_door.dart';
@@ -2477,22 +2476,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     EditorSessionManager session,
     String path,
   ) async {
-    final run = UnreadCelsOfARun();
-    await run.pastUnasked(
-      () => session.projectDoor.saveProjectToFile(
-        path,
-        // The clock, not a person — so the pen is left alone.
-        asked: SaveAsked.byTheClock,
-        leavingOut: {...run.leftOut},
-      ),
+    final leftOut = <BrushFrameKey>{};
+    await session.projectDoor.saveProjectToFile(
+      path,
+      // The clock, not a person — so the pen is left alone, and what would
+      // not read is left out with nobody asked: it can put up no window.
+      asked: SaveAsked.byTheClock,
+      onLeftOut: (miss) => leftOut.add(miss.cel),
     );
     final hooks = _hooks[session];
     if (hooks == null) {
       return;
     }
     final told = hooks.toldLeftOutOnTheClock;
-    hooks.toldLeftOutOnTheClock = run.leftOut;
-    if (run.leftOut.every(told.contains)) {
+    hooks.toldLeftOutOnTheClock = leftOut;
+    if (leftOut.every(told.contains)) {
       return;
     }
     _sayAbout(
@@ -2500,7 +2498,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       () async => tellWhatTheSaveCouldNotCarry(
         context,
         session,
-        leftOut: run.leftOut,
+        leftOut: leftOut,
       ),
     );
   }

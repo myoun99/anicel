@@ -209,10 +209,10 @@ Future<bool> _keptAside(
     final kept = await savedPastUnreadPictures(
       context,
       session,
-      (leavingOut) => session.projectDoor.writeArchiveCopy(
+      (onLeftOut) => session.projectDoor.writeArchiveCopy(
         path,
         asked: SaveAsked.byAPerson,
-        leavingOut: leavingOut,
+        onLeftOut: onLeftOut,
       ),
     );
     return kept != null;

@@ -790,7 +790,7 @@ Uint8List encodeCelEntryFromSurface(
 /// the copy's own tiles, since a worker has no engine.
 ///
 /// 🎯ONE road for every hot cel that leaves for bytes: a save's
-/// (`AnicelFileService._workForDirtyKey`), a cooling's
+/// (`_CelSources.workFor`), a cooling's
 /// (`BrushFrameStore._coolLoop`) and an undo snapshot's park
 /// (`UndoSurfaceSnapshot._park`) — the cooling and the park were matched on
 /// purpose and move together, and the save took the park's shape (F-304).
