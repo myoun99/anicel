@@ -11,6 +11,11 @@ into this repository; each package carries its own license in the pub
 cache, and `flutter pub deps` lists the full set. The Flutter SDK and
 Dart SDK are licensed by Google under the BSD 3-Clause license.
 
+The Windows (x64) and Android builds ship Flutter's engine with changes
+of Anicel's own, kept as patches in `tool/flutter_engine`. Flutter's
+license stands for the engine as before, and the app shows it in its
+About ▸ licenses screen.
+
 ## Rust crates (the GPU engine)
 
 Declared in `packages/gpu_engine/rust`'s manifests and resolved into its

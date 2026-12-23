@@ -1,0 +1,322 @@
+[anicel 0015] windows: a fence passes each frame once the GPU has drawn it
+
+A texture a plugin draws on a GPU queue of its own is read by Flutter's
+frames on another, and nothing told that queue when: the app guessed by
+frames that a surface it let go of was read, and under load it drew over one
+a frame still on its way showed -- a picture of two or three frames ahead
+flashed by (board a-fast-scrub-shows-pictures-of-frames-ahead). Patch 0013
+told the app of each texture's reads, and the app waited for the word: no
+picture ahead of its time, and a third as many strokes on the screen.
+
+Here nothing waits but the plugin's queue. One D3D11 fence, shared, passes
+the number of each frame as the GPU is through drawing it on its backing
+store, so through reading every texture it shows; the plugin has its queue
+wait for the number of a frame before it draws over what that frame read. It
+is signalled in one place, CompositorOpenGL::Present, before the frame is
+put up: that waits for a buffer of the window's and reads no texture.
+FlutterDesktopPluginRegistrarGetFramesFence and -GetFramesDrawn hand a
+plugin the two, looked up at run time.
+
+ANGLE's device is told to lock its context's calls as it is made: the thread
+that uploads images uses it too, and ANGLE's own lock is not around these.
+
+Tried outside the engine first, one D3D11 reader and one D3D12 writer: with
+no wait the reader saw the picture after 60 times of 60, with the queue
+waiting none of 60, on an RTX 4080 and on an Arc 140V.
+
+In place of 0013, whose files this leaves as they were.
+
+
+diff --git a/engine/src/flutter/shell/platform/windows/BUILD.gn b/engine/src/flutter/shell/platform/windows/BUILD.gn
+index a6af78f4f44..1db17516ae7 100644
+--- a/engine/src/flutter/shell/platform/windows/BUILD.gn
++++ b/engine/src/flutter/shell/platform/windows/BUILD.gn
+@@ -60,6 +60,8 @@ source_set("flutter_windows_source") {
+     "egl/context.h",
+     "egl/egl.cc",
+     "egl/egl.h",
++    "egl/frames_fence.cc",
++    "egl/frames_fence.h",
+     "egl/manager.cc",
+     "egl/manager.h",
+     "egl/proc_table.cc",
+diff --git a/engine/src/flutter/shell/platform/windows/compositor_opengl.cc b/engine/src/flutter/shell/platform/windows/compositor_opengl.cc
+index d1b1f5bc71a..98ecad0b7c1 100644
+--- a/engine/src/flutter/shell/platform/windows/compositor_opengl.cc
++++ b/engine/src/flutter/shell/platform/windows/compositor_opengl.cc
+@@ -207,6 +207,14 @@ bool CompositorOpenGL::Present(FlutterWindowsView* view,
+   FML_DCHECK(layers[0]->backing_store->open_gl.type ==
+              kFlutterOpenGLTargetTypeFramebuffer);
+ 
++  // ANICEL -- not Flutter's (patch 0015): the frame is drawn whole on its
++  // backing store, every texture it shows read -- put up or not, below. What
++  // puts it up is left out: that waits for a buffer of the window's, and
++  // reads none of them.
++  if (egl::FramesFence* fence = engine_->egl_manager()->frames_fence()) {
++    fence->FrameDrawn();
++  }
++
+   auto width = layers[0]->size.width;
+   auto height = layers[0]->size.height;
+ 
+diff --git a/engine/src/flutter/shell/platform/windows/egl/frames_fence.cc b/engine/src/flutter/shell/platform/windows/egl/frames_fence.cc
+new file mode 100644
+index 00000000000..857771d6e5f
+--- /dev/null
++++ b/engine/src/flutter/shell/platform/windows/egl/frames_fence.cc
+@@ -0,0 +1,65 @@
++// Copyright 2013 The Flutter Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "flutter/shell/platform/windows/egl/frames_fence.h"
++
++#include <utility>
++
++namespace flutter {
++namespace egl {
++
++using Microsoft::WRL::ComPtr;
++
++std::unique_ptr<FramesFence> FramesFence::Create(ID3D11Device* device) {
++  ComPtr<ID3D11Device5> device5;
++  if (device == nullptr ||
++      FAILED(device->QueryInterface(IID_PPV_ARGS(device5.GetAddressOf())))) {
++    return nullptr;
++  }
++  ComPtr<ID3D11DeviceContext> context;
++  device->GetImmediateContext(context.GetAddressOf());
++  ComPtr<ID3D11DeviceContext4> context4;
++  ComPtr<ID3D11Multithread> threads;
++  if (FAILED(context.As(&context4)) || FAILED(context.As(&threads))) {
++    return nullptr;
++  }
++  ComPtr<ID3D11Fence> fence;
++  if (FAILED(device5->CreateFence(0, D3D11_FENCE_FLAG_SHARED,
++                                  IID_PPV_ARGS(fence.GetAddressOf())))) {
++    return nullptr;
++  }
++  HANDLE handle = nullptr;
++  if (FAILED(
++          fence->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &handle))) {
++    return nullptr;
++  }
++  threads->SetMultithreadProtected(TRUE);
++  return std::unique_ptr<FramesFence>(
++      new FramesFence(std::move(context4), std::move(fence), handle));
++}
++
++FramesFence::FramesFence(ComPtr<ID3D11DeviceContext4> context,
++                         ComPtr<ID3D11Fence> fence,
++                         HANDLE handle)
++    : context_(std::move(context)), fence_(std::move(fence)), handle_(handle) {}
++
++FramesFence::~FramesFence() {
++  ::CloseHandle(handle_);
++}
++
++void FramesFence::FrameDrawn() {
++  const uint64_t frame = drawn_.load() + 1;
++  if (FAILED(context_->Signal(fence_.Get(), frame))) {
++    // The device is gone. A frame counted here would be one that never
++    // passes, and a queue would wait for it for good.
++    return;
++  }
++  // Handed to the GPU now: whoever is told of the frame may wait for it at
++  // once, and a frame that is not put up flushes nothing after this.
++  context_->Flush();
++  drawn_.store(frame);
++}
++
++}  // namespace egl
++}  // namespace flutter
+diff --git a/engine/src/flutter/shell/platform/windows/egl/frames_fence.h b/engine/src/flutter/shell/platform/windows/egl/frames_fence.h
+new file mode 100644
+index 00000000000..8da5e7573f6
+--- /dev/null
++++ b/engine/src/flutter/shell/platform/windows/egl/frames_fence.h
+@@ -0,0 +1,68 @@
++// Copyright 2013 The Flutter Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef FLUTTER_SHELL_PLATFORM_WINDOWS_EGL_FRAMES_FENCE_H_
++#define FLUTTER_SHELL_PLATFORM_WINDOWS_EGL_FRAMES_FENCE_H_
++
++#include <d3d11_4.h>
++#include <windows.h>
++#include <wrl/client.h>
++#include <atomic>
++#include <cstdint>
++#include <memory>
++
++#include "flutter/fml/macros.h"
++
++namespace flutter {
++namespace egl {
++
++// ANICEL -- not Flutter's (patch 0015). A fence that passes the number of
++// each frame once the GPU has drawn it -- and so has read every texture the
++// frame shows. A plugin that draws those textures on a GPU queue of its own
++// has THAT QUEUE wait for a frame's number before it draws over what the
++// frame reads (ID3D12CommandQueue::Wait): no thread waits, and none has to be
++// told of a read.
++//
++// It only counts frames. Which of them read a texture last is the plugin's to
++// know: a frame is in |drawn| by the time the raster thread is through with
++// its layer tree.
++class FramesFence {
++ public:
++  // One on |device|, which ANGLE draws by; null where the system has none.
++  //
++  // Asked before any thread but this one draws by |device|: from here on each
++  // call on its context takes the runtime's own lock. ANGLE takes a lock of
++  // its own around the calls it makes -- the raster thread's, and those of the
++  // thread that uploads images -- and the fence's calls are made outside it.
++  static std::unique_ptr<FramesFence> Create(ID3D11Device* device);
++
++  ~FramesFence();
++
++  // The commands that draw a frame are all issued: the fence passes the
++  // frame's number once the GPU is through with them. Raster thread.
++  void FrameDrawn();
++
++  // The fence's NT handle, its owner's: gone with it.
++  HANDLE handle() const { return handle_; }
++
++  // The number of the frame issued last. Any thread.
++  uint64_t drawn() const { return drawn_.load(); }
++
++ private:
++  FramesFence(Microsoft::WRL::ComPtr<ID3D11DeviceContext4> context,
++              Microsoft::WRL::ComPtr<ID3D11Fence> fence,
++              HANDLE handle);
++
++  const Microsoft::WRL::ComPtr<ID3D11DeviceContext4> context_;
++  const Microsoft::WRL::ComPtr<ID3D11Fence> fence_;
++  const HANDLE handle_;
++  std::atomic<uint64_t> drawn_ = 0;
++
++  FML_DISALLOW_COPY_AND_ASSIGN(FramesFence);
++};
++
++}  // namespace egl
++}  // namespace flutter
++
++#endif  // FLUTTER_SHELL_PLATFORM_WINDOWS_EGL_FRAMES_FENCE_H_
+diff --git a/engine/src/flutter/shell/platform/windows/egl/manager.cc b/engine/src/flutter/shell/platform/windows/egl/manager.cc
+index 7d28ec54b21..b037adb99a6 100644
+--- a/engine/src/flutter/shell/platform/windows/egl/manager.cc
++++ b/engine/src/flutter/shell/platform/windows/egl/manager.cc
+@@ -38,6 +38,13 @@ Manager::Manager(GpuPreference gpu_preference) {
+     return;
+   }
+ 
++  // ANICEL -- not Flutter's (patch 0015): made here, before another thread
++  // draws by the device (FramesFence::Create).
++  Microsoft::WRL::ComPtr<ID3D11Device> device;
++  if (GetDevice(device.GetAddressOf())) {
++    frames_fence_ = FramesFence::Create(device.Get());
++  }
++
+   is_valid_ = true;
+ }
+ 
+@@ -260,6 +267,7 @@ void Manager::CleanUp() {
+   EGLBoolean result = EGL_FALSE;
+ 
+   // Needs to be reset before destroying the contexts.
++  frames_fence_.reset();
+   resolved_device_.Reset();
+ 
+   // Needs to be reset before destroying the EGLDisplay.
+diff --git a/engine/src/flutter/shell/platform/windows/egl/manager.h b/engine/src/flutter/shell/platform/windows/egl/manager.h
+index ca44a4b86fe..caae51271b4 100644
+--- a/engine/src/flutter/shell/platform/windows/egl/manager.h
++++ b/engine/src/flutter/shell/platform/windows/egl/manager.h
+@@ -23,6 +23,7 @@
+ 
+ #include "flutter/fml/macros.h"
+ #include "flutter/shell/platform/windows/egl/context.h"
++#include "flutter/shell/platform/windows/egl/frames_fence.h"
+ #include "flutter/shell/platform/windows/egl/surface.h"
+ #include "flutter/shell/platform/windows/egl/window_surface.h"
+ 
+@@ -77,6 +78,10 @@ class Manager {
+   // Gets the |ID3D11Device| chosen by ANGLE.
+   bool GetDevice(ID3D11Device** device);
+ 
++  // ANICEL -- not Flutter's (patch 0015). The fence that passes each frame's
++  // number once the GPU has drawn it; null where the system has none.
++  FramesFence* frames_fence() const { return frames_fence_.get(); }
++
+   // Get the EGL context used to render Flutter views.
+   virtual Context* render_context() const;
+ 
+@@ -132,6 +137,9 @@ class Manager {
+   // The current D3D device.
+   Microsoft::WRL::ComPtr<ID3D11Device> resolved_device_ = nullptr;
+ 
++  // ANICEL -- not Flutter's (patch 0015): see |frames_fence|.
++  std::unique_ptr<FramesFence> frames_fence_;
++
+   FML_DISALLOW_COPY_AND_ASSIGN(Manager);
+ };
+ 
+diff --git a/engine/src/flutter/shell/platform/windows/flutter_windows.cc b/engine/src/flutter/shell/platform/windows/flutter_windows.cc
+index 1cc2da39794..e3efc30d7f0 100644
+--- a/engine/src/flutter/shell/platform/windows/flutter_windows.cc
++++ b/engine/src/flutter/shell/platform/windows/flutter_windows.cc
+@@ -381,6 +381,25 @@ bool FlutterDesktopOutlivesALostGLContext(void) {
+   return true;
+ }
+ 
++// ANICEL -- not Flutter's (patch 0015): egl/frames_fence.h.
++static flutter::egl::FramesFence* FramesFenceOf(
++    FlutterDesktopPluginRegistrarRef registrar) {
++  flutter::egl::Manager* manager = registrar->engine->egl_manager();
++  return manager != nullptr ? manager->frames_fence() : nullptr;
++}
++
++HANDLE FlutterDesktopPluginRegistrarGetFramesFence(
++    FlutterDesktopPluginRegistrarRef registrar) {
++  const flutter::egl::FramesFence* fence = FramesFenceOf(registrar);
++  return fence != nullptr ? fence->handle() : nullptr;
++}
++
++uint64_t FlutterDesktopPluginRegistrarGetFramesDrawn(
++    FlutterDesktopPluginRegistrarRef registrar) {
++  const flutter::egl::FramesFence* fence = FramesFenceOf(registrar);
++  return fence != nullptr ? fence->drawn() : 0;
++}
++
+ void FlutterDesktopResyncOutputStreams() {
+   FILE* unused;
+   if (freopen_s(&unused, "CONOUT$", "w", stdout)) {
+diff --git a/engine/src/flutter/shell/platform/windows/public/flutter_windows.h b/engine/src/flutter/shell/platform/windows/public/flutter_windows.h
+index a757c392ddc..18f345218d2 100644
+--- a/engine/src/flutter/shell/platform/windows/public/flutter_windows.h
++++ b/engine/src/flutter/shell/platform/windows/public/flutter_windows.h
+@@ -402,6 +402,22 @@ FLUTTER_EXPORT UINT FlutterDesktopGetDpiForMonitor(HMONITOR monitor);
+ // no such export, and nothing is drawn there to ask whether a context stands.
+ FLUTTER_EXPORT bool FlutterDesktopOutlivesALostGLContext(void);
+ 
++// ANICEL -- not Flutter's (patch 0015). The NT handle of the fence, shared by
++// D3D11, that passes the number of each frame the engine draws once the GPU
++// has drawn it, and so read every texture the frame shows: for a plugin to
++// have its own GPU queue wait on before it draws over one. The engine's own:
++// it stands while the engine does, and whoever opens it does not close it.
++// Null where the system has none, and where nothing is drawn by the GPU. A
++// plugin asks for both of these by name at run time: a stock engine has
++// neither.
++FLUTTER_EXPORT HANDLE FlutterDesktopPluginRegistrarGetFramesFence(
++    FlutterDesktopPluginRegistrarRef registrar);
++
++// ANICEL -- not Flutter's (patch 0015). The number of the frame drawn last,
++// its commands with the GPU: what the fence above passes last. Any thread.
++FLUTTER_EXPORT uint64_t FlutterDesktopPluginRegistrarGetFramesDrawn(
++    FlutterDesktopPluginRegistrarRef registrar);
++
+ // Reopens stdout and stderr and resysncs the standard library output streams.
+ // Should be called if output is being directed somewhere in the runner process
+ // (e.g., after an AllocConsole call).
