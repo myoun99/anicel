@@ -41,6 +41,10 @@ sealed class ImportLayerSpot {
   /// row — its kind, its label — is asked. Null everywhere else.
   LayerId? get celsOf => null;
 
+  /// Whether the pictures make no row of their own ([celsOf]) — the row they
+  /// are cels of may be one that is not there yet ([CelsBesideSpot]).
+  bool get makesNoRow => celsOf != null;
+
   /// Where the next file of the same drop lands once one [laid] frames
   /// here — one after another, in the pool's order (🗣️F-702-Q3 「고른 것
   /// 전부를 풀의 순서대로 이어 놓기」, Q9 「새 레이어 · 새 컷은 풀 순서대로
@@ -150,6 +154,24 @@ final class BlankCelsSpot extends ImportLayerSpot {
 
   @override
   LayerId get celsOf => layerId;
+}
+
+/// More cels of the row the pictures of [bringer] bring, coming in beside them
+/// (`PiecesOfARow`) — no drop's, and nowhere to land yet: the row, called
+/// [row], is there once they are in, and the pictures are frames of it then
+/// ([RowFramesSpot]).
+final class CelsBesideSpot extends ImportLayerSpot {
+  const CelsBesideSpot(this.bringer, {required this.row});
+
+  final String bringer;
+  final String row;
+
+  @override
+  ImportDestination? get answeredDestination =>
+      ImportDestination.activeCutLayer;
+
+  @override
+  bool get makesNoRow => true;
 }
 
 /// A SOUND let go on an SE row's empty cell: a new block on [layerId] from

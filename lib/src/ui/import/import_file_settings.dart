@@ -109,7 +109,8 @@ class ImportFileSettings {
   final bool intoPool;
 
   /// Whether its pictures go in the blank cels that are waiting for them
-  /// (`rowOfTheBlankCelsOf`), where the open cut has any, rather than in a
+  /// (`rowOfTheBlankCelsOf`), where the open cut has any, or in the ones a
+  /// timesheet coming in with them has (`PiecesOfARow`), rather than in a
   /// layer of their own: 🗣️(판단 = 관제 2026-12-22) 「창에서 「새 레이어」로
   /// 바꿀 수 있다」. Read only where [into] is the open cut.
   final bool fillsBlankCels;
@@ -442,7 +443,7 @@ ImportFileSettings seedImportSettings({
     );
 
 /// Whether the bake question has one answer: pictures that become a row's
-/// cels ([ImportLayerSpot.celsOf]) are that row's own pixels (08-14 「셀에
+/// cels ([ImportLayerSpot.makesNoRow]) are that row's own pixels (08-14 「셀에
 /// 떨어뜨리면 항상 굽기」), and an
 /// expanded PSD IS its pixels — 「one of them baked means all of them are」
 /// (the user's rule). So is a numbered run whose span keeps two pictures
@@ -455,7 +456,7 @@ bool importBakeLocked({
   ImportLayerSpot? spot,
   bool together = false,
 }) =>
-    spot?.celsOf != null ||
+    (spot?.makesNoRow ?? false) ||
     (isPsd && placing && psd == PsdPlaceMode.expand) ||
     (placing && together);
 

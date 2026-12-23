@@ -245,6 +245,21 @@ final class _Press {
     }
   }
 
+  /// The rows of the cut that is open.
+  Set<LayerId> get rowsNow => {
+    for (final row in [...?_session.activeCutOrNull?.layers]) row.id,
+  };
+
+  /// The row of pictures that came into the open cut since it had [before] —
+  /// null where none did.
+  LayerId? rowOfPicturesSince(Set<LayerId> before) =>
+      _session.activeCutOrNull?.layers
+          .where(
+            (row) => !before.contains(row.id) && layerTakesPlacedFrames(row),
+          )
+          .firstOrNull
+          ?.id;
+
   /// A cut made for the first row of [home], a bundle's, to lie under where
   /// that makes none of its own — a sound's.
   void makeTheCutOf(_Home home) {

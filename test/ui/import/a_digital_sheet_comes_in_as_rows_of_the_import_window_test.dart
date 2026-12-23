@@ -1508,6 +1508,320 @@ void main() {
     });
   });
 
+  // 상담 2026-12-22 · 검증/서피스, a real cut of 55 pictures: the first size
+  // took the sheet, and the rest stood a row a picture beside its blank cels.
+  group('🎯a run its pictures\' sizes cut up, with its sheet', () {
+    /// `A1` … as [wide] as each is, one after another in red from 0x10 on.
+    Future<List<String>> sized(
+      WidgetTester tester,
+      Map<String, int> wide, {
+      String folder = 'cut',
+    }) async => (await tester.runAsync(
+      () async => [
+        for (final (index, MapEntry(key: name, value: width))
+            in wide.entries.indexed)
+          await writeSolidPng(
+            await Directory('${temp.path}/$folder').create(recursive: true),
+            '$name.png',
+            rgba: (0x10 + index) << 24 | 0x2233FF,
+            width: width,
+          ),
+      ],
+    ))!;
+
+    Cut timed() => cut('1', [
+      row('A', [('1', 6), ('3', 6), ('2', 6), ('1', 6)]),
+    ]);
+    const timing = ['0+6 1', '6+6 3', '12+6 2', '18+6 1'];
+    const mixed = {'A1': 8, 'A2': 16, 'A3': 8};
+
+    /// The window on [paths] once every size is read — a row for each of the
+    /// [pieces] the sizes cut the pictures in, and one a sheet.
+    Future<EditorSessionManager> brought(
+      WidgetTester tester,
+      List<String> paths, {
+      int pieces = 3,
+      List<Cut>? cuts,
+    }) async {
+      final session = await open(
+        tester,
+        paths,
+        cuts: cuts ?? [cut('1', const [])],
+      );
+      expect(
+        await settleAsync(
+          tester,
+          () =>
+              table(tester).rows.length == pieces + 1 &&
+              table(tester).rows.every((row) => !row.reading),
+          step: const Duration(milliseconds: 50),
+        ),
+        isTrue,
+        reason: '⛔premise: ${table(tester).rows.length} rows',
+      );
+      return session;
+    }
+
+    /// The rows called A of the open cut, each with the red its cels are
+    /// drawn in by their names.
+    List<Map<String?, int>> rowsOfA(EditorSessionManager session) {
+      final open = session.requireActiveCut;
+      final rows = [
+        for (final row in open.layers)
+          if (row.name == 'A') row,
+      ];
+      final first = rows.first;
+      standUpTheCanvasOn(
+        session,
+        session.brushFrameKeyForCut(open, first.id, first.frames.first.id),
+      );
+      return [
+        for (final row in rows)
+          {
+            for (final cel in row.frames)
+              cel.name: redOfCel(session, row.id, cel.id),
+          },
+      ];
+    }
+
+    testWidgets('is one row: every picture in the cel of its number, in one '
+        'undo step — and the window says so, a line a size', (tester) async {
+      final pictures = await sized(tester, mixed);
+      final session = await brought(
+        tester,
+        [...pictures, writeXdts('c001.xdts', timed())],
+        cuts: [
+          cut('1', [
+            row('X', [('1', 24)]),
+          ]),
+        ],
+      );
+      final [first, second, third] = pictures;
+      expect(says(tester, 'into', first), strings.imIntoNewLayer);
+      expect(table(tester).labelOf!(first)!.asked, isTrue);
+      for (final piece in [second, third]) {
+        expect(says(tester, 'into', piece), strings.imIntoBlankCelsOf('A'));
+        expect(table(tester).labelOf!(piece)!.asked, isFalse);
+        expect(says(tester, 'bake', piece), strings.commonOn);
+      }
+      final before = session.repository.requireProject();
+
+      await import(tester);
+      expect(rowsOfA(session), [
+        {'1': 0x10, '2': 0x11, '3': 0x12},
+      ]);
+      expect(blocks(rowA(session.requireActiveCut)), timing);
+      expect(importWarningsButton, findsNothing);
+
+      session.historyManager.undo();
+      expect(session.repository.requireProject(), before);
+      expect(session.historyManager.canUndo, isFalse);
+      session.historyManager.redo();
+      expect(rowsOfA(session), [
+        {'1': 0x10, '2': 0x11, '3': 0x12},
+      ]);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('is one in the cut its folder makes', (tester) async {
+      final pictures = await sized(tester, mixed, folder: 'c007');
+      final session = await brought(
+        tester,
+        [...pictures, writeXdts('c007.xdts', cut('7', timed().layers))],
+        cuts: [cut('1', const [])],
+      );
+      await import(tester);
+      session.selectCut(cutNamed(session, '7').id);
+      expect(rowsOfA(session), [
+        {'1': 0x10, '2': 0x11, '3': 0x12},
+      ]);
+      expect(blocks(rowA(session.requireActiveCut)), timing);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('is one of every cut 겸용 with it, timed in each by its own '
+        'sheet — more pictures than the cut has frames', (tester) async {
+      final pictures = await sized(tester, {
+        ...mixed,
+        for (var number = 4; number < 10; number += 1)
+          'A$number': number.isEven ? 16 : 8,
+      });
+      Cut said(String number, List<(String, int)> cels) => cut(number, [
+        row('A', cels),
+      ], duration: 6);
+      final session = await brought(
+        tester,
+        [
+          ...pictures,
+          writeTdts('both.tdts', [
+            said('12', [
+              for (final number in ['1', '4', '9', '5', '6', '7']) (number, 1),
+            ]),
+            said('57', [('2', 1), ('3', 4), ('8', 1)]),
+          ]),
+        ],
+        pieces: 10,
+        cuts: [cut('12', const [], duration: 6)],
+      );
+      await import(tester);
+      expect(
+        [
+          for (final name in ['12', '57'])
+            blocks(rowA(cutNamed(session, name))).join(' '),
+        ],
+        ['0+1 1 1+1 4 2+1 9 3+1 5 4+1 6 5+1 7', '0+1 2 1+4 3 5+1 8'],
+      );
+      expect(rowsOfA(session), [
+        {
+          for (final (index, name) in '123456789'.split('').indexed)
+            name: 0x10 + index,
+        },
+      ]);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('and its corrections, on no column, are a row a size as '
+        'before', (tester) async {
+      final pictures = await sized(tester, {
+        'A1s': 8,
+        'A2s': 8,
+        'A3s': 16,
+        'A4s': 16,
+      });
+      await brought(
+        tester,
+        [...pictures, writeXdts('c001.xdts', timed())],
+        pieces: 2,
+      );
+      for (final piece in [pictures.first, pictures[2]]) {
+        expect(says(tester, 'into', piece), strings.imIntoNewLayer);
+      }
+    });
+
+    testWidgets('a size is a layer of its own where the person says so, and '
+        'the ones after it go where they went', (tester) async {
+      final pictures = await sized(tester, mixed);
+      final session = await brought(
+        tester,
+        [...pictures, writeXdts('c001.xdts', timed())],
+      );
+      await answer(tester, 'into', pictures[1], 'activeCutLayer');
+      expect(says(tester, 'into', pictures[1]), strings.imIntoNewLayer);
+      expect(
+        says(tester, 'into', pictures[2]),
+        strings.imIntoBlankCelsOf('A'),
+      );
+      await import(tester);
+      expect(rowsOfA(session), unorderedEquals([
+        {'1': 0x10, '3': 0x12, '2': 0},
+        {'2': 0x11},
+      ]));
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('🚨the next brings the row where the first is switched off, or '
+        'is gone when it is asked for', (tester) async {
+      final pictures = await sized(tester, mixed);
+      final sheet = writeXdts('c001.xdts', timed());
+      await brought(tester, [...pictures, sheet]);
+      table(tester).onSwitched!([pictures.first], false);
+      await tester.pump();
+      expect(says(tester, 'into', pictures[1]), strings.imIntoNewLayer);
+      expect(
+        says(tester, 'into', pictures[2]),
+        strings.imIntoBlankCelsOf('A'),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      final session = await brought(tester, [...pictures, sheet]);
+      File(pictures.first).deleteSync();
+      await import(tester);
+      expect(rowsOfA(session), [
+        {'1': 0, '2': 0x11, '3': 0x12},
+      ]);
+      expect(blocks(rowA(session.requireActiveCut)), timing);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('one the sheet has no cel for is said, as of a run of one '
+        'size', (tester) async {
+      final pictures = await sized(tester, {
+        'A1': 8,
+        'A2': 8,
+        'A3': 16,
+        'A4': 16,
+        'A5': 16,
+      });
+      final session = await brought(
+        tester,
+        [
+          ...pictures,
+          writeXdts(
+            'c001.xdts',
+            cut('1', [row('A', [('1', 1), ('3', 1)])], duration: 2),
+          ),
+        ],
+        pieces: 2,
+        cuts: [cut('1', const [], duration: 2)],
+      );
+      await import(tester);
+      expect(rowsOfA(session), [
+        {'1': 0x10, '2': 0x11, '3': 0x12, '4': 0x13, '5': 0x14},
+      ]);
+      final notice = await openImportWarnings(tester);
+      expect(
+        find.descendant(
+          of: notice,
+          matching: find.textContaining(
+            ': A ${strings.exCelCount(3)}',
+            findRichText: true,
+          ),
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('is a row of the sizes left where the first is sent to a cut '
+        'of its own', (tester) async {
+      final pictures = await sized(tester, mixed);
+      final session = await brought(
+        tester,
+        [...pictures, writeXdts('c001.xdts', timed())],
+      );
+      await answer(tester, 'into', pictures.first, 'newCut');
+      expect(says(tester, 'into', pictures[1]), strings.imIntoNewLayer);
+      expect(
+        says(tester, 'into', pictures[2]),
+        strings.imIntoBlankCelsOf('A'),
+      );
+      await import(tester);
+      expect(importWarningsButton, findsNothing);
+      session.selectCut(const CutId('cut-1'));
+      expect(rowsOfA(session), [
+        {'2': 0x11, '3': 0x12},
+      ]);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('is a row a size where its sheet stays out, or has none of a '
+        'size\'s numbers', (tester) async {
+      final pictures = await sized(tester, {...mixed, 'A7': 24, 'A8': 24});
+      final sheet = writeXdts('c001.xdts', timed());
+      await brought(tester, [...pictures, sheet], pieces: 4);
+      expect(says(tester, 'into', pictures[3]), strings.imIntoNewLayer);
+      expect(
+        says(tester, 'into', pictures[1]),
+        strings.imIntoBlankCelsOf('A'),
+      );
+      table(tester).onSwitched!(['$sheet#sheet-1'], false);
+      await tester.pump();
+      for (final picture in pictures.take(4)) {
+        expect(says(tester, 'into', picture), strings.imIntoNewLayer);
+      }
+    });
+  });
+
   testWidgets('a sheet switched off leaves the pictures as they come in '
       'alone', (tester) async {
     final picture = (await tester.runAsync(

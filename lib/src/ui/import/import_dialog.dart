@@ -270,15 +270,32 @@ typedef _Landing = ({
 final class _RowsBeingPlaced {
   _RowsBeingPlaced(
     this.tally, {
-    required this.fills,
+    required this.cels,
     required this.count,
     required this.report,
   });
 
   final _ImportTally tally;
 
-  /// The blank cels a row fills, by its path.
-  final Map<String, BlankCelsSpot> fills;
+  /// The cels a row's pictures are the drawings of, where it makes no row of
+  /// its own, by its path.
+  final Map<String, ImportLayerSpot> cels;
+
+  /// The rows others are cels of ([CelsBesideSpot]), each by the one that is to
+  /// bring it.
+  final Map<String, LayerId> brought = {};
+
+  /// Which of [brought] the row at [path] brings, or is of — null where no
+  /// other is of its row.
+  String? pieceOf(String path) => switch (cels[path]) {
+    CelsBesideSpot(:final bringer) => bringer,
+    _ when _bringers.contains(path) => path,
+    _ => null,
+  };
+  late final Set<String> _bringers = {
+    for (final spot in cels.values)
+      if (spot case CelsBesideSpot(:final bringer)) bringer,
+  };
 
   final int count;
   final void Function(double fraction) report;
@@ -676,10 +693,18 @@ class _ImportDialogState extends State<ImportDialog> {
   /// says nothing of what stands in a bundle.
   ImportLayerSpot? _spotOf(String path) {
     final drop = _bundles.of(path) == null ? widget.spot : null;
-    return _answersFor(path).fillsBlankCels
-        ? _blankCelsFor(path) ?? drop
-        : drop;
+    return _celsItDraws(path) ?? drop;
   }
+
+  /// The cels [path]'s pictures come in as the drawings of, where they make no
+  /// row of their own.
+  ImportLayerSpot? _celsItDraws(String path) =>
+      _answersFor(path).fillsBlankCels ? _celsFor(path) : null;
+
+  /// The cels [path]'s pictures would be the drawings of: blank ones that are
+  /// there, or a timesheet's that comes in with them.
+  ImportLayerSpot? _celsFor(String path) =>
+      _blankCelsFor(path) ?? (_besideOthers ??= _piecesBesideOthers())[path];
 
   /// The answers [path]'s row was given, but for its label ([_labelOf]) — an
   /// untouched one's its seed's ([_seedFor]).
@@ -734,20 +759,78 @@ class _ImportDialogState extends State<ImportDialog> {
   /// for every row of the table asks it.
   BlankCelsWanted<String>? _wantingBlankCels;
 
+  /// The rows whose pictures are more cels of one another piece of their run
+  /// brings ([PiecesOfARow]) — read once a look, as [_wantingBlankCels] is.
+  Map<String, CelsBesideSpot>? _besideOthers;
+
+  Map<String, CelsBesideSpot> _piecesBesideOthers() {
+    final runs = <(int?, List<RunPicture>), Map<String, PicturesOfARow>>{};
+    for (final path in _listedFiles) {
+      if (_namedRunOf(path) case final run?) {
+        if (_onColumnsOfASheet(path) case final pictures?) {
+          (runs[(_bundles.of(path)?.id, run.pictures)] ??= {})[path] = pictures;
+        }
+      }
+    }
+    final beside = <String, CelsBesideSpot>{};
+    for (final run in runs.values) {
+      final pieces = PiecesOfARow(
+        {for (final MapEntry(:key, :value) in run.entries) key: value.frames},
+        comesIn: _fileComesIn,
+        joins: (piece) => _answersFor(piece).fillsBlankCels,
+      );
+      for (final piece in run.keys) {
+        if (pieces.bringerOf(piece) case final bringer?) {
+          beside[piece] = CelsBesideSpot(bringer, row: run[bringer]!.row);
+        }
+      }
+    }
+    return beside;
+  }
+
+  /// [path]'s pictures as they are named ([_framesNamedBy]), where they come in
+  /// as the frames of a row in a cut that is there or its bundle's, and a
+  /// timesheet that comes in with them has any of them on a column — by the
+  /// name the files say, as [_onAColumn] asks it.
+  ///
+  /// ⚠️By the answers the row was given ([_answersFor]): as it stands
+  /// ([_settingsFor]) asks in turn whose cels it draws.
+  PicturesOfARow? _onColumnsOfASheet(String path) {
+    final run = _bringsCels(path) && !_answersFor(path).into.makesItsCut
+        ? _runOf(path)
+        : null;
+    if (run == null) {
+      return null;
+    }
+    final pictures = _framesNamedBy(path);
+    final name = _namesOf(path).rowOf(run);
+    return _sheetRows.written.drawsSomeOf(path, name, pictures.frames)
+        ? pictures
+        : null;
+  }
+
+  /// Whether [path]'s pictures may be the cels of a row: placed, where no drop
+  /// says, and not as the layers of a stack.
+  bool _bringsCels(String path) =>
+      _placing(path) &&
+      _answeredSpot == null &&
+      mediaAssetKindForPath(path) == MediaAssetKind.image &&
+      !(importPathIsPsd(path) && _answersFor(path).psd == PsdPlaceMode.expand);
+
+  /// Lets go of what was read of who draws whose cels.
+  void _readTheCelsAnew() {
+    _wantingBlankCels = null;
+    _besideOthers = null;
+  }
+
   /// The row of the cut they go in whose blank cels [path]'s pictures are the
   /// drawings of ([rowOfTheBlankCelsOf]), and what they are there — where
   /// they are a run or a picture that says its number, no drop put them
   /// elsewhere, and no timesheet comes in with them to be laid on a row of
   /// theirs.
   PicturesOfBlankCels? _wouldFill(String path) {
-    final answers = _answersFor(path);
     final cut = _cutItGoesIn(path);
-    if (cut == null ||
-        !_placing(path) ||
-        _answeredSpot != null ||
-        mediaAssetKindForPath(path) != MediaAssetKind.image ||
-        (importPathIsPsd(path) && answers.psd == PsdPlaceMode.expand) ||
-        _sheetRows.anyToLayWith(path)) {
+    if (cut == null || !_bringsCels(path) || _sheetRows.anyToLayWith(path)) {
       return null;
     }
     final pictures = _framesNamedBy(path);
@@ -1862,7 +1945,9 @@ class _ImportDialogState extends State<ImportDialog> {
   /// picture's — a sound lands on the SE rows, a file only registered lands
   /// nowhere, and pictures that become a row's cels make none.
   bool _asksLabel(String path) =>
-      _placing(path) && _placesPicture(path) && _spotOf(path)?.celsOf == null;
+      _placing(path) &&
+      _placesPicture(path) &&
+      !(_spotOf(path)?.makesNoRow ?? false);
 
   /// [edit] made to the colour label of the rows [keys] that are asked one,
   /// each on its own ([LayerMarkEdit]) — and, where the list's switch keeps
@@ -2426,12 +2511,12 @@ class _ImportDialogState extends State<ImportDialog> {
     // Who fills what is said before any is placed: one placed first is a row
     // of the name, drawn, and the next would be none of the blank one's. By
     // the runs as they are measured now, no frame shown since.
-    _wantingBlankCels = null;
+    _readTheCelsAnew();
     _bundleRows.look();
     final from = waited ? waitShare : 0.0;
     final batch = _RowsBeingPlaced(
       tally,
-      fills: {for (final path in paths) path: ?_blankSpotOf(path)},
+      cels: {for (final path in paths) path: ?_celsItDraws(path)},
       count: paths.length,
       report: (fraction) => report(runShare(fraction, from: from, to: 1)),
     );
@@ -2523,15 +2608,9 @@ class _ImportDialogState extends State<ImportDialog> {
     return there;
   }
 
-  /// The blank cels [path]'s pictures fill, where they do.
-  BlankCelsSpot? _blankSpotOf(String path) => switch (_spotOf(path)) {
-    final BlankCelsSpot blank => blank,
-    _ => null,
-  };
-
   /// The row of [path] placed where [press] has it go ([_Press.homeOf]) — or
-  /// on the blank cels of a row there, where [placing] has it fill some —
-  /// telling [within] how far it is.
+  /// as cels of a row there, where [placing] has it be some — telling [within]
+  /// how far it is.
   Future<void> _placeRow(
     _Press press,
     String path,
@@ -2539,7 +2618,6 @@ class _ImportDialogState extends State<ImportDialog> {
     void Function(double) within,
   ) async {
     final settings = _settingsFor(path);
-    final blank = placing.fills[path];
     final home = press.homeOf(
       path,
       settings,
@@ -2551,6 +2629,17 @@ class _ImportDialogState extends State<ImportDialog> {
       press.makeTheCutOf(home);
       at = press.open(home);
     }
+    // The one that was to bring its row may not have come: it does then.
+    final piece = placing.pieceOf(path);
+    final before = press.rowsNow;
+    final cels = switch (placing.cels[path]) {
+      CelsBesideSpot() => switch (placing.brought[piece]) {
+        // Wherever on it: the timesheet they came with times it anew.
+        final row? => RowFramesSpot(layerId: row, frameIndex: 0),
+        null => null,
+      },
+      final there => there,
+    };
     final drop = press.spot;
     await _placeOneFile(
       path,
@@ -2560,7 +2649,7 @@ class _ImportDialogState extends State<ImportDialog> {
           ? null
           : (
               session: press.session,
-              spot: blank ?? at.spot,
+              spot: cels ?? at.spot,
               settings: home is! _InItsBundle
                   ? settings
                   : (await _onTheClockOf(press.session, path, settings))
@@ -2572,9 +2661,14 @@ class _ImportDialogState extends State<ImportDialog> {
             ),
     );
     press.landed(home);
+    if (piece != null && cels == null) {
+      if (press.rowOfPicturesSince(before) case final row?) {
+        placing.brought[piece] = row;
+      }
+    }
     // The next file lands where this one ended (🗣️F-702-Q3 「고른 것 전부를
     // 풀의 순서대로 이어 놓기」).
-    if (drop != null && blank == null && at.spot == drop) {
+    if (drop != null && cels == null && at.spot == drop) {
       press.spot = press.session.importLanding.spotAfter(drop);
     }
   }
@@ -3399,10 +3493,10 @@ class _ImportDialogState extends State<ImportDialog> {
   @override
   Widget build(BuildContext context) {
     // What it shows of the sheets, and of the cels there are to fill, is read
-    // anew, once ([_plan], [_wantingBlankCels]).
+    // anew, once ([_plan], [_readTheCelsAnew]).
     _sheetRows.look();
     _bundleRows.look();
-    _wantingBlankCels = null;
+    _readTheCelsAnew();
     return _inItsRoom(context);
   }
 
@@ -4192,7 +4286,7 @@ class _ImportDialogState extends State<ImportDialog> {
         MediaAssetKind.image || MediaAssetKind.pdf => true,
         _ => false,
       } &&
-      _spotOf(path)?.celsOf == null;
+      !(_spotOf(path)?.makesNoRow ?? false);
 
   /// How many pictures [path]'s row places — its file's, as far as its span
   /// keeps them ([KeptSpan]) — or null while they are not read
@@ -4242,7 +4336,7 @@ class _ImportDialogState extends State<ImportDialog> {
       id: importIntoColumnId,
       label: AppText.strings.imInto,
       values: [
-        if (_files.any((path) => _blankCelsFor(path) != null))
+        if (_files.any((path) => _celsFor(path) != null))
           const _IntoBlankCels(),
         ...ImportDestination.values,
         const _SoundOnSeRows(),
@@ -4254,7 +4348,7 @@ class _ImportDialogState extends State<ImportDialog> {
       // The row whose cels they are, and the cut of the sheet a picture came
       // with, by its name: what a new layer is one of there.
       wordOf: (path, value) => switch (value) {
-        _IntoBlankCels() => switch (_blankCelsFor(path)) {
+        _IntoBlankCels() => switch (_celsFor(path)) {
           final spot? => _spotLabel(spot),
           null => null,
         },
@@ -4269,7 +4363,7 @@ class _ImportDialogState extends State<ImportDialog> {
           ? const _IntoThePool()
           : _landsAsSound(path)
           ? (spot is SeCellSpot ? spot : const _SoundOnSeRows())
-          : _spotOf(path) is BlankCelsSpot
+          : _celsItDraws(path) != null
           ? const _IntoBlankCels()
           : _bundles.of(path) != null
           ? _settingsFor(path).into
@@ -4351,7 +4445,7 @@ class _ImportDialogState extends State<ImportDialog> {
       return [answering];
     }
     return [
-      if (_blankCelsFor(path) != null) const _IntoBlankCels(),
+      if (_celsFor(path) != null) const _IntoBlankCels(),
       ...ImportDestination.inThisProject,
       if (widget.projects != null) ImportDestination.newProject,
       const _IntoThePool(),
@@ -4383,6 +4477,7 @@ class _ImportDialogState extends State<ImportDialog> {
               ?.name ??
           '',
     ),
+    CelsBesideSpot(:final row) => AppText.strings.imIntoBlankCelsOf(row),
     SeCellSpot(:final layerId, :final shownCell) =>
       AppText.strings.imIntoRowCell(
         widget.session.activeTrack.seLayers

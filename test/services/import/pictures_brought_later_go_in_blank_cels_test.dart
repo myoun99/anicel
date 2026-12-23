@@ -197,6 +197,80 @@ void main() {
     );
   });
 
+  group('🎯the pieces a run is cut in by its sizes, with their sheet', () {
+    Map<String, String?> bringers(
+      Map<String, List<String>> pieces, {
+      Set<String> out = const {},
+      Set<String> apart = const {},
+    }) {
+      final asked = <String>[];
+      final row = PiecesOfARow<String>(
+        pieces,
+        comesIn: (piece) {
+          asked.add(piece);
+          return !out.contains(piece);
+        },
+        joins: (piece) => !apart.contains(piece),
+      );
+      final said = {
+        for (var time = 0; time < 3; time += 1)
+          for (final piece in pieces.keys) piece: row.bringerOf(piece),
+      };
+      expect(asked, pieces.keys, reason: 'each asked once, whoever asks');
+      return said;
+    }
+
+    const pieces = {
+      'a': ['1', '2'],
+      'b': ['3'],
+      'c': ['4', '5'],
+    };
+
+    test('are the first\'s row', () {
+      expect(bringers(pieces), {'a': null, 'b': 'a', 'c': 'a'});
+    });
+
+    test('are the next\'s where the first stays out — which is told whose it '
+        'would be', () {
+      expect(bringers(pieces, out: {'a'}), {'a': null, 'b': null, 'c': 'b'});
+      expect(bringers(pieces, out: {'b'}), {'a': null, 'b': 'a', 'c': 'a'});
+      expect(
+        bringers(pieces, out: {'a', 'b', 'c'}),
+        {'a': null, 'b': null, 'c': null},
+      );
+    });
+
+    test('but one said to be a layer of its own is told whose it would be, and '
+        'brings the row where it is the first', () {
+      expect(bringers(pieces, apart: {'b'}), {'a': null, 'b': 'a', 'c': 'a'});
+      expect(bringers(pieces, apart: {'a'}), {'a': null, 'b': 'a', 'c': 'a'});
+    });
+
+    test('🚨and one of a cel that another before it has is a row of its own: '
+        'the one would be over the other', () {
+      expect(
+        bringers({
+          'a': ['1'],
+          'again': ['1', '2'],
+          'b': ['2'],
+        }),
+        {'a': null, 'again': null, 'b': 'a'},
+      );
+      expect(
+        bringers(
+          {
+            'a': ['1'],
+            'apart': ['2'],
+            'b': ['2'],
+          },
+          apart: {'apart'},
+        ),
+        {'a': null, 'apart': 'a', 'b': 'a'},
+        reason: 'one that is a layer of its own takes no cel of theirs',
+      );
+    });
+  });
+
   // 상담 2026-12-22: the LO filled the 원화's cels.
   test('🎯of several that would fill a row, those of the stage its block is a '
       'sheet of do, else of its own, else the first listed\'s — each cel by '

@@ -26,6 +26,15 @@ class _WrittenOnSheets {
             pictures.every((picture) => column.drawn.contains(picture.frame)),
       );
 
+  /// Whether a sheet coming in with the row at [path] has any of [frames] on a
+  /// column called [name].
+  bool drawsSomeOf(String path, String name, List<String> frames) =>
+      _columnsWith(path).any(
+        (column) =>
+            sameRowName(column.name, name) &&
+            frames.any(column.drawn.contains),
+      );
+
   /// Whether a sheet coming in with the row at [path] has a column called
   /// [name]: the pictures of a row called so are found by their numbers.
   bool hasAColumn(String path, String name) =>

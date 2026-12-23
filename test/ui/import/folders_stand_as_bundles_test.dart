@@ -41,6 +41,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/a_session_of_painted_rows.dart';
 import '../../helpers/import_rows.dart';
 import '../../helpers/placed_sound_conform.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
@@ -932,6 +933,50 @@ void main() {
       [for (final row in table(tester).rows) row.inBundle],
       [null, bundle, bundle, bundle],
     );
+  });
+
+  testWidgets('a size of a run moved into another bundle is a row of its own '
+      'there: the rest of the run is another cut\'s', (tester) async {
+    final timed = [
+      row('A', ['1', '2', '3']),
+    ];
+    final mixed = await folder(tester, 'c001', [], sheets: [cut('1', timed)]);
+    await tester.runAsync(() async {
+      for (final (name, width) in [('A1', 8), ('A2', 16), ('A3', 8)]) {
+        await writeSolidPng(Directory(mixed), '$name.png', width: width);
+      }
+    });
+    await open(
+      tester,
+      [
+        mixed,
+        await folder(tester, 'c002', ['B1'], sheets: [cut('2', timed)]),
+      ],
+      cuts: [cut('1'), cut('2')],
+    );
+    expect(
+      await settleAsync(
+        tester,
+        () => table(tester).rows.length == 8,
+        step: const Duration(milliseconds: 50),
+      ),
+      isTrue,
+      reason: '⛔premise, a row a size: ${lines(tester)}',
+    );
+    String placeOf(String name) =>
+        lines(tester).singleWhere((line) => line.contains('$name.png'));
+    final cels = strings.imIntoBlankCelsOf('A');
+    expect(placeOf('A2'), endsWith(cels));
+
+    final second = rowKey(tester, 'A2');
+    table(tester).bundles!.onMoved([second], bundleKey(tester, 1));
+    await settle(tester);
+    expect(
+      table(tester).rows.singleWhere((row) => row.path == second).inBundle,
+      bundleKey(tester, 1),
+    );
+    expect(placeOf('A2'), endsWith(strings.imIntoNewLayer));
+    expect(placeOf('A3'), endsWith(cels));
   });
 
   testWidgets('a switch of a picked row paints, and lifts no row', (
