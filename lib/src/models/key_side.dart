@@ -86,8 +86,8 @@ final class LinearSide extends KeySide {
   String toString() => 'KeySide.linear';
 }
 
-/// [KeySide.auto]'s type: the speed at the key is the one its neighbours'
-/// values imply ([autoSideSpeed]).
+/// [KeySide.auto]'s type: the value goes through the key at the one speed its
+/// neighbours' values imply ([autoSideSpeed]).
 final class AutoSide extends KeySide {
   const AutoSide._();
 
@@ -333,10 +333,15 @@ class KeySidesEdit {
 /// average.
 typedef KeyHandle = ({double influence, double speed});
 
-/// A straight ramp's handle — a third of the way, at the average speed —
+/// A straight ramp's handle — a sixth of the way, at the average speed —
 /// and the handle every side but an ease takes: an auto side with the
 /// speed its neighbours imply put in.
-const KeyHandle linearKeyHandle = (influence: 1 / 3, speed: 1);
+///
+/// 🔬16.667% is the influence After Effects gives a key it was told none
+/// for, straight or smooth (27.0, by script, 2026-12-23), and what a side
+/// meets across its segment bends by it. ↩️A third, as an Easy Ease's is,
+/// till then.
+const KeyHandle linearKeyHandle = (influence: 1 / 6, speed: 1);
 
 /// The handle [side] puts in its segment. [autoSpeed] is read only for an
 /// auto side.
@@ -350,20 +355,27 @@ KeyHandle keyHandleOf(KeySide side, double Function() autoSpeed) =>
       AutoSide() => (influence: linearKeyHandle.influence, speed: autoSpeed()),
     };
 
-/// The speed an auto side moves at through its key, given how far the
-/// neighbour on the key's far side [reach]es along the segment's own line —
-/// in the segment's units (its two keys 0 and 1) per its own length in
-/// time, i.e. the Catmull-Rom tangent over the segment's average speed.
+/// The speed an auto side moves at through its key: the way from the one
+/// neighbour to the other over the time between them, as many times its
+/// segment's average. [reach] is that way, the segment's own 1 — less where
+/// the value turns back past the key; [span] the frames of the segment, and
+/// [beyond] those of the one on the key's other side.
 ///
-/// ⛔Clamped to 0..3: an auto side never overshoots. A key between a rise
-/// and a fall (a negative reach) stops level, and a pull steeper than the
-/// segment can take stops at 3, where the handle sits level with the far
-/// key and the curve stays between the two keys' values. This is the
-/// smooth default the tools ship (Blender's Auto Clamped, Maya's clamped
-/// tangents); I-89 asks only for 「이웃 값이 정하는 속도」, so the clamp is
-/// mine (2026-10-10) — a curve that leaves the two values it joins is what
-/// an ease or a graph handle asks for on purpose.
-double autoSideSpeed(double reach) => reach.clamp(0.0, 3.0).toDouble();
+/// ONE speed either side of the key, so a value that turns there climbs a
+/// little past the key, or falls, and comes back: After Effects' Auto Bezier,
+/// asked of it by script (27.0, 2026-12-23, card
+/// `a-smooth-key-at-a-peak-is-bent`) — 🗣️「그래프 이쪽은 ae쪽이랑 같은게
+/// 우선」 (유저, I-182-Q2).
+///
+/// ↩️Held to 0..3, so that no auto side left the two values it joins — as
+/// Blender's Auto Clamped does, and mine (10-10). Of a key at a peak that
+/// stopped the one side level and left the other rising: a corner on the key
+/// that is to have none.
+double autoSideSpeed(
+  double reach, {
+  required int span,
+  required int beyond,
+}) => reach * span / (span + beyond);
 
 /// Where [handle] stands in its segment's unit square: [leaving], from the
 /// key the segment leaves — (influence, influence · speed); else from the
@@ -395,12 +407,22 @@ KeyHandle keyHandleAt(double x, double y, {required bool leaving}) {
   return (influence: influence, speed: (leaving ? y : 1 - y) / influence);
 }
 
+/// Whether a segment paced by [sides] goes evenly all its way: both of them
+/// at its average speed, their handles on the diagonal however far they
+/// reach.
+bool segmentIsEven(({KeyHandle leaving, KeyHandle arriving}) sides) => [
+  sides.leaving,
+  sides.arriving,
+].every((side) => (side.speed - linearKeyHandle.speed).abs() < 1e-9);
+
 /// How far a segment has come at [x], the fraction of its TIME gone (0..1):
 /// the unit cubic Bézier through (0, 0), the [leaving] key's handle
 /// (`influence`, `influence · speed`), the [arriving] key's handle
 /// (`1 − influence`, `1 − influence · speed`) and (1, 1) — AE's temporal
 /// curve over one segment, its speeds relative to the segment's average.
-/// Two straight ramps' handles lie on the diagonal, so they give x itself.
+/// An even segment gives [x] itself ([segmentIsEven]): a number between two
+/// straight keys is that number and not a hair to one side of it, as solving
+/// the curve for its time would leave it.
 ///
 /// Each influence stays within the segment, so the curve's time runs
 /// forward wherever the two reach; the progress leaves 0..1 only where a
@@ -415,6 +437,9 @@ double segmentProgress(
   }
   if (x >= 1) {
     return 1;
+  }
+  if (segmentIsEven((leaving: leaving, arriving: arriving))) {
+    return x;
   }
   final (x: _, y: y1) = keyHandlePoint(leaving, leaving: true);
   final (x: _, y: y2) = keyHandlePoint(arriving, leaving: false);

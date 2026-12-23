@@ -359,17 +359,18 @@ void main() {
           for (final handle in painter.handlesIn(size))
             if (!eased.contains((handle.frame, handle.leaving))) handle,
         ];
-        // The straight side a third of the way at the average speed; the
-        // smooth one, its neighbours turning back at it, level. A speed
-        // graph lays the reach on half its segment.
+        // Each a sixth of the way: the straight side at the average speed,
+        // the smooth one at its neighbours' — from 30 to 40 across both its
+        // ways, up through a value that came down to it. A speed graph lays
+        // the reach on half its segment.
         expect(
           [
             for (final handle in made)
               readOf(handle.at, Axis.horizontal).time,
           ],
           switch (mode) {
-            LaneGraphMode.value => [closeTo(8, 1e-9), closeTo(10, 1e-9)],
-            LaneGraphMode.speed => [closeTo(7, 1e-9), closeTo(11, 1e-9)],
+            LaneGraphMode.value => [closeTo(7, 1e-9), closeTo(11, 1e-9)],
+            LaneGraphMode.speed => [closeTo(6.5, 1e-9), closeTo(11.5, 1e-9)],
           },
         );
         final range = painter.fits.values.single.ranges.single;
@@ -380,8 +381,8 @@ void main() {
           Axis.horizontal,
         );
         final (from, to) = switch (mode) {
-          LaneGraphMode.value => (30 - 20 / 3, 10.0),
-          LaneGraphMode.speed => (-20 / 6, 0.0),
+          LaneGraphMode.value => (30 - 20 / 6, 10 - 10 / 12),
+          LaneGraphMode.speed => (-20 / 6, 10 / 12),
         };
         expect(made.first.at.dy, closeTo(acrossAt(from), 1e-9));
         expect(made.last.at.dy, closeTo(acrossAt(to), 1e-9));
@@ -948,18 +949,56 @@ void main() {
       // 18's side comes after a hold, whose line lies still to the jump.
       for (final handle in painter.handlesIn(size).take(2)) {
         final (:from, :to) = handle.frames;
-        final drawn = laneGraphSpeedAt(
-          curve,
-          handle.frame.toDouble(),
-          from: from,
-          to: to,
-        );
-        expect(
-          readOf(handle.key, Axis.horizontal).across,
-          closeTo(acrossAt(painter, drawn), 0.5),
-          reason: '${handle.frame}',
-        );
+        double drawnAt(double time) =>
+            laneGraphSpeedAt(curve, time, from: from, to: to);
+        final key = readOf(handle.key, Axis.horizontal).across;
+        // Read off the line a step inside its stretch, and on the key.
+        for (final (time, near) in [
+          (handle.frame + (handle.leaving ? 0.01 : -0.01), 1.0),
+          (handle.frame.toDouble(), 1e-6),
+        ]) {
+          expect(
+            key,
+            closeTo(acrossAt(painter, drawnAt(time)), near),
+            reason: '$time',
+          );
+        }
       }
+    });
+
+    // Card `a-smooth-key-at-a-peak-is-bent` (검증/서피스 12-23).
+    test('🚨a smooth key at a peak is marked once: it is come to and left at '
+        'one speed, as high as both its handles', () {
+      final peak = withTrack(
+        TransformTrack.empty().copyWith(
+          rotation: PropertyTrack<double>()
+              .withKey(0, 0)
+              .withKey(
+                6,
+                90,
+                incoming: KeySide.auto,
+                outgoing: KeySide.auto,
+              )
+              .withKey(11, 40),
+        ),
+      );
+      final painter = speedOf(
+        lineOf('rotation', on: peak),
+        picks: picked(6, 7),
+      );
+      final marks = [
+        for (final key in painter.keysIn(size))
+          if (key.frame == 6) readOf(key.at, Axis.horizontal).across,
+      ];
+      expect(marks, [closeTo(acrossAt(painter, 40 / 11), 1e-6)]);
+      final handles = [
+        for (final handle in painter.handlesIn(size))
+          if (handle.frame == 6) readOf(handle.at, Axis.horizontal).across,
+      ];
+      expect(handles, [
+        closeTo(marks.single, 1e-6),
+        closeTo(marks.single, 1e-6),
+      ]);
     });
 
     test('a point\'s average is how far it walks its path over the frames '
@@ -1026,6 +1065,19 @@ void main() {
           readOf(handles.first.at, Axis.horizontal).across,
           closeTo(acrossAt(painter, (80 + 60) / 16), 1e-9),
         );
+        final marks = [
+          for (final key in painter.keysIn(size))
+            (key.frame, readOf(key.at, Axis.horizontal).across),
+        ];
+        // Four sevenths of the way in: past frame 9, the nearest it stands.
+        expect([for (final (frame, _) in marks) frame], [0, 9, 16]);
+        for (final (frame, across) in marks) {
+          expect(
+            across,
+            closeTo(acrossAt(painter, (80 + 60) / 16), 1),
+            reason: 'as fast by $frame as all along the run',
+          );
+        }
       });
     }
 
@@ -1153,7 +1205,7 @@ void main() {
         picks: picked(0, 1),
       );
       final range = painter.fits.values.single.ranges.single;
-      expect(range.low, lessThan(-5));
+      expect(range.low, closeTo(-5, 1e-9), reason: 'as fast as it falls');
       expect(range.high, 0, reason: 'it never rises: still is at the top');
       final handle = painter.handlesIn(size).single;
       expect(
@@ -1257,21 +1309,23 @@ void main() {
         for (final key in painter.keysIn(size))
           (key.frame, readOf(key.at, Axis.horizontal)),
       ];
-      expect([for (final (frame, _) in marks) frame], [0, 6, 6, 12, 18]);
+      expect([for (final (frame, _) in marks) frame], [0, 6, 6, 12, 12, 18]);
       for (final (index, speed) in [
         (0, 0.0),
         (1, 5.0),
         (2, -20 / 6),
-        // Smooth where the numbers turn back, and held after: still.
-        (3, 0.0),
-        // Come to at the end of a hold, which goes nowhere.
+        // Smooth: at the pace from 30 to 40 across its two ways; and held
+        // after, still.
+        (3, 10 / 12),
         (4, 0.0),
+        // Come to at the end of a hold, which goes nowhere.
+        (5, 0.0),
       ]) {
         final (frame, at) = marks[index];
         expect(at.time, closeTo(frame, 1e-9), reason: '$index');
         expect(
           at.across,
-          closeTo(acrossAt(painter, speed), 1),
+          closeTo(acrossAt(painter, speed), 1e-6),
           reason: '$index',
         );
       }
@@ -1346,10 +1400,17 @@ void main() {
         );
         expect(one(rowOf(const EaseSide(), const EaseSide())), isTrue);
         expect(one(rowOf(KeySide.auto, KeySide.auto)), isTrue);
+        for (final last in [4000.0, 10.0]) {
+          expect(
+            one(rowOf(KeySide.auto, KeySide.auto, last: last)),
+            isTrue,
+            reason: 'however steep its other way, or turned back: $last',
+          );
+        }
         expect(
-          one(rowOf(KeySide.auto, KeySide.auto, last: 4000)),
+          one(rowOf(KeySide.auto, KeySide.auto, last: 30)),
           isTrue,
-          reason: 'though too steep a pull holds the two apart',
+          reason: 'though a way that goes nowhere shows no speed',
         );
         expect(
           one(rowOf(KeySide.linear, KeySide.linear)),

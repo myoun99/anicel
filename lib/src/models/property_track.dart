@@ -114,22 +114,32 @@ class PropertyKey<T> {
 }
 
 /// What the values of a track are to its resolver: how to stand between
-/// two of them ([lerp]) and where a third falls on the way from one to the
-/// other ([inverseLerp] — the first 0, the second 1), which is how an auto
-/// side reads its neighbours. One object, so the two answers cannot come
-/// from different spaces.
+/// two of them ([lerp]), and how an auto side reads its neighbours — by
+/// where a third falls on the way from one to the other ([inverseLerp] — the
+/// first 0, the second 1), or by how far apart two are ([distance]). One
+/// object, so the answers cannot come from different spaces.
 class KeyValueSpace<T> {
   const KeyValueSpace({
     required this.lerp,
-    required this.inverseLerp,
+    this.inverseLerp,
+    this.distance,
     this.walk,
   });
 
   final T Function(T a, T b, double t) lerp;
 
   /// Where [value] falls along the line from [a] to [b] — 0 when the two
-  /// are one value and there is no line to fall on.
-  final double Function(T a, T b, T value) inverseLerp;
+  /// are one value and there is no line to fall on. Null in a lane whose
+  /// speed is a [distance], and where no third value has a place at all: a
+  /// flag's, a mask's outline's — an auto side goes there at its segment's
+  /// own speed, as After Effects' does through a key of a mask's path.
+  final double Function(T a, T b, T value)? inverseLerp;
+
+  /// How far [a] is from [b], in a lane whose speed is how far its value
+  /// goes, whichever way — a colour's, as After Effects paces one. Null where
+  /// a value goes up and down its line, a speed with a sign. A lane that
+  /// walks a path ([walk]) goes as far as the path is long.
+  final double Function(T a, T b)? distance;
 
   /// The walk along the segment from the key at frame `from` to the key at
   /// frame `to` of [keys], where the values walk a path the keys shape (a
@@ -207,6 +217,9 @@ final class _RunWalk<T> {
     return segments[index].at(share <= 0 ? 0 : (progress - from) / share);
   }
 }
+
+/// The way from one timed key to the next: the frames the two stand on.
+typedef _Way = ({int from, int to});
 
 /// The pace of a way between two fixed keys: the leaving side of the one
 /// and the arriving side of the other, as handles ([segmentProgress]).
@@ -338,7 +351,9 @@ final class _TrackTime<T> {
   /// [PropertyTrack.paceFrom].
   ({int to, KeyPace pace})? paceFrom(int from, KeyValueSpace<T> space) {
     final roves = space.walk != null && _anyRoving;
-    final to = _timedKeyAfter(from, roves: roves);
+    final to = _keepsItsTime(from, roves: roves)
+        ? _timedKeyAfter(from, roves: roves)
+        : null;
     return to == null
         ? null
         : (to: to, pace: _paceBetween(from, to, space, roves: roves));
@@ -387,8 +402,8 @@ final class _TrackTime<T> {
   /// The pace of the way from the timed key at [from] to the next, at
   /// [to]: the leaving side of the one — straight where it holds, which a
   /// hold's run is placed by ([rovingTimes]) — and the arriving side of the
-  /// other. An auto side reads the timed keys either side of the way, how
-  /// far along it they stand.
+  /// other. An auto side reads the way on its key's other side as well
+  /// ([_reachThrough]).
   KeyPace _paceBetween(
     int from,
     int to,
@@ -397,8 +412,18 @@ final class _TrackTime<T> {
   }) {
     final start = keys[from]!;
     final end = keys[to]!;
-    final span = to - from;
-    double along(T value) => space.inverseLerp(start.value, end.value, value);
+    double through(_Way beyond) => switch (_reachThrough(
+      (from: from, to: to),
+      beyond,
+      space,
+    )) {
+      final reach? => autoSideSpeed(
+        reach,
+        span: to - from,
+        beyond: beyond.to - beyond.from,
+      ),
+      null => linearKeyHandle.speed,
+    };
     final leaving = start.outgoing;
     return (
       leaving: leaving is KeySide
@@ -406,18 +431,43 @@ final class _TrackTime<T> {
               final before = _timedKeyBefore(from, roves: roves);
               return before == null
                   ? linearKeyHandle.speed
-                  : autoSideSpeed(
-                      (1 - along(keys[before]!.value)) * span / (to - before),
-                    );
+                  : through((from: before, to: from));
             })
           : linearKeyHandle,
       arriving: keyHandleOf(end.incoming, () {
         final after = _timedKeyAfter(to, roves: roves);
         return after == null
             ? linearKeyHandle.speed
-            : autoSideSpeed(along(keys[after]!.value) * span / (after - from));
+            : through((from: to, to: after));
       }),
     );
+  }
+
+  /// How far [way] and the one [beyond] a key of its own go together, [way]
+  /// itself 1 ([autoSideSpeed]): along the line of [way] where a value goes
+  /// up and down it, else as far as the two are long. Null where the values
+  /// have neither.
+  double? _reachThrough(_Way way, _Way beyond, KeyValueSpace<T> space) {
+    final own = _lengthOf(way, space);
+    if (own != null) {
+      return own <= 0 ? null : 1 + _lengthOf(beyond, space)! / own;
+    }
+    final ahead = beyond.from == way.to;
+    final along = space.inverseLerp?.call(
+      keys[way.from]!.value,
+      keys[way.to]!.value,
+      keys[ahead ? beyond.to : beyond.from]!.value,
+    );
+    return along == null || ahead ? along : 1 - along;
+  }
+
+  /// How long [way] is, in a lane whose speed is how far its value goes —
+  /// null in one whose speed has a sign.
+  double? _lengthOf(_Way way, KeyValueSpace<T> space) {
+    if (space.walk case final walk?) {
+      return _walkFrom(way.from, way.to, walk).length;
+    }
+    return space.distance?.call(keys[way.from]!.value, keys[way.to]!.value);
   }
 
   /// The way from the timed key at [from] to the next, at [to], through
@@ -888,7 +938,8 @@ class PropertyTrack<T> {
   /// The pace of the way from the key at [from] — one that keeps its time
   /// — to the next that does, at [to]: the leaving side of the one and the
   /// arriving side of the other as handles, an auto side's speed read off
-  /// the keys either side ([segmentProgress]). Null after the last key.
+  /// the keys either side ([segmentProgress]). Null after the last key, and
+  /// from a roving one, which is passed at its run's pace.
   ({int to, KeyPace pace})? paceFrom(int from, KeyValueSpace<T> space) =>
       _time.paceFrom(from, space);
 

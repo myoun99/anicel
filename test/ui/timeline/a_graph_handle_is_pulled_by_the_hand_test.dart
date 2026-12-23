@@ -332,7 +332,7 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       final written = arriving() as EaseSide;
-      expect(written.influence, greaterThan(EaseSide.easeInfluence));
+      expect(written.influence, greaterThan(linearKeyHandle.influence));
       expect(written.speed, isNot(closeTo(1, 0.1)));
       expect(_leaving(s), const EaseSide(), reason: 'the other key stands');
 

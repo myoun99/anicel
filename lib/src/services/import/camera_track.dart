@@ -559,7 +559,7 @@ final class _LaneKeys<T> {
       ],
       shares: [
         for (var index = from + 1; index < to; index += 1)
-          lane.space.inverseLerp(start, end, values[index]),
+          lane.space.inverseLerp!(start, end, values[index]),
       ],
     ).sides();
     return (leaving: leaving, arriving: arriving, bend: null);

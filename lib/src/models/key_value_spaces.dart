@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'canvas_point.dart';
 import 'key_path_walk.dart';
 import 'property_track.dart';
@@ -36,25 +38,19 @@ const KeyValueSpace<CanvasPoint> pathKeySpace = KeyValueSpace(
 /// An ARGB colour's [KeyValueSpace], channel by channel like [lerpArgb].
 const KeyValueSpace<int> argbKeySpace = KeyValueSpace(
   lerp: lerpArgb,
-  inverseLerp: _inverseLerpArgb,
+  distance: _argbDistance,
 );
 
 /// A boolean's [KeyValueSpace]: it never tweens ([lerpHold]), so no
 /// value falls between two keys.
-const KeyValueSpace<bool> boolHoldKeySpace = KeyValueSpace(
-  lerp: lerpHold,
-  inverseLerp: _nothingBetween,
-);
+const KeyValueSpace<bool> boolHoldKeySpace = KeyValueSpace(lerp: lerpHold);
 
 /// A menu's [KeyValueSpace]: the number of the word it holds, which never
 /// tweens either ([lerpHold]) — 🗣️I-132-Q6 (유저 2026-10-27): 「값이 메뉴,
 /// 키프레임은 계단」. In the space, not in the keys' sides, so keys pasted
 /// in from a number lane step all the same. An effect's flag, 1 or 0, walks
 /// in it too (`EffectParameterUnit.flag`).
-const KeyValueSpace<double> menuKeySpace = KeyValueSpace(
-  lerp: lerpHold,
-  inverseLerp: _nothingBetween,
-);
+const KeyValueSpace<double> menuKeySpace = KeyValueSpace(lerp: lerpHold);
 
 /// ARGB interpolation, channel by channel (R5 #7 — the first colour lanes).
 ///
@@ -84,18 +80,12 @@ int lerpArgb(int a, int b, double t) {
 /// properties do.
 T lerpHold<T>(T a, T b, double t) => a;
 
-/// [lerpArgb] undone: [value]'s channels projected onto the line from [a]
-/// to [b].
-double _inverseLerpArgb(int a, int b, int value) {
-  var along = 0.0;
-  var length = 0.0;
+/// How far [a] is from [b], their channels together.
+double _argbDistance(int a, int b) {
+  var squares = 0.0;
   for (final shift in const [24, 16, 8, 0]) {
-    final from = (a >> shift) & 0xFF;
-    final step = ((b >> shift) & 0xFF) - from;
-    along += (((value >> shift) & 0xFF) - from) * step;
-    length += step * step;
+    final step = ((b >> shift) & 0xFF) - ((a >> shift) & 0xFF);
+    squares += step * step;
   }
-  return length == 0 ? 0 : along / length;
+  return math.sqrt(squares);
 }
-
-double _nothingBetween<T>(T a, T b, T value) => 0;

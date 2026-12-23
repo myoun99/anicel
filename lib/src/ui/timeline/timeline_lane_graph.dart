@@ -2283,20 +2283,62 @@ LaneGraphRange _spared(double low, double high) {
 
 /// How fast [curve] moves at [time] — per frame, as AE's speed graph plots
 /// it (I-89 ③ 속도) — read inside the stretch between its keys on [from]
-/// and [to]: a step ahead, and never on [to] itself, where a hold jumps.
-/// One number goes up or down, and its speed says which ([_laneGraphGone]);
-/// several move as one: at the speed of the point they make, a position's
-/// along its path (I-89-Q5 B — AE's one line for a point).
+/// and [to]: a step ahead, and never on [to] itself, where a hold jumps;
+/// and on either of the two, as fast as that key's side says
+/// ([_laneGraphSpeedBy]). One number goes up or down, and its speed says
+/// which ([_laneGraphGone]); several move as one: at the speed of the point
+/// they make, a position's along its path (I-89-Q5 B — AE's one line for a
+/// point).
+///
+/// ↩️A step short of the key it comes to, too: a side that reaches a frame
+/// back turns so late that the mark stood pixels off its handle, and a
+/// smooth key's two apart (card `a-smooth-key-at-a-peak-is-bent`).
 double laneGraphSpeedAt(
   LaneCurve curve,
   double time, {
   required int from,
   required int to,
 }) {
+  if (time <= from || time >= to) {
+    final by = _laneGraphSpeedBy(
+      curve,
+      (from: from, to: to),
+      leaving: time <= from,
+    );
+    if (by != null) {
+      return by;
+    }
+  }
   final at = time.clamp(from.toDouble(), to - 2 * _laneGraphSpeedStep);
   return _laneGraphGone(curve.at(at), curve.at(at + _laneGraphSpeedStep)) /
       _laneGraphSpeedStep;
 }
+
+/// How fast [curve] goes by a key either end of [span], [leaving] the first
+/// or coming to the last: its side's speed ([KeyHandle.speed]) of the
+/// average there. Null where no key's side paces the span by itself: held,
+/// or one of a run through roving keys.
+double? _laneGraphSpeedBy(
+  LaneCurve curve,
+  ({int from, int to}) span, {
+  required bool leaving,
+}) {
+  if (curve.sides[span.from]?.outgoing is! KeySide) {
+    return null;
+  }
+  return switch (curve.pace(span.from)) {
+    (:final to, :final pace) when to == span.to =>
+      _laneGraphSpeedOf(curve, leaving ? pace.leaving : pace.arriving) *
+          _laneGraphAverageSpeed(curve, span),
+    _ => null,
+  };
+}
+
+/// [side]'s speed as a speed graph of [curve] plots it, of its segment's
+/// average: which way it goes too, where the graph says so
+/// ([_laneGraphTellsTheWay]).
+double _laneGraphSpeedOf(LaneCurve curve, KeyHandle side) =>
+    _laneGraphTellsTheWay(curve) ? side.speed : side.speed.abs();
 
 /// How far a line has gone from one reading to another ([LaneCurve.at]):
 /// one number by as much as it rose, less than nothing where it fell;
@@ -2373,7 +2415,8 @@ List<double> _laneGraphKeySpeeds(
   ];
   return switch (speeds) {
     [] => const [0],
-    // Read a step short of the key on one side and on it on the other.
+    // A roving key's, read a step short of it on one side and on it on the
+    // other.
     [final into, final out]
         when (into - out).abs() <=
             _laneGraphOneSpeed * (range.high - range.low) =>
@@ -2383,8 +2426,8 @@ List<double> _laneGraphKeySpeeds(
 }
 
 /// How far apart, of a speed graph's whole height, two speeds read by a key
-/// may stand and be one: more than reading the one a step short of the key
-/// leaves, and less than a mark's own height.
+/// may stand and be one: more than reading a roving key's one a step short
+/// of it leaves, and less than a mark's own height.
 const double _laneGraphOneSpeed = 0.01;
 
 /// The speeds [curve] is fitted to across a speed graph: from the fastest
@@ -2795,8 +2838,8 @@ bool laneGraphSidesAreOne(LaneGraphHandle handle, LaneGraphHandle twin) {
   if (sides.incoming is LinearSide || sides.outgoing is LinearSide) {
     return false;
   }
-  // A smooth key is one by what it is, though its two sides stop short of
-  // too steep a pull apart ([autoSideSpeed]).
+  // A smooth key is one by what it is, though a way beside it that goes
+  // nowhere shows none of its speed.
   if (sides.incoming is AutoSide && sides.outgoing is AutoSide) {
     return true;
   }
@@ -3428,9 +3471,8 @@ double _laneGraphAverageSpeed(LaneCurve curve, ({int from, int to}) span) {
 /// leans toward it. ↩️Every ease wore its handles always. ⛔A straight key's
 /// is this app's own: AE shows none, and pulls it out of the key another way
 /// (유저 2026-12-20, a-linear-keys-handle-is-pulled-out-in-the-graph).
-/// ⚠️Mine: a third of the way along, where this app's straight side stands
-/// and Easy Ease reaches; and where a frame stands between the two keys —
-/// with none there is nothing to bend, and the handle would lie on its key.
+/// ⚠️Mine: only where a frame stands between the two keys — with none there
+/// is nothing to bend, and the handle would lie on its key.
 List<({KeyHandle bend, bool leaving})> _laneGraphBendsOf(
   LaneCurve curve,
   ({int from, int to, KeyPace pace}) segment,
@@ -3500,9 +3542,7 @@ Iterable<_LaneGraphTip> _laneGraphTips(
         if (!_laneGraphTakesHandle(line, span, frame, along)) {
           continue;
         }
-        final speed = _laneGraphTellsTheWay(curve)
-            ? bend.speed
-            : bend.speed.abs();
+        final speed = _laneGraphSpeedOf(curve, bend);
         final (handle, key) = switch (mode) {
           LaneGraphMode.value => (point.y, end),
           LaneGraphMode.speed => (speed, speed),

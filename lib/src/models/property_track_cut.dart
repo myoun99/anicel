@@ -328,8 +328,13 @@ final class _Cut<T> {
   ({KeyPace pace, double progress})? _halfOf(_Way way, _Side side) {
     final (:from, :to) = way;
     final pace = track.paceFrom(from, space)!.pace;
+    final gone = (side.at - from) / (to - from);
+    if (segmentIsEven(pace)) {
+      // Either half goes as the whole does, whatever its sides reach.
+      return (pace: pace, progress: gone);
+    }
     final time = segmentCurveParameter(
-      (side.at - from) / (to - from),
+      gone,
       leaving: pace.leaving,
       arriving: pace.arriving,
     );

@@ -1671,8 +1671,13 @@ final _bodies = cloneBodies('lib');
 /// gone, none added — `_CameraSizeDialogState.build |
 /// _CanvasSizeDialogState.build` (81%): the two size windows are one
 /// (`SizeWindow`).
+///
+/// 185 → 184 (2026-12-23, a-smooth-key-passes-at-one-speed). 🔬
+/// `near_clones.dart --top 2000` on the lane over master (`3930452c7`): one
+/// gone, none added — `_TrackTime.paceFrom | _TrackTime.wayFrom`: a roving
+/// key has no pace of its own, and the pace asks that first.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 185;
+  const ceiling = 184;
 
   test(
     'near-miss copies across bodies do not grow past their count',
