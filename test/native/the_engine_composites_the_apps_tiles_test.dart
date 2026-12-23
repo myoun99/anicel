@@ -889,6 +889,14 @@ void main() {
     }
   });
 
+  /// Four tables as `tables.wgsl` reads them, each entry as [channels] say
+  /// what a byte comes out as.
+  List<int> tablesOf(List<int Function(int at)> channels) => [
+    for (final channel in channels)
+      for (var at = 0; at < 256; at += 2)
+        channel(at) | channel(at + 1) << 16,
+  ];
+
   // Every number each call of a chain takes reaches its op: the crate pins
   // that a plan built call by call composites as one built in Rust
   // (abi/tests.rs), this the calls Dart makes, every field of them read
@@ -980,6 +988,38 @@ void main() {
         [screen, 1, 1, 32768, 1, 0x20c0ff, 0xff4010, 384, 13107, 30000],
         back: 1,
       )
+      // Red turned over, green deepened, blue lifted, and what is clear
+      // shown on the paper.
+      ..chainTables(
+        closeChain,
+        tablesOf([
+          (at) => 65535 - 257 * at,
+          (at) => at * at,
+          (at) => 9000 + 200 * at,
+          (at) => 6000 + 233 * at,
+        ]),
+        paper: (10, 5, 300, 121),
+      )
+      // Out from a point past the left, a third of what lies under it kept.
+      ..chainGradient(closeChain, const [
+        -2560, 9000, 60000, 20000, 0x3c1ef0, 0x10ff80, 1, 21845, //
+      ])
+      ..chainNoise(closeChain, const [90, 20000, 1])
+      // What it casts, up and to the right, and it over that.
+      ..chainCast(
+        closeChain,
+        colour: 0x204060,
+        share: 50000,
+        right: 7,
+        down: -5,
+      )
+      ..chainGlow(
+        closeChain,
+        const [GpuBlend.alone, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000],
+        back: 1,
+      )
+      // The grain under what the two make between two levels.
+      ..chainChoke(closeChain, low: 60, high: 180, back: 2)
       ..chainMix(closeChain, 40000, head: true)
       ..open();
     threeTileRow(
