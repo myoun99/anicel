@@ -1570,7 +1570,15 @@ void main() {
   /// (five) is `openingArc` again, told a landing's press, the first sample
   /// past it and the next. 🔬`clean_code_diff` over master (`b81c29fa1`)
   /// names that one gone and none added.
-  const wideSignatures = 496;
+  ///
+  /// 496 → 497 on 2026-12-24, one named (F-746): `typeOnTheNumberPad`
+  /// (five) — the pad opened for a number in a box of its own, by a
+  /// window's field and a colour channel's cell. They spelled its field's
+  /// key, its keyboard and what it takes each for itself; what is left is
+  /// what each says of its number: where, its key, its text, what it takes
+  /// and who hears it. 🔬`clean_code_diff` over master (`b81c29fa1`)
+  /// names that one added and nothing gone.
+  const wideSignatures = 497;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
