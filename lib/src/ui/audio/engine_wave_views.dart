@@ -41,17 +41,27 @@ typedef EngineWaveAxis = ({
 /// engine asks it here: a row's tile, the viewer's face, the offset strip,
 /// the viewer's page.
 ///
+/// 🚨A SOUND LIES EVENLY BETWEEN ITS OWN TWO EDGES — from where its first
+/// frame starts to where its last one ends, as `WaveformPainter` is given it
+/// everywhere — so no frame of it stands a pixel off its cell, and each
+/// picture that shows a part of it shows the same. A frame's own width says
+/// nothing of the next: a cell is its zoom's give or take a pixel
+/// (`timelineFrameEdge`). ↩️A picture stepped by the width of its FIRST
+/// frame: 🔬at 80 % one is 7 or 8 pixels where the zoom's is 7.67, and by a
+/// tile's end a sound stood up to five frames off its own, was drawn twice
+/// where two tiles met, or not at all (card a-waveform-drifts-from-its-
+/// sound-between-whole-pixel-zooms, 검증/서피스 2026-12-23).
+///
 /// Reckoned from the later of the picture's first frame and the sound's, a
-/// whole frame into the file there: a column stands on a frame edge the
-/// picture holds, so a pixel's rounding never builds up along a sound
-/// longer than the picture. ↩️Each place reckoned its own view — the row's
-/// tile this way, the viewer's page from its first column — the same
-/// arithmetic twice and about to be four times (CLAUDE.md 절대명령 1).
+/// whole frame into the file there. ↩️Each place reckoned its own view —
+/// the row's tile this way, the viewer's page from its first column — the
+/// same arithmetic twice and about to be four times (CLAUDE.md 절대명령 1).
 ///
 /// A frame's pixels are the q8 the pass steps by, whose rounding builds up
 /// frame after frame: where the frames a view runs would carry it past half
 /// a device pixel — a whole file across a viewer's row, 43,200 frames for
-/// half an hour — the band is reckoned afresh, a view at a time.
+/// half an hour — the band is reckoned afresh, a view at a time, each from
+/// the column the one before it ends on.
 List<GpuWaveView> engineWaveViewsOf(
   EngineWaveSound sound, {
   required EngineWaveAxis on,
@@ -70,28 +80,40 @@ List<GpuWaveView> engineWaveViewsOf(
   if (sound.peaks.peaks.isEmpty) {
     return const [];
   }
-  final along = on.along;
   final dpr = on.devicePixelRatio;
   final soundEnd = sound.startFrame + sound.audibleFrames;
   final end = math.min(on.to, soundEnd);
-  final first = math.max(on.from, sound.startFrame);
+  var first = math.max(on.from, sound.startFrame);
   if (end <= first) {
     return const [];
   }
-  // A frame's pixels, q8: the distance between the picture's first two
-  // edges.
-  final exact = (along(on.from + 1) - along(on.from)) * dpr * 256;
+  final starts = on.along(sound.startFrame);
+  final ends = on.along(soundEnd);
+  final perFrame = (ends - starts) / sound.audibleFrames;
+  // The picture's column the sound's [frame] starts on.
+  int columnOf(int frame) {
+    final stands = frame == soundEnd
+        ? ends
+        : starts + (frame - sound.startFrame) * perFrame;
+    return ((stands - on.origin) * dpr).round();
+  }
+
+  // Up to a pixel past its cell, a frame may start past the picture's first
+  // column: the one before it holds that.
+  if (first > sound.startFrame && columnOf(first) > 0) {
+    first -= 1;
+  }
+  final exact = perFrame * dpr * 256;
   final frameQ8 = exact.round();
   final drift = (frameQ8 - exact).abs() / 256;
   final run = drift == 0 ? end - first : math.max(1, (0.5 / drift).floor());
   return [
     for (var base = first; base < end; base += run)
       (
-        along0: ((on.origin - along(base)) * dpr).round(),
+        along0: -columnOf(base),
         length:
-            ((along(base + run < end ? base + run : soundEnd) - along(base)) *
-                    dpr)
-                .round(),
+            columnOf(base + run < end ? base + run : soundEnd) -
+            columnOf(base),
         vertical: on.axis == Axis.vertical,
         frameQ8: frameQ8,
         fpsNumerator: on.frameRate.numerator,
