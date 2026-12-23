@@ -339,6 +339,17 @@ void main() {
     expect(panelsOf(s), born);
   });
 
+  test('a band over another row, with nothing in it to move, carries no '
+      'words', () {
+    final s = session();
+    final transition = LayerRowAddress(s.activeTrack.transitionLayer.id);
+    swept(s, 0, 4, rows: [transition]);
+    expect(
+      s.rangeMove.beginTrackRangeMoveDrag(transition.layerId, 1),
+      isFalse,
+    );
+  });
+
   test('beside blocks that move, words stay on their panels: the band slides '
       'the span and trades none', () {
     final s = session();

@@ -37,6 +37,7 @@ class _StoryboardConteWordsRow extends KeptPiece {
     this.onEdit,
     this.band,
     this.pointerRowsAt,
+    this.dragPreview,
   });
 
   /// The track whose row this is — its keys' word.
@@ -74,6 +75,10 @@ class _StoryboardConteWordsRow extends KeptPiece {
   /// Where a pointer over the rail stands from this row ([_PointerRowsAt]).
   final _PointerRowsAt? pointerRowsAt;
 
+  /// The drag in flight, whose trade of words the blocks show
+  /// ([conteWordsTraded]).
+  final ValueListenable<TimelineDragPreview?>? dragPreview;
+
   /// What the row shows — its cuts by how they lie, as the conte row's
   /// are: words written land a new cut, and so a new entry.
   @override
@@ -87,6 +92,8 @@ class _StoryboardConteWordsRow extends KeptPiece {
     onRowFramePress != null,
     onEdit != null,
     band?.facts,
+    pointerRowsAt != null,
+    ByIdentity(dragPreview),
   );
 
   /// 🚨THE BLOCKS ARE BUILT FOR THE PANEL'S WINDOW, as an S row's pieces
@@ -94,25 +101,46 @@ class _StoryboardConteWordsRow extends KeptPiece {
   /// again with every cut that came or went: 🔬1500 cuts on the Surface
   /// (12-24) — 7,135 blocks, and three cuts deleted held the UI thread 1.6 s.
   @override
-  Widget buildKept(BuildContext context) => _storyboardRowBox(
-    key: ValueKey<String>('storyboard-conte-words-row-${trackId.value}'),
-    geometry: frameGeometry,
-    height: height,
-    windowIsStill: windowIsStill,
-    child: _StoryboardRowWindow<({int startIndex, int endIndexExclusive})>(
+  Widget buildKept(BuildContext context) {
+    final dragPreview = this.dragPreview ?? _noDragPreview;
+    return _storyboardRowBox(
+      key: ValueKey<String>('storyboard-conte-words-row-${trackId.value}'),
       geometry: frameGeometry,
-      bucket: windowBucket,
-      reach: () => frameGeometry.value.rowDrawnFrames(windowBucket),
-      pieces: _pieces,
-    ),
-  );
+      height: height,
+      windowIsStill: windowIsStill,
+      // A trade that changes makes the window anew: its pieces are kept by
+      // where they stand, and a traded word stands where another did.
+      child: SlicedListenableBuilder<ByList<CelPictureMove>>(
+        listenable: dragPreview,
+        slice: () => ByList(_tradedBy(dragPreview.value)),
+        builder: (context, traded) =>
+            _StoryboardRowWindow<({int startIndex, int endIndexExclusive})>(
+              geometry: frameGeometry,
+              bucket: windowBucket,
+              reach: () => frameGeometry.value.rowDrawnFrames(windowBucket),
+              pieces: (context, window, keep) =>
+                  _pieces(context, window, keep, traded: traded.value),
+            ),
+      ),
+    );
+  }
 
-  /// The row's layers over [window].
-  List<Widget> _pieces(
-    BuildContext context,
-    ({int startIndex, int endIndexExclusive}) window,
-    _KeepPieces keep,
-  ) {
+  /// What [preview] trades on this row.
+  List<CelPictureMove> _tradedBy(TimelineDragPreview? preview) {
+    final row = trackConteWordsRowId(trackId);
+    return [
+      for (final move in celPixelsHungBy(preview).pictures)
+        if (move.toRow == row) move,
+    ];
+  }
+
+  /// The cuts [window] reaches, and the panels it does, their words as
+  /// [traded] in flight.
+  ({List<StoryboardTimelineLayoutEntry> entries, List<ConteWordsBlock> blocks})
+  _reachedBy(
+    ({int startIndex, int endIndexExclusive}) window, {
+    required List<CelPictureMove> traded,
+  }) {
     bool reached(int start, int endExclusive) => frameRangesOverlap(
       start,
       endExclusive,
@@ -125,10 +153,27 @@ class _StoryboardConteWordsRow extends KeptPiece {
       for (final entry in layoutEntries)
         if (reached(entry.startFrame, entry.endFrame)) entry,
     ];
+    // In a trade a panel may show the words of one past the window: there
+    // the whole row is asked.
     final blocks = [
-      for (final block in conteWordsBlocksOn(entries))
+      for (final block in conteWordsTraded(
+        conteWordsBlocksOn(traded.isEmpty ? entries : layoutEntries),
+        traded,
+        trackId: trackId,
+      ))
         if (reached(block.startFrame, block.endFrameExclusive)) block,
     ];
+    return (entries: entries, blocks: blocks);
+  }
+
+  /// The row's layers over [window], its words as [traded] in flight.
+  List<Widget> _pieces(
+    BuildContext context,
+    ({int startIndex, int endIndexExclusive}) window,
+    _KeepPieces keep, {
+    required List<CelPictureMove> traded,
+  }) {
+    final (:entries, :blocks) = _reachedBy(window, traded: traded);
     final onRowFramePress = this.onRowFramePress;
     final onEdit = this.onEdit;
     final band = this.band;

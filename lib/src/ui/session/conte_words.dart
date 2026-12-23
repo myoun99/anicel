@@ -1,3 +1,4 @@
+import '../../models/cel_rekey.dart' show CelPictureMove;
 import '../../models/cut_id.dart';
 import '../../models/exposure_memo.dart';
 import '../../models/layer.dart';
@@ -8,6 +9,8 @@ import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart' show trackConteRowId;
 import '../../models/track_conte_words_row.dart';
 import '../../models/track_id.dart';
+import '../../services/command.dart' show Command, oneStepOf;
+import '../../services/commands/update_exposure_memo_command.dart';
 import '../storyboard_layer_policy.dart';
 import 'project_settings.dart';
 import 'session_roles.dart';
@@ -39,7 +42,8 @@ class ConteWords {
   final ProjectSettings _projectSettings;
   final ChangeSink _changes;
 
-  List<ConteWordsBlock> _blocksOn(TrackId trackId) =>
+  /// The blocks of [trackId]'s words row.
+  List<ConteWordsBlock> blocksOn(TrackId trackId) =>
       conteWordsBlocksOn(_projectSettings.axisForTrack(trackId).entries);
 
   /// The words block the storyboard stands on: the conte panel under the
@@ -55,7 +59,7 @@ class ConteWords {
     return trackId == null
         ? null
         : conteWordsBlockAt(
-            _blocksOn(trackId),
+            blocksOn(trackId),
             _selection.editingGlobalFrame,
           );
   }
@@ -69,7 +73,7 @@ class ConteWords {
     required int from,
     int? until,
   }) => [
-    for (final block in _blocksOn(trackId))
+    for (final block in blocksOn(trackId))
       if (block.endFrameExclusive > from &&
           (until == null || block.startFrame < until))
         block,
@@ -129,21 +133,21 @@ class ConteWords {
     required int cellIndex,
     required String words,
   }) {
-    if (_writeOne(cutId: cutId, cellIndex: cellIndex, words: words)) {
+    if (_writing(cutId, cellIndex, words) case final command?) {
+      _project.historyManager.execute(command);
       _changes.notifyChanged();
     }
   }
 
   /// Writes each block its words, in one undo step named [description] — the
-  /// press they are part of says the change. One that has them already takes
-  /// no write.
+  /// press they are part of says the change.
   void writeEach(
     Iterable<(ConteWordsBlock, String)> written, {
     required String description,
   }) => _project.historyManager.runAsOneStep(description, () {
     for (final (block, words) in written) {
-      if (block.words != words) {
-        _writeOne(cutId: block.cutId, cellIndex: block.cellIndex, words: words);
+      if (_writing(block.cutId, block.cellIndex, words) case final command?) {
+        _project.historyManager.execute(command);
       }
     }
   });
@@ -154,22 +158,34 @@ class ConteWords {
         for (final block in blocks) (block, ''),
       ], description: description);
 
-  bool _writeOne({
-    required CutId cutId,
-    required int cellIndex,
-    required String words,
-  }) {
+  /// What lands [moves], a trade among [trackId]'s blocks
+  /// ([conteWordsTraded]) — null where they change nothing written there.
+  Command? trading(TrackId trackId, List<CelPictureMove> moves) {
+    final traded = conteWordsTraded(
+      blocksOn(trackId),
+      moves,
+      trackId: trackId,
+    );
+    return oneStepOf('Move words', [
+      for (final block in traded)
+        ?_writing(block.cutId, block.cellIndex, block.words),
+    ]);
+  }
+
+  /// The write that puts [words] on a cell's panel — null where no panel
+  /// is there to hold them, and where it says them already.
+  Command? _writing(CutId cutId, int cellIndex, String words) {
     final cut = _project.cutById(cutId);
     final layer = cut == null ? null : storyboardLayerForCut(cut);
     if (cut == null || layer == null) {
-      return false;
+      return null;
     }
     final cells = storyboardCoverageCells(
       timeline: layer.timeline,
       cutDuration: cut.duration,
     );
     if (cellIndex < 0 || cellIndex >= cells.length) {
-      return false;
+      return null;
     }
     // The cell counts the conte's frames; the row's keys count the cut's
     // (F-227: an arriving O.L's のりしろ comes first).
@@ -177,16 +193,20 @@ class ConteWords {
         storyboardConteStart(layer.timeline) + cells[cellIndex].startIndex;
     final entry = layer.timeline[blockStart];
     if (entry == null || !entry.isDrawing || entry.ghost) {
-      return false;
+      return null;
     }
-    _project.cutCommandCoordinator.updateExposureMemo(
-      cutId: cutId,
-      layerId: layer.id,
-      blockStartIndex: blockStart,
-      memo: (entry.memo ?? const ExposureMemo.empty()).copyWith(
-        actionMemo: words,
-      ),
+    final memo = (entry.memo ?? const ExposureMemo.empty()).copyWith(
+      actionMemo: words,
     );
-    return true;
+    final next = memo.isEmpty ? null : memo;
+    return entry.memo == next
+        ? null
+        : UpdateExposureMemoCommand(
+            repository: _project.repository,
+            cutId: cutId,
+            layerId: layer.id,
+            blockStartIndex: blockStart,
+            memo: next,
+          );
   }
 }

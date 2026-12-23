@@ -3994,8 +3994,15 @@ class _StoryboardRailRows {
               windowIsStill: true,
               onRowFramePress: _state.widget.onRowFramePress,
               onEdit: _state.widget.onEditConteWords,
-              band: _bandOn(track, const []),
+              // A move of the band trades words along this row alone.
+              band: _bandOn(track, [
+                TimelineDisplayRow.layer(
+                  conteWordsRowHolding(const [], trackId: track.id),
+                  layerIndex: 0,
+                ),
+              ]),
               pointerRowsAt: pointerRowsAtOnRail,
+              dragPreview: _state.widget.dragPreview,
             ),
           ),
         ],

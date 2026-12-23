@@ -31,6 +31,7 @@ import '../../timeline/timeline_drag_preview.dart';
 import '../../timeline/timeline_section_policy.dart';
 import '../active_cut_controllers.dart';
 import '../block_move_commands.dart';
+import '../conte_words.dart';
 import '../folders_and_attachments.dart';
 import '../frame_verbs.dart' show blocksLandAsPicturesOn;
 import '../lane_edit_subject.dart' show LaneEdit;
@@ -375,10 +376,10 @@ typedef _MoveSubjects = ({
 /// The session handles a frame-range move keeps for its whole flight.
 ///
 /// ⛔They travel as ONE argument, and that is not tidiness: spelling the
-/// ten of them at each of the two factories, and again at each of the two
+/// them all at each of the two factories, and again at each of the two
 /// verbs, is four copies of the same wiring — the clone gate caught
 /// exactly that when this drag first took its factory shape (2026-09-10).
-/// The drag still holds them as ten separate fields; the constructor's
+/// The drag still holds them as separate fields; the constructor's
 /// initializer list unpacks them ONCE.
 typedef FrameRangeMoveRoles = ({
   ProjectAccess project,
@@ -392,6 +393,7 @@ typedef FrameRangeMoveRoles = ({
   Transitions transitions,
   TrackSeDisplay trackSe,
   TrackFrameAxis Function(TrackId trackId) trackAxis,
+  ConteWords conteWords,
 });
 
 /// The frame-range MOVE DRAG — a selection of cells picked up and put down
@@ -481,19 +483,13 @@ class FrameRangeMoveDrag {
     // H20: the band's lanes ride here as on the cut's axis — and a band
     // that moves no block still moves them.
     final lanes = roles.laneVerbs.bandLanesRiding();
+    final grab = (row: grabLayerId, frame: grabFrame);
     // I-73-cross-cut-sweep ②: the track's conte goes along its cuts.
     final conteRide = ConteLineRide.of(
       live,
       project: roles.project,
       axis: roles.trackAxis(live.trackId),
-      grab: (row: grabLayerId, frame: grabFrame),
-    );
-    // H75: each cut's of the conte rows trades as the cut's own span does.
-    final trades = conteTradeScopes(
-      live,
-      entries: roles.trackAxis(live.trackId).entries,
-      grab: (row: grabLayerId, frame: grabFrame),
-      write: roles.blockMove.pictureMoveCommand,
+      grab: grab,
     );
     final span = _spanOfTrackSelection(live);
     if (span == null) {
@@ -507,6 +503,12 @@ class FrameRangeMoveDrag {
         transitionRiders.isEmpty &&
         lanes.isEmpty &&
         conteRide == null;
+    final trades = _tradesOnTrack(
+      live,
+      roles: roles,
+      grab: grab,
+      movesNothing: movesNothing,
+    );
     final refuse = _refusalIn(trades, folders);
     if (movesNothing && !trades.any((scope) => scope.givesPictures)) {
       refuse();
@@ -526,6 +528,36 @@ class FrameRangeMoveDrag {
       tradeScopes: trades,
       refuseUntraded: movesNothing ? refuse : null,
     );
+  }
+
+  /// What [live] trades between blocks: the pictures of its conte rows, each
+  /// cut's as the cut's own span does (H75) — or the words of the conte's
+  /// panels, where they are all the band holds. Beside blocks that move, or
+  /// pictures that trade, the words stay on their panels, as a mirror's
+  /// pictures stay in the blocks of a row that moves
+  /// ([PictureTradeScope.tradedInLanding]).
+  static List<PictureTradeScope> _tradesOnTrack(
+    TrackFrameRangeSelection live, {
+    required FrameRangeMoveRoles roles,
+    required ({LayerId? row, int? frame}) grab,
+    required bool movesNothing,
+  }) {
+    final pictures = conteTradeScopes(
+      live,
+      entries: roles.trackAxis(live.trackId).entries,
+      grab: grab,
+      write: roles.blockMove.pictureMoveCommand,
+    );
+    return [
+      ...pictures,
+      if (movesNothing && !pictures.any((scope) => scope.givesPictures))
+        ?conteWordsTradeScope(
+          live,
+          blocks: roles.conteWords.blocksOn(live.trackId),
+          grab: grab,
+          write: (moves) => roles.conteWords.trading(live.trackId, moves),
+        ),
+    ];
   }
 
   /// What a band of [trades] that traded nothing says: to edit each cut's

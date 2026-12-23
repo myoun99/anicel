@@ -4,11 +4,13 @@ import 'dart:math' as math;
 import '../core/collection_equality.dart' show listsMatch;
 import '../core/signed_memo.dart';
 import '../models/attached_layer_resolve.dart' show attachedRowAsShown;
+import '../models/cel_rekey.dart' show CelPictureMove;
 import '../models/conte_group.dart';
 import '../models/cut.dart';
 import '../models/cut_camera.dart' show cameraDrawnFrameFloor;
 import '../models/cut_id.dart';
 import '../models/frame.dart';
+import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_folder.dart';
 import '../models/layer_id.dart';
@@ -23,6 +25,7 @@ import '../models/project.dart';
 import '../models/track_camera_head.dart' show cameraHeadOf;
 import '../models/track_camera_row.dart';
 import '../models/track_conte_row.dart';
+import '../models/track_conte_words_row.dart';
 import '../models/track_id.dart';
 import '../models/track_projection_row.dart';
 import '../models/track_transitions.dart' show cutDrawnFrameCount;
@@ -475,6 +478,65 @@ List<ConteWordsBlock> _conteWordsBlocksOf(
             conteStart: conteStart,
           ),
         ),
+  ];
+}
+
+/// [trackId]'s words row as a trade reads a row: [blocks] on the track's
+/// frames, a SYNCED attach row of the conte's — its blocks are the conte's,
+/// and what each holds is its own ([_conteWordsCelOf]): the words.
+Layer conteWordsRowHolding(
+  List<ConteWordsBlock> blocks, {
+  required TrackId trackId,
+}) => Layer(
+  id: trackConteWordsRowId(trackId),
+  name: '',
+  kind: LayerKind.storyboard,
+  attachedToLayerId: trackConteRowId(trackId),
+  frames: [
+    for (final block in blocks)
+      Frame(id: _conteWordsCelOf(block), duration: 1),
+  ],
+  timeline: {
+    for (final block in blocks)
+      block.startFrame: TimelineExposure.drawing(
+        _conteWordsCelOf(block),
+        length: block.endFrameExclusive - block.startFrame,
+      ),
+  },
+);
+
+/// The cel [block] is on [conteWordsRowHolding]'s row, named by where it
+/// starts there.
+FrameId _conteWordsCelOf(ConteWordsBlock block) =>
+    FrameId('${block.startFrame}');
+
+/// [blocks] of [trackId]'s words row with the words [moves] trade among
+/// them each where it goes — as they stand where no move is that row's.
+List<ConteWordsBlock> conteWordsTraded(
+  List<ConteWordsBlock> blocks,
+  List<CelPictureMove> moves, {
+  required TrackId trackId,
+}) {
+  final row = trackConteWordsRowId(trackId);
+  final from = {
+    for (final move in moves)
+      if (move.toRow == row) move.toCel: move.fromCel,
+  };
+  if (from.isEmpty) {
+    return blocks;
+  }
+  final words = {
+    for (final block in blocks) _conteWordsCelOf(block): block.words,
+  };
+  return [
+    for (final block in blocks)
+      (
+        cutId: block.cutId,
+        cellIndex: block.cellIndex,
+        startFrame: block.startFrame,
+        endFrameExclusive: block.endFrameExclusive,
+        words: words[from[_conteWordsCelOf(block)]] ?? block.words,
+      ),
   ];
 }
 

@@ -73,6 +73,7 @@ import 'panel_picture_paint.dart' show panelBandHeight;
 import 'storyboard_cut_blocks_painter.dart';
 import 'storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
 import 'storyboard_layer_policy.dart';
+import '../models/cel_rekey.dart' show CelPictureMove;
 import '../models/storyboard_timeline_layout.dart';
 import '../models/storyboard_video_row_name.dart';
 export '../models/storyboard_video_row_name.dart' show storyboardVideoRowName;

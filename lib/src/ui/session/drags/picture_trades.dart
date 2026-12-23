@@ -15,17 +15,21 @@ import '../../../models/storyboard_timeline_layout.dart'
     show StoryboardTimelineLayoutEntry;
 import '../../../models/timeline_coverage.dart';
 import '../../../models/timeline_frame_range.dart';
+import '../../../models/timeline_row_address.dart' show LayerRowAddress;
 import '../../../models/track_conte_row.dart'
     show conteSeatOn, conteSeatsHeldBy;
+import '../../../models/track_conte_words_row.dart' show trackConteWordsRowId;
 import '../../../models/track_frame_range.dart';
 import '../../../models/track_projection_row.dart' show projectionRowIdOf;
 import '../../../services/command.dart';
 import '../../storyboard_layer_policy.dart'
     show
         ConteRowPiece,
+        ConteWordsBlock,
         conteRowGlobalFrameOf,
         conteRowOwnFrameAt,
-        conteRowPieces;
+        conteRowPieces,
+        conteWordsRowHolding;
 import '../frame_verbs.dart' show blocksLandAsPicturesOn;
 
 /// The attach group a span trades pictures in (F-330): the base and its
@@ -456,6 +460,36 @@ List<PictureTradeScope> conteTradeScopes(
           write: write,
         ),
   ];
+}
+
+/// The trade of [live]'s words row, over [blocks], its track's: the words
+/// change panels as a synced row's pictures change blocks
+/// ([conteWordsRowHolding]), on the track's own frames. Null where the band
+/// did not sweep the row.
+///
+/// 🗣️유저 2026-12-14 (card the-memo-row-takes-selection-range-verbs):
+/// 「나중엔 메모행도 선택범위관련 동작 작동하게하고싶음」.
+PictureTradeScope? conteWordsTradeScope(
+  TrackFrameRangeSelection live, {
+  required List<ConteWordsBlock> blocks,
+  required ({LayerId? row, int? frame}) grab,
+  required Command? Function(List<CelPictureMove> moves) write,
+}) {
+  final row = trackConteWordsRowId(live.trackId);
+  return live.coversRow(LayerRowAddress(row))
+      ? PictureTradeScope(
+          rows: [conteWordsRowHolding(blocks, trackId: live.trackId)],
+          span: TimelineFrameRangeSelection(
+            layerId: row,
+            startIndex: live.startFrame,
+            endIndexExclusive: live.endFrameExclusive,
+          ),
+          grabbedRow: grab.row,
+          grabbedFrame: grab.frame,
+          movesBlocks: (_) => false,
+          write: write,
+        )
+      : null;
 }
 
 /// [piece]'s cut's [PictureTradeScope] of the band [live] over its conte

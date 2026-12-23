@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart'
     show StoryboardToolbarPanelContext;
+import 'package:anicel/src/ui/widgets/ellipsis_text.dart';
 
 import '../../helpers/a_conte_with_words.dart';
 import '../../helpers/storyboard_host.dart';
@@ -168,6 +169,134 @@ void main() {
     expect(wordsOf(session), ['走る', '', '']);
     session.historyManager.undo();
     expect(wordsOf(session).last, '振り向く');
+  });
+
+  /// The words the row draws, block by block.
+  List<String> shown(WidgetTester tester) => [
+    for (final block in ['a-0', 'a-1', 'c-0'])
+      switch (find.descendant(
+        of: _key('storyboard-conte-words-$block'),
+        matching: find.byType(EllipsisText),
+      )) {
+        final text when text.evaluate().isEmpty => '',
+        final text => tester.widget<EllipsisText>(text).data!,
+      },
+  ];
+
+  testWidgets('🚨a press inside the band carries the words onto the panel '
+      'under the hand, which hands its own back — shown as it goes, one '
+      'undo, and the band on the panel they went to', (tester) async {
+    final session = await _pump(tester);
+    await _drag(tester, _at(tester, 1), _at(tester, 2));
+    expect(session.trackFrameRangeSelection.value!.endFrameExclusive, 4);
+    expect(shown(tester), ['走る', '', '振り向く'], reason: '⛔premise');
+
+    final hand = await tester.startGesture(
+      _at(tester, 1),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    for (final frame in [3, 6, 10]) {
+      await hand.moveTo(_at(tester, frame));
+      await tester.pump();
+    }
+    expect(shown(tester), ['振り向く', '', '走る']);
+    expect(wordsOf(session), ['走る', '', '振り向く'], reason: 'in flight');
+    expect(
+      session.rangeMove.picturesTheReleaseTrades,
+      isEmpty,
+      reason: 'no cel is read for them',
+    );
+    await hand.up();
+    await tester.pumpAndSettle();
+
+    expect(wordsOf(session), ['振り向く', '', '走る']);
+    expect(shown(tester), ['振り向く', '', '走る']);
+    final band = session.trackFrameRangeSelection.value!;
+    expect(band.spanRows, [wordsRow]);
+    expect((band.startFrame, band.endFrameExclusive), (8, 16));
+
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(shown(tester), ['走る', '', '振り向く']);
+    expect(session.trackFrameRangeSelection.value, isNull);
+  });
+
+  testWidgets('two panels\' words carried one panel on: the panel passed '
+      'goes round to the one they left', (tester) async {
+    final session = await _pump(tester);
+    await _drag(tester, _at(tester, 1), _at(tester, 5));
+    expect(session.trackFrameRangeSelection.value!.endFrameExclusive, 8);
+    await _drag(tester, _at(tester, 1), _at(tester, 5));
+    expect(wordsOf(session), ['振り向く', '走る', '']);
+    final band = session.trackFrameRangeSelection.value!;
+    expect((band.startFrame, band.endFrameExclusive), (4, 16));
+  });
+
+  testWidgets('a panel in view shows the words of one far past the view, once '
+      'they trade', (tester) async {
+    final session = await pumpStoryboardHost(
+      tester,
+      aConteWithWords().withTracksOfEveryTimeline(
+        (tracks) => [
+          for (final track in tracks)
+            track.copyWith(
+              cuts: [
+                cutWithWords('a', {0: ('A', 8, '走る')}),
+                cutWithWords('gap', const {}, length: 2000),
+                cutWithWords('z', {0: ('Z', 8, '遠い')}),
+              ],
+            ),
+        ],
+      ),
+      surface: const Size(1400, 1300),
+      pixelsPerFrame: _pixelsPerFrame,
+    );
+    String near() => tester
+        .widget<EllipsisText>(
+          find.descendant(of: _blockA, matching: find.byType(EllipsisText)),
+        )
+        .data!;
+    await _drag(tester, _at(tester, 1), _at(tester, 2));
+    expect(_key('storyboard-conte-words-z-0'), findsNothing);
+    expect(near(), '走る', reason: '⛔premise');
+
+    expect(
+      session.rangeMove.beginTrackRangeMoveDrag(wordsRow.layerId, 1),
+      isTrue,
+    );
+    session.rangeMove.updateFrameRangeMoveDrag(
+      frameDelta: 2008,
+      targetLayerId: wordsRow.layerId,
+    );
+    await tester.pump();
+    expect(near(), '遠い');
+
+    session.rangeMove.cancelFrameRangeMoveDrag();
+    await tester.pump();
+    expect(near(), '走る');
+  });
+
+  testWidgets('carried out and back to where it was taken, nothing moves', (
+    tester,
+  ) async {
+    final session = await _pump(tester);
+    final born = panelsOf(session);
+    await _drag(tester, _at(tester, 1), _at(tester, 2));
+    final hand = await tester.startGesture(
+      _at(tester, 1),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    for (final frame in [5, 10, 1]) {
+      await hand.moveTo(_at(tester, frame));
+      await tester.pump();
+    }
+    expect(shown(tester), ['走る', '', '振り向く']);
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(panelsOf(session), born);
+    expect(session.trackFrameRangeSelection.value!.startFrame, 0);
   });
 
   testWidgets('a block\'s time is the conte\'s: a band on the words row alone '

@@ -4034,6 +4034,7 @@ class EditorSessionManager extends ChangeNotifier
     retime: this,
     dragPreview: dragPreview,
     trackAxis: projectSettings.axisForTrack,
+    conteWords: conteWords,
   );
 
   /// The door a collaborator announces through — `notifyListeners` is

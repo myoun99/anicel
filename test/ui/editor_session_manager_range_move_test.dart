@@ -56,6 +56,7 @@ void main() {
           transitions: s.transitions,
           trackSe: s.trackSe,
           trackAxis: s.projectSettings.axisForTrack,
+          conteWords: s.conteWords,
         ),
         rowSpans: s.rowSpans,
         folders: s.folders,

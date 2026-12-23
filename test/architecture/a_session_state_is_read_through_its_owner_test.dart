@@ -131,6 +131,14 @@ const _readers = <String, (int, String)>{
     'hands both bands to Transitions.transitionStartsHeldBy — the transitions '
         'the band holds',
   ),
+  'lib/src/ui/session/conte_words.dart': (
+    3,
+    'the words blocks the track band holds on its own track\'s words row — a '
+        'row that is no layer, so none of the owner\'s blocks — and what a '
+        'copy takes: those, none under a band over the conte row, whose '
+        'panels bring their words, and with no band of either kind the block '
+        'stood on',
+  ),
   'lib/src/ui/session/cut_move_drag.dart': (
     1,
     'hands the track band to a cut move, which carries it with the cuts',
