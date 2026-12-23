@@ -2297,8 +2297,8 @@ class ProjectImportDoors {
     _changes.notifyChanged();
   }
 
-  /// How many pictures of a run are read at once — to fold ([_foldRun]) and
-  /// to bake ([_bakeLandedCels]) — the machine's workers, at most
+  /// How many pictures of a run are read at once ([_readRun]), and of the
+  /// ones read again baked ([_bakeLandedCels]) — the machine's workers, at most
   /// [_picturesCeiling]. Settable for a measurement.
   ///
   /// 🔬F-679 (84 TGAs of 1920×1080, test VM on real workers, Surface Pro
@@ -2507,5 +2507,4 @@ class ProjectImportDoors {
     }
     return end;
   }
-
 }

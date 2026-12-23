@@ -20,6 +20,7 @@ import 'package:image/image.dart' as img;
 
 import '../../core/on_a_worker.dart';
 import '../../core/rgba_premultiply.dart';
+import 'tga_reading.dart';
 
 /// What [byEngine] reads of a picture through the engine's codec — or,
 /// where the codec refuses it ANYWHERE on that road, what [byPackage]
@@ -65,10 +66,13 @@ Future<ui.FrameInfo> engineFrameOf(ui.Codec codec) =>
 Future<ui.FrameInfo> Function(ui.Codec codec)? debugEngineFrameOf;
 
 /// The picture file [bytes] through the image package — its [frame] alone,
-/// or every frame.
+/// or every frame; a true-colour TGA through the app's own reader
+/// ([readTrueColourTga]).
 img.Image decodedByPackage(Uint8List bytes, {int? frame}) {
   final decoder = _decoderFor(bytes);
-  final decoded = decoder?.decode(bytes, frame: frame);
+  final decoded =
+      (decoder is img.TgaDecoder ? readTrueColourTga(bytes) : null) ??
+      decoder?.decode(bytes, frame: frame);
   if (decoded == null) {
     throw const FormatException('Not a picture this reads.');
   }
