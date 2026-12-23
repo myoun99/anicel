@@ -3,24 +3,20 @@
 // 관제 14:51: one function in one place, however different a second
 // spelling's text). Needs nothing before it.
 
-// round(√n) for any u32 n, digit by digit — no float, so no backend's
-// square root. (r+1)² is never formed: n - r² > r says the root rounds up,
-// and no integer n sits on a half, so there is no tie to break.
+// round(√n) for any u32 n. A root in f32, right to a few parts in 2^24, is
+// under a hundredth out of 65536: what it rounds to is one out at the most,
+// and the square, worked exactly, says which way — n - r² > r is up, and
+// r² - n >= r down, no integer n sitting on a half. ⛔No backend's square
+// root is in what this gives. The last n round up to 65536, whose square no
+// word holds: they are met from 65535.
+//
+// ↩️Walked a digit at a time till 2026-12-23, up to sixteen steps for every
+// pixel of every dab.
 fn isqrt_round(n: u32) -> u32 {
-  var rest = n;
-  var root = 0u;
-  var bit = 1u << 30u;
-  while (bit > rest) {
-    bit = bit >> 2u;
+  let root = min(u32(sqrt(f32(n)) + 0.5), 65535u);
+  let square = root * root;
+  if (square > n) {
+    return select(root, root - 1u, square - n >= root);
   }
-  while (bit != 0u) {
-    if (rest >= root + bit) {
-      rest = rest - (root + bit);
-      root = (root >> 1u) + bit;
-    } else {
-      root = root >> 1u;
-    }
-    bit = bit >> 2u;
-  }
-  return select(root, root + 1u, rest > root);
+  return select(root, root + 1u, n - square > root);
 }

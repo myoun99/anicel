@@ -232,7 +232,7 @@ fn wide128_div(n: Wide128, d: Wide, bits: u32) -> Wide {
 // floor, then one up or down where q · d says so — n under q · d, or not
 // under q · d + d.
 fn wide128_div_guessed(n: Wide128, d: Wide) -> u32 {
-  var q = u32(wide128_f32(n) / wide128_f32(Wide128(d, 0u, 0u)));
+  var q = u32(wide128_f32(n) / wide_f32(d));
   let product = wide_times_u32(d, q);
   if (wide128_below(n, product)) {
     q = q - 1u;
@@ -242,11 +242,16 @@ fn wide128_div_guessed(n: Wide128, d: Wide) -> u32 {
   return q;
 }
 
-// An unsigned 128-bit value as an f32, its words from the top.
-fn wide128_f32(n: Wide128) -> f32 {
-  let word = 4294967296.0;
-  return ((f32(n.w) * word + f32(n.z)) * word + f32(n.y)) * word + f32(n.x);
+// An unsigned value as an f32, its words from the top.
+fn wide_f32(n: Wide) -> f32 {
+  return f32(n.y) * WIDE_WORD + f32(n.x);
 }
+
+fn wide128_f32(n: Wide128) -> f32 {
+  return (f32(n.w) * WIDE_WORD + f32(n.z)) * WIDE_WORD * WIDE_WORD + wide_f32(n.xy);
+}
+
+const WIDE_WORD: f32 = 4294967296.0;
 
 // a < b with both read as unsigned 128-bit values.
 fn wide128_below(a: Wide128, b: Wide128) -> bool {
@@ -294,24 +299,26 @@ fn word_divr(n: u32, d: u32) -> u32 {
   return q + select(0u, 1u, rest >= d - rest);
 }
 
-// ⌊√n⌋ for 0 <= n < 2^62, digit by digit from 2^60, the top digit such an
-// n has — a digit above n only halves a root of nothing, so there is no
-// walk down to it first. ⚠️isqrt.wgsl's isqrt_round is the same walk on
-// one word, rounded — two, so not yet one function (rule of 3, CLAUDE.md
-// 절대명령 1: the third merges them).
+// ⌊√n⌋ for 0 <= n < 2^62, guessed and checked as wide128_div's quotient is:
+// a root in f32, that moved by what is left of n past its square over twice
+// it, and the floor of the two — of them both, not of how much: that is two
+// out below a square — by one where a square, worked exactly, says it is
+// one out. ⚠️A root right to a part in 2^17 is enough — the first
+// guess is then 2^14 out at the most, and what is left of that a sixteenth:
+// an f32's is right to a few parts in 2^24.
+//
+// ↩️Walked a digit at a time till 2026-12-23, thirty-one steps of two words
+// for every pixel a round gradient, a twirl or a mask's edge asks one for:
+// over a page of 2340 × 1654 a round gradient took 4.4 ms on the Arc 140V
+// and takes 3.0 — 2.8 is what a straight one does, which asks none.
 fn wide_isqrt(n: Wide) -> u32 {
-  var rest = n;
-  var root = Wide(0u, 0u);
-  var bit = Wide(0u, 1u << 28u);
-  while (bit.x != 0u || bit.y != 0u) {
-    let next = wide_add(root, bit);
-    if (!wide_below(rest, next)) {
-      rest = wide_sub(rest, next);
-      root = wide_add(wide_shr(root, 1u), bit);
-    } else {
-      root = wide_shr(root, 1u);
-    }
-    bit = wide_shr(bit, 2u);
+  let guess = u32(sqrt(wide_f32(n)));
+  let left = wide_sub(n, wide_mul_u32(guess, guess));
+  let by = wide_f32(wide_abs(left)) / (2.0 * f32(max(guess, 1u)));
+  let root = guess + bitcast<u32>(i32(floor(select(by, -by, wide_negative(left)))));
+  let square = wide_mul_u32(root, root);
+  if (wide_below(n, square)) {
+    return root - 1u;
   }
-  return root.x;
+  return root + select(0u, 1u, wide_below(Wide(2u * root, 0u), wide_sub(n, square)));
 }
