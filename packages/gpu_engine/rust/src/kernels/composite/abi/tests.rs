@@ -640,7 +640,7 @@ fn what_a_chain_s_call_refuses_says_why() {
             (SHARPEN, &[64 * 4096 + 1], "a sharpening of 1 words"),
             (EDGES, &[0, 0, 1, 1, 2, 0], "an edge finder of 6 words"),
             (EMBOSS, &[0, 0, 1, 1, 0, 0, 0, 2, 0], "an emboss of 9 words"),
-            (MOVED, &[0; 9], "a move of 9 words"),
+            (MOVED, &[0; 18], "a move of 18 words"),
             (MOVED + 1, &[0; 4], "no colour law 16"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");

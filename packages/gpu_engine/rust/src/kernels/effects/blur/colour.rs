@@ -75,8 +75,9 @@ pub(crate) enum Colour {
     /// the paper beside it (`effects::emboss_words`): fx Emboss and Color
     /// Emboss.
     Emboss([u32; EMBOSS_WORDS]),
-    /// Each pixel read from another place round a centre
-    /// (`effects::moved_words`): fx Twirl, Spherize and Bulge.
+    /// Each pixel read from another place, by how far out from a centre or
+    /// along a line it lies (`effects::moved_words`): fx Twirl, Spherize,
+    /// Bulge, Ripple, Wave Warp and Optics Compensation.
     Moved(Moved),
 }
 

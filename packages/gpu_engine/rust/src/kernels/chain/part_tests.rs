@@ -17,7 +17,7 @@ use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
-use crate::kernels::effects::{GLOW_WORDS, MOVED_NAMED, matrix_words, moved_words};
+use crate::kernels::effects::{GLOW_WORDS, MOVED_NAMED, MOVED_WORDS, matrix_words, moved_words};
 use crate::testing::read_buffer;
 
 /// The tiles a whole chain runs over here: 640 × 512 pixels, past the
@@ -114,15 +114,17 @@ fn round_a_pixel() -> [Colour; 3] {
 fn moved() -> Colour {
     let [left, top, _, bottom] = PAPER;
     let (centre, down) = (left + 20, (top + bottom) / 2);
-    let steps = (MOVED_NAMED - 9) / 2 - 1;
-    let each = [40, 25].map(|reach| (steps as i32 * 65536) / reach);
+    let steps = 2048;
+    let each = [40, 25].map(|reach| (steps * 65536) / reach);
     let mut words = vec![centre * 1024, down * 1024, each[0], each[1]];
-    words.extend([centre - 39, down - 24, centre + 40, down + 25, 1]);
+    words.extend([centre - 39, down - 24, centre + 40, down + 25, 1, 81]);
+    words.resize(MOVED_WORDS, 0);
     for step in 0..=steps {
-        let out = step as f64 / steps as f64;
+        let out = f64::from(step) / f64::from(steps);
         let turn = 2.0 * (1.0 - out);
         words.extend([turn.cos(), turn.sin()].map(|times| ((0.4 + 0.6 * out) * times * 16_777_216.0) as i32));
     }
+    words.resize(MOVED_NAMED, 0);
     let words: Vec<u32> = words.into_iter().map(|word| word as u32).collect();
     Colour::Moved(moved_words(words.try_into().expect("a move's words")).expect("a move"))
 }

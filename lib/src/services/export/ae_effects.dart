@@ -78,7 +78,10 @@ AeEffect? aeEffectOf(
     EffectKind.findEdges => kin.findEdges(),
     EffectKind.minimax => kin.inOrder('ADBE Minimax'),
     EffectKind.mosaic => kin.inOrder('ADBE Mosaic'),
-    EffectKind.bulge => kin.inOrder('ADBE Bulge'),
+    EffectKind.bulge => kin.bulge(),
+    EffectKind.opticsCompensation => kin.inOrder('ADBE Optics Compensation'),
+    EffectKind.ripple => kin.ripple(),
+    EffectKind.waveWarp => kin.waveWarp(),
     EffectKind.spherize => kin.inOrder('ADBE Spherize'),
     EffectKind.twirl => kin.inOrder('ADBE Twirl'),
     EffectKind.blackAndWhite => kin.inOrder('ADBE Black&White'),
@@ -330,6 +333,42 @@ class _AeKin {
     '0002': _menu('blurDimensions'),
     '0003': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
+
+  AeEffect bulge() => _ae('ADBE Bulge', {
+    '0001': _same('bulgeWidth'),
+    '0002': _same('bulgeDown'),
+    '0003': _point('bulgeCenter'),
+    '0004': _same('bulgeHeight'),
+    '0005': _same('taperRadius'),
+    '0007': _flag('pinAllEdges'),
+  });
+
+  /// ⛔Its speed told as none: left to After Effects' own first value it runs
+  /// a turn a second, and here it stands where its phase does.
+  AeEffect ripple() => _ae('ADBE Ripple', {
+    '0001': _same('rippleRadius'),
+    '0002': _point('rippleCenter'),
+    '0003': _menu('rippleConversion'),
+    '0004': _number((_) => 0),
+    '0005': _same('rippleWidth'),
+    '0006': _same('rippleHeight'),
+    '0007': _same('ripplePhase'),
+  });
+
+  /// Its speed as [ripple]'s. After Effects' menu of its pins holds two lines
+  /// that are none.
+  AeEffect waveWarp() => _ae('ADBE Wave Warp', {
+    '0001': _menu('waveType'),
+    '0002': _same('waveHeight'),
+    '0003': _same('waveWidth'),
+    '0004': _same('waveDirection'),
+    '0005': _number((_) => 0),
+    '0006': _number((at) {
+      final pins = at.parameter('wavePinning').round();
+      return pins < 3 ? pins + 1 : pins + (pins < 7 ? 2 : 3);
+    }),
+    '0007': _same('wavePhase'),
+  });
 
   AeEffect fastBoxBlur() => _ae('ADBE Box Blur2', {
     '0001': _same('blurRadius'),

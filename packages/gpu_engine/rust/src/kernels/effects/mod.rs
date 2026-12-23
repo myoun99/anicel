@@ -448,55 +448,84 @@ pub(crate) fn emboss_words(words: [u32; EMBOSS_WORDS]) -> Option<[u32; EMBOSS_WO
     (near(across) && near(down) && times <= 512 << 12 && own < 2 && laid <= 1 << 16).then_some(words)
 }
 
-/// Each pixel read from another place round a centre; its host defines
-/// `law_word` and `table_word` (the file's head has the words and the
-/// table). Needs shared/wide.wgsl and blur/round.wgsl.
+/// Each pixel read from another place, by how far out from a centre or along
+/// a line it lies; its host defines `law_word` and `table_word` (the file's
+/// head has the words and the table). Needs shared/wide.wgsl and
+/// blur/round.wgsl.
 pub(crate) const MOVED_WGSL: &str = include_str!("blur/moved.wgsl");
 
 /// The words of one move and those of its table, and those the app names one
 /// by: its own, then its table's.
-pub(crate) const MOVED_WORDS: usize = 9;
-pub(crate) const MOVED_TABLE: usize = 2 * (MOVED_STEPS + 1);
+pub(crate) const MOVED_WORDS: usize = 18;
+pub(crate) const MOVED_TABLE: usize = MOVED_TOLD + MOVED_EASE;
 pub(crate) const MOVED_NAMED: usize = MOVED_WORDS + MOVED_TABLE;
-const MOVED_STEPS: usize = 2048;
+/// Its table's two parts: what each step says, and how a move is let go of.
+const MOVED_TOLD: usize = 2 * (2048 + 1);
+const MOVED_EASE: usize = 128 + 1;
 
 pub(crate) type Moved = Tabled<MOVED_WORDS, MOVED_TABLE>;
 
-/// `named` as `moved.wgsl` may run it; `None` where no pixel moves, or one
-/// that does lies 2^16 pixels or more from the centre, 2^20 from the
-/// picture's own corner or 2^12 of the table's steps out, or is read from
-/// eight times its own way or 2^15 pixels past those that move — past what
-/// the sums there hold.
+/// `named` as `moved.wgsl` may run it; `None` where no pixel moves or its
+/// tenth word is no way to go, or past what the sums there hold: a pixel that
+/// moves 2^20 pixels or more from the picture's own corner, or, out from a
+/// centre, 2^16 from that; one read from eight times its own way, 2^15 pixels
+/// from itself, or — as its words say — 2^20 from there or past those that
+/// move.
 pub(crate) fn moved_words(named: [u32; MOVED_NAMED]) -> Option<Moved> {
+    // moved.wgsl's bits, its four sides one.
+    const LINE: u32 = 1;
+    const PIXELS: u32 = 2;
+    const OUTWARD: u32 = 4;
+    const NOTHING: u32 = 8;
+    const SIDES: u32 = 240;
+    const LESSER: u32 = 256;
+    const MIDDLE: u32 = 512;
     let moved = Moved::split(&named)?;
-    let [centre_x, centre_y, across, down, left, top, right, bottom, past] = moved.words.map(|word| word as i32);
-    let near = |centre: i32, steps: i32, [first, end]: [i32; 2]| {
+    let words = moved.words.map(|word| word as i32);
+    let how = moved.words[10];
+    let says = how & (PIXELS | OUTWARD);
+    let a_way = how < 1024
+        && says != PIXELS | OUTWARD
+        && (how & LINE == 0 || says == PIXELS && how & NOTHING == 0)
+        && (how & LESSER == 0 || how & SIDES != 0)
+        && (how & MIDDLE == 0 || how & SIDES == 0);
+    let begins = |at: i32| at.unsigned_abs() < 1 << 30;
+    let near = |way: usize| {
+        let (centre, steps, first, end) = (words[way], words[2 + way], words[4 + way], words[6 + way]);
         let far = [first, end - 1].map(|at| (i64::from(at) * 1024 - i64::from(centre)).abs());
-        let most = far[0].max(far[1]);
-        let counted = first > -(1 << 20) && end < 1 << 20;
-        counted && end > first && steps > 0 && most < 1 << 26 && most * i64::from(steps) >> 10 < 1 << 28
+        let held = steps > 0 && far[0].max(far[1]) < 1 << 26;
+        first > -(1 << 20) && end < 1 << 20 && end > first && begins(centre) && (held || how & LINE != 0)
     };
-    let whole = near(centre_x, across, [left, right])
-        && near(centre_y, down, [top, bottom])
-        && (0..1 << 15).contains(&past)
-        && moved.table.iter().all(|&times| (times as i32).unsigned_abs() < 8 << 24);
+    let lets_go = how & (SIDES | MIDDLE) == 0
+        || words[12..16].iter().all(|&at| begins(at)) && words[16..].iter().all(|&each| each > 0);
+    let (told, ease) = moved.table.split_at(MOVED_TOLD);
+    let most: u32 = if says == 0 { 8 << 24 } else { 1 << 29 };
+    let whole = a_way
+        && near(0)
+        && near(1)
+        && words[8..10].iter().all(|far| (0..1 << 20).contains(far))
+        && lets_go
+        && told.iter().all(|&said| (said as i32).unsigned_abs() < most)
+        && ease.iter().all(|&left| left <= 1 << 16);
     whole.then_some(moved)
 }
 
 impl Moved {
-    /// What it reads to put `put`: that — and, where any of it moves, all
-    /// that the pixels that move are read from.
+    /// What it reads to put `put`: that — and, where any of it moves, what
+    /// lies as far from those as one is read from itself, of all that the
+    /// pixels that move are read from.
     pub(crate) fn reads(&self, put: [i32; 4]) -> [i32; 4] {
-        let [_, _, _, _, left, top, right, bottom, past] = self.words.map(|word| word as i32);
-        let moves = put[0] < right && put[1] < bottom && put[2] > left && put[3] > top;
-        if !moves {
+        let [_, _, _, _, left, top, right, bottom, past, away, ..] = self.words.map(|word| word as i32);
+        let [first, above] = [put[0].max(left), put[1].max(top)];
+        let [end, below] = [put[2].min(right), put[3].min(bottom)];
+        if first >= end || above >= below {
             return put;
         }
         [
-            put[0].min(left - past),
-            put[1].min(top - past),
-            put[2].max(right + past),
-            put[3].max(bottom + past),
+            put[0].min((first - away).max(left - past)),
+            put[1].min((above - away).max(top - past)),
+            put[2].max((end + away).min(right + past)),
+            put[3].max((below + away).min(bottom + past)),
         ]
     }
 }

@@ -120,6 +120,7 @@ void main() {
             EffectKind.photoFilter,
             EffectKind.tint,
             EffectKind.bulge,
+            EffectKind.waveWarp,
             EffectKind.fill,
             EffectKind.gradientRamp,
             EffectKind.colorKey,

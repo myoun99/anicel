@@ -86,6 +86,25 @@ const _drawn = <_Drawn>[
     ((119, 90), [118, 90, 128, 255]),
     ((121, 90), [121, 90, 128, 255]),
   ]),
+  (
+    EffectKind.ripple,
+    {
+      'rippleRadius': 50,
+      'rippleWidth': 30,
+      'rippleHeight': 10,
+      'ripplePhase': 90,
+    },
+    null,
+    0.1,
+    [
+      ((128, 128), [128, 128, 128, 255]),
+      ((143, 128), [140.54, 125.54, 128, 255]),
+      ((158, 128), [158, 128, 128, 255]),
+      ((128, 100), [127.51, 99.51, 128, 255]),
+      ((100, 100), [101.86, 101.86, 128, 255]),
+      ((180, 150), [180.72, 150.72, 128, 255]),
+    ],
+  ),
   (EffectKind.bulge, {}, null, 0.1, [
     ((128, 128), [128, 128, 128, 255]),
     ((138, 128), [134.5, 128, 128, 255]),
@@ -147,6 +166,58 @@ const _drawn = <_Drawn>[
   ),
 ];
 
+/// And waves aslant, 20 high and 60 wide, whose way After Effects rounds to a
+/// quarter of a pixel across and down.
+const _drawnAslant = <_Drawn>[
+  (EffectKind.waveWarp, {..._waves, 'waveDirection': 30}, null, 0.5, [
+    ((60, 100), [63, 101.75, 128, 255]),
+    ((100, 60), [101.25, 60.5, 128, 255]),
+    ((128, 128), [138.75, 134, 128, 255]),
+    ((180, 90), [169.25, 83.5, 128, 255]),
+    ((200, 180), [203.5, 182, 128, 255]),
+    ((90, 190), [89.25, 189.5, 128, 255]),
+  ]),
+  // Its phase, no degrees: 2048 of it are a turn.
+  (EffectKind.waveWarp, {..._waves, 'wavePhase': 360}, null, 0.6, [
+    ((60, 100), [60, 118, 128, 255]),
+    ((100, 60), [100, 57.75, 128, 255]),
+    ((128, 128), [128, 108, 128, 255]),
+    ((180, 90), [180, 108, 128, 255]),
+    ((200, 180), [200, 196, 128, 255]),
+    ((90, 190), [90, 198.25, 128, 255]),
+  ]),
+  (EffectKind.waveWarp, {..._waves, 'wavePhase': 1440}, null, 0.6, [
+    ((60, 100), [60, 80.5, 128, 255]),
+    ((100, 60), [100, 65.25, 128, 255]),
+    ((128, 128), [128, 147.5, 128, 255]),
+    ((180, 90), [180, 70.5, 128, 255]),
+    ((200, 180), [200, 165.75, 128, 255]),
+    ((90, 190), [90, 184.75, 128, 255]),
+  ]),
+  (EffectKind.waveWarp, {..._waves, 'waveDirection': 330}, null, 0.5, [
+    ((60, 100), [57.25, 101, 128, 255]),
+    ((100, 60), [86, 67.75, 128, 255]),
+    ((128, 128), [132, 125.5, 128, 255]),
+    ((180, 90), [189.75, 84, 128, 255]),
+    ((200, 180), [212.75, 172, 128, 255]),
+    ((90, 190), [72.5, 199.75, 128, 255]),
+  ]),
+  (
+    EffectKind.waveWarp,
+    {..._waves, 'waveDirection': 45, 'wavePinning': 1},
+    null,
+    0.5,
+    [
+      ((60, 100), [73, 113, 128, 255]),
+      ((100, 60), [86.5, 46.5, 128, 255]),
+      ((128, 128), [127.5, 127.5, 128, 255]),
+      ((180, 90), [182.5, 92.75, 128, 255]),
+      ((200, 180), [191.25, 171.5, 128, 255]),
+      ((90, 190), [82.5, 182.5, 128, 255]),
+    ],
+  ),
+];
+
 /// The same on a layer twice as wide as high, 512 by 256, its centre in the
 /// middle of that — of its left half, where the picture lies here: what goes
 /// by a paper's size.
@@ -174,7 +245,149 @@ const _drawnWide = <_Drawn>[
       ((100, 60), [100, 60, 128, 255]),
     ],
   ),
+  (
+    EffectKind.bulge,
+    {'bulgeWidth': 100, 'bulgeDown': 100, 'pinAllEdges': 1},
+    (40, 128),
+    0.1,
+    [
+      ((40, 128), [40, 128, 128, 255]),
+      ((10, 128), [10.45, 128, 128, 255]),
+      ((60, 90), [57.13, 95.44, 128, 255]),
+      ((90, 160), [79.72, 153.43, 128, 255]),
+      ((40, 60), [40, 63.9, 128, 255]),
+      ((120, 128), [107.46, 128, 128, 255]),
+      ((20, 180), [20.54, 178.56, 128, 255]),
+    ],
+  ),
+  (
+    EffectKind.bulge,
+    {'bulgeWidth': 100, 'bulgeDown': 100, 'pinAllEdges': 1},
+    (256, 40),
+    0.1,
+    [
+      ((200, 40), [210.45, 40, 128, 255]),
+      ((240, 10), [240.53, 11, 128, 255]),
+      ((220, 80), [230.09, 68.78, 128, 255]),
+      ((250, 60), [252.07, 53.05, 128, 255]),
+      ((190, 20), [193.69, 21.13, 128, 255]),
+    ],
+  ),
+  (EffectKind.ripple, {'rippleRadius': 40, 'rippleWidth': 40}, null, 0.1, [
+    ((200, 128), [198.67, 126.67, 128, 255]),
+    ((150, 90), [147.82, 87.82, 128, 255]),
+    ((220, 60), [223.61, 63.61, 128, 255]),
+    ((100, 128), [101.28, 129.28, 128, 255]),
+    ((180, 200), [179, 199, 128, 255]),
+    ((236, 128), [236, 128, 128, 255]),
+    ((20, 20), [20, 20, 128, 255]),
+  ]),
+  (
+    EffectKind.ripple,
+    {'rippleRadius': 40, 'rippleWidth': 40, 'rippleConversion': 1},
+    null,
+    0.1,
+    [
+      ((200, 128), [201.31, 128, 128, 255]),
+      ((150, 90), [152.04, 90.73, 128, 255]),
+      ((220, 60), [218.31, 56.81, 128, 255]),
+      ((100, 128), [98.72, 128, 128, 255]),
+      ((180, 200), [180.73, 199.3, 128, 255]),
+      ((240, 200), [239.27, 203.27, 128, 255]),
+    ],
+  ),
+  (
+    EffectKind.ripple,
+    {
+      'rippleRadius': 40,
+      'rippleWidth': 40,
+      'rippleConversion': 1,
+      'ripplePhase': 180,
+    },
+    null,
+    0.1,
+    [
+      ((200, 128), [198.67, 128, 128, 255]),
+      ((150, 90), [147.94, 89.27, 128, 255]),
+      ((220, 60), [221.69, 63.19, 128, 255]),
+      ((100, 128), [101.28, 128, 128, 255]),
+    ],
+  ),
+  // After Effects rounds how far a wave goes to a quarter of a pixel.
+  (EffectKind.waveWarp, {..._waves, 'wavePinning': 4}, null, 0.3, [
+    ((14, 128), [14, 113.74, 128, 255]),
+    ((44, 128), [44, 113.25, 128, 255]),
+    ((74, 100), [74, 113.74, 128, 255]),
+    ((30, 200), [30, 180, 128, 255]),
+    ((100, 32), [100, 40.5, 128, 255]),
+    ((104, 16), [104, 19.5, 128, 255]),
+    ((170, 64), [170, 54.24, 128, 255]),
+  ]),
+  (EffectKind.waveWarp, {..._waves, 'wavePinning': 1}, null, 0.3, [
+    ((14, 128), [14, 126, 128, 255]),
+    ((44, 128), [44, 123, 128, 255]),
+    ((74, 32), [74, 35.74, 128, 255]),
+    ((30, 200), [30, 195.5, 128, 255]),
+    ((135, 232), [135, 226.5, 128, 255]),
+    ((200, 128), [200, 145.5, 128, 255]),
+  ]),
+  (EffectKind.waveWarp, {..._waves, 'wavePinning': 2}, null, 0.3, [
+    ((14, 128), [14, 113.74, 128, 255]),
+    ((134, 128), [134, 115.25, 128, 255]),
+    ((164, 100), [164, 91.74, 128, 255]),
+    ((224, 60), [224, 64.75, 128, 255]),
+    ((194, 180), [194, 185.5, 128, 255]),
+    ((104, 60), [104, 74.24, 128, 255]),
+  ]),
+  (EffectKind.opticsCompensation, {'fieldOfView': 60}, null, 0.2, [
+    ((200, 128), [199.55, 128, 128, 255]),
+    ((100, 60), [87.22, 54.45, 128, 255]),
+    ((180, 200), [177.8, 202.1, 128, 255]),
+    ((128, 128), [122.37, 128, 128, 255]),
+    ((230, 20), [229.17, 16.5, 128, 255]),
+  ]),
+  (
+    EffectKind.opticsCompensation,
+    {'fieldOfView': 60, 'fovOrientation': 1},
+    null,
+    0.4,
+    [
+      ((200, 128), [198.17, 128, 128, 255]),
+      ((180, 100), [174.5, 98, 128, 255]),
+      ((220, 180), [218.45, 182.28, 128, 255]),
+      ((150, 128), [135.52, 128, 128, 255]),
+      ((30, 128), [0, 0, 0, 0]),
+    ],
+  ),
+  (
+    EffectKind.opticsCompensation,
+    {'fieldOfView': 60, 'fovOrientation': 2},
+    null,
+    0.2,
+    [
+      ((200, 128), [199.65, 128, 128, 255]),
+      ((100, 60), [90.02, 55.66, 128, 255]),
+      ((180, 200), [178.26, 201.66, 128, 255]),
+      ((90, 128), [79.91, 128, 128, 255]),
+    ],
+  ),
+  (
+    EffectKind.opticsCompensation,
+    {'fieldOfView': 60, 'reverseLensDistortion': 1},
+    (150, 100),
+    0.2,
+    [
+      ((150, 100), [150, 100, 128, 255]),
+      ((20, 20), [27, 24.29, 128, 255]),
+      ((100, 200), [101.5, 196.94, 128, 255]),
+      ((240, 60), [237.83, 60.94, 128, 255]),
+      ((10, 240), [22.12, 227.79, 128, 255]),
+    ],
+  ),
 ];
+
+/// Waves 20 high and 60 wide.
+const _waves = {'waveHeight': 20.0, 'waveWidth': 60.0};
 
 /// The effects that read a pixel from another place, laid by the engine
 /// beside After Effects' own.
@@ -210,19 +423,19 @@ void main() {
     },
   );
 
+  const wide = Rect.fromLTWH(0, 0, 512, 256);
   Future<void> movesAs(_Drawn case_, {Rect? paper}) async {
     final (kind, lanes, centre, off, drawn) = case_;
-    final point = kind.parameters
-        .singleWhere((spec) => spec.unit == EffectParameterUnit.point)
-        .id;
     final effect = fx(
       kind,
       lanes,
       points: {
-        point: switch (centre) {
-          (final x, final y) => CanvasPoint(x: x, y: y),
-          null => null,
-        },
+        for (final spec in kind.parameters)
+          if (spec.unit == EffectParameterUnit.point)
+            spec.id: switch (centre) {
+              (final x, final y) => CanvasPoint(x: x, y: y),
+              null => null,
+            },
       },
     );
     final laid = await aRowLaidOnTheEngine(
@@ -246,13 +459,13 @@ void main() {
     }
   }
 
-  for (final each in _drawn) {
+  for (final each in [..._drawn, ..._drawnAslant]) {
     final (kind, lanes, centre, _, _) = each;
     test('${kind.label} $lanes at $centre moves as After Effects moves it',
         () => movesAs(each));
   }
   for (final each in _drawnWide) {
-    test('${each.$1.label} ${each.$2} on a wide paper moves as After Effects '
-        'moves it', () => movesAs(each, paper: const Rect.fromLTWH(0, 0, 512, 256)));
+    test('${each.$1.label} ${each.$2} at ${each.$3} on a wide paper moves as '
+        'After Effects moves it', () => movesAs(each, paper: wide));
   }
 }

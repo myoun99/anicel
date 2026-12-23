@@ -1404,7 +1404,7 @@ enum EffectKind {
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
   /// 늘린다」 — the first of its fifth bundle, with Spherize and Twirl; their
-  /// names, ranges and first values are AE's. Left out: Pinning, and the
+  /// names, ranges and first values are AE's. Left out, of those it has: the
   /// Antialiasing a quality of AE's own asks for.
   bulge(
     'bulge',
@@ -1442,6 +1442,7 @@ enum EffectKind {
         maximum: 8000,
         unit: EffectParameterUnit.pixels,
       ),
+      EffectParameterSpec.flag(id: 'pinAllEdges', label: 'Pin All Edges'),
     ],
     spreadsPixels: true,
     runsOnSourcePixels: false,
@@ -1450,6 +1451,108 @@ enum EffectKind {
     staysOnItsRow: false,
     addedByItsKind: true,
     changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Optics Compensation: the picture bent as by a lens, or made
+  /// straight again (`MovedAbout.lens`). Left out: Optimal Pixels, another
+  /// way to share out what is lost, and Resize — a picture here goes on past
+  /// its paper, so none is cut off by a layer's edge to grow.
+  opticsCompensation(
+    'opticsCompensation',
+    label: 'Optics Compensation',
+    parameters: [
+      EffectParameterSpec(
+        id: 'fieldOfView',
+        label: 'Field Of View (FOV)',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 179.99,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.flag(
+        id: 'reverseLensDistortion',
+        label: 'Reverse Lens Distortion',
+      ),
+      EffectParameterSpec.choice(
+        id: 'fovOrientation',
+        label: 'FOV Orientation',
+        choices: [
+          EffectChoice(id: 'horizontal', label: 'Horizontal'),
+          EffectChoice(id: 'vertical', label: 'Vertical'),
+          EffectChoice(id: 'diagonal', label: 'Diagonal'),
+        ],
+      ),
+      EffectParameterSpec.point(id: 'viewCenter', label: 'View Center'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Ripple: rings that run out from a centre, less and less to its
+  /// radius (`MovedAbout.ripple`). ⚠️Its Wave Speed is not here yet: a sample
+  /// knows its frame, and no second (캔버스 베이스 2026-12-24); keys on its
+  /// phase run it till then.
+  ripple(
+    'ripple',
+    label: 'Ripple',
+    parameters: [
+      EffectParameterSpec(
+        id: 'rippleRadius',
+        label: 'Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.point(id: 'rippleCenter', label: 'Center of Ripple'),
+      EffectParameterSpec.choice(
+        id: 'rippleConversion',
+        label: 'Type of Conversion',
+        choices: [
+          EffectChoice(id: 'asymmetric', label: 'Asymmetric'),
+          EffectChoice(id: 'symmetric', label: 'Symmetric'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'rippleWidth',
+        label: 'Wave Width',
+        defaultValue: 20,
+        minimum: 2,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'rippleHeight',
+        label: 'Wave Height',
+        defaultValue: 20,
+        minimum: 0,
+        maximum: 400,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'ripplePhase',
+        label: 'Ripple Phase',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
     filtersSound: false,
     category: EffectCategory.distort,
   ),
@@ -1512,6 +1615,88 @@ enum EffectKind {
     staysOnItsRow: false,
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Wave Warp: waves that go one way over the picture, each pixel
+  /// drawn to the side by as much (`MovedAbout.wave`). Left out: its Wave
+  /// Speed, as [ripple]'s, and the Antialiasing a quality of AE's own asks
+  /// for.
+  waveWarp(
+    'waveWarp',
+    label: 'Wave Warp',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'waveType',
+        label: 'Wave Type',
+        choices: [
+          EffectChoice(id: 'sine', label: 'Sine'),
+          EffectChoice(id: 'squareWave', label: 'Square'),
+          EffectChoice(id: 'triangle', label: 'Triangle'),
+          EffectChoice(id: 'sawtooth', label: 'Sawtooth'),
+          EffectChoice(id: 'circle', label: 'Circle'),
+          EffectChoice(id: 'semicircle', label: 'Semicircle'),
+          EffectChoice(id: 'uncircle', label: 'Uncircle'),
+          EffectChoice(id: 'noise', label: 'Noise'),
+          EffectChoice(id: 'smoothNoise', label: 'Smooth Noise'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'waveHeight',
+        label: 'Wave Height',
+        defaultValue: 10,
+        minimum: -32000,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'waveWidth',
+        label: 'Wave Width',
+        defaultValue: 40,
+        minimum: 1,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'waveDirection',
+        label: 'Direction',
+        defaultValue: 90,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.choice(
+        id: 'wavePinning',
+        label: 'Pinning',
+        choices: [
+          EffectChoice(id: 'none', label: 'None'),
+          EffectChoice(id: 'allEdges', label: 'All Edges'),
+          EffectChoice(id: 'center', label: 'Center'),
+          EffectChoice(id: 'leftEdge', label: 'Left Edge'),
+          EffectChoice(id: 'topEdge', label: 'Top Edge'),
+          EffectChoice(id: 'rightEdge', label: 'Right Edge'),
+          EffectChoice(id: 'bottomEdge', label: 'Bottom Edge'),
+          EffectChoice(id: 'horizontalEdges', label: 'Horizontal Edges'),
+          EffectChoice(id: 'verticalEdges', label: 'Vertical Edges'),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'wavePhase',
+        label: 'Phase',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
     filtersSound: false,
     category: EffectCategory.distort,
   ),
@@ -3040,8 +3225,11 @@ enum EffectKind {
     minimax ||
     mosaic ||
     bulge ||
+    opticsCompensation ||
+    ripple ||
     spherize ||
     twirl ||
+    waveWarp ||
     noise ||
     simpleChoker ||
     dropShadow ||
@@ -3071,7 +3259,8 @@ enum EffectKind {
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
     sharpen || colorEmboss || emboss || findEdges => false,
     minimax || mosaic => false,
-    bulge || spherize || twirl => false,
+    bulge || opticsCompensation || ripple => false,
+    spherize || twirl || waveWarp => false,
     noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,

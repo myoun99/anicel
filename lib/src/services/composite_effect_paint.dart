@@ -21,6 +21,7 @@ import '../core/pixel_law.dart';
 import '../core/moved_about.dart';
 import '../core/round_law.dart';
 import '../core/vibrance.dart';
+import '../core/wave_shape.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
@@ -255,10 +256,9 @@ final class _MosaicPart extends _PaintPart {
   const _MosaicPart();
 }
 
-/// What reads each pixel from another place round a centre: a step of its
-/// own, its centre standing on the paper ([MovedEffect]) — no [law] where it
-/// is asked with no paper, by a reader that does no spatial work and skips
-/// it.
+/// What reads each pixel from another place, by where on the paper it lies: a
+/// step of its own ([MovedEffect]) — no [law] where it is asked with no
+/// paper, by a reader that does no spatial work and skips it.
 final class _MovedPart extends _PaintPart {
   const _MovedPart(this.law);
 
@@ -439,9 +439,12 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.findEdges => _edgesPart(effect),
     EffectKind.minimax => _minimaxPart(effect),
     EffectKind.mosaic => const _MosaicPart(),
-    EffectKind.bulge => _bulgePart(effect, paper),
-    EffectKind.spherize => _spherizePart(effect, paper),
-    EffectKind.twirl => _twirlPart(effect, paper),
+    EffectKind.bulge ||
+    EffectKind.ripple ||
+    EffectKind.spherize ||
+    EffectKind.twirl => _movingRoundPart(effect, paper),
+    EffectKind.opticsCompensation ||
+    EffectKind.waveWarp => _movingAllPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.glow => _glowPart(effect),
@@ -896,7 +899,8 @@ _PaintPart _roundPart(RoundLaw law) => _SpatialPart([PaintedRound(law)]);
 }
 
 /// A [law] of where [paper]'s pixels are read from, those as far out as
-/// [reach] of its centre — none where that is under a pixel.
+/// [reach] of its centre, where it has one — none where that is under half a
+/// pixel.
 _PaintPart _movedPart(
   ui.Rect? paper, {
   required double reach,
@@ -905,63 +909,127 @@ _PaintPart _movedPart(
     ? const _NoPart()
     : _MovedPart(paper == null ? null : law(paper));
 
-/// fx Twirl. Its radius is a percent of the paper's diagonal.
-_PaintPart _twirlPart(ResolvedLayerEffect effect, ui.Rect? paper) {
-  final degrees = effect.parameter('twirlAngle');
-  final (width, height) = (paper?.width ?? 1, paper?.height ?? 1);
-  final radius =
-      effect.parameter('twirlRadius') / 100 *
-      _twirlReach *
-      math.sqrt(width * width + height * height);
-  return degrees == 0
-      ? const _NoPart()
-      : _movedPart(
-          paper,
-          reach: radius,
-          law: (paper) => MovedAbout.twirl(
-            _placeOn(paper, effect, 'twirlCenter'),
-            degrees: degrees,
-            radius: radius,
-          ),
-        );
+/// How far out of its centre [effect] moves pixels: [times] a percent of
+/// [paper]'s diagonal, its lane [id] — as far as can be on a paper still to
+/// come.
+double _reachOfTheDiagonal(
+  ui.Rect? paper,
+  ResolvedLayerEffect effect,
+  String id, {
+  required double times,
+}) {
+  final share = times * effect.parameter(id) / 100;
+  if (share == 0) {
+    return 0;
+  }
+  return paper == null ? double.infinity : share * _diagonalOf(paper);
 }
+
+double _diagonalOf(ui.Rect paper) =>
+    math.sqrt(paper.width * paper.width + paper.height * paper.height);
 
 /// How far out a twirl of all of a paper's diagonal turns pixels, of that —
 /// ⚠️not of the longer side, as After Effects' help has it: read off a paper
 /// of 256 by 256 and one of 512 by 256 (검증 2026-12-23).
 const double _twirlReach = 0.879;
 
-/// fx Spherize.
-_PaintPart _spherizePart(ResolvedLayerEffect effect, ui.Rect? paper) {
-  final radius = effect.parameter('sphereRadius');
-  return _movedPart(
+/// And how far out a ripple of all of it pushes them.
+const double _rippleReach = 1.0165;
+
+/// An fx that reads the pixels round a centre from another place
+/// ([MovedEffect]) — none where it turns or lifts by nothing.
+_PaintPart _movingRoundPart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  final lane = effect.parameter;
+  _PaintPart moves(
+    double reach,
+    String center,
+    MovedAbout Function((double, double) center, ui.Rect paper) law,
+  ) => _movedPart(
     paper,
-    reach: radius,
-    law: (paper) => MovedAbout.spherize(
-      _placeOn(paper, effect, 'sphereCenter'),
-      radius: radius,
-    ),
+    reach: reach,
+    law: (paper) => law(_placeOn(paper, effect, center), paper),
   );
+  double share(String id, double times) =>
+      _reachOfTheDiagonal(paper, effect, id, times: times);
+  return switch (effect.kind) {
+    EffectKind.twirl when lane('twirlAngle') != 0 => moves(
+      share('twirlRadius', _twirlReach),
+      'twirlCenter',
+      (center, _) => MovedAbout.twirl(
+        center,
+        degrees: lane('twirlAngle'),
+        radius: share('twirlRadius', _twirlReach),
+      ),
+    ),
+    EffectKind.ripple when lane('rippleHeight') != 0 => moves(
+      share('rippleRadius', _rippleReach),
+      'rippleCenter',
+      (center, _) => MovedAbout.ripple(
+        center,
+        radius: share('rippleRadius', _rippleReach),
+        width: lane('rippleWidth'),
+        height: lane('rippleHeight'),
+        phase: lane('ripplePhase'),
+        outward: lane('rippleConversion') == 1,
+      ),
+    ),
+    EffectKind.spherize => moves(
+      lane('sphereRadius'),
+      'sphereCenter',
+      (center, _) => MovedAbout.spherize(center, radius: lane('sphereRadius')),
+    ),
+    // Its taper is of its width.
+    EffectKind.bulge when lane('bulgeHeight') != 0 => moves(
+      math.min(lane('bulgeWidth'), lane('bulgeDown')),
+      'bulgeCenter',
+      (center, paper) => MovedAbout.bulge(
+        center,
+        across: lane('bulgeWidth'),
+        down: lane('bulgeDown'),
+        height: lane('bulgeHeight'),
+        taper: lane('taperRadius') / lane('bulgeWidth'),
+        pinnedTo: effect.flag('pinAllEdges') ? paper : null,
+      ),
+    ),
+    _ => const _NoPart(),
+  };
 }
 
-/// fx Bulge, where it has any height. Its taper is of its width.
-_PaintPart _bulgePart(ResolvedLayerEffect effect, ui.Rect? paper) {
-  final across = effect.parameter('bulgeWidth');
-  final down = effect.parameter('bulgeDown');
-  final height = effect.parameter('bulgeHeight');
-  return height == 0
-      ? const _NoPart()
-      : _movedPart(
-          paper,
-          reach: math.min(across, down),
-          law: (paper) => MovedAbout.bulge(
-            _placeOn(paper, effect, 'bulgeCenter'),
-            across: across,
-            down: down,
-            height: height,
-            taper: effect.parameter('taperRadius') / across,
-          ),
-        );
+/// An fx that reads all of its paper's pixels from another place
+/// ([MovedEffect]) — none where it lifts by nothing or sees no wider.
+_PaintPart _movingAllPart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  final lane = effect.parameter;
+  _PaintPart moves(MovedAbout Function(ui.Rect paper) law) =>
+      _movedPart(paper, reach: double.infinity, law: law);
+  return switch (effect.kind) {
+    EffectKind.waveWarp when lane('waveHeight') != 0 => moves(
+      (paper) => MovedAbout.wave(
+        paper,
+        shape: WaveShape.values[lane('waveType').round()],
+        height: lane('waveHeight'),
+        width: lane('waveWidth'),
+        degrees: lane('waveDirection'),
+        phase: lane('wavePhase'),
+        pins: WavePins.values[lane('wavePinning').round()],
+      ),
+    ),
+    // What it sees its field of view wide is the paper's width, its height
+    // or its diagonal.
+    EffectKind.opticsCompensation when lane('fieldOfView') != 0 => moves(
+      (paper) => MovedAbout.lens(
+        _placeOn(paper, effect, 'viewCenter'),
+        paper: paper,
+        field: lane('fieldOfView'),
+        side: switch (lane('fovOrientation').round()) {
+          0 => paper.width,
+          1 => paper.height,
+          _ => _diagonalOf(paper),
+        },
+        reversed: effect.flag('reverseLensDistortion'),
+      ),
+    ),
+    _ => const _NoPart(),
+  };
 }
 
 /// fx Find Edges, where any of it shows over the picture.
@@ -1744,28 +1812,34 @@ final class MosaicEffect extends EffectStepLead {
   bool get drawsAnywhere => false;
 }
 
-/// fx Twirl, Spherize and Bulge: each pixel read from another place round a
-/// centre on the paper, as [law] says (`Colour::Moved`).
+/// What the fx list has under Distort: each pixel read from another place, as
+/// [law] says (`Colour::Moved`).
 final class MovedEffect extends EffectStepLead {
   const MovedEffect(this.effect, this.law);
 
   final ResolvedLayerEffect effect;
   final MovedAbout law;
 
-  /// A pixel changed where one that moves is read from may change any of
-  /// those that move.
+  /// A pixel changed may change those that move no farther from it than one
+  /// is read from.
+  ///
+  /// ↩️All those that move, wherever it lay near them, till the waves came
+  /// (캔버스 베이스 2026-12-24): a dab under a bulge as wide as the paper drew
+  /// the paper again, and a wave moves every pixel there is.
   @override
   ui.Rect past(ui.Rect drawn) {
     final (left, top, right, bottom) = law.moves;
-    final moves = ui.Rect.fromLTRB(
-      left.toDouble(),
-      top.toDouble(),
-      right.toDouble(),
-      bottom.toDouble(),
-    );
-    return moves.inflate(law.past.toDouble()).overlaps(drawn)
-        ? drawn.expandToInclude(moves)
-        : drawn;
+    final near = drawn
+        .inflate(law.away.toDouble())
+        .intersect(
+          ui.Rect.fromLTRB(
+            left.toDouble(),
+            top.toDouble(),
+            right.toDouble(),
+            bottom.toDouble(),
+          ),
+        );
+    return near.isEmpty ? drawn : drawn.expandToInclude(near);
   }
 
   @override

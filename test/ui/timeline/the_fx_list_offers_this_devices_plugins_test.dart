@@ -322,8 +322,11 @@ void main() {
         ],
         'fx-category-distort': [
           'add-effect-bulge',
+          'add-effect-opticsCompensation',
+          'add-effect-ripple',
           'add-effect-spherize',
           'add-effect-twirl',
+          'add-effect-waveWarp',
         ],
         'fx-category-generate': ['add-effect-fill', 'add-effect-gradientRamp'],
         'fx-category-keying': ['add-effect-linearColorKey', 'add-effect-mask'],

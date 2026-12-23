@@ -133,15 +133,46 @@ void main() {
     }
   });
 
-  test('Bulge, Spherize and Twirl are AE\'s own', () {
+  test('What moves pixels is AE\'s own', () {
     expect(
       all(EffectKind.bulge, {
         'bulgeDown': 20,
         'bulgeHeight': -1.5,
         'taperRadius': 7,
+        'pinAllEdges': 1,
       }, 'ADBE Bulge'),
-      [50, 20, paper.width / 2, paper.height / 2, -1.5, 7],
+      [50, 20, paper.width / 2, paper.height / 2, -1.5, 7, 1],
     );
+    expect(
+      all(EffectKind.opticsCompensation, {
+        'fieldOfView': 70,
+        'reverseLensDistortion': 1,
+        'fovOrientation': 2,
+      }, 'ADBE Optics Compensation'),
+      [70, 1, 3, paper.width / 2, paper.height / 2],
+    );
+    // Neither runs by itself here, so neither does there: a speed of none.
+    expect(
+      all(EffectKind.ripple, {
+        'rippleRadius': 40,
+        'rippleConversion': 1,
+        'ripplePhase': 30,
+      }, 'ADBE Ripple'),
+      [40, paper.width / 2, paper.height / 2, 2, 0, 20, 20, 30],
+    );
+    // Two of the lines of its menu of pins are none: the fourth, the ninth.
+    for (final (pins, item) in [(0, 1), (2, 3), (3, 5), (6, 8), (7, 10), (8, 11)]) {
+      expect(
+        all(EffectKind.waveWarp, {
+          'waveType': 3,
+          'waveHeight': 12,
+          'waveDirection': 45,
+          'wavePinning': pins.toDouble(),
+          'wavePhase': 60,
+        }, 'ADBE Wave Warp'),
+        [4, 12, 40, 45, 0, item, 60],
+      );
+    }
     expect(
       all(EffectKind.spherize, {'sphereRadius': 30}, 'ADBE Spherize'),
       [30, paper.width / 2, paper.height / 2],
