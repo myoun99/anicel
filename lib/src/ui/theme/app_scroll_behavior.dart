@@ -186,10 +186,9 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 /// scrollbar stays off it.
 ///
 /// The users are compressed tool strips — a panel header's trailing
-/// controls, a dialog's tab row. They scroll as an escape valve when the
-/// window squeezes them, and a bar there is not information: it is a lane
-/// lying across a 30px row of buttons, eating the bottom third of each
-/// one's target.
+/// controls. They scroll as an escape valve when the window squeezes them,
+/// and a bar there is not information: it is a lane lying across a 30px row
+/// of buttons, eating the bottom third of each one's target.
 ///
 /// 유저 확정 (R4): 가로 스크롤은 내용에만. Content that overflows sideways —
 /// a sheet laid out at its own minimum width inside a narrow rail — keeps

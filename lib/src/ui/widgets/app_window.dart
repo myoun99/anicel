@@ -21,7 +21,6 @@ import 'package:flutter/services.dart' show TextInputFormatter;
 import '../layout/device_grid.dart';
 import '../layout/device_grid_scroll_controller.dart';
 import '../layout/seated_on_the_grid.dart';
-import '../theme/app_scroll_behavior.dart';
 
 import '../theme/app_theme.dart';
 import '../input/control_press_claim.dart';
@@ -467,28 +466,30 @@ class AppWindow extends StatelessWidget {
     );
   }
 
+  /// The tabs, on one row where the window holds them and on as many as it
+  /// takes where it does not: the strip never decides the window's width
+  /// (Preferences has seven, one of them long), and no tab is ever out of
+  /// reach. Each row is [tabBarHeight] tall, so the body under them stands
+  /// on the device's grid however many there are.
+  ///
+  /// 🗣️Stacked, as a footer whose ends do not fit is ([_SpreadFooter],
+  /// 유저 2026-12-03: 「두 줄로 쌓기」). ↩️One row that scrolled sideways,
+  /// until 12-24: a press that begins on a control is the control's, and
+  /// the row was tabs from end to end, so a finger had nowhere to begin —
+  /// on an upright phone at 100% the 「메모리」 tab could not be opened
+  /// (card a-window-s-tabs-past-the-right-edge-cannot-be-reached-by-finger).
   Widget _tabBar(BuildContext context, ThemeData theme) {
-    final colorScheme = theme.colorScheme;
+    final line = BorderSide(color: theme.colorScheme.outlineVariant);
+    final row = DeviceGrid.of(context).position(tabBarHeight);
     return Container(
-      height: DeviceGrid.of(context).position(tabBarHeight),
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
-      ),
-      // Scrolls rather than overflows: a window may carry more tabs than
-      // its width fits (Preferences has seven, one of them long), and the
-      // strip must never be the thing that decides the window's width.
-      // ⚠️A test that taps a tab must `ensureVisible` it first — the
-      // seventh section landed past the right edge and `tap()` missed.
-      child: UnbarredScrollable(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (var i = 0; i < tabs.length; i++) _tab(theme, tabs[i], i),
-            ],
-          ),
-        ),
+      decoration: BoxDecoration(border: Border(bottom: line)),
+      child: Wrap(
+        runSpacing: line.width,
+        children: [
+          for (var i = 0; i < tabs.length; i++)
+            SizedBox(height: row - line.width, child: _tab(theme, tabs[i], i)),
+        ],
       ),
     );
   }
@@ -501,7 +502,6 @@ class AppWindow extends StatelessWidget {
       key: tab.tabKey,
       onTap: silentPress(!tab.enabled || selected ? null : tab.onSelected),
       child: Container(
-        alignment: Alignment.bottomCenter,
         padding: const EdgeInsets.fromLTRB(11, 0, 11, 6),
         decoration: BoxDecoration(
           border: Border(
@@ -511,15 +511,20 @@ class AppWindow extends StatelessWidget {
             ),
           ),
         ),
-        child: Text(
-          tab.label,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: selected
-                ? accent
-                : tab.enabled
-                ? theme.colorScheme.onSurfaceVariant
-                : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-            fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+        // As wide as its word, in a row that says how wide it may be.
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          widthFactor: 1,
+          child: Text(
+            tab.label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected
+                  ? accent
+                  : tab.enabled
+                  ? theme.colorScheme.onSurfaceVariant
+                  : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+              fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+            ),
           ),
         ),
       ),

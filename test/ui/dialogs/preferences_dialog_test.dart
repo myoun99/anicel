@@ -60,15 +60,8 @@ void main() {
 
   testWidgets('sections switch in place: Input first, every section '
       'reachable from the rail', (tester) async {
-    // ⚠️The tab strip SCROLLS by design (`AppWindow._tabBar`) — the window's
-    // width is not allowed to be decided by how many tabs it carries — so
-    // reaching the last ones means scrolling to them, exactly as a user
-    // does. Tapping without this silently misses once a tab lands past the
-    // strip's right edge, which is what the seventh section did.
     Future<void> openSection(String name) async {
       final tab = find.byKey(ValueKey<String>('preferences-section-$name'));
-      await tester.ensureVisible(tab);
-      await tester.pumpAndSettle();
       await tester.tap(tab);
       await tester.pumpAndSettle();
     }
