@@ -78,7 +78,11 @@ public static class W {
   public static IntPtr Of(uint pid) { IntPtr h = IntPtr.Zero; while ((h = FindWindowEx(IntPtr.Zero, h, "FLUTTER_RUNNER_WIN32_WINDOW", null)) != IntPtr.Zero) { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) return h; } return IntPtr.Zero; }
   public static IntPtr View(IntPtr top) { return FindWindowEx(top, IntPtr.Zero, "FLUTTERVIEW", null); }
   public static IntPtr LP(int x, int y) { return (IntPtr)((y << 16) | (x & 0xFFFF)); }
-  public static IntPtr KeyLP(uint vk, bool up) { uint sc = MapVirtualKey(vk, 0); long l = 1 | (sc << 16); if (up) l |= 0xC0000000; return (IntPtr)l; }
+  // The arrows, Home, End, Page Up, Page Down, Insert and Delete are extended
+  // keys, which only this bit tells from the numeric pad's 2-9, 0 and period:
+  // without it the app hears the pad, and a text field's caret stays put.
+  static long Extended(uint vk) { return (vk >= 33 && vk <= 40) || vk == 45 || vk == 46 ? 1L << 24 : 0; }
+  public static IntPtr KeyLP(uint vk, bool up) { uint sc = MapVirtualKey(vk, 0); long l = 1 | (sc << 16) | Extended(vk); if (up) l |= 0xC0000000; return (IntPtr)l; }
 }
 "@
 # Per-monitor DPI aware (-4), so window rects and client points are in real
