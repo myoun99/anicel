@@ -18,7 +18,13 @@
 //
 // A pixel lies at its top left corner, and keeps its alpha: what is clear
 // stays clear. Past either end it is that end's colour; where the two are
-// one place it is its start's, as a fill's gradient is (I-160-Q5).
+// one place it is its start's, as a fill's gradient is (I-160-Q5) — After
+// Effects' own is its end's there, all of it where round and right of the
+// place where straight (2026-12-23).
+//
+// ⏳After Effects' Ramp Scatter is not here: it reads a pixel's colour some
+// whole pixels off, as far as a bell throws — 1.95 of them (one deviation)
+// at 10, 31 at 512, two that do not say how far at any other (2026-12-23).
 //
 // ⚠️A fill's gradient (dab/stamp.wgsl's stamp_stop) goes the same two ways
 // — from a pixel's centre, to one of 1024 stops, by the exact root — two,
