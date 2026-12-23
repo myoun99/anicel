@@ -285,11 +285,7 @@ void main() {
     EditorSessionManager session,
   ) async {
     expect(
-      await settleAsync(
-        tester,
-        () => session.historyManager.undoCount == 1,
-        patience: const Duration(seconds: 20),
-      ),
+      await settleAsync(tester, () => session.historyManager.undoCount == 1),
       isTrue,
       reason: 'the edit is one step',
     );
