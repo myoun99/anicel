@@ -275,7 +275,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         poseAt,
         (pose) => scaleForm.numbers(pose.scale),
         parts: switch (scaleForm) {
-          OneZoom() => const [LaneCurvePalette.scale],
+          OneScale() => const [LaneCurvePalette.scale],
           TwoScales() => const [
             LaneCurvePalette.scale,
             LaneCurvePalette.scaleDown,

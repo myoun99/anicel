@@ -107,8 +107,8 @@ void main() {
   });
 
   testWidgets('a camera that pans where it is printed hands back the path as '
-      'drawn: of its pose the marks read its zoom alone — and one that '
-      'zooms draws it again', (tester) async {
+      'drawn: of its pose the marks read its scale alone — and one that '
+      'scales draws it again', (tester) async {
     final before = await drawnAt(
       tester,
       3,
@@ -126,7 +126,7 @@ void main() {
       await drawnAt(
         tester,
         5,
-        printedAt: CameraPose(center: CanvasPoint(x: 140, y: 80), zoom: 2),
+        printedAt: CameraPose(center: CanvasPoint(x: 140, y: 80), scale: 0.5),
       ),
       isNot(same(panned)),
     );

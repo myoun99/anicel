@@ -83,9 +83,9 @@ void main() {
   });
 
   group('where it meets the camera', () {
-    final camera = CameraPose(center: centre, zoom: 1.5, rotationDegrees: -30);
+    final camera = CameraPose(center: centre, scale: 1.5, rotationDegrees: -30);
 
-    test('a camera\'s zoom is its scale along both axes', () {
+    test('a camera\'s scale is one along both axes', () {
       final ofCamera = TransformPose.ofCamera(camera);
 
       expect(ofCamera.center, centre);
@@ -101,10 +101,10 @@ void main() {
       expect(TransformPose.ofCamera(camera).toCameraPose(), camera);
     });
 
-    test('🚨a pose with two scales has no ONE zoom for a camera to be read '
+    test('🚨a pose with two scales has no ONE scale for a camera to be read '
         'off: it says so, and drops neither', () {
       expect(
-        TransformPose.uniform(center: centre, zoom: 2).toCameraPose().zoom,
+        TransformPose.uniform(center: centre, zoom: 2).toCameraPose().scale,
         2,
       );
       expect(

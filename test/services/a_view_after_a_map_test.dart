@@ -14,7 +14,7 @@ void main() {
   final camera = cameraProjectionMatrix(
     CameraPose(
       center: CanvasPoint(x: 300, y: 200),
-      zoom: 0.7,
+      scale: 1 / 0.7,
       rotationDegrees: 15,
     ),
     const CanvasSize(width: 1920, height: 1080),

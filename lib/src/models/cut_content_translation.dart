@@ -78,13 +78,15 @@ ResizeWalk resizeWalk({
 bool _stays(ResizeWalk walk) =>
     walk.sx == 1 && walk.sy == 1 && walk.dx == 0 && walk.dy == 0;
 
-/// The ONE number a resize sizes a number by — a camera's zoom, a pixel
+/// The ONE number a resize sizes a number by — a camera's scale, a pixel
 /// value, a cel number's letters, a text's lengths (I-180-Q7): the scale
 /// where it is the same across and down, and where it is not, the two's
 /// geometric mean.
 ///
 /// 🗣️I-180-Q2 a (유저 2026-11-20): 「두 배율의 기하평균」 for a pixel value,
-/// and I-180-Q4 a 「기하평균의 역수 — Q2 와 같은 법」 for the camera's zoom;
+/// and I-180-Q4 a 「기하평균의 역수 — Q2 와 같은 법」 for the camera's zoom —
+/// its frame's scale since 2026-12-23, and so the mean itself, one law with
+/// every other number here;
 /// I-180-Q3's memo 「크기라는건 배율 말한거였음. 가로세로길이 하나만 어긋나게
 /// 바뀌는게아니라」 — a size is one scale, never stretched across alone.
 double resizeSizeOf(ResizeWalk walk) => math.sqrt(walk.sx * walk.sy);
@@ -260,11 +262,11 @@ PropertyTrack<CanvasPoint> _sizedLane(
 /// never the pose facade: `CutCamera(keyframes:)` rebuilds all lanes from
 /// resolved poses, which linearizes holds, erases key names and
 /// synthesizes keys at the union frames (adversarial review). The position
-/// lane and an explicit anchor lane go by [walk]; the zoom by the size
-/// factor's inverse, so the film shows what it showed of the picture
+/// lane and an explicit anchor lane go by [walk]; the scale by the size
+/// factor, so the film shows what it showed of the picture
 /// (🗣️I-180-Q3 a · Q4 a); rotation and opacity pass through. An UNKEYED
 /// position reads [defaultCameraPoseFor] on [from] ([_carriedPosition]),
-/// an unkeyed zoom 1 ([_sizedLane]).
+/// an unkeyed scale 1 ([_sizedLane]).
 CutCamera carryCutCamera(
   CutCamera camera,
   ResizeWalk walk, {
@@ -277,7 +279,7 @@ CutCamera carryCutCamera(
     walk: walk,
   );
   final anchorPoint = _carriedPointTrack(track.anchorPoint, walk);
-  final scale = _sizedLane(track.scale, 1 / resizeSizeOf(walk));
+  final scale = _sizedLane(track.scale, resizeSizeOf(walk));
   if (identical(stands, track) &&
       identical(anchorPoint, track.anchorPoint) &&
       identical(scale, track.scale)) {

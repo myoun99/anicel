@@ -141,12 +141,12 @@ void main() {
     size: size,
   );
 
-  /// The camera panning [by] canvas pixels right from frame 0 to frame 5, at
-  /// [zoom].
+  /// The camera panning [by] canvas pixels right from frame 0 to frame 5, what
+  /// it sees [zoom] times as large.
   void pan(EditorSessionManager s, {double by = 40, double zoom = 1}) {
     final camera = s.camera;
     s.selectFrameIndex(0);
-    final start = camera.cameraPoseAtCurrentFrame.copyWith(zoom: zoom);
+    final start = camera.cameraPoseAtCurrentFrame.copyWith(scale: 1 / zoom);
     camera.setCameraKeyframeAtCurrentFrame(start);
     s.selectFrameIndex(5);
     camera.setCameraKeyframeAtCurrentFrame(

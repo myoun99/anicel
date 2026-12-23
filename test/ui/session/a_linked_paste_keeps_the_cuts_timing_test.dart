@@ -64,7 +64,7 @@ void main() {
             camera: CutCamera(
               keyframes: {
                 0: CameraPose(center: CanvasPoint(x: 16, y: 16)),
-                5: CameraPose(center: CanvasPoint(x: 16, y: 16), zoom: 1.5),
+                5: CameraPose(center: CanvasPoint(x: 16, y: 16), scale: 1.5),
               },
             ),
             layers: [
@@ -174,7 +174,7 @@ void main() {
     expect(linkedCutSiblings(project, cutId: made.id), [ten.id]);
     expect(made.duration, 6);
     expect(made.camera.keyframes.keys, [0, 5]);
-    expect(made.camera.keyframes[5]!.zoom, 1.5);
+    expect(made.camera.keyframes[5]!.scale, 1.5);
 
     final drawing = made.layers.singleWhere((one) => one.name == 'A');
     final exposures = drawing.timeline;

@@ -40,9 +40,9 @@ import '../../helpers/camera_key_names.dart';
 /// 첫번째패널은 1f-73f T.B (해당 길이) 두번째는 74f-144f (해당길이)」 ·
 /// 「패널마다 전체라고 쓰면안됨」.
 void main() {
-  CameraPose at(double x, {double zoom = 1, double turn = 0}) => CameraPose(
+  CameraPose at(double x, {double scale = 1, double turn = 0}) => CameraPose(
     center: CanvasPoint(x: x, y: 0),
-    zoom: zoom,
+    scale: scale,
     rotationDegrees: turn,
   );
 
@@ -162,7 +162,7 @@ void main() {
   test('🎯a move names the two keys it runs between, by their names where '
       'they have them — 「1f-5f T.U 이런식. 이름있으면 A-B T.U」 — and a FIX '
       'names none', () {
-    final keys = {0: at(0), 4: at(0, zoom: 2)};
+    final keys = {0: at(0), 4: at(0, scale: 0.5)};
 
     expect(linesOf(keys), [
       ['1f-5f T.U (0+5)', 'FIX (0+19)'],
@@ -181,7 +181,7 @@ void main() {
   test('a key whose lanes disagree on its name is called by its frame, as '
       'on every surface', () {
     final lines = linesOf(
-      {0: at(0), 4: at(0, zoom: 2)},
+      {0: at(0), 4: at(0, scale: 0.5)},
       named: (camera) => cameraKeyNamed(
         camera,
         4,
@@ -210,7 +210,7 @@ void main() {
       'ending on 73f and 144f — 1f-73f T.B, 74f-144f T.B, each with its '
       'length (「지시명 빠진건 그냥 줄임이야」)', () {
     expect(
-      linesOf({0: at(0), 143: at(0, zoom: 0.5)}, lengths: const [73, 71]),
+      linesOf({0: at(0), 143: at(0, scale: 2)}, lengths: const [73, 71]),
       [
         ['1f-73f T.B (3+1)'],
         ['74f-144f T.B (2+23)'],
@@ -245,7 +245,7 @@ void main() {
   group('🎯(全尺): a cut of one panel and a move from its first frame to its '
       'last writes it as its timesheet does — (全尺) for its length', () {
     test('says so, by the keys\' names where they have them', () {
-      expect(linesOf({0: at(0), 143: at(0, zoom: 0.5)}, lengths: const [144]), [
+      expect(linesOf({0: at(0), 143: at(0, scale: 2)}, lengths: const [144]), [
         ['1f-144f T.B (全尺)'],
       ]);
       expect(
@@ -323,7 +323,7 @@ void main() {
   test('a move that starts where another ends takes the key they share — '
       'the lines add up to the cut', () {
     expect(
-      linesOf({0: at(0), 10: at(0, zoom: 2), 20: at(50, zoom: 2)}),
+      linesOf({0: at(0), 10: at(0, scale: 0.5), 20: at(50, scale: 0.5)}),
       [
         ['1f-11f T.U (0+10)', '11f-21f PAN (0+11)', 'FIX (0+3)'],
       ],
@@ -336,7 +336,7 @@ void main() {
       linesOf({
         0: at(0),
         8: at(0, turn: 20),
-        16: at(0, zoom: 0.5, turn: 40),
+        16: at(0, scale: 2, turn: 40),
       }),
       [
         ['1f-9f 回転 (0+8)', '9f-17f 回転 T.B (0+9)', 'FIX (0+7)'],

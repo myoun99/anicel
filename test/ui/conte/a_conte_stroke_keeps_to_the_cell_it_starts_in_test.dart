@@ -57,10 +57,10 @@ void main() {
   // One camera key: no IN and OUT printed over the pictures. Below a zoom
   // of 1 the camera sees past the canvas, and its frame shows that much of
   // the pasteboard round it.
-  Project project({required double cameraZoom}) {
+  Project project({required double cameraScale}) {
     final pose = CameraPose(
       center: CanvasPoint(x: 320, y: 180),
-      zoom: cameraZoom,
+      scale: cameraScale,
     );
     return Project(
       id: const ProjectId('seam-project'),
@@ -123,14 +123,14 @@ void main() {
     WidgetTester tester, {
     required double zoom,
     required double size,
-    double cameraZoom = 1,
+    double cameraScale = 1,
   }) async {
     brushOn = ValueNotifier<bool>(true);
     addTearDown(brushOn.dispose);
     panelZoom = ValueNotifier<double>(zoom);
     addTearDown(panelZoom.dispose);
     final session = EditorSessionManager(
-      initialProject: project(cameraZoom: cameraZoom),
+      initialProject: project(cameraScale: cameraScale),
     );
     addTearDown(session.dispose);
     ink = ConteInkController();
@@ -387,7 +387,7 @@ void main() {
         tester,
         zoom: zoom,
         size: 24,
-        cameraZoom: 0.5,
+        cameraScale: 2,
       );
       final form = conteBodyForm();
       final painter = tester.widget<CustomPaint>(form).painter!
@@ -496,7 +496,7 @@ void main() {
         tester,
         zoom: 1.37,
         size: 24,
-        cameraZoom: 0.5,
+        cameraScale: 2,
       );
       final form = conteBodyForm();
       final painter = tester.widget<CustomPaint>(form).painter!

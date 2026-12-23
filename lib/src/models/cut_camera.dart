@@ -7,11 +7,11 @@ import 'property_track.dart';
 import 'transform_track.dart';
 
 /// The frames a camera's three lanes are keyed on, each its own — the
-/// position, the zoom and the turn, as After Effects keys them apart and
+/// position, the scale and the turn, as After Effects keys them apart and
 /// as the files an import reads key them (I-89 ⑦).
 typedef CameraKeyFrames = ({
   Iterable<int> position,
-  Iterable<int> zoom,
+  Iterable<int> scale,
   Iterable<int> rotation,
 });
 
@@ -20,10 +20,10 @@ typedef CameraKeyFrames = ({
 /// A thin cut-level wrapper over the shared [TransformTrack] mechanics (the
 /// same track type layer transforms use). An empty track means the cut has
 /// no camera work; consumers fall back to the default pose (canvas centered,
-/// zoom 1, no rotation).
+/// the frame at its own size, no rotation).
 ///
 /// ⚠️WHERE A CAMERA'S POSE GOES IN AND COMES OUT. The track keys a scale an
-/// axis and speaks [TransformPose]; a camera has one zoom (F-256-Q1, the
+/// axis and speaks [TransformPose]; a camera has one (F-256-Q1, the
 /// option 유저 chose on 2026-10-06 says so in its own terms: 「카메라는 줌
 /// 하나 그대로」), which this writes to both axes and reads back as the one
 /// it is.
@@ -71,13 +71,29 @@ class CutCamera {
   }
 
   /// As saved by a cut of [canvas], whose middle it rests on.
-  Map<String, dynamic> toJson({CanvasSize? canvas}) => track.toJson(
-    rest: canvas == null ? null : defaultCameraPoseFor(canvas).center,
+  Map<String, dynamic> toJson({CanvasSize? canvas}) {
+    final json = track.toJson(
+      rest: canvas == null ? null : defaultCameraPoseFor(canvas).center,
+    );
+    final scale = json.remove(_trackScaleWord);
+    return {...json, _frameScaleWord: ?scale};
+  }
+
+  factory CutCamera.fromJson(Map<String, dynamic> json) => CutCamera.fromTrack(
+    TransformTrack.fromJson({...json, _trackScaleWord: json[_frameScaleWord]}),
   );
 
-  factory CutCamera.fromJson(Map<String, dynamic> json) {
-    return CutCamera.fromTrack(TransformTrack.fromJson(json));
-  }
+  /// The word a camera's Scale lane is saved under, its frame's size
+  /// ([CameraPose.scale]).
+  ///
+  /// ⛔Not the track's own ([_trackScaleWord]), under which a format before 46
+  /// saved how large the PICTURE was (`carryAnicelProjectUp`): a reader of
+  /// those, 1.0.1 the last of them, would show every camera turned over, with
+  /// no word. It passes over this one, and says that a newer Anicel saved the
+  /// file. 🗣️The way 유저 chose for the colour key (fx-color-key-opacity-Q1,
+  /// 2026-12-18): 「열되 컬러키만 경고로」.
+  static const String _frameScaleWord = 'frameScale';
+  static const String _trackScaleWord = 'scale';
 
   @override
   bool operator ==(Object other) =>

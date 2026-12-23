@@ -7,8 +7,9 @@ import '../models/canvas_size.dart';
 import 'layer_pose_matrix.dart' show LayerPlacement;
 
 /// Canvas space → the camera's OUTPUT space: output center = pose center,
-/// one output pixel covers `1 / (pose.zoom · outputSize/cameraFrameSize)`
-/// canvas pixels.
+/// one output pixel covers `pose.scale / (outputSize/cameraFrameSize)` canvas
+/// pixels — the larger the frame, the smaller what it sees comes out
+/// ([CameraPose.scale]).
 ///
 /// The camera is rotated clockwise over the canvas, so the world appears
 /// rotated the opposite way through it.
@@ -26,7 +27,7 @@ Matrix4 cameraProjectionMatrix(
 }) {
   final output = outputSize ?? cameraFrameSize;
   final previewScale = output.width / cameraFrameSize.width;
-  final scale = previewScale * pose.zoom;
+  final scale = previewScale / pose.scale;
   return Matrix4.translationValues(output.width / 2, output.height / 2, 0)
     ..multiply(Matrix4.diagonal3Values(scale, scale, 1))
     ..multiply(Matrix4.rotationZ(-pose.rotationDegrees * math.pi / 180))
@@ -39,7 +40,7 @@ Matrix4 cameraProjectionMatrix(
 ///
 /// 🗣️I-67-Q1 (유저 2026-10-10: 「이름표를 카메라 화면 기준으로 읽는다」): what
 /// stands in the shot rather than on the canvas — an SE row's name tag —
-/// is drawn through it, so the camera's moves, zoom and turn leave it
+/// is drawn through it, so the camera's moves, scale and turn leave it
 /// where it stands on screen.
 LayerPlacement shotPlacement(CameraPose pose, CanvasSize cameraFrameSize) {
   final back = cameraProjectionMatrix(pose, cameraFrameSize)..invert();

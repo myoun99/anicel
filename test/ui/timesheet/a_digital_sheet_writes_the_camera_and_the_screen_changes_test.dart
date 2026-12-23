@@ -45,10 +45,10 @@ void main() {
   const cut301 = CutId('301');
   const cut302 = CutId('302');
 
-  CameraPose pose(double x, double y, {double zoom = 1, double turn = 0}) =>
+  CameraPose pose(double x, double y, {double scale = 1, double turn = 0}) =>
       CameraPose(
         center: CanvasPoint(x: x, y: y),
-        zoom: zoom,
+        scale: scale,
         rotationDegrees: turn,
       );
 
@@ -122,7 +122,7 @@ void main() {
                   keyframes: {
                     2: pose(400, 300),
                     6: pose(440, 300),
-                    10: pose(440, 300, zoom: 0.5, turn: 30),
+                    10: pose(440, 300, scale: 2, turn: 30),
                     ...later,
                   },
                 ),
@@ -225,9 +225,9 @@ void main() {
       // The key both moves stand on is the second's; a frame that shows
       // twice as much is 200%.
       6: ['Rotate TB', '440.0', '300.0', '100.0', '0.0', ...frame],
-      7: ['SYMBOL_HYPHEN', '440.0', '300.0', '114.286', '7.5', ...frame],
-      8: ['SYMBOL_HYPHEN', '440.0', '300.0', '133.333', '15.0', ...frame],
-      9: ['SYMBOL_HYPHEN', '440.0', '300.0', '160.0', '22.5', ...frame],
+      7: ['SYMBOL_HYPHEN', '440.0', '300.0', '125.0', '7.5', ...frame],
+      8: ['SYMBOL_HYPHEN', '440.0', '300.0', '150.0', '15.0', ...frame],
+      9: ['SYMBOL_HYPHEN', '440.0', '300.0', '175.0', '22.5', ...frame],
       10: ['SYMBOL_HYPHEN', '440.0', '300.0', '200.0', '30.0', ...frame],
     });
     expect(
@@ -253,8 +253,8 @@ void main() {
   ) async {
     final s = session(
       later: {
-        20: pose(440, 300, zoom: 0.5, turn: 30),
-        40: pose(500, 300, zoom: 0.5, turn: 30),
+        20: pose(440, 300, scale: 2, turn: 30),
+        40: pose(500, 300, scale: 2, turn: 30),
       },
     );
     final (:xdts, :tdts) = written(s, cut301);

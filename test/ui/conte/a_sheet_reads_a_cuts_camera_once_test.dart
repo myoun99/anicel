@@ -37,8 +37,8 @@ void main() {
       canvasSize: const CanvasSize(width: 1920, height: 1080),
       camera: CutCamera(
         keyframes: {
-          0: CameraPose(center: CanvasPoint(x: 0, y: 0), zoom: 1),
-          36: CameraPose(center: CanvasPoint(x: reach, y: 0), zoom: 1),
+          0: CameraPose(center: CanvasPoint(x: 0, y: 0), scale: 1),
+          36: CameraPose(center: CanvasPoint(x: reach, y: 0), scale: 1),
         },
       ),
       layers: [

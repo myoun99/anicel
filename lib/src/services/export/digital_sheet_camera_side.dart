@@ -110,7 +110,7 @@ List<String> _numbersOn(int frame, Cut cut, CanvasSize cameraSize) {
   return [
     pose.center.x,
     pose.center.y,
-    100 / pose.zoom,
+    pose.scale * 100,
     pose.rotationDegrees,
     cameraSize.width / 2,
     cameraSize.height / 2,

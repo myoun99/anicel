@@ -15,20 +15,20 @@ import 'package:anicel/src/models/transform_track.dart';
 /// move the turn changes along with is written after it. ↩️「3. 회전도
 /// PAN으로 인식하도록」(10-08).
 void main() {
-  CameraPose at(double x, {double zoom = 1, double turn = 0}) => CameraPose(
+  CameraPose at(double x, {double scale = 1, double turn = 0}) => CameraPose(
     center: CanvasPoint(x: x, y: 0),
-    zoom: zoom,
+    scale: scale,
     rotationDegrees: turn,
   );
 
   TransformTrack keyed(Map<int, CameraPose> poses) =>
       CutCamera(keyframes: poses).track;
 
-  test('the zoom growing is T.U and shrinking T.B, whatever moves with it — '
+  test('the frame shrinking is T.U and growing T.B, whatever moves with it — '
       'the turn changing with it says so', () {
     expect(
       cameraMoves(
-        keyed({0: at(0), 10: at(0, zoom: 2), 20: at(50, zoom: 1.5, turn: 9)}),
+        keyed({0: at(0), 10: at(0, scale: 0.5), 20: at(50, scale: 0.75, turn: 9)}),
       ),
       [
         (from: 0, to: 10, term: 'tu', turning: false),
@@ -135,16 +135,16 @@ void main() {
   });
 
   test('a lane keyed alone moves the stretches it changes over', () {
-    final zoomOnly = keyed({0: at(0), 10: at(0)}).copyWith(
+    final scaleOnly = keyed({0: at(0), 10: at(0)}).copyWith(
       scale: PropertyTrack(
         keys: {
           4: PropertyKey(uniformScale(1)),
-          8: PropertyKey(uniformScale(3)),
+          8: PropertyKey(uniformScale(0.5)),
         },
       ),
     );
 
-    expect(cameraMoves(zoomOnly), [
+    expect(cameraMoves(scaleOnly), [
       (from: 4, to: 8, term: 'tu', turning: false),
     ]);
   });

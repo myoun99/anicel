@@ -10,18 +10,18 @@ import 'package:anicel/src/models/transform_pose.dart';
 
 void main() {
   group('CameraPose', () {
-    test('rejects non-positive or non-finite zoom', () {
+    test('rejects non-positive or non-finite scale', () {
       expect(
-        () => CameraPose(center: CanvasPoint(x: 0, y: 0), zoom: 0),
+        () => CameraPose(center: CanvasPoint(x: 0, y: 0), scale: 0),
         throwsArgumentError,
       );
       expect(
-        () => CameraPose(center: CanvasPoint(x: 0, y: 0), zoom: -1),
+        () => CameraPose(center: CanvasPoint(x: 0, y: 0), scale: -1),
         throwsArgumentError,
       );
       expect(
         () =>
-            CameraPose(center: CanvasPoint(x: 0, y: 0), zoom: double.infinity),
+            CameraPose(center: CanvasPoint(x: 0, y: 0), scale: double.infinity),
         throwsArgumentError,
       );
     });
@@ -67,10 +67,10 @@ void main() {
     // 🗣️F-256-Q1 (유저 2026-10-06): the track under it keys a scale an axis;
     // the option chosen says of the camera 「카메라는 줌 하나 그대로」.
     test('a pose comes back out the pose that went in — built, written, '
-        'and saved — and its one zoom is keyed along both axes', () {
+        'and saved — and its one scale is keyed along both axes', () {
       final pose = CameraPose(
         center: CanvasPoint(x: 3, y: 4),
-        zoom: 2.5,
+        scale: 2.5,
         rotationDegrees: -15,
       );
       final built = CutCamera(keyframes: {4: pose});
@@ -93,7 +93,7 @@ void main() {
 
     test('serializes to and from json', () {
       final camera = CutCamera(
-        keyframes: {0: _pose(x: 0), 8: _pose(x: 8, zoom: 2)},
+        keyframes: {0: _pose(x: 0), 8: _pose(x: 8, scale: 2)},
       );
 
       expect(CutCamera.fromJson(camera.toJson()), camera);
@@ -125,9 +125,9 @@ void main() {
   });
 }
 
-CameraPose _pose({required double x, double zoom = 1}) => CameraPose(
+CameraPose _pose({required double x, double scale = 1}) => CameraPose(
   center: CanvasPoint(x: x, y: 0),
-  zoom: zoom,
+  scale: scale,
 );
 
 Cut _cut() => Cut(

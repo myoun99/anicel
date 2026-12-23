@@ -325,7 +325,7 @@ void main() {
       ],
       cameraPoseAt: (_, frame) => CameraPose(
         center: CanvasPoint(x: 2.0 + frame, y: 4),
-        zoom: 2,
+        scale: 0.5,
         rotationDegrees: 10,
       ),
     );

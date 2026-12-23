@@ -273,14 +273,14 @@ TvppCameraChannels parseTvppCameraProfiles(String cameraDataText) {
 /// reading of `flags`). Where a cut's camera keys stand (I-89 ⑦).
 CameraKeyFrames tvppCameraKeyFrames(List<TvppCameraPoint> points) {
   if (points.isEmpty) {
-    return (position: const [], zoom: const [], rotation: const []);
+    return (position: const [], scale: const [], rotation: const []);
   }
   List<int> keyedOn(int bit) => [
     for (final index in _keyedIndices(points, bit)) points[index].instant,
   ];
   return (
     position: keyedOn(_positionBit),
-    zoom: keyedOn(_zoomBit),
+    scale: keyedOn(_zoomBit),
     rotation: keyedOn(_rotationBit),
   );
 }

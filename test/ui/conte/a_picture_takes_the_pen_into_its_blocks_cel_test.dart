@@ -262,10 +262,10 @@ void main() {
     testWidgets('the pen lands through the camera: the picture\'s middle is '
         'the pose\'s centre on the cel, and a step right on the paper is a '
         'step DOWN the canvas under a camera turned 90° — halved by its '
-        'zoom 2', (tester) async {
+        'frame at half its size', (tester) async {
       final pose = CameraPose(
         center: CanvasPoint(x: 320, y: 180),
-        zoom: 2,
+        scale: 0.5,
         rotationDegrees: 90,
       );
       final origin = await pump(tester, pose);
@@ -277,8 +277,8 @@ void main() {
         shown.center + const Offset(step, 0),
       ]);
 
-      // Paper units per camera pixel, and the zoom on top of it.
-      final along = step / (shown.width / canvas.width) / pose.zoom;
+      // Paper units per camera pixel, and the frame's scale on top of it.
+      final along = step / (shown.width / canvas.width) * pose.scale;
       final cel = store.bakedSurfaceOrNull(picture.window.key);
       expect(inkAt(cel, const Offset(320, 180)), isTrue);
       expect(
@@ -296,7 +296,7 @@ void main() {
       expect(
         inkAt(cel, Offset(320, 180 + 2 * along)),
         isFalse,
-        reason: 'unzoomed, it would have gone twice as far',
+        reason: 'at its own size, it would have gone twice as far',
       );
     });
 
@@ -528,7 +528,7 @@ void main() {
       // camera's frame.
       final origin = await pump(
         tester,
-        CameraPose(center: CanvasPoint(x: 320, y: 180), zoom: 2),
+        CameraPose(center: CanvasPoint(x: 320, y: 180), scale: 0.5),
       );
       final slot = picture.window.slot;
       final inside = slot.center;
@@ -936,14 +936,14 @@ void main() {
     /// camera's frame.
     final askedRegions = <Rect?>[];
 
-    /// The cut framed by its camera at [zoom] about [center] — the canvas's
+    /// The cut framed by its camera at [scale] about [center] — the canvas's
     /// middle unless given — held still over its one block — two keys at one place are no camera
     /// work — or panning on to [last]; its conte row posed by [rowPose] and
     /// wearing [effects], its
     /// block's handwriting named [inkId]; the camera's frame [cameraSize],
     /// the canvas's unless given.
     Project framed({
-      required double zoom,
+      required double scale,
       CanvasPoint? center,
       TransformPose? rowPose,
       CameraPose? last,
@@ -953,7 +953,7 @@ void main() {
     }) {
       final pose = CameraPose(
         center: center ?? CanvasPoint(x: 320, y: 180),
-        zoom: zoom,
+        scale: scale,
       );
       final base = cut(effects: effects);
       final block = base.layers.single;
@@ -1226,7 +1226,7 @@ void main() {
       addTearDown(printed.dispose);
       final slot = await pumpPanel(
         tester,
-        framed(zoom: 2),
+        framed(scale: 0.5),
         printed: printed,
       );
       final off = await shoot(tester);
@@ -1290,7 +1290,7 @@ void main() {
       final slot = await pumpPanel(
         tester,
         framed(
-          zoom: 2,
+          scale: 0.5,
           // A plugin past the cel's own pixels: a step, waited for.
           effects: [
             LayerEffect(
@@ -1413,7 +1413,7 @@ void main() {
         for (final (panX, panY) in const [(13.3, 7.7), (5.61, 21.47)]) {
           final slot = await pumpPanel(
             tester,
-            framed(zoom: 4, inkId: 'band'),
+            framed(scale: 0.25, inkId: 'band'),
             printedAt: printedAt,
             band: hatchedOverAPhoto,
             view: CanvasViewport(zoom: zoom, panX: panX, panY: panY),
@@ -1501,7 +1501,7 @@ void main() {
       );
     }
 
-    for (final (what, zoom, center, view, last, cameraSize)
+    for (final (what, scale, center, view, last, cameraSize)
         in <
           (
             String,
@@ -1514,7 +1514,7 @@ void main() {
         >[
       (
         'a camera that stands the canvas half a pixel off an odd raster',
-        4.0,
+        0.25,
         CanvasPoint(x: 320, y: 180),
         CanvasViewport(zoom: 0.17, panX: 3.3, panY: 1.9),
         null,
@@ -1522,7 +1522,7 @@ void main() {
       ),
       (
         'a camera past the canvas whose foot lands on a pixel',
-        0.7,
+        1 / 0.7,
         CanvasPoint(x: 300.3, y: 170.7),
         CanvasViewport(zoom: 1.37, panX: 5.61, panY: 21.47),
         null,
@@ -1531,7 +1531,7 @@ void main() {
       (
         'a camera whose foot lands on a pixel the box\'s own pixels put '
             'an ulp past it',
-        0.4,
+        2.5,
         CanvasPoint(x: 300.3, y: 179.3),
         CanvasViewport(zoom: 1.37, panX: 5.61, panY: 21.47),
         null,
@@ -1542,7 +1542,7 @@ void main() {
         1.0,
         CanvasPoint(x: 320, y: 180),
         CanvasViewport(zoom: 1.37, panX: 5.61, panY: 21.47),
-        CameraPose(center: CanvasPoint(x: 305.1, y: 171.2), zoom: 1.0),
+        CameraPose(center: CanvasPoint(x: 305.1, y: 171.2), scale: 1.0),
         null,
       ),
       (
@@ -1573,7 +1573,7 @@ void main() {
         }
 
         final project = framed(
-          zoom: zoom,
+          scale: scale,
           center: center,
           last: last,
           cameraSize: cameraSize,
@@ -1686,7 +1686,7 @@ void main() {
       // canvas pixels it frames.
       final slot = await pumpPanel(
         tester,
-        framed(zoom: 4),
+        framed(scale: 0.25),
         printed: printed,
         view: CanvasViewport(zoom: 6),
       );
@@ -1729,13 +1729,13 @@ void main() {
       const zoom = 6.0;
       for (final last in [
         null,
-        CameraPose(center: CanvasPoint(x: 400, y: 180), zoom: 4),
+        CameraPose(center: CanvasPoint(x: 400, y: 180), scale: 0.25),
       ]) {
         askedHeights.clear();
         askedRegions.clear();
         await pumpPanel(
           tester,
-          framed(zoom: 4, last: last),
+          framed(scale: 0.25, last: last),
           printed: printed,
           view: CanvasViewport(zoom: zoom),
         );
@@ -1796,8 +1796,8 @@ void main() {
       final slot = await pumpPanel(
         tester,
         framed(
-          zoom: 2,
-          last: CameraPose(center: CanvasPoint(x: 400, y: 180), zoom: 2),
+          scale: 0.5,
+          last: CameraPose(center: CanvasPoint(x: 400, y: 180), scale: 0.5),
         ),
       );
       bool red(Color color) =>
@@ -1827,8 +1827,8 @@ void main() {
         "work's face, as the page sets them (I-215)", (tester) async {
       await tester.runAsync(loadTheAppFaces);
       final panning = framed(
-        zoom: 2,
-        last: CameraPose(center: CanvasPoint(x: 400, y: 180), zoom: 2),
+        scale: 0.5,
+        last: CameraPose(center: CanvasPoint(x: 400, y: 180), scale: 0.5),
       );
       Future<({_Screen screen, Rect slot})> liveIn(String? family) async {
         final slot = await pumpPanel(
@@ -1873,7 +1873,7 @@ void main() {
       final slot = await pumpPanel(
         tester,
         framed(
-          zoom: 0.5,
+          scale: 2,
           rowPose: TransformPose(center: CanvasPoint(x: 220, y: 180)),
         ),
       );
@@ -1910,7 +1910,7 @@ void main() {
       for (final zoom in const [0.83, 1.37, 1.9]) {
         await pumpPanel(
           tester,
-          framed(zoom: 1),
+          framed(scale: 1),
           printed: printed,
           cel: filledBlack(),
           view: CanvasViewport(zoom: zoom, panX: 11, panY: 7),
@@ -1982,14 +1982,14 @@ void main() {
       final ratio = tester.view.devicePixelRatio;
 
       askedHeights.clear();
-      final slot = await pumpPanel(tester, framed(zoom: 1), printed: printed);
+      final slot = await pumpPanel(tester, framed(scale: 1), printed: printed);
       expect(askedHeights, isNotEmpty, reason: 'fixture: the cell asks');
       final atOne = askedHeights.last;
       expect(atOne, closeTo(slot.height * ratio, 2));
 
       await pumpPanel(
         tester,
-        framed(zoom: 1),
+        framed(scale: 1),
         printed: printed,
         view: CanvasViewport(zoom: 2),
       );

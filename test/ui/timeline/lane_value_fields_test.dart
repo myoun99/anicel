@@ -140,8 +140,8 @@ void main() {
       for (final laneId in ['position', 'rotation']) {
         roundTrips(formatTransformLaneValue(laneId, pose));
       }
-      // Scale in both its forms: a camera's one zoom, a layer's two.
-      roundTrips(const OneZoom().label(uniformScale(0.85)));
+      // Scale in both its forms: a camera's one, a layer's two.
+      roundTrips(const OneScale().label(uniformScale(0.85)));
       roundTrips(const TwoScales().label(pose.scale));
     });
 
@@ -269,7 +269,7 @@ void main() {
       ]);
       expect(rejoined, '200%');
       expect(
-        const OneZoom().typed(
+        const OneScale().typed(
           rejoined,
           current: uniformScale(1),
           linked: false,

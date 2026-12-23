@@ -29,7 +29,7 @@ import '../timeline/memo_token.dart' show ByIdentity, Kept, keptWhileSame;
 /// and every key's frame, cross and label ([cameraPathMarks]) — lies on the
 /// picture's pixels: its lines as large as the export prints them
 /// ([printedAt]), its labels as a camera at 1 prints them, whatever the
-/// camera's zoom. The rest, and a path no export writes, at the size the
+/// camera's scale. The rest, and a path no export writes, at the size the
 /// screen reads it whatever the zoom.
 ///
 /// 🗣️F-421 (유저 2026-10-20): 「캔버스 확대해도 축소해도 크기 안바뀌는
@@ -80,10 +80,10 @@ class CameraPathOverlay extends StatefulWidget {
   );
 
   /// [sizes] in canvas pixels, where the camera stands at [pose]: the
-  /// export's file is the camera's frame, so a pixel of it is `1 / zoom` of
-  /// the canvas's.
+  /// export's file is the camera's frame, so a pixel of it is [pose]'s scale
+  /// of the canvas's.
   static CameraMarkSizes sizesOnTheCanvas(CameraPose pose) =>
-      sizes.scaledBy(1 / pose.zoom);
+      sizes.scaledBy(pose.scale);
 
   /// A cross in time: smaller than a key's — it marks a frame, not a key.
   static const double tickArm = 3;
@@ -251,7 +251,7 @@ class CameraPathOverlay extends StatefulWidget {
   /// What the path is drawn from: the playhead only where the drawing reads
   /// it — the frames shown around it ([CameraPathSettings.framesShownAt]),
   /// the ticks inked either side of it ([cameraPathTicks]) — and of the pose
-  /// it is printed at only its zoom ([sizesOnTheCanvas]), so a camera that
+  /// it is printed at only its scale ([sizesOnTheCanvas]), so a camera that
   /// pans draws its path no more.
   Object _drawnFrom(BuildContext context) => (
     path: ByIdentity(path),
@@ -263,7 +263,7 @@ class CameraPathOverlay extends StatefulWidget {
     viewport: viewport,
     standing: standing,
     glossary: ByIdentity(glossary),
-    printedZoom: printedAt?.zoom,
+    printedScale: printedAt?.scale,
     toCanvas: toCanvas,
     look: look,
     writtenFirst: writtenFirst?._drawnFrom(context),

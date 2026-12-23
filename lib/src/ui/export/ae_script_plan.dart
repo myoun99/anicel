@@ -540,8 +540,8 @@ _Bank _bank(
 }
 
 /// [cut]'s camera comp: the camera's frame, looking at [canvas] where the
-/// camera stands — anchored at its centre, turned against it and scaled
-/// by its zoom ([aeCameraSampleOf]) — over the cut's [sound], if it has one.
+/// camera stands — anchored at its centre, turned and scaled against it
+/// ([aeCameraSampleOf]) — over the cut's [sound], if it has one.
 AeComp _cameraComp(
   Cut cut,
   AeComp canvas,

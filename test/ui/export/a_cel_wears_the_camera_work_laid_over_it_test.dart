@@ -195,11 +195,11 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      // Frame 0's camera at twice the zoom: the file is its frame, a canvas
+      // Frame 0's camera at half its size: the file is its frame, a canvas
       // pixel two of the file's.
       final session = sessionOf(
-        CameraPose(center: CanvasPoint(x: 200, y: 200), zoom: 2),
-        CameraPose(center: CanvasPoint(x: 440, y: 440), zoom: 2),
+        CameraPose(center: CanvasPoint(x: 200, y: 200), scale: 0.5),
+        CameraPose(center: CanvasPoint(x: 440, y: 440), scale: 0.5),
       );
       final cel = await celOf(session, laid: true, mode: ExportSizeMode.camera);
       expect(cel.width, camera.width);

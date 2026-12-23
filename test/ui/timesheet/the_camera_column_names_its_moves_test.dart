@@ -30,8 +30,8 @@ import '../../helpers/app_faces.dart';
 void main() {
   setUpAll(loadTheAppFaces);
 
-  CameraPose at(double x, {double zoom = 1}) =>
-      CameraPose(center: CanvasPoint(x: x, y: 0), zoom: zoom);
+  CameraPose at(double x, {double scale = 1}) =>
+      CameraPose(center: CanvasPoint(x: x, y: 0), scale: scale);
 
   TimesheetDocument sheetOf(Map<int, CameraPose> keys, {int duration = 24}) =>
       TimesheetDocument.fromCut(
@@ -49,7 +49,7 @@ void main() {
         instructionDefById: CameraInstructionSet.standard.defById,
       );
 
-  final moving = {2: at(0), 8: at(30), 14: at(30, zoom: 2)};
+  final moving = {2: at(0), 8: at(30), 14: at(30, scale: 0.5)};
   final still = {2: at(0), 8: at(0), 14: at(0)};
 
   int cameraColumnOf(TimesheetDocument document) => document.columns
@@ -118,15 +118,15 @@ void main() {
 
   // 🗣️I-89 (유저 2026-10-10): 「그리고 회전은 모아트기준대로 하자」.
   test('a turn is written 回転, before the move it rides with', () {
-    CameraPose turned(double degrees, {double zoom = 1}) => CameraPose(
+    CameraPose turned(double degrees, {double scale = 1}) => CameraPose(
       center: CanvasPoint(x: 0, y: 0),
-      zoom: zoom,
+      scale: scale,
       rotationDegrees: degrees,
     );
     final document = sheetOf({
       2: at(0),
       8: turned(30),
-      14: turned(60, zoom: 2),
+      14: turned(60, scale: 0.5),
     });
     final cells = document.columns[cameraColumnOf(document)].cells;
 
@@ -136,8 +136,8 @@ void main() {
   test('a stretch of one row names its move on its first key', () {
     final document = sheetOf({
       2: at(0),
-      3: at(0, zoom: 0.5),
-      9: at(4, zoom: 0.5),
+      3: at(0, scale: 2),
+      9: at(4, scale: 2),
     });
     final cells = document.columns[cameraColumnOf(document)].cells;
 

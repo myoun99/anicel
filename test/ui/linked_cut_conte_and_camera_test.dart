@@ -217,7 +217,7 @@ void main() {
     // The canvas gizmo's write: a POSE at the playhead, no type in hand.
     session.selectCut(pair.source);
     session.camera.setCameraKeyframeAtCurrentFrame(
-      CameraPose(center: CanvasPoint(x: 12, y: 12), zoom: 1),
+      CameraPose(center: CanvasPoint(x: 12, y: 12), scale: 1),
     );
 
     PropertyKey<CanvasPoint> keyOf(CutId cutId) =>

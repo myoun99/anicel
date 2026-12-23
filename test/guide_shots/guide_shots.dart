@@ -563,7 +563,7 @@ Project sampleProject(AppLanguage language) {
     camera: CutCamera(
       keyframes: {
         0: CameraPose(center: CanvasPoint(x: 960, y: 540)),
-        23: CameraPose(center: CanvasPoint(x: 960, y: 540), zoom: 1.25),
+        23: CameraPose(center: CanvasPoint(x: 960, y: 540), scale: 0.8),
       },
     ),
     layers: [

@@ -436,7 +436,7 @@ void main() {
     for (final cut in [one, two]) {
       final pose = cut.camera.keyframeAt(0)!;
       expect(
-        (pose.center.x, pose.center.y, pose.zoom),
+        (pose.center.x, pose.center.y, pose.scale),
         (150.0 + 10, 100.0 - 5, 1.0),
         reason: 'every cut\'s camera stands on the frame\'s centre',
       );

@@ -116,11 +116,11 @@ void main() {
   /// the lines it writes are drawn by (F-421).
   double pixel(WidgetTester tester) {
     final overlay = tester.widget<CameraPathOverlay>(path());
-    return overlay.viewport.zoom / overlay.printedAt!.zoom;
+    return overlay.viewport.zoom * overlay.printedAt!.scale;
   }
 
   /// The screen pixels a canvas pixel spans — what a key's label is drawn
-  /// by: a camera at 1's size, whatever the camera's zoom
+  /// by: a camera at 1's size, whatever the camera's scale
   /// (camera-key-names-break-at-the-second-key-on-the-canvas-Q1).
   double labelsZoom(WidgetTester tester) =>
       tester.widget<CameraPathOverlay>(path()).viewport.zoom;
@@ -630,7 +630,7 @@ void main() {
       final closer = await pumpPath(
         tester,
         zoom: 1,
-        printedAt: camera.copyWith(zoom: 2),
+        printedAt: camera.copyWith(scale: 0.5),
       );
       expect(
         linesOf(closer),
@@ -651,11 +651,11 @@ void main() {
         'camera\'s zoom where the playhead stands — pulled in or pushed out '
         '— and as large as the canvas is zoomed', (tester) async {
       for (final zoom in [1.0, 2.0]) {
-        for (final cameraZoom in [0.5, 1.0, 2.0, 4.0]) {
+        for (final cameraScale in [2.0, 1.0, 0.5, 0.25]) {
           final marks = await pumpPath(
             tester,
             zoom: zoom,
-            printedAt: camera.copyWith(zoom: cameraZoom),
+            printedAt: camera.copyWith(scale: cameraScale),
           );
           expect(
             labelsOf(marks),
@@ -668,7 +668,7 @@ void main() {
                 (label.size, label.slot.height),
             },
             {(24 * zoom, 30 * zoom)},
-            reason: 'at $zoom under a camera at $cameraZoom',
+            reason: 'at $zoom under a camera at $cameraScale',
           );
           // And as far in from its frame's corner: the label's own room.
           final corners = {
@@ -840,7 +840,7 @@ void main() {
     final start = camera.cameraPoseAtCurrentFrame;
     camera.setCameraKeyframeAtCurrentFrame(start);
     s.standOnRow(LayerRowAddress(row), frameIndex: 12);
-    camera.setCameraKeyframeAtCurrentFrame(start.copyWith(zoom: 2));
+    camera.setCameraKeyframeAtCurrentFrame(start.copyWith(scale: 0.5));
     await pumpArea(tester, s);
     expect(pixel(tester), closeTo(labelsZoom(tester) / 2, 1e-9),
         reason: '⛔전제: the playhead\'s camera is pulled in two times');

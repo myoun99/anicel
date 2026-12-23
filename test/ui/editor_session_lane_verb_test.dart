@@ -166,11 +166,11 @@ void main() {
       // Two keys far apart; frame 4 sits exactly between them.
       session.selectFrameIndex(0);
       session.camera.setCameraKeyframeAtCurrentFrame(
-        CameraPose(center: CanvasPoint(x: 100, y: 100), zoom: 2),
+        CameraPose(center: CanvasPoint(x: 100, y: 100), scale: 0.5),
       );
       session.selectFrameIndex(8);
       session.camera.setCameraKeyframeAtCurrentFrame(
-        CameraPose(center: CanvasPoint(x: 900, y: 900), zoom: 2),
+        CameraPose(center: CanvasPoint(x: 900, y: 900), scale: 0.5),
       );
 
       session.standOnRow(

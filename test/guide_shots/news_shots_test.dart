@@ -574,7 +574,7 @@ Project _aShortStart(Project sample) {
             camera: CutCamera(
               keyframes: {
                 0: CameraPose(center: CanvasPoint(x: 960, y: 540)),
-                8: CameraPose(center: CanvasPoint(x: 960, y: 540), zoom: 1.25),
+                8: CameraPose(center: CanvasPoint(x: 960, y: 540), scale: 0.8),
               },
             ),
             layers: [

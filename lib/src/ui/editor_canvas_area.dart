@@ -2080,11 +2080,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       _movedTo,
       description: 'Move camera $at',
     );
-    final zoom = _handleLandings<double>(
+    final scale = _handleLandings<double>(
       session,
       cameraRow.id,
-      (zoom) => _scaledTo(uniformScale(zoom)),
-      description: 'Zoom camera $at',
+      (scale) => _scaledTo(uniformScale(scale)),
+      description: 'Scale camera $at',
     );
     final turn = _handleLandings<double>(
       session,
@@ -2102,7 +2102,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         viewport: viewport,
         onCancelled: session.laneVerbs.endLaneEditPreview,
         move: move,
-        zoom: zoom,
+        scale: scale,
         turn: turn,
         tangents: _cameraPathTangents(session, cameraRow.id),
       ),

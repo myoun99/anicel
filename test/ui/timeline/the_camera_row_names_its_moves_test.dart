@@ -35,8 +35,8 @@ void main() {
 
   CutCamera keyed(Map<int, CameraPose> poses) => CutCamera(keyframes: poses);
 
-  CameraPose at(double x, {double zoom = 1}) =>
-      CameraPose(center: CanvasPoint(x: x, y: 0), zoom: zoom);
+  CameraPose at(double x, {double scale = 1}) =>
+      CameraPose(center: CanvasPoint(x: x, y: 0), scale: scale);
 
   group('the camera\'s lane', () {
     test('carries each move over its stretch, in the vocabulary\'s name and '
@@ -48,7 +48,7 @@ void main() {
         colorValue: 0xFF3366CC,
       );
       final lane = cameraUnionHeader(
-        keyed({0: at(0), 6: at(0, zoom: 2), 10: at(0, zoom: 2)}).track,
+        keyed({0: at(0), 6: at(0, scale: 0.5), 10: at(0, scale: 0.5)}).track,
         defById: (id) => id == 'tu' ? tinted : null,
       );
 
@@ -65,7 +65,7 @@ void main() {
           4: CameraPose(center: CanvasPoint(x: 0, y: 0), rotationDegrees: 30),
           8: CameraPose(
             center: CanvasPoint(x: 0, y: 0),
-            zoom: 0.5,
+            scale: 2,
             rotationDegrees: 60,
           ),
         }).track,
@@ -157,7 +157,7 @@ void main() {
               name: 'cut-0',
               duration: 24,
               canvasSize: const CanvasSize(width: 1280, height: 720),
-              camera: keyed({2: at(640), 8: at(640, zoom: 2), 14: at(900)}),
+              camera: keyed({2: at(640), 8: at(640, scale: 0.5), 14: at(900)}),
               layers: [
                 Layer(
                   id: const LayerId('drawing'),

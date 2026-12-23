@@ -8,7 +8,7 @@ import 'package:anicel/src/ui/export/ae_keyframe_data.dart';
 void main() {
   group('bakeCameraAeSamples', () {
     test('bakes one sample per frame with the AE transform mapping', () {
-      // Keys at 0 (default-ish) and 2 (moved, zoom 2, rotated 90cw); the
+      // Keys at 0 (default-ish) and 2 (moved, half its size, rotated 90cw); the
       // middle frame lerps linearly.
       final samples = bakeCameraAeSamples(
         camera: CutCamera(
@@ -16,7 +16,7 @@ void main() {
             0: CameraPose(center: CanvasPoint(x: 100, y: 50)),
             2: CameraPose(
               center: CanvasPoint(x: 200, y: 150),
-              zoom: 2,
+              scale: 0.5,
               rotationDegrees: 90,
             ),
           },
@@ -29,8 +29,12 @@ void main() {
       expect(samples.map((s) => s.frame), [0, 1, 2]);
       expect(samples[1].anchorX, closeTo(150, 1e-9));
       expect(samples[1].anchorY, closeTo(100, 1e-9));
-      // zoom 1 -> 1.5 -> 2 becomes AE scale percent.
-      expect(samples.map((s) => s.scalePercent), [100, 150, 200]);
+      // The frame at 1 -> 0.75 -> 0.5 is AE's layer that many times as large.
+      expect(samples.map((s) => s.scalePercent), [
+        100,
+        closeTo(400 / 3, 1e-9),
+        200,
+      ]);
       // The world spins opposite the camera's clockwise rotation.
       expect(samples.map((s) => s.rotationDegrees), [0, -45, -90]);
     });

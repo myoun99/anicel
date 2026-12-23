@@ -722,7 +722,7 @@ List<String> _ids(List<LaneGraphLine> lines) => [
 ];
 
 CameraPose _pose(double x) =>
-    CameraPose(center: CanvasPoint(x: x, y: x), zoom: 1.5);
+    CameraPose(center: CanvasPoint(x: x, y: x), scale: 1.5);
 
 final Layer _layer = Layer(
   id: _drawId,

@@ -21,7 +21,7 @@ void main() {
     s.camera.setCameraKeyframeAtCurrentFrame(
       CameraPose(
         center: CanvasPoint(x: 100, y: 100),
-        zoom: 1.2,
+        scale: 1.2,
         rotationDegrees: 0,
       ),
     );
@@ -46,7 +46,7 @@ void main() {
     s.camera.setCameraKeyframeAtCurrentFrame(
       CameraPose(
         center: CanvasPoint(x: 10, y: 10),
-        zoom: 1.0,
+        scale: 1.0,
         rotationDegrees: 0,
       ),
     );

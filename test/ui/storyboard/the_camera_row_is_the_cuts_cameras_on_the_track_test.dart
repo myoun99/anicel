@@ -86,7 +86,7 @@ void main() {
         for (final frame in frames)
           frame: CameraPose(
             center: CanvasPoint(x: 320.0 + frame, y: 180),
-            zoom: held.isEmpty ? 1 : 1 + frame / 100,
+            scale: held.isEmpty ? 1 : 1 + frame / 100,
           ),
       },
     ).track;
@@ -371,7 +371,7 @@ void main() {
       // … and its key 20 where its key 12 stands: still from 12 to 20.
       session.selectFrameIndex(20);
       session.camera.setCameraKeyframeAtCurrentFrame(
-        CameraPose(center: CanvasPoint(x: 332, y: 180), zoom: 1.12),
+        CameraPose(center: CanvasPoint(x: 332, y: 180), scale: 1.12),
       );
       await tester.pumpAndSettle();
 

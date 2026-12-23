@@ -24,7 +24,7 @@ void main() {
       .having((point) => point.y, 'down', closeTo(y, 1e-9));
 
   group('a row says which form its Scale takes', () {
-    test('the camera one zoom, every other row two scales', () {
+    test('the camera one scale, every other row two scales', () {
       for (final kind in LayerKind.values) {
         final row = kind == LayerKind.unread
             ? aRowOfAKindUnread()
@@ -36,7 +36,7 @@ void main() {
               );
         expect(
           scaleLaneFormOf(row),
-          kind == LayerKind.camera ? isA<OneZoom>() : isA<TwoScales>(),
+          kind == LayerKind.camera ? isA<OneScale>() : isA<TwoScales>(),
           reason: kind.name,
         );
       }
@@ -44,10 +44,10 @@ void main() {
 
     // 🗣️`transform-fx-scale-x-y-Q1` (유저 2026-10-07): 「Scale 행에 사슬 버튼
     // — 변형 도구의 「배율 연동」과 한 스위치」.
-    test('🔗two scales can be linked and one zoom cannot — and on the rail '
+    test('🔗two scales can be linked and one scale cannot — and on the rail '
         'the Scale lane alone says so', () {
       expect(const TwoScales().links, isTrue);
-      expect(const OneZoom().links, isFalse);
+      expect(const OneScale().links, isFalse);
 
       List<String> linkable(ScaleLaneForm form) => [
         for (final lane in transformPropertyLanes(
@@ -58,12 +58,12 @@ void main() {
           if (lane.linkable) lane.laneId,
       ];
       expect(linkable(const TwoScales()), ['scale']);
-      expect(linkable(const OneZoom()), isEmpty);
+      expect(linkable(const OneScale()), isEmpty);
     });
   });
 
-  group("a camera's one zoom", () {
-    const form = OneZoom();
+  group("a camera's one scale", () {
+    const form = OneScale();
 
     CanvasPoint? typed(String input, {bool linked = false}) =>
         form.typed(input, current: uniformScale(1), linked: linked);
@@ -79,11 +79,11 @@ void main() {
       expect(typed('150%', linked: true), uniformScale(1.5));
     });
 
-    test('⛔a zoom is above zero, and one number', () {
+    test('⛔a scale is above zero, and one number', () {
       for (final input in ['0', '-50%', 'abc', '', 'NaN', 'Infinity']) {
         expect(typed(input), isNull, reason: '「$input」');
       }
-      expect(typed('150, 80%'), isNull, reason: 'two numbers are not a zoom');
+      expect(typed('150, 80%'), isNull, reason: 'two numbers are not a scale');
     });
 
     test('scrubs along the drag, half a percent a pixel', () {

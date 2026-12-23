@@ -62,12 +62,12 @@ class Camera {
   CutCamera get activeCutCamera => _project.requireActiveCut.camera;
 
   /// The camera's output frame size (the exported picture size); the camera
-  /// view rect on canvas is this divided by the pose zoom.
+  /// view rect on canvas is this times the pose's scale.
   CanvasSize get cameraFrameSize =>
       _project.repository.requireProject().cameraSize;
 
   /// Sets the project's camera (shooting) frame — one undo step, no-op
-  /// when unchanged. Poses are untouched: `CameraPose.zoom` is stated
+  /// when unchanged. Poses are untouched: `CameraPose.scale` is stated
   /// against this frame's width, so every cut re-frames by itself.
   void setProjectCameraSize(CanvasSize size) {
     if (size.width < 1 || size.height < 1 || size == cameraFrameSize) {
@@ -332,7 +332,7 @@ class Camera {
   }
 
   /// The path the active cut's camera takes (I-89 ④), its frames [frameSize]
-  /// canvas pixels at zoom 1 — of the track the display reads
+  /// canvas pixels at scale 1 — of the track the display reads
   /// ([activeCutCameraTrack]), so it follows a camera edit in flight; null
   /// where there is no cut or the camera moves nothing ([CameraPath.of]).
   ///

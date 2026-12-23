@@ -103,7 +103,7 @@ Project _project({CutCamera? camera}) {
 
 CameraPose _pose(double x) => CameraPose(
   center: CanvasPoint(x: x, y: x),
-  zoom: 1.5,
+  scale: 1.5,
 );
 
 /// The timeline tab alone ([pumpTimelineHost]), as [_pumpApp]'s window lays
@@ -315,7 +315,7 @@ void main() {
 
       final lanes = transformPropertyLanes(
         track,
-        scaleForm: const OneZoom(),
+        scaleForm: const OneScale(),
       );
 
       // The AE structure: the 'Transform' GROUP HEADER leads its lanes
@@ -539,7 +539,7 @@ void main() {
     // — 변형 도구의 「배율 연동」과 한 스위치」. The app's half: the switch
     // the row's chain flips is the one the transform tool's settings show.
     testWidgets("🔗a layer's Scale row wears the chain, and it is the "
-        "transform tool's own switch — the camera's one zoom wears none", (
+        "transform tool's own switch — the camera's one scale wears none", (
       tester,
     ) async {
       await _pumpApp(tester, _project());
@@ -607,7 +607,7 @@ void main() {
           ),
         ),
         findsNothing,
-        reason: 'one zoom has nothing to link',
+        reason: 'one scale has nothing to link',
       );
       expect(tool.value.scaleLinked, isTrue);
       expect(tester.appIconButton(draw('value-link')).isSelected, isTrue);
@@ -1119,7 +1119,7 @@ void main() {
         CanvasPoint(x: 1.5, y: -0.8),
       );
       expect(
-        edited('scale', 0, '150, -80%', scaleForm: const OneZoom()),
+        edited('scale', 0, '150, -80%', scaleForm: const OneScale()),
         isNull,
       );
 

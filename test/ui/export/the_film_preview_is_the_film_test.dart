@@ -493,7 +493,7 @@ void main() {
         const ProjectBackground.color(cream),
         pose: CameraPose(
           center: CanvasPoint(x: tileSide / 2, y: tileSide / 2),
-          zoom: 2,
+          scale: 0.5,
         ),
       );
       inkLeftHalf(session);

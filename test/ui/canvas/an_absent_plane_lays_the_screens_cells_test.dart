@@ -282,7 +282,7 @@ void main() {
                 x: canvasSize.width / 2,
                 y: canvasSize.height / 2,
               ),
-              zoom: 0.5,
+              scale: 2,
               rotationDegrees: turn,
             );
 

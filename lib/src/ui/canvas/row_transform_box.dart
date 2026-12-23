@@ -37,22 +37,22 @@ typedef RowBoxLanding<T> = ({
 /// the edges too.
 ///
 /// 🗣️F-222-box-Q2 (유저 2026-10-01): 「모서리만 — 할 수 있는 것만 손잡이로」,
-/// when a layer's scale was one number like the camera's zoom.
+/// when a layer's scale was one number like the camera's.
 /// 🗣️F-256-Q1 (유저 2026-10-06) then chose
 /// 「가른다 — AE 처럼 Scale X · Y(마이너스 = 반전)」, the option whose terms
 /// were 「캔버스의 트랜스폼 상자에도 변 중앙 손잡이가 생긴다. 카메라는 줌 하나
 /// 그대로」. Both stand: what a layer's value can take grew, and what a
 /// camera's can take did not.
 ///
-/// ⛔Two kinds, and not one landing with a flag beside it: a camera's zoom
+/// ⛔Two kinds, and not one landing with a flag beside it: a camera's scale
 /// is ONE number, and a box that could be handed two for it would have to
 /// pick which to keep.
 sealed class RowBoxScale {
   const RowBoxScale();
 }
 
-/// ONE scale along both axes — a camera's zoom, as its frame's own scale.
-/// The corners alone, each scaling the whole box alike.
+/// ONE scale along both axes — a camera's, how large its frame is. The
+/// corners alone, each scaling the whole box alike.
 final class RowBoxOneScale extends RowBoxScale {
   const RowBoxOneScale(this.landing);
 

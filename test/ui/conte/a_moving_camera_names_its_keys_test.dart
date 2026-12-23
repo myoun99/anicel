@@ -29,8 +29,8 @@ import '../../helpers/camera_key_names.dart';
 /// (H54, 10-01), what the sheet calls each one, and the canvas their frames
 /// sweep.
 void main() {
-  CameraPose at(double x, double y, {double zoom = 1}) =>
-      CameraPose(center: CanvasPoint(x: x, y: y), zoom: zoom);
+  CameraPose at(double x, double y, {double scale = 1}) =>
+      CameraPose(center: CanvasPoint(x: x, y: y), scale: scale);
 
   CutCamera calledEverywhere(CutCamera camera, int frame, String name) =>
       cameraKeyNamed(
@@ -354,7 +354,7 @@ void main() {
       'wider', () {
     final zoomedPan = cellOf(
       CutCamera(
-        keyframes: {0: at(80, 45, zoom: 2), 12: at(160, 45, zoom: 2)},
+        keyframes: {0: at(80, 45, scale: 0.5), 12: at(160, 45, scale: 0.5)},
       ),
     ).camera!;
     expect(zoomedPan.screen.width, closeTo(80, 1e-9));
@@ -365,7 +365,7 @@ void main() {
       reason: 'a frame across: two windows wide',
     );
     final pushIn = cellOf(
-      CutCamera(keyframes: {0: at(80, 45), 12: at(80, 45, zoom: 2)}),
+      CutCamera(keyframes: {0: at(80, 45), 12: at(80, 45, scale: 0.5)}),
     ).camera!;
     expect(pushIn.screen.width, closeTo(160, 1e-9));
     expect(pushIn.field, const Rect.fromLTRB(0, 0, 160, 90));
@@ -393,14 +393,14 @@ void main() {
     );
   });
 
-  test('a camera keyed on its zoom alone pushes in about the canvas\'s '
+  test('a camera keyed on its scale alone pushes in about the canvas\'s '
       'centre, where it stands — not about the corner', () {
     final empty = CutCamera().track;
     final pushIn = CutCamera.fromTrack(
       empty.copyWith(
         scale: empty.scale
             .withKey(0, CanvasPoint(x: 1, y: 1))
-            .withKey(12, CanvasPoint(x: 2, y: 2)),
+            .withKey(12, CanvasPoint(x: 0.5, y: 0.5)),
       ),
     );
     expect(pushIn.track.position.isEmpty, isTrue, reason: 'fixture');

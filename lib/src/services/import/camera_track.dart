@@ -14,7 +14,7 @@ import '../layer_pose_matrix.dart' show LayerPoseSample;
 /// a frame before another key stands between them — a canvas pixel (유저
 /// 10-13, `camera-import-keeps-the-files-eases-Q3`: 「1px 까지 허용」), on
 /// a 2000px-ish canvas: position and an anchor are already in canvas
-/// pixels; a 4e-4 zoom error moves a 2000px span by 0.8px, and 0.04° swings
+/// pixels; a 4e-4 scale error moves a 2000px span by 0.8px, and 0.04° swings
 /// a 1000px radius by 0.7px. ↩️A quarter pixel (1e-4, 0.01°) until then:
 /// a key or two more on a curved TVPaint profile.
 const double _pointTolerance = 1;
@@ -85,14 +85,14 @@ CutCamera cutCameraOfFramePoses(
 }) => CutCamera.fromTrack(
   transformTrackOfFramePoses(
     {
-      // The one zoom on both of the scale's numbers (`CutCamera`).
+      // The one scale on both of the lane's numbers (`CutCamera`).
       for (final MapEntry(key: frame, value: pose) in byFrame.entries)
         frame: (pose: TransformPose.ofCamera(pose), anchorPoint: null),
     },
     keyedOn: (
       anchorPoint: const [],
       position: keyedOn.position,
-      scale: keyedOn.zoom,
+      scale: keyedOn.scale,
       rotation: keyedOn.rotation,
     ),
   ),
@@ -102,9 +102,28 @@ CutCamera cutCameraOfFramePoses(
 /// each lane within what a key of an import may miss its file by.
 bool cameraPosePlays(CameraPose played, CameraPose shown) =>
     _pointMiss(played.center, shown.center) <= _pointTolerance &&
-    (played.zoom - shown.zoom).abs() <= _scaleTolerance &&
+    (played.scale - shown.scale).abs() <= _scaleTolerance &&
     (played.rotationDegrees - shown.rotationDegrees).abs() <=
         _rotationTolerance;
+
+/// The way the frame's size goes from the first of [frames] to the last as
+/// [sizes] say it on each, in as few keys as play it: the two ends', straight
+/// or one ease, and one between them only where that is off by more than
+/// [within] of the size shown ([_LaneKeys]).
+PropertyTrack<CanvasPoint> frameSizeWay(
+  List<int> frames,
+  List<CanvasPoint> sizes, {
+  required double within,
+}) => _LaneKeys(
+  frames,
+  sizes,
+  _TransformLane<CanvasPoint>(
+    pointKeySpace,
+    (played, shown) => (played.x / shown.x - 1).abs(),
+    within,
+    0,
+  ),
+).keyedOn([frames.first, frames.last]);
 
 /// The transform that plays [byFrame] — a pose and its anchor on every
 /// frame given, the move as the file shows it — in keys, each lane its own

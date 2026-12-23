@@ -378,15 +378,18 @@ CutCamera planTvpCamera({
 }
 
 /// One TVPaint pose in Anicel's terms. [CameraPose.center] is the view
-/// centre in canvas coordinates and TVPaint's `x`/`y` is the same thing, so
-/// that half is a straight copy; the zoom is not.
+/// centre in canvas coordinates and TVPaint's `x`/`y` is the same thing, and
+/// [CameraPose.scale] is how large its rectangle stands, as TVPaint's is:
+/// both are a straight copy.
 ///
 /// 🚨The LAW (#965, re-measured 2026-08-27): the width the camera VIEWS
 /// is `Camera.Width × scale` — the PROJECT camera rectangle resized by
-/// TVPaint's zoom display. A bigger rectangle sees more and magnifies
-/// less, so `scale` DIVIDES: [CameraPose.zoom] views `frameW / zoom`
-/// canvas pixels and the import frame IS `Camera.Width`, hence
-/// `zoom = 1 / scale` and the pose's own size drops out entirely.
+/// TVPaint's zoom display. [CameraPose.scale] views `frameW × scale` canvas
+/// pixels and the import frame IS `Camera.Width`, so the pose's own size
+/// drops out entirely. And TVPaint joins that size straight between two keys,
+/// as the app joins its own (its bake of `eased_camera` stands on it to the
+/// last digit; joined as the picture's magnification it stood 35px off a
+/// 2150px frame, 2026-12-23).
 ///
 /// The pose's `sizeX`/`sizeY` do NOT participate. The JSON-era poses
 /// (#965) carried the PROJECT camera there, which made `viewed =
@@ -400,11 +403,9 @@ CutCamera planTvpCamera({
 /// the layout paper's 撮影フレーム box, 960 × 2.071 ≈ 1988px wide, while
 /// the import framed 1129px — half the paper, visibly too tight.
 CameraPose _cameraPoseFor(TvpCameraPose pose) {
-  final scale = pose.scale.isFinite && pose.scale > 0 ? pose.scale : 1.0;
-  final zoom = 1 / scale;
   return CameraPose(
     center: CanvasPoint(x: pose.x, y: pose.y),
-    zoom: zoom.isFinite && zoom > 0 ? zoom : 1.0,
+    scale: pose.scale.isFinite && pose.scale > 0 ? pose.scale : 1.0,
     // NEGATED — the two apps count rotation opposite ways. Measured on
     // `eased_camera`: its angle runs 0° → -7.67° over frames 1-15 and the
     // camera RECTANGLE on TVPaint's canvas turns clockwise across that

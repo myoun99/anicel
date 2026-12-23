@@ -1,5 +1,6 @@
 import '../core/neighbour_pairs.dart';
 import 'camera_instruction.dart';
+import 'camera_pose.dart' show CameraPose;
 import 'canvas_point.dart';
 import 'transform_track.dart';
 
@@ -28,9 +29,10 @@ const cameraFixTerm = 'fix';
 /// 🗣️유저 2026-10-08: 「이 선 중앙에 카메라 움직임에 따라 지시명도
 /// 적을거거든? 상하좌우로만 움직이면 팬, 확대가 있으면 상화좌우 있더라도
 /// T.U, 축소면 같은규칙으로 T.B 이렇게? … 이거는 타임시트패널에도 동일하게
-/// 표기하게할거야. 지시로서」 — the zoom growing is T.U and shrinking T.B,
-/// whatever moves with it; the position alone is PAN. A stretch that does
-/// not move has no term, only its line.
+/// 표기하게할거야. 지시로서」 — the picture growing is T.U, the camera's frame
+/// shrinking ([CameraPose.scale]), and shrinking T.B, whatever moves with it;
+/// the position alone is PAN. A stretch that does not move has no term, only
+/// its line.
 ///
 /// 🗣️I-89 (유저 2026-10-10): 「그리고 회전은 모아트기준대로 하자」 — the
 /// turn alone is 回転, and a T.U · T.B · PAN the turn changes along with
@@ -94,8 +96,8 @@ String cameraMoveWord(
 }
 
 /// The glossary's id for the move from [from] to [to]
-/// (`CameraInstructionSet.standard`): 'tu' where the zoom grows, 'tb' where
-/// it shrinks, 'pan' where only the position changes — each [turning]
+/// (`CameraInstructionSet.standard`): 'tu' where the frame shrinks, 'tb' where
+/// it grows, 'pan' where only the position changes — each [turning]
 /// where the turn changes too — and [cameraTurnTerm] where the turn alone
 /// does; null where nothing does.
 ({String term, bool turning})? _moveBetween(
@@ -103,9 +105,9 @@ String cameraMoveWord(
   TransformPose to,
 ) {
   final turning = to.rotationDegrees != from.rotationDegrees;
-  final term = to.scaleX > from.scaleX
+  final term = to.scaleX < from.scaleX
       ? 'tu'
-      : to.scaleX < from.scaleX
+      : to.scaleX > from.scaleX
       ? 'tb'
       : to.center != from.center
       ? 'pan'

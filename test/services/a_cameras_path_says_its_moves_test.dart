@@ -20,9 +20,9 @@ import '../helpers/camera_key_names.dart';
 /// the canvas and in the export says what the camera does between its keys,
 /// in the words the timeline and the sheet call it.
 void main() {
-  CameraPose at(double x, {double zoom = 1, double turn = 0}) => CameraPose(
+  CameraPose at(double x, {double scale = 1, double turn = 0}) => CameraPose(
     center: CanvasPoint(x: x, y: 180),
-    zoom: zoom,
+    scale: scale,
     rotationDegrees: turn,
   );
 
@@ -135,7 +135,7 @@ void main() {
 
   test('another term is another move, and so is one the turn joins', () {
     expect(
-      said(pathOf({0: at(100), 12: at(300), 24: at(500, zoom: 2)})),
+      said(pathOf({0: at(100), 12: at(300), 24: at(500, scale: 0.5)})),
       ['A→B PAN', 'B→C T.U'],
     );
     expect(
@@ -184,7 +184,7 @@ void main() {
   });
 
   test('no word is written on a key\'s label', () {
-    final path = pathOf({0: at(100), 12: at(300), 24: at(500, zoom: 2)});
+    final path = pathOf({0: at(100), 12: at(300), 24: at(500, scale: 0.5)});
     final marks = marksOf(path);
     final labels = [
       for (final mark in marks)

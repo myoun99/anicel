@@ -49,7 +49,7 @@ class CameraPath {
         null,
       );
 
-  /// [cut]'s camera path, its frames [frameSize] canvas pixels at zoom 1 —
+  /// [cut]'s camera path, its frames [frameSize] canvas pixels at scale 1 —
   /// null while the camera moves nothing: no key, or every key framing one
   /// place, the conte's rule for a camera holding still (F-310).
   static CameraPath? of(Cut cut, CanvasSize frameSize) {

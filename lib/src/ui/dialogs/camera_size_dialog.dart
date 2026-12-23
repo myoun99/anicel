@@ -9,7 +9,7 @@ import 'size_fields_row.dart';
 /// production frames. Pops the entered [CanvasSize], or nothing on cancel.
 ///
 /// No anchor grid: the camera is a lens spec, not pixels — poses stay put
-/// and every cut re-frames through `CameraPose.zoom` against the new
+/// and every cut re-frames through `CameraPose.scale` against the new
 /// width. Bounds reuse [CanvasSizeDialog]'s typing limits: both fields
 /// answer "how big may a document dimension be typed", which is the one
 /// of the app's two ceilings that is actually a limit.

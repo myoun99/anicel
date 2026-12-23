@@ -47,7 +47,7 @@ typedef _PathLanes = ({
 /// [scale] lane holds TWO numbers, one value, like Position and Anchor
 /// Point — AE's Scale is one property with two components, so its keys,
 /// its names and its clipboard line stay one. The camera writes its one
-/// zoom to both (the same option's terms: 「카메라는 줌 하나 그대로」)
+/// scale to both (the same option's terms: 「카메라는 줌 하나 그대로」)
 /// through its own wrapper (`CutCamera`), which is where a [CameraPose]
 /// goes in and comes out; the track itself speaks [TransformPose].
 ///

@@ -1940,8 +1940,8 @@ class ExportFrameRenderer {
   ///
   /// ↩️The picture was the cut's canvas-space composite at full size, which
   /// the painter projected through the camera in one bilinear draw — where
-  /// the canvas reduces by halvings, so that at the user's camera zoom of
-  /// 0.42–0.52 a line a pixel wide came and went (card
+  /// the canvas reduces by halvings, so that where the user's camera showed
+  /// it 0.42–0.52 times as large a line a pixel wide came and went (card
   /// video-export-speed-Q2, 유저 2026-10-13: 「캔버스 규칙으로」).
   Future<_StackUnit> _stackUnit(
     TrackStackContribution position,
@@ -2449,9 +2449,9 @@ class ExportFrameRenderer {
       guides,
       canvasSize: cut.canvasSize,
       color: color,
-      // As for the camera's work: a canvas pixel is [CameraPose.zoom] of
-      // the file's.
-      scale: view.pose.zoom,
+      // As for the camera's work: a pixel of the file's is
+      // [CameraPose.scale] of the canvas's.
+      scale: 1 / view.pose.scale,
     );
   }
 

@@ -69,11 +69,11 @@ void main() {
     for (final pose in [
       CameraPose(center: CanvasPoint(x: 1170, y: 827)),
       CameraPose(center: CanvasPoint(x: 1470, y: 707)),
-      CameraPose(center: CanvasPoint(x: 1170, y: 827), zoom: 2),
+      CameraPose(center: CanvasPoint(x: 1170, y: 827), scale: 0.5),
       CameraPose(center: CanvasPoint(x: 900, y: 600), rotationDegrees: 30),
       CameraPose(
         center: CanvasPoint(x: 1300, y: 700),
-        zoom: 0.75,
+        scale: 1 / 0.75,
         rotationDegrees: -12,
       ),
     ]) {
@@ -162,7 +162,7 @@ void main() {
 
     final moved = CameraPose(
       center: CanvasPoint(x: rest.center.x + 300, y: rest.center.y - 120),
-      zoom: 1.5,
+      scale: 1 / 1.5,
       rotationDegrees: 20,
     );
     s.cutCommandCoordinator.setCutCameraKeyframe(

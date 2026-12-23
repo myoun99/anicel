@@ -617,7 +617,7 @@ class ProjectRepository {
   }
 
   /// The project's CAMERA frame (shooting frame) — the lens every cut is
-  /// framed through; `CameraPose.zoom` is stated against its width.
+  /// framed through; `CameraPose.scale` is stated against its width.
   void updateProjectCameraSize(CanvasSize cameraSize) {
     updateProject((project) => project.copyWith(cameraSize: cameraSize));
   }

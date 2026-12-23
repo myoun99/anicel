@@ -17,10 +17,10 @@ import 'package:anicel/src/services/camera_frame_corners.dart';
 void main() {
   const size = CanvasSize(width: 160, height: 90);
 
-  CameraPose at(double x, double y, {double zoom = 1, double turn = 0}) =>
+  CameraPose at(double x, double y, {double scale = 1, double turn = 0}) =>
       CameraPose(
         center: CanvasPoint(x: x, y: y),
-        zoom: zoom,
+        scale: scale,
         rotationDegrees: turn,
       );
 
@@ -59,7 +59,7 @@ void main() {
     );
     expectPoints(
       cameraFrameCornersInCanvas(
-        pose: at(80, 45, zoom: 2),
+        pose: at(80, 45, scale: 0.5),
         cameraFrameSize: size,
       ),
       cornersOf(const Rect.fromLTRB(40, 22.5, 120, 67.5)),
