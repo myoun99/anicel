@@ -737,6 +737,27 @@ void main() {
         expect(texturesLaid(tester), 0);
       });
 
+      testWidgets('🚨not where the view moved before Flutter had shown its '
+          'hole: the next to come there is', (tester) async {
+        final (clock: _, together: _, :float, :seenThrough) = await aCanvas(
+          tester,
+          home: CanvasViewport(),
+        );
+        float.value = floatAt(2);
+        await tester.pump();
+        expect(texturesLaid(tester), 0, reason: '⛔premise');
+        await seenThrough(CanvasViewport(panX: 4));
+        await tester.pump();
+        expect(texturesLaid(tester), 1, reason: '⛔premise');
+        await tester.pumpAndSettle();
+        expect(looked, 0, reason: 'nothing there to look at');
+
+        float.value = floatAt(3);
+        await tester.pumpAndSettle();
+        expect(texturesLaid(tester), 0, reason: '⛔premise');
+        expect(looked, 1);
+      });
+
       testWidgets('🚨though nothing else asks the app for a frame', (
         tester,
       ) async {
