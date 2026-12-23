@@ -1152,6 +1152,25 @@ void main() {
         expect(BeneathTheWindow.inAWord, 'seen');
       });
 
+      testWidgets('🚨a step that came before any hole was laid leaves a canvas '
+          'that is looked through once it rests, with nothing else painting '
+          'it', (tester) async {
+        final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+            await aCanvas(
+              tester,
+              home: CanvasViewport(),
+              lookedThrough: false,
+            );
+        await frames(tester, 1);
+        expect(markedAt, isEmpty, reason: '⛔premise: the look has begun');
+
+        stroke.to(2);
+        await tester.pumpAndSettle();
+
+        expect(markedAt, hasLength(1));
+        expect(BeneathTheWindow.inAWord, 'seen');
+      });
+
       testWidgets('🚨a canvas moved in the window meanwhile has no hole: the '
           'picture marked beneath is where it was', (tester) async {
         looks.add(Completer<bool>().future);
