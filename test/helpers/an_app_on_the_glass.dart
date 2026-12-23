@@ -79,6 +79,9 @@ class AppOnTheGlass {
         BrushHandSettingsStore.defaultBrushHandSettingsFilePath(),
       ),
     );
+    // The screen beneath is kept past an app: one opened before is not this
+    // one's.
+    BeneathTheWindow.debugForget();
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
       // Marked, it is looked at by the engine alone, and no ink is on it yet.

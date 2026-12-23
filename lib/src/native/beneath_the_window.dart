@@ -61,7 +61,7 @@ typedef FrameThatStands = ({
 ///
 /// One screen's at a time: a second canvas's frames go up in the app's
 /// meanwhile, as every frame does where the platform has no such screen —
-/// and as all do while it is not asked for
+/// and as all do where it was turned off
 /// ([AppGpuSettings.beneathTheWindow]): asked of each frame as it is drawn,
 /// so that thrown, it holds from the next one on.
 abstract final class BeneathTheWindow {

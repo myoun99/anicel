@@ -59,9 +59,9 @@ void main() {
     expect(MeasurementMode.tentWindow.value, isFalse);
   });
 
-  // 유저 2026-12-22, 「마스터엔 별도로 착지시키거나 가능한가. pc에서 그거로
-  // 사용하게」: off till thrown — and through the app's settings, which keep
-  // it between runs, beside whatever else they hold.
+  // On from the start since 1.0.2, for who meets a trouble of it to turn off
+  // — through the app's settings, which keep it between runs, beside whatever
+  // else they hold.
   testWidgets('whether strokes are seen beneath the window is the debug '
       "window's head's to throw, and the app's settings' to keep", (
     tester,
@@ -83,12 +83,12 @@ void main() {
       AppGpu.settings.value,
       const AppGpuSettings(
         pluginShare: FxPluginShare.tenMillion,
-        beneathTheWindow: true,
+        beneathTheWindow: false,
       ),
     );
     await tester.tap(button);
     await tester.pump();
-    expect(AppGpu.settings.value.beneathTheWindow, isFalse);
+    expect(AppGpu.settings.value.beneathTheWindow, isTrue);
   });
 
   // The composite's variant is none in every build till the debug window's

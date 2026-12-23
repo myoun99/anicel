@@ -82,8 +82,8 @@ class AppGpuSettings {
   const AppGpuSettings({
     this.preference = AppGpuPreference.auto,
     this.pluginShare = FxPluginShare.standard,
-    this.beneathTheWindow = false,
-  });
+    bool? beneathTheWindow,
+  }) : _thrown = beneathTheWindow;
 
   final AppGpuPreference preference;
 
@@ -94,10 +94,20 @@ class AppGpuSettings {
   /// platform has a screen there (`BeneathTheWindow`) — the debug window's
   /// head throws it.
   ///
-  /// 🗣️유저 2026-12-22 (card a-stroke-trails-three-times-tvpaints): 「일단
-  /// 그럼 그대로하고, 마스터엔 별도로 착지시키거나 가능한가. pc에서 그거로
-  /// 사용하게」 — off till it is thrown, and thrown it stays.
-  final bool beneathTheWindow;
+  /// On from the start, and thrown it stays: 1.0.2, for who meets a trouble
+  /// of it to turn it off, and 1.0.3 has no such switch (card
+  /// the-under-window-canvas-loses-its-switch-in-1-0-3). ↩️Off till it was
+  /// thrown, in 1.0.1: 🗣️유저 2026-12-22 「일단 그럼 그대로하고, 마스터엔
+  /// 별도로 착지시키거나 가능한가. pc에서 그거로 사용하게」.
+  bool get beneathTheWindow => _thrown ?? true;
+
+  /// Which way it was thrown — null till it is.
+  ///
+  /// 🚨WRITTEN ONLY WHERE IT WAS (관제 2026-12-24): 1.0.1 wrote its off
+  /// beside every other choice, under `beneathTheWindow` — a no nobody had
+  /// said, which would have kept whoever had picked a GPU off what everyone
+  /// else has. That word is not read.
+  final bool? _thrown;
 
   AppGpuSettings copyWith({
     AppGpuPreference? preference,
@@ -106,13 +116,13 @@ class AppGpuSettings {
   }) => AppGpuSettings(
     preference: preference ?? this.preference,
     pluginShare: pluginShare ?? this.pluginShare,
-    beneathTheWindow: beneathTheWindow ?? this.beneathTheWindow,
+    beneathTheWindow: beneathTheWindow ?? _thrown,
   );
 
   Map<String, dynamic> toJson() => {
     'preference': preference.name,
     'pluginShare': pluginShare.name,
-    'beneathTheWindow': beneathTheWindow,
+    _thrownAs: ?_thrown,
   };
 
   /// A name this build does not know reads as [AppGpuPreference.auto] — as
@@ -124,18 +134,23 @@ class AppGpuSettings {
     pluginShare:
         FxPluginShare.values.asNameMap()[json['pluginShare']] ??
         FxPluginShare.standard,
-    beneathTheWindow: json['beneathTheWindow'] == true,
+    beneathTheWindow: switch (json[_thrownAs]) {
+      final bool thrown => thrown,
+      _ => null,
+    },
   );
+
+  static const String _thrownAs = 'strokesBeneathTheWindow';
 
   @override
   bool operator ==(Object other) =>
       other is AppGpuSettings &&
       other.preference == preference &&
       other.pluginShare == pluginShare &&
-      other.beneathTheWindow == beneathTheWindow;
+      other._thrown == _thrown;
 
   @override
-  int get hashCode => Object.hash(preference, pluginShare, beneathTheWindow);
+  int get hashCode => Object.hash(preference, pluginShare, _thrown);
 }
 
 /// The app-wide GPU choice, on the same idiom as `AppMemory.settings`.

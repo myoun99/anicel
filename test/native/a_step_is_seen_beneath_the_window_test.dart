@@ -984,13 +984,24 @@ void main() {
       }
     }
 
-    testWidgets('🚨not asked for, as the app starts, a step goes up in the '
-        'app\'s own frames and no screen is opened — asked for, the next is '
-        'seen beneath, and no longer, the canvas is in the app\'s frames '
-        'again at rest (유저 2026-12-22 「pc에서 그거로 사용하게」)', (
+    testWidgets('🚨as the app starts, nothing thrown, a step is seen beneath', (
       tester,
     ) async {
       AppGpu.debugReset();
+      final (clock: _, :together, :stroke, float: _, seenThrough: _) =
+          await aCanvas(tester, home: CanvasViewport());
+      stroke.to(2);
+      await tester.pump();
+      await tester.pump();
+      expect(seen, hasLength(1));
+      expect(together.seenBeneath, isTrue);
+    });
+
+    testWidgets('🚨turned off, a step goes up in the app\'s own frames and no '
+        'screen is opened — turned on, the next is seen beneath, and off '
+        'again, the canvas is in the app\'s frames again at rest (유저 '
+        '2026-12-22 「pc에서 그거로 사용하게」)', (tester) async {
+      throwIt(on: false);
       final (clock: _, :together, :stroke, float: _, seenThrough: _) =
           await aCanvas(tester, home: CanvasViewport());
       for (final at in const [2.0, 3.0]) {
