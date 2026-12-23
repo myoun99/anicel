@@ -21,7 +21,7 @@ import 'dart:io';
 import 'board_model.dart';
 
 /// The app's languages, as the site names their folders (AppLanguage.name).
-const kNewsLanguages = ['ko', 'ja', 'en', 'fr', 'zhHans'];
+const kNewsLanguages = ['ko', 'ja', 'en', 'fr', 'zhHans', 'zhHant'];
 
 const _text = 'whats_new.md';
 final _version = RegExp(r'^\d+\.\d+\.\d+$');

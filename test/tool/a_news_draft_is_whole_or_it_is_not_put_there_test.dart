@@ -69,6 +69,16 @@ void main() {
     ]..sort();
   }
 
+  // ↩️Five were named the day the app had a sixth (2026-12-23): its news
+  // would have been left out of the draft with nothing said.
+  test('a draft asks for every language the app tells its news in', () {
+    expect(kNewsLanguages.toSet(), {
+      for (final dir in Directory('assets/launch').listSync())
+        if (dir is Directory)
+          dir.uri.pathSegments.where((s) => s.isNotEmpty).last,
+    });
+  });
+
   test('each draft is a folder of its own, named by its moment — one put '
       'there before is not written over', () {
     final first = put([texts('the first words')]);
