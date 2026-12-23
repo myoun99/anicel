@@ -1,0 +1,38 @@
+{
+  "brushes": [
+    {
+      "name": "분필",
+      "size": 44.0,
+      "opacity": 0.5,
+      "flow": 0.5,
+      "hardness": 0.25,
+      "spacing": 0.125,
+      "tips": [
+        [
+          0,
+          90,
+          180,
+          255
+        ]
+      ],
+      "paper": [
+        255,
+        60,
+        30,
+        0
+      ],
+      "paper inverted": true
+    },
+    {
+      "name": "Fine line",
+      "size": 2.5,
+      "opacity": 1.0,
+      "flow": 1.0,
+      "hardness": 1.0,
+      "spacing": 0.05,
+      "tips": [],
+      "paper": null,
+      "paper inverted": false
+    }
+  ]
+}

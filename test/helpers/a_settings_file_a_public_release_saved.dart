@@ -124,7 +124,7 @@ final List<PublicSettingsKind> publicSettingsKinds = [
       });
       return {
         for (final MapEntry(key: tool, value: hand) in _sampleHands.entries)
-          tool.name: _handFactsOf(hand),
+          tool.name: brushFactsOf(hand),
       };
     },
     read: (path) async {
@@ -133,7 +133,7 @@ final List<PublicSettingsKind> publicSettingsKinds = [
         for (final tool in _sampleHands.keys)
           tool.name: switch (bank[brushHandKey(tool, _handBrush)]) {
             // As the workspace lays it back over the brush it picks.
-            final overlay? => _handFactsOf(
+            final overlay? => brushFactsOf(
               brushSettingsUnderHand(_handBrushFile, overlay),
             ),
             null => 'none',
@@ -187,11 +187,7 @@ Map<String, Object?> _brushLibraryFactsOf(BrushPresetLibraryData library) => {
           for (final group in library.groups)
             if (group.id == preset.groupId) group.name,
         ].firstOrNull,
-        'size': preset.settings.shape.size,
-        'opacity': preset.settings.shape.opacity,
-        'flow': preset.settings.shape.flow,
-        'hardness': preset.settings.shape.hardness,
-        'spacing': preset.settings.shape.spacing,
+        ...brushFactsOf(preset.settings),
       },
   ],
 };
@@ -419,8 +415,8 @@ final Map<CanvasTool, BrushSettings> _sampleHands = {
   ),
 };
 
-/// How a brush under the hand draws.
-Map<String, Object?> _handFactsOf(BrushSettings settings) => {
+/// How a brush draws.
+Map<String, Object?> brushFactsOf(BrushSettings settings) => {
   'size': settings.shape.size,
   'opacity': settings.shape.opacity,
   'flow': settings.shape.flow,
