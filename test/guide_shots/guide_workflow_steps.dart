@@ -672,7 +672,9 @@ String _titleOf(String guideRoot, String lang, String page) {
       return line.substring(2).trim();
     }
   }
-  throw StateError('$lang/$page.md: no heading to name the link by');
+  throw StateError(
+    '$guideRoot/$lang/$page.md: no heading to name the link by',
+  );
 }
 
 /// The words of the heading of `<lang>/<page>.md` that carries
@@ -688,5 +690,5 @@ String _headingOf(String guideRoot, String lang, String page, String section) {
           .trim();
     }
   }
-  throw StateError('$lang/$page.md: no heading carries $id');
+  throw StateError('$guideRoot/$lang/$page.md: no heading carries $id');
 }

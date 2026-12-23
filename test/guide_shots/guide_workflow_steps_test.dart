@@ -130,6 +130,17 @@ void main() {
 
   void write() => writeWorkflowSteps(guide.path, AppLanguage.ko);
 
+  /// An error that names the page to mend first, by its whole path: a
+  /// release asks for the pages' places before it draws a picture, and
+  /// reads the page's name off this line (release_round.sh, guide_places).
+  Matcher refusalOf(String name) => throwsA(
+    isA<StateError>().having(
+      (error) => error.message,
+      'message',
+      startsWith('${guide.path}/ko/$name.md: '),
+    ),
+  );
+
   test('a step is its button face, its clicks in the page language and its '
       'page by that page\'s title, between its markers', () {
     workflowPage(layoutSteps);
@@ -186,18 +197,18 @@ void main() {
 
   test('a step with no markers in its page is an error', () {
     workflowPage(layoutSteps.skip(1).toList());
-    expect(write, throwsA(isA<StateError>()));
+    expect(write, refusalOf('workflow-layout'));
   });
 
   test('a marker no step answers is an error', () {
     workflowPage([...keySteps, 'no-such-step']);
-    expect(write, throwsA(isA<StateError>()));
+    expect(write, refusalOf('workflow-layout'));
   });
 
   test('a workflow page that is not there is an error', () {
     workflowPage(layoutSteps);
     File('${guide.path}/ko/workflow-conte.md').deleteSync();
-    expect(write, throwsA(isA<StateError>()));
+    expect(write, refusalOf('workflow-conte'));
   });
 
   test('a step with a section links to that heading by its own words', () {
@@ -215,12 +226,12 @@ void main() {
   test('a section no heading of its page carries is an error', () {
     workflowPage(layoutSteps);
     page('camera-section', '# camera-section title\n\n## the camera');
-    expect(write, throwsA(isA<StateError>()));
+    expect(write, refusalOf('camera-section'));
   });
 
   test('a step linking to a page that is not there is an error', () {
     workflowPage(layoutSteps);
     File('${guide.path}/ko/export.md').deleteSync();
-    expect(write, throwsA(isA<StateError>()));
+    expect(write, refusalOf('export'));
   });
 }
