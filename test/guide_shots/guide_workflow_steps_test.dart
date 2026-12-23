@@ -91,7 +91,6 @@ void main() {
       'sheets',
       'export',
       'conte-layer',
-      'media-pool',
       'tools',
       'canvas-size',
       'layers',
@@ -102,6 +101,10 @@ void main() {
     ]) {
       page(linked, '# $linked title\n\nbody');
     }
+    page(
+      'media-pool',
+      '# media-pool title\n\n## a folder as a bundle :id=import-bundles\n\nbody',
+    );
     page(
       'files',
       '# files title\n\n### from other programs :id=other-apps\n\nbody',

@@ -462,6 +462,7 @@ final guideWorkflows = [
         [_project, () => editorActionLabel(EditorActionIds.fileOpenFolder)],
       ],
       see: 'media-pool',
+      section: 'import-bundles',
     ),
     GuideStep(
       'material-files',
