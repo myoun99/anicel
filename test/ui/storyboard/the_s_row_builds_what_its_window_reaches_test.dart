@@ -378,6 +378,22 @@ void main() {
     );
   });
 
+  testWidgets('a sound that leaves the front of the window leaves the next '
+      'one its piece', (tester) async {
+    await _open(tester, _project(far: 300));
+    final far = _key('storyboard-se-paper-se-row-1-300');
+    final before = tester.element(far);
+
+    await _scrollTo(tester, 280 * 2);
+
+    expect(
+      _key('storyboard-se-paper-se-row-1-2'),
+      findsNothing,
+      reason: '⛔premise: the near sound is out of the window',
+    );
+    expect(tester.element(far), same(before));
+  });
+
   testWidgets('and a sound a zoom step brings into the window is built',
       (tester) async {
     final zoom = await pumpAtZoom(tester);

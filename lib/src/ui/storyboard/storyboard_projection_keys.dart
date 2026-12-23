@@ -274,7 +274,7 @@ mixin _StoryboardProjectionKeys on Widget {
   /// (F-658), and only its keys are made again.
   ///
   /// Made again by the window alone, as an S row's pieces are
-  /// ([_SeRowWindowState.build]): a pixel of the view's breadth that keeps
+  /// ([_StoryboardRowWindowState.build]): a pixel of the view's breadth that keeps
   /// the window makes no key. ↩️Heard on every word of the axis's drawing,
   /// which a rail splitter's pixel moves.
   Widget _keys({TimelineLaneSelection? selection}) =>
