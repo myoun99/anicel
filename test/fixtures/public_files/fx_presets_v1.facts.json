@@ -1,0 +1,111 @@
+{
+  "presets": [
+    {
+      "name": "선화 추출",
+      "effects": [
+        {
+          "kind": "colorKey",
+          "on": true,
+          "basis": "frame",
+          "applied": [
+            {
+              "keyOperation": 0.0,
+              "keyColor": 4278190335.0,
+              "tolerance": 0.0,
+              "opacity": 1.0
+            },
+            {
+              "keyOperation": 0.0,
+              "keyColor": 4278190335.0,
+              "tolerance": 0.0,
+              "opacity": 1.0
+            },
+            {
+              "keyOperation": 0.0,
+              "keyColor": 4278190335.0,
+              "tolerance": 0.0,
+              "opacity": 1.0
+            }
+          ]
+        },
+        {
+          "kind": "blur",
+          "on": true,
+          "basis": "frame",
+          "applied": [
+            {
+              "blurriness": 12.5,
+              "blurDimensions": 0.0,
+              "repeatEdgePixels": 0.0,
+              "opacity": 1.0
+            },
+            {
+              "blurriness": 12.5,
+              "blurDimensions": 0.0,
+              "repeatEdgePixels": 0.0,
+              "opacity": 1.0
+            },
+            {
+              "blurriness": 12.5,
+              "blurDimensions": 0.0,
+              "repeatEdgePixels": 0.0,
+              "opacity": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Flicker",
+      "effects": [
+        {
+          "kind": "brightnessContrast",
+          "on": true,
+          "basis": "block",
+          "applied": [
+            {
+              "brightness": 0.0,
+              "contrast": 0.0,
+              "opacity": 0.5
+            },
+            {
+              "brightness": -20.0,
+              "contrast": 0.0,
+              "opacity": 0.5
+            },
+            {
+              "brightness": -40.0,
+              "contrast": 0.0,
+              "opacity": 0.5
+            }
+          ]
+        },
+        {
+          "kind": "blur",
+          "on": false,
+          "basis": "frame",
+          "applied": [
+            {
+              "blurriness": 4.0,
+              "blurDimensions": 1.0,
+              "repeatEdgePixels": 0.0,
+              "opacity": 1.0
+            },
+            {
+              "blurriness": 4.0,
+              "blurDimensions": 1.0,
+              "repeatEdgePixels": 0.0,
+              "opacity": 1.0
+            },
+            {
+              "blurriness": 4.0,
+              "blurDimensions": 1.0,
+              "repeatEdgePixels": 0.0,
+              "opacity": 1.0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

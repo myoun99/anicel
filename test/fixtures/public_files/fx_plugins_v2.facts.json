@@ -1,0 +1,84 @@
+{
+  "plugins": [
+    {
+      "id": "public.sample",
+      "name": "Sample Glow",
+      "vendor": "OO Studio",
+      "version": "1.2",
+      "can": [
+        "gpu"
+      ],
+      "lanes": [
+        {
+          "id": "amount",
+          "label": "Amount",
+          "unit": "number",
+          "default": 12.5,
+          "range": [
+            -10.0,
+            200.0
+          ],
+          "words": []
+        },
+        {
+          "id": "turn",
+          "label": "Turn",
+          "unit": "degrees",
+          "default": 45.0,
+          "range": [
+            -360.0,
+            360.0
+          ],
+          "words": []
+        },
+        {
+          "id": "tint",
+          "label": "Tint",
+          "unit": "color",
+          "default": 4294934528.0,
+          "words": []
+        },
+        {
+          "id": "centre",
+          "label": "Centre",
+          "unit": "point",
+          "default": 0.0,
+          "words": []
+        },
+        {
+          "id": "inside",
+          "label": "Inside",
+          "unit": "flag",
+          "default": 1.0,
+          "range": [
+            0.0,
+            1.0
+          ],
+          "words": []
+        },
+        {
+          "id": "shape",
+          "label": "Shape",
+          "unit": "choice",
+          "default": 1.0,
+          "range": [
+            0.0,
+            1.0
+          ],
+          "words": [
+            "Round",
+            "Star"
+          ]
+        },
+        {
+          "id": "map",
+          "label": "Map",
+          "unit": "layer",
+          "default": 0.0,
+          "words": []
+        }
+      ],
+      "source": "// the kernel of a sample"
+    }
+  ]
+}
