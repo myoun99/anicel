@@ -38,6 +38,8 @@ fn a_matte_is_as_opaque_as_its_blur_lies_between_two_levels() {
         (20, 230, [255, 0, 131, 24]),
         (40, 128, [255, 0, 255, 0]),
         (127, 128, [255, 0, 255, 0]),
+        // Half the way is 32767.5 of 65535: to the nearest, half up.
+        (127, 129, [255, 0, 128, 0]),
     ] {
         let of_tiles = held(&chained(tiles(ink), &[cast(WHOLE, 0), choke(low, high, 1)]).expect("chain"));
         let ops = [AS_IT_IS, cast(WHOLE, 0), choke(low, high, 1)];
