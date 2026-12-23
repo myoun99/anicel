@@ -96,4 +96,31 @@ void main() {
       isEmpty,
     );
   });
+
+  // A picture that goes out of its project past `surfaceForACopy` is one a
+  // close holds nothing on for: it is lost once the engine lets its slots
+  // go, and no run shows it till a pool is full.
+  test('🚨a copy takes a picture by the one door that tells its tiles', () {
+    final session = Directory('lib/src/ui/session');
+    final taken = [
+      for (final file in session.listSync(recursive: true).whereType<File>())
+        for (final line in file.readAsLinesSync().map(code))
+          if (line.contains(RegExp(r'\b(baked|hotBaked)SurfaceOrN')))
+            '${file.uri.pathSegments.last}: ${line.trim()}',
+    ];
+    expectSetMatchesLedger(
+      taken,
+      const [
+        // Moved within its own project, a reference's canvas kept
+        // (`_celsMoved`).
+        'project_import_doors.dart: '
+            'final cel = _renderCaches.brushFrameStore.bakedSurfaceOrNone(',
+      ],
+      unledgered:
+          'A picture is read out of a store here. Taken for a copy or handed '
+          'to another project, it goes by `surfaceForACopy`; read for this '
+          'project alone, add it to the list with what it is for.',
+      paidOff: 'These lines are gone — take them off the list here.',
+    );
+  });
 }

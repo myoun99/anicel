@@ -1450,6 +1450,19 @@ class BrushFrameStore {
     CelRead read = CelRead.use,
   }) => _baked(key, read, _keptBlob);
 
+  /// [key]'s picture for a copy, by value ([bakedSurfaceOrNone]) — 🚨THE ONE
+  /// DOOR A PICTURE GOES OUT OF ITS PROJECT BY: the clipboard is the app's,
+  /// and whatever another project has of this one, its undo too, was pasted
+  /// from there. Its tiles are told ([BitmapTile.isCopied]): theirs are the
+  /// bytes this store holds on past itself ([_letGoOfEveryCel]).
+  BitmapSurface? surfaceForACopy(BrushFrameKey key) {
+    final surface = bakedSurfaceOrNone(key);
+    for (final tile in surface?.tiles.values ?? const <BitmapTile>[]) {
+      tile.isCopied = true;
+    }
+    return surface;
+  }
+
   /// [key]'s picture as [read] asks for it, its kept bytes read by [kept]
   /// where it is not in hand.
   BitmapSurface? _baked(
@@ -1896,12 +1909,12 @@ class BrushFrameStore {
   /// store that lets go of every cel leaves behind it ([_letGoOfEveryCel]).
   /// Till it lands a read of it reads the file, where it lies.
   ///
-  /// 🔬Not read here, as an edit's is ([_heldReadHere]): a close has every
-  /// cel its canvases used with a tile that lives still, and a read alone
-  /// is 4.3 ms a cel the median where the user keeps a project
-  /// ([WorkerFileReads]). ⛔Nor brought where its tiles are gone by its
-  /// turn: the closed project's own go as the collector finds them, and
-  /// what another holds — a paste, the clipboard — stays.
+  /// 🔬Not read here, as an edit's is ([_heldReadHere]): a whole cut's cels
+  /// may have been copied, and a read alone is 4.3 ms a cel the median
+  /// where the user keeps a project ([WorkerFileReads]). ⛔Nor brought where
+  /// its tiles are gone by its turn: what a copy took and nothing has now —
+  /// a paste stepped back, a copy another took the place of — goes as the
+  /// collector finds it.
   ///
   /// 🚨THE FILE IS NOT TO BE WRITTEN OVER, NOR TO GO, TILL IT LANDS: no
   /// ref names the stretch from here on, so who writes that file or
@@ -3450,12 +3463,12 @@ class BrushFrameStore {
   /// Every cel goes, whichever way the store is emptied — its project
   /// closed ([dispose]), or another laid in its place ([_clearAllTiers]).
   ///
-  /// 🚨THE BYTES A TILE WAITS IN STAY TILL THE LAST SUCH TILE GOES, NOT
-  /// TILL ITS STORE DOES: each cel's kept bytes go through the one door
-  /// ([_holdOn]), as an edit's do. A picture is handed on by its surface —
-  /// a paste into another project (`carryBakedPictures`), what the
-  /// clipboard holds — and its tiles hold no byte: they read what the cel
-  /// they came of is kept as. ↩️Till 1.0.2 all of it was cleared here: a
+  /// 🚨THE BYTES A TILE A COPY TOOK WAITS IN STAY TILL THE LAST SUCH TILE
+  /// GOES, NOT TILL ITS STORE DOES: each cel's kept bytes go through the
+  /// one door ([_holdOn]), as an edit's do. A picture is handed on by its
+  /// surface ([surfaceForACopy]) — a paste into another project
+  /// (`carryBakedPictures`), what the clipboard holds — and its tiles hold
+  /// no byte: they read what the cel they came of is kept as. ↩️Till 1.0.2 all of it was cleared here: a
   /// cel pasted into another project read as 「a shell of a cel that has
   /// moved on」 once its source was closed and the engine let its slots go
   /// — its picture nowhere, and every save of the project it was pasted in
@@ -3467,7 +3480,18 @@ class BrushFrameStore {
   /// picture comes to be held anew — one not asked loses its picture. A
   /// tile lives for as long as anything holds it, and that is what is
   /// asked.
+  ///
+  /// ⚠️OF THE TILES A COPY TOOK, NO OTHER (관제 the same day): one of the
+  /// project's own lives till the collector finds it, so asked of every
+  /// tile a close wrote to the disk each kept cel anyone had looked at and
+  /// the collector had not come to — of a project nothing was ever copied
+  /// of, and never the same twice.
   void _letGoOfEveryCel() {
+    for (final from in [..._keptBytes.values, ..._heldOn]) {
+      from.tiles.removeWhere(
+        (taken) => !(taken.tile.target?.isCopied ?? false),
+      );
+    }
     for (final key in _keptBytes.keys.toList()) {
       _holdOn(key, stretchHeld: _heldReadBehind);
     }

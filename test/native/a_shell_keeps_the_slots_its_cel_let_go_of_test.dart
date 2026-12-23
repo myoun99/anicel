@@ -866,11 +866,12 @@ void main() {
       final other = BrushFrameStore(shells: ledger);
       final [tile, beside] = landedOn(ledger, [null, null], 5);
       source.storeBakedSurface(key, aCelOf({left: tile, right: beside}));
+      // Before the save: its tiles are made a shell's in place after.
+      other.storeBakedSurface(key, source.surfaceForACopy(key)!);
       keepAsASaveDoes(source, {
         key: aCelOf({left: aTileOf(5), right: aTileOf(5)}),
       });
       source.letGoOfBytesTheEngineHolds();
-      other.storeBakedSurface(key, source.bakedSurfaceOrNone(key)!);
       expect(tile.isOnlyOnEngine, isFalse, reason: '⛔premise: a shell');
 
       source.dispose();

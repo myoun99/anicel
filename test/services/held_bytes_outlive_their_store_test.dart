@@ -36,7 +36,9 @@ import '../helpers/shells_with_no_bytes.dart';
 ///
 /// ⛔Asked of the TILE, never of who holds it: the project it was pasted
 /// in, that one's undo, a clipboard are one case here — a surface somebody
-/// has.
+/// has. ⚠️And of the tiles a copy took alone
+/// (`BrushFrameStore.surfaceForACopy`): of a project nothing was copied of,
+/// a close holds nothing on.
 void main() {
   const canvasSize = CanvasSize(
     width: 2 * defaultCelTileSize,
@@ -86,7 +88,7 @@ void main() {
   BitmapSurface copied() {
     expect(source.bakedSurfaceOrNone(f), isNotNull, reason: '⛔premise');
     source.letGoOfBytesTheEngineHolds();
-    final shell = source.bakedSurfaceOrNone(f)!;
+    final shell = source.surfaceForACopy(f)!;
     expect(shell.keptTileBytes, 0, reason: '⛔premise: a shell');
     return shell;
   }
@@ -133,8 +135,8 @@ void main() {
       readsWhole(clipboards);
     });
 
-    test('🚨an edit held it on: the tiles a step back holds read once the '
-        'project is closed', () async {
+    test('🚨drawn over since it was copied, what the copy took reads once '
+        'the project is closed', () async {
       final before = copied();
       source.storeBakedSurface(
         f,
@@ -147,6 +149,22 @@ void main() {
       slotsGone();
 
       readsWhole(before);
+    });
+
+    test('🚨of one no copy took nothing is held on, its tiles alive or not',
+        () async {
+      source.bakedSurfaceOrNone(f);
+      source.letGoOfBytesTheEngineHolds();
+      final own = source.hotBakedSurfaceOrNull(f)!;
+      expect(own.keptTileBytes, 0, reason: '⛔premise: a shell, held here');
+      final room = filesInTheRoom();
+
+      source.dispose();
+      expect(source.keptBytesHeldOn, 0);
+      await source.drainTiering();
+
+      expect(filesInTheRoom(), room);
+      expect(own.tiles, hasLength(2), reason: 'alive till here');
     });
 
     test('and the room lets go of it with the last tile that waits, as a '
@@ -259,10 +277,10 @@ void main() {
       debugWorkersRunHere = false;
       addTearDown(() => debugWorkersRunHere = true);
       keepInAFile(source, {f: cel(4, 5), named('g'): cel(6, 7)});
-      copied();
+      final first = copied();
       source.bakedSurfaceOrNone(named('g'));
       source.letGoOfBytesTheEngineHolds();
-      final second = source.hotBakedSurfaceOrNull(named('g'))!;
+      final second = source.surfaceForACopy(named('g'))!;
       expect(second.keptTileBytes, 0, reason: '⛔premise: a shell');
 
       source.dispose();
@@ -274,6 +292,8 @@ void main() {
 
       expect(filesInTheRoom(), room + 1);
       expect(source.keptBytesHeldOn, 1);
+      slotsGone();
+      readsWhole(first);
     });
 
     test('🚨the room refusing it, its tiles are handed their bytes',
@@ -291,12 +311,18 @@ void main() {
       expect(source.keptBytesHeldOn, 0);
     });
 
-    test('used by no one, nothing is brought out of its file', () async {
-      final room = filesInTheRoom();
+    test('🚨looked at and copied by no one, nothing is on its way out of its '
+        'file: who writes it waits for nothing', () {
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      source.bakedSurfaceOrNone(f);
+      source.letGoOfBytesTheEngineHolds();
+      final own = source.hotBakedSurfaceOrNull(f)!;
+
       source.dispose();
+
       expect(BrushFrameStore.comingOutOf(kept.filePath), isNull);
-      await source.drainTiering();
-      expect(filesInTheRoom(), room);
+      expect(own.tiles, hasLength(2), reason: 'alive till here');
     });
   });
 }

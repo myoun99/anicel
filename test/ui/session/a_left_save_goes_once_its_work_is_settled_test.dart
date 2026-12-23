@@ -162,7 +162,7 @@ void main() {
       final closed = BrushFrameStore(shells: engine)..restoreFromFile(kept);
       kept.keys.forEach(closed.bakedSurfaceOrNone);
       closed.letGoOfBytesTheEngineHolds();
-      pasted.addAll(kept.keys.map(closed.bakedSurfaceOrNone).nonNulls);
+      pasted.addAll(kept.keys.map(closed.surfaceForACopy).nonNulls);
       closed.dispose();
     }
     engine

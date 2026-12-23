@@ -113,7 +113,7 @@ void main() {
     final (stands, links) = asIfASessionsStore();
     store.bakedSurfaceOrNull(f);
     store.letGoOfBytesTheEngineHolds();
-    final pasted = store.hotBakedSurfaceOrNull(f)!;
+    final pasted = store.surfaceForACopy(f)!;
     expect(pasted.keptTileBytes, 0, reason: '⛔premise: a shell');
 
     store.dispose();

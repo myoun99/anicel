@@ -493,7 +493,7 @@ void givePanelsTheirPictures({
 /// drawn over, when the copy keeps the tiles it took.
 ///
 /// 🚨★A CEL WHOSE PICTURE WOULD NOT READ STOPS THE COPY
-/// ([BrushFrameStore.bakedSurfaceOrNone] throws [CelUnreadableNow]) — a
+/// ([BrushFrameStore.surfaceForACopy] throws [CelUnreadableNow]) — a
 /// 잘라내기 before it lifts a cel. ↩️Taken for none till 2026-12-16, it was
 /// left out of the clip, and pasted as an empty cel; a 잘라내기 then
 /// lifted the original — the picture nowhere but in the undo (card
@@ -504,7 +504,7 @@ Map<FrameId, BitmapSurface> picturesShownBy({
   required Iterable<Frame> cels,
   required BrushFrameKey Function(FrameId cel) keyOf,
 }) => {
-  for (final cel in cels) cel.id: ?store.bakedSurfaceOrNone(keyOf(cel.id)),
+  for (final cel in cels) cel.id: ?store.surfaceForACopy(keyOf(cel.id)),
 };
 
 /// A drawing a copy reads the picture of ([picturesShownBy]): the cut it is
@@ -583,5 +583,5 @@ Map<String, BitmapSurface> conteHandwritingShownBy({
 }) => {
   for (final exposure in exposures)
     if (exposure.memo?.inkId case final inkId? when inkId.isNotEmpty)
-      inkId: ?store.bakedSurfaceOrNone(conteInkRowKey(cut, inkId)),
+      inkId: ?store.surfaceForACopy(conteInkRowKey(cut, inkId)),
 };
