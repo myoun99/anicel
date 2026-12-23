@@ -103,10 +103,10 @@ void main() {
       'again, and the block keeps its ACTION throughout', () {
     final manager = session();
     final cursor = manager.storyboardCursor;
-    cursor.setStoryboardCellAction(
+    manager.conteWords.write(
       cutId: cutId,
       cellIndex: 0,
-      action: 'ハヤト走る',
+      words: 'ハヤト走る',
     );
     final named = cursor.conteInkIdFor(cutId, 0);
 

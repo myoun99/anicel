@@ -142,6 +142,14 @@ class BlockShift {
       return null;
     }
     final layerId = _selection.activeLayerId;
+    // Nor is it where that rail stands on a row that is no layer to have in
+    // hand — the words row, a V row's lane. ↩️The timeline's row was shoved
+    // there, on another panel.
+    if (currentRow != null &&
+        projectionRowUnder(currentRow) == null &&
+        currentRow.owningLayerId != layerId) {
+      return null;
+    }
     final index = _controllers.timelineController.currentFrameIndex;
     if (layerId == null ||
         index < 0 ||

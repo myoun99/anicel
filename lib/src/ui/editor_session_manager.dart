@@ -173,6 +173,7 @@ import 'session/visibility_solo.dart';
 import 'session/transitions.dart';
 import 'session/camera.dart';
 import 'session/camera_view_mode.dart';
+import 'session/conte_words.dart';
 import 'session/cut_under_playhead.dart';
 import 'session/playhead_cursors.dart';
 import 'debug/playhead_trace.dart';
@@ -1823,7 +1824,7 @@ class EditorSessionManager extends ChangeNotifier
   //
   // A collaborator (session/cell_verbs.dart). Callers name it: a forwarder here
   // would be a second name for the same verb (round 8, G4).
-  late final CellVerbs cells = CellVerbs(project: this, selection: this, changes: this, controllers: activeCutControllers, laneVerbs: laneVerbs, rangeSelections: rangeSelections, clipboard: clipboard, transitions: transitions);
+  late final CellVerbs cells = CellVerbs(project: this, selection: this, changes: this, controllers: activeCutControllers, laneVerbs: laneVerbs, rangeSelections: rangeSelections, clipboard: clipboard, transitions: transitions, conteWords: conteWords);
 
   // ── the pixel verbs: the 색 편집 list and 전체 잘라내기 ─────────────
   //
@@ -3484,6 +3485,18 @@ class EditorSessionManager extends ChangeNotifier
   );
   @override
   FrameId mintFrameId(LayerId layerId) => frame_ids.mintFrameId(layerId);
+
+  // ── the conte's words: their own object, in their own file ──────────
+  //
+  // A collaborator (session/conte_words.dart) — what a track's words row
+  // holds, and the writer of the conte sheet's content column. Callers name
+  // it.
+  late final ConteWords conteWords = ConteWords(
+    project: this,
+    selection: this,
+    projectSettings: projectSettings,
+    changes: this,
+  );
 
   // ── the storyboard cursor: its own object, in its own file ──────────
   //

@@ -1795,7 +1795,9 @@ class _StoryboardRailRows {
   /// The selection band both rail sweeps draw: the vertical extent that
   /// [covers] sweeps out of [_trackGroupRowGeometry], laid at the
   /// horizontal [span] the selection names, or nothing when the sweep
-  /// reaches no row on this track.
+  /// reaches no row on this track. The empty space over the words row is no
+  /// row ([_isFootRoom]), and the band stops either side of it, as the grid
+  /// and the playhead's column do.
   ///
   /// ⛔ONE BAND FOR BOTH SWEEPS. Drawn separately, a decoration or a
   /// row-geometry change reached the lane band and left the frame band
@@ -1808,40 +1810,54 @@ class _StoryboardRailRows {
     required ({double left, double width}) span,
     required ({String key, String label}) label,
   }) {
+    final runs = <({double top, double height})>[];
     double y = 0;
     double? top;
-    double? bottom;
+    var bottom = 0.0;
+    void close() {
+      if (top case final from?) {
+        runs.add((top: from, height: bottom - from));
+      }
+      top = null;
+    }
+
     for (final slot in _trackGroupRowGeometry(track)) {
-      if (covers(slot)) {
+      if (_isFootRoom(slot)) {
+        close();
+      } else if (covers(slot)) {
         top ??= y;
         bottom = y + slot.height;
       }
       y += slot.height;
     }
-    if (top == null ||
-        bottom == null ||
-        !meetsPane(pane, track, (top: top, height: bottom - top))) {
+    close();
+    final laid = [
+      for (final run in runs)
+        if (meetsPane(pane, track, run)) run,
+    ];
+    if (laid.isEmpty) {
       return const SizedBox.shrink();
     }
     return Stack(
       children: [
-        Positioned(
-          left: span.left,
-          top: top,
-          width: span.width,
-          height: bottom - top,
-          child: Semantics(
-            key: ValueKey<String>(label.key),
-            label: label.label,
-            container: true,
-            child: DecoratedBox(
-              decoration: timelineRangeSelectionBandDecorationAt(
-                cellExtent: scale.pixelsPerFrame,
-                crossExtent: bottom - top,
+        for (final run in laid)
+          Positioned(
+            left: span.left,
+            top: run.top,
+            width: span.width,
+            height: run.height,
+            child: Semantics(
+              key: ValueKey<String>(label.key),
+              label: label.label,
+              container: true,
+              child: DecoratedBox(
+                decoration: timelineRangeSelectionBandDecorationAt(
+                  cellExtent: scale.pixelsPerFrame,
+                  crossExtent: run.height,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -2110,9 +2126,11 @@ class _StoryboardRailRows {
       _state.widget.seSelect?.selectedRange;
 
   /// What a track-axis [selection] covers of [track]'s group, in the
-  /// track's frames — null when it is another track's.
+  /// track's frames — null when it is of a track none of whose rows the
+  /// group lays.
   _RailBand? _trackBandOf(Track track, TrackFrameRangeSelection selection) {
-    if (selection.trackId != track.id) {
+    final words = _closesTheRows(track) ? _conteWordsTrack?.id : null;
+    if (selection.trackId != track.id && selection.trackId != words) {
       return null;
     }
     final spanned = selection.spanRows.toSet();
@@ -2121,7 +2139,7 @@ class _StoryboardRailRows {
       // band covers them exactly as the timeline's covers the lanes it
       // swept.
       covers: (slot) {
-        final address = slot.row ?? slot.laneRow;
+        final address = _bandAddressOf(slot);
         return address != null && spanned.contains(address);
       },
       frames: (
@@ -2130,6 +2148,12 @@ class _StoryboardRailRows {
       ),
     );
   }
+
+  /// The address a band holds [slot] by: a row's of the track's band, or a
+  /// lane's. Null for a row no track-axis sweep reaches — an Audio strip
+  /// takes up space but cannot BE a selection head.
+  static TimelineRowAddress? _bandAddressOf(_StoryboardRailSlot slot) =>
+      slot.row ?? slot.laneRow;
 
   /// A band's [frames] laid along the rail.
   static ({double left, double width}) _bandSpan(
@@ -2283,6 +2307,13 @@ class _StoryboardRailRows {
     );
   }
 
+  /// The conte seat whose blocks lie on [slot] ([conteRowLyingOn]).
+  static int? _conteSeatLyingOn(_StoryboardRailSlot slot) =>
+      switch (slot.standRow) {
+        final row? => conteRowLyingOn(row.layerId)?.seat,
+        null => null,
+      };
+
   /// [slot]'s blocks on [track]'s axis [asOf] a moment — a conte seat's
   /// cut by cut, held inside each cut ([conteRowSpanOnTrack]); an S row's
   /// and the transition row's as the track holds them, through the drag
@@ -2292,7 +2323,7 @@ class _StoryboardRailRows {
     Track track,
     _RailAsOf asOf,
   ) {
-    if (conteRowSeatOf(slot.standRow) case final seat?) {
+    if (_conteSeatLyingOn(slot) case final seat?) {
       return [
         for (final entry in asOf.entries)
           if (conteRowAtSeat(entry.cut, seat) case final layer?)
@@ -2368,20 +2399,26 @@ class _StoryboardRailRows {
   /// 2026-08-11; leading with the V row inverted every cross-row drag) —
   /// and left a hidden section's rows off, as this table does (F-199).
   ///
-  /// 🚨Asked at the drag, of the track [trackId] names as the panel holds
-  /// it THEN ([_trackNamed]): a kept row drags with the lookup it was
-  /// built with.
+  /// Every track's rows are walked and the band is one track's: its words
+  /// row lies past the others' where it is not the last ([_footSlots]).
+  ///
+  /// 🚨Asked at the drag, of the tracks as the panel holds them THEN: a kept
+  /// row drags with the lookup it was built with.
   _RailSweepAt _railSweepOn(TrackId trackId) =>
       (pressedRow, crossOffset, {required from}) {
-    final track = _trackNamed(trackId);
-    if (track == null) {
-      return null;
-    }
-    final geometry = _trackGroupRowGeometry(track);
-    // An Audio strip takes up space but cannot BE a selection head.
+    final slots = [
+      for (final group in _in.project.tracks)
+        for (final slot in _trackGroupRowGeometry(group))
+          (
+            row: _layTrackOf(slot, group) == trackId
+                ? _bandAddressOf(slot)
+                : null,
+            height: slot.height,
+          ),
+    ];
     final swept = _sweptOver(
-      [for (final slot in geometry) slot.row ?? slot.laneRow],
-      [for (final slot in geometry) slot.height],
+      [for (final slot in slots) slot.row],
+      [for (final slot in slots) slot.height],
       anchor: pressedRow,
       crossOffset: crossOffset,
     );
@@ -3709,9 +3746,11 @@ class _StoryboardRailRows {
   /// top ([frozenRows]), and closes the last track's group
   /// ([_closesTheRows]) under [last], that group's own rows.
   ///
-  /// Stood on alone, as the camera row is ([_StoryboardRailSlot.standRow]):
-  /// a reading of the conte's panels, with no layer of its own for a band
-  /// to name, and no layer to wear. The room is no row ([_isFootRoom]).
+  /// A row of its track's band, as the conte row whose panels it reads is
+  /// (🗣️유저 2026-12-14: 「나중엔 메모행도 선택범위관련 동작 작동하게하고싶음」);
+  /// it wears no layer ([_StoryboardRailSlot.display]). ↩️Stood on alone,
+  /// as the camera row is: no sweep reached it. The room is no row
+  /// ([_isFootRoom]).
   List<_StoryboardRailSlot> _footSlots(List<_StoryboardRailSlot> last) {
     final track = _conteWordsTrack;
     if (track == null || !_showsConteWordsRow(track)) {
@@ -3728,10 +3767,10 @@ class _StoryboardRailRows {
     }
     final height = _in.conteWordsHeight;
     final room = _state._middleViewportHeight - above - height;
-    _StoryboardRailSlot slot(LayerRowAddress? standRow, double height) => (
-      row: null,
+    _StoryboardRailSlot slot(LayerRowAddress? row, double height) => (
+      row: row,
       laneRow: null,
-      standRow: standRow,
+      standRow: row,
       bandRow: false,
       lane: false,
       seSlot: null,
@@ -3744,6 +3783,14 @@ class _StoryboardRailRows {
       slot(LayerRowAddress(trackConteWordsRowId(track.id)), height),
     ];
   }
+
+  /// The track [slot], laid by [group]'s rows, is a row of: the words row
+  /// its own, and every other row the group's.
+  static TrackId _layTrackOf(_StoryboardRailSlot slot, Track group) =>
+      switch (slot.standRow) {
+        final row? => trackIdOfConteWordsRow(row.layerId) ?? group.id,
+        null => group.id,
+      };
 
   /// The track whose words the foot shows: the one the cut stood in lies
   /// on — 🗣️I-219-Q1 b 「트랙이 여럿이면 지금 선 컷의 트랙 것만」 — or the
@@ -3947,6 +3994,8 @@ class _StoryboardRailRows {
               windowIsStill: true,
               onRowFramePress: _state.widget.onRowFramePress,
               onEdit: _state.widget.onEditConteWords,
+              band: _bandOn(track, const []),
+              pointerRowsAt: pointerRowsAtOnRail,
             ),
           ),
         ],

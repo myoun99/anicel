@@ -295,10 +295,10 @@ class ConteBookPage extends StatelessWidget {
         color: const Color(conteInkArgb),
         family: source.fontFamily,
       ),
-      onCommitted: (text) => session.storyboardCursor.setStoryboardCellAction(
+      onCommitted: (text) => session.conteWords.write(
         cutId: CutId(cell.cutId),
         cellIndex: cell.cellIndex,
-        action: text,
+        words: text,
       ),
       refusal: cell.source.frameId == null ? wordsRefusalOf(cell) : null,
     );

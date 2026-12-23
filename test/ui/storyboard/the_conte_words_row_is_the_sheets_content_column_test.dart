@@ -390,10 +390,10 @@ void main() {
       'rest cut short — and a taller row holds more lines', (tester) async {
     final long = List.filled(40, _words).join(' ');
     final session = await _pump(tester);
-    session.storyboardCursor.setStoryboardCellAction(
+    session.conteWords.write(
       cutId: const CutId('a'),
       cellIndex: 0,
-      action: long,
+      words: long,
     );
     await tester.pumpAndSettle();
     Text text() => tester.widget<Text>(
@@ -409,10 +409,10 @@ void main() {
     );
 
     final taller = await _pump(tester, conteWordsHeight: 120);
-    taller.storyboardCursor.setStoryboardCellAction(
+    taller.conteWords.write(
       cutId: const CutId('a'),
       cellIndex: 0,
-      action: long,
+      words: long,
     );
     await tester.pumpAndSettle();
     expect(text().maxLines, greaterThan(lines), reason: 'more room, more lines');

@@ -354,13 +354,15 @@ class _StoryboardStanding {
   ///
   /// The CONTE row is shown as the cuts' conte layers on the track's axis
   /// ([trackConteRowShown]), on the cuts as a drag in flight lays them — so
-  /// its unit is the panel, and a cut with no conte layer holds one cell.
+  /// its unit is the panel, and a cut with no conte layer holds one cell —
+  /// and so on the words row, whose blocks those panels are
+  /// ([conteRowLyingOn]). ↩️One cell stood lit there, whatever the panel.
   StandingUnit _unitOn(
     Track track,
     LayerId layerId,
     int frame,
   ) {
-    final conteRow = trackConteRowOf(layerId);
+    final conteRow = conteRowLyingOn(layerId);
     if (conteRow != null) {
       return standingUnitOnRow(
         trackConteRowShown(

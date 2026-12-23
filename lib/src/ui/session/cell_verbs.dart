@@ -1,7 +1,9 @@
 import '../../models/attached_layer_resolve.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../storyboard_layer_policy.dart' show ConteWordsBlock;
 import 'active_cut_controllers.dart';
+import 'conte_words.dart';
 import 'session_roles.dart';
 import 'lane_verbs.dart';
 import 'range_selections.dart';
@@ -28,6 +30,7 @@ class CellVerbs {
     required RangeSelections rangeSelections,
     required FrameClipboard clipboard,
     required Transitions transitions,
+    required ConteWords conteWords,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
@@ -35,8 +38,10 @@ class CellVerbs {
        _laneVerbs = laneVerbs,
        _rangeSelections = rangeSelections,
        _clipboard = clipboard,
-       _transitions = transitions;
+       _transitions = transitions,
+       _conteWords = conteWords;
 
+  final ConteWords _conteWords;
   final FrameClipboard _clipboard;
   final Transitions _transitions;
 
@@ -67,6 +72,9 @@ class CellVerbs {
       // delete takes there ([FrameClipboard.
       // picturesADeleteEmptiesUnderTheBand]).
       _clipboard.picturesADeleteEmptiesUnderTheBand.isNotEmpty ||
+      // And the WORDS of the conte's panels on the words row it sweeps, whose
+      // blocks are the conte's ([ConteWords]).
+      _wordsADeleteEmpties(_conteWords.underTheBand).isNotEmpty ||
       _selectionTransitionStarts != null ||
       // 🚨F-87 (유저 2026-10-18): and the LANES it swept — an fx header's
       // fx, every other lane's keys ([LaneVerbs.bandLanesToDelete]).
@@ -83,6 +91,24 @@ class CellVerbs {
       // blocks, F-87).
       (!cellSelectionClaimsSubject &&
           _laneVerbs.laneVerbRangeHasSomethingToDelete);
+
+  /// Whether the words row's own delete has words to take: those of the
+  /// panel stood on ([ConteWords.stoodOn]).
+  bool get canEmptyWordsStoodOn =>
+      _wordsADeleteEmpties([?_conteWords.stoodOn]).isNotEmpty;
+
+  void emptyWordsStoodOn() => _conteWords.empty(
+    _wordsADeleteEmpties([?_conteWords.stoodOn]),
+    description: _deleteStep,
+  );
+
+  /// Those of [blocks] with words to take.
+  static List<ConteWordsBlock> _wordsADeleteEmpties(
+    Iterable<ConteWordsBlock> blocks,
+  ) => [
+    for (final block in blocks)
+      if (block.words.isNotEmpty) block,
+  ];
 
   /// The transition spans THE live selection holds, either axis.
   Map<LayerId, Set<int>>? get _selectionTransitionStarts =>
@@ -223,7 +249,8 @@ class CellVerbs {
   /// that lane deletes — 「fx를 넘어서 뭐든 선택된 대상으로」.
   /// 🗣️H101-Q1 (유저 2026-11-30): and to the pictures of the synced attach
   /// rows it swept — read before a block is deleted, off the rows as the
-  /// press found them.
+  /// press found them — and to the words of the conte's panels, on the words
+  /// row it swept.
   ///
   /// Whether the band held anything — false leaves the press to the row
   /// stood on.
@@ -232,14 +259,17 @@ class CellVerbs {
     final transitionTargets = _selectionTransitionStarts;
     final laneTargets = _laneVerbs.bandLanesToDelete;
     final pictures = _clipboard.picturesADeleteEmptiesUnderTheBand;
+    final words = _wordsADeleteEmpties(_conteWords.underTheBand);
     if (selectionTargets == null &&
         transitionTargets == null &&
         laneTargets.isEmpty &&
-        pictures.isEmpty) {
+        pictures.isEmpty &&
+        words.isEmpty) {
       return false;
     }
     _project.historyManager.runAsOneStep(_deleteStep, () {
       _clipboard.emptyPictures(pictures, description: _deleteStep);
+      _conteWords.empty(words, description: _deleteStep);
       if (selectionTargets != null) {
         _controllers.timelineController.deleteBlocksForLayers(
           selectionTargets,

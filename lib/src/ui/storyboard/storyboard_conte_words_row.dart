@@ -23,7 +23,8 @@ part of '../storyboard_panel.dart';
 ///   F-495).
 ///
 /// It is no layer: it holds nothing the conte does not, so it carries no
-/// grips, no range gesture and no markers of its own.
+/// grips and no markers of its own. A band sweeps it as it does the conte
+/// row ([band]).
 class _StoryboardConteWordsRow extends KeptPiece {
   const _StoryboardConteWordsRow({
     required this.trackId,
@@ -34,6 +35,8 @@ class _StoryboardConteWordsRow extends KeptPiece {
     this.windowIsStill = false,
     this.onRowFramePress,
     this.onEdit,
+    this.band,
+    this.pointerRowsAt,
   });
 
   /// The track whose row this is — its keys' word.
@@ -64,6 +67,13 @@ class _StoryboardConteWordsRow extends KeptPiece {
   /// ([StoryboardPanel.onEditConteWords]).
   final void Function(TrackId trackId, int globalFrame)? onEdit;
 
+  /// The track's band on the panels ([_StoryboardBand]), as the conte row's
+  /// — null keeps the row display-only.
+  final _StoryboardBand? band;
+
+  /// Where a pointer over the rail stands from this row ([_PointerRowsAt]).
+  final _PointerRowsAt? pointerRowsAt;
+
   /// What the row shows — its cuts by how they lie, as the conte row's
   /// are: words written land a new cut, and so a new entry.
   @override
@@ -76,6 +86,7 @@ class _StoryboardConteWordsRow extends KeptPiece {
     windowIsStill,
     onRowFramePress != null,
     onEdit != null,
+    band?.facts,
   );
 
   /// 🚨THE BLOCKS ARE BUILT FOR THE PANEL'S WINDOW, as an S row's pieces
@@ -120,6 +131,8 @@ class _StoryboardConteWordsRow extends KeptPiece {
     ];
     final onRowFramePress = this.onRowFramePress;
     final onEdit = this.onEdit;
+    final band = this.band;
+    final row = LayerRowAddress(trackConteWordsRowId(trackId));
     return [
       // 🗣️유저 12-14: 「콘티레이어 없는곳은 메모행도 똑같이 검정색
       // 바탕으로」 — the conte row's plate, bare.
@@ -139,11 +152,25 @@ class _StoryboardConteWordsRow extends KeptPiece {
           key: ValueKey<String>(
             'storyboard-conte-words-press-${trackId.value}',
           ),
-          row: LayerRowAddress(trackConteWordsRowId(trackId)),
+          row: row,
           geometry: frameGeometry,
           frameAt: (local) => _storyboardRowFrameAt(frameGeometry, local.dx),
           onRowFramePress: onRowFramePress,
           onEdit: onEdit == null ? null : (frame) => onEdit(trackId, frame),
+          onShiftTap: band?.select.shiftFrom == null
+              ? null
+              : standDownForTheRange,
+        ),
+      if (band != null)
+        _storyboardRowRangeGestureLayer(
+          key: ValueKey<String>(
+            'storyboard-conte-words-range-gesture-${trackId.value}',
+          ),
+          row: row,
+          geometry: frameGeometry,
+          crossAxisExtent: height,
+          band: band,
+          pointerRowsAt: pointerRowsAt,
         ),
       // Last, over the press: the hover alone ([PressesGoThrough]).
       _spanLayer(keep(_tips(blocks))),

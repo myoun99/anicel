@@ -396,11 +396,12 @@ part 'storyboard/storyboard_folded_row.dart';
 /// [seSlot] is the slot of an S row, which its run is found by; null for
 /// every other row.
 ///
-/// [standRow] is the address you can STAND on when the row is neither of
-/// those — a CONTE row of the track ([trackConteRowId], I-73): its cells
-/// are its cuts' own, selected inside a cut on the cut's own axis, so no
-/// track-axis select-drag lands its head on it and it keeps no [row]
-/// (유저 2026-10-08: the sweep across cuts is for later).
+/// [standRow] is the address you can STAND on when the row is one the
+/// track MINTS (`mintedTrackRowId`) — a conte row, the camera row, the
+/// words row. The CAMERA row's cells are its cuts' own, so no track-axis
+/// select-drag lands its head on it and it keeps no [row]
+/// (I-73-cross-cut-sweep-Q3); the conte rows and the words row are rows of
+/// the track's band and keep both.
 ///
 /// [display] is the row as the timeline's rail holds one: a lane — its
 /// carrier and the lane — which is what a header graph seats
@@ -4446,20 +4447,17 @@ MediaAssetDropTarget _storyboardRowDropTarget({
 /// in.
 TimelineFrameRangeGestureLayer _storyboardRowRangeGestureLayer({
   required Key key,
-  required Layer layer,
+  required LayerRowAddress row,
   required TimelineFrameGeometryHandle geometry,
   required double crossAxisExtent,
   required _StoryboardBand band,
   _PointerRowsAt? pointerRowsAt,
 }) => TimelineFrameRangeGestureLayer(
   key: key,
-  row: LayerRowAddress(layer.id),
+  row: row,
   geometry: geometry,
   crossAxisExtent: crossAxisExtent,
-  callbacks: band.callbacksOn(
-    LayerRowAddress(layer.id),
-    pointerRowsAt: pointerRowsAt,
-  ),
+  callbacks: band.callbacksOn(row, pointerRowsAt: pointerRowsAt),
 );
 
 /// THE TRACK'S BAND a storyboard row takes part in: what a sweep from the
@@ -4903,7 +4901,7 @@ class _StoryboardTransitionRow extends KeptPiece
           key: ValueKey<String>(
             'storyboard-transition-range-gesture-slot-${layer.id}',
           ),
-          layer: layer,
+          row: LayerRowAddress(layer.id),
           geometry: frameGeometry,
           crossAxisExtent: height,
           band: band,
@@ -5456,7 +5454,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     _StoryboardBand band,
   ) => _storyboardRowRangeGestureLayer(
     key: ValueKey<String>('storyboard-se-range-gesture-slot-${layer.id}'),
-    layer: layer,
+    row: LayerRowAddress(layer.id),
     geometry: geometry,
     crossAxisExtent: height,
     band: band,

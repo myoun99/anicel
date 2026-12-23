@@ -1504,7 +1504,11 @@ class StoryboardToolbarPanelContext
           headFrame: span.endFrameExclusive - 1,
         );
       case LayerRowAddress(:final layerId):
-        final span = session.rowSpans.trackRowAuthoredSpan(layerId);
+        // A projection row's is its cell's ([canSelectRowSpan]) — with none
+        // in hand, there is nothing of the row to select.
+        final span = trackIdOfProjectionRow(layerId) == null
+            ? session.rowSpans.trackRowAuthoredSpan(layerId)
+            : null;
         if (span == null) {
           return null;
         }
@@ -1626,7 +1630,7 @@ class StoryboardToolbarPanelContext
           when trackIdOfConteWordsRow(layerId) != null:
         // I-219: the words block under the playhead — dark where no panel
         // stands there, as every row's Edit is on an empty cell (F-105).
-        return session.storyboardCursor.conteWordsBlockStoodOn == null
+        return session.conteWords.stoodOn == null
             ? null
             : const StoryboardEditConteWords();
       case LayerRowAddress(:final layerId)
@@ -1740,6 +1744,11 @@ class StoryboardToolbarPanelContext
       return cells.canDeleteCellAtCurrentFrame
           ? _cellsBy(cells.deleteCellAtCurrentFrame)
           : _noDelete;
+    }
+    // The words row's panel is the conte's: what a delete takes there is its
+    // words, as a synced row's is its picture (H101-Q1).
+    if (cells.canEmptyWordsStoodOn) {
+      return _cellsBy(cells.emptyWordsStoodOn);
     }
     final cursor = session.storyboardCursor;
     return cursor.canDeleteBlockAtStoryboardCursor
