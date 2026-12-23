@@ -211,38 +211,7 @@ SoundFilter soundFilterOf(ResolvedLayerEffect sample) => switch (sample.kind) {
   EffectKind.noiseRemoval => AudioDenoiser(
     amount: sample.parameter('amount') / 100,
   ),
-  EffectKind.brightnessContrast ||
-  EffectKind.hueSaturation ||
-  EffectKind.colorBalance ||
-  EffectKind.colorBalanceHls ||
-  EffectKind.invert ||
-  EffectKind.posterize ||
-  EffectKind.shiftChannels ||
-  EffectKind.threshold ||
-  EffectKind.exposure ||
-  EffectKind.gammaPedestalGain ||
-  EffectKind.levels ||
-
-  EffectKind.changeColor ||
-  EffectKind.changeToColor ||
-  EffectKind.leaveColor ||
-  EffectKind.dropShadow ||
-  EffectKind.glow ||
-  EffectKind.tint ||
-  EffectKind.fill ||
-  EffectKind.gradientRamp ||
-  EffectKind.noise ||
-  EffectKind.simpleChoker ||
-  EffectKind.blur ||
-  EffectKind.directionalBlur ||
-  EffectKind.radialBlur ||
-  EffectKind.cameraLensBlur ||
-  EffectKind.colorKey ||
-  EffectKind.mask ||
-  EffectKind.celNumber ||
-  EffectKind.layerColor ||
-  EffectKind.plugin ||
-  EffectKind.unread => throw ArgumentError.value(
+  _ => throw ArgumentError.value(
     sample.kind,
     'sample',
     'filters no sound',

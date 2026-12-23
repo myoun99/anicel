@@ -17,6 +17,11 @@
 //!   Invert turns over there, every colour moved or turned over;
 //! - the cut to steps (`steps.wgsl`): fx Threshold and Posterize, and the
 //!   shift (`shift.wgsl`): fx Shift Channels, a channel taken from another;
+//! - the grey (`greys.wgsl`): fx Black & White, a colour's grey by what
+//!   colour it is;
+//! - the glass (`glass.wgsl`): fx Photo Filter, and the vibrance
+//!   (`vibrance.wgsl`): fx Vibrance, both of a colour's light
+//!   (`linear.wgsl`);
 //! - the tables (`tables.wgsl`): fx Levels, each channel through one of its
 //!   own;
 //! - the gradient (`gradient.wgsl`): fx Gradient Ramp, a colour by where a
@@ -38,7 +43,11 @@ pub(crate) mod blur;
 #[cfg(test)]
 pub(crate) mod change_tests;
 #[cfg(test)]
+pub(crate) mod greys_tests;
+#[cfg(test)]
 pub(crate) mod hls_tests;
+#[cfg(test)]
+pub(crate) mod light_tests;
 #[cfg(test)]
 pub(crate) mod matrix_tests;
 #[cfg(test)]
@@ -194,6 +203,86 @@ pub(crate) const SHIFT_WORDS: usize = 8;
 /// from what is none of its ten.
 pub(crate) fn shift_words(words: [u32; SHIFT_WORDS]) -> Option<[u32; SHIFT_WORDS]> {
     words[..4].iter().all(|&source| source < 10).then_some(words)
+}
+
+/// One straight pixel made a grey by what colour it is; its host defines
+/// `law_word` (the file's head has the words). Needs [`HEXCONE_WGSL`].
+pub(crate) const GREYS_WGSL: &str = include_str!("greys.wgsl");
+
+/// The words of one grey.
+pub(crate) const GREYS_WORDS: usize = 7;
+
+/// `words` as `greys.wgsl` may run them; `None` where a colour adds more
+/// than three times itself, or the tint is no colour.
+pub(crate) fn greys_words(words: [u32; GREYS_WORDS]) -> Option<[u32; GREYS_WORDS]> {
+    const TINTED: u32 = 1 << 24;
+    let [shares @ .., tint] = words;
+    let whole = shares.iter().all(|&share| (share as i32).unsigned_abs() <= 3 << 16)
+        && (tint == 0 || (TINTED..2 * TINTED).contains(&tint));
+    whole.then_some(words)
+}
+
+/// A channel's value as light and back; its host defines `table_word` (the
+/// file's head has the table's words): what the laws that work in light
+/// need before them.
+pub(crate) const LINEAR_WGSL: &str = include_str!("linear.wgsl");
+
+/// The words of a light's table.
+pub(crate) const LIGHT_WORDS: usize = 257;
+
+/// What a law that works in light is told: its own `words`, and the curve
+/// that is its `light`.
+#[derive(Clone)]
+pub(crate) struct Lit<const WORDS: usize> {
+    pub words: [u32; WORDS],
+    pub light: Box<[u32; LIGHT_WORDS]>,
+}
+
+impl<const WORDS: usize> Lit<WORDS> {
+    /// The words `named` says, then the light's; `None` where the light is
+    /// not more at each place than at the one before, or past one.
+    fn of(named: &[u32]) -> Option<Self> {
+        let (words, light) = named.split_at_checked(WORDS)?;
+        let light = Box::new(<[u32; LIGHT_WORDS]>::try_from(light).ok()?);
+        let rises = light.windows(2).all(|pair| pair[0] < pair[1]) && light[LIGHT_WORDS - 1] <= 1 << 24;
+        rises.then_some(Self { words: words.try_into().ok()?, light })
+    }
+}
+
+/// One straight pixel through a coloured glass; its host defines `law_word`
+/// (the file's head has the words). Needs [`LINEAR_WGSL`].
+pub(crate) const GLASS_WGSL: &str = include_str!("glass.wgsl");
+
+/// The words of one glass, and those the app names one by: its own, then
+/// its light's.
+pub(crate) const GLASS_WORDS: usize = 10;
+pub(crate) const GLASS_NAMED: usize = GLASS_WORDS + LIGHT_WORDS;
+
+/// `named` as `glass.wgsl` may run it; `None` where eight times a light or
+/// more goes into another, or whether it keeps a colour's brightness is no
+/// yes or no.
+pub(crate) fn glass_words(named: [u32; GLASS_NAMED]) -> Option<Lit<GLASS_WORDS>> {
+    let glass: Lit<GLASS_WORDS> = Lit::of(&named)?;
+    let [shares @ .., keeps] = glass.words;
+    (shares.iter().all(|&share| (share as i32).unsigned_abs() < 8 << 16) && keeps < 2).then_some(glass)
+}
+
+/// One straight pixel made stronger where it is weak; its host defines
+/// `law_word` (the file's head has the words). Needs [`HEXCONE_WGSL`] and
+/// [`LINEAR_WGSL`].
+pub(crate) const VIBRANCE_WGSL: &str = include_str!("vibrance.wgsl");
+
+/// The words of one vibrance, and those the app names one by: its own, then
+/// its light's.
+pub(crate) const VIBRANCE_WORDS: usize = 2;
+pub(crate) const VIBRANCE_NAMED: usize = VIBRANCE_WORDS + LIGHT_WORDS;
+
+/// `named` as `vibrance.wgsl` may run it; `None` where it goes farther than
+/// the whole of a way.
+pub(crate) fn vibrance_words(named: [u32; VIBRANCE_NAMED]) -> Option<Lit<VIBRANCE_WORDS>> {
+    let vibrance = Lit::of(&named)?;
+    let within = vibrance.words.iter().all(|&way| (way as i32).unsigned_abs() <= 1 << 16);
+    within.then_some(vibrance)
 }
 
 /// Each channel of one straight pixel through a table of its own; its host

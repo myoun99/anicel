@@ -11,10 +11,11 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
-    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, HEXCONE_WGSL,
-    HLS_WGSL, HLS_WORDS, MATRIX_WGSL, MATRIX_WORDS, NOISE_WGSL, NOISE_WORDS, SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL,
-    STEPS_WORDS, TABLES_WGSL, Tables, bright_words, cast_words, change_words, gradient_words, hls_words, noise_words,
-    shift_words, steps_words,
+    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL,
+    GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL,
+    MATRIX_WORDS, NOISE_WGSL, NOISE_WORDS, SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables,
+    VIBRANCE_WGSL, VIBRANCE_WORDS, bright_words, cast_words, change_words, glass_words, gradient_words, greys_words,
+    hls_words, noise_words, shift_words, steps_words, vibrance_words,
 };
 use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, room, words_buffer};
 
@@ -49,6 +50,14 @@ pub(crate) enum Colour {
     /// Channels taken from others, the paper beside them
     /// (`effects::shift_words`): fx Shift Channels.
     Shift([u32; SHIFT_WORDS]),
+    /// A grey's by what colour it is (`effects::greys_words`): fx Black &
+    /// White.
+    Greys([u32; GREYS_WORDS]),
+    /// A coloured glass's (`effects::glass_words`): fx Photo Filter.
+    Glass(Lit<GLASS_WORDS>),
+    /// A vibrance's and a saturation's (`effects::vibrance_words`): fx
+    /// Vibrance.
+    Vibrance(Lit<VIBRANCE_WORDS>),
 }
 
 impl Colour {
@@ -67,6 +76,9 @@ impl Colour {
             6 => ("a change in HLS", read(words, hls_words, Self::Hls)),
             7 => ("a cut to steps", read(words, steps_words, Self::Steps)),
             8 => ("a shift of channels", read(words, shift_words, Self::Shift)),
+            9 => ("a grey", read(words, greys_words, Self::Greys)),
+            10 => ("a glass", read(words, glass_words, Self::Glass)),
+            11 => ("a vibrance", read(words, vibrance_words, Self::Vibrance)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -98,7 +110,7 @@ fn read<const GIVEN: usize, Held>(
 /// Every law's kernel: the sources it takes, and what they make of `pixel`,
 /// which lies `at` — colour.wgsl's `law_at`. Each law's place here is
 /// [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], &str); 10] = [
+const KERNELS: [(&[&str], &str); 13] = [
     (&[MATRIX_WGSL], "matrix_16(0u, pixel)"),
     (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], "change_16(pixel)"),
     (&[TABLES_WGSL], "tables_16(pixel, on_the_paper(0u, at))"),
@@ -109,6 +121,9 @@ const KERNELS: [(&[&str], &str); 10] = [
     (&[HEXCONE_WGSL, HLS_WGSL], "hls_16(pixel)"),
     (&[LUMA_WGSL, STEPS_WGSL], "steps_16(pixel)"),
     (&[LUMA_WGSL, HEXCONE_WGSL, SHIFT_WGSL], "shift_16(pixel, on_the_paper(1u, at))"),
+    (&[HEXCONE_WGSL, GREYS_WGSL], "greys_16(pixel)"),
+    (&[LINEAR_WGSL, GLASS_WGSL], "glass_16(pixel)"),
+    (&[HEXCONE_WGSL, LINEAR_WGSL, VIBRANCE_WGSL], "vibrance_16(pixel)"),
 ];
 
 pub(crate) struct ColourPass([wgpu::ComputePipeline; KERNELS.len()]);
@@ -130,23 +145,27 @@ impl ColourPass {
         colour: &Colour,
     ) -> Option<Lent> {
         let per_tile = TILE / GROUP;
-        let mut tables = None;
-        let (kernel, mut words) = match colour {
-            Colour::Matrix(words) => (0, words.to_vec()),
-            Colour::Change(words) => (1, words.to_vec()),
-            Colour::Tables(of) => {
-                let held = words_buffer(engine, "channel tables", &of.words[..], wgpu::BufferUsages::STORAGE);
-                tables = Some(held);
-                (2, of.paper.map(|side| side as u32).to_vec())
-            }
-            Colour::Bright(words) => (3, words.to_vec()),
-            Colour::Gradient(words) => (4, words.to_vec()),
-            Colour::Noise(words) => (5, words.to_vec()),
-            Colour::Cast(words) => (6, words.to_vec()),
-            Colour::Hls(words) => (7, words.to_vec()),
-            Colour::Steps(words) => (8, words.to_vec()),
-            Colour::Shift(words) => (9, words.to_vec()),
+        let paper = match colour {
+            Colour::Tables(of) => of.paper.map(|side| side as u32),
+            _ => [0; 4],
         };
+        let (kernel, words, table): (_, &[u32], Option<&[u32]>) = match colour {
+            Colour::Matrix(words) => (0, words, None),
+            Colour::Change(words) => (1, words, None),
+            Colour::Tables(of) => (2, &paper, Some(&of.words[..])),
+            Colour::Bright(words) => (3, words, None),
+            Colour::Gradient(words) => (4, words, None),
+            Colour::Noise(words) => (5, words, None),
+            Colour::Cast(words) => (6, words, None),
+            Colour::Hls(words) => (7, words, None),
+            Colour::Steps(words) => (8, words, None),
+            Colour::Shift(words) => (9, words, None),
+            Colour::Greys(words) => (10, words, None),
+            Colour::Glass(of) => (11, &of.words, Some(&of.light[..])),
+            Colour::Vibrance(of) => (12, &of.words, Some(&of.light[..])),
+        };
+        let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
+        let mut words = words.to_vec();
         words.resize(MATRIX_WORDS, 0);
         let dispatch = Dispatch {
             from: hands[0].held(rect),
@@ -154,7 +173,7 @@ impl ColourPass {
             words,
             groups: (rect.columns * per_tile, rect.rows * per_tile),
         };
-        let (room, more): (_, Vec<_>) = (room(engine), tables.iter().collect());
+        let (room, more): (_, Vec<_>) = (room(engine), table.iter().collect());
         run(engine, &self.0[kernel], (tiles, rect, hands), (0, room), &[dispatch], (&more, None))
     }
 }

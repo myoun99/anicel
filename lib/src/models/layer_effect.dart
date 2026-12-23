@@ -72,6 +72,74 @@ final class EffectId extends StringId {
 /// COLUMNS: [drawsItsOwnPicture], [isBasic] and [staysOnItsRow] hold the
 /// same trues and name three facts.
 enum EffectKind {
+  /// AE's Black & White: each colour a grey, by how much of the six colours
+  /// it is asked for (`BlackAndWhite`) — laid in Tint Color's hue where Tint
+  /// is on. Its first values are AE's, which take the colour out as it is
+  /// added.
+  blackAndWhite(
+    'blackAndWhite',
+    label: 'Black & White',
+    parameters: [
+      EffectParameterSpec(
+        id: 'greyReds',
+        label: 'Reds',
+        defaultValue: 40,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyYellows',
+        label: 'Yellows',
+        defaultValue: 60,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyGreens',
+        label: 'Greens',
+        defaultValue: 40,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyCyans',
+        label: 'Cyans',
+        defaultValue: 60,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyBlues',
+        label: 'Blues',
+        defaultValue: 20,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec(
+        id: 'greyMagentas',
+        label: 'Magentas',
+        defaultValue: 80,
+        minimum: -200,
+        maximum: 300,
+      ),
+      EffectParameterSpec.flag(id: 'greyIsTinted', label: 'Tint'),
+      EffectParameterSpec.color(
+        id: 'greyTintColor',
+        label: 'Tint Color',
+        defaultValue: 0xFFE1D3B3,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   brightnessContrast(
     'brightnessContrast',
     label: 'Brightness & Contrast',
@@ -1018,6 +1086,71 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Photo Filter: the light a colour is, through one of AE's twenty
+  /// glasses or one of Color's own, by its Density, and as bright as it was
+  /// where Preserve Luminosity is on (`PhotoFilter`). Its first values are
+  /// AE's, which warm the picture as it is added.
+  photoFilter(
+    'photoFilter',
+    label: 'Photo Filter',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'photoFilterGlass',
+        label: 'Filter',
+        choices: [
+          EffectChoice(id: 'warming85', label: 'Warming Filter (85)'),
+          EffectChoice(id: 'warmingLba', label: 'Warming Filter (LBA)'),
+          EffectChoice(id: 'warming81', label: 'Warming Filter (81)'),
+          EffectChoice(id: 'cooling80', label: 'Cooling Filter (80)'),
+          EffectChoice(id: 'coolingLbb', label: 'Cooling Filter (LBB)'),
+          EffectChoice(id: 'cooling82', label: 'Cooling Filter (82)'),
+          EffectChoice(id: 'redGlass', label: 'Red'),
+          EffectChoice(id: 'orangeGlass', label: 'Orange'),
+          EffectChoice(id: 'yellowGlass', label: 'Yellow'),
+          EffectChoice(id: 'greenGlass', label: 'Green'),
+          EffectChoice(id: 'cyanGlass', label: 'Cyan'),
+          EffectChoice(id: 'blueGlass', label: 'Blue'),
+          EffectChoice(id: 'violetGlass', label: 'Violet'),
+          EffectChoice(id: 'magentaGlass', label: 'Magenta'),
+          EffectChoice(id: 'sepiaGlass', label: 'Sepia'),
+          EffectChoice(id: 'deepRedGlass', label: 'Deep Red'),
+          EffectChoice(id: 'deepBlueGlass', label: 'Deep Blue'),
+          EffectChoice(id: 'deepEmeraldGlass', label: 'Deep Emerald'),
+          EffectChoice(id: 'deepYellowGlass', label: 'Deep Yellow'),
+          EffectChoice(id: 'underwaterGlass', label: 'Underwater'),
+          EffectChoice(id: 'customGlass', label: 'Custom'),
+        ],
+      ),
+      EffectParameterSpec.color(
+        id: 'photoFilterColor',
+        label: 'Color',
+        defaultValue: 0xFFEC8A00,
+      ),
+      EffectParameterSpec(
+        id: 'photoFilterDensity',
+        label: 'Density',
+        defaultValue: 25,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.flag(
+        id: 'preserveLuminosity',
+        label: 'Preserve Luminosity',
+        on: true,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'photoFilterDensity',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   /// AE's Tint: black to `mapBlackTo`, white to `mapWhiteTo` and what lies
   /// between to the mix its luminance says — a layer colour's own matrix
   /// ([layerColor]) by AE's luminance — at `amountToTint` of it.
@@ -1056,6 +1189,39 @@ enum EffectKind {
     staysOnItsRow: false,
     addedByItsKind: true,
     changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Vibrance: a colour made stronger, the more the weaker it is and
+  /// the less a skin's, and its Saturation, which makes every one so
+  /// (`Vibrance`).
+  vibrance(
+    'vibrance',
+    label: 'Vibrance',
+    parameters: [
+      EffectParameterSpec(
+        id: 'vibranceAmount',
+        label: 'Vibrance',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'vibranceSaturation',
+        label: 'Saturation',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
     filtersSound: false,
     category: EffectCategory.colorCorrection,
   ),
@@ -2338,9 +2504,10 @@ enum EffectKind {
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, the
-  /// tint, the fill, the invert, the threshold, the posterize, the gradient
-  /// ramp, the drop shadow and the glow, which do as they are added what
-  /// AE's do, the mask, which cuts by its shape
+  /// tint, the fill, the black & white, the photo filter, the invert, the
+  /// threshold, the posterize, the gradient ramp, the drop shadow and the
+  /// glow, which do as they are added what AE's do, the mask, which cuts by
+  /// its shape
   /// once one is drawn, and a plugin's, whose defaults are the plugin's to
   /// mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
@@ -2406,6 +2573,9 @@ enum EffectKind {
     exposure ||
     gammaPedestalGain ||
     hueSaturation ||
+    blackAndWhite ||
+    photoFilter ||
+    vibrance ||
     invert ||
     posterize ||
     shiftChannels ||
@@ -2444,6 +2614,7 @@ enum EffectKind {
     levels || exposure || gammaPedestalGain => false,
     colorBalance || colorBalanceHls || invert || gradientRamp => false,
     posterize || shiftChannels || threshold => false,
+    blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur => false,
     noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,

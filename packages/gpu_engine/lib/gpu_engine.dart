@@ -3376,6 +3376,17 @@ enum GpuColourLaw {
   /// Channels taken from others (`shift.wgsl`): 4 words, then the paper's
   /// left, top, right and bottom, as [tables]'.
   shift,
+
+  /// A colour made a grey by what colour it is (`greys.wgsl`): 7 words.
+  greys,
+
+  /// A colour seen through a coloured glass (`glass.wgsl`): 10 words, then
+  /// the 257 of its light (`linear.wgsl`).
+  glass,
+
+  /// A colour made stronger where it is weak (`vibrance.wgsl`): 2 words,
+  /// then the 257 of its light.
+  vibrance,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C

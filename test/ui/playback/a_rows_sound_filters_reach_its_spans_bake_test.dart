@@ -276,11 +276,21 @@ void main() {
       parameters: {'blurriness': EffectParameter(value: 4)},
     );
     expect(filtersOf([blur]), isNull);
-    expect(
-      () => soundFilterOf(
-        sampleLayerEffectAt(blur, frameIndex: 0, blocks: null, worn: null),
-      ),
-      throwsArgumentError,
-    );
+  });
+
+  test('every kind that filters sound is a filter, and no other', () {
+    for (final kind in EffectKind.values) {
+      SoundFilter filter() => soundFilterOf(
+        ResolvedLayerEffect(
+          kind: kind,
+          values: [for (final spec in kind.specs) spec.defaultValue],
+        ),
+      );
+      expect(
+        filter,
+        kind.filtersSound ? returnsNormally : throwsArgumentError,
+        reason: '$kind',
+      );
+    }
   });
 }

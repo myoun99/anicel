@@ -3,6 +3,7 @@ import 'dart:collection';
 import '../../models/canvas_point.dart';
 import '../../core/argb_channels.dart';
 import '../../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
+import '../../core/photo_filter.dart' show PhotoGlass;
 import '../../models/canvas_size.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
@@ -41,7 +42,9 @@ import 'ae_script.dart';
 ///   `fillMatrix`), and so are Color Balance and Exposure (2026-12-23,
 ///   `channel_curves.dart`), Color Balance (HLS) and Invert (2026-12-23,
 ///   `hls_change.dart`, `YiqPart`), Threshold, Posterize and Shift Channels
-///   (2026-12-23, `color_steps.dart`, `channel_shift.dart`), Glow
+///   (2026-12-23, `color_steps.dart`, `channel_shift.dart`), Black & White,
+///   Photo Filter and Vibrance (2026-12-23, `black_and_white.dart`,
+///   `photo_filter.dart`, `vibrance.dart`), Glow
 ///   (2026-12-23, `glow.dart`) but for its two
 ///   colours, which AE reads off a table, up to three of 255 off, and
 ///   Leave Color and Gamma/Pedestal/Gain but for AE's own rounding to bytes
@@ -68,6 +71,9 @@ AeEffect? aeEffectOf(
     EffectKind.gammaPedestalGain => kin.inOrder('ADBE Gamma/Pedestal/Gain2'),
     EffectKind.invert => kin.invert(),
     EffectKind.changeColor => kin.inOrder('ADBE Change Color'),
+    EffectKind.blackAndWhite => kin.inOrder('ADBE Black&White'),
+    EffectKind.photoFilter => kin.photoFilter(),
+    EffectKind.vibrance => kin.inOrder('ADBE Vibrance'),
     EffectKind.shiftChannels => kin.inOrder('ADBE Shift Channels'),
     EffectKind.posterize => kin.inOrder('ADBE Posterize'),
     EffectKind.threshold => kin.threshold(),
@@ -241,6 +247,17 @@ class _AeKin {
     '0002': _same('invertBlend'),
   });
 
+
+  /// AE's Filter counts the line before its last word, Custom.
+  AeEffect photoFilter() => _ae('ADBE PhotoFilterPS', {
+    '0001': _number((at) {
+      final word = at.parameter('photoFilterGlass').round();
+      return word < PhotoGlass.values.length ? word + 1 : word + 2;
+    }),
+    '0002': _color('photoFilterColor'),
+    '0003': _same('photoFilterDensity'),
+    '0004': _flag('preserveLuminosity'),
+  });
 
   /// AE's Level is 0…1 to a script.
   AeEffect threshold() =>

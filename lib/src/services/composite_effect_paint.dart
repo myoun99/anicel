@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
+import '../core/black_and_white.dart';
 import '../core/channel_curves.dart';
 import '../core/channel_shift.dart';
 import '../core/channel_tables.dart';
@@ -15,7 +16,9 @@ import '../core/color_matrix.dart';
 import '../core/color_noise.dart';
 import '../core/color_steps.dart';
 import '../core/hls_change.dart';
+import '../core/photo_filter.dart';
 import '../core/pixel_law.dart';
+import '../core/vibrance.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
@@ -330,6 +333,21 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
     ),
     EffectKind.invert => _invertPart(effect),
+    EffectKind.blackAndWhite => _PixelPart.of(
+      BlackAndWhite([
+        for (final colour in const [
+          'Reds',
+          'Yellows',
+          'Greens',
+          'Cyans',
+          'Blues',
+          'Magentas',
+        ])
+          effect.parameter('grey$colour') / 100,
+      ], tint: effect.flag('greyIsTinted') ? effect.color('greyTintColor') : null),
+    ),
+    EffectKind.photoFilter => _PixelPart.of(_photoFilterOf(effect)),
+    EffectKind.vibrance => _vibrancePart(effect),
     EffectKind.threshold => _PixelPart.of(
       ColorSteps.threshold(effect.parameter('thresholdLevel') / 255),
     ),
@@ -499,6 +517,35 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 
 _PaintPart _changePart(ColorChange change) =>
     change.changesNothing ? const _NoPart() : _PixelPart.of(change);
+
+/// fx Photo Filter: one of AE's glasses, or — its menu's last word — one of
+/// the effect's own colour.
+PhotoFilter _photoFilterOf(ResolvedLayerEffect effect) {
+  final glass = effect.parameter('photoFilterGlass').round();
+  final density = effect.parameter('photoFilterDensity') / 100;
+  final keepsBrightness = effect.flag('preserveLuminosity');
+  return glass < PhotoGlass.values.length
+      ? PhotoFilter(
+          PhotoGlass.values[glass].through,
+          density: density,
+          keepsBrightness: keepsBrightness,
+        )
+      : PhotoFilter.of(
+          effect.color('photoFilterColor'),
+          density: density,
+          keepsBrightness: keepsBrightness,
+        );
+}
+
+_PaintPart _vibrancePart(ResolvedLayerEffect effect) {
+  final vibrance = Vibrance(
+    vibrance: effect.parameter('vibranceAmount') / 100,
+    saturation: effect.parameter('vibranceSaturation') / 100,
+  );
+  return vibrance.changesNothing
+      ? const _NoPart()
+      : _PixelPart.of(vibrance);
+}
 
 /// fx Shift Channels: the words of each of its menus, in order.
 ChannelShift _shiftOf(ResolvedLayerEffect effect) {
@@ -793,7 +840,7 @@ final class PaintedColour extends PaintedEffect {
 
 /// A [law] of one pixel's colour, by that colour alone — fx Change Color's
 /// and its two kin's, Color Balance (HLS)'s and Invert's in HLS, Threshold's
-/// and Posterize's.
+/// and Posterize's, Black & White's, Photo Filter's and Vibrance's.
 final class PaintedLaw extends PaintedByPixel {
   const PaintedLaw(this.law);
 

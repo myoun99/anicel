@@ -80,6 +80,28 @@ void main() {
       'invertChannel': 4,
       'invertBlend': 13,
     }),
+    'a grey by its colour': (EffectKind.blackAndWhite, {
+      'greyCyans': -120,
+      'greyMagentas': 260,
+    }),
+    'a grey laid in a hue': (EffectKind.blackAndWhite, {'greyIsTinted': 1}),
+    'through a glass': (EffectKind.photoFilter, {
+      'photoFilterGlass': 5,
+      'photoFilterDensity': 80,
+      'preserveLuminosity': 0,
+    }),
+    'through a glass, as bright': (EffectKind.photoFilter, {
+      'photoFilterGlass': 20,
+      'photoFilterDensity': 70,
+    }),
+    'its weak colours stronger': (EffectKind.vibrance, {
+      'vibranceAmount': 80,
+      'vibranceSaturation': 25,
+    }),
+    'its strong colours weaker': (EffectKind.vibrance, {
+      'vibranceAmount': -70,
+      'vibranceSaturation': -30,
+    }),
     'cut to black and white': (EffectKind.threshold, {}),
     'cut to levels': (EffectKind.posterize, {'posterizeLevel': 9}),
     'its channels what it is as a whole': (EffectKind.shiftChannels, {

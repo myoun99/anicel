@@ -69,11 +69,20 @@ pub(super) fn through_law<const WORDS: usize>(
     law: &wgpu::ComputePipeline,
     cases: &[([u32; WORDS], Pixel)],
 ) -> Vec<Pixel> {
+    through_table(law, &[0], cases)
+}
+
+/// [`through_law`] of a law that reads a `table`.
+pub(super) fn through_table<const WORDS: usize>(
+    law: &wgpu::ComputePipeline,
+    table: &[u32],
+    cases: &[([u32; WORDS], Pixel)],
+) -> Vec<Pixel> {
     let words: Vec<u32> = cases
         .iter()
         .flat_map(|&(of, [r, g, b, a])| of.into_iter().chain([r | (g << 16), b | (a << 16)]))
         .collect();
-    run_cases(law, &[0], &words, cases.len() * 2)
+    run_cases(law, table, &words, cases.len() * 2)
         .chunks_exact(2)
         .map(|pair| [pair[0] & 0xffff, pair[0] >> 16, pair[1] & 0xffff, pair[1] >> 16])
         .collect()

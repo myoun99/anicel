@@ -114,8 +114,10 @@ void main() {
               if (!kind.changesNothingAtItsDefaults) kind,
           ],
           [
+            EffectKind.blackAndWhite,
             EffectKind.changeToColor,
             EffectKind.invert,
+            EffectKind.photoFilter,
             EffectKind.tint,
             EffectKind.fill,
             EffectKind.gradientRamp,

@@ -1115,6 +1115,9 @@ class _TreePlan {
     PixelLawKind.change => GpuColourLaw.change,
     PixelLawKind.hls => GpuColourLaw.hls,
     PixelLawKind.steps => GpuColourLaw.steps,
+    PixelLawKind.greys => GpuColourLaw.greys,
+    PixelLawKind.glass => GpuColourLaw.glass,
+    PixelLawKind.vibrance => GpuColourLaw.vibrance,
   };
 
   /// The paper's left, top, right and bottom, as a law that shows what is

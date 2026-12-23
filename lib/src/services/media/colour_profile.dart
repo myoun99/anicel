@@ -21,6 +21,7 @@ import 'dart:typed_data';
 
 import '../../core/byte_needle.dart';
 import '../../core/srgb_byte.dart';
+import '../../core/xyz_light.dart';
 import 'png_reading.dart';
 
 /// How a file's colours become sRGB's: each channel's byte to linear light
@@ -118,7 +119,7 @@ ToSrgb? _ofPng(PngColour png) {
   if (gamma == null || gamma == 0) {
     return null;
   }
-  return _built((curves: [curve, curve, curve], toXyzD50: _srgbToXyzD50));
+  return _built((curves: [curve, curve, curve], toXyzD50: srgbToXyzD50));
 }
 
 /// [profile] — an ICC profile's bytes — as what turns its colours, or null
@@ -144,7 +145,7 @@ ToSrgb? _built(_Turn turn) {
           for (var v = 0; v < 256; v += 1) curve.at(v / 255),
         ]),
     ],
-    _multiplied(_xyzD50ToSrgb, turn.toXyzD50),
+    multiplied3(xyzD50ToSrgb, turn.toXyzD50),
   );
   return _movesABytePastOne(turned) ? turned : null;
 }
@@ -200,7 +201,7 @@ _Turn? _turnOf(Uint8List icc) {
     // A grey is laid on every channel, sRGB's white its white.
     return grey == null
         ? null
-        : (curves: [grey, grey, grey], toXyzD50: _srgbToXyzD50);
+        : (curves: [grey, grey, grey], toXyzD50: srgbToXyzD50);
   }
   if (space != 'RGB ') {
     return null;
@@ -471,15 +472,6 @@ double _exp(double y) {
 
 // Matrices -----------------------------------------------------------------
 
-/// sRGB's linear RGB → XYZ under D50, as its ICC profile writes it.
-final _srgbToXyzD50 = Float64List.fromList([
-  0.436065674, 0.385147095, 0.143066406, //
-  0.222488403, 0.716873169, 0.060607910, //
-  0.013916016, 0.097076416, 0.714096069,
-]);
-
-final _xyzD50ToSrgb = _inverse(_srgbToXyzD50)!;
-
 /// The white an ICC profile's connection space is under: D50, as the
 /// profile's header writes it.
 final _d50 = Float64List.fromList([
@@ -514,55 +506,21 @@ Float64List? _primariesToXyzD50(_Xy red, _Xy green, _Xy blue, _Xy white) {
     r[2], g[2], b[2],
   ]);
   final whiteXyz = Float64List.fromList(xyzOf(white));
-  final inverse = _inverse(primaries);
+  final inverse = inverse3(primaries);
   if (inverse == null) {
     return null;
   }
-  final toXyz = _multiplied(primaries, _diagonal(_applied(inverse, whiteXyz)));
-  final cones = _applied(_bradford, whiteXyz);
-  final toCones = _applied(_bradford, _d50);
-  final adapt = _multiplied(
-    _inverse(_bradford)!,
-    _multiplied(
-      _diagonal([for (var i = 0; i < 3; i += 1) toCones[i] / cones[i]]),
+  final toXyz = multiplied3(primaries, diagonal3(applied3(inverse, whiteXyz)));
+  final cones = applied3(_bradford, whiteXyz);
+  final toCones = applied3(_bradford, _d50);
+  final adapt = multiplied3(
+    inverse3(_bradford)!,
+    multiplied3(
+      diagonal3([for (var i = 0; i < 3; i += 1) toCones[i] / cones[i]]),
       _bradford,
     ),
   );
-  return _multiplied(adapt, toXyz);
-}
-
-/// The matrix that scales each channel by its own of [d].
-Float64List _diagonal(List<double> d) => Float64List.fromList([
-  d[0], 0, 0, //
-  0, d[1], 0, //
-  0, 0, d[2],
-]);
-
-Float64List _multiplied(Float64List a, Float64List b) => Float64List.fromList([
-  for (var row = 0; row < 3; row += 1)
-    for (var column = 0; column < 3; column += 1)
-      a[row * 3] * b[column] +
-          a[row * 3 + 1] * b[3 + column] +
-          a[row * 3 + 2] * b[6 + column],
-]);
-
-Float64List _applied(Float64List m, Float64List v) => Float64List.fromList([
-  for (var row = 0; row < 3; row += 1)
-    m[row * 3] * v[0] + m[row * 3 + 1] * v[1] + m[row * 3 + 2] * v[2],
-]);
-
-/// [m]'s inverse — null where it has none.
-Float64List? _inverse(Float64List m) {
-  final [a, b, c, d, e, f, g, h, i] = m;
-  final det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-  if (det == 0) {
-    return null;
-  }
-  return Float64List.fromList([
-    (e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det, //
-    (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det, //
-    (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det,
-  ]);
+  return multiplied3(adapt, toXyz);
 }
 
 // Writing ------------------------------------------------------------------

@@ -300,6 +300,7 @@ void main() {
           'add-effect-shiftChannels',
         ],
         'fx-category-colorCorrection': [
+          'add-effect-blackAndWhite',
           'add-effect-brightnessContrast',
           'add-effect-changeColor',
           'add-effect-changeToColor',
@@ -310,7 +311,9 @@ void main() {
           'add-effect-hueSaturation',
           'add-effect-leaveColor',
           'add-effect-levels',
+          'add-effect-photoFilter',
           'add-effect-tint',
+          'add-effect-vibrance',
         ],
         'fx-category-generate': ['add-effect-fill', 'add-effect-gradientRamp'],
         'fx-category-keying': ['add-effect-linearColorKey', 'add-effect-mask'],

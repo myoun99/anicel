@@ -19,6 +19,149 @@ typedef _Drawn = (
 /// Exposure's own channels are asked with the Master set and its Master with
 /// a channel set: the other's lanes change nothing.
 const _drawn = <_Drawn>[
+  (EffectKind.blackAndWhite, {}, [
+    ((197, 74, 41), (110, 110, 110)),
+    ((74, 197, 123), (133, 133, 133)),
+    ((58, 99, 247), (112.2, 112.2, 112.2)),
+    ((156, 189, 82), (139.6, 139.6, 139.6)),
+    ((123, 132, 140), (130, 130, 130)),
+  ]),
+  (EffectKind.blackAndWhite, {
+    'greyReds': 300,
+    'greyYellows': -200,
+    'greyGreens': 150,
+    'greyCyans': -50,
+    'greyBlues': 300,
+    'greyMagentas': -200,
+  }, [
+    ((197, 74, 41), (255, 255, 255)),
+    ((74, 197, 123), (160.5, 160.5, 160.5)),
+    ((123, 132, 140), (142.5, 142.5, 142.5)),
+  ]),
+  (EffectKind.blackAndWhite, {
+    'greyIsTinted': 1,
+  }, [
+    ((197, 74, 41), (123.3, 109.3, 77.3)),
+    ((58, 99, 247), (125.5, 111.5, 79.5)),
+    ((156, 189, 82), (152.9, 138.9, 106.9)),
+  ]),
+  (EffectKind.photoFilter, {}, [
+    ((197, 74, 41), (196.6, 73.6, 44)),
+    ((74, 197, 123), (92.6, 189.2, 114)),
+    ((58, 99, 247), (85.2, 90.2, 220.1)),
+    ((156, 189, 82), (163.7, 185.5, 80.1)),
+    ((123, 132, 140), (130.6, 129.7, 131.9)),
+  ]),
+  (EffectKind.photoFilter, {
+    'photoFilterDensity': 100,
+  }, [
+    ((197, 74, 41), (213.5, 61.7, 61.7)),
+    ((58, 99, 247), (170.8, 79.9, 42.1)),
+    ((156, 189, 82), (199.3, 171.4, 58.1)),
+  ]),
+  (EffectKind.photoFilter, {
+    'preserveLuminosity': 0,
+  }, [
+    ((74, 197, 123), (85.5, 182.1, 106.8)),
+    ((123, 132, 140), (122.1, 121.2, 123.4)),
+  ]),
+  (EffectKind.photoFilter, {
+    'photoFilterGlass': 3,
+    'photoFilterDensity': 100,
+    'preserveLuminosity': 0,
+  }, [
+    ((74, 197, 123), (0, 88.2, 166.4)),
+    ((58, 99, 247), (0, 66.2, 255)),
+    ((123, 132, 140), (0, 61.2, 173.3)),
+  ]),
+  (EffectKind.photoFilter, {
+    'photoFilterGlass': 11,
+    'photoFilterDensity': 100,
+    'preserveLuminosity': 0,
+  }, [
+    ((197, 74, 41), (92, 0, 51.3)),
+    ((156, 189, 82), (78.6, 49.5, 95.6)),
+    ((123, 132, 140), (0, 34.8, 128)),
+  ]),
+  // Its red past white, cut there before the brightness is kept.
+  (EffectKind.photoFilter, {
+    'photoFilterGlass': 15,
+    'photoFilterDensity': 100,
+  }, [
+    ((197, 74, 41), (223.9, 53.8, 75.8)),
+    ((58, 99, 247), (204.1, 57.4, 71.5)),
+    ((156, 189, 82), (255, 129.8, 129.8)),
+  ]),
+  // A dark glass, of white's Y a sixtieth.
+  (EffectKind.photoFilter, {
+    'photoFilterGlass': 16,
+    'photoFilterDensity': 100,
+    'preserveLuminosity': 0,
+  }, [
+    ((200, 200, 200), (0, 36, 163.2)),
+    ((255, 255, 255), (0, 45.8, 208.1)),
+  ]),
+  (EffectKind.photoFilter, {
+    'photoFilterGlass': 19,
+    'photoFilterDensity': 100,
+    'preserveLuminosity': 0,
+  }, [
+    ((197, 74, 41), (101.5, 76.2, 24.4)),
+    ((74, 197, 123), (0, 143.9, 87.5)),
+    ((123, 132, 140), (0, 101.4, 99.2)),
+  ]),
+  (EffectKind.photoFilter, {
+    'photoFilterGlass': 20,
+    'photoFilterColor': 0xFF3366E6 + 0.0,
+    'photoFilterDensity': 100,
+    'preserveLuminosity': 0,
+  }, [
+    ((58, 99, 247), (0, 49.1, 212.9)),
+    ((156, 189, 82), (75, 75.3, 92.1)),
+    ((123, 132, 140), (0, 53.6, 125.4)),
+  ]),
+  (EffectKind.vibrance, {
+    'vibranceAmount': 100,
+  }, [
+    ((197, 74, 41), (197.7, 65.2, 15.5)),
+    ((74, 197, 123), (35.6, 199, 112.6)),
+    ((58, 99, 247), (23.6, 86.7, 247.2)),
+    ((156, 189, 82), (152.6, 191.7, 42.5)),
+    ((123, 132, 140), (104.9, 126.6, 143.9)),
+    // The darker, the less.
+    ((58, 33, 16), (59.3, 30.6, 6.6)),
+    ((33, 16, 49), (31.5, 7.7, 50.2)),
+  ]),
+  (EffectKind.vibrance, {
+    'vibranceAmount': -100,
+  }, [
+    ((197, 74, 41), (194.1, 125.1, 115.8)),
+    ((74, 197, 123), (132.5, 188.9, 150.1)),
+    ((123, 132, 140), (121.2, 122, 122.8)),
+    ((58, 33, 16), (52.5, 41.4, 36.4)),
+    ((16, 41, 25), (31.3, 36.5, 32.8)),
+  ]),
+  // A hue between a skin's and not one, past 30 degrees and past 300.
+  (EffectKind.vibrance, {
+    'vibranceAmount': 50,
+  }, [
+    ((181, 156, 123), (182.6, 155.4, 118.5)),
+    ((222, 140, 148), (223, 133.2, 142.3)),
+  ]),
+  (EffectKind.vibrance, {
+    'vibranceAmount': 60,
+    'vibranceSaturation': 30,
+  }, [
+    ((197, 74, 41), (213.4, 34.5, 0)),
+    ((58, 99, 247), (14.4, 94.9, 255)),
+    ((123, 132, 140), (113.3, 131.6, 146.6)),
+  ]),
+  (EffectKind.vibrance, {
+    'vibranceSaturation': -100,
+  }, [
+    ((197, 74, 41), (126.3, 126.3, 126.3)),
+    ((58, 99, 247), (89.5, 89.5, 89.5)),
+  ]),
   (EffectKind.posterize, {}, [
     ((36, 36, 36), (0, 0, 0)),
     ((37, 37, 37), (42.5, 42.5, 42.5)),

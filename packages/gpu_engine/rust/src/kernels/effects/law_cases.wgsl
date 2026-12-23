@@ -2,9 +2,9 @@
 // which the test writes from the law's own kernel, appended to it there
 // (`tests.rs`'s `law`). A case is the law's `LAW_WORDS` words, then the
 // pixel on the 16-bit scale as two words (blend_pack16's); two words come
-// out.
+// out. Every case has the one table, for a law that has none a word unread.
 
-@group(0) @binding(0) var<storage, read> unused: array<u32>;
+@group(0) @binding(0) var<storage, read> law_table: array<u32>;
 @group(0) @binding(1) var<storage, read> cases: array<u32>;
 @group(0) @binding(2) var<storage, read_write> results: array<u32>;
 
@@ -14,10 +14,14 @@ fn law_word(at: u32) -> u32 {
   return cases[law_from + at];
 }
 
+fn table_word(at: u32) -> u32 {
+  return law_table[at];
+}
+
 @compute @workgroup_size(64)
 fn run_law(@builtin(global_invocation_id) id: vec3<u32>) {
   let i = id.x;
-  if (i * 2u + 1u >= arrayLength(&results) || arrayLength(&unused) == 0u) {
+  if (i * 2u + 1u >= arrayLength(&results) || arrayLength(&law_table) == 0u) {
     return;
   }
   law_from = i * (LAW_WORDS + 2u);

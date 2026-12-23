@@ -358,6 +358,53 @@ void main() {
     );
   });
 
+  test('Black & White, Photo Filter and Vibrance are AE\'s own, its Filter '
+      'counting the line of AE\'s menu', () {
+    AeEffect of(EffectKind kind, Map<String, double> lanes) => aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: kind,
+        parameters: {
+          for (final MapEntry(:key, :value) in lanes.entries)
+            key: EffectParameter(value: value),
+        },
+      ),
+    );
+    List<double> value(AeEffect effect, int number) =>
+        effect.values['${effect.matchName}-000$number']!.value!;
+    final grey = of(EffectKind.blackAndWhite, const {
+      'greyMagentas': -20,
+      'greyIsTinted': 1,
+    });
+    expect(grey.matchName, 'ADBE Black&White');
+    expect([for (var at = 1; at < 8; at += 1) value(grey, at).single], [
+      40,
+      60,
+      40,
+      60,
+      20,
+      -20,
+      1,
+    ]);
+    expect(value(grey, 8), [225 / 255, 211 / 255, 179 / 255, 1]);
+    for (final (word, line) in [(0, 1), (19, 20), (20, 22)]) {
+      final glass = of(EffectKind.photoFilter, {
+        'photoFilterGlass': word.toDouble(),
+        'photoFilterDensity': 60,
+      });
+      expect(glass.matchName, 'ADBE PhotoFilterPS');
+      expect(value(glass, 1), [line]);
+      expect(value(glass, 2), [236 / 255, 138 / 255, 0, 1]);
+      expect([...value(glass, 3), ...value(glass, 4)], [60, 1]);
+    }
+    final live = of(EffectKind.vibrance, const {
+      'vibranceAmount': 30,
+      'vibranceSaturation': -10,
+    });
+    expect(live.matchName, 'ADBE Vibrance');
+    expect([...value(live, 1), ...value(live, 2)], [30, -10]);
+  });
+
   test('Shift Channels, Posterize and Threshold are AE\'s own, a level 0…1 '
       'to a script', () {
     AeEffect of(EffectKind kind, Map<String, double> lanes) => aeOf(

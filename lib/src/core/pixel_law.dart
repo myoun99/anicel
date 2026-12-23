@@ -19,6 +19,15 @@ enum PixelLawKind {
 
   /// `steps.wgsl`, `color_steps.dart`.
   steps,
+
+  /// `greys.wgsl`, `black_and_white.dart`.
+  greys,
+
+  /// `glass.wgsl`, `photo_filter.dart`.
+  glass,
+
+  /// `vibrance.wgsl`, `vibrance.dart`.
+  vibrance,
 }
 
 /// One of them, as an effect sets it.

@@ -339,6 +339,9 @@ const CAST: u32 = 5;
 const HLS: u32 = 6;
 const STEPS: u32 = 7;
 const SHIFT: u32 = 8;
+const GREYS: u32 = 9;
+const GLASS: u32 = 10;
+const VIBRANCE: u32 = 11;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -602,7 +605,10 @@ fn what_a_chain_s_call_refuses_says_why() {
             (HLS, &[8, 0, 0, 0, 0], "a change in HLS of 5 words"),
             (STEPS, &[1, 1], "a cut to steps of 2 words"),
             (SHIFT, &[0, 1, 2, 10, 0, 0, 1, 1], "a shift of channels of 8 words"),
-            (SHIFT + 1, &[0; 4], "no colour law 9"),
+            (GREYS, &[0, 0, 0, 0, 0, 0, 1], "a grey of 7 words"),
+            (GLASS, &[0; 267], "a glass of 267 words"),
+            (VIBRANCE, &[0; 259], "a vibrance of 259 words"),
+            (VIBRANCE + 1, &[0; 4], "no colour law 12"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

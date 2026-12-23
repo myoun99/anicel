@@ -690,6 +690,38 @@ void main() {
     });
   });
 
+  group('Black & White, Photo Filter and Vibrance', () {
+    test('are each a law of the colour alone, the last none where nothing '
+        'moves', () {
+      for (final (effect, law) in [
+        (fx(EffectKind.blackAndWhite, const {}), PixelLawKind.greys),
+        (fx(EffectKind.photoFilter, const {}), PixelLawKind.glass),
+        (
+          fx(EffectKind.photoFilter, const {'photoFilterGlass': 20}),
+          PixelLawKind.glass,
+        ),
+        (
+          fx(EffectKind.vibrance, const {'vibranceAmount': 1}),
+          PixelLawKind.vibrance,
+        ),
+        (
+          fx(EffectKind.vibrance, const {'vibranceSaturation': 1}),
+          PixelLawKind.vibrance,
+        ),
+      ]) {
+        expect(paintedEffectsOf([effect]), [lawOf(law)]);
+        expect(planOf([effect]).outsetPixels, EdgeInsets.zero);
+      }
+      expect(
+        paintedEffectsOf([
+          fx(EffectKind.vibrance, const {}),
+          fx(EffectKind.photoFilter, const {'photoFilterDensity': 0}),
+        ]),
+        isEmpty,
+      );
+    });
+  });
+
   group('Glow', () {
     ResolvedLayerEffect glow(Map<String, double> lanes, {double? share}) {
       final all = fx(EffectKind.glow, lanes);
