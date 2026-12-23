@@ -17,6 +17,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
@@ -33,7 +34,9 @@ import 'package:anicel/src/ui/quiet_turns.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/os_file_modes.dart';
 import '../../helpers/poll_until.dart';
+import '../../helpers/shells_with_no_bytes.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'dart:ui' as ui;
 
@@ -742,6 +745,69 @@ void main() {
     expect(pictures.refusalAt(one), isNull);
     expect(pictures.gaveUpAt(other), isTrue, reason: 'it alone');
   });
+
+  // 🔬검증/서피스 12-23 13:32 (the same card, on the build with the pin
+  // above): the canvas blank with no pill, and blank still once the files
+  // were let go. A cel drawn on is hot and kept nowhere — what the edit left
+  // of it is held on in the run's room, and that read told no one.
+  testWidgets('🚨a frame of a cel drawn on, whose tiles the edit left would '
+      'not read, is given up on for that cel — and made once it reads', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final engine = ShellsWithNoBytes();
+      final store = BrushFrameStore(shells: engine);
+      final cel = keyOf('a');
+      final inked = storeOf(['a']).bakedSurfaceOrNull(cel)!;
+      parkCold(store, {cel: inked});
+      final park = store.bakedSnapshotForSave().cold[cel]!.filePath;
+      expect(store.bakedSurfaceOrNull(cel), isNotNull, reason: '⛔premise');
+      store.letGoOfBytesTheEngineHolds();
+      final shell = store.hotBakedSurfaceOrNull(cel)!;
+      expect(shell.keptTileBytes, 0, reason: '⛔premise: no byte of it here');
+      // Drawn on at its top right, where it had nothing.
+      store.storeBakedSurface(
+        cel,
+        shell.copyWith(
+          tiles: {
+            ...shell.tiles,
+            TileCoord(x: 1, y: 0): inked.tiles[TileCoord(x: 0, y: 0)]!,
+          },
+        ),
+      );
+      engine
+        ..whole = false
+        ..slots = false;
+      final letGo = holdUnread(park);
+      var held = true;
+      void back() {
+        if (held) {
+          held = false;
+          letGo();
+        }
+      }
+
+      addTearDown(back);
+      final images = LayerFrameImageCache(frameStore: store);
+      addTearDown(images.dispose);
+      final pictures = picturesOf(images);
+
+      await expectLater(
+        pictures.make(at(0), shouldAbort: () => false),
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      pictures.noteFailure(at(0));
+      expect(pictures.standingOf(at(0)).state, PictureState.gaveUp);
+      expect(store.celsRefusedThisMoment, [cel]);
+
+      back();
+      expect(await store.readAgain(cel), isTrue);
+      // ⛔Mutation: the cel not told refused → given up on for good.
+      expect(pictures.standingOf(at(0)).state, PictureState.toCome);
+      expect(await pictures.make(at(0), shouldAbort: () => false), isTrue);
+      expect(pictures.has(at(0)), isTrue);
+    });
+  }, skip: nothingIsHeldHere != null);
 
   // 🪶Card frame-panels-build-in-one-frame (2026-10-28): the storyboard's
   // bar asks this of every span of the film each time the panel is shown
