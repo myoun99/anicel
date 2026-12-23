@@ -21,7 +21,7 @@ void main() {
       endColor: 0xFFFFFFFF,
       round: round,
       share: 1,
-    ).through(2313, 51400, 19789, x: at.$1, y: at.$2);
+    ).through(2313, 51400, 19789, (x: at.$1, y: at.$2));
     expect((made.green, made.blue), (made.red, made.red), reason: '$at a grey');
     return (made.red / 257).round();
   }
@@ -68,7 +68,7 @@ void main() {
       endColor: 0xFF00643C,
       round: false,
       share: share,
-    ).through(100 * 257, 100 * 257, 100 * 257, x: 50, y: 0);
+    ).through(100 * 257, 100 * 257, 100 * 257, (x: 50, y: 0));
     List<int> bytes(({int red, int green, int blue}) of) => [
       for (final channel in [of.red, of.green, of.blue]) (channel / 257).round(),
     ];

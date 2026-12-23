@@ -127,7 +127,7 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
       } else if (part is _GradientPart) {
         final made = part.ramp
             .on(on.paper.canvasRect)
-            .through(_wide(r), _wide(g), _wide(b), x: on.x, y: on.y);
+            .through(_wide(r), _wide(g), _wide(b), (x: on.x, y: on.y));
         (r, g, b) = _laidOver((r, g, b), made, effect.effectOpacity);
       } else if (part is _TablesPart) {
         final laid = _tabled((r, g, b, a), part.tables, effect.effectOpacity);

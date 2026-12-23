@@ -58,16 +58,15 @@ final class ColorGradient {
   /// The eight words the engine's `gradient_words` takes.
   final List<int> words;
 
-  /// One straight colour of the pixel ([x], [y]) under the gradient, each
-  /// channel 0…65535.
+  /// One straight colour of the pixel [at] under the gradient, each channel
+  /// 0…65535.
   ({int red, int green, int blue}) through(
     int red,
     int green,
-    int blue, {
-    required int x,
-    required int y,
-  }) {
-    final along = _along(x, y);
+    int blue,
+    ({int x, int y}) at,
+  ) {
+    final along = _along(at.x, at.y);
     int laid(int own, int shift) {
       int end(int word) => ((words[word] >> shift) & 0xff) * 257;
       return _between(own, _between(end(4), end(5), along), words[7]);
