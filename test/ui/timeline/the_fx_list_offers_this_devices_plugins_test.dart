@@ -299,6 +299,7 @@ void main() {
         ],
         'fx-category-channel': [
           'add-effect-invert',
+          'add-effect-minimax',
           'add-effect-shiftChannels',
         ],
         'fx-category-colorCorrection': [
@@ -328,6 +329,7 @@ void main() {
           'add-effect-emboss',
           'add-effect-findEdges',
           'add-effect-glow',
+          'add-effect-mosaic',
           'add-effect-posterize',
           'add-effect-threshold',
         ],

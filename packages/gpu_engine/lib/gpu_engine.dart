@@ -3847,6 +3847,56 @@ class GpuPlan implements _OfAnEngine {
     ),
   );
 
+  /// Adds to effect chain [chain] fx Minimax: each pixel the most or the
+  /// least of the square that [reaches] so far either side of it, across and
+  /// down — [what] of it, bit 0 the most, bits 1 to 4 red's to alpha's, and
+  /// bit 5 that the other follows it —; reading [picture] and putting [puts]
+  /// as [chainGaussian] does.
+  void chainExtremes(
+    int chain, {
+    required (int, int) reaches,
+    required int what,
+    required (int, int, int, int) picture,
+    GpuEdge edge = GpuEdge.black,
+    required (int, int, int, int) puts,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainExtremes(
+        _plan,
+        chain,
+        arena<Uint32>(2)
+          ..[0] = reaches.$1
+          ..[1] = reaches.$2,
+        what,
+        _rect(arena, picture),
+        edge.id,
+        _rect(arena, puts),
+      ),
+    ),
+  );
+
+  /// Adds to effect chain [chain] fx Mosaic: [blocks] across [paper] and
+  /// down it, on past it as they go, each the mean of its pixels or, where
+  /// it is [sharp], the last pixel it touches.
+  void chainMosaic(
+    int chain,
+    (int, int, int, int) paper, {
+    required (int, int) blocks,
+    required bool sharp,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainMosaic(
+        _plan,
+        chain,
+        _rect(arena, paper),
+        arena<Uint32>(2)
+          ..[0] = blocks.$1
+          ..[1] = blocks.$2,
+        sharp ? 1 : 0,
+      ),
+    ),
+  );
+
   /// Adds to effect chain [chain] fx Directional or Radial Blur's [passes]
   /// over [plate] — past it as its [edge] has it — inside the chain's
   /// tiles.

@@ -128,6 +128,7 @@ void main() {
             EffectKind.emboss,
             EffectKind.findEdges,
             EffectKind.glow,
+            EffectKind.mosaic,
             EffectKind.posterize,
             EffectKind.threshold,
             EffectKind.celNumber,

@@ -426,6 +426,11 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         let past = gpu_engine_plan_chain_boxes(plan, 1, [100, 230].as_ptr(), 2, repeat.as_ptr(), 4, wide.as_ptr());
         assert_eq!(past, -1, "an edge past the menu's four");
         assert_eq!(gpu_engine_plan_chain_boxes(plan, 1, [100, 230].as_ptr(), 2, repeat.as_ptr(), 1, wide.as_ptr()), 0);
+        let past = gpu_engine_plan_chain_extremes(plan, 1, [3, 0].as_ptr(), 31, repeat.as_ptr(), 4, wide.as_ptr());
+        assert_eq!(past, -1, "an edge past the menu's four");
+        assert_eq!(gpu_engine_plan_chain_extremes(plan, 1, [3, 0].as_ptr(), 22, repeat.as_ptr(), 1, wide.as_ptr()), 0);
+        assert_eq!(gpu_engine_plan_chain_mosaic(plan, 1, repeat.as_ptr(), [70, 9].as_ptr(), 0), 0);
+        assert_eq!(gpu_engine_plan_chain_mosaic(plan, 1, wide.as_ptr(), [90, 60].as_ptr(), 1), 0);
         assert_eq!(coloured(plan, 1, BRIGHT, &bright), 0);
         assert_eq!(gpu_engine_plan_chain_glow(plan, 1, glow.as_ptr(), 2), 0);
         assert_eq!(coloured(plan, 1, GRADIENT, &gradient), 0);
@@ -503,6 +508,15 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 edge: Edge::Repeat,
                 puts: wide,
             }),
+            Op::Extremes(Blur {
+                across: ExtremeWay { reach: 3, what: 22 },
+                down: ExtremeWay { reach: 0, what: 22 },
+                picture: repeat,
+                edge: Edge::Repeat,
+                puts: wide,
+            }),
+            Op::Mosaic(Mosaic { paper: repeat, blocks: [70, 9], alone: false }),
+            Op::Mosaic(Mosaic { paper: wide, blocks: [90, 60], alone: true }),
             Op::Colour(Colour::Bright(bright)), Op::Glow { glow, against: Against::Back(2) },
             Op::Colour(Colour::Gradient(gradient_words(gradient).expect("a gradient"))),
             Op::Colour(Colour::Noise([90, 20000, 1])),

@@ -25,7 +25,9 @@ use crate::kernels::chain::{Against, ChainRead, Chained, LensSince, MapTiles, Op
 use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::effects::blur::{Edge, Paper};
 use crate::kernels::effects::blur::boxed::BoxWay;
+use crate::kernels::effects::blur::extreme::ExtremeWay;
 use crate::kernels::effects::blur::gaussian::Way;
+use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::ways::Blur;
 use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::iris::{Focus, Iris};
@@ -1283,6 +1285,52 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_boxes(
         return -1;
     };
     plan.op(chain, Op::Boxes(over(radii.map(|radius| BoxWay { radius, times }))), None)
+}
+
+/// Adds to effect chain `chain` fx Minimax: each pixel the most — or the
+/// least — of the `reaches[0]` pixels either side of it across and the
+/// `reaches[1]` down, `what` of them (`ExtremeWay`'s: bit 0 the most, bits 1
+/// to 4 red's to alpha's, bit 5 that the other follows it), what it reads
+/// and puts as `gpu_engine_plan_chain_gaussian`'s. 0, or -1 as that does.
+///
+/// # Safety
+/// `plan` is live, `reaches` holds two words, `picture` and `puts` four.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_extremes(
+    plan: *mut Planned,
+    chain: u32,
+    reaches: *const u32,
+    what: u32,
+    picture: *const i32,
+    edge: u32,
+    puts: *const i32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, reaches, over) = unsafe { (&mut *plan, *reaches.cast::<[u32; 2]>(), blur_over(picture, edge, puts)) };
+    let Some(over) = over else {
+        return -1;
+    };
+    plan.op(chain, Op::Extremes(over(reaches.map(|reach| ExtremeWay { reach, what }))), None)
+}
+
+/// Adds to effect chain `chain` fx Mosaic: `blocks[0]` across `paper` —
+/// [left, top, right, bottom) — and `blocks[1]` down it, on past it as they
+/// go, each the mean of its pixels or, where `alone` is not 0, the last
+/// pixel it touches. 0, or -1 — see `gpu_engine_plan_chain_matrix`.
+///
+/// # Safety
+/// `plan` is live, `paper` holds four words, `blocks` two.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_mosaic(
+    plan: *mut Planned,
+    chain: u32,
+    paper: *const i32,
+    blocks: *const u32,
+    alone: u32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, paper, blocks) = unsafe { (&mut *plan, *paper.cast::<[i32; 4]>(), *blocks.cast::<[u32; 2]>()) };
+    plan.op(chain, Op::Mosaic(Mosaic { paper, blocks, alone: alone != 0 }), None)
 }
 
 /// A blur of two ways, across and down, over the `picture` it reads, past it

@@ -1,6 +1,7 @@
 //! A blur laid a way at a time, the rows' passes first and then the
-//! columns': where each pass reads and puts, whatever it sums by — the
-//! Gaussian's weights (`gaussian`), a box's sum slid along (`boxed`).
+//! columns': where each pass reads and puts, whatever it makes of what it
+//! reads — the Gaussian's weights (`gaussian`), a box's sum slid along
+//! (`boxed`), the most or the least of it (`extreme`).
 //!
 //! What a blur reads is its picture: past it nothing — the walk's decal —
 //! or as its edge has it (`Edge`, edge.wgsl): its nearest pixel — Repeat Edge
@@ -11,7 +12,8 @@
 //! (composite_tree_plan.dart's `_chainOf` says which).
 //!
 //! The planes between the passes hold held.wgsl's premultiplied 16-bit
-//! pixels.
+//! pixels, or what a kernel of its own keeps there: each pass is told
+//! whether it reads what was handed in, and puts what is handed out.
 
 #[cfg(test)]
 #[path = "ways_tests.rs"]
@@ -49,6 +51,12 @@ pub(crate) trait Spread: Copy + std::fmt::Debug {
     /// The workgroups a pass of its kernel takes.
     fn groups(pass: &Pass) -> (u32, u32);
 
+    /// The way it goes once more over what its blur made, both ways gone —
+    /// none where it goes once.
+    fn again(&self) -> Option<Self> {
+        None
+    }
+
     /// Its kernel.
     fn compile(engine: &Engine) -> wgpu::ComputePipeline;
 }
@@ -72,11 +80,20 @@ impl<W: Spread> Blur<W> {
     }
 
     /// What it sums by, pass by pass: the rows' along it, then the columns'
-    /// down it, and the words of them all.
+    /// down it — and both once more where its ways go again —, and the words
+    /// of them all.
     pub(super) fn reads(&self) -> (Vec<Reads>, Vec<u32>) {
-        let mut words = Vec::new();
-        let mut reads = self.across.reads(false, &mut words);
-        reads.extend(self.down.reads(true, &mut words));
+        let (mut reads, mut words) = (Vec::new(), Vec::new());
+        let mut ways = Some((self.across, self.down));
+        while let Some((across, down)) = ways {
+            let first = reads.len();
+            reads.extend(across.reads(false, &mut words));
+            reads.extend(down.reads(true, &mut words));
+            if let Some(first) = reads.get_mut(first) {
+                first.anew = true;
+            }
+            ways = across.again().zip(down.again());
+        }
         (reads, words)
     }
 }
@@ -90,6 +107,10 @@ pub(crate) struct Reads {
     pub(super) each_side: u32,
     pub(super) stride: u32,
     pub(super) own: u32,
+    /// Whether the ways are gone anew from it on ([`Blur::reads`]): the
+    /// edge's last pixel, over and over, is then of what they made of the
+    /// picture, not of what they made past it.
+    pub(super) anew: bool,
 }
 
 impl Reads {
@@ -109,6 +130,8 @@ pub(crate) struct Pass {
     edge: u32,
     edge_along: [i32; 2],
     edge_across: [i32; 2],
+    /// Whether it is the first of its blur's, and whether the last.
+    ends: [bool; 2],
     from: Held,
     to: Held,
 }
@@ -130,6 +153,7 @@ impl Pass {
             self.edge_across[0] as u32,
             self.edge_across[1] as u32,
             self.reads.own,
+            u32::from(self.ends[0]) | u32::from(self.ends[1]) << 1,
         ]
     }
 
@@ -163,6 +187,9 @@ fn passes<W>(blur: &Blur<W>, reads: &[Reads], band: [i32; 2], ends: [Held; 2]) -
     let found: Vec<[[i32; 2]; 2]> = reads
         .iter()
         .map(|reads| {
+            if reads.anew && blur.edge == Edge::Repeat {
+                picture = [[left, right], [top, bottom]];
+            }
             let found = picture;
             if matches!(blur.edge, Edge::Nothing | Edge::Repeat) {
                 let along = &mut picture[usize::from(reads.down)];
@@ -174,6 +201,7 @@ fn passes<W>(blur: &Blur<W>, reads: &[Reads], band: [i32; 2], ends: [Held; 2]) -
     let mut puts = [[put_left, put_right], band];
     let mut to = ends[1];
     let mut passes: Vec<Pass> = Vec::with_capacity(reads.len());
+    let count = reads.len();
     for (at, reads) in reads.iter().enumerate().rev() {
         let way = usize::from(reads.down);
         let [along, lines] = [puts[way], puts[1 - way]];
@@ -192,6 +220,7 @@ fn passes<W>(blur: &Blur<W>, reads: &[Reads], band: [i32; 2], ends: [Held; 2]) -
             edge: blur.edge.word(),
             edge_along,
             edge_across,
+            ends: [at == 0, at + 1 == count],
             from,
             to,
         });

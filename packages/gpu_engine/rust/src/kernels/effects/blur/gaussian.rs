@@ -71,7 +71,7 @@ impl Spread for Way {
                 let own = words.len() as u32;
                 let (each_side, stride) = (taps.each_side(), taps.stride);
                 words.extend(taps.weights);
-                Reads { down, each_side, stride, own }
+                Reads { down, each_side, stride, own, anew: false }
             })
             .collect()
     }

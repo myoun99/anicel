@@ -28,8 +28,10 @@ import '../services/composite_effect_paint.dart'
         CompositeEffectPlan,
         CompositeEffectStep,
         EffectStepLead,
+        ExtremeSquare,
         GaussianBlur,
         KeyRun,
+        MosaicEffect,
         PaintedBright,
         PaintedCast,
         PaintedChoke,
@@ -1144,7 +1146,8 @@ class _TreePlan {
   }
 
   /// [blur] on [chain] — the Gaussian itself over the whole pixels each way
-  /// reaches, or its boxes — reading [reads] and putting [puts].
+  /// reaches, its boxes, or the most or the least of its square — reading
+  /// [reads] and putting [puts].
   void _blurred(
     int chain,
     WayBlur blur, {
@@ -1172,6 +1175,20 @@ class _TreePlan {
           edge: edge,
           puts: puts,
         );
+      case ExtremeSquare(
+        :final reach,
+        :final most,
+        :final andBack,
+        :final channels,
+      ):
+        plan.chainExtremes(
+          chain,
+          reaches: reach,
+          what: channels.word | (most ? 1 : 0) | (andBack ? 32 : 0),
+          picture: reads,
+          edge: edge,
+          puts: puts,
+        );
     }
   }
 
@@ -1186,10 +1203,13 @@ class _TreePlan {
     final ops = _leadOpsOf(lead, picture);
     final share = switch (lead) {
       ShadedEffect(:final effect) ||
-      PaperEdgeEffect(:final effect) => effect.effectOpacity,
+      PaperEdgeEffect(:final effect) ||
+      MosaicEffect(:final effect) => effect.effectOpacity,
       _ => 1.0,
     };
-    return ops.isEmpty || share >= 1 ? ops : [...ops, _mixed(share)];
+    return ops.isEmpty || share >= 1
+        ? ops
+        : [...ops, _mixed(share, back: ops.length)];
   }
 
   /// What the op before it made laid over what the op [back] before was
@@ -1219,8 +1239,16 @@ class _TreePlan {
         ),
       ],
     },
-    PaperEdgeEffect(:final blur) => [
-      (chain) => _onThePaper(chain, blur, picture),
+    PaperEdgeEffect(:final blurs) => [
+      for (final blur in blurs) (chain) => _onThePaper(chain, blur, picture),
+    ],
+    MosaicEffect(:final across, :final down, :final sharp) => [
+      (chain) => plan.chainMosaic(
+        chain,
+        _pixelsOf(paperOnWholePixels(paper)),
+        blocks: (across, down),
+        sharp: sharp,
+      ),
     ],
     PluginEffect() => throw StateError('a plug-in runs apart'),
   };

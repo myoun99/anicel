@@ -243,9 +243,15 @@ final class _StepPart extends _PaintPart {
 /// it is drawn with, so it is drawn over the paper cut out alone, a step of
 /// its own.
 final class _PaperEdgePart extends _PaintPart {
-  const _PaperEdgePart(this.blur);
+  const _PaperEdgePart(this.blurs);
 
-  final WayBlur blur;
+  final List<WayBlur> blurs;
+}
+
+/// A mosaic: a step of its own, its blocks counted from the paper
+/// ([MosaicEffect]).
+final class _MosaicPart extends _PaintPart {
+  const _MosaicPart();
 }
 
 /// A plugin's effect: a step of its own over the picture before it, read
@@ -420,6 +426,8 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.colorEmboss => _embossPart(effect, ofItsOwnColour: true),
     EffectKind.emboss => _embossPart(effect, ofItsOwnColour: false),
     EffectKind.findEdges => _edgesPart(effect),
+    EffectKind.minimax => _minimaxPart(effect),
+    EffectKind.mosaic => const _MosaicPart(),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.glow => _glowPart(effect),
@@ -747,13 +755,13 @@ _ColourPart _colourPart(
 }
 
 /// A Gaussian ([_wayPart]).
-_PaintPart _blurPart(ResolvedLayerEffect effect) => _wayPart(
+_PaintPart _blurPart(ResolvedLayerEffect effect) => _wayPart([
   GaussianBlur.along(
     effect.parameter('blurDimensions'),
     radius: effect.parameter('blurriness'),
     edge: BlurEdge.of(effect),
   ),
-);
+]);
 
 /// Boxes ([_wayPart]) — nothing where they are narrower than the engine
 /// tells from none.
@@ -764,14 +772,46 @@ _PaintPart _boxBlurPart(ResolvedLayerEffect effect) {
     times: effect.parameter('iterations').round(),
     edge: BlurEdge.of(effect),
   );
-  return blur.wholeReach == (0, 0) ? const _NoPart() : _wayPart(blur);
+  return blur.wholeReach == (0, 0) ? const _NoPart() : _wayPart([blur]);
 }
 
-/// [blur]: what the composite draw carries, or a step where it reads past
-/// the paper's edge ([PaperEdgeEffect]).
-_PaintPart _wayPart(WayBlur blur) => blur.edge.keepsToThePaper
-    ? _PaperEdgePart(blur)
-    : _SpatialPart([blur]);
+/// fx Minimax ([_wayPart]): the most or the least, or the one and then the
+/// other — nothing where it takes in no pixel but itself. Its Don't Shrink
+/// Edges is the paper's edge read again past it, whose pixel lies in every
+/// square that goes past it.
+_PaintPart _minimaxPart(ResolvedLayerEffect effect) {
+  final radius = effect.parameter('minimaxRadius').round();
+  if (radius == 0) {
+    return const _NoPart();
+  }
+  final (most, andBack) =
+      switch (effect.parameter('minimaxOperation').round()) {
+        0 => (false, false),
+        1 => (true, false),
+        2 => (false, true),
+        _ => (true, true),
+      };
+  return _wayPart([
+    ExtremeSquare.along(
+      effect.parameter('minimaxDirection'),
+      radius: radius,
+      most: most,
+      andBack: andBack,
+      channels: ExtremeChannels
+          .values[effect.parameter('minimaxChannel').round()],
+      edge: effect.flag('dontShrinkEdges')
+          ? BlurEdge.replicate
+          : BlurEdge.black,
+    ),
+  ]);
+}
+
+/// [blurs], one after another, all of one edge: what the composite draw
+/// carries, or a step where they read past the paper's edge
+/// ([PaperEdgeEffect]).
+_PaintPart _wayPart(List<WayBlur> blurs) => blurs.first.edge.keepsToThePaper
+    ? _PaperEdgePart(blurs)
+    : _SpatialPart(blurs);
 
 /// A glow: its bright part, that blurred — not where its radius is none —
 /// and the light laid with the picture the bright part came of.
@@ -960,7 +1000,7 @@ final class PaintedShift extends PaintedByPixel {
 }
 
 /// A blur laid a way at a time, the rows first, as the engine takes it
-/// (ways.rs): a Gaussian, or boxes.
+/// (ways.rs): a Gaussian, boxes, or the most or the least of a square.
 @immutable
 sealed class WayBlur extends PaintedEffect {
   const WayBlur({required this.edge});
@@ -999,6 +1039,53 @@ sealed class WayBlur extends PaintedEffect {
         2 => (0, radius),
         _ => (radius, radius),
       };
+}
+
+/// The channels fx Minimax takes the most or the least of, in its menu's
+/// order; the rest are left as they are.
+enum ExtremeChannels {
+  color(0x0e),
+  alphaAndColor(0x1e),
+  red(0x02),
+  green(0x04),
+  blue(0x08),
+  alpha(0x10);
+
+  const ExtremeChannels(this.word);
+
+  /// As the engine names them (extreme.wgsl): a bit each, red's to alpha's,
+  /// from the second on.
+  final int word;
+}
+
+/// fx Minimax ([_minimaxPart]) as the engine takes it: each pixel the
+/// most, or the least, of the square that goes [reach] either side of
+/// it (extreme.rs).
+final class ExtremeSquare extends WayBlur {
+  ExtremeSquare.along(
+    double dimensions, {
+    required int radius,
+    required this.most,
+    required this.andBack,
+    required this.channels,
+    required super.edge,
+  }) : reach = switch (WayBlur._along(dimensions, radius.toDouble())) {
+         (final across, final down) => (across.round(), down.round()),
+       };
+
+  /// How far either side of a pixel its square goes, across and down.
+  final (int, int) reach;
+
+  @override
+  (int, int) get wholeReach =>
+      andBack ? (2 * reach.$1, 2 * reach.$2) : reach;
+
+  /// The most, not the least.
+  final bool most;
+
+  /// Whether the other follows it, over what it made.
+  final bool andBack;
+  final ExtremeChannels channels;
 }
 
 /// fx Gaussian Blur ([_blurPart]) as the engine takes it: its sigma each
@@ -1220,11 +1307,11 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
       // looks exactly like "the artist set Amount to 0".
       case _SplitPart(:final splitBy):
         assert(false, splitBy);
-      case _StepPart() || _PaperEdgePart() || _PluginPart():
+      case _StepPart() || _PaperEdgePart() || _MosaicPart() || _PluginPart():
         assert(
           false,
-          'A shaded effect, a blur on the paper and a plugin are steps of '
-          'their own — see resolveCompositeEffectPlan.',
+          'A shaded effect, a blur on the paper, a mosaic and a plugin are '
+          'steps of their own — see resolveCompositeEffectPlan.',
         );
       case _NoPart():
         break;
@@ -1481,10 +1568,10 @@ final class ShadedEffect extends EffectStepLead {
       BlurEdge.of(effect).keepsToThePaper || effect.kind.runsApart;
 }
 
-/// A blur repeating the paper's edge pixels past it and cut to it — a
+/// Blurs repeating the paper's edge pixels past it and cut to it — a
 /// Gaussian's Repeat Edge Pixels (🗣️I-132-Q14 a, 유저 2026-10-28: the
-/// paper's edge, on a layer and a folder alike), [blur] drawn in a raster
-/// over the [paper] cut out of the step's input.
+/// paper's edge, on a layer and a folder alike), [blurs] one after another
+/// drawn over the [paper] cut out of the step's input.
 ///
 /// 🔬WHY A STEP. Measured on Impeller (10-28, `flutter_tester
 /// --enable-impeller`): a blur's clamp repeats the edge of the image it is
@@ -1492,22 +1579,78 @@ final class ShadedEffect extends EffectStepLead {
 /// it repeats nothing — the decal's pixels. The paper has to be an image of
 /// its own, and only a step holds one.
 final class PaperEdgeEffect extends EffectStepLead {
-  const PaperEdgeEffect(this.effect, this.blur, {required this.paper});
+  const PaperEdgeEffect(this.effect, this.blurs, {required this.paper});
 
   final ResolvedLayerEffect effect;
-  final WayBlur blur;
+  final List<WayBlur> blurs;
   final ui.Rect paper;
 
   @override
   ui.Rect past(ui.Rect drawn) => _keptToThePaper(
-    blur.past(drawn),
+    blurs.fold(drawn, (at, blur) => blur.past(at)),
     drawn: drawn,
     paper: paper,
-    edge: blur.edge,
+    edge: blurs.first.edge,
   );
 
   @override
   bool get drawsAnywhere => true;
+}
+
+/// fx Mosaic: the [paper] cut into blocks alike, on past it as they go
+/// (mosaic.rs).
+///
+/// 🔬As After Effects' cuts its layer (검증 2026-12-23, on
+/// what-reads-round-a-pixel-joins-the-fx-list) — a whole number of blocks a
+/// way, a pixel two of them share mixed of both by how much of it lies in
+/// each —, but at the paper's outermost pixels, which AE leaves a hundredth
+/// clear.
+final class MosaicEffect extends EffectStepLead {
+  const MosaicEffect(this.effect, {required this.paper});
+
+  final ResolvedLayerEffect effect;
+  final ui.Rect paper;
+
+  int get across => effect.parameter('horizontalBlocks').round();
+  int get down => effect.parameter('verticalBlocks').round();
+
+  /// Whether a block is one pixel's colour, the last it touches.
+  bool get sharp => effect.flag('sharpColors');
+
+  /// All a block touches changes with it.
+  @override
+  ui.Rect past(ui.Rect drawn) {
+    final whole = paperOnWholePixels(paper);
+    final (left, right) = _blocksRound(
+      (drawn.left - whole.left, drawn.right - whole.left),
+      length: whole.width,
+      blocks: across,
+    );
+    final (top, bottom) = _blocksRound(
+      (drawn.top - whole.top, drawn.bottom - whole.top),
+      length: whole.height,
+      blocks: down,
+    );
+    return ui.Rect.fromLTRB(left, top, right, bottom).shift(whole.topLeft);
+  }
+
+  /// The pixels, first to end, that the blocks — so many [blocks] a [length]
+  /// — touch that [span] lies in.
+  static (double, double) _blocksRound(
+    (double, double) span, {
+    required double length,
+    required int blocks,
+  }) {
+    final from = (span.$1.floorToDouble() * blocks / length).floorToDouble();
+    final end = (span.$2.ceilToDouble() * blocks / length).ceilToDouble();
+    return (
+      (from * length / blocks).floorToDouble(),
+      (end * length / blocks).ceilToDouble(),
+    );
+  }
+
+  @override
+  bool get drawsAnywhere => false;
 }
 
 /// A plugin's effect past a cel's own pixels (🗣️I-132-Q34 a), run over the
@@ -1656,11 +1799,12 @@ CompositeEffectPlan resolveCompositeEffectPlan(
     if (key == null) {
       final lead = switch (_paintPartOf(effect, paper: paper)) {
         _StepPart(:final passes) => ShadedEffect(effect, passes, paper: paper),
-        _PaperEdgePart(:final blur) => PaperEdgeEffect(
+        _PaperEdgePart(:final blurs) => PaperEdgeEffect(
           effect,
-          blur,
+          blurs,
           paper: paper,
         ),
+        _MosaicPart() => MosaicEffect(effect, paper: paper),
         _PluginPart(:final reach) => PluginEffect(effect, reach: reach),
         _ => null,
       };

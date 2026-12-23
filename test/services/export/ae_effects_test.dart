@@ -131,6 +131,30 @@ void main() {
     }
   });
 
+  test('Minimax and Mosaic are AE\'s own', () {
+    List<double> all(EffectKind kind, Map<String, double> lanes, String name) {
+      final ae = aeOf(effectOf(kind, lanes));
+      expect(ae.matchName, name);
+      return [for (final id in ae.values.keys) ...ae.values[id]!.value!];
+    }
+
+    expect(
+      all(EffectKind.minimax, {
+        'minimaxRadius': 3,
+        'minimaxChannel': 1,
+        'dontShrinkEdges': 1,
+      }, 'ADBE Minimax'),
+      [2, 3, 2, 1, 1],
+    );
+    expect(
+      all(EffectKind.mosaic, {
+        'verticalBlocks': 7,
+        'sharpColors': 1,
+      }, 'ADBE Mosaic'),
+      [10, 7, 1],
+    );
+  });
+
   // 🗣️I-226-Q4 A: AE has but Repeat Edge Pixels — Black off, the rest
   // on, Reflect and Wrap Around as the nearest it has.
   test('a blur\'s Border Type is AE\'s Repeat Edge Pixels, off for Black '

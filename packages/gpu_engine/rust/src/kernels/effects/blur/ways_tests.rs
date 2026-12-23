@@ -2,6 +2,7 @@
 //! real GPU.
 
 use super::super::boxed::{BoxBlur, BoxWay, PARTS};
+use super::super::extreme::{ExtremeBlur, ExtremeWay};
 use super::super::gaussian::{Gaussian, Way};
 use super::super::pictures::{Blurred, mirrored, pattern, tiles, wrapped};
 use super::super::{Edge, Hands, TileRect, bands};
@@ -65,6 +66,12 @@ fn reads_past_every_edge_as_one_laid_out_by_hand<W: Spread>(kernel: &WayBlur<W>,
 fn a_far_blur_reads_past_every_edge_as_one_laid_out_by_hand() {
     let way = |reach: u32| Way { sigma: f64::from(reach) / 3.0, reach };
     reads_past_every_edge_as_one_laid_out_by_hand(&Gaussian::new(first_engine()), way(52), way(100));
+}
+
+#[test]
+fn the_most_is_read_past_every_edge_as_one_laid_out_by_hand() {
+    let way = |reach| ExtremeWay { reach, what: 27 };
+    reads_past_every_edge_as_one_laid_out_by_hand(&ExtremeBlur::new(first_engine()), way(52), way(100));
 }
 
 #[test]

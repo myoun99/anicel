@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -137,11 +136,159 @@ const _drawn = <_Drawn>[
     ((109, 143), [50.9, 102, 229.9, 36.5]),
     ((60, 210), [29.9, 200, 89.9, 45]),
   ]),
+  (EffectKind.minimax, {
+    'minimaxOperation': 0,
+    'minimaxRadius': 3,
+  }, [
+    ((1, 2), [0, 0, 0, 255]),
+    ((20, 33), [4, 3, 0, 255]),
+    ((147, 22), [96, 128, 160, 255]),
+    ((17, 150), [0, 0, 0, 0]),
+    ((57, 186), [0, 0, 0, 255]),
+    ((82, 190), [0, 0, 0, 0]),
+    ((42, 206), [0, 0, 0, 0]),
+    ((255, 160), [0, 0, 0, 254]),
+  ]),
+  (EffectKind.minimax, {
+    'minimaxOperation': 1,
+    'minimaxRadius': 2.5,
+  }, [
+    ((1, 2), [247, 246, 254, 255]),
+    ((20, 33), [254, 253, 255, 255]),
+    ((147, 22), [255, 255, 255, 255]),
+    ((17, 150), [0, 0, 0, 0]),
+    ((57, 186), [204, 77, 51, 255]),
+    ((82, 190), [0, 0, 0, 0]),
+    ((42, 206), [0, 0, 0, 0]),
+    ((255, 160), [255, 255, 255, 254]),
+  ]),
+  (EffectKind.minimax, {
+    'minimaxOperation': 2,
+    'minimaxRadius': 3,
+  }, [
+    ((1, 2), [0, 3, 16, 255]),
+    ((20, 33), [7, 8, 16, 255]),
+    ((147, 22), [96, 128, 160, 255]),
+    ((17, 150), [0, 0, 0, 0]),
+    ((57, 186), [204, 77, 51, 255]),
+    ((82, 190), [0, 0, 0, 0]),
+    ((42, 206), [0, 0, 0, 0]),
+    ((255, 160), [255, 255, 255, 254]),
+  ]),
+  (EffectKind.minimax, {
+    'minimaxOperation': 3,
+    'minimaxRadius': 3,
+  }, [
+    ((1, 2), [232, 233, 217, 255]),
+    ((20, 33), [238, 248, 253, 255]),
+    ((147, 22), [96, 128, 160, 255]),
+    ((17, 150), [0, 0, 0, 0]),
+    ((57, 186), [204, 77, 51, 255]),
+    ((82, 190), [0, 0, 0, 0]),
+    ((42, 206), [0, 0, 0, 0]),
+    ((255, 160), [255, 255, 255, 254]),
+  ]),
+  (EffectKind.minimax, {
+    'minimaxOperation': 1,
+    'minimaxRadius': 3,
+    'minimaxChannel': 1,
+  }, [
+    ((1, 2), [247, 246, 254, 255]),
+    ((20, 33), [254, 253, 255, 255]),
+    ((147, 22), [255, 255, 255, 255]),
+    ((17, 150), [0, 0, 0, 0]),
+    ((57, 186), [204, 77, 51, 255]),
+    ((82, 190), [51, 102, 230, 128]),
+    ((42, 206), [30, 200, 90, 255]),
+    ((255, 160), [255, 255, 255, 254]),
+  ]),
+  (EffectKind.minimax, {
+    'minimaxOperation': 1,
+    'minimaxRadius': 3,
+    'minimaxChannel': 3,
+  }, [
+    ((1, 2), [157, 246, 62, 255]),
+    ((20, 33), [64, 253, 34, 255]),
+    ((147, 22), [96, 255, 160, 255]),
+    ((17, 150), [0, 0, 0, 0]),
+    ((57, 186), [204, 77, 51, 255]),
+    ((82, 190), [0, 0, 0, 0]),
+    ((42, 206), [0, 0, 0, 0]),
+    ((255, 160), [255, 255, 255, 254]),
+  ]),
+  (EffectKind.minimax, {
+    'minimaxOperation': 1,
+    'minimaxRadius': 3,
+    'minimaxChannel': 5,
+  }, [
+    ((1, 2), [157, 107, 62, 255]),
+    ((20, 33), [64, 113, 34, 255]),
+    ((147, 22), [96, 128, 160, 255]),
+    ((17, 150), [0, 0, 0, 0]),
+    ((57, 186), [204, 77, 51, 255]),
+    ((82, 190), [0, 0, 0, 128]),
+    ((42, 206), [0, 0, 0, 255]),
+    ((255, 160), [255, 255, 255, 254]),
+  ]),
+  (EffectKind.minimax, {
+    'minimaxOperation': 1,
+    'minimaxRadius': 3,
+    'minimaxDirection': 1,
+  }, [
+    ((1, 2), [177, 169, 187, 255]),
+    ((20, 33), [221, 213, 255, 255]),
+    ((147, 22), [96, 128, 160, 255]),
+    ((17, 150), [0, 0, 0, 0]),
+    ((57, 186), [204, 77, 51, 255]),
+    ((82, 190), [0, 0, 0, 0]),
+    ((42, 206), [0, 0, 0, 0]),
+    ((255, 160), [255, 255, 255, 254]),
+  ]),
+  (EffectKind.minimax, {
+    'minimaxOperation': 0,
+    'minimaxRadius': 3,
+    'minimaxChannel': 1,
+    'dontShrinkEdges': 1,
+  }, [
+    ((1, 2), [0, 3, 3, 255]),
+    ((20, 33), [4, 3, 0, 255]),
+    ((147, 22), [96, 128, 160, 255]),
+    ((17, 150), [0, 0, 0, 0]),
+    ((57, 186), [0, 0, 0, 0]),
+    ((82, 190), [0, 0, 0, 0]),
+    ((42, 206), [0, 0, 0, 0]),
+    ((255, 160), [255, 255, 255, 248]),
+  ]),
+  (EffectKind.mosaic, {}, [
+    ((12, 12), [123.2, 123.2, 129.3, 255]),
+    ((20, 60), [152.4, 98.1, 163.6, 255]),
+    ((150, 20), [96.2, 128.2, 160.1, 255]),
+    ((40, 170), [204, 77, 51, 255]),
+    ((100, 160), [51, 102, 230, 112]),
+    ((200, 165), [255, 255, 255, 127]),
+  ]),
+  (EffectKind.mosaic, {'sharpColors': 1}, [
+    ((12, 12), [219, 200, 10, 255]),
+    ((20, 60), [21, 85, 203, 255]),
+    ((150, 20), [96, 128, 160, 255]),
+    ((40, 170), [204, 77, 51, 255]),
+    ((100, 160), [51, 102, 230, 128]),
+    ((200, 165), [255, 255, 255, 152]),
+  ]),
+  (EffectKind.mosaic, {'horizontalBlocks': 7, 'verticalBlocks': 16}, [
+    ((12, 12), [123.8, 126.1, 127.9, 255]),
+    ((20, 60), [128.9, 124.8, 132.7, 255]),
+    ((150, 20), [96.3, 128.2, 160.2, 255]),
+    ((40, 170), [204, 77, 51, 196.9]),
+    ((100, 160), [51, 102, 230, 104]),
+    ((200, 165), [255, 255, 255, 145.3]),
+  ]),
 ];
 
-/// The left half of the chart it drew them over, 256 square: noise and ramps
-/// in its upper half, and in its lower a disc, a half-clear box and lines on
-/// nothing.
+/// The chart it drew them over, 256 square: noise and ramps in its first
+/// quarter, single pixels and two lines on a flat colour beside it, and
+/// under them shapes on nothing — a disc, a half-clear box, lines — and two
+/// colours as opaque as they lie far across.
 List<int> _chart(int x, int y) {
   int noise(int of) {
     var h = (y * 256 + x) * 3 + of + 1;
@@ -153,7 +300,7 @@ List<int> _chart(int x, int y) {
   if (x < 64 && y < 64) {
     return [noise(0), noise(1), noise(2), 255];
   }
-  if (y < 128) {
+  if (x < 128 && y < 128) {
     return [
       (x * 5 + y * 2) & 255,
       (x * x ~/ 64 + y) & 255,
@@ -161,9 +308,15 @@ List<int> _chart(int x, int y) {
       255,
     ];
   }
+  if (y < 128) {
+    return _marked(x - 128, y);
+  }
   final v = y - 128;
+  if (x >= 128) {
+    return [...v < 64 ? const [255, 255, 255] : _brick, (x - 128) * 2];
+  }
   if ((x - 40) * (x - 40) + (v - 40) * (v - 40) < 25 * 25) {
-    return const [204, 77, 51, 255];
+    return const [..._brick, 255];
   }
   if (x >= 80 && x < 110 && v >= 15 && v < 60) {
     return const [51, 102, 230, 128];
@@ -176,12 +329,29 @@ List<int> _chart(int x, int y) {
   return lines || dots ? const [30, 200, 90, 255] : const [0, 0, 0, 0];
 }
 
+const _brick = [204, 77, 51];
+
+/// Nine single pixels and two lines on a flat colour.
+List<int> _marked(int u, int v) {
+  const marks = [
+    [255, 255, 255], [0, 0, 0], [255, 0, 0], //
+    [96, 255, 160], [96, 128, 0], [200, 200, 40],
+    [97, 129, 161], [90, 0, 255], [255, 128, 160],
+  ];
+  if (u % 40 == 20 && v % 40 == 20 && u < 120 && v < 120) {
+    return [...marks[(v ~/ 40) * 3 + u ~/ 40], 255];
+  }
+  return v >= 122 && v < 124 || u >= 121 && u < 124
+      ? const [20, 30, 40, 255]
+      : const [96, 128, 160, 255];
+}
+
 /// The effects that make a pixel of the ones round it, laid by the engine
 /// beside After Effects' own.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const side = 128;
+  const side = 256;
   late GpuComposite composite;
   late EngineLetters letters;
 
@@ -193,37 +363,31 @@ void main() {
     composite.free();
   });
 
-  // A tile a half: the chart's own paper is what each is laid on, so its
-  // left side — and the upper half's top, the lower's foot — is the paper's.
-  BitmapSurface half(int top) => BitmapSurface(
+  const tile = 128;
+  BitmapTile chartOf(int left, int top) => BitmapTile(
+    size: tile,
+    pixels: Uint8List.fromList([
+      for (var y = top; y < top + tile; y += 1)
+        for (var x = left; x < left + tile; x += 1) ..._chart(x, y),
+    ]),
+  );
+  final chart = BitmapSurface(
     canvasSize: const CanvasSize(width: side, height: side),
-    tileSize: side,
+    tileSize: tile,
     tiles: {
-      TileCoord(x: 0, y: 0): BitmapTile(
-        size: side,
-        pixels: Uint8List.fromList([
-          for (var y = top; y < top + side; y += 1)
-            for (var x = 0; x < side; x += 1) ..._chart(x, y),
-        ]),
-      ),
+      for (final (x, y) in const [(0, 0), (1, 0), (0, 1), (1, 1)])
+        TileCoord(x: x, y: y): chartOf(x * tile, y * tile),
     },
   );
 
   for (final (kind, lanes, drawn) in _drawn) {
     test('${kind.label} $lanes comes out as After Effects draws it', () async {
-      final halves = [
-        for (final top in const [0, side])
-          await aRowLaidOnTheEngine(
-            composite,
-            letters,
-            half(top),
-            [fx(kind, lanes)],
-            paper: Rect.fromLTWH(0, -top.toDouble(), 256, 256),
-          ),
-      ];
+      final laid = await aRowLaidOnTheEngine(composite, letters, chart, [
+        fx(kind, lanes),
+      ]);
       for (final ((x, y), [r, g, b, a]) in drawn) {
-        final at = ((y % side) * side + x) * 4;
-        final out = halves[y ~/ side].sublist(at, at + 4);
+        final at = (y * side + x) * 4;
+        final out = laid.sublist(at, at + 4);
         final reason = 'at ($x, $y): $out';
         expect(out[3], closeTo(a, 0.6), reason: reason);
         // A colour is held no finer than its alpha: a byte of a half-clear

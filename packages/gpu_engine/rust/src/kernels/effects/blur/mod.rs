@@ -4,9 +4,11 @@
 //! (gpu-canonical-store ② (a)).
 //! - `ways` — what a blur laid a way at a time goes by, whatever it sums:
 //!   where each pass reads and puts. fx Gaussian Blur is one (`gaussian`,
-//!   the Gaussian itself a way a pass), and fx Fast Box Blur (`boxed`).
+//!   the Gaussian itself a way a pass), fx Fast Box Blur (`boxed`) and fx
+//!   Minimax (`extreme`).
 //! - `boxes` — the box law, and the blur brush's boxes, which its dab runs
 //!   (kernels/dab/blur.rs).
+//! - `mosaic` — fx Mosaic: the paper in blocks of one colour each.
 //! - `line` — a blur along a way: fx Directional Blur and Radial Blur.
 //! - `lens` — fx Camera Lens Blur: its row sums, its light, and the mean
 //!   of each pixel's iris over them.
@@ -28,11 +30,13 @@
 pub(crate) mod boxed;
 pub(crate) mod boxes;
 pub(crate) mod colour;
+pub(crate) mod extreme;
 pub(crate) mod gaussian;
 pub(crate) mod iris;
 pub(crate) mod lens;
 pub(crate) mod line;
 pub(crate) mod mix;
+pub(crate) mod mosaic;
 #[cfg(test)]
 mod pictures;
 pub(crate) mod ways;

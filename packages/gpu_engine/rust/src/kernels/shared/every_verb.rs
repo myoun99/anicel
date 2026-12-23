@@ -289,6 +289,8 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
             "gpu_engine_plan_chain_keys",
             "gpu_engine_plan_chain_gaussian",
             "gpu_engine_plan_chain_boxes",
+            "gpu_engine_plan_chain_extremes",
+            "gpu_engine_plan_chain_mosaic",
             "gpu_engine_plan_chain_line",
             "gpu_engine_plan_chain_lens",
             "gpu_engine_plan_map_laid",

@@ -57,7 +57,7 @@ impl Spread for BoxWay {
     /// The part of a pixel its box runs into at either end is its own word.
     fn reads(&self, down: bool, _: &mut Vec<u32>) -> Vec<Reads> {
         let times = if self.radius == 0 { 0 } else { self.times };
-        let reads = Reads { down, each_side: self.each_side(), stride: 1, own: self.radius % PARTS };
+        let reads = Reads { down, each_side: self.each_side(), stride: 1, anew: false, own: self.radius % PARTS };
         vec![reads; times as usize]
     }
 

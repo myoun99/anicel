@@ -1353,6 +1353,94 @@ void main() {
     });
   });
 
+  group('Minimax', () {
+    ResolvedLayerEffect minimax(Map<String, double> lanes) =>
+        fx(EffectKind.minimax, {'minimaxRadius': 3, ...lanes});
+    List<ExtremeSquare> squares(Map<String, double> lanes) =>
+        paintedEffectsOf([minimax(lanes)]).cast<ExtremeSquare>().toList();
+
+    test('is the most, the least, or the one and then the other', () {
+      (bool, bool) goes(Map<String, double> lanes) {
+        final square = squares(lanes).single;
+        return (square.most, square.andBack);
+      }
+
+      expect(
+        [for (var i = 0.0; i < 4; i += 1) goes({'minimaxOperation': i})],
+        [(false, false), (true, false), (false, true), (true, true)],
+      );
+      expect(goes(const {}), (true, false), reason: 'as added');
+    });
+
+    test('goes along its Direction, a whole radius, of the channels named', () {
+      List<(int, int)> along(double direction) => [
+        for (final square in squares({'minimaxDirection': direction}))
+          square.wholeReach,
+      ];
+      expect(along(0), [(3, 3)]);
+      expect(along(1), [(3, 0)]);
+      expect(along(2), [(0, 3)]);
+      expect(squares({'minimaxRadius': 2.5}).single.wholeReach, (3, 3));
+      expect(
+        [
+          for (var i = 0.0; i < 6; i += 1)
+            squares({'minimaxChannel': i}).single.channels,
+        ],
+        ExtremeChannels.values,
+      );
+      expect(
+        [for (final channels in ExtremeChannels.values) channels.word],
+        [0x0e, 0x1e, 0x02, 0x04, 0x08, 0x10],
+      );
+      expect(paintedEffectsOf([minimax({'minimaxRadius': 0.4})]), isEmpty);
+    });
+
+    test('takes a change as far as its squares go, one after the other; its '
+        'edges not shrunk, it is a step on the paper', () {
+      const drawn = ui.Rect.fromLTRB(20, 10, 30, 40);
+      expect(
+        planOf([minimax(const {'minimaxOperation': 3})]).past(drawn),
+        drawn.inflate(6),
+      );
+      final kept = planOf([
+        minimax(const {'minimaxOperation': 3, 'dontShrinkEdges': 1}),
+      ]);
+      final lead = kept.preSteps.single.lead! as PaperEdgeEffect;
+      expect(lead.blurs.single.edge, BlurEdge.replicate);
+      expect(kept.past(drawn), drawn.inflate(6));
+      expect(
+        kept.past(const ui.Rect.fromLTRB(0, 0, 10, 10)),
+        const ui.Rect.fromLTRB(0, 0, 16, 16),
+        reason: 'no farther than the paper',
+      );
+    });
+  });
+
+  test('a Mosaic is a step that takes a change to all its blocks touch, on '
+      'past the paper as they go', () {
+    CompositeEffectPlan blocks(ui.Rect paper) => resolveCompositeEffectPlan([
+      fx(EffectKind.mosaic, {'horizontalBlocks': 7, 'verticalBlocks': 4}),
+    ], paper: paper);
+    const paper = ui.Rect.fromLTWH(10, 20, 100, 50);
+    final lead = blocks(paper).preSteps.single.lead! as MosaicEffect;
+    expect((lead.across, lead.down, lead.sharp), (7, 4, false));
+    // 14.28 across and 12.5 down: the second and the third, and the first.
+    expect(
+      blocks(paper).past(const ui.Rect.fromLTRB(30, 21, 40, 22.5)),
+      const ui.Rect.fromLTRB(24, 20, 53, 33),
+    );
+    // A block that begins where a pixel does takes in none before it.
+    expect(
+      blocks(paper).past(const ui.Rect.fromLTRB(110, 45, 111, 46)),
+      const ui.Rect.fromLTRB(110, 45, 125, 58),
+    );
+    expect(
+      blocks(paper).past(const ui.Rect.fromLTRB(-5, 10, -4, 11)),
+      const ui.Rect.fromLTRB(-19, 7, 10, 20),
+    );
+    expect(blocks(paper).past(ui.Rect.zero), ui.Rect.zero);
+  });
+
   test('a Channel Mixer is a colour laid on what shows, none as it is '
       'added', () {
     expect(paintedEffectsOf([fx(EffectKind.channelMixer, const {})]), isEmpty);

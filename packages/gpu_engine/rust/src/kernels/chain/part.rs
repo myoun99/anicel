@@ -120,6 +120,8 @@ impl<'a> Op<'a> {
             | Op::Keys(_)
             | Op::Gaussian(_)
             | Op::Boxes(_)
+            | Op::Extremes(_)
+            | Op::Mosaic(_)
             | Op::Line { .. }
             | Op::Put(Put::Landed(_)) => false,
         }
@@ -134,6 +136,8 @@ impl<'a> Op<'a> {
             Op::Colour(colour) => Some(colour.reads(puts)),
             Op::Gaussian(blur) => blurred_from(blur, puts),
             Op::Boxes(blur) => blurred_from(blur, puts),
+            Op::Extremes(blur) => blurred_from(blur, puts),
+            Op::Mosaic(mosaic) => Some(mosaic.reads(puts)),
             Op::Line { plate, edge, passes } => {
                 let mut put = common(puts, *plate);
                 let mut reads = put;
@@ -158,6 +162,7 @@ impl<'a> Op<'a> {
         match self {
             Op::Gaussian(blur) => cut_to(blur, puts, run).map_or(NOTHING, Op::Gaussian),
             Op::Boxes(blur) => cut_to(blur, puts, run).map_or(NOTHING, Op::Boxes),
+            Op::Extremes(blur) => cut_to(blur, puts, run).map_or(NOTHING, Op::Extremes),
             Op::Line { plate, edge, passes } => match common(*plate, run) {
                 Some(plate) => Op::Line { plate, edge: *edge, passes: passes.clone() },
                 None => NOTHING,

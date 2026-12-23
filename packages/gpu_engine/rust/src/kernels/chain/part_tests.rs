@@ -12,8 +12,10 @@ use crate::kernels::composite::held::HeldChains;
 use crate::kernels::composite::tests::{Pool, contrast, pixel_at, rig, texel};
 use crate::kernels::composite::{Lent, TileSet, WHOLE};
 use crate::kernels::effects::blur::boxed::{BoxWay, Boxes};
+use crate::kernels::effects::blur::extreme::{ExtremeWay, Extremes};
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::line::LinePass;
+use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
 use crate::kernels::effects::{GLOW_WORDS, matrix_words};
 use crate::testing::read_buffer;
@@ -66,6 +68,13 @@ fn boxes(edge: Edge, puts: Pixels) -> Op<'static> {
     Op::Boxes(Boxes { across: way(608), down: way(192), picture: PAPER, edge, puts })
 }
 
+/// The most of all but green, 12 pixels either side across and 3 down, over
+/// [`PAPER`] by `edge`, putting `puts`.
+fn extremes(edge: Edge, puts: Pixels) -> Op<'static> {
+    let way = |reach| ExtremeWay { reach, what: 27 };
+    Op::Extremes(Extremes { across: way(12), down: way(3), picture: PAPER, edge, puts })
+}
+
 /// A turn by `cos` and `sin`, scaled by `by`, as a pass's map.
 fn turned((cos, sin): (f64, f64), by: f64) -> [f64; 4] {
     [cos * by, sin * by, -sin * by, cos * by]
@@ -113,6 +122,13 @@ fn chains() -> Vec<(String, Vec<Op<'static>>)> {
         ("one of two passes a way".into(), vec![decal(far)]),
         ("a colour between two".into(), vec![decal(near), matrix(), decal(near)]),
         ("boxes putting past their picture".into(), vec![boxes(Edge::Nothing, past(PAPER))]),
+        ("the most putting past its picture".into(), vec![extremes(Edge::Nothing, past(PAPER))]),
+        ("a mosaic of many blocks".into(), vec![Op::Mosaic(Mosaic { paper: PAPER, blocks: [37, 11], alone: false })]),
+        ("one between two others".into(), vec![
+            decal(near),
+            Op::Mosaic(Mosaic { paper: PAPER, blocks: [5, 200], alone: true }),
+            extremes(Edge::Repeat, PAPER),
+        ]),
         ("laws round a pixel, one after another".into(), round_a_pixel().map(Op::Colour).into()),
         ("a glow's".into(), vec![
             Op::Colour(Colour::Bright([0, 20000, 30000])),
@@ -135,6 +151,7 @@ fn chains() -> Vec<(String, Vec<Op<'static>>)> {
         chains.push((format!("a Gaussian on the paper, {edge:?}"), vec![on_the_paper(near, edge)]));
         chains.push((format!("a far one on the paper, {edge:?}"), vec![on_the_paper(far, edge)]));
         chains.push((format!("boxes on the paper, {edge:?}"), vec![boxes(edge, PAPER)]));
+        chains.push((format!("the most on the paper, {edge:?}"), vec![extremes(edge, PAPER)]));
         for (name, passes) in ["along", "about", "in"].into_iter().zip(lines()) {
             chains.push((format!("a line {name}, {edge:?}"), vec![Op::Line { plate: PAPER, edge, passes }]));
         }
@@ -222,6 +239,7 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     let far = on_the_paper((30.0, 90), Edge::Repeat);
     assert_eq!(read_for(vec![far], ask), (Some([110, 11, 300, 193]), (0, 0, 3, 2)));
     assert_eq!(read_for(vec![boxes(Edge::Nothing, PAPER)], ask), (Some([180, 94, 230, 110]), (1, 0, 1, 1)));
+    assert_eq!(read_for(vec![extremes(Edge::Nothing, PAPER)], ask), (Some([188, 97, 222, 107]), (1, 0, 1, 1)));
     let read = round_a_pixel().map(|law| read_for(vec![Op::Colour(law)], ask).0);
     assert_eq!(read, [Some([199, 99, 211, 105]), Some([199, 99, 211, 105]), Some([197, 98, 213, 106])]);
     let cast = Op::Colour(Colour::Cast([0, WHOLE - 1, 137, -21i32 as u32]));

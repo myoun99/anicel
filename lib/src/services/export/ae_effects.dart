@@ -76,6 +76,8 @@ AeEffect? aeEffectOf(
     EffectKind.colorEmboss => kin.inOrder('ADBE Color Emboss'),
     EffectKind.emboss => kin.inOrder('ADBE Emboss'),
     EffectKind.findEdges => kin.findEdges(),
+    EffectKind.minimax => kin.inOrder('ADBE Minimax'),
+    EffectKind.mosaic => kin.inOrder('ADBE Mosaic'),
     EffectKind.blackAndWhite => kin.inOrder('ADBE Black&White'),
     EffectKind.photoFilter => kin.photoFilter(),
     EffectKind.vibrance => kin.inOrder('ADBE Vibrance'),

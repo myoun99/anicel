@@ -895,6 +895,70 @@ enum EffectKind {
     category: EffectCategory.channel,
   ),
 
+  /// AE's Minimax: each pixel the most, or the least, of the square about
+  /// it — a line made thicker or thinner —, of the channels it names
+  /// (`ExtremeSquare`).
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its fourth bundle, with Mosaic; their names, ranges and
+  /// first values are AE's, but a radius past 500.
+  minimax(
+    'minimax',
+    label: 'Minimax',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'minimaxOperation',
+        label: 'Operation',
+        choices: [
+          EffectChoice(id: 'minimum', label: 'Minimum'),
+          EffectChoice(id: 'maximum', label: 'Maximum'),
+          EffectChoice(id: 'minimumThenMaximum', label: 'Minimum Then Maximum'),
+          EffectChoice(id: 'maximumThenMinimum', label: 'Maximum Then Minimum'),
+        ],
+        defaultValue: 1,
+      ),
+      EffectParameterSpec(
+        id: 'minimaxRadius',
+        label: 'Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.choice(
+        id: 'minimaxChannel',
+        label: 'Channel',
+        choices: [
+          EffectChoice(id: 'color', label: 'Color'),
+          EffectChoice(id: 'alphaAndColor', label: 'Alpha and Color'),
+          EffectChoice(id: 'red', label: 'Red'),
+          EffectChoice(id: 'green', label: 'Green'),
+          EffectChoice(id: 'blue', label: 'Blue'),
+          EffectChoice(id: 'alpha', label: 'Alpha'),
+        ],
+      ),
+      EffectParameterSpec.choice(
+        id: 'minimaxDirection',
+        label: 'Direction',
+        choices: _blurWays,
+      ),
+      EffectParameterSpec.flag(
+        id: 'dontShrinkEdges',
+        label: "Don't Shrink Edges",
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'minimaxRadius',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.channel,
+  ),
+
   /// AE's Shift Channels: the alpha, the red, the green and the blue each
   /// taken from another, or from what the colour is as a whole
   /// (`ChannelShift`) — each from itself as it is added.
@@ -2281,6 +2345,40 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+  /// AE's Mosaic: the paper cut into blocks alike, each one colour — the
+  /// mean of what lies in it, or, by its Sharp Colors, one pixel's
+  /// (`MosaicEffect`).
+  mosaic(
+    'mosaic',
+    label: 'Mosaic',
+    parameters: [
+      EffectParameterSpec(
+        id: 'horizontalBlocks',
+        label: 'Horizontal Blocks',
+        defaultValue: 10,
+        minimum: 1,
+        maximum: 4000,
+      ),
+      EffectParameterSpec(
+        id: 'verticalBlocks',
+        label: 'Vertical Blocks',
+        defaultValue: 10,
+        minimum: 1,
+        maximum: 4000,
+      ),
+      EffectParameterSpec.flag(id: 'sharpColors', label: 'Sharp Colors'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
   /// AE's Posterize: each channel cut to so many levels, black and white
   /// among them (`ColorSteps.posterize`). Seven as it is added, as AE's.
   posterize(
@@ -2733,9 +2831,9 @@ enum EffectKind {
   /// the cel number, whose letters are what it does, the colour key, the
   /// tint, the fill, the black & white, the photo filter, the invert, the
   /// threshold, the posterize, the gradient ramp, the drop shadow, the two
-  /// embosses, the edge finder and the glow, which do as they are added what
-  /// AE's do, the mask, which cuts by its shape once one is drawn, and a
-  /// plugin's, whose defaults are the plugin's to mean
+  /// embosses, the edge finder, the mosaic and the glow, which do as they
+  /// are added what AE's do, the mask, which cuts by its shape once one is
+  /// drawn, and a plugin's, whose defaults are the plugin's to mean
   /// ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
 
@@ -2822,6 +2920,8 @@ enum EffectKind {
     colorEmboss ||
     emboss ||
     findEdges ||
+    minimax ||
+    mosaic ||
     noise ||
     simpleChoker ||
     dropShadow ||
@@ -2850,6 +2950,7 @@ enum EffectKind {
     blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
     sharpen || colorEmboss || emboss || findEdges => false,
+    minimax || mosaic => false,
     noise || simpleChoker || dropShadow || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,

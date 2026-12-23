@@ -1394,6 +1394,44 @@ external int planChainBoxes(
   Int32 Function(
     Pointer<Planned>,
     Uint32,
+    Pointer<Uint32>,
+    Uint32,
+    Pointer<Int32>,
+    Uint32,
+    Pointer<Int32>,
+  )
+>(symbol: 'gpu_engine_plan_chain_extremes')
+external int planChainExtremes(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Uint32> reaches,
+  int what,
+  Pointer<Int32> picture,
+  int edge,
+  Pointer<Int32> puts,
+);
+
+@Native<
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
+    Pointer<Int32>,
+    Pointer<Uint32>,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_plan_chain_mosaic')
+external int planChainMosaic(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Int32> paper,
+  Pointer<Uint32> blocks,
+  int alone,
+);
+
+@Native<
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
     Pointer<Int32>,
     Uint32,
     Pointer<Uint32>,
