@@ -13,6 +13,8 @@
 - **Numbered pictures import faster** — Each file used to be read twice. Now it is read once, and TGA files are decoded faster (Surface Pro 11, 83 TGA files of 15 MB each: 7 s to 2 s). PNG files come in about 1.2 to 1.8 times as fast, too.
 - **Pictures the timesheet does not name are pointed out** — When you bring in a timesheet, a picture with no cel on it is placed on no frame. It used to happen without a word. Now you are told how many there are and on which layer. The pictures stay in their layers.
 - **A window's number is edited in its own box** — Pressing a number box used to open the number pad. Now you type in it, select by dragging and delete, as in any text box. The pencil at the right of the box opens the pad. The canvas and camera sizes, a new cut, the frame rate, a sound's "Offset" and the rest all work the same way.
+- **Small buttons are easier to press** — In the pills on the canvas and the timeline, the playback bar and the page row, a press just above, below or between the buttons goes to the nearest one. They look the same size as before. Quick presses of + and − and of the page buttons, some of which were lost when the screen was slow, now all count.
+- **"Fill Beyond Canvas" fills what nothing closes, too** — An area that nothing closed outside the canvas used to be refused with a notice. Now it is filled up to the canvas's edge. An area closed out there is still filled whole.
 - **You are told what a paste had no place for** — When you copy several rows and paste them low down, or paste keys of a row this cut does not have, whatever has nowhere to go is left out. It used to happen without a word. Now you are told how many were not pasted.
 - **"Convert to linked cut" shows everything it changes** — It used to list only the drawings and effects that would change. Now the layer settings, such as blend mode and opacity, and the keys are listed in the window too, before you convert.
 
@@ -22,6 +24,5 @@
 - On Windows, when the graphics device stops and you press "Save and restart", the restarted app comes up in front. It hid behind other windows and looked as if it had closed.
 - A project with an effect plug-in that never finishes its work now opens without a long stall. It used to stall about a second for every frame under that effect.
 - When you use "Convert to linked cut" on cuts made apart, the transform, camera and effect keys of the same name now take the same value. Each cut kept its own, and editing one suddenly changed the other.
-- When the screen is slow, quick presses of a bar's + and − and of the page buttons all count. Some of them were lost.
 - On iPhone and iPad, a curve drawn quickly with a finger is round from its very start. It used to start as a straight line.
 - On an Android device whose first language is Traditional Chinese and that has a second language, the app now starts in Traditional Chinese. It used to start in the second language.
