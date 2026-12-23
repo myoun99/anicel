@@ -19,16 +19,23 @@ import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/sheet_marks.dart';
+import 'package:anicel/src/models/sheet_paint_layer.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
+import 'package:anicel/src/services/camera_path.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
+import 'package:anicel/src/ui/camera/camera_path_overlay.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/export/export_plan.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart'
+    show seNameTagGroupLaneId;
 
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/no_guides_laid.dart';
@@ -186,6 +193,51 @@ void main() {
       for (final (:x, :y) in [first, side, last]) {
         expect(rgbAt(bare, x, y), 0xFFFFFF, reason: 'the ground at ($x, $y)');
       }
+    });
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the words of a move keep clear of the burn-in as they do on '
+      'the canvas, though a cel wears none', (tester) async {
+    await tester.runAsync(() async {
+      final session = sessionOf(
+        CameraPose(center: CanvasPoint(x: 440, y: 150)),
+        CameraPose(center: CanvasPoint(x: 200, y: 230)),
+      );
+      final before = await celOf(session, laid: true);
+      session.laneVerbs.toggleLaneGroupEnabled(
+        trackTransformLaneCarrierId(session.activeTrack.id),
+        seNameTagGroupLaneId,
+        description: 'Toggle effect',
+      );
+      final clear = await celOf(session, laid: true);
+      final alone = await celOf(session, laid: false);
+      final marks = cameraPathMarks(
+        CameraPath.of(session.requireActiveCut, camera)!,
+        place: (point) => point,
+        sizes: CameraPathOverlay.sizes,
+        layer: SheetPaintLayer.picture,
+        defById: session.camera.cameraInstructionSet.defById,
+        worn: session.seEntries.burnInOnTheShotOf(session.requireActiveCut),
+      );
+      final words = marks.whereType<SheetWords>().last;
+      final right = Offset.fromDirection(words.turn);
+      final middle =
+          words.slot.topLeft +
+          right * (words.slot.width / 2) +
+          Offset(-right.dy, right.dx) * (words.slot.height / 2);
+
+      /// How many pixels about the words' middle are not the ground's.
+      int written(({ByteData bytes, int width}) cel) => [
+        for (var x = -8; x <= 8; x += 1)
+          for (var y = -8; y <= 8; y += 1)
+            if (rgbAt(cel, middle.dx.round() + x, middle.dy.round() + y) !=
+                0xFFFFFF)
+              (x, y),
+      ].length;
+      expect(written(clear), greaterThan(40));
+      expect(written(before), lessThan(written(clear)), reason: '⛔premise');
+      expect(written(alone), 0);
     });
     await tester.pumpAndSettle();
   });

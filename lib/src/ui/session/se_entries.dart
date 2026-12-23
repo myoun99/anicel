@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Offset;
 
 import '../../services/project_lookup.dart'
     show projectLayersWithOwners, requireCut, requireLayerAnywhere;
@@ -16,9 +17,11 @@ import '../../models/track_frame_axis.dart';
 import '../../models/track_transform_lane_carrier.dart' show trackWearing;
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../services/camera_projection_matrix.dart' show shotPlacement;
-import '../../services/layer_pose_matrix.dart' show LayerPlacement;
+import '../../services/layer_pose_matrix.dart'
+    show LayerPlacement, placedCorners;
 import '../../services/playback/still_stretches.dart' show stillStretchesOf;
 import '../../services/se_name_tag_plan.dart';
+import '../text/se_name_tag_paint.dart' show seNameTagBoxBounds;
 import '../timeline/timeline_drag_preview.dart'
     show
         TimelineDragPreview,
@@ -160,6 +163,37 @@ class SeEntries {
             shown - (localFrameIndex - from)
         ? from
         : localFrameIndex;
+  }
+
+  /// Where [cut]'s burn-in stands in its shot, where the camera carries it:
+  /// the corners of its box, in shares of the camera's frame. None while
+  /// its row burns none in.
+  ///
+  /// As it stands on the cut's first frame: its words change with every
+  /// frame and are as long.
+  List<Offset> burnInOnTheShotOf(Cut cut) {
+    final axis = _projectSettings.projectAxis();
+    final on = _onItsTrack(cut, 0, axis);
+    if (on == null) {
+      return const [];
+    }
+    final (:track, :shown) = on;
+    final frame = _camera.cameraFrameSize;
+    return [
+      if (_burnInMomentOf(track, cut, shown, axis) case final at?)
+        if (resolveBurnInAt(
+              track,
+              at,
+              cameraFrame: frame,
+              shot: const LayerPlacement.identity(),
+            )
+            case final tag?)
+          for (final corner in placedCorners(
+            tag.placement,
+            seNameTagBoxBounds(tag, canvasSize: frame),
+          ))
+            Offset(corner.x / frame.width, corner.y / frame.height),
+    ];
   }
 
   /// The track [cut] stands on and the frame of it that the cut's own frame

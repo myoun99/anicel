@@ -2531,6 +2531,7 @@ class ExportFrameRenderer {
         defById: session.camera.cameraInstructionSet.defById,
         from: from,
         to: to,
+        worn: session.seEntries.burnInOnTheShotOf(cut),
       ).toList(),
     );
   }

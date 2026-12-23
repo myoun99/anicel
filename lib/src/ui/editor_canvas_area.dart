@@ -2248,7 +2248,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                 final path = frame.session.camera.activeCutCameraPath(
                   _cameraFrameSizeShown(frame.session),
                 );
-                return path == null
+                final cut = frame.session.activeCutOrNull;
+                return path == null || cut == null
                     ? const SizedBox.shrink()
                     : CameraPathOverlay(
                         path: path,
@@ -2258,6 +2259,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                         standing: frame.isCameraLayerActive,
                         glossary: frame.session.camera.cameraInstructionSet,
                         printedAt: pose,
+                        worn: frame.session.seEntries.burnInOnTheShotOf(cut),
                       );
               }),
             ),

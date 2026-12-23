@@ -16,7 +16,7 @@ import '../dashed_path.dart' show DashPattern, dashesAlong;
 import '../effective_device_pixel_ratio.dart';
 import '../sheet_painting.dart';
 import '../theme/app_theme.dart' show AppColors;
-import '../timeline/memo_token.dart' show ByIdentity, Kept, keptWhileSame;
+import '../timeline/memo_token.dart' show ByIdentity, ByList, Kept, keptWhileSame;
 
 /// The camera's path over the canvas (I-89 ④): the trail each corner of its
 /// frame draws, every key's frame with its cross and its label
@@ -58,6 +58,7 @@ class CameraPathOverlay extends StatefulWidget {
     this.toCanvas,
     this.look = CameraPathLook.own,
     this.writtenFirst,
+    this.worn = const [],
   });
 
   /// How large the export writes a camera's work, in its file's pixels
@@ -135,6 +136,9 @@ class CameraPathOverlay extends StatefulWidget {
   /// of in turn.
   final CameraPathOverlay? writtenFirst;
 
+  /// What the camera's picture has written over it ([cameraPathMarks]).
+  final List<Offset> worn;
+
   /// [point] of [path] on the screen.
   Offset _place(Offset point) {
     final at = CanvasPoint(x: point.dx, y: point.dy);
@@ -190,6 +194,7 @@ class CameraPathOverlay extends StatefulWidget {
       from: from,
       to: to,
       written: written,
+      worn: worn,
     );
   }
 
@@ -267,6 +272,7 @@ class CameraPathOverlay extends StatefulWidget {
     toCanvas: toCanvas,
     look: look,
     writtenFirst: writtenFirst?._drawnFrom(context),
+    worn: ByList(worn),
     accent: AppColors.accent,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
   );

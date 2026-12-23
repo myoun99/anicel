@@ -1661,12 +1661,15 @@ void main() {
           final d = (on.rgba[i] - off.rgba[i]).abs();
           most = d > most ? d : most;
         }
-        // ⚠️Two levels on the runner's page, a tie its two roads round
-        // apart (above): 🔬F-631-Q1 (12-03) laid the moving camera's sweep
-        // 0.2 px left (141.4 → 141.2) and one pixel of the ~530 already a
-        // level apart came out two — the same ties, 536 before and 532
-        // after. ↩️One level, while no case landed on such a tie.
-        expect(most, lessThanOrEqualTo(2), reason: 'the page, off → on');
+        // ⚠️Three levels on the runner's page, a tie its two roads round
+        // apart (above), a level for each line laid over the last: the
+        // frame, its trail and the trail's arrowhead. 🔬I-232 (12-24) gave
+        // this camera's short trails their arrowheads: five pixels of the
+        // ~190 already a level apart came out two or three, all where a
+        // head stands on the foot of the frame — and none without them.
+        // ↩️Two, by F-631-Q1 (12-03): the sweep laid 0.2 px left put one of
+        // them on such a tie. One, before.
+        expect(most, lessThanOrEqualTo(3), reason: 'the page, off → on');
       });
     }
 

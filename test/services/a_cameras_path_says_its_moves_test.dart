@@ -109,6 +109,26 @@ void main() {
     expect(arrowsAt(path), [closeTo(300 + 80 - 3, 1e-6)]);
   });
 
+  test('🚨a move shorter than its words is called too, clear of its keys\' '
+      'labels', () {
+    for (final (what, keys) in [
+      ('to the right', {0: at(100), 12: at(130)}),
+      ('back and forth', {0: at(100), 12: at(130), 24: at(100)}),
+      ('a little closer', {0: at(100), 12: at(100, scale: 0.95)}),
+      ('a little turned', {0: at(100), 12: at(100, turn: 4)}),
+    ]) {
+      final marks = marksOf(pathOf(keys));
+      final words = saidIn(marks);
+      expect(words, hasLength(1), reason: what);
+      for (final mark in marks) {
+        if (mark is SheetWords && mark.size == sizes.labelSize) {
+          final written = mark.slot.topLeft & const Size(8, 12);
+          expect(words.single.slot.overlaps(written), isFalse, reason: what);
+        }
+      }
+    }
+  });
+
   test('an unnamed key is called by its frame, as its label calls it', () {
     expect(said(pathOf({0: at(100), 12: at(300)}, names: const {})), [
       '1f→13f PAN',

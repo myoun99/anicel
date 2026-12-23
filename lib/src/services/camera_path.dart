@@ -275,7 +275,11 @@ class CameraPath {
 ///
 /// [place] lays a point of the path on the surface. Only the frames [from]
 /// to [to] are written, where a surface keeps to some. [written] are the
-/// words its points' labels keep clear of ([cameraCrossLabel]).
+/// words its points' labels keep clear of ([cameraCrossLabel]), and [worn]
+/// what the camera's picture has written over it at every frame — a cut's
+/// burn-in, as its corners in shares of the camera's frame — which its
+/// moves' words keep clear of wherever the camera carries it: at the one
+/// place it has under the playhead alone, they would jump as the film plays.
 Iterable<SheetMark> cameraPathMarks(
   CameraPath path, {
   required Offset Function(Offset point) place,
@@ -285,6 +289,7 @@ Iterable<SheetMark> cameraPathMarks(
   int? from,
   int? to,
   Iterable<Rect> written = const [],
+  List<Offset> worn = const [],
 }) {
   final first = math.max(path.firstFrame, from ?? path.firstFrame);
   final last = math.min(path.lastFrame, to ?? path.lastFrame);
@@ -332,11 +337,32 @@ Iterable<SheetMark> cameraPathMarks(
               ),
         ],
       ),
-      drawn: work,
+      among: (
+        drawn: work,
+        worn: worn.isEmpty ? const [] : _carriedAlong(trails, worn),
+      ),
       sizes: sizes,
       layer: layer,
     ),
   ];
+}
+
+/// Where a frame whose corners draw [trails] takes the points [shares] of
+/// it, at each point of them.
+Iterable<List<Offset>> _carriedAlong(
+  List<List<Offset>> trails,
+  List<Offset> shares,
+) sync* {
+  if (trails case [final topLefts, final topRights, _, final bottomLefts]) {
+    for (final (index, topLeft) in topLefts.indexed) {
+      final across = topRights[index] - topLeft;
+      final down = bottomLefts[index] - topLeft;
+      yield [
+        for (final share in shares)
+          topLeft + across * share.dx + down * share.dy,
+      ];
+    }
+  }
 }
 
 /// Where [path] runs either side of [frame] on the surface [place] lays it
