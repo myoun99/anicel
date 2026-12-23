@@ -686,6 +686,27 @@ void main() {
       );
     });
 
+    testWidgets('🚨a step that can go there no more asks the app for its '
+        'frame', (tester) async {
+      final (clock: _, together: _, :float, seenThrough: _) = await aCanvas(
+        tester,
+        home: CanvasViewport(),
+      );
+      float.value = floatAt(2);
+      await tester.pumpAndSettle();
+      expect(texturesLaid(tester), 0, reason: '⛔premise');
+      throwIt(on: false);
+      await tester.idle();
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+
+      float.value = floatAt(3);
+      await tester.idle();
+      expect(seen, hasLength(1));
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      await tester.pumpAndSettle();
+      expect(texturesLaid(tester), 1);
+    });
+
     // 관제 2026-12-22, for the switch to land by: 「그림이 안 보이면 스스로
     // 지금 길로 돌아온다」.
     group('what is seen beneath the window is looked at', () {
