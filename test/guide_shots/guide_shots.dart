@@ -134,6 +134,13 @@ Future<ui.Image> _capture(WidgetTester tester, {double ratio = 1}) async {
         }
         return layer;
       };
+  // Each is asked again for this picture: a screen whose answer stands since
+  // the last scene is kept from it, and is not asked (AskedAsTheSceneIsBuilt)
+  // — read back then, it was told apart from none here. ↩️Every picture with a
+  // timeline in it was refused from 361b55f05 on (12-22).
+  for (final screen in _screensUnder(boundary.debugLayer!)) {
+    screen.markNeedsAddToScene();
+  }
   final ui.Image image;
   try {
     image = await boundary.toImage(pixelRatio: ratio);
