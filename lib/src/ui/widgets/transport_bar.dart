@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../playback/audio_level_meter.dart';
+import '../input/press_strip.dart';
 import '../repaint_props.dart';
 import '../text/app_strings.dart' show AppText;
 import '../text/text_measure.dart';
@@ -263,40 +264,42 @@ class TransportBar extends StatelessWidget {
         ),
         SizedBox(
           height: buttonRowHeightIn(context),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(_inset, 0, _inset, 4),
-            child: CustomMultiChildLayout(
-              delegate: _PlayRowLayout(),
-              children: [
-                LayoutId(
-                  id: _PlaySlot.readout,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: ValueListenableBuilder<FrameRulerView>(
-                      valueListenable: rulerView,
-                      builder: (context, view, _) => Text(
-                        _readout(seconds: view.seconds),
-                        key: ValueKey<String>(_key('position')),
-                        style: _wordsIn(context, enabled: _lastFrame > 0),
+          child: PressStrip(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(_inset, 0, _inset, 4),
+              child: CustomMultiChildLayout(
+                delegate: _PlayRowLayout(),
+                children: [
+                  LayoutId(
+                    id: _PlaySlot.readout,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: ValueListenableBuilder<FrameRulerView>(
+                        valueListenable: rulerView,
+                        builder: (context, view, _) => Text(
+                          _readout(seconds: view.seconds),
+                          key: ValueKey<String>(_key('position')),
+                          style: _wordsIn(context, enabled: _lastFrame > 0),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                LayoutId(
-                  id: _PlaySlot.buttons,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _buttons(kept),
+                  LayoutId(
+                    id: _PlaySlot.buttons,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _buttons(kept),
+                    ),
                   ),
-                ),
-                LayoutId(
-                  id: _PlaySlot.sound,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _soundCell(),
+                  LayoutId(
+                    id: _PlaySlot.sound,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _soundCell(),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -307,9 +310,11 @@ class TransportBar extends StatelessWidget {
           ),
           SizedBox(
             height: _rangeRowHeight - 1 + growth,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _inset),
-              child: _rangeRow(context, range, label),
+            child: PressStrip(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: _inset),
+                child: _rangeRow(context, range, label),
+              ),
             ),
           ),
         ],
