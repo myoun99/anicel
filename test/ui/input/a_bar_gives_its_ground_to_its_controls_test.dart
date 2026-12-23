@@ -7,6 +7,7 @@ import 'package:anicel/main.dart';
 import 'package:anicel/src/ui/canvas/canvas_capsule.dart';
 import 'package:anicel/src/ui/input/press_strip.dart';
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
+import 'package:anicel/src/ui/timeline/timeline_command_bar.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/command_pill.dart';
 import 'package:anicel/src/ui/widgets/drag_value_label.dart';
@@ -282,6 +283,54 @@ void main() {
     }
   });
 
+  testWidgets('in the app, what stands bare on the command bar takes a press '
+      'the whole height of a pill beside it', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1366, 1024));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const AnicelApp());
+    await tester.pumpAndSettle();
+    final bar = find.ancestor(
+      of: key('playback-loop-toggle'),
+      matching: find.byType(TimelineCommandBar),
+    );
+    final pill = tester.getRect(
+      find.descendant(of: bar, matching: find.byType(CommandPill)).first,
+    );
+    bool loops() => tester
+        .widget<AppIconButton>(
+          find.ancestor(
+            of: key('playback-loop-toggle'),
+            matching: find.byType(AppIconButton),
+          ),
+        )
+        .isSelected;
+
+    // Its foot: over its head the dock's own edge is what is pressed.
+    final foot = pill.bottom - 0.5;
+    final loop = tester.getRect(key('playback-loop-toggle'));
+    expect(loop.bottom, lessThan(foot), reason: '⛔premise');
+    final looped = loops();
+    await tester.tapAt(Offset(loop.center.dx, foot));
+    await tester.pump();
+    expect(loops(), !looped);
+
+    final number = find.byWidgetPredicate(
+      (widget) =>
+          widget is DragValueLabel &&
+          widget.keyValue == 'timeline-zoom-readout',
+    );
+    String zoom() => tester.widget<DragValueLabel>(number).text;
+    final before = zoom();
+    final digits = tester.getRect(number);
+    expect(digits.bottom, lessThan(foot), reason: '⛔premise');
+    await tester.dragFrom(
+      Offset(digits.center.dx, foot),
+      const Offset(60, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(zoom(), isNot(before));
+  });
+
   testWidgets('in the app, the canvas\'s zoom takes a press the whole height '
       'of its pill', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1366, 1024));
@@ -316,11 +365,11 @@ void main() {
       }
       final before = zoom();
       await tester.tapAt(at);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(zoom(), isNot(before), reason: 'pressed at ${at - plus.center}');
       taken += 1;
       await tester.tap(key('canvas-viewport-zoom-out'));
-      await tester.pump();
+      await tester.pumpAndSettle();
     }
     expect(taken, greaterThan(10), reason: '⛔premise');
   });
