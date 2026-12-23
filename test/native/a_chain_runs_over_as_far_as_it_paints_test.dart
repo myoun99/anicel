@@ -155,6 +155,7 @@ void main() {
           [(0, 100)],
         ),
         (
+          // Held to the paper's edge, the step itself paints no farther.
           'one after a step that may draw anywhere in the picture',
           [
             fx(EffectKind.directionalBlur, {
@@ -164,7 +165,7 @@ void main() {
             blur(100),
           ],
           1,
-          [(111, 111)],
+          [(100, 100)],
         ),
       ]) {
     test('$said — a row\'s, a folder\'s and an adjustment\'s', () {

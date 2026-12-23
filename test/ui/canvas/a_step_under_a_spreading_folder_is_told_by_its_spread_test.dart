@@ -268,12 +268,13 @@ void main() {
     expect(moved.dirty, const Rect.fromLTRB(-9, -7, 14, 16));
   });
 
-  // I-132-Q3: a spin reaches as far as the paper's farthest corner moves
-  // about its centre — the paper's middle, (12, 4): the corner 12.6 out,
-  // turned 45° each way, moves 9.7, and the texel past it.
-  testWidgets('a row in a spinning folder: grown by how far the paper\'s '
-      'corner moves', (tester) async {
-    final reach = 2 * math.sqrt(12 * 12 + 4 * 4) * math.sin(math.pi / 8) + 1;
+  // I-132-Q3: a spin takes each pixel round its centre — the paper's
+  // middle, (12, 4), the dab from 12 to its left to 7 and from 2 above it
+  // to 3 below: 45° each way takes its far corners round to the left of it
+  // and as far up and down as they go aslant, its near ones to 2.8 short of
+  // the centre.
+  testWidgets('a row in a spinning folder: grown by how far the dab itself '
+      'goes round', (tester) async {
     final moved = await aDabUnder(tester, [
       CompositeGroup<CanvasStackRow>(
         children: [row()],
@@ -290,14 +291,38 @@ void main() {
     ]);
     expect(moved.located, isTrue);
     final dirty = moved.dirty!;
-    // The dab, the reach on each side and the hairline.
-    for (final (side, was) in [
-      (dirty.left, -reach - 1),
-      (dirty.top, 2 - reach - 1),
-      (dirty.right, 5 + reach + 1),
-      (dirty.bottom, 7 + reach + 1),
+    final far = math.sqrt(12 * 12 + 3 * 3);
+    final aslant = math.sqrt(0.5);
+    // And the texels its taps read past it, and the hairline.
+    for (final (side, least) in [
+      (12 - far - dirty.left, 1),
+      (4 - (12 + 2) * aslant - dirty.top, 1),
+      (dirty.right - 12 + (7 - 3) * aslant, 1),
+      (dirty.bottom - 4 - (12 + 3) * aslant, 1),
     ]) {
-      expect(side, closeTo(was, 1e-9));
+      expect(side, inInclusiveRange(least, 7), reason: '$dirty');
+    }
+  });
+
+  // What wraps round the paper comes back at its other side.
+  testWidgets('a row whose blur wraps round the paper: told all over it, '
+      'where the step reaches past an edge', (tester) async {
+    ResolvedLayerEffect blurBy(double edge) => ResolvedLayerEffect(
+      kind: EffectKind.blur,
+      values: [4, 0, edge],
+    );
+    // Black, Replicate, Reflect, Wrap-around.
+    for (final (edge, dirty) in [
+      (0.0, const Rect.fromLTRB(-5, -3, 10, 12)),
+      (1.0, const Rect.fromLTRB(-1, -1, 10, 9)),
+      (2.0, const Rect.fromLTRB(-1, -1, 10, 9)),
+      (3.0, const Rect.fromLTRB(-1, -1, 25, 9)),
+    ]) {
+      final moved = await aDabUnder(tester, [
+        row(effects: [blurBy(edge)]),
+      ]);
+      expect(moved.located, isTrue);
+      expect(moved.dirty, dirty, reason: 'by border $edge');
     }
   });
 

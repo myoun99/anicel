@@ -34,6 +34,8 @@ import 'package:anicel/src/ui/timeline/effect_lane_policy.dart' show effectGroup
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/ui/track_effect_paint_policy.dart';
 
+import '../helpers/a_chain_planned.dart';
+
 /// The V row's EFFECT CHAIN: a layer's fx one level up, filtering the whole
 /// composited cut (user 2026-08-08). Track data on the GLOBAL axis, like the
 /// pose and the fade beside it.

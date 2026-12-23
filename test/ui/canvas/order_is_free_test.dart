@@ -13,6 +13,7 @@ import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../../helpers/a_chain_planned.dart';
 import '../../helpers/a_row_laid_on_the_engine.dart';
 
 /// 🚨★★★ORDER IS FREE, AND IT MEANS WHAT IT SAYS.

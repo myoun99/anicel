@@ -22,6 +22,7 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../../helpers/a_chain_planned.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/a_row_laid_on_the_engine.dart';
 import '../../helpers/cel_text_fixture.dart';

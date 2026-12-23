@@ -148,6 +148,12 @@ void main() {
   final blurred = [
     fx(EffectKind.blur, const {'blurriness': 12}),
   ];
+  final wrapping = [
+    fx(EffectKind.blur, {
+      'blurriness': 20,
+      blurEdgeSpec.id: BlurEdge.wrapAround.index + 0.0,
+    }),
+  ];
   for (final (name, inPlace, effects, zoom, placement) in [
     ('the stroke over its cel', false, none, 1.0, null),
     ('the result in place of its cel', true, none, 1.0, null),
@@ -155,6 +161,35 @@ void main() {
     ('at a quarter', true, none, 0.25, null),
     ('through its row\'s keys', true, keyed, 1.0, null),
     ('through its row\'s blur', true, blurred, 1.0, null),
+    (
+      'along its row\'s line',
+      true,
+      [
+        fx(EffectKind.directionalBlur, const {
+          'blurLength': 30,
+          'direction': 40,
+        }),
+      ],
+      1.0,
+      null,
+    ),
+    (
+      'round its row\'s point',
+      true,
+      [
+        fx(
+          EffectKind.radialBlur,
+          const {'amount': 12},
+          points: const {'center': null},
+        ),
+      ],
+      1.0,
+      null,
+    ),
+    // ↩️A dab whose blur goes past an edge and comes back at the other was
+    // patched in where it was alone: there the picture kept what it showed
+    // before (till 2026-12-23).
+    ('through a blur that wraps round the paper', true, wrapping, 1.0, null),
     // 🚨Every texel edge of a row moved by half a pixel lies on a pixel's
     // centre, and each raster broke that tie its own way until a posed
     // image was drawn off it (`applyLayerPlacement`,
@@ -300,9 +335,11 @@ void main() {
         // made, of a tile read back, at the step that moved it.
         expect(EngineTileLedger.instance.debugTileReads, readBack);
       }
+      // What wraps comes back anywhere on the paper.
+      final dabsWide = effects != wrapping;
       expect(
         patched.widestPatch,
-        lessThan(tileSize),
+        dabsWide ? lessThan(tileSize) : greaterThanOrEqualTo(tileSize),
         reason: '⛔premise: the patches were the dabs\', not their tiles',
       );
       final afterPatches = await shotOf(tester, screen);

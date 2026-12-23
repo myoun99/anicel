@@ -11,6 +11,7 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/levels_channel.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 
+import '../helpers/a_chain_planned.dart';
 import '../helpers/an_effect_sampled.dart';
 
 /// The ONE translation from resolved effect samples to what a draw paints
@@ -585,7 +586,7 @@ void main() {
 
     test('grows its buffer by how far its light goes, along its dimensions',
         () {
-      expect(planOf([glow(const {})]).outsetPixels.left, 12);
+      expect(planOf([glow(const {})]).outsetPixels, const EdgeInsets.all(12));
       (int, int) reach(double dimensions) => paintedEffectsOf([
         glow({'glowDimensions': dimensions}),
       ]).whereType<GaussianBlur>().single.wholeReach;
@@ -986,11 +987,11 @@ void main() {
     );
     const bounds = ui.Rect.fromLTWH(0, 0, 10, 10);
     expect(
-      effectBufferBounds(bounds, planOf([blur(4)]).outsetPixels),
+      planOf([blur(4)]).grown(bounds),
       const ui.Rect.fromLTWH(-4, -4, 18, 18),
     );
     expect(
-      effectBufferBounds(bounds, planOf([colour(brightness: 5)]).outsetPixels),
+      planOf([colour(brightness: 5)]).grown(bounds),
       bounds,
       reason: 'colour spreads nothing — no buffer growth, no wasted offscreen',
     );

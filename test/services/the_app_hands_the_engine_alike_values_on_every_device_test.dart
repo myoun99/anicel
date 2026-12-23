@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/layer_effect.dart';
-import 'package:anicel/src/services/composite_effect_paint.dart';
 import 'package:anicel/src/services/shaded_passes.dart';
 
+import '../helpers/a_chain_planned.dart';
 import '../helpers/pinned_fingerprints.dart';
 
 /// 🧭관제 (connection-round-checklist I Ⓒ①, 2026-11-07): what the app works
@@ -24,7 +24,7 @@ import '../helpers/pinned_fingerprints.dart';
 /// before a picture shows it.
 ///
 /// Every value as its IEEE double, little-endian, in the order written —
-/// each effect's own path (`shadedPassesOf`, `hueSaturationMatrix`) over a
+/// each effect's own path (its step's passes, `hueSaturationMatrix`) over a
 /// grid of its parameters, with lengths where a pow's ceiling turns: 36 =
 /// 6², and at four times 144 = 12², 1331 = 11³, 1728 = 12³.
 void main() {

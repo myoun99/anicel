@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/color_matrix.dart';
@@ -22,6 +21,7 @@ import '../services/cel_source_effect_pass.dart'
     show CelColorKey, KeyRgbaTables, keyRgbaTablesOf;
 import '../services/composite_effect_paint.dart'
     show
+        ChainDraw,
         CompositeEffectPlan,
         CompositeEffectStep,
         EffectStepLead,
@@ -44,11 +44,10 @@ import '../services/composite_effect_paint.dart'
         effectReadsRow,
         onionTintColorMatrix,
         paintedEffectsOf,
-        paperEdgeBlurOf,
+
         paperOnWholePixels,
         resolveColorOnlyMatrix,
-        resolveCompositeEffectPlan,
-        shadedPassesOf;
+        resolveCompositeEffectPlan;
 import '../services/guide_geometry.dart' show GuideTransform;
 import '../services/layer_pose_matrix.dart'
     show LayerPlacement, canvasToArtwork, placedRectBounds;
@@ -642,8 +641,8 @@ class _TreePlan {
       down: reach,
       edge: BlurEdge.black,
     );
-    final drawn = _pixelsOf(tileCoordsWorldRect(tiles.keys, gpuTileSide)!);
-    final faded = _spread(drawn, feather.spread);
+    final laid = tileCoordsWorldRect(tiles.keys, gpuTileSide)!;
+    final (drawn, faded) = (_pixelsOf(laid), _pixelsOf(feather.past(laid)));
     final chain = reach <= 0
         ? null
         : _chainLaid([_paintedOp(feather, reads: drawn, puts: faded)], faded);
@@ -940,7 +939,7 @@ class _TreePlan {
     void paint(Iterable<PaintedEffect> painted) {
       for (final each in painted) {
         final read = drawn;
-        drawn = _drawnBy(each.spread, read, picture);
+        drawn = _drawnBy(each, read, picture);
         ops.add(_paintedOp(each, reads: read, puts: drawn));
       }
     }
@@ -952,7 +951,7 @@ class _TreePlan {
         madeOf.last = null;
       }
       if (lead != null) {
-        drawn = _drawnBy(lead.spread, drawn, picture);
+        drawn = _drawnBy(lead, drawn, picture);
       }
       switch (_apartOf(lead, picture, space: space, reads: reads)) {
         case (:final effect, :final run):
@@ -1155,13 +1154,10 @@ class _TreePlan {
     null => const [],
     KeyRun(:final keys) => [(chain) => plan.chainKeys(chain, _keysOf(keys))],
     // In the chain's own pixels, as its plate and its paper are.
-    ShadedEffect(:final effect) => switch (shadedPassesOf(
-      effect,
-      paper: paper,
-    )) {
+    ShadedEffect(:final effect, :final passes) => switch (passes) {
       [] => const [],
       [IrisGatherPass()] => throw StateError('a camera lens blur runs apart'),
-      final passes => [
+      _ => [
         (chain) => _line(
           chain,
           passes.cast<LineBoxPass>(),
@@ -1170,22 +1166,21 @@ class _TreePlan {
         ),
       ],
     },
-    PaperEdgeEffect(:final effect) => switch (paperEdgeBlurOf(effect)) {
-      null => const [],
-      final blur => [(chain) => _onThePaper(chain, blur, picture)],
-    },
+    PaperEdgeEffect(:final blur) => [
+      (chain) => _onThePaper(chain, blur, picture),
+    ],
     PluginEffect() => throw StateError('a plug-in runs apart'),
   };
 
   /// What a step's input is made of: [source], the [before] effects run
-  /// over it since, and how far past it they paint.
+  /// over it since, and where they take a change of it.
   PluginStepSource _stepSourceOf(
     Object source,
     List<ResolvedLayerEffect> before,
   ) => (
     source: source,
     before: before,
-    reach: resolveCompositeEffectPlan(before, paper: paper).outsetPixels,
+    past: resolveCompositeEffectPlan(before, paper: paper).past,
   );
 
   /// [effect]'s step run apart — a plug-in's, a lens blur's — over
@@ -1389,21 +1384,15 @@ class _TreePlan {
       effect: effect,
       run: _pluginStep(effect, picture),
     ),
-    ShadedEffect(:final effect) => switch (shadedPassesOf(
-      effect,
-      paper: paper,
-    )) {
-      [final IrisGatherPass gather] => (
-        effect: effect,
-        run: _lensStep(
-          effect,
-          gather,
-          picture,
-          drawn: _drawnOf(effect, reads, space),
-        ),
+    ShadedEffect(:final effect, passes: [final IrisGatherPass gather]) => (
+      effect: effect,
+      run: _lensStep(
+        effect,
+        gather,
+        picture,
+        drawn: _drawnOf(effect, reads, space),
       ),
-      _ => null,
-    },
+    ),
     _ => null,
   };
 
@@ -1807,22 +1796,22 @@ GpuLinePass _lineOf(LineBoxPass pass) => (
 );
 
 /// Where of [picture] what is drawn lies, which lay in [drawn] before, once
-/// what draws as far past it as [spread] has drawn — all over the picture
-/// where that is null ([EffectStepLead.spread], [PaintedEffect.spread]).
+/// [each] has drawn ([ChainDraw]).
 (int, int, int, int) _drawnBy(
-  EdgeInsets? spread,
+  ChainDraw each,
   (int, int, int, int) drawn,
   (int, int, int, int) picture,
-) => spread == null ? picture : _cutTo(picture, _spread(drawn, spread));
+) => each.drawsAnywhere
+    ? picture
+    : _cutTo(picture, _pixelsOf(each.past(_rectOf(drawn))));
 
-/// [extent] and [past] it, whole pixels a side.
-(int, int, int, int) _spread((int, int, int, int) extent, EdgeInsets past) {
-  final (left, top, right, bottom) = extent;
-  return (
-    left - past.left.toInt(),
-    top - past.top.toInt(),
-    right + past.right.toInt(),
-    bottom + past.bottom.toInt(),
+ui.Rect _rectOf((int, int, int, int) pixels) {
+  final (left, top, right, bottom) = pixels;
+  return ui.Rect.fromLTRB(
+    left.toDouble(),
+    top.toDouble(),
+    right.toDouble(),
+    bottom.toDouble(),
   );
 }
 

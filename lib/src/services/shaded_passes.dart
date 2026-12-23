@@ -2,10 +2,12 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/painting.dart' show EdgeInsets;
 
 import '../core/alike_maths.dart';
 
 import '../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
+import '../core/turn_trig.dart' show PlaneTurn;
 import '../models/layer_effect.dart' show BlurEdge;
 
 /// One raster of a step a fragment shader draws ([ShadedEffect]): the whole
@@ -15,6 +17,11 @@ import '../models/layer_effect.dart' show BlurEdge;
 @immutable
 sealed class ShadedPass {
   const ShadedPass();
+
+  /// Where of what it makes a pixel of the picture it reads within [drawn]
+  /// is read: nothing past the picture read again — or, past [paper], its
+  /// edge, where one is given.
+  ui.Rect past(ui.Rect drawn, {ui.Rect? paper});
 }
 
 /// One raster of a blur along a way through every pixel: each the average
@@ -46,6 +53,77 @@ final class LineBoxPass extends ShadedPass {
   final double centerX;
   final double centerY;
   final int taps;
+
+  /// Each tap reads the pixels about where it lands, so a pixel lies up to
+  /// one from it: half of it is the pixel's own, half that of what reads it.
+  ///
+  /// An edge read again lies off the arc or the ray that meets it, if no
+  /// farther than its taps go from what reads it: as far as they go anywhere
+  /// on the paper, every way.
+  @override
+  ui.Rect past(ui.Rect drawn, {ui.Rect? paper}) {
+    final outermost = (taps - 1) / 2;
+    if (paper != null && (turn != 0 || grow != 0)) {
+      return drawn.inflate(_straysOver(paper, outermost) + 1);
+    }
+    return _cornersOf(
+          EdgeInsets.symmetric(
+            horizontal: 0.5 + (stepX * outermost).abs(),
+            vertical: 0.5 + (stepY * outermost).abs(),
+          ).inflateRect(drawn),
+        )
+        .map((corner) => _swept(corner, outermost))
+        .reduce((all, each) => all.expandToInclude(each))
+        .translate(centerX, centerY)
+        .inflate(0.5);
+  }
+
+  /// [rect]'s corners, from the centre.
+  Iterable<ui.Offset> _cornersOf(ui.Rect rect) => [
+    rect.topLeft,
+    rect.topRight,
+    rect.bottomLeft,
+    rect.bottomRight,
+  ].map((corner) => corner.translate(-centerX, -centerY));
+
+  /// How far from a pixel of [paper] the farthest of [taps] taps either way
+  /// lands: the chord of the arc of its corner farthest off, or that
+  /// corner's ray out.
+  double _straysOver(ui.Rect paper, double taps) {
+    final far = _cornersOf(
+      paper,
+    ).map((corner) => corner.distance).reduce(math.max);
+    final angle = math.min((turn * taps).abs(), math.pi);
+    return far *
+        (2 * alikeSin(angle / 2) + alikeExp((grow * taps).abs()) - 1);
+  }
+
+  /// All that lies where [corner], from the centre, comes to in as much of
+  /// the turn or the scale as [taps] taps take, either way: the ends of its
+  /// arc, and as far out as it lies wherever the arc crosses an axis; or its
+  /// ray, from as far in to as far out.
+  ui.Rect _swept(ui.Offset corner, double taps) {
+    final (scale, angle) = ((grow * taps).abs(), (turn * taps).abs());
+    final (inward, at) = (corner * alikeExp(-scale), corner * alikeExp(scale));
+    final far = at.distance;
+    if (angle >= math.pi) {
+      return ui.Rect.fromCircle(center: ui.Offset.zero, radius: far);
+    }
+    final turned = PlaneTurn(angle * 180 / math.pi);
+    ui.Offset endBy(PlaneTurn turn) {
+      final (:x, :y) = turn.apply(at.dx, at.dy);
+      return ui.Offset(x, y);
+    }
+
+    final ends = ui.Rect.fromPoints(endBy(turned), endBy(turned.back));
+    final crossing = far * turned.cos;
+    return ui.Rect.fromLTRB(
+      -at.dx >= crossing ? -far : ends.left,
+      -at.dy >= crossing ? -far : ends.top,
+      at.dx >= crossing ? far : ends.right,
+      at.dy >= crossing ? far : ends.bottom,
+    ).expandToInclude(ui.Rect.fromPoints(inward, inward));
+  }
 
   /// The first tap's turn and scale about the centre: the map of the
   /// (taps − 1)/2 taps it lies back from the middle one. With [eachMap],
@@ -203,8 +281,9 @@ final class IrisGatherPass extends ShadedPass {
   final LensLight? light;
   final IrisMap? map;
 
-  /// How many rows the iris spans either way of its pixel, at the most.
-  int get reach => radius.floor();
+  /// Its iris covers the pixel centres within its [radius].
+  @override
+  ui.Rect past(ui.Rect drawn, {ui.Rect? paper}) => drawn.inflate(radius);
 
   /// What its table of rows is laid of ([IrisRows]).
   IrisRows get rows => (

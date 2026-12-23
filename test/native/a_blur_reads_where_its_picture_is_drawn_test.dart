@@ -265,8 +265,7 @@ void main() {
         ),
         [(1, 1, 2, 2), (0.5, 0.5, 2.5, 2.5)],
       );
-      // Half its length and a pixel a pass either way: a tile past the
-      // canvas.
+      // It reads past the paper, and paints no farther than it.
       final line = fx(EffectKind.directionalBlur, {
         'blurLength': 2.0 * side - 4,
         blurEdgeSpec.id: 1,
@@ -277,13 +276,13 @@ void main() {
             row(one, effects: [line]),
           ], [blur(20)]),
         ),
-        [(-1, -1, 4, 4)],
+        [(0, 0, 3, 3)],
       );
       expect(
         readBy(
           CompositeLeaf(row(one, effects: [line, blur(20)])),
         ),
-        [(-1 - past, -1 - past, 4 + past, 4 + past)],
+        [(-past, -past, 3 + past, 3 + past)],
         reason: 'in one chain too, its picture as far as the two',
       );
       // A plug-in is handed all the row stands for, and may draw on it.
@@ -318,18 +317,81 @@ void main() {
     expect(put(const {'blurLength': 20, 'direction': 0}), [
       (near - 1, near - 11, far + 1, far + 11),
     ]);
-    // The cosine of 90° a hair past nothing.
     expect(put(const {'blurLength': 20, 'direction': 90}), [
-      (near - 11, near - 2, far + 11, far + 2),
+      (near - 11, near - 1, far + 11, far + 1),
     ]);
-    // Two: a texel each. 50·sin 30° is a hair short of 25, 50·cos 43.3.
+    // And what a blur after it reads is that, no more.
+    final before = fx(
+      EffectKind.directionalBlur,
+      const {'blurLength': 20, 'direction': 0},
+    );
+    expect(
+      planned(
+        CompositeLeaf(row(cel(const [(1, 1)]), effects: [before, blur(20)])),
+        (plan) => plan.reads,
+      ),
+      [(near - 1, near - 11, far + 1, far + 11)],
+    );
+    // Two of 10 taps a pixel apart: 49.5·sin 30° is 24.75, 49.5·cos 42.9,
+    // and a texel each.
     expect(put(const {'blurLength': 100, 'direction': 30}), [
-      (near - 27, near - 46, far + 27, far + 46),
+      (near - 27, near - 45, far + 27, far + 45),
     ]);
     // Past the paper its edge goes on: all the picture, cut to the paper.
     expect(put({'blurLength': 20, 'direction': 0, blurEdgeSpec.id: 1}), [
       (0, 0, 3 * side, 3 * side),
     ]);
+  });
+
+  // A tile at the paper's right, about its middle: 0.5 to 1.5 sides out.
+  test('a radial blur puts as far as each corner of it goes, round or out',
+      () {
+    (double, double, double, double) put(Map<String, double> values) =>
+        planned(
+          CompositeLeaf(
+            row(
+              cel(const [(2, 1)]),
+              effects: [
+                fx(
+                  EffectKind.radialBlur,
+                  values,
+                  points: const {'center': null},
+                ),
+              ],
+            ),
+          ),
+          (plan) {
+            final (l, t, r, b) = plan.lines.single;
+            return (l / side, t / side, r / side, b / side);
+          },
+        );
+    void lies(
+      (double, double, double, double) at,
+      (double, double, double, double) about,
+    ) {
+      final (l, t, r, b) = at;
+      final (left, top, right, bottom) = about;
+      // Its two passes each take the box the one before left, a little
+      // farther than one would, and a pixel each.
+      for (final past in [left - l, top - t, r - right, b - bottom]) {
+        expect(
+          past,
+          inInclusiveRange(0, 0.06),
+          reason: '$at, not about $about',
+        );
+      }
+    }
+
+    // Out by e^0.1, in by as much.
+    lies(put(const {'amount': 20, 'type': 1}), (
+      1.5 + 0.5 / 1.105,
+      1.5 - 0.5 * 1.105,
+      1.5 + 1.5 * 1.105,
+      1.5 + 0.5 * 1.105,
+    ));
+    // 30° either way: its near corners to 0.5 cos − 0.5 sin, its far ones
+    // to 1.5 sin + 0.5 cos and round to as far as they lie.
+    lies(put(const {'amount': 60}), (1.683, 0.317, 3.081, 2.683));
   });
 
   test('a directional blur after a step that may draw anywhere puts all of '
@@ -343,9 +405,10 @@ void main() {
         ],
       ),
     );
-    const past = 20 + 11;
+    // The blur that repeats the paper's edge paints no farther than it; the
+    // line goes straight down.
     expect(planned(node, (plan) => plan.lines), [
-      (-past, -past, 3 * side + past, 3 * side + past),
+      (-1, -11, 3 * side + 1, 3 * side + 11),
     ]);
   });
 
@@ -373,7 +436,7 @@ void main() {
       ([change], (1, 1, 2, 1)),
       ([blur(20)], (0, 0, 4, 3)),
       ([line()], (0, 0, 4, 3)),
-      ([line(1)], (-1, -1, 5, 5)),
+      ([line(1)], (0, 0, 3, 3)),
     ]) {
       for (final node in [
         CompositeLeaf<EngineRow>(row(off, effects: effects)),
@@ -498,6 +561,37 @@ void main() {
       [
         fx(EffectKind.directionalBlur, {'blurLength': 33, 'direction': 77}),
         fx(EffectKind.directionalBlur, {'blurLength': 151, 'direction': 200}),
+      ],
+    ),
+    (
+      'one round the paper\'s middle, and one after it',
+      [
+        fx(
+          EffectKind.radialBlur,
+          const {'amount': 50},
+          points: const {'center': null},
+        ),
+        blur(10),
+      ],
+    ),
+    (
+      'one out from a point near its corner',
+      [
+        fx(
+          EffectKind.radialBlur,
+          const {'amount': 40, 'type': 1},
+          points: {'center': CanvasPoint(x: 40, y: 350)},
+        ),
+      ],
+    ),
+    (
+      'one round a point that repeats the paper\'s edge',
+      [
+        fx(
+          EffectKind.radialBlur,
+          {'amount': 30, blurEdgeSpec.id: 1},
+          points: {'center': CanvasPoint(x: 40, y: 350)},
+        ),
       ],
     ),
   ]) {

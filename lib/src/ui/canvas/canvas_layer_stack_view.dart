@@ -1199,13 +1199,13 @@ final class _FrameRows {
   ///
   /// An effect that SPREADS on a folder or an adjustment enclosing the
   /// surface — the stroke's pixels pass through its buffer — smears a dab
-  /// past its own tile by as far as its chain reads past a pixel: the
-  /// plan's `outsetPixels`, the number every buffer of the walk is grown by
-  /// ([effectBufferBounds]). ↩️It drew the frame as it stands, whole, at
+  /// past its own tile by as far as its chain reads past a pixel
+  /// (`CompositeEffectPlan.past`), as every buffer of the walk is grown by
+  /// it. ↩️It drew the frame as it stands, whole, at
   /// every step, until the cost of a frame drawn as it stands was cut on
   /// the canvas's own resolution (one-picture-per-frame, 유저 2026-10-25
   /// 「원본 기준 위에서 푼다」). [paper] is where the paper lies, which a
-  /// radial blur's reach is read from ([resolveCompositeEffectPlan]).
+  /// border is read by ([resolveCompositeEffectPlan]).
   ///
   /// Each node it stands in: a row read by another's chain stands where it
   /// lies and in the node that reads it ([CompositeReadsRows]).
@@ -1349,10 +1349,7 @@ final class _FrameRows {
     List<ResolvedLayerEffect> effects,
     Rect rect,
     Rect paper,
-  ) => effectBufferBounds(
-    rect,
-    resolveCompositeEffectPlan(effects, paper: paper).outsetPixels,
-  );
+  ) => resolveCompositeEffectPlan(effects, paper: paper).past(rect);
 
   /// Whether [row] is the live surface ([holdsRow]) — not a lifted row:
   /// that only shows, and nothing draws into it.
