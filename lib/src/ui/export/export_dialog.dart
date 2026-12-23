@@ -4601,17 +4601,25 @@ class ExportDialogState extends State<ExportDialog> {
     );
   }
 
-  /// What stands between the footer's two ends: the progress of the run
-  /// under way — there for the length of an export and at no other time
-  /// (유저 2026-10-06: 「진행표시 원래위치대로 넣자. 출력때만 보이게」) — or the
-  /// sentence the last run ended on; and, against the Export button, the
-  /// order this export takes on this machine.
+  /// What stands between the footer's two ends: the sentence the last run
+  /// ended on, with all of the room — and until one has ended, against the
+  /// Export button, the order this export takes on this machine, beside it
+  /// the progress of the run under way, there for the length of an export
+  /// and at no other time (유저 2026-10-06: 「진행표시 원래위치대로 넣자.
+  /// 출력때만 보이게」).
+  ///
+  /// ↩️The order line stood beside the ended run's sentence too, until 12-24
+  /// — and being laid first left it one letter on an upright phone (card
+  /// the-export-windows-result-is-one-letter-on-an-upright-phone).
   ///
   /// ⚠️The order line is the one explanation this window carries. It is
   /// there because the user asked for it by name
   /// ([AppStrings.exOrderAsksFirst]) — not a precedent for a caption under
   /// a control.
   Widget _footerBetween(ThemeData theme) {
+    if (!_isExporting && _statusMessage != null) {
+      return _statusNote(theme);
+    }
     final order = _orderSentence;
     return LayoutBuilder(
       builder: (context, room) => Row(
@@ -4672,10 +4680,12 @@ class ExportDialogState extends State<ExportDialog> {
   /// The least the footer's bar is given — drawn so in the F-289 mock.
   static const double _progressLeastWidth = 24;
 
+  /// On two lines where one does not hold it: both stand within the height
+  /// of the buttons beside it.
   Widget _statusNote(ThemeData theme) => EllipsisText(
     _statusMessage ?? '',
     key: const ValueKey<String>('export-status'),
-    maxLines: 1,
+    maxLines: 2,
     style: theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     ),
