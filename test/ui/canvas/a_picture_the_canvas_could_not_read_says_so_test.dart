@@ -11,8 +11,6 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
-import 'package:anicel/src/services/brush_frame_store.dart'
-    show CelUnreadableNow;
 import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -23,6 +21,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_picture_kept_nowhere.dart';
 import '../../helpers/cels_parked_cold.dart';
 
@@ -168,16 +167,6 @@ void main() {
     return told;
   }
 
-  /// [body] run with what the app reports collected: a picture whose file
-  /// is gone is the pictures' to tell ([CelUnreadableNow]) — anything else
-  /// reported fails.
-  Future<void> nothingElseThrows(Future<void> Function() body) async {
-    expect([
-      for (final error in await reportedIn(body))
-        if (error is! CelUnreadableNow) '$error',
-    ], isEmpty, reason: 'nothing else is reported');
-  }
-
   /// Up on c1 — the frame whose picture would not read — and asked of it
   /// by the canvas (two frames: one to read, one to tell).
   Future<EditorSessionManager> onC1(WidgetTester tester) async {
@@ -209,10 +198,10 @@ void main() {
     });
   });
 
-  testWidgets('🚨a picture pasted of a project closed since is told so too, '
-      'and the frame is painted without it — nothing comes apart', (
-    tester,
-  ) async {
+  // ⚠️The pill does not say it yet: the refusal is told by the store its
+  // bytes were the last of, the closed project's.
+  testWidgets('🚨no paint comes apart of a picture pasted of a project closed '
+      'since, its bytes kept nowhere', (tester) async {
     await pump(tester);
     final session = sessionOf(tester);
     final store = session.renderCaches.brushFrameStore;
@@ -221,29 +210,15 @@ void main() {
     );
     store.storeBakedSurface(
       keyOf(session, 'c1'),
-      aPictureKeptNowhere(inked(like)),
+      aPictureKeptNowhere(aCelOfManyColours(like.canvasSize, 3)),
     );
 
-    final told = <FlutterErrorDetails>[];
-    final reported = FlutterError.onError;
-    FlutterError.onError = told.add;
-    try {
+    // ⛔Mutation: let out of the frame's present → the paint comes apart,
+    // which the framework reports ('rendering library').
+    await nothingElseThrows(() async {
       await onC1(tester);
       await tester.pumpAndSettle();
-    } finally {
-      FlutterError.onError = reported;
-    }
-
-    // ⛔A throw out of a paint is the framework's to report, and leaves the
-    // box it was painting unpainted.
-    expect([
-      for (final error in told)
-        if (error.library == 'rendering library') '${error.exception}',
-    ], isEmpty);
-    expect([
-      for (final error in told)
-        if (error.exception is! CelUnreadableNow) '${error.exception}',
-    ], isEmpty, reason: 'nothing else is reported');
+    });
   });
 
   testWidgets('pressed, it lists the picture as the window of such '

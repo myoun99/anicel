@@ -46,8 +46,8 @@ void main() {
 
   String at(String name) => '${folder.path.replaceAll('\\', '/')}/$name';
 
-  BitmapSurface filled(int red) =>
-      aCelFilled(s.requireActiveCut.canvasSize, [red, 0, 0, 255]);
+  BitmapSurface ink(int seed) =>
+      aCelOfManyColours(s.requireActiveCut.canvasSize, seed);
 
   /// The cel shows [picture] from here, as an edit leaves it.
   void shows(BitmapSurface picture) {
@@ -55,7 +55,8 @@ void main() {
     s.projectFile.markDirty();
   }
 
-  final unread = throwsA(
+  // Asked in the test: the cel is [setUp]'s.
+  Matcher tellsTheCel() => throwsA(
     isA<CelUnreadableNow>().having((miss) => miss.cel, 'cel', cel),
   );
 
@@ -64,13 +65,13 @@ void main() {
         'refused it, so no failed copy is made', () async {
       final path = at('project.anicel');
       await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
-      shows(aPictureKeptNowhere(filled(9)));
+      shows(aPictureKeptNowhere(ink(9)));
 
       // ⛔Mutation: caught with the rest → a `SaveFailure` that blames the
       // file, and a copy in the room that met the same picture.
       await expectLater(
         s.projectDoor.saveProjectToFile(path, asked: asked),
-        unread,
+        tellsTheCel(),
       );
 
       expect(s.projectFile.failedCopy, isNull);
@@ -82,7 +83,7 @@ void main() {
   test('🚨saved without it, the project is that file\'s and unsaved still — '
       'till a save that carries it', () async {
     final path = at('project.anicel');
-    shows(aPictureKeptNowhere(filled(9)));
+    shows(aPictureKeptNowhere(ink(9)));
 
     await s.projectDoor.saveProjectToFile(
       path,
@@ -95,18 +96,18 @@ void main() {
     // picture goes with the run.
     expect(s.projectFile.hasUnsavedChanges, isTrue);
 
-    s.renderCaches.brushFrameStore.storeBakedSurface(cel, filled(5));
+    s.renderCaches.brushFrameStore.storeBakedSurface(cel, ink(5));
     await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byTheClock);
     expect(s.projectFile.hasUnsavedChanges, isFalse);
   });
 
   test('🚨so is one a picker placed', () async {
     final staged = at('staged.anicel');
-    shows(aPictureKeptNowhere(filled(9)));
+    shows(aPictureKeptNowhere(ink(9)));
 
     await expectLater(
       s.projectDoor.writeArchiveCopy(staged, asked: SaveAsked.byAPerson),
-      unread,
+      tellsTheCel(),
     );
     final written = await s.projectDoor.writeArchiveCopy(
       staged,
@@ -137,11 +138,11 @@ void main() {
 
     final copy = (await refused()).failedCopy;
     expect(copy, isNotNull, reason: '⛔premise: the work is in a failed copy');
-    shows(aPictureKeptNowhere(filled(9)));
+    shows(aPictureKeptNowhere(ink(9)));
 
     await expectLater(
       s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byTheClock),
-      unread,
+      tellsTheCel(),
     );
     await s.projectDoor.saveProjectToFile(
       path,

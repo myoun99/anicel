@@ -77,44 +77,45 @@ void main() {
         asked: SaveAsked.byAPerson,
       ),
     );
-    BitmapSurface filled(int red) => aCelFilled(
-      session.requireActiveCut.canvasSize,
-      [red, 0, 0, 255],
-    );
-    session.renderCaches.brushFrameStore.storeBakedSurface(
-      cel,
-      aPictureKeptNowhere(filled(9)),
-    );
-    session.projectFile.markDirty();
-    AppSave.settings.value = const AppSaveSettings(periodicSnapshotMinutes: 1);
+    BitmapSurface ink(int seed) =>
+        aCelOfManyColours(session.requireActiveCut.canvasSize, seed);
+    // The canvas stands on it: a picture that is gone is its to report.
+    await nothingElseThrows(() async {
+      session.renderCaches.brushFrameStore.storeBakedSurface(
+        cel,
+        aPictureKeptNowhere(ink(9)),
+      );
+      session.projectFile.markDirty();
+      AppSave.settings.value = const AppSaveSettings(periodicSnapshotMinutes: 1);
 
-    await aTickSaves(tester, session);
-    expect(find.byKey(told), findsOneWidget);
-    expect(
-      find.text(
-        AppText.strings.saveCelsUnreadTemplate.replaceAll('{count}', '1'),
-      ),
-      findsOneWidget,
-    );
-    expect(session.projectFile.hasUnsavedChanges, isTrue);
+      await aTickSaves(tester, session);
+      expect(find.byKey(told), findsOneWidget);
+      expect(
+        find.text(
+          AppText.strings.saveCelsUnreadTemplate.replaceAll('{count}', '1'),
+        ),
+        findsOneWidget,
+      );
+      expect(session.projectFile.hasUnsavedChanges, isTrue);
 
-    await tester.tap(find.byKey(const ValueKey<String>('app-notice-close')));
-    await tester.pumpAndSettle();
-    await aTickSaves(tester, session);
-    // ⛔Mutation: told at every tick → a window every few minutes for as
-    // long as the picture will not read.
-    expect(find.byKey(told), findsNothing);
+      await tester.tap(find.byKey(const ValueKey<String>('app-notice-close')));
+      await tester.pumpAndSettle();
+      await aTickSaves(tester, session);
+      // ⛔Mutation: told at every tick → a window every few minutes for as
+      // long as the picture will not read.
+      expect(find.byKey(told), findsNothing);
 
-    // Read again, it is saved — and one left out after that is told anew.
-    session.renderCaches.brushFrameStore.storeBakedSurface(cel, filled(5));
-    await aTickSaves(tester, session);
-    expect(session.projectFile.hasUnsavedChanges, isFalse);
-    session.renderCaches.brushFrameStore.storeBakedSurface(
-      cel,
-      aPictureKeptNowhere(filled(9)),
-    );
-    session.projectFile.markDirty();
-    await aTickSaves(tester, session);
-    expect(find.byKey(told), findsOneWidget);
+      // Read again, it is saved — and one left out after that is told anew.
+      session.renderCaches.brushFrameStore.storeBakedSurface(cel, ink(5));
+      await aTickSaves(tester, session);
+      expect(session.projectFile.hasUnsavedChanges, isFalse);
+      session.renderCaches.brushFrameStore.storeBakedSurface(
+        cel,
+        aPictureKeptNowhere(ink(9)),
+      );
+      session.projectFile.markDirty();
+      await aTickSaves(tester, session);
+      expect(find.byKey(told), findsOneWidget);
+    });
   });
 }

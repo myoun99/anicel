@@ -6,6 +6,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'cels_kept_in_a_file.dart';
@@ -33,10 +34,35 @@ BitmapSurface aPictureKeptNowhere(BitmapSurface ink) {
   expect(closed.bakedSurfaceOrNull(cel), isNotNull, reason: '⛔premise');
   closed.letGoOfBytesTheEngineHolds();
   final picture = closed.hotBakedSurfaceOrNull(cel)!;
-  expect(picture.keptTileBytes, 0, reason: '⛔premise: a shell');
+  expect(
+    picture.tiles.values.any((tile) => tile.hasItsBytesHere),
+    isFalse,
+    reason: '⛔premise: a shell — and no tile of one colour, which is its '
+        'own picture with no bytes kept (aCelOfManyColours)',
+  );
   closed.dispose();
   engine
     ..slots = false
     ..whole = false;
   return picture;
+}
+
+/// [body] run with what the app reports collected: a picture that would not
+/// read is the pictures' to report ([CelUnreadableNow]) — anything else
+/// reported fails, and so does one that came out of a paint: the framework
+/// caught that, and the box it was painting stayed unpainted.
+Future<void> nothingElseThrows(Future<void> Function() body) async {
+  final told = <FlutterErrorDetails>[];
+  final reported = FlutterError.onError;
+  FlutterError.onError = told.add;
+  try {
+    await body();
+  } finally {
+    FlutterError.onError = reported;
+  }
+  expect([
+    for (final FlutterErrorDetails(:exception, :library) in told)
+      if (exception is! CelUnreadableNow || library == 'rendering library')
+        '$library: $exception',
+  ], isEmpty, reason: 'nothing else is reported');
 }

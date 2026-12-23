@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_picture_kept_nowhere.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🗣️a-cel-pasted-into-another-project-loses-its-picture-once-its-source-
@@ -304,8 +305,14 @@ void main() {
 
     testWidgets('a read again that read nothing asks again, and says '
         'so', (tester) async {
-      // Its bytes kept nowhere here: there is nothing to read again.
+      // Its bytes are kept nowhere any more: no read of it reads.
       unread = [other];
+      session.renderCaches.brushFrameStore.storeBakedSurface(
+        other,
+        aPictureKeptNowhere(
+          aCelOfManyColours(session.requireActiveCut.canvasSize, 9),
+        ),
+      );
       answers = [2, 0];
 
       expect(await save(tester), isNull);

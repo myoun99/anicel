@@ -3097,20 +3097,36 @@ class _RenderFrameScreen extends RenderBox
     // Read before the frame is presented: its draw is the frame begun last
     // from there on.
     final last = texture.drawnOnLast;
-    texture.present(
-      (next) => _showOn(next, (texture.width, texture.height), (
-        viewport: _viewport,
-        devicePixelRatio: _devicePixelRatio,
-        landing: _landing,
-        corner: corner,
-        holding: _holdingOn(corner),
-        last: last,
-        sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
-      )),
-      drawnFor: _drawnFor(corner),
-      upTogether: _together?.joined,
-      beneath: beneath,
-    );
+    try {
+      texture.present(
+        (next) => _showOn(next, (texture.width, texture.height), (
+          viewport: _viewport,
+          devicePixelRatio: _devicePixelRatio,
+          landing: _landing,
+          corner: corner,
+          holding: _holdingOn(corner),
+          last: last,
+          sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
+        )),
+        drawnFor: _drawnFor(corner),
+        upTogether: _together?.joined,
+        beneath: beneath,
+      );
+    } on CelUnreadableNow catch (unread, stack) {
+      // 🚨As the engine's own refusal of a frame is, which the texture
+      // hears itself: what is up stands, and the paint goes on. ↩️It went
+      // out of the paint, and the box it was painting stayed unpainted —
+      // of a park held this moment from 12-18, and of a picture kept
+      // nowhere from the day that said its cel (found 12-24, card
+      // a-cel-pasted-into-another-project-loses-its-picture-once-its-
+      // source-closes).
+      _report(
+        (unread, stack),
+        'drawing a frame as it stands',
+        // Of no frame: what would not read is a cel, which it names itself.
+        of: null,
+      );
+    }
   }
 
   /// The frame as it is drawn now onto [target] of [size] texels, laid [on]

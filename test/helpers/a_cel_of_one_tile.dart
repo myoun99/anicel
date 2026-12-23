@@ -32,6 +32,17 @@ BitmapSurface aCelOfOneTile(
   tiles: {TileCoord(x: 0, y: 0): aTileOfTheAppsSide(paint)},
 );
 
+/// [aCelOfOneTile] whose tile is of many colours, as [seed] says which: a
+/// tile of ONE colour keeps no bytes — it says its colour — so whatever
+/// becomes of the bytes of such a cel, it reads.
+BitmapSurface aCelOfManyColours(CanvasSize canvasSize, int seed) =>
+    aCelOfOneTile(canvasSize, (bytes) {
+      for (var i = 0; i < bytes.length; i += 4) {
+        bytes[i] = (seed * 20 + i ~/ 4) % 251;
+        bytes[i + 3] = 255;
+      }
+    });
+
 /// [aCelOfOneTile] with every pixel of its tile [rgba].
 BitmapSurface aCelFilled(CanvasSize canvasSize, List<int> rgba) =>
     aCelOfOneTile(canvasSize, (bytes) {

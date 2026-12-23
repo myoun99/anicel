@@ -165,6 +165,10 @@ void main() {
       'cel', () async {
     await shown();
     store.storeBakedSurface(cel, aPictureKeptNowhere(ink()));
+    // The one engine, which holds no slot of it.
+    engine
+      ..slots = false
+      ..whole = false;
 
     // ⛔Mutation: thrown as an error with no cel in it → the edit's asking
     // comes apart, and the pen-down draws nothing with no window.

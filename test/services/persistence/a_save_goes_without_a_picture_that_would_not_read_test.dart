@@ -49,13 +49,7 @@ void main() {
   final pasted = key('pasted');
   final drawn = key('drawn');
 
-  /// Not of one colour, so its bytes weigh.
-  BitmapSurface ink(int seed) => aCelOfOneTile(canvas, (bytes) {
-    for (var i = 0; i < bytes.length; i += 4) {
-      bytes[i] = (seed * 20 + i ~/ 4) % 251;
-      bytes[i + 3] = 255;
-    }
-  });
+  BitmapSurface ink(int seed) => aCelOfManyColours(canvas, seed);
   Uint8List pixelsOf(BitmapSurface surface) => surface.tiles[origin]!
       .readPixels((_, pixels) => Uint8List.fromList(pixels));
 
