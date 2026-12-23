@@ -44,16 +44,15 @@ final class ColorNoise {
   /// The three words the engine's `noise.wgsl` reads.
   final List<int> words;
 
-  /// One straight colour of the pixel ([x], [y]) under the grain, each
-  /// channel 0…65535.
+  /// One straight colour of the pixel [at] under the grain, each channel
+  /// 0…65535.
   ({int red, int green, int blue}) through(
     int red,
     int green,
-    int blue, {
-    required int x,
-    required int y,
-  }) {
-    final (first, second, third) = _drawn(x, y, words[0]);
+    int blue,
+    ({int x, int y}) at,
+  ) {
+    final (first, second, third) = _drawn(at.x, at.y, words[0]);
     final each = words[2] != 0;
     return (
       red: _thrown(red, first),

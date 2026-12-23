@@ -781,7 +781,7 @@ final class PaintedNoise extends PaintedByPixel {
     int green,
     int blue,
     PixelOfPaper on,
-  ) => noise.through(red, green, blue, x: on.x, y: on.y);
+  ) => noise.through(red, green, blue, (x: on.x, y: on.y));
 }
 
 /// The bright part of a picture, past the threshold of its three [words]

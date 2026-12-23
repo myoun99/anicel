@@ -20,7 +20,7 @@ void main() {
     return [
       for (var y = 0; y < 100; y += 1)
         for (var x = 0; x < 100; x += 1)
-          noise.through(ink, ink, ink, x: x, y: y),
+          noise.through(ink, ink, ink, (x: x, y: y)),
     ];
   }
 
@@ -99,7 +99,7 @@ void main() {
     expect(
       [
         for (final (x, y) in [(0, 0), (1, 0), (0, 1), (-1, -1), (1919, 1079)])
-          noise.through(ink, ink, ink, x: x, y: y),
+          noise.through(ink, ink, ink, (x: x, y: y)),
       ],
       [
         (blue: 16613, green: 6294, red: 46365),
