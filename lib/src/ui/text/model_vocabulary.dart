@@ -11,6 +11,7 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
+import '../../models/row_settings.dart';
 import '../../models/separable_blend_mode.dart';
 import '../../models/sound_preset.dart';
 import '../../models/transform_track.dart' show TransformPropertyId;
@@ -93,6 +94,27 @@ extension KeyPathKindWords on KeyPathKind {
 extension FxBasisWords on FxBasis {
   String labelFor(AppLanguage language) =>
       AppStrings.of(language).fxBasisName(name, label);
+}
+
+/// What a row is set to, called as the control that sets it is.
+extension RowSettingWords on RowSetting {
+  String labelFor(AppLanguage language) {
+    final strings = AppStrings.of(language);
+    String ofTransform(String template) =>
+        template.replaceAll('{name}', strings.tlTransformGroup);
+    return switch (this) {
+      RowSetting.mark => strings.tlLayerMark,
+      RowSetting.timesheet => strings.panelTimesheet,
+      RowSetting.clip => strings.railClip,
+      RowSetting.blendMode => strings.railLayerBlendMode,
+      RowSetting.matte => strings.railMatte,
+      RowSetting.opacity => strings.brOpacity,
+      RowSetting.layerColor => EffectKind.layerColor.labelFor(language),
+      RowSetting.transformSwitch => ofTransform(strings.tlBypassLaneTemplate),
+      RowSetting.transformBasis => ofTransform(strings.tlFxBasisTemplate),
+      RowSetting.effects => strings.exApplyLayerFx,
+    };
+  }
 }
 
 /// A row kind's name. Its words are rows of their own in the tables

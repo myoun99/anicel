@@ -588,6 +588,8 @@ enum AppStrings {
       _s('convertLinkedCutReplacedHeading');
 
   /// The fold over the target's named keys that take the origin's value.
+  String get convertLinkedCutSettingsHeading =>
+      _s('convertLinkedCutSettingsHeading');
   String get convertLinkedCutKeysHeading => _s('convertLinkedCutKeysHeading');
 
   /// '{count}' is the joining drawing count.
@@ -3241,6 +3243,7 @@ enum AppStrings {
         'Same-name drawings in "{cut}" will be replaced by the '
         "origin's.",
     'convertLinkedCutReplacedHeading': 'Drawings replaced',
+    'convertLinkedCutSettingsHeading': 'Layer settings replaced',
     'convertLinkedCutKeysHeading': 'Keys replaced',
     'convertLinkedCutJoiningTemplate':
         '{count} drawing(s) join the shared set.',
@@ -5238,6 +5241,7 @@ enum AppStrings {
     'convertLinkedCutReplacedTemplate':
         '「{cut}」の同名作画が原本のもので置き換わります（原本優先）。',
     'convertLinkedCutReplacedHeading': '置き換わる作画',
+    'convertLinkedCutSettingsHeading': '置き換わるレイヤー設定',
     'convertLinkedCutKeysHeading': '置き換わるキー',
     'convertLinkedCutJoiningTemplate': '作画 {count} 枚が共有セットに加わります。',
     'convertLinkedCutTargetGainsHeadingTemplate': '「{cut}」に追加されるレイヤー',
@@ -7775,6 +7779,7 @@ enum AppStrings {
     'convertLinkedCutReplacedTemplate':
         '"{cut}"의 같은 이름 원화가 원본 것으로 대체됩니다(원본 승리).',
     'convertLinkedCutReplacedHeading': '대체되는 원화',
+    'convertLinkedCutSettingsHeading': '대체되는 레이어 설정',
     'convertLinkedCutKeysHeading': '대체되는 키',
     'convertLinkedCutJoiningTemplate': '원화 {count}장이 공유 세트에 합류합니다.',
     'convertLinkedCutTargetGainsHeadingTemplate': '"{cut}"에 추가되는 레이어',
@@ -10333,6 +10338,7 @@ enum AppStrings {
         'Les dessins de même nom dans « {cut} » seront remplacés par '
         "ceux de l'origine.",
     'convertLinkedCutReplacedHeading': 'Dessins remplacés',
+    'convertLinkedCutSettingsHeading': 'Réglages de calque remplacés',
     'convertLinkedCutKeysHeading': 'Clés remplacées',
     'convertLinkedCutJoiningTemplate':
         "{count} dessin(s) rejoignent l'ensemble partagé.",
@@ -13099,6 +13105,7 @@ enum AppStrings {
     'convertLinkedCutLinksHeading': '链接的图层',
     'convertLinkedCutReplacedTemplate': '“{cut}”中的同名原画将被原本的替换（以原本为准）。',
     'convertLinkedCutReplacedHeading': '被替换的原画',
+    'convertLinkedCutSettingsHeading': '被替换的图层设置',
     'convertLinkedCutKeysHeading': '被替换的关键帧',
     'convertLinkedCutJoiningTemplate': '{count} 张原画加入共用集合。',
     'convertLinkedCutTargetGainsHeadingTemplate': '添加到“{cut}”的图层',
@@ -15534,6 +15541,8 @@ enum AppStrings {
     'convertLinkedCutLinksHeading': '連結的圖層',
     'convertLinkedCutReplacedTemplate': '「{cut}」中的同名原畫將被原本的取代（以原本為準）。',
     'convertLinkedCutReplacedHeading': '被取代的原畫',
+    'convertLinkedCutSettingsHeading': '被取代的圖層設定',
+    'convertLinkedCutKeysHeading': '被取代的關鍵影格',
     'convertLinkedCutJoiningTemplate': '{count} 張原畫加入共用集合。',
     'convertLinkedCutTargetGainsHeadingTemplate': '新增到「{cut}」的圖層',
     'convertLinkedCutOriginGainsHeading': '新增到本鏡頭的圖層',

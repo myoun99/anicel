@@ -35,6 +35,7 @@ import '../text/place_lines.dart'
         drawingPlaceLines,
         rowEffectLines,
         rowKeyNameLines,
+        rowSettingLines,
         syncPartnerLines;
 import 'active_cut_edits.dart';
 import 'cut_copies.dart';
@@ -729,6 +730,11 @@ class CutVerbs {
             frames,
             framePlace: _project.framePlaceLabel,
           ),
+      ],
+      replacedSettings: [
+        for (final MapEntry(key: layerId, value: settings)
+            in plan.replacedSettings.entries)
+          ...rowSettingLines(project, layerId, settings),
       ],
       replacedEffects: [
         for (final MapEntry(key: layerId, value: effects)

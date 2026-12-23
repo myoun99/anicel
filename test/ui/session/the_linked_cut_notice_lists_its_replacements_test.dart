@@ -6,6 +6,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
@@ -119,6 +120,27 @@ void main() {
       ['2 · A · 1 · 0+1', '2 · A · 2 · 0+2'],
       reason: 'the frame is written the session\'s way, which follows the '
           'seconds display',
+    );
+  });
+
+  test('and what its rows are set to that becomes the origin\'s — cut, row, '
+      'and the setting as its control is called', () {
+    final other = cut('2');
+    final s = opened([
+      cut('1'),
+      other.copyWith(
+        layers: [
+          other.layers.single.copyWith(
+            opacity: 0.27,
+            blendMode: LayerBlendMode.screen,
+          ),
+        ],
+      ),
+    ]);
+    expect(
+      cutsOf(s).convertToLinkedCutPreviewData(const CutId('cut-2'))!
+          .replacedSettings,
+      ['2 · A · Layer blend mode', '2 · A · Opacity'],
     );
   });
 

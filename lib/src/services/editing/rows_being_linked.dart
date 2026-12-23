@@ -5,12 +5,11 @@ import '../../models/exposure_instruction.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart'
-    show effectChainWithSharedShape, effectsWithRowsRenamed;
 import '../../models/layer_id.dart';
 import '../../models/layer_link_join.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
+import '../../models/row_settings.dart';
 import '../../models/track_id.dart';
 import '../commands/convert_to_linked_cut_plan.dart' show LayerMergeResolution;
 import '../project_lookup.dart' show requireCutPosition;
@@ -186,17 +185,11 @@ final class RowsBeingLinked {
     }
   }
 
-  /// Gives each row joined the rest of what its group wears as one
-  /// ([_joinedRow]) — what may NAME other rows ([Layer.rowsRead]), each
-  /// named as the joined row's own cut has it by [linked]: the table with
-  /// every link of the linking in it, so once, after the last one.
-  ///
-  /// - The effects: the chain's shape, and its values too of a kind whose
-  ///   chain is what the row is ([LayerKind.mirrorsEffects]) — as a write
-  ///   of them crosses (`CutCommandCoordinator.layerEffectsCommands`).
-  /// - The matte. One lent that reaches no row there leaves the joined row
-  ///   as it was (`UpdateLayerMatteCommand`).
-  void readTheRowsTheOriginsDo() {
+  /// Sets each row joined as the origin it joined is ([rowSetAs]). What it is
+  /// set to may NAME other rows ([Layer.rowsRead]), each named as the joined
+  /// row's own cut has it by [linked]: the table with every link of the
+  /// linking in it, so once, after the last one.
+  void setTheRowsAsTheOriginsAre() {
     for (final (:row, :origin) in _joined) {
       final from = _rowOf(origin);
       LayerId? there(LayerId id) => linked.counterpartIn(
@@ -204,22 +197,7 @@ final class RowsBeingLinked {
         layerId: id,
         targetCutId: row.cutId,
       );
-      final chain = effectsWithRowsRenamed(from.effects, there);
-      final matte = from.matte;
-      final lent = matte == null ? null : there(matte.row);
-      _rewrite(
-        row,
-        (layer) => layer.copyWith(
-          effects: from.kind.mirrorsEffects
-              ? chain
-              : effectChainWithSharedShape(chain, onto: layer.effects),
-          matte: matte == null
-              ? null
-              : lent == null
-              ? layer.matte
-              : matte.copyWith(row: lent),
-        ),
-      );
+      _rewrite(row, (layer) => rowSetAs(from, row: layer, there: there));
     }
   }
 
@@ -289,20 +267,8 @@ final class RowsBeingLinked {
           null => entry,
         },
     },
-    // What a link group wears as one (`LinkMirroredLayerFieldCommand`) is
-    // the group's from here on — the origin's, as its pictures are, and as
-    // the fields the two CUTS share are (🗣️유저 2026-12-17: 「원본 것으로
-    // (그림처럼 원본 승리)」). ↩️The folds and the twirls alone were (F-302,
-    // F-360): the label, the blend, the opacity and the rest stayed apart
-    // until the next press of one wrote them all.
-    mark: origin.mark,
-    blendMode: origin.blendMode,
-    opacity: origin.opacity,
-    layerColor: origin.layerColor,
-    onTimesheet: origin.onTimesheet,
-    clipsToBelow: origin.clipsToBelow,
-    transformEnabled: origin.transformEnabled,
-    transformBasis: origin.transformBasis,
+    // How the rail stands is the group's from here on
+    // (`LinkMirroredLayerFieldCommand`), as its settings are ([rowSetAs]).
     collapsed: origin.collapsed,
     foldedAttaches: origin.foldedAttaches,
     lanesExpanded: origin.lanesExpanded,

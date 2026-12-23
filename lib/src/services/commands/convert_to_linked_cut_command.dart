@@ -129,7 +129,7 @@ class ConvertToLinkedCutCommand implements Command {
       _linkPair(pair, rows);
     }
     _unionOneSided(rows, plan);
-    rows.readTheRowsTheOriginsDo();
+    rows.setTheRowsAsTheOriginsAre();
 
     // Move the joining cels to canonical keys BEFORE the resolver links
     // them (raw rekey).

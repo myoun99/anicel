@@ -7,6 +7,7 @@ import '../../models/layer_effect.dart'
     show LayerEffect, effectsWithRowsRenamed;
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
+import '../../models/row_settings.dart';
 import 'one_key_a_name.dart';
 
 /// The 겸용 변경 plan: what linking [targetCutId] to [originCutId] will
@@ -26,6 +27,7 @@ class ConvertToLinkedCutPlan {
     required this.originOnlyLayerIds,
     required this.targetOnlyLayerIds,
     required this.replacedFrames,
+    required this.replacedSettings,
     required this.replacedEffects,
     required this.replacedKeys,
     required this.joiningFrameCount,
@@ -48,6 +50,11 @@ class ConvertToLinkedCutPlan {
   /// n장이 원본 컷의 그림으로 바뀝니다") — by target row, so the 안내문 can
   /// name each one (I-18 link-notice-Q1: 「겸용 변환 안내문을 목록으로」).
   final Map<LayerId, List<FrameId>> replacedFrames;
+
+  /// What the target's rows are set to that becomes the origin's, by target
+  /// row ([rowSetAs]) — so the 안내문 names each. Of a row's effects it says
+  /// what the going of [replacedEffects] does not.
+  final Map<LayerId, List<RowSetting>> replacedSettings;
 
   /// The effects the target's rows let go of, by target row — the group
   /// wears the origin's chain from here on ([effectsReplacedByLinking]) — so
@@ -133,11 +140,16 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     targets: targetDrawing,
     alreadyLinked: alreadyLinked,
   );
+  // The target's row an origin's is linked to once all are: its partner, or
+  // the copy the target gains of it — which no row the target has is.
+  LayerId? there(LayerId id) =>
+      originDrawing.byId(id) == null ? null : partners[id]?.id ?? id;
   final matchedTargetIds = <LayerId>{};
   final matchedOriginIds = <LayerId>{};
 
   final pairs = <({LayerId originLayerId, LayerId targetLayerId})>[];
   final replaced = <LayerId, List<FrameId>>{};
+  final replacedSettings = <LayerId, List<RowSetting>>{};
   final replacedEffects = <LayerId, List<LayerEffect>>{};
   final replacedKeys = <LayerId, NamesReplaced>{};
   var joining = 0;
@@ -160,6 +172,18 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     final effects = effectsReplacedByLinking(origin: origin, target: target);
     if (effects.isNotEmpty) {
       replacedEffects[target.id] = effects;
+    }
+    final settings = rowSettingsApart(
+      target.copyWith(
+        effects: [
+          for (final effect in target.effects)
+            if (!effects.contains(effect)) effect,
+        ],
+      ),
+      rowSetAs(origin, row: target, there: there),
+    );
+    if (settings.isNotEmpty) {
+      replacedSettings[target.id] = settings;
     }
     final keys = namesReplacedByLinking(
       project,
@@ -186,6 +210,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
         if (!matchedTargetIds.contains(target.id)) target.id,
     ],
     replacedFrames: replaced,
+    replacedSettings: replacedSettings,
     replacedEffects: replacedEffects,
     replacedKeys: replacedKeys,
     joiningFrameCount: joining,
@@ -269,6 +294,7 @@ class ConvertToLinkedCutPreviewData {
     required this.layerNamesAppearingInTarget,
     required this.layerNamesAppearingInOrigin,
     required this.replacedDrawings,
+    this.replacedSettings = const [],
     this.replacedEffects = const [],
     this.replacedKeys = const [],
     required this.joiningFrameCount,
@@ -285,6 +311,10 @@ class ConvertToLinkedCutPreviewData {
   /// the 안내문 shows rather than a count (I-18 link-notice-Q1: 「겸용 변환
   /// 안내문을 목록으로」).
   final List<String> replacedDrawings;
+
+  /// What the target's rows are set to that becomes the origin's, one line
+  /// each ([ConvertToLinkedCutPlan.replacedSettings]).
+  final List<String> replacedSettings;
 
   /// The target's effects that go, one line each
   /// ([ConvertToLinkedCutPlan.replacedEffects]).
@@ -307,9 +337,9 @@ class ConvertToLinkedCutPreviewData {
 }
 
 /// The effects of [target] that go when it links to [origin], whose chain
-/// the pair wears (`RowsBeingLinked.readTheRowsTheOriginsDo`): each the
-/// origin's chain does not hold — and each it holds with other values, on a
-/// row whose values are the group's too ([LayerKind.mirrorsEffects]).
+/// the pair wears ([rowSetAs]): each the origin's chain does not hold — and
+/// each it holds with other values, on a row whose values are the group's
+/// too ([LayerKind.mirrorsEffects]).
 ///
 /// Which rows an effect reads does not make it another one: a copy names its
 /// own cut's.
