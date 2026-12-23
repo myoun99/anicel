@@ -181,13 +181,20 @@ class MediaPool {
   final StreamController<Set<String>> _readAgain;
 
   /// Tells every reader of [paths] to read them from their files again
-  /// ([readAgainPaths]) — the pool's own columns too ([mediaFactsOf]).
+  /// ([readAgainPaths]) — the pool's own columns too ([mediaFactsOf]), and
+  /// whether its files are there and when they were written
+  /// ([refreshMediaExistence]). ↩️A file put back and read again was drawn
+  /// and played, and the pool said it was missing till the project was
+  /// opened anew (검증/서피스 2026-12-23).
   void readAgain(Set<String> paths) {
     if (paths.isEmpty) {
       return;
     }
     paths.forEach(_forgetMediaFacts);
     _readAgain.add(paths);
+    // Once its readers let go: a change heard before they have reads the
+    // files by what they kept — a movie, by the one still open.
+    refreshMediaExistence();
     _changes.notifyChanged();
   }
 
