@@ -15,6 +15,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
+import 'package:anicel/src/services/persistence/compress_in_worker.dart';
 import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
@@ -151,6 +152,51 @@ void main() {
       readsWhole(before);
     });
 
+    // 검증/서피스 2026-12-23, the 1114 app: pasted, a stroke on it, saved,
+    // the source closed, forty drawings looked at, Ctrl+Z — the stroke
+    // stayed on the screen, the cel shown anew was empty paper and no save
+    // went through. What the step holds is the tiles from before the
+    // stroke, which the project's own file never had.
+    test('🚨drawn on where it was pasted and saved, the one it came of '
+        'closed: stepped back to before the stroke, it reads', () async {
+      final g = named('g');
+      final beforeTheStroke = copied();
+      other.storeBakedSurface(g, beforeTheStroke);
+      other.storeBakedSurface(
+        g,
+        beforeTheStroke.copyWith(
+          tiles: {left: inked(9), right: beforeTheStroke.tiles[right]!},
+        ),
+      );
+      keepAsASaveDoes(other, {g: cel(9, 5)});
+      source.dispose();
+      await source.drainTiering();
+      slotsGone();
+
+      other.storeBakedSurface(g, beforeTheStroke);
+      readsWhole(other.hotBakedSurfaceOrNull(g)!);
+      // And as a save writes it.
+      final blob = await blobPressedOnAWorker(g, beforeTheStroke);
+      readsWhole(blob.toSurface());
+    });
+
+    test('🚨saved where it was pasted, the one it came of closed: laid anew '
+        'it is read of its own file', () async {
+      final g = named('g');
+      final pasted = copied();
+      other.storeBakedSurface(g, pasted);
+      keepAsASaveDoes(other, {g: cel(4, 5)});
+      source.dispose();
+      await source.drainTiering();
+      slotsGone();
+
+      await other.thawAhead(g, canvasSize: canvasSize);
+
+      final laid = other.hotBakedSurfaceOrNull(g)!;
+      expect(laid, isNot(same(pasted)));
+      readsWhole(laid);
+    });
+
     test('🚨of one no copy took nothing is held on, its tiles alive or not',
         () async {
       source.bakedSurfaceOrNone(f);
@@ -188,6 +234,30 @@ void main() {
       expect(source.coldBakedBytes, 0);
     });
   }
+
+  // What a paste saved is safe by in a build that holds nothing on: the
+  // cel's own file, asked once the engine lets its slots go.
+  test('🚨a cel its own project keeps is read as that keeps it once its slots '
+      'went, whatever its tiles were made to read', () async {
+    parkCold(source, {f: cel(4, 5)});
+    source.bakedSurfaceOrNone(f);
+    source.letGoOfBytesTheEngineHolds();
+    final g = named('g');
+    // Past the door a copy goes by: nothing is held on for these tiles.
+    other.storeBakedSurface(g, source.bakedSurfaceOrNone(f)!);
+    keepAsASaveDoes(other, {g: cel(4, 5)});
+    source.dispose();
+    slotsGone();
+    expect(
+      () => other.hotBakedSurfaceOrNull(g)!.tiles[left]!.pixels,
+      throwsStateError,
+      reason: '⛔premise: what they read is gone',
+    );
+
+    await other.thawAhead(g, canvasSize: canvasSize);
+
+    readsWhole(other.hotBakedSurfaceOrNull(g)!);
+  });
 
   group('a cel parked in the run\'s room', () {
     whicheverKeepsIt(() => parkCold(source, {f: cel(4, 5)}));
