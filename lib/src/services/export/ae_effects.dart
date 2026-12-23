@@ -304,6 +304,7 @@ class _AeKin {
     '0003': _point('rampEnd'),
     '0004': _color('rampEndColor'),
     '0005': _menu('rampShape'),
+    '0006': _same('rampScatter'),
     '0007': _number((at) => at.parameter('rampBlend') / 100),
   });
 

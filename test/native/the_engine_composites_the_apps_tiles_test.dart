@@ -1001,7 +1001,7 @@ void main() {
       ])
       // Out from a point past the left, a third of what lies under it kept.
       ..chainColour(closeChain, GpuColourLaw.gradient, const [
-        -2560, 9000, 60000, 20000, 0x3c1ef0, 0x10ff80, 1, 21845, //
+        -2560, 9000, 60000, 20000, 0x3c1ef0, 0x10ff80, 1, 21845, 0, //
       ])
       ..chainColour(closeChain, GpuColourLaw.noise, const [90, 20000, 1])
       // What it casts, up and to the right, and it over that.

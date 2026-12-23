@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/core/color_gradient.dart';
@@ -21,6 +23,7 @@ void main() {
       endColor: 0xFFFFFFFF,
       round: round,
       share: 1,
+      scatter: 0,
     ).through(2313, 51400, 19789, (x: at.$1, y: at.$2));
     expect((made.green, made.blue), (made.red, made.red), reason: '$at a grey');
     return (made.red / 257).round();
@@ -68,6 +71,7 @@ void main() {
       endColor: 0xFF00643C,
       round: false,
       share: share,
+      scatter: 0,
     ).through(100 * 257, 100 * 257, 100 * 257, (x: 50, y: 0));
     List<int> bytes(({int red, int green, int blue}) of) => [
       for (final channel in [of.red, of.green, of.blue]) (channel / 257).round(),
@@ -75,6 +79,58 @@ void main() {
     expect(bytes(at(1)), [100, 50, 60]);
     expect(bytes(at(0.2)), [100, 90, 92]);
     expect(at(0), (red: 25700, green: 25700, blue: 25700));
+  });
+
+  // 🔬After Effects 2027, the spread of a straight ramp of 256 pixels at
+  // each amount, and how many of its pixels stayed where they were (관제
+  // 2026-12-23, on eleven-colour-effects-join-the-fx-list).
+  test('is thrown as far as After Effects throws it, as often each way, and '
+      'across by another number than down', () {
+    List<int> thrown(double scatter, {bool down = false, int from = 0}) {
+      final made = ColorGradient.between(
+        (0, 0),
+        down ? (0, 256) : (256, 0),
+        startColor: 0xFF000000,
+        endColor: 0xFFFFFFFF,
+        round: false,
+        share: 1,
+        scatter: scatter,
+      );
+      return [
+        for (var y = 80; y < 176; y += 1)
+          for (var x = 80; x < 176; x += 1)
+            (made.through(0, 0, 0, (x: x, y: y)).red / 65535 * 256).round() -
+                (down ? y : x),
+      ];
+    }
+
+    double mean(Iterable<num> of) => of.fold(0.0, (a, b) => a + b) / of.length;
+    for (final (scatter, spread, stayed) in const [
+      (1.0, 0.409, 0.850),
+      (2.0, 0.660, 0.679),
+      (5.0, 1.235, 0.355),
+      (20.0, 3.288, 0.116),
+      (50.0, 6.066, 0.065),
+      (100.0, 9.831, 0.035),
+      (200.0, 15.810, 0.023),
+    ]) {
+      final off = thrown(scatter);
+      final wide = math.sqrt(mean([for (final at in off) at * at]));
+      expect(wide, closeTo(spread, 0.05 + spread * 0.03), reason: '$scatter');
+      expect(mean(off), closeTo(0, spread * 0.04), reason: '$scatter');
+      expect(
+        off.where((at) => at == 0).length / off.length,
+        closeTo(stayed, 0.12),
+        reason: '$scatter',
+      );
+    }
+    expect(thrown(0).every((at) => at == 0), isTrue);
+    final (across, down) = (thrown(20), thrown(20, down: true));
+    expect(
+      mean([for (final (n, at) in across.indexed) at * down[n]]),
+      closeTo(0, 0.4),
+      reason: 'the one tells nothing of the other',
+    );
   });
 
   test('is told the engine in 256ths of a pixel, no farther than its sums '
@@ -86,6 +142,7 @@ void main() {
       endColor: 0xFFAABBCC,
       round: true,
       share: 0.5,
+      scatter: 100,
     ).words;
     expect(told, [
       0xFFFFFE80,
@@ -96,6 +153,7 @@ void main() {
       0xCCBBAA,
       1,
       32768,
+      3547,
     ]);
     expect(
       greyAt((0, 0), from: (-1e9, -1e9), to: (1e9, 1e9)),

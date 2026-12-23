@@ -1,0 +1,17 @@
+// Three numbers of 32 bits for three, each as likely as another and none
+// telling the next: what a pixel is thrown by, from where it lies (pcg3d —
+// Jarzynski and Olano, Hash Functions for GPU Rendering, 2020).
+//
+// 🚨STEP FOR STEP WITH THE APP'S `drawnNumbers` (core/drawn_numbers.dart),
+// so a pixel is thrown alike whoever draws it, whenever, on any device.
+fn drawn_numbers(from_place: vec3<u32>) -> vec3<u32> {
+  var v = from_place * 1664525u + 1013904223u;
+  v.x = v.x + v.y * v.z;
+  v.y = v.y + v.z * v.x;
+  v.z = v.z + v.x * v.y;
+  v = v ^ (v >> vec3<u32>(16u));
+  v.x = v.x + v.y * v.z;
+  v.y = v.y + v.z * v.x;
+  v.z = v.z + v.x * v.y;
+  return v;
+}

@@ -22,21 +22,7 @@
 // under a stroke is what lay there, and a frame made ahead is the one the
 // pen stands on.
 //
-// Needs blend/blend.wgsl.
-
-// Three numbers of 32 bits for three (pcg3d — Jarzynski and Olano, Hash
-// Functions for GPU Rendering, 2020).
-fn noise_drawn(from_place: vec3<u32>) -> vec3<u32> {
-  var v = from_place * 1664525u + 1013904223u;
-  v.x = v.x + v.y * v.z;
-  v.y = v.y + v.z * v.x;
-  v.z = v.z + v.x * v.y;
-  v = v ^ (v >> vec3<u32>(16u));
-  v.x = v.x + v.y * v.z;
-  v.y = v.y + v.z * v.x;
-  v.z = v.z + v.x * v.y;
-  return v;
-}
+// Needs effects/drawn.wgsl and blend/blend.wgsl.
 
 fn noise_thrown(value: u32, drawn: u32) -> u32 {
   let wide = law_word(1u);
@@ -45,7 +31,7 @@ fn noise_thrown(value: u32, drawn: u32) -> u32 {
 }
 
 fn noise_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
-  let drawn = noise_drawn(vec3<u32>(vec2<u32>(at), law_word(0u)));
+  let drawn = drawn_numbers(vec3<u32>(vec2<u32>(at), law_word(0u)));
   let each = law_word(2u) != 0u;
   return vec4<u32>(
     noise_thrown(pixel.x, drawn.x),

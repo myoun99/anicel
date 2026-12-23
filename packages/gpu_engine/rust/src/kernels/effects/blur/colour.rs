@@ -11,11 +11,11 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
-    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL,
-    GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL,
-    MATRIX_WORDS, NOISE_WGSL, NOISE_WORDS, SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables,
-    VIBRANCE_WGSL, VIBRANCE_WORDS, bright_words, cast_words, change_words, glass_words, gradient_words, greys_words,
-    hls_words, noise_words, shift_words, steps_words, vibrance_words,
+    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, DRAWN_WGSL, GLASS_WGSL, GLASS_WORDS,
+    GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit,
+    MATRIX_WGSL, MATRIX_WORDS, NOISE_WGSL, NOISE_WORDS, SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL,
+    Tables, VIBRANCE_WGSL, VIBRANCE_WORDS, bright_words, cast_words, change_words, glass_words, gradient_words,
+    greys_words, hls_words, noise_words, shift_words, steps_words, vibrance_words,
 };
 use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, room, words_buffer};
 
@@ -115,8 +115,8 @@ const KERNELS: [(&[&str], &str); 13] = [
     (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], "change_16(pixel)"),
     (&[TABLES_WGSL], "tables_16(pixel, on_the_paper(0u, at))"),
     (&[LUMA_WGSL, BRIGHT_WGSL], "bright_16(pixel)"),
-    (&[WIDE_WGSL, GRADIENT_WGSL], "gradient_16(pixel, at)"),
-    (&[NOISE_WGSL], "noise_16(pixel, at)"),
+    (&[WIDE_WGSL, DRAWN_WGSL, GRADIENT_WGSL], "gradient_16(pixel, at)"),
+    (&[DRAWN_WGSL, NOISE_WGSL], "noise_16(pixel, at)"),
     (&[], "cast_at(at)"),
     (&[HEXCONE_WGSL, HLS_WGSL], "hls_16(pixel)"),
     (&[LUMA_WGSL, STEPS_WGSL], "steps_16(pixel)"),

@@ -1267,12 +1267,11 @@ enum EffectKind {
   /// one at Start of Ramp to the one at End of Ramp — straight along the way
   /// between them or all round the first — and as much of the picture's own
   /// colour as Blend With Original says (`ColorGradient`). It starts at the
-  /// top of the paper and ends at its bottom, as AE's.
+  /// top of the paper and ends at its bottom, as AE's; Ramp Scatter breaks
+  /// its bands up, each pixel's colour read some pixels off.
   ///
   /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
-  /// 늘린다」. 🚧AE's Ramp Scatter, the grain it breaks its bands up by, is
-  /// not here: how it scatters is not read off AE yet (card levels-shadow-
-  /// and-choker-join-the-fx-list).
+  /// 늘린다」.
   gradientRamp(
     'gradientRamp',
     label: 'Gradient Ramp',
@@ -1304,6 +1303,13 @@ enum EffectKind {
           EffectChoice(id: 'linearRamp', label: 'Linear Ramp'),
           EffectChoice(id: 'radialRamp', label: 'Radial Ramp'),
         ],
+      ),
+      EffectParameterSpec(
+        id: 'rampScatter',
+        label: 'Ramp Scatter',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 512,
       ),
       EffectParameterSpec(
         id: 'rampBlend',

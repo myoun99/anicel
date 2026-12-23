@@ -530,6 +530,7 @@ void main() {
         '0003',
         '0004',
         '0005',
+        '0006',
         '0007',
       ])
         still(of, number),
@@ -541,6 +542,7 @@ void main() {
       [1, 1, 1, 1],
       [1],
       [0],
+      [0],
     ]);
     final keyed = aeOf(
       LayerEffect(
@@ -548,6 +550,7 @@ void main() {
         kind: EffectKind.gradientRamp,
         parameters: {
           'rampShape': EffectParameter(value: 1),
+          'rampScatter': EffectParameter(value: 40),
           'rampBlend': EffectParameter(value: 25),
         },
         colors: {
@@ -570,6 +573,7 @@ void main() {
       [7, 9],
       [0.2, 0.4, 0.6, 1],
       [2],
+      [40],
       [0.25],
     ]);
   });

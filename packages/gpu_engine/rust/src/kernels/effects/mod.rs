@@ -320,25 +320,28 @@ impl Tables {
 pub(crate) const GRADIENT_WGSL: &str = include_str!("gradient.wgsl");
 
 /// The words of one gradient as `gradient.wgsl` runs it.
-pub(crate) const GRADIENT_WORDS: usize = 10;
+pub(crate) const GRADIENT_WORDS: usize = 11;
 
 /// The words the app names one by: where it starts and where it ends,
 /// across and down, 256 to the pixel, an i32's bits each; the two colours,
-/// R|G<<8|B<<16; whether it goes round its start; and how much of it lies
-/// over the picture's own colours, of 65535.
-pub(crate) const GRADIENT_NAMED: usize = 8;
+/// R|G<<8|B<<16; whether it goes round its start; how much of it lies over
+/// the picture's own colours, of 65535; and how far a pixel is thrown to
+/// read its colour, as the file's head has it.
+pub(crate) const GRADIENT_NAMED: usize = 9;
 
 /// `named` as `gradient.wgsl` runs it, how long its way is worked out;
-/// `None` where a colour, a shape or a share is none, or an end lies 2^20
-/// pixels away or farther — past what the sums there hold.
+/// `None` where a colour, a shape or a share is none, an end lies 2^20
+/// pixels away or farther, or a pixel is thrown 765 or farther — past what
+/// the sums there hold.
 pub(crate) fn gradient_words(named: [u32; GRADIENT_NAMED]) -> Option<[u32; GRADIENT_WORDS]> {
-    let [from_x, from_y, to_x, to_y, starts, ends, round, share] = named;
+    let [from_x, from_y, to_x, to_y, starts, ends, round, share, thrown] = named;
     let near = |place: u32| (place as i32).unsigned_abs() < 1 << 28;
     let whole = [from_x, from_y, to_x, to_y].into_iter().all(near)
         && starts < 1 << 24
         && ends < 1 << 24
         && round < 2
-        && share <= 65535;
+        && share <= 65535
+        && thrown <= 65535;
     if !whole {
         return None;
     }
@@ -346,9 +349,13 @@ pub(crate) fn gradient_words(named: [u32; GRADIENT_NAMED]) -> Option<[u32; GRADI
     let (across, down) = (way(from_x, to_x), way(from_y, to_y));
     let squared = [across, down].map(|way| u64::from(way.unsigned_abs()).pow(2)).iter().sum::<u64>();
     let length = if round == 1 { squared.isqrt() } else { squared };
-    let ends_at = [across as u32, down as u32];
-    Some([from_x, from_y, ends_at[0], ends_at[1], starts, ends, round, share, length as u32, (length >> 32) as u32])
+    let [ends_x, ends_y, low, high] = [across as u32, down as u32, length as u32, (length >> 32) as u32];
+    Some([from_x, from_y, ends_x, ends_y, starts, ends, round, share, thrown, low, high])
 }
+
+/// What a pixel is thrown by, from where it lies: the grain's and the
+/// gradient's.
+pub(crate) const DRAWN_WGSL: &str = include_str!("drawn.wgsl");
 
 /// Grain over one straight pixel by where it lies; its host defines
 /// `law_word` (the file's head has a grain's words).

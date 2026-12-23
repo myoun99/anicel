@@ -3356,7 +3356,7 @@ enum GpuColourLaw {
   bright,
 
   /// A colour that goes from one to another across the picture
-  /// (`gradient.wgsl`): the 8 words `effects::gradient_words` names it by.
+  /// (`gradient.wgsl`): the 9 words `effects::gradient_words` names it by.
   gradient,
 
   /// Grain (`noise.wgsl`): 3 words.

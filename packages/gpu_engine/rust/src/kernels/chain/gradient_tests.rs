@@ -29,9 +29,14 @@ fn along(start: (i32, i32), end: (i32, i32), round: bool) -> impl Fn(i32, i32) -
     }
 }
 
-fn gradient(places: [i32; 4], [starts, ends]: [u32; 2], round: bool, share: u32) -> Op<'static> {
+fn gradient(places: [i32; 4], colours: [u32; 2], round: bool, share: u32) -> Op<'static> {
+    thrown(places, colours, round, (share, 0))
+}
+
+/// The same, each pixel's colour read as far off as `throw` says.
+fn thrown(places: [i32; 4], [starts, ends]: [u32; 2], round: bool, (share, throw): (u32, u32)) -> Op<'static> {
     let [from_x, from_y, to_x, to_y] = places.map(|place| place as u32);
-    let named = [from_x, from_y, to_x, to_y, starts, ends, u32::from(round), share];
+    let named = [from_x, from_y, to_x, to_y, starts, ends, u32::from(round), share, throw];
     Op::Colour(Colour::Gradient(gradient_words(named).expect("a gradient")))
 }
 
@@ -149,13 +154,47 @@ fn a_gradient_hands_its_pixels_on_unrounded() {
     assert_ne!(whole, apart);
 }
 
+/// Thrown, a pixel shows what lies some whole pixels off, as far as a bell
+/// says: by 181 deviations to the pixel's 65536, 2 of them at 724 — as
+/// often one way as the other, and across by another number than down.
+#[test]
+fn a_gradient_s_pixels_are_thrown_as_a_bell_does() {
+    const THROW: u32 = 724;
+    // How far off each pixel's colour lies along a way a byte a pixel.
+    let off = |down: bool, throw: u32| {
+        let places = if down { [0, 0, 0, 255 << 8] } else { [0, 0, 255 << 8, 0] };
+        let out = held(&chained(tiles(|_, _| WHITE | 255 << 24), &[thrown(places, [0, WHITE], false, (WHOLE, throw))])
+            .expect("chain"));
+        let near = |at: i32| (28..228).contains(&at);
+        pixels()
+            .zip(out)
+            .filter(|&((x, y), _)| near(x) && near(y))
+            .map(|((x, y), shown)| f64::from((shown & 255) as i32 - if down { y } else { x }))
+            .collect::<Vec<_>>()
+    };
+    let mean = |of: &[f64]| of.iter().sum::<f64>() / of.len() as f64;
+    let [across, down] = [false, true].map(|down| off(down, THROW));
+    for (way, thrown) in [("across", &across), ("down", &down)] {
+        assert_eq!(thrown.len(), 200 * 200, "{way}");
+        assert!(mean(thrown).abs() < 0.05, "{way}: {}", mean(thrown));
+        let part = |far: f64| thrown.iter().filter(|off| off.abs() <= far).count() as f64 / thrown.len() as f64;
+        // Of a bell of 2: within half a pixel, two and a half, four and a half.
+        for (far, share) in [(0.0, 0.197), (2.0, 0.789), (4.0, 0.976)] {
+            assert!((part(far) - share).abs() < 0.015, "{way}: {} of them {far} off", part(far));
+        }
+    }
+    let both: Vec<_> = across.iter().zip(&down).map(|(across, down)| across * down).collect();
+    assert!(mean(&both).abs() < 0.1, "across tells nothing of down: {}", mean(&both));
+    assert!(off(false, 0).iter().all(|&off| off == 0.0), "none thrown");
+}
+
 #[test]
 fn a_gradient_past_what_it_holds_is_refused() {
     let last = (1 << 28) - 1;
-    let held: [u32; GRADIENT_NAMED] = [last, -(last as i32) as u32, last, last, WHITE, WHITE, 1, WHOLE];
+    let held: [u32; GRADIENT_NAMED] = [last, -(last as i32) as u32, last, last, WHITE, WHITE, 1, WHOLE, 65535];
     assert!(gradient_words(held).is_some());
     let past = [(0, last + 1), (1, -(1i32 << 28) as u32), (2, i32::MIN as u32), (3, last + 1)];
-    for (at, word) in past.into_iter().chain([(4, 1 << 24), (5, 1 << 24), (6, 2), (7, 65536)]) {
+    for (at, word) in past.into_iter().chain([(4, 1 << 24), (5, 1 << 24), (6, 2), (7, 65536), (8, 65536)]) {
         let mut words = held;
         words[at] = word;
         assert!(gradient_words(words).is_none(), "word {at} of {word}");

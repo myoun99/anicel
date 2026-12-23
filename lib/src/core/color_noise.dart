@@ -17,10 +17,10 @@
 /// (the_engine_throws_a_grain_as_the_eyedropper_reads_it_test).
 library;
 
+import 'drawn_numbers.dart';
+
 /// The whole of a channel.
 const int _one = 65535;
-
-const int _word = 0xFFFFFFFF;
 
 /// A grain as the engine runs it.
 final class ColorNoise {
@@ -52,7 +52,7 @@ final class ColorNoise {
     int blue,
     ({int x, int y}) at,
   ) {
-    final (first, second, third) = _drawn(at.x, at.y, words[0]);
+    final (first, second, third) = drawnNumbers(at.x, at.y, words[0]);
     final each = words[2] != 0;
     return (
       red: _thrown(red, first),
@@ -70,24 +70,5 @@ final class ColorNoise {
   static int _part(int a, int b) {
     final t = a * b + 0x8000;
     return (t + (t >> 16)) >> 16;
-  }
-
-  /// Three numbers of 32 bits for three (pcg3d — Jarzynski and Olano, Hash
-  /// Functions for GPU Rendering, 2020).
-  static (int, int, int) _drawn(int x, int y, int z) {
-    int begun(int v) => (v.toUnsigned(32) * 1664525 + 1013904223) & _word;
-    var (a, b, c) = (begun(x), begun(y), begun(z));
-    void stirred() {
-      a = (a + b * c) & _word;
-      b = (b + c * a) & _word;
-      c = (c + a * b) & _word;
-    }
-
-    stirred();
-    a ^= a >> 16;
-    b ^= b >> 16;
-    c ^= c >> 16;
-    stirred();
-    return (a, b, c);
   }
 }

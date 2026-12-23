@@ -980,6 +980,7 @@ final class PaintedGradient extends PaintedByPixel {
       // The words of Ramp Shape, in order: Linear Ramp, Radial Ramp.
       round: ramp.parameter('rampShape').round() == 1,
       share: 1 - ramp.parameter('rampBlend') / 100,
+      scatter: ramp.parameter('rampScatter'),
     );
   }
 }

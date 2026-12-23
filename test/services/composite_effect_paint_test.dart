@@ -843,6 +843,7 @@ void main() {
         0xFFFFFF,
         0,
         65535,
+        0,
       ]);
     });
 
@@ -855,6 +856,7 @@ void main() {
               'rampStartColor': 0xFF112233 + 0.0,
               'rampEndColor': 0xFFAABBCC + 0.0,
               'rampShape': 1,
+              'rampScatter': 100,
               'rampBlend': 75,
             },
             points: {
@@ -870,6 +872,7 @@ void main() {
           0xCCBBAA,
           1,
           16384,
+          3547,
         ],
       );
     });

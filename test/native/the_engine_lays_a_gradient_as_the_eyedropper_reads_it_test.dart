@@ -68,6 +68,14 @@ void main() {
         'rampEnd': CanvasPoint(x: 90.2, y: 64),
       },
     ),
+    'thrown a pixel or so': (const {'rampScatter': 3}, const {}),
+    'thrown as far as it goes, round': (
+      const {'rampShape': 1, 'rampScatter': 512},
+      {
+        'rampStart': CanvasPoint(x: 40.9, y: 70.6),
+        'rampEnd': CanvasPoint(x: 90.2, y: 64),
+      },
+    ),
     'round, from off the paper': (
       const {'rampShape': 1, 'rampBlend': 20},
       {
