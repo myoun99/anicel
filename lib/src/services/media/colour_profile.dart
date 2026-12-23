@@ -11,7 +11,7 @@
 ///
 /// Every step is +, −, ×, ÷ and comparisons, the same on every device
 /// (🗣️gpu-same-formula-Q2 「기기가 달라도 같아야 한다」, [srgbByteOf]): a
-/// power is this file's own ([_pow]), never `math.pow`.
+/// power is [alikePower], never `math.pow`.
 ///
 /// ⏳A profile made of tables (`A2B0` and no matrix) is not turned yet —
 /// its picture reads as stored, as every picture did before.
@@ -19,7 +19,9 @@ library;
 
 import 'dart:typed_data';
 
+import '../../core/alike_maths.dart';
 import '../../core/byte_needle.dart';
+import '../../core/light_table.dart' show srgbLight;
 import '../../core/srgb_byte.dart';
 import '../../core/xyz_light.dart';
 import 'png_reading.dart';
@@ -102,8 +104,8 @@ ToSrgb? _ofPng(PngColour png) {
   }
   final gamma = png.gamma;
   final curve = gamma == null || gamma == 0
-      ? _srgbCurve
-      : _Curve.parametric([100000 / gamma, 1, 0, 0, 0, 0, 0]);
+      ? srgbLight
+      : _parametric([100000 / gamma, 1, 0, 0, 0, 0, 0]);
   if (png.chromaticities case final c?) {
     final [wx, wy, rx, ry, gx, gy, bx, by] = [for (final v in c) v / 100000];
     final primaries = _primariesToXyzD50(
@@ -142,7 +144,7 @@ ToSrgb? _built(_Turn turn) {
     [
       for (final curve in turn.curves)
         Float64List.fromList([
-          for (var v = 0; v < 256; v += 1) curve.at(v / 255),
+          for (var v = 0; v < 256; v += 1) curve(v / 255),
         ]),
     ],
     multiplied3(xyzD50ToSrgb, turn.toXyzD50),
@@ -278,13 +280,13 @@ _Curve? _curveOf(ByteData data, ({int offset, int size})? tag) {
         return null;
       }
       if (count == 0) {
-        return _Curve.parametric(const [1, 1, 0, 0, 0, 0, 0]);
+        return _parametric(const [1, 1, 0, 0, 0, 0, 0]);
       }
       if (count == 1) {
         final gamma = data.getUint16(at + 12) / 256;
-        return _Curve.parametric([gamma, 1, 0, 0, 0, 0, 0]);
+        return _parametric([gamma, 1, 0, 0, 0, 0, 0]);
       }
-      return _Curve.table([
+      return _tabled([
         for (var i = 0; i < count; i += 1) data.getUint16(at + 12 + i * 2),
       ]);
     case 'para':
@@ -298,14 +300,14 @@ _Curve? _curveOf(ByteData data, ({int offset, int size})? tag) {
         for (var i = 0; i < counts[type]; i += 1)
           _s15Fixed16(data, at + 12 + i * 4),
       ];
-      return _Curve.parametric(_parametricOf(type, p));
+      return _parametric(_parametricOf(type, p));
   }
   return null;
 }
 
 /// An ICC parametric curve of [type] and its [p]arameters as the one form
-/// [_Curve.parametric] reads — g, a, b, c, d, e, f: (a·x + b)^g + e from d
-/// on, c·x + f below it.
+/// [_parametric] reads — g, a, b, c, d, e, f: (a·x + b)^g + e from d on,
+/// c·x + f below it.
 List<double> _parametricOf(int type, List<double> p) => switch (type) {
   0 => [p[0], 1, 0, 0, 0, 0, 0],
   1 => [p[0], p[1], p[2], 0, -p[2] / p[1], 0, 0],
@@ -374,100 +376,29 @@ bool _saysIccProfile(Uint8List bytes, int start) =>
 // Curves -------------------------------------------------------------------
 
 /// A curve from a channel's value, 0 to 1, to linear light.
-final class _Curve {
-  _Curve.parametric(List<double> gabcdef) : _p = gabcdef, _table = null;
+typedef _Curve = double Function(double value);
 
-  _Curve.table(List<int> entries) : _p = null, _table = entries;
+/// ICC's parametric curve, by its [gabcdef] ([_parametricOf]) — a power of
+/// none or less is none.
+_Curve _parametric(List<double> gabcdef) {
+  final [g, a, b, c, d, e, f] = gabcdef;
+  double powered(double base) => base <= 0 ? 0 : alikePower(base, g);
+  return (value) => value >= d ? powered(a * value + b) + e : c * value + f;
+}
 
-  final List<double>? _p;
-  final List<int>? _table;
-
-  double at(double x) {
-    final p = _p;
-    if (p != null) {
-      final [g, a, b, c, d, e, f] = p;
-      return x >= d ? _pow(a * x + b, g) + e : c * x + f;
-    }
-    final table = _table!;
-    final last = table.length - 1;
-    final place = x <= 0 ? 0.0 : (x >= 1 ? last.toDouble() : x * last);
+/// The curve through [table]'s entries, of 65535, as far apart as each
+/// other and a line between two.
+_Curve _tabled(List<int> table) {
+  final last = table.length - 1;
+  return (value) {
+    final place = value <= 0
+        ? 0.0
+        : (value >= 1 ? last.toDouble() : value * last);
     final low = place.floor();
     final high = low < last ? low + 1 : low;
     final between = place - low;
     return (table[low] + (table[high] - table[low]) * between) / 65535;
-  }
-}
-
-/// sRGB's own curve, as a PNG with primaries and no gamma reads by.
-final _srgbCurve = _Curve.parametric(const [
-  2.4,
-  1 / 1.055,
-  0.055 / 1.055,
-  1 / 12.92,
-  0.04045,
-  0,
-  0,
-]);
-
-/// [x] to the power [y]: zero where [x] is none — exp(y · ln x), each this
-/// file's own series, so the same on every device.
-double _pow(double x, double y) {
-  if (x <= 0) {
-    return 0;
-  }
-  if (x == 1) {
-    return 1;
-  }
-  return _exp(y * _ln(x));
-}
-
-const double _ln2 = 0.6931471805599453;
-const double _sqrt2 = 1.4142135623730951;
-
-/// The natural log of [x] > 0: x as m · 2^e, m within √½ and √2, and
-/// ln m = 2 · artanh((m − 1) / (m + 1)) by its series.
-double _ln(double x) {
-  var m = x;
-  var e = 0;
-  while (m >= _sqrt2) {
-    m /= 2;
-    e += 1;
-  }
-  while (m < _sqrt2 / 2) {
-    m *= 2;
-    e -= 1;
-  }
-  final s = (m - 1) / (m + 1);
-  final s2 = s * s;
-  var term = s;
-  var sum = 0.0;
-  for (var k = 1; k < 44; k += 2) {
-    sum += term / k;
-    term *= s2;
-  }
-  return 2 * sum + e * _ln2;
-}
-
-/// e to the [y]: y as k · ln 2 + r, r within ±½ ln 2, and e^r by its series.
-double _exp(double y) {
-  if (y < -745) {
-    return 0;
-  }
-  final k = (y / _ln2).round();
-  final r = y - k * _ln2;
-  var term = 1.0;
-  var sum = 1.0;
-  for (var n = 1; n < 26; n += 1) {
-    term *= r / n;
-    sum += term;
-  }
-  for (var i = 0; i < k; i += 1) {
-    sum *= 2;
-  }
-  for (var i = 0; i > k; i -= 1) {
-    sum /= 2;
-  }
-  return sum;
+  };
 }
 
 // Matrices -----------------------------------------------------------------
