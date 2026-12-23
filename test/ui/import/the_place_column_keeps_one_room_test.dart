@@ -112,11 +112,11 @@ void main() {
       tester.widget<ImportFileTable>(list);
 
   /// What the place column alone asks of the list, as it stands.
-  double placeAsks(WidgetTester tester) => ImportFileTable.minimumWidth(
+  double placeAsks(WidgetTester tester) => ImportTableMetrics.of(
     tester.element(list),
     rows: table(tester).rows,
     columns: [table(tester).columns.singleWhere((c) => c.id == 'into')],
-  );
+  ).minimumWidth;
 
   Finder place(String key) =>
       find.byKey(ValueKey<String>('import-cell-into-$key'));

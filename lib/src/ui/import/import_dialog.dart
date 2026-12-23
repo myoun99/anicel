@@ -202,6 +202,10 @@ class ImportDialog extends StatefulWidget {
   static Future<CanvasSize?> Function(String path, HoldMediaBytes hold)
   readSize = readPictureSize;
 
+  /// How many times a row's settings were worked out, for a test of that.
+  @visibleForTesting
+  static int debugSettingsWorkedOut = 0;
+
   /// Files the app already holds, handed in by path (files or folders) — a
   /// media row placed, a drag from the pool.
   final List<String> initialPaths;
@@ -787,7 +791,32 @@ class _ImportDialogState extends State<ImportDialog> {
     );
   }
 
-  ImportFileSettings _settingsFor(String path) {
+  /// What each row answers while [_asTheyStand] runs, by its key.
+  Map<String, ImportFileSettings>? _settled;
+
+  /// What [read] makes of the rows, each row's settings worked out once in
+  /// it: a column is as wide as its widest cell, so measuring the table asks
+  /// every row by every column.
+  ///
+  /// ⛔Kept no longer than that: an import changes the project under the
+  /// window as it goes, and what a row answers with it ([_keepingEntryOf]).
+  T _asTheyStand<T>(T Function() read) {
+    _settled = {};
+    try {
+      return read();
+    } finally {
+      _settled = null;
+    }
+  }
+
+  /// The answers [path]'s row holds as they stand.
+  ImportFileSettings _settingsFor(String path) => switch (_settled) {
+    final settled? => settled[path] ??= _settingsOf(path),
+    null => _settingsOf(path),
+  };
+
+  ImportFileSettings _settingsOf(String path) {
+    ImportDialog.debugSettingsWorkedOut += 1;
     final kind = mediaAssetKindForPath(path);
     final resolved = resolvedImportSettings(
       _answersFor(path),
@@ -3541,11 +3570,11 @@ class _ImportDialogState extends State<ImportDialog> {
     final preview = _preview();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final minTable = ImportFileTable.minimumWidth(
-          context,
-          rows: rows,
-          columns: columns,
+        // Every row by every column: once, for the room and the table in it.
+        final metrics = _asTheyStand(
+          () => ImportTableMetrics.of(context, rows: rows, columns: columns),
         );
+        final minTable = metrics.minimumWidth;
         // The picture keeps 200 while the table can spare it, and never
         // less than its own transport needs. Past that the TABLE yields: it
         // is laid out narrower than its minimum and scrolls sideways inside
@@ -3562,19 +3591,13 @@ class _ImportDialogState extends State<ImportDialog> {
         );
         final narrowest = math.min(minTable, maxTable);
         final tableWidth =
-            (_tableWidth ??
-                    ImportFileTable.preferredWidth(
-                      context,
-                      rows: rows,
-                      columns: columns,
-                    ))
-                .clamp(narrowest, maxTable);
+            (_tableWidth ?? metrics.preferredWidth).clamp(narrowest, maxTable);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
               width: tableWidth,
-              child: _fileTable(rows, columns),
+              child: _fileTable(rows, columns, metrics),
             ),
             DockEdgeSplitter(
               axis: Axis.horizontal,
@@ -3718,6 +3741,7 @@ class _ImportDialogState extends State<ImportDialog> {
   Widget _fileTable(
     List<ImportFileRow> rows,
     List<ImportColumn<Object?>> columns,
+    ImportTableMetrics metrics,
   ) => ImportFileTable(
     key: const ValueKey<String>('import-file-table'),
     enabled: !_running,
@@ -3732,6 +3756,7 @@ class _ImportDialogState extends State<ImportDialog> {
     bundles: _bundlesStand ? _bundleRows.verbs : null,
     rows: rows,
     columns: columns,
+    metrics: metrics,
   );
 
   /// The columns this window asks, in the order one answers the next: where

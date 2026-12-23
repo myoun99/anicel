@@ -96,6 +96,37 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  // 420 rows took 0.2 s to draw again, at every press: the columns were
+  // measured three times over, and each cell of each worked out its row's
+  // settings anew (card the-import-window-asks-every-row-many-times-a-redraw).
+  testWidgets('a redraw works out the settings of a row out of sight once, '
+      'not once a column', (tester) async {
+    Future<int> asksOver(int rows) async {
+      await tester.pumpWidget(const SizedBox());
+      final (_, paths) = await open(tester, [
+        for (var at = 0; at < rows; at += 1)
+          '${String.fromCharCode(0x41 + at % 26)}${at ~/ 26 + 1}',
+      ]);
+      final before = ImportDialog.debugSettingsWorkedOut;
+      tester.widget<ImportFileTable>(table).onStand(paths[1]);
+      await tester.pump();
+      return ImportDialog.debugSettingsWorkedOut - before;
+    }
+
+    final fewer = await asksOver(40);
+    expect(
+      tester.widget<ImportFileTable>(table).metrics,
+      isNotNull,
+      reason: 'measured with the room for it, and not again',
+    );
+    expect(
+      find.byType(LayerMarkChip),
+      isNot(findsNWidgets(40)),
+      reason: '⛔fixture: the rows past these are out of sight',
+    );
+    expect(await asksOver(52) - fewer, 12);
+  });
+
   testWidgets('a name is read by the letters the work reads a correction by '
       'now, not by the ones it had as the file was listed', (tester) async {
     final (session, paths) = await open(tester, ['A1x']);

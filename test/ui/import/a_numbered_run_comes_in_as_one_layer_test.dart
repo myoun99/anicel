@@ -360,11 +360,11 @@ void main() {
     // What the list asks to be, of the rows and columns it was given.
     double asked() {
       final table = tester.widget<ImportFileTable>(list);
-      return ImportFileTable.preferredWidth(
+      return ImportTableMetrics.of(
         tester.element(list),
         rows: table.rows,
         columns: table.columns,
-      );
+      ).preferredWidth;
     }
 
     // A window with room for what the list asks: in a narrower one the

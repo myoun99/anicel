@@ -288,6 +288,7 @@ class ImportFileTable extends StatefulWidget {
     super.key,
     required this.rows,
     required this.columns,
+    this.metrics,
     required this.picked,
     required this.standing,
     required this.onStand,
@@ -302,6 +303,11 @@ class ImportFileTable extends StatefulWidget {
 
   final List<ImportFileRow> rows;
   final List<ImportColumn<Object?>> columns;
+
+  /// What [rows] and [columns] measure, where the one who made room for the
+  /// table has measured them ([ImportTableMetrics.of]) — null for a table
+  /// that measures them itself.
+  final ImportTableMetrics? metrics;
 
   /// The rows selected, in the order they are drawn.
   final RowSpanSelection<String> picked;
@@ -384,29 +390,6 @@ class ImportFileTable extends StatefulWidget {
   /// — a line's text, so the cell it turns in stands as it always does.
   static const double _readingSpinner = 12;
 
-  /// The narrowest this table may be laid out: every column at its measured
-  /// width and the name still readable.
-  static double minimumWidth(
-    BuildContext context, {
-    required List<ImportFileRow> rows,
-    required List<ImportColumn<Object?>> columns,
-  }) => _ImportTableMetrics.of(
-    context,
-    rows: rows,
-    columns: columns,
-  ).tableWidthFor(nameMinWidth);
-
-  /// The width that gives the name [namePreferredWidth].
-  static double preferredWidth(
-    BuildContext context, {
-    required List<ImportFileRow> rows,
-    required List<ImportColumn<Object?>> columns,
-  }) => _ImportTableMetrics.of(
-    context,
-    rows: rows,
-    columns: columns,
-  ).tableWidthFor(namePreferredWidth);
-
   @override
   State<ImportFileTable> createState() => _ImportFileTableState();
 }
@@ -415,8 +398,8 @@ class ImportFileTable extends StatefulWidget {
 /// words it shows in the language it shows them. The columns used to be
 /// fixed pixel widths sized for English words; the header and the cells
 /// asked those numbers separately, and the name got what was left.
-class _ImportTableMetrics {
-  _ImportTableMetrics._({
+class ImportTableMetrics {
+  ImportTableMetrics._({
     required this.modifiedWidth,
     required this.sizeWidth,
     required this.resolutionWidth,
@@ -424,7 +407,7 @@ class _ImportTableMetrics {
     required this.rowHeight,
   });
 
-  factory _ImportTableMetrics.of(
+  factory ImportTableMetrics.of(
     BuildContext context, {
     required List<ImportFileRow> rows,
     required List<ImportColumn<Object?>> columns,
@@ -435,7 +418,7 @@ class _ImportTableMetrics {
     );
 
     final chipHeight = text.size('Ag').height + 2 * chipPadV + 2 * chipBorder;
-    return _ImportTableMetrics._(
+    return ImportTableMetrics._(
       modifiedWidth:
           text.widest([
             AppText.strings.imModified,
@@ -515,7 +498,15 @@ class _ImportTableMetrics {
       resolutionWidth +
       columnWidths.fold(0.0, (sum, w) => sum + w);
 
-  double tableWidthFor(double nameWidth) =>
+  /// The narrowest the table may be laid out: every column at its measured
+  /// width and the name still readable.
+  double get minimumWidth => _tableWidthFor(ImportFileTable.nameMinWidth);
+
+  /// The width that gives the name [ImportFileTable.namePreferredWidth].
+  double get preferredWidth =>
+      _tableWidthFor(ImportFileTable.namePreferredWidth);
+
+  double _tableWidthFor(double nameWidth) =>
       2 * ImportFileTable._sidePadding +
       nameWidth +
       _fixedWidth +
@@ -548,7 +539,7 @@ class _TableLine extends StatelessWidget {
     required this.cell,
   });
 
-  final _ImportTableMetrics metrics;
+  final ImportTableMetrics metrics;
   final List<ImportColumn<Object?>> columns;
   final Widget Function(double width) toggle;
   final Widget? label;
@@ -574,7 +565,7 @@ class _TableLine extends StatelessWidget {
       SizedBox(
         width: metrics.modifiedWidth,
         child: Padding(
-          padding: const EdgeInsets.only(left: _ImportTableMetrics.gap),
+          padding: const EdgeInsets.only(left: ImportTableMetrics.gap),
           child: modified,
         ),
       ),
@@ -602,7 +593,7 @@ class _FileCells extends StatelessWidget {
     required this.ink,
   });
 
-  final _ImportTableMetrics metrics;
+  final ImportTableMetrics metrics;
   final ImportFileTable table;
   final ImportFileRow row;
   final Widget Function(double width) toggle;
@@ -788,23 +779,25 @@ class _ImportFileTableState extends State<ImportFileTable> {
     final theme = Theme.of(context);
     _selectedAsBuilt = _selected;
     _carried = null;
-    final metrics = _ImportTableMetrics.of(
-      context,
-      rows: widget.rows,
-      columns: widget.columns,
-    );
+    final metrics =
+        widget.metrics ??
+        ImportTableMetrics.of(
+          context,
+          rows: widget.rows,
+          columns: widget.columns,
+        );
     _rowHeight = metrics.rowHeight;
     // Below the width that keeps every column and a readable name, the
     // table scrolls sideways at that width instead of overflowing — the
     // media pool's rule for its own rows (R10-①). A long translation or a
     // large text scale is what brings it here.
     return OverflowScrollers(
-      minWidth: metrics.tableWidthFor(ImportFileTable.nameMinWidth),
+      minWidth: metrics.minimumWidth,
       child: _table(theme, metrics),
     );
   }
 
-  Widget _table(ThemeData theme, _ImportTableMetrics metrics) {
+  Widget _table(ThemeData theme, ImportTableMetrics metrics) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -859,7 +852,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
 
   /// [list] taking the rows let go on it in the bundles there
   /// ([_BundleDropList]), and panned while it carries them.
-  Widget _takingRows(_ImportTableMetrics metrics, Widget list) =>
+  Widget _takingRows(ImportTableMetrics metrics, Widget list) =>
       switch (widget.bundles) {
         null => list,
         final verbs => Builder(
@@ -948,7 +941,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
     ];
   }
 
-  Widget _headerCells(ThemeData theme, _ImportTableMetrics metrics) {
+  Widget _headerCells(ThemeData theme, ImportTableMetrics metrics) {
     final dim = _dimStyle(theme);
     final live = widget.enabled && widget.rows.isNotEmpty;
     return _TableLine(
@@ -991,7 +984,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
     );
   }
 
-  Widget _rowList(ThemeData theme, _ImportTableMetrics metrics) =>
+  Widget _rowList(ThemeData theme, ImportTableMetrics metrics) =>
       ListView.builder(
         controller: _scroll,
         padding: EdgeInsets.zero,
@@ -1003,7 +996,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
 
   Widget _fileRow(
     ThemeData theme,
-    _ImportTableMetrics metrics,
+    ImportTableMetrics metrics,
     ImportFileRow row,
   ) {
     final switched = widget.switchOf?.call(row.path);
@@ -1063,9 +1056,9 @@ class _ImportFileTableState extends State<ImportFileTable> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             ImportFileTable._sidePadding,
-            _ImportTableMetrics.rowPadV,
+            ImportTableMetrics.rowPadV,
             ImportFileTable._sidePadding,
-            _ImportTableMetrics.rowPadV,
+            ImportTableMetrics.rowPadV,
           ),
           child: cells,
         ),
@@ -1139,7 +1132,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
   Widget _switch(
     ImportFileRow row,
     ImportRowSwitch switched,
-    _ImportTableMetrics metrics,
+    ImportTableMetrics metrics,
     Iterable<String> targets,
   ) {
     final switchRows = widget.onSwitched;
@@ -1184,7 +1177,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
     );
   }
 
-  Widget _scrollbar(BoxConstraints constraints, _ImportTableMetrics metrics) =>
+  Widget _scrollbar(BoxConstraints constraints, ImportTableMetrics metrics) =>
       AppScrollbar(
         axis: Axis.vertical,
         offset: _scroll.hasClients ? _scroll.offset : 0,
@@ -1355,16 +1348,16 @@ class _OptionCell extends StatelessWidget {
                   BooleanDot(
                     value: value == true,
                     enabled: !locked && enabled,
-                    size: _ImportTableMetrics.dotSize,
+                    size: ImportTableMetrics.dotSize,
                   ),
-                  const SizedBox(width: _ImportTableMetrics.dotGap),
+                  const SizedBox(width: ImportTableMetrics.dotGap),
                   Text(column.cellWordOf(path), style: wordStyle),
                 ],
               )
             : Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: _ImportTableMetrics.chipPadH,
-                  vertical: _ImportTableMetrics.chipPadV,
+                  horizontal: ImportTableMetrics.chipPadH,
+                  vertical: ImportTableMetrics.chipPadV,
                 ),
                 decoration: _chipDecoration(theme, locked: locked),
                 // Cut where the column keeps a room and the row says more
@@ -1406,7 +1399,7 @@ class _OptionCell extends StatelessWidget {
         padding: EdgeInsets.symmetric(
           horizontal: column.keepsRoomFor == null
               ? 0
-              : _ImportTableMetrics.gap / 2,
+              : ImportTableMetrics.gap / 2,
         ),
         child: cell,
       ),

@@ -238,7 +238,7 @@ class _BundleCells extends StatelessWidget {
     required this.ink,
   });
 
-  final _ImportTableMetrics metrics;
+  final ImportTableMetrics metrics;
   final ImportFileTable table;
   final String path;
   final ImportBundleLine line;
@@ -300,7 +300,7 @@ class _BundleCells extends StatelessWidget {
   /// name can be longer than that.
   Widget _into(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(
-      horizontal: _ImportTableMetrics.chipPadH,
+      horizontal: ImportTableMetrics.chipPadH,
     ),
     child: EllipsisText(
       line.into,
@@ -441,9 +441,9 @@ class _BundleName extends StatelessWidget {
         onTap: silentPress(press),
         child: Container(
           padding: const EdgeInsets.only(
-            left: _ImportTableMetrics.chipPadH,
-            top: _ImportTableMetrics.chipPadV,
-            bottom: _ImportTableMetrics.chipPadV,
+            left: ImportTableMetrics.chipPadH,
+            top: ImportTableMetrics.chipPadV,
+            bottom: ImportTableMetrics.chipPadV,
           ),
           decoration: _chipDecoration(theme, locked: locked),
           child: Row(
