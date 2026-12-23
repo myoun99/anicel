@@ -14,6 +14,7 @@ use crate::kernels::shared::{Counted, built_here, put_built_here};
 use crate::submits::Submits;
 use crate::told::Listener;
 use crate::took::Took;
+use crate::uploads::{Recording, Uploads};
 use crate::{copy_out, fail, last_error, platform, put_last_error, take_last_error};
 
 /// How long a wait for the GPU is waited out before it is answered that the
@@ -112,6 +113,9 @@ pub struct Engine {
     /// The composite's work buffer, kept from one run to the next
     /// (kernels/composite's `Work`).
     pub(crate) work: crate::kernels::composite::Work,
+    /// The words a walk's passes and a show's draws read, kept so too
+    /// (`Work::of_words`).
+    pub(crate) plans: crate::kernels::composite::Work,
     /// The buffers a walk made for itself, kept for the next
     /// (kernels/composite's `Spares`).
     pub(crate) spares: crate::kernels::composite::Spares,
@@ -741,12 +745,14 @@ pub(crate) struct Queue {
     /// yet ([`Encoding`]) — submitted ahead of whatever is asked of the GPU
     /// next ([`Queue::flush_open`]).
     open: Arc<Mutex<Option<Open>>>,
+    /// The chunks what an encoder puts goes up through ([`Encoding::puts`]).
+    pub(crate) uploads: Uploads,
 }
 
 /// An encoder the bodies handed over unwaited encode on one after another
 /// ([`Encoding`]), as made at the line whose body opened it.
 struct Open {
-    encoder: wgpu::CommandEncoder,
+    recording: Recording,
     by: &'static Location<'static>,
 }
 
@@ -801,7 +807,7 @@ impl Queue {
         };
         #[cfg(test)]
         let thread = self.thread.number;
-        let (last, open) = (self.last.clone(), self.open.clone());
+        let (last, open, uploads) = (self.last.clone(), self.open.clone(), self.uploads.clone());
         self.waits_for_its_thread();
         let _ = self.thread.run(move || {
             // The tests' shared device waits here while a test's own is up
@@ -813,13 +819,14 @@ impl Queue {
             // in the same submit ([`Encoding`]) — ahead of its stamps: not
             // this submit's work.
             let open = open.lock().unwrap_or_else(PoisonError::into_inner).take();
-            let ahead = open.map(|Open { encoder, .. }| encoder.finish());
+            let (ahead, went) = open.map(|open| open.recording.finish()).unzip();
             let (buffers, stamps) = match &stamping {
                 Some((clock, _, device)) => clock.around(device, buffers, clocked.is_none()),
                 None => (buffers, None),
             };
             let index = queue.submit(ahead.into_iter().chain(buffers));
             *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(index);
+            uploads.come_back(went.unwrap_or_default());
             if let (Some(stamps), Some((clock, took, _))) = (stamps, stamping) {
                 if let Some(clocked) = &clocked {
                     clocked.stamped();
@@ -878,9 +885,22 @@ impl Queue {
             return;
         }
         let open = self.open.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(Open { encoder, by }) = open {
-            self.submitted(by, [encoder.finish()], None);
+        if let Some(Open { recording, by }) = open {
+            self.submits_recorded(by, recording, None);
         }
+    }
+
+    /// [`Self::submitted`] of `recording`, the chunks it copies from asked
+    /// back behind it ([`Uploads::come_back`]).
+    fn submits_recorded(
+        &self,
+        by: &'static Location<'static>,
+        recording: Recording,
+        clocked: Option<Arc<GpuTime>>,
+    ) {
+        let (commands, went) = recording.finish();
+        self.submitted(by, [commands], clocked);
+        self.uploads.come_back(went);
     }
 
     /// ⚠️A write of the queue's runs at the head of the next submit, ahead
@@ -976,7 +996,7 @@ impl Queue {
 pub(crate) struct Encoding<'a> {
     engine: &'a Engine,
     by: &'static Location<'static>,
-    encoder: Option<wgpu::CommandEncoder>,
+    recording: Option<Recording>,
     /// Whether it encodes on the bodies' shared encoder ([`Queue::open`]).
     shared: bool,
     /// Whether the encoder it holds came holding what bodies before it
@@ -1000,23 +1020,40 @@ impl<'a> Encoding<'a> {
     pub(crate) fn by(engine: &'a Engine, by: &'static Location<'static>) -> Self {
         let clocked = GPU_CLOCKED.with(|clocked| clocked.borrow().is_some());
         let shared = POSTED.get() && !engine.thread.took.timed() && !clocked;
-        Self { engine, by, encoder: None, shared, joined: false }
+        Self { engine, by, recording: None, shared, joined: false }
+    }
+
+    /// The engine it is of.
+    pub(crate) fn engine(&self) -> &'a Engine {
+        self.engine
     }
 
     /// The encoder the next part encodes on.
     pub(crate) fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
+        &mut self.recording().encoder
+    }
+
+    /// `bytes` on `onto` from its byte `at`, in this encoding's turn: what is
+    /// encoded after this reads them there, and what was before reads what
+    /// was there ([`Recording::puts`]).
+    pub(crate) fn puts(&mut self, onto: &wgpu::Buffer, at: u64, bytes: &[u8]) {
+        let engine = self.engine;
+        self.recording().puts((&engine.device(), &engine.queue.uploads), (onto, at), bytes);
+    }
+
+    fn recording(&mut self) -> &mut Recording {
         let (engine, shared, joined) = (self.engine, self.shared, &mut self.joined);
-        self.encoder.get_or_insert_with(|| {
+        self.recording.get_or_insert_with(|| {
             HOLDING.with(|holding| holding.set(holding.get() + 1));
             *joined = false;
             if shared {
                 SHARED_HELD.with(|held| held.set(held.get() + 1));
                 if let Some(open) = engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner).take() {
                     *joined = true;
-                    return open.encoder;
+                    return open.recording;
                 }
             }
-            engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default())
+            Recording::new(&engine.device())
         })
     }
 
@@ -1025,17 +1062,17 @@ impl<'a> Encoding<'a> {
     /// to the next of them, or to what asks the GPU first
     /// ([`Queue::flush_open`]).
     pub(crate) fn submit(&mut self) {
-        let Some(encoder) = self.let_go() else {
+        let Some(recording) = self.let_go() else {
             return;
         };
         let mut open = self.engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner);
         match (self.shared, open.is_none()) {
-            (true, true) => *open = Some(Open { encoder, by: self.by }),
+            (true, true) => *open = Some(Open { recording, by: self.by }),
             // Left by another as this one held its own — no body does:
             // what it left goes ahead of this one, in one submit.
             (true, false) | (false, _) => {
                 drop(open);
-                self.engine.queue.submit_by(self.by, [encoder.finish()]);
+                self.goes(recording);
             }
         }
     }
@@ -1048,23 +1085,28 @@ impl<'a> Encoding<'a> {
     /// None where another encoding on this thread holds parts: a submit
     /// now would run ahead of them ([`ahead_of_none`]).
     pub(crate) fn submit_now(&mut self) {
-        if self.encoder.is_none() || HOLDING.with(Cell::get) > 1 {
+        if self.recording.is_none() || HOLDING.with(Cell::get) > 1 {
             return;
         }
-        let Some(encoder) = self.let_go() else {
-            return;
-        };
-        self.engine.queue.submit_by(self.by, [encoder.finish()]);
+        if let Some(recording) = self.let_go() {
+            self.goes(recording);
+        }
+    }
+
+    /// Submits `recording`, as [`Queue::submit_by`] does.
+    fn goes(&self, recording: Recording) {
+        let clocked = GPU_CLOCKED.with(|clocked| clocked.borrow().clone());
+        self.engine.queue.submits_recorded(self.by, recording, clocked);
     }
 
     /// What is encoded so far, this encoding's no more.
-    fn let_go(&mut self) -> Option<wgpu::CommandEncoder> {
-        let encoder = self.encoder.take()?;
+    fn let_go(&mut self) -> Option<Recording> {
+        let recording = self.recording.take()?;
         HOLDING.with(|holding| holding.set(holding.get() - 1));
         if self.shared {
             SHARED_HELD.with(|held| held.set(held.get() - 1));
         }
-        Some(encoder)
+        Some(recording)
     }
 }
 
@@ -1080,10 +1122,10 @@ impl Drop for Encoding<'_> {
         match (std::thread::panicking(), self.joined) {
             (true, false) => drop(self.let_go()),
             (true, true) => {
-                if let Some(encoder) = self.let_go() {
+                if let Some(recording) = self.let_go() {
                     let mut open = self.engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner);
                     if open.is_none() {
-                        *open = Some(Open { encoder, by: self.by });
+                        *open = Some(Open { recording, by: self.by });
                     }
                 }
             }
@@ -1318,6 +1360,7 @@ impl Engine {
                 device: device.clone(),
                 last: Arc::default(),
                 open: Arc::default(),
+                uploads: Uploads::default(),
             },
             thread,
             polls,
@@ -1332,6 +1375,7 @@ impl Engine {
             bakes: false,
             pictures: Default::default(),
             work: Default::default(),
+            plans: Default::default(),
             spares,
             drawn_spares,
             refusals,
@@ -4687,8 +4731,8 @@ mod tests {
             assert!(held.is_ok(), "{handed_ahead}: the work ahead alone and its own, read in pairs: {held:?}");
         };
         let left_open = || {
-            let encoder = ahead.encoded(&engine);
-            *engine.queue.open.lock().expect("open") = Some(Open { encoder, by: Location::caller() });
+            let recording = ahead.encoded(&engine).into();
+            *engine.queue.open.lock().expect("open") = Some(Open { recording, by: Location::caller() });
         };
         short_of_alone("submitted ahead", &|| read(&heavy, &own));
         short_of_alone("left open, taken at its head", &|| read(&left_open, &own));
@@ -4706,8 +4750,8 @@ mod tests {
             let (left, own_there) = (ahead.clone(), small.clone());
             in_a_body(Box::new(move |engine| {
                 let flushed_then_own = || {
-                    let encoder = left.encoded(engine);
-                    *engine.queue.open.lock().expect("open") = Some(Open { encoder, by: Location::caller() });
+                    let recording = left.encoded(engine).into();
+                    *engine.queue.open.lock().expect("open") = Some(Open { recording, by: Location::caller() });
                     engine.queue.flush_open();
                     let mut encoding = Encoding::new(engine);
                     encoding.encoder().clear_buffer(&own_there, 0, None);
@@ -4912,7 +4956,7 @@ mod tests {
         let left = |into: &wgpu::Buffer| {
             let mut encoder = engine.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
             encoder.copy_buffer_to_buffer(&source, 0, into, 0, 8);
-            let open = Some(Open { encoder, by: Location::caller() });
+            let open = Some(Open { recording: encoder.into(), by: Location::caller() });
             *engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner) = open;
         };
 

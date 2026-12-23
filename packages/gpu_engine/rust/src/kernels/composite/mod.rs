@@ -71,6 +71,8 @@
 //! shown as a stack are the second with a row for each, mixed with the
 //! buffers, quadrilaterals and cuts between them in the same walk.
 
+#[cfg(test)]
+mod a_step_tests;
 pub(crate) mod abi;
 pub(crate) mod drawn;
 #[cfg(test)]
@@ -1502,20 +1504,44 @@ pub(crate) struct Work(Arc<Mutex<Option<wgpu::Buffer>>>);
 impl Work {
     /// A work buffer of `size` bytes at least.
     pub(crate) fn of(&self, engine: &Engine, size: u64) -> wgpu::Buffer {
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
+        self.holding(engine, ("work", size, usage))
+    }
+
+    /// The buffer kept, where it holds `size` bytes, or one made and kept
+    /// in its place.
+    fn holding(
+        &self,
+        engine: &Engine,
+        (label, size, usage): (&str, u64, wgpu::BufferUsages),
+    ) -> wgpu::Buffer {
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(work) = kept.as_ref().filter(|work| work.size() >= size) {
             return work.clone();
         }
         let work = engine.device().create_buffer(&wgpu::BufferDescriptor {
-            label: Some("work"),
+            label: Some(label),
             size,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_SRC
-                | wgpu::BufferUsages::COPY_DST,
+            usage,
             mapped_at_creation: false,
         });
         *kept = Some(work.clone());
         work
+    }
+
+    /// The buffer that holds `words` for what `encoding` encodes next, past
+    /// them whatever an earlier use left: put there in its turn
+    /// ([`Encoding::puts`]), so what it encoded before reads what it put
+    /// before.
+    ///
+    /// ↩️A buffer made filled at each walk and each show till 2026-12-24
+    /// (`uploads.rs` has what one costs).
+    pub(crate) fn of_words(&self, encoding: &mut Encoding, words: &[u8]) -> wgpu::Buffer {
+        let size = (words.len() as u64).next_power_of_two();
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST;
+        let plan = self.holding(encoding.engine(), ("plan", size, usage));
+        encoding.puts(&plan, 0, words);
+        plan
     }
 
     /// The buffer kept, let go: the next run makes its own.
@@ -2806,8 +2832,7 @@ impl Composite {
         let mut on_the_plan = Vec::new();
         let starts = passes_on_the_plan(engine, written.words.len() / 4, &mut on_the_plan, &pass_words);
         written.words.extend(le_bytes(&on_the_plan));
-        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM;
-        let steps = engine.filled("composite plan", &written.words, usage);
+        let steps = engine.plans.of_words(encoding, &written.words);
         let mut passes_words = starts.into_iter().zip(&pass_words);
         // A binding holds something, even where nothing waits.
         let work = engine.work.of(engine, size.max(16));

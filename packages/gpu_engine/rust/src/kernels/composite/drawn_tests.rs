@@ -5,6 +5,7 @@
 
 use super::abi::{
     gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
+    work_bytes,
 };
 use super::drawn::DrawStep;
 use super::screen::tests::{CANVAS, SCREEN, camera, composite_of, composite_on, laid, noise};
@@ -710,9 +711,13 @@ fn a_show_s_buffers_are_let_go_of_at_a_rest_and_given_back_with_the_idle_bytes()
     let steps = grouped(1, false);
     // SAFETY: the engine is live through every call.
     let idle = || idle_of(&engine);
-    let before = idle();
+    let before = idle() - work_bytes(&engine);
     drawn_on(&engine, &composite, &sheets, &steps, SCREEN);
-    assert_eq!(idle(), before + buffer_bytes(SCREEN), "counted among the bytes kept for no picture");
+    assert_eq!(
+        idle() - work_bytes(&engine),
+        before + buffer_bytes(SCREEN),
+        "counted among the bytes kept for no picture"
+    );
     // SAFETY: as above; the rest is waited for below.
     unsafe { gpu_engine_pictures_rest(&engine, Listener::of(told), numbered()) };
     engine.on_thread(|| ());
@@ -742,13 +747,15 @@ fn a_show_s_buffers_past_a_budget_are_given_back_and_what_fits_stays() {
     let shows = engine.drawn_spares.bytes();
     assert_eq!(shows, buffer_bytes(SCREEN), "the premise: a show's buffer kept");
     let pages = engine.pictures.idle_bytes();
-    let work = engine.work.bytes();
-    assert!(work > 0, "the premise: a work buffer kept");
+    let work = work_bytes(&engine);
+    assert!(engine.work.bytes() > 0, "the premise: a work buffer kept");
+    assert_eq!(work, engine.work.bytes() + engine.plans.bytes());
+    assert!(engine.plans.bytes() > 0, "and the buffer of a show's words");
     let budget = idle() - shows;
     // SAFETY: as above.
     unsafe { gpu_engine_pictures_give_back(&engine, budget) };
     assert_eq!(engine.drawn_spares.bytes(), 0, "past the budget by the show's: given back");
-    assert_eq!(engine.work.bytes(), work, "the work buffer fits what is left: kept");
+    assert_eq!(work_bytes(&engine), work, "the work buffer fits what is left: kept");
     assert_eq!(engine.pictures.idle_bytes(), pages, "no page given back: the pages fit");
     assert!(idle() <= budget, "within the budget");
 }

@@ -7,7 +7,7 @@
 use super::{Camera, Screen, ShowStep, affine, meets, row, show_screens};
 use crate::device::{Engine, gpu_engine_waits_here};
 use crate::kernels::blend::mode::NORMAL;
-use crate::kernels::composite::abi::{gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes};
+use crate::kernels::composite::abi::{gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, work_bytes};
 use crate::kernels::composite::kept::tests::{kept_bytes, kept_bytes_on, moved, rested, rested_on, resting};
 use crate::kernels::composite::kept::{self, Film, Kept, Tiles, plan};
 use crate::kernels::composite::tests::{Pool, Rig, picture_of, rig, surface, surface_on, texel};
@@ -463,7 +463,7 @@ fn an_engine_counts_what_no_picture_holds_and_gives_it_back() {
     };
     assert_eq!(idle(), 0);
     let (screen, first) = shown();
-    let (pages, work) = (made(), engine.work.bytes());
+    let (pages, work) = (made(), work_bytes(&engine));
     assert!(0 < work && work < engine.pictures.pages()[0].size(), "the premise");
     assert_eq!(idle(), pages - screen.bytes() + work);
     drop(screen);

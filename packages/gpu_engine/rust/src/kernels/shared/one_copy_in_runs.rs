@@ -17,7 +17,7 @@ const CALL: &str = concat!("copy_buffer_", "to_buffer(");
 const HOME: &str = "kernels/shared/copies.rs";
 
 /// The files that call it for one copy, each with what it copies.
-const LEDGER: [(&str, &str); 7] = [
+const LEDGER: [(&str, &str); 8] = [
     ("clock.rs", "the GPU's two stamps of a submit, to the buffer they are read off"),
     (
         "device.rs",
@@ -32,6 +32,7 @@ const LEDGER: [(&str, &str); 7] = [
         "the devices' turn's own test: a buffer whole to the one it reads",
     ),
     ("kernels/shared/paged.rs", "the rows of a selection a pass is given, one copy a pass"),
+    ("uploads.rs", "the words a body puts on a buffer in its turn, one copy a put, and its tests"),
 ];
 
 #[test]

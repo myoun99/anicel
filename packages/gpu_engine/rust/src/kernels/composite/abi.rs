@@ -2184,7 +2184,8 @@ pub extern "C" fn gpu_engine_kept_bytes() -> u64 {
 
 /// The bytes `engine` keeps for pictures that are no picture's: the slots
 /// nobody holds on the pages of their pool (kernels/pool's `Pictures`) —
-/// they stay made for the next picture — the composite's work buffer
+/// they stay made for the next picture — the composite's work buffer and
+/// the one its walks and shows read their words from
 /// ([`super::Work`]) and the buffers its composes run in and its shows
 /// are drawn through, kept from one to the next while a hand is at work
 /// and none at rest ([`super::Spares`]). For the memory census, which weighs each picture
@@ -2196,7 +2197,13 @@ pub extern "C" fn gpu_engine_kept_bytes() -> u64 {
 pub unsafe extern "C" fn gpu_engine_pictures_idle_bytes(engine: *const Engine) -> u64 {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    engine.pictures.idle_bytes() + engine.work.bytes() + spares_bytes(engine)
+    engine.pictures.idle_bytes() + work_bytes(engine) + spares_bytes(engine)
+}
+
+/// The bytes of the buffers `engine`'s walks and shows run in and read
+/// their words from, kept from one to the next ([`super::Work`]).
+pub(super) fn work_bytes(engine: &Engine) -> u64 {
+    engine.work.bytes() + engine.plans.bytes()
 }
 
 /// The bytes `engine`'s spares keep, a walk's and a show's
@@ -2239,7 +2246,7 @@ pub unsafe extern "C" fn gpu_engine_pictures_unowned_bytes(engine: *const Engine
 /// pages of their pool with every slot free, the last first
 /// (`Pictures::give_back`), then the buffers the last walk made for
 /// itself and the last show was drawn through ([`super::Spares`]) and
-/// then the composite's work buffer
+/// then the composite's work buffer and the one of its words
 /// ([`super::Work`]), each where what is left is still past it. All of it at a
 /// memory warning; where a budget moved, what lies past the room the
 /// budget has left — as the cels' pool keeps within its own
@@ -2253,13 +2260,14 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
     let engine = unsafe { &*engine };
     engine.on_thread(|| {
         engine.pictures.give_back(engine, most_idle);
-        let kept = || engine.pictures.idle_bytes() + engine.work.bytes() + spares_bytes(engine);
+        let kept = || engine.pictures.idle_bytes() + work_bytes(engine) + spares_bytes(engine);
         if kept() > most_idle {
             engine.spares.let_go();
             engine.drawn_spares.let_go();
         }
         if kept() > most_idle {
             engine.work.let_go();
+            engine.plans.let_go();
         }
     })
 }

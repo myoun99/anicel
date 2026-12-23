@@ -22,7 +22,7 @@ use std::{
 use super::Surface;
 #[cfg(windows)]
 use super::surface_format;
-use crate::device::{Engine, Sent, let_go_unwaited};
+use crate::device::{Encoding, Engine, Sent, let_go_unwaited};
 use crate::fail;
 #[cfg(windows)]
 use crate::kernels::composite::drawn::Floor;
@@ -201,13 +201,14 @@ impl Under {
             Success(next) | Suboptimal(next) => next,
             none => return fail(format!("the screen beneath the window has no picture to draw on: {none:?}")),
         };
-        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        encoder.copy_texture_to_texture(picture.as_image_copy(), next.texture.as_image_copy(), asked.0);
+        // With what drew the picture, in one submit ([`Encoding`]).
+        let mut encoding = Encoding::new(engine);
+        encoding.encoder().copy_texture_to_texture(picture.as_image_copy(), next.texture.as_image_copy(), asked.0);
         if self.floor.0 != asked.1 {
             self.floor = (asked.1, Floor::onto(engine, asked.1));
         }
-        self.floor.1.lie_under(engine, &mut encoder, &next.texture, floor)?;
-        engine.queue.submit([encoder.finish()]);
+        self.floor.1.lie_under(&mut encoding, &next.texture, floor)?;
+        encoding.submit();
         Some(next)
     }
 

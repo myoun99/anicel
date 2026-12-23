@@ -6,6 +6,7 @@
 
 use super::abi::{
     gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
+    work_bytes,
 };
 use crate::told::Listener;
 use crate::kernels::pool::folded_tests::{numbered, told};
@@ -538,13 +539,13 @@ fn a_screens_next_compose_takes_the_buffers_its_last_made() {
     assert_eq!(engine.spares.bytes(), kept);
     // SAFETY: the engine is live through every call.
     let idle = || unsafe { gpu_engine_pictures_idle_bytes(&engine) };
-    let (pages, work) = (engine.pictures.idle_bytes(), engine.work.bytes());
+    let (pages, work) = (engine.pictures.idle_bytes(), work_bytes(&engine));
     assert!(work > 0, "the premise");
     assert_eq!(idle(), pages + work + kept);
     // SAFETY: as above.
     unsafe { gpu_engine_pictures_give_back(&engine, idle() - 1) };
     assert_eq!(engine.spares.bytes(), 0, "given back");
-    assert_eq!(engine.work.bytes(), work, "before the work buffer");
+    assert_eq!(work_bytes(&engine), work, "before the work buffer");
     composed(&mut screen, &over);
     assert_eq!(engine.spares.bytes(), kept, "and made again by the next that runs one first");
 }

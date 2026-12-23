@@ -40,7 +40,7 @@ pub(crate) mod mix;
 pub(crate) mod stamp;
 pub(crate) mod stroke;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod pile_cost;
 
@@ -50,13 +50,13 @@ use std::panic::Location;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::blend::{BLEND_WGSL, mode};
 use crate::kernels::composite::TileAt;
 use mix::MixRun;
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, WIDE_WGSL, encode, passes_on_the_plan, pipeline,
+    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, WIDE_WGSL, encode_on, passes_on_the_plan, pipeline,
     range, runs, sixteen_bit, whole,
 };
 
@@ -551,7 +551,7 @@ impl Plans {
     /// words `more` makes of it; gives the buffer that holds it.
     fn write(
         &mut self,
-        engine: &Engine,
+        encoding: &mut Encoding,
         (tiles, written): (&[StrokeTile], &Written),
         dabs: &[Dab],
         paper: Option<&Paper>,
@@ -566,14 +566,12 @@ impl Plans {
         };
         let kept = kept_of(dabs, paper);
         let (buffer, plan) =
-            self.room(engine, &kept, planned_with_more, |plan| HEAD_WORDS + plan.frame.len())?;
-        // The head and the use's own words go from the plan's start, so one
-        // write sends both: a second write cost a pile 8 µs of some 107 to
-        // 129 (11-06, the main PC, by turns — wgpu makes a staging buffer a
-        // write).
+            self.room(encoding, &kept, planned_with_more, |plan| HEAD_WORDS + plan.frame.len())?;
+        // The head and the use's own words go from the plan's start: one
+        // copy brings both.
         let mut words = plan.head.to_vec();
         words.extend(&plan.frame);
-        engine.queue.write_buffer(buffer, 0, &bytes(&words));
+        encoding.puts(buffer, 0, &bytes(&words));
         Some(buffer)
     }
 
@@ -582,7 +580,8 @@ impl Plans {
     /// its first dab (`gpu_engine_stroke_place`).
     fn place(&mut self, engine: &Engine, textures: &[&Texture]) -> Option<()> {
         let kept: Vec<&Kept> = textures.iter().map(|texture| &texture.kept).collect();
-        self.room(engine, &kept, |_| Some(()), |()| HEAD_WORDS).map(drop)
+        let mut encoding = Encoding::new(engine);
+        self.room(&mut encoding, &kept, |_| Some(()), |()| HEAD_WORDS).map(drop)
     }
 
     /// Room for `kept` — textures, tables — and, from the start, a use's
@@ -600,11 +599,12 @@ impl Plans {
     #[track_caller]
     fn room<T>(
         &mut self,
-        engine: &Engine,
+        encoding: &mut Encoding,
         kept: &[&Kept],
         own: impl Fn(&HashMap<u64, u32>) -> Option<T>,
         length: impl Fn(&T) -> usize,
     ) -> Option<(&wgpu::Buffer, T)> {
+        let engine = encoding.engine();
         let mut placed = self.placed.clone();
         let mut floor = self.floor;
         let fits = match placing(kept, &mut placed, &mut floor) {
@@ -650,7 +650,7 @@ impl Plans {
         let buffer = self.buffer.as_ref()?;
         let (writing, wrote) = (engine.part_begun(), !fresh.is_empty());
         for kept in fresh {
-            laid(engine, &self.summing, buffer, placed[&kept.id], kept);
+            laid(encoding, &self.summing, buffer, placed[&kept.id], kept);
             #[cfg(test)]
             KEPT_WORDS.set(KEPT_WORDS.get() + kept.len());
         }
@@ -782,8 +782,9 @@ impl Dabs {
         let runs_at = Cell::new(Vec::new());
         let records = Cell::new(Vec::new());
         let walks = Cell::new(Vec::new());
+        let mut encoding = Encoding::new(engine);
         let mut plans = self.plans.held();
-        let plan = plans.write(engine, (tiles, written), dabs, paper, second, |plan| {
+        let plan = plans.write(&mut encoding, (tiles, written), dabs, paper, second, |plan| {
             let place = |&(dab, step): &(usize, u32)| (plan.record_at(dab) + COLOUR_AT, step);
             records.set(colours().map(place).collect());
             walks.set(plan.walks.clone());
@@ -795,6 +796,8 @@ impl Dabs {
         })?;
         let (runs_at, walks) = (runs_at.take(), walks.take());
         if let Some(mix) = mix {
+            // Its steps go in a submit of their own, and write on the plan.
+            encoding.submit();
             mix.mixes.run(engine, mix.mixing, mix.ground, Some((plan, &records.take())))?;
         }
         let dispatches: Vec<Encoded> = runs
@@ -823,7 +826,7 @@ impl Dabs {
                 Some(Encoded { pipeline: &way.pipeline, bound, groups })
             })
             .collect();
-        encode(engine, &dispatches);
+        encode_on(engine, encoding.encoder(), &dispatches);
         Some(())
     }
 }
@@ -890,19 +893,19 @@ fn bytes(words: &[u32]) -> Vec<u8> {
 /// or a tip's table and picture summed there from its alphas by `summing`
 /// (summed.wgsl): along the rows — a workgroup a row, and the picture's
 /// words 256 a workgroup past them —, then down the columns, a workgroup a
-/// column. Submitted ahead of the pile that reads them, which the queue
-/// then runs after.
-fn laid(engine: &Engine, summing: &[wgpu::ComputePipeline; 2], buffer: &wgpu::Buffer, at: u32, kept: &Kept) {
+/// column. Encoded ahead of the pile that reads them.
+fn laid(encoding: &mut Encoding, summing: &[wgpu::ComputePipeline; 2], buffer: &wgpu::Buffer, at: u32, kept: &Kept) {
     match &kept.words {
-        Words::Written(words) => engine.queue.write_buffer(buffer, u64::from(at) * 4, &bytes(words)),
+        Words::Written(words) => encoding.puts(buffer, u64::from(at) * 4, &bytes(words)),
         Words::Summed { alphas, side } => {
             let picture = picture_words(*side as usize + 5) as u32;
             let mut tip = bytes(&[at, *side, picture, 0]);
             tip.extend_from_slice(alphas);
+            let engine = encoding.engine();
             let tip = engine.filled("summed tip", &tip, wgpu::BufferUsages::STORAGE);
             let [rows, columns] = summing;
             let along = side + 1 + picture.div_ceil(256);
-            encode(engine, &[
+            encode_on(engine, encoding.encoder(), &[
                 Encoded { pipeline: rows, bound: whole(&[(0, buffer), (1, &tip)]), groups: (along, 1, 1) },
                 Encoded { pipeline: columns, bound: whole(&[(0, buffer), (1, &tip)]), groups: (*side, 1, 1) },
             ]);

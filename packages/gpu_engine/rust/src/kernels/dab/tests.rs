@@ -296,12 +296,12 @@ fn ramp() -> (Table, Table) {
 }
 
 /// `entries` as the table a dab reads through.
-pub(super) fn table(entries: &[f64]) -> Table {
+pub(crate) fn table(entries: &[f64]) -> Table {
     Table::of(entries).expect("a table")
 }
 
 /// A profile along the radius, 16 entries a pixel.
-pub(super) fn radial<'a>(
+pub(crate) fn radial<'a>(
     coverage: &'a Table,
     pile: &'a Table,
     reach: f64,
@@ -312,7 +312,7 @@ pub(super) fn radial<'a>(
 
 /// A round dab at `centre` over its radius's box, as the app gives it
 /// (`dirtyRegionForBrushDab`) — the radius half a pixel inside the reach.
-pub(super) fn round<'a>(profile: &'a RoundProfile<'a>, centre: [f64; 2]) -> Dab<'a> {
+pub(crate) fn round<'a>(profile: &'a RoundProfile<'a>, centre: [f64; 2]) -> Dab<'a> {
     let radius = profile.reach - 0.5;
     let [cx, cy] = centre;
     Dab {

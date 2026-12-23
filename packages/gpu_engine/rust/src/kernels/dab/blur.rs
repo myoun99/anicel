@@ -30,7 +30,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{Dab, KeptPlans, Paper, StrokeTile, TILE, Written, of_pages, on_pages};
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::composite::{Composite, Composited, TILE_TEXELS, TileSet};
@@ -587,9 +587,10 @@ impl Blurs {
             planned.push(Planned::InTurn(index..index + 1));
         }
         let steps_at = Cell::new(Vec::new());
+        let mut encoding = Encoding::new(engine);
         let mut plans = self.plans.held();
         // A blur's walk reads no tile's walked workgroups (blur.wgsl).
-        let plan = plans.write(engine, (tiles, &Written::new()), &white, paper, None, |plan| {
+        let plan = plans.write(&mut encoding, (tiles, &Written::new()), &white, paper, None, |plan| {
             let mut words = Vec::new();
             for (index, window) in windows.iter().enumerate() {
                 words.extend([
@@ -627,6 +628,7 @@ impl Blurs {
             Some(words)
         });
         let plan = plan?;
+        encoding.submit();
         let steps_at = steps_at.take();
         let (between, second) = (self.between.as_ref()?, self.second.as_ref());
         let dispatches: Vec<Encoded> = planned

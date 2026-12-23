@@ -27,6 +27,7 @@ mod screen_reads;
 mod submits;
 mod took;
 mod told;
+mod uploads;
 #[cfg(test)]
 mod testing;
 

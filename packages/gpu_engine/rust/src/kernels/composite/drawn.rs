@@ -28,7 +28,7 @@ use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::shared::{
     CEILING, COVER_WGSL, ISQRT_WGSL, PREMULTIPLY_WGSL, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL,
-    kept_or_made, render_pipeline, storage_format, words_buffer,
+    kept_or_made, le_bytes, render_pipeline, storage_format,
 };
 
 use super::screen::{Camera, affine};
@@ -222,7 +222,7 @@ impl Drawn {
         let segments = segments(steps)?;
         let onto = self.pipelines(engine, target.format())?;
         let buffered = if segments.len() > 1 { Some(self.pipelines(engine, BUFFER)?) } else { None };
-        let records = records(engine, sheets, steps)?;
+        let records = records(encoding, sheets, steps)?;
         // This show is the compose of the buffers it takes: what it did not
         // take of those kept is let go of as it ends (spares.rs) — after
         // its own are back, as they are let go of before it.
@@ -304,19 +304,14 @@ impl Floor {
         Self(render_pipeline(engine, &SOURCES, ("cover", "drawn_quad"), format, under))
     }
 
-    /// `paint` under all `target` holds, encoded on `encoder`.
-    pub(crate) fn lie_under(
-        &self,
-        engine: &Engine,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::Texture,
-        paint: Paint,
-    ) -> Option<()> {
+    /// `paint` under all `target` holds, encoded on `encoding`.
+    pub(crate) fn lie_under(&self, encoding: &mut Encoding, target: &wgpu::Texture, paint: Paint) -> Option<()> {
+        let engine = encoding.engine();
         // A surface's sides are far within Outline::REACH.
         let [right, bottom] = [target.width(), target.height()].map(|side| (side * 256) as i32);
         let outline = Outline::new([[0, 0], [right, 0], [right, bottom], [0, bottom]])?;
-        let records = records(engine, &[], &[DrawStep::Quad { paint, outline }])?;
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        let records = records(encoding, &[], &[DrawStep::Quad { paint, outline }])?;
+        let mut pass = encoding.encoder().begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("floor drawn"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &target.create_view(&wgpu::TextureViewDescriptor::default()),
@@ -433,14 +428,15 @@ fn made_buffer(engine: &Engine, width: u32, height: u32) -> wgpu::Texture {
 
 /// Every step's record in one buffer, each at an offset the device binds
 /// (drawn.wgsl's `plan`), and the stride between them.
-fn records(engine: &Engine, sheets: &[&Sheet], steps: &[DrawStep]) -> Option<(wgpu::Buffer, u64)> {
+fn records(encoding: &mut Encoding, sheets: &[&Sheet], steps: &[DrawStep]) -> Option<(wgpu::Buffer, u64)> {
+    let engine = encoding.engine();
     let align = u64::from(engine.device().limits().min_storage_buffer_offset_alignment);
     let stride = RECORD_BYTES.next_multiple_of(align);
     let mut words = vec![0u32; steps.len().max(1) * (stride / 4) as usize];
     for (record, step) in words.chunks_exact_mut((stride / 4) as usize).zip(steps) {
         record[..RECORD_WORDS].copy_from_slice(&record_of(sheets, step)?);
     }
-    Some((words_buffer(engine, "screen drawn", &words, wgpu::BufferUsages::STORAGE), stride))
+    Some((engine.plans.of_words(encoding, &le_bytes(&words)), stride))
 }
 
 /// A step's record (drawn.wgsl): a quadrilateral's or a cut's step and
