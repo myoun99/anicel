@@ -98,6 +98,21 @@ void main() {
     expect(AppFile.readAsBytesSync(path), hasLength(66));
   });
 
+  // A whole save reads a cel of this size for each it keeps, and took half
+  // as long again while the list was filled a room at a time.
+  test('a list as long as a cel is read in one go', () {
+    AppFile.writeAsBytesSync(path, Uint8List(440 * 1024)..last = 7);
+    final file = AppFile.openSync(path);
+    addTearDown(file.closeSync);
+    var reads = 0;
+    AppFile.debugWaitsHere = (_) => reads += 1;
+    addTearDown(() => AppFile.debugWaitsHere = null);
+    expect(file.readSync(440 * 1024).last, 7);
+    expect(reads, 1);
+    expect(file.readAtSync(1024, 440 * 1024), hasLength(439 * 1024));
+    expect(reads, 2);
+  });
+
   // A file the OS writes as it is read says it has none.
   test('a file longer than it says is read whole', () {
     const says = '/proc/version';

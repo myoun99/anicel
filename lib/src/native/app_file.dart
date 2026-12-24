@@ -148,13 +148,12 @@ final class AppFile implements Finalizable {
   /// The bytes of the file at [path], whole.
   static Uint8List readAsBytesSync(String path) =>
       _whole(path, FileMode.read, (file) {
-        final read = Uint8List(file.lengthSync());
-        final length = file.readIntoSync(read);
+        final length = file.lengthSync();
+        final read = file.readSync(length);
         // A file the OS writes as it is read — Linux's of a device — says it
         // has none.
-        if (length < read.length || read.isEmpty) {
-          final rest = BytesBuilder()
-            ..add(Uint8List.sublistView(read, 0, length));
+        if (read.length < length || length == 0) {
+          final rest = BytesBuilder()..add(read);
           for (var more = file.readSync(_room); more.isNotEmpty;) {
             rest.add(more);
             more = file.readSync(_room);
@@ -216,7 +215,8 @@ final class AppFile implements Finalizable {
   ];
 
   /// How much of a list is read or written at once: its bytes pass through
-  /// a block of no heap's, and it is this large.
+  /// a block of no heap's, and it is this large. A list read as large or
+  /// larger is that block itself ([_listed]).
   ///
   /// 🔬200 MB a MiB at a time, by turns, twelve rounds on the main PC while
   /// others tested (2026-12-25), the median: read 172 ms (`dart:io` 192, by
@@ -276,15 +276,10 @@ final class AppFile implements Finalizable {
 
   /// Up to [count] bytes from [offset] on, wherever its place is — which is
   /// not to be asked after.
-  Uint8List readAtSync(int offset, int count) => _upTo(
+  Uint8List readAtSync(int offset, int count) => _listed(
     count,
-    (list) => _intoList(
-      list,
-      0,
-      count,
-      (room, at, length) =>
-          readAtThrough(address, offset + at, room, length, path: path),
-    ),
+    (into, at, length) =>
+        readAtThrough(address, offset + at, into, length, path: path),
   );
 
   int readIntoSync(List<int> buffer, [int start = 0, int? end]) => _intoList(
@@ -340,13 +335,37 @@ final class AppFile implements Finalizable {
     }
   }
 
-  Uint8List readSync(int count) => _upTo(count, readIntoSync);
+  Uint8List readSync(int count) =>
+      _listed(count, (into, _, length) => readIntoBlockSync(into, length));
 
-  static Uint8List _upTo(int count, int Function(Uint8List list) reads) {
-    final list = Uint8List(count);
-    final read = reads(list);
-    return read == count ? list : Uint8List.sublistView(list, 0, read);
+  /// The up to [count] bytes [reads] reads, as a list of their own.
+  ///
+  /// 🔬Read into the very block the list then is, from [_room] on: 440 KiB,
+  /// a cel's, 448 times, the median of four (main PC, 2026-12-25) 251 ms
+  /// (`dart:io` 307, through the room 449 — and a whole save of a heavy
+  /// project took half as long again). Of 4 KiB, 20,000 times: 213, 212 and
+  /// 141.
+  static Uint8List _listed(
+    int count,
+    int Function(Pointer<Uint8> into, int at, int length) reads,
+  ) {
+    if (count < _room) {
+      final list = Uint8List(count);
+      return _upTo(_intoList(list, 0, count, reads), list);
+    }
+    final block = malloc<Uint8>(count);
+    final int read;
+    try {
+      read = reads(block, 0, count);
+    } on Object {
+      malloc.free(block);
+      rethrow;
+    }
+    return _upTo(read, block.asTypedList(count, finalizer: malloc.nativeFree));
   }
+
+  static Uint8List _upTo(int read, Uint8List list) =>
+      read == list.length ? list : Uint8List.sublistView(list, 0, read);
 
   int positionSync() => _answered(_place(_held), 'position');
 
