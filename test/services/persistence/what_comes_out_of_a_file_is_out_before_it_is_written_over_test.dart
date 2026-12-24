@@ -262,6 +262,18 @@ void main() {
       expect(tile.pixels, pixelsOf(4));
     });
 
+    test('🚨cut short within it, and no slot of it on the engine: refused, '
+        'not read short', () async {
+      OpenProjectFile.instance.hold(path);
+      drawnOnWhileTheFileIsSlow('f');
+      File(path).writeAsBytesSync(File(path).readAsBytesSync().sublist(0, 64));
+      engine.slots = false;
+
+      expect(() => tile.pixels, throwsA(isA<CelUnreadableNow>()));
+      theFileAnswers.complete();
+      await store.drainTiering();
+    });
+
     test('🚨put there by somebody else, is not read for it: the file is the '
         'one the session held, whatever has its name — and its project '
         'closed meanwhile', () async {
