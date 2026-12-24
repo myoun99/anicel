@@ -252,6 +252,142 @@ void main() {
       expect(source.keptBytesHeldOn, 0);
       expect(source.coldBakedBytes, 0);
     });
+
+    // 저장 2026-12-24, the Surface: four cuts pasted, their source closed,
+    // the project they were pasted in saved — 144 MB in the run's room till
+    // the app was closed (card the-bytes-held-for-a-pasted-cel-are-let-go-
+    // late).
+    group('once the cel pasted of it is kept', () {
+      final g = named('g');
+      late int empty;
+      late BitmapSurface pasted;
+
+      setUp(() {
+        empty = filesInTheRoom();
+        pasted = copied();
+        other.storeBakedSurface(g, pasted);
+      });
+
+      Future<void> sourceClosed() async {
+        source.dispose();
+        await source.drainTiering();
+      }
+
+      Future<void> rested() async {
+        final asked = engine.restsAsked;
+        expect(asked, isPositive, reason: 'nothing else would bring one');
+        other.letGoOfBytesTheEngineHolds();
+        await ScratchFile.lettingGo;
+      }
+
+      void nothingIsHeldFor() {
+        expect(source.keptBytesHeldOn, 0);
+        expect(filesInTheRoom(), lessThanOrEqualTo(empty));
+        slotsGone();
+        readsWhole(pasted);
+      }
+
+      test('🚨saved after its source was closed, the room lets go of it and '
+          'its tiles read its own file', () async {
+        await sourceClosed();
+        await rested();
+        expect(source.keptBytesHeldOn, 1, reason: '⛔premise: not saved yet');
+
+        engine.restsAsked = 0;
+        keepAsASaveDoes(other, {g: cel(4, 5)});
+        await rested();
+
+        nothingIsHeldFor();
+      });
+
+      test('🚨saved before its source is closed, likewise', () async {
+        keepAsASaveDoes(other, {g: cel(4, 5)});
+        engine.restsAsked = 0;
+        await sourceClosed();
+        await rested();
+
+        nothingIsHeldFor();
+      });
+
+      test('🚨drawn on after, what its tiles read is held on by its own '
+          'store: the picture and the step back over it', () async {
+        await sourceClosed();
+        keepAsASaveDoes(other, {g: cel(4, 5)});
+        await rested();
+        expect(source.keptBytesHeldOn, 0, reason: '⛔premise');
+
+        other.storeBakedSurface(
+          g,
+          pasted.copyWith(
+            tiles: {left: inked(9), right: pasted.tiles[right]!},
+          ),
+        );
+        await other.drainTiering();
+        slotsGone();
+
+        final now = other.hotBakedSurfaceOrNull(g)!;
+        expect(now.tiles[left]!.pixels, pixelsOf(9));
+        expect(now.tiles[right]!.pixels, pixelsOf(5));
+        readsWhole(pasted);
+      });
+
+      test('🚨its own project closed after, a clipboard\'s picture reads '
+          'still', () async {
+        await sourceClosed();
+        keepAsASaveDoes(other, {g: cel(4, 5)});
+        await rested();
+
+        other.dispose();
+        await other.drainTiering();
+        slotsGone();
+
+        readsWhole(pasted);
+      });
+
+      test('🚨pasted twice and one drawn on, the other is what keeps it',
+          () async {
+        final h = named('h');
+        other.storeBakedSurface(h, pasted);
+        await sourceClosed();
+        other.storeBakedSurface(
+          h,
+          pasted.copyWith(tiles: {left: inked(9), right: pasted.tiles[right]!}),
+        );
+        keepAsASaveDoes(other, {g: cel(4, 5), h: cel(9, 5)});
+        await rested();
+
+        nothingIsHeldFor();
+      });
+
+      test('⛔not while a tile of it waits that no kept cel shows', () async {
+        await sourceClosed();
+        other.storeBakedSurface(
+          g,
+          pasted.copyWith(tiles: {left: inked(9), right: pasted.tiles[right]!}),
+        );
+        keepAsASaveDoes(other, {g: cel(9, 5)});
+        await rested();
+
+        expect(source.keptBytesHeldOn, 1);
+        slotsGone();
+        readsWhole(pasted);
+      });
+
+      test('⛔nor by a cel kept at another size', () async {
+        const wider = CanvasSize(
+          width: 3 * defaultCelTileSize,
+          height: defaultCelTileSize,
+        );
+        await sourceClosed();
+        other.storeBakedSurface(g, pasted.copyWith(canvasSize: wider));
+        keepAsASaveDoes(other, {g: cel(4, 5).copyWith(canvasSize: wider)});
+        await rested();
+
+        expect(source.keptBytesHeldOn, 1);
+        slotsGone();
+        readsWhole(pasted);
+      });
+    });
   }
 
   // What a paste saved is safe by in a build that holds nothing on: the

@@ -1682,13 +1682,8 @@ class BrushFrameStore {
         _letTheAheadGo(key);
       }
     }
-    _letGoOfHeldBytes();
-    for (final closed in _closedHoldingOn.toList()) {
-      closed._letGoOfHeldBytes();
-      if (closed._heldOn.isEmpty) {
-        _closedHoldingOn.remove(closed);
-      }
-    }
+    _letGoOfHeldBytes(takenOver: (from) => _takesOver(from.key, from));
+    _letTheClosedLetGo();
     for (final key in _bakedSurfaces.keys.toList()) {
       final hot = _withWhatARestLetsGo(key);
       if (hot != null) {
@@ -1777,8 +1772,11 @@ class BrushFrameStore {
   /// 15.2 MiB of the cels thawed once the playback had stopped stayed
   /// through the seconds of rest after it — a rest is asked for by what
   /// is stored or landed on the engine, and nothing was.
+  ///
+  /// So is one where a closed store holds bytes on still: [key], kept from
+  /// here on, may be what was pasted of it ([_letTheClosedLetGo]).
   void _aRestLetsItsBytesGo(BrushFrameKey key) {
-    if (_withWhatARestLetsGo(key) != null) {
+    if (_withWhatARestLetsGo(key) != null || _closedHoldingOn.isNotEmpty) {
       _celShells.restBeforeLong();
     }
   }
@@ -2050,35 +2048,86 @@ class BrushFrameStore {
   /// shell's for as long as the engine holds them, and each edit after
   /// would leave one more whole cel in the room behind them.
   ///
+  /// Which cel that is, [takenOver] asks: this store's own of that name —
+  /// or, its project closed, one another store has ([_letTheClosedLetGo]).
+  void _letGoOfHeldBytes({
+    required bool Function(_KeptBytes from) takenOver,
+  }) {
+    for (final from in [..._heldOn]) {
+      if (!from.tiles.any(_waits) || takenOver(from)) {
+        _letGoOfHeld(from);
+      }
+    }
+  }
+
+  /// Whether [key]'s cel, kept here, shows every tile of [from] that waits,
+  /// each at its place: they read what it is kept as from here on, and go
+  /// where that goes, as its own do ([_KeptBytes.follows]).
+  ///
   /// ⚠️A HOT CEL THAT IS KEPT SHOWS WHAT IT IS KEPT AS (every door its
   /// pixels change by ends that, [_letTheKeptGo]), and a shell the
   /// looks keep under the very ref it is kept by ([_shells]) too: a
   /// tile either holds at its place is a tile of those bytes. ⛔Not
   /// while one a step back holds waits: its place is another tile's
-  /// now.
-  void _letGoOfHeldBytes() {
-    for (final from in [..._heldOn]) {
-      if (!from.tiles.any(_waits)) {
-        _letGoOfHeld(from);
-        continue;
+  /// now. ⛔Nor of a cel kept at another size: a tile is read again at the
+  /// size it was made a shell's at ([_readAgain]).
+  bool _takesOver(BrushFrameKey key, _KeptBytes from) {
+    final now = _showsWhatItIsKeptAs(key);
+    if (now == null ||
+        _kept(key)?.ref.canvasSize != from.held?.canvasSize ||
+        !from.tiles.every((taken) {
+          final tile = _waiting(taken);
+          return tile == null || identical(now.tiles[taken.at], tile);
+        })) {
+      return false;
+    }
+    final kept = _keptBytesOf(key);
+    final written = Set<BitmapTile>.identity()
+      ..addAll(kept.tiles.map((each) => each.tile.target).nonNulls);
+    kept.tiles.addAll([
+      for (final taken in from.tiles)
+        if (_waiting(taken) case final tile? when written.add(tile)) taken,
+    ]);
+    from.follows = kept;
+    return true;
+  }
+
+  /// 🚨WHAT A CLOSED STORE HOLDS ON ([_closedHoldingOn]) GOES ONCE A CEL OF
+  /// THIS ONE, KEPT, SHOWS IT: pasted here and saved, a picture is in this
+  /// project's own file. ↩️A closed store asked its own cels alone, and has
+  /// none: every cel pasted out of it lay in the run's room till the app
+  /// was closed, its own file beside it (저장 2026-12-24 on the Surface, 542
+  /// cels of four cuts: 144 MB — card the-bytes-held-for-a-pasted-cel-are-
+  /// let-go-late).
+  ///
+  /// ⛔Asked only of what may go, never of what must stay (관제 2026-12-23,
+  /// [_letGoOfEveryCel]): a store that rests no more leaves the bytes lying
+  /// longer, and no picture without them.
+  void _letTheClosedLetGo() {
+    if (_closedHoldingOn.isEmpty) {
+      return;
+    }
+    final showing = Map<BitmapTile, List<BrushFrameKey>>.identity();
+    for (final key in {..._bakedSurfaces.keys, ..._shells.keys}) {
+      for (final tile
+          in _showsWhatItIsKeptAs(key)?.tiles.values ??
+              const Iterable<BitmapTile>.empty()) {
+        if (tile.isCopied) {
+          (showing[tile] ??= []).add(key);
+        }
       }
-      final now = _showsWhatItIsKeptAs(from.key);
-      if (now == null ||
-          !from.tiles.every((taken) {
-            final tile = _waiting(taken);
-            return tile == null || identical(now.tiles[taken.at], tile);
-          })) {
-        continue;
+    }
+    for (final closed in _closedHoldingOn.toList()) {
+      closed._letGoOfHeldBytes(
+        takenOver: (from) {
+          final waiting = from.tiles.map(_waiting).nonNulls.first;
+          return showing[waiting]?.any((key) => _takesOver(key, from)) ??
+              false;
+        },
+      );
+      if (closed._heldOn.isEmpty) {
+        _closedHoldingOn.remove(closed);
       }
-      final kept = _keptBytesOf(from.key);
-      final written = Set<BitmapTile>.identity()
-        ..addAll(kept.tiles.map((each) => each.tile.target).nonNulls);
-      kept.tiles.addAll([
-        for (final taken in from.tiles)
-          if (_waiting(taken) case final tile? when written.add(tile)) taken,
-      ]);
-      from.follows = kept;
-      _letGoOfHeld(from);
     }
   }
 
@@ -2744,7 +2793,7 @@ class BrushFrameStore {
   /// it is kept as now
   /// (`what_a_cel_is_kept_as_goes_through_one_door_test.dart`).
   _KeptBytes _keptBytesOf(BrushFrameKey key) =>
-      _keptBytes[key] ??= _KeptBytes(key);
+      _keptBytes[key] ??= _KeptBytes(this, key);
 
   /// A cel's pixels at [canvasSize] as [from] keeps them, read again for
   /// a shell's tile whose slot the engine let go ([CelShells]) — decoded
@@ -2761,8 +2810,13 @@ class BrushFrameStore {
   /// held threw 「a shell of a cel that has moved on was read」 out of a
   /// frame's weighing, unheard, and out of a stroke, the stroke gone with
   /// no word (검증/서피스 12-18 16:24).
-  BitmapSurface _readAgain(_KeptBytes from, CanvasSize canvasSize) {
-    from = from.read;
+  static BitmapSurface _readAgain(_KeptBytes from, CanvasSize canvasSize) {
+    final read = from.read;
+    return read.store._readKept(read, canvasSize);
+  }
+
+  /// [_readAgain] of [from], this store's own.
+  BitmapSurface _readKept(_KeptBytes from, CanvasSize canvasSize) {
     final held = from.held;
     final surface = held != null
         ? _readHeldOrRefused(from.key, held)
@@ -3451,6 +3505,8 @@ class BrushFrameStore {
     setLinkResolver(null);
     if (_heldOn.isNotEmpty) {
       _closedHoldingOn.add(this);
+      // Of a store still open, which may keep it already.
+      _celShells.restBeforeLong();
     }
     _refusedNowMoved.dispose();
   }
@@ -5298,7 +5354,11 @@ typedef _StretchHeld =
 /// shell's tiles are made to read stays theirs: what the cel is kept as
 /// after is another's.
 final class _KeptBytes {
-  _KeptBytes(this.key);
+  _KeptBytes(this.store, this.key);
+
+  /// The store whose cel it is: another's than the tiles' that came to read
+  /// it, where a cel was pasted ([BrushFrameStore._letTheClosedLetGo]).
+  final BrushFrameStore store;
 
   /// The cel, by the name it has now: a cel renamed takes it along
   /// ([BrushFrameStore._keptMoves]).
