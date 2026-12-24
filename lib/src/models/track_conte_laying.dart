@@ -267,7 +267,8 @@ Track trackWithItsConteLaid(
   Track track, {
   required Cut? Function(CutId cutId) settledCut,
 }) {
-  if (track.cuts.every((cut) => identical(_laidFrom[cut], track.conte))) {
+  if (track.cuts.every((cut) => identical(_laidFrom[cut], track.conte)) &&
+      _isHeld(track)) {
     return track;
   }
   final contes = [
@@ -317,6 +318,17 @@ Track trackWithItsConteLaid(
       cuts.indexed.any((entry) => !identical(entry.$2, track.cuts[entry.$1]));
   return changed ? track.copyWith(conte: laid, cuts: cuts) : track;
 }
+
+/// Whether a cut of [track] has a conte to wear its structure — or it has
+/// none to wear.
+///
+/// ↩️Not asked: the last cut with a conte deleted left cuts that say
+/// nothing of a structure, each laid from it, and it stayed — the next
+/// conte made was born with the gone one's name, and with its eye shut (card
+/// `the-contes-structure-outlives-the-last-cut-that-wore-it`, 검증/메인PC
+/// 2026-12-24).
+bool _isHeld(Track track) =>
+    track.conte.isEmpty || track.cuts.any((cut) => conteBaseOf(cut) != null);
 
 /// [track] once no cut of it has a conte: rule 3 with no conte left to hold
 /// a row of the structure — it goes, and no row keeps a key outside a

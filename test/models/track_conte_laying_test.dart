@@ -589,6 +589,49 @@ void main() {
       expect(write(none, settled: before).conte, TrackConte.none);
     });
 
+    // 🐛card the-contes-structure-outlives-the-last-cut-that-wore-it
+    // (검증/메인PC 2026-12-24).
+    test('nor does it outlive the last cut that wore it: the next conte is '
+        'born as it is made', () {
+      final before = write(
+        trackOf([
+          cutOf('a', [
+            conte('a').copyWith(name: 'Story', isVisible: false),
+            rider('a', 'x', name: 'X'),
+          ]),
+          cutOf('b', [cel('b')]),
+        ]),
+      );
+      expect(before.conte.base?.name, 'Story', reason: '⛔premise');
+
+      final gone = write(
+        before.copyWith(cuts: [cutIn(before, 'b')]),
+        settled: before,
+      );
+      expect(gone.conte, TrackConte.none);
+      expect(identical(cutIn(gone, 'b'), cutIn(before, 'b')), isTrue);
+
+      final made = write(
+        edited(gone, 'b', (layers) => [...layers, conte('b')]),
+        settled: gone,
+      );
+      expect(conteOf(made, 'b'), ['Conte']);
+      expect(rowOf(made, 'b', 'Conte').isVisible, isTrue);
+
+      // The cut put back, as its delete's undo does, wears what it wore.
+      final back = write(
+        gone.copyWith(cuts: before.cuts),
+        settled: gone,
+      );
+      expect(back, before);
+
+      // And with no cut left at all.
+      expect(
+        write(before.copyWith(cuts: const []), settled: before).conte,
+        TrackConte.none,
+      );
+    });
+
     test('and a row that rode the last conte names no row of it any more', () {
       final before = write(
         trackOf([
