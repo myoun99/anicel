@@ -277,9 +277,7 @@ void main() {
       await tester.pumpAndSettle();
       expectOnTheStrip('let go there');
       expect(barOf(tester).place, const BrushBarPlace.strip());
-      final atTheEnd = tester.getRect(
-        inStrip('brush-tool-pressure-opacity'),
-      );
+      final atTheEnd = tester.getRect(inStrip('top-strip-opacity-bar'));
       expect(atTheEnd.right, closeTo(shown.right, 0.5));
       expect(strip.right - atTheEnd.right, lessThan(12));
 

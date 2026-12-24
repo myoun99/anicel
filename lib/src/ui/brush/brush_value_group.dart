@@ -624,8 +624,8 @@ class BrushBlendModeButton extends StatelessWidget {
 }
 
 /// The brush's values in one row, lying: its blend, a rule, its size and its
-/// opacity, each bar with its curve after it — the top strip's, and the bar
-/// lying on the canvas's top and bottom edges ([BrushValuesPill]).
+/// opacity — the top strip's, and the bar lying on the canvas's top and
+/// bottom edges ([BrushValuesPill]).
 class BrushValuesRow extends StatelessWidget {
   const BrushValuesRow({super.key, required this.brushTool, required this.bars});
 
