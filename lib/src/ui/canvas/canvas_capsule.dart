@@ -71,6 +71,18 @@ class CanvasCapsule extends StatelessWidget {
   static const double barPillHeight = 28;
   static const double barPillEnd = 4;
 
+  /// How far a capsule floating on the canvas sits in from the window's
+  /// edge, and from the capsule beside it.
+  ///
+  /// ONE number for the pill, both panbars and the brush's bar (유저, R4 #5:
+  /// 그 패딩거리 다 통일되있는거 맞나? 통일하고, 지금보다 좀 더 가깝게). It
+  /// already was one number — the three land within half a pixel of each
+  /// other at every panel width, which is what `brush_canvas_panel_test`
+  /// pins — so the horizontal bar reading as further out was the capsule
+  /// around it being 14px tall against the pill's 52, not the gap. The gap
+  /// itself moved 8 → 6.
+  static const double margin = 6;
+
   final String keyValue;
   final Widget child;
   final double? width;

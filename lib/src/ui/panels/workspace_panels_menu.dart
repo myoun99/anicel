@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../brush/brush_bar.dart';
+
 /// One entry of the AppBar's Panels menu — its icon its tab's, as the floor
 /// switch's is ([WorkspaceFloorTab]).
 typedef WorkspacePanelEntry = ({
@@ -96,22 +98,10 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
   bool Function()? _regionOnTop;
   void Function(bool onTop)? _regionMover;
 
-  /// Whether the brush's values — its blend, size and opacity — stand in
-  /// the top strip rather than in the canvas's pill.
-  ///
-  /// 🗣️I-34 (유저 2026-10-18): 「그리고 기본값은 알약으로 두는걸 기본값으로.
-  /// 그리고 이름도 브러시 값을 상단띠로로 바꾸자. 기본이 알약이다라는걸
-  /// 암묵적으로 표시하려고」 — the pill is the default, and the switch is
-  /// named for the other place. It rides the layout, as the region's does.
-  bool get brushValuesOnStrip => _brushValuesOnStrip?.call() ?? false;
-
-  bool get canMoveBrushValues => _brushValuesMover != null;
-
-  void setBrushValuesOnStrip(bool onStrip) =>
-      _brushValuesMover?.call(onStrip);
-
-  bool Function()? _brushValuesOnStrip;
-  void Function(bool onStrip)? _brushValuesMover;
+  /// The brush's bar — where it stands, whether it stands at all, and where
+  /// it would land in a hand: the one the strip and the canvas's floor both
+  /// read ([BrushBar]). The workspace keeps it with the layout.
+  final BrushBar brushBar = BrushBar();
 
   /// Whether the tool strip holds its tools alone — without the shortcut
   /// buttons (undo, redo, onion, solo …) and the rule under them.
@@ -119,7 +109,7 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
   /// 🗣️I-128 (유저 2026-10-25): 「이 숏컷 버튼 안쓰는 사람 위해서 설정의 패널에
   /// 해당 영역 끌수있게 옵션 제공. 조작단축버튼이랑 도구 버튼 사이의 가로
   /// 구분선도 그 경우 없어도되니 사라지도록」. It rides the layout, as the
-  /// brush's values do.
+  /// brush's bar does.
   bool get railToolsOnly => _railToolsOnly?.call() ?? false;
 
   bool get canSetRailToolsOnly => _railToolsOnlySetter != null;
@@ -151,8 +141,6 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     WidgetBuilder? floorGroups,
     bool Function()? regionOnTop,
     void Function(bool onTop)? regionMover,
-    bool Function()? brushValuesOnStrip,
-    void Function(bool onStrip)? brushValuesMover,
     bool Function()? railToolsOnly,
     void Function(bool toolsOnly)? railToolsOnlySetter,
     VoidCallback? regionFolder,
@@ -170,8 +158,6 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     _floorGroups = floorGroups;
     _regionOnTop = regionOnTop;
     _regionMover = regionMover;
-    _brushValuesOnStrip = brushValuesOnStrip;
-    _brushValuesMover = brushValuesMover;
     _railToolsOnly = railToolsOnly;
     _railToolsOnlySetter = railToolsOnlySetter;
     _regionFolder = regionFolder;
@@ -185,6 +171,12 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
         notifyListeners();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    brushBar.dispose();
+    super.dispose();
   }
 
   void detach() {
@@ -202,8 +194,6 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     _floorGroups = null;
     _regionOnTop = null;
     _regionMover = null;
-    _brushValuesOnStrip = null;
-    _brushValuesMover = null;
     _railToolsOnly = null;
     _railToolsOnlySetter = null;
     _regionFolder = null;

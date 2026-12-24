@@ -52,6 +52,8 @@ import 'brush/brush_library_look.dart';
 import 'brush/brush_preset_library.dart';
 import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_floor_insets.dart';
+import 'brush/brush_bar.dart';
+import 'brush/brush_bar_place.dart';
 import 'brush/brush_value_group.dart' show BrushValuesPill;
 import 'color/color_palettes.dart' show paletteSettingsEntries;
 import 'color/color_panels.dart'
@@ -1450,14 +1452,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _brushDetailAt.addListener(_layoutPersistence.scheduleLayoutSave);
     // And what lies on the floor (I-147).
     _laidFloorTab.addListener(_layoutPersistence.scheduleLayoutSave);
+    // And where the brush's bar stands.
+    _brushBar
+      ..addListener(_layoutPersistence.scheduleLayoutSave)
+      ..overFloor = _brushPlaceAt;
     widget.panelsMenu?.attach(
       entriesProvider: _panelMenuEntries,
       toggler: _togglePanelVisibility,
-      // The brush's place too: the strip shows the brush's values or not
-      // by it, where the region's place is read only when its row opens.
       relay: Listenable.merge([
         _layout,
-        _brushValuesOnStrip,
         _railToolsOnly,
         _laidFloorTab,
       ]),
@@ -1483,14 +1486,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           return;
         }
         setState(() => _regionOnTop = onTop);
-        _layoutPersistence.scheduleLayoutSave();
-      },
-      brushValuesOnStrip: () => _brushValuesOnStrip.value,
-      brushValuesMover: (onStrip) {
-        if (_brushValuesOnStrip.value == onStrip) {
-          return;
-        }
-        _brushValuesOnStrip.value = onStrip;
         _layoutPersistence.scheduleLayoutSave();
       },
       railToolsOnly: () => _railToolsOnly.value,
@@ -2156,9 +2151,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     widget.doorCommands?.unbind(this);
     widget.flipHud?.unbind(this);
     widget.panelsMenu?.detach();
+    _brushBar
+      ..overFloor = null
+      ..removeListener(_layoutPersistence.scheduleLayoutSave);
+    _ownBrushBar?.dispose();
+    _viewPillBelow.dispose();
     // After the bridge lets go: its relay listens to it.
-    _brushValuesOnStrip.dispose();
-    _floorPillBeside.dispose();
     _railToolsOnly.dispose();
     _layout.removeListener(_layoutPersistence.scheduleLayoutSave);
     _layout.extentRevision.removeListener(_layoutPersistence.scheduleLayoutSave);
@@ -2543,19 +2541,34 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _layoutPersistence.scheduleLayoutSave();
   }
 
-  /// Whether the brush's values stand in the top strip — false, the
-  /// default, stands them in the floor's pill ([_floor])
-  /// ([WorkspacePanelsMenuController.brushValuesOnStrip]).
-  ///
-  /// ↩️09-16 had the strip as the default; 유저 2026-10-18 (I-34): 「그리고
-  /// 기본값은 알약으로 두는걸 기본값으로」. A notifier, as the strip above the
-  /// workspace and the floor inside it both follow it.
-  final ValueNotifier<bool> _brushValuesOnStrip = ValueNotifier<bool>(false);
+  /// The brush's bar ([_floor]), the strip's above the workspace with it
+  /// ([WorkspacePanelsMenuController.brushBar]) — a workspace with no strip
+  /// over it keeps its own.
+  late final BrushBar _brushBar =
+      widget.panelsMenu?.brushBar ?? (_ownBrushBar = BrushBar());
+  BrushBar? _ownBrushBar;
 
-  /// Whether the floor's pill stood past the left rail when it was last
-  /// seated ([CanvasFloorInsets.leftPillBeside]) — kept here, with the
-  /// floor, so a panel laid on it frames its first frame with it (F-607 ②).
-  final ValueNotifier<bool> _floorPillBeside = ValueNotifier<bool>(false);
+  /// Whether the view pill stood below the brush's bar when it was last laid
+  /// out on the floor ([CanvasFloorInsets.viewPillBelow]) — kept here, with
+  /// the floor, so a panel laid on it frames its first frame with it
+  /// (F-607 ②).
+  final ValueNotifier<bool> _viewPillBelow = ValueNotifier<bool>(false);
+
+  /// The floor as it was last built, and its box — what a hand carrying the
+  /// brush's bar is over.
+  BrushBarGround? _brushGround;
+  final GlobalKey _floorKey = GlobalKey();
+
+  /// Where on the canvas's edges a hand at [global] means the bar to stand.
+  BrushBarPlace? _brushPlaceAt(Offset global) =>
+      switch (_floorKey.currentContext?.findRenderObject()) {
+        final RenderBox floor when floor.hasSize => _brushGround?.placeAt(
+          floor.globalToLocal(global),
+          sizes: BrushValuesPill.sizesIn(context),
+          held: BrushValuesPill.heldAt,
+        ),
+        _ => null,
+      };
 
   /// Whether the tool strip holds its tools alone — false, the default,
   /// stands the shortcut buttons above them
@@ -3516,59 +3529,105 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   }
 
   Positioned _floor(_WorkspaceFrame frame, Widget? floor) {
+    // ⑩: the collapsed row lies ON the artwork just past the region's edge.
+    // It frames nothing, so it is not in `insets` — but a bar on the bottom
+    // edge would be under it.
+    final overlay =
+        frame.hasBottomDock && _bottomDockCollapsed && !frame.onTop
+        ? _collapsedRows.collapsedRowHeight()
+        : 0.0;
+    // WHERE each column actually is, not just how wide it is. A rail panel is
+    // as tall as it was left at, so a short one covers a band and not an edge
+    // — and the scrollbar that stepped aside for the whole edge read as
+    // floating for no reason (유저, R3 #5).
+    CanvasFloorBand? bandOf({required bool right}) => _rail.railBand(
+      right: right,
+      stop: right ? frame.rightStop : frame.leftStop,
+      onTop: frame.onTop,
+      height: frame.constraints.maxHeight,
+      grid: frame.grid,
+    );
+    final ground = _brushGround = BrushBarGround(
+      size: frame.constraints.biggest,
+      cover: frame.floorCover,
+      overlay: overlay,
+      leftRailBand: bandOf(right: false),
+      rightRailBand: bandOf(right: true),
+    );
     return Positioned.fill(
-      // I-34: the brush's values stand on the floor unless the workspace
-      // stands them on the top strip.
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _brushValuesOnStrip,
-        builder: (context, onStrip, floor) => CanvasFloorInsets(
-          insets: frame.floorCover,
-          // ⑩: the collapsed row lies ON the artwork
-          // just past the region's edge. It frames
-          // nothing, so it is not in `insets` — but a
-          // bar on the bottom edge would be under it.
-          bottomOverlaySpan:
-              frame.hasBottomDock && _bottomDockCollapsed && !frame.onTop
-              ? _collapsedRows.collapsedRowHeight()
-              : 0,
-          // WHERE each column actually is, not just how
-          // wide it is. A rail panel is as tall as it was
-          // left at, so a short one covers a band and not
-          // an edge — and the scrollbar that stepped
-          // aside for the whole edge read as floating for
-          // no reason (유저, R3 #5). The left one is for
-          // the brush pill on that edge (I-34).
-          leftRailBand: _rail.railBand(
-            right: false,
-            stop: frame.leftStop,
-            onTop: frame.onTop,
-            height: frame.constraints.maxHeight,
-            grid: frame.grid,
+      child: Stack(
+        children: [
+          // I-34: the brush's values stand on the floor unless they stand on
+          // the top strip, or nowhere.
+          Positioned.fill(
+            child: SlicedListenableBuilder<(BrushBarPlace, bool)>(
+              listenable: _brushBar,
+              slice: () => (_brushBar.place, _brushBar.shown),
+              builder: (context, _) => CanvasFloorInsets(
+                insets: frame.floorCover,
+                bottomOverlaySpan: overlay,
+                rightRailBand: ground.rightRailBand,
+                edgePill: _brushBar.shown
+                    ? _edgePillAt(context, ground, _brushBar.place)
+                    : null,
+                viewPillBelow: _viewPillBelow,
+                // F-623: the view keys drive whatever lies here.
+                viewCommands: widget.canvasViewCommands,
+                child: KeyedSubtree(key: _floorKey, child: floor!),
+              ),
+            ),
           ),
-          rightRailBand: _rail.railBand(
-            right: true,
-            stop: frame.rightStop,
-            onTop: frame.onTop,
-            height: frame.constraints.maxHeight,
-            grid: frame.grid,
+          SlicedListenableBuilder<BrushBarPlace?>(
+            listenable: _brushBar,
+            slice: () => _brushBar.carried,
+            builder: (context, carried) =>
+                switch (_edgePillAt(context, ground, carried)) {
+                  null => const SizedBox.shrink(),
+                  final landing => Positioned.fromRect(
+                    rect: landing.rect,
+                    child: BrushBarLanding(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: landing.child,
+                      ),
+                    ),
+                  ),
+                },
           ),
-          leftPill: onStrip
-              ? null
-              // ⛔Built here each time, never kept: a pill kept across builds
-              // is the same widget after a language switch, and is not built
-              // again — it went on speaking the old language. The panel lying
-              // on the floor is the one reader it wakes.
-              : CanvasEdgePill(
-                  width: BrushValuesPill.widthIn(context),
-                  child: BrushValuesPill(brushTool: _brushTool),
-                ),
-          // F-607 ②: where the pill stood, kept for whoever lies here next.
-          leftPillBeside: _floorPillBeside,
-          // F-623: the view keys drive whatever lies here.
-          viewCommands: widget.canvasViewCommands,
-          child: floor!,
-        ),
-        child: floor,
+        ],
+      ),
+    );
+  }
+
+  /// The brush's bar at [place] on [ground] — null for a place that is not on
+  /// the canvas.
+  ///
+  /// ⛔Built each time, never kept: a pill kept across builds is the same
+  /// widget after a language switch, and is not built again — it went on
+  /// speaking the old language. The panel lying on the floor is the one
+  /// reader it wakes.
+  CanvasEdgePill? _edgePillAt(
+    BuildContext context,
+    BrushBarGround ground,
+    BrushBarPlace? place,
+  ) {
+    final edge = place?.edge;
+    if (place == null || edge == null) {
+      return null;
+    }
+    final sizes = BrushValuesPill.sizesIn(context);
+    return CanvasEdgePill(
+      edge: edge,
+      rect: ground.rectOf(
+        edge,
+        place.along,
+        edge.upright ? sizes.stood : sizes.lying,
+      ),
+      floor: ground.size,
+      child: BrushValuesPill(
+        brushTool: _brushTool,
+        bar: _brushBar,
+        stood: edge.upright,
       ),
     );
   }

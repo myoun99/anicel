@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show File;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -27,6 +28,8 @@ import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../../native/device_battery.dart';
 import '../../native/window_full_screen.dart';
+import '../brush/brush_bar.dart';
+import '../brush/brush_bar_place.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/brush_value_group.dart';
 import '../brush/tools_panel.dart' show RailButton;
@@ -135,9 +138,9 @@ class EditorTopStrip extends StatelessWidget {
   /// mid-stroke, and an anchored popover closes the moment you touch the
   /// canvas — a value button could never be adjusted against a test mark.
   ///
-  /// They stand here only when [panelsMenu] says the brush's values are the
-  /// strip's ([WorkspacePanelsMenuController.brushValuesOnStrip]); by
-  /// default the canvas's pill holds them (I-34).
+  /// They stand here only where the brush's bar stands on the strip
+  /// ([WorkspacePanelsMenuController.brushBar]); by default it stands on the
+  /// canvas's left edge (I-34).
   ///
   /// Null leaves the right end empty (passive hosts and focused tests).
   final ValueNotifier<BrushToolState>? brushTool;
@@ -617,17 +620,19 @@ class EditorTopStrip extends StatelessWidget {
               ? () => panelsMenu.setRegionOnTop(!panelsMenu.regionOnTop)
               : null,
         ),
-        // 🗣️I-34 (유저 2026-10-18): the brush's values stand in the canvas's
-        // pill unless this row puts them back here.
+        // 🗣️the-brush-values-pill-stands-anywhere-Q1 (유저 2026-12-24):
+        // 「패널설정에서 브러시를 상단띠로버튼 없앰. 드래그로 옮기면되니까 …
+        // 스크롤도 없앨수있게하듯이, 브러시바도 패널설정에서 없애게
+        // 가능하도록」.
         menuItem(
-          id: 'window-brush-values-on-strip',
-          label: editorActionLabel(EditorActionIds.brushValuesOnStrip),
-          shortcuts: const [EditorActionIds.brushValuesOnStrip],
-          icon: editorActionIcon(EditorActionIds.brushValuesOnStrip),
-          checked: panelsMenu.brushValuesOnStrip,
-          onPressed: panelsMenu.canMoveBrushValues
-              ? () => panelsMenu.setBrushValuesOnStrip(
-                  !panelsMenu.brushValuesOnStrip,
+          id: 'window-brush-bar',
+          label: editorActionLabel(EditorActionIds.brushBar),
+          shortcuts: const [EditorActionIds.brushBar],
+          icon: editorActionIcon(EditorActionIds.brushBar),
+          checked: panelsMenu.brushBar.shown,
+          onPressed: panelsMenu.isAttached
+              ? () => panelsMenu.brushBar.stand(
+                  shown: !panelsMenu.brushBar.shown,
                 )
               : null,
         ),
@@ -767,16 +772,15 @@ class EditorTopStrip extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         Expanded(
-          // The brush's values stand here only where the workspace says
-          // so ([WorkspacePanelsMenuController.brushValuesOnStrip]).
-          child: SlicedListenableBuilder<bool>(
-            listenable: panelsMenu,
-            slice: () => panelsMenu.brushValuesOnStrip,
-            builder: (context, onStrip) => _TabsAndBrushGroup(
-              tabs: _ProjectTabRow(projects: projects, onClose: onCloseProject),
-              brushTool: onStrip ? brushTool : null,
-              battery: battery,
+          child: _TabsAndBrushGroup(
+            tabs: (key) => _ProjectTabRow(
+              rowKey: key,
+              projects: projects,
+              onClose: onCloseProject,
             ),
+            brushTool: brushTool,
+            bar: panelsMenu.brushBar,
+            battery: battery,
           ),
         ),
         const SizedBox(width: 3),
@@ -785,8 +789,11 @@ class EditorTopStrip extends StatelessWidget {
   }
 }
 
-/// The strip's flexible stretch: the project tabs, then the brush's group at
-/// its end — and the ORDER THEY GIVE WAY IN when the window narrows.
+/// The strip's flexible stretch: the project tabs, then the brush's group
+/// where its bar stands here ([BrushBar.onStrip]) — at the strip's end, or
+/// anywhere in what the tabs leave empty (유저 2026-12-24: 「그리고 상단띠에도
+/// 빈공간에 둘수있음. 상단띠는 젤 지금의 젤 오른쪽이 스냅영역」) — and the
+/// ORDER THEY GIVE WAY IN when the window narrows.
 ///
 /// 🗣️top-strip-narrow-overflow-Q1 (유저 2026-10-01): 「줄이지 않고 바로 ⋯
 /// 목록으로」, corrected a minute later — 「답변 정정. 막대 먼저 줄어들고 다음
@@ -826,32 +833,161 @@ class EditorTopStrip extends StatelessWidget {
 /// answer's words are each bar's: held to one width — the wider writing's,
 /// English 「Size … 2000.0 px」 at 127.6 — the pair would ask for 255.2 of
 /// those 254.
-class _TabsAndBrushGroup extends StatelessWidget {
+class _TabsAndBrushGroup extends StatefulWidget {
   const _TabsAndBrushGroup({
     required this.tabs,
     required this.brushTool,
+    required this.bar,
     required this.battery,
   });
 
-  final Widget tabs;
+  /// The tabs, their row under the key it is handed — its width is where the
+  /// strip's empty part starts.
+  final Widget Function(Key rowKey) tabs;
   final ValueNotifier<BrushToolState>? brushTool;
+  final BrushBar bar;
   final ValueListenable<BatteryReading>? battery;
 
   @override
-  Widget build(BuildContext context) {
+  State<_TabsAndBrushGroup> createState() => _TabsAndBrushGroupState();
+}
+
+class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
+  final GlobalKey _tabsRow = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.bar.overStrip = _placeAt;
+  }
+
+  @override
+  void didUpdateWidget(_TabsAndBrushGroup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.bar, oldWidget.bar)) {
+      _leave(oldWidget.bar);
+      widget.bar.overStrip = _placeAt;
+    }
+  }
+
+  @override
+  void dispose() {
+    _leave(widget.bar);
+    super.dispose();
+  }
+
+  void _leave(BrushBar bar) {
+    if (bar.overStrip == _placeAt) {
+      bar.overStrip = null;
+    }
+  }
+
+  RenderBox? get _box => switch (context.findRenderObject()) {
+    final RenderBox box when box.hasSize => box,
+    _ => null,
+  };
+
+  /// Where the strip's empty part starts, and how far a bar there may travel
+  /// in it — none, and the bar at the strip's end over the tabs, where it is
+  /// shorter than the bar.
+  ({double from, double travel}) _blankIn(RenderBox strip) {
+    final tabs = switch (_tabsRow.currentContext?.findRenderObject()) {
+      final RenderBox row when row.hasSize => row.size.width,
+      _ => 0.0,
+    };
+    final end =
+        strip.size.width -
+        (widget.battery == null
+            ? 0
+            : _BatteryGauge.gap + _BatteryGauge.widthIn(context)) -
+        _BrushGroup.fullWidth;
+    return end > tabs
+        ? (from: tabs, travel: end - tabs)
+        : (from: math.max(0, end), travel: 0);
+  }
+
+  /// The place on the strip a hand at [global] means — null below the strip.
+  BrushBarPlace? _placeAt(Offset global) {
+    final strip = _box;
+    if (strip == null || widget.brushTool == null) {
+      return null;
+    }
+    final at = strip.globalToLocal(global);
+    if (at.dy >= strip.size.height) {
+      return null;
+    }
+    final blank = _blankIn(strip);
+    return BrushBarPlace.strip(
+      BrushBarPlace.alongAt(
+        at.dx - _BrushGroup.heldAt - blank.from,
+        travel: blank.travel,
+        snap: BrushBarPlace.stripEnd,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        child: SlicedListenableBuilder<(bool, double)>(
+          listenable: widget.bar,
+          slice: () => (widget.bar.onStrip, widget.bar.place.along),
+          builder: (context, _) => _row(context),
+        ),
+      ),
+      if (widget.brushTool case final tool?)
+        SlicedListenableBuilder<BrushBarPlace?>(
+          listenable: widget.bar,
+          slice: () => widget.bar.carried,
+          builder: (context, carried) => _landing(context, tool, carried),
+        ),
+    ],
+  );
+
+  /// The bar in hand where it lands on the strip ([BrushBar.carried]).
+  Widget _landing(
+    BuildContext context,
+    ValueNotifier<BrushToolState> tool,
+    BrushBarPlace? carried,
+  ) {
+    final strip = _box;
+    if (carried == null || !carried.onStrip || strip == null) {
+      return const SizedBox.shrink();
+    }
+    final blank = _blankIn(strip);
+    return Positioned(
+      left: blank.from + blank.travel * carried.along,
+      top: 0,
+      bottom: 0,
+      child: Center(
+        child: BrushBarLanding(
+          child: _BrushGroup(
+            bar: widget.bar,
+            brushTool: tool,
+            bars: BrushValueBars.full,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context) {
+    final tabs = widget.tabs(_tabsRow);
+    final bar = widget.bar;
     // 🗣️I-103-Q1 (유저 2026-10-16): the battery stands after the brush's
     // group, at the very end, and is KEPT with it as the list button's place
     // is — the group gives way to its button that much sooner (the cost the
     // answer named), and a strip too narrow for even that shows both,
     // smaller.
-    final gauge = switch (battery) {
+    final gauge = switch (widget.battery) {
       final battery? => _BatteryGauge(
         battery: battery,
         width: _BatteryGauge.widthIn(context),
       ),
       null => null,
     };
-    final tool = brushTool;
+    final tool = bar.onStrip ? widget.brushTool : null;
     if (tool == null) {
       return gauge == null
           ? tabs
@@ -874,13 +1010,22 @@ class _TabsAndBrushGroup extends StatelessWidget {
               (gauge == null ? 0 : _BatteryGauge.gap + gauge.width),
           narrowest,
         );
-        final group = bars != null
-            ? _BrushGroup(brushTool: tool, bars: bars)
-            : _BrushGroupButton(brushTool: tool);
-        return KeptTailRow(
-          headKeeps: _ProjectTabRow._minTabWidth,
-          head: tabs,
-          tail: gauge == null
+        final group = _BrushGroup(bar: bar, brushTool: tool, bars: bars);
+        final along = bar.place.along;
+        // Off the strip's end the group stands by itself between the tabs and
+        // the gauge; at the end the two are one, and give way as one.
+        if (along < BrushBarPlace.stripEnd && gauge != null) {
+          return Row(
+            children: [
+              Expanded(child: _held(tabs, group, along)),
+              const SizedBox(width: _BatteryGauge.gap),
+              gauge,
+            ],
+          );
+        }
+        return _held(
+          tabs,
+          gauge == null
               ? group
               : Row(
                   mainAxisSize: MainAxisSize.min,
@@ -890,10 +1035,18 @@ class _TabsAndBrushGroup extends StatelessWidget {
                     gauge,
                   ],
                 ),
+          along,
         );
       },
     );
   }
+
+  static Widget _held(Widget tabs, Widget tail, double along) => KeptTailRow(
+    headKeeps: _ProjectTabRow._minTabWidth,
+    head: tabs,
+    tail: tail,
+    tailAlong: along,
+  );
 }
 
 /// The device's battery at the strip's very end (I-103-Q1): an icon that
@@ -970,42 +1123,48 @@ class _BatteryGauge extends StatelessWidget {
   }
 }
 
-/// The brush's group as the strip shows it.
+/// The brush's bar as the strip shows it: its grip, and its values in a row
+/// — or, where not even the narrowest bars fit, the button that opens them.
 class _BrushGroup extends StatelessWidget {
-  const _BrushGroup({required this.brushTool, required this.bars});
+  const _BrushGroup({
+    required this.bar,
+    required this.brushTool,
+    required this.bars,
+  });
 
+  final BrushBar bar;
   final ValueNotifier<BrushToolState> brushTool;
-  final BrushBarWidths bars;
 
-  /// Between the blend, the rule and the bars — the rule's own margin.
-  static const double _gap = StripGroupRule.margin;
+  /// How wide the two bars stand — null where they do not fit
+  /// ([BrushValueBars.widthsIn]).
+  final BrushBarWidths? bars;
+
+  static const double _gripGap = 2;
 
   /// Everything of the group that is not a bar.
   static const double fixedWidth =
-      BrushBlendModeControl.buttonWidth +
-      _gap +
-      StripGroupRule.width +
-      _gap +
-      BrushValueBars.gap;
+      BrushBarGrip.run + _gripGap + BrushValuesRow.fixedWidth;
+
+  /// The group with its bars whole.
+  static const double fullWidth = fixedWidth + BrushValueBars.fullBar * 2;
+
+  /// How far in from the group's start a hand on its grip holds it.
+  static const double heldAt = BrushBarGrip.run / 2;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      // 유저 확정 order, left to right: blend + its lock, a rule, then
-      // size and opacity, then the colour.
-      // The rule is what makes the first two read as one group rather
-      // than as a button that has wandered next to a slider.
-      BrushBlendModeControl(brushTool: brushTool),
-      const SizedBox(width: _gap),
-      const StripGroupRule(),
-      const SizedBox(width: _gap),
-      BrushValueBars(brushTool: brushTool, widths: bars),
-      // 컬러 창은 상단띠에서 오른쪽 서브띠 맨 위로 (유저 확정). It was
-      // the one surface that opened DOWNWARD out of a strip; as a rail
-      // group it opens sideways like everything else, and the swatch
-      // goes with it — the rail button IS the pair now. 42px back.
-    ],
+  Widget build(BuildContext context) => SizedBox(
+    height: BrushValueBars.barHeight,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        BrushBarGrip(bar: bar, axis: Axis.horizontal),
+        const SizedBox(width: _gripGap),
+        switch (bars) {
+          final bars? => BrushValuesRow(brushTool: brushTool, bars: bars),
+          null => _BrushGroupButton(brushTool: brushTool),
+        },
+      ],
+    ),
   );
 }
 
@@ -1119,7 +1278,14 @@ String projectTabLabel(OpenProjects projects, EditorSessionManager session) {
 /// pointer when you pick one), so a selected tab in the list is spoken for
 /// by the list's button instead.
 class _ProjectTabRow extends StatelessWidget {
-  const _ProjectTabRow({required this.projects, required this.onClose});
+  const _ProjectTabRow({
+    required this.rowKey,
+    required this.projects,
+    required this.onClose,
+  });
+
+  /// The row of tabs' own — as wide as they are.
+  final Key rowKey;
 
   final OpenProjects projects;
   final ValueChanged<EditorSessionManager> onClose;
@@ -1141,8 +1307,13 @@ class _ProjectTabRow extends StatelessWidget {
         }
         final shown = sessions.take(room).toList();
         final hidden = sessions.skip(room).toList();
-        return Row(
-          children: [
+        return Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          child: Row(
+            key: rowKey,
+            mainAxisSize: MainAxisSize.min,
+            children: [
             for (final session in shown)
               Flexible(
                 child: ConstrainedBox(
@@ -1164,7 +1335,8 @@ class _ProjectTabRow extends StatelessWidget {
                   hidden: hidden,
                 ),
               ),
-          ],
+            ],
+          ),
         );
       },
     );

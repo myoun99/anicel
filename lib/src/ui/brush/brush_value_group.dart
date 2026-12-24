@@ -14,6 +14,8 @@ import '../widgets/field_slider.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/strip_group_rule.dart';
 import '../widgets/value_hands.dart' show ValuePencil;
+import 'brush_bar.dart';
+import 'brush_bar_place.dart';
 import 'brush_tool_state.dart';
 
 /// How long the size bar and the opacity bar each stand — their width
@@ -182,6 +184,11 @@ class BrushValueBars extends StatelessWidget {
     value: value,
     onChanged: onChanged,
   );
+
+  /// How long the pill's column of bars runs, each bar [length]: its number
+  /// over it, and itself.
+  static double stoodRunIn(BuildContext context, double length) =>
+      2 * (readoutSizesIn(context).height + _readoutGap + length) + gap;
 
   /// The size bar as [stand] lays it — the one a place shows, and the one
   /// its measures read.
@@ -616,30 +623,110 @@ class BrushBlendModeButton extends StatelessWidget {
   }
 }
 
-/// The brush's values on the canvas — its blend, its size and its opacity,
-/// one slim column at the canvas's left edge, centred on the room there.
+/// The brush's values in one row, lying: its blend, a rule, its size and its
+/// opacity, each bar with its curve after it — the top strip's, and the bar
+/// lying on the canvas's top and bottom edges ([BrushValuesPill]).
+class BrushValuesRow extends StatelessWidget {
+  const BrushValuesRow({super.key, required this.brushTool, required this.bars});
+
+  final ValueNotifier<BrushToolState> brushTool;
+  final BrushBarWidths bars;
+
+  /// Between the blend, the rule and the bars — the rule's own margin.
+  static const double _gap = StripGroupRule.margin;
+
+  /// Everything of the row that is not a bar.
+  static const double fixedWidth =
+      BrushBlendModeControl.buttonWidth +
+      _gap +
+      StripGroupRule.width +
+      _gap +
+      BrushValueBars.gap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      // 유저 확정 order, left to right: blend + its lock, a rule, then
+      // size and opacity, then the colour.
+      // The rule is what makes the first two read as one group rather
+      // than as a button that has wandered next to a slider.
+      BrushBlendModeControl(brushTool: brushTool),
+      const SizedBox(width: _gap),
+      const StripGroupRule(),
+      const SizedBox(width: _gap),
+      BrushValueBars(brushTool: brushTool, widths: bars),
+      // 컬러 창은 상단띠에서 오른쪽 서브띠 맨 위로 (유저 확정). It was
+      // the one surface that opened DOWNWARD out of a strip; as a rail
+      // group it opens sideways like everything else, and the swatch
+      // goes with it — the rail button IS the pair now. 42px back.
+    ],
+  );
+}
+
+/// The brush's values on the canvas — its grip, its blend, its size and its
+/// opacity, in one capsule at an edge of the canvas: a slim column stood on
+/// the left and the right edge, the strip's row lying on the top and the
+/// bottom one.
 ///
 /// 🗣️I-34 (유저 2026-10-18): the place the brush's values stand by
 /// default — 「그리고 기본값은 알약으로 두는걸 기본값으로」 — drawn and
-/// taken as https://claude.ai/artifact/UKKCxHqAwhRAXgpK9b6twP. The top
-/// strip holds them instead where the workspace says so
-/// ([BrushValuesLayout.strip]). A capsule as the view pill is, ringed and
-/// opaque, so what it covers is cover to the canvas's framing.
+/// taken as https://claude.ai/artifact/UKKCxHqAwhRAXgpK9b6twP. A capsule as
+/// the view pill is, ringed and opaque, so what it covers is cover to the
+/// canvas's framing. Its grip carries it anywhere along the edges and onto
+/// the top strip ([BrushBarPlace]).
 ///
-/// Its bars' numbers stand right above them, each in its readout (I-135,
-/// [FieldSliderValueReadout]), and the capsule is as wide as they ask.
+/// Stood, its bars' numbers stand right above them, each in its readout
+/// (I-135, [FieldSliderValueReadout]), and the capsule is as wide as they
+/// ask.
 class BrushValuesPill extends StatefulWidget {
-  const BrushValuesPill({super.key, required this.brushTool});
+  const BrushValuesPill({
+    super.key,
+    required this.brushTool,
+    required this.bar,
+    this.stood = true,
+  });
 
   final ValueNotifier<BrushToolState> brushTool;
+
+  /// The bar its grip carries.
+  final BrushBar bar;
+
+  /// Whether it stands up, as on the left and the right edge.
+  final bool stood;
+
+  /// Its size stood and lying — known before it is laid out, for where it
+  /// stands is ([BrushBarGround.rectOf]).
+  static BrushBarSizes sizesIn(BuildContext context) => (
+    stood: Size(widthIn(context), _stoodLengthIn(context)),
+    lying: const Size(
+      CanvasCapsule.barPillEnd * 2 +
+          BrushBarGrip.run +
+          _gripGap +
+          BrushValuesRow.fixedWidth +
+          BrushValueBars.fullBar * 2,
+      BrushValueBars.barHeight + _ringRoom * 2,
+    ),
+  );
+
+  /// How far in from the bar's start a hand on its grip holds it.
+  static const double heldAt = CanvasCapsule.barPillEnd + BrushBarGrip.run / 2;
+
+  static double _stoodLengthIn(BuildContext context) {
+    final track = BrushValueBars.pillTrackIn(context);
+    return CanvasCapsule.barPillEnd * 2 +
+        BrushBarGrip.run +
+        _gripGap +
+        track +
+        StripGroupRule.margin * 2 +
+        StripGroupRule.width +
+        BrushValueBars.stoodRunIn(context, track + FieldSlider.readoutHandsReach);
+  }
 
   /// How wide the pill stands: its widest part, and the room inside it on
   /// each side — its parts' thickness and the view pill's room
   /// ([CanvasCapsule.barPillEnd]), or its readouts, which run wider, and
   /// the ring's pixel (I-135-Q1: 37 where it stood 28).
-  ///
-  /// The capsule's width, and so the framing's band
-  /// ([CanvasEdgePill.width]).
   static double widthIn(BuildContext context) => math.max(
     BrushValueBars.stoodThicknessIn(context) + CanvasCapsule.barPillEnd * 2,
     BrushValueBars.readoutSizesIn(context).width + _ringRoom * 2,
@@ -657,6 +744,9 @@ class BrushValuesPill extends StatefulWidget {
   /// readout as wide as the pill keeps clear of.
   static const double _ringRoom = 1;
 
+  /// Between the grip and the blend.
+  static const double _gripGap = 2;
+
   @override
   State<BrushValuesPill> createState() => _BrushValuesPillState();
 }
@@ -669,7 +759,29 @@ class _BrushValuesPillState extends State<BrushValuesPill> {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      widget.stood ? _stood(context) : _lying(context);
+
+  Widget _lying(BuildContext context) => CanvasCapsule(
+    keyValue: 'canvas-brush-pill',
+    height: BrushValuesPill.sizesIn(context).lying.height,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: CanvasCapsule.barPillEnd),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BrushBarGrip(bar: widget.bar, axis: Axis.horizontal),
+          const SizedBox(width: BrushValuesPill._gripGap),
+          BrushValuesRow(
+            brushTool: widget.brushTool,
+            bars: BrushValueBars.full,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _stood(BuildContext context) {
     final track = BrushValueBars.pillTrackIn(context);
     final length = track + FieldSlider.readoutHandsReach;
     return CanvasCapsule(
@@ -682,6 +794,8 @@ class _BrushValuesPillState extends State<BrushValuesPill> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            BrushBarGrip(bar: widget.bar, axis: Axis.vertical),
+            const SizedBox(height: BrushValuesPill._gripGap),
             // As long as the bars' TRACK — their ± are under it.
             BrushBlendModeControl(
               brushTool: widget.brushTool,

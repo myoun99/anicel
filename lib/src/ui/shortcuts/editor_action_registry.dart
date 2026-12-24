@@ -948,7 +948,7 @@ abstract final class EditorActionIds {
 
   /// Where the brush's values stand — the top strip, or the canvas's pill
   /// (I-34).
-  static const brushValuesOnStrip = 'window-brush-values-on-strip';
+  static const brushBar = 'window-brush-bar';
 
   /// Whether the tool strip holds its tools alone — no shortcut buttons
   /// (undo, redo, onion, solo …) above them (I-128).
@@ -2431,12 +2431,13 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [],
     menuRow: true,
   ),
-  // 🗣️I-34 (유저 2026-10-18): named for the place that is NOT the default
-  // — 「이름도 브러시 값을 상단띠로로 바꾸자. 기본이 알약이다라는걸
-  // 암묵적으로 표시하려고」.
+  // 🗣️the-brush-values-pill-stands-anywhere-Q1 (유저 2026-12-24): 「스크롤도
+  // 없앨수있게하듯이, 브러시바도 패널설정에서 없애게 가능하도록」. ↩️The row
+  // said where the bar stands, the strip or the canvas (I-34): a hand
+  // carries it there now.
   const EditorActionDefinition(
-    id: EditorActionIds.brushValuesOnStrip,
-    label: 'Brush values on the top strip',
+    id: EditorActionIds.brushBar,
+    label: 'Brush bar',
     shelf: ShortcutShelf.panels,
     defaultActivators: [],
     menuRow: true,

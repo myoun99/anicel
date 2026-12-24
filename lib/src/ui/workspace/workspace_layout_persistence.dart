@@ -99,7 +99,7 @@ class _WorkspaceLayoutPersistence {
         _state._foldedDocks = {};
         _state._regionOnTop = false;
         _state._colorView.value = ColorPickerView.wheel;
-        _state._brushValuesOnStrip.value = false;
+        _state._brushBar.stand(place: BrushBarPlace.home, shown: true);
         _state._railToolsOnly.value = false;
       });
       _state._layout.restore(docks: _EditorWorkspaceState._defaultDocks());
@@ -149,8 +149,16 @@ class _WorkspaceLayoutPersistence {
       _state._colorView.value =
           ColorPickerView.values.asNameMap()[payload['colorView']] ??
           ColorPickerView.wheel;
-      _state._brushValuesOnStrip.value =
-          payload['brushValuesOnStrip'] == true;
+      _state._brushBar.stand(
+        place:
+            BrushBarPlace.fromJson(payload['brushBar']) ??
+            // What 1.0.0 wrote, and what followed it until the bar moved
+            // (2026-12-24): the strip's end, or the left edge.
+            (payload['brushValuesOnStrip'] == true
+                ? const BrushBarPlace.strip()
+                : BrushBarPlace.home),
+        shown: payload['brushBarHidden'] != true,
+      );
       _state._railToolsOnly.value = payload['railToolsOnly'] == true;
       final savedInset = payload['bottomInset'];
       if (savedInset is num && savedInset.isFinite && savedInset >= 0) {
@@ -327,7 +335,8 @@ class _WorkspaceLayoutPersistence {
     ]..sort(),
     'regionOnTop': _state._regionOnTop,
     'colorView': _state._colorView.value.name,
-    'brushValuesOnStrip': _state._brushValuesOnStrip.value,
+    'brushBar': _state._brushBar.place.toJson(),
+    'brushBarHidden': !_state._brushBar.shown,
     'railToolsOnly': _state._railToolsOnly.value,
     'brushPresetView': _state._brushPresetView.value.toJson(),
     // Absent until the window has been moved, by the rail extents' rule.

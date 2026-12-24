@@ -1,37 +1,93 @@
 import 'package:flutter/widgets.dart';
 
 import '../../models/pasteboard_bounds.dart';
+import '../canvas/canvas_capsule.dart' show CanvasCapsule;
 import 'canvas_view_commands.dart';
 
 /// One rail column's vertical extent, in the floor's own coordinates.
 typedef CanvasFloorBand = ({double top, double bottom});
 
-/// What stands on a canvas panel's LEFT edge, in the middle of the room
-/// there ([CanvasFloorInsets.leftPill]) — the brush's values on the
-/// drawing (I-34).
+/// An edge of the canvas.
+enum CanvasEdge {
+  left,
+  right,
+  top,
+  bottom;
+
+  /// Whether what stands on it stands up along it.
+  bool get upright => this == left || this == right;
+}
+
+/// What stands on an [edge] of the canvas's floor, where it stands
+/// ([CanvasFloorInsets.edgePill]) — the brush's values on the drawing
+/// (I-34).
 ///
-/// The [width] travels with the widget for `CanvasTransportBand.height`'s
-/// reason: nothing the panel frames may lie under it, and framing is read
-/// before anything is laid out.
+/// ★Seated before anything is laid out ([rect], `BrushBarGround.rectOf`),
+/// for framing is read before the layout: whatever panel lies on the floor
+/// stands it in the one place, and frames its first frame by it (F-607).
+/// ↩️Each panel seated it as it was laid out and told the floor which side
+/// of the rail it had stood on.
 ///
-/// The same width round the same widget is the same pill: a floor built
+/// 🗣️the-brush-values-pill-stands-anywhere-Q1 (유저 2026-12-24): 「스크롤바나
+/// 다른 알약이랑 겹치면 그거보다 패널쪽으로 파고들어서 오른쪽세로스크롤바로
+/// 얘기하면 세로스크롤바/브러시바 가 되도록」 — so it keeps the edge, and what
+/// it would lie over steps in past it ([clearOf]).
+///
+/// The same place round the same widget is the same pill: a floor built
 /// again with what it had tells the panel lying there nothing new.
 class CanvasEdgePill {
-  const CanvasEdgePill({required this.width, required this.child});
+  const CanvasEdgePill({
+    required this.edge,
+    required this.rect,
+    required this.floor,
+    required this.child,
+  });
 
-  final double width;
+  final CanvasEdge edge;
+
+  /// Where it stands on a floor of [floor] size.
+  final Rect rect;
+  final Size floor;
   final Widget child;
+
+  static const double _margin = CanvasCapsule.margin;
+
+  /// The band it takes of its edge: itself and the margin past it, from the
+  /// floor's edge in — the one side of these insets that is not zero.
+  EdgeInsets get band => switch (edge) {
+    CanvasEdge.left => EdgeInsets.only(left: rect.right + _margin),
+    CanvasEdge.right => EdgeInsets.only(
+      right: floor.width - rect.left + _margin,
+    ),
+    CanvasEdge.top => EdgeInsets.only(top: rect.bottom + _margin),
+    CanvasEdge.bottom => EdgeInsets.only(
+      bottom: floor.height - rect.top + _margin,
+    ),
+  };
+
+  /// How far in from the floor's edges a thing that would stand at [thing]
+  /// stands to be clear of it: [band] where the two meet, nothing where
+  /// they do not.
+  ///
+  /// ⚠️Half a pixel short of the margin: a thing standing exactly the margin
+  /// away is clear, whatever its place was rounded to.
+  EdgeInsets clearOf(Rect thing) =>
+      thing.inflate(_margin - 0.5).overlaps(rect) ? band : EdgeInsets.zero;
 
   @override
   bool operator ==(Object other) =>
-      other is CanvasEdgePill && other.width == width && other.child == child;
+      other is CanvasEdgePill &&
+      other.edge == edge &&
+      other.rect == rect &&
+      other.floor == floor &&
+      other.child == child;
 
   @override
-  int get hashCode => Object.hash(width, child);
+  int get hashCode => Object.hash(edge, rect, floor, child);
 }
 
 /// How much of the canvas FLOOR is covered by the panels floating on it —
-/// and what stands on its left edge ([leftPill]).
+/// and what stands on one of its edges ([edgePill]).
 ///
 /// The canvas is the app's bottom layer now: it fills everything but the top
 /// strip and the two tool strips, and every panel — the always-open timeline,
@@ -59,11 +115,10 @@ class CanvasFloorInsets extends InheritedWidget {
   const CanvasFloorInsets({
     super.key,
     required this.insets,
-    this.leftRailBand,
     this.rightRailBand,
     this.bottomOverlaySpan = 0,
-    this.leftPill,
-    this.leftPillBeside,
+    this.edgePill,
+    this.viewPillBelow,
     this.viewCommands,
     required super.child,
   });
@@ -75,7 +130,7 @@ class CanvasFloorInsets extends InheritedWidget {
   ///
   /// The PANELS only. A panel's own capsules are added where framing reads
   /// the window (`BrushCanvasPanel._framingInsets`): the pill, the transport
-  /// and the left pill are cover there, the panbars float on the drawing.
+  /// and the edge pill are cover there, the panbars float on the drawing.
   /// ↩️None was until 2026-09-30 — a capsule hiding a corner of the artwork
   /// was the price of not spending a strip of the screen on idle chrome.
   /// The user took that back for the pill (「판정을 알약까지 포함해서
@@ -83,17 +138,16 @@ class CanvasFloorInsets extends InheritedWidget {
   /// (F-346).
   final EdgeInsets insets;
 
-  /// WHERE the side columns actually are, vertically.
+  /// WHERE the right side column actually is, vertically.
   ///
   /// A rail panel keeps the height it was left at, so an open rail covers a
   /// band rather than an edge. Something deciding whether the rail is in the
   /// way of one small floating control has to ask about the band: stepping
   /// aside for the whole edge is what made the vertical scrollbar drift
   /// inward beside a short panel that was nowhere near it (유저, R3 #5).
-  /// ↩️The left column's was published for the page strip on that edge,
-  /// went with it under the bars (F-383), and is published again for the
-  /// brush pill there (I-34).
-  final CanvasFloorBand? leftRailBand;
+  /// ↩️The left column's was published for the page strip on that edge and
+  /// then for the brush pill there (I-34); the workspace seats that pill
+  /// itself now, both columns' bands in hand (`BrushBarGround`).
   final CanvasFloorBand? rightRailBand;
 
   /// ⑩ (user, 2026-08-12): 「캔버스 패널 가로 스크롤바가 간편 오버레이와
@@ -106,14 +160,14 @@ class CanvasFloorInsets extends InheritedWidget {
   /// ⚠️Deliberately NOT part of [insets]. That one deflates the window the
   /// artist looks through, and adding this to it would shift the picture
   /// every time the panel folded. A control that must not be buried asks
-  /// this instead — the same distinction [leftRailBand] draws for the side
-  /// columns: where something IS, versus what the framing owes it.
+  /// this instead — the same distinction [rightRailBand] draws for a side
+  /// column: where something IS, versus what the framing owes it.
   final double bottomOverlaySpan;
 
-  /// What stands on the LEFT edge of whichever panel lies on the floor: the
+  /// What stands on an edge of whichever panel lies on the floor: the
   /// brush's values (I-34, 유저 2026-10-18: 「캔버스 패널의 왼쪽 중앙 알약
   /// 만들어서 거기로 이동」), or null where the workspace stands them on the
-  /// top strip.
+  /// top strip or not at all.
   ///
   /// 🗣️I-157 (유저 2026-11-04): 「배경에 있는 패널에선 다 브러시사이즈 알약
   /// 보이도록. 배경에 깔린 타임시트용지던 뭐던」 — so the floor says it, as it
@@ -122,30 +176,22 @@ class CanvasFloorInsets extends InheritedWidget {
   /// docked in a rail stands none. ↩️The canvas's tab handed it to its own
   /// panel, and nothing else on the floor had one.
   ///
-  /// It is seated as the page strip that stood on this edge was
-  /// (`_LeftEdgeSeat`): in the middle of the room between the pill's band
-  /// and the file's name, and past the left rail where the rail is beside
-  /// it. It is cover to framing as that strip was (F-346).
-  final CanvasEdgePill? leftPill;
+  /// It is cover to framing, as the page strip that stood on the left edge
+  /// was (F-346).
+  final CanvasEdgePill? edgePill;
 
-  /// Whether [leftPill] stood past the left rail when it was last seated on
-  /// this floor (`_LeftEdgeSeat`) — the floor's to keep, as it keeps the
-  /// pill: whichever panel lies here reads it and tells it.
+  /// Whether the view pill stood below [edgePill] when it was last laid out
+  /// on this floor (`_ViewPillSeat`) — the floor's to keep: whichever panel
+  /// lies here reads it and tells it. How wide the view pill stands is known
+  /// only as it is laid out, and framing is read before that.
   ///
   /// 🗣️F-607 ② (유저 2026-11-16): 「타임시트패널 전환할때 팬이 오른쪽으로
-  /// 튕기는느낌? 1프레임?」 — framing counts the pill's band past the rail
-  /// ([leftPill]), and is read before the layout that seats it. Each panel
-  /// kept the answer itself, so one laid on the floor framed its first
-  /// frame without it and stood again a frame later: 🔬32 px to the right,
-  /// the timesheet laid from the top strip at 1600×1000 (2026-11-17). The
-  /// floor seats every panel's pill in the same room (F-607 ①), so what
-  /// the last one learned is the next one's answer from its first frame.
-  /// ⚠️Not the pan before a zoom (F-601): that one had landed, and this
-  /// still stood a frame apart.
+  /// 튕기는느낌? 1프레임?」 — a panel that kept such an answer itself framed
+  /// its first frame without it and stood again a frame later.
   ///
   /// Null where nothing keeps it — a floor built by hand: the panel keeps
   /// its own then (`BrushCanvasPanel`).
-  final ValueNotifier<bool>? leftPillBeside;
+  final ValueNotifier<bool>? viewPillBelow;
 
   /// What the view keys drive — handed to whichever panel lies on this
   /// floor, which binds its presses (`CanvasViewCommands`): the canvas, the
@@ -154,7 +200,7 @@ class CanvasFloorInsets extends InheritedWidget {
   ///
   /// 🗣️F-623 (유저 2026-11-19): 「바닥에 깔린 패널에 단축키 적용되도록 …
   /// 바닥에 깔린 타임시트패널이나 콘티패널같은데서 적용되도록」 — said once
-  /// here, as [leftPill] is, so a panel laid on the floor needs no wiring.
+  /// here, as [edgePill] is, so a panel laid on the floor needs no wiring.
   /// ↩️The editor's canvas was handed it down its constructors, wherever it
   /// stood, and nothing else on the floor had it.
   final CanvasViewCommands? viewCommands;
@@ -167,11 +213,10 @@ class CanvasFloorInsets extends InheritedWidget {
   @override
   bool updateShouldNotify(CanvasFloorInsets oldWidget) =>
       oldWidget.insets != insets ||
-      oldWidget.leftRailBand != leftRailBand ||
       oldWidget.rightRailBand != rightRailBand ||
       oldWidget.bottomOverlaySpan != bottomOverlaySpan ||
-      oldWidget.leftPill != leftPill ||
-      oldWidget.leftPillBeside != leftPillBeside ||
+      oldWidget.edgePill != edgePill ||
+      oldWidget.viewPillBelow != viewPillBelow ||
       !identical(oldWidget.viewCommands, viewCommands);
 }
 

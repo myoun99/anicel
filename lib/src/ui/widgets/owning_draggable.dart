@@ -32,6 +32,7 @@ class OwningDraggable<T extends Object> extends Draggable<T> {
     super.dragAnchorStrategy,
     super.maxSimultaneousDrags,
     super.onDragStarted,
+    super.onDragUpdate,
     super.onDraggableCanceled,
     super.onDragCompleted,
     super.onDragEnd,
