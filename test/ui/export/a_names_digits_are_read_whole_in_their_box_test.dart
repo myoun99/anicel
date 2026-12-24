@@ -38,6 +38,7 @@ void main() {
         ghost: 'C001',
         enabled: true,
         onChanged: (_) {},
+        onNamed: () {},
         baseNameController: typed,
       ),
     ),

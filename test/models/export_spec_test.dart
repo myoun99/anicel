@@ -30,22 +30,27 @@ void main() {
         ),
         scope: ExportScopeKind.project,
         sizeMode: ExportSizeMode.canvas,
-        inFrame: 23,
-        outFrame: 94,
-        naming: const ExportSequenceNaming(baseName: 'r012', digits: 5),
+        naming: const ExportSequenceNaming(digits: 5),
         layerFx: ExportLayerFx.basic,
         includeAudio: false,
       );
       expect(SequenceExportSpec.fromJson(spec.toJson()), spec);
     });
 
-    test('copyWith clears in/out with explicit null', () {
-      const spec = SequenceExportSpec(inFrame: 3, outFrame: 9);
-      final cleared = spec.copyWith(inFrame: null, outFrame: null);
-      expect(cleared.inFrame, isNull);
-      expect(cleared.outFrame, isNull);
-      // Omitting keeps.
-      expect(spec.copyWith().inFrame, 3);
+    test('what 1.0.1 kept of one film — the name typed, the frames IN/OUT '
+        'kept — is read past, with the rest of what it wrote read', () {
+      expect(
+        SequenceExportSpec.fromJson(const {
+          'inFrame': 23,
+          'outFrame': 94,
+          'naming': {'baseName': 'r012', 'digits': 5},
+          'includeAudio': false,
+        }),
+        const SequenceExportSpec(
+          naming: ExportSequenceNaming(digits: 5),
+          includeAudio: false,
+        ),
+      );
     });
   });
 
@@ -544,12 +549,13 @@ void main() {
     test('round-trips per-tab and withSpec routes by type', () {
       const specs = ExportTabSpecs();
       final updated = specs
-          .withSpec(const SequenceExportSpec(inFrame: 1))
+          .withSpec(const SequenceExportSpec(includeAudio: false))
           .withSpec(const CelsExportSpec(take: 2))
           .withSpec(const ConteExportSpec(format: ExportConteFormat.pageImage));
       expect(
-        (updated.specFor(ExportTab.sequence) as SequenceExportSpec).inFrame,
-        1,
+        (updated.specFor(ExportTab.sequence) as SequenceExportSpec)
+            .includeAudio,
+        isFalse,
       );
       expect(updated.cels.take, 2);
       expect(updated.conte.format, ExportConteFormat.pageImage);

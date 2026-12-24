@@ -41,7 +41,7 @@ void main() {
         ),
       ],
       lastSpecs: const ExportTabSpecs().withSpec(
-        const SequenceExportSpec(inFrame: 23, outFrame: 94),
+        const SequenceExportSpec(naming: ExportSequenceNaming(digits: 6)),
       ),
       lastTab: ExportTab.conte,
       lastFolder: 'D:/deliver/ep03/rush',

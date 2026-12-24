@@ -68,42 +68,34 @@ enum ExportScopeKind {
   };
 }
 
-/// Numbered-sequence file naming: `<baseName>_0001.<ext>`. The digit width
-/// clamps to 1..8 on write.
+/// How a numbered sequence's files are numbered: `<name>_0001.<ext>`. The
+/// digit width clamps to 1..8 on write.
 ///
-/// An empty [baseName] is one nobody typed: the stills are numbered under
-/// the name of what they cover, as any unnamed export is called (F-404).
+/// ↩️It held the name typed too, which so was remembered with the window's
+/// settings and named the next film's stills (card
+/// a-typed-sequence-name-follows-into-the-next-project, 2026-12-25). No
+/// spec holds a name: one is typed for the film the window stands over.
 class ExportSequenceNaming {
-  const ExportSequenceNaming({this.baseName = '', this.digits = 4});
+  const ExportSequenceNaming({this.digits = 4});
 
-  final String baseName;
   final int digits;
 
-  ExportSequenceNaming copyWith({String? baseName, int? digits}) =>
-      ExportSequenceNaming(
-        baseName: baseName ?? this.baseName,
-        digits: (digits ?? this.digits).clamp(1, 8),
-      );
+  ExportSequenceNaming copyWith({int? digits}) =>
+      ExportSequenceNaming(digits: (digits ?? this.digits).clamp(1, 8));
 
-  Map<String, dynamic> toJson() => {
-    if (baseName.isNotEmpty) 'baseName': baseName,
-    if (digits != 4) 'digits': digits,
-  };
+  Map<String, dynamic> toJson() => {if (digits != 4) 'digits': digits};
 
   static ExportSequenceNaming fromJson(Map<String, dynamic> json) =>
       ExportSequenceNaming(
-        baseName: json['baseName'] as String? ?? '',
         digits: ((json['digits'] as num?)?.round() ?? 4).clamp(1, 8),
       );
 
   @override
   bool operator ==(Object other) =>
-      other is ExportSequenceNaming &&
-      other.baseName == baseName &&
-      other.digits == digits;
+      other is ExportSequenceNaming && other.digits == digits;
 
   @override
-  int get hashCode => Object.hash(baseName, digits);
+  int get hashCode => digits.hashCode;
 }
 
 /// What a cut's timesheet is written as: the sheet's pages rendered on the
@@ -204,16 +196,15 @@ ExportTabSpec exportTabSpecFromJson(ExportTab tab, Map<String, dynamic> json) {
 
 /// Sequence tab: video or a numbered image sequence over the cut/project.
 ///
-/// [inFrame]/[outFrame] are 0-based inclusive on the scope's own axis
-/// (cut-local for [ExportScopeKind.cut], the whole-track play axis for
-/// [ExportScopeKind.project]); null = unclipped.
+/// ⛔Not the frames IN/OUT keep: they are of one film, and this is
+/// remembered and saved as a preset. ↩️It held them, and a film trimmed to
+/// six frames left the next one exported six frames long (card
+/// a-trimmed-range-follows-into-the-next-export, 2026-12-25).
 class SequenceExportSpec extends ExportTabSpec {
   const SequenceExportSpec({
     this.format = const ExportFormatSelection(),
     this.scope = ExportScopeKind.cut,
     this.sizeMode = ExportSizeMode.camera,
-    this.inFrame,
-    this.outFrame,
     this.naming = const ExportSequenceNaming(),
     this.layerFx = ExportLayerFx.on,
     this.includeAudio = true,
@@ -223,8 +214,6 @@ class SequenceExportSpec extends ExportTabSpec {
   final ExportFormatSelection format;
   final ExportScopeKind scope;
   final ExportSizeMode sizeMode;
-  final int? inFrame;
-  final int? outFrame;
   final ExportSequenceNaming naming;
   final ExportLayerFx layerFx;
   final bool includeAudio;
@@ -235,14 +224,10 @@ class SequenceExportSpec extends ExportTabSpec {
   @override
   ExportTab get tab => ExportTab.sequence;
 
-  static const Object _unset = Object();
-
   SequenceExportSpec copyWith({
     ExportFormatSelection? format,
     ExportScopeKind? scope,
     ExportSizeMode? sizeMode,
-    Object? inFrame = _unset,
-    Object? outFrame = _unset,
     ExportSequenceNaming? naming,
     ExportLayerFx? layerFx,
     bool? includeAudio,
@@ -251,8 +236,6 @@ class SequenceExportSpec extends ExportTabSpec {
     format: format ?? this.format,
     scope: scope ?? this.scope,
     sizeMode: sizeMode ?? this.sizeMode,
-    inFrame: identical(inFrame, _unset) ? this.inFrame : inFrame as int?,
-    outFrame: identical(outFrame, _unset) ? this.outFrame : outFrame as int?,
     naming: naming ?? this.naming,
     layerFx: layerFx ?? this.layerFx,
     includeAudio: includeAudio ?? this.includeAudio,
@@ -264,8 +247,6 @@ class SequenceExportSpec extends ExportTabSpec {
     'format': format.toJson(),
     if (scope != ExportScopeKind.cut) 'scope': scope.jsonValue,
     if (sizeMode != ExportSizeMode.camera) 'sizeMode': sizeMode.jsonValue,
-    if (inFrame != null) 'inFrame': inFrame,
-    if (outFrame != null) 'outFrame': outFrame,
     'naming': naming.toJson(),
     if (layerFx != ExportLayerFx.on) 'layerFx': layerFx.jsonValue,
     if (!includeAudio) 'includeAudio': false,
@@ -281,8 +262,6 @@ class SequenceExportSpec extends ExportTabSpec {
               ),
         scope: ExportScopeKind.fromJson(json['scope']),
         sizeMode: ExportSizeMode.fromJson(json['sizeMode']),
-        inFrame: (json['inFrame'] as num?)?.round(),
-        outFrame: (json['outFrame'] as num?)?.round(),
         naming: json['naming'] == null
             ? const ExportSequenceNaming()
             : ExportSequenceNaming.fromJson(
@@ -300,8 +279,6 @@ class SequenceExportSpec extends ExportTabSpec {
           other.format == format &&
           other.scope == scope &&
           other.sizeMode == sizeMode &&
-          other.inFrame == inFrame &&
-          other.outFrame == outFrame &&
           other.naming == naming &&
           other.layerFx == layerFx &&
           other.includeAudio == includeAudio &&
@@ -312,8 +289,6 @@ class SequenceExportSpec extends ExportTabSpec {
     format,
     scope,
     sizeMode,
-    inFrame,
-    outFrame,
     naming,
     layerFx,
     includeAudio,

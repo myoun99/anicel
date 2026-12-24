@@ -284,12 +284,12 @@ class ExportDialogState extends State<ExportDialog> {
   final Map<String, bool> _expanded = {};
   final ExportQueueModel _queue = ExportQueueModel();
 
-  // A lone file's name, typed — empty until it is, and what the file is
-  // called meanwhile shows behind it ([_nameFieldOf], F-404).
+  // The name typed for a lone file, or for a sequence's stills — empty
+  // until it is, and what they are called meanwhile shows behind it
+  // ([_nameFieldOf], F-404).
   final TextEditingController _sequenceFileController = TextEditingController();
   final TextEditingController _imageFileController = TextEditingController();
   final TextEditingController _conteFileController = TextEditingController();
-  late final TextEditingController _namingBaseController;
   late final TextEditingController _celSuffixController;
 
   /// The naming module's prefix fields, one a kind.
@@ -461,9 +461,6 @@ class ExportDialogState extends State<ExportDialog> {
     _specs = restored.lastSpecs;
     _presetsOpen = restored.presetsDrawerOpen;
     _queueOpen = restored.queueDrawerOpen;
-    _namingBaseController = TextEditingController(
-      text: _specs.sequence.naming.baseName,
-    );
     _celSuffixController = TextEditingController(
       text: _specs.cels.naming.suffix,
     );
@@ -534,7 +531,6 @@ class ExportDialogState extends State<ExportDialog> {
     _sequenceFileController.dispose();
     _imageFileController.dispose();
     _conteFileController.dispose();
-    _namingBaseController.dispose();
     _celSuffixController.dispose();
     for (final controller in _celPrefixControllers.values) {
       controller.dispose();
@@ -618,7 +614,6 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   void _syncControllersFromSpecs() {
-    _namingBaseController.text = _specs.sequence.naming.baseName;
     _celSuffixController.text = _celNaming.suffix;
     _syncCelNameFields();
   }
@@ -1236,10 +1231,9 @@ class ExportDialogState extends State<ExportDialog> {
   /// UNTRIMMED project-scope video keeps the gap black frames (full-track
   /// sync, the old behavior); a trimmed range is content-only.
   List<ExportFrameTask> _sequencePlanForRun({required bool video}) {
-    final spec = _specs.sequence;
-    final SequenceExportSpec(:inFrame, :outFrame) = spec;
-    final untrimmed = inFrame == null && outFrame == null;
-    if (video && untrimmed && spec.scope == ExportScopeKind.project) {
+    if (video &&
+        _trim == untrimmedExport &&
+        _specs.sequence.scope == ExportScopeKind.project) {
       return buildExportFramePlan(
         project: _project,
         activeCutId: _activeCut.id,
@@ -1251,13 +1245,24 @@ class ExportDialogState extends State<ExportDialog> {
     if (axis.isEmpty) {
       return axis;
     }
-    final kept = KeptSpan(
-      length: axis.length,
-      inFrame: inFrame,
-      outFrame: outFrame,
-    );
+    final kept = _keptOf(axis.length);
     return axis.sublist(kept.first, kept.last + 1);
   }
+
+  /// What IN/OUT keep of the Sequence tab's frames — this window's alone,
+  /// and each queued job's.
+  ExportTrim _trim = untrimmedExport;
+
+  /// Test seam: what IN/OUT keep.
+  @visibleForTesting
+  ExportTrim get debugTrim => _trim;
+
+  /// [_trim] on an axis of [length] frames.
+  KeptSpan _keptOf(int length) => KeptSpan(
+    length: length,
+    inFrame: _trim.inFrame,
+    outFrame: _trim.outFrame,
+  );
 
   ExportProjectOverrides get _overrides =>
       _project.exportOverrides;
@@ -1780,13 +1785,12 @@ class ExportDialogState extends State<ExportDialog> {
   int _sheetPartsMade = 0;
 
   String _sequenceFileNameFor(int index) {
-    final naming = _specs.sequence.naming;
-    final base = naming.baseName.isEmpty
-        ? _nameFieldOf(ExportTab.sequence)!.unnamed
-        : naming.baseName;
-    final number = '${index + 1}'.padLeft(naming.digits, '0');
+    final number = '${index + 1}'.padLeft(
+      _specs.sequence.naming.digits,
+      '0',
+    );
     final extension = _specs.sequence.format.stillFormat.fileExtension;
-    return '${base}_$number.$extension';
+    return '${_typedName(ExportTab.sequence)}_$number.$extension';
   }
 
   /// The two sentences EVERY export ends with. Six routines wrote the
@@ -2285,19 +2289,14 @@ class ExportDialogState extends State<ExportDialog> {
   /// untrimmed run is the one that keeps a project's gaps
   /// ([_sequencePlanForRun]).
   TransportRange _sequenceRange() {
-    final spec = _specs.sequence;
     final length = _sequenceAxisPlan().length;
-    final kept = KeptSpan(
-      length: math.max(1, length),
-      inFrame: spec.inFrame,
-      outFrame: spec.outFrame,
-    );
+    final kept = _keptOf(math.max(1, length));
     return TransportRange(
       inFrame: kept.first,
       outFrame: kept.last,
       onChanged: length > 1 && !_isExporting
-          ? (start, end) => _updateSpec(
-              spec.copyWith(
+          ? (start, end) => setState(
+              () => _trim = (
                 inFrame: start <= 0 ? null : start,
                 outFrame: end >= length - 1 ? null : end,
               ),
@@ -2321,11 +2320,7 @@ class ExportDialogState extends State<ExportDialog> {
           return (name: null, absent: false);
         }
         final page = _sequencePosition.clamp(0, length - 1);
-        final kept = KeptSpan(
-          length: length,
-          inFrame: spec.inFrame,
-          outFrame: spec.outFrame,
-        );
+        final kept = _keptOf(length);
         // Stills are numbered through the frames IN/OUT keep. A frame
         // outside them is no file: it says which frame it is.
         return page < kept.first || page > kept.last
@@ -2448,8 +2443,8 @@ class ExportDialogState extends State<ExportDialog> {
     return name;
   }
 
-  /// The name typed for [tab]'s lone file — or, while its field is empty,
-  /// what the file is called meanwhile, the name shown behind the field
+  /// The name typed for [tab]'s files — or, while its field is empty,
+  /// what they are called meanwhile, the name shown behind the field
   /// ([_nameFieldOf]). An extension typed after it is not part of it: the
   /// format names the extension, so a stale one swaps instead of stacking
   /// (`name.mp4` + MOV → `name.mov`, never `name.mp4.mov`).
@@ -2885,9 +2880,10 @@ class ExportDialogState extends State<ExportDialog> {
       tdtsInto: _tdtsInto,
       // What was typed, not what it makes: a field left empty comes back
       // empty, its file still called what the export covers.
-      typedName: _loneFileName() == null
-          ? null
-          : _nameFieldOf(_tab)!.controller.text.trim(),
+      ofFilm: (
+        typedName: _nameFieldOf(_tab)?.controller.text.trim(),
+        trim: _trim,
+      ),
     );
     _takeDestination(destination);
   }
@@ -2905,8 +2901,9 @@ class ExportDialogState extends State<ExportDialog> {
       _specs = _specs.withSpec(job.spec);
       _destination = job.destination;
       _tdtsInto = job.tdtsInto;
+      _trim = job.ofFilm.trim;
       final field = _nameFieldOf(job.tab);
-      final typed = job.typedName;
+      final typed = job.ofFilm.typedName;
       if (field != null && typed != null) {
         field.controller.text = typed;
       }
@@ -3003,6 +3000,7 @@ class ExportDialogState extends State<ExportDialog> {
     tab: _tab,
     specs: _specs,
     destination: _destination,
+    trim: _trim,
     names: {
       for (final field in ExportTab.values.map(_nameFieldOf).nonNulls)
         field.controller: field.controller.text,
@@ -3014,6 +3012,7 @@ class ExportDialogState extends State<ExportDialog> {
     _tab = setup.tab;
     _specs = setup.specs;
     _destination = setup.destination;
+    _trim = setup.trim;
     for (final MapEntry(key: controller, value: text) in setup.names.entries) {
       controller.text = text;
     }
@@ -5053,10 +5052,12 @@ class ExportDialogState extends State<ExportDialog> {
       else
         _namingAccordion(
           summary: _patternPreview(),
-          isDefault: spec.naming == const ExportSequenceNaming(),
+          isDefault:
+              spec.naming == const ExportSequenceNaming() &&
+              _sequenceFileController.text.isEmpty,
           onReset: () {
+            _sequenceFileController.clear();
             _updateSpec(spec.copyWith(naming: const ExportSequenceNaming()));
-            _namingBaseController.text = const ExportSequenceNaming().baseName;
           },
           child: ExportSequenceNamingModule(
             naming: spec.naming,
@@ -5064,7 +5065,8 @@ class ExportDialogState extends State<ExportDialog> {
             // name behind both fields ([_nameFieldOf]).
             ghost: _nameFieldOf(ExportTab.sequence)!.unnamed,
             enabled: !_isExporting,
-            baseNameController: _namingBaseController,
+            baseNameController: _sequenceFileController,
+            onNamed: () => setState(() {}),
             onChanged: (naming) => _updateSpec(spec.copyWith(naming: naming)),
           ),
         ),
@@ -6364,6 +6366,7 @@ typedef _Setup = ({
   ExportTab tab,
   ExportTabSpecs specs,
   ExportDestination? destination,
+  ExportTrim trim,
   Map<TextEditingController, String> names,
 });
 
