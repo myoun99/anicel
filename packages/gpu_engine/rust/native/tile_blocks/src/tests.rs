@@ -35,10 +35,17 @@ thread_local! {
 static WATCHED: AtomicUsize = AtomicUsize::new(0);
 static HELD_AT_WATCHED: AtomicI64 = AtomicI64::new(0);
 
+/// How many blocks the process ever gave back, whichever thread and
+/// whatever size: what says that the freeing thread is at work.
+static GIVEN_BACK_EVER: AtomicUsize = AtomicUsize::new(0);
+
 fn counted(layout: Layout, by: i64) {
     if layout.align() == align_of::<Head>() {
         // A thread being torn down counts nothing: no test reads it then.
         let _ = HELD_HERE.try_with(|held| held.set(held.get() + by * layout.size() as i64));
+        if by < 0 {
+            GIVEN_BACK_EVER.fetch_add(1, Ordering::SeqCst);
+        }
         if layout.size() == WATCHED.load(Ordering::SeqCst) {
             HELD_AT_WATCHED.fetch_add(by * layout.size() as i64, Ordering::SeqCst);
         }
@@ -96,15 +103,31 @@ fn a_block_is_its_holder_s_to_write_and_aligned_for_a_pixel() {
 }
 
 /// What the process holds at the watched size once the freeing thread has
-/// given back what it was handed — `expected`, or what it held after a
-/// while that no turn of it takes.
+/// given back what it was handed — `expected`, or what it held when that
+/// thread had given nothing back for [`STUCK`].
+///
+/// ⛔Not a deadline of its own: a block waits for the whole turn before its
+/// turn, and the test beside this one frees 25,600. 🔬Surface Pro 11, on one
+/// core with 64 busy threads (12-24): a turn of some thousand blocks took 5
+/// to 40 s, and a block handed over meanwhile waited up to 10.3 s; with that
+/// test left out, no block waited behind another's. ↩️It waited 10 s and no
+/// longer, and was red once on a crowded machine.
 fn held_at_watched_settled(expected: i64) -> i64 {
-    let until = Instant::now() + Duration::from_secs(10);
-    while HELD_AT_WATCHED.load(Ordering::SeqCst) != expected && Instant::now() < until {
+    let (mut given_back, mut since) = (0, Instant::now());
+    while HELD_AT_WATCHED.load(Ordering::SeqCst) != expected && since.elapsed() < STUCK {
         thread::sleep(Duration::from_millis(1));
+        let now = GIVEN_BACK_EVER.load(Ordering::SeqCst);
+        if now != given_back {
+            (given_back, since) = (now, Instant::now());
+        }
     }
     HELD_AT_WATCHED.load(Ordering::SeqCst)
 }
+
+/// How long the freeing thread gives nothing back before it is taken to
+/// be stuck. A thread with a block to give back only waits for its turn on
+/// the processor (8.6 s at the longest, measured as above).
+const STUCK: Duration = Duration::from_secs(60);
 
 // A turn given back in one breath held the allocator from every other
 // thread, the UI isolate's among them (the crate's `in_bites`, 저장
