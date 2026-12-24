@@ -29,8 +29,14 @@ typedef TypedNumber = ({
 ///
 /// The window still opens with the keyboard on its yes (F-638), so an Enter
 /// with nothing typed answers as it did. The first digit takes the keyboard
-/// to the numbers, and it is theirs until a Tab or a press takes it away:
-/// Enter on a button is that button's.
+/// to the numbers, and it is theirs until a press takes it away, or a Tab
+/// past the last of them: Enter on a button is that button's.
+///
+/// 🚨TAB GOES ON FROM THE NUMBER BEING TYPED, as from a field of its own: to
+/// the next number as Enter does, and from the last to what stands after it
+/// — with Shift the other way (F-746, 검증/메인PC 2026-12-24). ↩️From the
+/// node round the whole window, whose first is its ✕: 「2560 Tab 1440」 was
+/// 25601440 wide, and an Enter after the Tab closed the window with it lost.
 ///
 /// A NUMBER IN A FIELD OF ITS OWN (`NumberPadField`, F-746) is typed by the
 /// field while the keyboard is on it, as any text is; Enter in it goes on to
@@ -69,6 +75,27 @@ class TypedNumbers extends StatefulWidget {
     return enterIn == null ? null : () => enterIn(keyValue);
   }
 
+  /// The readout of the number whose box is [keyValue], in its place among
+  /// what the keyboard goes through: no stop of its own, nor are its hands
+  /// ([NumberPadField] passes its pencil by too) — a Tab off it goes on
+  /// from there. [readout] itself where its window is not one of numbers.
+  static Widget placed(
+    BuildContext context,
+    String keyValue, {
+    required Widget readout,
+  }) {
+    final placeOf = _of(context)?.placeOf;
+    return placeOf == null
+        ? readout
+        : Focus(
+            focusNode: placeOf(keyValue),
+            skipTraversal: true,
+            descendantsAreTraversable: false,
+            includeSemantics: false,
+            child: readout,
+          );
+  }
+
   static _TypedInto? _of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_TypedInto>();
 
@@ -80,6 +107,15 @@ class _TypedNumbersState extends State<TypedNumbers> {
   final FocusNode _node = FocusNode(
     debugLabel: 'the window\'s numbers',
     skipTraversal: true,
+  );
+
+  /// The places of the numbers that are readouts, by their boxes
+  /// ([TypedNumbers.placed]).
+  final Map<String, FocusNode> _places = {};
+
+  FocusNode _placeOf(String keyValue) => _places.putIfAbsent(
+    keyValue,
+    () => FocusNode(debugLabel: keyValue, skipTraversal: true),
   );
 
   /// The number Enter came on to, by its box — the first until then, and
@@ -131,6 +167,10 @@ class _TypedNumbersState extends State<TypedNumbers> {
       _ when _isEnter(event) && _node.hasPrimaryFocus => _enter(
         typing == null ? null : numbers.elementAtOrNull(index + 1),
       ),
+      LogicalKeyboardKey.tab when _node.hasPrimaryFocus => _tab(
+        numbers,
+        index,
+      ),
       LogicalKeyboardKey.backspace when typing != null => _type(
         typing.number,
         typing.digits.isEmpty
@@ -167,11 +207,32 @@ class _TypedNumbersState extends State<TypedNumbers> {
     if (next == null) {
       widget.onEnter?.call();
     } else {
-      setState(() => _at = next.keyValue);
-      if (next.startsAt case final start?) {
-        next.onTyped(start);
-      }
+      _comeTo(next);
     }
+    return KeyEventResult.handled;
+  }
+
+  void _comeTo(TypedNumber number) {
+    setState(() => _at = number.keyValue);
+    if (number.startsAt case final start?) {
+      number.onTyped(start);
+    }
+  }
+
+  /// Tab with the keyboard on the numbers, at the one at [index]: on to the
+  /// one after it, or with none to what the keyboard finds after its place —
+  /// with Shift, before.
+  KeyEventResult _tab(List<TypedNumber> numbers, int index) {
+    _typing = null;
+    final back = ModifierKeys.isShiftPressed;
+    final to = back ? index - 1 : index + 1;
+    if (to >= 0 && to < numbers.length) {
+      _comeTo(numbers[to]);
+      return KeyEventResult.handled;
+    }
+    final (:keyValue, onTyped: _, startsAt: _, :keyboard) = numbers[index];
+    final place = (keyboard ?? _placeOf(keyValue))..requestFocus();
+    back ? place.previousFocus() : place.nextFocus();
     return KeyEventResult.handled;
   }
 
@@ -200,6 +261,9 @@ class _TypedNumbersState extends State<TypedNumbers> {
   @override
   void dispose() {
     _node.dispose();
+    for (final place in _places.values) {
+      place.dispose();
+    }
     super.dispose();
   }
 
@@ -228,6 +292,7 @@ class _TypedNumbersState extends State<TypedNumbers> {
     builder: (context, child) => _TypedInto(
       keyValue: _goesTo(context),
       enterIn: _enterIn,
+      placeOf: _placeOf,
       child: child!,
     ),
     child: Focus(
@@ -246,6 +311,7 @@ class _TypedInto extends InheritedWidget {
   const _TypedInto({
     required this.keyValue,
     required this.enterIn,
+    required this.placeOf,
     required super.child,
   });
 
@@ -253,6 +319,9 @@ class _TypedInto extends InheritedWidget {
 
   /// Enter in the field of a number, by its box.
   final ValueChanged<String> enterIn;
+
+  /// The place of a number that is a readout, by its box.
+  final FocusNode Function(String keyValue) placeOf;
 
   @override
   bool updateShouldNotify(_TypedInto oldWidget) =>

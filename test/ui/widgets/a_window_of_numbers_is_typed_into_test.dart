@@ -106,6 +106,19 @@ void main() {
     await tester.pump();
   }
 
+  Future<void> shiftTab(WidgetTester tester) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    await type(tester, [LogicalKeyboardKey.tab]);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    await tester.pump();
+  }
+
+  Rect keyboardAt() => FocusManager.instance.primaryFocus!.rect;
+
+  bool onCancel(WidgetTester tester) =>
+      Focus.of(tester.element(find.text('Cancel'))).hasPrimaryFocus;
+
+  const tab = LogicalKeyboardKey.tab;
   const enter = LogicalKeyboardKey.enter;
   const zero = LogicalKeyboardKey.digit0;
   const two = LogicalKeyboardKey.digit2;
@@ -279,6 +292,45 @@ void main() {
     expect(answers, [null]);
   });
 
+  // F-746 (검증/메인PC 2026-12-24, the app): 「너비 2560 탭 1440 →
+  // 25601440」 — the Tab was on the window's ✕, and an Enter there lost it.
+  testWidgets('🚨seconds, Tab, koma: on to the next number, and off the last '
+      'to what stands after it', (tester) async {
+    final answers = await openCount(tester);
+    await type(tester, [six, tab]);
+    expect(split(tester), ('6', '0'), reason: 'as Enter comes to it');
+    await type(tester, [two, zero]);
+    expect(split(tester), ('6', '20'));
+
+    await shiftTab(tester);
+    await type(tester, [three]);
+    expect(split(tester), ('3', '20'), reason: 'typed anew');
+
+    await type(tester, [tab, two, tab]);
+    expect(split(tester), ('3', '2'));
+    expect(onCancel(tester), isTrue);
+    await type(tester, [enter]);
+    await tester.pumpAndSettle();
+    expect(answers, [null], reason: 'Enter on a button is the button\'s');
+  });
+
+  testWidgets('🚨a window of one number: Tab goes off it to what stands after '
+      'it, and with Shift to what stands before', (tester) async {
+    await openCount(tester, entry: FrameCountEntry.frames);
+    await type(tester, [six, tab]);
+    expect(onCancel(tester), isTrue);
+    await type(tester, [two]);
+    expect(shown(tester, 'n-field'), '2', reason: 'the keyboard is back');
+    await shiftTab(tester);
+    expect(onCancel(tester), isFalse);
+    expect(
+      keyboardAt().bottom,
+      lessThan(
+        tester.getRect(find.byKey(const ValueKey<String>('n-field'))).top,
+      ),
+    );
+  });
+
   testWidgets('the number a digit goes to wears the accent, as the window '
       'opens and as Enter comes on', (tester) async {
     await openCount(tester);
@@ -357,6 +409,28 @@ void main() {
         await type(tester, [three, six, zero, enter]);
         await tester.pumpAndSettle();
         expect(answers, [const CanvasSize(width: 640, height: 360)]);
+      });
+
+      testWidgets('🚨$prefix: the width, Tab, the height, Tab, and it is off '
+          'them, both as typed', (tester) async {
+        final answers = await open(tester, ask);
+        await type(tester, [...typed, tab]);
+        expect(lit(tester), (false, true));
+        await type(tester, [three, six, zero, tab]);
+        expect(
+          (side(tester, 'width'), side(tester, 'height')),
+          ('640', '360'),
+        );
+        expect(lit(tester), (false, true), reason: 'where a digit goes');
+        expect(
+          keyboardAt().top,
+          greaterThan(
+            tester
+                .getRect(find.byKey(ValueKey<String>('$prefix-height-field')))
+                .bottom,
+          ),
+        );
+        expect(answers, isEmpty);
       });
 
       testWidgets('$prefix: no size on the way to one takes the keyboard '
