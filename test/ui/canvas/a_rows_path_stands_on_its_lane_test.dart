@@ -24,6 +24,7 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/camera_projection_matrix.dart'
     show shotPlacement;
@@ -529,6 +530,49 @@ void main() {
     await tester.pump();
     expect(path(), findsNothing);
 
+    await drain(tester);
+  });
+
+  // 🐛card a-burn-ins-path-counts-its-keys-from-the-cut (검증 2026-12-24): a
+  // track's row stands on both panels under one address.
+  testWidgets('an SE row\'s keys are called by the frames of the ruler over '
+      'the row stood on: the cut\'s on the timeline, the film\'s on the '
+      'storyboard', (tester) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    s.cutVerbs.createCut();
+    final start = s.activeCutGlobalStartFrame;
+    expect(start, greaterThan(0), reason: '⛔premise');
+    final se = s.activeTrack.seLayers.first.id;
+    s.selectLayer(se);
+    for (final (frame, value) in [(0, '100, 100'), (5, '300, 100')]) {
+      s.laneVerbs.setLaneValueAt(
+        se,
+        'position',
+        frame,
+        value,
+        frameIsGlobal: false,
+        scaleLinked: false,
+        description: 'Set Position',
+      );
+    }
+    final lane = LaneRowAddress(se, 'position');
+    s.standOnRow(lane, panel: WorkingPanel.timeline);
+    await pumpArea(tester, s);
+    List<String> called() => [
+      for (final mark in cameraPathDrawn(tester).marks)
+        if (mark is SheetWords) mark.text,
+    ];
+    expect(called(), containsAll(['1f', '6f']));
+
+    s.standOnRow(lane, panel: WorkingPanel.storyboard);
+    await tester.pump();
+    expect(called(), containsAll(['${start + 1}f', '${start + 6}f']));
+    expect(called(), isNot(contains('1f')));
+
+    s.standOnRow(lane, panel: WorkingPanel.timeline);
+    await tester.pump();
+    expect(called(), containsAll(['1f', '6f']));
     await drain(tester);
   });
 

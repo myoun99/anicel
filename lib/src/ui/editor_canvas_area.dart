@@ -157,6 +157,7 @@ import '../models/transform_track.dart'
 import '../models/transition_geometry.dart' show TransitionVeil;
 import '../models/timeline_row_address.dart'
     show LaneRowAddress, TimelineRowAddress;
+import '../models/working_panel.dart';
 import 'widgets/cursor_notice.dart';
 import 'widgets/handle_mark.dart';
 import 'widgets/tick_layer.dart';
@@ -1253,8 +1254,9 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// row as the canvas shows it and where its values come from
   /// ([LaneVerbs.laneValueSourceAt]: a track-SE row's is the track's), that
   /// lane's frames running ahead of the cut's by as much as the row's do
-  /// ([EditorSessionManager.rowAxisOffset]). Null for a lane that walks
-  /// none.
+  /// ([EditorSessionManager.rowAxisOffset]), and called as the ruler over
+  /// the row stood on counts them: the film's on the storyboard, the cut's
+  /// on the timeline ([WorkingPanel]). Null for a lane that walks none.
   _RowPath? _rowPathOf(
     EditorSessionManager session,
     Layer layer,
@@ -1274,6 +1276,10 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       return null;
     }
     final axisOffset = session.rowAxisOffset(layer.id);
+    final counted = switch (session.workingPanel) {
+      WorkingPanel.timeline => 0,
+      WorkingPanel.storyboard => axisOffset,
+    };
     final halves = property == TransformPropertyId.position
         ? kept!.keys.halves
         : null;
@@ -1281,17 +1287,22 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         ? _pathKept(
             laneId,
             (lane, null),
-            axisOffset,
-            () => CameraPath.ofLane(lane, axisOffset: axisOffset),
+            (axisOffset, counted),
+            () => CameraPath.ofLane(
+              lane,
+              axisOffset: axisOffset,
+              counted: counted,
+            ),
           )
         : _pathKept(
             laneId,
             (halves.x, halves.y),
-            axisOffset,
+            (axisOffset, counted),
             () => CameraPath.ofHalves(
               halves,
               rest: session.positionAtRest(layer),
               axisOffset: axisOffset,
+              counted: counted,
             ),
           );
     return path == null
@@ -1311,25 +1322,26 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 
   /// The path shown as [laneId], walked by the keys of [lanes] — a lane, or
   /// the two halves of a position told apart — as [built] builds it: again
-  /// only for other keys. Its points between keys are read as the canvas
-  /// asks for them, and kept while it asks again at every step of a scrub.
+  /// only for other keys, or other [frames] of theirs. Its points between
+  /// keys are read as the canvas asks for them, and kept while it asks again
+  /// at every step of a scrub.
   CameraPath? _pathKept(
     String laneId,
     (PropertyTrack<Object?>, PropertyTrack<Object?>?) lanes,
-    int axisOffset,
+    (int axisOffset, int counted) frames,
     CameraPath? Function() built,
   ) {
     if (_pathsKept[laneId] case (
       lanes: final kept,
-      axisOffset: final keptOffset,
+      frames: final keptFrames,
       :final path,
     ) when identical(kept.$1, lanes.$1) &&
         identical(kept.$2, lanes.$2) &&
-        keptOffset == axisOffset) {
+        keptFrames == frames) {
       return path;
     }
     final path = built();
-    _pathsKept[laneId] = (lanes: lanes, axisOffset: axisOffset, path: path);
+    _pathsKept[laneId] = (lanes: lanes, frames: frames, path: path);
     return path;
   }
 
@@ -1338,7 +1350,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     String,
     ({
       (PropertyTrack<Object?>, PropertyTrack<Object?>?) lanes,
-      int axisOffset,
+      (int axisOffset, int counted) frames,
       CameraPath? path,
     })
   >
@@ -2282,14 +2294,22 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     CanvasViewport viewport,
     CanvasSize canvasSize,
   ) => Positioned.fill(
-    child: ValueListenableBuilder<CameraPathSettings>(
-      valueListenable: CameraPathSettings.ofFx,
-      builder: (context, settings, _) => Stack(
-        fit: StackFit.expand,
-        children: settings.show == CameraPathShow.off
-            ? const []
-            : _rowPathOverlays(frame, settings, viewport, canvasSize),
-      ),
+    // The panel too: a track's row shows on both under one address, and
+    // walking to the other's moves the ruler alone.
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        CameraPathSettings.ofFx,
+        frame.session.workingPanelListenable,
+      ]),
+      builder: (context, _) {
+        final settings = CameraPathSettings.ofFx.value;
+        return Stack(
+          fit: StackFit.expand,
+          children: settings.show == CameraPathShow.off
+              ? const []
+              : _rowPathOverlays(frame, settings, viewport, canvasSize),
+        );
+      },
     ),
   );
 

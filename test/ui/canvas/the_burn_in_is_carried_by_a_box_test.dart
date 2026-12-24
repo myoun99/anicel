@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/sheet_marks.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/models/working_panel.dart';
@@ -18,6 +20,8 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/text/se_name_tag_paint.dart';
 import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart'
     show seNameTagGroupLaneId, seNameTagSizeLaneId;
+
+import '../../helpers/camera_path_drawn.dart';
 
 /// 🗣️I-234-Q1 (유저 2026-12-22, 「오른쪽 위 한 덩이」 — carried whole, as an
 /// S row's name tag is): standing on the V row's burn-in, the canvas wears
@@ -130,6 +134,37 @@ void main() {
     expect(after[0].x, lessThan(before[0].x));
     expect(after[0].y, greaterThan(before[0].y));
     expectFramed(tester, s, 'where it was let go');
+    await drain(tester);
+  });
+
+  // 🐛card a-burn-ins-path-counts-its-keys-from-the-cut (검증 2026-12-24): a
+  // key on the film's ninth frame was called 「-256f」 in a cut further on.
+  testWidgets('its path\'s keys are called by the film\'s frames, as the '
+      'ruler over its row counts them', (tester) async {
+    final s = burning();
+    final start = s.activeCutGlobalStartFrame;
+    expect(start, greaterThan(8), reason: '⛔premise');
+    s.effectsAndFx.updateTrackBurnIn(
+      s.activeTrack.id,
+      (burnIn) => burnIn.copyWith(
+        pose: burnIn.pose.copyWith(
+          position: PropertyTrack<CanvasPoint>()
+              .withKey(8, CanvasPoint(x: 0, y: 0))
+              .withKey(start + 4, CanvasPoint(x: -90, y: 40)),
+        ),
+      ),
+      description: 'Key',
+    );
+    await pumpArea(tester, s);
+    standOn(s, 'position');
+    await tester.pump();
+    expect(
+      [
+        for (final mark in cameraPathDrawn(tester).marks)
+          if (mark is SheetWords) mark.text,
+      ],
+      containsAll(['9f', '${start + 5}f']),
+    );
     await drain(tester);
   });
 

@@ -39,15 +39,19 @@ typedef CameraPathKey = ({
 /// A layer's position and its anchor point walk one by the same code, a
 /// point where the camera has its frame ([CameraPath.ofLane]).
 class CameraPath {
-  CameraPath._(this._shownAt, this.keys, {this.moves = const []})
-    : _frames = List<List<Offset>?>.filled(
-        keys.last.frameIndex - keys.first.frameIndex + 1,
-        null,
-      ),
-      _halves = List<List<Offset>?>.filled(
-        2 * (keys.last.frameIndex - keys.first.frameIndex) + 1,
-        null,
-      );
+  CameraPath._(
+    this._shownAt,
+    this.keys, {
+    this.moves = const [],
+    this.counted = 0,
+  }) : _frames = List<List<Offset>?>.filled(
+         keys.last.frameIndex - keys.first.frameIndex + 1,
+         null,
+       ),
+       _halves = List<List<Offset>?>.filled(
+         2 * (keys.last.frameIndex - keys.first.frameIndex) + 1,
+         null,
+       );
 
   /// [cut]'s camera path, its frames [frameSize] canvas pixels at scale 1 —
   /// null while the camera moves nothing: no key, or every key framing one
@@ -97,10 +101,12 @@ class CameraPath {
   /// camera's roving key is.
   ///
   /// The lane's frames run [axisOffset] ahead of the cut's — a track-SE
-  /// row's keys stand on the track's — and the path's are the cut's.
+  /// row's keys stand on the track's — and the path's are the cut's, called
+  /// by the numbers [counted] ahead of them ([CameraPath.counted]).
   static CameraPath? ofLane(
     PropertyTrack<CanvasPoint> lane, {
     int axisOffset = 0,
+    int counted = 0,
   }) {
     return _ofPoints(
       lane.keys,
@@ -110,6 +116,7 @@ class CameraPath {
         space: pathKeySpace,
       ),
       axisOffset: axisOffset,
+      counted: counted,
     );
   }
 
@@ -122,11 +129,13 @@ class CameraPath {
     PositionHalves halves, {
     required CanvasPoint rest,
     int axisOffset = 0,
+    int counted = 0,
   }) {
     return _ofPoints(
       positionKeysPutTogether(halves, rest: rest),
       (time, _) => positionHalvesAt(halves, time, () => rest),
       axisOffset: axisOffset,
+      counted: counted,
     );
   }
 
@@ -137,6 +146,7 @@ class CameraPath {
     Map<int, PropertyKey<CanvasPoint>> keys,
     CanvasPoint Function(double time, CanvasPoint first) at, {
     required int axisOffset,
+    required int counted,
   }) {
     final first = keys.values.firstOrNull?.value;
     if (first == null || keys.values.every((key) => key.value == first)) {
@@ -155,6 +165,7 @@ class CameraPath {
             name: key.name,
           ),
       ],
+      counted: counted,
     );
   }
 
@@ -167,6 +178,16 @@ class CameraPath {
   /// The moves it makes between them, as the sheet names them — none on a
   /// point's path, which is no camera's.
   final List<CameraMove> moves;
+
+  /// How far ahead of the cut's own the ruler counts that the path's frames
+  /// are called by: none on the cut's, and by where the cut starts on the
+  /// film's.
+  ///
+  /// ↩️None at all: the burn-in's keys, which stand on the film's frames
+  /// under the conte's ruler, were called 「-256f」 and 「15f」 from the cut
+  /// stood in (card `a-burn-ins-path-counts-its-keys-from-the-cut`, 검증
+  /// 2026-12-24).
+  final int counted;
 
   /// The frames between the keys, read as they are asked for.
   final List<List<Offset>?> _frames;
@@ -305,7 +326,7 @@ Iterable<SheetMark> cameraPathMarks(
           CameraMarkedKey(
             corners: [for (final corner in key.corners) place(corner)],
             role: key.role,
-            label: cameraKeyLabel(key.name, key.frameIndex),
+            label: cameraKeyLabel(key.name, key.frameIndex + path.counted),
             beside: _eitherSide(path, key.frameIndex, 1, place),
           ),
     ],
@@ -386,10 +407,10 @@ List<Offset> _eitherSide(
 /// The crosses [path] wears in time on the canvas (I-89 ④ 「공간 + 시간」,
 /// 유저 2026-10-10: 「시간 표시가 지금 동그란 점인데 동일한 십자가로 … 점은
 /// 1f2f3f 정하는게아니라 커스텀으로」): one at the camera's centre every
-/// [every] frames counted from the cut's first, square to its frame there —
-/// in [look]'s colours where the [playhead] has passed and where it is yet
-/// to go — grey and blue — and in ink where it stands. A key wears its own
-/// cross where a tick would fall.
+/// [every] frames, counted as it is called ([CameraPath.counted]), square to
+/// its frame there — in [look]'s colours where the [playhead] has passed and
+/// where it is yet to go — grey and blue — and in ink where it stands. A key
+/// wears its own cross where a tick would fall.
 ///
 /// Each wears the frame it stands on beside it, in its colour, off the way
 /// the path runs ([cameraCrossLabel]: 유저 2026-10-12 「궤도 십자가? 보이는
@@ -425,7 +446,7 @@ Iterable<SheetMark> cameraPathTicks(
     required int by,
     int after = 0,
   }) => cameraCrossLabel(
-    cameraFrameLabel(frame),
+    cameraFrameLabel(frame + path.counted),
     corners,
     at: cameraFrameCentre(corners),
     taken: _eitherSide(path, frame, by, place),
@@ -440,7 +461,8 @@ Iterable<SheetMark> cameraPathTicks(
   final last = math.min(path.lastFrame, to ?? path.lastFrame);
   final keyed = {for (final key in path.keys) key.frameIndex};
   for (
-    var frame = (first + every - 1) ~/ every * every;
+    var frame =
+        (first + path.counted + every - 1) ~/ every * every - path.counted;
     frame <= last;
     frame += every
   ) {
