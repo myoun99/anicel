@@ -32,8 +32,9 @@ abstract interface class AppIconButtonMetrics {
   /// 🗣️F-750 ② (유저 2026-12-24): 「이게 눌린건지 뭔지 모르겟음 … 주변을
   /// 강조색으로 버튼 동그랗게 칠한다던가? 내부 색도 반전시키는게 나으면
   /// 그렇게해도되고. 일단 이는 띠에 있는 버튼만 … 패널그룹쪽 말고」, and
-  /// 12-25: 「버튼은 반전이 좋고」. ↩️It turns 08-28's 「선택 표시는 색상만」
-  /// over for the strips alone: everywhere else ON is the glyph's ink.
+  /// 12-25: 「버튼은 반전이 좋고」. The shape is the hover's and the press's,
+  /// and the colours alone turn over. ↩️From 08-28 a strip's ON was the
+  /// glyph's ink, as it still is everywhere else.
   bool get fillsWhenOn;
 
   /// Whether the button is pressed on the shape it draws, and not on the

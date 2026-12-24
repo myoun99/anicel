@@ -10,15 +10,12 @@ import 'package:anicel/src/ui/widgets/lifting_button.dart';
 import 'package:anicel/src/ui/widgets/press_face.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
-import '../../helpers/screens_left_of_the_engine.dart';
 
 /// 🚨A STRIP'S BUTTON IS ONE CIRCLE (card a-lit-strip-button-is-told-at-a-
 /// glance). 🗣️유저 2026-12-25: 「호버했을때나 활성화때든 동일하게 원으로
 /// 하고싶은데. 버튼 자체를 인식 자체를 원으로」 · 「눌리는 자리까지 원으로
 /// 확실하게 통일하면 좋을거같긴해」 · 「버튼은 반전이 좋고」.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
-
   /// The two ways a strip's button is made: its glyph drawn by the face, and
   /// a widget one drags it by.
   Widget lifted(Widget face) => LiftingButton<String>(
