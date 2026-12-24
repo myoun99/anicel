@@ -30,9 +30,9 @@ void main() {
 
   test('a write behind leaves what a write does, and waits for no disk '
       'here', () async {
-    final written = log.writeBehind('first', ['a', 'b']);
+    log.writeBehind('first', ['a', 'b']);
     expect(file().existsSync(), isFalse, reason: 'written on this thread');
-    await written;
+    await KeptLog.debugLanded;
 
     final lines = file().readAsLinesSync();
     expect(lines, hasLength(4));
@@ -44,9 +44,10 @@ void main() {
   test('writes asked at once each land, in the order asked, the oldest let '
       'go', () async {
     const more = KeptLog.kept + 2;
-    await Future.wait([
-      for (var n = 0; n < more; n += 1) log.writeBehind('no. $n', ['of $n']),
-    ]);
+    for (var n = 0; n < more; n += 1) {
+      log.writeBehind('no. $n', ['of $n']);
+    }
+    await KeptLog.debugLanded;
 
     expect(titles(), [for (var n = 2; n < more; n += 1) 'no. $n']);
     expect(file().readAsLinesSync().last, 'of ${more - 1}');

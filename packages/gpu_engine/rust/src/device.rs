@@ -635,6 +635,29 @@ pub(crate) struct Compiles {
 }
 
 impl Compiles {
+    /// Counting from `device` as it opened, for as long as somebody holds
+    /// it — and where a thread of the app stands meanwhile, what is told of
+    /// it says this too (`stands`): a driver held for seconds by a compile
+    /// is one of the two things the halt of 12-24 is put down to.
+    fn told_of(device: &wgpu::Device) -> Arc<Self> {
+        let compiles = Arc::new(Self::of(device));
+        let held = Arc::downgrade(&compiles);
+        stands::also(move || Some(held.upgrade()?.said()));
+        compiles
+    }
+
+    /// What was made and is being made now, in a few words.
+    fn said(&self) -> String {
+        let now = |of: &AtomicU64| of.load(Ordering::Relaxed);
+        format!(
+            "shaders-under-way {} made {} took-ms {} longest-ms {}",
+            now(&self.under_way),
+            now(&self.made),
+            now(&self.micros) / 1000,
+            now(&self.longest) / 1000
+        )
+    }
+
     /// Counting from `device` as it opened.
     fn of(device: &wgpu::Device) -> Self {
         let compiles = Self {
@@ -1303,7 +1326,7 @@ impl Engine {
             pages,
             no_page,
             kernels: Kernels::default(),
-            compiles: Arc::new(Compiles::of(&device)),
+            compiles: Compiles::told_of(&device),
             apart: Apart::default(),
             plugin_pace: Arc::default(),
             bakes: false,
@@ -4962,6 +4985,25 @@ mod tests {
             let _ = release.send(());
             assert!(got_through.is_ok(), "the submit waited behind the compile");
         });
+    }
+
+    // Card the-app-halts-for-two-seconds-just-after-the-pen-is-down: what is
+    // told of a stand of the app's says whether a shader was being made.
+    #[cfg(windows)]
+    #[test]
+    fn a_compile_under_way_is_told_where_the_app_stands() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let its = std::sync::Arc::downgrade(&engine.compiles);
+        let device = engine.device().clone();
+        let (said, held) = engine.compiling(move |turn| {
+            turn.counted(&device, || (its.upgrade().unwrap().said(), stands::holds()))
+        });
+        assert!(said.starts_with("shaders-under-way 1 made 0 "), "{said}");
+        assert!(held.contains(&said), "{held}");
+        let after = engine.compiles.said();
+        assert!(after.starts_with("shaders-under-way 0 made 1 "), "{after}");
+        assert!(stands::holds().contains(&after));
     }
 
     // A pipeline made lets its module's IR go (`platform::let_go_of_shader_ir`

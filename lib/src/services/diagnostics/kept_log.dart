@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/build_stamp.dart';
+import '../../core/one_pass_at_a_time.dart';
 import '../persistence/app_support_path.dart';
 
 /// A diagnostic's file at the app's container root, kept across runs: a
@@ -52,28 +54,27 @@ final class KeptLog {
   /// [write] with the disk waited for by no one — for a happening the app
   /// goes on after, told while a hand is on it: a synchronous write there
   /// stood 0.5 s behind another program's (main PC, 2026-12-24).
-  Future<void> writeBehind(String title, List<String> lines) {
-    final block = _blockOf(title, lines);
-    late final Future<void> written;
-    written = _written(_behind[fileName], block).whenComplete(() {
-      if (identical(_behind[fileName], written)) {
-        _behind.remove(fileName);
-      }
-    });
-    return _behind[fileName] = written;
+  void writeBehind(String title, List<String> lines) {
+    _behind.add((File(path), _blockOf(title, lines)));
+    unawaited(_writes.ask());
   }
 
-  /// The last write under way of each file: the next reads what it wrote.
-  static final Map<String, Future<void>> _behind = {};
+  /// The blocks told and not written yet, of every log, in the order told.
+  static final List<(File, List<String>)> _behind = [];
 
-  /// Every write under way, landed.
+  /// A block a pass: the next reads what the one before wrote.
+  static final _writes = OnePassAtATime(
+    due: () => _behind.isNotEmpty,
+    pass: _writeNext,
+  );
+
+  /// Every block told by now, written.
   @visibleForTesting
-  static Future<void> get debugLanded => Future.wait(_behind.values);
+  static Future<void> get debugLanded => _writes.settled();
 
-  Future<void> _written(Future<void>? before, List<String> block) async {
-    await before;
+  static Future<bool> _writeNext() async {
+    final (file, block) = _behind.removeAt(0);
     try {
-      final file = File(path);
       await file.parent.create(recursive: true);
       final lines = await file.exists()
           ? await file.readAsLines()
@@ -82,6 +83,7 @@ final class KeptLog {
     } on Object {
       // As in [write].
     }
+    return true;
   }
 
   static List<String> _blockOf(String title, List<String> lines) {

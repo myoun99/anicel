@@ -66,6 +66,36 @@ static HAND: AtomicBool = AtomicBool::new(false);
 /// last of them is over.
 static TOLD: Mutex<(String, bool)> = Mutex::new((String::new(), false));
 
+/// What else a look says of the process ([`also`]).
+type Says = Box<dyn Fn() -> Option<String> + Send>;
+static ALSO: Mutex<Vec<Says>> = Mutex::new(Vec::new());
+
+/// From here on each look says what `says` answers of the moment, a few
+/// words on one line — till it answers none, its own things gone.
+pub fn also(says: impl Fn() -> Option<String> + Send + 'static) {
+    ALSO.lock().unwrap_or_else(PoisonError::into_inner).push(Box::new(says));
+}
+
+/// Nothing else is said from here on.
+#[cfg(test)]
+pub(crate) fn forget_what_else() {
+    ALSO.lock().unwrap_or_else(PoisonError::into_inner).clear();
+}
+
+/// What a look says first, on one line: what the process and the machine
+/// hold in memory, and what else there is to say ([`also`]).
+pub fn holds() -> String {
+    let mut line = windows::memory();
+    ALSO.lock().unwrap_or_else(PoisonError::into_inner).retain(|says| {
+        let Some(more) = says() else { return false };
+        line.push(' ');
+        line.push_str(&more);
+        true
+    });
+    line.push('\n');
+    line
+}
+
 fn now() -> u64 {
     static FROM: LazyLock<Instant> = LazyLock::new(Instant::now);
     // Never 0, which says none is due.
@@ -130,6 +160,7 @@ fn watch() {
                 continue;
             }
             tell(&format!("{} at {} ms\n", post.who, behind / 1000), false);
+            tell(&holds(), false);
             // A line at a time, the thread that stands first: a stand that
             // ends under a look is told with what had been seen of it.
             windows::look(post.thread.load(Ordering::Relaxed), &mut |line| tell(line, false));

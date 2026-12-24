@@ -3,11 +3,14 @@ import 'dart:io';
 import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/native/app_stands.dart';
 import 'package:anicel/src/services/diagnostics/kept_log.dart';
 import 'package:anicel/src/ui/stand_watch.dart';
+
+import '../helpers/settle_async.dart';
 
 /// 🎯Card the-app-halts-for-two-seconds-just-after-the-pen-is-down: while a
 /// hand is on the app this isolate says it has its turns, and what a stand
@@ -55,15 +58,26 @@ void main() {
   Future<List<String>> written(WidgetTester tester) async {
     var landed = false;
     unawaited(KeptLog.debugLanded.then((_) => landed = true));
-    await tester.pump();
-    while (!landed) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump();
-    }
+    expect(await settleAsync(tester, () => landed), isTrue);
     return log().existsSync() ? log().readAsLinesSync() : const [];
   }
+
+  testWidgets('🚨 a build a release stamped watches nothing; one made on '
+      'this machine does, on Windows', (tester) async {
+    final hears = GestureBinding.instance.pointerRouter;
+    addTearDown(() {
+      SchedulerBinding.instance.removeTimingsCallback(StandWatch.drawn);
+      hears.removeGlobalRoute(StandWatch.heard);
+    });
+    StandWatch.install(build: '1227');
+    hears.route(const PointerHoverEvent());
+    expect(beats, isEmpty);
+
+    StandWatch.install();
+    hears.route(const PointerHoverEvent());
+    expect(beats, [true]);
+    await tester.pump(StandWatch.rest);
+  }, skip: !Platform.isWindows);
 
   /// The hand gone, and the watch with it.
   Future<void> handGone(WidgetTester tester) => tester.pump(StandWatch.rest);

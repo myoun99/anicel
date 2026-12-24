@@ -16,6 +16,7 @@ use windows::Win32::System::LibraryLoader::{
     GetModuleFileNameW, GetModuleHandleExW,
 };
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentProcessId, GetCurrentThread, GetCurrentThreadId,
     GetThreadDescription, GetThreadTimes, OpenThread, ResumeThread, SetThreadPriority,
@@ -45,11 +46,10 @@ pub(crate) fn comes_first() {
     let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
 }
 
-/// Tells what every thread stands in now, `app`'s first: a line of what the
-/// process holds, then a line a thread — its name, the processor time it
-/// has had, and its places, the innermost first.
+/// Tells what every thread stands in now, `app`'s first: a line a thread —
+/// its name, the processor time it has had, and its places, the innermost
+/// first.
 pub(crate) fn look(app: u32, tell: &mut dyn FnMut(&str)) {
-    tell(&memory());
     let mut read = Read { stack: vec![0; WORDS], words: 0, at: 0 };
     let mut threads = threads();
     threads.sort_by_key(|&id| id != app);
@@ -60,18 +60,25 @@ pub(crate) fn look(app: u32, tell: &mut dyn FnMut(&str)) {
     }
 }
 
-/// How many times this process waited for a page, and what of it stands in
-/// memory: a stand while its pages come back shows here from look to look.
-fn memory() -> String {
+/// How many times this process waited for a page, what of it stands in
+/// memory, and what the machine has left, of memory and of what it may
+/// promise: a stand while its pages come back shows here from look to look.
+pub(crate) fn memory() -> String {
     let mut counters = PROCESS_MEMORY_COUNTERS::default();
     let size = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
     // SAFETY: a local of the size said.
     let _ = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) };
+    let mut machine =
+        MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    // SAFETY: a local that says its size.
+    let _ = unsafe { GlobalMemoryStatusEx(&mut machine) };
     format!(
-        "faults {} working-set-mb {} private-mb {}\n",
+        "faults {} working-set-mb {} private-mb {} free-mb {} commit-free-mb {}",
         counters.PageFaultCount,
         counters.WorkingSetSize >> 20,
-        counters.PagefileUsage >> 20
+        counters.PagefileUsage >> 20,
+        machine.ullAvailPhys >> 20,
+        machine.ullAvailPageFile >> 20
     )
 }
 

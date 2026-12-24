@@ -5,8 +5,9 @@
 //! (2026-12-24): the user's app stood for some two seconds, a tenth of a
 //! second after the pen came down, the brush's cursor with it. An evening of
 //! strokes on a copy made it once, on the engine's thread, the machine full
-//! and short of memory. So the next one is to leave its own evidence: how long it stood, and where every thread of the process was
-//! meanwhile.
+//! and short of memory. So the next one is to leave its own evidence: how
+//! long it stood, where every thread of the process was meanwhile, what
+//! memory was left, and what else there is to say ([`also`]).
 //!
 //! Two kinds of thread are watched, and only while a hand is on the app:
 //! - the app's, which says it had a turn ([`beat`]) every so often;
@@ -42,12 +43,22 @@ mod watch;
 mod windows;
 
 #[cfg(windows)]
-pub use watch::{Job, beat, job};
+pub use watch::{Job, also, beat, holds, job};
 
 /// The app's thread has a turn: heard by nobody here.
 #[cfg(not(windows))]
 pub fn beat(_more: bool) -> Option<String> {
     None
+}
+
+/// What else a look is to say: asked by nobody here.
+#[cfg(not(windows))]
+pub fn also(_says: impl Fn() -> Option<String> + Send + 'static) {}
+
+/// What a look says first: nothing here.
+#[cfg(not(windows))]
+pub fn holds() -> String {
+    String::new()
 }
 
 /// The calling thread's job, from [`job`] till it goes.

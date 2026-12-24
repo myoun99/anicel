@@ -76,6 +76,13 @@ fn an_app_that_gave_no_turn_is_told_where_it_stood() {
     let (stood, holds, stands) = of(&told, "app");
     assert!((1000..5000).contains(&stood), "{told}");
     assert!(holds.starts_with("faults "), "{told}");
+    for said in ["working-set-mb", "private-mb", "free-mb", "commit-free-mb"] {
+        let much = holds.split_once(&format!(" {said} ")).and_then(|(_, rest)| {
+            let mb: u64 = rest.split(' ').next()?.parse().ok()?;
+            Some(mb)
+        });
+        assert!(much.is_some_and(|mb| mb > 0), "{said}: {told}");
+    }
     assert!(stands.starts_with(&format!("{id} [a hand's] cpu-ms ")), "{told}");
     assert!(stands.contains("| ntdll.dll+"), "{told}");
     assert!(stands.contains(" stands-"), "called from this test's own code: {told}");
@@ -85,6 +92,33 @@ fn an_app_that_gave_no_turn_is_told_where_it_stood() {
     assert!(!told.contains('\\') && !told.contains('/'), "a folder's name: {told}");
     // Told once.
     assert_eq!(beat(false), None);
+}
+
+/// What others have to say of the moment goes with a look's first line, and
+/// one whose own things are gone is asked no more.
+#[test]
+fn a_look_says_what_else_there_is_to_say() {
+    let _alone = alone();
+    let left = Arc::new(AtomicU64::new(2));
+    let one_less = {
+        let left = left.clone();
+        move || {
+            let had = left.load(Ordering::Relaxed);
+            left.store(had.checked_sub(1)?, Ordering::Relaxed);
+            Some(format!("left {had}"))
+        }
+    };
+    also(one_less);
+    also(|| Some("and this".to_owned()));
+    assert!(holds().ends_with(" left 2 and this\n"));
+    beat(true);
+    stand_for(400);
+    let told = told_after();
+    assert!(of(&told, "app").1.ends_with(" left 1 and this"), "{told}");
+    assert!(!holds().contains(" left "));
+    left.store(9, Ordering::Relaxed);
+    assert!(!holds().contains(" left "), "asked again");
+    watch::forget_what_else();
 }
 
 /// The engine's job stands and the app's thread does not.

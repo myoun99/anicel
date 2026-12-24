@@ -30,7 +30,10 @@ import '../services/diagnostics/kept_log.dart';
 /// has no beat of its own here.
 ///
 /// ONLY IN A BUILD NOBODY STAMPED, ON WINDOWS ([install]): one made on this
-/// machine, for the hands that found it. A release build carries it asleep.
+/// machine, for the hands that found it. A release build carries it asleep
+/// — what the user was told as they let it in (유저 2026-12-24, -Q1 「넣는다」).
+/// What it writes stays on this machine, and names no file, no folder and no
+/// project.
 abstract final class StandWatch {
   static const Duration every = Duration(milliseconds: 50);
 
@@ -55,9 +58,10 @@ abstract final class StandWatch {
   /// while none is down.
   static Duration? _penSaid;
 
-  /// Watches from here on, for the app's lifetime: `main`, once.
-  static void install() {
-    if (buildNumber.isEmpty && Platform.isWindows) {
+  /// Watches from here on, for the app's lifetime: `main`, once. [build] is
+  /// what a release's build stamps ([buildNumber]).
+  static void install({@visibleForTesting String build = buildNumber}) {
+    if (build.isEmpty && Platform.isWindows) {
       GestureBinding.instance.pointerRouter.addGlobalRoute(heard);
       SchedulerBinding.instance.addTimingsCallback(drawn);
     }
@@ -123,7 +127,7 @@ abstract final class StandWatch {
   }
 
   static void _write(String title, List<String> lines) =>
-      unawaited(standLog.writeBehind(title, lines));
+      standLog.writeBehind(title, lines);
 
   /// As before the first word of a pointer's: a test's end.
   @visibleForTesting
