@@ -333,8 +333,9 @@ final class _Press {
 
   /// The cuts the sheets in [bundle] — null, in none — are laid on, made in its
   /// turn: after its pictures, and before the next one's. ⛔Not one to be 겸용:
-  /// it takes the rows its first has once every picture is in ([lay]), and
-  /// stands beside that one whenever it is made.
+  /// which of its rows came in is read off its first ([_brought]), known once
+  /// every picture is in ([lay]) — and it stands beside that one whenever it
+  /// is made.
   ///
   /// 🐛They were made as the sheets were laid, past every picture: the cut of
   /// a folder with a sheet alone in it stood after those of the folders below

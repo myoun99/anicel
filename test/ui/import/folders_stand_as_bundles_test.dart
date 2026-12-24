@@ -1271,6 +1271,40 @@ void main() {
     );
   });
 
+  testWidgets('a cut 겸용 of a bundle\'s stands beside it, with the rows a '
+      'later folder of that cut brings', (tester) async {
+    final session = (await open(
+      tester,
+      [
+        await folder(
+          tester,
+          'c007_009',
+          ['A1'],
+          sheets: [
+            cut('7', [
+              row('A', ['1']),
+            ]),
+            cut('9', [
+              row('A', ['1']),
+            ]),
+          ],
+        ),
+        await folder(tester, 'c008', ['A1']),
+        await folder(tester, 'c007', ['B1']),
+      ],
+      cuts: [cut('2')],
+    )).session;
+
+    // The sheets call no B: its row has a blank there.
+    await import(tester, allIn: false);
+    expect(made(session), [
+      '2: ',
+      '7: B(1 -) A(1)',
+      '9: B(1 -) A(1)',
+      '8: A(1)',
+    ]);
+  });
+
   testWidgets('the menu of a bundle\'s kind opens at its chip', (
     tester,
   ) async {
