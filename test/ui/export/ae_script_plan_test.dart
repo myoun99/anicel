@@ -32,9 +32,11 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/camera_pose_resolver.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/export/ae_effects.dart' show aeWholeAlpha;
 import 'package:anicel/src/services/export/ae_script.dart';
+import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/ui/export/ae_script_plan.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 
@@ -88,7 +90,7 @@ void main() {
     transformTrack: transformTrack,
   );
 
-  Project projectWith(List<Layer> layers) => Project(
+  Project projectWith(List<Layer> layers, {int duration = 6}) => Project(
     id: const ProjectId('project'),
     name: 'Project',
     tracks: [
@@ -99,7 +101,7 @@ void main() {
           Cut(
             id: const CutId('cut'),
             name: 'C1',
-            duration: 6,
+            duration: duration,
             canvasSize: canvas,
             layers: [...layers, createCameraLayer(cutId: const CutId('cut'))],
           ),
@@ -141,11 +143,12 @@ void main() {
 
   List<AeComp> compsOf(
     List<Layer> layers, {
+    int duration = 6,
     CameraPose Function(Cut cut, int frame)? cameraPoseAt,
     String? sound,
     String? cameraPath,
   }) => compsIn(
-    projectWith(layers),
+    projectWith(layers, duration: duration),
     cameraPoseAt: cameraPoseAt,
     sound: sound,
     cameraPath: cameraPath,
@@ -337,6 +340,45 @@ void main() {
     expect(look.position.value, [2, 1], reason: 'the camera comp\'s centre');
     expect(look.scale.value, [200, 200]);
     expect(look.rotation.value, [-10]);
+  });
+
+  // 🐛card a-straight-zoom-leaves-for-after-effects-with-a-key-on-every-frame
+  // (검증/서피스 2026-12-24): the public build wrote these two keys, and the
+  // one that keys a frame's size twenty-four.
+  test('a straight zoom an older build saved leaves on its own two '
+      'keys', () async {
+    final opened = await const AnicelFileService().open(
+      filePath:
+          'test/fixtures/public_files/carried_up/'
+          'anicel_v44_camera_scales.anicel',
+    );
+
+    /// What the camera of the cut [id] keys its zoom on, and at what.
+    String scaleOf(String id) {
+      final saved = opened.project.tracks.first.cuts.singleWhere(
+        (cut) => cut.id.value == id,
+      );
+      final comps = compsOf(
+        [
+          row('a', blocks: {0: ('1', saved.duration)}),
+        ],
+        duration: saved.duration,
+        cameraPoseAt: (_, frame) => resolveCameraPoseAt(
+          camera: saved.camera,
+          canvasSize: saved.canvasSize,
+          frameIndex: frame,
+        ),
+      );
+      final script = writeAeScript(
+        AeScript(name: 'Work', rate: ProjectFrameRate.fps24, comps: comps),
+      );
+      return RegExp(
+        r'keys\(L\[0\], \["ADBE Transform Group", "ADBE Scale"\], (.*)\);',
+      ).firstMatch(script)!.group(1)!;
+    }
+
+    expect(scaleOf('straight-200'), '[0, 23], [[100, 100], [200, 200]]');
+    expect(scaleOf('straight-50'), '[0, 23], [[100, 100], [50, 50]]');
   });
 
   test('a cut with a sound is heard in its camera comp, under the picture, '
