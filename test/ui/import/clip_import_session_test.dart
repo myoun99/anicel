@@ -17,6 +17,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/diagnostics/memory_black_box.dart';
 import 'package:anicel/src/services/import/clip_container.dart';
@@ -652,6 +653,25 @@ void main() {
     for (final length in read) {
       expect(TileBlocks.debugHeld(length), before[length]!.held);
     }
+  });
+
+  // Card the-app-halts-for-two-seconds-just-after-the-pen-is-down: a file in
+  // the cloud comes down inside a read, and the isolate that reads at once
+  // stands for it.
+  test('the file is read at once by workers alone', () async {
+    debugWorkersRunHere = false;
+    addTearDown(() => debugWorkersRunHere = true);
+    final clip = writeClip();
+    final here = <String>[];
+    AppFile.debugOpens = here.add;
+    addTearDown(() => AppFile.debugOpens = null);
+    ClipContainer.at(clip);
+    expect(here, [clip], reason: 'premise: this isolate is heard');
+
+    here.clear();
+    final opened = await openedClip(clip);
+    addTearDown(opened!.session.dispose);
+    expect(here, isNot(contains(clip)));
   });
 
   test('a picture with no ink leaves its cel as one never drawn on — '

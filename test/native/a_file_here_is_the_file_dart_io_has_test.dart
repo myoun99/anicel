@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:anicel/src/native/app_file.dart';
+import 'package:anicel/src/services/persistence/worker_file_reads.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/temp_dir.dart';
@@ -71,7 +72,8 @@ void main() {
     same(() => mine.readSync(700000), () => theirs.readSync(700000));
     same(() => mine.readSync(1), () => theirs.readSync(1));
     asked(() => mine.setPositionSync(9), () => theirs.setPositionSync(9));
-    final into = List.filled(8, 0), intoTheirs = List.filled(8, 0);
+    final into = List.filled(8, 0);
+    final intoTheirs = List.filled(8, 0);
     same(
       () => mine.readIntoSync(into, 2, 6),
       () => theirs.readIntoSync(intoTheirs, 2, 6),
@@ -96,6 +98,25 @@ void main() {
     expect(AppFile.readAsBytesSync(path), hasLength(66));
   });
 
+  // A file the OS writes as it is read says it has none.
+  test('a file longer than it says is read whole', () {
+    const says = '/proc/version';
+    expect(AppFile.readAsStringSync(says), File(says).readAsStringSync());
+    expect(AppFile.readAsStringSync(says), isNotEmpty);
+  }, skip: !Platform.isLinux);
+
+  test('a stretch read into a block is as long as the file goes', () {
+    AppFile.writeAsBytesSync(path, [for (var n = 0; n < 9; n += 1) n]);
+    for (final (length, read) in [(4, [5, 6, 7, 8]), (99, [5, 6, 7, 8])]) {
+      final block = ReadBlock.readHere(path, 5, length);
+      expect(block.bytes, read);
+      block.giveBack();
+    }
+    final past = ReadBlock.readHere(path, 40, 4);
+    expect(past.length, 0);
+    past.giveBack();
+  });
+
   test('what it refuses, it refuses as dart:io does', () {
     void refusedAlike(void Function() here, void Function() there) {
       FileSystemException by(void Function() asked) {
@@ -107,7 +128,8 @@ void main() {
         fail('nothing was refused');
       }
 
-      final mine = by(here), theirs = by(there);
+      final mine = by(here);
+      final theirs = by(there);
       expect(mine.runtimeType, theirs.runtimeType);
       expect(mine.osError?.errorCode, theirs.osError?.errorCode);
       expect(mine.path, theirs.path);

@@ -123,6 +123,12 @@ final class KeptLog {
   }
 }
 
-/// What the app was doing where a thread of it stood under a hand
+/// What the app was doing where the thread it is drawn on stood under a hand
 /// (`StandWatch`), in the builds made on this machine alone.
 const KeptLog standLog = KeptLog('stand-log.txt');
+
+/// The same where a job of the engine's took as long and the app had its
+/// turns. ⛔Not in [standLog]: 🔬on the main PC with others' tests on every
+/// core (2026-12-25) one did every few seconds, and the [KeptLog.kept]
+/// newest blocks were all theirs within two minutes of a stand of the app's.
+const KeptLog longJobLog = KeptLog('long-job-log.txt');

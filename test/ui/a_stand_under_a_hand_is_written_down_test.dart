@@ -21,6 +21,14 @@ void main() {
   String? told;
 
   File log() => File(standLog.path);
+  File jobs() => File(longJobLog.path);
+  void clear() {
+    for (final file in [log(), jobs()]) {
+      if (file.existsSync()) {
+        file.deleteSync();
+      }
+    }
+  }
 
   setUp(() {
     beats.clear();
@@ -31,16 +39,12 @@ void main() {
       told = null;
       return now;
     };
-    if (log().existsSync()) {
-      log().deleteSync();
-    }
+    clear();
   });
   tearDown(() {
     AppStands.debugBeat = null;
     StandWatch.debugForget();
-    if (log().existsSync()) {
-      log().deleteSync();
-    }
+    clear();
   });
 
   PointerEvent pen(int ms, {bool down = true}) => down
@@ -55,11 +59,12 @@ void main() {
 
   /// What the log says, once the writes under way have landed: the disk
   /// answers in real time, and what goes on after it runs in the test's.
-  Future<List<String>> written(WidgetTester tester) async {
+  Future<List<String>> written(WidgetTester tester, [File? file]) async {
     var landed = false;
     unawaited(KeptLog.debugLanded.then((_) => landed = true));
     expect(await settleAsync(tester, () => landed), isTrue);
-    return log().existsSync() ? log().readAsLinesSync() : const [];
+    final asked = file ?? log();
+    return asked.existsSync() ? asked.readAsLinesSync() : const [];
   }
 
   testWidgets('🚨 a build a release stamped watches nothing; one made on '
@@ -116,16 +121,39 @@ void main() {
 
   testWidgets('what a stand told is written, line by line', (tester) async {
     StandWatch.heard(const PointerHoverEvent());
-    told = 'engine at 201 ms\nfaults 3\nengine stood 640 ms\n';
+    told = 'app at 201 ms\nfaults 3\napp stood 640 ms\n';
     await tester.pump(StandWatch.every);
 
     final lines = await written(tester);
     expect(lines.first, endsWith('a thread stood'));
     expect(lines.sublist(2), [
-      'engine at 201 ms',
+      'app at 201 ms',
       'faults 3',
-      'engine stood 640 ms',
+      'app stood 640 ms',
     ]);
+    expect(jobs().existsSync(), isFalse);
+    await handGone(tester);
+  });
+
+  testWidgets('the engine\'s jobs that took long are written apart, and put '
+      'out no stand of the app\'s — one told with it stays beside it', (
+    tester,
+  ) async {
+    StandWatch.heard(const PointerHoverEvent());
+    told = 'engine at 201 ms\nengine stood 640 ms\n';
+    await tester.pump(StandWatch.every);
+    expect(
+      (await written(tester, jobs())).sublist(2),
+      ['engine at 201 ms', 'engine stood 640 ms'],
+    );
+    expect(log().existsSync(), isFalse);
+
+    told = 'engine at 201 ms\napp at 203 ms\n';
+    await tester.pump(StandWatch.every);
+    expect(
+      (await written(tester)).sublist(2),
+      ['engine at 201 ms', 'app at 203 ms'],
+    );
     await handGone(tester);
   });
 

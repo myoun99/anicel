@@ -12,7 +12,8 @@ import '../native/app_stands.dart';
 import '../services/diagnostics/kept_log.dart';
 
 /// 🚨WHERE THE APP STANDS UNDER A HAND, WHAT IT WAS DOING IS WRITTEN DOWN
-/// ([standLog]) — evidence only: nothing is asked and nothing stopped.
+/// ([standLog], [longJobLog]) — evidence only: nothing is asked and nothing
+/// stopped.
 ///
 /// Card the-app-halts-for-two-seconds-just-after-the-pen-is-down
 /// (2026-12-24): the user's app stood for some two seconds just after the
@@ -122,7 +123,9 @@ abstract final class StandWatch {
   static void _beat({required bool more}) {
     final told = AppStands.beat(more: more);
     if (told != null) {
-      _write('a thread stood', const LineSplitter().convert(told));
+      final lines = const LineSplitter().convert(told);
+      (lines.any((line) => line.startsWith('app ')) ? standLog : longJobLog)
+          .writeBehind('a thread stood', lines);
     }
   }
 

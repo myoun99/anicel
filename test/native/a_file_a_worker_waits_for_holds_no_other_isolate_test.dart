@@ -20,12 +20,14 @@ void main() {
     final slow = await _SlowFile.made();
     addTearDown(slow.close);
     final begins = ReceivePort();
+    // From before the worker is: whatever first needs the collector stands
+    // this isolate, its own allocations or a message handed over.
+    final stood = Stopwatch()..start();
     final read = _readOnAWorker(slow.path, begins.sendPort);
     await begins.first;
     // Into the OS: the worker says it begins just before the read.
     await Future<void>.delayed(const Duration(milliseconds: 300));
 
-    final stood = Stopwatch()..start();
     // More than the young heap holds, many times over: each time it fills,
     // the collector asks every isolate to stand.
     var kept = <Uint8List>[];

@@ -96,11 +96,16 @@ fn filled(file: &mut File, into: &mut [u8]) -> io::Result<u64> {
 /// # Safety
 /// `path` has `length` bytes, and `refused` is one to be written.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn qa_file_open(path: *const u8, length: usize, mode: i32, refused: *mut i64) -> *mut File {
+pub unsafe extern "C" fn qa_file_open(
+    path: *const u8,
+    length: usize,
+    mode: i32,
+    refused: *mut i64,
+) -> *mut File {
     // SAFETY: the caller's promise.
     let path = unsafe { from_raw_parts(path, length) };
-    let opened = std::str::from_utf8(path).map_err(io::Error::other).and_then(|path| opened(path, mode));
-    match opened {
+    let path = std::str::from_utf8(path).map_err(io::Error::other);
+    match path.and_then(|path| opened(path, mode)) {
         Ok(file) => Box::into_raw(Box::new(file)),
         Err(error) => {
             // SAFETY: the caller's promise.

@@ -55,6 +55,25 @@ fn a_file_written_is_read_from_the_place_said() {
     assert_eq!(std::fs::read(&kept.0).unwrap(), b"0123456789");
 }
 
+/// What the OS gives a read of it may be less than was asked, with more to
+/// come: a pipe's here, a device's or a network drive's there.
+#[test]
+fn a_read_goes_on_till_it_is_filled_or_the_file_ends() {
+    let (reader, mut writer) = std::io::pipe().unwrap();
+    #[cfg(windows)]
+    let mut file = File::from(std::os::windows::io::OwnedHandle::from(reader));
+    #[cfg(unix)]
+    let mut file = File::from(std::os::fd::OwnedFd::from(reader));
+    writer.write_all(b"ab").unwrap();
+    let writes = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        writer.write_all(b"cde").unwrap();
+    });
+    assert_eq!(read(&mut file, 4), (4, b"abcd".to_vec()));
+    assert_eq!(read(&mut file, 4), (1, b"e".to_vec()));
+    writes.join().unwrap();
+}
+
 #[test]
 fn a_file_cut_is_written_on_from_its_new_end() {
     let kept = Kept::named("cut");

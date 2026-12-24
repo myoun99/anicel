@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'gpu_engine_asset.dart';
 
@@ -90,9 +91,10 @@ final class AppFile implements Finalizable {
 
   /// The file at [path], opened as `File.openSync` opens it.
   factory AppFile.openSync(String path, {FileMode mode = FileMode.read}) {
-    // A test that refuses this isolate a file refuses it this one as well.
     assert(() {
+      // A test that refuses this isolate a file refuses it this one as well.
       IOOverrides.current?.createFile(path);
+      debugOpens?.call(path);
       return true;
     }());
     return using((arena) {
@@ -108,7 +110,12 @@ final class AppFile implements Finalizable {
     });
   }
 
-  /// [bytes] of the file at [path], whole.
+  /// Test seam: hears each file opened on this isolate — none a worker
+  /// opens.
+  @visibleForTesting
+  static void Function(String path)? debugOpens;
+
+  /// The bytes of the file at [path], whole.
   static Uint8List readAsBytesSync(String path) =>
       _whole(path, FileMode.read, (file) {
         final read = Uint8List(file.lengthSync());
