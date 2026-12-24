@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../input/press_strip.dart';
 import '../widgets/app_scrollbar.dart'
-    show AppScrollbarLane, AppScrollbarLaneScope;
+    show AppScrollbarLane, AppScrollbarLanePress, AppScrollbarLaneScope;
 import '../widgets/command_pill.dart';
 import '../widgets/kept_tail_row.dart';
 import '../widgets/strip_ground.dart';
@@ -171,7 +171,10 @@ class _BarFrame extends StatelessWidget {
   Widget build(BuildContext context) => StripGround(
     debugLabel: 'command-bar',
     child: Padding(
-      padding: TimelineCommandBar.padding,
+      padding: EdgeInsets.only(
+        left: TimelineCommandBar.padding.left,
+        right: TimelineCommandBar.padding.right,
+      ),
       child: FloorFoldRow(
         gap: TimelineCommandBar._gap,
         headPadding: leading ? TimelineCommandBar.leadingInset : 0,
@@ -190,15 +193,10 @@ class _BarFrame extends StatelessWidget {
           (false, true) => const _PillStrip(after: 0),
           (false, false) => null,
         },
-        // Reversed: it stands at its end, and hides from its start. The
-        // thin bar while it overflows, as the pills' ([_PillStrip]).
-        tail: const AppScrollbarLaneScope(
-          lane: AppScrollbarLane.thin,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            reverse: true,
-            child: _Seat(_Piece.cluster),
-          ),
+        // Reversed: it stands at its end, and hides from its start.
+        tail: const _GroupScroller(
+          reverse: true,
+          child: _Seat(_Piece.cluster),
         ),
       ),
     ),
@@ -219,18 +217,6 @@ class _PillStrip extends StatelessWidget {
       left: after + TimelineCommandBar.leadingInset,
       right: TimelineCommandBar.leadingInset,
     ),
-    // 🗣️the-squeezed-pill-row-wears-the-thin-bar-again (유저 2026-12-13,
-    // on an iPhone): 「줄어들면 그냥 전처럼 스크롤바 띄우는데 너무 버튼
-    // 겹치니까 얇은 스크롤바 … 공용에 있는거 얇은거 쓰고 없으면 억지로
-    // 안만들어도 되니까」, and -Q1 「둘다로」 — the pills' scroller and the
-    // zoom's each wear the app's bar while they overflow, in the shared
-    // thin lane said here, not the one a panel at the back hands its bars
-    // (F-440). A drag on the empty space between the pills still scrolls
-    // them (F-685). ↩️F-685 (유저 2026-12-10: 「… 스크롤바 생기는데 그냥
-    // 삭제 … 빈공간 드래그해서 스크롤가능하니까」) took the bar off both;
-    // they wore it before (유저 2026-08-10: 「버튼 사라지기 시작하면 생기는
-    // 스크롤바」; F-502, 10-29), in the thin lane then too — no panel that
-    // holds this bar stood in a thick one.
     // ↩️The host's controls stood on a layer of their own here (I-57,
     // 10-14): the counter and the cut name beside the zoom changed their
     // widths, moved the row, and the scroller laid out at its new width
@@ -239,12 +225,48 @@ class _PillStrip extends StatelessWidget {
     // width with playback since F-463: the counter is gone, and the cut's
     // name stands in a place of its own width — the cut pill's until F-491,
     // the head of the right group's since.
-    child: const AppScrollbarLaneScope(
-      lane: AppScrollbarLane.thin,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: _Seat(_Piece.leading),
+    child: const _GroupScroller(child: _Seat(_Piece.leading)),
+  );
+}
+
+/// The overflow scroller each of the bar's two groups stands in.
+///
+/// 🗣️the-squeezed-pill-row-wears-the-thin-bar-again (유저 2026-12-13, on an
+/// iPhone): 「줄어들면 그냥 전처럼 스크롤바 띄우는데 너무 버튼 겹치니까 얇은
+/// 스크롤바 … 공용에 있는거 얇은거 쓰고 없으면 억지로 안만들어도 되니까」, and
+/// -Q1 「둘다로」 — the pills' scroller and the zoom's each wear the app's bar
+/// while they overflow, in the shared thin lane said here, not the one a
+/// panel at the back hands its bars (F-440). A drag on the empty space
+/// between the pills still scrolls them (F-685). ↩️F-685 (유저 2026-12-10:
+/// 「… 스크롤바 생기는데 그냥 삭제 … 빈공간 드래그해서 스크롤가능하니까」) took
+/// the bar off both; they wore it before (유저 2026-08-10: 「버튼 사라지기
+/// 시작하면 생기는 스크롤바」; F-502, 10-29), in the thin lane then too — no
+/// panel that holds this bar stood in a thick one.
+///
+/// 🚨THE BAR KEEPS OFF THE BUTTONS (관제 12-25, off I-228's pictures): the
+/// scroller is the row's whole height, the row's top and bottom inside it, so
+/// its bar lies at the row's foot, over the pills' lower edge and none of
+/// their glyphs — and beside its thumb a press is the buttons' under it.
+/// ↩️The row's padding stood round the scroller: the bar lay over the lower
+/// 8 px of a pill's 28, and took every press there, the whole row across.
+class _GroupScroller extends StatelessWidget {
+  const _GroupScroller({this.reverse = false, required this.child});
+
+  final bool reverse;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AppScrollbarLaneScope(
+    lane: AppScrollbarLane.thin,
+    press: AppScrollbarLanePress.thumbAlone,
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      reverse: reverse,
+      padding: EdgeInsets.only(
+        top: TimelineCommandBar.padding.top,
+        bottom: TimelineCommandBar.padding.bottom,
       ),
+      child: child,
     ),
   );
 }
