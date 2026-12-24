@@ -75,11 +75,21 @@ pub(crate) enum Placed {
 /// How many tellers a place has ([`Placed`]).
 pub(crate) const PLACERS: usize = 3;
 
-/// How far from the pixel a point was told at a finer place of it may be:
-/// as far as two tellers round one place apart (points_win.rs
-/// `told_alike`).
+/// Whether two places are one as two tellers round a pen's place: a pixel
+/// apart at most on each axis. The history and the message tell a move so
+/// (points_win.rs `told_alike`), the driver's packet and the cursor it put
+/// there (wintab.rs `Heard::along`), and a finer place and the OS's
+/// ([`Point::finer`]).
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) const A_PIXEL: f64 = 1.0;
+pub(crate) fn a_pixel_apart(a: (i32, i32), b: (i32, i32)) -> bool {
+    a.0.abs_diff(b.0) <= 1 && a.1.abs_diff(b.1) <= 1
+}
+
+/// The pixel `place` is in.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn pixel_of((x, y): (f64, f64)) -> (i32, i32) {
+    (x.floor() as i32, y.floor() as i32)
+}
 
 /// What the tablet DRIVER's packet that put the pen at a point says of the
 /// pen (wintab.rs `Heard::at`, read as `Scales::reading` reads it): its
@@ -127,25 +137,26 @@ impl Point {
 
     /// The point, told at the whole pixel `pixel` of the screen, where
     /// `place` has it there — or as it was, where that is no place of the
-    /// pixel's ([`A_PIXEL`]).
+    /// pixel's ([`a_pixel_apart`]).
     ///
     /// 🚨A PEN'S PLACE IS NOT THE PIXEL IT IS ON (F-749, 🗣️유저 2026-12-24:
     /// 「스트로크 떨림 확인하니 tvp보다 더 우리앱이 떨리는거같기도하고?
     /// 보정off인상황에서」): Windows tells a move at a whole pixel of the
     /// screen, and a line through whole pixels is a staircase — of two
     /// canvas pixels a step at half its size. 🔬Main PC, the tablet over
-    /// three screens: 8.6 of its units a pixel across and 10.4 down.
+    /// three screens: 8.6 of its units a pixel across and 10.4 down. Eleven
+    /// curves of 유저's, how far the points strayed from the curve through
+    /// their neighbours: 0.37 of a pixel at the whole ones, 0.10 at these.
     ///
     /// ⛔IT ONLY REFINES: a finer place is another teller's, laid on the
     /// screen by the tablet's own range, and where that is laid otherwise —
     /// a part of the tablet, another screen, another scale — it names
     /// another place. The pixel is the cursor's.
     #[cfg_attr(not(windows), allow(dead_code))]
-    pub(crate) fn finer(self, (x, y): (i32, i32), place: Option<(f64, f64)>) -> Self {
+    pub(crate) fn finer(self, pixel: (i32, i32), place: Option<(f64, f64)>) -> Self {
         let Some(place) = place else { return self };
-        let (right, down) = (place.0 - f64::from(x), place.1 - f64::from(y));
-        let here = right.abs() <= A_PIXEL && down.abs() <= A_PIXEL;
-        if !here {
+        let (right, down) = (place.0 - f64::from(pixel.0), place.1 - f64::from(pixel.1));
+        if !(right + down).is_finite() || !a_pixel_apart(pixel_of(place), pixel) {
             return Self { placed: Placed::Refused, ..self };
         }
         Self { x: self.x + right, y: self.y + down, placed: Placed::Finer, ..self }

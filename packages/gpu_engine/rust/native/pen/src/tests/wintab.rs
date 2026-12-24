@@ -612,7 +612,19 @@ const HERE: (i32, i32) = (0, 99);
 
 /// The pressure of the packet that put the cursor at [`HERE`] at `time`.
 fn here(heard: &Heard, time: u32, within: u32) -> Option<u32> {
-    heard.at((HERE.0, HERE.1, time), within, SCREEN).map(|packet| packet.normal_pressure)
+    pressure_at(heard, (HERE.0, HERE.1, time), within)
+}
+
+/// The pressure of the packet that put the cursor where `place` is.
+fn pressure_at(heard: &Heard, place: Move, within: u32) -> Option<u32> {
+    pressures_along(heard, &[place], within, SCREEN)[0]
+}
+
+/// The pressures of the packets that put the cursor at `moves`, the newest
+/// first.
+fn pressures_along(heard: &Heard, moves: &[Move], within: u32, output: Output) -> Vec<Option<u32>> {
+    let packets = heard.along(moves, within, output);
+    packets.into_iter().map(|packet| packet.map(|packet| packet.normal_pressure)).collect()
 }
 
 /// What was heard of `packets`, in their order.
@@ -671,9 +683,43 @@ fn a_move_is_given_the_packet_at_its_place_nearest_it_within_the_window() {
 fn a_packet_elsewhere_gives_a_move_nothing_however_near_in_time() {
     let away = |time, (x, y), pressure| wintab::Packet { x, y, ..heard_at(time, pressure) };
     let heard = hearing(&[heard_at(100, 1), away(104, (2, 0), 2), away(105, (1, 1), 3)]);
-    assert_eq!(here(&heard, 104, 150), Some(3), "a pixel round its place is its place");
-    assert_eq!(heard.at((0, 97, 104), 150, SCREEN).map(|packet| packet.normal_pressure), Some(3));
-    assert_eq!(heard.at((50, 50, 104), 150, SCREEN), None, "no packet put it there");
+    assert_eq!(pressure_at(&heard, (0, 97, 104), 150), Some(3), "a pixel round its place is its place");
+    assert_eq!(pressure_at(&heard, (50, 50, 104), 150), None, "no packet put it there");
+    assert_eq!(here(&heard, 104, 150), Some(1), "its own pixel's before the one round it");
+    // Within the clock's two steps: a packet of another time is another's.
+    let still = hearing(&[heard_at(100, 1), away(150, (1, 1), 2)]);
+    assert_eq!(here(&still, 150, 150), Some(2), "fifty milliseconds are further than a pixel");
+    assert_eq!(here(&still, 125, 150), Some(1));
+}
+
+// F-749: a pen moved slowly is at a pixel and the next within one step of
+// the message clock, and each packet is a pixel round both.
+#[test]
+fn moves_of_a_step_take_a_packet_each_in_their_order() {
+    let put = |time, x, pressure| wintab::Packet { x, ..heard_at(time, pressure) };
+    let heard = hearing(&[put(100, 10, 1), put(104, 11, 2), put(108, 12, 3), put(112, 13, 4)]);
+    let at = |x| (x, HERE.1, 116);
+    let along = |moves: &[Move]| pressures_along(&heard, moves, 150, SCREEN);
+    assert_eq!(along(&[at(13), at(12), at(11), at(10)]), [4, 3, 2, 1].map(Some));
+    // The pen came back over its own places: the later move's are the later.
+    let back = hearing(&[put(100, 10, 1), put(104, 11, 2), put(108, 10, 3), put(112, 11, 4)]);
+    let again = pressures_along(&back, &[at(11), at(10), at(11), at(10)], 150, SCREEN);
+    assert_eq!(again, [4, 3, 2, 1].map(Some));
+    // More moves than packets at a place: a packet is given again, never
+    // none — and the older moves' order is kept past it.
+    assert_eq!(along(&[at(13), at(13), at(13), at(13), at(12)]), [4, 3, 4, 4, 2].map(Some));
+}
+
+// The packets of a driver as fine as its tablet: the one whose place is
+// the move's, not one at the pixel's far side.
+#[test]
+fn a_move_is_the_packet_s_nearest_its_middle() {
+    let fine = Output { origin: [0, 0], extent: [1000, -1000], screen: Screen { origin: [0, 0], extent: [100, -100] } };
+    let put = |time, x, pressure| wintab::Packet { x, y: 505, ..heard_at(time, pressure) };
+    let heard = hearing(&[put(100, 295, 1), put(100, 304, 2), put(100, 318, 3)]);
+    assert_eq!(pressures_along(&heard, &[(30, 50, 100)], 150, fine), [Some(2)]);
+    assert_eq!(pressures_along(&heard, &[(31, 50, 100)], 150, fine), [Some(3)]);
+    assert_eq!(pressures_along(&heard, &[(29, 50, 100)], 150, fine), [Some(1)]);
 }
 
 #[test]
@@ -700,9 +746,9 @@ fn a_move_of_a_step_of_the_message_clock_takes_the_packet_at_its_own_place() {
         (1142, 2174, 859),
         (1134, 2176, 859),
     ];
-    let pressures: Vec<_> =
-        moves.iter().map(|&at| heard.at(at, 150, screen).map(|packet| packet.normal_pressure)).collect();
-    assert_eq!(pressures, [8652, 8660, 8676, 8684, 8685, 8653].map(Some), "each its own packet's");
+    let newest_first: Vec<Move> = moves.into_iter().rev().collect();
+    let pressures = pressures_along(&heard, &newest_first, 150, screen);
+    assert_eq!(pressures, [8653, 8685, 8684, 8676, 8660, 8652].map(Some), "each its own packet's");
 }
 
 #[test]

@@ -43,7 +43,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::mouse_kept::{self, Told};
-use crate::points::{Batch, Kind, Lost, Point, book};
+use crate::points::{Batch, Kind, Lost, Point, a_pixel_apart, book};
 use crate::wintab;
 
 /// The mouse's name among the contacts: past every pointer id, which is
@@ -379,7 +379,7 @@ fn since_message(time: u32) -> i64 {
 /// after the move (pen-points-are-taken-off-the-ui-thread).
 /// ↩️Paired by the move's own milliseconds till H61 (11-18): the message
 /// clock steps 15.6 ms, and a step's moves took one packet
-/// ([`wintab::Heard::at`]).
+/// ([`wintab::Heard::along`]).
 pub(crate) fn mouse(view: HWND, l: LPARAM) {
     let client = of(l);
     let own = message_move(view, l);
@@ -554,16 +554,8 @@ pub(crate) fn told_alike(a: Move, b: Move) -> bool {
     a.2 == b.2 && a_pixel_apart((a.0, a.1), (b.0, b.1))
 }
 
-/// Whether two places are one as two tellers round a pen's place: a pixel
-/// apart at most on each axis — the places [`around`] gives. The history and
-/// the message tell a move so ([`told_alike`]), and the driver's packet and
-/// the cursor it put there (`wintab::Heard::at`).
-pub(crate) fn a_pixel_apart((x, y): (i32, i32), b: (i32, i32)) -> bool {
-    around((x, y, 0)).any(|(near_x, near_y, _)| (near_x, near_y) == b)
-}
-
-/// `at`'s place and the places a pixel from it, at its millisecond — its
-/// own first.
+/// `at`'s place and the places a pixel from it ([`a_pixel_apart`]), at its
+/// millisecond — its own first.
 pub(crate) fn around((x, y, time): Move) -> impl Iterator<Item = Move> {
     const STEPS: [i32; 3] = [0, 1, -1];
     STEPS.into_iter().flat_map(move |dy| STEPS.into_iter().map(move |dx| (x + dx, y + dy, time)))

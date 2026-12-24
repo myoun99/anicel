@@ -251,11 +251,15 @@ fn a_point_told_at_a_pixel_is_at_the_finer_place_within_a_pixel_of_it() {
         (finer.x, finer.y, finer.placed)
     };
     assert_eq!(at(Some((110.25, 219.5))), (10.25, 19.5, Placed::Finer));
-    assert_eq!(at(Some((109.0, 221.0))), (9.0, 21.0, Placed::Finer), "a pixel off at most");
+    // In a pixel round it at most, as a packet's is held to the cursor.
+    assert_eq!(at(Some((109.0, 221.75))), (9.0, 21.75, Placed::Finer));
     // Another screen's, or a part of the tablet's.
-    assert_eq!(at(Some((111.25, 220.0))), (10.0, 20.0, Placed::Refused));
+    assert_eq!(at(Some((112.0, 220.0))), (10.0, 20.0, Placed::Refused));
     assert_eq!(at(Some((110.0, 218.75))), (10.0, 20.0, Placed::Refused));
     assert_eq!(at(Some((f64::NAN, 220.0))), (10.0, 20.0, Placed::Refused));
+    // No number is in the pixel at nothing, were the point there.
+    let corner = point.finer((0, 0), Some((f64::NAN, f64::NAN)));
+    assert_eq!((corner.x, corner.y, corner.placed), (10.0, 20.0, Placed::Refused));
     assert_eq!(at(None), (10.0, 20.0, Placed::ByTheOs));
 }
 
