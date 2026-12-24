@@ -929,6 +929,137 @@ void main() {
     });
   });
 
+  // 2026-12-25: the gate at a turn's end read the whole board anew (72 MB,
+  // 7.7 s) beside a server that held it read.
+  group('a check of a records file asks the board that is up', () {
+    /// A server that answers every request with [say], and what it was asked.
+    Future<({BoardServer place, List<Uri> asked})> standIn(
+      FutureOr<void> Function(HttpRequest request) say,
+    ) async {
+      final stand = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => stand.close(force: true));
+      final asked = <Uri>[];
+      stand.listen((request) async {
+        asked.add(request.uri);
+        await say(request);
+      });
+      return (
+        place: BoardServer(Uri.parse('http://127.0.0.1:${stand.port}')),
+        asked: asked,
+      );
+    }
+
+    test('its answer is the answer: the file is not read again', () async {
+      final up = await standIn((request) {
+        request.response.write('from the one that is up');
+        return request.response.close();
+      });
+      final judged = await boardCheckOf(
+        BoardFile(records.path),
+        openPrs: {7, 12},
+        up: up.place,
+      );
+      expect(judged.refusal, isNull);
+      expect(judged.complaints, 'from the one that is up');
+      expect(up.asked.single.path, '/api/check-of');
+      expect(up.asked.single.queryParameters, {
+        'records': records.absolute.path,
+        'open': '7 12',
+      });
+    });
+
+    test('🚨the board served is asked about, and no other: of another file it '
+        'says nothing, and that one is read', () async {
+      final here = BoardServer(base, secret: secret);
+      final same = await ask(
+        'GET',
+        checkOfFile(records.path),
+        bearer: secret,
+      );
+      expect(same.status, HttpStatus.ok);
+      expect(same.body, boardCheckComplaints(records));
+
+      final other = File('${dir.path}/other.jsonl')
+        ..writeAsStringSync('this line is broken\n');
+      final refused = await ask(
+        'GET',
+        checkOfFile(other.path),
+        bearer: secret,
+      );
+      expect(refused.status, HttpStatus.conflict);
+      final judged = await boardCheckOf(BoardFile(other.path), up: here);
+      expect(judged.complaints, contains('깨졌습니다'));
+      // And a file that is not there is no reason to throw.
+      final gone = await ask(
+        'GET',
+        checkOfFile('${dir.path}/nothing.jsonl'),
+        bearer: secret,
+      );
+      expect(gone.status, HttpStatus.conflict);
+    });
+
+    test('the open PRs the asker knows are the ones an ack is judged by',
+        () async {
+      final acks = gateAckFile(records)
+        ..writeAsStringSync('44 left open on purpose\n');
+      final before = records.readAsStringSync();
+      records.writeAsStringSync(
+        '$before${jsonEncode({
+          'kind': 'item',
+          'id': 'T-44',
+          'title': 'the one that holds it',
+          'at': '검증',
+          'how': 'look',
+          'pr': 44,
+          'ts': '2026-10-07T00:00:02.000000',
+        })}\n',
+      );
+      addTearDown(() {
+        acks.deleteSync();
+        records.writeAsStringSync(before);
+      });
+      Future<String> judged(Set<int>? open) async => (await ask(
+        'GET',
+        checkOfFile(records.path, openPrs: open),
+        bearer: secret,
+      )).body;
+      expect(await judged({44}), isNot(contains('ack: 44')));
+      expect(await judged({45}), contains('ack: 44'));
+      expect(await judged({}), contains('ack: 44'));
+      expect(
+        await judged(null),
+        isNot(contains('ack: 44')),
+        reason: 'nobody asked GitHub, this server neither',
+      );
+    });
+
+    test('🚨no server, one that fails, one that never answers: the file is '
+        'read', () async {
+      final read = boardCheckComplaints(records);
+      final gone = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final nobody = BoardServer(Uri.parse('http://127.0.0.1:${gone.port}'));
+      await gone.close(force: true);
+      final fails = await standIn((request) {
+        request.response.statusCode = HttpStatus.internalServerError;
+        return request.response.close();
+      });
+      for (final up in [nobody, fails.place]) {
+        final judged = await boardCheckOf(BoardFile(records.path), up: up);
+        expect(judged.refusal, isNull);
+        expect(judged.complaints, read);
+      }
+      // No time at all to answer in: what is asked is what comes of that.
+      final silent = await standIn((_) {});
+      final judged = await boardCheckOf(
+        BoardFile(records.path),
+        up: silent.place,
+        answersWithin: Duration.zero,
+      );
+      expect(judged.refusal, isNull);
+      expect(judged.complaints, read);
+    });
+  });
+
   group('where a tool is pointed', () {
     test('an address is a server, anything else the records file', () {
       expect(boardPlaceOf('C:/x/board.jsonl'), isA<BoardFile>());

@@ -302,7 +302,7 @@ setInterval(function(){
 
 Future<void> main(List<String> args) async {
   final records = _flag(args, '--records') ?? '';
-  final port = int.tryParse(_flag(args, '--port') ?? '4321') ?? 4321;
+  final port = int.tryParse(_flag(args, '--port') ?? '') ?? kBoardPort;
 
   if (records.isEmpty || !File(records).existsSync()) {
     stderr.writeln('records file not found. '
@@ -952,6 +952,32 @@ Future<void> _handle(HttpRequest req) async {
     await req.response.close();
     return;
   }
+  // The same judgement for a tool that was handed a records FILE — only when
+  // it is the one served here ([checkOfFile]).
+  if (path == '/api/check-of') {
+    final asked = req.uri.queryParameters['records'] ?? '';
+    final open = req.uri.queryParameters['open'];
+    final served = FileSystemEntity.isFileSync(asked) &&
+        FileSystemEntity.identicalSync(asked, _recordsPath);
+    req.response
+      ..statusCode = served ? HttpStatus.ok : HttpStatus.conflict
+      ..headers.contentType = ContentType.text
+      ..headers.set('Cache-Control', 'no-store')
+      ..write(
+        served
+            ? _checked(
+                open: open == null
+                    ? null
+                    : {
+                        for (final word in open.split(' '))
+                          ?int.tryParse(word),
+                      },
+              )
+            : '',
+      );
+    await req.response.close();
+    return;
+  }
   if (path == '/api/records') {
     final asked = recordsAsked(
       BoardRecords.of(File(_recordsPath)),
@@ -1198,12 +1224,13 @@ String? recordsAsked(
 /// ⚠️The open PRs are the last `gh` answer, not a fresh one: this is asked at
 /// the end of every turn and must not wait on the network. Before the first
 /// answer, or after a failed one, it is null — and [boardCheckComplaints]
-/// then calls no ack dead (see `_deadAcks` there).
-String _checked() {
+/// then calls no ack dead (see `_deadAcks` there). An asker that has just
+/// asked GitHub hands its own over ([checkOfFile]), and those are [open].
+String _checked({Set<int>? open}) {
   final records = File(_recordsPath);
   final acks = gateAckFile(records).statSync();
   final gh = _ghStale.last;
-  final open = gh == null || !gh.ok
+  open ??= gh == null || !gh.ok
       ? null
       : {
           for (final pr in gh.prs)

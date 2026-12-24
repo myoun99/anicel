@@ -312,6 +312,21 @@ Future<BoardAnswer> askBoard(
   }
 }
 
+/// The port a board's server listens on when it is given none.
+const kBoardPort = 4321;
+
+/// The question [boardCheckOf] asks a server about the records in [path],
+/// with the PRs the asker knows to be open. ⚠️A route of its own, not a word
+/// more on `/api/check`: a server built before it answers that there is no
+/// such page, where `/api/check` would answer for whatever board it holds.
+String checkOfFile(String path, {Set<int>? openPrs}) => Uri(
+  path: '/api/check-of',
+  queryParameters: {
+    'records': path,
+    if (openPrs != null) 'open': openPrs.join(' '),
+  },
+).toString();
+
 /// What to tell the person when the server would not let a tool in.
 String turnedAwayAdvice(BoardServer server) => server.secret == null
     ? '이 기계가 아닌 곳에서는 비밀값이 있어야 합니다 — '
