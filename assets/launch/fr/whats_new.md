@@ -31,3 +31,4 @@
 - Quand vous utilisez « Convertir en plan lié » sur des plans faits séparément, les clés de transformation, de caméra et d'effet de même nom prennent la même valeur. Chaque plan gardait la sienne, et modifier l'une changeait soudain l'autre.
 - Sur iPhone et iPad, une courbe tracée vite au doigt est ronde dès son début. Elle commençait par une ligne droite.
 - Sur un appareil Android dont la première langue est le chinois traditionnel et qui a une deuxième langue, l'application démarre en chinois traditionnel. Elle démarrait dans la deuxième langue.
+- Avec un téléphone tenu à la verticale et la « Taille de l'interface » à 100 %, tous les onglets des Préférences sont visibles. Le dernier dépassait le bord droit de la fenêtre et ne pouvait pas être ouvert au doigt. Le résultat d'un export, dont on ne voyait qu'une lettre, s'affiche maintenant sur deux lignes au plus.
