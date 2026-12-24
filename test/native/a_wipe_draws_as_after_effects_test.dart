@@ -381,13 +381,13 @@ void main() {
   test('a wipe that is done leaves nothing, on the paper or past it, and one '
       'that has not begun all of it', () async {
     const small = Rect.fromLTWH(60, 70, 90, 80);
-    for (final kind in const [
-      EffectKind.linearWipe,
-      EffectKind.radialWipe,
-      EffectKind.venetianBlinds,
+    for (final (kind, turn) in const [
+      (EffectKind.linearWipe, 'wipeAngle'),
+      (EffectKind.radialWipe, 'wipeStart'),
+      (EffectKind.venetianBlinds, 'blindsDirection'),
     ]) {
       for (final feather in const [0.0, 30.0]) {
-        final lanes = {'wipeFeather': feather, 'wipeAngle': 30.0};
+        final lanes = {'wipeFeather': feather, turn: 30.0};
         final done = await laid(
           _wipe(kind, {...lanes, 'wipeCompletion': 100}),
           paper: small,
