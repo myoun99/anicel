@@ -117,7 +117,7 @@ class _WorkspaceRail {
     }
   }
 
-  /// A strip button carried by its band to [toId] — an empty slot of any
+  /// A strip button carried to [toId] — an empty slot of any
   /// strip, or a rail's button — with every panel it holds (🗣️I-147:
   /// 「해당 버튼들 패널들 통째로 옮길수있도록」), as a panel dropped there
   /// goes ([_dropIntoRailGroup]: one verb for the slot and the button).

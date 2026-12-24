@@ -398,13 +398,13 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
   }
 }
 
-/// A verb whose top edge opens its VARIANTS.
+/// A verb with a caret that opens its VARIANTS.
 ///
-/// The body is the primary action; a [GripBand] runs along the button's top
-/// edge and opens [entriesBuilder]. Null [entriesBuilder] draws no band at
-/// all — and that absence is itself the signal: **a band means there is
-/// something to choose beside the press.** The frame pill's `＋` makes one
-/// thing in the place you are standing, so it wears none.
+/// The body is the primary action; the caret beside it ([_ExpandButton])
+/// opens [entriesBuilder]. Null [entriesBuilder] draws none at all — and that
+/// absence is itself the signal: **a caret means there is something to choose
+/// beside the press.** The frame pill's `＋` makes one thing in the place you
+/// are standing, so it wears none.
 ///
 /// Both halves keep their own key strings, so a test that pressed the retired
 /// `SplitIconButton`'s body or its `▾` zone still finds them.

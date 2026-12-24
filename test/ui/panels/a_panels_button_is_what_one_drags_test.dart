@@ -48,8 +48,8 @@ void main() {
     expect(tabs(tester).activeTabId, isNot(palette), reason: '⛔premise');
   }
 
-  /// Every group's button that stands on a strip, and what the colours hold.
-  (List<String>, List<String>, String) standing(WidgetTester tester) => (
+  /// Every group that is open, what the colours hold, and which is in front.
+  String standing(WidgetTester tester) => [
     [
       for (final element in find
           .byWidgetPredicate(
@@ -64,7 +64,7 @@ void main() {
     ],
     [for (final tab in tabs(tester).tabs) tab.id],
     tabs(tester).activeTabId,
-  );
+  ].join(' | ');
 
   /// Pressed on [button] and trembling inside it, two pixels at a time.
   Future<TestGesture> tremble(
@@ -154,11 +154,7 @@ void main() {
       await tester.pump();
       await hand.up();
       await tester.pumpAndSettle();
-      expect(
-        tabs(tester).activeTabId,
-        before.$3,
-        reason: 'brought back is no click',
-      );
+      expect(standing(tester), before, reason: 'brought back is no click');
 
       hand = await tremble(tester, tab, kind);
       await hand.up();
