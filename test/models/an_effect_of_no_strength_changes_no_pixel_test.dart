@@ -32,6 +32,11 @@ void main() {
       'amountToTint': 0,
       'mapWhiteTo': 0xFFFF0000 + 0.0,
     }),
+    // Nor does it by the clock it runs on by.
+    'a ripple of no radius, its rings run out': fx(
+      EffectKind.ripple,
+      {'rippleRadius': 0, 'ripplePhase': -90},
+    ),
     'a camera lens blur of no radius, its iris turned': fx(
       EffectKind.cameraLensBlur,
       {'blurRadius': 0, 'irisRotation': 30},

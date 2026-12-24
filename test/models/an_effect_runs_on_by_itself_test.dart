@@ -13,6 +13,8 @@ import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/fx_plugins/device_fx_binding.dart';
 
+import '../helpers/a_plugin_that_shifts.dart';
+
 /// A RIPPLE AND WAVES RUN ON WHILE THEIR LANES STAND STILL
 /// ([EffectKind.running]) — by the project's seconds, as After Effects' run
 /// (검증/메인PC 2026-12-24, on what-moves-the-pixels-joins-the-fx-list): the
@@ -156,5 +158,29 @@ void main() {
     final run = bind(chain([blur, waves({})]), cut: cut, frameIndex: 6);
     expect(run.first, still.first);
     expect(run.last.parameter('wavePhase'), -512);
+
+    final device = deviceFxBinding(
+      runnerFor: (_) => ShiftingFxPlugin(by: 1),
+      frameRate: second,
+      surfaceOf: none,
+    );
+    final beside = device(
+      chain([
+        LayerEffect.defaults(
+          id: const EffectId('p'),
+          kind: EffectKind.plugin,
+          plugin: shiftingFxPluginDescription,
+        ),
+        waves({}),
+      ]),
+      cut: cut,
+      frameIndex: 6,
+    );
+    expect(beside.first.run, isNotNull);
+    expect(
+      beside.last.parameter('wavePhase'),
+      -512,
+      reason: 'beside a plug-in the device runs too',
+    );
   });
 }
