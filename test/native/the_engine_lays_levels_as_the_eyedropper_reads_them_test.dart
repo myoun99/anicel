@@ -18,6 +18,7 @@ import 'package:anicel/src/services/composite_effect_paint.dart'
     show pixelThroughChain;
 
 import '../helpers/a_row_laid_on_the_engine.dart';
+import '../helpers/shown_everywhere.dart';
 
 
 /// 🚨fx Levels is read twice — the engine's `tables.wgsl` over a picture,
@@ -213,6 +214,7 @@ void main() {
           [CompositeLeaf<EngineRow>(row)],
           hold: hold,
           paper: canvas.canvasRect,
+          shows: shownEverywhere,
           letters: letters,
         );
         final out = composite.run(

@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 
 import '../helpers/a_plugin_that_shifts.dart';
 import '../helpers/an_effect_sampled.dart';
+import '../helpers/shown_everywhere.dart';
 
 /// 🚨A CHAIN RUNS OVER ITS PICTURE, WHICH HAS ITS REACH IN IT ONCE
 /// (`extentWithItsReach`), and each Gaussian of it over the ink there is:
@@ -83,6 +84,7 @@ void main() {
       [node],
       hold: hold,
       paper: canvas.canvasRect,
+      shows: shownEverywhere,
       letters: letters,
     );
     return plan;
@@ -214,6 +216,7 @@ void main() {
             [node],
             hold: hold,
             paper: canvas.canvasRect,
+            shows: shownEverywhere,
             letters: letters,
           );
           final laid = composite.run(
@@ -252,6 +255,7 @@ void main() {
             [folder([child], [through])],
             hold: hold,
             paper: canvas.canvasRect,
+            shows: shownEverywhere,
             letters: letters,
             plugins: (
               steps: FxPluginStages.recording!,

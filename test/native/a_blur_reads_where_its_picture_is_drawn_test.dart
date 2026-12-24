@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 
 import '../helpers/a_plugin_that_shifts.dart';
 import '../helpers/an_effect_sampled.dart';
+import '../helpers/shown_everywhere.dart';
 
 /// 🚨A BLUR READS WHERE ITS PICTURE IS DRAWN (`subtreeCovered`): a cel
 /// holds the tiles it is drawn on, and past them a blur would read what is
@@ -113,6 +114,7 @@ void main() {
       [node],
       hold: hold,
       paper: canvas.canvasRect,
+      shows: shownEverywhere,
       letters: letters,
     );
     final answer = ask(plan);
@@ -507,6 +509,7 @@ void main() {
           [reader],
           hold: hold,
           paper: canvas.canvasRect,
+          shows: shownEverywhere,
           letters: letters,
           plugins: (
             steps: FxPluginStages.recording!,

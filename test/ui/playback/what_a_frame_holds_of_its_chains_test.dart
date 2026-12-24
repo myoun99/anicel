@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart'
     show Color, GlobalKey, Row, Size, SizedBox, Widget;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show gpuTileBytes;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
@@ -67,13 +68,18 @@ void main() {
         : {0: TimelineExposure.drawing(FrameId('$id-0'), length: 2)},
   );
 
-  EditorSessionManager session({bool turning = false}) {
+  EditorSessionManager session({
+    bool turning = false,
+    LayerEffect? wearing,
+    bool pasteboard = true,
+  }) {
     const folder = LayerId('folder');
     return EditorSessionManager(
       initialProject: Project(
         id: const ProjectId('held'),
         name: 'Held',
         createdAt: DateTime.utc(2026, 10, 27),
+        pasteboardInUse: pasteboard,
         tracks: [
           Track(
             id: const TrackId('track'),
@@ -88,13 +94,14 @@ void main() {
                   row('a', folder: folder, turning: turning),
                   createFolderLayer(id: folder, name: 'F').copyWith(
                     effects: [
-                      LayerEffect(
-                        id: const EffectId('blur'),
-                        kind: EffectKind.blur,
-                        parameters: {
-                          'blurriness': EffectParameter(value: 3),
-                        },
-                      ),
+                      wearing ??
+                          LayerEffect(
+                            id: const EffectId('blur'),
+                            kind: EffectKind.blur,
+                            parameters: {
+                              'blurriness': EffectParameter(value: 3),
+                            },
+                          ),
                     ],
                   ),
                 ],
@@ -183,6 +190,34 @@ void main() {
       final held = still.playbackRig.framePictures;
       expect(held.aheadNodes.heldBytes, greaterThan(0), reason: 'nothing live');
       expect(held.heldNodes.heldBytes, 0);
+    });
+  });
+
+  // ↩️The engine refused the frame: a wave reads from as far as it is high,
+  // and its chain ran over all it might draw on, 51,983 tiles of a page's
+  // 32,767 (a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas).
+  testWidgets('a wave as high as its slider goes makes what the pasteboard in '
+      'view holds, and with none the paper', (tester) async {
+    await tester.runAsync(() async {
+      for (final (pasteboard, tiles) in [(true, 4), (false, 1)]) {
+        final waved = session(
+          pasteboard: pasteboard,
+          wearing: LayerEffect(
+            id: const EffectId('wave'),
+            kind: EffectKind.waveWarp,
+            parameters: {
+              'waveHeight': EffectParameter(value: 32000),
+              'waveDirection': EffectParameter(value: 45),
+            },
+          ),
+        );
+        addTearDown(waved.dispose);
+        await shown(waved, drawn(waved));
+        expect(
+          waved.playbackRig.framePictures.heldNodes.heldBytes,
+          tiles * gpuTileBytes,
+        );
+      }
     });
   });
 

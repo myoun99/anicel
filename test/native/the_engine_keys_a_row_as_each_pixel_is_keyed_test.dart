@@ -23,6 +23,7 @@ import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import '../helpers/a_plugin_that_shifts.dart';
 import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
+import '../helpers/shown_everywhere.dart';
 
 /// 🚨★★★A ROW'S LEADING COLOUR KEYS ARE THE ENGINE'S, AND IT KEYS EACH
 /// PIXEL AS THE KEYS' OWN DEFINITION DOES (float-warp-resamples-in-the-c-
@@ -133,6 +134,7 @@ void main() {
         [CompositeLeaf<EngineRow>(row)],
         hold: hold,
         paper: canvas.canvasRect,
+        shows: shownEverywhere,
         letters: letters,
       );
       final out = composite.run(
@@ -159,6 +161,7 @@ void main() {
         [CompositeLeaf<EngineRow>(row)],
         hold: hold,
         paper: canvas.canvasRect,
+        shows: shownEverywhere,
         letters: letters,
       );
       return plan.chain(0, 0, 1, 1);

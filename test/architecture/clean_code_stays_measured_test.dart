@@ -1579,7 +1579,13 @@ void main() {
   /// what each says of its number: where, its key, its text, what it takes
   /// and who hears it. 🔬`clean_code_diff` over master (`b81c29fa1`)
   /// names that one added and nothing gone.
-  const wideSignatures = 497;
+  ///
+  /// 497 → 496 on 2026-12-24, one gone (a-tall-wave-warp-is-refused-by-the-
+  /// engine-and-blanks-the-canvas): `_TreePlan._chainOf` (five) is handed the
+  /// rows its chain reads with the picture it runs over (`_Handed`).
+  /// 🔬`clean_code_diff` over master (`0f10bb5c1`) names that one gone and none
+  /// added.
+  const wideSignatures = 496;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

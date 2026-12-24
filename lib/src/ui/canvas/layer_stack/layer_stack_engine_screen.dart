@@ -1288,17 +1288,7 @@ final class _Lays {
 
 /// The tiles of a kept frame the world pixels [where] meet, whole: what a
 /// lay over them makes again (`Screen::compose`).
-Rect _tilesMet(Rect where) {
-  final side = gpuTileSide.toDouble();
-  double down(double edge) => (edge / side).floorToDouble() * side;
-  double up(double edge) => (edge / side).ceilToDouble() * side;
-  return Rect.fromLTRB(
-    down(where.left),
-    down(where.top),
-    up(where.right),
-    up(where.bottom),
-  );
-}
+Rect _tilesMet(Rect where) => squaresMet(where, gpuTileSide.toDouble());
 
 /// The texels of a target shown [through] a camera whose read reaches the
 /// canvas pixels [where] — [left, top, right, bottom), null where none
@@ -1420,6 +1410,7 @@ GpuFloodPicture fillPictureOf(
     letters,
     maskOf: _noRangeHeld,
     holds: holds,
+    reads: space == null ? box.rect : null,
     run: (pool, plan, world) => switch (space) {
       null => GpuFloodPicture(composite, pool, plan, extent),
       // Nothing shows past the world the frame holds — its page and every
@@ -1447,7 +1438,8 @@ GpuFloodPicture fillPictureOf(
 /// are weighed — laid whole for the canvas [standing] stands for, if any
 /// ([EngineChainHolds.settleOnce]) — once [run]'s work is done: when
 /// [doneOf] its answer ends, where the engine runs it with no one waiting
-/// ([GpuScreen.compose]) — as it is answered, with none.
+/// ([GpuScreen.compose]) — as it is answered, with none. [reads] is what
+/// [run] reads of the canvas, where that is not of the world.
 ///
 /// 🚨ONE PLANNING: what a screen keeps ([EngineStackScreen._laid]) and what
 /// a fill reads ([fillPictureOf]) are the same rows by the same law.
@@ -1463,6 +1455,7 @@ T _planned<T>(
   required T Function(GpuPool pool, GpuPlan plan, Rect world) run,
   Future<void>? Function(T ran)? doneOf,
   Object? standing,
+  Rect? reads,
 }) {
   final pass = _FrameReading(frame._painter);
   // A frame of nothing keeps one pixel of nothing: shown through any
@@ -1492,6 +1485,11 @@ T _planned<T>(
         ],
         hold: hold,
         paper: paper,
+        // The world lies on the pasteboard in view, and moves on it as a hand
+        // draws: a chain runs over what of it that holds.
+        shows: reads == null
+            ? pass._visibleCanvasRect
+            : pass._visibleCanvasRect.expandToInclude(reads),
         letters: letters,
         holding: _holding(holds, composite.engine, pass, origins, paper),
         plugins: stages == null

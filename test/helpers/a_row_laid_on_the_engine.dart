@@ -19,6 +19,8 @@ import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'shown_everywhere.dart';
+
 /// The straight pixels a row of [surface] lays through [effects] — at
 /// [placement] where one is named, what a hand holds over it [held] — over
 /// its canvas ([rowsLaidOnce]), laid by [composite] as a route that waits
@@ -138,6 +140,7 @@ Uint8List rowsLaidOnce(
         [for (final row in rows) CompositeLeaf<EngineRow>(row)],
         hold: hold,
         paper: paper ?? canvas.canvasRect,
+        shows: shownEverywhere,
         letters: letters,
         plugins: plugins,
       );

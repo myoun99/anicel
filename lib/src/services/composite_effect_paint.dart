@@ -1072,11 +1072,19 @@ _PaintPart _embossPart(
 /// frame was drawn again as far round it as the paper's farthest corner is
 /// carried — and a blur along a line grew its buffer by its length every
 /// way (till 2026-12-23).
-abstract interface class ChainDraw {
+abstract class ChainDraw {
+  const ChainDraw();
+
   /// Where a change within [drawn] of the picture it is handed changes what
   /// it makes. Never less than [drawn] itself: what it makes may be laid
   /// over what it was handed.
   ui.Rect past(ui.Rect drawn);
+
+  /// What of the picture it is handed says what it makes within [shows]: the
+  /// other way about, and never less than [shows] itself. As far as a pixel
+  /// is carried, so far off one is read from — but by a draw that carries
+  /// each one way.
+  ui.Rect takes(ui.Rect shows) => past(shows);
 
   /// Whether it may draw where nothing drawn takes it, all over its
   /// picture: it shows what is clear, reads the paper's edge again past the
@@ -1086,7 +1094,7 @@ abstract interface class ChainDraw {
 
 /// What a run of a chain's painted effects paints, one after another
 /// ([paintedEffectsOf]).
-sealed class PaintedEffect implements ChainDraw {
+sealed class PaintedEffect extends ChainDraw {
   const PaintedEffect();
 
   @override
@@ -1410,6 +1418,12 @@ final class PaintedCast extends PaintedEffect {
   ui.Rect past(ui.Rect drawn) => drawn.expandToInclude(
     drawn.translate(shadow.right.toDouble(), shadow.down.toDouble()),
   );
+
+  /// From the sides it falls from.
+  @override
+  ui.Rect takes(ui.Rect shows) => shows.expandToInclude(
+    shows.translate(-shadow.right.toDouble(), -shadow.down.toDouble()),
+  );
 }
 
 /// A glow's light — what the effect before it made — laid with the picture
@@ -1641,7 +1655,7 @@ List<double> onionTintColorMatrix(int argb) {
 
 /// What a step draws before its painted effects — each draw a fragment
 /// shader over the whole raster, at the identity.
-sealed class EffectStepLead implements ChainDraw {
+sealed class EffectStepLead extends ChainDraw {
   const EffectStepLead();
 }
 
@@ -1660,6 +1674,13 @@ final class KeyRun extends EffectStepLead {
   @override
   bool get drawsAnywhere => false;
 }
+
+/// The box round [one] and [other], an empty one adding nothing.
+ui.Rect _with(ui.Rect one, ui.Rect other) => other.isEmpty
+    ? one
+    : one.isEmpty
+    ? other
+    : one.expandToInclude(other);
 
 /// Where a blur that reads past [paper]'s edge as [edge] has it, and is cut
 /// to the paper, takes what is drawn within [drawn], which it would take to
@@ -1827,19 +1848,34 @@ final class MovedEffect extends EffectStepLead {
   /// (캔버스 베이스 2026-12-24): a dab under a bulge as wide as the paper drew
   /// the paper again, and a wave moves every pixel there is.
   @override
-  ui.Rect past(ui.Rect drawn) {
+  ui.Rect past(ui.Rect drawn) =>
+      _with(drawn, _round(drawn).intersect(_moves));
+
+  /// One that moves is read from as near, wherever that lies.
+  @override
+  ui.Rect takes(ui.Rect shows) {
+    final moved = shows.intersect(_moves);
+    return moved.isEmpty ? shows : _with(shows, _round(moved));
+  }
+
+  /// As far round [rect] as a pixel strays.
+  ui.Rect _round(ui.Rect rect) {
+    final (across, down) = law.strays;
+    return EdgeInsets.symmetric(
+      horizontal: across.toDouble(),
+      vertical: down.toDouble(),
+    ).inflateRect(rect);
+  }
+
+  /// The pixels that move.
+  ui.Rect get _moves {
     final (left, top, right, bottom) = law.moves;
-    final near = drawn
-        .inflate(law.away.toDouble())
-        .intersect(
-          ui.Rect.fromLTRB(
-            left.toDouble(),
-            top.toDouble(),
-            right.toDouble(),
-            bottom.toDouble(),
-          ),
-        );
-    return near.isEmpty ? drawn : drawn.expandToInclude(near);
+    return ui.Rect.fromLTRB(
+      left.toDouble(),
+      top.toDouble(),
+      right.toDouble(),
+      bottom.toDouble(),
+    );
   }
 
   @override
@@ -1915,11 +1951,33 @@ class CompositeEffectPlan {
     this.clearShown,
   }) : _draws = draws;
 
+  /// Whether it draws anything at all.
+  bool get draws => _draws.isNotEmpty;
+
+  /// Whether a step of it runs apart ([EffectKind.runsApart]), over one
+  /// picture however its row is drawn on.
+  bool get runsApart => _draws.any(_isApart);
+
+  static bool _isApart(ChainDraw draw) => switch (draw) {
+    PluginEffect() => true,
+    ShadedEffect(:final effect) => effect.kind.runsApart,
+    _ => false,
+  };
+
+  /// [board], and as far past it as a step run apart draws.
+  ui.Rect apartPast(ui.Rect board) => _draws
+      .where(_isApart)
+      .fold(board, (all, draw) => all.expandToInclude(draw.past(board)));
+
   static const CompositeEffectPlan none = CompositeEffectPlan._(
     preSteps: [],
     finalEffects: [],
     draws: [],
   );
+
+  /// One that draws [draw] alone, no effect of a chain: a mask's feather.
+  CompositeEffectPlan.of(ChainDraw draw)
+    : this._(preSteps: const [], finalEffects: const [], draws: [draw]);
 
   final List<CompositeEffectStep> preSteps;
 
@@ -1958,7 +2016,51 @@ class CompositeEffectPlan {
   /// where it takes the [ink] drawn there, and anywhere where a draw of it
   /// may draw there ([ChainDraw.drawsAnywhere]).
   ui.Rect inkPast(ui.Rect ink, {required ui.Rect stands}) =>
-      _draws.any((draw) => draw.drawsAnywhere) ? stands : past(ink);
+      _drawsAnywhere ? stands : past(ink);
+
+  bool get _drawsAnywhere => _draws.any((draw) => draw.drawsAnywhere);
+
+  /// What of the picture the chain is handed says what it makes within
+  /// [shows], and all each of its draws reads on the way: what is asked of
+  /// what lies under it.
+  ui.Rect takes(ui.Rect shows) =>
+      _draws.reversed.fold(shows, (asked, draw) => draw.takes(asked));
+
+  /// Where the chain runs to make what of it [shows] of a picture that
+  /// [stands] for so much, drawn on within [ink]: at each of its draws, what
+  /// lies there of what is asked of it — [inkPast], all it makes, where all
+  /// of that shows; nothing where none does.
+  ///
+  /// 🚨★A DRAW READS FROM AS FAR AS ITS NUMBERS SAY, AND NOTHING SHOWS PAST
+  /// THE PASTEBOARD (a-tall-wave-warp-is-refused-by-the-engine-and-blanks-
+  /// the-canvas, 캔버스 베이스 2026-12-24): a wave 14000 high makes a picture
+  /// 30,000 pixels wide of a row 2340 wide. ↩️The chain ran over all of it,
+  /// whatever showed: 51,983 tiles where the engine's page holds 32,767, so
+  /// the frame was refused — no canvas, and no film with that cut in it.
+  ui.Rect runsOver(
+    ui.Rect ink, {
+    required ui.Rect stands,
+    required ui.Rect shows,
+  }) {
+    final handed = _drawsAnywhere ? _with(stands, clearShown ?? stands) : ink;
+    if (handed.isEmpty) {
+      return ui.Rect.zero;
+    }
+    final drawn = [handed];
+    for (final draw in _draws) {
+      drawn.add(draw.past(drawn.last));
+    }
+    var over = drawn.last.intersect(shows);
+    if (over.isEmpty) {
+      return ui.Rect.zero;
+    }
+    var asked = shows;
+    for (var at = _draws.length - 1; at >= 0; at -= 1) {
+      asked = _draws[at].takes(asked);
+      over = _with(over, drawn[at].intersect(asked));
+    }
+    return over;
+  }
 }
 
 /// [effects] as the steps a composited picture takes. A step's own effects

@@ -1598,6 +1598,7 @@ void main() {
       // 1.0165 of 40 percent of the diagonal, 45.46.
       expect(both.moves, (15, 0, 106, 91));
       expect(both.away, 6);
+      expect(both.strays, (6, 6));
       expect(both.past, 6);
       (double, double) pushed(MovedAbout law, int step) =>
           said(law, step, once: 1 << 14);
@@ -1642,11 +1643,49 @@ void main() {
       expect(up.words[2], 0);
       expect(up.words[3].toSigned(32), -(2048 * 65536 / 120).round());
       expect(up.words[11], 1024 * 65536);
-      expect(
-        moved(EffectKind.waveWarp, lanes)
-            .past(const ui.Rect.fromLTRB(5, 5, 6, 6)),
-        const ui.Rect.fromLTRB(-16, -16, 27, 27),
-      );
+      // To the sides of its way alone, and a pixel past them.
+      for (final (direction, across, down) in [
+        (90.0, 1, 21),
+        (0.0, 21, 1),
+        (30.0, 19, 11),
+      ]) {
+        final wave = moved(EffectKind.waveWarp, {
+          ...lanes,
+          'waveDirection': direction,
+        });
+        expect((wave.law.away, wave.law.strays), (21, (across, down)));
+        const dab = ui.Rect.fromLTRB(5, 5, 6, 6);
+        final spread = ui.Rect.fromLTRB(
+          5.0 - across,
+          5.0 - down,
+          6.0 + across,
+          6.0 + down,
+        );
+        expect(wave.past(dab), spread);
+        expect(wave.takes(dab), spread);
+      }
+    });
+
+    test('what does not move is read from where it lies', () {
+      final sphere = moved(EffectKind.spherize, {'sphereRadius': 1000});
+      const off = ui.Rect.fromLTRB(5000, 5000, 5010, 5010);
+      expect(sphere.past(off), off);
+      expect(sphere.takes(off), off);
+    });
+
+    test('a chain is asked from its last draw back to its first', () {
+      CompositeEffectPlan plan(List<ResolvedLayerEffect> effects) =>
+          resolveCompositeEffectPlan(effects, paper: paper);
+      final sphere = fx(EffectKind.spherize, {'sphereRadius': 12.5});
+      final blur = fx(EffectKind.blur, {'blurriness': 6});
+      final [ball, blurred] = [sphere, blur].map((at) => plan([at])).toList();
+      // Beside the ball, 48 to 73: the blur alone reads into it.
+      const shows = ui.Rect.fromLTRB(76, 40, 80, 42);
+      expect(ball.takes(shows), shows);
+      final asked = plan([sphere, blur]).takes(shows);
+      expect(asked, ball.takes(blurred.takes(shows)));
+      expect(asked, isNot(blurred.takes(ball.takes(shows))));
+      expect(plan([blur, sphere]).takes(shows), blurred.takes(shows));
     });
 
     test('a wave is held still where its menu says', () {
@@ -1814,6 +1853,50 @@ void main() {
         );
       }
     });
+  });
+
+  test('a lens runs apart, as a plug-in does: over as far past the board as '
+      'it draws, whatever else its chain does', () {
+    const board = ui.Rect.fromLTWH(-100, -50, 300, 150);
+    CompositeEffectPlan plan(List<ResolvedLayerEffect> effects) =>
+        resolveCompositeEffectPlan(
+          effects,
+          paper: const ui.Rect.fromLTWH(0, 0, 100, 50),
+        );
+    final lens = fx(EffectKind.cameraLensBlur, const {'blurRadius': 5});
+    final blur = fx(EffectKind.blur, const {'blurriness': 90});
+    final alone = plan([lens]);
+    expect(alone.runsApart, isTrue);
+    expect(alone.apartPast(board), alone.past(board));
+    expect(alone.past(board), isNot(board), reason: 'premise');
+    expect(plan([lens, blur]).apartPast(board), alone.past(board));
+    final blurred = plan([blur]);
+    expect(blurred.runsApart, isFalse);
+    expect(blurred.apartPast(board), board);
+  });
+
+  test('a chain that may draw where nothing is drawn is made wherever it '
+      'shows, however little it is handed', () {
+    const paper = ui.Rect.fromLTWH(0, 0, 100, 50);
+    const board = ui.Rect.fromLTWH(-100, -50, 300, 150);
+    const dab = ui.Rect.fromLTWH(40, 20, 5, 5);
+    ui.Rect made(
+      ResolvedLayerEffect effect, {
+      ui.Rect stands = board,
+      ui.Rect shows = board,
+    }) => resolveCompositeEffectPlan([
+      effect,
+    ], paper: paper).runsOver(dab, stands: stands, shows: shows);
+    final lens = fx(EffectKind.cameraLensBlur, const {'blurRadius': 5});
+    expect(made(lens), board);
+    // What is clear, all over the paper, of a picture that stands for less.
+    final inverted = fx(EffectKind.invert, const {'invertChannel': 14});
+    expect(made(inverted, stands: dab), paper);
+    final blur = fx(EffectKind.blur, const {'blurriness': 6});
+    final blurred = made(blur);
+    expect(blurred, isNot(dab));
+    expect(blurred.expandToInclude(paper), paper, reason: 'round the dab');
+    expect(made(blur, shows: dab.shift(const ui.Offset(60, 0))), ui.Rect.zero);
   });
 
   test('a Mosaic is a step that takes a change to all its blocks touch, on '

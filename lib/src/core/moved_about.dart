@@ -58,8 +58,15 @@ final class MovedAbout {
     required _Told Function(double on) told,
     int how = 0,
     double on = 0,
+    PlaneTurn? along,
     _LetGo? letGo,
   }) : away = away.ceil() + 1,
+       strays = along == null
+           ? (away.ceil() + 1, away.ceil() + 1)
+           : (
+               (away * along.cos.abs()).ceil() + 1,
+               (away * along.sin.abs()).ceil() + 1,
+             ),
        _each = each,
        _how = how,
        _unit = unit,
@@ -215,6 +222,7 @@ final class MovedAbout {
       moves: _everywhere,
       past: 0,
       away: height.abs(),
+      along: way,
       how: _line | _pixels,
       unit: _pixel,
       on: phase / 2048,
@@ -293,6 +301,10 @@ final class MovedAbout {
 
   /// And how far from itself one is read, across or down, at the most.
   final int away;
+
+  /// Each of those alone: a wave pushes its pixels along one way, so one of
+  /// waves that go level is read from straight above and below.
+  final (int across, int down) strays;
 
   final (double, double) _each;
   final int _how;

@@ -43,6 +43,7 @@ import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 
 import '../helpers/an_effect_sampled.dart';
 import '../helpers/app_faces.dart';
+import '../helpers/shown_everywhere.dart';
 
 /// 🚨THE ENGINE LAYS A TREE AS THE WALK PAINTED IT (screen-on-the-engine
 /// c5): one tree, laid by the translator on the engine
@@ -332,6 +333,7 @@ void main() {
         tree,
         hold: hold,
         paper: paper ?? canvas.canvasRect,
+        shows: shownEverywhere,
         letters: letters,
         plugins: plugins,
       ),
