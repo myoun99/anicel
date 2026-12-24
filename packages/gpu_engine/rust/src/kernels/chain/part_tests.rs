@@ -261,6 +261,10 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     assert_eq!(read_for(vec![far], ask), (Some([110, 11, 300, 193]), (0, 0, 3, 2)));
     assert_eq!(read_for(vec![boxes(Edge::Nothing, PAPER)], ask), (Some([180, 94, 230, 110]), (1, 0, 1, 1)));
     assert_eq!(read_for(vec![extremes(Edge::Nothing, PAPER)], ask), (Some([188, 97, 222, 107]), (1, 0, 1, 1)));
+    // The most and then the least of it: as far again.
+    let back = |reach| ExtremeWay { reach, what: 27 | 32 };
+    let both = Extremes { across: back(12), down: back(3), picture: PAPER, edge: Edge::Nothing, puts: PAPER };
+    assert_eq!(read_for(vec![Op::Extremes(both)], ask), (Some([176, 94, 234, 110]), (1, 0, 1, 1)));
     let read = round_a_pixel().map(|law| read_for(vec![Op::Colour(law)], ask).0);
     assert_eq!(read, [Some([199, 99, 211, 105]), Some([199, 99, 211, 105]), Some([197, 98, 213, 106])]);
     let cast = Op::Colour(Colour::Cast([0, WHOLE - 1, 137, -21i32 as u32]));
