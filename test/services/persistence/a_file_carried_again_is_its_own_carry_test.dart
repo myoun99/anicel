@@ -39,6 +39,14 @@ import '../../helpers/whole_carry.dart';
 /// So each carry has a name ([MediaAsset.carriedAs]) that rides the undo
 /// with the asset, and the staged copy and the project file's entry are
 /// named from it.
+/// What [file] says [path]'s bytes take, once the project file it asks has
+/// been read (`ProjectFile.storedBytesRead`).
+Future<int?> sizeReadOf(ProjectFile file, String path) async {
+  file.mediaStoredBytesFor(path);
+  await pumpEventQueue();
+  return file.mediaStoredBytesFor(path);
+}
+
 void main() {
   late Directory root;
   late EditorSessionManager session;
@@ -291,7 +299,7 @@ void main() {
       'the directory beside it', () async {
     await pool.addMediaAssets([path], carried: true);
     await save();
-    expect(file.mediaStoredBytesFor(path), isNotNull, reason: 'the premise');
+    expect(await sizeReadOf(file, path), isNotNull, reason: 'the premise');
     // A record that does not list the entry the file holds: the readers
     // then go to the carry's staged copy or its original, never that entry.
     file.bindToOpenedFile(
@@ -302,7 +310,7 @@ void main() {
     );
 
     expect(
-      file.mediaStoredBytesFor(path),
+      await sizeReadOf(file, path),
       isNull,
       reason:
           'only the file on disk knows — it is what is read (🪦the column '
@@ -339,7 +347,7 @@ void main() {
     final carry = carryIn(opened, otherPath)!;
     expect(mediaEntryHeld(opened.projectFile.mediaInFile, carry), isTrue);
     expect(
-      opened.projectFile.mediaStoredBytesFor(otherPath),
+      await sizeReadOf(opened.projectFile, otherPath),
       isNotNull,
       reason: 'the file it was read from holds the entry, so it is measured',
     );

@@ -1569,7 +1569,8 @@ class _WorkspaceTabs {
   /// Drawn again as the session changes; as a sheet's photo is written
   /// (I-97: a sheet's photo is a use as well, and a sheet's ink is written
   /// without the session saying so); as a file's facts are read, which the
-  /// pool's columns show; and as [view] moves.
+  /// pool's columns show, and the sizes the project file holds; and as [view]
+  /// moves.
   Widget _mediaPoolPanel({
     required MediaPoolPicks picks,
     required ValueNotifier<MediaPoolView> view,
@@ -1583,6 +1584,7 @@ class _WorkspaceTabs {
         session,
         pool.sheetPhotoWrites,
         pool.mediaFactsRead,
+        session.projectFile.storedBytesRead,
         view,
       ]),
       builder: (context, _) => MediaPoolPanel(

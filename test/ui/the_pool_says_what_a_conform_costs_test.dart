@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
+import 'package:anicel/src/services/media/project_media_sources.dart'
+    show debugLayoutReadsOnThisIsolate;
 import 'package:anicel/src/services/persistence/media_blob_codec.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter_test/flutter_test.dart';
 import '../helpers/staged_carry.dart';
 import '../helpers/temp_dir.dart';
@@ -97,5 +102,90 @@ void main() {
     );
     session.projectFile.invalidateConformStoredBytes();
     expect(session.projectFile.conformStoredBytes, {sourcePath: 4096});
+  });
+
+  group('what only the project file holds', () {
+    /// The sound and its conform saved, and both gone from everywhere else.
+    Future<void> saved() async {
+      await session.mediaPool.addMediaAssets([sourcePath], carried: true);
+      final conform = plantConform(4096);
+      await session.projectDoor.saveProjectToFile(
+        '${directory.path}/project.anicel',
+        asked: SaveAsked.byAPerson,
+      );
+      File(conform).deleteSync();
+      expect(
+        stagedCopyIn(session, sourcePath),
+        isNull,
+        reason: 'premise: the save took it',
+      );
+    }
+
+    test('🚨 its sizes are read on a worker, and told as they come — the '
+        'first panel drawn after a save is drawn under the next '
+        'stroke', () async {
+      await saved();
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      final file = session.projectFile;
+      final reads = debugLayoutReadsOnThisIsolate;
+      final told = Completer<void>();
+      file.storedBytesRead.addListener(told.complete);
+
+      expect(file.mediaStoredBytes, isEmpty);
+      expect(file.conformStoredBytes, isEmpty);
+      await told.future;
+
+      expect(file.mediaStoredBytes, {sourcePath: 2048});
+      expect(file.conformStoredBytes, {sourcePath: 4096});
+      expect(debugLayoutReadsOnThisIsolate, reads);
+    });
+
+    test('a read the file has moved on from is dropped — it may come after '
+        'the one that follows it', () async {
+      await saved();
+      final file = session.projectFile;
+      var told = 0;
+      file.storedBytesRead.addListener(() => told += 1);
+      file
+        ..mediaStoredBytes
+        ..bindToOpenedFile(
+          file.path!,
+          mediaInFile: file.mediaInFile,
+          fontsInFile: const {},
+          unsaved: false,
+        );
+      await pumpEventQueue();
+      expect(told, 0);
+
+      file.mediaStoredBytes;
+      await pumpEventQueue();
+      expect(told, 1);
+      expect(file.mediaStoredBytes, {sourcePath: 2048});
+    });
+
+    test('they stand while a later save\'s are read, and are read once a '
+        'save', () async {
+      await saved();
+      final file = session.projectFile;
+      var told = 0;
+      file.storedBytesRead.addListener(() => told += 1);
+      file.mediaStoredBytes;
+      await pumpEventQueue();
+      expect(file.mediaStoredBytes, {sourcePath: 2048}, reason: 'premise');
+
+      await session.projectDoor.saveProjectToFile(
+        file.path!,
+        asked: SaveAsked.byAPerson,
+      );
+      expect(file.mediaStoredBytes, {sourcePath: 2048});
+      file
+        ..mediaStoredBytes
+        ..conformStoredBytes;
+      await pumpEventQueue();
+      expect(told, 2);
+      expect(file.mediaStoredBytes, {sourcePath: 2048});
+      expect(file.conformStoredBytes, {sourcePath: 4096});
+    });
   });
 }

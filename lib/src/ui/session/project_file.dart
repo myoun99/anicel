@@ -11,8 +11,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show Uint8List, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show Listenable, Uint8List, ValueNotifier, visibleForTesting;
 
+import '../../core/on_a_worker.dart';
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/project.dart';
 import '../../models/project_font_file.dart';
@@ -46,6 +48,7 @@ import '../../services/persistence/anicel_incremental_writer.dart'
 import '../../services/persistence/anicel_project_archive.dart'
     show
         anicelConformEntryNames,
+        anicelConformEntryPrefix,
         anicelMediaEntryName,
         anicelMediaEntryPrefix,
         projectDisplayName;
@@ -148,10 +151,9 @@ class ProjectFile {
   /// same file?」for relink, and a compressed length would make every
   /// carried asset fail to match itself.
   ///
-  /// ⚠️Cheap by construction — a stat on the staged file, or a length the
-  /// archive layout already handed over. The browser draws a row per asset
-  /// and must not parse a ZIP to do it, which is why the archive half is
-  /// remembered at save/open rather than asked for here.
+  /// ⚠️Cheap by construction — a stat on the staged file, or a length a
+  /// worker read of the project file ([_archivedLengths]). The browser draws
+  /// a row per asset and must not parse a ZIP to do it.
   ///
   /// ⚠️In the order every reader looks ([storedMediaBytesFor]) — the project
   /// file first — and through the same gate ([_storedFor]: the file's own
@@ -164,73 +166,71 @@ class ProjectFile {
       return null;
     }
     if (mediaEntryNameIn(_mediaInFile, carry) case final name?) {
-      if (_archivedMediaBytes()[name] case final length?) {
+      if (_archivedLengths()[name] case final length?) {
         return length;
       }
     }
     return _staging.find(carry)?.storedLength;
   }
 
-  /// Stored lengths of the media entries inside the project file, BY ENTRY
-  /// NAME, parsed ONCE per [_fileGeneration] and kept until the next one.
+  /// Stored lengths of what is carried inside the project file — the media
+  /// AND the conforms —, BY ENTRY NAME: read ONCE per [_fileGeneration], and
+  /// asked for by whoever draws them. Till the read comes ([storedBytesRead])
+  /// they are the last one's.
+  ///
+  /// 🚨★★★**READ ON A WORKER** (2026-12-24, card the-app-halts-for-two-
+  /// seconds-just-after-the-pen-is-down). It was read here, by the first
+  /// panel drawn after each save — on the isolate that draws, out of a file
+  /// that very save had written: on a cloud's drive, which takes hold of the
+  /// file then to send it up, under the stroke begun meanwhile.
   ///
   /// ⚠️Keyed on the generation rather than time: a compaction moves every
   /// byte, so a length from before one describes nothing. The generation
   /// is the thing that already changes exactly when that happens.
-  Map<String, int> _archivedMediaBytes() => _archivedBytes().media;
-
-  /// The archived lengths of the media AND of the conforms, from ONE walk
-  /// of the central directory.
   ///
   /// 🚨★★★**ONE PARSE, BECAUSE THE SECOND ONE WAS FREE-LOOKING AND WAS
   /// NOT.** The conform column asks the same question about the same file,
   /// and answering it separately meant a tail parse PER ASSET — and then
   /// again every time the conform store answered, which is once per sound
-  /// while a project is warming up. The media half was already careful
-  /// about this; the fix was to join them rather than to be careful twice.
-  ({Map<String, int> media, Map<String, int> conform}) _archivedBytes() {
+  /// while a project is warming up.
+  Map<String, int> _archivedLengths() {
     final path = _projectFilePath;
-    if (path == null) {
-      return (media: const {}, conform: const {});
+    if (path != null && _lengthsAskedOf != _fileGeneration) {
+      _lengthsAskedOf = _fileGeneration;
+      unawaited(_readLengthsOf(path));
     }
-    if (_archivedBytesGeneration == _fileGeneration) {
-      return (media: _mediaStoredBytes, conform: _conformArchivedBytes);
-    }
-    var media = const <String, int>{};
-    var conform = const <String, int>{};
-    // The layout a reader sees ([_layoutNow]) — a torn tail's last committed
-    // directory included, as the bytes that are read are. None to read
-    // answers nothing rather than a wrong number; the row falls back to
-    // what it always showed.
-    final layout = _layoutNow();
-    if (layout != null) {
-      media = {
-        for (final entry in layout.entries)
-          if (entry.name.startsWith(anicelMediaEntryPrefix))
-            entry.name: entry.length,
-      };
-      final project = _requireProject();
-      conform = {
-        for (final asset in project.mediaAssets)
-          for (final name in anicelConformEntryNames(
-            asset.path,
-            sampleRate: project.audioSampleRate,
-            speedNumerator: project.audioSpeedNumerator,
-            speedDenominator: project.audioSpeedDenominator,
-          ))
-            if (layout.entryNamed(name) case final found?)
-              asset.path: found.length,
-      };
-    }
-    _mediaStoredBytes = media;
-    _conformArchivedBytes = conform;
-    _archivedBytesGeneration = _fileGeneration;
-    return (media: media, conform: conform);
+    return _lengths;
   }
 
-  Map<String, int> _mediaStoredBytes = const {};
-  Map<String, int> _conformArchivedBytes = const {};
-  int _archivedBytesGeneration = -1;
+  Map<String, int> _lengths = const {};
+  int _lengthsAskedOf = -1;
+
+  Future<void> _readLengthsOf(String path) async {
+    final generation = _fileGeneration;
+    final lengths = await onAWorker(_carriedLengthsIn(path));
+    if (generation != _fileGeneration) {
+      return; // Another file, or this one saved again: it is asked anew.
+    }
+    _lengths = lengths;
+    invalidateConformStoredBytes();
+    _storedBytesRead.value += 1;
+  }
+
+  /// The layout a reader sees ([carriedAnicelLayout]) — a torn tail's last
+  /// committed directory included, as the bytes that are read are. None to
+  /// read answers nothing rather than a wrong number; the row falls back to
+  /// what it always showed.
+  static Map<String, int> Function() _carriedLengthsIn(String path) => () => {
+    for (final entry in [...?carriedAnicelLayout(path)?.entries])
+      if (entry.name.startsWith(anicelMediaEntryPrefix) ||
+          entry.name.startsWith(anicelConformEntryPrefix))
+        entry.name: entry.length,
+  };
+
+  /// Told as [mediaStoredBytes] and [conformStoredBytes] have been read
+  /// anew.
+  Listenable get storedBytesRead => _storedBytesRead;
+  final ValueNotifier<int> _storedBytesRead = ValueNotifier<int>(0);
 
   /// [batch] with the project file's directory read ONCE for every question
   /// it asks of where bytes are ([mediaByteSourceFor], [carriedConformFor],
@@ -313,7 +313,14 @@ class ProjectFile {
     // ⛔Through the shared per-generation walk, NOT [carriedConformFor]:
     // that one parses the archive on the spot, which is right for a single
     // playback request and wrong for a column drawn per asset.
-    return _archivedBytes().conform[poolPath];
+    final project = _requireProject();
+    final lengths = _archivedLengths();
+    return anicelConformEntryNames(
+      poolPath,
+      sampleRate: project.audioSampleRate,
+      speedNumerator: project.audioSpeedNumerator,
+      speedDenominator: project.audioSpeedDenominator,
+    ).map((name) => lengths[name]).nonNulls.lastOrNull;
   }
 
   /// [conformStoredBytesFor] for every asset that has one — the map the
@@ -946,6 +953,15 @@ class ProjectFile {
     return path != null && !File(path).existsSync();
   }
 
+  /// [hasVanished], with the screen's isolate waiting for no disk — for the
+  /// notice, which is asked as the window comes to the front: a pen set down
+  /// on the canvas brings it there, and a project's drive may be one that
+  /// answers when it can (a cloud's folder, a share).
+  Future<bool> hasVanishedByNow() async {
+    final path = _projectFilePath;
+    return path != null && !await File(path).exists();
+  }
+
   /// Every edit this session has made — [markDirty] counts one per history
   /// change.
   int _edits = 0;
@@ -1050,7 +1066,7 @@ class ProjectFile {
 
   /// Bumped each time the bound file becomes a different set of bytes — a
   /// save COMPLETES, or another file is OPENED — the cache key for anything
-  /// read out of the archive on disk ([_archivedBytes]).
+  /// read out of the archive on disk ([_archivedLengths]).
   ///
   /// ⚠️Not a stand-in for [_saveInFlight], which is a point-in-time flag.
   /// This one only ever goes up, so a reader that captured it can tell

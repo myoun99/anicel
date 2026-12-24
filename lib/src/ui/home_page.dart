@@ -1285,11 +1285,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// read it and chosen to carry on must not be asked again every time
   /// they alt-tab.
   Future<void> _warnIfProjectFileVanished(EditorSessionManager session) async {
+    final vanished = await session.projectFile.hasVanishedByNow();
+    // Asked for after the disk has answered: its tab may have closed.
     final hooks = _hooks[session];
     if (hooks == null) {
       return;
     }
-    if (!session.projectFile.hasVanished()) {
+    if (!vanished) {
       // Back again — restored from a trash, or re-synced. The next
       // disappearance is worth saying out loud too.
       hooks.toldProjectFileVanished = false;
