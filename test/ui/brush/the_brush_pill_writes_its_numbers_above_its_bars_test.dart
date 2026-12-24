@@ -220,15 +220,9 @@ void main() {
       expect(number.right, closeTo(pill.right - 1, 0.01), reason: side);
     }
     expect(
-      laid['opacity']!.top,
-      greaterThan(
-        tester
-            .getRect(
-              find.byKey(const ValueKey<String>('brush-tool-pressure-size')),
-            )
-            .bottom,
-      ),
-      reason: 'the opacity\'s number under the size\'s curve',
+      laid['opacity']!.top - tester.getRect(bar('size')).bottom,
+      closeTo(BrushValueBars.gap, 0.01),
+      reason: 'the opacity\'s number a step under the size\'s bar',
     );
 
     for (final (size, opacity) in [

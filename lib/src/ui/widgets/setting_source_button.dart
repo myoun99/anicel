@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../input/control_press_claim.dart';
 import '../theme/app_theme.dart';
-import '../theme/disabled_ink.dart';
 import '../theme/text_on_ground.dart' show textOnColor;
 import 'app_tooltip.dart';
+import 'boolean_dot.dart';
 import 'ellipsis_text.dart';
 import 'face_ink_well.dart';
 
@@ -22,7 +22,6 @@ class SettingSourceButton extends StatelessWidget {
     required this.active,
     required this.onPressed,
     required this.glyph,
-    this.enabled = true,
   });
 
   /// Widget key string for the button ('brush-tool-pressure-size').
@@ -31,12 +30,6 @@ class SettingSourceButton extends StatelessWidget {
 
   /// Whether anything moves the setting — the accent edge and ink.
   final bool active;
-
-  /// False dims the button and refuses the press (TP2): the tools that take
-  /// no pressure keep the control in place and greyed rather than losing it,
-  /// so the row never changes shape and "does pressure apply here?" has a
-  /// visible answer.
-  final bool enabled;
 
   /// Opens the window, anchored to the button's own [BuildContext].
   final void Function(BuildContext anchor) onPressed;
@@ -57,8 +50,7 @@ class SettingSourceButton extends StatelessWidget {
   ///
   /// A transparent white — the ink the chrome takes, black on the light
   /// palette (I-143) — rather than another opaque grey, so it dims
-  /// against whatever surface the button lands on — the tool settings, the
-  /// brush panel and the top strip are three different greys.
+  /// against whatever surface the button lands on.
   static Color get offInk => textOnColor(AppColors.surface).withAlpha(0x4D);
   static Color get _offEdge =>
       textOnColor(AppColors.surface).withAlpha(0x1A);
@@ -108,23 +100,10 @@ class SettingSourceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Disabled, the well dims by the same 40% the field slider dims to, so a
-    // disabled group reads as one thing rather than as three different
-    // greys — [disabledInkOpacity] is where that figure lives now.
-    //
-    // 🪦It used to be `Opacity(0.4)` around the whole button, and that is a
-    // compositing boundary: it cost the panel it sits in its bake, on every
-    // frame (유저 확정 2026-09-22, 보드
-    // `a-disabled-bar-dims-without-a-layer-Q1`). The well's own two colours
-    // carry the dimming now.
-    final lit = enabled && active;
     final edge = AppShapes.container(
       AppShapes.wellRadius,
       side: BorderSide(
-        color: dimmedIfDisabled(
-          lit ? AppColors.accent : _offEdge,
-          enabled: enabled,
-        ),
+        color: active ? AppColors.accent : _offEdge,
         width: _borderWidth,
       ),
     );
@@ -133,21 +112,16 @@ class SettingSourceButton extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: ControlPressClaim(
-          onPressed: enabled ? () => onPressed(context) : null,
+          onPressed: () => onPressed(context),
           child: FaceInkWell(
             key: ValueKey<String>(keyValue),
             edge: edge,
-            onTap: silentPress(enabled ? () => onPressed(context) : null),
+            onTap: silentPress(() => onPressed(context)),
             child: Padding(
               padding: const EdgeInsets.all(_padding),
               child: CustomPaint(
                 size: _glyphSize,
-                painter: glyph(
-                  dimmedIfDisabled(
-                    lit ? AppColors.accent : offInk,
-                    enabled: enabled,
-                  ),
-                ),
+                painter: glyph(active ? AppColors.accent : offInk),
               ),
             ),
           ),
@@ -187,9 +161,15 @@ Paint settingGlyphPaint(Color color) => Paint()
   // Round ends so the X's four arms do not read as chipped at this size.
   ..strokeCap = StrokeCap.round;
 
-/// A row's NAME that is its own toggle, in the windows these buttons open —
-/// 「선택 표시는 색상만」, so on and off differ in ink and in nothing else.
-/// Fires on release inside it: these are not rail rows, so not a tap-down.
+/// A row's NAME that is its own toggle, in the windows these buttons open:
+/// the app's one boolean mark before it ([BooleanDot]), and the name in the
+/// ink every row's is. Fires on release inside it: these are not rail rows,
+/// so not a tap-down.
+///
+/// 🗣️유저 2026-12-24 (the-response-curve-moves-into-the-brush-settings-Q1
+/// 「그림대로」). ↩️On and off differed in the name's ink alone, and a user
+/// who drew with every input off took the names for labels — the pen's
+/// pressure 「안 먹는다」.
 class SettingSourceName extends StatelessWidget {
   const SettingSourceName({
     super.key,
@@ -197,12 +177,20 @@ class SettingSourceName extends StatelessWidget {
     required this.label,
     required this.lit,
     required this.onPressed,
+    this.inPickOneGroup = false,
   });
 
   final String keyValue;
   final String label;
   final bool lit;
   final VoidCallback onPressed;
+
+  /// See [BooleanDot.inPickOneGroup].
+  final bool inPickOneGroup;
+
+  /// The ring, and the room between it and the name.
+  static const double ring = 14;
+  static const double ringGap = 4;
 
   @override
   Widget build(BuildContext context) => ControlPressClaim(
@@ -212,16 +200,18 @@ class SettingSourceName extends StatelessWidget {
       key: ValueKey<String>(keyValue),
       customBorder: AppShapes.container(AppShapes.wellRadius),
       onTap: silentPress(onPressed),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: EllipsisText(
-          label,
-          maxLines: 1,
-          style: TextStyle(
-            fontSize: 10,
-            color: lit ? AppColors.accent : SettingSourceButton.offInk,
+      child: Row(
+        children: [
+          BooleanDot(value: lit, inPickOneGroup: inPickOneGroup, size: ring),
+          const SizedBox(width: ringGap),
+          Expanded(
+            child: EllipsisText(
+              label,
+              maxLines: 1,
+              style: TextStyle(fontSize: 10, color: AppColors.text),
+            ),
           ),
-        ),
+        ],
       ),
     ),
   );

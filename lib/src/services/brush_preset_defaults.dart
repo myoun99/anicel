@@ -277,11 +277,11 @@ final List<BrushPreset> defaultBrushPresets = List.unmodifiable(<BrushPreset>[
     ),
 ]);
 
-/// What each group's brushes show in the panel besides the three every
-/// brush does ([BrushSettingsRow.shownByDefault]) — the setting a brush of
-/// that kind is turned by most. I-141: the user named the three and left
-/// the rest of the first choice to me; a brush's own is changed in the
-/// brush detail window.
+/// What each group's brushes show in the panel besides what every brush
+/// does ([BrushSettingsRow.shownByDefault]) — the setting a brush of that
+/// kind is turned by most. I-141: the user named the three every brush
+/// shows and left the rest of the first choice to me; a brush's own is
+/// changed in the brush detail window.
 final Map<BrushGroupId, Set<BrushSettingsRow>> _shownByGroup = {
   _basicGroup: {BrushSettingsRow.hardness},
   _pencilGroup: {BrushSettingsRow.textureDensity},

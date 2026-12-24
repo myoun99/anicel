@@ -476,15 +476,12 @@ class BrushSettings {
       'correction': correction.toJson(),
     // Off its default only, by the same rule.
     if (inAndOut != BrushInAndOut.none) 'inAndOut': inAndOut.toJson(),
-    // Written only off the three every brush shows, for the same reason —
-    // and so a brush handed back to them leaves no key for the hand's
-    // overlay to keep. An EMPTY list is written: it is a brush showing
-    // nothing, not one that never said.
+    // Written only off what every brush shows, for the same reason — and
+    // so a brush handed back to it leaves no key for the hand's overlay to
+    // keep. A brush showing NOTHING is written too: it is not one that
+    // never said.
     if (!_sameRows(shown, BrushSettingsRow.shownByDefault))
-      'shown': [
-        for (final row in BrushSettingsRow.values)
-          if (shown.contains(row)) row.name,
-      ],
+      'shown': BrushSettingsRow.namesOf(shown),
   };
 
   factory BrushSettings.fromJson(Map<String, dynamic> json) {
@@ -586,10 +583,7 @@ class BrushSettings {
       correction: BrushCorrection.fromJson(json['correction']),
       inAndOut: BrushInAndOut.fromJson(json['inAndOut']),
       shown: switch (json['shown']) {
-        final List<dynamic> names => {
-          for (final name in names)
-            ?BrushSettingsRow.values.asNameMap()[name],
-        },
+        final List<dynamic> names => BrushSettingsRow.named(names),
         _ => BrushSettingsRow.shownByDefault,
       },
     );

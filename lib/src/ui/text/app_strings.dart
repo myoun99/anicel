@@ -2709,6 +2709,7 @@ enum AppStrings {
   String get brGroupTip => _s('brGroupTip');
   String get brGroupMixing => _s('brGroupMixing');
   String get brGroupScattering => _s('brGroupScattering');
+  String get brGroupDual => _s('brGroupDual');
   String get brGroupTexture => _s('brGroupTexture');
   String get brGroupCorrection => _s('brGroupCorrection');
   String get brGroupInAndOut => _s('brGroupInAndOut');
@@ -2719,6 +2720,9 @@ enum AppStrings {
 
   String get brBlend => _s('brBlend');
   String get brBlendMode => _s('brBlendMode');
+
+  /// The row a tool's blend is chosen in, in its settings.
+  String get toolBlend => _s('toolBlend');
   String get brDualBlend => _s('brDualBlend');
   String get brTextureMode => _s('brTextureMode');
   String get brTextureModeCompare => _s('brTextureModeCompare');
@@ -4639,6 +4643,7 @@ enum AppStrings {
     'brGroupTip': 'Brush tip',
     'brGroupMixing': 'Mixing',
     'brGroupScattering': 'Scattering',
+    'brGroupDual': 'Dual brush',
     'brGroupTexture': 'Texture',
     'brGroupCorrection': 'Correction',
     'brGroupInAndOut': 'Start and end',
@@ -4648,6 +4653,7 @@ enum AppStrings {
     'brHideFromPanel': 'Hide from the panel',
     'brBlend': 'Blend',
     'brBlendMode': 'Brush blend mode',
+    'toolBlend': 'Blend mode',
     'brDualBlend': 'Dual blend',
     'brTextureMode': 'Texture mode',
     'brTextureModeCompare': 'Compare',
@@ -7425,6 +7431,7 @@ enum AppStrings {
     'brGroupTip': 'ブラシ先端',
     'brGroupMixing': '混色',
     'brGroupScattering': '散布',
+    'brGroupDual': 'デュアルブラシ',
     'brGroupTexture': '質感',
     'brGroupCorrection': '補正',
     'brGroupInAndOut': '入り抜き',
@@ -7435,6 +7442,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': 'フレーム自動生成',
     'brBlend': '合成',
     'brBlendMode': 'ブラシの合成モード',
+    'toolBlend': '合成モード',
     'brDualBlend': 'デュアルの合成',
     'brTextureMode': 'テクスチャ合成',
     'brTextureModeCompare': '比較',
@@ -10359,6 +10367,7 @@ enum AppStrings {
     'brGroupTip': '브러시 끝',
     'brGroupMixing': '혼색',
     'brGroupScattering': '살포',
+    'brGroupDual': '듀얼 브러시',
     'brGroupTexture': '질감',
     'brGroupCorrection': '보정',
     'brGroupInAndOut': '시작과 끝',
@@ -10369,6 +10378,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': '프레임 자동 생성',
     'brBlend': '합성',
     'brBlendMode': '브러시 합성 모드',
+    'toolBlend': '합성 모드',
     'brDualBlend': '듀얼 합성',
     'brTextureMode': '텍스처 합성',
     'brTextureModeCompare': '비교',
@@ -13515,6 +13525,7 @@ enum AppStrings {
     'brGroupTip': 'Pointe',
     'brGroupMixing': 'Mélange',
     'brGroupScattering': 'Dispersion',
+    'brGroupDual': 'Pinceau double',
     'brGroupTexture': 'Texture',
     'brGroupCorrection': 'Correction',
     'brGroupInAndOut': 'Début et fin',
@@ -13525,6 +13536,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': "Création auto d'images",
     'brBlend': 'Fusion',
     'brBlendMode': 'Mode de fusion du pinceau',
+    'toolBlend': 'Mode de fusion',
     'brEditGroup': 'Modifier le groupe',
     'brFolderIcon': 'Icône du dossier',
     'brFolderName': 'Nom du dossier',
@@ -16384,6 +16396,7 @@ enum AppStrings {
     'brGroupTip': '笔尖',
     'brGroupMixing': '混色',
     'brGroupScattering': '散布',
+    'brGroupDual': '双重画笔',
     'brGroupTexture': '纹理',
     'brGroupCorrection': '修正',
     'brGroupInAndOut': '入笔和收笔',
@@ -16394,6 +16407,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': '自动创建帧',
     'brBlend': '混合',
     'brBlendMode': '画笔混合模式',
+    'toolBlend': '混合模式',
     'brEditGroup': '编辑分组',
     'brFolderIcon': '文件夹图标',
     'brFolderName': '文件夹名称',
@@ -19168,6 +19182,7 @@ enum AppStrings {
     'brGroupTip': '筆尖',
     'brGroupMixing': '混色',
     'brGroupScattering': '散佈',
+    'brGroupDual': '雙重筆刷',
     'brGroupTexture': '紋理',
     'brGroupCorrection': '修正',
     'brGroupInAndOut': '起筆和收筆',
@@ -19178,6 +19193,7 @@ enum AppStrings {
     'shortcutAction.frame-auto-create': '自動建立影格',
     'brBlend': '混合',
     'brBlendMode': '筆刷混合模式',
+    'toolBlend': '混合模式',
     'brEditGroup': '編輯群組',
     'brFolderIcon': '資料夾圖示',
     'brFolderName': '資料夾名稱',

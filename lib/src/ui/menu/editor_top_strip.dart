@@ -980,14 +980,14 @@ class _BrushGroup extends StatelessWidget {
       _gap +
       StripGroupRule.width +
       _gap +
-      BrushValueBars.fixedWidth;
+      BrushValueBars.gap;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       // 유저 확정 order, left to right: blend + its lock, a rule, then
-      // size and opacity each with their pressure curve, then the colour.
+      // size and opacity, then the colour.
       // The rule is what makes the first two read as one group rather
       // than as a button that has wandered next to a slider.
       BrushBlendModeControl(brushTool: brushTool),

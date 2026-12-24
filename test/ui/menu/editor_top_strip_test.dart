@@ -14,7 +14,8 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
-import 'package:anicel/src/ui/widgets/pressure_curve_popup.dart';
+import 'package:anicel/src/ui/brush/brush_value_group.dart';
+
 import 'package:anicel/src/ui/widgets/value_hands.dart' show ValuePencil;
 
 import '../../helpers/app_icon_button_probe.dart';
@@ -619,8 +620,6 @@ void main() {
         'top-strip-size-bar',
         'top-strip-opacity-bar',
         'brush-tool-blend-menu-button',
-        'brush-tool-pressure-size',
-        'brush-tool-pressure-opacity',
       ]) {
         expect(
           find.byKey(ValueKey<String>(key)),
@@ -635,7 +634,7 @@ void main() {
       );
       expect(barOf(tester, 'top-strip-opacity-bar').onChanged, isNull);
 
-      // The FILL takes opacity and blend but not size or pressure.
+      // The FILL takes opacity and blend but not size.
       await arm(tester, 'tool-fill-button');
       expect(barOf(tester, 'top-strip-size-bar').onChanged, isNull);
       expect(barOf(tester, 'top-strip-opacity-bar').onChanged, isNotNull);
@@ -779,7 +778,7 @@ void main() {
 
     final button = find.byKey(_blendButton);
     expect(
-      tester.widget<PanelFlyoutButton>(button).enabled,
+      tester.widget<BrushBlendModeButton>(button).enabled,
       isFalse,
       reason: 'the eraser IS the erase blend; there is nothing to choose',
     );
@@ -803,9 +802,7 @@ void main() {
     final order = [
       'brush-tool-blend-menu-button',
       'top-strip-size-bar',
-      'brush-tool-pressure-size',
       'top-strip-opacity-bar',
-      'brush-tool-pressure-opacity',
     ];
     for (var i = 1; i < order.length; i++) {
       expect(
@@ -880,9 +877,7 @@ void main() {
       var rebuilt = 0;
       debugOnRebuildDirtyWidget = (element, _) {
         final widget = element.widget;
-        if (widget is FieldSlider ||
-            widget is PressureCurveButton ||
-            widget.key == _blendButton) {
+        if (widget is FieldSlider || widget.key == _blendButton) {
           rebuilt += 1;
         }
       };
@@ -894,23 +889,6 @@ void main() {
       }
       expect(news, 1, reason: 'premise: the tool did speak');
       expect(rebuilt, 0);
-    });
-
-    testWidgets('a curve change keeps a colour picked after the strip was '
-        'built', (tester) async {
-      await pumpHomeWithBars(tester);
-      final tool = toolOf(tester);
-      tool.value = tool.value.copyWith(color: 0xFF3366CC);
-      await tester.pump();
-      final button = tester.widget<PressureCurveButton>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is PressureCurveButton &&
-              widget.keyValue == 'brush-tool-pressure-size',
-        ),
-      );
-      button.onChanged(button.curves);
-      expect(tool.value.color, 0xFF3366CC);
     });
 
     testWidgets('a blend pick keeps a colour picked after the strip was '

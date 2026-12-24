@@ -80,7 +80,7 @@ void main() {
   });
 
   testWidgets('BrushSettingsPanel updates spacing (the color swatches left '
-      'with R26 #11, and size/opacity left for the top strip)', (
+      'with R26 #11)', (
     tester,
   ) async {
     final read = await _pumpPanel(tester);
@@ -248,9 +248,11 @@ void main() {
 
       expect(read().flowPressureCurve, isNull);
 
-      // Every pressure-capable row STILL HERE carries its curve button;
-      // size and opacity took theirs to the top strip with them.
+      // Every pressure-capable row carries its curve button — ↩️size and
+      // opacity had taken theirs to the top strip with them, till 12-24.
       for (final target in [
+        BrushPressureTarget.size,
+        BrushPressureTarget.opacity,
         BrushPressureTarget.flow,
         BrushPressureTarget.hardness,
       ]) {

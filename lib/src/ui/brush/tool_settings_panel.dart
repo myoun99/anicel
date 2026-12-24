@@ -37,6 +37,7 @@ import 'canvas_traces.dart';
 import 'cel_text_commands.dart';
 import 'text_tool_options.dart';
 import 'text_tool_settings.dart';
+import 'tool_value_rows.dart';
 import 'transform_tool_options.dart';
 import '../../models/cut_piece.dart';
 import '../../services/cut_piece_slot.dart';
@@ -321,6 +322,7 @@ class ToolSettingsPanel extends StatelessWidget {
       onResetBrush: onResetBrush,
     ),
     CanvasTool.fill => _FillSettings(
+      values: toolValueRows(state, onChanged),
       options: state.fillOptions,
       onChanged: _onFillOptions,
       readLayerNames: _namesReadBy(state.fillOptions.source),
@@ -339,9 +341,8 @@ class ToolSettingsPanel extends StatelessWidget {
       traces: canvasTraces,
     ),
     // I-69: what the shape tool lays and what lays its line. A line of
-    // the brush type is drawn by the brush in hand — its size and
-    // opacity are the strip's, the rest the brush's own panel's; the
-    // tool's own values are the strip's too, wherever it draws by them.
+    // the brush type is drawn by the brush in hand — by its size and its
+    // opacity ([toolValueRows]), and by the rest of the brush's own panel.
     CanvasTool.shape => _ShapeToolSettings(
       state: state,
       onChanged: onChanged,
@@ -371,6 +372,7 @@ class ToolSettingsPanel extends StatelessWidget {
       onCutWhole: onCutWhole,
     ),
     CanvasTool.cutStamp => _CutStampSettings(
+      values: toolValueRows(state, onChanged),
       slot: cutPieceSlot,
       spacing: state.cutStampSpacing,
       onSpacingChanged: (value) =>
@@ -443,6 +445,7 @@ class _ShapeFillSettings extends StatelessWidget {
       tool: 'fill-shape',
       title: AppText.strings.toolShapeFill,
       children: [
+        ...toolValueRows(state, onChanged),
         SettingsSwitchRow(
           tileKey: const ValueKey<String>('fill-shape-anti-alias-switch'),
           label: AppText.strings.brAntiAlias,
@@ -480,8 +483,8 @@ class _ShapeFillSettings extends StatelessWidget {
 /// - the corners are the PLAIN line's (Q8), and so is the edge switch —
 ///   with the fill's. A line of the brush type has the brush's own edge.
 ///
-/// ⛔No size and no opacity here: those are the strip's for every tool
-/// (`BrushToolState.activeSize`, `activeOpacity`).
+/// Its size, opacity and blend head it, as every tool's do
+/// ([toolValueRows]).
 class _ShapeToolSettings extends StatelessWidget {
   const _ShapeToolSettings({required this.state, required this.onChanged});
 
@@ -525,6 +528,7 @@ class _ShapeToolSettings extends StatelessWidget {
       tool: 'shape',
       title: strings.toolShape,
       children: [
+        ...toolValueRows(state, onChanged),
         if (canvasShapeEncloses(state.drawShape)) _partRow(strings),
         if (_laysLine) _typeRow(strings),
         if (_laysPlainLine) _cornersRow(strings),
@@ -997,6 +1001,7 @@ class _ClosePolygonButton extends StatelessWidget {
 /// with the rest (2026-08-12), and the trail laid them a whole piece apart.
 class _CutStampSettings extends StatelessWidget {
   const _CutStampSettings({
+    required this.values,
     required this.slot,
     required this.spacing,
     required this.onSpacingChanged,
@@ -1004,6 +1009,8 @@ class _CutStampSettings extends StatelessWidget {
     required this.onRegisterAsTip,
   });
 
+  /// [toolValueRows].
+  final List<Widget> values;
   final CutPieceSlot? slot;
 
   /// How far apart a drag lays the stamps ([BrushToolState.cutStampSpacing]).
@@ -1066,9 +1073,9 @@ class _CutStampSettings extends StatelessWidget {
             //
             // Percent, not pixels: with pixels "original" is 300 for one
             // piece and 40 for the next, so the number would have to be
-            // remembered. And NOT the top strip's brush size — sharing it
-            // would multiply the piece by whatever pen width was last
-            // used, the same failure the locked 100% opacity avoids.
+            // remembered. And NOT the brush size — sharing it would
+            // multiply the piece by whatever pen width was last used, the
+            // same failure the locked 100% opacity avoids.
             ToolSettingRow.bar(
               label: AppText.strings.brSize,
               bar: FieldSlider.cell(
@@ -1105,6 +1112,7 @@ class _CutStampSettings extends StatelessWidget {
                     holder.updatePose(flipVertical: !piece.flipVertical),
               ),
             ),
+            ...values,
             // The drag's, under the piece's own pose: a share of the piece's
             // size, as a brush's spacing is of its tip's.
             ToolSettingRow.bar(
@@ -1123,7 +1131,7 @@ class _CutStampSettings extends StatelessWidget {
             ToolSettingActions(
               lines: [
                 [
-                  // ONE button, and the strip's blend decides whether the
+                  // ONE button, and the tool's blend decides whether the
                   // pixels land over what is there or under it (TS8). The
                   // two buttons this replaced were `color` and `behind`
                   // under other names — the same two entries the blend list
@@ -2119,11 +2127,14 @@ class _EyedropperSettings extends StatelessWidget {
 /// the two tools offer the same two.
 class _FillSettings extends StatelessWidget {
   const _FillSettings({
+    required this.values,
     required this.options,
     required this.onChanged,
     required this.readLayerNames,
   });
 
+  /// [toolValueRows].
+  final List<Widget> values;
   final FloodFillOptions options;
   final ValueChanged<FloodFillOptions> onChanged;
   final List<String>? readLayerNames;
@@ -2143,6 +2154,7 @@ class _FillSettings extends StatelessWidget {
       tool: 'fill',
       title: AppText.strings.toolFill,
       children: [
+        ...values,
         // ↩️A third answer, 「References」, read the layers the rail's
         // bucket flagged, and a bucket here flipped the active layer's flag
         // (I-36, 유저 2026-09-24). 유저 2026-10-12 (I-92): 「채우기도구에서

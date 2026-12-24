@@ -11,6 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_input_source.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/theme/disabled_ink.dart';
+import 'package:anicel/src/ui/widgets/boolean_dot.dart';
+import 'package:anicel/src/ui/widgets/ellipsis_text.dart';
 import 'package:anicel/src/ui/widgets/pressure_curve_popup.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 
@@ -153,6 +157,107 @@ void main() {
       committed![BrushInputSource.tilt],
       isNull,
       reason: 'the second write read a stale base and undid the first',
+    );
+  });
+
+  // 🗣️유저 2026-12-24 (the-response-curve-moves-into-the-brush-settings-Q1):
+  // 「그림대로 — 꺼진 줄은 안 만져진다」. ↩️Every bar moved and every graph was
+  // drawn with its grid, on or off: a user who had them all off dragged them
+  // and took the pen's pressure for broken.
+  testWidgets('🚨an input that is off says so — its ring empty, its bars and '
+      'its graph out — and takes no hand till it is on', (tester) async {
+    await open(tester, {
+      BrushInputSource.pressure: BrushPressureCurve.identity(),
+    }, target: BrushPressureTarget.size);
+    FieldSlider bar(String name) => tester.widget<FieldSlider>(
+      find.byKey(ValueKey<String>('curve-$name')),
+    );
+    BooleanDot ringOf(BrushInputSource source) => tester.widget<BooleanDot>(
+      find.descendant(
+        of: find.byKey(ValueKey<String>('curve-source-${source.name}')),
+        matching: find.byType(BooleanDot),
+      ),
+    );
+    PressureCurveGraph graphOf(BrushInputSource source) =>
+        tester.widget<PressureCurveGraph>(
+          find.byKey(ValueKey<String>('pressure-curve-graph-${source.name}')),
+        );
+
+    for (final source in BrushInputSource.values) {
+      final on = source == BrushInputSource.pressure;
+      expect(ringOf(source).value, on, reason: source.name);
+      expect(
+        ringOf(source).inPickOneGroup,
+        isFalse,
+        reason: 'each stands on its own',
+      );
+      expect(
+        bar('minimum-${source.name}').onChanged,
+        on ? isNotNull : isNull,
+        reason: source.name,
+      );
+    }
+    expect(bar('maximum-tilt').onChanged, isNull);
+    expect(graphOf(BrushInputSource.pressure).enabled, isTrue);
+    expect(graphOf(BrushInputSource.tilt).enabled, isFalse);
+
+    // A hand on what is off changes nothing.
+    for (final key in ['curve-minimum-speed', 'pressure-curve-graph-tilt']) {
+      await tester.drag(
+        find.byKey(ValueKey<String>(key)),
+        const Offset(30, -20),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(committed, isNull);
+
+    await tester.tap(find.byKey(const ValueKey<String>('curve-source-tilt')));
+    await tester.pumpAndSettle();
+    expect(ringOf(BrushInputSource.tilt).value, isTrue);
+    expect(bar('minimum-tilt').onChanged, isNotNull);
+    expect(bar('maximum-tilt').onChanged, isNotNull);
+    expect(graphOf(BrushInputSource.tilt).enabled, isTrue);
+    expect(bar('minimum-speed').onChanged, isNull);
+  });
+
+  testWidgets('an input that is off has its graph empty and its words out',
+      (tester) async {
+    await open(tester, {
+      BrushInputSource.pressure: BrushPressureCurve.identity(),
+    });
+    Finder graphOf(BrushInputSource source) => find.byKey(
+      ValueKey<String>('pressure-curve-graph-${source.name}'),
+    );
+    Color? titleOf(BrushInputSource source) {
+      final column = find
+          .ancestor(of: graphOf(source), matching: find.byType(Column))
+          .first;
+      return tester
+          .widget<EllipsisText>(
+            find
+                .descendant(of: column, matching: find.byType(EllipsisText))
+                .first,
+          )
+          .style
+          ?.color;
+    }
+
+    RenderObject drawn(BrushInputSource source) => tester.renderObject(
+      find.descendant(of: graphOf(source), matching: find.byType(CustomPaint)),
+    );
+    expect(drawn(BrushInputSource.pressure), paints..line()..path());
+    for (final mark in [#drawLine, #drawPath]) {
+      expect(
+        drawn(BrushInputSource.tilt),
+        paintsExactlyCountTimes(mark, 0),
+        reason: '$mark',
+      );
+    }
+    expect(titleOf(BrushInputSource.pressure), AppColors.textDim);
+    expect(
+      titleOf(BrushInputSource.tilt),
+      dimmedIfDisabled(AppColors.textDim, enabled: false),
     );
   });
 

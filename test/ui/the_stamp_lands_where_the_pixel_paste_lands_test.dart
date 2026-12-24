@@ -34,6 +34,7 @@ import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/brush/tool_settings_section.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -255,8 +256,19 @@ void main() {
       await pressToolSettingsButton(tester);
       await pumpFrames(tester, 30);
     }
-    // The button is far down the settings.
+    // The button is far down the settings: past what the section, which
+    // makes the rows in its view alone, has made of them.
     await scrollRailToItsEnd(tester, right: false);
+    await tester.scrollUntilVisible(
+      button,
+      60,
+      scrollable: find
+          .descendant(
+            of: find.byKey(ToolSettingsSection.keyFor('cut-stamp')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.ensureVisible(button);
     await tester.pump();
     // Behind the wait window (F-551), which goes before anything is read.

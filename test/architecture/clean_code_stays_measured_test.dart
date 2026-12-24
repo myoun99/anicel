@@ -2117,7 +2117,13 @@ void main() {
   ///
   /// 401 → 400 on 2026-12-23: `_BlockEdgeGripState.build` is gone with the
   /// widget a grip was (I-237), and nothing came.
-  const longBodies = 400;
+  ///
+  /// 400 → 397 on 2026-12-24 (the-response-curve-moves-into-the-brush-
+  /// settings): `BrushValueBars._onTheTool` lays its two bars with no curve
+  /// between them, `BrushBlendModeControl.build` lays the button the tool
+  /// settings lay too, and `_CurveGraphPainter.paint` draws no line for a
+  /// curve that is off.
+  const longBodies = 397;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///

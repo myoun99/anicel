@@ -40,15 +40,15 @@ import 'tool_setting_rows.dart'
         ToolSettingRow,
         ToolSettingSurface;
 import 'tool_settings_section.dart';
+import 'tool_value_rows.dart';
 import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart';
 import '../widgets/pill_strip.dart';
 
 /// Editable brush tool properties — the brush's own settings, each row
-/// one of [BrushSettingsRow]. The BRUSH BLEND, size and opacity live in the
-/// top strip; the color swatches and the tip shape segment are GONE (R26
-/// #11): color belongs to the color wheel panel, the tip belongs to brush
-/// presets.
+/// one of [BrushSettingsRow]. The color swatches and the tip shape segment
+/// are GONE (R26 #11): color belongs to the color wheel panel, the tip
+/// belongs to brush presets.
 ///
 /// 🗣️I-141 (유저 2026-10-29): the panel shows only the rows the brush
 /// SHOWS ([BrushToolState.shown]), in the panel's own order, with no group
@@ -259,6 +259,12 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
           a.inPickOneGroup == b.inPickOneGroup &&
           (a.onChanged == null) == (b.onChanged == null),
     (final _AntiAliasRow a, final _AntiAliasRow b) => a.value == b.value,
+    (final ToolSizeRow a, final ToolSizeRow b) =>
+      a.value == b.value && _sameTrailing(a.trailing, b.trailing),
+    (final ToolOpacityRow a, final ToolOpacityRow b) =>
+      a.value == b.value && _sameTrailing(a.trailing, b.trailing),
+    (final ToolBlendRow a, final ToolBlendRow b) =>
+      a.mode == b.mode && a.enabled == b.enabled,
     // The library's callbacks ARE compared: the rows carry the panel's own
     // forwarders ([_importTip] and its two siblings) — tear-offs of one
     // method on one state, equal across builds, reading the library's
@@ -282,7 +288,6 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
         (final PressureCurveButton a, final PressureCurveButton b) =>
           a.keyValue == b.keyValue &&
               a.target == b.target &&
-              a.enabled == b.enabled &&
               mapEquals(a.curves, b.curves),
         // What it shows is the setting it holds; its callback reads the
         // brush in hand at call time, as every kept row's does.
@@ -336,12 +341,6 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 유저 확정 (rail-and-strip): SIZE, OPACITY and BLEND — each with
-            // its pressure curve or lock — left this panel for the TOP STRIP.
-            // They are the settings a hand changes mid-stroke, against a test
-            // mark on the canvas, and this panel scrolls; the strip is always
-            // where it was. Keeping a second copy here would be two places
-            // showing one number.
             for (final (row, built) in _panelRows.keep(
               _built(state.shown.contains),
             ))
@@ -502,6 +501,7 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
     BrushSettingsGroup.tip => AppText.strings.brGroupTip,
     BrushSettingsGroup.mixing => AppText.strings.brGroupMixing,
     BrushSettingsGroup.scattering => AppText.strings.brGroupScattering,
+    BrushSettingsGroup.dual => AppText.strings.brGroupDual,
     BrushSettingsGroup.texture => AppText.strings.brGroupTexture,
     BrushSettingsGroup.correction => AppText.strings.brGroupCorrection,
     BrushSettingsGroup.inAndOut => AppText.strings.brGroupInAndOut,
@@ -565,6 +565,21 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
   /// [row] of the brush in hand.
   Widget _rowOf(BrushSettingsRow row) => switch (row) {
     // ---- インク ----
+    BrushSettingsRow.size => ToolSizeRow(
+      value: state.activeSize,
+      onChanged: (value) => onChanged(state.withActiveSize(value)),
+      trailing: _pressureButton(BrushPressureTarget.size),
+    ),
+    BrushSettingsRow.opacity => ToolOpacityRow(
+      value: state.activeOpacity,
+      onChanged: (value) => onChanged(state.withActiveOpacity(value)),
+      trailing: _pressureButton(BrushPressureTarget.opacity),
+    ),
+    BrushSettingsRow.blend => ToolBlendRow(
+      mode: state.activeBlendMode,
+      enabled: state.blendIsAChoice,
+      onPicked: (mode) => onChanged(state.withActiveBlendMode(mode)),
+    ),
     BrushSettingsRow.flow => _PanelSlider(
       label: AppText.strings.brFlow,
       unit: '%',
@@ -1166,10 +1181,6 @@ class _TipOrderRow extends StatelessWidget {
     ),
   );
 }
-
-// The BRUSH BLEND row moved to the TOP STRIP with size and opacity (유저
-// 확정). It is the same button and the same lock, transplanted rather than
-// rebuilt — see `_BlendModeControl` in editor_top_strip.dart.
 
 /// The brush EDGE row — 없음 / 1 / 2 / 3 (유저 확정, 클튜 4단) — named
 /// 「안티앨리어스」 as every tool's is. ↩️It was 「가장자리」 (🗣️유저

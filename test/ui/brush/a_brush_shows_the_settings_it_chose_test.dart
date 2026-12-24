@@ -42,7 +42,7 @@ void main() {
   );
 
   group('a brush keeps what it shows as its own', () {
-    test('written off the three every brush shows, read back — and a brush '
+    test('written off what every brush shows, read back — and a brush '
         'showing nothing is not one that never said', () {
       expect(plain.shown, BrushSettingsRow.shownByDefault);
       expect(plain.toJson().containsKey('shown'), isFalse);
@@ -51,11 +51,16 @@ void main() {
         BrushSettingsRow.shownByDefault,
       );
 
-      expect(some.toJson()['shown'], ['flow', 'spacing'], reason: 'in order');
+      expect(some.toJson()['shown'], [
+        '-size',
+        '-opacity',
+        '-blend',
+        'flow',
+        'spacing',
+      ], reason: 'in order');
       expect(BrushSettings.fromJson(some.toJson()), some);
 
       final none = plain.copyWith(shown: const {});
-      expect(none.toJson()['shown'], isEmpty);
       expect(BrushSettings.fromJson(none.toJson()).shown, isEmpty);
 
       expect(some, isNot(plain));
@@ -70,8 +75,36 @@ void main() {
       );
     });
 
+    // 유저 2026-12-24: the size and the opacity took their curves here, and
+    // the blend joined them — a release had written what brushes show by
+    // then, and a brush with no way to its curve is one that lost it.
+    test('🚨a choice written before the size, the opacity and the blend '
+        'were rows shows them, and what it chose', () {
+      Set<BrushSettingsRow> read(List<String> names) => BrushSettings.fromJson({
+        ...plain.toJson(),
+        'shown': names,
+      }).shown;
+      const joined = {
+        BrushSettingsRow.size,
+        BrushSettingsRow.opacity,
+        BrushSettingsRow.blend,
+      };
+      expect(read(['flow', 'spacing']), {
+        ...joined,
+        BrushSettingsRow.flow,
+        BrushSettingsRow.spacing,
+      });
+      expect(read([]), joined);
+      expect(read(['-opacity', 'flow']), {
+        BrushSettingsRow.size,
+        BrushSettingsRow.blend,
+        BrushSettingsRow.flow,
+      });
+      expect(read(['no such row', '-nor this']), joined);
+    });
+
     test('what the hand chose comes back with the brush — and so does '
-        'handing a brush back to the three', () {
+        'handing a brush back to what every brush shows', () {
       final choosing = brushHandOverlay(
         file: plain,
         hand: some,
@@ -117,8 +150,22 @@ void main() {
       expect(BrushToolState.defaults.carryingBrushOf(held).shown, some.shown);
     });
 
-    test('every built-in shows the three and what its group\'s brushes are '
-        'turned by most', () {
+    test('the dual brush is a group of its own, and all of it is there '
+        '(유저 2026-12-24 「듀얼 브러시만 따로 뺀다」)', () {
+      expect(
+        [
+          for (final row in BrushSettingsRow.values)
+            if (row.group == BrushSettingsGroup.dual) row.name,
+        ],
+        [
+          for (final row in BrushSettingsRow.values)
+            if (row.name.startsWith('dual')) row.name,
+        ],
+      );
+    });
+
+    test('every built-in shows what every brush does and what its group\'s '
+        'brushes are turned by most', () {
       Set<BrushSettingsRow> shownBy(String id) => defaultBrushPresets
           .firstWhere((preset) => preset.id.value == id)
           .settings

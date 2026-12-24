@@ -37,7 +37,6 @@ const blendButton = ValueKey<String>('brush-tool-blend-menu-button');
 const tabList = ValueKey<String>('project-tab-overflow');
 const firstTab = ValueKey<String>('project-tab-0');
 const gauge = ValueKey<String>('top-strip-battery');
-const opacityCurve = ValueKey<String>('brush-tool-pressure-opacity');
 
 /// What one tab asks of the row, and so what its list button stands in —
 /// the tab row's own law (「넘치면 오버플로로 넘긴다」).
@@ -453,8 +452,8 @@ void main() {
       return width;
     }
 
-    testWidgets('opens the group under it — the blend, the two bars at '
-        'their full width and their pressure curves, inside the window', (
+    testWidgets('opens the group under it — the blend and the two bars at '
+        'their full width, inside the window', (
       tester,
     ) async {
       final width = await narrowToTheButton(tester);
@@ -463,8 +462,6 @@ void main() {
         sizeBar,
         opacityBar,
         blendButton,
-        ValueKey<String>('brush-tool-pressure-size'),
-        ValueKey<String>('brush-tool-pressure-opacity'),
       ]) {
         expect(find.byKey(key), findsOneWidget, reason: '$key');
         final rect = tester.getRect(find.byKey(key));
@@ -566,7 +563,7 @@ void main() {
               tester
                   .getRect(
                     inStrip(
-                      standing == Standing.button ? groupButton : opacityCurve,
+                      standing == Standing.button ? groupButton : opacityBar,
                     ),
                   )
                   .right,

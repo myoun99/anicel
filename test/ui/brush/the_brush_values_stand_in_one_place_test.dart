@@ -23,7 +23,6 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/vertical_writing_text.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
-import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/project_scratch_folder.dart';
@@ -35,12 +34,8 @@ import '../../helpers/text_finders.dart';
 const pill = ValueKey<String>('canvas-brush-pill');
 const row = 'menu-window-brush-values-on-strip';
 
-/// The brush's values that wear the same key wherever they stand.
-const parts = [
-  'brush-tool-blend-menu-button',
-  'brush-tool-pressure-size',
-  'brush-tool-pressure-opacity',
-];
+/// The brush's value that wears the same key wherever it stands.
+const parts = ['brush-tool-blend-menu-button'];
 
 Finder inStrip(String key) => find.descendant(
   of: find.byType(EditorTopStrip),
@@ -260,17 +255,6 @@ void main() {
     }
     final size = part('brush-pill-size-bar');
     expect(part('brush-pill-opacity-bar').height, size.height);
-    // Each bar's curve one step under it — where the pill lays them, not
-    // where it is shown smaller.
-    final drawn = tester.renderObject<RenderBox>(find.byKey(pill));
-    double top(String key) => tester
-        .renderObject<RenderBox>(inPill(key))
-        .localToGlobal(Offset.zero, ancestor: drawn)
-        .dy;
-    expect(
-      top('brush-tool-pressure-size') - top('brush-pill-size-bar'),
-      size.height + BrushValueBars.gap,
-    );
     for (final (bar, name) in [
       ('brush-pill-size-bar', AppText.strings.brSize),
       ('brush-pill-opacity-bar', AppText.strings.brOpacity),
@@ -302,7 +286,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('tool-eraser-button')));
     await tester.pumpAndSettle();
     final dimmed = inPill('brush-tool-blend-menu-button');
-    expect(tester.widget<PanelFlyoutButton>(dimmed).enabled, isFalse);
+    expect(tester.widget<BrushBlendModeButton>(dimmed).enabled, isFalse);
     expect(tester.getSize(dimmed).width, 20);
     expect(
       find.descendant(of: dimmed, matching: find.byType(VerticalWritingText)),
