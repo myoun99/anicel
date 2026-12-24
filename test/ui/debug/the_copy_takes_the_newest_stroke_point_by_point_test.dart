@@ -54,7 +54,7 @@ void main() {
       ),
     );
     expect(InputInspector.strokeLines(), [
-      'stroke mouse 3 points in 9.00 ms',
+      'stroke mouse 3 points in 9.00 ms strays=- whole=0/2',
       '0.00 10.125 20.500 1.000 - 0',
       '4.50 11.063 21.333 1.000 0.250 1',
       '9.00 12.000 22.000 0.000 - 2',
@@ -88,6 +88,45 @@ void main() {
     ]);
   });
 
+  // F-749: on a device nobody here has, whether its pen's places come cut
+  // to the pixel — of the screen, whatever a logical one is of it.
+  test('a stroke that is up says how its places lie in the screen\'s own '
+      'pixels, and the next one of its own', () {
+    final ratio = ui.PlatformDispatcher.instance.implicitView!.devicePixelRatio;
+    expect(ratio, isNot(1), reason: '⛔premise');
+    Offset pixel(double x, double y) => Offset(x, y) / ratio;
+    void draw(double from, double Function(int n) y) {
+      InputInspector.record(down(from, pixel(100, y(0))));
+      for (var n = 1; n < 12; n += 1) {
+        InputInspector.record(move(from + n, pixel(100.0 + n, y(n))));
+      }
+    }
+
+    void lift(double ms) => InputInspector.record(
+      PointerUpEvent(
+        timeStamp: at(ms),
+        kind: pen,
+        pointer: 7,
+        position: pixel(500.5, 500),
+      ),
+    );
+    draw(0, (n) => 40);
+    expect(InputInspector.liesSaid(), 'strays=- whole=-', reason: 'drawn yet');
+    lift(12);
+    expect(InputInspector.liesSaid(), 'strays=0.00px whole=12/12');
+    // A quarter either side of the curve, which leans 41/231 of that the
+    // other way.
+    draw(100, (n) => n.isEven ? 40.25 : 40.75);
+    lift(112);
+    expect(InputInspector.liesSaid(), 'strays=0.29px whole=0/12');
+    draw(200, (n) => 40);
+    expect(InputInspector.liesSaid(), 'strays=- whole=-');
+    lift(212);
+    expect(InputInspector.liesSaid(), 'strays=0.00px whole=12/12');
+    InputInspector.clear();
+    expect(InputInspector.liesSaid(), 'strays=- whole=-');
+  });
+
   test('it is the newest stroke, and a second finger is no part of it', () {
     InputInspector.record(down(0, Offset.zero));
     InputInspector.record(move(5, const Offset(5, 5)));
@@ -95,7 +134,7 @@ void main() {
     InputInspector.record(move(55, const Offset(6, 6)));
     InputInspector.record(move(56, const Offset(31, 31), pointer: 8));
     expect(InputInspector.strokeLines(), [
-      'stroke mouse 2 points in 6.00 ms',
+      'stroke mouse 2 points in 6.00 ms strays=- whole=-',
       '0.00 30.000 30.000 1.000 - 0',
       '6.00 31.000 31.000 1.000 - 1',
     ]);

@@ -1,4 +1,5 @@
 import 'dart:async' show unawaited;
+import 'dart:ui' show PlatformDispatcher;
 
 import '../widgets/app_icon_button.dart';
 import 'package:flutter/gestures.dart';
@@ -21,6 +22,7 @@ import '../theme/app_theme.dart' show AppColors;
 import '../widgets/content_scrollbar.dart';
 import 'key_trace.dart';
 import 'debug_type.dart';
+import 'how_a_line_lies.dart';
 import 'measurement_mode.dart';
 
 /// The cross-platform INPUT INSPECTOR (pen program, PEN-1).
@@ -308,6 +310,7 @@ abstract final class InputInspector {
   static void _followStroke(PointerEvent event, String phase) {
     if (phase == 'down') {
       _stroke.clear();
+      _lies = null;
     } else if (_stroke.isEmpty ||
         _stroke.first.point.pointer != event.pointer ||
         (phase != 'move' && phase != 'up')) {
@@ -323,7 +326,28 @@ abstract final class InputInspector {
         ));
       }
     }
+    if (phase == 'up') {
+      // The pen's places, in its view's own pixels. The lift is where the
+      // pen was last: it draws nothing of its own.
+      final ratio =
+          PlatformDispatcher.instance.view(id: event.viewId)?.devicePixelRatio;
+      _lies = howALineLies([
+        for (final (:point, force: _, message: _) in _stroke)
+          if (point.phase != 'up') point.position * (ratio ?? 1),
+      ]);
+    }
   }
+
+  /// How the newest stroke's places lie, once it is up ([howALineLies]).
+  static LineLies? _lies;
+
+  /// [_lies] as the strip and the copy say it.
+  static String liesSaid() => switch (_lies) {
+    null => 'strays=- whole=-',
+    (:final points, :final whole, :final strays) =>
+      'strays=${strays == null ? '-' : '${strays.toStringAsFixed(2)}px'} '
+          'whole=$whole/$points',
+  };
 
   /// The newest stroke as text: what it is of, then a line a point — its
   /// milliseconds since the one that opened it; where, in logical pixels;
@@ -338,7 +362,7 @@ abstract final class InputInspector {
         ((point.at - opened.at).inMicroseconds / 1000).toStringAsFixed(2);
     return [
       'stroke ${opened.kind.name} ${_stroke.length} points in '
-          '${since(_stroke.last.point)} ms',
+          '${since(_stroke.last.point)} ms ${liesSaid()}',
       for (final (:point, :force, :message) in _stroke)
         '${since(point)} ${point.position.dx.toStringAsFixed(3)} '
             '${point.position.dy.toStringAsFixed(3)} '
@@ -363,6 +387,7 @@ abstract final class InputInspector {
   static void clear() {
     events.clear();
     _stroke.clear();
+    _lies = null;
     os.clear();
     peakPressure = 0;
     touchDownCount = 0;
@@ -735,6 +760,9 @@ class InputInspectorPanel extends StatelessWidget {
       // F-749: and the points told finer than the OS's pixel — or refused
       // it, a device whose lines go through whole pixels yet.
       ' place=${_placedSaid(QaPenPoints.placed)}'
+      // And how the newest stroke's places lie, whoever told them: on a
+      // platform with no finer place to ask for, what its OS hands over.
+      ' ${InputInspector.liesSaid()}'
       // And while the tablet driver's stream is open, how far its newest
       // packet ran behind the mouse message and the overflows its queue
       // said: a pkTime on another clock pairs no mouse point with the driver.
