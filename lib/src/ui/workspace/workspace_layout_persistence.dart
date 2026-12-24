@@ -286,9 +286,12 @@ class _WorkspaceLayoutPersistence {
     // Closed panels stay closed across restarts (restore only
     // returns tabs missing WITHOUT this marker to their docks —
     // i.e. panels added by an update).
+    // ⛔By their ids alone: a tab made to be asked whether it shows looks
+    // its measures up the tree, and the layout is saved as the workspace
+    // goes, when there is no tree to look up.
     'hiddenTabs': [
-      for (final entry in _state._panelMenuEntries())
-        if (!entry.visible) entry.tabId,
+      for (final tabId in _EditorWorkspaceState._knownTabIds())
+        if (_state._layout.locateTab(tabId) == null) tabId,
     ],
     // A rail the user never dragged stays ABSENT rather than
     // saving its current natural size — otherwise a later

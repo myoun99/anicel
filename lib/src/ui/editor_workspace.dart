@@ -1920,16 +1920,20 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.walkToRow(target);
   }
 
+  /// Every known panel's tab, in default-dock order.
+  static Iterable<String> _knownTabIds() => [
+    for (final group in _defaultDocks().values) ...?group?.tabs,
+  ];
+
   /// Every known panel in default-dock order, with its live visibility.
   List<WorkspacePanelEntry> _panelMenuEntries() => [
-    for (final group in _defaultDocks().values)
-      for (final tabId in group?.tabs ?? const <String>[])
-        (
-          tabId: tabId,
-          label: _tabs.tabFor(tabId).label,
-          icon: _tabs.tabFor(tabId).icon,
-          visible: _layout.locateTab(tabId) != null,
-        ),
+    for (final tabId in _knownTabIds())
+      (
+        tabId: tabId,
+        label: _tabs.tabFor(tabId).label,
+        icon: _tabs.tabFor(tabId).icon,
+        visible: _layout.locateTab(tabId) != null,
+      ),
   ];
 
   String _defaultDockOf(String tabId) {
