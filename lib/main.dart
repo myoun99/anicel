@@ -38,6 +38,7 @@ import 'src/ui/effective_device_pixel_ratio.dart';
 import 'src/ui/home_page.dart';
 import 'src/ui/layout/device_grid_audit.dart';
 import 'src/ui/raster_watch.dart';
+import 'src/ui/stand_watch.dart';
 import 'src/ui/screen_canary.dart';
 import 'src/ui/shortcuts/keyboard_ime_switch.dart';
 import 'src/services/diagnostics/memory_black_box.dart';
@@ -277,6 +278,9 @@ Future<void> main(List<String> handedAtLaunch) async {
   // frame handed over is watched from the first. HERE for the reason of
   // the installs above — its frame callback cannot be removed.
   RasterWatch.install();
+  // And the app's thread and the engine's under a hand, in a build made on
+  // this machine (the-app-halts-for-two-seconds-just-after-the-pen-is-down).
+  StandWatch.install();
   // And the screen's own context, asked for a pixel while the screen rests
   // (Q1 of that card): what stops with no frame handed over is heard by
   // neither of the two above.

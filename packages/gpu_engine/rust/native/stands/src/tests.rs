@@ -1,0 +1,212 @@
+use crate::watch::{POSTS, Stand};
+use crate::*;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+#[test]
+fn each_look_of_a_stand_is_due_once_and_a_new_stand_has_its_own() {
+    let mut stand = Stand::default();
+    let ms = |ms: u64| ms * 1000;
+    // Asked about first: nothing was before it.
+    assert!(!stand.is_over(7));
+    assert!(!stand.is_due(ms(199)));
+    // A turn before it was a stand: over, and nothing to tell.
+    assert!(!stand.is_over(8));
+    assert!(stand.is_due(ms(200)));
+    assert!(!stand.is_due(ms(210)));
+    assert!(!stand.is_over(8));
+    assert!(stand.is_due(ms(700)));
+    // Two passed while the watcher itself had no turn: one look for both.
+    assert!(stand.is_due(ms(9000)));
+    assert!(!stand.is_due(ms(20_000)));
+    assert!(stand.is_over(0));
+    assert!(!stand.is_over(9));
+    assert!(!stand.is_due(ms(20)));
+    assert!(stand.is_due(ms(230)));
+}
+
+/// The posts are the process's own: one test at a time stands at them,
+/// and leaves nothing told.
+fn alone() -> MutexGuard<'static, ()> {
+    static ALONE: Mutex<()> = Mutex::new(());
+    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    beat(false);
+    alone
+}
+
+#[inline(never)]
+fn stand_for(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms));
+}
+
+/// Beats, a hand on the app, till a stand is told.
+fn told_after() -> String {
+    for _ in 0..500 {
+        if let Some(told) = beat(true) {
+            beat(false);
+            return told;
+        }
+        stand_for(20);
+    }
+    panic!("no stand told in ten seconds");
+}
+
+/// `who`'s stand in `told`: how long it was, and the lines of its first
+/// look — what the process holds, then the thread that stood.
+fn of<'a>(told: &'a str, who: &str) -> (u64, &'a str, &'a str) {
+    let lines: Vec<&str> = told.lines().collect();
+    let length = lines.iter().find_map(|line| {
+        line.strip_prefix(&format!("{who} stood "))?.strip_suffix(" ms")?.parse().ok()
+    });
+    let look = lines.iter().position(|line| line.starts_with(&format!("{who} at ")));
+    let look = look.unwrap_or_else(|| panic!("no look at {who}: {told}"));
+    (length.unwrap_or_else(|| panic!("{who} not said over: {told}")), lines[look + 1], lines[look + 2])
+}
+
+#[test]
+fn an_app_that_gave_no_turn_is_told_where_it_stood() {
+    let _alone = alone();
+    let stands = std::thread::Builder::new().name("a hand's".to_owned()).spawn(|| {
+        assert_eq!(beat(true), None);
+        stand_for(1000);
+        (told_after(), windows::this_thread())
+    });
+    let (told, id) = stands.unwrap().join().unwrap();
+    let (stood, holds, stands) = of(&told, "app");
+    assert!((1000..5000).contains(&stood), "{told}");
+    assert!(holds.starts_with("faults "), "{told}");
+    assert!(stands.starts_with(&format!("{id} [a hand's] cpu-ms ")), "{told}");
+    assert!(stands.contains("| ntdll.dll+"), "{told}");
+    assert!(stands.contains(" stands-"), "called from this test's own code: {told}");
+    // Two looks fell in it, and the watcher tells itself in neither.
+    assert_eq!(told.lines().filter(|line| line.starts_with("app at ")).count(), 2, "{told}");
+    assert!(!told.contains("[stands]"), "{told}");
+    assert!(!told.contains('\\') && !told.contains('/'), "a folder's name: {told}");
+    // Told once.
+    assert_eq!(beat(false), None);
+}
+
+/// The engine's job stands and the app's thread does not.
+#[test]
+fn a_job_that_takes_long_is_told_while_the_app_has_its_turns() {
+    let _alone = alone();
+    let ends = Arc::new(AtomicBool::new(false));
+    let works = std::thread::Builder::new().name("an engine's".to_owned()).spawn({
+        let ends = ends.clone();
+        move || {
+            let _job = job();
+            while !ends.load(Ordering::Relaxed) {
+                stand_for(10);
+            }
+        }
+    });
+    for _ in 0..60 {
+        assert_eq!(beat(true), None, "told before it is over");
+        stand_for(20);
+    }
+    ends.store(true, Ordering::Relaxed);
+    works.unwrap().join().unwrap();
+    let told = told_after();
+    let (stood, _, stands) = of(&told, "engine");
+    assert!((1200..9000).contains(&stood), "{told}");
+    assert!(stands.contains("[an engine's]"), "{told}");
+}
+
+/// No turn was due: a rest is no stand, however long, and nobody's hand
+/// is on an app whose engine works for long.
+#[test]
+fn a_rest_is_not_told_nor_a_job_no_hand_waits_for() {
+    let _alone = alone();
+    beat(true);
+    assert_eq!(beat(false), None);
+    {
+        let _job = job();
+        stand_for(500);
+    }
+    // And one that goes on having turns is none.
+    for _ in 0..30 {
+        assert_eq!(beat(true), None);
+        stand_for(20);
+    }
+    assert_eq!(beat(false), None);
+}
+
+/// More jobs than are watched: the rest go on, and a place left is taken
+/// again.
+#[test]
+fn jobs_past_the_watched_go_unwatched() {
+    let _alone = alone();
+    let jobs: Vec<Job> = (0..POSTS.len() + 2).map(|_| job()).collect();
+    assert_eq!(jobs.iter().filter(|job| job.0.is_some()).count(), POSTS.len() - 1);
+    drop(jobs);
+    assert!(job().0.is_some());
+    assert!(POSTS.iter().all(|post| post.since.load(Ordering::Relaxed) == 0));
+}
+
+/// ⚠️What ended the app at its first halt (the crate's head) had passed
+/// on a quiet program: so every thread here is at work while it is read
+/// — taking memory and giving it back, starting, ending — and each goes
+/// on.
+#[test]
+fn threads_at_work_are_read_and_go_on() {
+    let _alone = alone();
+    let ends = Arc::new(AtomicBool::new(false));
+    let turns: Arc<Vec<AtomicU64>> = Arc::new((0..12).map(|_| AtomicU64::new(0)).collect());
+    let threads: Vec<_> = (0..turns.len())
+        .map(|n| {
+            let (ends, turns) = (ends.clone(), turns.clone());
+            std::thread::spawn(move || {
+                let mut held = Vec::new();
+                while !ends.load(Ordering::Relaxed) {
+                    if n % 4 == 0 {
+                        std::thread::spawn(|| std::hint::black_box(vec![1u8; 9000])).join().unwrap();
+                    }
+                    held.push(vec![n as u8; 100 + 977 * n]);
+                    if held.len() > 40 {
+                        held.clear();
+                    }
+                    turns[n].fetch_add(1, Ordering::Relaxed);
+                }
+            })
+        })
+        .collect();
+    // More by hand: the proof this was landed on (the commit says how
+    // many).
+    let looks = std::env::var("STANDS_LOOKS").map_or(20, |said| said.parse().unwrap());
+    for _ in 0..looks {
+        let before: Vec<u64> = turns.iter().map(|turn| turn.load(Ordering::Relaxed)).collect();
+        let mut lines = 0;
+        windows::look(0, &mut |line| lines += line.lines().count());
+        assert!(lines > turns.len());
+        // Not one of them left stopped.
+        for (turn, before) in turns.iter().zip(before) {
+            while turn.load(Ordering::Relaxed) == before {
+                std::thread::yield_now();
+            }
+        }
+    }
+    ends.store(true, Ordering::Relaxed);
+    threads.into_iter().for_each(|thread| thread.join().unwrap());
+}
+
+#[test]
+fn the_app_is_handed_what_fits() {
+    let _alone = alone();
+    let mut out = [7u8; 9];
+    let mut beats = |more, room| {
+        // SAFETY: `out` has the room said.
+        let length = unsafe { qa_stands_beat(more, out.as_mut_ptr(), room) };
+        (length, out)
+    };
+    assert_eq!(beats(1, 8), (0, [7; 9]));
+    stand_for(900);
+    let told = std::iter::repeat_with(|| {
+        stand_for(20);
+        beats(1, 8)
+    });
+    let (length, out) = told.take(500).find(|(length, _)| *length != 0).expect("a stand told");
+    assert_eq!((length, &out), (8, b"app at 2\x07".as_slice().try_into().unwrap()));
+    // SAFETY: no room at all.
+    assert_eq!(unsafe { qa_stands_beat(0, std::ptr::null_mut(), 0) }, 0);
+}

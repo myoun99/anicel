@@ -1,0 +1,175 @@
+//! The threads watched, and what their stands told ([the crate](crate)).
+
+use crate::windows;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// How long without a turn is a stand: past any frame's work, and short of
+/// what a hand takes for a halt.
+const LONG: Duration = Duration::from_millis(200);
+
+/// How long into a stand the threads are looked at: as it is one, and again
+/// — a stand that waits for one thing says the same each time, and one that
+/// does many says them.
+const LOOKS: [Duration; 4] =
+    [LONG, Duration::from_millis(700), Duration::from_millis(1500), Duration::from_millis(3000)];
+
+/// How often the threads are asked about.
+const EVERY: Duration = Duration::from_millis(20);
+
+/// Room for what is told and not taken yet, in bytes: past it the rest is
+/// let go.
+const ROOM: usize = 64 * 1024;
+
+/// One thread watched: since when it has had no turn, in microseconds of
+/// [`now`] — 0 where none is due — and how long its last stand was.
+pub(crate) struct Post {
+    who: &'static str,
+    thread: AtomicU32,
+    pub(crate) since: AtomicU64,
+    stood: AtomicU64,
+}
+
+impl Post {
+    const fn new(who: &'static str) -> Self {
+        Self { who, thread: AtomicU32::new(0), since: AtomicU64::new(0), stood: AtomicU64::new(0) }
+    }
+
+    /// The thread has a turn; from now on it is waited for, or — `due`
+    /// false — not.
+    fn turn(&self, due: bool) {
+        let now = now();
+        self.thread.store(windows::this_thread(), Ordering::Relaxed);
+        let since = self.since.load(Ordering::Relaxed);
+        if since != 0 && now - since >= LONG.as_micros() as u64 {
+            self.stood.store(now - since, Ordering::Relaxed);
+        }
+        self.since.store(if due { now } else { 0 }, Ordering::Release);
+    }
+}
+
+/// The app's thread, then the engine's: how many of those are in a job at
+/// once — one that waits beside its turn and those that took it.
+pub(crate) static POSTS: [Post; 5] = [
+    Post::new("app"),
+    Post::new("engine"),
+    Post::new("engine"),
+    Post::new("engine"),
+    Post::new("engine"),
+];
+
+/// Whether a hand is on the app: what stands meanwhile is what it feels.
+static HAND: AtomicBool = AtomicBool::new(false);
+
+/// What the stands so far told and the app has not taken, and whether the
+/// last of them is over.
+static TOLD: Mutex<(String, bool)> = Mutex::new((String::new(), false));
+
+fn now() -> u64 {
+    static FROM: LazyLock<Instant> = LazyLock::new(Instant::now);
+    // Never 0, which says none is due.
+    FROM.elapsed().as_micros() as u64 + 1
+}
+
+/// The app's thread has a turn. `more`: a hand is on the app and another
+/// beat follows within a few tens of milliseconds, so one that does not is a
+/// stand; else none is due, and nothing is watched. Answers what the stands
+/// over by now told, once.
+pub fn beat(more: bool) -> Option<String> {
+    POSTS[0].turn(more);
+    HAND.store(more, Ordering::Relaxed);
+    if more {
+        static WATCHES: std::sync::Once = std::sync::Once::new();
+        WATCHES.call_once(|| {
+            let _ = std::thread::Builder::new().name("stands".to_owned()).spawn(watch);
+        });
+    }
+    let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+    std::mem::take(&mut told.1).then(|| std::mem::take(&mut told.0))
+}
+
+/// The calling thread's job, from [`job`] till it goes.
+pub struct Job(pub(crate) Option<&'static Post>);
+
+/// The calling thread takes a job. One past the [`POSTS`] there are goes
+/// unwatched.
+pub fn job() -> Job {
+    let free = |post: &&Post| {
+        post.since.compare_exchange(0, now(), Ordering::AcqRel, Ordering::Relaxed).is_ok()
+    };
+    let post = POSTS[1..].iter().find(free);
+    if let Some(post) = post {
+        post.thread.store(windows::this_thread(), Ordering::Relaxed);
+    }
+    Job(post)
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        if let Some(post) = self.0 {
+            post.turn(false);
+        }
+    }
+}
+
+/// Asks about each thread, on one of its own, for as long as the app runs.
+fn watch() {
+    windows::comes_first();
+    let mut stands = POSTS.each_ref().map(|_| Stand::default());
+    loop {
+        std::thread::sleep(EVERY);
+        for (post, stand) in POSTS.iter().zip(&mut stands) {
+            let since = post.since.load(Ordering::Acquire);
+            if stand.is_over(since) {
+                let stood = post.stood.load(Ordering::Relaxed) / 1000;
+                tell(&format!("{} stood {stood} ms\n", post.who), true);
+            }
+            let behind = now().saturating_sub(since);
+            if since == 0 || !HAND.load(Ordering::Relaxed) || !stand.is_due(behind) {
+                continue;
+            }
+            tell(&format!("{} at {} ms\n", post.who, behind / 1000), false);
+            // A line at a time, the thread that stands first: a stand that
+            // ends under a look is told with what had been seen of it.
+            windows::look(post.thread.load(Ordering::Relaxed), &mut |line| tell(line, false));
+        }
+    }
+}
+
+/// Keeps `line` for the app to take, now that the stand it is of is `over`.
+fn tell(line: &str, over: bool) {
+    let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+    if told.0.len() + line.len() <= ROOM {
+        told.0.push_str(line);
+    }
+    told.1 |= over;
+}
+
+/// One thread's time without a turn, as it was last asked about: since when,
+/// and how many of [`LOOKS`] it has had.
+#[derive(Default)]
+pub(crate) struct Stand {
+    since: u64,
+    looked: usize,
+}
+
+impl Stand {
+    /// Whether what it was is over — it had a turn since, and is waited for
+    /// `since` another moment now — and had been looked at.
+    pub(crate) fn is_over(&mut self, since: u64) -> bool {
+        if self.since == since {
+            return false;
+        }
+        std::mem::replace(self, Self { since, looked: 0 }).looked > 0
+    }
+
+    /// Whether a look is due, `behind` microseconds in — once for each of
+    /// [`LOOKS`].
+    pub(crate) fn is_due(&mut self, behind: u64) -> bool {
+        let passed = LOOKS.iter().take_while(|look| behind >= look.as_micros() as u64).count();
+        let due = self.looked < passed;
+        self.looked = self.looked.max(passed);
+        due
+    }
+}

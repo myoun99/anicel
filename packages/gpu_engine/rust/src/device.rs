@@ -3329,7 +3329,9 @@ impl EngineThread {
                     return Turns::over(&turns);
                 };
                 let number = Turns::received(&turns, by);
+                let watched = stands::job();
                 work();
+                drop(watched);
                 Turns::through(&turns, number);
                 // Where the job did not say so itself: no caller waited
                 // for it.

@@ -23,6 +23,9 @@ import '../flutter_test_run.dart';
 ///   payloads that die with the run. See [SessionScratch].
 /// • `memory-log.txt` — the black box's one page, written by a run and
 ///   read by the next. See `MemoryBlackBox.logPath`.
+/// • `gpu-loss-log.txt`, `stand-log.txt` — what the app was doing where a
+///   graphics device went, and where a thread of it stood under a hand: the
+///   newest of each, kept across runs. See `KeptLog`.
 /// • `launch-labels.txt` — the launch splash's stage names in the app's
 ///   language, written by a run and read by the next one's runner, which
 ///   speaks before Dart does. See `LaunchSplash.labelsFileName`.

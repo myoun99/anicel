@@ -84,6 +84,11 @@ pub use premultiply;
 // 고침」): `qa_reading_draft` · `qa_reading_release` are answered here. The
 // app binds them with `@Native` (reading_draft.dart).
 pub use reading;
+// Where the app's threads stood while its own, or the engine's in a job
+// (`EngineThread::works`), gave no turn (card
+// the-app-halts-for-two-seconds-just-after-the-pen-is-down, 2026-12-24):
+// `qa_stands_beat` is answered here (app_stands.dart).
+pub use stands;
 // A tile's block of pixels (board what-still-runs-on-the-cpu,
 // 2026-11-12): `qa_tile_alloc` · `qa_tile_free` are answered here, and
 // the C's are gone — with `qa_tile_blocks_laid` · `qa_tile_blocks_held`,
