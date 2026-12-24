@@ -344,16 +344,47 @@ void main() {
         readsWhole(pasted);
       });
 
-      test('🚨pasted twice and one drawn on, the other is what keeps it',
-          () async {
-        final h = named('h');
-        other.storeBakedSurface(h, pasted);
+      for (final drawnLast in [true, false]) {
+        test('🚨pasted twice and one drawn on, the other is what keeps it — '
+            'the one drawn on the ${drawnLast ? 'last' : 'first'} used',
+            () async {
+          final h = named('h');
+          await sourceClosed();
+          other.storeBakedSurface(h, pasted);
+          other.storeBakedSurface(
+            g,
+            pasted.copyWith(
+              tiles: {left: pasted.tiles[left]!, right: inked(9)},
+            ),
+          );
+          if (!drawnLast) {
+            other.storeBakedSurface(h, pasted);
+          }
+          keepAsASaveDoes(other, {g: cel(4, 9), h: cel(4, 5)});
+          await rested();
+
+          nothingIsHeldFor();
+        });
+      }
+
+      test('🚨the cel cooled, the shell the looks have of it is what keeps it '
+          'once no step back does', () async {
         await sourceClosed();
         other.storeBakedSurface(
-          h,
+          g,
           pasted.copyWith(tiles: {left: inked(9), right: pasted.tiles[right]!}),
         );
-        keepAsASaveDoes(other, {g: cel(4, 5), h: cel(9, 5)});
+        keepAsASaveDoes(other, {g: cel(9, 5)});
+        await rested();
+        // Newer, with bytes here: the newest never cools.
+        other.storeBakedSurface(named('newer'), cel(1, 1));
+        other.hotCelByteBudget = 0;
+        other.coolToBudget();
+        await other.drainCooling();
+        expect(other.shells, hasLength(1), reason: '⛔premise: cooled');
+        expect(source.keptBytesHeldOn, 1, reason: '⛔premise: a step back');
+
+        waitsNoMore(pasted.tiles[left]!);
         await rested();
 
         nothingIsHeldFor();
