@@ -886,13 +886,12 @@ impl super::Device {
             }
             let cache = unsafe { self.shared.raw.create_pipeline_cache(&cache_info, None) }
                 .map_err(super::map_host_device_oom_err)?;
-            let mut said = vk::PipelineCreationFeedback::default();
-            let mut feedback = vk::PipelineCreationFeedbackCreateInfo::default().pipeline_creation_feedback(&mut said);
-            let info = if self.says_what_it_took { info.push_next(&mut feedback) } else { info };
+            let mut said = super::DriverSaid::default();
+            let mut asked = said.asked();
+            let info = if self.says_what_it_took { info.push_next(&mut asked) } else { info };
             profiling::scope!("vkCreateComputePipelines");
             let made = unsafe { self.shared.raw.create_compute_pipelines(cache, &[info], None) };
-            let took = !said.flags.contains(vk::PipelineCreationFeedbackFlags::VALID)
-                || said.flags.contains(vk::PipelineCreationFeedbackFlags::APPLICATION_PIPELINE_CACHE_HIT);
+            let took = said.took();
             match made {
                 Ok(mut made) => Ok((made.pop().unwrap(), cache, took)),
                 Err((_, error)) => {

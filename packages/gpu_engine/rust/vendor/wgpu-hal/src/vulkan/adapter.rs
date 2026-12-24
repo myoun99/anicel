@@ -2998,8 +2998,10 @@ impl super::Adapter {
             compile_cache: Default::default(),
             let_go: Default::default(),
             adapter_named: adapter_named(&self.phd_capabilities.properties),
-            says_what_it_took: self.phd_capabilities.device_api_version >= vk::API_VERSION_1_3
-                && self.instance.instance_api_version >= vk::API_VERSION_1_3,
+            says_what_it_took: super::DriverSaid::is_asked_of(
+                &self.phd_capabilities.properties,
+                self.phd_capabilities.device_api_version.min(self.instance.instance_api_version),
+            ),
         };
 
         Ok(crate::OpenDevice { device, queue })

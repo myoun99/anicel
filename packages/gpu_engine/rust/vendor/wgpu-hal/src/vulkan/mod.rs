@@ -573,10 +573,10 @@ pub struct Device {
     /// as bytes — what the driver made of a pipeline is kept by them
     /// ([`Device::keep_shaders_in`]).
     adapter_named: Vec<u8>,
-    /// ANICEL — not wgpu's: whether the driver says, of each pipeline it
+    /// ANICEL — not wgpu's: whether the driver is asked, of each pipeline it
     /// makes, whether it took it from the cache it was handed
-    /// (`VkPipelineCreationFeedback`, core from Vulkan 1.3) — what
-    /// [`Device::pipelines_found`] counts where it does.
+    /// ([`DriverSaid::is_asked_of`]) — what [`Device::pipelines_found`]
+    /// counts where it is.
     says_what_it_took: bool,
     // Struct members are dropped from first to last, put the Device last to ensure that
     // all resources that depends on it are destroyed before it like the mem_allocator
@@ -1681,6 +1681,53 @@ fn map_host_oom_and_ioca_err(err: vk::Result) -> crate::DeviceError {
 /// pipeline refused, the device standing — but where the driver says it
 /// lost the device (VK_ERROR_DEVICE_LOST).
 ///
+/// ANICEL — not wgpu's: where a driver says, of a compute pipeline it makes,
+/// whether it took it from the cache it was handed
+/// (`VkPipelineCreationFeedback`, core from Vulkan 1.3): of the pipeline,
+/// and of its one stage.
+///
+/// 🚨THE STAGE HAS A PLACE THOUGH NO ONE READS IT (board
+/// the-app-was-never-seen-on-a-mali-gpu, 2026-12-24): the count of stages
+/// may be 0 by the specification
+/// (VUID-VkComputePipelineCreateInfo-pipelineStageCreationFeedbackCount-
+/// 06566), and was, from build 1111 on; ANGLE hands a place for each all the
+/// same, for several drivers crash without (its vk_cache_utils.cpp).
+#[derive(Default)]
+pub struct DriverSaid {
+    pipeline: vk::PipelineCreationFeedback,
+    stages: [vk::PipelineCreationFeedback; 1],
+}
+
+impl DriverSaid {
+    /// Whether the driver of `properties` is asked, on a device and an
+    /// instance of Vulkan `version` at the least.
+    ///
+    /// 🚨⛔NOT ARM'S (the same card): the Galaxy Tab S10 Ultra's Mali
+    /// (r44p1, mt6989) crashed as the app started, in the pipeline made with
+    /// this asked of it — the app's one word to the driver wgpu does not
+    /// say, and one it can do without: what a driver does not take is made
+    /// again each launch, and nothing else is lost. Unasked till the app is
+    /// seen on a Mali with it.
+    pub fn is_asked_of(properties: &vk::PhysicalDeviceProperties, version: u32) -> bool {
+        version >= vk::API_VERSION_1_3 && properties.vendor_id != crate::auxil::db::arm::VENDOR
+    }
+
+    /// What the driver is handed to say it in.
+    pub fn asked(&mut self) -> vk::PipelineCreationFeedbackCreateInfo<'_> {
+        vk::PipelineCreationFeedbackCreateInfo::default()
+            .pipeline_creation_feedback(&mut self.pipeline)
+            .pipeline_stage_creation_feedbacks(&mut self.stages)
+    }
+
+    /// Whether it took the pipeline from the cache — true where it says
+    /// nothing.
+    pub fn took(&self) -> bool {
+        let said = self.pipeline.flags;
+        !said.contains(vk::PipelineCreationFeedbackFlags::VALID)
+            || said.contains(vk::PipelineCreationFeedbackFlags::APPLICATION_PIPELINE_CACHE_HIT)
+    }
+}
+
 /// ANICEL (board fx-plugin-sdk-publish, 검증/메인PC 2026-12-17 09:28–09:33,
 /// a Galaxy Tab S9's Adreno): the driver could not compile a plugin's
 /// compute pipeline (logcat 「Shader compilation failed for shaderType: 5」),
