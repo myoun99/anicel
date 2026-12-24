@@ -713,9 +713,9 @@ class _RenderLendsNoWidth extends RenderProxyBox {
 /// 🚨What lies between is never left less than it says its words in
 /// ([betweenLeast]): it stands above the ends then, on a row of its own as
 /// tall as theirs (card the-export-windows-result-is-one-letter-on-an-
-/// upright-phone, 저장 · 공통 2026-12-24) — 🔬on an upright phone at 100%
-/// the export window's two buttons left it 72 to 119px, for a sentence of
-/// 218 to 433.
+/// upright-phone, 저장 · 공통 2026-12-24) — 🔬on a phone 360 wide, upright
+/// at 100%, the export window's two buttons leave it 101 to 148px, for a
+/// sentence of 218 to 433.
 ///
 /// ⚠️Laid out by a render object, not a [LayoutBuilder]: the window asks
 /// its footer how wide it is on one row ([_WideEnoughForItsWords]), which a

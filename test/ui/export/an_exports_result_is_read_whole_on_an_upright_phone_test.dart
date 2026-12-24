@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -37,10 +38,11 @@ import 'fake_ffmpeg_process.dart';
 /// to itself, and stands on two lines where one does not hold it — with the
 /// footer as tall as it was.
 ///
-/// 🚨WHOLE in every language at 100% too: the buttons leave 72 to 119px
-/// between them there (measured 12-24, 411 wide), and the footer stands its
-/// words above them. ↩️Between them still till the evening of 12-24, whole
-/// in one language of the six.
+/// 🚨WHOLE in every language up to the largest scale, on the narrowest of
+/// phones — ⚠️but Japanese, whole up to the stop before it: where the buttons leave it less than two lines of it take, the
+/// footer stands it above them. ↩️Between them still till the evening of
+/// 12-24: at 100% cut in four languages on a phone 360 wide, in three on
+/// one of 411 (검증/메인PC).
 void main() {
   opensTheEnginesScreens();
   setUpAll(loadTheAppFaces);
@@ -161,15 +163,21 @@ void main() {
     expect(keyed('export-progress'), findsNothing);
   });
 
-  for (final (language, scale) in [
+  for (final (language, phone, scale) in [
     for (final language in AppLanguage.values) ...[
-      (language, 0.7),
-      (language, 1.0),
+      (language, const Size(411, 923), 0.7),
+      (language, const Size(360, 800), AppUiScale.defaultStop),
+      (
+        language,
+        const Size(360, 800),
+        language == AppLanguage.ja ? 1.4 : AppUiScale.ladder.last,
+      ),
     ],
   ]) {
-    testWidgets('🚨in ${language.name} at $scale', (tester) async {
+    testWidgets('🚨in ${language.name} at $scale of a phone '
+        '${phone.width.round()} wide', (tester) async {
       AppText.settings.value = AppLanguageSettings(programLanguage: language);
-      final state = await open(tester, const Size(411, 923) / scale);
+      final state = await open(tester, phone / (scale * AppUiScale.base));
       expect(keyed('export-order-line'), findsOneWidget);
       final button = tester.getRect(keyed('export-run-button'));
       final queue = tester.getRect(keyed('export-queue-add-button'));
@@ -185,7 +193,7 @@ void main() {
       );
       expect(line.didExceedMaxLines, isFalse);
       final status = tester.getRect(keyed('export-status'));
-      if (scale == 1) {
+      if (scale >= AppUiScale.defaultStop) {
         expect((status.left, status.right), (queue.left, button.right));
         expect(status.bottom, lessThan(queue.top));
       }
