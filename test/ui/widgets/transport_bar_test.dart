@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/widgets/transport_bar.dart';
 
 import '../../helpers/app_faces.dart';
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/text_finders.dart';
 import '../../helpers/words_cut_off.dart';
 import '../../helpers/number_pad_keyboard.dart';
 
@@ -944,7 +945,7 @@ void main() {
               .getSize(
                 find.descendant(
                   of: find.byKey(k(suffix)),
-                  matching: find.byType(Text),
+                  matching: find.anyText(),
                 ),
               )
               .height,
