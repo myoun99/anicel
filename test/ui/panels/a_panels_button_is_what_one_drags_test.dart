@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/input/value_control_pointers.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
@@ -67,11 +68,13 @@ void main() {
   Future<TestGesture> tremble(
     WidgetTester tester,
     Finder button,
-    PointerDeviceKind kind,
-  ) async {
+    PointerDeviceKind kind, {
+    int? pointer,
+  }) async {
     final hand = await tester.startGesture(
       tester.getCenter(button),
       kind: kind,
+      pointer: pointer,
     );
     for (final step in const [
       Offset(2, 1),
@@ -107,13 +110,22 @@ void main() {
       expect(body(colours), findsOneWidget);
 
       final before = standing(tester);
-      hand = await tremble(tester, button, kind);
+      const drawn = 4107;
+      hand = await tremble(tester, button, kind, pointer: drawn);
       await hand.moveTo(nowhere);
       await tester.pump();
       expect(find.byType(DragChip), findsOneWidget, reason: 'out of it');
+      expect(
+        valueControlOwnsPointer(drawn),
+        isTrue,
+        reason: '⛔premise: the press is the drag\'s',
+      );
       await hand.up();
       await tester.pumpAndSettle();
       expect(find.byType(DragChip), findsNothing);
+      // An id is handed out again: one kept would leave a later press deaf.
+      expect(valueControlOwnsPointer(drawn), isFalse);
+      expect(pointerDragTookAStep(drawn), isFalse);
       expect(standing(tester), before, reason: 'over nothing that takes it');
 
       hand = await tremble(tester, button, kind);
