@@ -115,7 +115,9 @@ void main() {
       waiting.add(path);
       expect(
         source,
-        contains('pointerIsStillOn('),
+        // The one predicate by either of its entrances: of the box a context
+        // draws, or of a box in hand (`control_press_claim.dart`).
+        contains(RegExp(r'pointerIsStillOn(Box)?\(')),
         reason:
             '⛔$path waits with a predicate of its own. The seam takes a '
             'callback because a recogniser has no tree to ask — it is not an '
