@@ -2579,12 +2579,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   ///
   /// ★They also stop SHORT of the 문턱. The grip runs the region's whole
   /// side, but the last [EditorPanelTabs.stripHeight] of that side is the
-  /// strip on the frame-facing edge — and the strip's LEADING tab carries
-  /// its 8px lift zone in exactly that corner. Two edge gestures cannot
-  /// share five pixels: the splitter hit-tests opaque and won every one of
-  /// them, so the first panel of the floating region could not be lifted at
-  /// all, and its zone was painted over besides (the same bite took the
-  /// collapse button's trailing edge on the other side). Which 30px to
+  /// strip on the frame-facing edge — and the strip's LEADING tab stands in
+  /// exactly that corner. Two gestures cannot share five pixels: the
+  /// splitter hit-tests opaque and won every one of them, off the tab's side
+  /// and off the collapse button's trailing edge on the other. (↩️They were
+  /// most of the 8px that alone lifted a tab till 2026-12-24, and the first
+  /// panel of the region could not be lifted at all.) Which 30px to
   /// leave alone needs no rule of its own — 정체성은 창틀 향한 변에 already
   /// says whose they are, and it flips with the region out of [onTop].
   Widget _bottomInsetGrip({

@@ -935,10 +935,8 @@ class _PanelTabButton extends StatelessWidget {
   final bool locked;
   final VoidCallback onPressed;
 
-  /// Which side of the panel this tab's strip is on — the tab has to know,
-  /// because BOTH of its facing-dependent marks were drawn as if the strip
-  /// were always on top: the accent rule along the seam the panel wants
-  /// invisible, and the square corners on the edge that should be rounded.
+  /// Which side of the panel this tab's strip is on — the tab has to know
+  /// which of its edges meets the panel, and is square ([_shape]).
   final bool stripAtBottom;
 
   /// What this tab carries when lifted; null for locked tabs and

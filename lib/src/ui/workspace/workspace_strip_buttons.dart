@@ -1,7 +1,7 @@
 part of '../editor_workspace.dart';
 
 /// The STRIP BUTTONS — a strip's group buttons, a rail's down its edge and
-/// the top strip's floor buttons along it: the same buttons, the same band,
+/// the top strip's floor buttons along it: the same buttons, the same lift,
 /// the same drops — as their own object.
 ///
 /// 🚨Carved out of [_WorkspaceDocks] when the top strip took the rails'

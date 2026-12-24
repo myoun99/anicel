@@ -69,9 +69,8 @@ Future<void> _pumpHome(WidgetTester tester, {Project? project}) async {
   // every glyph 12px wide — the three palette tabs need ~480px, far past
   // the default 260px dock. Widen the dock so every tab (and its drop
   // target) is hittable.
-  // The R10-⑩ drag grips widen every tab a little further still (but
-  // stay below the dock's max-width clamp — the splitter test measures
-  // relative shrink from here).
+  // (Below the dock's max-width clamp: the splitter test measures relative
+  // shrink from here.)
   await tester.drag(
     find.byKey(const ValueKey<String>('dock-resize-rail-L1')),
     const Offset(370, 0),

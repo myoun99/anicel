@@ -422,7 +422,7 @@ class StrapIconButton extends StatefulWidget {
     this.shortcuts = const [],
   }) : assert(
          (menuKey == null) == (entriesBuilder == null),
-         'a band needs both a key and a list',
+         'a caret needs both a key and a list',
        );
 
   final String buttonKey;
@@ -438,7 +438,7 @@ class StrapIconButton extends StatefulWidget {
 
   /// The ADD affordance, and the ONLY place the accent is allowed on this
   /// bar (유저 확정): the GLYPH goes accent — never the border, never the
-  /// band.
+  /// caret.
   final bool accent;
 
   /// The glyph's own colour, where the caller has one — the caller's
