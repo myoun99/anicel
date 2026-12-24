@@ -135,6 +135,13 @@ class _CanvasPanelShellBars {
       // view while the readout said the zoom before them (11-30,
       // keyboard_zoom_passes_playback_test).
       shownIn: _state._viewportState.viewportNotifier,
+      // 🚨And the zoom a view nobody has framed is FITTED at, which no
+      // signal tells: the fit is resolved at the read and never written
+      // ([_CanvasPanelViewport._viewport]), so a room, a cover or a rect
+      // that changes it writes nothing. ↩️Without it a picture grew under
+      // the import window's divider and the readout said the zoom before
+      // the drag (2026-12-24).
+      fittedAt: _state._viewportState._fittedZoom,
       canvasSize: _state.widget.canvasSize,
       rotation: _state.widget.allowViewRotation,
       // F-77: the steps, the readout and the list's zoom items capture
