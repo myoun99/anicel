@@ -367,8 +367,15 @@ class ImportFileTable extends StatefulWidget {
 
   /// Below this much room a name is no longer READ, and the name is the
   /// row's subject. The fixed columns used to take whatever they were given
-  /// and leave the name 20px (유저 2026-09-11: 「이름은 표시도안되고」).
-  static const double nameMinWidth = 120;
+  /// and leave the name 20px (유저 2026-09-11: 「이름은 표시도안되고」) — 120 of
+  /// it a name's wherever it stands, a bundle's row as far in as it does.
+  static const double nameMinWidth = 120 + _indent;
+
+  /// The room its rows' switches, labels and names take, at the names' least:
+  /// what is left of the list where it is given up for something beside it,
+  /// its columns a scroll away.
+  static const double namesWidth =
+      _sidePadding + switchWidth + labelWidth + nameMinWidth;
 
   /// What a name is given when nothing asks the table to be narrower.
   static const double namePreferredWidth = 200;

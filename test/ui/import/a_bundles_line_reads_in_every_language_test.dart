@@ -25,7 +25,8 @@ import '../../helpers/temp_dir.dart';
 /// 🐛검증/메인PC · 검증/서피스 2026-12-24 on I-233: 「Nouveau projet」 ran 8.9 px
 /// past the name's cell and left the number no room; 「c001」 was 「c…」 after
 /// 「新規プロジェクト」 on the widest window; and where a folder goes was cut
-/// short in every language, naming the folder its own line names.
+/// short in every language, naming the folder its own line names. And a run
+/// in one: 「A1–A3 (3장)」 was two pixels short, as far in as it stands.
 void main() {
   late Directory temp;
   setUpAll(loadTheAppFaces);
@@ -40,7 +41,9 @@ void main() {
         await tester.runAsync(() async {
           for (final name in ['c001', 'c002', 'background']) {
             final at = Directory('${temp.path}/$name')..createSync();
-            await writeSolidPng(at, 'A1.png');
+            for (final picture in ['A1', 'A2', 'A3']) {
+              await writeSolidPng(at, '$picture.png');
+            }
           }
         });
         final sorted = await sortOpened([
@@ -100,6 +103,18 @@ void main() {
                 when said.didExceedMaxLines)
               said.text.toPlainText(),
         ];
+        final runs = [
+          for (final row in table().rows)
+            if (row.inBundle != null) row.path,
+        ];
+        // One of a run each, and the pictures of the pool's as they are.
+        expect(runs, hasLength(1 + 3 + 1));
+        for (final run in runs) {
+          expect(
+            cutShort(find.byKey(ValueKey<String>('import-name-$run'))),
+            isEmpty,
+          );
+        }
         for (final bundle in bundles) {
           final name = find.byKey(
             ValueKey<String>('import-bundle-name-$bundle'),

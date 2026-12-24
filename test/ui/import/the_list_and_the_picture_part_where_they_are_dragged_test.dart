@@ -34,14 +34,15 @@ void main() {
     matching: find.byType(DockEdgeSplitter),
   );
 
-  Future<void> open(WidgetTester tester) async {
+  /// The window [wide] across — as wide as leaves the edge room to go either
+  /// way.
+  Future<void> open(WidgetTester tester, {double wide = 3200}) async {
     final path = (await tester.runAsync(() => writeSolidPng(temp, 'A.png')))!;
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
     );
     addTearDown(session.dispose);
-    // As wide as leaves the edge room to go either way.
-    tester.view.physicalSize = const Size(3200, 1400);
+    tester.view.physicalSize = Size(wide, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -79,6 +80,37 @@ void main() {
     await tester.pump();
     expect(tester.getRect(list).right, edge - 30, reason: 'it stays there');
   });
+
+  for (final wide in [1024.0, 1280.0]) {
+    testWidgets('🎯$wide wide, with no room past the list\'s columns: the '
+        'picture takes theirs, and the names stay', (tester) async {
+      await open(tester, wide: wide);
+      final edge = tester.getRect(list).right;
+      final mouse = await tester.startGesture(
+        tester.getCenter(grip),
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveBy(const Offset(10, 0));
+      await tester.pump();
+      expect(tester.getRect(list).right, edge, reason: 'the picture has least');
+      await mouse.moveBy(const Offset(-20, 0));
+      await tester.pump();
+      expect(tester.getRect(list).right, edge - 10);
+      await mouse.moveBy(Offset(-wide, 0));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+      final name = tester.getRect(
+        find.descendant(of: list, matching: find.text('A')),
+      );
+      // The room is stated here, not read back from the table.
+      expect(
+        tester.getRect(list).right - name.left,
+        moreOrLessEquals(120 + 18, epsilon: 0.5),
+        reason: 'a name\'s least, as far in as a bundle\'s row stands',
+      );
+    });
+  }
 
   testWidgets('pushed past its end, it comes back when the hand is on it '
       'again', (tester) async {

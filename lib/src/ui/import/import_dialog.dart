@@ -3735,7 +3735,12 @@ class _ImportDialogState extends State<ImportDialog> {
           math.max(minTable, constraints.maxWidth - 200),
           roomForTable,
         );
-        final narrowest = math.min(minTable, maxTable);
+        // The hand may give the picture more than that: the list keeps its
+        // names, and scrolls sideways to the rest. ↩️It kept every column, so
+        // on a window with no room to spare past them the grip stood still:
+        // a Japanese one of 1500, a French one of 1850 (검증/메인PC 2026-12-24
+        // on I-233).
+        final narrowest = math.min(ImportFileTable.namesWidth, maxTable);
         double kept(double width) => width.clamp(narrowest, maxTable);
         double tableWidth() => kept(_tableWidth ?? metrics.preferredWidth);
         return Row(
