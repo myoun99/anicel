@@ -1520,6 +1520,187 @@ enum EffectKind {
     category: EffectCategory.distort,
   ),
 
+  /// AE's Corner Pin: the paper's picture laid between four corners
+  /// (`PlacedPicture.pin`), and nothing of it anywhere else.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — with Magnify, Mirror, Offset, Polar Coordinates and Motion
+  /// Tile; their names, ranges and first values are AE's.
+  cornerPin(
+    'cornerPin',
+    label: 'Corner Pin',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'pinUpperLeft',
+        label: 'Upper Left',
+        restsAt: (x: 0, y: 0),
+      ),
+      EffectParameterSpec.point(
+        id: 'pinUpperRight',
+        label: 'Upper Right',
+        restsAt: (x: 1, y: 0),
+      ),
+      EffectParameterSpec.point(
+        id: 'pinLowerLeft',
+        label: 'Lower Left',
+        restsAt: (x: 0, y: 1),
+      ),
+      EffectParameterSpec.point(
+        id: 'pinLowerRight',
+        label: 'Lower Right',
+        restsAt: (x: 1, y: 1),
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Magnify: what lies round its centre shown larger, in a disc or a
+  /// square, over the picture by its Blending Mode (`PlacedPicture.lens`).
+  /// Left out: Scaling, other ways to make pixels up than its Standard, and
+  /// Resize Layer, as Optics Compensation's is.
+  magnify(
+    'magnify',
+    label: 'Magnify',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'magnifyShape',
+        label: 'Shape',
+        choices: [
+          EffectChoice(id: 'magnifyCircle', label: 'Circle'),
+          EffectChoice(id: 'magnifySquare', label: 'Square'),
+        ],
+      ),
+      EffectParameterSpec.point(id: 'magnifyCenter', label: 'Center'),
+      EffectParameterSpec(
+        id: 'magnification',
+        label: 'Magnification',
+        defaultValue: 150,
+        minimum: 100,
+        maximum: 20000,
+      ),
+      EffectParameterSpec.choice(
+        id: 'magnifyLink',
+        label: 'Link',
+        choices: [
+          EffectChoice(id: 'none', label: 'None'),
+          EffectChoice(id: 'linkSize', label: 'Size To Magnification'),
+          EffectChoice(
+            id: 'linkSizeAndFeather',
+            label: 'Size & Feather To Magnification',
+          ),
+        ],
+      ),
+      EffectParameterSpec(
+        id: 'magnifySize',
+        label: 'Size',
+        defaultValue: 100,
+        minimum: 1,
+        maximum: 4000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'magnifyFeather',
+        label: 'Feather',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'magnifyOpacity',
+        label: 'Opacity',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.choice(
+        id: 'magnifyBlend',
+        label: 'Blending Mode',
+        choices: effectOperations,
+        defaultValue: 1,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Mirror: past a line, what lies as far before it
+  /// (`PlacedPicture.mirror`). The line stands at the paper's right edge as
+  /// it is added, as AE's: what a layer of AE's has no pixels to show, a
+  /// picture here goes on past its paper with.
+  mirror(
+    'mirror',
+    label: 'Mirror',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'mirrorCenter',
+        label: 'Reflection Center',
+        restsAt: (x: 1, y: 0.5),
+      ),
+      EffectParameterSpec(
+        id: 'mirrorAngle',
+        label: 'Reflection Angle',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Offset: the paper's picture moved, what leaves it on one side back
+  /// on the other (`PlacedPicture.offset`).
+  offset(
+    'offset',
+    label: 'Offset',
+    parameters: [
+      EffectParameterSpec.point(
+        id: 'shiftCenterTo',
+        label: 'Shift Center To',
+      ),
+      EffectParameterSpec(
+        id: 'offsetBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
   /// AE's Optics Compensation: the picture bent as by a lens, or made
   /// straight again (`MovedAbout.lens`). Left out: Optimal Pixels, another
   /// way to share out what is lost, and Resize — a picture here goes on past
@@ -1560,6 +1741,42 @@ enum EffectKind {
     changesNothingAtItsDefaults: true,
     filtersSound: false,
     category: EffectCategory.distort,
+  ),
+
+  /// AE's Polar Coordinates: the paper's picture bent round its middle, its
+  /// across once round and its down out from there, or one so bent rolled
+  /// out again (`PolarTurn`) — as far of the way as its Interpolation.
+  polarCoordinates(
+    'polarCoordinates',
+    label: 'Polar Coordinates',
+    parameters: [
+      EffectParameterSpec(
+        id: 'polarInterpolation',
+        label: 'Interpolation',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec.choice(
+        id: 'polarConversion',
+        label: 'Type of Conversion',
+        choices: [
+          EffectChoice(id: 'rectToPolar', label: 'Rect to Polar'),
+          EffectChoice(id: 'polarToRect', label: 'Polar to Rect'),
+        ],
+        defaultValue: 1,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.distort,
+    strength: 'polarInterpolation',
   ),
 
   /// AE's Ripple: rings that run out from a centre, less and less to its
@@ -3134,6 +3351,67 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+  /// AE's Motion Tile: the paper's picture laid over and over, smaller
+  /// (`TiledWall`), over as much as its Output Width and Height — of the
+  /// paper's — say, and nothing past that.
+  motionTile(
+    'motionTile',
+    label: 'Motion Tile',
+    parameters: [
+      EffectParameterSpec.point(id: 'tileCenter', label: 'Tile Center'),
+      EffectParameterSpec(
+        id: 'tileWidth',
+        label: 'Tile Width',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'tileHeight',
+        label: 'Tile Height',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'tileOutputWidth',
+        label: 'Output Width',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 30000,
+      ),
+      EffectParameterSpec(
+        id: 'tileOutputHeight',
+        label: 'Output Height',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 30000,
+      ),
+      EffectParameterSpec.flag(id: 'tileMirrors', label: 'Mirror Edges'),
+      EffectParameterSpec(
+        id: 'tilePhase',
+        label: 'Phase',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.flag(
+        id: 'tilePhaseAcross',
+        label: 'Horizontal Phase Shift',
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.stylize,
+  ),
+
   /// AE's Posterize: each channel cut to so many levels, black and white
   /// among them (`ColorSteps.posterize`). Seven as it is added, as AE's.
   posterize(
@@ -3824,7 +4102,8 @@ enum EffectKind {
     blackAndWhite || photoFilter || vibrance => true,
     blur || directionalBlur || radialBlur || fastBoxBlur => true,
     cameraLensBlur || sharpen || colorEmboss || emboss || findEdges => true,
-    minimax || mosaic => true,
+    minimax || mosaic || motionTile => true,
+    cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
     spherize || twirl || waveWarp => true,
     noise || simpleChoker || dropShadow || glow => true,
@@ -3854,7 +4133,8 @@ enum EffectKind {
     blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
     sharpen || colorEmboss || emboss || findEdges => false,
-    minimax || mosaic => false,
+    minimax || mosaic || motionTile => false,
+    cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || twirl || waveWarp => false,
     noise || simpleChoker || dropShadow || glow => false,
@@ -5071,7 +5351,9 @@ class ResolvedLayerEffect {
     if (kind.strength case final strength? when parameter(strength) <= 0) {
       return true;
     }
-    if (!kind.changesNothingAtItsDefaults) {
+    // A point put anywhere may move a pixel: its kind's part says whether.
+    if (!kind.changesNothingAtItsDefaults ||
+        points.values.any((at) => at != null)) {
       return false;
     }
     for (

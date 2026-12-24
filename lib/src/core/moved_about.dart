@@ -17,6 +17,8 @@ import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
 import 'alike_maths.dart';
+import 'place_law.dart';
+import 'point_bounds.dart';
 import 'turn_trig.dart';
 import 'wave_shape.dart';
 
@@ -44,7 +46,7 @@ typedef _LetGo = ({
   double Function(double share)? ease,
 });
 
-final class MovedAbout {
+final class MovedAbout implements PlaceLaw {
   /// The pixels [moves] holds, read as [how] goes by a table that begins at
   /// [start] and goes [each] of its steps a pixel, across and down — [on]
   /// of it on already —, what it [told] said [unit] to the one.
@@ -52,7 +54,7 @@ final class MovedAbout {
     required this.start,
     required (double, double) each,
     required this.moves,
-    required this.past,
+    required this.beyond,
     required double away,
     required int unit,
     required _Told Function(double on) told,
@@ -82,7 +84,7 @@ final class MovedAbout {
     required double down,
     required _Told Function(double out) told,
     required double away,
-    int past = 1,
+    int beyond = 1,
     int how = 0,
     int unit = _once,
     _LetGo? letGo,
@@ -95,7 +97,7 @@ final class MovedAbout {
            (start.$1 + across).floor() + 1,
            (start.$2 + down).floor() + 1,
          ),
-         past: past,
+         beyond: beyond,
          away: away,
          how: how,
          unit: unit,
@@ -161,7 +163,7 @@ final class MovedAbout {
       final drawn = height * (1 - _ball(out)) * (1 - _eased(let));
       return (1 - drawn, 0);
     },
-    past: ((_pushedOut(height) - 1) * math.max(across, down)).ceil() + 1,
+    beyond: ((_pushedOut(height) - 1) * math.max(across, down)).ceil() + 1,
     away: _ballDraws * height.abs() * math.max(across, down),
     letGo: pinnedTo == null
         ? null
@@ -192,7 +194,7 @@ final class MovedAbout {
       final by = height / 4 * _fallen(out) * on;
       return (by, by);
     },
-    past: (height / 4).ceil() + 1,
+    beyond: (height / 4).ceil() + 1,
     away: height / 4,
   );
 
@@ -220,7 +222,7 @@ final class MovedAbout {
       start: (paper.left - 0.5, paper.top - 0.5),
       each: (each * way.sin, -each * way.cos),
       moves: _everywhere,
-      past: 0,
+      beyond: 0,
       away: height.abs(),
       along: way,
       how: _line | _pixels,
@@ -246,13 +248,7 @@ final class MovedAbout {
     required double side,
     required bool reversed,
   }) {
-    // All there is to see: the widest pasteboard.
-    final seen = Rect.fromLTRB(
-      paper.left - paper.width,
-      paper.top - paper.height,
-      paper.right + paper.width,
-      paper.bottom + paper.height,
-    );
+    final seen = widestPasteboardOf(paper);
     final (x, y) = (
       centre.$1.clamp(seen.right - _farthest, seen.left + _farthest),
       centre.$2.clamp(seen.bottom - _farthest, seen.top + _farthest),
@@ -280,7 +276,7 @@ final class MovedAbout {
         seen.right.ceil(),
         seen.bottom.ceil(),
       ),
-      past: _farOff.toInt(),
+      beyond: _farOff.toInt(),
       away: (times(1) - 1).abs() * radius,
       how: reversed ? 0 : _nothingPast,
       unit: _once,
@@ -297,7 +293,7 @@ final class MovedAbout {
 
   /// How far past those a pixel it moves is read from: a pixel at the least,
   /// for one read from between two.
-  final int past;
+  final int beyond;
 
   /// And how far from itself one is read, across or down, at the most.
   final int away;
@@ -305,6 +301,42 @@ final class MovedAbout {
   /// Each of those alone: a wave pushes its pixels along one way, so one of
   /// waves that go level is read from straight above and below.
   final (int across, int down) strays;
+
+  @override
+  PlaceLawKind get kind => PlaceLawKind.moved;
+
+  /// A pixel changed may change those that move no farther from it than one
+  /// is read from.
+  ///
+  /// ↩️All those that move, wherever it lay near them, till the waves came
+  /// (캔버스 베이스 2026-12-24): a dab under a bulge as wide as the paper drew
+  /// the paper again, and a wave moves every pixel there is.
+  @override
+  Rect past(Rect drawn) =>
+      boxRound(drawn, _round(drawn).intersect(_moved));
+
+  /// One that moves is read from as near, wherever that lies.
+  @override
+  Rect takes(Rect shows) {
+    final moved = shows.intersect(_moved);
+    return moved.isEmpty ? shows : boxRound(shows, _round(moved));
+  }
+
+  /// As far round [rect] as a pixel strays.
+  Rect _round(Rect rect) => Rect.fromLTRB(
+    rect.left - strays.$1,
+    rect.top - strays.$2,
+    rect.right + strays.$1,
+    rect.bottom + strays.$2,
+  );
+
+  /// The pixels that move.
+  Rect get _moved => Rect.fromLTRB(
+    moves.$1.toDouble(),
+    moves.$2.toDouble(),
+    moves.$3.toDouble(),
+    moves.$4.toDouble(),
+  );
 
   final (double, double) _each;
   final int _how;
@@ -409,10 +441,9 @@ final class MovedAbout {
     };
   }
 
-  /// It as its kernel reads it (the kernel's head has the layout).
-  ///
   /// 🚨MADE WHERE THEY ARE FIRST READ, as `ChannelTables.words` are: a frame
   /// asks a chain how far it reaches many times over, and lays it once.
+  @override
   late final Uint32List words = _laid();
 
   Uint32List _laid() {
@@ -429,7 +460,7 @@ final class MovedAbout {
       top,
       right,
       bottom,
-      past,
+      beyond,
       away,
       _how | (let?.sides ?? 0),
       (turned * _steps * _step).round(),

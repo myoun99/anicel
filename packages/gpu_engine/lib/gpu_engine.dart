@@ -3439,6 +3439,21 @@ enum GpuColourLaw {
   /// Four colours of four places across the picture
   /// (`four_colours.wgsl`): 16 words.
   four,
+
+  /// The whole picture laid elsewhere by one map (`blur/placed.wgsl`): 18
+  /// words, then the map's nine doubles, each its low word first.
+  placed,
+
+  /// It laid over and over, smaller (`blur/tiled.wgsl`): 19 words.
+  tiled,
+
+  /// It bent round its middle, or rolled out again (`blur/polar.wgsl`): 10
+  /// words, then the 2050 of its table.
+  polar,
+
+  /// It laid a row at a time (`blur/rows.wgsl`): 9 words, then six for each
+  /// of the two runs of each row.
+  rows,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C

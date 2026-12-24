@@ -106,24 +106,11 @@ fn glow_light(put: vec4<u32>) -> GlowLight {
   if (glow.cycle == 0u) {
     let colour = vec3<u32>(glow_times(put.x), glow_times(put.y), glow_times(put.z));
     let laid = vec4<u32>(min(colour, vec3<u32>(put.w)), put.w);
-    return GlowLight(laid, glow_straight(laid).xyz);
+    return GlowLight(laid, held_apart(laid).xyz);
   }
   let colour = glow_colour(put.w);
   let strength = glow_times(put.w);
   return GlowLight(vec4<u32>(glow_mul(colour, strength), strength), colour);
-}
-
-// A premultiplied pixel straight, as a blend reads it.
-fn glow_straight(pixel: vec4<u32>) -> vec4<u32> {
-  if (pixel.w == 0u) {
-    return vec4<u32>(0u);
-  }
-  return vec4<u32>(
-    blend_over_alpha(pixel.x * W_ONE, pixel.w),
-    blend_over_alpha(pixel.y * W_ONE, pixel.w),
-    blend_over_alpha(pixel.z * W_ONE, pixel.w),
-    pixel.w,
-  );
 }
 
 // The picture blended onto the light. The four operations that mix the
@@ -133,7 +120,7 @@ fn glow_straight(pixel: vec4<u32>) -> vec4<u32> {
 fn glow_blended(light: GlowLight, picture: vec4<u32>) -> vec4<u32> {
   let finds_it_whole = blend_is_triple(glow.operation);
   let onto = vec4<u32>(light.colour, select(light.laid.w, W_ONE, finds_it_whole));
-  let blended = blend_composite(glow.operation, glow_straight(picture), onto);
+  let blended = blend_composite(glow.operation, held_apart(picture), onto);
   let made = glow_mul(blended.xyz, blended.w);
   if (!finds_it_whole) {
     return vec4<u32>(made, blended.w);

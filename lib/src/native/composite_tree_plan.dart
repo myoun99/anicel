@@ -5,6 +5,8 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/color_matrix.dart';
 import '../core/pixel_law.dart' show PixelLawKind;
+import '../core/place_law.dart' show PlaceLawKind;
+import '../core/placed_picture.dart' show PlacedPicture;
 import '../core/round_law.dart' show RoundLawKind;
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
@@ -1434,8 +1436,8 @@ class _TreePlan {
     final share = switch (lead) {
       ShadedEffect(:final effect) ||
       PaperEdgeEffect(:final effect) ||
-      MosaicEffect(:final effect) ||
-      MovedEffect(:final effect) => effect.effectOpacity,
+      MosaicEffect(:final effect) => effect.effectOpacity,
+      MovedEffect(:final share) => share,
       _ => 1.0,
     };
     return ops.isEmpty || share >= 1
@@ -1481,8 +1483,23 @@ class _TreePlan {
         sharp: sharp,
       ),
     ],
-    MovedEffect(:final law) => [
-      (chain) => plan.chainColour(chain, GpuColourLaw.moved, law.words),
+    MovedEffect(:final law, :final over) => [
+      (chain) => plan.chainColour(
+        chain,
+        switch (law.kind) {
+          PlaceLawKind.moved => GpuColourLaw.moved,
+          PlaceLawKind.placed => GpuColourLaw.placed,
+          PlaceLawKind.tiled => GpuColourLaw.tiled,
+          PlaceLawKind.polar => GpuColourLaw.polar,
+          PlaceLawKind.rows => GpuColourLaw.rows,
+        },
+        switch (law) {
+          PlacedPicture() when over != null => law.laidBy(
+            _operationOf(over.mode),
+          ),
+          _ => law.words,
+        },
+      ),
     ],
     PluginEffect() => throw StateError('a plug-in runs apart'),
   };

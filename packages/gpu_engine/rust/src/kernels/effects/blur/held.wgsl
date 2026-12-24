@@ -75,7 +75,11 @@ fn held_straight(x: i32, y: i32) -> vec4<u32> {
   if (held.source_tiles == 1u) {
     return blend_unpack8(pixels_in[held_tile_word(x, y)]);
   }
-  let pixel = held_read(x, y);
+  return held_apart(held_read(x, y));
+}
+
+// A premultiplied pixel straight, as a blend reads it.
+fn held_apart(pixel: vec4<u32>) -> vec4<u32> {
   // A clear pixel holds no colour in a plane, so what this gives it is
   // what it is (mutant m13, 12-16: no value tells the two apart) — and no
   // division by no alpha below.

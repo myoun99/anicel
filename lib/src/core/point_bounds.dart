@@ -24,3 +24,10 @@ Rect pointsBounds(Iterable<Offset> points) {
   }
   return Rect.fromLTRB(left, top, right, bottom);
 }
+
+/// The box round [one] and [other], an empty one adding nothing.
+Rect boxRound(Rect one, Rect other) => other.isEmpty
+    ? one
+    : one.isEmpty
+    ? other
+    : one.expandToInclude(other);

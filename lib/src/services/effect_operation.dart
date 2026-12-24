@@ -45,7 +45,8 @@ enum EffectOperation {
   /// And in its Checkerboard's, Grid's and Circle's.
   final int inPattern;
 
-  /// And in its 4-Color Gradient's, which has no Stencil Alpha, the third.
+  /// And in its 4-Color Gradient's and its Magnify's, which have no Stencil
+  /// Alpha, the third.
   int get inFourColors => inPattern > 3 ? inPattern - 1 : inPattern;
 
   /// The one [effect]'s menu [id] says.

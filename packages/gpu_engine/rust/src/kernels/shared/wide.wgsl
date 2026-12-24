@@ -127,6 +127,12 @@ fn wide_part(far: i32, each: i32) -> u32 {
   return select(min(part.x, 65536u), 65536u, part.y != 0u);
 }
 
+// `part` of 65536 eased, as After Effects softens an edge: 3p² − 2p³.
+fn wide_eased(part: u32) -> u32 {
+  let half = part >> 1u;
+  return (((half * half) >> 15u) * (98304u - 2u * half)) >> 14u;
+}
+
 fn wide128_add(a: Wide128, b: Wide128) -> Wide128 {
   let low = wide_add(a.xy, b.xy);
   let carry = select(0u, 1u, wide_below(low, a.xy));

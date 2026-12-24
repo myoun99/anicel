@@ -39,6 +39,7 @@ pub(crate) mod mix;
 pub(crate) mod mosaic;
 #[cfg(test)]
 mod pictures;
+pub(crate) mod placed;
 pub(crate) mod ways;
 
 use crate::device::Engine;

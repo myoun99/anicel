@@ -176,6 +176,25 @@ void main() {
     'shadowSoftness': 20,
   });
   final centre = CanvasPoint(x: 40, y: 90);
+  // Round from the upper left.
+  ResolvedLayerEffect pinned(
+    (double, double) upperLeft,
+    (double, double) upperRight,
+    (double, double) lowerRight,
+    (double, double) lowerLeft,
+  ) => fx(
+    EffectKind.cornerPin,
+    const {},
+    points: {
+      for (final MapEntry(:key, value: (x, y)) in {
+        'pinUpperLeft': upperLeft,
+        'pinUpperRight': upperRight,
+        'pinLowerRight': lowerRight,
+        'pinLowerLeft': lowerLeft,
+      }.entries)
+        key: CanvasPoint(x: x, y: y),
+    },
+  );
   final chains = <String, List<ResolvedLayerEffect>>{
     'a wave': [wave],
     'two': [wave, wave],
@@ -302,6 +321,57 @@ void main() {
     'a wave in three colours, some of its own kept': [
       wave,
       fx(EffectKind.tritone, const {'toneBlend': 40}),
+    ],
+    'an offset of a wave': [
+      wave,
+      fx(EffectKind.offset, const {}, points: {'shiftCenterTo': centre}),
+    ],
+    'a mirror of a wave': [
+      wave,
+      fx(
+        EffectKind.mirror,
+        const {'mirrorAngle': 25},
+        points: {'mirrorCenter': centre},
+      ),
+    ],
+    'a wave between corners': [
+      wave,
+      pinned((-60, -30), (260, 20), (170, 210), (-10, 120)),
+    ],
+    'a wave between corners that cross': [
+      wave,
+      pinned((-60, -30), (260, 20), (-10, 120), (170, 210)),
+    ],
+    'a wave between corners, small': [
+      wave,
+      pinned((30, 20), (145, 35), (130, 105), (25, 115)),
+    ],
+    'a wave under a magnifier': [
+      wave,
+      fx(
+        EffectKind.magnify,
+        const {'magnification': 240, 'magnifySize': 60, 'magnifyFeather': 12},
+        points: {'magnifyCenter': centre},
+      ),
+    ],
+    'a wall of a wave': [
+      wave,
+      fx(
+        EffectKind.motionTile,
+        const {
+          'tileWidth': 35,
+          'tileHeight': 60,
+          'tileOutputWidth': 220,
+          'tileOutputHeight': 150,
+          'tilePhase': 80,
+          'tileMirrors': 1,
+        },
+        points: {'tileCenter': centre},
+      ),
+    ],
+    'a wave bent round, half the way': [
+      wave,
+      fx(EffectKind.polarCoordinates, const {'polarInterpolation': 50}),
     ],
   };
   const onItsSide = GuideTransform(0.3, 0.4, -0.4, 0.3, 90, 20);

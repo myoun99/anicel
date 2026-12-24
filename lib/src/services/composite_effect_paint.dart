@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/foundation.dart' show immutable, listEquals;
 import 'package:flutter/painting.dart' show EdgeInsets;
 
 import '../core/alike_maths.dart';
@@ -21,12 +21,19 @@ import '../core/laid_pattern.dart';
 import '../core/light_band.dart';
 import '../core/moved_about.dart';
 import '../core/photo_filter.dart';
+import '../core/picture_by_rows.dart';
 import '../core/pixel_law.dart';
+import '../core/place_law.dart';
+import '../core/placed_picture.dart';
+import '../core/point_bounds.dart';
+import '../core/polar_turn.dart';
 import '../core/round_law.dart';
+import '../core/tiled_wall.dart';
 import '../core/unmult.dart';
 import '../core/vibrance.dart';
 import '../core/wave_shape.dart';
 import '../core/wipe_shape.dart';
+import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
@@ -34,6 +41,7 @@ import '../models/levels_channel.dart';
 import '../models/layer_id.dart';
 import '../models/pasteboard_bounds.dart' show PasteboardBounds;
 import 'camera_lens_blur_passes.dart';
+import 'canvas_selection.dart' show solveHomography;
 import 'cel_source_effect_pass.dart';
 import 'directional_blur_passes.dart';
 import 'drop_shadow.dart';
@@ -274,9 +282,15 @@ final class _MosaicPart extends _PaintPart {
 /// step of its own ([MovedEffect]) — no [law] where it is asked with no
 /// paper, by a reader that does no spatial work and skips it.
 final class _MovedPart extends _PaintPart {
-  const _MovedPart(this.law);
+  const _MovedPart(this.law, {this.laid = 1, this.over});
 
-  final MovedAbout? law;
+  final PlaceLaw? law;
+
+  /// How much of what the law makes is laid over what it was handed, 0…1.
+  final double laid;
+
+  /// What a lens is laid over the picture by ([MovedEffect.over]).
+  final EffectOperation? over;
 }
 
 /// A plugin's effect: a step of its own over the picture before it, read
@@ -467,6 +481,12 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.twirl => _movingRoundPart(effect, paper),
     EffectKind.opticsCompensation ||
     EffectKind.waveWarp => _movingAllPart(effect, paper),
+    EffectKind.cornerPin ||
+    EffectKind.magnify ||
+    EffectKind.mirror ||
+    EffectKind.offset ||
+    EffectKind.motionTile ||
+    EffectKind.polarCoordinates => _laidElsewherePart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
     EffectKind.linearWipe ||
@@ -1185,6 +1205,140 @@ _PaintPart _movingAllPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     ),
     _ => const _NoPart(),
   };
+}
+
+/// An fx that lays its paper's picture whole somewhere else ([MovedEffect])
+/// — none where that is where it was, or where none of it shows.
+_PaintPart _laidElsewherePart(ResolvedLayerEffect effect, ui.Rect? paper) {
+  if (paper == null) {
+    return const _MovedPart(null);
+  }
+  final lane = effect.parameter;
+  final whole = paperOnWholePixels(paper);
+  (double, double) at(String id) => _placeOn(paper, effect, id);
+  switch (effect.kind) {
+    case EffectKind.offset:
+      final (x, y) = at('shiftCenterTo');
+      final shift = (x - paper.center.dx, y - paper.center.dy);
+      final laid = 1 - lane('offsetBlend') / 100;
+      return laid <= 0 || PlacedPicture.staysPut(whole, shift)
+          ? const _NoPart()
+          : _MovedPart(PlacedPicture.offset(whole, shift), laid: laid);
+    case EffectKind.mirror:
+      return _MovedPart(
+        PlacedPicture.mirror(
+          whole,
+          at('mirrorCenter'),
+          degrees: lane('mirrorAngle'),
+        ),
+      );
+    case EffectKind.cornerPin:
+      return _pinnedPart(whole, [
+        for (final corner in const [
+          'pinUpperLeft',
+          'pinUpperRight',
+          'pinLowerRight',
+          'pinLowerLeft',
+        ])
+          at(corner),
+      ]);
+    case EffectKind.magnify:
+      return _magnifiedPart(effect, whole, at('magnifyCenter'));
+    case EffectKind.motionTile:
+      return _MovedPart(
+        TiledWall(
+          whole,
+          at('tileCenter'),
+          tile: (lane('tileWidth') / 100, lane('tileHeight') / 100),
+          laid: (lane('tileOutputWidth') / 100, lane('tileOutputHeight') / 100),
+          mirrored: effect.flag('tileMirrors'),
+          phase: lane('tilePhase'),
+          rows: effect.flag('tilePhaseAcross'),
+        ),
+      );
+    case _:
+      return _MovedPart(
+        PolarTurn(
+          whole,
+          back: lane('polarConversion') == 1,
+          goes: lane('polarInterpolation') / 100,
+        ),
+      );
+  }
+}
+
+/// fx Corner Pin: [paper]'s picture between its four [corners], round from
+/// the upper left — by one map, or by its rows where none lays it between
+/// them; none where each stands at the paper's own.
+_PaintPart _pinnedPart(ui.Rect paper, List<(double, double)> corners) {
+  final own = [
+    for (final corner in [
+      paper.topLeft,
+      paper.topRight,
+      paper.bottomRight,
+      paper.bottomLeft,
+    ])
+      (corner.dx, corner.dy),
+  ];
+  if (listEquals(corners, own)) {
+    return const _NoPart();
+  }
+  if (!PictureByRows.oneMapLays(corners)) {
+    return _MovedPart(PictureByRows(paper, corners));
+  }
+  // From the first corner of each: the smaller the numbers, the nearer the
+  // map lands.
+  List<CanvasPoint> from(
+    (double, double) first,
+    List<(double, double)> all,
+  ) => [
+    for (final (x, y) in all) CanvasPoint(x: x - first.$1, y: y - first.$2),
+  ];
+  final (there, here) = (from(corners.first, corners), from(own.first, own));
+  final forth = solveHomography(here, there);
+  final back = solveHomography(there, here);
+  return _MovedPart(
+    forth == null || back == null
+        ? PictureByRows(paper, corners)
+        : PlacedPicture.pin(
+            paper,
+            first: corners.first,
+            forth: forth,
+            back: back,
+          ),
+  );
+}
+
+/// fx Magnify — none where none of it is laid over the picture, which stays
+/// but for its Blending Mode None.
+///
+/// 🔬Its Link takes its Size, or that and its Feather, as many times as
+/// large as what it shows (After Effects 2027, 검증 2026-12-24).
+_PaintPart _magnifiedPart(
+  ResolvedLayerEffect effect,
+  ui.Rect paper,
+  (double, double) centre,
+) {
+  final lane = effect.parameter;
+  final over = EffectOperation.of(effect, 'magnifyBlend');
+  final share = lane('magnifyOpacity') / 100;
+  if (share <= 0 && over != EffectOperation.none) {
+    return const _NoPart();
+  }
+  final times = lane('magnification') / 100;
+  final link = lane('magnifyLink');
+  return _MovedPart(
+    PlacedPicture.lens(
+      paper,
+      centre,
+      times: times,
+      square: lane('magnifyShape') == 1,
+      size: lane('magnifySize') * (link >= 1 ? times : 1),
+      feather: lane('magnifyFeather') * (link >= 2 ? times : 1),
+      share: share,
+    ),
+    over: over,
+  );
 }
 
 /// fx Find Edges, where any of it shows over the picture.
@@ -2212,13 +2366,6 @@ final class KeyRun extends EffectStepLead {
   bool get drawsAnywhere => false;
 }
 
-/// The box round [one] and [other], an empty one adding nothing.
-ui.Rect _with(ui.Rect one, ui.Rect other) => other.isEmpty
-    ? one
-    : one.isEmpty
-    ? other
-    : one.expandToInclude(other);
-
 /// Where a blur that reads past [paper]'s edge as [edge] has it, and is cut
 /// to the paper, takes what is drawn within [drawn], which it would take to
 /// [gone] if it were not cut — no farther than the paper, and all over it
@@ -2373,47 +2520,27 @@ final class MosaicEffect extends EffectStepLead {
 /// What the fx list has under Distort: each pixel read from another place, as
 /// [law] says (`Colour::Moved`).
 final class MovedEffect extends EffectStepLead {
-  const MovedEffect(this.effect, this.law);
+  const MovedEffect(this.effect, this.law, {this.laid = 1, this.over});
 
   final ResolvedLayerEffect effect;
-  final MovedAbout law;
+  final PlaceLaw law;
 
-  /// A pixel changed may change those that move no farther from it than one
-  /// is read from.
-  ///
-  /// ↩️All those that move, wherever it lay near them, till the waves came
-  /// (캔버스 베이스 2026-12-24): a dab under a bulge as wide as the paper drew
-  /// the paper again, and a wave moves every pixel there is.
+  /// How much of what [law] makes its own lanes lay over what it was handed,
+  /// 0…1: an Offset's Blend With Original.
+  final double laid;
+
+  /// What a lens is laid over the picture by, its Magnify's Blending Mode;
+  /// null for a law that lays by none.
+  final EffectOperation? over;
+
+  /// How much of it is laid in all.
+  double get share => laid * effect.effectOpacity;
+
   @override
-  ui.Rect past(ui.Rect drawn) =>
-      _with(drawn, _round(drawn).intersect(_moves));
+  ui.Rect past(ui.Rect drawn) => law.past(drawn);
 
-  /// One that moves is read from as near, wherever that lies.
   @override
-  ui.Rect takes(ui.Rect shows) {
-    final moved = shows.intersect(_moves);
-    return moved.isEmpty ? shows : _with(shows, _round(moved));
-  }
-
-  /// As far round [rect] as a pixel strays.
-  ui.Rect _round(ui.Rect rect) {
-    final (across, down) = law.strays;
-    return EdgeInsets.symmetric(
-      horizontal: across.toDouble(),
-      vertical: down.toDouble(),
-    ).inflateRect(rect);
-  }
-
-  /// The pixels that move.
-  ui.Rect get _moves {
-    final (left, top, right, bottom) = law.moves;
-    return ui.Rect.fromLTRB(
-      left.toDouble(),
-      top.toDouble(),
-      right.toDouble(),
-      bottom.toDouble(),
-    );
-  }
+  ui.Rect takes(ui.Rect shows) => law.takes(shows);
 
   @override
   bool get drawsAnywhere => false;
@@ -2579,7 +2706,9 @@ class CompositeEffectPlan {
     required ui.Rect stands,
     required ui.Rect shows,
   }) {
-    final handed = _drawsAnywhere ? _with(stands, clearShown ?? stands) : ink;
+    final handed = _drawsAnywhere
+        ? boxRound(stands, clearShown ?? stands)
+        : ink;
     if (handed.isEmpty) {
       return ui.Rect.zero;
     }
@@ -2594,7 +2723,7 @@ class CompositeEffectPlan {
     var asked = shows;
     for (var at = _draws.length - 1; at >= 0; at -= 1) {
       asked = _draws[at].takes(asked);
-      over = _with(over, drawn[at].intersect(asked));
+      over = boxRound(over, drawn[at].intersect(asked));
     }
     return over;
   }
@@ -2629,7 +2758,13 @@ CompositeEffectPlan resolveCompositeEffectPlan(
     }
     final key = CelColorKey.fromResolved(effect);
     if (key == null) {
-      final lead = switch (_paintPartOf(effect, paper: paper)) {
+      final part = _paintPartOf(effect, paper: paper);
+      // One that changes no pixel, which some tell by their paper alone — a
+      // pin whose corners are its own.
+      if (part is _NoPart) {
+        continue;
+      }
+      final lead = switch (part) {
         _StepPart(:final passes) => ShadedEffect(effect, passes, paper: paper),
         _PaperEdgePart(:final blurs) => PaperEdgeEffect(
           effect,
@@ -2637,7 +2772,12 @@ CompositeEffectPlan resolveCompositeEffectPlan(
           paper: paper,
         ),
         _MosaicPart() => MosaicEffect(effect, paper: paper),
-        _MovedPart(:final law?) => MovedEffect(effect, law),
+        _MovedPart(:final law?, :final laid, :final over) => MovedEffect(
+          effect,
+          law,
+          laid: laid,
+          over: over,
+        ),
         _PluginPart(:final reach) => PluginEffect(effect, reach: reach),
         _ => null,
       };

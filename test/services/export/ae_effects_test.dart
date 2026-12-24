@@ -365,6 +365,54 @@ void main() {
     );
   });
 
+  test('What lays its picture elsewhere is AE\'s own', () {
+    final (wide, high) = (paper.width.toDouble(), paper.height.toDouble());
+    expect(
+      all(EffectKind.cornerPin, const {}, 'ADBE Corner Pin'),
+      [0, 0, wide, 0, 0, high, wide, high],
+      reason: 'the lower left before the lower right',
+    );
+    expect(
+      all(EffectKind.magnify, {
+        'magnifyShape': 1,
+        'magnification': 300,
+        'magnifyLink': 2,
+        'magnifySize': 12,
+        'magnifyFeather': 5,
+        'magnifyOpacity': 60,
+        'magnifyBlend': 2,
+      }, 'ADBE Magnify'),
+      [2, wide / 2, high / 2, 300, 3, 12, 5, 60, 4],
+      reason: 'the third line of its menu is none',
+    );
+    expect(
+      all(EffectKind.mirror, {'mirrorAngle': 30}, 'ADBE Mirror'),
+      [wide, high / 2, 30],
+    );
+    expect(
+      all(EffectKind.offset, {'offsetBlend': 25}, 'ADBE Offset'),
+      [wide / 2, high / 2, 0.25],
+    );
+    expect(
+      all(EffectKind.polarCoordinates, {
+        'polarInterpolation': 50,
+      }, 'ADBE Polar Coordinates'),
+      [0.5, 2],
+    );
+    expect(
+      all(EffectKind.motionTile, {
+        'tileWidth': 40,
+        'tileHeight': 30,
+        'tileOutputWidth': 47,
+        'tileOutputHeight': 61,
+        'tileMirrors': 1,
+        'tilePhase': -50,
+        'tilePhaseAcross': 1,
+      }, 'ADBE Tile'),
+      [wide / 2, high / 2, 40, 30, 47, 61, 1, -50, 1],
+    );
+  });
+
   test('waves run on in After Effects by its own clock — but over a row read '
       'by its blocks, which stands through each: there their phase says where '
       'they stand', () {

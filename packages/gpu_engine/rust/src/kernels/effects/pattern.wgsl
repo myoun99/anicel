@@ -53,11 +53,7 @@ fn pattern_word(at: u32) -> i32 {
 // so much of it.
 fn pattern_edge(far: i32, each: i32, eased: bool) -> u32 {
   let part = wide_part(far, each);
-  if (!eased) {
-    return part;
-  }
-  let half = part >> 1u;
-  return (((half * half) >> 15u) * (98304u - 2u * half)) >> 14u;
+  return select(part, wide_eased(part), eased);
 }
 
 // As much of `a` as `b` is, of 65536 both.

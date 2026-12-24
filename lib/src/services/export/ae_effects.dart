@@ -119,6 +119,12 @@ AeEffect? aeEffectOf(
     EffectKind.grid => kin.grid(),
     EffectKind.circle => kin.circle(),
     EffectKind.fourColorGradient => kin.fourColorGradient(),
+    EffectKind.cornerPin => kin.cornerPin(),
+    EffectKind.magnify => kin.magnify(),
+    EffectKind.mirror => kin.mirror(),
+    EffectKind.offset => kin.offset(),
+    EffectKind.polarCoordinates => kin.polarCoordinates(),
+    EffectKind.motionTile => kin.motionTile(),
     EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.unmult => kin.unmult(),
     EffectKind.blur => kin.gaussianBlur(),
@@ -432,6 +438,52 @@ class _AeKin {
     '0004': _same('bulgeHeight'),
     '0005': _same('taperRadius'),
     '0007': _flag('pinAllEdges'),
+  });
+
+  AeEffect cornerPin() => _ae('ADBE Corner Pin', {
+    '0001': _point('pinUpperLeft'),
+    '0002': _point('pinUpperRight'),
+    '0003': _point('pinLowerLeft'),
+    '0004': _point('pinLowerRight'),
+  });
+
+  AeEffect magnify() => _ae('ADBE Magnify', {
+    '0010': _menu('magnifyShape'),
+    '0001': _point('magnifyCenter'),
+    '0003': _same('magnification'),
+    '0011': _menu('magnifyLink'),
+    '0002': _same('magnifySize'),
+    '0004': _same('magnifyFeather'),
+    '0005': _same('magnifyOpacity'),
+    '0012': _number(
+      (at) => EffectOperation.of(at, 'magnifyBlend').inFourColors.toDouble(),
+    ),
+  });
+
+  AeEffect mirror() => _ae('ADBE Mirror', {
+    '0001': _point('mirrorCenter'),
+    '0002': _same('mirrorAngle'),
+  });
+
+  AeEffect offset() => _ae('ADBE Offset', {
+    '0001': _point('shiftCenterTo'),
+    '0002': _number((at) => at.parameter('offsetBlend') / 100),
+  });
+
+  AeEffect polarCoordinates() => _ae('ADBE Polar Coordinates', {
+    '0001': _number((at) => at.parameter('polarInterpolation') / 100),
+    '0002': _menu('polarConversion'),
+  });
+
+  AeEffect motionTile() => _ae('ADBE Tile', {
+    '0001': _point('tileCenter'),
+    '0002': _same('tileWidth'),
+    '0003': _same('tileHeight'),
+    '0004': _same('tileOutputWidth'),
+    '0005': _same('tileOutputHeight'),
+    '0006': _flag('tileMirrors'),
+    '0007': _same('tilePhase'),
+    '0008': _flag('tilePhaseAcross'),
   });
 
   /// ⛔Its speed told as none: left to After Effects' own first value it runs

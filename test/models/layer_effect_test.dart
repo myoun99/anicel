@@ -121,6 +121,8 @@ void main() {
             EffectKind.tint,
             EffectKind.tritone,
             EffectKind.bulge,
+            EffectKind.magnify,
+            EffectKind.mirror,
             EffectKind.waveWarp,
             EffectKind.fourColorGradient,
             EffectKind.checkerboard,

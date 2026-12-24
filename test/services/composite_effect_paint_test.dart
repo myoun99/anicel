@@ -7,7 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/core/moved_about.dart';
+import 'package:anicel/src/core/picture_by_rows.dart';
 import 'package:anicel/src/core/pixel_law.dart' show PixelLawKind, WidePixel;
+import 'package:anicel/src/core/place_law.dart';
+import 'package:anicel/src/core/placed_picture.dart';
 import 'package:anicel/src/core/round_law.dart';
 import 'package:anicel/src/core/wave_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -1482,14 +1485,14 @@ void main() {
     test('lies round where its centre stands on the paper, as far out as its '
         'radius', () {
       final sphere = moved(EffectKind.spherize, {'sphereRadius': 12.5});
-      expect(sphere.law.start, (60, 45), reason: 'the paper\'s middle');
-      expect(sphere.law.moves, (48, 33, 73, 58));
+      expect(sphere.about.start, (60, 45), reason: 'the paper\'s middle');
+      expect(sphere.about.moves, (48, 33, 73, 58));
       final put = moved(
         EffectKind.spherize,
         {'sphereRadius': 12.5},
         points: {'sphereCenter': CanvasPoint(x: 5.25, y: 7)},
       );
-      expect(put.law.start, (15.25, 27));
+      expect(put.about.start, (15.25, 27));
 
       // Keyed past what the engine counts, it is held where it does.
       final off = moved(
@@ -1497,14 +1500,14 @@ void main() {
         {'sphereRadius': 12.5},
         points: {'sphereCenter': CanvasPoint(x: 4e6, y: -4e6)},
       );
-      expect(off.law.start, (524288, -524288));
+      expect(off.about.start, (524288, -524288));
 
       // A percent of the diagonal, and 0.879 of that: 29.48.
       final twirl = moved(EffectKind.twirl, {'twirlAngle': 5});
-      expect(twirl.law.moves, (31, 16, 90, 75));
+      expect(twirl.about.moves, (31, 16, 90, 75));
 
       final bulge = moved(EffectKind.bulge, {'bulgeDown': 20});
-      expect(bulge.law.moves, (10, 25, 111, 66));
+      expect(bulge.about.moves, (10, 25, 111, 66));
     });
 
     test('takes a change to those it moves as near as one is read from, and '
@@ -1512,7 +1515,7 @@ void main() {
       // A ball draws no pixel farther than 0.156 of its 12.5, and one is
       // read from between two: 3 in all, of 48 to 73 and 33 to 58.
       final sphere = moved(EffectKind.spherize, {'sphereRadius': 12.5});
-      expect(sphere.law.away, 3);
+      expect(sphere.about.away, 3);
       for (final (drawn, past) in const [
         (
           ui.Rect.fromLTRB(55, 40, 60, 42),
@@ -1533,12 +1536,12 @@ void main() {
       ]) {
         expect(sphere.past(drawn), past, reason: '$drawn');
       }
-      expect(sphere.law.past, 1);
+      expect(sphere.about.beyond, 1);
       // Drawn in by twice its ball and more, past its rim: at 0.7 of the way
       // out, no farther than 1.41 of it.
-      final drawnIn = moved(EffectKind.bulge, {'bulgeHeight': -4}).law;
-      expect((drawnIn.past, drawnIn.away), (22, 33));
-      expect(moved(EffectKind.bulge, {'bulgeHeight': -1}).law.past, 1);
+      final drawnIn = moved(EffectKind.bulge, {'bulgeHeight': -4}).about;
+      expect((drawnIn.beyond, drawnIn.away), (22, 33));
+      expect(moved(EffectKind.bulge, {'bulgeHeight': -1}).about.beyond, 1);
     });
 
     /// What [law]'s table says at [step]: its two, [once] to the one.
@@ -1552,7 +1555,7 @@ void main() {
       // The kernel's own sums over every step of the table, a pixel to the
       // right of the centre.
       double farthest(MovedEffect effect, double reach) {
-        final law = effect.law;
+        final law = effect.about;
         var most = 0.0;
         for (var step = 0; step <= 2048; step += 1) {
           final (far, turned) = said(law, step);
@@ -1566,18 +1569,18 @@ void main() {
       for (final degrees in [5.0, -45.0, 90.0, 200.0, 3600.0]) {
         final twirl = moved(EffectKind.twirl, {'twirlAngle': degrees});
         final most = farthest(twirl, 0.3 * 0.879 * diagonal);
-        expect(twirl.law.away, greaterThanOrEqualTo(most.ceil()));
-        expect(twirl.law.away, lessThan(1.2 * most + 3), reason: '$degrees');
+        expect(twirl.about.away, greaterThanOrEqualTo(most.ceil()));
+        expect(twirl.about.away, lessThan(1.2 * most + 3), reason: '$degrees');
       }
       final sphere = moved(EffectKind.spherize, {'sphereRadius': 1000});
       expect(farthest(sphere, 1000), inInclusiveRange(155, 156));
-      expect(sphere.law.away, 157);
+      expect(sphere.about.away, 157);
       final bulge = moved(EffectKind.bulge, {'bulgeHeight': -3});
-      expect(bulge.law.away - farthest(bulge, 50), inInclusiveRange(1, 2));
+      expect(bulge.about.away - farthest(bulge, 50), inInclusiveRange(1, 2));
     });
 
     test('is told what its kernel counts by', () {
-      final law = moved(EffectKind.bulge, {'bulgeDown': 20}).law;
+      final law = moved(EffectKind.bulge, {'bulgeDown': 20}).about;
       expect(law.words, hasLength(18 + 2 * 2049 + 129));
       expect(law.words.take(18), [
         60 * 1024,
@@ -1600,13 +1603,13 @@ void main() {
       expect(times(law, 2048), (1, 0));
 
       // A quarter turn clockwise is read from a quarter the other way.
-      final twirl = moved(EffectKind.twirl, {'twirlAngle': 90}).law;
+      final twirl = moved(EffectKind.twirl, {'twirlAngle': 90}).about;
       expect(times(twirl, 0), (0, -1));
       expect(times(twirl, 2048), (1, 0));
 
       // Let go of from half of the way out on: nothing till there.
-      final let = moved(EffectKind.bulge, {'taperRadius': 25}).law;
-      final whole = moved(EffectKind.bulge, const {}).law;
+      final let = moved(EffectKind.bulge, {'taperRadius': 25}).about;
+      final whole = moved(EffectKind.bulge, const {}).about;
       expect(times(let, 1000), times(whole, 1000));
       expect(times(let, 1030).$1, greaterThan(times(whole, 1030).$1));
       final (halfway, all) = (times(let, 1536).$1, times(whole, 1536).$1);
@@ -1615,7 +1618,7 @@ void main() {
 
     test('a bulge pinned to its edges is let go of over a quarter of the '
         'paper', () {
-      final law = moved(EffectKind.bulge, {'pinAllEdges': 1}).law;
+      final law = moved(EffectKind.bulge, {'pinAllEdges': 1}).about;
       // Four sides, the lesser of them: from the paper's own, whole 25 across
       // and 12.5 down from them.
       expect(law.words.skip(10).take(8), [
@@ -1635,18 +1638,18 @@ void main() {
 
     test('a ripple pushes as far across as down, or outward', () {
       const lanes = {'rippleRadius': 40.0, 'rippleWidth': 10.0};
-      final both = moved(EffectKind.ripple, lanes).law;
+      final both = moved(EffectKind.ripple, lanes).about;
       final outward = moved(EffectKind.ripple, {
         ...lanes,
         'rippleConversion': 1,
         'ripplePhase': 180,
-      }).law;
+      }).about;
       expect((both.words[10], outward.words[10]), (2, 4));
       // 1.0165 of 40 percent of the diagonal, 45.46.
       expect(both.moves, (15, 0, 106, 91));
       expect(both.away, 6);
       expect(both.strays, (6, 6));
-      expect(both.past, 6);
+      expect(both.beyond, 6);
       (double, double) pushed(MovedAbout law, int step) =>
           said(law, step, once: 1 << 14);
       // A crest at the centre a quarter as high as told, a trough half a turn
@@ -1662,7 +1665,7 @@ void main() {
     test('a wave goes along its line from the paper\'s corner, and pushes to '
         'the side', () {
       const lanes = {'waveHeight': 20.0, 'waveWidth': 60.0};
-      final law = moved(EffectKind.waveWarp, lanes).law;
+      final law = moved(EffectKind.waveWarp, lanes).about;
       expect(law.words.take(18), [
         // Half a pixel before the corner: a pixel is where its middle is.
         9 * 1024 + 512,
@@ -1685,7 +1688,7 @@ void main() {
         ...lanes,
         'waveDirection': 0,
         'wavePhase': -1024,
-      }).law;
+      }).about;
       expect(pushed(up, 512), (-20, 0));
       expect(up.words[2], 0);
       expect(up.words[3].toSigned(32), -(2048 * 65536 / 120).round());
@@ -1700,7 +1703,7 @@ void main() {
           ...lanes,
           'waveDirection': direction,
         });
-        expect((wave.law.away, wave.law.strays), (21, (across, down)));
+        expect((wave.about.away, wave.about.strays), (21, (across, down)));
         const dab = ui.Rect.fromLTRB(5, 5, 6, 6);
         final spread = ui.Rect.fromLTRB(
           5.0 - across,
@@ -1738,7 +1741,7 @@ void main() {
     test('a wave is held still where its menu says', () {
       List<int> pinned(int to) => moved(EffectKind.waveWarp, {
         'wavePinning': to.toDouble(),
-      }).law.words.sublist(10, 18);
+      }).about.words.sublist(10, 18);
       const line = 1 | 2;
       final (across, down) = ((16777216 / 25).round(), (16777216 / 12.5).round());
       final paperIn = [10240, 20480, 112640, 71680, across, down];
@@ -1759,7 +1762,7 @@ void main() {
     });
 
     test('a lens bends as wide as it sees, of the side it is told', () {
-      final law = moved(EffectKind.opticsCompensation, {'fieldOfView': 60}).law;
+      final law = moved(EffectKind.opticsCompensation, {'fieldOfView': 60}).about;
       // Half the width over the tangent of half the field: 86.6 pixels off.
       const off = 86.60254;
       expect(law.words[10], 8);
@@ -1775,7 +1778,7 @@ void main() {
         final other = moved(EffectKind.opticsCompensation, {
           'fieldOfView': 60,
           'fovOrientation': way.toDouble(),
-        }).law;
+        }).about;
         expect(
           other.words[2],
           closeTo(2048 * 65536 / (wide / 2 * math.sqrt(3)), 4),
@@ -1786,7 +1789,7 @@ void main() {
       final again = moved(EffectKind.opticsCompensation, {
         'fieldOfView': 60,
         'reverseLensDistortion': 1,
-      }).law;
+      }).about;
       const corner = 167.70510;
       expect(again.words[10], 0);
       expect(again.words[2], closeTo(2048 * 65536 / corner, 2));
@@ -1799,7 +1802,7 @@ void main() {
         EffectKind.opticsCompensation,
         {'fieldOfView': 60, 'reverseLensDistortion': 1},
         points: {'viewCenter': CanvasPoint(x: 1e7, y: -1e7)},
-      ).law;
+      ).about;
       expect(far.start, (-90 + 60000, 120 - 60000));
     });
 
@@ -1878,6 +1881,9 @@ void main() {
         (EffectKind.waveWarp, const {'waveHeight': 0.0}),
         (EffectKind.opticsCompensation, const <String, double>{}),
         (EffectKind.opticsCompensation, const {'reverseLensDistortion': 1.0}),
+        (EffectKind.offset, const <String, double>{}),
+        (EffectKind.cornerPin, const <String, double>{}),
+        (EffectKind.magnify, const {'magnifyOpacity': 0.0}),
       ]) {
         final plan = resolveCompositeEffectPlan(
           [fx(kind, lanes)],
@@ -1885,6 +1891,105 @@ void main() {
         );
         expect(plan.preSteps, isEmpty, reason: '$kind $lanes');
       }
+    });
+
+    test('is none where it lays the picture where it lies, whatever its '
+        'points say', () {
+      List<CompositeEffectStep> steps(
+        EffectKind kind,
+        Map<String, double> lanes,
+        Map<String, (double, double)> points,
+      ) => resolveCompositeEffectPlan([
+        fx(
+          kind,
+          lanes,
+          points: {
+            for (final MapEntry(:key, value: (x, y)) in points.entries)
+              key: CanvasPoint(x: x, y: y),
+          },
+        ),
+      ], paper: paper).preSteps;
+      // The paper's middle, and a whole paper off it.
+      for (final at in [(50.0, 25.0), (150.0, -25.0)]) {
+        expect(steps(EffectKind.offset, {}, {'shiftCenterTo': at}), isEmpty);
+      }
+      const off = {'shiftCenterTo': (51.0, 25.0)};
+      expect(steps(EffectKind.offset, {}, off), hasLength(1));
+      expect(steps(EffectKind.offset, {'offsetBlend': 100}, off), isEmpty);
+      const corners = {
+        'pinUpperLeft': (0.0, 0.0),
+        'pinUpperRight': (100.0, 0.0),
+        'pinLowerLeft': (0.0, 50.0),
+        'pinLowerRight': (100.0, 50.0),
+      };
+      expect(steps(EffectKind.cornerPin, {}, corners), isEmpty);
+      expect(
+        steps(EffectKind.cornerPin, {}, {
+          ...corners,
+          'pinLowerRight': (100.0, 50.5),
+        }),
+        hasLength(1),
+      );
+      expect(steps(EffectKind.mirror, {}, {}), hasLength(1));
+      // A lens of no opacity laid by none takes the picture away.
+      expect(
+        steps(EffectKind.magnify, {'magnifyOpacity': 0, 'magnifyBlend': 0}, {}),
+        hasLength(1),
+      );
+    });
+
+    test('a pin is one map, or laid by its rows where none lays it', () {
+      PlaceLaw pinned((double, double) lowerLeft, (double, double) lowerRight) {
+        CanvasPoint at((double, double) point) =>
+            CanvasPoint(x: point.$1, y: point.$2);
+        return moved(
+          EffectKind.cornerPin,
+          const {},
+          points: {
+            'pinLowerLeft': at(lowerLeft),
+            'pinLowerRight': at(lowerRight),
+          },
+        ).law;
+      }
+
+      expect(pinned((10, 40), (90, 60)), isA<PlacedPicture>());
+      final crossed = pinned((90, 60), (10, 40));
+      expect(crossed, isA<PictureByRows>());
+      // Round from the upper left: its left side goes to the lower left.
+      expect(
+        (crossed as PictureByRows).lays,
+        const ui.Rect.fromLTRB(10, 20, 110, 80),
+      );
+      expect(pinned((50, 0), (50, 0)), isA<PictureByRows>());
+    });
+
+    test('a lens takes its size, and its feather too, as many times as large '
+        'as it shows the picture, where it is linked', () {
+      List<int> lens(double link) => moved(EffectKind.magnify, {
+        'magnification': 300,
+        'magnifySize': 10,
+        'magnifyFeather': 4,
+        'magnifyLink': link,
+      }).law.words;
+      // How far out it reaches, 1024 to the pixel: three quarters of one past
+      // its feather.
+      expect(
+        [for (final link in [0.0, 1.0, 2.0]) lens(link)[14] / 1024],
+        [14.75, 34.75, 42.75],
+      );
+    });
+
+    test('an offset is laid over what was there by what its blend leaves, '
+        'and by the opacity every effect has', () {
+      final off = {'shiftCenterTo': CanvasPoint(x: 80, y: 45)};
+      expect(moved(EffectKind.offset, const {}, points: off).share, 1);
+      expect(
+        moved(EffectKind.offset, const {
+          'offsetBlend': 25,
+          'effectOpacity': 50,
+        }, points: off).share,
+        0.375,
+      );
     });
 
     test('is refused where a route has no paper for it', () {
@@ -2129,4 +2234,9 @@ void main() {
       reason: 'no blurriness is no blur, whichever way it would run',
     );
   });
+}
+
+/// The law of a step that moves pixels about.
+extension on MovedEffect {
+  MovedAbout get about => law as MovedAbout;
 }

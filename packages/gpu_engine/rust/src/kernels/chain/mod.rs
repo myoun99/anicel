@@ -49,6 +49,14 @@ mod part_tests;
 #[cfg(test)]
 mod pattern_tests;
 #[cfg(test)]
+mod placed_tests;
+#[cfg(test)]
+mod polar_tests;
+#[cfg(test)]
+mod rows_tests;
+#[cfg(test)]
+mod tiled_tests;
+#[cfg(test)]
 mod moved_tests;
 #[cfg(test)]
 mod round_tests;

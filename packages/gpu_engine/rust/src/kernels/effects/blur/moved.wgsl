@@ -184,5 +184,5 @@ fn moved_at(at: vec2<i32>) -> vec4<u32> {
       bitcast<i32>(wide_round(wide_mul_i32(by.y, kept), 16u).x),
     );
   }
-  return round_between(at * ROUND_PARTS + by);
+  return round_between(at * ROUND_PARTS + by, ROUND_ALL);
 }

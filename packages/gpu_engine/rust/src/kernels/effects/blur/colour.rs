@@ -7,6 +7,10 @@
 //! A law more is its kernel's file, a variant of [`Colour`], how the app
 //! names it ([`Colour::named`]) and what of its file it runs ([`KERNELS`]).
 
+use super::placed::{
+    PLACED_WGSL, POLAR_WGSL, Placed, Polar, ROWS_WGSL, Rows, TILED_WGSL, TILED_WORDS, paper_of, placed_words,
+    polar_words, rows_words, tiled_words,
+};
 use super::{Dispatch, GROUP, Hands, TileRect, compile, run};
 use crate::device::Engine;
 use crate::fail;
@@ -21,7 +25,7 @@ use crate::kernels::effects::{
     gradient_words, greys_words, hls_words, moved_words, noise_words, pattern_words, sharpen_words, shift_words,
     steps_words, unmult_words, vibrance_words, wipe_words,
 };
-use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, room, words_buffer};
+use crate::kernels::shared::{LUMA_WGSL, RESAMPLE_PLACE_WGSL, WIDE_WGSL, room, words_buffer};
 
 /// How far pixels lie apart that a law reads between, a pixel's 1024ths
 /// (emboss.wgsl).
@@ -81,6 +85,17 @@ pub(crate) enum Colour {
     /// along a line it lies (`effects::moved_words`): fx Twirl, Spherize,
     /// Bulge, Ripple, Wave Warp and Optics Compensation.
     Moved(Moved),
+    /// The whole picture laid elsewhere by one map (`placed::placed_words`):
+    /// fx Offset, Mirror, Corner Pin and Magnify.
+    Placed(Placed),
+    /// A wall of it, smaller (`placed::tiled_words`): fx Motion Tile.
+    Tiled([u32; TILED_WORDS]),
+    /// It bent round its middle, or back (`placed::polar_words`): fx Polar
+    /// Coordinates.
+    Polar(Polar),
+    /// It laid a row at a time (`placed::rows_words`): fx Corner Pin where no
+    /// one map lays it.
+    Rows(Rows),
     /// How much of a pixel is left by where it lies, that much of it put or
     /// how much alone (`effects::wipe_words`): fx Linear Wipe, Radial Wipe,
     /// Venetian Blinds and Iris Wipe.
@@ -127,6 +142,10 @@ impl Colour {
             18 => ("a lift off a background", read(words, unmult_words, Self::Unmult)),
             19 => ("a pattern", read(words, pattern_words, Self::Pattern)),
             20 => ("four colours", read(words, four_words, Self::Four)),
+            21 => ("a picture laid elsewhere", read(words, placed_words, Self::Placed)),
+            22 => ("a wall of tiles", read(words, tiled_words, Self::Tiled)),
+            23 => ("a turn round a middle", read(words, polar_words, Self::Polar)),
+            24 => ("a picture laid by its rows", rows_words(words).map(Self::Rows)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -148,6 +167,11 @@ impl Colour {
                 [put[0] - right, put[1] - down, put[2] - right, put[3] - down]
             }
             Self::Moved(moved) => moved.reads(put),
+            Self::Placed(placed) => placed.reads(put),
+            // From anywhere on it.
+            Self::Tiled(words) => paper_of(words),
+            Self::Polar(turn) => paper_of(&turn.words),
+            Self::Rows(rows) => paper_of(&rows.words),
             // What stays alone, past the paper, goes by the paper's nearest.
             Self::Band([left, top, right, bottom, 1, ..]) => {
                 let [left, top, right, bottom] = [*left, *top, *right, *bottom].map(|side| side as i32);
@@ -195,7 +219,7 @@ impl Makes {
 
 /// Every law's kernel: the sources it takes, and what they make. Each law's
 /// place here is [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], Makes); 22] = [
+const KERNELS: [(&[&str], Makes); 26] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
     (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
     (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
@@ -218,6 +242,10 @@ const KERNELS: [(&[&str], Makes); 22] = [
     (&[UNMULT_WGSL], Laid("unmult_16(held_straight(at.x, at.y))")),
     (&[WIDE_WGSL, PATTERN_WGSL], Laid("pattern_16(held_straight(at.x, at.y), at)")),
     (&[WIDE_WGSL, DRAWN_WGSL, FOUR_WGSL], Straight("four_16(pixel, at)")),
+    (&[WIDE_WGSL, RESAMPLE_PLACE_WGSL, ROUND_WGSL, PLACED_WGSL], Laid("placed_at(at)")),
+    (&[WIDE_WGSL, ROUND_WGSL, TILED_WGSL], Laid("tiled_at(at)")),
+    (&[WIDE_WGSL, ROUND_WGSL, POLAR_WGSL], Laid("polar_at(at)")),
+    (&[WIDE_WGSL, ROUND_WGSL, ROWS_WGSL], Laid("rows_at(at)")),
 ];
 
 /// What the laws that read round a pixel read it by, and they.
@@ -274,6 +302,10 @@ impl ColourPass {
             Colour::Unmult(words) => (19, words, None),
             Colour::Pattern(words) => (20, words, None),
             Colour::Four(words) => (21, words, None),
+            Colour::Placed(of) => (22, &of.words, Some(&of.table[..])),
+            Colour::Tiled(words) => (23, words, None),
+            Colour::Polar(of) => (24, &of.words, Some(&of.table[..])),
+            Colour::Rows(of) => (25, &of.words, Some(&of.table[..])),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let mut words = words.to_vec();

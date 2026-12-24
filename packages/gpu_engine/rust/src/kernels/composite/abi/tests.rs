@@ -351,6 +351,10 @@ const BAND: u32 = 17;
 const UNMULT: u32 = 18;
 const PATTERN: u32 = 19;
 const FOUR: u32 = 20;
+const PLACED: u32 = 21;
+const TILED: u32 = 22;
+const POLAR: u32 = 23;
+const ROWS: u32 = 24;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -651,7 +655,11 @@ fn what_a_chain_s_call_refuses_says_why() {
             (UNMULT, &[2, 0, 1, 0], "a lift off a background of 4 words"),
             (PATTERN, &[0; 17], "a pattern of 17 words"),
             (FOUR, &[0; 16], "four colours of 16 words"),
-            (FOUR + 1, &[0; 4], "no colour law 21"),
+            (PLACED, &[0; 36], "a picture laid elsewhere of 36 words"),
+            (TILED, &[0; 9], "a wall of tiles of 9 words"),
+            (POLAR, &[0; 9], "a turn round a middle of 9 words"),
+            (ROWS, &[0; 9], "a picture laid by its rows of 9 words"),
+            (ROWS + 1, &[0; 4], "no colour law 25"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());
