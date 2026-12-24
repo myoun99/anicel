@@ -149,16 +149,7 @@ class _WorkspaceLayoutPersistence {
       _state._colorView.value =
           ColorPickerView.values.asNameMap()[payload['colorView']] ??
           ColorPickerView.wheel;
-      _state._brushBar.stand(
-        place:
-            BrushBarPlace.fromJson(payload['brushBar']) ??
-            // What 1.0.0 wrote, and what followed it until the bar moved
-            // (2026-12-24): the strip's end, or the left edge.
-            (payload['brushValuesOnStrip'] == true
-                ? const BrushBarPlace.strip()
-                : BrushBarPlace.home),
-        shown: payload['brushBarHidden'] != true,
-      );
+      _restoreBrushBar(payload);
       _state._railToolsOnly.value = payload['railToolsOnly'] == true;
       final savedInset = payload['bottomInset'];
       if (savedInset is num && savedInset.isFinite && savedInset >= 0) {
@@ -184,6 +175,18 @@ class _WorkspaceLayoutPersistence {
     _state._brushDetailAt.value = _restoredPoint(payload[_brushDetailAtKey]);
     return true;
   }
+
+  void _restoreBrushBar(Map<String, Object?> payload) =>
+      _state._brushBar.stand(
+        place:
+            BrushBarPlace.fromJson(payload['brushBar']) ??
+            // What 1.0.0 wrote, and what followed it until the bar moved
+            // (2026-12-24): the strip's end, or the left edge.
+            (payload['brushValuesOnStrip'] == true
+                ? const BrushBarPlace.strip()
+                : BrushBarPlace.home),
+        shown: payload['brushBarHidden'] != true,
+      );
 
   /// The layout file's key for the rails' folded groups — the region's fold
   /// has had its own since before a rail's group folded

@@ -1009,35 +1009,44 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
               (gauge == null ? 0 : _BatteryGauge.gap + gauge.width),
           narrowest,
         );
-        final group = _BrushGroup(bar: bar, brushTool: tool, bars: bars);
-        final along = bar.place.along;
-        // Off the strip's end the group stands by itself between the tabs and
-        // the gauge; at the end the two are one, and give way as one.
-        if (along < BrushBarPlace.stripEnd && gauge != null) {
-          return Row(
-            children: [
-              Expanded(child: _held(tabs, group, along)),
-              const SizedBox(width: _BatteryGauge.gap),
-              gauge,
-            ],
-          );
-        }
-        return _held(
+        return _withTheGroup(
           tabs,
-          gauge == null
-              ? group
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    group,
-                    const SizedBox(width: _BatteryGauge.gap),
-                    gauge,
-                  ],
-                ),
-          along,
+          _BrushGroup(bar: bar, brushTool: tool, bars: bars),
+          gauge,
+          bar.place.along,
         );
       },
     );
+  }
+
+  /// Off the strip's end the group stands by itself between the tabs and the
+  /// gauge; at the end the two are one, and give way as one.
+  static Widget _withTheGroup(
+    Widget tabs,
+    Widget group,
+    Widget? gauge,
+    double along,
+  ) {
+    if (gauge == null) {
+      return _held(tabs, group, along);
+    }
+    const gap = SizedBox(width: _BatteryGauge.gap);
+    return along < BrushBarPlace.stripEnd
+        ? Row(
+            children: [
+              Expanded(child: _held(tabs, group, along)),
+              gap,
+              gauge,
+            ],
+          )
+        : _held(
+            tabs,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [group, gap, gauge],
+            ),
+            along,
+          );
   }
 
   static Widget _held(Widget tabs, Widget tail, double along) => KeptTailRow(

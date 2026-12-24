@@ -3577,27 +3577,26 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
               ),
             ),
           ),
-          SlicedListenableBuilder<BrushBarPlace?>(
-            listenable: _brushBar,
-            slice: () => _brushBar.carried,
-            builder: (context, carried) =>
-                switch (_edgePillAt(context, ground, carried)) {
-                  null => const SizedBox.shrink(),
-                  final landing => Positioned.fromRect(
-                    rect: landing.rect,
-                    child: BrushBarLanding(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: landing.child,
-                      ),
-                    ),
-                  ),
-                },
-          ),
+          _brushBarLanding(ground),
         ],
       ),
     );
   }
+
+  /// The brush's bar in hand where it lands on [ground] ([BrushBar.carried]).
+  Widget _brushBarLanding(BrushBarGround ground) =>
+      SlicedListenableBuilder<BrushBarPlace?>(
+        listenable: _brushBar,
+        slice: () => _brushBar.carried,
+        builder: (context, carried) =>
+            switch (_edgePillAt(context, ground, carried)) {
+              null => const SizedBox.shrink(),
+              final landing => Positioned.fromRect(
+                rect: landing.rect,
+                child: BrushBarLanding(child: landing.fitted),
+              ),
+            },
+      );
 
   /// The brush's bar at [place] on [ground] — null for a place that is not on
   /// the canvas.

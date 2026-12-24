@@ -2977,7 +2977,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     final transport = _CanvasEditorPanelShell.transportCover(
       widget.transport,
       onFloor: _onFloor,
-      underIt: _CanvasEditorPanelShell.underTransport(
+      underIt: CanvasEdgePill.underTransport(
         cover: cover,
         overlay: floor?.bottomOverlaySpan ?? 0,
         edgePill: floor?.edgePill,
@@ -2987,7 +2987,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       math.max(cover.left, bar.left),
       math.max(
         bar.top,
-        _CanvasEditorPanelShell.overViewPill(
+        CanvasEdgePill.overViewPill(
               cover: cover,
               edgePill: floor?.edgePill,
               below: _viewPillBelow.value,
@@ -4426,8 +4426,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
 
   /// What [transport] hides of the artwork's bottom edge — a docked panel's
   /// band and the rule over it; the floor's capsule, its margin on either
-  /// side, and whatever lies on that edge under it ([underTransport]).
-  /// Nothing with no transport.
+  /// side, and whatever lies on that edge under it
+  /// ([CanvasEdgePill.underTransport]). Nothing with no transport.
   ///
   /// 🗣️A book's page turner is cover as a movie's player is — what F-346
   /// asked of it where it stood on the left edge (유저 2026-10-12: 「왼쪽
@@ -4454,29 +4454,6 @@ class _CanvasEditorPanelShell extends StatelessWidget {
 
   /// The hairline between a docked panel's lanes and the band under them.
   static const double _transportRule = 1;
-
-  /// What lies on the floor's bottom edge under a transport, past what
-  /// covers that edge: the collapsed row, or the brush's bar standing there
-  /// over it.
-  static double underTransport({
-    required EdgeInsets cover,
-    required double overlay,
-    required CanvasEdgePill? edgePill,
-  }) => math.max(
-    overlay,
-    (edgePill?.band.bottom ?? 0) - _capsuleMargin - cover.bottom,
-  );
-
-  /// How far down the floor the view pill's band starts: under what covers
-  /// the top edge, and under the brush's bar where the pill stands [below]
-  /// it.
-  static double overViewPill({
-    required EdgeInsets cover,
-    required CanvasEdgePill? edgePill,
-    required bool below,
-  }) => below
-      ? math.max(cover.top, (edgePill?.band.top ?? 0) - _capsuleMargin)
-      : cover.top;
 
   const _CanvasEditorPanelShell({
     required this.bottomBar,
@@ -4524,7 +4501,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   double get _acrossLane => panbars == CanvasPanbars.both ? lane : 0;
 
   /// What the floor's bar across the bottom takes above where it is
-  /// seated ([_floorBarBottom]): itself and the gap over it — none where
+  /// seated ([_floorBarSeat]): itself and the gap over it — none where
   /// it does not stand.
   double get _acrossBand =>
       _acrossLane == 0 ? 0 : _acrossLane + _capsuleMargin;
@@ -4558,7 +4535,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   double get _transportCover => transportCover(
     transport,
     onFloor: onFloor,
-    underIt: underTransport(
+    underIt: CanvasEdgePill.underTransport(
       cover: cover,
       overlay: bottomOverlaySpan,
       edgePill: edgePill,
@@ -4634,17 +4611,25 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         if (transport case final transport?)
           _transportSeat(transport, colorScheme),
         if (documentName case final name?)
-          _overTheBarsAt(
-            left: (onFloor ? cover.left : 0) + _capsuleMargin,
-            right: (onFloor ? cover.right + _tallBand : lane) + _capsuleMargin,
+          _seated(
+            EdgeInsets.fromLTRB(
+              (onFloor ? cover.left : 0) + _capsuleMargin,
+              0,
+              (onFloor ? cover.right + _tallBand : lane) + _capsuleMargin,
+              _overTheBars,
+            ),
             height: _CanvasDocumentName.heightIn(context),
             child: _CanvasDocumentName(name, absent: documentAbsent),
           ),
-        if (edgePill case final pill?) _edgePillSeat(pill),
+        if (edgePill case final pill?) _EdgePillSeat(pill),
         if (warning case final warning?)
-          _overTheBarsAt(
-            left: _capsuleMargin,
-            right: (onFloor ? 0 : lane) + _capsuleMargin,
+          _seated(
+            EdgeInsets.fromLTRB(
+              _capsuleMargin,
+              0,
+              (onFloor ? 0 : lane) + _capsuleMargin,
+              _overTheBars,
+            ),
             height: CanvasCapsule.barPillHeight,
             child: Align(
               alignment: Alignment.bottomCenter,
@@ -4769,7 +4754,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
               railBand: rightRailBand,
               lane: lane,
               wholeFrom: panbars == CanvasPanbars.tall
-                  ? overViewPill(
+                  ? CanvasEdgePill.overViewPill(
                           cover: cover,
                           edgePill: edgePill,
                           below: viewPillBelow,
@@ -4794,9 +4779,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           Positioned.fill(
             child: CustomSingleChildLayout(
               delegate: _FloorHorizontalBarSeat(
-                bottom: _floorBarBottom,
                 lane: lane,
-                clear: _floorBarClear,
+                stands: _floorBarSeat,
               ),
               child: CanvasCapsule(
                 keyValue: 'canvas-panbar-horizontal',
@@ -4809,94 +4793,42 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     ),
   );
 
-  /// How far up the floor's bottom edge the horizontal bar's capsule
-  /// stands: over what covers that edge, over the transport when there is
-  /// one, and over the brush's bar where it would lie on it.
-  double get _floorBarBottom =>
-      math.max(_ownFloorBarBottom, _floorBarClear.bottom);
-
-  double get _ownFloorBarBottom =>
-      cover.bottom +
-      (transport == null
-          ? bottomOverlaySpan + _capsuleMargin
-          : _transportCover);
-
-  /// What the horizontal bar steps in by to be clear of the brush's bar.
-  EdgeInsets get _floorBarClear {
+  /// Where the horizontal bar's capsule stands: over what covers the
+  /// floor's bottom edge, over the transport when there is one, and clear
+  /// of the brush's bar.
+  EdgeInsets get _floorBarSeat {
+    final bottom =
+        cover.bottom +
+        (transport == null
+            ? bottomOverlaySpan + _capsuleMargin
+            : _transportCover);
     final width = edgePill?.floor.width ?? 0;
     final side = (width - _capsuleTrack(width)) / 2;
-    return _acrossLane == 0
-        ? EdgeInsets.zero
-        : _clearOfTheBar(
-            left: side,
-            right: side,
-            bottom: _ownFloorBarBottom,
-            height: lane,
-          );
+    final own = EdgeInsets.fromLTRB(side, 0, side, bottom);
+    return _acrossLane == 0 ? own : CanvasEdgePill.seat(edgePill, own, lane);
   }
 
-  /// How far in from the floor's edges a thing stands to be clear of the
-  /// brush's bar ([CanvasEdgePill.clearOf]) that would stand [left] and
-  /// [right] in from its sides and [bottom] up it, [height] tall.
-  EdgeInsets _clearOfTheBar({
-    required double left,
-    required double right,
-    required double bottom,
-    required double height,
-  }) {
-    final pill = edgePill;
-    if (pill == null) {
-      return EdgeInsets.zero;
-    }
-    final foot = pill.floor.height - bottom;
-    return pill.clearOf(
-      Rect.fromLTRB(left, foot - height, pill.floor.width - right, foot),
-    );
-  }
-
-  /// [child] lying on the canvas over the bars, [left] and [right] in from
-  /// its sides — and further where the brush's bar stands there.
-  Positioned _overTheBarsAt({
-    required double left,
-    required double right,
+  /// [child], [height] tall, up from the floor's bottom edge at [own] — and
+  /// clear of the brush's bar.
+  Positioned _seated(
+    EdgeInsets own, {
     required double height,
     required Widget child,
   }) {
-    final clear = _clearOfTheBar(
-      left: left,
-      right: right,
-      bottom: _overTheBars,
-      height: height,
-    );
+    final seat = CanvasEdgePill.seat(edgePill, own, height);
     return Positioned(
-      left: math.max(left, clear.left),
-      right: math.max(right, clear.right),
-      bottom: math.max(_overTheBars, clear.bottom),
+      left: seat.left,
+      right: seat.right,
+      bottom: seat.bottom,
       child: child,
     );
   }
-
-  /// [pill] where the floor seated it ([CanvasEdgePill.rect]).
-  Positioned _edgePillSeat(CanvasEdgePill pill) => Positioned.fromRect(
-    rect: pill.rect,
-    // ★Its own layer: its bars repaint through every frame of a drag, and
-    // without a boundary each one re-records the furniture around it — the
-    // pill, the panbars — that has not changed (I-57's lesson about this
-    // shell).
-    child: RepaintBoundary(
-      key: const ValueKey<String>('canvas-edge-pill'),
-      // An edge shorter than the pill gets the whole pill, smaller — never
-      // one that overflows, and never one missing a control: the page
-      // strip's law on this edge, and the page turner's under the bars.
-      child: FittedBox(fit: BoxFit.scaleDown, child: pill.child),
-    ),
-  );
 
   /// How far up the box a thing lying on the canvas stands clear of what
   /// runs across its bottom — the bar, and the transport where there is one:
   /// the document's name, and the warning.
   double get _overTheBars => onFloor
-      ? _floorBarBottom + _acrossBand
+      ? _floorBarSeat.bottom + _acrossBand
       : _transportCover + _acrossLane + _capsuleMargin;
 
   /// THE TRANSPORT, where it stands — on the floor, in a capsule under the
@@ -4938,28 +4870,21 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// window's centre: those are small and stay clear of a rail, and a band
   /// this wide would have its ends — where the playhead reads and the sound
   /// is — under one.
-  Positioned _floorTransportCapsule(CanvasTransportBand transport) {
-    final left = cover.left + _capsuleMargin;
-    final right = cover.right + _capsuleMargin;
-    final bottom = cover.bottom + bottomOverlaySpan + _capsuleMargin;
-    final clear = _clearOfTheBar(
-      left: left,
-      right: right,
-      bottom: bottom,
+  Positioned _floorTransportCapsule(CanvasTransportBand transport) => _seated(
+    EdgeInsets.fromLTRB(
+      cover.left + _capsuleMargin,
+      0,
+      cover.right + _capsuleMargin,
+      cover.bottom + bottomOverlaySpan + _capsuleMargin,
+    ),
+    height: transport.height,
+    child: CanvasCapsule(
+      keyValue: 'canvas-transport',
       height: transport.height,
-    );
-    return Positioned(
-      left: math.max(left, clear.left),
-      right: math.max(right, clear.right),
-      bottom: math.max(bottom, clear.bottom),
-      child: CanvasCapsule(
-        keyValue: 'canvas-transport',
-        height: transport.height,
-        clipped: true,
-        child: transport.child,
-      ),
-    );
-  }
+      clipped: true,
+      child: transport.child,
+    ),
+  );
 
   /// The ring a docked lane wears on its artwork side, in the backdrop, for
   /// the capsule's reason ([CanvasCapsule]).
@@ -5077,6 +5002,26 @@ class _CanvasDocumentName extends StatelessWidget {
           ),
         ),
       ),
+    ),
+  );
+}
+
+/// The brush's bar where the floor seated it ([CanvasEdgePill.rect]).
+class _EdgePillSeat extends StatelessWidget {
+  const _EdgePillSeat(this.pill);
+
+  final CanvasEdgePill pill;
+
+  @override
+  Widget build(BuildContext context) => Positioned.fromRect(
+    rect: pill.rect,
+    // ★Its own layer: its bars repaint through every frame of a drag, and
+    // without a boundary each one re-records the furniture around it — the
+    // pill, the panbars — that has not changed (I-57's lesson about this
+    // shell).
+    child: RepaintBoundary(
+      key: const ValueKey<String>('canvas-edge-pill'),
+      child: pill.fitted,
     ),
   );
 }
@@ -5268,21 +5213,13 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
 ///
 /// The capsule's corner follows the lane it stands in, its stated axis.
 class _FloorHorizontalBarSeat extends SingleChildLayoutDelegate {
-  const _FloorHorizontalBarSeat({
-    required this.bottom,
-    required this.lane,
-    required this.clear,
-  });
-
-  /// How far up the bottom edge the bar stands
-  /// ([_CanvasEditorPanelShell._floorBarBottom]).
-  final double bottom;
+  const _FloorHorizontalBarSeat({required this.lane, required this.stands});
 
   /// See [_CanvasEditorPanelShell.lane].
   final double lane;
 
-  /// See [_CanvasEditorPanelShell._floorBarClear].
-  final EdgeInsets clear;
+  /// See [_CanvasEditorPanelShell._floorBarSeat].
+  final EdgeInsets stands;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -5294,20 +5231,18 @@ class _FloorHorizontalBarSeat extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
     math.max(
-      clear.left,
+      stands.left,
       math.min(
         (size.width - childSize.width) / 2,
-        size.width - clear.right - childSize.width,
+        size.width - stands.right - childSize.width,
       ),
     ),
-    size.height - bottom - childSize.height,
+    size.height - stands.bottom - childSize.height,
   );
 
   @override
   bool shouldRelayout(_FloorHorizontalBarSeat oldDelegate) =>
-      oldDelegate.bottom != bottom ||
-      oldDelegate.lane != lane ||
-      oldDelegate.clear != clear;
+      oldDelegate.lane != lane || oldDelegate.stands != stands;
 }
 
 /// The floor's controls, laid on the drawing.

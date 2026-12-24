@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../models/pasteboard_bounds.dart';
@@ -73,6 +75,54 @@ class CanvasEdgePill {
   /// away is clear, whatever its place was rounded to.
   EdgeInsets clearOf(Rect thing) =>
       thing.inflate(_margin - 0.5).overlaps(rect) ? band : EdgeInsets.zero;
+
+  /// Where a thing [height] tall stands that would stand [own] in from the
+  /// floor's sides and up from its bottom: there, and further in where it
+  /// would lie on [pill].
+  static EdgeInsets seat(CanvasEdgePill? pill, EdgeInsets own, double height) {
+    if (pill == null) {
+      return own;
+    }
+    final foot = pill.floor.height - own.bottom;
+    final clear = pill.clearOf(
+      Rect.fromLTRB(own.left, foot - height, pill.floor.width - own.right, foot),
+    );
+    return EdgeInsets.fromLTRB(
+      math.max(own.left, clear.left),
+      0,
+      math.max(own.right, clear.right),
+      math.max(own.bottom, clear.bottom),
+    );
+  }
+
+  /// What lies on the floor's bottom edge under a transport, past what
+  /// covers that edge: the collapsed row, or the brush's bar standing there
+  /// over it.
+  static double underTransport({
+    required EdgeInsets cover,
+    required double overlay,
+    required CanvasEdgePill? edgePill,
+  }) => math.max(
+    overlay,
+    (edgePill?.band.bottom ?? 0) - _margin - cover.bottom,
+  );
+
+  /// How far down the floor the view pill's band starts: under what covers
+  /// the top edge, and under the brush's bar where the pill stands [below]
+  /// it.
+  static double overViewPill({
+    required EdgeInsets cover,
+    required CanvasEdgePill? edgePill,
+    required bool below,
+  }) => below
+      ? math.max(cover.top, (edgePill?.band.top ?? 0) - _margin)
+      : cover.top;
+
+  /// The pill for the box of its [rect]: an edge shorter than the pill gets
+  /// the whole pill, smaller — never one that overflows, and never one
+  /// missing a control: the page strip's law on this edge, and the page
+  /// turner's under the bars.
+  Widget get fitted => FittedBox(fit: BoxFit.scaleDown, child: child);
 
   @override
   bool operator ==(Object other) =>

@@ -24,6 +24,9 @@ void main() {
     'lib/src/ui/brush/brush_preset_reorder_grid.dart':
         'the preset CELL itself, lifted — the grid shows what moves by '
         'moving it',
+    'lib/src/ui/brush/brush_bar.dart':
+        'NOTHING under the finger: the bar itself is shown where it lands, '
+        'faint and in a dashed outline (`BrushBarLanding`)',
     // I-131: a place has no name for a chip to say — what moves is the
     // colour, and the circle under the finger is it.
     'lib/src/ui/color/color_palettes.dart':

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../dashed_path.dart';
 import '../theme/app_theme.dart';
+import '../timeline/axis_turn.dart' show offsetAlong;
 import '../widgets/owning_draggable.dart';
 import 'brush_bar_place.dart';
 
@@ -123,10 +124,7 @@ class _GripDots extends CustomPainter {
         final along = (i - (_along - 1) / 2) * _pitch;
         final across = (j - (_across - 1) / 2) * _pitch;
         canvas.drawCircle(
-          middle +
-              (axis == Axis.vertical
-                  ? Offset(across, along)
-                  : Offset(along, across)),
+          middle + offsetAlong(axis, along: along, across: across),
           _radius,
           ink,
         );
