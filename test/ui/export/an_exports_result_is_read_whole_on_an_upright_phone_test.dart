@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart' show buildAppTheme;
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/app_faces.dart';
 import '../../helpers/export_preview_probe.dart';
+import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
 import 'fake_ffmpeg_process.dart';
 
@@ -89,6 +91,77 @@ void main() {
 
   Finder keyed(String value) => find.byKey(ValueKey<String>(value));
 
+  /// The window on a phone's upright screen of [screen], each of its runs
+  /// cancelled at the second frame.
+  Future<ExportDialogState> open(WidgetTester tester, Size screen) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = screen;
+    addTearDown(tester.view.reset);
+    final session = film();
+    addTearDown(session.dispose);
+    late ExportDialogState state;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: ExportDialog(
+            session: session,
+            exportDirectoryPicker: () async => temp.path,
+            videoExportService: VideoExportService(
+              processStarter: (executable, arguments) async =>
+                  FakeFfmpegProcess(
+                    onFrame: (framesSoFar) {
+                      if (framesSoFar >= 2) {
+                        state.cancelExport();
+                      }
+                    },
+                  ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.settleExportPreview();
+    await tester.pumpAndSettle();
+    return state = tester.state<ExportDialogState>(
+      find.byType(ExportDialog),
+    );
+  }
+
+  testWidgets('the next run takes the room back: its progress stands beside '
+      'the order line, and no sentence of the last', (tester) async {
+    final state = await open(tester, const Size(411, 923));
+    await tester.runAsync(state.export);
+    await tester.pump();
+    expect(keyed('export-status'), findsOneWidget);
+    expect(keyed('export-progress'), findsNothing);
+
+    final held = Completer<void>();
+    var holding = false;
+    state.debugHoldEachRun = () {
+      holding = true;
+      return held.future;
+    };
+    late Future<void> next;
+    await tester.runAsync(() async {
+      next = state.export();
+      expect(await pollUntil(() => holding), isTrue);
+    });
+    await tester.pump();
+    expect(keyed('export-progress'), findsOneWidget);
+    expect(keyed('export-order-line'), findsOneWidget);
+    expect(keyed('export-status'), findsNothing);
+
+    await tester.runAsync(() async {
+      held.complete();
+      await next;
+    });
+    await tester.pump();
+    expect(keyed('export-status'), findsOneWidget);
+    expect(keyed('export-progress'), findsNothing);
+  });
+
   for (final (language, scale) in [
     for (final language in AppLanguage.values) ...[
       (language, 0.7),
@@ -96,38 +169,8 @@ void main() {
     ],
   ]) {
     testWidgets('🚨in ${language.name} at $scale', (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(411, 923) / scale;
-      addTearDown(tester.view.reset);
       AppText.settings.value = AppLanguageSettings(programLanguage: language);
-      final session = film();
-      addTearDown(session.dispose);
-      late ExportDialogState state;
-      final fake = FakeFfmpegProcess(
-        onFrame: (framesSoFar) {
-          if (framesSoFar >= 2) {
-            state.cancelExport();
-          }
-        },
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAppTheme(),
-          home: Scaffold(
-            body: ExportDialog(
-              session: session,
-              exportDirectoryPicker: () async => temp.path,
-              videoExportService: VideoExportService(
-                processStarter: (executable, arguments) async => fake,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.settleExportPreview();
-      await tester.pumpAndSettle();
-      state = tester.state<ExportDialogState>(find.byType(ExportDialog));
+      final state = await open(tester, const Size(411, 923) / scale);
       expect(keyed('export-order-line'), findsOneWidget);
       final button = tester.getRect(keyed('export-run-button'));
 
