@@ -16,6 +16,7 @@
 
 - **Blurs are faster** — On a picture drawn on only part of the frame, "Gaussian Blur" and "Directional Blur" are drawn about two to three times as fast. "Directional Blur" is that much faster on a picture that fills the frame, too.
 - **Drawing on a layer with a blur is lighter** — Each move of the brush used to blur the layer's whole picture again. Now only the part the brush touches is blurred again. On a rotated layer, too, only the part the brush touches is drawn again.
+- **The pen's position is read more finely (Windows)** — It used to be read in whole screen pixels. Now it is read finer than a pixel, as the tablet reports it.
 - **Numbered pictures import faster** — Each file used to be read twice. Now it is read once, and TGA files are decoded faster (Surface Pro 11, 83 TGA files of 15 MB each: 7 s to 2 s). PNG files come in about 1.2 to 1.8 times as fast, too.
 - **Pictures the timesheet does not name are pointed out** — When you bring in a timesheet, a picture with no cel on it is placed on no frame. It used to happen without a word. Now you are told how many there are and on which layer. The pictures stay in their layers.
 - **A window's number is edited in its own box** — Pressing a number box used to open the number pad. Now you type in it, select by dragging and delete, as in any text box. The pencil at the right of the box opens the pad. Tab takes you to the next number. The canvas and camera sizes, a new cut, the frame rate, a sound's "Offset" and the rest all work the same way.
