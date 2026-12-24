@@ -77,9 +77,7 @@ final class _FramePlan {
         live.add((
           told,
           (
-            row: row,
             tell: (pass) => tell(pass) as EngineTiles,
-            extent: pass._slotOf(row).extent,
             pixels: pixelsPlannedOf(told),
           ),
         ));
@@ -177,11 +175,9 @@ final class _FramePlan {
       return null;
     }
     final now = <Map<TileCoord, BitmapTile>>[];
-    for (final (:row, :tell, :extent, :pixels) in _live) {
+    for (final (:tell, :pixels) in _live) {
       final told = tell(pass);
-      if (pixels == null ||
-          pixelsPlannedOf(told) != pixels ||
-          pass._slotOf(row).extent != extent) {
+      if (pixels == null || pixelsPlannedOf(told) != pixels) {
         return null;
       }
       now.add(told.surface.tiles);
@@ -197,13 +193,14 @@ final class _FramePlan {
 }
 
 /// A row drawn live, in one place a frame's plan told it to the engine: how
-/// to [tell] it again, all its slot drew, which the world the frame covers
-/// is measured by ([_FrameReading.frameExtent]), and what the plan read of
-/// its [pixels].
+/// to [tell] it again, and what the plan read of its [pixels].
+///
+/// The world the frame covers is measured by what its slot draws
+/// ([_FrameReading.frameExtent]): of a row nothing is held over or marked
+/// on, its tiles' box — the reach of those [pixels], and nothing where it
+/// has none. ↩️Asked beside them until 2026-12-24, one question twice.
 typedef _DrawnLive = ({
-  _SurfaceRow row,
   EngineTiles Function(_FrameReading pass) tell,
-  Rect extent,
   PixelsPlanned? pixels,
 });
 

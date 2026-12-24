@@ -39,6 +39,7 @@ import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
+import '../helpers/a_plugin_that_shifts.dart';
 import '../helpers/a_shown_surface.dart';
 import '../helpers/an_effect_sampled.dart';
 import '../helpers/engine_screen_pins.dart';
@@ -355,6 +356,19 @@ void main() {
     );
   });
 
+  test('🚨a cel\'s first stroke over all its canvas: it held nothing there, '
+      'and holds all of it', () async {
+    await expectEachStepAsPlannedAnew(
+      between(pen),
+      base: cel(1, columns: const []),
+      steps: const [
+        [60, 190, 320, 450],
+        [90],
+      ],
+      anew: const [true, false],
+    );
+  });
+
   test('🚨an onion ghost of the cel drawn on shows it as it was: the row\'s '
       'tiles were the ghost\'s own till the pen came', () async {
     await expectEachStepAsPlannedAnew(
@@ -421,6 +435,27 @@ void main() {
       holding: true,
       meanwhile: (step, hand) {
         if (step == 2) {
+          hand.holds!.clear();
+        }
+      },
+    );
+  });
+
+  test('🚨what is held no more before it was laid from is asked its number '
+      'again: let go of before two steps, the second names the one it has '
+      'now', () async {
+    await expectEachStepAsPlannedAnew(
+      [
+        rowOf(below, effects: [blur]),
+        pen,
+      ],
+      base: cel(1),
+      steps: steps,
+      // Not held as the third was planned, nor at the fourth.
+      anew: const [true, false, true, true, true],
+      holding: true,
+      meanwhile: (step, hand) {
+        if (step == 2 || step == 3) {
           hand.holds!.clear();
         }
       },
@@ -495,8 +530,17 @@ void main() {
       'plug-in\'s steps are recorded in', () async {
     final screen = EngineStackScreen(engine.composite, engine.letters);
     addTearDown(screen.free);
+    final shift = ShiftingFxPlugin(by: 1);
+    final shifted = ResolvedLayerEffect(
+      kind: EffectKind.plugin,
+      plugin: shiftingFxPluginDescription,
+      values: const [],
+      run: fxPluginRunOf(shift),
+    );
     StackedFrame frameOf(BitmapSurfacePainter? pen) => stackedFrameOf(
-      const [CompositeLeaf(CanvasActiveLayerRow(opacity: 1))],
+      [
+        CompositeLeaf(CanvasActiveLayerRow(opacity: 1, effects: [shifted])),
+      ],
       page: (
         canvasSize: canvas,
         pasteboardReach: PasteboardReach.whole,
@@ -524,12 +568,15 @@ void main() {
 
     await screen.compose(live);
     expect(live.debugPlan, isNotNull, reason: '⛔premise');
+    expect(shift.renders, 0, reason: '⛔premise: laid as if it were off');
     late Future<void> laid;
     await FxPluginStages.recordedThrough<void>(
       () => laid = screen.compose(live),
       discard: (_) {},
     );
     await laid;
+    // Not laid by the plan that was kept, which has no step of it.
+    expect(shift.renders, 1);
     expect(live.debugPlan, isNull);
   });
 
