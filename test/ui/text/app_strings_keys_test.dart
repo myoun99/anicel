@@ -1219,7 +1219,6 @@ void main() {
     'brGradientShape': (s) => s.brGradientShape,
     'brGradientLinear': (s) => s.brGradientLinear,
     'brGradientRadial': (s) => s.brGradientRadial,
-    'brOpenRegionsRefuse': (s) => s.brOpenRegionsRefuse,
     'brName': (s) => s.brName,
     'brDisplay': (s) => s.brDisplay,
     'brTipIcon': (s) => s.brTipIcon,

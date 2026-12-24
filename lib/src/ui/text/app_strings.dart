@@ -2736,7 +2736,6 @@ enum AppStrings {
   String get brGradientShape => _s('brGradientShape');
   String get brGradientLinear => _s('brGradientLinear');
   String get brGradientRadial => _s('brGradientRadial');
-  String get brOpenRegionsRefuse => _s('brOpenRegionsRefuse');
   String get brName => _s('brName');
   String get brDisplay => _s('brDisplay');
   String get brTipIcon => _s('brTipIcon');
@@ -4642,7 +4641,6 @@ enum AppStrings {
     'brGradientShape': 'Shape',
     'brGradientLinear': 'Linear',
     'brGradientRadial': 'Radial',
-    'brOpenRegionsRefuse': 'Open regions refuse to fill',
     'brName': 'Name',
     'brDisplay': 'Display',
     'brTipIcon': 'Tip icon',
@@ -7293,7 +7291,6 @@ enum AppStrings {
     'brGradientShape': '形状',
     'brGradientLinear': '直線',
     'brGradientRadial': '円形',
-    'brOpenRegionsRefuse': '開いた領域は塗られません',
     'brName': '名前',
     'brDisplay': '表示',
     'brTipIcon': '先端アイコン',
@@ -10090,7 +10087,6 @@ enum AppStrings {
     'brGradientShape': '모양',
     'brGradientLinear': '직선',
     'brGradientRadial': '원형',
-    'brOpenRegionsRefuse': '열린 영역은 채워지지 않습니다',
     'brName': '이름',
     'brDisplay': '표시',
     'brTipIcon': '팁 아이콘',
@@ -13103,7 +13099,6 @@ enum AppStrings {
     'brGradientShape': 'Forme',
     'brGradientLinear': 'Linéaire',
     'brGradientRadial': 'Radial',
-    'brOpenRegionsRefuse': 'Les zones ouvertes ne se remplissent pas',
     'brName': 'Nom',
     'brDisplay': 'Affichage',
     'brTipIcon': 'Icône de pointe',
@@ -15828,7 +15823,6 @@ enum AppStrings {
     'brGradientShape': '形状',
     'brGradientLinear': '线性',
     'brGradientRadial': '径向',
-    'brOpenRegionsRefuse': '开放区域不会被填充',
     'brName': '名称',
     'brDisplay': '显示',
     'brTipIcon': '笔尖图标',
@@ -18479,7 +18473,6 @@ enum AppStrings {
     'brGradientShape': '形狀',
     'brGradientLinear': '線性',
     'brGradientRadial': '徑向',
-    'brOpenRegionsRefuse': '開放區域不會被填充',
     'brName': '名稱',
     'brDisplay': '顯示',
     'brTipIcon': '筆尖圖示',
