@@ -267,6 +267,14 @@ class ExportDialogState extends State<ExportDialog> {
   bool _presetsOpen = true;
   bool _queueOpen = true;
 
+  /// The drawer a hand opened last: the window does not fold it for want of
+  /// room ([_windowMetrics]).
+  _Drawer? _pressedOpen;
+
+  final Map<_Drawer, GlobalKey> _drawerPlaces = {
+    for (final drawer in _Drawer.values) drawer: GlobalKey(),
+  };
+
   /// The parts that stand in another place once the preview is above
   /// ([_previewAboveTheRest]), each as it was left on a device that is
   /// turned: the preview's zoom, the field being typed in, where the list
@@ -4629,6 +4637,14 @@ class ExportDialogState extends State<ExportDialog> {
   /// presentational strips — the STORED preference stays untouched, so the
   /// drawer comes back the moment the room does.
   ///
+  /// A strip that is pressed opens its drawer, whatever the room: the other
+  /// one yields to it, and where that is not enough the columns scroll
+  /// sideways as in any window too narrow for them. ↩️The press set the
+  /// stored preference alone, which was on already under a drawer folded
+  /// for the room: nothing opened, and on a screen 1600 wide what was added
+  /// to the queue could not be seen (card
+  /// the-export-queue-strip-opens-nothing-on-a-narrower-screen, 2026-12-24).
+  ///
   /// With the preview above ([PreviewBesideOrAbove.standsAbove]) the columns
   /// under it are the other three.
   _WindowRoom _windowMetrics(BoxConstraints constraints) {
@@ -4644,10 +4660,10 @@ class ExportDialogState extends State<ExportDialog> {
       queueOpen: queueOpen,
       previewAbove: previewAbove,
     );
-    if (widthFor() > room.width && queueOpen) {
+    if (widthFor() > room.width && _pressedOpen != _Drawer.queue) {
       queueOpen = false;
     }
-    if (widthFor() > room.width && presetsOpen) {
+    if (widthFor() > room.width && _pressedOpen != _Drawer.presets) {
       presetsOpen = false;
     }
     // 🗣️유저 2026-09-16: 「미리보기 셀 리스트 가로길이가 길어서 미리보기
@@ -4685,6 +4701,30 @@ class ExportDialogState extends State<ExportDialog> {
 
   static double _drawerWidth(bool open, double openWidth) =>
       open ? openWidth : _collapsedDrawerWidth;
+
+  /// A hand opened [drawer], or folded it. One opened wider than the window
+  /// has room for is scrolled into sight.
+  void _pressDrawer(_Drawer drawer, {required bool open}) {
+    setState(() {
+      switch (drawer) {
+        case _Drawer.presets:
+          _presetsOpen = open;
+        case _Drawer.queue:
+          _queueOpen = open;
+      }
+      if (open) {
+        _pressedOpen = drawer;
+      }
+    });
+    _persist();
+    if (open) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_drawerPlaces[drawer]!.currentContext case final place?) {
+          unawaited(Scrollable.ensureVisible(place));
+        }
+      });
+    }
+  }
 
   List<AppWindowTab> _tabStrip() => [
     for (final tab in ExportTab.values)
@@ -4747,6 +4787,7 @@ class ExportDialogState extends State<ExportDialog> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SizedBox(
+        key: _drawerPlaces[_Drawer.presets],
         width: _drawerWidth(room.presetsOpen, _presetsDrawerWidth),
         child: _presetsZone(open: room.presetsOpen),
       ),
@@ -4754,6 +4795,7 @@ class ExportDialogState extends State<ExportDialog> {
       ...children,
       VerticalDivider(width: 1, color: theme.dividerColor),
       SizedBox(
+        key: _drawerPlaces[_Drawer.queue],
         width: _drawerWidth(room.queueOpen, _queueDrawerWidth),
         child: _queueZone(open: room.queueOpen),
       ),
@@ -4904,10 +4946,7 @@ class ExportDialogState extends State<ExportDialog> {
         key: const ValueKey<String>('export-presets-strip'),
         caption: AppText.strings.exPresets,
         chevron: Icons.chevron_right,
-        onTap: () {
-          setState(() => _presetsOpen = true);
-          _persist();
-        },
+        onTap: () => _pressDrawer(_Drawer.presets, open: true),
       );
     }
     return Column(
@@ -4916,17 +4955,13 @@ class ExportDialogState extends State<ExportDialog> {
         Align(
           alignment: Alignment.centerRight,
           child: ControlPressClaim(
-            onPressed: () {
-              setState(() => _presetsOpen = false);
-              _persist();
-            },
+            onPressed: () => _pressDrawer(_Drawer.presets, open: false),
             child: InkWell(
               mouseCursor: AppCursors.press,
               key: const ValueKey<String>('export-presets-collapse'),
-              onTap: silentPress(() {
-                setState(() => _presetsOpen = false);
-                _persist();
-              }),
+              onTap: silentPress(
+                () => _pressDrawer(_Drawer.presets, open: false),
+              ),
               child: const Padding(
                 padding: EdgeInsets.all(2),
                 child: Icon(Icons.chevron_left, size: 13),
@@ -6384,10 +6419,7 @@ class ExportDialogState extends State<ExportDialog> {
         caption: AppText.strings.exQueue,
         chevron: Icons.chevron_left,
         badgeCount: _queue.jobs.length,
-        onTap: () {
-          setState(() => _queueOpen = true);
-          _persist();
-        },
+        onTap: () => _pressDrawer(_Drawer.queue, open: true),
       );
     }
     return Column(
@@ -6396,17 +6428,13 @@ class ExportDialogState extends State<ExportDialog> {
         Align(
           alignment: Alignment.centerLeft,
           child: ControlPressClaim(
-            onPressed: () {
-              setState(() => _queueOpen = false);
-              _persist();
-            },
+            onPressed: () => _pressDrawer(_Drawer.queue, open: false),
             child: InkWell(
               mouseCursor: AppCursors.press,
               key: const ValueKey<String>('export-queue-collapse'),
-              onTap: silentPress(() {
-                setState(() => _queueOpen = false);
-                _persist();
-              }),
+              onTap: silentPress(
+                () => _pressDrawer(_Drawer.queue, open: false),
+              ),
               child: const Padding(
                 padding: EdgeInsets.all(2),
                 child: Icon(Icons.chevron_right, size: 13),
@@ -6456,6 +6484,9 @@ enum _Tally {
     _Tally.files => strings.exFileCount(count),
   };
 }
+
+/// The window's two columns that fold to a strip.
+enum _Drawer { presets, queue }
 
 /// The window's size, and how it stands its columns in it
 /// ([ExportDialogState._windowMetrics]).
