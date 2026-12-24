@@ -34,7 +34,7 @@ void main() {
     final turn = script.codeOf('land_turn');
     final taken = at(turn, r'if [ -e "$turn.taken/$ticket" ]; then');
     final told = at(turn, r'told_what_was_taken "$turn.taken/$ticket"');
-    final tries = at(turn, r'[ "$(first_in_line "$line")" = "$ticket" ]');
+    final tries = at(turn, r'[ "$FIRST" = "$ticket" ]');
     expect([taken, told, tries], everyElement(isNot(-1)));
     expect(told, greaterThan(taken));
     expect(tries, greaterThan(told), reason: 'asked first, every time round');
@@ -42,6 +42,27 @@ void main() {
       turn[told + 1].trim(),
       'continue',
       reason: 'read or not, it asks again before it tries the turn',
+    );
+  });
+
+  // 12-25: a killed land's two lanes landed alone, one after the other — the
+  // first back in the line took the turn before the second had read its note.
+  test('🚨the turn is not taken while a land that waits has a note of the last '
+      'one to read', () {
+    expect(
+      script.codeOf('land_turn').where((l) => l.contains(r'mkdir "$turn"')),
+      [
+        r'    [ "$FIRST" = "$ticket" ] && [ ! -d "$turn" ] && '
+            r'! notes_unread "$turn.taken" && '
+            r'mkdir "$turn" 2>/dev/null && break',
+      ],
+    );
+    expect(
+      script.codeOf('notes_unread').map((l) => l.trim()),
+      contains(
+        r'[ -e "$note" ] && kill -0 "${note##*-}" 2>/dev/null && return 0',
+      ),
+      reason: "a land that is gone reads nothing: its note is nobody's",
     );
   });
 
@@ -102,11 +123,10 @@ void main() {
     final told = script.codeOf('told_what_was_taken');
     final waits = at(
       told,
-      r'if ! grep -qx end "$told" && kill -0 "$by" 2>/dev/null; then '
-      'return 1; fi',
+      r'if [ -z "$ended" ] && kill -0 "$by" 2>/dev/null; then return 1; fi',
     );
-    final unmeasured =
-        at(told, r'! grep -qx unmeasured "$told" || ALONE=1');
+    expect(at(told, 'end) ended=1 ;;'), isNot(-1));
+    final unmeasured = at(told, 'unmeasured) ALONE=1 ;;');
     final leftOut = at(told, r'if grep -qxF "left out $name" "$told"; then');
     final names = at(told, r'ticket_names "$ticket"');
     final gone = at(told, r'rm -f "$told"');

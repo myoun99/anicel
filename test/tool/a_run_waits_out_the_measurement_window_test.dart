@@ -222,7 +222,10 @@ void main() {
       expect(words, '기다리는 중 — 측정 창(WHO · 09:05까지)');
       expect(
         shell.replaceAll('\r\n', '\n'),
-        contains(r'echo "기다리는 중 — 측정 창($who · $(date -d "@$until" +%H:%M'),
+        contains(
+          r'echo "기다리는 중 — 측정 창($WINDOW_WHO · '
+          r'$(date -d "@$WINDOW_UNTIL" +%H:%M',
+        ),
       );
       expect(shell, contains('+%H:%M)까지)"'));
     });
@@ -233,12 +236,17 @@ void main() {
       expect(cargo, contains(r'[ "$1" = --hold ] && HOLD=1'));
       expect(
         cargo,
-        contains(r'in_the_window() { [ -z "$HOLD" ] && window_words'),
+        contains(r'in_the_window() { [ -z "$HOLD" ] && window_is_open'),
       );
       expect(
-        cargo,
-        contains(r'until [ "$(first_in_line "$LINE")" = "$TICKET" ] '
-            r'&& ! in_the_window && mkdir "$TURN"'),
+        cargo.replaceAll('\r\n', '\n'),
+        contains(
+          'takes_the_turn() {\n'
+          '  first_in_line "\$LINE"\n'
+          '  [ "\$FIRST" = "\$TICKET" ] && ! in_the_window && '
+          '[ ! -d "\$TURN" ] \\\n'
+          '    && mkdir "\$TURN"',
+        ),
       );
     });
 
@@ -247,8 +255,12 @@ void main() {
       expect(lanes, contains(r'. "$ROOT/tool/measure_window.sh"'));
       expect(
         lanes.replaceAll('\r\n', '\n'),
-        contains('  until ! words="\$(window_words)" \\\n'
-            '    && seen="\$(bash "\$ROOT/tool/run.sh" flutter_room'),
+        contains(
+          '    if window_is_open; then\n'
+          '      [ "\$told" = window ] || echo "lane: \$(window_words)"\n'
+          '      told=window\n'
+          '    elif seen="\$(bash "\$ROOT/tool/run.sh" flutter_room',
+        ),
       );
     });
   });

@@ -65,8 +65,16 @@ void main() {
       reason: "past it, a hold ends its caller's build",
     );
     expect(turn, contains('    exit 124\n'));
-    expect(turn, contains(r'''trap 'end_tree "$run"; exit 130' INT'''));
-    expect(turn, contains(r'''trap 'end_tree "$run"; exit 143' TERM'''));
+    // Stopped, the round ends it, not the trap (tool/nap.sh says why).
+    expect(turn, contains("trap 'stopped=130' INT\n"));
+    expect(turn, contains("trap 'stopped=143' TERM\n"));
+    expect(
+      turn,
+      contains('  if [ -n "\$stopped" ]; then\n'
+          '    end_tree "\$run"\n'
+          '    exit "\$stopped"\n'
+          '  fi\n'),
+    );
     expect(turn, contains(r'grep -lx "$pid" /proc/[0-9]*/ppid'));
     expect(turn, contains(r'taskkill //F //T //PID "$win"'));
     expect(

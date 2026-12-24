@@ -355,7 +355,7 @@ void main() {
       final refused = at(room, r'[ "$rc" -eq 1 ] || die');
 
       expect(refused, isNot(-1));
-      expect(at(room, 'sleep 20'), greaterThan(refused));
+      expect(at(room, 'nap 20'), greaterThan(refused));
     });
 
     test('a land keeps its turn its own while it moves on and while it '
@@ -375,15 +375,13 @@ void main() {
       // 🚨관제 2026-11-12, same card: a land whose turn was taken over ran its
       // gates on beside the land that took it, to be refused at the
       // fast-forward — it stops at its next step instead.
-      final ownsIt = at(
-        alive,
-        r'[ "$(cat "$HELD_TURN/pid" 2>/dev/null)" = "$$" ] || die',
-      );
+      final ownsIt = at(alive, r'[ "$holder" = "$$" ] || die');
       expect(
         ownsIt,
         isNot(-1),
         reason: 'a land asks whether the turn is still its own',
       );
+      expect(alive[ownsIt - 1], contains(r'read -r holder <"$HELD_TURN/pid"'));
       expect(touched, greaterThan(ownsIt), reason: 'before it stamps it');
       final taking = codeOf('land_turn');
       expect(at(taking, r'HELD_TURN="$turn"'), isNot(-1));
@@ -398,7 +396,7 @@ void main() {
 
       final room = codeOf('room_first');
       expect(
-        between(room, at(room, 'until ! words='), at(room, 'sleep 20')),
+        between(room, at(room, 'if window_is_open; then'), at(room, 'nap 20')),
         isTrue,
         reason: 'waiting for room',
       );
@@ -434,13 +432,14 @@ void main() {
           .readAsStringSync()
           .replaceAll('\r\n', '\n')
           .split('\n');
-      final waits = cargo.indexWhere(
-        (l) => l.startsWith('until ') && l.contains(r'mkdir "$TURN"'),
-      );
+      final waits = cargo.indexWhere((l) => l == 'until takes_the_turn; do');
+      // Once a minute is often enough for a turn that is good for 45.
       final kept = cargo.indexWhere(
-        (l) => l.contains(r'[ -z "$LANE_LAND_TURN" ] || touch -c'),
+        (l) => l.contains(
+          r'[ -z "$LANE_LAND_TURN" ] || [ -z "$minute" ] || touch -c',
+        ),
       );
-      final sleeps = cargo.indexWhere((l) => l.trim() == 'sleep 5');
+      final sleeps = cargo.indexWhere((l) => l.trim() == 'nap 5');
       expect(waits, isNot(-1));
       expect(kept, greaterThan(waits));
       expect(sleeps, greaterThan(kept));
@@ -579,13 +578,14 @@ void main() {
       // sixteen minutes — only the oldest ticket in the line tries it.
       final taken = taking.indexWhere(
         (l) =>
-            l.contains(r'[ "$(first_in_line "$line")" = "$ticket" ]') &&
+            l.contains(r'[ "$FIRST" = "$ticket" ]') &&
             l.contains(r'mkdir "$turn"') &&
             l.trimRight().endsWith('&& break'),
       );
       // The ticket's own trap comes first; the turn's replaces it.
       final handedBack = taking.lastIndexWhere((l) => l.contains('trap '));
       expect(taken, isNot(-1));
+      expect(taking[taken - 1].trim(), r'first_in_line "$line"');
       expect(handedBack, greaterThan(taken));
       expect(taking[handedBack], contains('EXIT'));
       // ↩️관제 2026-11-12 (브러시/렌더링's reading, then seen at 21:13): it

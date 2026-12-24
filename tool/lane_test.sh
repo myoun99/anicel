@@ -419,6 +419,7 @@ mkdir -p "$E/home/tool"; cp "$SCRIPT" "$E/home/tool/lane.sh"; echo one > "$E/hom
 # cfg by.
 cp "$(dirname "${BASH_SOURCE[0]}")/run.sh" "$(dirname "${BASH_SOURCE[0]}")/exe_stamp.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/machine_folder.sh" "$(dirname "${BASH_SOURCE[0]}")/measure_window.sh" \
+  "$(dirname "${BASH_SOURCE[0]}")/nap.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/at_idle.sh" "$(dirname "${BASH_SOURCE[0]}")/cargo_turn.sh" "$(dirname "${BASH_SOURCE[0]}")/build_floor.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/crates_for_host.dart" \
   "$(dirname "${BASH_SOURCE[0]}")/source_brackets.dart" "$E/home/tool/"
@@ -441,7 +442,7 @@ touch "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/aarch64-linux-an
   "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/llvm-ar"
 export ANDROID_HOME="$E/sdk"; unset ANDROID_SDK_ROOT
 printf '.claude/\nbuild/\n.dart_tool/\n' > "$E/home/.gitignore"
-git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/at_idle.sh tool/cargo_turn.sh tool/build_floor.sh \
+git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh tool/cargo_turn.sh tool/build_floor.sh \
   tool/crates_for_host.dart tool/source_brackets.dart tool/resolve_packages.sh tool/pub_moved.sh \
   packages/gpu_engine/pubspec.yaml android/app/build.gradle.kts a.txt .gitignore 2>/dev/null
 git -C "$E/home" commit -q -m first

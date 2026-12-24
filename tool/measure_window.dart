@@ -90,7 +90,7 @@ MeasureWindow? openWindow(Directory line, {DateTime? now}) {
 }
 
 /// What a run that waits for [window] says — the shell's words as well
-/// (tool/measure_window.sh, `window_words`).
+/// (tool/measure_window.sh, `window_is_open` · `window_words`).
 String waitingFor(MeasureWindow window) =>
     '기다리는 중 — 측정 창(${window.who} · ${_clock(window.until)}까지)';
 

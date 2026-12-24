@@ -229,6 +229,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LANES="$ROOT/.claude/worktrees"
 TRUNK=master
 . "$ROOT/tool/machine_folder.sh"
+. "$ROOT/tool/nap.sh"
 . "$ROOT/tool/measure_window.sh"
 # …AND AT IDLE: the gates lower this shell (`at_idle`, tool/at_idle.sh).
 . "$ROOT/tool/at_idle.sh"
@@ -1297,7 +1298,9 @@ HELD_TURN=
 # what the turn is there to prevent — to have its fast-forward refused.
 still_landing() {
   [ -n "$HELD_TURN" ] || return 0
-  [ "$(cat "$HELD_TURN/pid" 2>/dev/null)" = "$$" ] || die "this land's turn was taken over — another land holds it now
+  local holder=
+  { read -r holder <"$HELD_TURN/pid"; } 2>/dev/null
+  [ "$holder" = "$$" ] || die "this land's turn was taken over — another land holds it now
   Its gates went longer than the turn's 45 minutes without a sign of life.
   Land again once that land is done: this one would be refused at the
   fast-forward, on a master it never measured."
@@ -1315,22 +1318,25 @@ still_landing() {
 # gates wait for room holds them too. Gates already running run to their
 # end; the crate's cargo after them waits in cargo_turn.sh.
 room_first() {
-  local flag= seen= rc words= told=
+  local flag= seen= rc told= ROUNDS=
   [ "$1" = land ] && flag=--land
-  until ! words="$(window_words)" \
-    && seen="$(bash "$ROOT/tool/run.sh" flutter_room ${flag:+"$flag"} 2>&1)"; do
-    rc=$?
-    if [ -n "$words" ]; then
-      [ "$told" = window ] || echo "lane: $words"
+  while :; do
+    if window_is_open; then
+      [ "$told" = window ] || echo "lane: $(window_words)"
       told=window
+    elif seen="$(bash "$ROOT/tool/run.sh" flutter_room ${flag:+"$flag"} 2>&1)"; then
+      return 0
     else
+      rc=$?
       [ "$rc" -eq 1 ] || die "the machine's room could not be measured — nothing was launched
   $seen"
       [ "$told" = room ] || echo "lane: no room for the gates yet ($seen) — waiting"
       told=room
     fi
-    still_landing
-    sleep 20
+    if a_minute_round 20; then
+      still_landing
+    fi
+    nap 20
   done
 }
 
@@ -1473,31 +1479,37 @@ cmd_gate() {
 # the turn at 06:1x.
 land_turn() {
   local turn; turn="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-land.turn"
-  local line="$turn.line" ticket holder told=
+  local line="$turn.line" ticket holder told= minute ROUNDS=
   mkdir -p "$line" "$turn.taken"
   ticket="$(date +%s)-$$"
   ticket_names "$line/$ticket"
   # shellcheck disable=SC2064
   trap "rm -f '$line/$ticket' '$turn.taken/$ticket'" EXIT
+  # 🚨A ROUND STARTS NO PROGRAM (tool/nap.sh), as cargo_turn.sh's: a turn
+  # that stands is not asked for, and its age is once a minute's.
   while :; do
     if [ -e "$turn.taken/$ticket" ]; then
-      told_what_was_taken "$turn.taken/$ticket" "$line/$ticket" || sleep 10
+      told_what_was_taken "$turn.taken/$ticket" "$line/$ticket" || nap 10
       continue
     fi
-    [ "$(first_in_line "$line")" = "$ticket" ] && mkdir "$turn" 2>/dev/null && break
-    holder="$(cat "$turn/pid" 2>/dev/null || true)"
+    first_in_line "$line"
+    [ "$FIRST" = "$ticket" ] && [ ! -d "$turn" ] && ! notes_unread "$turn.taken" && mkdir "$turn" 2>/dev/null && break
+    minute=
+    a_minute_round 10 && minute=1
+    holder=
+    { read -r holder <"$turn/pid"; } 2>/dev/null
     # Its age is its newest sign of life: when it was taken (the pid inside
     # it), or the last time its land moved on and stamped it
     # (`still_landing`, cargo_turn.sh). A turn nobody holds, while a land
     # before this one in the line is about to take it, has no age.
     if [ -d "$turn" ] && { { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
-      || [ -z "$(find "$turn" -mmin -45 2>/dev/null)" ]; }; then
+      || { [ -n "$minute" ] && [ -z "$(find "$turn" -mmin -45 2>/dev/null)" ]; }; }; then
       rm -rf "$turn"
       continue
     fi
     [ -n "$told" ] || echo "lane: another lane is landing — waiting for its turn to end"
     told=1
-    sleep 10
+    nap 10
   done
   rm -f "$line/$ticket"
   echo "$$" >"$turn/pid"
@@ -1515,16 +1527,35 @@ ticket_names() {
   if [ -n "$ALONE" ]; then : >"$1"; else printf '%s\n' "${NAMES[@]}" >"$1"; fi
 }
 
-# The oldest ticket in the line at $1 of a waiter that lives; a dead
+# Whether a land that waits has still to read, in $1, what became of its lanes
+# in the land before. The next land starts when all have: a lane that land did
+# not reach is back in the line by then, for this one to take. ↩️Until
+# 2026-12-25 nothing said so: the first of a killed land's lanes to come back
+# took the turn at once, and the rest landed alone unless the machine was
+# slow enough to let them in (lane_test.sh, 4 — red in two runs of three).
+notes_unread() {
+  local note
+  for note in "$1"/*; do
+    [ -e "$note" ] && kill -0 "${note##*-}" 2>/dev/null && return 0
+  done
+  return 1
+}
+
+# The oldest ticket in the line at $1 of a waiter that lives → $FIRST; a dead
 # waiter's goes.
 # ⚠️TWO PLACES, NOT THREE: tool/cargo_turn.sh keeps the same line for the
 # shared target's turn — change both or neither.
 first_in_line() {
   local ticket
-  for ticket in $(ls "$1" 2>/dev/null | sort); do
+  FIRST=
+  # The shell lists them in order itself, and lists the pattern where there
+  # is none.
+  for ticket in "$1"/*; do
+    [ -e "$ticket" ] || continue
+    ticket="${ticket##*/}"
     if kill -0 "${ticket##*-}" 2>/dev/null; then
-      echo "$ticket"
-      return
+      FIRST="$ticket"
+      return 0
     fi
     rm -f "$1/$ticket"
   done
@@ -2015,10 +2046,17 @@ tell_the_taken() {
 # the line again on the ticket $2, by name or to land alone (THE LINE IS A
 # BUNDLE, above).
 told_what_was_taken() {
-  local told="$1" ticket="$2" by name left=()
-  ! grep -qx unmeasured "$told" || ALONE=1
-  by="$(sed -n 's/^taken by //p' "$told" | head -1)"
-  if ! grep -qx end "$told" && kill -0 "$by" 2>/dev/null; then return 1; fi
+  local told="$1" ticket="$2" by= ended= line name left=()
+  # Read by the shell: it is asked every ten seconds for as long as the land
+  # that took it runs (tool/nap.sh).
+  while IFS= read -r line; do
+    case "$line" in
+      unmeasured) ALONE=1 ;;
+      end) ended=1 ;;
+      'taken by '*) by="${by:-${line#taken by }}" ;;
+    esac
+  done <"$told"
+  if [ -z "$ended" ] && kill -0 "$by" 2>/dev/null; then return 1; fi
   for name in "${NAMES[@]}"; do
     if grep -qxF "landed $name" "$told"; then
       LANDED+=("$name")

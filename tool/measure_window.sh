@@ -2,18 +2,27 @@
 # tool/cargo_turn.sh and tool/lane.sh. tool/measure_window.dart opens and
 # closes it and says what it is for; this reads the same file and says the
 # same words (TWO READERS, NOT THREE — change both or neither).
-# Sourced after tool/machine_folder.sh: it sets MEASURE_WINDOW and starts
-# nothing.
+# Sourced after tool/machine_folder.sh and tool/nap.sh: it sets
+# MEASURE_WINDOW and starts nothing.
 MEASURE_WINDOW="$MACHINE_FOLDER/test_queue/window"
 
-# While the window is open: the words a run that waits for it says, and
-# success. Closed, or past its deadline: nothing, and failure.
+# Whether the window is open, not yet past its deadline: until when
+# ($WINDOW_UNTIL) and for whom ($WINDOW_WHO). What waits asks it every round,
+# so it starts no program (tool/nap.sh).
+window_is_open() {
+  WINDOW_UNTIL= WINDOW_WHO=
+  { IFS=$'\t' read -r WINDOW_UNTIL WINDOW_WHO <"$MEASURE_WINDOW"; } 2>/dev/null \
+    || return 1
+  case "$WINDOW_UNTIL" in '' | *[!0-9]*) return 1 ;; esac
+  seconds_now
+  [ "$NOW" -lt "$WINDOW_UNTIL" ]
+}
+
+# What a run that waits for the open window says — asked once, as it starts
+# to wait.
 window_words() {
-  local until= who=
-  { IFS=$'\t' read -r until who <"$MEASURE_WINDOW"; } 2>/dev/null || return 1
-  case "$until" in '' | *[!0-9]*) return 1 ;; esac
-  [ "$(date +%s)" -lt "$until" ] || return 1
+  window_is_open || return 1
   # GNU date reads `-d @seconds`; the Mac's reads `-r seconds`.
-  echo "기다리는 중 — 측정 창($who · $(date -d "@$until" +%H:%M 2>/dev/null \
-    || date -r "$until" +%H:%M)까지)"
+  echo "기다리는 중 — 측정 창($WINDOW_WHO · $(date -d "@$WINDOW_UNTIL" +%H:%M \
+    2>/dev/null || date -r "$WINDOW_UNTIL" +%H:%M)까지)"
 }
