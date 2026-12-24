@@ -754,6 +754,26 @@ pub(crate) mod tests {
         }
     }
 
+    /// What `read` reads of the window once it is `so`, or in five seconds
+    /// where it never is: the compositor shows what it was handed some
+    /// frames after, and on a busy machine some more — till then the window
+    /// is read as it was.
+    ///
+    /// ↩️Read at once where no look came between, a picture put up was
+    /// the marked one before it, no value off (a landing gate on the main
+    /// PC, 2026-12-24).
+    fn once_shown(read: impl Fn() -> Vec<u8>, so: impl Fn(&[u8]) -> bool) -> Vec<u8> {
+        let end = Instant::now() + Duration::from_secs(5);
+        loop {
+            answers_its_window();
+            let shown = read();
+            if so(&shown) || Instant::now() > end {
+                return shown;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     /// Paper, its three channels as they are stored: no one near another.
     const PAPER: [u8; 3] = [200, 100, 20];
 
@@ -793,14 +813,16 @@ pub(crate) mod tests {
                 assert!(told_of(number, |came| {
                     under.reads(&engine, &drawn, FLOOR, CORNER, came).expect("asked");
                 }), "read");
+                let before = seen(&under);
                 under.show_marked(&engine, &drawn, FLOOR, AT).expect("shown");
+                let marked = once_shown(|| seen(&under), |now| now != before);
                 assert!(told_of(number + 1, |came| under.look(came)), "it is seen, in {format:?}");
-                let marked = seen(&under);
                 // The picture as it is, in its place: a look finds no mark,
                 // and no eye did.
                 under.show(&engine, &drawn, FLOOR, AT).expect("shown");
                 assert!(!told_of(number + 2, |came| under.look(came)), "none is marked");
-                let off = seen(&under).iter().zip(&marked).map(|(is, was)| is.abs_diff(*was)).max();
+                let plain = once_shown(|| seen(&under), |now| now != marked);
+                let off = plain.iter().zip(&marked).map(|(is, was)| is.abs_diff(*was)).max();
                 assert_eq!(off, Some(MARK), "the mark is off the picture on its floor, and by that much");
             }
         }
@@ -822,17 +844,9 @@ pub(crate) mod tests {
         for (color, number) in [([255; 3], 30), (PAPER, 40)] {
             let hole = app.within_painted(color);
             let mut under = beneath(&hole);
-            // Composed some frames after it is made.
-            let end = Instant::now() + Duration::from_secs(5);
-            loop {
-                answers_its_window();
-                let shown = display::shown_of(under.beneath.window()).expect("shown").pixels;
-                if shown[..3] == color {
-                    break;
-                }
-                assert!(Instant::now() < end, "⛔premise: the window shows {color:?}, and not {:?}", &shown[..3]);
-                std::thread::sleep(Duration::from_millis(5));
-            }
+            let whole = || display::shown_of(under.beneath.window()).expect("shown").pixels;
+            let shown = once_shown(whole, |now| now[..3] == color);
+            assert_eq!(shown[..3], color, "⛔premise: what the window shows");
             marked(&mut under, number);
             under.stands(None).expect("nothing beneath");
             assert!(!told_of(number + 1, |came| under.look(came)), "{color:?} is not the spot");
