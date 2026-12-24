@@ -1875,7 +1875,7 @@ class BrushFrameStore {
   /// 2026-12-25 an edit no press came before, and a stroke shorter than the
   /// read its press had asked for, read its stretch on this thread: 🔬the
   /// app on a drive that answered nothing for three seconds (main PC, that
-  /// day) stood 1.2 and 1.5 s inside such a read. It was read so for the
+  /// day) stood 2.3–2.7 s inside such a read. It was read so for the
   /// next save, which writes over a stretch no ref names (🗣️저장 on the
   /// card cel-originals-are-held-twice-in-ram-and-on-the-gpu, 2026-11-21
   /// 11:16, 「읽기는 손대는 순간 동기로」): it is the save that waits now.

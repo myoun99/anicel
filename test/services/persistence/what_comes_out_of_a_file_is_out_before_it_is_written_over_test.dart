@@ -250,6 +250,18 @@ void main() {
       await reads(tile, 4);
     });
 
+    test('🚨cut short under it: what waits in it is read where the engine '
+        'holds it', () async {
+      OpenProjectFile.instance.hold(path);
+      drawnOnWhileTheFileIsSlow('f');
+      File(path).writeAsBytesSync(Uint8List(8));
+
+      expect(tile.pixels, pixelsOf(4), reason: 'asked for before it is out');
+      theFileAnswers.complete();
+      await store.drainTiering();
+      expect(tile.pixels, pixelsOf(4));
+    });
+
     test('🚨put there by somebody else, is not read for it: the file is the '
         'one the session held, whatever has its name — and its project '
         'closed meanwhile', () async {
@@ -264,6 +276,8 @@ void main() {
 
       drawnOnWhileTheFileIsSlow('f');
       OpenProjectFile.instance.releaseFor(path);
+      engine.slots = false;
+      expect(tile.pixels, pixelsOf(4), reason: 'asked for before it is out');
       theFileAnswers.complete();
 
       await reads(tile, 4);
@@ -343,6 +357,25 @@ void main() {
       theFileAnswers.complete();
       await reads(tile, 4);
     });
+  });
+
+  test('🚨a file is held once for all that is on its way out of it: a project '
+      'closed leaves hundreds of cels at once, and a phone lets an app hold '
+      '256 files', () async {
+    final path = await openedOverAHole();
+    final tiles = [for (var i = 0; i < 6; i += 1) await aTileTaken('f$i')];
+    final held = OpenProjectFile.debugHeldAgain;
+
+    for (var i = 0; i < 6; i += 1) {
+      drawnOnWhileTheFileIsSlow('f$i');
+    }
+
+    expect(OpenProjectFile.debugHeldAgain, held + 1);
+    expect(BrushFrameStore.comingOutOf(path), isNotNull);
+    theFileAnswers.complete();
+    for (final (i, tile) in tiles.indexed) {
+      await reads(tile, i + 1);
+    }
   });
 
   test('a stray a cel\'s bytes are on their way out of is the next sweep\'s',

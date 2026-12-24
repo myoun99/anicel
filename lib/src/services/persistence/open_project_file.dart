@@ -67,6 +67,9 @@ class OpenProjectFile {
   /// thing deleted.
   static int debugOpens = 0;
 
+  /// How many times a held file was held once more ([again]).
+  static int debugHeldAgain = 0;
+
   /// [length] bytes of [path] from [offset], through a handle kept for next
   /// time.
   ///
@@ -114,6 +117,7 @@ class OpenProjectFile {
   /// no refusal.
   AppFile? again(String path) {
     try {
+      debugHeldAgain += 1;
       return _handles[_heldAs(path)]?.again();
     } on FileSystemException {
       // A held file that answers nothing any more: [readAt]'s to mend.
@@ -280,6 +284,7 @@ class OpenProjectFile {
   static void debugResetForTests() {
     instance.releaseAll();
     debugOpens = 0;
+    debugHeldAgain = 0;
   }
 
   /// Closes [path]'s held descriptor while KEEPING it as the held one — the
