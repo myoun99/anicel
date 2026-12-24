@@ -9,8 +9,9 @@
 //! pictures at 24 by x264, picture N at studio level 16 + 9N, the first
 //! stored two frames into its media (B-frames) and one edit of its list
 //! taking those off.
-//! ⚠️Windows' alone: what is held here is what Media Foundation does with
-//! each, and how another OS reads them was not measured.
+//! ⚠️Windows' alone: no check runs Android's reader. The same movies were
+//! read by it on an emulator (2026-12-25, `decode/android.rs`: `shown`) and
+//! each was its pictures too, a jump and all; Apple's was not asked.
 #![cfg(windows)]
 
 use std::ffi::{CStr, CString};

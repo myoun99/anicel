@@ -98,6 +98,17 @@ impl Pixels {
     }
 }
 
+impl Rate {
+    /// The rate as the law takes it: 24 where the movie names none.
+    fn fraction(&self) -> (i32, i32) {
+        match *self {
+            Rate::Fraction(num, den) if num > 0 && den > 0 => (num, den),
+            Rate::Fraction(..) => (24, 1),
+            Rate::Nominal(rate) => rate_to_fraction(rate),
+        }
+    }
+}
+
 /// What a backend learns opening a movie, for the law to read back.
 struct Opened {
     stored_width: i32,
@@ -287,6 +298,44 @@ fn frame_count_for((ticks, per_second): (i64, i64), (num, den): (i32, i32)) -> i
     i64::try_from(count).unwrap_or(i64::MAX).max(1)
 }
 
+/// How many samples a movie's end is looked for through at most, before a
+/// backend gives up on them and takes its container's word.
+#[cfg(any(windows, target_os = "android"))]
+const TAIL_READS: usize = 100_000;
+
+/// The samples at a movie's end, as its reader stamps them.
+#[cfg(any(target_os = "android", test))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Tail {
+    /// The latest of them, and the one stored last — another picture where
+    /// the movie has B-frames.
+    latest: i64,
+    stored_last: i64,
+}
+
+/// Where a movie's pictures start on its reader's clock and how long they
+/// run, by what the reader stamps them: `first`, the first it holds, and its
+/// `tail`, a `frame` long each but the last stored, which lasts
+/// `last_lasts` where the file says — and no longer than the `said` of its
+/// edit list, which can end it before its pictures do.
+///
+/// 🚨**THE PICTURES SAY HOW LONG A MOVIE IS, NOT ITS HEADERS** (Media
+/// Foundation's reader keeps the same law of its own samples' lengths,
+/// `windows.rs`). A track's header can count what its edit list takes off:
+/// 120 pictures were 121 frames, the last one empty for good (검증 on the
+/// Galaxy Tab 2026-12-25, card a-movie-counts-one-frame-more-than-it-has-on-
+/// android).
+///
+/// Nothing is shown before the first picture, and nothing before 0: a list
+/// that starts past it leaves it a stamp below that.
+#[cfg(any(target_os = "android", test))]
+fn pictures_run(first: i64, tail: Tail, frame: i64, last_lasts: Option<i64>, said: Option<i64>) -> (i64, i64) {
+    let start = first.max(0);
+    let end = tail.latest.saturating_add(frame).max(tail.stored_last.saturating_add(last_lasts.unwrap_or(0)));
+    let run = end.saturating_sub(start);
+    (start, said.map_or(run, |said| said.min(run)))
+}
+
 /// Frame `index`'s time in a backend's ticks.
 ///
 /// 🚨**ONE FORMULA FOR EVERY BACKEND.** The C spelled it three times and two
@@ -363,11 +412,7 @@ fn settle(opened: Opened, pixels: Pixels) -> Result<Shape, Why> {
     let stored = (opened.stored_width, opened.stored_height);
     let rotation = rotation_quarter(opened.rotation);
     let shown = if rotation == 90 || rotation == 270 { (stored.1, stored.0) } else { stored };
-    let rate = match opened.rate {
-        Rate::Fraction(num, den) if num > 0 && den > 0 => (num, den),
-        Rate::Fraction(..) => (24, 1),
-        Rate::Nominal(rate) => rate_to_fraction(rate),
-    };
+    let rate = opened.rate.fraction();
     // ⚠️Counted at the rate the law settled on, 24 included. The C's Windows
     // backend counted before the law's 24 and so said one frame for a movie
     // that declared no rate — while it then sought at 24; Android and Apple

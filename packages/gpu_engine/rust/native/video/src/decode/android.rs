@@ -24,14 +24,18 @@ use ndk_sys::{
     AMediaCodec_dequeueInputBuffer, AMediaCodec_dequeueOutputBuffer, AMediaCodec_flush, AMediaCodec_getInputBuffer,
     AMediaCodec_getOutputBuffer, AMediaCodec_getOutputFormat, AMediaCodec_queueInputBuffer,
     AMediaCodec_releaseOutputBuffer,
-    AMediaCodecBufferInfo, AMediaExtractor_advance, AMediaExtractor_getSampleTime, AMediaExtractor_getTrackCount,
+    AMediaCodecBufferInfo, AMediaExtractor_advance, AMediaExtractor_getSampleTime,
+    AMediaExtractor_getSampleTrackIndex, AMediaExtractor_getTrackCount,
     AMediaExtractor_getTrackFormat, AMediaExtractor_new, AMediaExtractor_readSampleData, AMediaExtractor_seekTo,
     AMediaExtractor_selectTrack, AMediaExtractor_setDataSourceCustom, AMediaExtractor_setDataSourceFd,
     AMediaFormat_getFloat, AMediaFormat_getInt32, AMediaFormat_getInt64, AMediaFormat_getString, SeekMode,
 };
 
-use super::{Opened, Pixels, Rate, Why, frame_ticks, no_decoder_for, sample_reaches, ticks_at};
+use super::{
+    Opened, Pixels, Rate, TAIL_READS, Tail, Why, frame_ticks, no_decoder_for, pictures_run, sample_reaches, ticks_at,
+};
 use crate::colour::{self, Decoded, media_format};
+use crate::movie_box::Timing;
 
 pub const SUPPORTED: bool = true;
 
@@ -55,6 +59,9 @@ pub struct Reader {
     extractor: Extractor,
     _served: Option<ServedSpan>,
     stored: (usize, usize),
+    /// Where the pictures start on the extractor's clock, in µs
+    /// ([`pictures_run`]).
+    start: i64,
 }
 
 // SAFETY: the NDK's media objects belong to no thread; a movie's is opened
@@ -129,20 +136,31 @@ impl Reader {
             AMediaExtractor_selectTrack(extractor.0, index);
             codec
         };
+        let timing = Timing::of(path, span);
+        // 🚨★★★**29.97 IS NOT 30, AND THE EXTRACTOR SAYS WHOLE NUMBERS**:
+        // it divides how many samples a movie has by how long its header
+        // says it is, and rounds (🔬2026-12-25, emulator, API 37: twenty-four
+        // pictures under a header one frame too long were 23 a second, and
+        // from the middle on each frame was the picture after it). So the
+        // rate is the file's own, where every picture lasts as long as the
+        // next. Where they do not, or it is no movie box: the extractor's —
+        // read as a FLOAT, and as the integer some store it as.
+        let rate = match timing.as_ref().and_then(Timing::steady_rate) {
+            Some((num, den)) => Rate::Fraction(num, den),
+            None => Rate::Nominal(if rate_f > 0.0 { f64::from(rate_f) } else { f64::from(rate) }),
+        };
+        let (start, length) = shown(&extractor, timing.as_ref(), frame_ticks(TICKS, rate.fraction()), duration);
         let opened = Opened {
             stored_width: width,
             stored_height: height,
             colours,
             decodes: Pixels::Nv12,
             rotation,
-            // 🚨★★★**29.97 IS NOT 30**: read as a FLOAT; some extractors store
-            // the key as an int32 and the float getter refuses it, and the
-            // integer is the honest answer for those.
-            rate: Rate::Nominal(if rate_f > 0.0 { f64::from(rate_f) } else { f64::from(rate) }),
-            length: (duration, TICKS),
+            rate,
+            length: (length, TICKS),
         };
         let stored = (width.max(0) as usize, height.max(0) as usize);
-        Ok((Reader { codec, extractor, _served: served, stored }, opened))
+        Ok((Reader { codec, extractor, _served: served, stored, start }, opened))
     }
 
     /// ⛔The flush goes WITH the seek: flushing without seeking would throw
@@ -150,7 +168,7 @@ impl Reader {
     pub fn reposition(&mut self, index: i64, rate: (i32, i32)) -> Result<(), Why> {
         // SAFETY: plain NDK calls on the live extractor and codec.
         unsafe {
-            let at = ticks_at(index, TICKS, rate);
+            let at = self.start.saturating_add(ticks_at(index, TICKS, rate));
             AMediaExtractor_seekTo(self.extractor.0, at, SeekMode::AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
             AMediaCodec_flush(self.codec.codec);
         }
@@ -158,7 +176,7 @@ impl Reader {
     }
 
     pub fn read(&mut self, index: i64, rate: (i32, i32), pixels: &mut [u8], alive: &dyn Fn()) -> Result<(), Why> {
-        let target = ticks_at(index, TICKS, rate);
+        let target = self.start.saturating_add(ticks_at(index, TICKS, rate));
         let frame = frame_ticks(TICKS, rate);
         // Each read starts feeding afresh, as the C's did.
         let mut input_done = false;
@@ -242,6 +260,51 @@ impl Reader {
         }
         Ok(())
     }
+}
+
+/// Where the pictures of `extractor`'s one selected track start and how long
+/// they run, in µs ([`pictures_run`]), a `frame` long each. `duration` is
+/// what the extractor says of the track, near which the last are looked for
+/// — and the length where they are not found. ⚠️A header's, and which is
+/// Android's to choose: the media's on 16 (검증, Galaxy Tab), the track's on
+/// 17 (🔬emulator), of files where the two differ (2026-12-25).
+///
+/// 🔬The extractor takes a list's start off its stamps itself, and puts an
+/// empty edit before them (emulator, API 37, 2026-12-25). Where it does not,
+/// the first picture's own stamp takes the same off: the pictures start
+/// there either way. ↩️Read from 0 whatever the first was stamped: a movie
+/// whose pictures start two frames in — no list, one with an empty edit, one
+/// recorded in fragments — played on showed each, and after a jump the one
+/// two before it.
+fn shown(extractor: &Extractor, timing: Option<&Timing>, frame: i64, duration: i64) -> (i64, i64) {
+    // SAFETY: a plain NDK call on a live extractor.
+    let first = unsafe { AMediaExtractor_getSampleTime(extractor.0) };
+    let said = timing.and_then(|timing| timing.lasts(TICKS));
+    match tail(extractor, duration) {
+        Some(tail) => pictures_run(first, tail, frame, timing.and_then(|timing| timing.last_lasts(TICKS)), said),
+        None => (first.max(0), said.unwrap_or(duration)),
+    }
+}
+
+/// The track's last samples: read on from the last sync sample by `near`,
+/// none decoded — None where the extractor has none there, or no end within
+/// [`TAIL_READS`]. ⚠️The extractor is left at its end: every read of a movie
+/// opened begins with a reposition.
+fn tail(extractor: &Extractor, near: i64) -> Option<Tail> {
+    // SAFETY (each): a plain NDK call on a live extractor.
+    ok(unsafe { AMediaExtractor_seekTo(extractor.0, near, SeekMode::AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC) })?;
+    if unsafe { AMediaExtractor_getSampleTrackIndex(extractor.0) } < 0 {
+        return None;
+    }
+    let mut tail = Tail { latest: i64::MIN, stored_last: 0 };
+    for _ in 0..TAIL_READS {
+        let stamp = unsafe { AMediaExtractor_getSampleTime(extractor.0) };
+        tail = Tail { latest: tail.latest.max(stamp), stored_last: stamp };
+        if !unsafe { AMediaExtractor_advance(extractor.0) } {
+            return Some(tail);
+        }
+    }
+    None
 }
 
 /// The extractor's first video track: its index, its format, and its MIME

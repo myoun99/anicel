@@ -8,12 +8,10 @@
 //! `movie_pcm.rs`: chunks, their runs and their offsets). Two readers — a
 //! third is the time to make them one.
 
-use std::ops::Range;
-
 use media::iso_box::{self, Atom};
 
 use crate::colour::{Colours, UNSPECIFIED};
-use crate::movie_box;
+use crate::movie_box::{self, entries, rate_of, times, u32_at};
 
 /// The sample entries ProRes is stored under: Proxy, LT, 422, HQ, 4444 and
 /// 4444 XQ.
@@ -91,25 +89,6 @@ fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?))
 }
 
-fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
-}
-
-/// A full box's entries, after its version, flags and count — `width`
-/// bytes each, as many as it counts and no more than it holds.
-fn entries(bytes: &[u8], table: &Atom, skip: usize, width: usize) -> Option<(usize, Range<usize>)> {
-    let count = u32_at(bytes, table.body + 4 + skip)? as usize;
-    let from = table.body + 8 + skip;
-    let to = from.checked_add(count.checked_mul(width)?)?;
-    (to <= table.end).then_some((count, from..to))
-}
-
-/// The time table's runs: how many samples, and how long each lasts.
-fn times(bytes: &[u8], stts: &Atom) -> Option<Vec<(u32, u32)>> {
-    let (_, at) = entries(bytes, stts, 0, 8)?;
-    bytes[at].chunks_exact(8).map(|run| Some((u32_at(run, 0)?, u32_at(run, 4)?))).collect()
-}
-
 /// Every sample's size: one for all of them where the table says one.
 fn sizes(bytes: &[u8], stsz: &Atom) -> Option<Vec<u32>> {
     let every = u32_at(bytes, stsz.body + 4)?;
@@ -167,21 +146,6 @@ fn laid_out(bytes: &[u8], stsc: &Atom, chunks: &[u64], sizes: &[u32], times: &[(
         }
     }
     (samples.len() == sizes.len()).then_some(samples)
-}
-
-/// The rate its pictures last at: the media's scale over the length most of
-/// its samples last, made as small as it goes — 24000/1001 for 23.976.
-fn rate_of(scale: u32, times: &[(u32, u32)]) -> (i32, i32) {
-    let Some(&(_, lasts)) = times.iter().filter(|run| run.1 > 0).max_by_key(|run| run.0) else { return (0, 0) };
-    let (mut a, mut b) = (scale, lasts);
-    while b != 0 {
-        (a, b) = (b, a % b);
-    }
-    let (num, den) = (scale / a, lasts / a);
-    match (i32::try_from(num), i32::try_from(den)) {
-        (Ok(num), Ok(den)) => (num, den),
-        _ => (0, 0),
-    }
 }
 
 /// What the sample entry's `colr` calls its pictures — QuickTime's `nclc`

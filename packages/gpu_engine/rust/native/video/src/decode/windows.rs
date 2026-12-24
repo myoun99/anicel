@@ -10,7 +10,6 @@
 
 use std::ffi::CStr;
 
-use media::iso_box;
 use media::media_foundation::span_stream;
 use media::span::Span;
 use windows::Win32::Media::MediaFoundation::*;
@@ -19,11 +18,12 @@ use windows::Win32::System::Variant::{VT_I8, VT_UI8};
 use windows::core::{GUID, PCWSTR};
 
 use super::{
-    NO_DECODER, Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, no_decoder_for, sample_reaches, ticks_at,
+    NO_DECODER, Opened, PAST_THE_END, Pixels, Rate, TAIL_READS, Why, frame_ticks, no_decoder_for, sample_reaches,
+    ticks_at,
 };
 use crate::colour::media_foundation::colours_of;
 use crate::colour::{self, Colours, Decoded};
-use crate::movie_box;
+use crate::movie_box::Timing;
 
 pub const SUPPORTED: bool = true;
 
@@ -31,9 +31,8 @@ pub const SUPPORTED: bool = true;
 const TICKS: i64 = 10_000_000;
 
 /// How far before the presentation's end the video's last samples are
-/// looked for, and how many are read at most before giving up on them.
+/// looked for ([`TAIL_READS`]).
 const TAIL: i64 = 20_000_000;
-const TAIL_READS: usize = 100_000;
 
 /// How many samples a read walks toward its frame before it gives up.
 const WALK: usize = 600;
@@ -428,7 +427,7 @@ fn presentation(reader: &IMFSourceReader) -> i64 {
 }
 
 /// Where the pictures start on the reader's clock, in 100 ns: where the
-/// video track's edit list says its media starts ([`movie_box::edits`]), and
+/// video track's edit list says its media starts ([`Timing::starts`]), and
 /// never before `first`, the first picture's own stamp — where the movie
 /// says nothing, or is not an ISO or QuickTime movie, there.
 ///
@@ -455,20 +454,7 @@ fn presentation(reader: &IMFSourceReader) -> i64 {
 /// no list stores it two frames in as well, and those two were counted — a
 /// frame read on was the one, and after a jump the one two before it.
 fn pictures_start(path: &CStr, span: Option<(i64, i64, bool)>, first: i64) -> i64 {
-    let said = || -> Option<i64> {
-        let moov = movie_box::moov_read(&mut movie_box::movie_at(path, span)?)?;
-        let whole = iso_box::atom(&moov, 0, moov.len())?;
-        let trak = movie_box::track(&moov, &whole, b"vide")?;
-        let scale = movie_box::scale(&moov, &iso_box::find(&moov, trak.body, trak.end, &[b"mdia", b"mdhd"])?)?;
-        let edits = movie_box::edits(&moov, &trak);
-        let [edit] = edits.as_slice() else { return None };
-        if edit.lasts == 0 {
-            return None;
-        }
-        let ticks = i128::from(edit.starts) * i128::from(TICKS);
-        i64::try_from((ticks + i128::from(scale / 2)) / i128::from(scale)).ok()
-    };
-    said().unwrap_or(0).max(first)
+    Timing::of(path, span).and_then(|timing| timing.starts(TICKS)).unwrap_or(0).max(first)
 }
 
 /// Where the VIDEO ends, in 100 ns: the end of its last sample, read from a

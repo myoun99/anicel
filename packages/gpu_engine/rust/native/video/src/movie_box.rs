@@ -2,9 +2,9 @@
 //! file's movie box is, a track by what its media says it is, a header's
 //! time scale and length, and where a track's edit list says its media
 //! starts: the export's edit list asks them of the movie the sink writer
-//! finished (`export/edit_list.rs`), and Windows' reader of a movie it
-//! opens (`decode/windows.rs`). ↩️The export's own until 2026-11-17, when
-//! the reader came to need them (card video-frame-count-two-past).
+//! finished (`export/edit_list.rs`), and Windows' and Android's readers of
+//! a movie they open ([`Timing`]). ↩️The export's own until 2026-11-17,
+//! when Windows' reader came to need them (card video-frame-count-two-past).
 //!
 //! ⚠️The sound decoder asks the same of a file it reads box by box (native/
 //! audio `start.rs`: `first_sound`, `time_scale`, `sound_edit`) — this
@@ -57,8 +57,8 @@ pub(crate) fn movie_at(path: &CStr, span: Option<(i64, i64, bool)>) -> Option<Sp
 }
 
 /// `movie`'s movie box, whole — None where it has none, or one larger than
-/// [`MOVIE_BOX_READ`]. Read by Windows' reader to find where the pictures
-/// start (`decode/windows.rs`) and by ProRes's for all it says of them
+/// [`MOVIE_BOX_READ`]. Read for when the pictures are shown ([`Timing`])
+/// and by ProRes's reader for all it says of them
 /// (`decode/prores/movie.rs`).
 pub(crate) fn moov_read(movie: &mut Span) -> Option<Vec<u8>> {
     let read_at = |movie: &mut Span, at: u64, out: &mut [u8]| movie.read(at as i64, out) == Some(out.len());
@@ -122,7 +122,6 @@ pub(crate) fn length(bytes: &[u8], header: &Atom) -> Option<u64> {
 pub(crate) struct Edit {
     /// How long it lasts, in ticks of the movie's scale — 0 where the movie
     /// does not say, as one written in fragments does not.
-    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     pub(crate) lasts: u64,
     /// Where in the media it starts, in ticks of the media's own scale: -1
     /// for an empty one.
@@ -168,6 +167,121 @@ pub(crate) fn media_start(moov: &[u8], trak: &Atom) -> Option<i64> {
     edits(moov, trak).iter().map(|edit| edit.starts).find(|&starts| starts >= 0)
 }
 
+pub(crate) fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
+}
+
+/// A full box's entries, after its version, flags and count — `width`
+/// bytes each, as many as it counts and no more than it holds.
+pub(crate) fn entries(bytes: &[u8], table: &Atom, skip: usize, width: usize) -> Option<(usize, Range<usize>)> {
+    let count = u32_at(bytes, table.body + 4 + skip)? as usize;
+    let from = table.body + 8 + skip;
+    let to = from.checked_add(count.checked_mul(width)?)?;
+    (to <= table.end).then_some((count, from..to))
+}
+
+/// The time table's runs: how many samples, and how long each lasts.
+pub(crate) fn times(bytes: &[u8], stts: &Atom) -> Option<Vec<(u32, u32)>> {
+    let (_, at) = entries(bytes, stts, 0, 8)?;
+    bytes[at].chunks_exact(8).map(|run| Some((u32_at(run, 0)?, u32_at(run, 4)?))).collect()
+}
+
+/// The rate its pictures last at: the media's scale over the length most of
+/// its samples last, made as small as it goes — 24000/1001 for 23.976.
+pub(crate) fn rate_of(scale: u32, times: &[(u32, u32)]) -> (i32, i32) {
+    let Some(&(_, lasts)) = times.iter().filter(|run| run.1 > 0).max_by_key(|run| run.0) else { return (0, 0) };
+    let (mut a, mut b) = (scale, lasts);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    let (num, den) = (scale / a, lasts / a);
+    match (i32::try_from(num), i32::try_from(den)) {
+        (Ok(num), Ok(den)) => (num, den),
+        _ => (0, 0),
+    }
+}
+
+/// What a movie's box says of when its pictures are shown — read of the
+/// file itself, for what an OS's own reader does not hand on.
+pub(crate) struct Timing {
+    /// The media's ticks a second.
+    scale: u32,
+    /// The movie's, which its edits' lengths are in; None where its header
+    /// does not read.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    movie_scale: Option<u32>,
+    /// The time table's runs ([`times`]) — none in a movie in fragments.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    times: Vec<(u32, u32)>,
+    /// Its edit, where its list is that one alone and says how long it
+    /// lasts — what nearly every movie with a list has. ⚠️One lasting 0, as
+    /// a movie in fragments says it, says nothing here.
+    edit: Option<Edit>,
+}
+
+impl Timing {
+    /// Of the movie at `path`, or in `span` of it — None where it is not an
+    /// ISO or QuickTime movie, or its box does not read.
+    #[cfg(any(windows, target_os = "android"))]
+    pub(crate) fn of(path: &CStr, span: Option<(i64, i64, bool)>) -> Option<Timing> {
+        Timing::said(&moov_read(&mut movie_at(path, span)?)?)
+    }
+
+    fn said(moov: &[u8]) -> Option<Timing> {
+        let whole = iso_box::atom(moov, 0, moov.len())?;
+        let trak = track(moov, &whole, b"vide")?;
+        let of_the_media = |path: &[&[u8; 4]]| iso_box::find(moov, trak.body, trak.end, path);
+        let mut list = edits(moov, &trak);
+        Some(Timing {
+            scale: scale(moov, &of_the_media(&[b"mdia", b"mdhd"])?)?,
+            movie_scale: iso_box::find(moov, whole.body, whole.end, &[b"mvhd"]).and_then(|mvhd| scale(moov, &mvhd)),
+            times: of_the_media(&[b"mdia", b"minf", b"stbl", b"stts"])
+                .and_then(|stts| times(moov, &stts))
+                .unwrap_or_default(),
+            edit: if list.len() == 1 { list.pop().filter(|edit| edit.lasts != 0) } else { None },
+        })
+    }
+
+    /// Where its one edit says its media starts, in ticks of `per_second`.
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    pub(crate) fn starts(&self, per_second: i64) -> Option<i64> {
+        ticks_of(self.edit.as_ref()?.starts.into(), self.scale, per_second)
+    }
+
+    /// How long its one edit says is shown, in ticks of `per_second`.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub(crate) fn lasts(&self, per_second: i64) -> Option<i64> {
+        ticks_of(self.edit.as_ref()?.lasts.into(), self.movie_scale?, per_second)
+    }
+
+    /// How long the last picture stored lasts, in ticks of `per_second`.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub(crate) fn last_lasts(&self, per_second: i64) -> Option<i64> {
+        ticks_of(self.times.last()?.1.into(), self.scale, per_second)
+    }
+
+    /// The rate its pictures last at ([`rate_of`]) where each lasts as long
+    /// as every other — the last may be held for longer. None of pictures
+    /// timed one by one, as a phone records them: the length most of them
+    /// happen to last is not their rate.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub(crate) fn steady_rate(&self) -> Option<(i32, i32)> {
+        let (&(count, last), before) = self.times.split_last()?;
+        let lasts = before.first().map_or(last, |run| run.1);
+        let steady = before.iter().all(|run| run.1 == lasts)
+            && (last == lasts || count == 1)
+            && (count > 1 || !before.is_empty());
+        let (num, den) = rate_of(self.scale, &[(1, lasts)]);
+        (steady && num > 0 && den > 0).then_some((num, den))
+    }
+}
+
+/// `ticks` of `scale` a second in ticks of `per_second`, to the nearest.
+fn ticks_of(ticks: i128, scale: u32, per_second: i64) -> Option<i64> {
+    let ticks = ticks * i128::from(per_second);
+    i64::try_from((ticks + i128::from(scale / 2)).div_euclid(i128::from(scale))).ok()
+}
+
 /// A file of this checkout's own test fixtures.
 #[cfg(test)]
 pub(crate) fn fixture(name: &str) -> Vec<u8> {
@@ -203,6 +317,54 @@ mod tests {
     #[test]
     fn a_list_that_takes_two_frames_off_says_its_media_starts_there() {
         assert_eq!(pictures_start(&fixture("ladder_two_frames_late.mp4")), Some((1024, 12288)));
+    }
+
+    #[test]
+    fn a_box_says_when_its_pictures_are_shown() {
+        let ladder = Timing::said(moov_of(&fixture("ladder_two_frames_late.mp4"))).expect("its timing");
+        assert_eq!(ladder.starts(12288), Some(1024), "in the media's own ticks");
+        assert_eq!(ladder.starts(1_000_000), Some(83_333), "in µs");
+        assert_eq!(ladder.lasts(1_000_000), Some(1_000_000));
+        assert_eq!(ladder.last_lasts(12288), Some(512));
+        assert_eq!(ladder.last_lasts(1_000_000), Some(41_667), "to the nearest");
+        assert_eq!(ladder.steady_rate(), Some((24, 1)));
+        // The sink writer's: no list on its pictures.
+        let tone = Timing::said(moov_of(&fixture("tone_with_video.mp4"))).expect("its timing");
+        assert_eq!((tone.starts(24000), tone.lasts(24000)), (None, None));
+        assert_eq!((tone.last_lasts(24000), tone.steady_rate()), (Some(1000), Some((24, 1))));
+    }
+
+    #[test]
+    fn only_a_list_of_one_edit_that_says_how_long_it_lasts_is_taken() {
+        // The ladder's own list is one edit: a second, its length, its start.
+        let mut movie = fixture("ladder_two_frames_late.mp4");
+        let list = movie.windows(4).position(|kind| kind == b"elst").expect("its list") + 4;
+        let said = |movie: &[u8]| {
+            let timing = Timing::said(moov_of(movie)).expect("its timing");
+            (timing.starts(12288), timing.lasts(1000))
+        };
+        assert_eq!(said(&movie), (Some(1024), Some(1000)), "LIVENESS: as it is");
+        movie[list + 8..list + 12].copy_from_slice(&0u32.to_be_bytes());
+        assert_eq!(said(&movie), (None, None), "one that does not say how long");
+        movie[list + 8..list + 12].copy_from_slice(&1000u32.to_be_bytes());
+        movie[list + 4..list + 8].copy_from_slice(&0u32.to_be_bytes());
+        assert_eq!(said(&movie), (None, None), "a list of none");
+    }
+
+    #[test]
+    fn a_rate_is_the_tables_only_where_every_picture_lasts_as_long() {
+        let rate = |scale, times: &[(u32, u32)]| {
+            Timing { scale, movie_scale: None, times: times.to_vec(), edit: None }.steady_rate()
+        };
+        assert_eq!(rate(24000, &[(120, 1001)]), Some((24000, 1001)));
+        assert_eq!(rate(12288, &[(60, 512), (60, 512)]), Some((24, 1)), "one length in two runs");
+        assert_eq!(rate(12288, &[(119, 512), (1, 12288)]), Some((24, 1)), "the last held");
+        assert_eq!(rate(12288, &[(1, 512), (1, 9999)]), Some((24, 1)), "two pictures, the last held");
+        assert_eq!(rate(90000, &[(30, 3003), (1, 2990), (30, 3003)]), None, "one picture shorter");
+        assert_eq!(rate(90000, &[(30, 3003), (2, 2990)]), None, "the last two shorter");
+        assert_eq!(rate(1000, &[(1, 10_000)]), None, "one picture has no rate");
+        assert_eq!(rate(1000, &[]), None, "a movie in fragments");
+        assert_eq!(rate(1000, &[(5, 0)]), None, "no length");
     }
 
     // The sink writer's movie has no list on its pictures; its sound's is
