@@ -1541,6 +1541,7 @@ Future<void> main(List<String> args) async {
     exitCode = 2;
     return;
   }
+  runAtIdle();
   exitCode = await inTurn(
     args.join(' '),
     asked: askedSuites(args),

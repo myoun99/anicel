@@ -14,8 +14,8 @@
 # gate runs at Idle, a cargo a session calls by hand did not. At one class
 # they share the machine instead of one starving the other.
 #
-# ⚠️TWO PLACES, NOT THREE: tool/affected_tests.dart asks PowerShell the same
-# for itself (_atIdle · idleArguments) — change both or neither.
+# ⚠️TWO PLACES, NOT THREE: the Dart tools ask Windows the same for themselves
+# (runAtIdle, tool/process_tree.dart) — change both or neither.
 at_idle() {
   command -v powershell.exe >/dev/null 2>&1 || return 0
   local me

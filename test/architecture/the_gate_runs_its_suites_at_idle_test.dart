@@ -1,44 +1,67 @@
 @TestOn('vm')
 library;
 
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../tool/affected_tests.dart' show idleArguments;
+import '../../tool/process_tree.dart' show runAtIdle;
 
-/// 🗣️유저 2026-09-24 「PC 굳히지 말 것」: every suite `affected_tests`
-/// launches runs at Idle, however the tool itself was launched. 🔬2026-10-15:
-/// two runs started straight from a shell, at Normal, starved the user's
-/// release build of its AOT compile for five minutes.
+/// 🗣️유저 2026-09-24 「PC 굳히지 말 것」: every suite `affected_tests` and
+/// `test_queue` launch runs at Idle, however the tool itself was launched.
+/// 🔬2026-10-15: two runs started straight from a shell, at Normal, starved
+/// the user's release build of its AOT compile for five minutes. 2026-12-25:
+/// a suite given to the line by hand ran at Normal beside the Idle ones.
 ///
 /// Windows gives an Idle parent's class to everything it launches, so the
 /// tool lowering ITSELF before it launches anything is the whole of it.
 /// ⛔Not pinned by launching the tool: no test spawns a process
-/// (`tests_do_not_race_the_code_test`). What it asks is pinned here, and
-/// where it asks is read off its source.
+/// (`tests_do_not_race_the_code_test`). What the asking does is pinned here
+/// on the test's own process, and where each asks is read off its source.
 void main() {
-  test('the tool asks for Idle for the process it names', () {
-    expect(idleArguments(4242), [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      "(Get-Process -Id 4242).PriorityClass = 'Idle'",
-    ]);
-  });
+  test('a process that asks runs at Idle from then on', () {
+    // Off Idle first: this suite is run at Idle already, and a call that
+    // asks for nothing would pass.
+    final kernel32 = DynamicLibrary.open('kernel32.dll');
+    final classOf = kernel32
+        .lookupFunction<Uint32 Function(IntPtr), int Function(int)>(
+          'GetPriorityClass',
+        );
+    kernel32
+        .lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>(
+          'SetPriorityClass',
+        )(-1, 0x4000);
+    expect(classOf(-1), 0x4000, reason: 'below Normal');
 
-  test('🚨it asks it for itself, before the first process it starts', () {
-    final source = File('tool/affected_tests.dart').readAsStringSync();
-    final start = source.indexOf('Future<void> main(');
-    final firstProcess = source.indexOf('_repoRoot()', start);
-    expect(start, isNonNegative);
-    expect(firstProcess, greaterThan(start));
-    expect(
-      source.substring(start, firstProcess),
-      contains('_atIdle();'),
-      reason: 'git is the first process the tool starts, and every suite '
-          'comes after it',
-    );
-    expect(source, contains("'powershell.exe', idleArguments(pid)"));
-  });
+    expect(runAtIdle(), isTrue);
+    expect(classOf(-1), 0x40, reason: 'IDLE_PRIORITY_CLASS');
+  }, testOn: 'windows');
+
+  for (final (tool, first, why) in [
+    (
+      'tool/affected_tests.dart',
+      '_repoRoot()',
+      'git is the first process the tool starts, and every suite comes '
+          'after it',
+    ),
+    (
+      'tool/test_queue.dart',
+      'await inTurn(',
+      'what the line is given is started in its turn',
+    ),
+  ]) {
+    test('🚨$tool asks it for itself, before the first process it starts', () {
+      final source = File(tool).readAsStringSync();
+      final start = source.indexOf('Future<void> main(');
+      final firstProcess = source.indexOf(first, start);
+      expect(start, isNonNegative);
+      expect(firstProcess, greaterThan(start));
+      expect(
+        source.substring(start, firstProcess),
+        contains('\n  runAtIdle();'),
+        reason: why,
+      );
+    });
+  }
 }

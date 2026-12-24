@@ -126,6 +126,23 @@ int? endWhatThisStartsWithIt() {
   }
 }
 
+/// Lowers this process to Idle, and with it everything it starts from here
+/// on: Windows gives an Idle parent's class to its children. Off Windows it
+/// lowers nothing. Whether it runs at Idle now.
+///
+/// 🗣️유저 2026-09-24 「PC 굳히지 말 것」: every suite a tool of ours starts
+/// runs at Idle, whoever started the tool. ↩️Each asked for itself, and
+/// test_queue did not: what a session gave the line by hand ran at the
+/// session's Normal, and beside a Normal suite an Idle one waits past 30 s
+/// for the graphics driver (card an-engine-test-waits-30-s-for-the-
+/// adapters-under-load). ↩️Asked of PowerShell till 2026-12-25, a program
+/// started for one call.
+bool runAtIdle() {
+  if (!Platform.isWindows) return false;
+  _setPriorityClass(_thisProcess, _idleClass);
+  return _priorityClass(_thisProcess) == _idleClass;
+}
+
 /// One process of the machine, as [readProcessTable] found it: what it has
 /// committed in [bytes] (the figure the machine runs out of), when it began
 /// in [born], which only ever orders two rows of one table, and the CPU it
@@ -450,6 +467,7 @@ const _snapProcesses = 2;
 const _invalidHandle = -1;
 const _queryLimited = 0x1000;
 const _thisProcess = -1;
+const _idleClass = 0x40;
 const _extendedLimitInformation = 9;
 const _killOnJobClose = 0x2000;
 
@@ -569,6 +587,14 @@ final _memoryInfo = _kernel32
 final _processTimes = _kernel32.lookupFunction<_TimesNative, _TimesDart>(
   'GetProcessTimes',
 );
+final _setPriorityClass = _kernel32
+    .lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>(
+      'SetPriorityClass',
+    );
+final _priorityClass = _kernel32
+    .lookupFunction<Uint32 Function(IntPtr), int Function(int)>(
+      'GetPriorityClass',
+    );
 final _createJob = _kernel32
     .lookupFunction<
       IntPtr Function(Pointer<Void>, Pointer<Utf16>),

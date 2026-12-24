@@ -77,13 +77,13 @@ void main() {
       'sessionInTheMainCheckoutHere(runsFlutter: !listOnly)',
     );
     expect(asksAffected, isNonNegative);
-    expect(asksAffected, lessThan(affected.indexOf('_atIdle();')));
+    expect(asksAffected, lessThan(affected.indexOf('runAtIdle();')));
 
     final queue = mainOf('tool/test_queue.dart');
     final asksQueue = queue.indexOf(
       'sessionInTheMainCheckoutHere(runsFlutter: runsFlutterTest(args))',
     );
     expect(asksQueue, isNonNegative);
-    expect(asksQueue, lessThan(queue.indexOf('await inTurn(')));
+    expect(asksQueue, lessThan(queue.indexOf('runAtIdle();')));
   });
 }
