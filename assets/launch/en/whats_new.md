@@ -48,3 +48,4 @@
 - With a phone held upright, the preview now stands above in the import window and in "Fit the paper", and the list and settings below take the full width. They used to sit beside the preview and were too narrow.
 - Pasting camera keys while on the conte panel's transition row now puts them in their place in that cut. From the second cut on, they used to land past the cut's end.
 - With a phone or tablet held upright, the export window now has its preview above and its settings below, in sight together. On a phone, only the left of the preview used to show, and you had to scroll sideways to the settings.
+- When the computer is very busy, the app no longer says that the graphics device has stopped and asks you to restart. It took a slow answer for a stopped device.

@@ -48,3 +48,4 @@
 - Avec un téléphone tenu à la verticale, l'aperçu se place en haut dans la fenêtre d'importation et dans « Ajuster le papier », et la liste et les réglages occupent toute la largeur en dessous. Placés à côté de l'aperçu, ils étaient trop étroits.
 - Coller des clés de caméra depuis la ligne de transition du panneau Conte les place maintenant au bon endroit du plan. À partir du deuxième plan, elles se retrouvaient après la fin du plan.
 - Avec un téléphone ou une tablette à la verticale, la fenêtre d'export place l'aperçu en haut et les réglages en dessous, visibles ensemble. Sur un téléphone, seule la gauche de l'aperçu s'affichait, et il fallait faire défiler vers le côté pour voir les réglages.
+- Quand l'appareil est très occupé, l'application n'annonce plus que le périphérique graphique s'est arrêté et ne demande plus de redémarrer. Elle prenait une réponse lente pour un arrêt.
