@@ -47,6 +47,11 @@ BitmapSurface aPictureKeptNowhere(BitmapSurface ink) {
   return picture;
 }
 
+/// What the read of such a picture throws.
+final Matcher throwsKeptNowhere = throwsA(
+  isA<CelUnreadableNow>().having((miss) => miss.why, 'why', CelReadMiss.gone),
+);
+
 /// [body] run with what the app reports collected: a picture that would not
 /// read is the pictures' to report ([CelUnreadableNow]) — anything else
 /// reported fails, and so does one that came out of a paint: the framework

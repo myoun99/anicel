@@ -20,6 +20,7 @@ import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 
+import '../helpers/a_picture_kept_nowhere.dart';
 import '../helpers/a_room_that_refuses.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
@@ -541,7 +542,7 @@ void main() {
       }, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
       expect(store.isCelFileBacked(key('f')), isTrue, reason: '⛔premise');
 
-      expect(() => tile.pixels, throwsStateError);
+      expect(() => tile.pixels, throwsKeptNowhere);
     });
 
     test('what was held ahead goes as the engine\'s tiles rest, no edit '
