@@ -32,17 +32,32 @@ struct WayPass {
 
 // Whether the pass reads anything at `p` along `line`: past the picture
 // nothing, where its edge has it so.
+//
+// 🚨WHAT IT ANSWERS IS SELECTED BY, NEVER BRANCHED ON, AND IT HAS NO `&&`
+// AND NO `||` ITSELF, which are branches too (board
+// a-box-blur-and-minimax-lay-wrong-pixels-on-the-galaxy, 검증/메인PC
+// 12-25): a tap that left at once where there was nothing to read — `if
+// (!way_reads(line, p)) { return vec4<u32>(0u); }` — read nothing for the
+// rest of its loop on the Galaxy Tab's Adreno once its loop's first turn
+// had left so, inside the picture as well: a box of a part of a pixel lost
+// the pixel before it all along the run a line begins with. The pixel is
+// read whatever this says (`way_place` has one to read), and set aside.
+// `ways_tests.rs` reads this file for the branch.
 fn way_reads(line: i32, p: i32) -> bool {
-  return way_.edge != EDGE_NOTHING
-    || (p >= way_.edge_first && p < way_.edge_end
-      && line >= way_.cross_first && line < way_.cross_end);
+  let at = vec2<i32>(p, line);
+  let first = vec2<i32>(way_.edge_first, way_.cross_first);
+  let end = vec2<i32>(way_.edge_end, way_.cross_end);
+  return (way_.edge != EDGE_NOTHING) | (all(at >= first) & all(at < end));
 }
 
 // Where the pixel the pass reads at `p` along `line` lies: past the picture,
-// as its edge has it (edge.wgsl).
+// as its edge has it (edge.wgsl) — the nearest inside where that is nothing,
+// which a pass's source holds as it does where that repeats (ways.rs's
+// `read`).
 fn way_place(line: i32, p: i32) -> vec2<i32> {
-  let at = edge_at(p, way_.edge_first, way_.edge_end, way_.edge);
-  let across = edge_at(line, way_.cross_first, way_.cross_end, way_.edge);
+  let edge = select(way_.edge, EDGE_REPEAT, way_.edge == EDGE_NOTHING);
+  let at = edge_at(p, way_.edge_first, way_.edge_end, edge);
+  let across = edge_at(line, way_.cross_first, way_.cross_end, edge);
   if (way_.down == 1u) {
     return vec2<i32>(across, at);
   }
@@ -51,11 +66,8 @@ fn way_place(line: i32, p: i32) -> vec2<i32> {
 
 // The pixel the pass reads at `p` along `line`.
 fn way_tap(line: i32, p: i32) -> vec4<u32> {
-  if (!way_reads(line, p)) {
-    return vec4<u32>(0u);
-  }
   let place = way_place(line, p);
-  return held_read(place.x, place.y);
+  return select(vec4<u32>(0u), held_read(place.x, place.y), way_reads(line, p));
 }
 
 // Puts `pixel` at `p` along `line`.
