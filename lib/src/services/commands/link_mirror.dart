@@ -548,6 +548,9 @@ int? _placeOfFirst(Iterable<CutId> earlier, List<CutId> siblings) {
 List<CutId> linkedSiblingsOf(Cut cut, Project project) {
   final registry = project.linkRegistry;
   final cutId = cut.id;
+  if (!registry.linksARowOf(cutId)) {
+    return const [];
+  }
   var linkedLayerCount = 0;
   final counterpartsByCut = <CutId, int>{};
   for (final layer in cut.layers) {
@@ -569,9 +572,6 @@ List<CutId> linkedSiblingsOf(Cut cut, Project project) {
     for (final target in cutsWithCounterpart) {
       counterpartsByCut[target] = (counterpartsByCut[target] ?? 0) + 1;
     }
-  }
-  if (linkedLayerCount == 0) {
-    return const [];
   }
   return [
     for (final entry in counterpartsByCut.entries)

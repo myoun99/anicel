@@ -92,10 +92,7 @@ Map<CutId, List<StoryboardCoverageCell>> storyboardCellsByCut(
 /// cut you stand on parts around (`storyboardCutWashOn`).
 List<StoryboardCoverageCell> storyboardCellsOf(
   StoryboardTimelineLayoutEntry entry,
-) => storyboardCoverageCells(
-  timeline: storyboardLayerForCut(entry.cut)?.timeline,
-  cutDuration: entry.duration,
-);
+) => contePanelsOf(entry.cut);
 
 /// THE TRACK'S CONTE ROW AS IT IS DRAWN (I-73, 유저 2026-10-08: 「v행 아래에
 /// 콘티행 만들어서 거기서」 · 「콘티행도 동일하게 하고싶으니까」): the cuts'
@@ -459,13 +456,8 @@ List<ConteWordsBlock> _conteWordsBlocksOf(
   Layer base,
 ) {
   final conteStart = storyboardConteStart(base.timeline);
-  final cells = storyboardCoverageCells(
-    timeline: base.timeline,
-    cutDuration: entry.cut.duration,
-    conteStart: conteStart,
-  );
   return [
-    for (final (index, cell) in cells.indexed)
+    for (final (index, cell) in contePanelsOf(entry.cut).indexed)
       if (cell.frameId != null)
         (
           cutId: entry.cutId,

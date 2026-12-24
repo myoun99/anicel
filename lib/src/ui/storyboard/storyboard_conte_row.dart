@@ -868,7 +868,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
 /// stands big (I-187), and there they keep to its bands again ([gripBand],
 /// F-667).
 class _StoryboardPanelEdges extends StatelessWidget {
-  const _StoryboardPanelEdges({
+  _StoryboardPanelEdges({
     required this.trackId,
     required this.seat,
     required this.scope,
@@ -915,7 +915,7 @@ class _StoryboardPanelEdges extends StatelessWidget {
   /// The edges as the row's cells draw them with their paper (F-604):
   /// where this layer stands them, in the inks it tells.
   TimelineRowPaperGrips get paperGrips => TimelineRowPaperGrips(
-    resolver: _resolver(_grips()),
+    resolver: _resolver,
     state: paperGripState,
     gripGround: _ground,
     gripRow: row,
@@ -925,33 +925,33 @@ class _StoryboardPanelEdges extends StatelessWidget {
   /// colour label (⑲) — the ground law reads their ink off it.
   Color get _ground => layerMarkColor(row.layer.mark);
 
-  /// Where [grips] stand on the row.
-  TimelineRowChromeResolver _resolver(List<_StoryboardStripGrip> grips) =>
-      TimelineRowChromeResolver(
-        gripBlocks: [
-          for (var index = 0; index < grips.length; index += 1)
-            (
-              ordinal: index,
-              startIndex: grips[index].startFrame,
-              endIndexExclusive: grips[index].endFrameExclusive,
-              startGrip: grips[index].startGrip,
-              endGrip: grips[index].endGrip,
-            ),
-        ],
-        gripIdScope: trackConteRowId(trackId, seat: seat).value,
-        layer: null,
-        baseLayer: null,
-        // I-44: the chrome stands on the block's PAPER — the row short of
-        // its seam — so the edge triangles sit in the paper's own corners.
-        crossAxisExtent: timelineRowPaperExtent(height),
-        axis: Axis.horizontal,
-        includeRunEdges: false,
-        gripBand: gripBand,
-      );
+  /// Where the [_grips] stand on the row — one for the cells that draw them
+  /// and the layer that takes their pointer.
+  late final TimelineRowChromeResolver _resolver = TimelineRowChromeResolver(
+    gripBlocks: [
+      for (final (index, grip) in _grips.indexed)
+        (
+          ordinal: index,
+          startIndex: grip.startFrame,
+          endIndexExclusive: grip.endFrameExclusive,
+          startGrip: grip.startGrip,
+          endGrip: grip.endGrip,
+        ),
+    ],
+    gripIdScope: trackConteRowId(trackId, seat: seat).value,
+    layer: null,
+    baseLayer: null,
+    // I-44: the chrome stands on the block's PAPER — the row short of
+    // its seam — so the edge triangles sit in the paper's own corners.
+    crossAxisExtent: timelineRowPaperExtent(height),
+    axis: Axis.horizontal,
+    includeRunEdges: false,
+    gripBand: gripBand,
+  );
 
   /// One entry per block of the row, in track order — what the edit chrome
   /// hangs its grips on.
-  List<_StoryboardStripGrip> _grips() => [
+  late final List<_StoryboardStripGrip> _grips = [
     for (final entry in layoutEntries)
       ...seat == 0 ? _panelGrips(entry) : _riderGrips(entry),
   ];
@@ -971,63 +971,56 @@ class _StoryboardPanelEdges extends StatelessWidget {
   /// the cut's HEAD and a back grip off its TAIL, so the two edges of one
   /// boundary name two edits.
   ///
-  /// An inner trailing edge needs its panel's own TIMELINE key (the block
-  /// its comma resizes), which the coverage cell cannot answer — the first
-  /// cell's startIndex is clamped to 0 whatever its key says — so the keys
-  /// are read off the row alongside the cells.
-  List<_StoryboardStripGrip> _panelGrips(StoryboardTimelineLayoutEntry entry) {
-    final layer = storyboardLayerForCut(entry.cut);
-    if (layer == null) {
-      return const [];
-    }
-    final cells = storyboardCoverageCells(
-      timeline: layer.timeline,
-      cutDuration: entry.duration,
-    );
-    final keys = storyboardDivisionKeys(
-      timeline: layer.timeline,
-      cutDuration: entry.duration,
-    );
-    return [
-      for (var index = 0; index < cells.length; index += 1)
+  List<_StoryboardStripGrip> _panelGrips(
+    StoryboardTimelineLayoutEntry entry,
+  ) => [
+    if (storyboardLayerForCut(entry.cut) != null)
+      for (final (index, cell) in contePanelsOf(entry.cut).indexed)
         (
-          startFrame: entry.startFrame + cells[index].startIndex,
-          endFrameExclusive: entry.startFrame + cells[index].endIndexExclusive,
+          startFrame: entry.startFrame + cell.startIndex,
+          endFrameExclusive: entry.startFrame + cell.endIndexExclusive,
           startGrip: true,
           endGrip: true,
-          begin: _panelEdge(
-            entry.cutId,
-            panelIndex: index,
-            commaBlockKey: index == cells.length - 1 || index >= keys.length
-                ? null
-                : keys[index],
-          ),
+          begin: (edge) => _beginPanelEdge(entry.cut, index, edge),
         ),
-    ];
-  }
+  ];
 
-  /// What a grip on the panel at [panelIndex] of [cutId] begins.
+  /// What a grip on the panel at [panelIndex] of [cut] begins.
   ///
   /// [panelIndex] is the panel's CUT-LOCAL ordinal: a leading grip is the
   /// same verb whatever the ordinal — the cut's lead edge, with this panel
   /// the one that gives up the commas — and the ordinal is what tells the
-  /// session WHICH panel that is. [commaBlockKey] is the CUT-LOCAL timeline
-  /// key of the block the trailing edge comma-resizes, or null when that
-  /// edge is the cut's own length instead (the last panel — it goes through
-  /// the cut-edge begin).
+  /// session WHICH panel that is. An inner trailing edge comma-resizes its
+  /// panel's block ([_commaBlockKeyOf]); the last one is the cut's own
+  /// length, and goes through the cut-edge begin.
   ///
   /// R10 R4: no impersonation. A grip reports the edge it IS, and the rule
   /// that decides what moves lives one layer down, in the session — which
   /// is where the "a front edge inside a cut is really the previous back
   /// edge" trick belonged all along.
-  bool Function(TimelineBlockEdge edge) _panelEdge(
-    CutId cutId, {
-    required int panelIndex,
-    required int? commaBlockKey,
-  }) =>
-      (edge) => edge == TimelineBlockEdge.start || commaBlockKey == null
-      ? stripEdges.onCutEdgeBegin(cutId, edge, panelIndex)
-      : stripEdges.onCommaBegin(cutId, commaBlockKey);
+  bool _beginPanelEdge(Cut cut, int panelIndex, TimelineBlockEdge edge) {
+    final block = edge == TimelineBlockEdge.start
+        ? null
+        : _commaBlockKeyOf(cut, panelIndex);
+    return block == null
+        ? stripEdges.onCutEdgeBegin(cut.id, edge, panelIndex)
+        : stripEdges.onCommaBegin(cut.id, block);
+  }
+
+  /// The CUT-LOCAL timeline key of the block the panel at [panelIndex] of
+  /// [cut] is, or null on the cut's last panel. Read off the row: the
+  /// coverage cell cannot answer it — the first cell's startIndex is
+  /// clamped to 0 whatever its key says.
+  int? _commaBlockKeyOf(Cut cut, int panelIndex) {
+    final keys = storyboardDivisionKeys(
+      timeline: storyboardLayerForCut(cut)?.timeline,
+      cutDuration: cut.duration,
+    );
+    return panelIndex == contePanelsOf(cut).length - 1 ||
+            panelIndex >= keys.length
+        ? null
+        : keys[panelIndex];
+  }
 
   /// The blocks of [entry]'s row at this seat — its own stored ones, as the
   /// timeline's row hangs them ([timelineLayerGripBlocks]) — where the strip
@@ -1072,7 +1065,7 @@ class _StoryboardPanelEdges extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final grips = _grips();
+    final grips = _grips;
     return TimelineRowEditChromeLayer(
       paintName: 'storyboard-edit-chrome-$scope',
       gripGround: _ground,
@@ -1086,7 +1079,7 @@ class _StoryboardPanelEdges extends StatelessWidget {
       // No layer: these blocks are rows of many cuts, and the row has no
       // run edges for a LayerId to name.
       layerId: null,
-      resolver: _resolver(grips),
+      resolver: _resolver,
       geometry: frameGeometry,
       axis: Axis.horizontal,
       // The row closes the identity in, by ordinal — the grip hooks

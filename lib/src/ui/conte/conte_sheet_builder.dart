@@ -11,12 +11,14 @@ import '../../models/camera_moves.dart'
     show CameraMove, cameraMoves, cameraMovesRunTogether;
 import '../../models/camera_work_marks.dart'
     show CameraKeyRole, cameraKeyLabel;
+import '../../models/conte_group.dart' show contePanelsOf;
 import '../../models/conte/conte_camera_lines.dart';
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/cut.dart';
 import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
+import '../../models/frame.dart';
 import '../../models/key_range_move.dart' show transformKeyAgreedNames;
 import '../../models/layer.dart';
 import '../../models/layer_mark.dart';
@@ -26,7 +28,6 @@ import '../../models/sheet_fixed_lines.dart';
 import '../../models/timesheet_document.dart' show SheetPages;
 import '../../models/storyboard_coverage.dart';
 import '../../models/timeline_coverage.dart';
-import '../../models/track_frame_range.dart' show frameRangesOverlap;
 import '../../models/track.dart';
 import '../../models/track_id.dart';
 import '../../models/track_transitions.dart'
@@ -47,7 +48,7 @@ import '../../services/commands/link_mirror.dart'
     show LinkedCutGroups;
 import '../storyboard_layer_policy.dart';
 import '../text/dialogue_fit_layout.dart'
-    show dialogueGlyphSlots, dialogueGlyphsShownIn;
+    show DialogueGlyphSlot, dialogueGlyphSlots, dialogueGlyphsShownIn;
 import '../../models/storyboard_timeline_layout.dart';
 
 /// The words a paper form writes its fixed lines in, the conte's and the
@@ -69,14 +70,7 @@ typedef PaperWords = ({String ol, String wholeCut});
 ConteSheetSource buildConteSheetSource(Project project, {PaperWords? words}) {
   final written = words ?? _programsWords();
   final layout = buildStoryboardTimelineLayout(project);
-  final cellsOf = [
-    for (final entry in layout)
-      storyboardCoverageCells(
-        timeline: storyboardLayerForCut(entry.cut)?.timeline,
-        cutDuration: entry.cut.duration,
-      ),
-  ];
-  final panels = _panelsOnTheirTracks(layout, cellsOf);
+  final panels = _panelsOnTheirTracks(layout);
   final groups = LinkedCutGroups(project);
   final transitions = _transitionsOf(project, olWord: written.ol);
   final noriShiro = transitionHandlesByCut(project);
@@ -88,17 +82,15 @@ ConteSheetSource buildConteSheetSource(Project project, {PaperWords? words}) {
     cuts.add(
       _cutSource(
         entry,
-        cells: cellsOf[index],
         dialogue: _dialogueOf(track, (
           id: entry.cut.id,
           start: entry.startFrame,
           panels: panels[index],
         )),
         transitions: _transitionsWrittenOn(
-          entry,
-          cellsOf[index].length,
+          entry.cut,
+          contePanelsOf(entry.cut).length,
           transitions[track.id]!,
-          project,
           olWrittenOn: _OlWrittenOn.theCutItLeaves,
         ),
         linkedCuts: _othersOfItsGroup(entry.cut, groups),
@@ -194,10 +186,9 @@ List<SheetFixedLines> sheetPageFixedLines(
     // (`SheetFixedLines.runOnIn`, F-632).
     cameraLinesOf: (page) => page == 0 ? cameraLines : const [],
     transitions: _transitionsWrittenOn(
-      entry,
+      cut,
       pages.count,
       _transitionsOf(project, olWord: words.ol)[entry.trackId]!,
-      project,
       olWrittenOn: _OlWrittenOn.bothItsCuts,
     ),
     transitionLineOf: (event) => sheetTransitionLine(event, defById: defById),
@@ -268,7 +259,6 @@ List<int> contePageHeadsOf(Project project, {required double aspect}) {
 
 ConteCutSource _cutSource(
   StoryboardTimelineLayoutEntry entry, {
-  required List<StoryboardCoverageCell> cells,
   required List<ConteDialogueLine> dialogue,
   required _CutTransitions transitions,
   required List<String> linkedCuts,
@@ -276,6 +266,7 @@ ConteCutSource _cutSource(
   required CutTransitionHandles noriShiro,
   required String wholeCut,
 }) {
+  final cells = contePanelsOf(entry.cut);
   final page = (
     drawnFrames: drawnFrameCountOf(entry.cut, noriShiro),
     wholeCut: wholeCut,
@@ -423,32 +414,85 @@ List<_CellCamera> _cellCamerasOf(
   ];
 }
 
-/// A track's transition row named by its cuts, as the sheet prints it
-/// (`transitionRowNamedByItsCuts`), and its cuts on its axis.
-typedef _TrackTransitions = ({
-  Layer row,
-  List<({Cut cut, int startFrame, int endFrame})> placed,
-});
+/// Where a cut writes a transition of its track: at the end it leaves by or
+/// the head it is entered by, for an O.L ([transitionCutsJoined]), and on
+/// its head or its tail, for a fade.
+enum _WrittenAt { leaving, entering, head, tail }
+
+typedef _TransitionOnACut = ({_WrittenAt at, InstructionEvent event});
+
+/// A track's transitions by the cuts that write them, each cut's in the
+/// order they start, named as the sheet prints them
+/// ([transitionRowNamedByItsCuts]).
+///
+/// 🔬Laid out once for the track, and a cut asks for its own. ↩️Each cut
+/// read every transition of its track, and for an O.L every cut of it: a
+/// 1500-cut film with an O.L to every ten cuts spent 2.1 s on every write
+/// while its conte paper was open (test VM, 2026-12-24, card
+/// a-cut-hand-still-walks-every-cut-of-a-long-film).
+typedef _TrackTransitions = Map<CutId, List<_TransitionOnACut>>;
 
 /// Each of [project]'s tracks' transitions ([_TrackTransitions]), by track.
 Map<TrackId, _TrackTransitions> _transitionsOf(
   Project project, {
   required String olWord,
+}) => {
+  for (final track in project.tracks)
+    track.id: _transitionsByCut(track, project, olWord: olWord),
+};
+
+/// [track]'s transitions on the cuts that write them: an O.L on the two it
+/// joins, and a fade, which only applies inside its own cut
+/// ([oneSidedSpanAppliesToCut]), on the end of the cut its side says.
+_TrackTransitions _transitionsByCut(
+  Track track,
+  Project project, {
+  required String olWord,
 }) {
-  final byTrack = <TrackId, _TrackTransitions>{};
-  for (final track in project.tracks) {
-    final placed = cutSpansOf(track).toList();
-    byTrack[track.id] = (
-      row: transitionRowNamedByItsCuts(
-        row: track.transitionLayer,
-        cuts: placed,
-        vocabulary: project.cameraInstructions,
-        olWord: olWord,
-      ),
-      placed: placed,
-    );
+  final placed = cutSpansOf(track).toList();
+  final vocabulary = project.cameraInstructions;
+  final row = transitionRowNamedByItsCuts(
+    row: track.transitionLayer,
+    cuts: placed,
+    vocabulary: vocabulary,
+    olWord: olWord,
+  );
+  final byCut = <CutId, List<_TransitionOnACut>>{};
+  for (final entry in row.instructions.entries) {
+    void writes(Cut cut, _WrittenAt at) =>
+        (byCut[cut.id] ??= []).add((at: at, event: entry.value));
+    final span = transitionSpanOfEvent(entry, vocabulary);
+    final sides = transitionSidesOf(span.mark);
+    if (sides == TransitionSides.both) {
+      final (:leaving, :entering) = transitionCutsJoined(
+        placed,
+        start: span.start,
+        end: span.start + span.length,
+      );
+      if (leaving != null) {
+        writes(leaving, _WrittenAt.leaving);
+      }
+      // One cut lying whole inside the O.L is left by it and entered by it:
+      // it writes it once, where it leaves.
+      if (entering != null && entering.id != leaving?.id) {
+        writes(entering, _WrittenAt.entering);
+      }
+      continue;
+    }
+    for (final (:cut, :startFrame, :endFrame) in placed) {
+      if (oneSidedSpanAppliesToCut(
+        span: span,
+        cutStart: startFrame,
+        cutEnd: endFrame,
+      )) {
+        writes(
+          cut,
+          sides == TransitionSides.fadesIn ? _WrittenAt.head : _WrittenAt.tail,
+        );
+      }
+    }
   }
-  return byTrack;
+  return byCut;
 }
 
 /// Which of the two cuts an O.L joins ([transitionCutsJoined]) write it on
@@ -474,11 +518,10 @@ typedef _CutTransitions = ({
   List<InstructionEvent> tail,
 });
 
-/// The transitions [track] writes on [entry]'s [stretches] — its conte cells
-/// or its sheet's pages (I-93-Q1) — in the order they start (the row keeps
-/// its spans so): an O.L on the cuts [olWrittenOn] says ([_OlWrittenOn]),
-/// and a fade, which only applies inside its own cut
-/// ([oneSidedSpanAppliesToCut]), on the end of the cut its side says.
+/// The transitions [track] writes on [cut]'s [stretches] — its conte cells
+/// or its sheet's pages (I-93-Q1) — in the order they start: an O.L on the
+/// cuts [olWrittenOn] says ([_OlWrittenOn]), and a fade on the end of the
+/// cut its side says.
 ///
 /// 🗣️F-540 (유저 2026-11-02): 「FI나 FO같은건 컷 앞이랑 뒤에 고정적으로
 /// 붙는것임」. ⚠️Mine: W.I and W.O with them, and a fade that starts inside
@@ -487,10 +530,9 @@ typedef _CutTransitions = ({
 /// ⚠️Mine: an O.L out of a gap leaves no cut, so no conte writes it — the
 /// sheet of the cut it enters does ([_OlWrittenOn.bothItsCuts]).
 _CutTransitions _transitionsWrittenOn(
-  StoryboardTimelineLayoutEntry entry,
+  Cut cut,
   int stretches,
-  _TrackTransitions track,
-  Project project, {
+  _TrackTransitions track, {
   required _OlWrittenOn olWrittenOn,
 }) {
   final lines = (
@@ -503,32 +545,19 @@ _CutTransitions _transitionsWrittenOn(
   if (stretches == 0) {
     return lines;
   }
-  for (final entryOfRow in track.row.instructions.entries) {
-    final span = transitionSpanOfEvent(entryOfRow, project.cameraInstructions);
-    final onCut = switch (transitionSidesOf(span.mark)) {
-      TransitionSides.both => switch (transitionCutsJoined(
-        track.placed,
-        start: span.start,
-        end: span.start + span.length,
-      )) {
-        (leaving: Cut(:final id), entering: _) when id == entry.cutId =>
-          lines.joins.last,
-        (leaving: _, entering: Cut(:final id))
-            when id == entry.cutId &&
-                olWrittenOn == _OlWrittenOn.bothItsCuts =>
-          lines.joins.first,
-        _ => null,
-      },
-      final sides
-          when oneSidedSpanAppliesToCut(
-            span: span,
-            cutStart: entry.startFrame,
-            cutEnd: entry.endFrame,
-          ) =>
-        sides == TransitionSides.fadesIn ? lines.head : lines.tail,
-      _ => null,
-    };
-    onCut?.add(entryOfRow.value);
+  for (final (:at, :event) in track[cut.id] ?? const <_TransitionOnACut>[]) {
+    switch (at) {
+      case _WrittenAt.leaving:
+        lines.joins.last.add(event);
+      case _WrittenAt.entering:
+        if (olWrittenOn == _OlWrittenOn.bothItsCuts) {
+          lines.joins.first.add(event);
+        }
+      case _WrittenAt.head:
+        lines.head.add(event);
+      case _WrittenAt.tail:
+        lines.tail.add(event);
+    }
   }
   return lines;
 }
@@ -716,17 +745,16 @@ typedef _Panel = ({_FrameSpan span, _Neighbour? before, _Neighbour? after});
 /// starts on, and its panels.
 typedef _CutPanels = ({CutId id, int start, List<_Panel> panels});
 
-/// The panels of each cut of [layout] on its track's frames, cells
-/// [cellsOf] — a cut's first panel stands next to the one before it on the
-/// track, in the cut before.
+/// The panels of each cut of [layout] on its track's frames
+/// ([contePanelsOf]) — a cut's first panel stands next to the one before it
+/// on the track, in the cut before.
 List<List<_Panel>> _panelsOnTheirTracks(
   List<StoryboardTimelineLayoutEntry> layout,
-  List<List<StoryboardCoverageCell>> cellsOf,
 ) {
   // Every panel in the order the layout lays them, track by track.
   final all = [
     for (final (cut, entry) in layout.indexed)
-      for (final cell in cellsOf[cut])
+      for (final cell in contePanelsOf(entry.cut))
         (
           cut: cut,
           track: entry.trackId,
@@ -789,16 +817,46 @@ List<ConteDialogueLine> _dialogueOf(Track track, _CutPanels cut) {
   return [
     for (final layer in track.seLayers)
       if (layerPrintsSheetLines(layer))
-        for (final block in drawingBlocks(layer.timeline))
-          if (frameRangesOverlap(
-            block.startIndex,
-            block.endIndexExclusive,
-            cut.panels.first.span.start,
-            cut.panels.last.span.end,
-          ))
-            ..._partsOf(layer, block, cut, CutEdges.of(track.cuts)),
+        for (final block in drawingBlocksOver(
+          layer.timeline,
+          start: cut.panels.first.span.start,
+          endExclusive: cut.panels.last.span.end,
+        ))
+          ..._partsOf(layer, block, cut, CutEdges.of(track.cuts)),
   ]..sort((a, b) => a.startFrame.compareTo(b.startFrame));
 }
+
+/// A line over its whole block: its glyphs, and where each stands.
+typedef _LaidLine = ({List<String> glyphs, List<DialogueGlyphSlot> slots});
+
+/// [frame]'s line laid over a block of [frames], shared out at the cut
+/// [edges] inside it — kept on the frame, which an edit elsewhere in the
+/// film leaves the object it was: the book is laid at every write, and every
+/// line of the film with it.
+_LaidLine _lineLaid(
+  Frame frame, {
+  required int frames,
+  required List<int> edges,
+}) => _linesLaid.resolve(frame, (frames: frames, edges: edges), () {
+  final glyphs = (frame.name ?? '').characters.toList(growable: false);
+  return (
+    glyphs: glyphs,
+    slots: dialogueGlyphSlots(
+      glyphCount: glyphs.length,
+      frames: frames,
+      mainExtent: frames.toDouble(),
+      spacing: frame.seSpacing,
+      edges: edges,
+    ),
+  );
+});
+
+final SignedMemo<({int frames, List<int> edges}), _LaidLine> _linesLaid =
+    SignedMemo(
+      'conte lines laid',
+      same: (kept, asked) =>
+          kept.frames == asked.frames && listEquals(kept.edges, asked.edges),
+    );
 
 /// What [cut]'s panels write of the line [block] of [layer] carries — each
 /// the glyphs whose frame it holds, at the frame its first one stands on:
@@ -811,17 +869,17 @@ Iterable<ConteDialogueLine> _partsOf(
   CutEdges cutEdges,
 ) sync* {
   final frame = layer.frameById(block.frameId);
-  final glyphs = (frame?.name ?? '').characters.toList(growable: false);
-  if (frame == null || glyphs.isEmpty) {
+  if (frame == null) {
     return;
   }
-  final slots = dialogueGlyphSlots(
-    glyphCount: glyphs.length,
+  final (:glyphs, :slots) = _lineLaid(
+    frame,
     frames: block.length,
-    mainExtent: block.length.toDouble(),
-    spacing: frame.seSpacing,
     edges: cutEdges.within(block.startIndex, block.endIndexExclusive),
   );
+  if (glyphs.isEmpty) {
+    return;
+  }
   final delivery = frame.seTypes.inCut(cut.id);
 
   /// The glyphs [span] holds, or null where none of them shows.

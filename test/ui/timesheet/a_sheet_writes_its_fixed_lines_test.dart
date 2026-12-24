@@ -395,6 +395,35 @@ void main() {
         isEmpty,
       );
     });
+
+    test('a cut lying whole inside the O.L is both its cuts, and writes it '
+        'once — on its last page, where it is left', () {
+      final bare = Track(
+        id: track,
+        name: 'Video',
+        cuts: [
+          cutNamed('1', cells: const [4]).copyWith(leadingGapFrames: 10),
+        ],
+      );
+      final inside = Project(
+        id: const ProjectId('sheet-inside'),
+        name: 'Sheet inside',
+        createdAt: DateTime.utc(2026, 12, 24),
+        tracks: [
+          bare.copyWith(
+            transitionLayer: bare.transitionLayer.copyWith(
+              instructions: {
+                8: const InstructionEvent(instructionId: 'ol', length: 10),
+              },
+            ),
+          ),
+        ],
+      );
+      expect(pagesOf(inside, 0, 2), [
+        <String>[],
+        ['c1 × c1 カットO.L'],
+      ]);
+    });
   });
 
   group('🎯(全尺): a move from the cut\'s first frame to its last', () {

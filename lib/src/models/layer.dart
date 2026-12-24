@@ -367,14 +367,14 @@ class Layer {
     return spans ?? _storedInstructions;
   }
 
-  Frame? frameById(FrameId id) {
-    for (final frame in frames) {
-      if (frame.id == id) {
-        return frame;
-      }
-    }
-    return null;
-  }
+  /// The frame of [frames] that wears [id] — the first, were two to.
+  Frame? frameById(FrameId id) => _framesById[id];
+
+  /// [frames] by their ids, read once: a film's sound row holds a frame to
+  /// every line, and its readers ask for each. ↩️Each ask walked [frames].
+  late final Map<FrameId, Frame> _framesById = {
+    for (final frame in frames.reversed) frame.id: frame,
+  };
 
   Layer copyWith({
     LayerId? id,

@@ -274,8 +274,7 @@ import 'timeline/timeline_frame_range_gesture.dart'
         TimelineLaneRangeCallbacks,
         TimelineLaneRangeHooks,
         TimelineRangeGestureCallbacks;
-import '../models/storyboard_coverage.dart'
-    show storyboardCoverageCells, storyboardDivisionKeys;
+import '../models/storyboard_coverage.dart' show storyboardDivisionKeys;
 import '../models/timeline_frame_range.dart'
     show TimelineFrameRangeSelection, TimelineLaneSelection, standingUnitOnRow;
 import '../models/timeline_row_address.dart'

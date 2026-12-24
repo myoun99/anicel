@@ -194,6 +194,24 @@ List<TimelineDrawingBlock> drawingBlocks(
   ];
 }
 
+/// The drawing blocks showing on any frame of `[start, endExclusive)`, in
+/// start order — found by the keys, not by walking the row: a film's sound
+/// row holds a block to every line, and its conte asks a cut at a time.
+List<TimelineDrawingBlock> drawingBlocksOver(
+  SplayTreeMap<int, TimelineExposure> timeline, {
+  required int start,
+  required int endExclusive,
+}) => [
+  for (
+    var block =
+        coveringDrawingBlockAt(timeline, start) ??
+        nextDrawingBlockAfter(timeline, start);
+    block != null && block.startIndex < endExclusive;
+    block = nextDrawingBlockAfter(timeline, block.startIndex)
+  )
+    block,
+];
+
 /// Validates the coverage invariant: drawing blocks must not overlap the
 /// next drawing start. Throws [ArgumentError] on violation.
 void validateTimelineCoverage(SplayTreeMap<int, TimelineExposure> timeline) {

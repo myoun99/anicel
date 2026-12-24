@@ -71,6 +71,9 @@ String writtenCutName(Cut cut) => 'c${cut.name}';
 /// crosses — the crossing test [transitionSpanFires] makes for a cut's
 /// boundaries. The ends an O.L is named by, and the cut the conte writes
 /// it on (I-93-Q1).
+///
+/// [placed] is a track's cuts in its order: past one that starts at the
+/// span's end, none is crossed.
 ({Cut? leaving, Cut? entering}) transitionCutsJoined(
   List<({Cut cut, int startFrame, int endFrame})> placed, {
   required int start,
@@ -79,6 +82,9 @@ String writtenCutName(Cut cut) => 'c${cut.name}';
   Cut? leaving;
   Cut? entering;
   for (final cut in placed) {
+    if (cut.startFrame >= end) {
+      break;
+    }
     if (leaving == null && cut.endFrame > start && cut.endFrame < end) {
       leaving = cut.cut;
     }
