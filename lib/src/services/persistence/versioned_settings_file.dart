@@ -184,7 +184,8 @@ Future<void> _removeSettingsFile(String filePath) async {
 /// ↩️The brush hand bank and the workspace layout each held a timer of
 /// their own till 2026-12-24, which a closing app did not know of: what was
 /// set less than its rest before the window closed was not kept
-/// ([settingsFilesLanded]).
+/// ([settingsFilesLanded]). And the workspace, as it went, wrote the one and
+/// dropped the other.
 final class SettingsSavedAtRest {
   SettingsSavedAtRest(this.rest, this._save);
 
@@ -204,17 +205,11 @@ final class SettingsSavedAtRest {
 
   /// Saved at once, where a change waits.
   void saveNow() {
-    if (_waiting.contains(this)) {
-      forget();
+    if (_waiting.remove(this)) {
+      _due?.cancel();
+      _due = null;
       unawaited(_save());
     }
-  }
-
-  /// The change waiting is not saved: what it would read is gone.
-  void forget() {
-    _due?.cancel();
-    _due = null;
-    _waiting.remove(this);
   }
 }
 

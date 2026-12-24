@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -69,6 +70,24 @@ void main() {
     }
 
     final tip = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
+
+    test('🚨 holds what was set the moment before, still on its way to its '
+        'file', () async {
+      put('ui_scale.json', jsonEncode({'version': 1, 'scale': 1}));
+      unawaited(
+        saveVersionedSettings(
+          filePath: at('ui_scale.json'),
+          version: 1,
+          json: {'scale': 1.25},
+        ),
+      );
+      final read = readSettingsFile(
+        await settingsFileOfTheRoom(['ui_scale.json'], at: at),
+      )!;
+      expect(read.documents, {
+        'ui_scale.json': {'version': 1, 'scale': 1.25},
+      });
+    });
 
     test('holds each entry\'s document as it stands, and a folder\'s files '
         'by their names under it', () async {

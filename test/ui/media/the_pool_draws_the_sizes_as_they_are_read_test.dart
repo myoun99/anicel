@@ -59,7 +59,23 @@ void main() {
     expect(
       await settleAsync(tester, () => drawn()[sound] == 4096),
       isTrue,
-      reason: 'the panel heard that the file had been read',
+      reason: 'the sizes of that save',
+    );
+    await tester.pumpAndSettle();
+
+    // Nothing but the reading tells the panel now: another file, one that
+    // is not there and holds nothing, asked for by no build of its own.
+    file.bindToOpenedFile(
+      '${directory.path}/another.anicel',
+      mediaInFile: const {},
+      fontsInFile: const {},
+      unsaved: false,
+    );
+    file.conformStoredBytes;
+    expect(
+      await settleAsync(tester, () => drawn().isEmpty),
+      isTrue,
+      reason: 'the panel hears that the file has been read',
     );
   });
 }

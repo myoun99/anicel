@@ -159,6 +159,16 @@ void main() {
     });
   });
 
+  testWidgets('a line said on a clock that stands holds up none said '
+      'after it', (tester) async {
+    unawaited(MemoryBlackBox.begin('on a test\'s own clock'));
+    await tester.runAsync(() => MemoryBlackBox.end('on the real one'));
+    expect(
+      File(MemoryBlackBox.logPath()).readAsStringSync(),
+      contains('on the real one'),
+    );
+  });
+
   test('🚨 the screen\'s isolate waits for no disk: nothing of a line is '
       'written on it, nor flushed', () async {
     final asked = <String>[];

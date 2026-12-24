@@ -2106,6 +2106,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // A save still waiting would come after the tree is gone; the values are
     // in memory, so saving them NOW is both safe and the last chance.
     _brushPresets._handSettingsSave.saveNow();
+    _layoutPersistence._layoutSave.saveNow();
     _brushKeys.detach();
     _brushGroups.dispose();
     _presetLibrary.dispose();
@@ -2155,7 +2156,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _brushValuesOnStrip.dispose();
     _floorPillBeside.dispose();
     _railToolsOnly.dispose();
-    _layoutPersistence._layoutSave.forget();
     _layout.removeListener(_layoutPersistence.scheduleLayoutSave);
     _layout.extentRevision.removeListener(_layoutPersistence.scheduleLayoutSave);
     for (final extent in _railExtents.values) {

@@ -200,7 +200,7 @@ void main() {
     setUp(() {
       saved = 0;
       file = SettingsSavedAtRest(rest, () async => saved += 1);
-      addTearDown(file.forget);
+      addTearDown(file.saveNow);
     });
 
     testWidgets('changes nearer each other than the rest are saved once, a '
@@ -214,6 +214,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
       expect(saved, 1);
       await tester.pump(rest * 3);
+      file.saveNow();
       expect(saved, 1, reason: 'nothing changed since');
     });
 
@@ -227,14 +228,6 @@ void main() {
       expect(saved, 1);
       await settingsFilesLanded();
       expect(saved, 1, reason: 'no change waits');
-    });
-
-    testWidgets('a change forgotten is not saved', (tester) async {
-      file.changed();
-      file.forget();
-      await tester.pump(rest * 2);
-      await settingsFilesLanded();
-      expect(saved, 0);
     });
   });
 

@@ -58,7 +58,9 @@ final class MemoryLogHeld {
     final doing = work().whenComplete(() => over = true);
     await _aLineIsAsked();
     expect(open.single, contains(' BEGIN '));
-    await pumpEventQueue(times: 200);
+    // Real time: work begun too soon opens files and asks workers before
+    // any of it is done.
+    await Future<void>.delayed(const Duration(milliseconds: 600));
     expect(
       begun(),
       isFalse,
