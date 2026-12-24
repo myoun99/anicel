@@ -255,6 +255,14 @@ List<LayerLinkGroup> _groupsOfRowsGiven(Project project, Set<LayerId> given) {
 /// Identity-preserving: a cut whose conte wears the structure already is
 /// handed back as the very instance it came in as (the strip and the rail
 /// tell 「nothing moved」 by that instance — the I-57 memo).
+///
+/// ⚡It works out the cuts a write CHANGED. A cut laid from the structure
+/// the track holds, and as the last write left it, says nothing (1, 2) and
+/// wears what it would be laid with again (4): it is read only for what it
+/// holds (3), and laid again only where the structure moved. ↩️One cut's
+/// gap written had every conte of the track resolved and laid anew —
+/// 🔬29 ms of a delete's one long frame at 1500 cuts (검증/서피스,
+/// 2026-12-24, card a-cut-hand-still-walks-every-cut-of-a-long-film).
 Track trackWithItsConteLaid(
   Track track, {
   required Cut? Function(CutId cutId) settledCut,
@@ -269,35 +277,33 @@ Track trackWithItsConteLaid(
   if (contes.isEmpty) {
     return _withNoConteLeft(track);
   }
+  bool standsAsLaid(Cut cut) =>
+      identical(_laidFrom[cut], track.conte) &&
+      identical(settledCut(cut.id) ?? cut, cut);
   final structure = _Structure(track.conte);
   final groups = [
-    for (final conte in contes) structure.resolve(conte.cut, conte.base),
+    for (final conte in contes)
+      if (!standsAsLaid(conte.cut)) structure.resolve(conte.cut, conte.base),
   ];
-  // The first cut speaks: the later cuts' edits go in first, so an earlier
-  // cut's edit of the same thing is the one that stays.
-  for (final group in groups.reversed) {
-    final settled = settledCut(group.cut.id);
-    if (settled == null || identical(settled, group.cut)) {
-      continue;
-    }
-    final was = _GroupOf.settled(settled);
-    // A conte the last write did not see on this cut is new to it, as a
-    // new cut's is: it has changed nothing of the structure yet.
-    if (was.base?.id == group.base!.id) {
-      structure.takeEditsOf(group, was);
-    }
-  }
-  structure.forgetWhatNoCutHolds(groups);
+  final standing = contes
+      .map((conte) => conte.cut)
+      .where(standsAsLaid)
+      .map(_GroupOf.settled);
+  structure.takeEdits(groups, settledCut: settledCut);
+  structure.forgetWhatNoCutHolds(groups.followedBy(standing));
   structure.forgetFoldersFilingNothing();
   structure.baseHead ??= ConteHead.of(contes.first.base);
   final laid = structure.build(track.conte);
+  if (!identical(laid, track.conte)) {
+    groups.addAll(standing);
+  }
   final byId = {for (final group in groups) group.cut.id: group};
   final cuts = [
     for (final cut in track.cuts)
       if (byId[cut.id] case final group?)
         _keyedInItsConte(_laidCut(group, structure), group.base)
-      // A cut with no conte read against this structure already holds no
-      // key outside one.
+      // Laid from this structure already: its conte wears it, and one with
+      // no conte holds no key outside one.
       else if (identical(_laidFrom[cut], track.conte))
         cut
       else
@@ -314,9 +320,16 @@ Track trackWithItsConteLaid(
 
 /// [track] once no cut of it has a conte: rule 3 with no conte left to hold
 /// a row of the structure — it goes, and no row keeps a key outside a
-/// conte ([_keyedInItsConte]).
+/// conte ([_keyedInItsConte]) — read of the cuts this has not left so
+/// already.
 Track _withNoConteLeft(Track track) {
-  final cuts = [for (final cut in track.cuts) _keyedInItsConte(cut, null)];
+  final cuts = [
+    for (final cut in track.cuts)
+      if (identical(_laidFrom[cut], TrackConte.none))
+        cut
+      else
+        _keyedInItsConte(cut, null),
+  ];
   for (final cut in cuts) {
     _laidFrom[cut] = TrackConte.none;
   }
@@ -584,9 +597,32 @@ final class _Structure {
     return key;
   }
 
-  /// What [group] changed of [settled] — its rows' heads, and where its
-  /// rows stand and are filed — made the structure's (rule 2).
-  void takeEditsOf(_GroupOf group, _GroupOf settled) {
+  /// What the cuts of [groups] changed of themselves as the last write left
+  /// them ([settledCut]), made the structure's (rule 2).
+  ///
+  /// The first cut speaks: the later cuts' edits go in first, so an earlier
+  /// cut's edit of the same thing is the one that stays.
+  void takeEdits(
+    List<_GroupOf> groups, {
+    required Cut? Function(CutId cutId) settledCut,
+  }) {
+    for (final group in groups.reversed) {
+      final settled = settledCut(group.cut.id);
+      if (settled == null || identical(settled, group.cut)) {
+        continue;
+      }
+      final was = _GroupOf.settled(settled);
+      // A conte the last write did not see on this cut is new to it, as a
+      // new cut's is: it has changed nothing of the structure yet.
+      if (was.base?.id == group.base!.id) {
+        _takeEditsOf(group, was);
+      }
+    }
+  }
+
+  /// What [group] changed of [settled]: its rows' heads, and where its rows
+  /// stand and are filed.
+  void _takeEditsOf(_GroupOf group, _GroupOf settled) {
     final before = {for (final member in settled.members) member.id: member};
     baseHead = baseHead?.editedBy(settled.base!, group.base!);
     for (final member in group.members) {
@@ -632,12 +668,15 @@ final class _Structure {
   }
 
   /// Rule 3: the rows of the structure no cut's conte holds.
-  void forgetWhatNoCutHolds(List<_GroupOf> groups) {
-    final held = {for (final group in groups) ...group.keyOf.values};
-    _forget([
-      for (final key in entries.keys)
-        if (!held.contains(key)) key,
-    ]);
+  void forgetWhatNoCutHolds(Iterable<_GroupOf> groups) {
+    final gone = {...entries.keys};
+    for (final group in groups) {
+      gone.removeAll(group.keyOf.values);
+      if (gone.isEmpty) {
+        return;
+      }
+    }
+    _forget([...gone]);
   }
 
   /// Rule 3's folders: the 공정 folders of the structure with no row filed

@@ -467,15 +467,18 @@ class ProjectRepository {
         final last = memo[cut.id];
         // A cut this write did not touch, whose のりしろ did not move, is the
         // very instance the last write settled: all seven hold.
-        final next =
-            last != null && identical(last.cut, cut) && last.handles == handles
-            ? cut
-            : _normalizedCut(
-                cut,
-                project: project,
-                handles: handles,
-                last: last,
-              );
+        if (last != null &&
+            identical(last.cut, cut) &&
+            last.handles == handles) {
+          settled[cut.id] = last;
+          return cut;
+        }
+        final next = _normalizedCut(
+          cut,
+          project: project,
+          handles: handles,
+          last: last,
+        );
         settled[cut.id] = (
           cut: next,
           handles: handles,

@@ -1153,6 +1153,47 @@ void main() {
       });
     });
   });
+
+  // 🔬a-cut-hand-still-walks-every-cut-of-a-long-film (검증/서피스,
+  // 2026-12-24): each write read every cut again for what it had settled.
+  test('🚨a write reads the rows of the cuts it changed alone', () {
+    final reads = _Reads();
+    final repository = ProjectRepository(
+      initialProject: _project(
+        id: 'project-1',
+        name: 'Project',
+        tracks: [
+          _track(
+            id: 'track-1',
+            name: 'Video',
+            cuts: [
+              for (var i = 0; i < 300; i += 1) _CountedCut('c$i', reads),
+            ],
+          ),
+        ],
+      ),
+    );
+    expect(
+      reads.count,
+      greaterThanOrEqualTo(300),
+      reason: '⛔CONTROL: a project from elsewhere is settled whole',
+    );
+    reads.count = 0;
+
+    repository.updateTrailingFrames(7);
+    expect(reads.count, 0);
+
+    repository.updateCutLeadingGap(
+      cutId: const CutId('c150'),
+      leadingGapFrames: 4,
+    );
+    expect(
+      repository.requireProject().tracks.single.cuts[150].leadingGapFrames,
+      4,
+      reason: '⛔전제',
+    );
+    expect(reads.count, lessThan(10));
+  });
 }
 
 Project _project({
@@ -1201,4 +1242,28 @@ Layer _layer({
 
 Frame _frame({required String id}) {
   return Frame(id: FrameId(id), duration: 1);
+}
+
+final class _Reads {
+  int count = 0;
+}
+
+/// A cut that counts each read of its layers.
+class _CountedCut extends Cut {
+  _CountedCut(String id, this._reads)
+    : super(
+        id: CutId(id),
+        name: id,
+        duration: 12,
+        canvasSize: const CanvasSize(width: 8, height: 8),
+        layers: const [],
+      );
+
+  final _Reads _reads;
+
+  @override
+  List<Layer> get layers {
+    _reads.count += 1;
+    return super.layers;
+  }
 }
