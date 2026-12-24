@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/se_dialogue_spacing.dart';
 import 'package:anicel/src/models/se_line_type.dart';
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
@@ -135,6 +137,38 @@ String _pillOn(WidgetTester tester) => tester
     .keyValue;
 
 void main() {
+  test('waves on its row run the tag by the project\'s clock', () {
+    final a = _aLineAcrossTwoCuts();
+    a.s.projectSettings.setProjectFrameRate(const ProjectFrameRate.integer(12));
+    // No verb puts a picture's effect on a sound's row; a file may hold one.
+    final project = a.s.repository.requireProject();
+    a.s.repository.replaceProject(
+      project.copyWith(
+        tracks: [
+          for (final track in project.tracks)
+            track.copyWith(
+              seLayers: [
+                for (final row in track.seLayers)
+                  row.copyWith(
+                    effects: [
+                      LayerEffect.defaults(
+                        id: const EffectId('waves'),
+                        kind: EffectKind.waveWarp,
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+    final tag = a.s.seEntries.seNameTagsForCutFrame(a.second, 0).single;
+    expect(
+      tag.effects.single.parameter('wavePhase'),
+      closeTo(-2048 * _trackFrame(a, a.second, 0) / 12, 1e-6),
+    );
+  });
+
   test('⛔premise: the line plays in both cuts — the window\'s list, and the '
       'cut each of its frames stands in', () {
     final a = _aLineAcrossTwoCuts();

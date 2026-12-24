@@ -10,6 +10,7 @@ import 'package:anicel/src/models/export_overrides.dart';
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
@@ -23,6 +24,7 @@ import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -399,6 +401,30 @@ void main() {
     ]);
     final effects = layerNamed(compNamed(comps, 'C1 canvas'), 'A').effects;
     expect(effects.map((effect) => effect.matchName), ['ADBE Gaussian Blur 2']);
+  });
+
+  test('waves a row\'s blocks hold stand where the project\'s clock has '
+      'them', () {
+    final waves = row('a', blocks: {0: ('1', 3), 3: ('2', 3)}).copyWith(
+      effects: [
+        LayerEffect(
+          id: const EffectId('waves'),
+          kind: EffectKind.waveWarp,
+          basis: FxBasis.block,
+        ),
+      ],
+    );
+    final comps = compsIn(
+      projectWith([waves]).copyWith(
+        frameRate: const ProjectFrameRate.integer(12),
+      ),
+    );
+    final effect = layerNamed(
+      compNamed(comps, 'C1 canvas'),
+      'A',
+    ).effects.single;
+    // A quarter of a second in, a quarter of a turn of 2048.
+    expect(effect.values['ADBE Wave Warp-0007']!.frames!.last, [-512]);
   });
 
   // a-row-shows-in-one-colour: After Effects' Tint is the app's layer
