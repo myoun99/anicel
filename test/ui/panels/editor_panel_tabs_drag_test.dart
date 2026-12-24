@@ -281,6 +281,120 @@ void main() {
     expect(find.text('content-a'), findsOneWidget);
   });
 
+  group('the mark of a carried tab stands where it lands', () {
+    final mark = find.byKey(const ValueKey<String>('panel-tab-insertion-mark'));
+
+    /// 'a' taken up and held over [target].
+    Future<TestGesture> held(WidgetTester tester, Offset target) async {
+      final hand = await tester.startGesture(tester.getCenter(_tab('a')));
+      await tester.pump(const Duration(milliseconds: 20));
+      await hand.moveTo(target + const Offset(0, -10));
+      await tester.pump();
+      await hand.moveTo(target);
+      await tester.pump();
+      return hand;
+    }
+
+    testWidgets('over the empty tail it is the last tab\'s far edge, as over '
+        'that tab\'s far half', (tester) async {
+      final model = _twoGroups();
+      await tester.pumpWidget(_Harness(model: model));
+      final tail = tester.getCenter(_tab('y')) + const Offset(200, 0);
+
+      final hand = await held(tester, _tabHalf(tester, 'y', right: true));
+      final ofTheTab = tester.getRect(mark);
+      expect(ofTheTab.right, tester.getRect(_tab('y')).right);
+
+      await hand.moveTo(tail);
+      await tester.pump();
+      expect(tester.getRect(mark), ofTheTab);
+
+      await hand.moveTo(tail + const Offset(0, 90));
+      await tester.pump();
+      expect(mark, findsNothing, reason: 'off the strip');
+
+      await hand.moveTo(tail);
+      await tester.pump();
+      expect(mark, findsOneWidget);
+      await hand.up();
+      await tester.pumpAndSettle();
+      expect(mark, findsNothing);
+      expect(_tabsIn(model, 'two'), ['x', 'y', 'a']);
+    });
+
+    testWidgets('it stands past the button that holds the tabs with no room', (
+      tester,
+    ) async {
+      final model = EditorPanelLayoutModel(
+        docks: {
+          'one': DockGroup(tabs: ['a']),
+          'two': DockGroup(tabs: ['x', 'y']),
+        },
+      );
+      await tester.pumpWidget(_Harness(model: model, width: 50));
+      final rest = tester.getRect(
+        find.byKey(const ValueKey<String>('panel-tab-overflow-two')),
+      );
+      final hand = await held(tester, rest.centerRight + const Offset(8, 0));
+      expect(tester.getRect(mark).right, rest.right);
+      await hand.up();
+      await tester.pumpAndSettle();
+      expect(_tabsIn(model, 'two'), ['x', 'y', 'a']);
+    });
+
+    testWidgets('a drag called off over the tail leaves none', (tester) async {
+      final model = _twoGroups();
+      await tester.pumpWidget(_Harness(model: model));
+      final hand = await held(
+        tester,
+        tester.getCenter(_tab('y')) + const Offset(200, 0),
+      );
+      expect(mark, findsOneWidget);
+      await hand.cancel();
+      await tester.pumpAndSettle();
+      expect(mark, findsNothing);
+      expect(_tabsIn(model, 'two'), ['x', 'y']);
+    });
+
+    testWidgets('a tab the group does not take marks no tail', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              for (final (dock, id) in [('one', 'a'), ('two', 'y')])
+                SizedBox(
+                  height: 150,
+                  child: EditorPanelTabs(
+                    groupId: dock,
+                    tabs: [
+                      EditorPanelTab(
+                        id: id,
+                        label: id,
+                        icon: Icons.abc,
+                        builder: (context) => const SizedBox(),
+                      ),
+                    ],
+                    activeTabId: id,
+                    onTabSelected: (_) {},
+                    canAcceptTab: (_) => false,
+                    onTabMoved: (_, _) => fail('taken'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+      final hand = await held(
+        tester,
+        tester.getCenter(_tab('y')) + const Offset(200, 0),
+      );
+      expect(find.byType(DragChip), findsOneWidget, reason: '⛔premise');
+      expect(mark, findsNothing);
+      await hand.up();
+      await tester.pumpAndSettle();
+    });
+  });
+
   testWidgets('cross-group drop on a tab half lands at that index', (
     tester,
   ) async {

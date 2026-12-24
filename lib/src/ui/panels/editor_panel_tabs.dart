@@ -314,6 +314,16 @@ class EditorPanelTabs extends StatefulWidget {
 }
 
 class _EditorPanelTabsState extends State<EditorPanelTabs> {
+  /// Whether a tab is held over the strip's empty tail
+  /// ([_TabStripTailDropRegion]), to land after the last one.
+  final ValueNotifier<bool> _overTail = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _overTail.dispose();
+    super.dispose();
+  }
+
   /// What the content area holds: the open tab's content, as its region
   /// shows it — nothing at all when the region is folded and the tab has no
   /// folded form. Built once while the tab stays open ([OpenTabContent]).
@@ -495,6 +505,7 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
                     Positioned.fill(
                       child: _TabStripTailDropRegion(
                         willAccept: _willAccept,
+                        over: _overTail,
                         onDropped: (data) =>
                             widget.onTabMoved!(data, tabs.length),
                       ),
@@ -596,6 +607,7 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
                                   activeTabId: widget.activeTabId,
                                   onTabSelected: widget.onTabSelected,
                                 ),
+                              if (_dragEnabled) _TailMark(over: _overTail),
                               if (active.sill case final sill?
                                   when active.sillGivesWay)
                                 Expanded(
@@ -825,7 +837,6 @@ class _TabDropRegionState extends State<_TabDropRegion> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return DragTarget<EditorPanelTabDragData>(
       onWillAcceptWithDetails: (details) => widget.willAccept(details.data),
       onMove: (details) {
@@ -851,15 +862,7 @@ class _TabDropRegionState extends State<_TabDropRegion> {
           fit: StackFit.passthrough,
           children: [
             widget.child,
-            if (hoverAfter != null)
-              Positioned(
-                left: hoverAfter ? null : 0,
-                right: hoverAfter ? 0 : null,
-                top: 0,
-                bottom: 0,
-                width: 2,
-                child: ColoredBox(color: colorScheme.primary),
-              ),
+            if (hoverAfter != null) _InsertionMark(after: hoverAfter),
           ],
         );
       },
@@ -867,39 +870,76 @@ class _TabDropRegionState extends State<_TabDropRegion> {
   }
 }
 
+/// Where a carried tab lands: a line along one edge of what it stands in, a
+/// [Stack] — its end for [after], its start for before.
+class _InsertionMark extends StatelessWidget {
+  const _InsertionMark({required this.after});
+
+  final bool after;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    key: const ValueKey<String>('panel-tab-insertion-mark'),
+    left: after ? null : 0,
+    right: after ? 0 : null,
+    top: 0,
+    bottom: 0,
+    width: 2,
+    child: ColoredBox(color: Theme.of(context).colorScheme.primary),
+  );
+}
+
 /// The empty strip tail: dropping there appends the tab to this group.
+///
+/// It lies behind the whole strip, so it says no more than that a tab is
+/// over it ([over]): the mark stands at the end of the tabs ([_TailMark]),
+/// which is where the tab lands. ↩️It drew the mark along its own start —
+/// the strip's front (card a-tab-over-a-strips-empty-end-is-marked-at-its-
+/// front).
 class _TabStripTailDropRegion extends StatelessWidget {
   const _TabStripTailDropRegion({
     required this.willAccept,
+    required this.over,
     required this.onDropped,
   });
 
   final bool Function(EditorPanelTabDragData data) willAccept;
+  final ValueNotifier<bool> over;
   final void Function(EditorPanelTabDragData data) onDropped;
 
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return DragTarget<EditorPanelTabDragData>(
-      onWillAcceptWithDetails: (details) => willAccept(details.data),
-      onAcceptWithDetails: (details) => onDropped(details.data),
-      builder: (context, candidateData, rejectedData) {
-        return Stack(
-          children: [
-            const SizedBox.expand(),
-            if (candidateData.isNotEmpty)
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 2,
-                child: ColoredBox(color: colorScheme.primary),
-              ),
-          ],
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => DragTarget<EditorPanelTabDragData>(
+    onWillAcceptWithDetails: (details) => willAccept(details.data),
+    onMove: (details) => over.value = willAccept(details.data),
+    onLeave: (_) => over.value = false,
+    onAcceptWithDetails: (details) {
+      over.value = false;
+      onDropped(details.data);
+    },
+    builder: (context, candidateData, rejectedData) =>
+        const SizedBox.expand(),
+  );
+}
+
+/// The mark of a tab held over the strip's tail, at the end of the row's
+/// buttons and taking no room of theirs: where the last tab marks its own
+/// far edge.
+class _TailMark extends StatelessWidget {
+  const _TailMark({required this.over});
+
+  final ValueListenable<bool> over;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 0,
+    child: ValueListenableBuilder<bool>(
+      valueListenable: over,
+      builder: (context, over, _) => Stack(
+        clipBehavior: Clip.none,
+        children: [if (over) const _InsertionMark(after: true)],
+      ),
+    ),
+  );
 }
 
 /// One tab: an icon, pressed to bring its panel forward and dragged out of
