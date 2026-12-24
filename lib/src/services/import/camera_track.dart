@@ -31,6 +31,15 @@ const double _rotationTolerance = 0.04;
 /// 0.00002px.
 const double _nearerBy = 1 / 100;
 
+/// How much farther than the bound the way nearest by squares may be for
+/// one that keeps within it to be looked for ([_LaneKeys._evenedWay]):
+/// 🔬where both were measured (94 ways of old files' zooms, 2026-12-24) the
+/// one was never twice as far off as the other.
+const double _bySquares = 2;
+
+/// How many times that way is looked for.
+const int _evenings = 40;
+
 /// The last digit a timesheet writes a lane in — Clip Studio and the Toei
 /// both write tenths: of a pixel, of a degree, of a hundredth of the
 /// frame's size — by which a stop is told from a slow move's frames, alike
@@ -449,7 +458,9 @@ final class _LaneKeys<T> {
       }
       var reach = at + 1;
       var carried = _straight;
-      var short = to;
+      // ⛔Not to the frame before [to]: a way of one frame is a cut, not a
+      // move (`cameraMoves`), and the last of this one would lose its name.
+      var short = math.max(to - 1, at + 2);
       while (short - reach > 1) {
         final middle = (reach + short) ~/ 2;
         final way = _wayBetween(at, middle);
@@ -516,14 +527,50 @@ final class _LaneKeys<T> {
         return way;
       }
     }
+    return nearest <= lane.tolerance * _bySquares
+        ? _evenedWay(from, to)
+        : null;
+  }
+
+  /// The one ease from index [from] to [to] that plays, looked for by the
+  /// frame it is the FARTHEST off on, or null where none does.
+  ///
+  /// ↩️The ease nearest by squares was the only one asked, and it is not the
+  /// one that keeps within a bound: it lets a few frames go far for many
+  /// close ones, and a key was laid where another ease would have played.
+  /// 🔬An eased zoom of 100% to 200% over 48 frames: 1.30px off at its
+  /// farthest by squares, 0.78px so (2026-12-24, card
+  /// `a-zoom-saved-by-1-0-1-splits-in-two-on-the-timesheet`).
+  _Way? _evenedWay(int from, int to) {
+    var pulls = List.filled(to - from - 1, 1.0);
+    for (var round = 0; round < _evenings; round += 1) {
+      final way = _easedWay(from, to, pulls: pulls);
+      if (way == null) {
+        return null;
+      }
+      final misses = _missesOf(from, to, way);
+      final worst = misses.reduce(math.max);
+      if (lane.plays(worst)) {
+        return way;
+      }
+      // Lawson's: each frame pulls by as much more as it is farther off.
+      pulls = [
+        for (final (index, pull) in pulls.indexed) pull * misses[index] / worst,
+      ];
+    }
     return null;
   }
 
   /// How far [way] from index [from] to [to] plays from the file on the
-  /// frame between where it is the farthest — read the way the app plays a
-  /// lane ([PropertyTrack.resolveAt]), so what is measured is what is seen.
+  /// frame between where it is the farthest ([_missesOf]).
+  double _worstMiss(int from, int to, _Way way) =>
+      _missesOf(from, to, way).fold(0, math.max);
+
+  /// How far [way] from index [from] to [to] plays from the file on each
+  /// frame between — read the way the app plays a lane
+  /// ([PropertyTrack.resolveAt]), so what is measured is what is seen.
   /// Endlessly far where it moves on a frame the file stands on ([_stood]).
-  double _worstMiss(int from, int to, _Way way) {
+  List<double> _missesOf(int from, int to, _Way way) {
     final bend = way.bend;
     final track = PropertyTrack<T>(
       keys: {
@@ -543,28 +590,26 @@ final class _LaneKeys<T> {
         ),
       },
     );
-    var worst = 0.0;
-    for (var index = from + 1; index < to; index += 1) {
+    double missOn(int index) {
       final played = track.resolveAt(
         frameIndex: frames[index],
         orElse: () => values[index],
         space: lane.space,
       );
       final miss = lane.miss(played, values[index]);
-      if (miss > 0 && _stood.containsKey(index)) {
-        return double.infinity;
-      }
-      worst = math.max(worst, miss);
+      return miss > 0 && _stood.containsKey(index) ? double.infinity : miss;
     }
-    return worst;
+
+    return [for (var index = from + 1; index < to; index += 1) missOn(index)];
   }
 
   /// The AE ease nearest the way the file takes from index [from] to [to]
   /// ([_NearestEase]): how far along from the one key's value to the
   /// other's each frame between stands ([KeyValueSpace.inverseLerp]),
-  /// against the share of the time gone. Null when the way goes nowhere —
-  /// two keys of one value, which no ease bends.
-  _Way? _easedWay(int from, int to) {
+  /// against the share of the time gone, each pulling by its own of [pulls]
+  /// (alike where none are given). Null when the way goes nowhere — two keys
+  /// of one value, which no ease bends.
+  _Way? _easedWay(int from, int to, {List<double>? pulls}) {
     final start = values[from];
     final end = values[to];
     if (start == end) {
@@ -580,6 +625,7 @@ final class _LaneKeys<T> {
         for (var index = from + 1; index < to; index += 1)
           lane.space.inverseLerp!(start, end, values[index]),
       ],
+      pulls: pulls,
     ).sides();
     return (leaving: leaving, arriving: arriving, bend: null);
   }
@@ -860,10 +906,13 @@ final class _LeastSquares {
 /// ([segmentProgress]) comes nearest [shares] at [times], by least squares
 /// ([_LeastSquares]) over the two influences and the two speeds.
 final class _NearestEase {
-  _NearestEase({required this.times, required this.shares});
+  _NearestEase({required this.times, required this.shares, this.pulls});
 
   final List<double> times;
   final List<double> shares;
+
+  /// How much each share pulls the ease to it — alike where null.
+  final List<double>? pulls;
 
   /// The ease, fitted from a straight ramp.
   ///
@@ -887,12 +936,13 @@ final class _NearestEase {
   /// How far the ease of [sides] misses each share.
   List<double> _missesOf(List<double> sides) => [
     for (var index = 0; index < times.length; index += 1)
-      segmentProgress(
-            times[index],
-            leaving: (influence: sides[0], speed: sides[1]),
-            arriving: (influence: sides[2], speed: sides[3]),
-          ) -
-          shares[index],
+      (segmentProgress(
+                times[index],
+                leaving: (influence: sides[0], speed: sides[1]),
+                arriving: (influence: sides[2], speed: sides[3]),
+              ) -
+              shares[index]) *
+          math.sqrt(pulls?[index] ?? 1),
   ];
 }
 

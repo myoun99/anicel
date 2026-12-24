@@ -7,9 +7,16 @@ import '../../models/transform_pose.dart' show uniformScale;
 import '../import/camera_track.dart' show frameSizeWay;
 
 /// How far off the edge of a camera's picture may play what it played, in its
-/// pixels. 🗣️관제 2026-12-23: 「움직이는 화면 가장자리의 반 픽셀은 보이지
-/// 않지만, 유저가 찍지 않은 키가 타임라인에 생긴 것은 보입니다」.
-const double _edgeWithin = 0.5;
+/// pixels: as far as another tool's camera may (🗣️유저 2026-10-13,
+/// `camera-import-keeps-the-files-eases-Q3`: 「1px 까지 허용」, of a quarter
+/// of one, one, two and the file's own keys alone).
+///
+/// ↩️Half of one (관제 2026-12-23): 「움직이는 화면 가장자리의 반 픽셀은
+/// 보이지 않지만, 유저가 찍지 않은 키가 타임라인에 생긴 것은 보입니다」 — and
+/// the user had been asked that already. An eased zoom to 150% got a key at
+/// half a pixel, and its one T.U on the timesheet became two (검증/서피스,
+/// 2026-12-24).
+const double _edgeWithin = 1;
 
 /// The least a picture came out at — format 45's floor under an ease pulled
 /// past nothing (its `CameraPose.minZoom`).
@@ -18,14 +25,14 @@ const double _leastPicture = 0.01;
 /// A camera's Scale lane as its FRAME's size, of one that said its picture's
 /// ([pictures], format 45's): each key where it stands and named as it is,
 /// worth one over what it was — and what it showed on every frame between
-/// two of them, within half a pixel at the edge of [frame] ([_edgeWithin]).
+/// two of them, within a pixel at the edge of [frame] ([_edgeWithin]).
 ///
 /// The keys turned over say the same pictures, and the ways between them do
 /// not: 100% to 200% passed 150% at its middle, and the frame's own size, as
 /// straight from 100% to 50%, passes 133% — 107px off the edge of a 1920
 /// one. So a way that no longer plays what it played is eased to, by the
-/// ease nearest it, and only where none comes within the half pixel does a
-/// key stand between ([frameSizeWay]). One that still plays it keeps its
+/// ease nearest it, and only where none comes within the pixel does a key
+/// stand between ([frameSizeWay]). One that still plays it keeps its
 /// sides as they were laid.
 ///
 /// ⛔Not a mark on the camera that its scale is joined the older way: the

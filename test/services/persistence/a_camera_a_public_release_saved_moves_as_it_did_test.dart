@@ -1,15 +1,27 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:anicel/src/core/neighbour_pairs.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/camera_moves.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/conte/conte_camera_lines.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_camera.dart';
+import 'package:anicel/src/models/inbetween_mark.dart';
+import 'package:anicel/src/models/key_range_move.dart'
+    show transformKeyAgreedNames;
 import 'package:anicel/src/models/key_value_spaces.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/transform_pose.dart';
+import 'package:anicel/src/models/xdts_sheet_half.dart';
 import 'package:anicel/src/services/camera_pose_resolver.dart';
+import 'package:anicel/src/services/export/digital_sheet_spans.dart'
+    show xdtsHyphen;
+import 'package:anicel/src/services/export/tdts_builder.dart';
+import 'package:anicel/src/services/export/xdts_builder.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_project_carry.dart';
 import 'package:anicel/src/services/persistence/camera_scale_of_45.dart';
@@ -22,9 +34,10 @@ import 'package:flutter_test/flutter_test.dart';
 const _sample =
     'test/fixtures/public_files/carried_up/anicel_v44_camera_scales';
 
-/// How far a picture may stand from what it showed: half a pixel at its edge
-/// (관제 2026-12-23).
-const _within = 0.5;
+/// How far a picture may stand from what it showed: a pixel at its edge, as
+/// another tool's camera may (🗣️유저 2026-10-13,
+/// `camera-import-keeps-the-files-eases-Q3`: 「1px 까지 허용」).
+const _within = 1;
 
 /// 🗣️유저 2026-12-23 (card the-cameras-percent-grows-as-its-frame-shrinks):
 /// 「다른 프로 애니메이션툴에 맞게 바꾸자」 — a camera's scale is its frame's
@@ -100,7 +113,7 @@ void main() {
         'straight-200': 0,
         'straight-50': 0,
         'eased-125': 0,
-        'eased-200': 1,
+        'eased-200': 0,
         'pulled-200': 1,
         'smooth': 2,
         'held': 0,
@@ -108,6 +121,109 @@ void main() {
         'still-150': 0,
         'unkeyed': 0,
       },
+    );
+  });
+
+  // 🐛card a-zoom-saved-by-1-0-1-splits-in-two-on-the-timesheet (검증/서피스
+  // 2026-12-24): a key laid between two is one more line on every sheet.
+  for (final MapEntry(key: name, value: was) in saved.entries) {
+    if (name == 'under-zero') {
+      continue; // It goes past nothing and back: its keys tell two moves.
+    }
+    test('and its moves are called what 1.0.1 called them, each to the key it '
+        'ends on: $name', () {
+      final keys = [
+        for (final key in (was as Map<String, dynamic>)['keys'] as List)
+          (key as List).first as int,
+      ];
+      final pictures = (was['pictures'] as List).cast<num>();
+      final called = [
+        for (final (from, to) in neighbourPairs(keys))
+          if (pictures[to - 1] != pictures[from])
+            (
+              from: from,
+              to: to,
+              term: pictures[to - 1] > pictures[from] ? 'tu' : 'tb',
+              turning: false,
+            ),
+      ];
+
+      final track = cuts[name]!.camera.track;
+      final moves = cameraMoves(track);
+      if (track.scale.keys.length == keys.length) {
+        expect(moves, called);
+      }
+      // A key that had to stand between makes two of one, and loses none.
+      expect(cameraMovesRunTogether(moves), cameraMovesRunTogether(called));
+    });
+  }
+
+  test('🎯an eased zoom to twice the picture is one T.U the whole of its cut '
+      'on every sheet', () {
+    final cut = cuts['eased-200']!;
+    final moves = cameraMoves(cut.camera.track);
+    expect(
+      sheetCameraLine(
+        moves.single,
+        defById: CameraInstructionSet.standard.defById,
+        keyNames: transformKeyAgreedNames(cut.camera.track),
+        wholeCut: cameraMoveRunsTheCut(moves.single, drawnFrames: 48)
+            ? '全尺'
+            : null,
+      ),
+      '1f-B T.U (全尺)',
+      reason: 'its place has a key on the first frame as well, unnamed',
+    );
+    expect(
+      [
+        for (final stretch in conteCameraStretches(moves, from: 0, to: 48))
+          (stretch.move?.term, stretch.frames),
+      ],
+      [('tu', 48)],
+    );
+
+    // A file's words over its camera, by the frame each is written on.
+    Map<int, String> wordsIn(Object? tables) {
+      final table = (tables! as List).single as Map;
+      final field = (table['fields'] as List).cast<Map>().singleWhere(
+        (field) => field['fieldId'] == xdtsFieldCamerawork,
+      );
+      return {
+        for (final frame
+            in (((field['tracks'] as List).first as Map)['frames'] as List)
+                .cast<Map>())
+          if ((((frame['data'] as List).single as Map)['values'] as List).first
+              case final String word when word != xdtsHyphen)
+            frame['frame'] as int: word,
+      };
+    }
+
+    final xdts = buildXdtsContent(
+      cut: cut,
+      half: XdtsSheetHalf.genga,
+      cutLabel: cut.name,
+      unnamedMark: InbetweenMark.one,
+      instructionDefById: CameraInstructionSet.standard.defById,
+      strengthWords: (strength) => strength.name,
+    );
+    expect(
+      wordsIn(
+        (jsonDecode(xdts.substring(xdts.indexOf('\n') + 1))
+            as Map)['timeTables'],
+      ),
+      {0: 'TU'},
+    );
+    expect(
+      wordsIn(
+        tdtsTimeSheet(
+          cut: cut,
+          cutLabel: cut.name,
+          unnamedMark: InbetweenMark.one,
+          instructionDefById: CameraInstructionSet.standard.defById,
+        )['timeTables'],
+      ),
+      {0: '8'},
+      reason: 'T.U\'s place in the Toei\'s list',
     );
   });
 
@@ -171,7 +287,7 @@ void main() {
     // back before it goes, which no one ease of the size does.
     final pictures = lane({
       0: (1.06, KeySide.auto, KeySide.auto),
-      12: (1.09, KeySide.auto, const EaseSide(influence: 0.6, speed: -4)),
+      12: (1.09, KeySide.auto, const EaseSide(influence: 0.6, speed: -8)),
       36: (1, KeySide.linear, KeySide.linear),
     });
     final sizes = frameScaleOfPictureScale(pictures, frame: frame);
@@ -194,7 +310,7 @@ void main() {
     }
   });
 
-  test('the half pixel is of the camera\'s own picture: a way straight '
+  test('the pixel is of the camera\'s own picture: a way straight '
       'enough for a small one is eased for a large', () {
     final straight = lane({
       0: (1, KeySide.linear, KeySide.linear),
@@ -279,12 +395,12 @@ void main() {
     );
   });
 
-  test('a project\'s own camera frame says how large the half pixel is, and '
+  test('a project\'s own camera frame says how large the pixel is, and '
       'one that names none is 1920 wide', () {
     KeyExit leaving(int? width) => CutCamera.fromJson(
       cameraIn(
         carryAnicelProjectUp(
-          projectOf(written(1.05), width: width),
+          projectOf(written(1.08), width: width),
           saved: 44,
         ),
       ),

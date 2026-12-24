@@ -440,6 +440,52 @@ void main() {
     expectPlaysBack(poses, camera);
   });
 
+  /// A zoom from its whole frame to `1 / to` of it, its PICTURE eased in and
+  /// out over 48 frames — what no one ease of the frame plays to the last
+  /// digit — keyed within [px] pixels at the edge of a 1920 one.
+  Iterable<int> zoomKeyed({required double to, required double px}) {
+    final pictures = PropertyTrack(
+      keys: {
+        0: PropertyKey(uniformScale(1), outgoing: const EaseSide()),
+        47: PropertyKey(uniformScale(to), incoming: const EaseSide()),
+      },
+    );
+    return frameSizeWay(
+      [for (var f = 0; f < 48; f += 1) f],
+      [
+        for (var f = 0; f < 48; f += 1)
+          uniformScale(
+            1 /
+                pictures
+                    .resolveAt(
+                      frameIndex: f,
+                      orElse: () => uniformScale(1),
+                      space: pointKeySpace,
+                    )
+                    .x,
+          ),
+      ],
+      within: px / 960,
+    ).keys.keys;
+  }
+
+  test('🎯one ease is looked for by the frame it is farthest off on, before a '
+      'key is laid', () {
+    // The ease nearest by squares is 1.30px off on its worst frame, and the
+    // nearest there is 0.78.
+    expect(zoomKeyed(to: 2, px: 1), [0, 47]);
+    expect(zoomKeyed(to: 2, px: 0.7), hasLength(3), reason: 'none plays it');
+  });
+
+  test('🚨and a key that has to be is none beside the way\'s end: a way of '
+      'one frame is a cut, and no sheet names it a move', () {
+    for (final (to, px) in [(1.5, 0.3), (2.0, 0.7), (3.0, 1.0)]) {
+      final keys = zoomKeyed(to: to, px: px).toList();
+      expect(keys, hasLength(3), reason: '⛔premise: $to within $px');
+      expect(47 - keys[1], greaterThan(1), reason: '$to within $px');
+    }
+  });
+
   test('a long straight move is its two ends, however long', () {
     final poses = baked(2000, (f) => pose(f * 1.0, 0));
     final camera = keyed(poses);
