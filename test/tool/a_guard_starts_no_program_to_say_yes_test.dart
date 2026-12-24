@@ -127,4 +127,37 @@ void main() {
       // `command -v` asks the shell.
     ]);
   });
+
+  // 🔬2026-12-25: a turn's end started about 380 programs in the gate, and
+  // took 32 s of the 40 it is given — asked for each of forty landings, the
+  // clock, a date read and the whole board twice.
+  test("🚨a turn's end asks about its PRs once for all of them: no loop of the "
+      'gate starts anything', () {
+    final code = codeOf('tool/session_hooks/board_gate.sh');
+    final inLoops = <String>[];
+    var depth = 0;
+    var loops = 0;
+    for (final line in code) {
+      // The shell's, whose line ends in `do` — awk's `while (…) {` is none.
+      if (RegExp(r'^(while|for|until)\s.*\bdo$').hasMatch(line)) {
+        depth += 1;
+        loops += 1;
+      }
+      if (depth > 0) inLoops.add(line);
+      if (line.startsWith('done')) depth -= 1;
+    }
+    expect(depth, 0);
+    expect(loops, greaterThan(4), reason: 'the open, the acks, the landings');
+    expect(inLoops.where(startsSomething), isEmpty);
+    // What the loops call is no way around it.
+    expect(
+      code.where((l) => l.startsWith('acked() {')).single,
+      isNot(contains('grep')),
+    );
+    expect(
+      code.where((l) => l.contains(r'"$GH" pr list')),
+      hasLength(2),
+      reason: 'the open ones, and what this account merged',
+    );
+  });
 }
