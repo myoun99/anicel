@@ -108,15 +108,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(_tooltip(tester, _button('new-frame-button')), 'New Frame (N)');
 
-    // The layer pill's ＋ is a strap — its body wears its action's name and
-    // reads the same bindings (I-63 ③).
+    // The layer pill's ＋ opens a list, which no key does: the Add Layer key
+    // stands on the row it presses, the one kind it adds (유저 2026-12-24).
     const addLayer = 'timeline-toolbar-add-layer-button';
-    expect(_tooltip(tester, _button(addLayer)), 'New Layer (Ctrl+N)');
+    Future<Set<String>> keysIn(String kind) async {
+      await tester.ensureVisible(_button(addLayer));
+      await tester.pumpAndSettle();
+      await tester.tap(_button(addLayer));
+      await tester.pumpAndSettle();
+      final written = {
+        for (final text in tester.widgetList<Text>(
+          find.descendant(
+            of: _button('add-layer-kind-$kind'),
+            matching: find.anyText(),
+          ),
+        ))
+          text.data ?? '',
+      };
+      expect(written, isNotEmpty, reason: '⛔premise: the list is open');
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      return written;
+    }
+
+    expect(_tooltip(tester, _button(addLayer)), 'New Layer');
+    expect(await keysIn('animation'), contains('Ctrl+N'));
+    expect(await keysIn('image'), isNot(contains('Ctrl+N')));
     bindings.setActivators(EditorActionIds.layerAdd, const [
       SingleActivator(LogicalKeyboardKey.keyN, shift: true),
     ]);
     await tester.pumpAndSettle();
-    expect(_tooltip(tester, _button(addLayer)), 'New Layer (Shift+N)');
+    expect(_tooltip(tester, _button(addLayer)), 'New Layer');
+    expect(await keysIn('animation'), contains('Shift+N'));
 
     // And a control that is not an AppIconButton reads the same bindings.
     String commaTooltip() => tester

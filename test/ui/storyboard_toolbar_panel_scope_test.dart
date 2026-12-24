@@ -72,7 +72,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('B8: the layer ＋ adds an S row here — never the cut\'s '
+  testWidgets('B8: the layer ＋ offers an S row here — never the cut\'s '
       'animation stack', (tester) async {
     final manager = await pumpStoryboard(tester);
     final seBefore = manager.activeTrack.seLayers.length;
@@ -81,6 +81,17 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-button')),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('add-layer-kind-animation')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      manager.activeCutOrNull!.layers.length,
+      cutLayersBefore,
+      reason: 'dim: the press takes nothing, and the list stays',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('add-layer-kind-se')));
     await tester.pumpAndSettle();
 
     expect(
@@ -94,7 +105,7 @@ void main() {
       reason: 'no animation layer slipped into the cut',
     );
 
-    // The band menu says the same thing: only the S row lights up. V tracks
+    // The list says the same thing: only the S row lights up. V tracks
     // and the transition row cannot be added at all, and the cut-scoped
     // kinds are the other panel's stack ("disable" is the honest state).
     final panel = StoryboardToolbarPanelContext(manager);
@@ -451,11 +462,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // ＋ makes an ANIMATION layer in the cut (⑥'s law, untouched by B8).
+    // ＋ makes the kind asked for in the cut.
     final seBefore = s.activeTrack.seLayers.length;
     final cutLayersBefore = s.activeCutOrNull!.layers.length;
     await tester.tap(
       find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-button')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('add-layer-kind-animation')),
     );
     await tester.pumpAndSettle();
     expect(s.activeLayer!.kind, LayerKind.animation);

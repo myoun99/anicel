@@ -50,11 +50,18 @@ Future<void> tapToolbarButton(WidgetTester tester, ValueKey<String> key) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> addLayer(WidgetTester tester) async {
+/// A layer of [kind] — the add menu's name for it — added as a user adds
+/// one: the layer pill's ＋, and the kind in the list it opens.
+Future<void> addLayer(
+  WidgetTester tester, {
+  String kind = 'animation',
+}) async {
   await tapToolbarButton(
     tester,
     const ValueKey<String>('timeline-toolbar-add-layer-button'),
   );
+  await tester.tap(find.byKey(ValueKey<String>('add-layer-kind-$kind')));
+  await tester.pumpAndSettle();
 }
 
 Finder timelineLayerRows() {
@@ -194,10 +201,7 @@ const secondCutRowId = 'default-layer-2';
 /// on it.
 Future<String> createSecondCutWithADrawingRow(WidgetTester tester) async {
   final cutId = await createSecondCut(tester);
-  await tapToolbarButton(
-    tester,
-    const ValueKey<String>('timeline-toolbar-add-layer-button'),
-  );
+  await addLayer(tester);
   return cutId;
 }
 

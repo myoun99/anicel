@@ -272,12 +272,11 @@ void main() {
   });
 
   // 🗣️I-63 ③ (유저 2026-10-03): 「프레임 추가랑 레이어 추가버튼도 단축키
-  // 기본값 등록하고싶음」 — the layer pill's ＋ is an action. Which key it
-  // takes has not been named, so this records one the way the settings
-  // window does.
-  testWidgets('a key recorded on Add Layer adds what the layer pill\'s ＋ of '
-      'the panel being worked in adds — the timeline an animation layer, '
-      'the storyboard an S row', (tester) async {
+  // 기본값 등록하고싶음」 — Add Layer is an action. This records a key on it
+  // the way the settings window does.
+  testWidgets('a key recorded on Add Layer adds what the row wearing it in '
+      'the layer pill\'s ＋ of the panel being worked in adds — the timeline '
+      'an animation layer, the storyboard an S row', (tester) async {
     final session = await _pump(tester, createDefaultProject());
     EditorShortcutScope.peek(
       tester.element(find.byType(EditorCanvasArea)),
@@ -294,9 +293,9 @@ void main() {
     (int, int) grown((int, int) from, (int, int) to) =>
         (to.$1 - from.$1, to.$2 - from.$2);
 
-    for (final (panel, adds) in const [
-      (WorkingPanel.timeline, (1, 0)),
-      (WorkingPanel.storyboard, (0, 1)),
+    for (final (panel, kind, adds) in const [
+      (WorkingPanel.timeline, 'animation', (1, 0)),
+      (WorkingPanel.storyboard, 'se', (0, 1)),
     ]) {
       await _workIn(tester, panel);
       final before = rows();
@@ -304,6 +303,14 @@ void main() {
         tester,
         const ValueKey<String>('timeline-toolbar-add-layer-button'),
       );
+      final row = find.byKey(ValueKey<String>('add-layer-kind-$kind'));
+      expect(
+        find.descendant(of: row, matching: find.text('Shift+N')),
+        findsOneWidget,
+        reason: 'its key, on the row it presses',
+      );
+      await tester.tap(row);
+      await tester.pumpAndSettle();
       final byButton = rows();
       expect(grown(before, byButton), adds, reason: 'the $panel button');
 

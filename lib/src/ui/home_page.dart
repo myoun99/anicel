@@ -1721,11 +1721,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (panel.canBlankExposure) {
           panel.blankExposure();
         }
-      // I-63 ③: the layer pill's ＋, pressed by key — the one kind the panel
-      // being worked in adds (the timeline an animation layer, the
-      // storyboard an S row), which is what that button's press is.
-      case EditorActionIds.layerAdd:
-        _workingPanel.addLayer();
       // F-455: the cut pill's ＋ by key — its button's own press, which
       // opens no window where it has no place for a cut (I-100).
       case EditorActionIds.cutNew:

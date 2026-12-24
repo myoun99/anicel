@@ -35,11 +35,14 @@ import 'static_raster.dart';
 /// on a band along the button's top edge, bought with the argument that 「a
 /// caret costs 16px of the scarce axis, and the top edge costs none」. It
 /// cost something the width never would: nobody could find it. The `＋`
-/// makes only an animation layer, so the band was the sole route to every
+/// made only an animation layer, so the band was the sole route to every
 /// other KIND, and a first-time user simply could not reach them (유저
 /// 2026-08-14: 「옛날처럼 +버튼 오른쪽에 펼치기아이콘으로 버튼 했었잖아.
 /// 그거 그대로하자.」). Discoverability was feature availability, and the bar
-/// scrolls anyway.
+/// scrolls anyway. ↩️The layer `＋` has no caret since 2026-12-24 (유저:
+/// 「레이어에만 추가펼치기버튼있는게 별로여서」): its press opens the kinds
+/// (`TimelinePillButtons.addLayerButton`). The block marker's is the caret
+/// left.
 class CommandPill extends StatelessWidget {
   const CommandPill({
     super.key,
@@ -404,8 +407,8 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
 /// The body is the primary action; a [GripBand] runs along the button's top
 /// edge and opens [entriesBuilder]. Null [entriesBuilder] draws no band at
 /// all — and that absence is itself the signal: **a band means there is
-/// something to choose.** The frame pill's `＋` makes one thing in the place
-/// you are standing, so it wears none.
+/// something to choose beside the press.** The frame pill's `＋` makes one
+/// thing in the place you are standing, so it wears none.
 ///
 /// Both halves keep their own key strings, so a test that pressed the retired
 /// `SplitIconButton`'s body or its `▾` zone still finds them.
@@ -475,15 +478,17 @@ class _StrapIconButtonState extends State<StrapIconButton> {
     if (!_hasBand) {
       return button;
     }
-    // 🚨★ 유저 확정 2026-08-14, ⛔재론 금지: 「**옛날처럼 +버튼 오른쪽에
-    // 펼치기아이콘으로 버튼** 했었잖아. 그거 그대로하자.」
+    // 🚨★ 유저 확정 2026-08-14: 「**옛날처럼 +버튼 오른쪽에
+    // 펼치기아이콘으로 버튼** 했었잖아. 그거 그대로하자.」 — where a button
+    // has variants, its caret stands so. ↩️The layer ＋ itself has none left
+    // to stand beside it (유저 2026-12-24).
     //
     // The variants used to live on an 8px band laid over the button's top
     // edge, and the note defending that weighed one cost only: 「a caret
     // costs 16px of the scarce axis, and the top edge costs none」. It bought
     // the width by making the affordance invisible.
     //
-    // ⚠️Here that is not a cosmetic loss. The `＋` makes an ANIMATION layer
+    // ⚠️There that was not a cosmetic loss. The `＋` made an ANIMATION layer
     // and nothing else; the band was the ONLY route to a storyboard or image
     // layer. Someone new to the app could not find it (유저: 「그 띠가
     // 너무 알기어렵다고해」), so discoverability WAS feature availability —

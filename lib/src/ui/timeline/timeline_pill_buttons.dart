@@ -252,21 +252,20 @@ class TimelinePillButtons {
     ];
   }
 
-  /// The layer pill's `＋`: the one kind the panel adds, and the band over
-  /// it — every kind ([addLayer]).
+  /// The layer pill's `＋`: a head that RUNS NOTHING — it opens the list of
+  /// every kind the panel can add ([TimelineBarMenus.addLayer]).
+  ///
+  /// 🗣️유저 2026-12-24 (I-228-Q1): 「레이어추가의 오른쪽 펼치기버튼 없애고,
+  /// 기존 새 레이어 버튼의 동작을 레이어 추가 펼치기버튼으로 교체. 그거누르면
+  /// 무슨 레이어 추가할지 정하는식으로. 레이어에만 추가펼치기버튼있는게
+  /// 별로여서」. ↩️It added one kind on the press (⑥, 2026-08-12) with a
+  /// caret beside it for the rest (T27, 2026-08-14). The Add Layer KEY still
+  /// adds that one kind, and is shown on its row of the list: a button wears
+  /// the key that presses it, and none presses this one.
   PillButton addLayerButton() => PillButton(
     PanelFlyoutItem(
       keyValue: 'timeline-toolbar-add-layer-button',
-      // 🗣️I-63 ③: this button IS the Add Layer action's entrance, so it
-      // wears that action's name and shows its key (I-19).
       label: editorActionLabel(EditorActionIds.layerAdd),
-      shortcuts: const [EditorActionIds.layerAdd],
-      // ⑥: ONE kind, always — 유저 「선택된 레이어 기준이아니라 애니메이션
-      // 레이어 생성」. Placement is unchanged (above the selected row, and
-      // the top of the action section when that is not a legal home).
-      // B8: WHICH one kind is the panel's word — the timeline's context
-      // says animation, the storyboard's says the S row it can grow.
-      onSelected: panel.addLayer,
       submenuBuilder: TimelineBarMenus(
         session: session,
         panel: panel,
@@ -289,9 +288,8 @@ class TimelinePillButtons {
     markerButton(),
   ];
 
-  /// ⛔NO band on this `＋`: it makes ONE thing, in the place you are
-  /// standing. A band means there is something to choose, so its absence
-  /// here is the signal rather than an omission.
+  /// ⛔NO list on this `＋`: it makes ONE thing, in the place you are
+  /// standing.
   ///
   /// 🗣️I-58 (유저 2026-10-18): 「컷 추가버튼은 새 컷이고 레이어는 레이어
   /// 추가고 프레임은 추가임 … 통일」 — the ＋ × ● wear their actions'

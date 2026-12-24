@@ -23,7 +23,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-menu')),
+      find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-button')),
     );
     await tester.pumpAndSettle();
   }

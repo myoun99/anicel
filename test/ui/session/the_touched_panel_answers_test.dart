@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/pill_subject.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
@@ -360,7 +361,7 @@ void main() {
         () {
       final s = session();
       s.claimStoryboardRow();
-      StoryboardToolbarPanelContext(s).addLayer();
+      StoryboardToolbarPanelContext(s).addLayerOfKind(LayerKind.se);
       final made = s.repository.requireProject().tracks.single.seLayers.last;
       expect(made.id, isNot(seId));
       expect(s.currentRow, LayerRowAddress(made.id));

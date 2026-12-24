@@ -597,6 +597,8 @@ void pressFlyoutRow(Iterable<PanelFlyoutItem> rows, String actionId) {
 /// window of that one row — its name runs it, its bar at its end — whose
 /// going unchosen is [onWindowClosed]'s (🗣️I-191, 유저 2026-12-03: 「버튼
 /// 쭉 나열하되, 추가 조작이 필요한항목만 눌러서 추가 팝오버 띄우도록」).
+/// A row that runs nothing and has a second level opens it, under the
+/// button.
 ///
 /// [accent] colours the glyph as an add (「＋가 있는 모든 곳, 공통적으로」);
 /// the row a menu lists never wears it — there a leading glyph is one of the
@@ -619,10 +621,16 @@ Widget flyoutRowButton(
           row.icon,
           color: accent ? AppColors.addGlyph(enabled: row.enabled) : null,
         ),
-    onPressed: switch ((row.enabled, row.knob)) {
-      (false, _) => null,
-      (true, null) => row.onSelected,
-      (true, _) => () => showPanelFlyout(
+    onPressed: switch ((row.enabled, row.knob, row.submenuBuilder)) {
+      (false, _, _) => null,
+      (true, null, final list?) when row.onSelected == null =>
+        () => showPanelFlyout(
+          button,
+          entries: list(),
+          onDismissed: row.onSubmenuDismissed,
+        ),
+      (true, null, _) => row.onSelected,
+      (true, _, _) => () => showPanelFlyout(
         button,
         entries: [row],
         onDismissed: onWindowClosed,

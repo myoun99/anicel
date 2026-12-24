@@ -16,8 +16,8 @@ import '../listenable_rebind.dart';
 /// says which thing it is saying — 2px for a state you read, 6px for a
 /// handle you can reach — and its COLOUR says how close your hand is. Both
 /// halves are here rather than in that widget because a second surface now
-/// wears the same band: the command pill's `＋`, whose top edge opens the
-/// list of kinds ([StrapIconButton]).
+/// wears the same band: a command pill's button with variants, whose caret
+/// opens them ([StrapIconButton]).
 ///
 /// ★The TARGET is a constant [hitExtent] and the band inside it grows toward
 /// the edge, so a pointer resting on a grip never finds the thing it is over

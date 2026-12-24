@@ -368,10 +368,10 @@ class TimelineActionToolbar extends StatelessWidget {
       ),
       children: [
         const PillDivider(),
-        // The ＋ and its band, as the row a press menu lists too (I-188).
-        _buttons.addLayerButton().strap(
-          menuKey: 'timeline-toolbar-add-layer-menu',
-        ),
+        // The ＋, as the row a press menu lists too (I-188): it opens its
+        // list.
+        if (_buttons.addLayerButton() case final add)
+          flyoutRowButton(add.row, accent: add.accent),
         // ⛔THE LAYER RENAME IS GONE FROM HERE TOO — T25 (유저 2026-08-14:
         // 「레이어 이름변경 버튼 필요없어지니 삭제」).
         //

@@ -1669,7 +1669,7 @@ Future<void> layerKindShots(WidgetTester tester) async {
   await shot(tester, 'folder', rect: timelineRows(tester), ratio: 2);
   await undoAll();
 
-  await tester.tap(byKey('timeline-toolbar-add-layer-menu'));
+  await tester.tap(byKey('timeline-toolbar-add-layer-button'));
   await settleReal(tester, 4);
   await tester.tap(byKey('add-layer-kind-adjustment'));
   await settleReal(tester, 4);
@@ -2114,13 +2114,13 @@ void guideShots(AppLanguage language) {
       await closeWindow(tester);
 
       // Adding a layer: the kinds and the attach layers.
-      await tester.tap(byKey('timeline-toolbar-add-layer-menu'));
+      await tester.tap(byKey('timeline-toolbar-add-layer-button'));
       await settleReal(tester, 4);
       await shot(
         tester,
         'add-layer',
         rect: menuShot(tester, [
-          'timeline-toolbar-add-layer-menu',
+          'timeline-toolbar-add-layer-button',
           'add-layer-kind-',
           'add-layer-attach-',
         ], 0),

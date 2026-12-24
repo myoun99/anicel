@@ -95,7 +95,7 @@ class TimelineBarMenus {
     LayerKind.unread => 'unread',
   };
 
-  /// The band over the layer pill's ＋ — every kind it can add.
+  /// The layer pill's ＋, opened — every kind it can add.
   List<PanelFlyoutEntry> addLayer() {
     return [
       PanelFlyoutHeader(editorActionLabel(EditorActionIds.layerAdd)),
@@ -118,7 +118,11 @@ class TimelineBarMenus {
           // same table, which answered the same until a kind was added.
           // The row's ACTION is named over it: 「레이어 추가: 애니메이션」.
           label: layerKindDisplayName(kind),
-          shortcuts: [addLayerKindActionId(kind)],
+          // And on the one kind the Add Layer key adds here, that key.
+          shortcuts: [
+            addLayerKindActionId(kind),
+            if (kind == panel.keyAddedKind) EditorActionIds.layerAdd,
+          ],
           icon: layerKindIcon(kind),
           // R9 #7: one storyboard row per cut — the entry greys out once the
           // cut has it, instead of accepting the tap and doing nothing.

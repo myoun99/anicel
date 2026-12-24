@@ -529,7 +529,7 @@ Future<LayerId> _syncedAbove(
   final s = sessionOf(tester);
   s.selectLayer(row);
   await settleReal(tester, 4);
-  await _press(tester, 'timeline-toolbar-add-layer-menu');
+  await _press(tester, 'timeline-toolbar-add-layer-button');
   await tester.tap(byKey('add-layer-attach-above'));
   await settleReal(tester, 4);
   final made = s.activeLayer!;

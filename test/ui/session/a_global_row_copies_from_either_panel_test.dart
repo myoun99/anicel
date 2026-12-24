@@ -311,7 +311,7 @@ void main() {
     });
 
     test('a band over two S rows takes both, each on its own row', () {
-      rail.addLayer();
+      rail.addLayerOfKind(LayerKind.se);
       final s2 = session.activeTrack.seLayers.last.id;
       expect(s2, isNot(s1), reason: 'fixture: a second S row');
       session.selectLayer(s2);
