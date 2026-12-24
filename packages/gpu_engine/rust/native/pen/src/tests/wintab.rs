@@ -18,13 +18,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, PCWSTR, s, w};
 use wintab32::{
-    Axis, Context, MOVE_MASK, OPTIONS, OUT_EXTENT, OUT_ORIGIN, PACKET_DATA, PACKET_MODE, Packet, Script,
-    Seen,
+    Axis, Context, IN_EXTENT, MOVE_MASK, OPTIONS, OUT_EXTENT, OUT_ORIGIN, PACKET_DATA, PACKET_MODE,
+    Packet, Script, Seen,
 };
 
 use crate::points::Driven;
 use crate::points_win::Move;
-use crate::wintab::{self, Heard, Output, QUEUE, Refusal, Scales};
+use crate::wintab::{self, Heard, Output, QUEUE, Refusal, Scales, Screen};
 
 /// The `qat_*` exports of one reader.
 #[derive(Clone, Copy)]
@@ -600,7 +600,12 @@ fn heard_at(time: u32, pressure: u32) -> wintab::Packet {
 }
 
 /// A system context's output over a screen 100 pixels on a side.
-const SCREEN: Output = Output { origin: [0, 0], extent: [100, 100] };
+const SCREEN: Output = laid([0, 0], [100, 100]);
+
+/// An output laid on the screen a unit a pixel.
+const fn laid(origin: [i32; 2], extent: [i32; 2]) -> Output {
+    Output { origin, extent, screen: Screen { origin, extent } }
+}
 
 /// The screen pixel the output's (0, 0) is: its bottom row's first.
 const HERE: (i32, i32) = (0, 99);
@@ -677,7 +682,7 @@ fn a_move_of_a_step_of_the_message_clock_takes_the_packet_at_its_own_place() {
     // told at two steps of the message clock (…843 · …859), and the packets
     // the driver put them with, one every 4 ms — over a virtual screen
     // −2,560, 0 · 6,200 × 2,880, where a packet's y is 2,879 less the move's.
-    let screen = Output { origin: [-2560, 0], extent: [6200, 2880] };
+    let screen = laid([-2560, 0], [6200, 2880]);
     let put = |time, x, y, pressure| wintab::Packet { x, y, ..heard_at(time, pressure) };
     let heard = hearing(&[
         put(841, 1174, 713, 8652),
@@ -720,11 +725,75 @@ fn a_packet_older_than_the_window_ends_the_search() {
 #[test]
 fn a_system_context_s_y_runs_up_and_a_negative_extent_s_down() {
     let packet = wintab::Packet { x: 40, y: 50, ..Default::default() };
-    assert_eq!(SCREEN.place_of(&packet), (40, 49));
-    let below = Output { origin: [-2560, 100], extent: [6200, 2880] };
-    assert_eq!(below.place_of(&wintab::Packet { y: 100, ..packet }), (40, 2979), "its bottom row");
-    let down = Output { origin: [0, 0], extent: [100, -100] };
-    assert_eq!(down.place_of(&packet), (40, 50));
+    assert_eq!(SCREEN.place_of(&packet), (40.5, 49.5), "the middle of a pixel");
+    let below = laid([-2560, 100], [6200, 2880]);
+    assert_eq!(below.place_of(&wintab::Packet { y: 100, ..packet }), (40.5, 2979.5), "its bottom row");
+    let down = laid([0, 0], [100, -100]);
+    assert_eq!(down.place_of(&packet), (40.5, 50.5));
+}
+
+/// The main PC's tablet over its three screens, as its driver says its
+/// default system context (12-24).
+fn over_three_screens() -> Context {
+    let mut context = system_context();
+    let mut put = |from: usize, words: [i32; 2]| {
+        for (at, word) in words.into_iter().enumerate() {
+            context.0[from + at] = word as u32;
+        }
+    };
+    put(IN_EXTENT, [53_085, 30_035]);
+    put(OUT_ORIGIN, [-2560, 0]);
+    put(OUT_EXTENT, [6200, 2880]);
+    context
+}
+
+/// What a point the mouse told at (520, 1779) is given of a packet a
+/// driver over three screens lays at `(x, y)`: whether a pressure, and
+/// the place.
+fn given_at(x: i32, y: i32, keeps_its_output: bool) -> Option<Option<(f64, f64)>> {
+    let (driver, _turn) = driver();
+    let _window = AppWindow::show();
+    let put = Packet { x, y, ..queued(1000, 100) };
+    driver.play(&Script { keeps_its_output, context: over_three_screens(), ..installed(&[put]) });
+    assert_eq!(crate::qat_open(20), 1);
+    wintab::drain();
+    let readings = wintab::readings_at(1000, &[(520, 1779, 1000)]);
+    crate::qat_close();
+    readings[0].map(|reading| reading.place)
+}
+
+// F-749: the driver's own output is the screen's pixels, and a line through
+// them a staircase.
+#[test]
+fn the_context_is_asked_its_own_output_as_fine_as_the_tablet() {
+    let (driver, _turn) = driver();
+    let _window = AppWindow::show();
+    let script = Script { context: over_three_screens(), ..installed(&[]) };
+    let seen = read(driver, RUST, &script, &[]).seen;
+    let words = |from: usize| [seen.context.0[from] as i32, seen.context.0[from + 1] as i32];
+    // 8.6 of the tablet's units a pixel across and 10.4 down.
+    assert_eq!(words(OUT_EXTENT), [6200 * 11, 2880 * 11]);
+    assert_eq!(words(OUT_ORIGIN), [-2560 * 11, 0]);
+    assert_eq!(words(IN_EXTENT), [53_085, 30_035], "the tablet's part is the driver's own");
+}
+
+#[test]
+fn a_move_is_given_the_place_its_packet_has_the_pen_at() {
+    // The unit 3 of the pixel's 11 across, and the unit 4 down: 1,100 rows
+    // up of 2,880, less the 7 below it.
+    let place = given_at(520 * 11 + 3, 1100 * 11 + 6, false).flatten().expect("the packet's");
+    assert!((place.0 - (520.0 + 3.5 / 11.0)).abs() < 1e-9, "{place:?}");
+    assert!((place.1 - (1779.0 + 4.5 / 11.0)).abs() < 1e-9, "{place:?}");
+    // Held to the cursor as its pixel is: a pixel round it, and no more.
+    assert!(given_at(519 * 11, 1100 * 11, false).is_some());
+    assert!(given_at(522 * 11 - 1, 1100 * 11, false).is_some());
+    assert!(given_at(522 * 11, 1100 * 11, false).is_none());
+    assert!(given_at(519 * 11 - 1, 1100 * 11, false).is_none());
+}
+
+#[test]
+fn a_driver_that_lays_its_packets_by_the_pixel_gives_the_pressure_and_no_place() {
+    assert_eq!(given_at(520, 1100, true), Some(None));
 }
 
 #[test]
@@ -742,8 +811,15 @@ fn how_far_the_newest_packet_is_behind_a_message_is_noted() {
 /// A system context whose output's y runs down: a packet's place is the
 /// screen's own pixel.
 fn running_down() -> Context {
+    high(-1)
+}
+
+/// A system context `high` pixels high, of a tablet as coarse as the screen.
+fn high(high: i32) -> Context {
     let mut context = system_context();
-    context.0[OUT_EXTENT + 1] = (-1i32) as u32;
+    context.0[OUT_ORIGIN + 1] = 0;
+    context.0[OUT_EXTENT + 1] = high as u32;
+    context.0[IN_EXTENT + 1] = high.unsigned_abs();
     context
 }
 
@@ -777,10 +853,10 @@ fn a_reading_leans_and_turns_only_where_the_device_declares_it() {
     let pressure = 512.0 * (1.0 / 1023.0);
     let scales = |twist| Scales::of(Some(kept_axis(0, 1023)), Some([kept_axis(0, 3599), kept_axis(-900, 900), twist]));
     let bare = Scales::of(Some(kept_axis(0, 1023)), None);
-    assert_eq!(bare.reading(&pen), Driven { pressure, lean: None, twist: None });
-    let leaning = scales(kept_axis(5, 5)).reading(&pen);
-    assert_eq!(leaning, Driven { pressure, lean: Some((90.0, 0.5)), twist: None });
-    assert_eq!(scales(kept_axis(0, 359)).reading(&pen).twist, Some(270.0));
+    assert_eq!(bare.reading(&pen, None), Driven { pressure, lean: None, twist: None, place: None });
+    let leaning = scales(kept_axis(5, 5)).reading(&pen, None);
+    assert_eq!(leaning, Driven { pressure, lean: Some((90.0, 0.5)), twist: None, place: None });
+    assert_eq!(scales(kept_axis(0, 359)).reading(&pen, None).twist, Some(270.0));
 }
 
 // The packet that gives a move its pressure gives it its lean and its twist
@@ -793,8 +869,7 @@ fn a_move_is_given_the_lean_and_twist_of_the_packet_at_its_place_as_its_pressure
     let newest = Packet { x: 60, time: 1004, ..packet(800, 2700, -300, 180) };
     // An output 100 high: the fake's packets, at its (40, 50), are the
     // screen's (40, 49).
-    let mut context = system_context();
-    (context.0[OUT_ORIGIN + 1], context.0[OUT_EXTENT + 1]) = (0, 100);
+    let context = high(100);
     let script = Script {
         has_pressure: true,
         pressure: axis(0, 1000),
@@ -812,6 +887,7 @@ fn a_move_is_given_the_lean_and_twist_of_the_packet_at_its_place_as_its_pressure
         pressure: pressure * (1.0 / 1000.0),
         lean: Some((bearing, altitude)),
         twist: Some(twist),
+        place: None,
     };
     let want = [Some(read(500.0, 90.0, 0.5, 90.0)), Some(read(800.0, 270.0, -300.0 / 900.0, 180.0))];
     assert_eq!(readings, want);
@@ -824,8 +900,7 @@ fn a_mouse_move_is_given_the_pressure_of_the_packet_at_its_place() {
     let packets = [queued(1000, 100), queued(1010, 200), queued(1020, 300)];
     // An output 100 high: the fake's packets, at its (40, 50), are the
     // screen's (40, 49).
-    let mut context = system_context();
-    (context.0[OUT_ORIGIN + 1], context.0[OUT_EXTENT + 1]) = (0, 100);
+    let context = high(100);
     let script = Script { has_pressure: true, pressure: axis(0, 1000), context, ..installed(&packets) };
     driver.play(&script);
     let mut gap = 0;
@@ -952,9 +1027,7 @@ const ASLEEP: std::time::Duration = std::time::Duration::from_secs(10);
 /// A driver of `packets` whose output is 100 high: the fake's packets, at
 /// its (40, 50), are the screen's (40, 49).
 fn a_hundred_high(packets: &[Packet]) -> Script {
-    let mut context = system_context();
-    (context.0[OUT_ORIGIN + 1], context.0[OUT_EXTENT + 1]) = (0, 100);
-    Script { has_pressure: true, pressure: axis(0, 1000), context, ..installed(packets) }
+    Script { has_pressure: true, pressure: axis(0, 1000), context: high(100), ..installed(packets) }
 }
 
 #[test]

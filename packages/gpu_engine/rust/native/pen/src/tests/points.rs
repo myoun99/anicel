@@ -220,7 +220,7 @@ fn a_point_the_os_says_nothing_more_of_reads_none_for_the_pen() {
 
 #[test]
 fn a_point_is_handed_to_the_app_where_when_and_as_the_pen_read() {
-    let driven = Driven { pressure: 0.75, lean: Some((90.0, 0.5)), twist: Some(270.0) };
+    let driven = Driven { pressure: 0.75, lean: Some((90.0, 0.5)), twist: Some(270.0), place: None };
     let point = Point { pressure: 0.5, tilt: 0.25, orientation: -1.5, driven: Some(driven), ..Point::at(1.5, 2.25, 7) };
     assert_eq!(point.words(), [1.5, 2.25, 7.0, 0.5, 0.25, -1.5, 0.75, 90.0, 0.5, 270.0]);
     // The packet of a device that declares no orientation and no twist.
@@ -229,6 +229,45 @@ fn a_point_is_handed_to_the_app_where_when_and_as_the_pen_read() {
     assert!(bare.words()[7..].iter().all(|word| word.is_nan()), "no lean and no twist read");
     // A performance counter's microseconds a day after boot stay whole.
     assert_eq!(Point::at(0.0, 0.0, 86_400_000_001).words()[2], 86_400_000_001.0);
+}
+
+/// A point the view has at (10, 20) and the screen at (110, 220), its every
+/// number told: a point is another by any that is none.
+fn at_a_pixel() -> Point {
+    let point = Point { pressure: 0.5, tilt: 0.25, orientation: -1.5, ..Point::at(10.0, 20.0, 7) };
+    Point { asked: Some((110, 220, 5)), ..point }
+}
+
+// F-749: a line through whole pixels is a staircase.
+#[test]
+fn a_point_told_at_a_pixel_is_at_the_finer_place_within_a_pixel_of_it() {
+    let point = at_a_pixel();
+    let at = |place| {
+        let finer = point.finer((110, 220), place);
+        assert_eq!(Point { x: point.x, y: point.y, ..finer }, point, "its place alone");
+        (finer.x, finer.y)
+    };
+    assert_eq!(at(Some((110.25, 219.5))), (10.25, 19.5));
+    assert_eq!(at(Some((109.0, 221.0))), (9.0, 21.0), "a pixel off at most");
+    assert_eq!(at(Some((111.25, 220.0))), (10.0, 20.0), "another screen's, or a part of the tablet's");
+    assert_eq!(at(Some((110.0, 218.75))), (10.0, 20.0));
+    assert_eq!(at(Some((f64::NAN, 220.0))), (10.0, 20.0));
+    assert_eq!(at(None), (10.0, 20.0));
+}
+
+#[test]
+fn a_point_is_at_its_packet_s_place_where_nothing_told_it_finer_before() {
+    let packet = |place| Some(Driven { pressure: 0.5, lean: None, twist: None, place });
+    let told = at_a_pixel();
+    let driven = told.driven_by(packet(Some((110.25, 220.75))));
+    assert_eq!((driven.x, driven.y, driven.driven), (10.25, 20.75, packet(Some((110.25, 220.75)))));
+    // The app reads a point that waited for its packet: paired again, and
+    // where the packet put it once.
+    let again = driven.driven_by(packet(Some((110.5, 220.5))));
+    assert_eq!((again.x, again.y), (10.25, 20.75));
+    let bare = told.driven_by(packet(None));
+    assert_eq!((bare.x, bare.y, bare.driven), (10.0, 20.0, packet(None)));
+    assert_eq!(told.driven_by(None), told);
 }
 
 #[test]

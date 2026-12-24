@@ -12,7 +12,10 @@
 //!
 //! Each batch is handed where the embedder hands Flutter the message's
 //! point: the message's screen pixels put in the view (`ScreenToClient`)
-//! for a pointer, the message's own client pixels for the mouse. A pen's
+//! for a pointer, the message's own client pixels for the mouse. Each point
+//! is where the device has it, finer than the pixel ([`Point::finer`]): a
+//! pointer's by the digitizer's own units ([`Digitizer`]), a mouse's that is
+//! a pen by the packet that put it there. A pen's
 //! points and a mouse's take the tablet driver's reading of the packet at
 //! each one's own place — its pressure, lean and twist — where a Wintab
 //! context is open, by one law ([`wintab::readings_at`]).
@@ -20,7 +23,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::SystemInformation::GetTickCount;
@@ -28,8 +31,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GMMP_USE_DISPLAY_POINTS, GetMouseMovePointsEx, MOUSEMOVEPOINT,
 };
 use windows::Win32::UI::Input::Pointer::{
-    GetPointerInfo, GetPointerInfoHistory, GetPointerPenInfoHistory, POINTER_INFO,
-    POINTER_PEN_INFO,
+    GetPointerDeviceRects, GetPointerInfo, GetPointerInfoHistory, GetPointerPenInfoHistory,
+    POINTER_INFO, POINTER_PEN_INFO,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -281,6 +284,8 @@ pub(crate) fn points_of(view: HWND, history: &[POINTER_INFO], readings: Option<&
     let driven = wintab::readings_at(unsafe { GetMessageTime() } as u32, &moves);
     // The pen's, the oldest first, as the points are made.
     let mut pens = driven.into_iter().zip(moves).rev();
+    // A message's points are one device's.
+    let digitizer = history.first().and_then(|entry| Digitizer::of(entry.sourceDevice));
     history
         .iter()
         .enumerate()
@@ -293,13 +298,47 @@ pub(crate) fn points_of(view: HWND, history: &[POINTER_INFO], readings: Option<&
                 micros_of(entry.PerformanceCount)
             };
             let point = Point::at(f64::from(place.x), f64::from(place.y), micros);
+            let pixel = (entry.ptPixelLocation.x, entry.ptPixelLocation.y);
+            let point = point.finer(pixel, digitizer.map(|on| on.place_of(entry.ptHimetricLocation)));
             let point = readings.map_or(point, |readings| read(point, &readings[at]));
             match (entry.pointerType == PT_PEN).then(|| pens.next()).flatten() {
-                Some((driven, asked)) => Point { driven, asked: Some(asked), ..point },
+                Some((driven, asked)) => Point { asked: Some(asked), ..point }.driven_by(driven),
                 None => point,
             }
         })
         .collect()
+}
+
+/// A digitizer as Windows lays it on the screen: its range, in hundredths
+/// of a millimetre, and the screen's pixels that range is.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Digitizer {
+    pub(crate) range: RECT,
+    pub(crate) screen: RECT,
+}
+
+impl Digitizer {
+    /// The one a pointer's points are from — none where Windows tells no
+    /// range of it.
+    fn of(device: HANDLE) -> Option<Self> {
+        let (mut range, mut screen) = (RECT::default(), RECT::default());
+        // SAFETY: a device a message named, and two locals.
+        unsafe { GetPointerDeviceRects(device, &mut range, &mut screen) }.ok()?;
+        (range.right > range.left && range.bottom > range.top).then_some(Self { range, screen })
+    }
+
+    /// Where `at`, in its hundredths of a millimetre, is on the screen.
+    pub(crate) fn place_of(&self, at: POINT) -> (f64, f64) {
+        let along = |at: i32, from: (i32, i32), to: (i32, i32)| {
+            let part = f64::from(at - from.0) / f64::from(from.1 - from.0);
+            f64::from(to.0) + part * f64::from(to.1 - to.0)
+        };
+        let (range, screen) = (self.range, self.screen);
+        (
+            along(at.x, (range.left, range.right), (screen.left, screen.right)),
+            along(at.y, (range.top, range.bottom), (screen.top, screen.bottom)),
+        )
+    }
 }
 
 /// `point` with the pressure the pen's `reading` gives — the one reading
@@ -363,10 +402,10 @@ pub(crate) fn mouse(view: HWND, l: LPARAM) {
         .map(|(nth, (&(x, y, at_time), driven))| {
             let at = in_view(view, POINT { x, y });
             Point {
-                driven,
                 asked: Some((x, y, at_time)),
                 ..Point::at(f64::from(at.x), f64::from(at.y), micros(nth, at_time))
             }
+            .driven_by(driven)
         })
         .collect();
     let handed = (f64::from(client.x), f64::from(client.y));

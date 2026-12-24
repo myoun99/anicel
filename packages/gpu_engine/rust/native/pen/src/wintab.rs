@@ -251,7 +251,8 @@ impl Scales {
     /// where the device declares an orientation, and its twist where it
     /// declares one — read once here for the app's poll ([`Scales::record`])
     /// and for a point ([`pair`]) alike.
-    pub(crate) fn reading(&self, packet: &Packet) -> Driven {
+    /// `place` where the packet has the pen ([`Output::finer_place_of`]).
+    pub(crate) fn reading(&self, packet: &Packet, place: Option<(f64, f64)>) -> Driven {
         let turn = |units: i32, span: i32| f64::from(units) * 360.0 / f64::from(span);
         let pose = packet.orientation;
         Driven {
@@ -260,6 +261,7 @@ impl Scales {
                 (turn(pose.azimuth, span), f64::from(pose.altitude) / f64::from(right))
             }),
             twist: self.twist.map(|span| turn(pose.twist, span)),
+            place,
         }
     }
 
@@ -272,7 +274,7 @@ impl Scales {
     /// wrong one); the twist about the barrel in degrees 0..360, clockwise as
     /// Wintab's orTwist runs; and 1 when the device declares a twist.
     pub(crate) fn record(&self, packet: &Packet) -> [f32; 8] {
-        let reading = self.reading(packet);
+        let reading = self.reading(packet, None);
         let (bearing, altitude, oriented) =
             reading.lean.map_or((0.0, 0.0, 0.0), |(bearing, altitude)| (bearing as f32, altitude as f32, 1.0));
         let (twist, twisted) = reading.twist.map_or((0.0, 0.0), |twist| (twist as f32, 1.0));
@@ -350,7 +352,7 @@ impl Heard {
                 break; // and every packet before it, older still
             }
             let off = after.unsigned_abs();
-            let here = a_pixel_apart(output.place_of(packet), (x, y));
+            let here = a_pixel_apart(output.pixel_of(packet), (x, y));
             if here && off <= within && nearest.is_none_or(|(best, _)| off < best) {
                 nearest = Some((off, packet));
             }
@@ -365,24 +367,88 @@ impl Heard {
 }
 
 /// Where an open context lays its packets: its output's origin and extent —
-/// the screen's pixels, for a system context.
+/// and the screen's pixels they are, a system context's own output.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Output {
+    pub(crate) origin: [i32; 2],
+    pub(crate) extent: [i32; 2],
+    pub(crate) screen: Screen,
+}
+
+/// The screen's pixels a system context's packets are: the default system
+/// context's own output, before it was asked finer ([`Output::ask_finer`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Screen {
     pub(crate) origin: [i32; 2],
     pub(crate) extent: [i32; 2],
 }
 
 impl Output {
-    /// The screen pixel `packet` is at. Wintab's y runs up its output from
-    /// the bottom row where the extent is positive, as a system context's
-    /// is, and down from the top where it is negative.
+    /// Asks of `context`, the default system context, its own output in
+    /// units as fine as the tablet's: each pixel as many as the tablet has
+    /// there, or one more — the finer of the two ways. The pixels it was.
+    ///
+    /// 🚨THE SYSTEM CONTEXT'S OWN OUTPUT IS THE SCREEN'S PIXELS (F-749): its
+    /// packets told no more of the pen's place than the cursor does. The
+    /// same output in finer units is laid on the screen as it was — the
+    /// tablet's part, the screens it is mapped to and the way y runs are the
+    /// driver's own yet. ⛔No finer than the tablet: there is nothing more
+    /// to tell.
+    fn ask_finer(context: &mut LogContext) -> Screen {
+        let screen = Screen {
+            origin: [context.out_origin[0], context.out_origin[1]],
+            extent: [context.out_extent[0], context.out_extent[1]],
+        };
+        let a_pixel_is = |way: usize| {
+            let (units, pixels) = (context.in_extent[way].unsigned_abs(), screen.extent[way].unsigned_abs());
+            units.div_ceil(pixels.max(1)).max(1) as i32
+        };
+        let fine = a_pixel_is(0).max(a_pixel_is(1));
+        for way in 0..2 {
+            context.out_origin[way] = screen.origin[way].saturating_mul(fine);
+            context.out_extent[way] = screen.extent[way].saturating_mul(fine);
+        }
+        screen
+    }
+
+    /// Where `packet` has the pen on the screen, in its pixels: the middle
+    /// of the unit it names. Wintab's y runs up its output from the bottom
+    /// row where the extent is positive, as a system context's is, and down
+    /// from the top where it is negative.
     ///
     /// 🔬Main PC, a system context over a virtual screen 2,880 high (k-h61,
     /// 11-18): a move at (x, y) had its packet at x and 2,879 − y.
-    pub(crate) fn place_of(&self, packet: &Packet) -> (i32, i32) {
-        let ([_, top], [_, high]) = (self.origin, self.extent);
-        let y = if high < 0 { packet.y } else { top + (high - 1) - (packet.y - top) };
-        (packet.x, y)
+    pub(crate) fn place_of(&self, packet: &Packet) -> (f64, f64) {
+        let across = |way: usize, unit: i32| {
+            let part = (f64::from(unit) - f64::from(self.origin[way]) + 0.5) / f64::from(self.units(way));
+            part * f64::from(self.pixels(way))
+        };
+        let (right, along) = (across(0, packet.x), across(1, packet.y));
+        let down = if self.extent[1] < 0 { along } else { f64::from(self.pixels(1)) - along };
+        (f64::from(self.screen.origin[0]) + right, f64::from(self.screen.origin[1]) + down)
+    }
+
+    /// How many units the output is `way`, and the pixels they are.
+    fn units(&self, way: usize) -> u32 {
+        self.extent[way].unsigned_abs().max(1)
+    }
+
+    fn pixels(&self, way: usize) -> u32 {
+        self.screen.extent[way].unsigned_abs().max(1)
+    }
+
+    /// [`Output::place_of`], where it says more than the pixel does: the
+    /// driver took the finer units it was asked for.
+    fn finer_place_of(&self, packet: &Packet) -> Option<(f64, f64)> {
+        let finer = (0..2).all(|way| self.units(way) > self.pixels(way));
+        finer.then(|| self.place_of(packet))
+    }
+
+    /// The screen's pixel `packet` is in: what the cursor's is held to,
+    /// however fine the driver lays its packets.
+    pub(crate) fn pixel_of(&self, packet: &Packet) -> (i32, i32) {
+        let place = self.place_of(packet);
+        (place.0.floor() as i32, place.1.floor() as i32)
     }
 }
 
@@ -400,7 +466,8 @@ impl Opened {
     /// What the packet heard that put the cursor at `at` says of the pen
     /// ([`Heard::at`]); None where none did.
     fn reading_at(&self, at: Move) -> Option<Driven> {
-        self.heard.at(at, self.within, self.output).map(|packet| self.scales.reading(packet))
+        let packet = self.heard.at(at, self.within, self.output)?;
+        Some(self.scales.reading(packet, self.output.finer_place_of(packet)))
     }
 }
 
@@ -617,6 +684,7 @@ pub(crate) fn open_drained_every(within: u32, every: Duration) -> Result<(), Ref
     context.packet_data = PACKET_DATA;
     context.packet_mode = 0; // absolute
     context.move_mask = PACKET_DATA;
+    let screen = Output::ask_finer(&mut context);
     // SAFETY: the app's window and the context just filled in.
     let opened = unsafe { (driver.open)(window, &raw mut context, true.into()) };
     if opened.is_null() {
@@ -639,6 +707,7 @@ pub(crate) fn open_drained_every(within: u32, every: Duration) -> Result<(), Ref
     let output = Output {
         origin: [context.out_origin[0], context.out_origin[1]],
         extent: [context.out_extent[0], context.out_extent[1]],
+        screen,
     };
     tablet.opened = Some(Opened { context: opened, scales, within, output, heard: Heard::default() });
     drop(tablet);
@@ -716,7 +785,7 @@ pub(crate) fn pair(points: &mut [Point]) {
     };
     for point in points.iter_mut().filter(|point| point.driven.is_none()) {
         if let Some(at) = point.asked {
-            point.driven = opened.reading_at(at);
+            *point = point.driven_by(opened.reading_at(at));
         }
     }
 }

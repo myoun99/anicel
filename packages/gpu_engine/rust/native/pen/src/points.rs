@@ -30,7 +30,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 /// One point of a contact, as the OS saw it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Point {
-    /// Where, in the view's physical pixels, as finely as the OS says it.
+    /// Where, in the view's physical pixels, as finely as the OS or the
+    /// tablet's driver says it ([`Point::finer`]).
     pub(crate) x: f64,
     pub(crate) y: f64,
     /// When the OS saw it, in microseconds on the clock Flutter stamps that
@@ -56,6 +57,12 @@ pub(crate) struct Point {
     pub(crate) asked: Option<(i32, i32, u32)>,
 }
 
+/// How far from the pixel a point was told at a finer place of it may be:
+/// as far as two tellers round one place apart (points_win.rs
+/// `told_alike`).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) const A_PIXEL: f64 = 1.0;
+
 /// What the tablet DRIVER's packet that put the pen at a point says of the
 /// pen (wintab.rs `Heard::at`, read as `Scales::reading` reads it): its
 /// pressure, 0..1 of the device's axis; the pen top's compass bearing in
@@ -75,6 +82,9 @@ pub(crate) struct Driven {
     pub(crate) pressure: f64,
     pub(crate) lean: Option<(f64, f64)>,
     pub(crate) twist: Option<f64>,
+    /// Where the packet has the pen on the screen, where the driver lays
+    /// its packets finer than the screen's pixels.
+    pub(crate) place: Option<(f64, f64)>,
 }
 
 /// The numbers a point is handed to the app as ([`Point::words`]).
@@ -94,6 +104,40 @@ impl Point {
             driven: None,
             asked: None,
         }
+    }
+
+    /// The point, told at the whole pixel `pixel` of the screen, where
+    /// `place` has it there — or as it was, where that is no place of the
+    /// pixel's ([`A_PIXEL`]).
+    ///
+    /// 🚨A PEN'S PLACE IS NOT THE PIXEL IT IS ON (F-749, 🗣️유저 2026-12-24:
+    /// 「스트로크 떨림 확인하니 tvp보다 더 우리앱이 떨리는거같기도하고?
+    /// 보정off인상황에서」): Windows tells a move at a whole pixel of the
+    /// screen, and a line through whole pixels is a staircase — of two
+    /// canvas pixels a step at half its size. 🔬Main PC, the tablet over
+    /// three screens: 8.6 of its units a pixel across and 10.4 down.
+    ///
+    /// ⛔IT ONLY REFINES: a finer place is another teller's, laid on the
+    /// screen by the tablet's own range, and where that is laid otherwise —
+    /// a part of the tablet, another screen, another scale — it names
+    /// another place. The pixel is the cursor's.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn finer(self, (x, y): (i32, i32), place: Option<(f64, f64)>) -> Self {
+        let Some(place) = place else { return self };
+        let (right, down) = (place.0 - f64::from(x), place.1 - f64::from(y));
+        let here = right.abs() <= A_PIXEL && down.abs() <= A_PIXEL;
+        if here { Self { x: self.x + right, y: self.y + down, ..self } } else { self }
+    }
+
+    /// The point with what the driver's packet at its place says of the
+    /// pen: a point told at a whole pixel, at the packet's finer place.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn driven_by(self, driven: Option<Driven>) -> Self {
+        let whole = self.x.fract() == 0.0 && self.y.fract() == 0.0;
+        let finer = driven.and_then(|driven| driven.place).filter(|_| whole);
+        let at = self.asked.map(|(x, y, _)| (x, y));
+        let point = at.map_or(self, |at| self.finer(at, finer));
+        Self { driven, ..point }
     }
 
     /// The point as the app reads it (`qa_pen_points_take`): x, y, its time
