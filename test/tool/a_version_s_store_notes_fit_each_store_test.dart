@@ -262,9 +262,14 @@ void main() {
     for (final MapEntry(key: language, value: path) in paths.entries) {
       final whatsNew = File(path).readAsStringSync();
       final store = kStoreLanguages[language]!.appStore;
-      final appStoreNotes = '${out.path}/app-store/$store/release_notes.txt';
+      final appStoreNotes = [
+        if (store != null)
+          for (final platform in kAppStorePlatforms)
+            '${out.path}/app-store/$platform/$store/release_notes.txt',
+      ];
       for (final (file, limit, platform) in [
-        if (store != null) (appStoreNotes, appStore, WhatsNewPlatform.apple),
+        for (final notes in appStoreNotes)
+          (notes, appStore, WhatsNewPlatform.apple),
         (
           '${out.path}/microsoft/$language.txt',
           partnerCenter,
@@ -285,9 +290,9 @@ void main() {
       // ↩️Till the mutants of 2026-12-19 the App Store's alone was read, and
       // Microsoft's drawn as Apple's stayed green.
       for (final (file, others) in [
-        if (store != null)
+        for (final notes in appStoreNotes)
           (
-            appStoreNotes,
+            notes,
             [
               'Android',
               'Galaxy',
@@ -330,9 +335,49 @@ void main() {
     expect(inside('.'), ['app-store', 'microsoft']);
     // The listing as it was submitted for 1.0.0 (rel/app-store/listing).
     const listed = ['en-US', 'fr-FR', 'ja', 'ko', 'zh-Hans'];
-    expect(inside('app-store'), listed);
-    for (final locale in listed) {
-      expect(inside('app-store/$locale'), ['release_notes.txt']);
+    expect(inside('app-store'), ['ios', 'mac']);
+    for (final platform in kAppStorePlatforms) {
+      expect(inside('app-store/$platform'), listed);
+      for (final locale in listed) {
+        // ⚖️The Korean listing alone is put right (유저 2026-12-24): a field
+        // sent goes over what the user wrote in App Store Connect.
+        expect(inside('app-store/$platform/$locale'), [
+          if (locale == 'ko') ...['description.txt', 'keywords.txt'],
+          'release_notes.txt',
+        ]);
+      }
+    }
+  });
+
+  // 유저 2026-12-24, of the Korean listing in the store: 「앱 설명 맨 끝에
+  // 등록용 메모인 [키워드] (100자 이내…)와 키워드 목록, [지원 URL]이 그대로
+  // 노출돼 있어」.
+  test('a listing field sent holds that field and none of the notes it is '
+      'pasted from', () {
+    final out = Directory.systemTemp.createTempSync('store-notes');
+    deleteAfterSessionEnds(out);
+    writeStoreNotes(out.path);
+    for (final (platform, sold) in [
+      ('ios', '「파일」 앱의 Anicel 폴더나 iCloud Drive'),
+      ('mac', '문서 폴더나 동기화 앱의 폴더처럼'),
+    ]) {
+      String sent(String field) => File(
+        '${out.path}/app-store/$platform/ko/$field.txt',
+      ).readAsStringSync();
+      final description = sent('description');
+      expect(
+        description,
+        startsWith('2D 애니메이션 제작, 콘티부터 작화·촬영까지 파일 하나로.\n'),
+      );
+      expect(description, endsWith('처음에는 꺼져 있습니다.'));
+      expect(description, contains(sold), reason: "the $platform app's own");
+      expect(description, isNot(contains('[')));
+      expect(description, isNot(contains('http')));
+      expect(description.length, lessThanOrEqualTo(4000));
+      final keywords = sent('keywords');
+      expect(keywords, isNot(contains(RegExp(r'[\s\[(]'))));
+      expect(keywords.split(','), hasLength(greaterThan(5)));
+      expect(keywords.length, lessThanOrEqualTo(100));
     }
   });
 }
