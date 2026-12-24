@@ -4148,6 +4148,17 @@ fn the_window_is_behind_a_barrier_both_ways() {
     );
 }
 
+/// The mask's bit is turned off a step by `^` (composite.wgsl's 🚨 in
+/// `stored_texel`): `a_mark_lies_whole_past_its_mask_s_box` goes red by the
+/// other way only on an Adreno, which no CI runs, so the source is read for
+/// it.
+#[test]
+fn the_masks_bit_is_turned_off_by_xor() {
+    let code = code_of(include_str!("composite.wgsl"));
+    assert!(!code.contains("~MASK_SOURCE"), "an Adreno finds no mark at the step");
+    assert!(code.contains("mark_past(at ^ MASK_SOURCE, x, y)"), "the step a mark is asked of");
+}
+
 // The composite's switch (🗣️유저 2026-11-25, card
 // the-galaxy-tab-canvas-went-slow-on-build-1095 Q15 — the debug window's):
 // off, a plan's own pass is asked for with no window; thrown, its pass with
