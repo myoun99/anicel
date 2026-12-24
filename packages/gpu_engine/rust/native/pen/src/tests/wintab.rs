@@ -22,7 +22,7 @@ use wintab32::{
     Packet, Script, Seen,
 };
 
-use crate::points::Driven;
+use crate::points::{Driven, Point};
 use crate::points_win::{Digitizer, Move};
 use crate::wintab::{self, Heard, Output, QUEUE, Refusal, Scales, Screen};
 
@@ -715,11 +715,15 @@ fn moves_of_a_step_take_a_packet_each_in_their_order() {
 #[test]
 fn a_move_is_the_packet_s_nearest_its_middle() {
     let fine = Output { origin: [0, 0], extent: [1000, -1000], screen: Screen { origin: [0, 0], extent: [100, -100] } };
-    let put = |time, x, pressure| wintab::Packet { x, y: 505, ..heard_at(time, pressure) };
-    let heard = hearing(&[put(100, 295, 1), put(100, 304, 2), put(100, 318, 3)]);
-    assert_eq!(pressures_along(&heard, &[(30, 50, 100)], 150, fine), [Some(2)]);
-    assert_eq!(pressures_along(&heard, &[(31, 50, 100)], 150, fine), [Some(3)]);
-    assert_eq!(pressures_along(&heard, &[(29, 50, 100)], 150, fine), [Some(1)]);
+    // Three packets a way, a pixel's middle apart at most: across, then down.
+    let laid = [295, 304, 318];
+    let put = |x, y, pressure| wintab::Packet { x, y, ..heard_at(100, pressure) };
+    let across = hearing(&[put(laid[0], 305, 1), put(laid[1], 305, 2), put(laid[2], 305, 3)]);
+    let down = hearing(&[put(305, laid[0], 1), put(305, laid[1], 2), put(305, laid[2], 3)]);
+    for (at, pressure) in [(29, 1), (30, 2), (31, 3)] {
+        assert_eq!(pressures_along(&across, &[(at, 30, 100)], 150, fine), [Some(pressure)]);
+        assert_eq!(pressures_along(&down, &[(30, at, 100)], 150, fine), [Some(pressure)]);
+    }
 }
 
 #[test]
@@ -1185,6 +1189,35 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     assert_eq!(words[..2], place, "and where it has the pen");
     let finer = crate::points::Placed::Finer as usize;
     assert_eq!((tellers, placed[finer]), (placed.len(), counted[finer] + 1), "counted as the app takes it");
+}
+
+// A batch as the app reads it, the oldest first, all of one millisecond at
+// one place: the points nothing was heard for at the message take what is
+// heard now in their order, and one that had a packet keeps what it said.
+#[test]
+fn the_points_a_batch_had_no_packet_for_take_theirs_in_their_order() {
+    let (driver, _turn) = driver();
+    let _window = AppWindow::show();
+    let put = |time, pressure| Packet { x: 10, y: 10, ..queued(time, pressure) };
+    driver.play(&Script {
+        has_pressure: true,
+        pressure: axis(0, 1000),
+        context: running_down(),
+        ..installed(&[put(1000, 100), put(1004, 200), put(1008, 300)])
+    });
+    assert_eq!(crate::qat_open(20), 1);
+    wintab::drain();
+    let unheard = Point { asked: Some((10, 10, 1008)), ..Point::at(0.0, 0.0, 0) };
+    let had = Driven { pressure: 0.9, lean: None, twist: None, place: None };
+    let paired = |mut points: [Point; 3]| {
+        wintab::pair(&mut points);
+        points.map(|point| (pressure_of(&point.driven) * 1000.0).round())
+    };
+    let none_heard = paired([unheard; 3]);
+    let newest_heard = paired([unheard, unheard, Point { driven: Some(had), ..unheard }]);
+    crate::qat_close();
+    assert_eq!(none_heard, [100.0, 200.0, 300.0]);
+    assert_eq!(newest_heard, [100.0, 200.0, 900.0]);
 }
 
 #[test]
