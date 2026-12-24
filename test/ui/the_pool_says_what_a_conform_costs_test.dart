@@ -105,9 +105,11 @@ void main() {
   });
 
   group('what only the project file holds', () {
-    /// The sound and its conform saved, and both gone from everywhere else.
-    Future<void> saved() async {
+    /// The sound and its conform saved, and both gone from everywhere else
+    /// — and what the sound took, as it was carried.
+    Future<int> saved() async {
       await session.mediaPool.addMediaAssets([sourcePath], carried: true);
+      final took = stagedCopyIn(session, sourcePath)!.storedLength;
       final conform = plantConform(4096);
       await session.projectDoor.saveProjectToFile(
         '${directory.path}/project.anicel',
@@ -119,12 +121,13 @@ void main() {
         isNull,
         reason: 'premise: the save took it',
       );
+      return took;
     }
 
     test('🚨 its sizes are read on a worker, and told as they come — the '
         'first panel drawn after a save is drawn under the next '
         'stroke', () async {
-      await saved();
+      final took = await saved();
       debugWorkersRunHere = false;
       addTearDown(() => debugWorkersRunHere = true);
       final file = session.projectFile;
@@ -136,14 +139,14 @@ void main() {
       expect(file.conformStoredBytes, isEmpty);
       await told.future;
 
-      expect(file.mediaStoredBytes, {sourcePath: 2048});
+      expect(file.mediaStoredBytes, {sourcePath: took});
       expect(file.conformStoredBytes, {sourcePath: 4096});
       expect(debugLayoutReadsOnThisIsolate, reads);
     });
 
     test('a read the file has moved on from is dropped — it may come after '
         'the one that follows it', () async {
-      await saved();
+      final took = await saved();
       final file = session.projectFile;
       var told = 0;
       file.storedBytesRead.addListener(() => told += 1);
@@ -161,30 +164,30 @@ void main() {
       file.mediaStoredBytes;
       await pumpEventQueue();
       expect(told, 1);
-      expect(file.mediaStoredBytes, {sourcePath: 2048});
+      expect(file.mediaStoredBytes, {sourcePath: took});
     });
 
     test('they stand while a later save\'s are read, and are read once a '
         'save', () async {
-      await saved();
+      final took = await saved();
       final file = session.projectFile;
       var told = 0;
       file.storedBytesRead.addListener(() => told += 1);
       file.mediaStoredBytes;
       await pumpEventQueue();
-      expect(file.mediaStoredBytes, {sourcePath: 2048}, reason: 'premise');
+      expect(file.mediaStoredBytes, {sourcePath: took}, reason: 'premise');
 
       await session.projectDoor.saveProjectToFile(
         file.path!,
         asked: SaveAsked.byAPerson,
       );
-      expect(file.mediaStoredBytes, {sourcePath: 2048});
+      expect(file.mediaStoredBytes, {sourcePath: took});
       file
         ..mediaStoredBytes
         ..conformStoredBytes;
       await pumpEventQueue();
       expect(told, 2);
-      expect(file.mediaStoredBytes, {sourcePath: 2048});
+      expect(file.mediaStoredBytes, {sourcePath: took});
       expect(file.conformStoredBytes, {sourcePath: 4096});
     });
   });

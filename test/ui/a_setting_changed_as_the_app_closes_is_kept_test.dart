@@ -23,7 +23,9 @@ import '../helpers/until_the_brushes_land.dart';
 void main() {
   testWidgets('🚨 a brush\'s size set the moment before the app closes is in '
       'its file when the app goes', (tester) async {
-    final bank = File(BrushHandSettingsStore.defaultBrushHandSettingsFilePath());
+    final bank = File(
+      BrushHandSettingsStore.defaultBrushHandSettingsFilePath(),
+    );
     if (bank.existsSync()) {
       bank.deleteSync();
     }
