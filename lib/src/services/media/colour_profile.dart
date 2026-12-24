@@ -23,6 +23,7 @@ import '../../core/alike_maths.dart';
 import '../../core/byte_needle.dart';
 import '../../core/light_table.dart' show srgbLight;
 import '../../core/srgb_byte.dart';
+import '../../core/matrix3.dart';
 import '../../core/xyz_light.dart';
 import 'png_reading.dart';
 
