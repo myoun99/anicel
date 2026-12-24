@@ -3202,7 +3202,9 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// A null render or a null encode answer skips that file (the service's
   /// rule); the finished sentence counts the skips, and says so only when
-  /// there were any.
+  /// there were any — ⛔not a file the graphics device refused, which is not
+  /// blank: the end's notice names those ([_sayWhatWasLeftOut]). ↩️They were
+  /// counted among the blank ones (검증/서피스 2026-12-25).
   ///
   /// [thenWrite] are the files of the run that are no picture — a digital
   /// sheet, a cut's film — written after the pictures, a file each, counted
@@ -3231,7 +3233,8 @@ class ExportDialogState extends State<ExportDialog> {
       );
     }
     final steps = thenWrite.fold(count, (sum, file) => sum + file.steps);
-    final summary = await _exportService.exportImages(
+    final refusedBefore = _refused.count;
+    var (:written, :processed) = await _exportService.exportImages(
       count: count,
       renderImage: (index) => _pastRefused(
         () => renderImage(index),
@@ -3244,7 +3247,8 @@ class ExportDialogState extends State<ExportDialog> {
       isCancelled: () => _cancelRequested,
       onProgress: (completed, _) => _reportProgress(completed, steps),
     );
-    var (:written, :processed) = summary;
+    final skipped = processed - written - (_refused.count - refusedBefore);
+    assert(skipped >= 0, 'a run counts its own refused frames, no others');
     var stepsDone = processed;
     // Nothing more is written once the pictures were stopped short.
     final picturesDone = processed == count;
@@ -3271,7 +3275,7 @@ class ExportDialogState extends State<ExportDialog> {
     }
     return _exportDone(
       says.done(strings, written),
-      skipped: processed - written,
+      skipped: skipped,
     );
   }
 

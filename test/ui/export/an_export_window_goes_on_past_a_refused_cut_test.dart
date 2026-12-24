@@ -142,13 +142,14 @@ void main() {
     ExportTab tab, {
     String? conteFormat,
     VideoExportService? movie,
+    Size screen = const Size(1280, 720),
   }) async {
     AppExport.settings.value = AppExportSettings(
       lastSpecs: const ExportTabSpecs(
         sequence: SequenceExportSpec(scope: ExportScopeKind.project),
       ),
     );
-    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    await tester.binding.setSurfaceSize(screen);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     theTreeGoesFirst(tester);
     await tester.pumpWidget(
@@ -245,7 +246,9 @@ void main() {
   });
 
   testWidgets('🚨its pictures, a file each: those of the others written, and '
-      'the end names the frames that were not', (tester) async {
+      'the end names the frames that were not — not as blank ones', (
+    tester,
+  ) async {
     final session = aFilm();
     final state = await pumpDialog(tester, session, ExportTab.sequence);
 
@@ -260,6 +263,8 @@ void main() {
       [40, 40, 200, 200],
     );
     theEndNames(framesOf(session, '2', 0, 1));
+    final strings = AppText.strings;
+    expect(find.text(strings.exDone(strings.exFrameCount(4))), findsOneWidget);
     await tester.untilTheExportPreviewLands();
   });
 
@@ -323,12 +328,20 @@ void main() {
   testWidgets('🚨a queue goes on past it as a run does, and the run after it '
       'asks and names its own', (tester) async {
     final session = aFilm();
-    final state = await pumpDialog(tester, session, ExportTab.sequence);
+    final state = await pumpDialog(
+      tester,
+      session,
+      ExportTab.sequence,
+      // Room for the queue beside the preview: its rows say what each wrote.
+      screen: const Size(2040, 860),
+    );
     final way = find.byKey(const ValueKey<String>('refused-frame-leave-out'));
     final add = find.byKey(const ValueKey<String>('export-queue-add-button'));
     await tester.ensureVisible(add);
-    await tester.tap(add);
-    await tester.pump();
+    for (var job = 0; job < 2; job += 1) {
+      await tester.tap(add);
+      await tester.pump();
+    }
 
     for (final run in [state.export, state.runQueue, state.export]) {
       var ended = false;
@@ -346,6 +359,13 @@ void main() {
       await tester.pump();
     }
     theEndNames(framesOf(session, '2', 0, 1), ends: 3);
+    final strings = AppText.strings;
+    expect(
+      find.text(strings.exDone(strings.exFrameCount(4))),
+      findsNWidgets(3),
+      reason: 'each of the queue\'s two and the run after it, the ones before '
+          'it not among what it left out',
+    );
     await tester.untilTheExportPreviewLands();
   });
 

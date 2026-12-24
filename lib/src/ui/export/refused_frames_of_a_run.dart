@@ -37,6 +37,9 @@ RefusedPlace refusedPlaceOf(ExportFrameTask task) => (
 class RefusedFramesOfARun {
   final List<RefusedPlace> _leftOut = [];
 
+  /// How many were left out so far.
+  int get count => _leftOut.length;
+
   /// Whether the person said to leave out what is refused.
   bool _leavesOut = false;
 
