@@ -1,6 +1,8 @@
 import 'dart:ui' as ui show PlatformMessageResponseCallback;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart'
+    show BuildContext, MatrixUtils, Offset, Rect, RenderBox;
 
 import '../models/app_ui_scale.dart';
 
@@ -83,4 +85,16 @@ class UiScaledOutbound implements BinaryMessenger {
   ) =>
       // ignore: deprecated_member_use
       _inner.handlePlatformMessage(channel, data, callback);
+}
+
+/// Where [context]'s box stands in the embedder's own units — for a call
+/// that tells the platform a place itself, as the share window is hung on
+/// the button it was pressed at (`ShareSheet`).
+Rect placeOnThePlatform(BuildContext context) {
+  final box = context.findRenderObject()! as RenderBox;
+  final by = AppUiScale.drawn;
+  return MatrixUtils.transformRect(
+    Matrix4.diagonal3Values(by, by, 1)..multiply(box.getTransformTo(null)),
+    Offset.zero & box.size,
+  );
 }

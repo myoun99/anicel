@@ -403,8 +403,8 @@ abstract final class FolderPicker {
   debugSaveDestinationPicker;
 
   /// The same seam for [exportFiles]. ⚠️Reset in
-  /// `test/flutter_test_config.dart`: its native half MOVES what it is
-  /// handed, like [debugFileExporter]'s.
+  /// `test/flutter_test_config.dart`: its native half writes a real file,
+  /// like [debugFileExporter]'s.
   @visibleForTesting
   static Future<FolderGrant> Function(List<String> sourcePaths)?
   debugFilesExporter;
@@ -758,9 +758,13 @@ abstract final class FolderPicker {
   /// 「내보내기가 끝나면 드라이브로 넘긴다 — 파일 창을 거쳐」), handed ONE
   /// file — several are a folder window's (H112-Q1, 유저 2026-11-30:
   /// 「단일파일은 일반저장, 복수는 폴더쪽」; ↩️it took them all in one picker,
-  /// which replaced no file of the same name). The source is MOVED on
-  /// success, and the grant names where it landed. Granted, or the cancel /
-  /// unavailable it met.
+  /// which replaced no file of the same name). The grant names where it
+  /// landed. Granted, or the cancel / unavailable it met.
+  ///
+  /// The picker takes a COPY and the source stays the caller's: where it
+  /// landed is not the app's to read — nothing holds its scope — and the
+  /// share window beside a finished export hands on the file it was made as
+  /// (`ShareSheet`). ↩️It was moved, until that window came.
   static Future<FolderGrant> exportFiles(List<String> sourcePaths) async {
     final override = debugFilesExporter;
     if (override != null) {

@@ -23,11 +23,14 @@ void main() {
   final activity = File(
     'android/app/src/main/kotlin/com/myoun/anicel/MainActivity.kt',
   ).readAsStringSync();
+  final handed = File(
+    'android/app/src/main/kotlin/com/myoun/anicel/HandedFile.kt',
+  ).readAsStringSync();
 
   test('the save window is told the type of the name it offers', () {
     final export = sourceBodyOf(activity, 'private fun exportFile(');
     expect(export, contains('Intent.ACTION_CREATE_DOCUMENT'));
-    expect(export, contains('type = documentTypeOf(title)'));
+    expect(export, contains('type = typeOfFileNamed(title)'));
     expect(export, contains('putExtra(Intent.EXTRA_TITLE, title)'));
     expect(
       export,
@@ -38,13 +41,17 @@ void main() {
 
   test('the type is the extension\'s, by the system\'s table — any bytes '
       'only where the table has none', () {
-    final type = sourceBodyOf(activity, 'private fun documentTypeOf(');
+    final type = sourceBodyOf(handed, 'fun typeOfFileNamed(');
     expect(type, contains("substringAfterLast('.', \"\").lowercase()"));
     expect(
       type,
       contains('MimeTypeMap.getSingleton()'),
     );
     expect(type, contains('.getMimeTypeFromExtension(extension)'));
-    expect(type, contains('?: "application/octet-stream"'));
+    expect(type, contains('?: ANY_BYTES'));
+    expect(
+      handed,
+      contains('const val ANY_BYTES = "application/octet-stream"'),
+    );
   });
 }

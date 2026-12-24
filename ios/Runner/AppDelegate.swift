@@ -51,6 +51,10 @@ import UniformTypeIdentifiers
   /// What UIKit handed the app's view, for the input inspector.
   private(set) var osInput: OsInputWire?
 
+  /// The share window finished files are handed on through — held for the
+  /// channel's sake.
+  private var shareSheet: ShareSheetWire?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -174,6 +178,11 @@ import UniformTypeIdentifiers
     let inputRegistrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "AnicelOsInput")
     osInput = OsInputWire(messenger: inputRegistrar!.messenger())
+    let shareRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "AnicelShareSheet")
+    shareSheet = ShareSheetWire(
+      messenger: shareRegistrar!.messenger(),
+      presenter: { [weak self] in self?.topViewController() })
     // I-103-Q1: the battery the top strip shows — the one question
     // DeviceBattery asks every platform.
     let batteryRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "AnicelBattery")
@@ -536,9 +545,9 @@ import UniformTypeIdentifiers
   /// writes the file in its own container FIRST, then offers it, and the
   /// picker reports where it landed.
   ///
-  /// `asCopy: false` MOVES it. A copy would leave the container file behind
-  /// as a duplicate the user never asked for, and the app would be holding
-  /// the wrong one of the two.
+  /// Save As's file is MOVED (`asCopy: false`). A copy would leave the
+  /// container file behind as a duplicate the user never asked for, and the
+  /// app would be holding the wrong one of the two.
   ///
   /// ★This mode reaches Google Drive, which folder mode does not (measured
   /// on iOS 26.5.2 — the system's own "Save to Files" lands there). That is
@@ -560,7 +569,10 @@ import UniformTypeIdentifiers
   /// every later save write there with no UI at all — so its answer takes
   /// the scope and mints one. Handed-over outputs are never written again,
   /// and a scope per output would leak a kernel sandbox extension for each
-  /// frame of a sequence; their answer only says where they landed.
+  /// frame of a sequence; their answer only says where they landed. With no
+  /// scope the app cannot read them there, so they are COPIED and the file
+  /// they were made as stays the app's, for the share window
+  /// (`ShareSheetWire`) — Dart lets go of it.
   private func exportFiles(
     sourcePaths: [String], grants: Bool, result: @escaping FlutterResult
   ) {
@@ -570,7 +582,8 @@ import UniformTypeIdentifiers
       return
     }
     // The deployment target is iOS 15, so there is no pre-14 spelling.
-    let picker = UIDocumentPickerViewController(forExporting: urls, asCopy: false)
+    let picker = UIDocumentPickerViewController(
+      forExporting: urls, asCopy: !grants)
     present(picker: picker, allowMultiple: false, grants: grants, result: result)
   }
 
@@ -1028,6 +1041,58 @@ final class OsClipboardWire: NSObject {
     DispatchQueue.main.async {
       result(png.map { FlutterStandardTypedData(bytes: $0) })
     }
+  }
+}
+
+/// a-finished-film-is-handed-to-another-app-Q1 (유저 2026-12-24: 「폰과
+/// 태블릿에만 둔다」): finished files to another app, through the device's own
+/// share window (lib/src/native/share_sheet.dart).
+///
+/// UNVERIFIED-ON-DEVICE like the rest of this file.
+@MainActor
+final class ShareSheetWire: NSObject {
+  private let channel: FlutterMethodChannel
+  private let presenter: () -> UIViewController?
+
+  init(
+    messenger: FlutterBinaryMessenger,
+    presenter: @escaping () -> UIViewController?
+  ) {
+    channel = FlutterMethodChannel(
+      name: "anicel/share_sheet", binaryMessenger: messenger)
+    self.presenter = presenter
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "open":
+        let said = call.arguments as? [String: Any]
+        let opened = self?.open(
+          files: said?["files"] as? [String] ?? [],
+          from: said?["from"] as? [Double] ?? [])
+        result(opened == true ? "opened" : "refused")
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// Whether the window went up. [from] is the button it was pressed at —
+  /// left, top, width, height — which the iPad hangs it on: one hung on
+  /// nothing ends the app there.
+  private func open(files: [String], from: [Double]) -> Bool {
+    guard !files.isEmpty, from.count == 4,
+      let top = self.presenter(), top.presentedViewController == nil
+    else {
+      return false
+    }
+    let sheet = UIActivityViewController(
+      activityItems: files.map { URL(fileURLWithPath: $0) },
+      applicationActivities: nil)
+    sheet.popoverPresentationController?.sourceView = top.view
+    sheet.popoverPresentationController?.sourceRect = CGRect(
+      x: from[0], y: from[1], width: from[2], height: from[3])
+    top.present(sheet, animated: true)
+    return true
   }
 }
 

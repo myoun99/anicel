@@ -16,6 +16,7 @@ import 'package:anicel/src/native/app_gpu_engine.dart'
         debugTakeAppGpuEngineNoted;
 import 'package:anicel/src/native/gpu_adapter_choice.dart';
 import 'package:anicel/src/native/screen_texture.dart';
+import 'package:anicel/src/native/share_sheet.dart';
 import 'package:anicel/src/services/import/cel_picture.dart'
     show debugPictureSideLimit;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart'
@@ -406,6 +407,7 @@ void startATestFile() {
   // I-189: the photo windows' seams, like the pickers' above.
   PhotoPicker.debugWindow = null;
   PhotoPicker.debugLost = null;
+  ShareSheet.debugWindow = null;
   // Back to the PRODUCTION default, not to false — a reset that quietly
   // put every test on the other shape would hide the one that ships.
   anicelAlwaysZip64 = true;
