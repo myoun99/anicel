@@ -1,14 +1,18 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/same_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart'
     show SaveAsked, readProjectFile;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/draw_on_current_frame.dart';
@@ -147,24 +151,33 @@ void main() {
   /// The cels [session] keeps in its file, [times] over, kept and used in a
   /// store of their own that is closed at once — their pictures pasted
   /// elsewhere, the engine holding no slot of them: what a project closed
-  /// leaves on its way out of that file.
+  /// leaves on its way out of that file. ⚠️All in ONE store: a store brings
+  /// its own one at a time, and stores apart bring theirs at once.
   List<BitmapSurface> pastedOutOf(
     EditorSessionManager session, {
     int times = 1,
   }) {
     final engine = ShellsWithNoBytes();
-    final kept = session.renderCaches.brushFrameStore
+    final cels = session.renderCaches.brushFrameStore
         .bakedSnapshotForSave()
         .fileRefs;
-    expect(kept, isNotEmpty, reason: 'premise: a cel its file keeps');
-    final pasted = <BitmapSurface>[];
-    for (var time = 0; time < times; time += 1) {
-      final closed = BrushFrameStore(shells: engine)..restoreFromFile(kept);
-      kept.keys.forEach(closed.bakedSurfaceOrNone);
-      closed.letGoOfBytesTheEngineHolds();
-      pasted.addAll(kept.keys.map(closed.surfaceForACopy).nonNulls);
-      closed.dispose();
-    }
+    expect(cels, isNotEmpty, reason: 'premise: a cel its file keeps');
+    final kept = {
+      for (var time = 0; time < times; time += 1)
+        for (final MapEntry(:key, :value) in cels.entries)
+          BrushFrameKey(
+            projectId: key.projectId,
+            trackId: key.trackId,
+            cutId: key.cutId,
+            layerId: key.layerId,
+            frameId: FrameId('${key.frameId.value}-$time'),
+          ): value,
+    };
+    final closed = BrushFrameStore(shells: engine)..restoreFromFile(kept);
+    kept.keys.forEach(closed.bakedSurfaceOrNone);
+    closed.letGoOfBytesTheEngineHolds();
+    final pasted = kept.keys.map(closed.surfaceForACopy).nonNulls.toList();
+    closed.dispose();
     engine
       ..whole = false
       ..slots = false;
@@ -221,8 +234,16 @@ void main() {
     debugWorkersRunHere = false;
     addTearDown(() => debugWorkersRunHere = true);
     // Enough of them that a save which did not wait would end first.
-    final pasted = pastedOutOf(session, times: 40);
-    expect(BrushFrameStore.comingOutOf(path), isNotNull, reason: 'premise');
+    final pasted = pastedOutOf(session, times: 200);
+    final comingOut = BrushFrameStore.comingOutOf(path);
+    expect(comingOut, isNotNull, reason: 'premise');
+    final before = File(path).readAsBytesSync();
+    var untouched = false;
+    unawaited(
+      comingOut!.then(
+        (_) => untouched = listEquals(File(path).readAsBytesSync(), before),
+      ),
+    );
 
     drawOnCurrentFrame(session);
     await session.projectDoor.saveProjectToFile(
@@ -230,7 +251,7 @@ void main() {
       asked: SaveAsked.byAPerson,
     );
 
-    expect(BrushFrameStore.comingOutOf(path), isNull);
+    expect(untouched, isTrue, reason: 'nothing written while one came out');
     readWhole(pasted);
   });
 

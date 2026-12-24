@@ -213,6 +213,25 @@ void main() {
       expect(own.tiles, hasLength(2), reason: 'alive till here');
     });
 
+    test('🚨nor what an edit held on for tiles no copy took: it goes at the '
+        'rest after, the tiles alive or not', () async {
+      source.bakedSurfaceOrNone(f);
+      source.letGoOfBytesTheEngineHolds();
+      final own = source.hotBakedSurfaceOrNull(f)!;
+      source.storeBakedSurface(
+        f,
+        own.copyWith(tiles: {left: own.tiles[left]!, right: inked(9)}),
+      );
+      expect(source.keptBytesHeldOn, 1, reason: '⛔premise');
+
+      source.dispose();
+      await source.drainTiering();
+      other.letGoOfBytesTheEngineHolds();
+
+      expect(source.keptBytesHeldOn, 0);
+      expect(own.tiles, hasLength(2), reason: 'alive till here');
+    });
+
     test('and the room lets go of it with the last tile that waits, as a '
         'store still open rests', () async {
       final pasted = copied();
