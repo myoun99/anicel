@@ -3,7 +3,7 @@
 
 use windows::Win32::Foundation::{POINT, RECT};
 
-use crate::points::Lost;
+use crate::points::{Lost, Point};
 use crate::points_win::{
     Digitizer, Move, hand_on, handed_on, history_near, mouse_lost, moves_since, told_alike,
 };
@@ -24,6 +24,13 @@ fn a_digitizer_s_hundredths_of_a_millimetre_are_the_screen_s_pixels_and_their_pa
     // A range that does not begin at nothing.
     let part = Digitizer { range: RECT { left: 100, top: 200, right: 300, bottom: 600 }, ..tablet };
     assert_eq!(part.place_of(POINT { x: 200, y: 300 }), (540.0, 720.0));
+    // A device Windows says no range of: no place a point is told at.
+    let none = Digitizer { range: RECT::default(), screen: RECT::default() };
+    let told = Point::at(10.0, 20.0, 7);
+    for at in [POINT { x: 0, y: 0 }, POINT { x: 5, y: 5 }] {
+        let point = told.finer((0, 0), Some(none.place_of(at)));
+        assert_eq!((point.x, point.y), (10.0, 20.0));
+    }
 }
 
 /// The message's own move: the newest of every history here.

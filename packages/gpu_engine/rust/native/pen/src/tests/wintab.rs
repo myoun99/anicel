@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
-use windows::Win32::Foundation::POINT;
+use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Input::Pointer::POINTER_INFO;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -23,7 +23,7 @@ use wintab32::{
 };
 
 use crate::points::Driven;
-use crate::points_win::Move;
+use crate::points_win::{Digitizer, Move};
 use crate::wintab::{self, Heard, Output, QUEUE, Refusal, Scales, Screen};
 
 /// The `qat_*` exports of one reader.
@@ -1099,12 +1099,18 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     let mut there = POINT { x: far.into(), y: far.into() };
     // SAFETY: the window shown, and a local.
     let _ = unsafe { ClientToScreen(window.0, &mut there) };
+    // A tablet of four units a pixel.
+    let mut context = running_down();
+    for way in 0..2 {
+        let pixels = context.0[OUT_EXTENT + way] as i32;
+        context.0[IN_EXTENT + way] = 4 * pixels.unsigned_abs();
+    }
     let script = |packets: &[Packet]| Script {
         has_pressure: true,
         pressure: axis(0, 1000),
         has_orientation: true,
         orientation: [axis(0, 3599), axis(-900, 900), axis(0, 359)],
-        context: running_down(),
+        context,
         ..installed(packets)
     };
     // The pen at hand elsewhere: nothing heard at the move's place.
@@ -1115,7 +1121,7 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     crate::points_win::mouse(window.0, LPARAM(word | (word << 16)));
     // The packet that put the cursor there, heard after the message.
     let leaning = Packet { azimuth: 900, altitude: 450, twist: 90, ..queued(time.wrapping_sub(1), 250) };
-    driver.play(&script(&[Packet { x: there.x, y: there.y, ..leaning }]));
+    driver.play(&script(&[Packet { x: 4 * there.x + 1, y: 4 * there.y + 2, ..leaning }]));
     wintab::drain();
     let count = crate::qa_pen_points_take(crate::points::Kind::Mouse as i32, f64::from(far), f64::from(far));
     let mut words = [0.0; crate::points::POINT_WORDS];
@@ -1125,6 +1131,8 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     assert_eq!((count, read), (1, 1));
     let read_of_pen = [250.0 * (1.0 / 1000.0), 90.0, 0.5, 90.0];
     assert_eq!(words[6..], read_of_pen, "what the driver's packet says of the pen, as the point is read");
+    let place = [f64::from(far) + 0.375, f64::from(far) + 0.625];
+    assert_eq!(words[..2], place, "and where it has the pen");
 }
 
 #[test]
@@ -1423,6 +1431,30 @@ fn a_mouse_message_hears_what_the_receiver_sent_before_it_in_the_order_read() {
 }
 
 #[test]
+fn a_pointer_s_points_are_where_its_digitizer_has_them() {
+    let window = AppWindow::show();
+    let mut corner = POINT::default();
+    // SAFETY: the window shown, and a local.
+    let _ = unsafe { ClientToScreen(window.0, &mut corner) };
+    // A hundred units of the digitizer's a pixel, from the view's corner.
+    let digitizer = Digitizer {
+        range: RECT { left: 0, top: 0, right: 100_000, bottom: 100_000 },
+        screen: RECT { left: corner.x, top: corner.y, right: corner.x + 1000, bottom: corner.y + 1000 },
+    };
+    let entry = |(x, y), (across, down)| POINTER_INFO {
+        pointerType: PT_TOUCH,
+        ptPixelLocation: POINT { x: corner.x + x, y: corner.y + y },
+        ptHimetricLocation: POINT { x: across, y: down },
+        PerformanceCount: 1,
+        ..POINTER_INFO::default()
+    };
+    let history = [entry((12, 21), (1234, 2050)), entry((10, 20), (1025, 1975)), entry((10, 20), (1025, 1500))];
+    let points = crate::points_win::points_of(window.0, &history, None, Some(digitizer));
+    let places: Vec<_> = points.iter().map(|point| (point.x, point.y)).collect();
+    assert_eq!(places, [(10.0, 20.0), (10.25, 19.75), (12.34, 20.5)], "the oldest first");
+}
+
+#[test]
 fn a_pen_s_points_are_given_the_driver_s_pressure_as_a_mouse_s_are() {
     let (driver, _turn) = driver();
     let window = AppWindow::show();
@@ -1446,8 +1478,8 @@ fn a_pen_s_points_are_given_the_driver_s_pressure_as_a_mouse_s_are() {
     };
     // The newest first, as the OS keeps a pointer's history.
     let history = [entry(PT_PEN, 1019), entry(PT_PEN, 1004), entry(PT_PEN, 900)];
-    let points = crate::points_win::points_of(window.0, &history, None);
-    let finger = crate::points_win::points_of(window.0, &[entry(PT_TOUCH, 1019)], None);
+    let points = crate::points_win::points_of(window.0, &history, None, None);
+    let finger = crate::points_win::points_of(window.0, &[entry(PT_TOUCH, 1019)], None, None);
     crate::qat_close();
     let driven: Vec<u64> = points.iter().map(|point| pressure_of(&point.driven).to_bits()).collect();
     let want = [f64::NAN, 100.0 * (1.0 / 1000.0), 300.0 * (1.0 / 1000.0)];

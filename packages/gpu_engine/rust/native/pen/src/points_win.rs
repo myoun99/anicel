@@ -251,7 +251,9 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
         // SAFETY: room for `pen_count` entries.
         && unsafe { GetPointerPenInfoHistory(id, &mut pen_count, Some(pens.as_mut_ptr())) }.is_ok()
         && pen_count as usize == history.len();
-    let points = points_of(view, &history, pen.then_some(pens.as_slice()));
+    // A message's points are one device's.
+    let digitizer = Digitizer::of(info.sourceDevice);
+    let points = points_of(view, &history, pen.then_some(pens.as_slice()), digitizer);
     let handed = in_view(view, of(l));
     let handed = (f64::from(handed.x), f64::from(handed.y));
     let mut book = book();
@@ -263,7 +265,7 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
 }
 
 /// A pointer message's `history`, the newest first, as its points, the
-/// oldest first: each with the pen's `readings` where it is a pen that gave
+/// oldest first: each where `digitizer` has it, with the pen's `readings` where it is a pen that gave
 /// them, and each a pen's with the tablet driver's reading of the packet at
 /// its own place where a Wintab context is open ([`wintab::readings_at`])
 /// — as a mouse's are ([`mouse`]).
@@ -273,7 +275,12 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
 /// the app read each of its points, and so did every point of a message the
 /// busy thread merged — the stroke's pressure went in steps.
 /// ⛔Not a finger's: the driver's packets are the pen's.
-pub(crate) fn points_of(view: HWND, history: &[POINTER_INFO], readings: Option<&[POINTER_PEN_INFO]>) -> Vec<Point> {
+pub(crate) fn points_of(
+    view: HWND,
+    history: &[POINTER_INFO],
+    readings: Option<&[POINTER_PEN_INFO]>,
+    digitizer: Option<Digitizer>,
+) -> Vec<Point> {
     let now = now_micros();
     let moves: Vec<Move> = history
         .iter()
@@ -284,8 +291,6 @@ pub(crate) fn points_of(view: HWND, history: &[POINTER_INFO], readings: Option<&
     let driven = wintab::readings_at(unsafe { GetMessageTime() } as u32, &moves);
     // The pen's, the oldest first, as the points are made.
     let mut pens = driven.into_iter().zip(moves).rev();
-    // A message's points are one device's.
-    let digitizer = history.first().and_then(|entry| Digitizer::of(entry.sourceDevice));
     history
         .iter()
         .enumerate()
@@ -299,7 +304,8 @@ pub(crate) fn points_of(view: HWND, history: &[POINTER_INFO], readings: Option<&
             };
             let point = Point::at(f64::from(place.x), f64::from(place.y), micros);
             let pixel = (entry.ptPixelLocation.x, entry.ptPixelLocation.y);
-            let point = point.finer(pixel, digitizer.map(|on| on.place_of(entry.ptHimetricLocation)));
+            let finer = digitizer.map(|on| on.place_of(entry.ptHimetricLocation));
+            let point = point.finer(pixel, finer);
             let point = readings.map_or(point, |readings| read(point, &readings[at]));
             match (entry.pointerType == PT_PEN).then(|| pens.next()).flatten() {
                 Some((driven, asked)) => Point { asked: Some(asked), ..point }.driven_by(driven),
@@ -324,10 +330,11 @@ impl Digitizer {
         let (mut range, mut screen) = (RECT::default(), RECT::default());
         // SAFETY: a device a message named, and two locals.
         unsafe { GetPointerDeviceRects(device, &mut range, &mut screen) }.ok()?;
-        (range.right > range.left && range.bottom > range.top).then_some(Self { range, screen })
+        Some(Self { range, screen })
     }
 
-    /// Where `at`, in its hundredths of a millimetre, is on the screen.
+    /// Where `at`, in its hundredths of a millimetre, is on the screen — no
+    /// place, where Windows says no range ([`Point::finer`] takes none).
     pub(crate) fn place_of(&self, at: POINT) -> (f64, f64) {
         let along = |at: i32, from: (i32, i32), to: (i32, i32)| {
             let part = f64::from(at - from.0) / f64::from(from.1 - from.0);
