@@ -3978,12 +3978,12 @@ class LayerEffect {
   }.where((lane) => !keepsNoKeysAt(lane));
 
   /// Whether it draws alike at every frame, as far as it says itself: off,
-  /// or no lane of it keyed and no plug-in, which is told the moment
+  /// or no lane of it keyed, and its sample tells no frame
   /// ([sampleLayerEffectAt]).
   bool get drawsAlike =>
       !enabled ||
-      plugin == null &&
-          keyedLanes.every((lane) => laneTrack(lane)?.isEmpty ?? true);
+      keyedLanes.every((lane) => laneTrack(lane)?.isEmpty ?? true) &&
+          !_tellsItsFrameAt(this, 0);
 
   /// What every effect writes of itself, whatever its kind — all an
   /// [unread] one may be told here.
@@ -4654,16 +4654,12 @@ ResolvedLayerEffect sampleLayerEffectAt(
 }) {
   final read = fxReadFrame(effect.basis, blocks, frameIndex);
   final time = read.toDouble();
-  double valueOf(EffectParameterSpec spec) =>
-      spec.clamp(effectValueAt(effect, spec, time));
-  final runsOn = switch (effect.kind.running) {
-    final running? => valueOf(effect.kind.parameterSpec(running.speed)!) != 0,
-    null => false,
-  };
   return ResolvedLayerEffect(
     kind: effect.kind,
     plugin: effect.plugin,
-    values: [for (final spec in effect.specs) valueOf(spec)],
+    values: [
+      for (final spec in effect.specs) _sampledValueAt(effect, spec, time),
+    ],
     stand: effect.kind.drawsItsOwnPicture
         ? effectStandAt(effect.stand, time)
         : null,
@@ -4673,7 +4669,7 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
     layers: effect.layers,
     drawn: maskDrawnAt(effect, time),
-    frame: effect.kind.readsTheFrame || runsOn ? read : null,
+    frame: _tellsItsFrameAt(effect, time) ? read : null,
     worn: switch ((effect.kind.runsApart, worn)) {
       (true, (:final owner, :final wearer)) => (
         owner: owner,
@@ -4684,6 +4680,28 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
   );
 }
+
+double _sampledValueAt(
+  LayerEffect effect,
+  EffectParameterSpec spec,
+  double time,
+) => spec.clamp(effectValueAt(effect, spec, time));
+
+/// Whether [effect]'s sample at [time] says which frame it is of
+/// ([ResolvedLayerEffect.frame]): its kind reads it always, or runs on by
+/// itself at a speed then ([EffectKind.running]).
+bool _tellsItsFrameAt(LayerEffect effect, double time) =>
+    effect.kind.readsTheFrame ||
+    switch (effect.kind.running) {
+      final running? =>
+        _sampledValueAt(
+              effect,
+              effect.kind.parameterSpec(running.speed)!,
+              time,
+            ) !=
+            0,
+      null => false,
+    };
 
 /// [effects] each as it stands when its frame comes at [rate]
 /// ([ResolvedLayerEffect.onTheClock]) — [effects] itself where none of them

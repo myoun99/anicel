@@ -13,7 +13,8 @@ import '../../models/timeline_coverage.dart';
 /// frame of a block ([_drawsAlike]) change what they show where a block of
 /// one of them starts or ends, and nowhere else. ⛔Never a second telling of
 /// what a frame shows: any row that could move by itself — keyed at all, a
-/// movie, a plug-in's — leaves every frame a stretch of its own, and the
+/// movie, under an effect that goes by the frame — leaves every frame a
+/// stretch of its own, and the
 /// suite lays every frame of a stretch and throws where one is not the
 /// first of it (`debugCheckFilmRowsKept`, `debugCheckFrameStanding`).
 ///

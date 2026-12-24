@@ -143,6 +143,18 @@ void main() {
     });
   });
 
+  test('🚨waves that run on by themselves move at every frame, and stood '
+      'still at none', () {
+    for (final (speed, alike) in [(0.0, true), (-0.5, false)]) {
+      final waves = LayerEffect(
+        id: const EffectId('waves'),
+        kind: EffectKind.waveWarp,
+        parameters: {'waveSpeed': EffectParameter(value: speed)},
+      );
+      expect(waves.drawsAlike, alike, reason: '$speed');
+    }
+  });
+
   // An effect that moves by itself, unkeyed — by the clock — has to say so
   // ([LayerEffect.drawsAlike]), whenever it joins the list.
   for (final kind in EffectKind.values) {
