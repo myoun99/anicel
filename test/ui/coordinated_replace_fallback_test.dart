@@ -10,6 +10,7 @@ import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../helpers/draw_on_current_frame.dart';
+import '../helpers/moved_as_the_platform_moves_it.dart';
 import '../helpers/temp_dir.dart';
 
 /// 실측 (08-26, iPhone + Google Drive): a File Provider can refuse plain
@@ -78,8 +79,7 @@ void main() {
       required String destinationPath,
     }) async {
       replacedFrom.add(sourcePath.replaceAll('\\', '/'));
-      // What the native side does on one volume: a move.
-      File(sourcePath).renameSync(destinationPath);
+      movedAsThePlatformMovesIt(sourcePath, destinationPath);
       return true;
     };
     final touched = <String>[];

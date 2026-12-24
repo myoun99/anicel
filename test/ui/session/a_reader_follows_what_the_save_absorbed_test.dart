@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/import/import_file_settings.dart';
 import 'package:anicel/src/ui/session/project_file.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import '../../helpers/carried_media_fixture.dart';
+import '../../helpers/moved_as_the_platform_moves_it.dart';
 import '../../helpers/staged_carry.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
@@ -714,8 +715,7 @@ void main() {
       FolderPicker.debugCoordinatedReplacer =
           ({required String sourcePath, required String destinationPath}) async {
             toldWhenReplaced = told;
-            // What the native side does on one volume: a move.
-            File(sourcePath).renameSync(destinationPath);
+            movedAsThePlatformMovesIt(sourcePath, destinationPath);
             return true;
           };
       FolderPicker.debugCoordinatedToucher = (path) async => true;

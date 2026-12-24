@@ -26,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
+import '../../helpers/moved_as_the_platform_moves_it.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/shells_with_no_bytes.dart';
 import '../../helpers/temp_dir.dart';
@@ -316,12 +317,7 @@ void main() {
       }) async {
         asked = true;
         asItIsAsked();
-        // Moved, as the platform moves it — but where it is held on Windows,
-        // which moves no held file and has no coordinator.
-        final archive = File(sourcePath);
-        Platform.isWindows
-            ? archive.copySync(destinationPath)
-            : archive.renameSync(destinationPath);
+        movedAsThePlatformMovesIt(sourcePath, destinationPath);
         return true;
       };
       addTearDown(() => FolderPicker.debugCoordinatedReplacer = null);
