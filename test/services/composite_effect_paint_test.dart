@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/core/moved_about.dart';
-import 'package:anicel/src/core/pixel_law.dart' show PixelLawKind;
+import 'package:anicel/src/core/pixel_law.dart' show PixelLawKind, WidePixel;
 import 'package:anicel/src/core/round_law.dart';
 import 'package:anicel/src/core/wave_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -1969,6 +1969,135 @@ void main() {
       const ui.Rect.fromLTRB(-19, 7, 10, 20),
     );
     expect(blocks(paper).past(ui.Rect.zero), ui.Rect.zero);
+  });
+
+  group('A pattern', () {
+    const paper = CanvasSize(width: 256, height: 256);
+    const onPaper = ui.Rect.fromLTWH(0, 0, 256, 256);
+    const kinds = [
+      EffectKind.checkerboard,
+      EffectKind.grid,
+      EffectKind.circle,
+      EffectKind.fourColorGradient,
+    ];
+
+    test('of no opacity over the picture is no paint, and by itself leaves '
+        'nothing', () {
+      for (final kind in kinds) {
+        ResolvedLayerEffect none(double blend) =>
+            fx(kind, {'patternOpacity': 0, 'patternBlend': blend});
+        expect(paintedEffectsOf([none(1)]), isEmpty, reason: kind.label);
+        expect(paintedEffectsOf([none(0)]), hasLength(1), reason: kind.label);
+      }
+    });
+
+    test('of one colour draws where nothing is, and four colours only where '
+        'something is', () {
+      const ink = ui.Rect.fromLTWH(3, 4, 5, 6);
+      const stands = ui.Rect.fromLTWH(0, 0, 64, 48);
+      for (final kind in kinds) {
+        expect(
+          planOf([fx(kind, const {})]).inkPast(ink, stands: stands),
+          kind == EffectKind.fourColorGradient ? ink : stands,
+          reason: kind.label,
+        );
+      }
+    });
+
+    List<int> wordsOf(
+      EffectKind kind,
+      Map<String, double> lanes, [
+      Map<String, CanvasPoint> points = const {},
+    ]) => PaintedPattern(fx(kind, lanes, points: points))
+        .on(onPaper)
+        .words(blend: 0, colour: 0, share: 0, paper: const [0, 0, 256, 256]);
+
+    test('is as large by a corner before its anchor as by one past it', () {
+      final sizes = [
+        for (final (x, y) in const [(140.0, 150.0), (60.0, 150.0), (60.0, 50.0)])
+          wordsOf(
+            EffectKind.grid,
+            const {'patternSizeFrom': 0},
+            {
+              'patternAnchor': CanvasPoint(x: 100, y: 100),
+              'patternCorner': CanvasPoint(x: x, y: y),
+            },
+          ),
+      ];
+      expect(sizes[0].sublist(10, 12), [40 * 1024, 50 * 1024]);
+      expect(sizes[1], sizes[0]);
+      expect(sizes[2], sizes[0]);
+    });
+
+    test('🔬a circle\'s thickness and feathers are pixels, or shares of its '
+        'radius, and its edge\'s radius may be the outer', () {
+      const pixels = {
+        'circleEdge': 2.0,
+        'circleRadius': 80.0,
+        'circleThickness': 20.0,
+        'circleFeatherOuter': 8.0,
+        'circleFeatherInner': 4.0,
+      };
+      expect(
+        wordsOf(EffectKind.circle, {
+          ...pixels,
+          'circleEdge': 3,
+          'circleThickness': 25,
+        }),
+        wordsOf(EffectKind.circle, pixels),
+      );
+      expect(
+        wordsOf(EffectKind.circle, {
+          ...pixels,
+          'circleEdge': 4,
+          'circleThickness': 25,
+          'circleFeatherOuter': 10,
+          'circleFeatherInner': 5,
+        }),
+        wordsOf(EffectKind.circle, pixels),
+      );
+      List<int> between(double one, double other) => wordsOf(
+        EffectKind.circle,
+        {'circleEdge': 1, 'circleRadius': one, 'circleEdgeRadius': other},
+      );
+      expect(between(40, 75), between(75, 40));
+      expect(
+        PaintedPattern(
+          fx(EffectKind.circle, const {'circleFeatherInner': 20}),
+        ).on(onPaper).takenAt(128, 128),
+        65535,
+        reason: 'a disc of no hole has none to soften',
+      );
+    });
+
+    test('🚨the eyedropper reads nothing of one past its paper, nor over '
+        'nothing', () {
+      WidePixel read(double blend, {required int x, int alpha = 0}) {
+        final (:red, :green, :blue, alpha: out) = pixelThroughChain(
+          [
+            fx(EffectKind.circle, {'patternBlend': blend, 'circleInverted': 1}),
+          ],
+          red: 10,
+          green: 20,
+          blue: 30,
+          alpha: alpha,
+          on: (paper: paper, x: x, y: 128),
+        );
+        return (
+          red: red.round(),
+          green: green.round(),
+          blue: blue.round(),
+          alpha: out,
+        );
+      }
+
+      const was = (red: 10, green: 20, blue: 30, alpha: 200);
+      expect(read(1, x: -5, alpha: 200), was);
+      expect(read(1, x: 256, alpha: 200), was);
+      expect(read(0, x: -5, alpha: 200).alpha, 0);
+      expect(read(0, x: 2, alpha: 200).alpha, 255);
+      expect(read(1, x: 128).alpha, 0, reason: 'clear, where none is laid');
+    });
   });
 
   test('a Channel Mixer is a colour laid on what shows, none as it is '

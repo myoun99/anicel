@@ -104,16 +104,6 @@ fn moved_outward(pixels: i32, along: vec2<i32>, out: u32) -> vec2<i32> {
   );
 }
 
-// How much of its whole `far` is, 1024 to the pixel, `each` of them that much:
-// none to 65536.
-fn moved_part(far: i32, each: i32) -> u32 {
-  if (far <= 0) {
-    return 0u;
-  }
-  let part = wide_shr(wide_mul_i32(far, each), 18u);
-  return select(min(part.x, 65536u), 65536u, part.y != 0u);
-}
-
 // How much of its move the pixel at `at` keeps, of 65536.
 fn moved_kept(at: vec2<i32>, how: u32) -> u32 {
   let place = at * ROUND_PARTS;
@@ -121,23 +111,23 @@ fn moved_kept(at: vec2<i32>, how: u32) -> u32 {
   let last = vec2<i32>(moved_word(14u), moved_word(15u)) - place;
   let each = vec2<i32>(moved_word(16u), moved_word(17u));
   if ((how & MOVED_MIDDLE) != 0u) {
-    let across = moved_part(abs(first.x), each.x) >> 1u;
-    let down = moved_part(abs(first.y), each.y) >> 1u;
+    let across = wide_part(abs(first.x), each.x) >> 1u;
+    let down = wide_part(abs(first.y), each.y) >> 1u;
     return min((across * across + down * down) >> 14u, 65536u);
   }
   var across = 65536u;
   var down = 65536u;
   if ((how & MOVED_LEFT) != 0u) {
-    across = moved_part(first.x, each.x);
+    across = wide_part(first.x, each.x);
   }
   if ((how & MOVED_RIGHT) != 0u) {
-    across = min(across, moved_part(last.x, each.x));
+    across = min(across, wide_part(last.x, each.x));
   }
   if ((how & MOVED_TOP) != 0u) {
-    down = moved_part(first.y, each.y);
+    down = wide_part(first.y, each.y);
   }
   if ((how & MOVED_BOTTOM) != 0u) {
-    down = min(down, moved_part(last.y, each.y));
+    down = min(down, wide_part(last.y, each.y));
   }
   if ((how & MOVED_LESSER) == 0u) {
     return ((across >> 1u) * (down >> 1u)) >> 14u;

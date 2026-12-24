@@ -41,6 +41,11 @@ final class ColorNoise {
     ]),
   );
 
+  /// Each channel by a number of its own, the highest throw [wide] of 65535
+  /// over the lowest, as [frame] throws it.
+  ColorNoise.thrownWide(int wide, {required int frame})
+    : words = List.unmodifiable([frame.toUnsigned(32), wide, 1]);
+
   /// The three words the engine's `noise.wgsl` reads.
   final List<int> words;
 

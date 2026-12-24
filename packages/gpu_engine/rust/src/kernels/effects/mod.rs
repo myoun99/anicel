@@ -558,6 +558,82 @@ pub(crate) fn band_words(words: [u32; BAND_WORDS]) -> Option<[u32; BAND_WORDS]> 
     (words[4] < 2 && words[7] < 2).then_some(words)
 }
 
+/// One straight pixel lifted off its background; its host defines
+/// `law_word` (the file's head has the words).
+pub(crate) const UNMULT_WGSL: &str = include_str!("unmult.wgsl");
+
+/// The words of one such lift.
+pub(crate) const UNMULT_WORDS: usize = 4;
+
+/// `words` as `unmult.wgsl` may run them; `None` where the background is
+/// neither, a level is past the scale, its softness is none or four times
+/// that — what the sum there holds —, or whether the colour is lifted is no
+/// yes or no.
+pub(crate) fn unmult_words(words: [u32; UNMULT_WORDS]) -> Option<[u32; UNMULT_WORDS]> {
+    let [white, level, softness, lifted] = words;
+    (white < 2 && level <= 65535 && (1..=4 * 65535).contains(&softness) && lifted < 2).then_some(words)
+}
+
+/// One straight pixel with a pattern over it, by where it lies; its host
+/// defines `law_word` (the file's head has the words). Needs
+/// shared/wide.wgsl.
+pub(crate) const PATTERN_WGSL: &str = include_str!("pattern.wgsl");
+
+/// The words of one pattern.
+pub(crate) const PATTERN_WORDS: usize = 17;
+
+/// Whether the engine lays an effect by `operation`: blend.wgsl's modes over
+/// what lies beneath, or it alone (`GLOW_ALONE`, `PATTERN_ALONE`).
+fn lays_by(operation: u32) -> bool {
+    const ALONE: u32 = 32;
+    (mode::ADD..=mode::NORMAL).contains(&operation) || operation == ALONE
+}
+
+/// `words` as `pattern.wgsl` may run them; `None` where what is laid is none
+/// of its three, or by no blend, its paper holds no pixel, or it is past what
+/// the sums there hold: anything 65536 pixels away or farther, a square under
+/// a pixel, an edge steeper than one.
+pub(crate) fn pattern_words(words: [u32; PATTERN_WORDS]) -> Option<[u32; PATTERN_WORDS]> {
+    const DISC: u32 = 2;
+    let [what, blend, colour, laid, ..] = words;
+    let [left, top, right, bottom] = [4, 5, 6, 7].map(|at| words[at] as i32);
+    let near = |at: usize| (words[at] as i32).unsigned_abs() < 1 << 26;
+    let on_paper = |[from, end]: [i32; 2]| from > -(1 << 16) && end < 1 << 16 && from < end;
+    let whole = what <= DISC
+        && lays_by(blend)
+        && colour < 1 << 24
+        && laid <= 65535
+        && on_paper([left, right])
+        && on_paper([top, bottom])
+        && (8..14).all(near)
+        && (what == DISC || words[10..12].iter().all(|&size| size >= 1024))
+        && words[14..16].iter().all(|each| (1..=1 << 24).contains(each))
+        && words[16] < 8;
+    whole.then_some(words)
+}
+
+/// Four colours of four places over one straight pixel, by where it lies;
+/// its host defines `law_word` (the file's head has the words). Needs
+/// shared/wide.wgsl and drawn.wgsl.
+pub(crate) const FOUR_WGSL: &str = include_str!("four_colours.wgsl");
+
+/// The words of one such gradient.
+pub(crate) const FOUR_WORDS: usize = 16;
+
+/// `words` as `four_colours.wgsl` may run them; `None` where a place is
+/// 65536 pixels away or farther, the blend is none or as much, a colour is
+/// none, a throw or how much is laid is past the scale, or it is laid by no
+/// blend.
+pub(crate) fn four_words(words: [u32; FOUR_WORDS]) -> Option<[u32; FOUR_WORDS]> {
+    let near = |at: &u32| (*at as i32).unsigned_abs() < 1 << 20;
+    let whole = words[..8].iter().all(near)
+        && words[8..12].iter().all(|&colour| colour < 1 << 24)
+        && (1..1 << 20).contains(&words[12])
+        && words[13..15].iter().all(|&share| share <= 65535)
+        && lays_by(words[15]);
+    whole.then_some(words)
+}
+
 /// How much of a pixel a wipe leaves, by where it lies; its host defines
 /// `law_word` and `table_word` (the file's head has the words and the
 /// table). Needs shared/wide.wgsl.
@@ -616,11 +692,8 @@ pub(crate) const GLOW_WORDS: usize = 10;
 /// sums hold: an operation it has none of, an intensity of 256, a colour, a
 /// place or a cycle that is none.
 pub(crate) fn glow_words(words: [u32; GLOW_WORDS]) -> Option<[u32; GLOW_WORDS]> {
-    // The light alone (glow.wgsl's `GLOW_ALONE`), beside blend.wgsl's modes
-    // over what lies beneath.
-    const ALONE: u32 = 32;
     let [operation, picture, times, part, cycle, first, second, loops, phase, middle] = words;
-    let whole = ((mode::ADD..=mode::NORMAL).contains(&operation) || operation == ALONE)
+    let whole = lays_by(operation)
         && picture < 3
         && times < 256
         && part <= 65535

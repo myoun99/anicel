@@ -15,12 +15,15 @@ import '../core/color_gradient.dart';
 import '../core/color_matrix.dart';
 import '../core/color_noise.dart';
 import '../core/color_steps.dart';
+import '../core/four_colors.dart';
 import '../core/hls_change.dart';
+import '../core/laid_pattern.dart';
 import '../core/light_band.dart';
 import '../core/moved_about.dart';
 import '../core/photo_filter.dart';
 import '../core/pixel_law.dart';
 import '../core/round_law.dart';
+import '../core/unmult.dart';
 import '../core/vibrance.dart';
 import '../core/wave_shape.dart';
 import '../core/wipe_shape.dart';
@@ -34,6 +37,7 @@ import 'camera_lens_blur_passes.dart';
 import 'cel_source_effect_pass.dart';
 import 'directional_blur_passes.dart';
 import 'drop_shadow.dart';
+import 'effect_operation.dart';
 import 'fx_plugin_values.dart' show fxPluginRowsOf, fxPluginValuesOf;
 import 'glow.dart';
 import 'shaded_passes.dart';
@@ -420,6 +424,13 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ofWhatShows: true,
     ),
     EffectKind.gradientRamp => _gradientPart(effect),
+    EffectKind.checkerboard ||
+    EffectKind.grid ||
+    EffectKind.circle => _laidPart(effect, PaintedPattern(effect)),
+    EffectKind.fourColorGradient => _laidPart(
+      effect,
+      PaintedFourColors(effect),
+    ),
     EffectKind.noise => _PixelPart(
       PaintedNoise(
         ColorNoise.of(
@@ -463,6 +474,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.venetianBlinds ||
     EffectKind.irisWipe => _wipePart(effect),
     EffectKind.lumaKey => _lumaKeyPart(effect),
+    EffectKind.unmult => _PixelPart(PaintedUnmult(_unmultOf(effect))),
     EffectKind.glow => _glowPart(effect),
     // ⛔A KEY IS A LEAD OF THE PLAN, NEVER A PAINT: `resolveCompositeEffectPlan`
     // takes each into a `KeyRun` before a paint is resolved. A color key
@@ -633,6 +645,20 @@ _PaintPart _gradientPart(ResolvedLayerEffect effect) =>
     effect.parameter('rampBlend') >= 100
     ? const _NoPart()
     : _PixelPart(PaintedGradient(effect));
+
+/// [painted], which [effect] lays over the picture by its own Blending Mode
+/// and Opacity: nothing where it lays none of it there.
+_PaintPart _laidPart(ResolvedLayerEffect effect, PaintedByPixel painted) =>
+    effect.parameter('patternOpacity') <= 0 && _layingOf(effect).over != null
+    ? const _NoPart()
+    : _PixelPart(painted);
+
+/// What [effect] lays its own picture by — over the picture, or by itself,
+/// that gone — and how much of it, of 65535.
+({LayerBlendMode? over, int share}) _layingOf(ResolvedLayerEffect effect) => (
+  over: EffectOperation.of(effect, 'patternBlend').mode,
+  share: _wide(effect.parameter('patternOpacity') * 2.55),
+);
 
 /// fx Levels' tables. A level is a byte's, 0…255.
 _PaintPart _levelsPart(ResolvedLayerEffect effect) {
@@ -937,6 +963,18 @@ _PaintPart _lumaKeyPart(ResolvedLayerEffect effect) {
       ),
       GaussianBlur.bell(effect.parameter('lumaFeather')),
     ],
+  );
+}
+
+/// The background fx Unmult lifts a picture off, by its menu, and the level
+/// that is it.
+Unmult _unmultOf(ResolvedLayerEffect effect) {
+  final white = effect.parameter('unmultGround') == 1;
+  return Unmult(
+    white: white,
+    level: effect.parameter(white ? 'unmultWhite' : 'unmultBlack'),
+    softness: effect.parameter('unmultSoftness'),
+    lifted: effect.flag('unmultLifts'),
   );
 }
 
@@ -1565,6 +1603,159 @@ final class PaintedGradient extends PaintedByPixel {
   }
 }
 
+/// A pattern of one colour ([LaidPattern]), by where on the paper a pixel
+/// lies (`Colour::Pattern`): [effect]'s Checkerboard, Grid or Circle.
+final class PaintedPattern extends PaintedByPixel {
+  const PaintedPattern(this.effect);
+
+  final ResolvedLayerEffect effect;
+
+  @override
+  bool get drawsAnywhere => true;
+
+  ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
+
+  int get colour => argbAsRgbWord(effect.color('patternColor'));
+
+  /// It on [paper], in the pixels that lies in.
+  LaidPattern on(ui.Rect paper) {
+    final lane = effect.parameter;
+    if (effect.kind == EffectKind.circle) {
+      return _discOn(paper);
+    }
+    final anchor = _placeOn(paper, effect, 'patternAnchor');
+    final (width, height) = (lane('patternWidth'), lane('patternHeight'));
+    // The words of Size From, in order.
+    final size = switch (lane('patternSizeFrom').round()) {
+      0 => switch (_placeOn(paper, effect, 'patternCorner')) {
+        (final x, final y) => ((x - anchor.$1).abs(), (y - anchor.$2).abs()),
+      },
+      1 => (width, width),
+      _ => (width, height),
+    };
+    final feather = (lane('patternFeatherWidth'), lane('patternFeatherHeight'));
+    return effect.kind == EffectKind.checkerboard
+        ? LaidPattern.squares(anchor, size: size, feather: feather)
+        : LaidPattern.lines(
+            anchor,
+            size: size,
+            border: lane('gridBorder'),
+            feather: feather,
+            turned: effect.flag('gridInverted'),
+          );
+  }
+
+  LaidPattern _discOn(ui.Rect paper) {
+    final lane = effect.parameter;
+    final radius = lane('circleRadius');
+    // The words of Edge, in order.
+    final edge = lane('circleEdge').round();
+    final half = lane('circleThickness') * (edge >= 3 ? radius / 100 : 1) / 2;
+    final (outer, inner) = switch (edge) {
+      0 => (radius, 0.0),
+      1 => switch (lane('circleEdgeRadius')) {
+        final other => (math.max(radius, other), math.min(radius, other)),
+      },
+      _ => (radius + half, radius - half),
+    };
+    final per = edge == 4 ? radius / 100 : 1;
+    return LaidPattern.disc(
+      _placeOn(paper, effect, 'circleCenter'),
+      radius: outer,
+      hole: inner > 0 ? inner : null,
+      feather: (
+        outer: lane('circleFeatherOuter') * per,
+        inner: lane('circleFeatherInner') * per,
+      ),
+      turned: effect.flag('circleInverted'),
+    );
+  }
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) {
+    final paper = on.paper;
+    final onPaper =
+        on.x >= 0 && on.y >= 0 && on.x < paper.width && on.y < paper.height;
+    final taken = onPaper
+        ? this.on(paper.canvasRect).takenAt(on.x, on.y) * laying.share / 65535
+        : 0.0;
+    final (:red, :green, :blue) = _wideColourOf(colour);
+    final shown = (red: red, green: green, blue: blue, alpha: taken.round());
+    return laying.over == null ? shown : _overIt(pixel, shown);
+  }
+}
+
+/// Four colours of four places ([FourColors]): the straight colours of what
+/// lies there, by where on the paper it does (`Colour::Four`).
+final class PaintedFourColors extends PaintedByPixel {
+  const PaintedFourColors(this.effect);
+
+  final ResolvedLayerEffect effect;
+
+  ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
+
+  /// It on [paper], in the pixels that lies in.
+  FourColors on(ui.Rect paper) => FourColors(
+    of: [
+      for (var one = 1; one <= 4; one += 1)
+        (
+          _placeOn(paper, effect, 'fourPoint$one'),
+          effect.color('fourColor$one'),
+        ),
+    ],
+    blend: effect.parameter('fourBlend'),
+    jitter: effect.parameter('fourJitter'),
+  );
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) {
+    final (:over, :share) = laying;
+    final (:red, :green, :blue) = this
+        .on(on.paper.canvasRect)
+        .shownAt((x: on.x, y: on.y));
+    if (over == null) {
+      final alpha = (pixel.alpha * share / 65535).round();
+      return (red: red, green: green, blue: blue, alpha: alpha);
+    }
+    final shown = _overIt(
+      (red: pixel.red, green: pixel.green, blue: pixel.blue, alpha: 65535),
+      (red: red, green: green, blue: blue, alpha: share),
+    );
+    return (
+      red: shown.red,
+      green: shown.green,
+      blue: shown.blue,
+      alpha: pixel.alpha,
+    );
+  }
+}
+
+/// [laid] over [pixel], as the eyedropper reads what an effect lays by a
+/// blend: as Normal, whichever it is — a row's own it reads so too
+/// (`canvas_color_sampler.dart`).
+WidePixel _overIt(WidePixel pixel, WidePixel laid) {
+  final top = laid.alpha / 65535;
+  final under = pixel.alpha / 65535 * (1 - top);
+  final all = top + under;
+  if (all == 0) {
+    return pixel;
+  }
+  int channel(int was, int now) => ((now * top + was * under) / all).round();
+  return (
+    red: channel(pixel.red, laid.red),
+    green: channel(pixel.green, laid.green),
+    blue: channel(pixel.blue, laid.blue),
+    alpha: (all * 65535).round(),
+  );
+}
+
+/// The three channels of [word], R|G<<8|B<<16, on the engine's scale.
+WideColour _wideColourOf(int word) => (
+  red: (word & 0xff) * 257,
+  green: (word >> 8 & 0xff) * 257,
+  blue: (word >> 16 & 0xff) * 257,
+);
+
 /// Grain ([ColorNoise]): the straight colours of what lies there, each
 /// thrown up or down (`Colour::Noise`).
 final class PaintedNoise extends PaintedByPixel {
@@ -1577,6 +1768,18 @@ final class PaintedNoise extends PaintedByPixel {
     pixel,
     noise.through(pixel.red, pixel.green, pixel.blue, (x: on.x, y: on.y)),
   );
+}
+
+/// A picture lifted off the black or the white it is laid on ([Unmult],
+/// `Colour::Unmult`).
+final class PaintedUnmult extends PaintedByPixel {
+  const PaintedUnmult(this.unmult);
+
+  final Unmult unmult;
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) =>
+      unmult.through(pixel);
 }
 
 /// The bright part of a picture, past the threshold of its three [words]

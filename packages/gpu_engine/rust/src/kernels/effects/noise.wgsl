@@ -24,19 +24,14 @@
 //
 // Needs effects/drawn.wgsl and blend/blend.wgsl.
 
-fn noise_thrown(value: u32, drawn: u32) -> u32 {
-  let wide = law_word(1u);
-  let to = i32(value + blend_mul(drawn >> 16u, wide)) - i32(wide / 2u);
-  return u32(clamp(to, 0, i32(W_ONE)));
-}
-
 fn noise_16(pixel: vec4<u32>, at: vec2<i32>) -> vec4<u32> {
   let drawn = drawn_numbers(vec3<u32>(vec2<u32>(at), law_word(0u)));
+  let wide = law_word(1u);
   let each = law_word(2u) != 0u;
   return vec4<u32>(
-    noise_thrown(pixel.x, drawn.x),
-    noise_thrown(pixel.y, select(drawn.x, drawn.y, each)),
-    noise_thrown(pixel.z, select(drawn.x, drawn.z, each)),
+    drawn_thrown(pixel.x, drawn.x, wide),
+    drawn_thrown(pixel.y, select(drawn.x, drawn.y, each), wide),
+    drawn_thrown(pixel.z, select(drawn.x, drawn.z, each), wide),
     pixel.w,
   );
 }

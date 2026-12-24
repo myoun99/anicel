@@ -227,6 +227,93 @@ void main() {
     );
   });
 
+  test('An Unmult is AE\'s own, its one level the picked background\'s, '
+      '0…1 to a script', () {
+    const levels = {'unmultBlack': 51.0, 'unmultWhite': 204.0};
+    expect(
+      all(EffectKind.unmult, {...levels, 'unmultLifts': 0}, 'ADBE Unmult'),
+      [1, 0.2, 1, 0],
+    );
+    expect(
+      all(EffectKind.unmult, {
+        ...levels,
+        'unmultGround': 1,
+        'unmultSoftness': 510,
+      }, 'ADBE Unmult'),
+      [2, 0.8, 2, 1],
+    );
+  });
+
+  test('A pattern is AE\'s own, its blend by the number of its word in that '
+      'menu', () {
+    const white = [1, 1, 1, 1];
+    expect(
+      all(EffectKind.checkerboard, {
+        'patternSizeFrom': 2,
+        'patternWidth': 40,
+        'patternHeight': 24,
+        'patternFeatherWidth': 10,
+        'patternFeatherHeight': 6,
+        'patternOpacity': 50,
+        'patternBlend': 2,
+      }, 'ADBE Checkerboard'),
+      [
+        paper.width / 2, paper.height / 2, 3, //
+        paper.width * 0.58, paper.height * 0.58, //
+        40, 24, 10, 6, ...white, 50, 5,
+      ],
+    );
+    expect(
+      all(EffectKind.grid, {
+        'gridBorder': 8,
+        'gridInverted': 1,
+        'patternFeatherWidth': 10,
+        'patternFeatherHeight': 6,
+      }, 'ADBE Grid'),
+      [
+        paper.width / 2, paper.height / 2, 1, //
+        paper.width * 0.6, paper.height * 0.6, //
+        32, 24, 8, 10, 6, 1, ...white, 100, 1,
+      ],
+    );
+    List<double> circle(Map<String, double> lanes) =>
+        all(EffectKind.circle, {
+          'circleEdgeRadius': 40,
+          'circleThickness': 20,
+          ...lanes,
+        }, 'ADBE Circle');
+    expect(
+      circle({
+        'circleEdge': 1,
+        'circleFeatherOuter': 3,
+        'circleFeatherInner': 4,
+        'circleInverted': 1,
+        'patternBlend': 17,
+      }),
+      [
+        paper.width / 2, paper.height / 2, 75, 2, 40, 3, 4, 1, //
+        ...white, 100, 18,
+      ],
+      reason: 'its one slider is an edge\'s radius under Edge Radius',
+    );
+    expect(circle({'circleEdge': 3})[4], 20, reason: 'and else a thickness');
+    expect(
+      all(EffectKind.fourColorGradient, {
+        'fourBlend': 40,
+        'fourJitter': 25,
+        'patternOpacity': 60,
+        'patternBlend': 2,
+      }, 'ADBE 4ColorGradient'),
+      [
+        4, 2, 1, 1, 0, 1, //
+        36, 2, 0, 1, 0, 1, //
+        4, 18, 1, 0, 1, 1, //
+        36, 18, 0, 0, 1, 1, //
+        40, 25, 60, 4,
+      ],
+    );
+  });
+
   test('What moves pixels is AE\'s own', () {
     expect(
       all(EffectKind.bulge, {

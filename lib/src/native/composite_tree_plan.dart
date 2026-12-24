@@ -41,16 +41,18 @@ import '../services/composite_effect_paint.dart'
         PaintedColour,
         PaintedCut,
         PaintedEffect,
+        PaintedFourColors,
         PaintedGlow,
         PaintedGradient,
         PaintedLaw,
         PaintedMatteAlone,
         PaintedMix,
-
         PaintedNoise,
+        PaintedPattern,
         PaintedRound,
         PaintedShift,
         PaintedTables,
+        PaintedUnmult,
         PaintedWipe,
         PaperEdgeEffect,
         PluginEffect,
@@ -1291,10 +1293,7 @@ class _TreePlan {
         plan.chainGlow(
           chain,
           [
-            switch (operation) {
-              null => GpuBlend.alone,
-              final mode => _blendOf(mode),
-            },
+            _operationOf(operation),
             ...light,
           ],
           back: back,
@@ -1319,7 +1318,24 @@ class _TreePlan {
           [...shift.words, ..._paperWords],
         ),
         PaintedGradient() => (GpuColourLaw.gradient, painted.on(paper).words),
+        PaintedPattern(:final laying, :final colour) => (
+          GpuColourLaw.pattern,
+          painted.on(paper).words(
+            blend: _operationOf(laying.over),
+            colour: colour,
+            share: laying.share,
+            paper: _paperWords,
+          ),
+        ),
+        PaintedFourColors(:final laying) => (
+          GpuColourLaw.four,
+          painted.on(paper).words(
+            blend: _operationOf(laying.over),
+            share: laying.share,
+          ),
+        ),
         PaintedNoise(:final noise) => (GpuColourLaw.noise, noise.words),
+        PaintedUnmult(:final unmult) => (GpuColourLaw.unmult, unmult.words),
         PaintedWipe() => (
           GpuColourLaw.wipe,
           painted.on(paper).words(alone: alone),
@@ -1329,6 +1345,11 @@ class _TreePlan {
           [..._paperWords, if (alone) 1 else 0, ...band.words],
         ),
       };
+
+  /// The engine's blend an effect lays its own picture by: [over] the
+  /// picture, or by itself where it is none.
+  int _operationOf(LayerBlendMode? over) =>
+      over == null ? GpuBlend.alone : _blendOf(over);
 
   static GpuColourLaw _engineLaw(PixelLawKind kind) => switch (kind) {
     PixelLawKind.change => GpuColourLaw.change,

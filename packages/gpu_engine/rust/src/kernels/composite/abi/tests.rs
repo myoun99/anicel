@@ -348,6 +348,9 @@ const EMBOSS: u32 = 14;
 const MOVED: u32 = 15;
 const WIPE: u32 = 16;
 const BAND: u32 = 17;
+const UNMULT: u32 = 18;
+const PATTERN: u32 = 19;
+const FOUR: u32 = 20;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -645,7 +648,10 @@ fn what_a_chain_s_call_refuses_says_why() {
             (MOVED, &[0; 18], "a move of 18 words"),
             (WIPE, &[0; 173], "a wipe of 173 words"),
             (BAND, &[0; 9], "a band of light of 9 words"),
-            (BAND + 1, &[0; 4], "no colour law 18"),
+            (UNMULT, &[2, 0, 1, 0], "a lift off a background of 4 words"),
+            (PATTERN, &[0; 17], "a pattern of 17 words"),
+            (FOUR, &[0; 16], "four colours of 16 words"),
+            (FOUR + 1, &[0; 4], "no colour law 21"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

@@ -13,12 +13,13 @@ use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
     BAND_WORDS, BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, DRAWN_WGSL, EDGES_WORDS,
-    EMBOSS_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS, HEXCONE_WGSL,
-    HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL, Moved, NOISE_WGSL, NOISE_WORDS,
-    SHARPEN_WORDS, SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, VIBRANCE_WGSL,
-    VIBRANCE_WORDS, WIPE_WGSL, Wipe, band_words, bright_words, cast_words, change_words, edges_words, emboss_words,
-    glass_words, gradient_words, greys_words, hls_words, moved_words, noise_words, sharpen_words, shift_words,
-    steps_words, vibrance_words, wipe_words,
+    EMBOSS_WORDS, FOUR_WGSL, FOUR_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL,
+    GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL, Moved,
+    NOISE_WGSL, NOISE_WORDS, PATTERN_WGSL, PATTERN_WORDS, SHARPEN_WORDS, SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL,
+    STEPS_WORDS, TABLES_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL, VIBRANCE_WORDS, WIPE_WGSL, Wipe,
+    band_words, bright_words, cast_words, change_words, edges_words, emboss_words, four_words, glass_words,
+    gradient_words, greys_words, hls_words, moved_words, noise_words, pattern_words, sharpen_words, shift_words,
+    steps_words, unmult_words, vibrance_words, wipe_words,
 };
 use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, room, words_buffer};
 
@@ -87,6 +88,15 @@ pub(crate) enum Colour {
     /// What stays by how bright it is, the paper beside it
     /// (`effects::band_words`): fx Luma Key.
     Band([u32; BAND_WORDS]),
+    /// A pixel lifted off black or white (`effects::unmult_words`): fx
+    /// Unmult.
+    Unmult([u32; UNMULT_WORDS]),
+    /// A pattern of one colour over it by where it lies
+    /// (`effects::pattern_words`): fx Checkerboard, Grid and Circle.
+    Pattern([u32; PATTERN_WORDS]),
+    /// Four colours of four places across it (`effects::four_words`): fx
+    /// 4-Color Gradient.
+    Four([u32; FOUR_WORDS]),
 }
 
 impl Colour {
@@ -114,6 +124,9 @@ impl Colour {
             15 => ("a move", read(words, moved_words, Self::Moved)),
             16 => ("a wipe", read(words, wipe_words, Self::Wipe)),
             17 => ("a band of light", read(words, band_words, Self::Band)),
+            18 => ("a lift off a background", read(words, unmult_words, Self::Unmult)),
+            19 => ("a pattern", read(words, pattern_words, Self::Pattern)),
+            20 => ("four colours", read(words, four_words, Self::Four)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -182,7 +195,7 @@ impl Makes {
 
 /// Every law's kernel: the sources it takes, and what they make. Each law's
 /// place here is [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], Makes); 19] = [
+const KERNELS: [(&[&str], Makes); 22] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
     (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
     (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
@@ -202,6 +215,9 @@ const KERNELS: [(&[&str], Makes); 19] = [
     (&[WIDE_WGSL, ROUND_WGSL, MOVED_WGSL], Laid("moved_at(at)")),
     (&[WIDE_WGSL, WIPE_WGSL], Laid("wipe_at(held_read(at.x, at.y), at)")),
     (&[ROUND_WGSL, BAND_WGSL], Laid("band_at(at)")),
+    (&[UNMULT_WGSL], Laid("unmult_16(held_straight(at.x, at.y))")),
+    (&[WIDE_WGSL, PATTERN_WGSL], Laid("pattern_16(held_straight(at.x, at.y), at)")),
+    (&[WIDE_WGSL, DRAWN_WGSL, FOUR_WGSL], Straight("four_16(pixel, at)")),
 ];
 
 /// What the laws that read round a pixel read it by, and they.
@@ -255,6 +271,9 @@ impl ColourPass {
             Colour::Moved(of) => (16, &of.words, Some(&of.table[..])),
             Colour::Wipe(of) => (17, &of.words, Some(&of.table[..])),
             Colour::Band(words) => (18, words, None),
+            Colour::Unmult(words) => (19, words, None),
+            Colour::Pattern(words) => (20, words, None),
+            Colour::Four(words) => (21, words, None),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let mut words = words.to_vec();

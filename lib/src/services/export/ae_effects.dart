@@ -12,7 +12,8 @@ import '../../models/mask_outline.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../../models/project_frame_rate.dart';
 import '../../models/timeline_exposure.dart';
-import '../glow.dart' show Glow, GlowOperation;
+import '../effect_operation.dart';
+import '../glow.dart' show Glow;
 import '../guide_geometry.dart' show GuideTransform;
 import '../mask_cut.dart';
 import 'ae_script.dart';
@@ -114,7 +115,12 @@ AeEffect? aeEffectOf(
     EffectKind.changeToColor => kin.changeToColor(),
     EffectKind.fill => kin.fill(),
     EffectKind.gradientRamp => kin.gradientRamp(),
+    EffectKind.checkerboard => kin.checkerboard(),
+    EffectKind.grid => kin.grid(),
+    EffectKind.circle => kin.circle(),
+    EffectKind.fourColorGradient => kin.fourColorGradient(),
     EffectKind.simpleChoker => kin.simpleChoker(),
+    EffectKind.unmult => kin.unmult(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.fastBoxBlur => kin.fastBoxBlur(),
     EffectKind.directionalBlur => kin.directionalBlur(),
@@ -259,8 +265,6 @@ class _AeKin {
         '${4 + channel.index * 7 + at}'.padLeft(4, '0'): value,
   });
 
-
-
   /// AE's Channel counts the lines between its menu's groups: one after its
   /// fourth word and one after every four from there.
   AeEffect invert() => _ae('ADBE Invert', {
@@ -270,7 +274,6 @@ class _AeKin {
     }),
     '0002': _same('invertBlend'),
   });
-
 
   /// AE's Filter counts the line before its last word, Custom.
   AeEffect photoFilter() => _ae('ADBE PhotoFilterPS', {
@@ -302,7 +305,6 @@ class _AeKin {
     '0022': _flag('bypassLinearLight'),
   });
 
-
   /// Its tolerances are 0…2 to a script, whole at 2, and its softness 0…1.
   AeEffect changeToColor() => _ae('ADBE Change To Color', {
     '0001': _color('changeFrom'),
@@ -315,7 +317,6 @@ class _AeKin {
     '0008': _number((at) => at.parameter('changeSoftness') / 100),
     '0009': _flag('viewCorrectionMatte'),
   });
-
 
   AeEffect fill() => _ae('ADBE Fill', {
     '0002': _color('fillColor'),
@@ -332,9 +333,89 @@ class _AeKin {
     '0007': _number((at) => at.parameter('rampBlend') / 100),
   });
 
+  /// Its properties at 6 and 9 are the two marks of its Feather's group.
+  AeEffect checkerboard() => _ae('ADBE Checkerboard', {
+    ..._squares(),
+    '0007': _same('patternFeatherWidth'),
+    '0008': _same('patternFeatherHeight'),
+    ..._laid(10),
+  });
+
+  /// Its properties at 7 and 10 are the two marks of its Feather's group.
+  AeEffect grid() => _ae('ADBE Grid', {
+    ..._squares(),
+    '0006': _same('gridBorder'),
+    '0008': _same('patternFeatherWidth'),
+    '0009': _same('patternFeatherHeight'),
+    '0011': _flag('gridInverted'),
+    ..._laid(12),
+  });
+
+  /// Its properties at 5 and 8 are the two marks of its Feather's group, and
+  /// its one slider is what its Edge says.
+  AeEffect circle() => _ae('ADBE Circle', {
+    '0001': _point('circleCenter'),
+    '0002': _same('circleRadius'),
+    '0003': _menu('circleEdge'),
+    '0004': _number(
+      (at) => at.parameter(
+        at.parameter('circleEdge') == 1 ? 'circleEdgeRadius' : 'circleThickness',
+      ),
+    ),
+    '0006': _same('circleFeatherOuter'),
+    '0007': _same('circleFeatherInner'),
+    '0009': _flag('circleInverted'),
+    ..._laid(10),
+  });
+
+  AeEffect fourColorGradient() => _ae('ADBE 4ColorGradient', {
+    for (var one = 1; one <= 4; one += 1) ...{
+      '${2 * one - 1}'.padLeft(4, '0'): _point('fourPoint$one'),
+      '${2 * one}'.padLeft(4, '0'): _color('fourColor$one'),
+    },
+    '0009': _same('fourBlend'),
+    '0010': _same('fourJitter'),
+    '0013': _same('patternOpacity'),
+    '0014': _number(
+      (at) => EffectOperation.of(at, 'patternBlend').inFourColors.toDouble(),
+    ),
+  });
+
+  /// Where the squares of a pattern stand and how wide they are.
+  Map<String, AeChannel> _squares() => {
+    '0001': _point('patternAnchor'),
+    '0002': _menu('patternSizeFrom'),
+    '0003': _point('patternCorner'),
+    '0004': _same('patternWidth'),
+    '0005': _same('patternHeight'),
+  };
+
+  /// A pattern's colour, its opacity and its blend, its properties from
+  /// [first].
+  Map<String, AeChannel> _laid(int first) => {
+    '$first'.padLeft(4, '0'): _color('patternColor'),
+    '${first + 1}'.padLeft(4, '0'): _same('patternOpacity'),
+    '${first + 2}'.padLeft(4, '0'): _number(
+      (at) => EffectOperation.of(at, 'patternBlend').inPattern.toDouble(),
+    ),
+  };
 
   AeEffect simpleChoker() =>
       _ae('ADBE Simple Choker', {'0002': _same('chokeMatte')});
+
+  /// Its one level is that of the background it lifts off.
+  AeEffect unmult() => _ae('ADBE Unmult', {
+    '0030': _menu('unmultGround'),
+    '0031': _number(
+      (at) =>
+          at.parameter(
+            at.parameter('unmultGround') == 1 ? 'unmultWhite' : 'unmultBlack',
+          ) /
+          255,
+    ),
+    '0032': _byte('unmultSoftness'),
+    '0033': _flag('unmultLifts'),
+  });
 
   AeEffect gaussianBlur() => _ae('ADBE Gaussian Blur 2', {
     '0001': _number(
@@ -438,7 +519,9 @@ class _AeKin {
     '0003': _same('glowRadius'),
     '0004': _same('glowIntensity'),
     '0005': _menu('compositeOriginal'),
-    '0006': _number((at) => GlowOperation.of(at).inAfterEffects.toDouble()),
+    '0006': _number(
+      (at) => EffectOperation.of(at, 'glowOperation').inGlow.toDouble(),
+    ),
     '0007': _number((at) => Glow.isInTwoColours(at) ? 2 : 1),
     '0008': _menu('colorLooping'),
     '0009': _same('colorLoops'),

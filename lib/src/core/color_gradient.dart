@@ -19,6 +19,7 @@ import 'dart:math' as math;
 import 'alike_maths.dart';
 import 'argb_channels.dart';
 import 'drawn_numbers.dart';
+import 'whole_root.dart';
 
 /// The whole of a way, of a share and of a channel.
 const int _one = 65535;
@@ -121,7 +122,7 @@ final class ColorGradient {
     final (atX, atY) = (x * _perPixel - fromX, y * _perPixel - fromY);
     final squared = wayX * wayX + wayY * wayY;
     final (past, length) = words[6] == 1
-        ? (_rootOf(atX * atX + atY * atY), _rootOf(squared))
+        ? (wholeRootOf(atX * atX + atY * atY), wholeRootOf(squared))
         : (atX * wayX + atY * wayY, squared);
     if (length == 0 || past < 0) {
       return 0;
@@ -138,15 +139,4 @@ final class ColorGradient {
   /// [none] at none of [share], [all] at all of it.
   static int _between(int none, int all, int share) =>
       (none * (_one - share) + all * share + _one ~/ 2) ~/ _one;
-
-  /// The whole of the square root of [n], under 2^62: a double's root is
-  /// one out at the most.
-  static int _rootOf(int n) {
-    final near = math.sqrt(n).floor();
-    return near * near > n
-        ? near - 1
-        : (near + 1) * (near + 1) <= n
-        ? near + 1
-        : near;
-  }
 }

@@ -3427,6 +3427,18 @@ enum GpuColourLaw {
 
   /// What stays by how bright it is (`blur/band.wgsl`): 8 words.
   band,
+
+  /// A pixel lifted off the black or the white it is laid on
+  /// (`unmult.wgsl`): 4 words.
+  unmult,
+
+  /// A pattern of one colour laid over a pixel by where on its paper it lies
+  /// (`pattern.wgsl`): 17 words.
+  pattern,
+
+  /// Four colours of four places across the picture
+  /// (`four_colours.wgsl`): 16 words.
+  four,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C
