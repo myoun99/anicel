@@ -70,23 +70,9 @@ final class _FramePlan {
     final paper = pass._painter.page.canvasSize.canvasRect;
     final origins =
         Map<CompositeNode<EngineRow>, CompositeNode<_PaintRow>>.identity();
-    final live = <(EngineTiles, _DrawnLive)>[];
-    EngineRow told(_PaintRow row, EngineRow Function(_FrameReading pass) tell) {
-      final told = tell(pass);
-      if (told is EngineTiles && row is _SurfaceRow && row.isDrawnLive) {
-        live.add((
-          told,
-          (
-            tell: (pass) => tell(pass) as EngineTiles,
-            pixels: pixelsPlannedOf(told),
-          ),
-        ));
-      }
-      return told;
-    }
-
     final holds = on.holds;
     final asked = _HoldsAsked();
+    final rows = _RowsTold(pass);
     final plan = GpuPlan(on.composite.engine);
     try {
       final sets = planCompositeTree(
@@ -94,13 +80,13 @@ final class _FramePlan {
         [
           ...mapCompositeLeaves<_PaintRow, EngineRow>(
             pass._rootNodes,
-            (row) => told(
+            (row) => rows.of(
               row,
               (pass) => pass._engineRowOf(row, on.maskOf, on.letters),
             ),
             told: holds == null ? null : (node, to) => origins[to] = node,
           ),
-          ...pass._marks(told),
+          ...pass._marks(rows.of),
         ],
         hold: hold,
         paper: paper,
@@ -126,7 +112,7 @@ final class _FramePlan {
         plan: plan,
         world: world,
         on: on,
-        live: live,
+        live: rows.live,
         holds: asked,
         sets: sets,
       );
@@ -203,6 +189,32 @@ typedef _DrawnLive = ({
   EngineTiles Function(_FrameReading pass) tell,
   PixelsPlanned? pixels,
 });
+
+/// The rows a plan told the engine ([_FramePlan.anew]), those drawn live
+/// remembered.
+final class _RowsTold {
+  _RowsTold(this._pass);
+
+  final _FrameReading _pass;
+
+  /// Each place a row drawn live was told in, by what it was told as.
+  final List<(EngineTiles, _DrawnLive)> live = [];
+
+  /// What [tell] tells the engine of [row].
+  EngineRow of(_PaintRow row, EngineRow Function(_FrameReading pass) tell) {
+    final told = tell(_pass);
+    if (told is EngineTiles && row is _SurfaceRow && row.isDrawnLive) {
+      live.add((
+        told,
+        (
+          tell: (pass) => tell(pass) as EngineTiles,
+          pixels: pixelsPlannedOf(told),
+        ),
+      ));
+    }
+    return told;
+  }
+}
 
 /// What a plan asked of where its chains are held ([ChainHolding]), and what
 /// it was answered: the steps it laid are of those answers.
