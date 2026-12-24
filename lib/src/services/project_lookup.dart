@@ -344,31 +344,76 @@ AttachedMirrorGroup? attachedMirrorGroupOf(
 /// read paths (the storyboard's row-addressed editors) where a stale id is
 /// a no-op, not a crash.
 Layer? layerAnywhereOrNull(Project project, LayerId layerId) =>
-    (_layersAnywhere[project] ??= _layersAnywhereIn(project))[layerId];
+    (_layersAnywhere[project] ??= _LayersAnywhere()).byId(project, layerId);
 
-/// [layerAnywhereOrNull]'s walk of each project instance, by id — held
-/// weakly: it goes when the project does.
+/// What [layerAnywhereOrNull] found of each project instance — held weakly:
+/// it goes when the project does.
 ///
-/// 🔬Walked once a project — [cutPositionOf]'s law: a project is never
-/// changed, only made anew, so what one walk found of it stays true for as
-/// long as it lives. ↩️Each ask walked every row of every track: the conte
-/// rail asks it of each conte seat's head (its fx state,
-/// `RowWrittenById.rowWrittenById`) several times a build, and builds at
-/// every zoom step. 🔬Surface Pro 11, the user's OP (300 seats, 360 rows),
-/// profile (검증 12-08): this walk under `_conteSeatShown`, 19–27% of a
-/// zoom frame's layout (F-658, 유저 2026-12-08: 「콘티패널 줌 … 느리고」).
-final Expando<Map<LayerId, Layer>> _layersAnywhere = Expando(
-  'layers anywhere',
-);
+/// 🔬Kept a project — [cutPositionOf]'s law: a project is never changed,
+/// only made anew, so what was found of it stays true for as long as it
+/// lives. ↩️Each ask walked every row of every track: the conte rail asks it
+/// of each conte seat's head (its fx state, `RowWrittenById.rowWrittenById`)
+/// several times a build, and builds at every zoom step. 🔬Surface Pro 11,
+/// the user's OP (300 seats, 360 rows), profile (검증 12-08): this walk under
+/// `_conteSeatShown`, 19–27% of a zoom frame's layout (F-658, 유저
+/// 2026-12-08: 「콘티패널 줌 … 느리고」).
+final Expando<_LayersAnywhere> _layersAnywhere = Expando('layers anywhere');
 
-/// Every layer of [project] by id, each the first of that id the walk
-/// meets ([projectLayersAnywhere]).
-Map<LayerId, Layer> _layersAnywhereIn(Project project) {
-  final found = <LayerId, Layer>{};
-  for (final layer in projectLayersAnywhere(project)) {
-    found.putIfAbsent(layer.id, () => layer);
+/// The layers looked for in one project, by id: each LOOKED for along the
+/// rows until the looks have passed as many stacks as the project holds,
+/// and every layer put by id from then on.
+///
+/// 🔬A project is made anew by every write, and most are asked for the heads
+/// of a few seats, which stand in the first cuts. ↩️The first ask put every
+/// row by id — at 1500 cuts 13–16 ms of a hand's one long frame (검증/서피스,
+/// 2026-12-24, card a-cut-hand-still-walks-every-cut-of-a-long-film), where
+/// one look the whole way is a quarter of the putting (test VM). A look for
+/// each of many would be a walk each: a head edit asks for its row in every
+/// cut.
+final class _LayersAnywhere {
+  final Map<LayerId, Layer?> _looked = {};
+  int _passed = 0;
+  Map<LayerId, Layer>? _all;
+
+  Layer? byId(Project project, LayerId layerId) {
+    if (_all case final all?) {
+      return all[layerId];
+    }
+    if (_looked.containsKey(layerId)) {
+      return _looked[layerId];
+    }
+    if (_passed >= _stacksIn(project)) {
+      return (_all = _putById(project))[layerId];
+    }
+    return _looked[layerId] = _look(project, layerId);
   }
-  return found;
+
+  /// The first layer of [layerId] the walk meets ([projectRowStacks]).
+  Layer? _look(Project project, LayerId layerId) {
+    for (final stack in projectRowStacks(project)) {
+      _passed += 1;
+      if (stack.rows.byId(layerId) case final layer?) {
+        return layer;
+      }
+    }
+    return null;
+  }
+
+  /// How many stacks [projectRowStacks] walks: a track's own, and its cuts'.
+  static int _stacksIn(Project project) => project.tracksOfEveryTimeline.fold(
+    0,
+    (stacks, track) => stacks + 1 + track.cuts.length,
+  );
+
+  /// Every layer of [project] by id, each the first of that id the walk
+  /// meets ([projectLayersAnywhere]).
+  static Map<LayerId, Layer> _putById(Project project) {
+    final found = <LayerId, Layer>{};
+    for (final layer in projectLayersAnywhere(project)) {
+      found.putIfAbsent(layer.id, () => layer);
+    }
+    return found;
+  }
 }
 
 /// Every layer [project] holds, wherever it lives: each track's own SE
@@ -386,8 +431,9 @@ Map<LayerId, Layer> _layersAnywhereIn(Project project) {
 /// rebuilds the tree and cannot, so its reach is pinned against this walk
 /// by test.
 ///
-/// The walk itself is [projectLayersWithOwners]: a caller that also needs
-/// what holds each layer reads that, rather than walking a fourth time.
+/// The walk itself is [projectRowStacks]: a caller that also needs what
+/// holds each layer reads [projectLayersWithOwners], rather than walking a
+/// fourth time.
 Iterable<Layer> projectLayersAnywhere(Project project) =>
     projectLayersWithOwners(project).map((owned) => owned.layer);
 
@@ -409,15 +455,27 @@ Iterable<LayerEffect> projectEffectsAnywhere(Project project) sync* {
 Iterable<({Track track, Cut? cut, Layer layer})> projectLayersWithOwners(
   Project project,
 ) sync* {
-  for (final track in project.tracksOfEveryTimeline) {
-    for (final layer in track.seLayers) {
-      yield (track: track, cut: null, layer: layer);
+  for (final (:track, :cut, :rows) in projectRowStacks(project)) {
+    for (final layer in rows) {
+      yield (track: track, cut: cut, layer: layer);
     }
-    yield (track: track, cut: null, layer: track.transitionLayer);
+  }
+}
+
+/// [projectLayersWithOwners] a STACK at a time — a track's own rows, then
+/// each cut's: what is asked of a cut's rows together, or kept on their
+/// list, which every copy of the cut that left them alone hands on.
+Iterable<({Track track, Cut? cut, List<Layer> rows})> projectRowStacks(
+  Project project,
+) sync* {
+  for (final track in project.tracksOfEveryTimeline) {
+    yield (
+      track: track,
+      cut: null,
+      rows: [...track.seLayers, track.transitionLayer],
+    );
     for (final cut in track.cuts) {
-      for (final layer in cut.layers) {
-        yield (track: track, cut: cut, layer: layer);
-      }
+      yield (track: track, cut: cut, rows: cut.layers);
     }
   }
 }
