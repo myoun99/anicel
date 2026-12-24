@@ -2578,6 +2578,7 @@ class _ImportDialogState extends State<ImportDialog> {
       if (!there) {
         return false;
       }
+      press.makeTheCutsIn(bundle);
     }
     report(1);
     return true;

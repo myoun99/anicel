@@ -1241,6 +1241,56 @@ void main() {
     expect(made(session), ['2: ', '7: A(1 2)', '9: A(1 2)']);
   });
 
+  testWidgets('🎯the cuts stand as the list does: a folder of a sheet alone in '
+      'its turn, and the sheets in no bundle before them all', (tester) async {
+    final a = row('A', ['1']);
+    final session = (await open(
+      tester,
+      [
+        await folder(tester, 'c022', ['A1']),
+        await folder(tester, 'c025', const [], sheets: [
+          cut('25', [a]),
+        ]),
+        await folder(tester, 'c026', ['A1']),
+        '${await folder(tester, 'loose', const [], sheets: [
+          cut('30', [a]),
+          cut('31', [a]),
+        ])}/loose.tdts',
+      ],
+      cuts: [cut('1'), cut('2')],
+    )).session;
+    expect([
+      for (final row in table(tester).rows)
+        row.bundle?.name ?? (row.inBundle == null ? row.name : '-'),
+    ], ['loose · 30', 'loose · 31', '22', '-', '25', '-', '26', '-']);
+
+    await import(tester);
+    expect(
+      [for (final line in made(session)) line.split(':').first],
+      ['1', '30', '31', '22', '25', '26', '2'],
+    );
+  });
+
+  testWidgets('the menu of a bundle\'s kind opens at its chip', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      [await folder(tester, 'c001', ['A1'])],
+      cuts: [cut('1')],
+    );
+    final chip = find.byKey(
+      ValueKey<String>('import-cell-bundle-kind-${bundleKey(tester, 0)}'),
+    );
+    final at = tester.getRect(chip);
+    await tester.tap(chip);
+    await settle(tester);
+    final menu = tester.getRect(
+      find.byKey(const ValueKey<String>('import-option-bundle-kind-media')),
+    );
+    expect(menu.right, at.right, reason: 'as every cell\'s is on its cell');
+  });
+
   testWidgets('🎯rows picked are dragged into a bundle, and out of it — one '
       'that is not sweeps', (tester) async {
     final loose = await folder(tester, 'loose', ['A1', 'color']);

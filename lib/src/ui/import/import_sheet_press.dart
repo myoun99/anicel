@@ -331,6 +331,19 @@ final class _Press {
     };
   }
 
+  /// The cuts the sheets in [bundle] — null, in none — are laid on, made in its
+  /// turn: after its pictures, and before the next one's. ⛔Not one to be 겸용:
+  /// it takes the rows its first has once every picture is in ([lay]), and
+  /// stands beside that one whenever it is made.
+  ///
+  /// 🐛They were made as the sheets were laid, past every picture: the cut of
+  /// a folder with a sheet alone in it stood after those of the folders below
+  /// it (검증/서피스 2026-12-24 on I-233).
+  void makeTheCutsIn(ImportBundle? bundle) => _sheets
+      .where((asked) => asked.bundle?.id == bundle?.id)
+      .where((asked) => asked.into != SheetSeat.linked)
+      .forEach(_cutOf);
+
   /// The cut 「열린 컷」 is for [asked]: the one the pictures beside it made for
   /// themselves, or the one stood in.
   CutId? _openFor(_AskedSheet asked) =>
