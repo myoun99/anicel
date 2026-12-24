@@ -31,7 +31,7 @@
 
 ## Fixed
 
-- The app no longer stops for two or three seconds just after you start a line. It could when the project file was slow to read, as right after a save.
+- The app no longer stops for two or three seconds just after you start a line. It could when the project file was slow to read, as a few seconds after a save into a cloud folder such as Google Drive.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
 - The app now opens on Android devices with certain MediaTek chips too, such as the Galaxy Tab S10 Ultra. It used to close as soon as it started.
 - A picture copied from another project and pasted now stays as it is after you close that project. Once you had closed it and looked through many other pictures, the pasted one could look empty or fail to save.

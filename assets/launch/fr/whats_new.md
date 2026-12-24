@@ -31,7 +31,7 @@
 
 ## Corrections
 
-- L'application ne se fige plus deux ou trois secondes juste après le début d'un trait. Cela pouvait arriver quand le fichier du projet était lent à lire, par exemple juste après un enregistrement.
+- L'application ne se fige plus deux ou trois secondes juste après le début d'un trait. Cela pouvait arriver quand le fichier du projet était lent à lire, par exemple quelques secondes après un enregistrement dans un dossier cloud comme Google Drive.
 - Changer un réglage, un pinceau ou un panneau n'attend plus le disque. Avec un disque lent, l'écran pouvait se figer un instant.
 - L'application s'ouvre aussi sur certains appareils Android à puce MediaTek, comme la Galaxy Tab S10 Ultra. Elle se fermait dès le démarrage.
 - Un dessin copié d'un autre projet et collé reste tel quel après la fermeture de ce projet. Une fois celui-ci fermé et beaucoup d'autres dessins affichés, le dessin collé pouvait paraître vide ou ne pas s'enregistrer.
