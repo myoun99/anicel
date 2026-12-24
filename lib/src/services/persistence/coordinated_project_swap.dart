@@ -37,7 +37,18 @@ Future<void> replaceProjectFileCoordinated({
   required String to,
   required List<BrushFrameStore> stores,
 }) async {
-  OpenProjectFile.instance.releaseFor(to);
+  // What is on its way out of either is out first
+  // ([BrushFrameStore.comingOutOf]). [from] is held through the swap, which
+  // moves it from under its name: a cel drawn on while the platform is
+  // asked reads its bytes through that ([OpenProjectFile.again]).
+  Future<void>? comingOut() =>
+      BrushFrameStore.comingOutOf(from) ?? BrushFrameStore.comingOutOf(to);
+  for (var out = comingOut(); out != null; out = comingOut()) {
+    await out;
+  }
+  OpenProjectFile.instance
+    ..hold(from)
+    ..releaseFor(to);
   final replaced = await FolderPicker.replaceFileCoordinated(
     sourcePath: from,
     destinationPath: to,
@@ -71,6 +82,10 @@ Future<void> replaceProjectFileCoordinated({
   // The refs read from [to] now — held, as after every adopting save
   // ([OpenProjectFile.hold]).
   OpenProjectFile.instance.hold(to);
+  if (BrushFrameStore.comingOutOf(from) == null &&
+      !stores.any((store) => store.filesReadFrom.contains(from))) {
+    OpenProjectFile.instance.releaseFor(from);
+  }
   // The direct road sweeps its strays after every whole write; this road
   // does the same, sparing only [from] — gone if the platform moved it, and
   // still the home of any key dirty again if it copied.

@@ -74,6 +74,38 @@ fn a_read_goes_on_till_it_is_filled_or_the_file_ends() {
     writes.join().unwrap();
 }
 
+/// By the very file, not by a name that is another's by now — and wherever
+/// the one who asked reads meanwhile.
+#[test]
+fn a_file_held_again_is_that_file_whatever_has_its_name() {
+    let kept = Kept::named("again");
+    std::fs::write(&kept.0, b"0123456789").unwrap();
+    let mut here = File::open(&kept.0).unwrap();
+    let mut refused = 0;
+    // SAFETY: open, and a number to be written.
+    let again = unsafe { qa_file_again(&here, &mut refused) };
+    assert!(!again.is_null(), "{refused}");
+    let away = Kept::named("again-away");
+    std::fs::rename(&kept.0, &away.0).unwrap();
+    std::fs::write(&kept.0, b"another's bytes").unwrap();
+    here.seek(SeekFrom::Start(2)).unwrap();
+
+    let read_at = |at, room| {
+        let mut into = vec![0; room];
+        // SAFETY: open till the end of this test, with room for what is asked.
+        let read = unsafe { qa_file_read_at(again, at, into.as_mut_ptr(), room) };
+        into.truncate(read.max(0) as usize);
+        (read, into)
+    };
+    assert_eq!(read_at(6, 3), (3, b"678".to_vec()));
+    assert_eq!(read_at(8, 9), (2, b"89".to_vec()), "as far as it goes");
+    assert_eq!(read_at(10, 9), (0, vec![]));
+    drop(here);
+    assert_eq!(read_at(0, 2), (2, b"01".to_vec()), "it is held for itself");
+    // SAFETY: nobody's after.
+    unsafe { qa_file_close(again) };
+}
+
 #[test]
 fn a_file_cut_is_written_on_from_its_new_end() {
     let kept = Kept::named("cut");

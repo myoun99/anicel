@@ -75,11 +75,15 @@ fn opened(path: &str, mode: i32) -> io::Result<File> {
     Ok(file)
 }
 
-/// `into` filled from `file`'s place on, or as far as the file goes.
-fn filled(file: &mut File, into: &mut [u8]) -> io::Result<u64> {
+/// `into` filled by `reads` — some of what is left of it, and how far it
+/// is filled — or as far as the file goes.
+fn filled(
+    into: &mut [u8],
+    mut reads: impl FnMut(&mut [u8], usize) -> io::Result<usize>,
+) -> io::Result<u64> {
     let mut read = 0;
     while read < into.len() {
-        match file.read(&mut into[read..]) {
+        match reads(&mut into[read..], read) {
             Ok(0) => break,
             Ok(more) => read += more,
             Err(error) if error.kind() == ErrorKind::Interrupted => {}
@@ -87,6 +91,14 @@ fn filled(file: &mut File, into: &mut [u8]) -> io::Result<u64> {
         }
     }
     Ok(read as u64)
+}
+
+/// Some of `file` from `at` on, wherever its place is.
+fn read_at(file: &File, into: &mut [u8], at: u64) -> io::Result<usize> {
+    #[cfg(windows)]
+    return std::os::windows::fs::FileExt::seek_read(file, into, at);
+    #[cfg(unix)]
+    std::os::unix::fs::FileExt::read_at(file, into, at)
 }
 
 /// The file whose path is the UTF-8 `path` of `length` bytes, opened in
@@ -105,10 +117,15 @@ pub unsafe extern "C" fn qa_file_open(
     // SAFETY: the caller's promise.
     let path = unsafe { from_raw_parts(path, length) };
     let path = std::str::from_utf8(path).map_err(io::Error::other);
-    match path.and_then(|path| opened(path, mode)) {
+    held(path.and_then(|path| opened(path, mode)), refused)
+}
+
+/// `file` for who asked, or null and its refusal in `refused`.
+fn held(file: io::Result<File>, refused: *mut i64) -> *mut File {
+    match file {
         Ok(file) => Box::into_raw(Box::new(file)),
         Err(error) => {
-            // SAFETY: the caller's promise.
+            // SAFETY: both callers' own callers promise it.
             unsafe { refused.write(refusal(&error)) };
             null_mut()
         }
@@ -125,7 +142,38 @@ pub unsafe extern "C" fn qa_file_open(
 pub unsafe extern "C" fn qa_file_read(file: *mut File, into: *mut u8, length: usize) -> i64 {
     // SAFETY: the caller's promise.
     let (file, into) = unsafe { (&mut *file, from_raw_parts_mut(into, length)) };
-    answer(filled(file, into))
+    answer(filled(into, |left, _| file.read(left)))
+}
+
+/// As [`qa_file_read`], from `at` on whatever its place is — and where
+/// that is after is not said: Windows takes it along, others leave it.
+///
+/// # Safety
+/// `file` is [`qa_file_open`]'s or [`qa_file_again`]'s, and open; `into`
+/// has room for `length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_file_read_at(
+    file: *const File,
+    at: u64,
+    into: *mut u8,
+    length: usize,
+) -> i64 {
+    // SAFETY: the caller's promise.
+    let (file, into) = unsafe { (&*file, from_raw_parts_mut(into, length)) };
+    answer(filled(into, |left, read| read_at(file, left, at + read as u64)))
+}
+
+/// The very file `file` is, held once more — whatever has its name by now —
+/// or null where the OS refuses, the refusal in `refused`. Asks nothing of
+/// the disk. ⚠️They share one place: whoever reads by it reads wrong where
+/// the other reads too ([`qa_file_read_at`]). Closed by [`qa_file_close`].
+///
+/// # Safety
+/// `file` is [`qa_file_open`]'s, open, and `refused` one to be written.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_file_again(file: *const File, refused: *mut i64) -> *mut File {
+    // SAFETY: the caller's promise.
+    held(unsafe { &*file }.try_clone(), refused)
 }
 
 /// Writes the `length` bytes at `from` to `file`, at its place, whole.

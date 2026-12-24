@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -501,6 +502,20 @@ Future<void> _askToMoveRefs(
   await answer.first;
 }
 
+/// Moves the session's cel refs off bytes a writer is about to write over:
+/// done once nothing reads them where they lay.
+typedef _MovesRefs = Future<void> Function(Map<int, AnicelRelocation> moved);
+
+/// The session's half of [_MoveRefs]: answered once [move] is done — or
+/// throws.
+Future<void> _answered(_MoveRefs asked, _MovesRefs? move) async {
+  try {
+    await move?.call(asked.moved);
+  } finally {
+    asked.reply.send(null);
+  }
+}
+
 /// Runs [write] with a port for it to report progress on — how far, and
 /// in which stretch ([onStretch]) — and, given [onMoveRefs], to ask the
 /// session to move its refs on — and closes that port afterwards. With
@@ -512,7 +527,7 @@ Future<R> _reportingProgress<R>(
   void Function(double)? onProgress,
   Future<R> Function(SendPort? port) write, {
   void Function(SaveStretch stretch)? onStretch,
-  void Function(Map<int, AnicelRelocation> moved)? onMoveRefs,
+  _MovesRefs? onMoveRefs,
 }) async {
   if (onProgress == null && onStretch == null && onMoveRefs == null) {
     return write(null);
@@ -524,11 +539,7 @@ Future<R> _reportingProgress<R>(
     } else if (message is SaveStretch) {
       onStretch?.call(message);
     } else if (message is _MoveRefs) {
-      try {
-        onMoveRefs?.call(message.moved);
-      } finally {
-        message.reply.send(null);
-      }
+      unawaited(_answered(message, onMoveRefs));
     }
   });
   try {
@@ -729,11 +740,21 @@ class AnicelFileService {
     /// [replaceWithRetry]'s to let go; the media readers are the session's.
     Future<void> Function()? beforeReplacing,
   }) async {
-    // A project closed with a cel of this very file pasted elsewhere may
-    // have its bytes on their way out of it still: what this writes over
-    // is a stretch no ref of its own names.
-    if (BrushFrameStore.comingOutOf(filePath) case final left?) {
-      await left;
+    // A cel of this very file drawn on, or pasted elsewhere out of a
+    // project closed since, may have its bytes on their way out of it still:
+    // what this writes over is a stretch no ref names.
+    //
+    // 🚨THE ONE GATE THERE IS FOR THOSE (저장 2026-12-25): the push-down's
+    // first round writes what this save wrote into the holes of the file,
+    // and asks nobody before it — the holes are the old copies of cels
+    // drawn on before the snapshot below. ⛔So nothing is awaited between
+    // the last answer here and that snapshot. A cel drawn on after it is
+    // whole in the file as this save finds it: its stretch is left where it
+    // lies, or moved, and [moveRefs] waits for it then.
+    var comingOut = BrushFrameStore.comingOutOf(filePath);
+    while (comingOut != null) {
+      await comingOut;
+      comingOut = BrushFrameStore.comingOutOf(filePath);
     }
     // Aux stores (the conte sheet ink, R5) ride the same archive: their
     // keys live in their own namespace, so the snapshots merge without
@@ -919,13 +940,18 @@ class AnicelFileService {
     /// ⚠️Whatever [adoptRefs] says: that decides whether the session takes
     /// THIS save's file as its own, and these refs already point into it —
     /// one left behind reads whatever lands on its old bytes.
-    void moveRefs(Map<int, AnicelRelocation> moved) {
+    ///
+    /// 🚨And what is on its way out by where it lay is out first: an edit
+    /// that landed while this save ran left no ref to move. Asked once — one
+    /// that lands from here on reads where its ref was moved to.
+    Future<void> moveRefs(Map<int, AnicelRelocation> moved) async {
       for (final store in stores) {
         store.relocateFileRefs(
           (path) => namesTheSameFile(path, filePath),
           moved,
         );
       }
+      await BrushFrameStore.comingOutOf(filePath);
     }
 
     // The parks this save reads stay in the room till it has read them —
@@ -1440,7 +1466,7 @@ class AnicelFileService {
 
     /// Moves the session's refs off bytes the push-down is about to write
     /// over — see `save`'s `moveRefs`.
-    required void Function(Map<int, AnicelRelocation> moved) onMoveRefs,
+    required _MovesRefs onMoveRefs,
 
     /// The park of a cel taken hot — see `save`'s.
     _ParkOf? parkOf,
@@ -1989,11 +2015,23 @@ class AnicelFileService {
   /// and blames a sync client. So the reads in flight end first, none
   /// begins meanwhile, and the rename runs with nothing between
   /// ([WorkerFileReads.replacing]).
-  static Future<void> replaceWithRetry(File temp, String filePath) =>
-      WorkerFileReads.replacing(
-        filePath,
-        () => _renameWithRetry(temp, filePath),
-      );
+  ///
+  /// 🚨NOR WHILE A CEL'S BYTES ARE ON THEIR WAY OUT OF IT
+  /// ([BrushFrameStore.comingOutOf]): what is read of the file after the
+  /// rename is another layout's. Asked in the very turn the rename runs —
+  /// an edit may land while the readers end.
+  static Future<void> replaceWithRetry(File temp, String filePath) async {
+    Future<void>? comingOut;
+    do {
+      await comingOut;
+      await WorkerFileReads.replacing(filePath, () {
+        comingOut = BrushFrameStore.comingOutOf(filePath);
+        if (comingOut == null) {
+          _renameWithRetry(temp, filePath);
+        }
+      });
+    } while (comingOut != null);
+  }
 
   /// [temp] onto [filePath], absorbing the moment-after-write lock a sync
   /// client or scanner can hold on the destination. Bounded: this blocks
@@ -2024,14 +2062,18 @@ class AnicelFileService {
   /// file. [except] is the one temp a caller that swaps for itself has
   /// just moved in — or, when the platform copied instead, the one whose
   /// bytes keys dirty-again may still be read from; it is the NEXT whole
-  /// write's stray, not this one's.
+  /// write's stray, not this one's. So is one a cel's bytes are on their way
+  /// out of still ([BrushFrameStore.comingOutOf]).
   static void sweepStaleSaveTemps(String filePath, {String? except}) {
     try {
       final prefix = '${filePath.replaceAll('\\', '/')}.tmp-';
       final keep = except?.replaceAll('\\', '/');
       for (final entity in File(filePath).parent.listSync()) {
         final path = entity.path.replaceAll('\\', '/');
-        if (entity is File && path.startsWith(prefix) && path != keep) {
+        if (entity is File &&
+            path.startsWith(prefix) &&
+            path != keep &&
+            BrushFrameStore.comingOutOf(path) == null) {
           entity.deleteSync();
         }
       }

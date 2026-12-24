@@ -35,19 +35,34 @@ final class ReadBlock {
   /// where the read throws, and the asker's once it is answered. Fewer where
   /// the file ends first. For an isolate that may wait for a disk: the UI's
   /// asks a worker ([WorkerFileReads.read]).
-  factory ReadBlock.readHere(String path, int offset, int length) {
+  factory ReadBlock.readHere(String path, int offset, int length) =>
+      ReadBlock._of(length, (block) {
+        final file = AppFile.openSync(path);
+        try {
+          file.setPositionSync(offset);
+          return file.readIntoBlockSync(block, length);
+        } finally {
+          file.closeSync();
+        }
+      });
+
+  /// [ReadBlock.readHere] of the file at [path] another isolate holds open
+  /// at [address] ([AppFile.address]), through that.
+  factory ReadBlock.readThrough(
+    int address,
+    String path,
+    int offset,
+    int length,
+  ) => ReadBlock._of(
+    length,
+    (block) =>
+        AppFile.readAtThrough(address, offset, block, length, path: path),
+  );
+
+  factory ReadBlock._of(int length, int Function(Pointer<Uint8> block) reads) {
     final block = TileBlocks.alloc(math.max(length, 1));
     try {
-      final file = AppFile.openSync(path);
-      try {
-        file.setPositionSync(offset);
-        return ReadBlock(
-          block.address,
-          file.readIntoBlockSync(block, length),
-        );
-      } finally {
-        file.closeSync();
-      }
+      return ReadBlock(block.address, reads(block));
     } on Object {
       TileBlocks.free(block);
       rethrow;

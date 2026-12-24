@@ -31,6 +31,21 @@ external Pointer<Void> _open(
 )
 external int _read(Pointer<Void> file, Pointer<Uint8> into, int length);
 
+@Native<Int64 Function(Pointer<Void>, Uint64, Pointer<Uint8>, Size)>(
+  symbol: 'qa_file_read_at',
+)
+external int _readAt(
+  Pointer<Void> file,
+  int at,
+  Pointer<Uint8> into,
+  int length,
+);
+
+@Native<Pointer<Void> Function(Pointer<Void>, Pointer<Int64>)>(
+  symbol: 'qa_file_again',
+)
+external Pointer<Void> _again(Pointer<Void> file, Pointer<Int64> refused);
+
 @Native<Int64 Function(Pointer<Void>, Pointer<Uint8>, Size)>(
   symbol: 'qa_file_write',
 )
@@ -101,14 +116,24 @@ final class AppFile implements Finalizable {
       final bytes = utf8.encode(path);
       final named = arena<Uint8>(math.max(bytes.length, 1))
         ..asTypedList(bytes.length).setAll(0, bytes);
-      final refused = arena<Int64>();
-      final file = _open(named, bytes.length, _modes.indexOf(mode), refused);
-      if (file == nullptr) {
-        _refuse(refused.value, 'Cannot open file', path);
-      }
-      return AppFile._(path, file);
+      return AppFile._heldFor(
+        path,
+        (refused) =>
+            _open(named, bytes.length, _modes.indexOf(mode), refused),
+      );
     });
   }
+
+  factory AppFile._heldFor(
+    String path,
+    Pointer<Void> Function(Pointer<Int64> refused) asked,
+  ) => using((arena) {
+    final refused = arena<Int64>();
+    final file = asked(refused);
+    return file == nullptr
+        ? _refuse(refused.value, 'Cannot open file', path)
+        : AppFile._(path, file);
+  });
 
   /// Test seam: hears each file opened on this isolate — none a worker
   /// opens.
@@ -216,14 +241,61 @@ final class AppFile implements Finalizable {
   int readIntoBlockSync(Pointer<Uint8> into, int length) =>
       _answered(_read(_held, into, length), 'readInto');
 
-  int readIntoSync(List<int> buffer, [int start = 0, int? end]) {
-    final upTo = RangeError.checkValidRange(start, end, buffer.length);
-    return _byTheRoom(start, upTo, (room, at, length) {
-      final read = readIntoBlockSync(room, length);
-      buffer.setRange(at, at + read, room.asTypedList(read));
-      return read;
-    });
+  /// The very file this is, held once more — whatever has its name by now —
+  /// and to be closed for itself: asks nothing of the disk.
+  ///
+  /// ⚠️The two share one place. One read while the other is too is read by
+  /// [readAtSync] and [readAtThrough] alone.
+  AppFile again() =>
+      AppFile._heldFor(path, (refused) => _again(_held, refused));
+
+  /// Where it is held, for a worker to read it through ([readAtThrough]):
+  /// open till the worker is done, by whoever holds it here.
+  int get address => _held.address;
+
+  /// [readIntoBlockSync] from [offset] on, of the file held at [address] by
+  /// another isolate.
+  static int readAtThrough(
+    int address,
+    int offset,
+    Pointer<Uint8> into,
+    int length, {
+    required String path,
+  }) {
+    final answer = _readAt(Pointer.fromAddress(address), offset, into, length);
+    return answer < 0 ? _refuse(answer, 'readInto failed', path) : answer;
   }
+
+  /// Up to [count] bytes from [offset] on, wherever its place is — which is
+  /// not to be asked after.
+  Uint8List readAtSync(int offset, int count) => _upTo(
+    count,
+    (list) => _intoList(
+      list,
+      0,
+      count,
+      (room, at, length) =>
+          _answered(_readAt(_held, offset + at, room, length), 'readInto'),
+    ),
+  );
+
+  int readIntoSync(List<int> buffer, [int start = 0, int? end]) => _intoList(
+    buffer,
+    start,
+    RangeError.checkValidRange(start, end, buffer.length),
+    (room, _, length) => readIntoBlockSync(room, length),
+  );
+
+  static int _intoList(
+    List<int> buffer,
+    int start,
+    int end,
+    int Function(Pointer<Uint8> room, int at, int length) reads,
+  ) => _byTheRoom(start, end, (room, at, length) {
+    final read = reads(room, at, length);
+    buffer.setRange(at, at + read, room.asTypedList(read));
+    return read;
+  });
 
   void writeFromSync(List<int> buffer, [int start = 0, int? end]) {
     final upTo = RangeError.checkValidRange(start, end, buffer.length);
@@ -260,10 +332,12 @@ final class AppFile implements Finalizable {
     }
   }
 
-  Uint8List readSync(int count) {
-    final read = Uint8List(count);
-    final length = readIntoSync(read);
-    return length == count ? read : Uint8List.sublistView(read, 0, length);
+  Uint8List readSync(int count) => _upTo(count, readIntoSync);
+
+  static Uint8List _upTo(int count, int Function(Uint8List list) reads) {
+    final list = Uint8List(count);
+    final read = reads(list);
+    return read == count ? list : Uint8List.sublistView(list, 0, read);
   }
 
   int positionSync() => _answered(_place(_held), 'position');

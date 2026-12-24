@@ -101,9 +101,24 @@ class OpenProjectFile {
     AppFile handle,
     int offset,
     int length,
-  ) {
-    handle.setPositionSync(offset);
-    return handle.readSync(length);
+  ) => handle.readAtSync(offset, length);
+
+  /// [path]'s file as it is held, held once more for a worker to read
+  /// through while this one goes on reading ([AppFile.readAtSync]) — the
+  /// asker's to close. Null where none is held.
+  ///
+  /// 🚨BY THE FILE, NOT BY ITS NAME (저장 2026-12-25, card
+  /// the-app-halts-for-two-seconds-just-after-the-pen-is-down): outside
+  /// Windows a sync client may have put another file under the name, and
+  /// what a worker opened by it would be read as this one's, wrong and with
+  /// no refusal.
+  AppFile? again(String path) {
+    try {
+      return _handles[_heldAs(path)]?.again();
+    } on FileSystemException {
+      // A held file that answers nothing any more: [readAt]'s to mend.
+      return null;
+    }
   }
 
   /// The key [path] is held under, whatever spelling it arrives in.
@@ -180,7 +195,7 @@ class OpenProjectFile {
   ///
   /// ⚠️Synchronous and chunked, on purpose. [readAt] shares this descriptor
   /// and is synchronous, and an async read left pending on it would make
-  /// every cel read meanwhile throw. A one-megabyte buffer keeps the copy's
+  /// every cel read meanwhile throw. A megabyte at a time keeps the copy's
   /// memory flat whatever the project weighs.
   String? copyOut(String path, String destination) {
     final held = _heldAs(path);
@@ -193,14 +208,14 @@ class OpenProjectFile {
     try {
       File(destination).parent.createSync(recursive: true);
       out = AppFile.openSync(part, mode: FileMode.write);
-      final buffer = Uint8List(1 << 20);
-      open.setPositionSync(0);
+      var at = 0;
       while (true) {
-        final read = open.readIntoSync(buffer);
-        if (read == 0) {
+        final read = open.readAtSync(at, 1 << 20);
+        if (read.isEmpty) {
           break;
         }
-        out.writeFromSync(buffer, 0, read);
+        out.writeFromSync(read);
+        at += read.length;
       }
       out.closeSync();
       out = null;
