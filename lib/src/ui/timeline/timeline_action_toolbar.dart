@@ -809,8 +809,8 @@ class TimelineActionToolbar extends StatelessWidget {
         // nowhere to make one, and a bake keyed on the language alone kept
         // the ＋ lit through it.
         // 🗣️F-463 ⑥: 「컷쪽은 컷알약까지 최소폭」 — the least of the pills
-        // the bar shows ([FoldFloor]), and the transport before them is
-        // kept with it (F-491).
+        // the bar shows ([FoldFloor]) — and the transport before them, where
+        // the panel is folded to its bar, is kept with it (F-491).
         FoldFloor(
           child: _StaticCommandGroup(
             news: _news,

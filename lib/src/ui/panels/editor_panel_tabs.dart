@@ -34,6 +34,7 @@ class EditorPanelTab {
     this.stillRaster = true,
     this.sparesSplitters = true,
     this.sill,
+    this.sillGivesWay = false,
     this.collapsedExtent = 0,
     this.canvasBase = false,
     this.contentIdentity,
@@ -130,6 +131,15 @@ class EditorPanelTab {
   /// for the panel's own bar (F-111-Q1, 10-08) and no tab used it.
   final WidgetBuilder? sill;
 
+  /// Whether a sill short of room cuts [sill] — from its start, so what
+  /// stands by the group's button is the last of it to go — instead of
+  /// holding it whole and folding the tabs into their overflow button.
+  ///
+  /// 🗣️I-228-Q2 (유저 2026-12-24), of the frame panels' pace and turn:
+  /// 「얘네는 공간부족해지면 그냥 잘려도되」. ⛔Not for a panel whose sill is
+  /// the one way to what it lists.
+  final bool sillGivesWay;
+
   /// How tall this panel needs to be when the region is COLLAPSED — see
   /// [PanelCollapsedScope] for why the shell owns this at all.
   ///
@@ -176,6 +186,7 @@ class EditorPanelTab {
       sill: sill == null
           ? null
           : (context) => KeyedSubtree(key: key, child: sill(context)),
+      sillGivesWay: sillGivesWay,
       collapsedExtent: collapsedExtent,
       canvasBase: canvasBase,
       contentIdentity: identity,
@@ -297,7 +308,7 @@ class EditorPanelTabs extends StatefulWidget {
   /// The tab in flight ANYWHERE in the workspace — including one lifted off
   /// another group and headed here. The sill's right-hand controls fade out
   /// while it is non-null so the whole strip is landing area again; see
-  /// [_EditorPanelTabsState._buildSillTrailing].
+  /// [_EditorPanelTabsState._outOfTheDragsWay].
   final ValueListenable<EditorPanelTabDragData?>? draggingTab;
 
   /// Whether the REGION this group lives in is folded down. The strip stays
@@ -492,6 +503,7 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
             // and rebuilt bare they laid out the workspace floor and
             // repainted the PAGE on every playback frame; F-111 took the
             // transport to its panel's bar. What keeps the layer now is the
+            // pace a frame panel's sill writes while it plays (I-228) and the
             // strip's own changes: a hovered tab is drawn live over the
             // region's image ([StillRaster]) rather than taking it again —
             // 🔬a hover in and out took the bottom region's image three
@@ -599,6 +611,10 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
                   // room's edge (09-25) — 10px over at 340 (2026-10-15),
                   // while the frame panels' transport stood on the sill and
                   // took nearly a rail's whole width.
+                  //
+                  // …and a sill that gives way ([EditorPanelTab
+                  // .sillGivesWay]) is no part of that group: it stands at the
+                  // end of the room the TABS leave, cut to it.
                   LiveSheet(
                     child: KeptTailRow(
                       headKeeps: EditorPanelTabs._tabExtent,
@@ -625,22 +641,26 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
                                   activeTabId: widget.activeTabId,
                                   onTabSelected: widget.onTabSelected,
                                 ),
+                              if (active.sill case final sill?
+                                  when active.sillGivesWay)
+                                Expanded(
+                                  child: ClipRect(
+                                    child: OverflowBox(
+                                      alignment: Alignment.centerRight,
+                                      minWidth: 0,
+                                      maxWidth: double.infinity,
+                                      child: _outOfTheDragsWay(sill(context)),
+                                    ),
+                                  ),
+                                ),
                             ],
                           );
                         },
                       ),
-                      // The sill paints its looks in place: what stands on it
-                      // (the floating region's collapse button) fades out under
-                      // an opacity while a tab is dragged
-                      // ([_buildSillTrailing]), and a look laid on the sheet
-                      // would not fade with it. ↩️fca37e020 put it in place
-                      // because the ground lay over the sheet's under layer;
-                      // the sheet lies on the ground now (ebad5ece3), and the
-                      // fade is the reason left.
                       tail: SizedBox(
                         height: height,
-                        child: LiveSheet.inPlace(
-                          child: _buildSillTrailing(context, active),
+                        child: _outOfTheDragsWay(
+                          _buildSillTrailing(context, active),
                         ),
                       ),
                     ),
@@ -672,39 +692,47 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
   );
 
   /// The sill's right-hand group: the shown tab's own controls
-  /// ([EditorPanelTab.sill]), then the group's ([EditorPanelTabs.trailing]).
+  /// ([EditorPanelTab.sill]) where they are kept whole, then the group's
+  /// ([EditorPanelTabs.trailing]).
+  Widget _buildSillTrailing(BuildContext context, EditorPanelTab active) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (!active.sillGivesWay) ?active.sill?.call(context),
+      ...?widget.trailing,
+    ],
+  );
+
+  /// What stands on the sill beside the tabs, out of the way while a tab is
+  /// in flight.
   ///
-  /// ★It gets out of the way while a tab is in flight. The whole strip is a
-  /// drop target ([_TabStripTailDropRegion] carpets it), so anything sitting
-  /// on it is eating landing area. Fading it out is not decoration: it hands
-  /// the sill back to the drag for exactly as long as the drag lasts.
+  /// ★The whole strip is a drop target ([_TabStripTailDropRegion] carpets
+  /// it), so anything sitting on it is eating landing area. Fading it out is
+  /// not decoration: it hands the sill back to the drag for exactly as long
+  /// as the drag lasts.
   /// ↩️(Put in when the group held a transport and a pill beside its
   /// chevron, 2026-08-10 — F-111 took them off the sill.)
-  Widget _buildSillTrailing(BuildContext context, EditorPanelTab active) {
-    final own = active.sill?.call(context);
-    final group = widget.trailing;
-    if (own == null && (group == null || group.isEmpty)) {
-      return const SizedBox.shrink();
-    }
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [?own, ...?group],
-    );
+  ///
+  /// It paints its looks in place: a look laid on the sheet would not fade
+  /// with it. ↩️fca37e020 put it in place because the ground lay over the
+  /// sheet's under layer; the sheet lies on the ground now (ebad5ece3), and
+  /// the fade is the reason left.
+  Widget _outOfTheDragsWay(Widget onTheSill) {
     final dragging = widget.draggingTab;
-    if (dragging == null) {
-      return row;
-    }
-    return ValueListenableBuilder<EditorPanelTabDragData?>(
-      valueListenable: dragging,
-      builder: (context, inFlight, child) => IgnorePointer(
-        ignoring: inFlight != null,
-        child: AnimatedOpacity(
-          opacity: inFlight != null ? 0 : 1,
-          duration: const Duration(milliseconds: 120),
-          child: child,
-        ),
-      ),
-      child: row,
+    return LiveSheet.inPlace(
+      child: dragging == null
+          ? onTheSill
+          : ValueListenableBuilder<EditorPanelTabDragData?>(
+              valueListenable: dragging,
+              builder: (context, inFlight, child) => IgnorePointer(
+                ignoring: inFlight != null,
+                child: AnimatedOpacity(
+                  opacity: inFlight != null ? 0 : 1,
+                  duration: const Duration(milliseconds: 120),
+                  child: child,
+                ),
+              ),
+              child: onTheSill,
+            ),
     );
   }
 

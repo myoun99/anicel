@@ -68,7 +68,6 @@ void main() {
             onToggleLayerTimesheet: (_) {},
             onLayerMarkSelected: (_, _) {},
             orientation: TimelineOrientation.horizontal,
-            onOrientationChanged: (_) {},
             projectFrameRate: ProjectFrameRate.fps24,
             // Classic zoom: this file's pixel oracles assume 48 px/frame.
             pixelsPerFrame: 48,

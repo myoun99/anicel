@@ -844,9 +844,9 @@ abstract final class EditorActionIds {
   static const timelinePushBlocks = 'timeline-push-blocks';
   static const timelinePullBlocks = 'timeline-pull-blocks';
 
-  /// The timeline bar's view actions (I-40): the zoom in and out of the panel
+  /// The frame panels' view actions (I-40): the zoom in and out of the panel
   /// being worked in — keys with no button since F-463 took the − and + off
-  /// — and the timeline's ⇄ X-sheet.
+  /// — and the timeline's ⇄ X-sheet, on its sill since I-228.
   static const timelineZoomIn = 'timeline-zoom-in';
   static const timelineZoomOut = 'timeline-zoom-out';
 

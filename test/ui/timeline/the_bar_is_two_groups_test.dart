@@ -10,6 +10,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/timeline/frame_panel_frame.dart';
 import 'package:anicel/src/ui/timeline/timeline_command_bar.dart';
 import 'package:anicel/src/ui/timeline/timeline_view_cluster.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
@@ -28,11 +29,15 @@ import '../../helpers/timeline_host.dart';
 /// 재생버튼들 넣는느낌. 줄어들때도 같은룰대로 제일 왼쪽것이 마지막으로
 /// 남는구조」 — and F-463 ⑥ (16:46) 「각 묶음마다 최소길이가 있어서 … 우선
 /// 컷쪽은 컷알약까지 최소폭 … 먼저 컷/레이어/프레임쪽 줄어들고」: each frame
-/// panel's bar is the transport and the pills after it, in their overflow
-/// scroller, and the cut's name, the zoom and its fit at its end. The pills
-/// give way first, down to the cut pill, the transport kept before it, then
-/// the right group from its start down to the fit; below that both are
-/// shown smaller. ⑤ 「카메라버튼은 루프버튼 오른쪽에」.
+/// panel's bar is the pills in their overflow scroller, and the cut's name,
+/// the zoom and its fit at its end. The pills give way first, down to the cut
+/// pill, then the right group from its start down to the fit; below that both
+/// are shown smaller.
+///
+/// 🗣️I-228 (유저 2026-12-24): the transport stands down the panel's left edge
+/// (`the_transport_stands_at_the_left_test`), and at the head of this bar
+/// while the panel is FOLDED to it — kept before the cut pill, as it was for
+/// every panel from F-491 till then. ⑤ 「카메라버튼은 루프버튼 오른쪽에」.
 ///
 /// ↩️F-463 ⑥ (17:15) 「재생버튼쪽은 오른쪽에 줌쪽 버튼이랑 같은묶음」 and
 /// F-463-Q1 (20:2x) 「오른쪽묶음은 오른쪽묶음에서 제일 왼쪽이 남는구조」
@@ -84,16 +89,26 @@ void main() {
     (
       name: 'timeline',
       tab: 'timeline-mode-timeline-button',
-      pumpTab: (WidgetTester tester) =>
-          pumpTimelineHost(tester, createDefaultProject(), surface: appTab),
+      pumpTab: (WidgetTester tester, {bool folded = false}) =>
+          pumpTimelineHost(
+            tester,
+            createDefaultProject(),
+            surface: appTab,
+            folded: folded,
+          ),
       transport: 'playback-transport-activeCut',
       camera: 'timeline-camera-view-button',
     ),
     (
       name: 'storyboard',
       tab: 'timeline-mode-storyboard-button',
-      pumpTab: (WidgetTester tester) =>
-          pumpStoryboardHost(tester, createDefaultProject(), surface: appTab),
+      pumpTab: (WidgetTester tester, {bool folded = false}) =>
+          pumpStoryboardHost(
+            tester,
+            createDefaultProject(),
+            surface: appTab,
+            folded: folded,
+          ),
       transport: 'playback-transport-allCuts',
       camera: 'storyboard-camera-view-button',
     ),
@@ -104,12 +119,11 @@ void main() {
       find.descendant(of: bar, matching: find.byType(TimelineViewCluster));
 
   for (final panel in panels) {
-    testWidgets('🚨the ${panel.name}\'s bar is two groups — the transport '
-        'and the pills from its start, the cut\'s name, the zoom and its fit '
-        'at its end — and the camera view stands right of the loop', (
-      tester,
-    ) async {
-      await panel.pumpTab(tester);
+    testWidgets('🚨the ${panel.name}\'s bar, folded, is two groups — the '
+        'transport and the pills from its start, the cut\'s name, the zoom '
+        'and its fit at its end — and the camera view stands right of the '
+        'loop', (tester) async {
+      await panel.pumpTab(tester, folded: true);
 
       final transport = byKey(panel.transport);
       expect(transport, findsOneWidget);
@@ -169,14 +183,18 @@ void main() {
     });
   }
 
-  for (final panel in panels) {
+  for (final (panel, folded) in [
+    for (final panel in panels) ...[(panel, false), (panel, true)],
+  ]) {
     testWidgets('🚨narrowed, the ${panel.name}\'s PILLS give way first — '
-        'down to the cut pill, the transport kept before it — then the right '
-        'group from its START, down to the zoom fit; below that both are '
-        'shown smaller, each floor whole', (tester) async {
-      await panel.pumpTab(tester);
+        'down to the cut pill${folded ? ', the transport kept before it' : ''} '
+        '— then the right group from its START, down to the zoom fit; '
+        '${folded ? 'below that both are shown smaller, each floor whole' : 'the narrowest panel a rail holds has room for both floors'}', (
+      tester,
+    ) async {
+      await panel.pumpTab(tester, folded: folded);
       final transport = byKey(panel.transport);
-      final bar = barOf(transport);
+      final bar = find.byType(TimelineCommandBar);
       final cluster = clusterOn(bar);
       final floor = find.descendant(
         of: scrollerOn(bar),
@@ -185,8 +203,9 @@ void main() {
       expect(floor, findsOneWidget, reason: '⛔전제: the cut pill');
       expect(
         find.ancestor(of: transport, matching: find.byType(FoldFloor)),
-        findsOneWidget,
-        reason: 'the transport kept whole, the cut pill\'s floor past it',
+        folded ? findsOneWidget : findsNothing,
+        reason: 'the transport kept whole, the cut pill\'s floor past it — '
+            'on the bar at all only while the panel is folded to it',
       );
       final last = find.descendant(
         of: cluster,
@@ -205,13 +224,15 @@ void main() {
         moreOrLessEquals(right.width),
         reason: '⛔전제: at the app\'s size nothing gives way',
       );
+      // The transport at the bar's head and its gap: 8.
       final left =
-          tester.getSize(transport).width + tester.getSize(floor).width;
+          (folded ? tester.getSize(transport).width + 8 : 0) +
+          tester.getSize(floor).width;
       final lastWidth = tester.getSize(last).width;
       final besideTheBar = appTab.width - tester.getRect(bar).width;
-      // The bar's padding, the transport's gap, the pills' inset and the gap
-      // between the groups: 16 + 8 + 4 + 8.
-      const kept = 36.0;
+      // The bar's padding, the pills' inset and the gap between the groups:
+      // 16 + 4 + 8.
+      const kept = 28.0;
       Future<void> narrowTo(double barWidth) async {
         final width = barWidth + besideTheBar;
         await tester.binding.setSurfaceSize(Size(width, appTab.height));
@@ -267,6 +288,20 @@ void main() {
         reason: '「오른쪽이 마지막에 남도록」 — hidden from its start',
       );
 
+      if (!folded) {
+        // I-228: with no transport in it the bar has room for both floors in
+        // a panel 180 wide, the column off it. (A rail goes narrower still:
+        // `every_panel_stands_in_the_narrowest_rail_test`.)
+        const narrow = 180.0;
+        expect(left + lastWidth + kept, lessThan(narrow - besideTheBar));
+        await narrowTo(narrow - besideTheBar);
+        expect(tester.getSize(last).width, moreOrLessEquals(lastWidth));
+        expect(
+          tester.getRect(floor).right,
+          lessThanOrEqualTo(tester.getRect(scrollerOn(bar)).right + 0.01),
+        );
+        return;
+      }
       // Below both floors, both smaller — each floor and no more.
       await narrowTo(left + lastWidth + kept - 30);
       final shownLast = tester.getRect(last);
@@ -283,7 +318,7 @@ void main() {
       expect(
         tester.getRect(floor).right,
         lessThanOrEqualTo(tester.getRect(strip).left),
-        reason: 'the transport and the cut pill whole, before the right group',
+        reason: 'what the left group keeps, whole, before the right group',
       );
       expect(
         tester.getRect(strip).right,
@@ -397,7 +432,7 @@ void main() {
       surface: const Size(640, 396),
     );
     final transport = byKey('playback-transport-activeCut');
-    final scroller = scrollerOn(barOf(transport));
+    final scroller = scrollerOn(find.byType(TimelineCommandBar));
     final position = tester
         .state<ScrollableState>(
           find.descendant(of: scroller, matching: find.byType(Scrollable)),
@@ -498,8 +533,8 @@ void main() {
   // (유저 2026-10-27): each gave way to a button of its own (15:23, 「묶음
   // 안에서 재생 · 줌이 따로」), then the two as one, down to the
   // transport's first (20:2x), and since F-491 the right group down to its
-  // fit, the transport kept at the left group's start — scrolling to the
-  // rest.
+  // fit — scrolling to the rest. The transport stood at the left group's
+  // start then; it is no part of the bar since I-228.
   testWidgets('🚨the storyboard alone in a rail — narrower than its bar\'s '
       'floor, and narrowed to the least it can be — runs nothing over, and '
       'still plays from its transport', (
@@ -544,15 +579,17 @@ void main() {
     // A rail is narrower than the bar's floor: the right group shows less
     // than itself, the case this pins.
     final transport = byKey('playback-transport-allCuts');
-    final strip = stripOf(clusterOn(barOf(transport))).first;
-    final group = clusterOn(barOf(transport));
-    expect(
-      tester.getRect(strip).width,
-      lessThan(tester.getSize(group).width - 0.5),
-      reason: '⛔premise: at the rail\'s own width the right group gives way',
+    final itsBar = find.descendant(
+      of: find.ancestor(
+        of: find.byType(StoryboardPanel),
+        matching: find.byType(FramePanelFrame),
+      ),
+      matching: find.byType(TimelineCommandBar),
     );
+    final strip = stripOf(clusterOn(itsBar)).first;
+    final group = clusterOn(itsBar);
     // …and narrowed a step at a time down to the least the rail lets it be.
-    double barWidth() => tester.getRect(barOf(transport)).width;
+    double barWidth() => tester.getRect(itsBar).width;
     final atFirst = barWidth();
     var was = double.infinity;
     for (var step = 0; step < 80 && barWidth() < was; step += 1) {
@@ -568,8 +605,13 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'at step $step');
     }
     expect(barWidth(), lessThan(atFirst), reason: '⛔LIVENESS: it narrowed');
+    expect(
+      tester.getRect(strip).width,
+      lessThan(tester.getSize(group).width - 0.5),
+      reason: '⛔premise: in a rail the right group gives way',
+    );
 
-    final bar = tester.getRect(barOf(transport));
+    final bar = tester.getRect(itsBar);
     final shown = tester.getRect(strip);
     expect(shown.left, greaterThanOrEqualTo(bar.left));
     expect(shown.right, lessThanOrEqualTo(bar.right));

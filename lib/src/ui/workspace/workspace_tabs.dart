@@ -1118,9 +1118,20 @@ class _WorkspaceTabs {
           sparesSplitters: false,
           // ↩️유저 확정 (2026-08-10): 재생 그룹과 설정은 문턱으로 — the
           // settings went to the top strip, and the transport to the head of
-          // the panel's own bar (F-111-Q1, 10-08) — its right group from
-          // F-463, its left group's head since F-491 — which its host seats
-          // (`FramePanelTransport`).
+          // the panel's own bar (F-111-Q1, 10-08), and down its left edge
+          // since I-228, where its host seats it (`FramePanelFrame`).
+          sill: (context) => FramePanelSill(
+            session: _state.widget.session,
+            panel: WorkingPanel.timeline,
+            turn: ValueListenableBuilder<TimelineOrientation>(
+              valueListenable: _state._timelineOrientation,
+              builder: (context, orientation, _) => TimelineOrientationToggle(
+                orientation: orientation,
+                onChanged: _state._setTimelineOrientation,
+              ),
+            ),
+          ),
+          sillGivesWay: true,
           // 접으면 버튼행만 (유저 확정): the panel keeps its command bar and
           // offstages the grid, so the fold is 문턱 30 + this 36 = 66 — and
           // every verb a rough pass needs is still on screen while folded.
@@ -1207,7 +1218,6 @@ class _WorkspaceTabs {
                 );
               },
               orientation: _state._timelineOrientation.value,
-              onOrientationChanged: _state._setTimelineOrientation,
               pixelsPerFrame: _state._timelinePixelsPerFrame.value,
               pixelsPerFrameListenable: _state._timelinePixelsPerFrame,
               onPixelsPerFrameChanged: _state._setTimelineZoom,
@@ -1241,6 +1251,11 @@ class _WorkspaceTabs {
           locked: locked,
           // F-452: as the timeline's.
           sparesSplitters: false,
+          sill: (context) => FramePanelSill(
+            session: _state.widget.session,
+            panel: WorkingPanel.storyboard,
+          ),
+          sillGivesWay: true,
           collapsedExtent: TimelineCommandBar.heightIn(_state.context),
           builder: (context) => _panelHost(
             // What it hears beside the session it prints — the timeline

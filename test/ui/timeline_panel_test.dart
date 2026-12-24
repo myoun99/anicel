@@ -7,6 +7,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/ui/timeline/layer_timeline_grid.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
+import 'package:anicel/src/ui/timeline/timeline_orientation_toggle.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline/xsheet_timeline_grid.dart';
 
@@ -207,27 +208,15 @@ void main() {
     );
   });
 
-  testWidgets('renders only one orientation toggle control', (tester) async {
-    await tester.pumpWidget(_panel());
-
-    expect(
-      find.byKey(const ValueKey<String>('timeline-orientation-toggle')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('timeline-orientation-toggle-button')),
-      findsOneWidget,
-    );
-  });
-
   testWidgets('orientation toggle callback', (tester) async {
     TimelineOrientation? selectedOrientation;
 
     await tester.pumpWidget(
-      _panel(
-        orientation: TimelineOrientation.horizontal,
-        onOrientationChanged: (orientation) =>
-            selectedOrientation = orientation,
+      MaterialApp(
+        home: TimelineOrientationToggle(
+          orientation: TimelineOrientation.horizontal,
+          onChanged: (orientation) => selectedOrientation = orientation,
+        ),
       ),
     );
 
@@ -412,7 +401,6 @@ Widget _panel({
   VoidCallback? onAddLayer,
   ValueChanged<LayerId>? onToggleLayerVisibility,
   void Function(LayerId layerId, double opacity)? onLayerOpacityChanged,
-  ValueChanged<TimelineOrientation>? onOrientationChanged,
   TimelineCellExposureState Function(Layer layer, int frameIndex)?
   exposureStateForLayer,
   CelForLayer? celForLayer,
@@ -439,7 +427,6 @@ Widget _panel({
         onToggleLayerTimesheet: (_) {},
         onLayerMarkSelected: (_, _) {},
         orientation: orientation,
-        onOrientationChanged: onOrientationChanged ?? (_) {},
         timelineActionToolbar: timelineActionToolbar,
       ),
     ),

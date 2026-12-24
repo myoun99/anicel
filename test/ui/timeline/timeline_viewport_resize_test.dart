@@ -75,7 +75,6 @@ void main() {
               session: session,
               rail: TabRailWiring.of(session),
               orientation: TimelineOrientation.horizontal,
-              onOrientationChanged: (_) {},
               pixelsPerFrame: zoom.value,
               pixelsPerFrameListenable: zoom,
               onPixelsPerFrameChanged: (value) => zoom.value = value,

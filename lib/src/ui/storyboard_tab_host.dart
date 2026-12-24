@@ -25,8 +25,8 @@ import 'timeline/layer_color_window.dart';
 import 'timeline/layer_name_commands.dart';
 import 'timeline/rail_column_swipe.dart' show RailSweepHistory;
 import 'timeline/timeline_action_toolbar.dart';
-import 'timeline/frame_panel_transport.dart'
-    show FramePanelTransport, paceRunFor;
+import 'timeline/frame_panel_frame.dart';
+import 'timeline/frame_panel_transport.dart' show FramePanelTransport;
 import 'timeline/toolbar_panel_context.dart';
 import 'timeline/press_menu.dart' show PanelPressMenus;
 import 'timeline/press_menu_scope.dart';
@@ -246,9 +246,8 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   /// on it hears its own gates ([toolbarGateNews]).
   final Map<Type, Kept<ByIdentity<EditorSessionManager>>> _keptToolbar = {};
 
-  /// The transport at the head of the bar's left group (F-491), kept as the
-  /// timeline host keeps its own — what its buttons show, they hear
-  /// themselves.
+  /// The transport down the panel's left edge (I-228), kept as the timeline
+  /// host keeps its own — what its buttons show, they hear themselves.
   final Map<Type, Kept<ByIdentity<EditorSessionManager>>> _keptTransport = {};
 
   // ⛔The storyboard's playhead channel is the SESSION's now
@@ -633,12 +632,14 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
     onDeleteRowSelection: _deleteRowSelection,
   );
 
-  /// ONE command-bar row — the timeline's own widget now, not a parallel
-  /// copy of it: the transport and the cut group left, the view cluster
-  /// right (F-491).
-  Widget _commandBar(BuildContext context) {
-    return TimelineCommandBar(
-      // The same transport the timeline's bar leads with — a different
+  /// [body] in the ONE frame both frame panels wear — the timeline's own
+  /// widget now, not a parallel copy of it: the transport down the left edge
+  /// (I-228), the cut group at the bar's left, the view cluster at its right
+  /// (F-491).
+  Widget _framed(BuildContext context, {required Widget body}) {
+    return FramePanelFrame(
+      body: body,
+      // The same transport the timeline stands — a different
       // playlist and a different 「처음으로」, and nothing else.
       transport: keptWhileSame(
         _keptTransport,
@@ -656,9 +657,9 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
         mainAxisSize: MainAxisSize.min,
         children: [
           // ⛔The TRANSPORT and the camera-view toggle are not in this row:
-          // the bar seats them at the head of its left group, outside this
-          // row's scroller (F-491; in its right group from F-463, at its head
-          // from F-111-Q1). ↩️They stood on the 문턱 from 2026-08-10. What
+          // they stand down the panel's left edge (I-228; at the bar's head
+          // from F-491, in its right group from F-463, at its head from
+          // F-111-Q1). ↩️They stood on the 문턱 from 2026-08-10. What
           // stays here is what reaches into THIS panel's own contents.
           //
           // ★THE SAME FOUR PILLS the timeline mounts — literally the same
@@ -720,8 +721,6 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                 onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
                 onZoomFit: widget.onZoomFit,
                 cutName: _session.cutUnderPlayhead.cutName,
-                run: paceRunFor(WorkingPanel.storyboard, _session),
-                trailing: null,
               ),
               () => TimelineViewCluster(
                 projectFrameRate: _session.projectSettings.projectFrameRate,
@@ -729,7 +728,6 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                 onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
                 onZoomFit: widget.onZoomFit,
                 cutName: _session.cutUnderPlayhead.cutName,
-                run: paceRunFor(WorkingPanel.storyboard, _session),
               ),
             ),
       ),
@@ -801,22 +799,21 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
       ),
       child: Material(
         color: colorScheme.surfaceContainerHighest,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // No seek subscription HERE: every group on the bar hears its
-            // own gates ([toolbarGateNews]). ↩️The push/pull pair was the
-            // one control a committed seek could change, and it owned that
-            // subscription itself ([TimelineShiftButtons]).
-            _commandBar(context),
-            // ★COLLAPSED = the command bar and nothing else, the same rule
-            // the timeline panel follows (유저 확정, 2026-08-10) — and the
-            // panel builds no body while it is folded ([StoryboardPanel],
-            // 유저 2026-10-14: 「열려있을때만 지어지는게 맞는구조」). It stays
-            // in the tree for the rows it hands the folded row and the walk
-            // ([StoryboardRowsChannel]). ↩️It went OFFSTAGE to keep its scroll
-            // positions and thumbnails, which the workspace keeps now.
-            Expanded(
+        // No seek subscription HERE: every group on the bar hears its
+        // own gates ([toolbarGateNews]). ↩️The push/pull pair was the
+        // one control a committed seek could change, and it owned that
+        // subscription itself ([TimelineShiftButtons]).
+        child: _framed(
+          context,
+          body:
+              // ★COLLAPSED = the command bar and nothing else, the same rule
+              // the timeline panel follows (유저 확정, 2026-08-10) — and the
+              // panel builds no body while it is folded ([StoryboardPanel],
+              // 유저 2026-10-14: 「열려있을때만 지어지는게 맞는구조」). It
+              // stays in the tree for the rows it hands the folded row and the
+              // walk ([StoryboardRowsChannel]). ↩️It went OFFSTAGE to keep its
+              // scroll positions and thumbnails, which the workspace keeps now.
+              //
               // Edit drags (cut trims, SE comma drags) preview through the
               // session's scoped channel. The PANEL consumes it internally
               // (R10-③): only its cut-layout-dependent pieces rebuild per
@@ -830,7 +827,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
               // ⛔No zoom here (F-658): the panel hears its place's zoom
               // itself, and a step builds nothing here
               // ([StoryboardPanel.pixelsPerFrameListenable]).
-              child: ListenableBuilder(
+              ListenableBuilder(
                 listenable: _session.voiceRecording.voiceRecordPreviewLane,
                 builder: (context, _) {
                   final rail = _railInputs(widget.rail);
@@ -1405,8 +1402,6 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                   );
                 },
               ),
-            ),
-          ],
         ),
       ),
     );

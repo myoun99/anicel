@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../text/app_strings.dart' show AppText;
 import '../repaint_props.dart';
 import '../theme/app_theme.dart' show AppColors, SuperellipseFace;
+import '../timeline/axis_turn.dart' show extentAcross;
 import '../widgets/field_slider.dart';
 import '../widgets/tick_layer.dart';
 
@@ -31,6 +32,7 @@ class AudioLevelMeter extends StatelessWidget {
     required this.frames,
     required this.resolvePeaks,
     this.refused = false,
+    this.along = Axis.vertical,
   });
 
   /// The frame the run it meters has got to, null while that run plays
@@ -52,9 +54,15 @@ class AudioLevelMeter extends StatelessWidget {
   /// meter's own seat, so nothing beside it moves).
   final bool refused;
 
-  /// The well's size, its frame included.
+  /// The way its bars rise: up, in a row of buttons — or along, under a
+  /// column of them (I-228), where the well lies.
+  final Axis along;
+
+  /// The well's size, its frame included — as it stands upright, and how
+  /// long it is where it lies, inside a transport's column.
   static const double width = 10;
   static const double height = 24;
+  static const double lyingLength = 20;
 
   /// Between the frame's edge and the bars.
   static const double _inset = 2;
@@ -70,6 +78,10 @@ class AudioLevelMeter extends StatelessWidget {
   /// outside the layer: a tick paints the bars alone.
   @override
   Widget build(BuildContext context) {
+    final (width, height) = switch (along) {
+      Axis.vertical => (AudioLevelMeter.width, AudioLevelMeter.height),
+      Axis.horizontal => (lyingLength, AudioLevelMeter.width),
+    };
     final frame = FieldSlider.frameOf(height, enabled: true);
     final frames = this.frames;
     return SizedBox(
@@ -100,12 +112,13 @@ class AudioLevelMeter extends StatelessWidget {
                           painter: _MeterPainter(
                             left: peaks.left,
                             right: peaks.right,
+                            along: along,
                           ),
                         );
                       },
                     )
-                  : const CustomPaint(
-                      painter: _MeterPainter(left: 0, right: 0),
+                  : CustomPaint(
+                      painter: _MeterPainter(left: 0, right: 0, along: along),
                     ),
             ),
           ),
@@ -115,10 +128,15 @@ class AudioLevelMeter extends StatelessWidget {
   }
 }
 class _MeterPainter extends CustomPainter with RepaintOnProps {
-  const _MeterPainter({required this.left, required this.right});
+  const _MeterPainter({
+    required this.left,
+    required this.right,
+    required this.along,
+  });
 
   final double left;
   final double right;
+  final Axis along;
 
   static Color _colorFor(double peak) {
     if (peak >= 1.0) {
@@ -132,14 +150,23 @@ class _MeterPainter extends CustomPainter with RepaintOnProps {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final barWidth = (size.width - 1) / 2;
-    void bar(double peak, double x) {
+    final barWidth = (extentAcross(along, size) - 1) / 2;
+    void bar(double peak, double across) {
       final clamped = peak > 1.0 ? 1.0 : (peak < 0.0 ? 0.0 : peak);
-      final height = size.height * clamped;
-      canvas.drawRect(
-        Rect.fromLTWH(x, size.height - height, barWidth, height),
-        Paint()..color = _colorFor(peak),
-      );
+      canvas.drawRect(switch (along) {
+        Axis.vertical => Rect.fromLTRB(
+          across,
+          size.height * (1 - clamped),
+          across + barWidth,
+          size.height,
+        ),
+        Axis.horizontal => Rect.fromLTRB(
+          0,
+          across,
+          size.width * clamped,
+          across + barWidth,
+        ),
+      }, Paint()..color = _colorFor(peak));
     }
 
     bar(left, 0);
@@ -147,5 +174,5 @@ class _MeterPainter extends CustomPainter with RepaintOnProps {
   }
 
   @override
-  Object get props => (left, right);
+  Object get props => (left, right, along);
 }

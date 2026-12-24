@@ -790,7 +790,6 @@ Widget _panel(
         lanesForLayer: (layer) => layer.name == 'Draw' ? _drawLanes : const [],
         onToggleLayerLanes: (id) => hear('lanes', id),
         orientation: orientation,
-        onOrientationChanged: (_) {},
       ),
     ),
   );

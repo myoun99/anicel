@@ -170,7 +170,6 @@ Widget _panel({
           onToggleLayerTimesheet: (_) {},
           onLayerMarkSelected: (_, _) {},
           orientation: TimelineOrientation.horizontal,
-          onOrientationChanged: (_) {},
         ),
       ),
     ),

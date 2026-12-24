@@ -289,12 +289,43 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const AnicelApp());
     await tester.pumpAndSettle();
-    final bar = find.ancestor(
-      of: key('playback-loop-toggle'),
-      matching: find.byType(TimelineCommandBar),
+    final bar = find.byType(TimelineCommandBar);
+    expect(bar, findsOneWidget);
+    // Its foot: over its head the dock's own edge is what is pressed.
+    double foot() =>
+        tester
+            .getRect(
+              find
+                  .descendant(of: bar, matching: find.byType(CommandPill))
+                  .first,
+            )
+            .bottom -
+        0.5;
+
+    final number = find.byWidgetPredicate(
+      (widget) =>
+          widget is DragValueLabel &&
+          widget.keyValue == 'timeline-zoom-readout',
     );
-    final pill = tester.getRect(
-      find.descendant(of: bar, matching: find.byType(CommandPill)).first,
+    String zoom() => tester.widget<DragValueLabel>(number).text;
+    final before = zoom();
+    final digits = tester.getRect(number);
+    expect(digits.bottom, lessThan(foot()), reason: '⛔premise');
+    await tester.dragFrom(
+      Offset(digits.center.dx, foot()),
+      const Offset(60, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(zoom(), isNot(before));
+
+    // The transport stands on the bar while the panel is folded to it
+    // (I-228).
+    await tester.tap(key('floating-bottom-collapse'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: bar, matching: key('playback-loop-toggle')),
+      findsOneWidget,
+      reason: '⛔premise',
     );
     bool loops() => tester
         .widget<AppIconButton>(
@@ -305,30 +336,12 @@ void main() {
         )
         .isSelected;
 
-    // Its foot: over its head the dock's own edge is what is pressed.
-    final foot = pill.bottom - 0.5;
     final loop = tester.getRect(key('playback-loop-toggle'));
-    expect(loop.bottom, lessThan(foot), reason: '⛔premise');
+    expect(loop.bottom, lessThan(foot()), reason: '⛔premise');
     final looped = loops();
-    await tester.tapAt(Offset(loop.center.dx, foot));
+    await tester.tapAt(Offset(loop.center.dx, foot()));
     await tester.pump();
     expect(loops(), !looped);
-
-    final number = find.byWidgetPredicate(
-      (widget) =>
-          widget is DragValueLabel &&
-          widget.keyValue == 'timeline-zoom-readout',
-    );
-    String zoom() => tester.widget<DragValueLabel>(number).text;
-    final before = zoom();
-    final digits = tester.getRect(number);
-    expect(digits.bottom, lessThan(foot), reason: '⛔premise');
-    await tester.dragFrom(
-      Offset(digits.center.dx, foot),
-      const Offset(60, 0),
-    );
-    await tester.pumpAndSettle();
-    expect(zoom(), isNot(before));
   });
 
   testWidgets('in the app, the canvas\'s zoom takes a press the whole height '

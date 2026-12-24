@@ -115,7 +115,6 @@ void main() {
                     session: session,
                     rail: TabRailWiring.of(session),
                     orientation: TimelineOrientation.horizontal,
-                    onOrientationChanged: (_) {},
                     pixelsPerFrame: 48,
                     onPixelsPerFrameChanged: (_) {},
                     rulerView: FrameRulerView.frames,

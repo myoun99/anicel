@@ -90,7 +90,6 @@ Widget _panel({TimelineOrientation orientation = TimelineOrientation.horizontal}
         onToggleLayerTimesheet: (_) {},
         onLayerMarkSelected: (_, _) {},
         orientation: orientation,
-        onOrientationChanged: (_) {},
       ),
     ),
   );

@@ -7,15 +7,14 @@ import '../widgets/app_scrollbar.dart'
     show AppScrollbarLane, AppScrollbarLaneScope;
 import '../widgets/command_pill.dart';
 import '../widgets/kept_tail_row.dart';
-import '../widgets/live_sheet.dart';
-import '../widgets/still_raster.dart';
-import '../widgets/tick_layer.dart';
+import '../widgets/strip_ground.dart';
 import 'timeline_view_cluster.dart';
 
 /// The ONE command-bar row both frame panels wear, in TWO groups (F-463):
-/// on the left the panel's transport and its action controls after it
-/// (F-491), and on the right the shared `TimelineViewCluster` — the cut's
-/// name, the zoom and its fit — in a row of a FIXED height.
+/// on the left the panel's action controls — after its transport while the
+/// panel is folded ([transport]) — and on the right the shared
+/// `TimelineViewCluster` — the cut's name, the zoom and its fit — in a row
+/// of a FIXED height.
 ///
 /// Fixed, and that is the whole point. The timeline and the storyboard used
 /// to MEASURE their own bars and land on different numbers — 54 against 36
@@ -65,8 +64,8 @@ class TimelineCommandBar extends StatelessWidget {
   static const EdgeInsets padding = EdgeInsets.fromLTRB(8, 4, 8, 4);
 
   /// The inset the host's controls stand in, on TOP of [padding] — the gap
-  /// between the bar's edge and the first pill until F-491 put the
-  /// transport before them.
+  /// between the bar's edge and the first pill, but where the transport
+  /// stands before them.
   ///
   /// It belongs to the bar rather than to whatever is handed in, which is
   /// ⑫ (user, 2026-08-12: 「타임라인과 스토리보드의 버튼 패딩이 다르다 —
@@ -77,8 +76,11 @@ class TimelineCommandBar extends StatelessWidget {
   /// got it twice.
   static const double leadingInset = 2;
 
-  /// The panel's transport, at the start of the bar's left group, before
-  /// the host's controls — 🗣️F-491 (유저 2026-10-27 23:15): 「다시 번복해서
+  /// The panel's transport while the panel is FOLDED to this bar, at the
+  /// start of its left group, before the host's controls: an open panel
+  /// stands it down its left edge (I-228, `FramePanelFrame`).
+  ///
+  /// 🗣️F-491 (유저 2026-10-27 23:15): 「다시 번복해서
   /// 미안한데, 재생쪽은 역시 왼쪽 묶음의 제일 왼쪽으로 옮기도록. 이유는
   /// 재생쪽이 충분히 컴팩트해져서 가능하고 왼쪽이 더 보기쉬워서 … 왼쪽묶음은
   /// 기존 버튼들에 왼쪽에 아까말한 재생버튼들 넣는느낌」. Outside the pills'
@@ -95,8 +97,8 @@ class TimelineCommandBar extends StatelessWidget {
   /// 늘 그 자리에」.
   final Widget? transport;
 
-  /// The host's own controls (actions, cut group) — the rest of the bar's
-  /// left group, after the transport. Null leaves the transport alone there.
+  /// The host's own controls (actions, cut group) — the bar's left group,
+  /// after the [transport] where it holds one.
   ///
   /// Handed in as a plain ROW: the bar pads it and gives it the overflow
   /// scroller. That was the other half of ⑫ — a `leading` that scrolled
@@ -138,13 +140,8 @@ class TimelineCommandBar extends StatelessWidget {
 /// buttons. Now a new piece is its seat's rebuild, built in the host's
 /// scope.
 ///
-/// 🚨The bar stands on a layer of its own ([TickLayer.heard]) — laid out,
-/// painted and described alone, with no build scope: its host's layer is
-/// painted again for the panel's own changes, and the bar with it (🔬F-463,
-/// 10-27: a notify that changed nothing on the timeline's bar painted it
-/// with its host's layer — `a_notify_leaves_the_command_bar_alone_test`).
-/// What ticks on it ticks on a layer of its own, in a box of its own size:
-/// the play button's words, the level meter and the cut's name.
+/// The bar stands on its strip's ground ([StripGround]): its layer, its
+/// image and its sheet.
 ///
 /// ↩️The layer was the frame counter's, which read the cursor and moved
 /// the row with its width (I-22 ③), until F-463 took the counter off.
@@ -152,7 +149,7 @@ class TimelineCommandBar extends StatelessWidget {
 /// The two groups give way as [FloorFoldRow] lays them: the left first,
 /// its pills hidden from its end down to the cut pill ([FoldFloor] —
 /// 「컷알약까지 최소폭」, with the transport before it), then the right,
-/// hidden from its START down to the zoom fit and what stands after it
+/// hidden from its START down to the zoom fit
 /// (🗣️F-491 23:15: 「오른쪽 묶음 줄기시작할때, 지금 스크롤의 제일 왼쪽이
 /// 마지막에 남을텐데, 그게아니라 오른쪽이 마지막에 남도록. 즉 지금으로 치면
 /// fit버튼」) — each group in a scroller of its own — and below that both,
@@ -170,56 +167,37 @@ class _BarFrame extends StatelessWidget {
   final bool transport;
   final bool leading;
 
-  // 🚨A SHEET UNDER ITS CONTROLS ([LiveSheet]): their hover and press are
-  // laid on it, and the bar's tick is left as it was — the dock keeps its
-  // image (card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-
-  // again, 2026-11-24). The bar's ground is its panel's, painted around it.
-  // ↩️Each face painted its state in the tick, and a pointer going onto any
-  // of them took the timeline's dock image again. The sheet stands inside
-  // the tick, as a dock's tab strip's does: the tick is the bar's own layer
-  // (F-463), the one a notify that changes nothing leaves unpainted.
-  // 🚨A STILL REGION OF ITS OWN, as a row is ([stillRow]): what a pick turns
-  // on the bar — a pill standing down on a row of another kind, a verb's
-  // gate — takes the bar's image and not the dock's (card a-row-pick-
-  // breaks-the-timeline-dock-image, 12-19). ↩️A pill that stands down goes
-  // under an opacity, its sheet's layers with it, and the dock's strata
-  // were cut at those: a pick from a drawing row onto an S row threw the
-  // dock's image away and took it again whole, twice.
   @override
-  Widget build(BuildContext context) => TickLayer.heard(
-    child: StillRaster(
-      debugLabel: 'command-bar',
-      child: LiveSheet(
-        child: Padding(
-          padding: TimelineCommandBar.padding,
-          child: FloorFoldRow(
-            gap: TimelineCommandBar._gap,
-            headPadding: leading ? TimelineCommandBar.leadingInset : 0,
-            // The transport is kept whole: a floor of its own, which the cut
-            // pill's reaches past where the pills hold one.
-            head: switch ((transport, leading)) {
-              (true, true) => const Row(
-                children: [
-                  FoldFloor(child: _Seat(_Piece.transport)),
-                  Expanded(child: _PillStrip(after: TimelineCommandBar._gap)),
-                ],
-              ),
-              (true, false) => const Row(
-                children: [FoldFloor(child: _Seat(_Piece.transport))],
-              ),
-              (false, true) => const _PillStrip(after: 0),
-              (false, false) => null,
-            },
-            // Reversed: it stands at its end, and hides from its start. The
-            // thin bar while it overflows, as the pills' ([_PillStrip]).
-            tail: const AppScrollbarLaneScope(
-              lane: AppScrollbarLane.thin,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                reverse: true,
-                child: _Seat(_Piece.cluster),
-              ),
-            ),
+  Widget build(BuildContext context) => StripGround(
+    debugLabel: 'command-bar',
+    child: Padding(
+      padding: TimelineCommandBar.padding,
+      child: FloorFoldRow(
+        gap: TimelineCommandBar._gap,
+        headPadding: leading ? TimelineCommandBar.leadingInset : 0,
+        // The transport is kept whole: a floor of its own, which the cut
+        // pill's reaches past where the pills hold one.
+        head: switch ((transport, leading)) {
+          (true, true) => const Row(
+            children: [
+              FoldFloor(child: _Seat(_Piece.transport)),
+              Expanded(child: _PillStrip(after: TimelineCommandBar._gap)),
+            ],
+          ),
+          (true, false) => const Row(
+            children: [FoldFloor(child: _Seat(_Piece.transport))],
+          ),
+          (false, true) => const _PillStrip(after: 0),
+          (false, false) => null,
+        },
+        // Reversed: it stands at its end, and hides from its start. The
+        // thin bar while it overflows, as the pills' ([_PillStrip]).
+        tail: const AppScrollbarLaneScope(
+          lane: AppScrollbarLane.thin,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            reverse: true,
+            child: _Seat(_Piece.cluster),
           ),
         ),
       ),

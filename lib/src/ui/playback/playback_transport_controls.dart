@@ -20,6 +20,7 @@ import '../widgets/tick_layer.dart';
 import 'audio_level_meter.dart';
 import 'audio_recorder.dart' show VoiceRecordStartResult;
 import 'canvas_playback_controller.dart';
+import 'transport_column.dart';
 
 /// The mic button's shared handler (AUDIO-PRO R5): arm or finish a take
 /// and put whatever the session has to say — a mic that would not open, a
@@ -132,15 +133,11 @@ void toggleLoop(CanvasPlaybackController controller) {
       : PlaybackLoopMode.loop;
 }
 
-/// The play button's words' box ([PlaybackTransportControls._playWithItsWords])
-/// — as wide as T29's slot was, which held a four-digit count; wider words
-/// shrink into it.
+/// The play button's words' box on a row
+/// ([PlaybackTransportControls._playWithItsWords]) — as wide as T29's slot
+/// was, which held a four-digit count; wider words shrink into it.
 const double _wordsWidth = 72;
-
-/// The words' box's height, and how far into the play button it reaches:
-/// down to the top of the glyph (a bar button's 18 in its 24).
 const double _wordsHeight = 9;
-const double _wordsReach = 3;
 
 /// The words' size — 「글자 작아도됨」 (F-463 ②).
 const double _wordsFontSize = 8;
@@ -148,7 +145,8 @@ const double _wordsFontSize = 8;
 /// The clip mark's size — 「오른쪽 위에 들어가니 작게」 (F-487-Q1).
 const double _clipMarkSize = 10;
 
-/// Play/stop and loop mode transport row.
+/// Play/stop and loop mode transport — a row on a panel's bar, or a column
+/// down its left edge ([along], [TransportColumn]).
 ///
 /// One widget serves both contexts: the timeline hosts it with
 /// [PlaybackScope.activeCut] (play the active cut) and the storyboard with
@@ -168,15 +166,19 @@ class PlaybackTransportControls extends StatelessWidget {
     this.resolveStrings,
     this.playsWithout,
     this.afterLoop,
+    this.along = Axis.horizontal,
   });
+
+  /// The way its buttons stand.
+  final Axis along;
 
   final CanvasPlaybackController controller;
   final PlaybackScope scope;
 
-  /// What stands right of the loop toggle: the host panel's camera view
+  /// What stands after the loop toggle: the host panel's camera view
   /// toggle. 🗣️F-463 ⑤ (유저 2026-10-25): 「카메라버튼은 루프버튼
   /// 오른쪽에」. ↩️It stood after the whole row, past the mic and the meter.
-  final Widget? afterLoop;
+  final TransportButton? afterLoop;
 
   /// What the device transport's run plays without
   /// ([AudioDeviceTransport.playsWithout]) — the play button's words
@@ -236,9 +238,19 @@ class PlaybackTransportControls extends StatelessWidget {
         final controlsThisScope =
             controller.isActive && controller.scope == scope;
         final isPlayingHere = controlsThisScope && controller.isPlaying;
+        final key = ValueKey<String>('playback-transport-${scope.name}');
+        if (along == Axis.vertical) {
+          return TransportColumn(
+            key: key,
+            buttons: _buttons(isPlayingHere),
+            meter: resolveMeterPeaks == null
+                ? null
+                : _meter(controlsThisScope),
+          );
+        }
 
         return Row(
-          key: ValueKey<String>('playback-transport-${scope.name}'),
+          key: key,
           mainAxisSize: MainAxisSize.min,
           children: [
             // 🗣️F-463 ② (유저 2026-10-25): 「건너뛴 글자 표시, 항상
@@ -258,8 +270,9 @@ class PlaybackTransportControls extends StatelessWidget {
             // 유저 2026-10-27 20:2x: 「줌쪽부터 가려지도록 … 오른쪽묶음은
             // 오른쪽묶음에서 제일 왼쪽이 남는구조」; (15:23) the transport's
             // alone), until F-491 (23:15) put the transport at the start of
-            // the bar's left group, kept with the cut pill after it.
-            _skipToStartButton(),
+            // the bar's left group, kept with the cut pill after it — and it
+            // stands there while the panel is folded (I-228).
+            //
             // 🚨T28 — ONE button: play, or stop. 「재생, 일시정지상태의
             // 필요성을 못느끼겠음. 삭제하고 재생/정지 상태만 남김」.
             //
@@ -269,17 +282,8 @@ class PlaybackTransportControls extends StatelessWidget {
             // joined it, hand-rolling `IconButton` + `selectedIcon` with a
             // theme colour of its own. Nothing here is a new rule; three
             // buttons stopped being exceptions to an old one.
-            _playWithItsWords(_playButton(isPlayingHere)),
-            _loopToggle(),
-            ?afterLoop,
-            if (isVoiceRecording != null && onToggleVoiceRecording != null)
-              switch (voiceRecordClipLit) {
-                final clipLit? => _withItsClipMark(
-                  _voiceRecordButton(),
-                  clipLit,
-                ),
-                null => _voiceRecordButton(),
-              },
+            for (final button in _buttons(isPlayingHere))
+              button(AppIconButtonSize.bar),
             // ↩️The QUALITY selector left this row (유저 확정, 2026-08-10:
             // 품질도 설정에 두자) — a setting, not a transport control, and
             // the transport is the one row that has to stay readable at a
@@ -297,7 +301,11 @@ class PlaybackTransportControls extends StatelessWidget {
             // the bars follow this scope's playback. The reason above still
             // holds for what it paints: since T29 a silent meter paints
             // nothing, so the seat costs no chrome.
-            if (resolveMeterPeaks != null) _meter(controlsThisScope),
+            if (resolveMeterPeaks != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: _meter(controlsThisScope),
+              ),
             // ⛔The DROP readout is not here any more — it rides the play
             // button (F-463 ②; it led the row from T29). Trailing a
             // `min`-width row is exactly what made the buttons move when
@@ -308,31 +316,45 @@ class PlaybackTransportControls extends StatelessWidget {
     );
   }
 
-  Padding _meter(bool metering) {
+  /// The buttons in their order, each to be laid in a box of the row's or
+  /// the column's.
+  List<TransportButton> _buttons(bool isPlayingHere) => [
+    _skipToStartButton,
+    (box) => _playWithItsWords(isPlayingHere, box),
+    _loopToggle,
+    ?afterLoop,
+    if (isVoiceRecording != null && onToggleVoiceRecording != null)
+      (box) => switch (voiceRecordClipLit) {
+        final clipLit? => _withItsClipMark(_voiceRecordButton(box), clipLit),
+        null => _voiceRecordButton(box),
+      },
+  ];
+
+  /// The level meter: upright after a row's buttons, lying under a
+  /// column's.
+  Widget _meter(bool metering) {
     AudioLevelMeter meter({bool refused = false}) => AudioLevelMeter(
       frames: metering ? controller.globalFrameIndexListenable : null,
       resolvePeaks: resolveMeterPeaks!,
       refused: refused,
+      along: flipAxis(along),
     );
     final without = playsWithout;
-    return Padding(
-      padding: const EdgeInsets.only(left: 6),
-      child: without == null
-          ? meter()
-          : ValueListenableBuilder<PlaysWithout>(
-              valueListenable: without,
-              // 유저 2026-10-17 (playback-waits-for-its-sound-Q1): an output
-              // that will not open is said on the meter's own seat — red,
-              // the reason on hover. The seat is the one F-111 reserved, so
-              // nothing beside it moves.
-              builder: (context, plays, _) => plays.output
-                  ? AppTooltip(
-                      message: AppText.strings.playbackOutputRefused,
-                      child: meter(refused: true),
-                    )
-                  : meter(),
-            ),
-    );
+    return without == null
+        ? meter()
+        : ValueListenableBuilder<PlaysWithout>(
+            valueListenable: without,
+            // 유저 2026-10-17 (playback-waits-for-its-sound-Q1): an output
+            // that will not open is said on the meter's own seat — red,
+            // the reason on hover. The seat is the one F-111 reserved, so
+            // nothing beside it moves.
+            builder: (context, plays, _) => plays.output
+                ? AppTooltip(
+                    message: AppText.strings.playbackOutputRefused,
+                    child: meter(refused: true),
+                  )
+                : meter(),
+          );
   }
 
   /// The take's clip mark on the mic's top-right corner.
@@ -373,7 +395,7 @@ class PlaybackTransportControls extends StatelessWidget {
     ],
   );
 
-  ValueListenableBuilder<bool> _voiceRecordButton() {
+  ValueListenableBuilder<bool> _voiceRecordButton(AppIconButtonMetrics box) {
     return ValueListenableBuilder<bool>(
       valueListenable: isVoiceRecording!,
       builder: (context, recording, _) {
@@ -394,6 +416,7 @@ class PlaybackTransportControls extends StatelessWidget {
         // colour is what made the row hard to read.
         return AppIconButton(
           keyValue: 'playback-record-voice-button',
+          size: box,
           // 🗣️I-40: the action was in the shortcut list (Ctrl+R) and its button
           // did not say so — every button wears the key of the action it is.
           shortcuts: const [EditorActionIds.voiceRecordToggle],
@@ -412,9 +435,10 @@ class PlaybackTransportControls extends StatelessWidget {
     );
   }
 
-  AppIconButton _loopToggle() {
+  AppIconButton _loopToggle(AppIconButtonMetrics box) {
     return AppIconButton(
       keyValue: 'playback-loop-toggle',
+      size: box,
       // The state it is in, in the program's language — the play button's
       // law below. ↩️`'Loop (click for play once)'` and its twin stood here
       // in English for everyone; `transportLoop` sat in the table in five
@@ -429,9 +453,10 @@ class PlaybackTransportControls extends StatelessWidget {
     );
   }
 
-  AppIconButton _playButton(bool isPlayingHere) {
+  AppIconButton _playButton(bool isPlayingHere, AppIconButtonMetrics box) {
     return AppIconButton(
       keyValue: 'playback-play-button',
+      size: box,
       // 🗣️play-button-tooltip-untranslated (2026-10-02): the two arms were
       // English literals, so the sill said 「Play」 in every language — and a
       // ternary is exactly what the translation ratchet cannot read (F-37:
@@ -456,9 +481,10 @@ class PlaybackTransportControls extends StatelessWidget {
     );
   }
 
-  AppIconButton _skipToStartButton() {
+  AppIconButton _skipToStartButton(AppIconButtonMetrics box) {
     return AppIconButton(
       keyValue: 'playback-skip-to-start-button',
+      size: box,
       tooltip: editorActionLabel(EditorActionIds.playbackToStart),
       shortcuts: const [EditorActionIds.playbackToStart],
       icon: editorActionGlyph(EditorActionIds.playbackToStart)!,
@@ -470,34 +496,58 @@ class PlaybackTransportControls extends StatelessWidget {
     );
   }
 
-  /// [play] with the playback's words over its top — the drops, and the
-  /// sounds the run plays without — in a box of their own that takes no
-  /// place in the row (F-463 ②): centred on the button, reaching down to its
-  /// glyph, wider than it.
+  /// The play button with what the run leaves out — the drops, and the
+  /// sounds it plays without — written up against its glyph, in boxes that
+  /// take no place (F-463 ②). On a row in words over its top, in one box
+  /// wider than the button; down a column, which is narrower than any of the
+  /// words, in figures — the frames over it, the sounds under it.
   ///
   /// ⛔The words take no press and no hover: they lie over the play button,
   /// and a gesture that starts on a control is that control's (CLAUDE.md).
   /// ↩️The sounds' line wore a tooltip naming each sound and why while it
   /// stood in its own slot; which sound and why is said on its SE cell
   /// (playback-waits-for-its-sound-Q1 「a」, `seSoundWarningsOf`).
-  Widget _playWithItsWords(Widget play) => Stack(
-    clipBehavior: Clip.none,
-    alignment: Alignment.center,
-    children: [
-      play,
-      Positioned(
-        bottom: AppIconButtonSize.bar.height - _wordsReach,
-        width: _wordsWidth,
-        height: _wordsHeight,
-        child: IgnorePointer(child: _words()),
-      ),
-    ],
-  );
+  Widget _playWithItsWords(bool isPlayingHere, AppIconButtonMetrics box) {
+    // From the button's far edge to its glyph.
+    final clear = (box.height + box.iconSize) / 2;
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        _playButton(isPlayingHere, box),
+        ...switch (along) {
+          Axis.horizontal => [
+            Positioned(
+              bottom: clear,
+              width: _wordsWidth,
+              height: _wordsHeight,
+              child: _leftOut(_words),
+            ),
+          ],
+          Axis.vertical => [
+            Positioned(
+              bottom: clear,
+              width: box.maxWidth,
+              height: _wordsHeight,
+              child: _leftOut(_droppedFigure),
+            ),
+            Positioned(
+              top: clear,
+              width: box.maxWidth,
+              height: _wordsHeight,
+              child: _leftOut(_silentFigure),
+            ),
+          ],
+        },
+      ],
+    );
+  }
 
-  /// The words, on a read of their own (I-22 ③): a drop is counted on every
-  /// frame the device misses — exactly when there is no time to spare — and
-  /// while the count was part of what the ROW showed, every drop rebuilt
-  /// every button beside it. It rebuilds the words alone now.
+  /// What the run leaves out as [write] writes it, in the warning's ink, on
+  /// a read of its own (I-22 ③): a drop is counted on every frame the device
+  /// misses — exactly when there is no time to spare — and while the count
+  /// was part of what the ROW showed, every drop rebuilt every button beside
+  /// it. It rebuilds the words alone now.
   ///
   /// 🚨AND THEY ARE LAID OUT, PAINTED AND DESCRIBED ALONE ([TickLayer],
   /// 10-12): the slot they stood in was fixed in width only, so a new count
@@ -506,18 +556,32 @@ class PlaybackTransportControls extends StatelessWidget {
   /// objects at each count a run dropped (the real app, debug, cut 302). The
   /// box is stated in both sizes, so the count changes nothing outside it.
   ///
-  /// They say the sounds the run plays without as well (유저 2026-10-17,
+  /// It says the sounds the run plays without as well (유저 2026-10-17,
   /// playback-waits-for-its-sound-Q1: 「재생 중 재생 버튼 줄 맨 앞에 빨간 경고
-  /// 문구」) — after the drops when both are there. ⛔The box does not grow
-  /// for them: the words shrink into it.
-  Widget _words() => Builder(
-    builder: (context) {
-      final style = Theme.of(context).textTheme.labelSmall?.copyWith(
-        fontSize: _wordsFontSize,
-        height: 1,
-        color: Theme.of(context).colorScheme.error,
+  /// 문구」). ⛔The box does not grow for it: what is written shrinks into it.
+  Widget _leftOut(Widget Function(_LeftOut out) write) {
+    Widget fitted(BuildContext context, _LeftOut out) {
+      final theme = Theme.of(context);
+      final ink = theme.colorScheme.error;
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: IconTheme.merge(
+          data: IconThemeData(color: ink, size: _wordsHeight),
+          child: DefaultTextStyle.merge(
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: _wordsFontSize,
+              height: 1,
+              color: ink,
+            ),
+            maxLines: 1,
+            child: write(out),
+          ),
+        ),
       );
-      return TickLayer(
+    }
+
+    return IgnorePointer(
+      child: TickLayer(
         child: _OnWhatItShows<_FrontShows>(
           controller: controller,
           read: _frontHere,
@@ -525,46 +589,65 @@ class PlaybackTransportControls extends StatelessWidget {
             final shows = _frontHere(controller);
             final without = playsWithout;
             if (without == null || !shows.here) {
-              return _wordsSaying(shows.dropped, 0, style);
+              return fitted(context, (dropped: shows.dropped, silent: 0));
             }
             return ValueListenableBuilder<PlaysWithout>(
               valueListenable: without,
-              builder: (context, plays, _) =>
-                  _wordsSaying(shows.dropped, plays.sounds.length, style),
+              builder: (context, plays, _) => fitted(context, (
+                dropped: shows.dropped,
+                silent: plays.sounds.length,
+              )),
             );
           },
         ),
-      );
-    },
-  );
-
-  Widget _wordsSaying(int dropped, int silent, TextStyle? style) {
-    Text line(String words, String key) =>
-        Text(words, key: ValueKey<String>(key), maxLines: 1, style: style);
-    final lines = [
-      if (dropped > 0)
-        line(
-          AppText.strings.playbackDroppedCount(dropped),
-          'playback-dropped-indicator',
-        ),
-      if (silent > 0)
-        line(
-          AppText.strings.playbackSilentCount(silent),
-          'playback-silent-indicator',
-        ),
-    ];
-    if (lines.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 4,
-        children: lines,
       ),
     );
   }
+
+  /// The drops, then the sounds, in words.
+  static Widget _words(_LeftOut out) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 4,
+    children: [
+      if (out.dropped > 0) Text(_saysDropped(out.dropped), key: _droppedKey),
+      if (out.silent > 0) Text(_saysSilent(out.silent), key: _silentKey),
+    ],
+  );
+
+  /// 🗣️I-228 (관제 2026-12-25, for the user's 「최대한 컴팩트하게」): the
+  /// count alone, in the column's own width — ⛔not the words over the rail
+  /// beside it. A screen reader hears the words.
+  static Widget _droppedFigure(_LeftOut out) => out.dropped == 0
+      ? const SizedBox.shrink()
+      : Semantics(
+          label: _saysDropped(out.dropped),
+          excludeSemantics: true,
+          child: Text('${out.dropped}', key: _droppedKey),
+        );
+
+  /// The sounds' count beside a silenced speaker, which tells it from the
+  /// frames'.
+  static Widget _silentFigure(_LeftOut out) => out.silent == 0
+      ? const SizedBox.shrink()
+      : Semantics(
+          label: _saysSilent(out.silent),
+          excludeSemantics: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.volume_off),
+              Text('${out.silent}', key: _silentKey),
+            ],
+          ),
+        );
+
+  static const _droppedKey = ValueKey<String>('playback-dropped-indicator');
+  static const _silentKey = ValueKey<String>('playback-silent-indicator');
+
+  static String _saysDropped(int count) =>
+      AppText.strings.playbackDroppedCount(count);
+  static String _saysSilent(int count) =>
+      AppText.strings.playbackSilentCount(count);
 
   /// What the words show of the playback: whether its own scope's run
   /// is the one going, and that run's drops — none while another scope
@@ -577,6 +660,9 @@ class PlaybackTransportControls extends StatelessWidget {
 
 /// What the play button's words show ([PlaybackTransportControls]).
 typedef _FrontShows = ({bool here, int dropped});
+
+/// How many frames the run goes over, and how many sounds it plays without.
+typedef _LeftOut = ({int dropped, int silent});
 
 /// What the transport row shows of the playback — the buttons' states, and
 /// nothing else it reads.

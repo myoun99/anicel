@@ -2,14 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/brush/transform_tool_options.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/panels/editor_panel_tabs.dart'
+    show EditorPanelTabs;
+import 'package:anicel/src/ui/panels/panel_collapsed_scope.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/sliced_value_listenable_builder.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/frame_panel_sill.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_window.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
+import 'package:anicel/src/ui/timeline/timeline_orientation_toggle.dart';
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
 import 'package:anicel/src/ui/widgets/drop_verdict.dart';
@@ -17,9 +23,11 @@ import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
 /// THE TIMELINE TAB AS THE WORKSPACE HOSTS IT (`workspace_tabs.dart`), with
 /// nothing of the app around it: [project] opened in a session, the rail
-/// wired to it as the workspace wires it (`TabRailWiring`), the grid turned
-/// by its own ⇄ from [orientation], at the zoom the workspace opens at, a
-/// Scale lane linked by the transform tool as the app opens it. The session
+/// wired to it as the workspace wires it (`TabRailWiring`), over its sill
+/// (`FramePanelSill`) — the grid turned by the ⇄ there from [orientation] —
+/// at the zoom the workspace opens at, a Scale lane linked by the transform
+/// tool as the app opens it. The tab is [surface]; the sill stands under it.
+/// [folded] lays it as its region folded lays it. The session
 /// goes with the tab, as the app's goes with its page — so what it left
 /// running is stopped before the test's end looks for it.
 ///
@@ -37,6 +45,7 @@ Future<EditorSessionManager> pumpTimelineHost(
   TimelineOrientation orientation = TimelineOrientation.horizontal,
   double pixelsPerFrame = TimelineZoomLimits.referencePixelsPerFrame,
   RowPictures? pictures,
+  bool folded = false,
 }) async {
   final session = EditorSessionManager(initialProject: project);
   final tab = await _timelineTab(
@@ -46,6 +55,7 @@ Future<EditorSessionManager> pumpTimelineHost(
     orientation: orientation,
     pixelsPerFrame: pixelsPerFrame,
     pictures: pictures,
+    folded: folded,
   );
   await tester.pumpWidget(_SessionOwner(session: session, child: tab));
   await tester.pumpAndSettle();
@@ -73,6 +83,7 @@ Future<void> pumpTimelineHostOn(
       orientation: orientation,
       pixelsPerFrame: pixelsPerFrame,
       pictures: pictures,
+      folded: false,
     ),
   );
   await tester.pumpAndSettle();
@@ -85,8 +96,11 @@ Future<Widget> _timelineTab(
   required TimelineOrientation orientation,
   required double pixelsPerFrame,
   required RowPictures? pictures,
+  required bool folded,
 }) async {
-  await tester.binding.setSurfaceSize(surface);
+  await tester.binding.setSurfaceSize(
+    surface + const Offset(0, EditorPanelTabs.stripHeight),
+  );
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final turned = ValueNotifier(orientation);
   addTearDown(turned.dispose);
@@ -105,7 +119,6 @@ Future<Widget> _timelineTab(
   Widget tab(BuildContext context, Widget? _) => TimelineTabHost(
     session: session,
     orientation: turned.value,
-    onOrientationChanged: (next) => turned.value = next,
     pixelsPerFrame: zoom.value,
     pixelsPerFrameListenable: zoom,
     onPixelsPerFrameChanged: (next) => zoom.value = next,
@@ -129,17 +142,46 @@ Future<Widget> _timelineTab(
       // under the workspace's channel of what a drop says of itself.
       body: DropVerdictScope(
         verdict: dropVerdict,
-        child: SizedBox.expand(
-          child: TickLayer.host(
-            child: ListenableBuilder(
-              listenable: Listenable.merge([turned, session.railView.drawn]),
-              builder: (context, _) => SlicedListenableBuilder<Object>(
-                listenable: session,
-                slice: () => TimelineTabHost.printedBy(session),
-                builder: (context, _) => tab(context, null),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: PanelCollapsedScope(
+                collapsed: folded,
+                child: TickLayer.host(
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([
+                      turned,
+                      session.railView.drawn,
+                    ]),
+                    builder: (context, _) => SlicedListenableBuilder<Object>(
+                      listenable: session,
+                      slice: () => TimelineTabHost.printedBy(session),
+                      builder: (context, _) => tab(context, null),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
+            SizedBox(
+              height: EditorPanelTabs.stripHeight,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FramePanelSill(
+                  session: session,
+                  panel: WorkingPanel.timeline,
+                  turn: ValueListenableBuilder<TimelineOrientation>(
+                    valueListenable: turned,
+                    builder: (context, orientation, _) =>
+                        TimelineOrientationToggle(
+                          orientation: orientation,
+                          onChanged: (next) => turned.value = next,
+                        ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     ),

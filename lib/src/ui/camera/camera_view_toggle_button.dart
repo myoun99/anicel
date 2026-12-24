@@ -6,7 +6,7 @@ import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
 
-/// The CAMERA VIEW toggle that sits beside a command bar's transport
+/// The CAMERA VIEW toggle that stands in a frame panel's transport
 /// (R27 #1, unified across panels by R28 #1).
 ///
 /// Camera view is a VIEW MODE, not a property of the timeline: the same
@@ -23,10 +23,14 @@ class CameraViewToggleButton extends StatelessWidget {
     super.key,
     required this.view,
     required this.keyValue,
+    this.size = AppIconButtonSize.bar,
   });
 
   final CameraViewMode view;
   final String keyValue;
+
+  /// Its box: the transport's buttons' beside it.
+  final AppIconButtonMetrics size;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
@@ -35,6 +39,7 @@ class CameraViewToggleButton extends StatelessWidget {
     // on-state, so no hand-mixed color lives here.
     builder: (context, isOn, _) => AppIconButton(
       keyValue: keyValue,
+      size: size,
       // ↩️「Camera view (on)」 and its twin stood here in English in
       // every language until I-40's round on the bar found them (10-09).
       tooltip: isOn

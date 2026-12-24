@@ -599,7 +599,6 @@ Widget markPanelForPixelTest({
         onToggleLayerTimesheet: (_) {},
         onLayerMarkSelected: (_, _) {},
         orientation: orientation,
-        onOrientationChanged: (_) {},
       ),
     ),
   );

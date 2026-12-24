@@ -82,7 +82,6 @@ void main() {
               session: session,
               rail: TabRailWiring.of(session),
               orientation: TimelineOrientation.horizontal,
-              onOrientationChanged: (_) {},
               pixelsPerFrame: zoom?.value ?? 24,
               // With this set the host scopes a zoom step to the panel
               // subtree (UI-R6 #4) — the path a real pinch/wheel takes.
@@ -587,7 +586,6 @@ void main() {
                 session: session,
                 rail: TabRailWiring.of(session),
                 orientation: TimelineOrientation.horizontal,
-                onOrientationChanged: (_) {},
                 pixelsPerFrame: zoom.value,
                 pixelsPerFrameListenable: zoom,
                 onPixelsPerFrameChanged: (value) => zoom.value = value,

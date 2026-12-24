@@ -13,7 +13,7 @@ import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 import 'package:anicel/src/ui/playback/shown_pace_readout.dart';
 
 /// 🗣️I-208 (유저 2026-12-09): the frames a second a run shows, on its
-/// panel's bar — Q1 b 「늘 보임」, 「22/24 fps」 (red short of the goal,
+/// panel's sill (I-228-Q2; on its bar till then) — Q1 b 「늘 보임」, 「22/24 fps」 (red short of the goal,
 /// 「–/24 fps」 stopped) · Q2 a 「최근 1초의 장 수를 1/4초마다」 · Q3 = 1
 /// (2026-12-10) 「목표는 프로젝트 값 그대로 · 따라가면 같은 값」, the pace at
 /// its place's left 「그래야 23.976에서 22가 됬을때 자리가 갑자기 안바뀌니까」.
@@ -74,7 +74,7 @@ void main() {
 
   Future<void> readout(
     WidgetTester tester,
-    PaceRun? run, [
+    PaceRun run, [
     ProjectFrameRate rate = tenAFrame,
   ]) => tester.pumpWidget(
         MaterialApp(
@@ -238,8 +238,5 @@ void main() {
     expect(written(tester), '10/10 fps', reason: '⛔premise');
     expect(tester.getSize(find.byType(ShownPaceReadout)), stopped);
     await done(tester, c);
-    await readout(tester, null);
-    expect(written(tester), '–/10 fps', reason: 'no run');
-    expect(tester.getSize(find.byType(ShownPaceReadout)), stopped);
   });
 }

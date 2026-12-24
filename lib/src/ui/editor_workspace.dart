@@ -237,7 +237,9 @@ import 'storyboard/storyboard_rows_channel.dart';
 import '../models/canvas_viewport.dart';
 import 'timeline/timeline_edge_auto_pan.dart'
     show ScrollWindow, keptAxisWindows, revealKeptAxis, revealScrollOffset;
+import 'timeline/frame_panel_sill.dart';
 import 'timeline/timeline_orientation.dart';
+import 'timeline/timeline_orientation_toggle.dart';
 import 'timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
@@ -1185,7 +1187,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _flipHud.syncFlipAxis();
   }
 
-  /// One press of [panel]'s ⇄ (I-40's key). Only the timeline's bar has
+  /// One press of [panel]'s ⇄ (I-40's key). Only the timeline's sill has
   /// one: the conte's answers nothing, as its missing button would.
   void _toggleOrientation(WorkingPanel panel) {
     if (panel != WorkingPanel.timeline) {

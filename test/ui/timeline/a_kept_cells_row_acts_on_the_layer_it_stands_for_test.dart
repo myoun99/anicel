@@ -746,7 +746,6 @@ Widget _panel(
               onToggleLayerTimesheet: (_) {},
               onLayerMarkSelected: (_, _) {},
               orientation: orientation,
-              onOrientationChanged: (_) {},
             ),
           ),
         ],

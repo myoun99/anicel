@@ -28,7 +28,6 @@ typedef _Inputs = ({
   ProjectFrameRate rate,
   double zoom,
   ValueChanged<double>? onZoom,
-  TimelineOrientation orientation,
 });
 
 /// 🚨F-244 ⑧: A KEPT VIEW CLUSTER SEES EVERY FACT IT SHOWS.
@@ -57,7 +56,6 @@ void main() {
     rate: ProjectFrameRate.fps24,
     zoom: 24,
     onZoom: zoom,
-    orientation: TimelineOrientation.horizontal,
   );
 
   Widget panel(_Inputs inputs) => MaterialApp(
@@ -75,8 +73,7 @@ void main() {
         onLayerOpacityChanged: (_, _) {},
         onToggleLayerTimesheet: (_) {},
         onLayerMarkSelected: (_, _) {},
-        orientation: inputs.orientation,
-        onOrientationChanged: (_) {},
+        orientation: TimelineOrientation.horizontal,
         projectFrameRate: inputs.rate,
         pixelsPerFrame: inputs.zoom,
         onPixelsPerFrameChanged: inputs.onZoom,
@@ -87,14 +84,11 @@ void main() {
   TimelineViewCluster cluster(WidgetTester tester) =>
       tester.widget<TimelineViewCluster>(find.byType(TimelineViewCluster));
 
-  // Everything the cluster draws from, its toggle's look included.
+  // Everything the cluster draws from.
   Object shown(TimelineViewCluster cluster) => (
     cluster.projectFrameRate,
     cluster.pixelsPerFrame,
     cluster.onPixelsPerFrameChanged,
-    cluster.trailing
-        .map((control) => (control as TimelineOrientationToggle).orientation)
-        .join(' | '),
   );
 
   Future<void> open(WidgetTester tester, _Inputs inputs) async {
@@ -118,26 +112,11 @@ void main() {
       rate: const ProjectFrameRate.integer(30),
       zoom: base.zoom,
       onZoom: base.onZoom,
-      orientation: base.orientation,
     ),
-    'the zoom': (
-      rate: base.rate,
-      zoom: 30,
-      onZoom: base.onZoom,
-      orientation: base.orientation,
-    ),
-    'the zoom taken away': (
-      rate: base.rate,
-      zoom: base.zoom,
-      onZoom: null,
-      orientation: base.orientation,
-    ),
-    'the orientation its toggle shows': (
-      rate: base.rate,
-      zoom: base.zoom,
-      onZoom: base.onZoom,
-      orientation: TimelineOrientation.vertical,
-    ),
+    'the zoom': (rate: base.rate, zoom: 30, onZoom: base.onZoom),
+    'the zoom taken away': (rate: base.rate, zoom: base.zoom, onZoom: null),
+    // ↩️'the orientation its toggle shows' left with the toggle, which
+    // stands on the panel's sill (I-228).
     // ↩️'the cut name it hears' (F-491) left with the name: the timeline
     // panel names its cut in its legend's heading (I-154).
   };

@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/panel_collapsed_scope.dart';
+import 'package:anicel/src/ui/playback/playback_transport_controls.dart';
 import 'package:anicel/src/ui/timeline/timeline_command_bar.dart';
 
 /// 🚨#10 (유저 정정 2026-08-21): 「접어서 간편오버레이 상태가 됐을때,
@@ -38,9 +39,15 @@ bool _isCollapsed(WidgetTester tester) => tester
     .any((scope) => scope.collapsed);
 
 /// Every keyed, enable-able widget under the command bar.
+///
+/// The bar's and the transport's, which stands on the bar only while the
+/// panel is folded to it (I-228).
 Map<String, bool> _bar(WidgetTester tester) {
   final out = <String, bool>{};
-  for (final bar in find.byType(TimelineCommandBar).evaluate()) {
+  for (final bar in [
+    ...find.byType(TimelineCommandBar).evaluate(),
+    ...find.byType(PlaybackTransportControls).evaluate(),
+  ]) {
     void visit(Element element) {
       final widget = element.widget;
       final key = widget.key;

@@ -52,9 +52,8 @@ import 'timeline/timeline_grid_hooks.dart' show TimelineRowMemoAux;
 import 'timeline/instance_editor_commands.dart';
 import 'timeline/layer_name_commands.dart';
 import 'timeline/timeline_action_toolbar.dart';
-import 'timeline/frame_panel_transport.dart'
-    show FramePanelTransport, paceRunFor;
-import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
+import 'timeline/frame_panel_frame.dart';
+import 'timeline/frame_panel_transport.dart' show FramePanelTransport;
 import 'timeline/toolbar_panel_context.dart';
 import 'timeline/press_menu.dart' show PanelPressMenus;
 import 'timeline/press_menu_scope.dart';
@@ -82,7 +81,6 @@ class TimelineTabHost extends StatefulWidget {
     this.onPlaceMediaAssetBetweenLayers,
     this.onChooseReferenceFile,
     required this.orientation,
-    required this.onOrientationChanged,
     required this.pixelsPerFrame,
     this.pixelsPerFrameListenable,
     required this.onPixelsPerFrameChanged,
@@ -116,7 +114,6 @@ class TimelineTabHost extends StatefulWidget {
   /// button dark: a surface with no pool to show has nothing to pick from.
   final MediaFileChooser? onChooseReferenceFile;
   final TimelineOrientation orientation;
-  final ValueChanged<TimelineOrientation> onOrientationChanged;
   final double pixelsPerFrame;
 
   /// Zoom scoping (UI-R6 #4): when provided, a zoom step builds neither the
@@ -927,7 +924,6 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
                   ),
             ),
             orientation: widget.orientation,
-            onOrientationChanged: widget.onOrientationChanged,
             pixelsPerFrame: pixelsPerFrame,
             onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
             pixelsPerFrameListenable: widget.pixelsPerFrameListenable,
@@ -1015,7 +1011,6 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onRasterizeLaneGroup: labels.onRasterizeLaneGroup,
             onResetLaneGroup: labels.onResetLaneGroup,
             transport: timelineTransport,
-            paceRun: paceRunFor(WorkingPanel.timeline, _session),
             // The legend's heading is the cut list (I-154).
             legendHeading: cutListButton(context, _session),
             timelineActionToolbar: timelineToolbar,
@@ -1024,34 +1019,27 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
           // grid; the toolbar stays (its cut-scoped commands disable via
           // their own enablement gates).
           if (_session.activeCutOrNull == null) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 🚨The SAME bar the panel wears ([TimelineCommandBar]): the
-                // transport stands where it stands with a cut, and the
-                // toolbar scrolls in the bar's overflow scroller (유저
-                // 2026-08-10: 「버튼 사라지기 시작하면 생기는 스크롤바」).
-                // ↩️This state mounted the toolbar WITHOUT that bar, so it
-                // was the one place a bar too wide for the window overflowed
-                // instead of scrolling — it only showed once ㉕ put three
-                // more buttons on it — and then the one place with a
-                // scroller of its own.
-                TimelineCommandBar(
-                  transport: timelineTransport,
-                  leading: timelineToolbar,
-                  cluster: _gapCluster(),
+            // 🚨The SAME frame the panel wears ([FramePanelFrame]): the
+            // transport stands where it stands with a cut, and the
+            // toolbar scrolls in the bar's overflow scroller (유저
+            // 2026-08-10: 「버튼 사라지기 시작하면 생기는 스크롤바」).
+            // ↩️This state mounted the toolbar WITHOUT that bar, so it
+            // was the one place a bar too wide for the window overflowed
+            // instead of scrolling — it only showed once ㉕ put three
+            // more buttons on it — and then the one place with a
+            // scroller of its own.
+            return FramePanelFrame(
+              transport: timelineTransport,
+              leading: timelineToolbar,
+              cluster: _gapCluster(),
+              body: ValueListenableBuilder(
+                valueListenable: _session.languageSettings,
+                builder: (context, settings, _) => EmptyStateText(
+                  AppStrings.of(settings.programLanguage).noCutSelected,
+                  key: const ValueKey<String>('timeline-empty-no-cut'),
+                  place: EmptyStatePlace.stage,
                 ),
-                Expanded(
-                  child: ValueListenableBuilder(
-                    valueListenable: _session.languageSettings,
-                    builder: (context, settings, _) => EmptyStateText(
-                      AppStrings.of(settings.programLanguage).noCutSelected,
-                      key: const ValueKey<String>('timeline-empty-no-cut'),
-                      place: EmptyStatePlace.stage,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             );
           }
           // ⛔No zoom here (F-658 ③): the panel hears its place's zoom
@@ -1087,9 +1075,8 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     TimelineActionToolbar,
     (ByIdentity(_session), BySet(widget.rail.hiddenSections)),
     // ⛔The TRANSPORT and the camera-view toggle are not on this toolbar:
-    // the bar seats them at the head of its left group, outside the
-    // toolbar's scroller ([_buildTimelineTransport]; in its right group
-    // from F-463 to F-491). What is here is what reaches into THIS panel's
+    // they stand down the panel's left edge ([_buildTimelineTransport],
+    // [FramePanelFrame]). What is here is what reaches into THIS panel's
     // own contents.
     () => TimelineActionToolbar(
       session: _session,
@@ -1107,9 +1094,8 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     ),
   );
 
-  /// The transport at the start of the bar's left group (F-491), kept while
-  /// it is built for this session — what its buttons show, they hear
-  /// themselves.
+  /// The transport down the panel's left edge (I-228), kept while it is
+  /// built for this session — what its buttons show, they hear themselves.
   final Map<Type, Kept<ByIdentity<EditorSessionManager>>> _keptTransport = {};
 
   Widget _buildTimelineTransport() => keptWhileSame(
@@ -1131,13 +1117,6 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
       projectFrameRate: _session.projectSettings.projectFrameRate,
       pixelsPerFrame: pixelsPerFrame,
       onPixelsPerFrameChanged: null,
-      run: paceRunFor(WorkingPanel.timeline, _session),
-      trailing: [
-        TimelineOrientationToggle(
-          orientation: widget.orientation,
-          onChanged: widget.onOrientationChanged,
-        ),
-      ],
     ),
   );
 }
