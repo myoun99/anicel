@@ -17,6 +17,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/dirty_region.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
@@ -31,6 +32,7 @@ import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart'
     show FillRange, FloodFillRegion;
+import 'package:anicel/src/services/guide_geometry.dart' show GuideTransform;
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
@@ -46,8 +48,10 @@ import '../helpers/engine_screen_pins.dart';
 
 /// What a test moves between two steps: the cels the frame shows, where its
 /// chains' puts are held, if anywhere, what the pen draws on, and what a
-/// hand holds over it.
+/// hand holds over it — and the frame that stands, with one planned [anew].
 typedef InHand = ({
+  StackedFrame standing,
+  StackedFrame Function() anew,
   Map<BrushFrameKey, BitmapSurface> cels,
   EngineChainHolds? holds,
   ActiveStrokeOverlayModel overlay,
@@ -81,6 +85,12 @@ void main() {
   final below = celOf('below');
   final above = celOf('above');
   final blur = fx(EffectKind.blur, {'blurriness': 12});
+  // What it puts lies all but everywhere past what shows: its chain runs over
+  // no more than that. At part strength, so that what a step moves shows.
+  final tall = fx(EffectKind.waveWarp, {
+    'waveHeight': 14000,
+    'effectOpacity': 50,
+  });
 
   /// A cel of [seed]'s pixels in the tiles of [columns], alphas of every
   /// kind.
@@ -235,7 +245,14 @@ void main() {
     for (final (step, middles) in steps.indexed) {
       await meanwhile?.call(
         step,
-        (cels: cels, holds: holds, overlay: overlay, float: float),
+        (
+          standing: standing,
+          anew: frameOf,
+          cels: cels,
+          holds: holds,
+          overlay: overlay,
+          float: float,
+        ),
       );
       final from = dabs.length;
       for (final x in middles) {
@@ -298,6 +315,19 @@ void main() {
       effects: [blur],
       mix: 0.4,
     ),
+    'in a folder a wave far past the pasteboard runs over': CompositeGroup(
+      children: [rowOf(below), pen],
+      opacity: 1,
+      blendMode: LayerBlendMode.normal,
+      effects: [tall, blur],
+    ),
+    'waved as far itself, on a pose': CompositeLeaf(
+      CanvasActiveLayerRow(
+        opacity: 1,
+        placement: const GuideTransform(0.9, 0.2, -0.2, 0.9, 30, -10),
+        effects: [tall],
+      ),
+    ),
     'as the map a lens beside it reads': CompositeGroup(
       children: [
         pen,
@@ -335,6 +365,25 @@ void main() {
       });
     }
   }
+
+  test('what may be seen of a still row\'s put is the pasteboard\'s, however '
+      'far the stroke has the frame reach: held as it was', () async {
+    EngineChainHolds? holds;
+    await expectEachStepAsPlannedAnew(
+      [rowOf(below, effects: [tall]), pen],
+      base: cel(1, columns: const [0]),
+      steps: const [
+        [30, 40],
+        [500, 540],
+        [60],
+      ],
+      // Its put is held since the frame, and then the row reaches further.
+      anew: const [true, true, false],
+      holding: true,
+      meanwhile: (_, hand) => holds = hand.holds,
+    );
+    expect(holds!.idOf(Object()), 1, reason: 'one picture named so far');
+  });
 
   test('🚨a stroke that erases', () async {
     await expectEachStepAsPlannedAnew(
@@ -507,6 +556,77 @@ void main() {
           ),
           _ => null,
         };
+      },
+    );
+  });
+
+  // The plan a screen laid runs its chains over what shows, and a fill reads
+  // on past that: each is another's.
+  test('🚨a fill that reads past the pasteboard between two steps reads what '
+      'is drawn there', () async {
+    final wall = canvas.pasteboardAt(PasteboardReach.whole).rect;
+    final past = DirtyRegion.wholePixelsOf(wall.inflate(128));
+    final floods = GpuFloods(engine.composite.engine);
+    addTearDown(floods.free);
+    Future<GpuFilled> fillOf(StackedFrame frame) async {
+      final picture = fillPictureOf(
+        frame,
+        engine.composite,
+        engine.letters,
+        past,
+      );
+      try {
+        return await floods.filled(
+          picture,
+          past.left,
+          past.top,
+          tolerance: 0,
+          gap: 0,
+          expand: 0,
+          antiAlias: false,
+        );
+      } finally {
+        picture.free();
+      }
+    }
+
+    await expectEachStepAsPlannedAnew(
+      between(
+        CompositeGroup(
+          children: [pen],
+          opacity: 1,
+          blendMode: LayerBlendMode.normal,
+          effects: [
+            fx(EffectKind.waveWarp, {
+              'waveHeight': 400,
+              'waveWidth': 200,
+              'effectOpacity': 50,
+            }),
+          ],
+        ),
+      ),
+      base: cel(1),
+      steps: steps,
+      // The fill's own plan is kept from there, read for what it reads.
+      anew: const [false, false, true, false, false],
+      meanwhile: (step, hand) async {
+        if (step != 2) {
+          return;
+        }
+        final had = await fillOf(hand.standing);
+        final due = await fillOf(hand.anew());
+        expect(
+          (had.left, had.top, had.width, had.height),
+          (due.left, due.top, due.width, due.height),
+        );
+        expect(had.mask, due.mask);
+        final above = (wall.top - had.top).floor() * had.width;
+        expect(above, greaterThan(0), reason: '⛔premise');
+        expect(
+          had.mask.take(above),
+          contains(0),
+          reason: '⛔premise: something is drawn past the pasteboard',
+        );
       },
     );
   });
