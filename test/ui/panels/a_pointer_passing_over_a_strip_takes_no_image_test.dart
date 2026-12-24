@@ -236,8 +236,9 @@ void main() {
       expect(region.debugDrawnFromImage, isTrue, reason: '${x - box.left}');
     }
     expect(plate.debugState.hovered, isTrue);
-    // Its hover, beside the shown tab's fill (Q3).
-    expect(LiveSheet.underOf(tester.element(behind))!.debugLaid, 2);
+    // Its hover, beside the shown tab's fill (Q3) and the circle of the one
+    // lit button of this strip, the canvas's (F-750 ②).
+    expect(LiveSheet.underOf(tester.element(behind))!.debugLaid, 3);
     final hovered = await shot(tester);
     // Before the name, in the tab's own room (its padding of 10): the test
     // font draws each glyph a solid block in the name's colour, over the
