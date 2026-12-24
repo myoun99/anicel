@@ -434,10 +434,14 @@ abstract final class ProviderDocuments {
   /// What went in is gone from where it was, as a move leaves it. Throws
   /// [ProviderDocumentRefused] when the provider does not take something —
   /// what went in before it stays there, and the rest stays here.
+  ///
+  /// [onFile] hears the document each FILE of it stands in now, as it gets
+  /// there, as [moveIntoFolder]'s hears its path.
   static Future<void> pourIntoFolder(
     String source,
-    ProviderDocument folder,
-  ) async {
+    ProviderDocument folder, {
+    void Function(ProviderDocument file)? onFile,
+  }) async {
     final isFolder = FileSystemEntity.isDirectorySync(source);
     final name = fileNameOfPath(source);
     final answer = await _call('documentIn', {
@@ -455,12 +459,13 @@ abstract final class ProviderDocuments {
     if (!isFolder) {
       await _pour(source, placed);
       File(source).deleteSync();
+      onFile?.call(placed);
       return;
     }
     final children = Directory(source).listSync()
       ..sort((a, b) => a.path.compareTo(b.path));
     for (final child in children) {
-      await pourIntoFolder(child.path, placed);
+      await pourIntoFolder(child.path, placed, onFile: onFile);
     }
     Directory(source).deleteSync();
   }

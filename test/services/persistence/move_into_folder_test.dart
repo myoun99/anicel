@@ -56,13 +56,21 @@ void main() {
     Directory('${into.path}/CUT001/A').createSync(recursive: true);
     File('${into.path}/CUT001/A/0002.png').writeAsStringSync('2');
 
-    moveIntoFolder('${from.path}/CUT001', into.path);
+    final landed = <String>[];
+    moveIntoFolder('${from.path}/CUT001', into.path, onFile: landed.add);
 
     expect(contentsOf(into), {
       'CUT001/A/0001.png': '1',
       'CUT001/A/0002.png': '2',
       'CUT001/sheet.png': 's',
     });
+    expect(
+      {for (final path in landed) File(path).readAsStringSync()},
+      {'1', 's'},
+      reason: 'each FILE moved is said, where it stands now — no folder, and '
+          'nothing that stood there',
+    );
+    expect(landed, hasLength(2));
     expect(Directory('${from.path}/CUT001').existsSync(), isFalse);
   });
 

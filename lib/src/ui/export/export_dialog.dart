@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data' show Int16List;
@@ -10,6 +11,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuRefused, GpuShown;
 
 import '../../core/path_names.dart';
 import '../../core/set_toggle.dart';
+import '../../native/share_sheet.dart';
 import '../../models/kept_span.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
@@ -37,6 +39,7 @@ import '../../services/persistence/provider_documents.dart'
     show ProviderDocument;
 import '../../services/persistence/session_scratch.dart';
 import '../editor_session_manager.dart';
+import '../ui_scaled_outbound.dart' show placeOnThePlatform;
 import '../frame_shots.dart' show pictureOfLaid;
 import '../panel_pictures.dart';
 import '../text/place_lines.dart' show cutNameWritten, refusedPlaceLine;
@@ -264,6 +267,24 @@ class ExportDialogState extends State<ExportDialog> {
     null => null,
   };
 
+  /// [_placedName] for a run of [files]: the lone file of a run asked a
+  /// place of its own wears the name it was given there, whatever its rule
+  /// calls it.
+  ///
+  /// ⛔A file's place holds ONE file. Written on regardless, every file of
+  /// the run would land on that one name, each over the last — so a run
+  /// that reaches here with more is stopped before it writes (the queue
+  /// asks such a job its place again, [_placesStillFit]).
+  String? _placedNameOfARunOf(int files) {
+    final name = _placedName;
+    if (name != null && files > 1) {
+      throw StateError(
+        'A place asked for one file cannot take the $files this run writes.',
+      );
+    }
+    return name;
+  }
+
   bool _presetsOpen = true;
   bool _queueOpen = true;
 
@@ -316,6 +337,17 @@ class ExportDialogState extends State<ExportDialog> {
   bool _isExporting = false;
   bool _cancelRequested = false;
   String? _statusMessage;
+
+  /// The files the last run left, each where it can be read from now — its
+  /// path, or the URI of a document that has none: what the share window is
+  /// opened with ([_shareAction]). A run that starts lets go of them
+  /// ([_letGoOfTheMade]), and one that keeps nothing — stopped before its
+  /// files were handed over ([_stoppedKeepsNothing]), or let go at its
+  /// window — leaves none.
+  final Set<String> _made = {};
+
+  /// The outboxes some of [_made] stand in still ([_discardOutboxes]).
+  final List<String> _outboxesMadeIn = [];
 
   /// What the files of the run under way left out of them — said when it
   /// ends ([_sayWhatWasLeftOut]), each once: a cut's two XDTS say the same.
@@ -570,6 +602,7 @@ class ExportDialogState extends State<ExportDialog> {
     }
     _queue.dispose();
     _notices.dispose();
+    _letGoOfTheMade();
     _availability.removeListener(_onAvailabilityChanged);
     if (_ownsAvailability) {
       _availability.dispose();
@@ -2546,6 +2579,31 @@ class ExportDialogState extends State<ExportDialog> {
     }
   }
 
+  /// Writes [bytes] whole as the run's file [path].
+  Future<void> _writeWhole(String path, List<int> bytes) async {
+    await _folderReadyFor(path);
+    await File(path).writeAsBytes(bytes, flush: true);
+    _wrote(path);
+  }
+
+  /// [path], a file of the run under way, is written: one of those it leaves
+  /// ([_made]) — where it was asked. One made in a room is not there to
+  /// stay, and the hand-over says where it went ([_handOverOutboxes]).
+  void _wrote(String path) {
+    if (_runOutbox == null) {
+      _made.add(path);
+    }
+  }
+
+  /// Lets go of what the run before left ([_made]), and of the rooms it was
+  /// kept in.
+  void _letGoOfTheMade() {
+    _made.clear();
+    final outboxes = [..._outboxesMadeIn];
+    _outboxesMadeIn.clear();
+    _discardOutboxes(outboxes);
+  }
+
   /// Test seam: hears every step a run reports, which the bar — counted in
   /// its own pixels, and laid out only when a frame is drawn — cannot show
   /// a test while the run is under way.
@@ -2582,6 +2640,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   Future<void> _runGuarded(Future<String> Function() run) async {
     _leaveOutNothing();
+    _letGoOfTheMade();
     setState(() {
       _isExporting = true;
       _cancelRequested = false;
@@ -2745,7 +2804,9 @@ class ExportDialogState extends State<ExportDialog> {
   /// their runs through it alike.
   ///
   /// What was handed over is gone from the room afterwards — and so is
-  /// what the user let go. Backing out of the window is neither, and nor
+  /// what the user let go — save for a file read from there still, which
+  /// is there for the share window ([_made]). Backing out of the window is
+  /// neither, and nor
   /// is a hand-over that failed half way (F-221-Q7): the hand-over asks
   /// about it, and opens the window again for what is left, before it
   /// answers here ([placedOrLetGo]). Only a failure with nothing left to
@@ -2753,7 +2814,7 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// [sentence] is what the run said of its outputs. A lone file the window
   /// placed under a name of its own is named as it landed there
-  /// ([handOverFilesForUser]'s `onLoneFileLanded`) — the name it was made
+  /// ([HandOverPlaced.loneFileName]) — the name it was made
   /// under, which the sentence carries, swapped for it (H112, the Galaxy
   /// Tab: 「1.png (1)」 stood in the folder and the line said 「1.png」).
   ///
@@ -2769,18 +2830,17 @@ class ExportDialogState extends State<ExportDialog> {
       if (outputs.isEmpty || !mounted) {
         return null;
       }
-      String? landedAs;
       final handed = await handOverFilesForUser(
         context,
         paths: outputs,
         into: into,
-        onLoneFileLanded: (name) => landedAs = name,
       );
-      if (handed == HandOver.declined) {
+      if (handed is! HandOverPlaced) {
         return AppText.strings.exHandOverDeclined;
       }
+      _made.addAll(handed.files);
       final made = fileNameOfPath(outputs.first);
-      return switch ((sentence, landedAs)) {
+      return switch ((sentence, handed.loneFileName)) {
         (final said?, final landed?) when landed != made => said.replaceAll(
           made,
           landed,
@@ -2834,8 +2894,16 @@ class ExportDialogState extends State<ExportDialog> {
     return outputs;
   }
 
+  /// Deletes the [outboxes] — but one a file the run left is read from
+  /// ([_made]), which goes when that file does ([_letGoOfTheMade]).
   void _discardOutboxes(List<String> outboxes) {
     for (final outbox in outboxes) {
+      if (_made.any(
+        (file) => file.startsWith('$outbox${Platform.pathSeparator}'),
+      )) {
+        _outboxesMadeIn.add(outbox);
+        continue;
+      }
       try {
         Directory(outbox).deleteSync(recursive: true);
       } on FileSystemException {
@@ -3047,6 +3115,7 @@ class ExportDialogState extends State<ExportDialog> {
     var ran = false;
     try {
       ran = await _placesStillFit();
+      _letGoOfTheMade();
       while (ran && !_cancelRequested) {
         final job = _queue.nextQueued;
         if (job == null) {
@@ -3239,18 +3308,7 @@ class ExportDialogState extends State<ExportDialog> {
     List<_AfterFile> thenWrite = const [],
   }) async {
     final files = count + thenWrite.length;
-    // The lone file of a run asked a place of its own wears the name it was
-    // given there, whatever its rule calls it ([_placedName]).
-    final placedName = _placedName;
-    if (placedName != null && files > 1) {
-      // ⛔A file's place holds ONE file. Written on regardless, every file
-      // of the run would land on that one name, each over the last — so a
-      // run that reaches here with more is stopped before it writes
-      // (the queue asks such a job its place again, [_placesStillFit]).
-      throw StateError(
-        'A place asked for one file cannot take the $files this run writes.',
-      );
-    }
+    final placedName = _placedNameOfARunOf(files);
     final steps = thenWrite.fold(count, (sum, file) => sum + file.steps);
     final refusedBefore = _refused.count;
     var (:written, :processed) = await _exportService.exportImages(
@@ -3265,6 +3323,7 @@ class ExportDialogState extends State<ExportDialog> {
       encoderFor: encoderFor,
       isCancelled: () => _cancelRequested,
       onProgress: (completed, _) => _reportProgress(completed, steps),
+      onFile: _wrote,
     );
     final skipped = processed - written - (_refused.count - refusedBefore);
     assert(skipped >= 0, 'a run counts its own refused frames, no others');
@@ -3421,16 +3480,13 @@ class ExportDialogState extends State<ExportDialog> {
       picturesOverInkOf: (page) => contePicturesOverInkIn(_session, page),
       words: words,
     );
-    final file = File(
-      _joinLocation(_singleFileName(ExportTab.conte, 'pdf')),
-    );
-    await _folderReadyFor(file.path);
-    await file.writeAsBytes(bytes, flush: true);
+    final path = _joinLocation(_singleFileName(ExportTab.conte, 'pdf'));
+    await _writeWhole(path, bytes);
     _reportProgress(pages.length + 1, pages.length + 1);
     // Named as written: the sentence once said 'conte.pdf' whatever was
     // typed, true only while the field came filled with 'conte' (F-404).
     return AppText.strings.exDoneConteDocument(
-      fileNameOfPath(file.path),
+      fileNameOfPath(path),
       AppText.strings.exPageCount(pages.length),
     );
   }
@@ -3493,16 +3549,13 @@ class ExportDialogState extends State<ExportDialog> {
     if (bytes == null) {
       return _exportDone(AppText.strings.exFileCount(0), skipped: 1);
     }
-    final file = File(
-      _joinLocation(
-        _singleFileName(ExportTab.conte, ExportStillFormat.psd.fileExtension),
-      ),
+    final path = _joinLocation(
+      _singleFileName(ExportTab.conte, ExportStillFormat.psd.fileExtension),
     );
-    await _folderReadyFor(file.path);
-    await file.writeAsBytes(bytes, flush: true);
+    await _writeWhole(path, bytes);
     _reportProgress(total, total);
     return AppText.strings.exDoneConteDocument(
-      fileNameOfPath(file.path),
+      fileNameOfPath(path),
       AppText.strings.exPageCount(pages.length),
     );
   }
@@ -3566,7 +3619,7 @@ class ExportDialogState extends State<ExportDialog> {
     // paints).
     final run = renderer.videoRun(plan, sizeMode, preserveAlpha: alphaVideo);
     try {
-      return await widget.videoExportService.exportVideo(
+      final summary = await widget.videoExportService.exportVideo(
         count: plan.length,
         renderFrame: (index) => _pastRefused(
           () => run.frame(index),
@@ -3589,6 +3642,10 @@ class ExportDialogState extends State<ExportDialog> {
         isCancelled: () => _cancelRequested,
         onProgress: onProgress,
       );
+      if (summary.written > 0) {
+        _wrote(path);
+      }
+      return summary;
     } finally {
       // The pictures the run held from one frame to the next.
       renderer.dispose();
@@ -3782,9 +3839,10 @@ class ExportDialogState extends State<ExportDialog> {
         ),
       ),
     );
-    return written
-        ? AppText.strings.exDoneFile(fileName)
-        : AppText.strings.exNothingInFrame;
+    if (!written) {
+      return AppText.strings.exNothingInFrame;
+    }
+    return AppText.strings.exDoneFile(fileName);
   }
 
   /// The Simple Cels tab's run: each file of its plan, the screen of the
@@ -4071,9 +4129,10 @@ class ExportDialogState extends State<ExportDialog> {
         ),
       ),
     );
-    final file = File(_joinLocation('$name.jsx'));
-    await _folderReadyFor(file.path);
-    await file.writeAsString(writeAeScript(script), flush: true);
+    await _writeWhole(
+      _joinLocation('$name.jsx'),
+      utf8.encode(writeAeScript(script)),
+    );
     _leftOut.addAll(aeLeftOutOf(script.comps));
   }
 
@@ -4092,7 +4151,9 @@ class ExportDialogState extends State<ExportDialog> {
         for (var frame = 0; frame < framesOf(cut); frame += 1)
           ExportFrameTask(cut: cut, frameIndex: frame),
       ];
-      if (await _writeAudioMix(run, _joinLocation(fileName))) {
+      final path = _joinLocation(fileName);
+      if (await _writeAudioMix(run, path)) {
+        _wrote(path);
         sounds[cut.id] = fileName;
       }
     }
@@ -4117,8 +4178,7 @@ class ExportDialogState extends State<ExportDialog> {
       cutStartFrame: _trackStartOf(cut),
     );
     final file = File(_joinLocation(sheet.fileName));
-    await _folderReadyFor(file.path);
-    await file.writeAsString(content, flush: true);
+    await _writeWhole(file.path, utf8.encode(content));
     _leftOut.addAll(
       cutXdtsMisses(
         _session,
@@ -4160,11 +4220,7 @@ class ExportDialogState extends State<ExportDialog> {
     }
     final placed = _joinLocation(sheet.fileName);
     final path = into?.besideThem(placed) ?? placed;
-    await _folderReadyFor(path);
-    await File(path).writeAsString(
-      withTab ?? tdtsFileContent(sheets),
-      flush: true,
-    );
+    await _writeWhole(path, utf8.encode(withTab ?? tdtsFileContent(sheets)));
   }
 
   /// What a timesheet's tab is called: the label picked, in the sheet's own
@@ -4222,11 +4278,9 @@ class ExportDialogState extends State<ExportDialog> {
   }) async {
     final (document, _) = _sheetDocFor(cut);
     final viewer = viewerSheetFor(document.sheetKind);
-    final folder = Directory(
-      '${beside.parent.path}${Platform.pathSeparator}'
-      '${xdtsInkFolderName(beside.uri.pathSegments.last)}',
-    );
-    await folder.create(recursive: true);
+    final folder =
+        '${beside.parent.path}${Platform.pathSeparator}'
+        '${xdtsInkFolderName(beside.uri.pathSegments.last)}';
     final paper = XdtsSheetForm(viewer, columns: document.xdtsColumns);
     final pageCount = document.pages.length;
     for (var page = 0; page < pageCount; page += 1) {
@@ -4249,19 +4303,19 @@ class ExportDialogState extends State<ExportDialog> {
       );
       try {
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        await File(
-          '${folder.path}${Platform.pathSeparator}'
-          '${xdtsInkPageFileName(page)}',
-        ).writeAsBytes(png!.buffer.asUint8List(), flush: true);
+        await _writeWhole(
+          '$folder${Platform.pathSeparator}${xdtsInkPageFileName(page)}',
+          png!.buffer.asUint8List(),
+        );
       } finally {
         image.dispose();
       }
     }
-    await File(
-      '${folder.path}${Platform.pathSeparator}config.ini',
-    ).writeAsString(
-      xdtsViewerConfig(sheet: viewer, handles: document.transitionHandles),
-      flush: true,
+    await _writeWhole(
+      '$folder${Platform.pathSeparator}config.ini',
+      utf8.encode(
+        xdtsViewerConfig(sheet: viewer, handles: document.transitionHandles),
+      ),
     );
   }
 
@@ -4898,15 +4952,18 @@ class ExportDialogState extends State<ExportDialog> {
     ),
   );
 
-  /// The footer's right end: Export — and, for the length of a run, Cancel
-  /// against its left.
+  /// The footer's right end: Export — and against its left, for the length
+  /// of a run, Cancel; between runs, on a phone and a tablet, 「공유」 in
+  /// that place ([_shareAction]).
   List<AppWindowAction> _windowActions(BuildContext context) => [
     if (_isExporting)
       AppWindowAction(
         label: AppText.strings.commonCancel,
         actionKey: const ValueKey<String>('export-cancel-button'),
         onPressed: cancelExport,
-      ),
+      )
+    else if (ShareSheet.opensHere)
+      _shareAction(),
     AppWindowAction(
       label: AppText.strings.exExport,
       actionKey: const ValueKey<String>('export-run-button'),
@@ -4914,6 +4971,33 @@ class ExportDialogState extends State<ExportDialog> {
       onPressed: _canExport ? () => unawaited(export()) : null,
     ),
   ];
+
+  /// 「공유」: what the last run left ([_made]), in the device's share window.
+  ///
+  /// 🗣️a-finished-film-is-handed-to-another-app-Q1 (유저 2026-12-24): 「폰과
+  /// 태블릿에만 둔다」 — where the export ends. That is this footer, whose
+  /// sentence says how the last run ended; off while that run left nothing.
+  AppWindowAction _shareAction() => AppWindowAction(
+    label: AppText.strings.exShare,
+    actionKey: const ValueKey<String>('export-share-button'),
+    onPressed: null,
+    onPressedAt: _made.isEmpty ? null : (button) => unawaited(_share(button)),
+  );
+
+  Future<void> _share(BuildContext button) async {
+    final answer = await ShareSheet.open(
+      [..._made],
+      from: placeOnThePlatform(button),
+    );
+    final said = switch (answer) {
+      ShareAnswer.opened => null,
+      ShareAnswer.tooMany => AppText.strings.noticeShareTooMany,
+      ShareAnswer.refused => AppText.strings.noticeShareDidNotOpen,
+    };
+    if (said != null && mounted) {
+      _notices.show(said);
+    }
+  }
 
   /// The name of a file a hand names, at the head of the settings column —
   /// where every other name is set: the name typed alone, and beside it the

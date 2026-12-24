@@ -2072,6 +2072,12 @@ enum AppStrings {
   String get noticeExportNoPicture => _s('noticeExportNoPicture');
   String get noticeExportNotPlaced => _s('noticeExportNotPlaced');
   String get noticeExportSameName => _s('noticeExportSameName');
+
+  /// The export window's button that hands what the last run left to another
+  /// app, on a phone and a tablet (`ShareSheet`).
+  String get exShare => _s('exShare');
+  String get noticeShareDidNotOpen => _s('noticeShareDidNotOpen');
+  String get noticeShareTooMany => _s('noticeShareTooMany');
   String get exDigits => _s('exDigits');
   String get exApplyLayerFx => _s('exApplyLayerFx');
   String get exMuxSeMix => _s('exMuxSeMix');
@@ -4290,6 +4296,9 @@ enum AppStrings {
     'noticeExportNotPlaced': 'This drawing is not on the timeline',
     'noticeExportSameName':
         'A row of the same name already exports this picture',
+    'exShare': 'Share',
+    'noticeShareDidNotOpen': 'The share window did not open',
+    'noticeShareTooMany': 'Too many files for the share window to take at once',
     'exDigits': 'Digits',
     'exApplyLayerFx': 'Layer FX',
     'exMuxSeMix': 'Mux the SE mix into the video',
@@ -7003,6 +7012,9 @@ enum AppStrings {
     'noticeExportNoPicture': 'このセルにはオンの行の絵がありません',
     'noticeExportNotPlaced': 'タイムラインに置かれていない絵です',
     'noticeExportSameName': '同じ名前の行がこの絵を書き出します',
+    'exShare': '共有',
+    'noticeShareDidNotOpen': '共有ウィンドウを開けませんでした',
+    'noticeShareTooMany': 'ファイルが多すぎて、共有ウィンドウに一度に渡せません',
     'exDigits': '桁数',
     'exApplyLayerFx': 'レイヤーFX',
     'exMuxSeMix': 'SEミックスを動画に多重化',
@@ -9964,6 +9976,9 @@ enum AppStrings {
     'noticeExportNoPicture': '이 셀에 켜진 그림이 존재하지 않습니다',
     'noticeExportNotPlaced': '타임라인에 놓이지 않은 그림입니다',
     'noticeExportSameName': '같은 이름의 줄이 이 그림을 내보냅니다',
+    'exShare': '공유',
+    'noticeShareDidNotOpen': '공유 창을 열지 못했습니다',
+    'noticeShareTooMany': '공유 창에 한 번에 넘기기에는 파일이 너무 많습니다',
     'exDigits': '자릿수',
     'exApplyLayerFx': '레이어 FX',
     'exMuxSeMix': 'SE 믹스를 영상에 먹싱',
@@ -13063,6 +13078,9 @@ enum AppStrings {
         'Aucune ligne active n\'a de dessin pour ce cellulo',
     'noticeExportNotPlaced': 'Ce dessin n\'est pas sur la timeline',
     'noticeExportSameName': 'Une ligne du même nom exporte déjà ce dessin',
+    'exShare': 'Partager',
+    'noticeShareDidNotOpen': 'La fenêtre de partage ne s\'est pas ouverte',
+    'noticeShareTooMany': 'Trop de fichiers pour la fenêtre de partage',
     'exDigits': 'Chiffres',
     'exApplyLayerFx': 'FX de calque',
     'exMuxSeMix': 'Intégrer le mixage SE dans la vidéo',
@@ -16054,6 +16072,9 @@ enum AppStrings {
     'noticeExportNoPicture': '此赛璐珞没有已开启的画',
     'noticeExportNotPlaced': '此画未放在时间轴上',
     'noticeExportSameName': '同名的行已导出此画',
+    'exShare': '分享',
+    'noticeShareDidNotOpen': '未能打开分享窗口',
+    'noticeShareTooMany': '文件过多，无法一次交给分享窗口',
     'exDigits': '位数',
     'exApplyLayerFx': '图层 FX',
     'exMuxSeMix': '将 SE 混音封装进视频',
@@ -18861,6 +18882,9 @@ enum AppStrings {
     'noticeExportNoPicture': '此賽璐珞沒有已開啟的畫',
     'noticeExportNotPlaced': '此畫未放在時間軸上',
     'noticeExportSameName': '同名的列已匯出此畫',
+    'exShare': '分享',
+    'noticeShareDidNotOpen': '未能開啟分享視窗',
+    'noticeShareTooMany': '檔案過多，無法一次交給分享視窗',
     'exDigits': '位數',
     'exApplyLayerFx': '圖層 FX',
     'exMuxSeMix': '將 SE 混音封裝進影片',

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 import 'package:image/image.dart' as img;
 
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -22,26 +23,53 @@ import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_background.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
 import 'package:anicel/src/ui/export/export_format_availability.dart';
 import 'package:anicel/src/ui/export/export_preview_document.dart';
 import 'package:anicel/src/ui/export/export_settings_modules.dart';
+import 'package:anicel/src/ui/export/png_sequence_export_service.dart'
+    show ExportWriteSummary;
+import 'package:anicel/src/ui/export/video_export_service.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/export_cels_board_probe.dart';
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/export_preview_probe.dart';
+import '../../helpers/files_shared_from_an_export.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/the_tree_goes_first.dart';
+
+/// A film no frame of which could be taken — each left out of it: no file is
+/// opened for it.
+class _AFilmOfNoFrame extends VideoExportService {
+  @override
+  Future<ExportWriteSummary> exportVideo({
+    required int count,
+    required Future<GpuShown?> Function(int index) renderFrame,
+    required String outputFilePath,
+    required ProjectFrameRate frameRate,
+    String? audioMixPath,
+    SoundBefore? soundBefore,
+    ExportVideoContainer container = ExportVideoContainer.mp4,
+    ExportVideoCodec codec = ExportVideoCodec.h264,
+    bool alpha = false,
+    int bitrateBps = 0,
+    ExportGifSettings gif = const ExportGifSettings(),
+    void Function(int completed, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async => (written: 0, processed: count);
+}
 
 /// 🗣️I-151 (유저 2026-11-03): 「출력창, 셀 탭에 영상도 출력하는 기능 추가.
 /// 내보낼 종류에 동영상 넣고, 오른쪽 옵션에도 동영상 형식 넣고. 동영상
@@ -55,7 +83,10 @@ import '../../helpers/the_tree_goes_first.dart';
 void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot, ScreensLeft.ofALay});
   setUp(() => AppExport.settings.value = AppExportSettings());
-  tearDown(() => AppExport.settings.value = AppExportSettings());
+  tearDown(() {
+    AppExport.settings.value = AppExportSettings();
+    FolderPicker.debugOperatingSystem = null;
+  });
 
   const size = CanvasSize(width: 8, height: 8);
 
@@ -139,6 +170,7 @@ void main() {
     required CelsExportSpec spec,
     Directory? into,
     Size surface = const Size(1280, 720),
+    VideoExportService movies = const VideoExportService(),
   }) async {
     AppExport.settings.value = AppExportSettings(
       lastSpecs: ExportTabSpecs(cels: spec),
@@ -152,6 +184,7 @@ void main() {
           body: ExportDialog(
             session: session,
             exportDirectoryPicker: into == null ? null : () async => into.path,
+            videoExportService: movies,
             formatAvailability: ExportFormatAvailability.permissive(),
           ),
         ),
@@ -212,6 +245,7 @@ void main() {
 
   testWidgets('🚨ONE run writes the cels and the cut\'s film — the film as '
       'the Sequence tab writes the cut, at its own size', (tester) async {
+    FolderPicker.debugOperatingSystem = 'android';
     final temp = scratch();
     final session = film();
     addTearDown(session.dispose);
@@ -232,6 +266,11 @@ void main() {
     await tester.pump();
 
     expect(filesWrittenUnder(temp), ['A1.png', 'A2.png', '_CUT301.gif']);
+    expect(
+      namesUnder(temp, await filesShared(tester)),
+      filesWrittenUnder(temp),
+      reason: 'the film is shared with the cels',
+    );
     expect(
       {for (final (_, total) in steps) total},
       {4},
@@ -294,6 +333,31 @@ void main() {
       tester.widget<Text>(keyed('export-status')).data,
       AppText.strings.exCancelledAfter(AppText.strings.exFileCount(3)),
     );
+  });
+
+  testWidgets('a film no frame of which could be taken is no file: the cels '
+      'are shared without it', (tester) async {
+    FolderPicker.debugOperatingSystem = 'android';
+    final temp = scratch();
+    final session = film();
+    addTearDown(session.dispose);
+    draw(session);
+    final state = await pumpCels(
+      tester,
+      session,
+      spec: const CelsExportSpec(
+        kinds: {ExportCelKind.cel, ExportCelKind.video},
+        videoFormat: gif,
+      ),
+      into: temp,
+      movies: _AFilmOfNoFrame(),
+    );
+
+    await tester.runAsync(state.export);
+    await tester.pump();
+
+    expect(filesWrittenUnder(temp), ['A1.png', 'A2.png']);
+    expect(namesUnder(temp, await filesShared(tester)), ['A1.png', 'A2.png']);
   });
 
   testWidgets('🗣️a film is written as its format asks it of a GIF — how '

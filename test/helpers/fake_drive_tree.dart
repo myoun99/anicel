@@ -49,6 +49,11 @@ final class FakeDriveTree {
   /// The bytes of the file at [below], its path below the top.
   String read(String below) => File('${root.path}/$below').readAsStringSync();
 
+  /// Where the documents at [uris] stand, as [holds] says it.
+  List<String> standing(List<String> uris) => [
+    for (final uri in uris) _pathOf(uri).substring(root.path.length + 1),
+  ]..sort();
+
   /// Each document's URI, by the entry behind it, and back. A provider's
   /// URI names a document by an id of its own, as Drive's does — never by
   /// its name, so a name is known only where the app was told it.
