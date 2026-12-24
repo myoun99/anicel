@@ -54,6 +54,10 @@ void main() {
     expect(body(railId), findsOneWidget, reason: '⛔premise');
   }
 
+  EditorPanelTabs groupOf(WidgetTester tester, String railId) => tester.widget(
+    find.descendant(of: body(railId), matching: find.byType(EditorPanelTabs)),
+  );
+
   double heightOf(WidgetTester tester, String railId) =>
       tester.getSize(body(railId)).height;
 
@@ -69,9 +73,14 @@ void main() {
     final tall = heightOf(tester, colours);
     final sheetsTall = heightOf(tester, sheets);
     final sheetsTop = tester.getTopLeft(body(sheets)).dy;
+    Finder grip(String edge) => keyed('dock-resize-$colours-$edge');
+    expect(grip('height'), findsOneWidget, reason: '⛔premise');
+    expect(grip('corner'), findsOneWidget, reason: '⛔premise');
 
     await press(tester, keyed('$colours-collapse'));
     expect(heightOf(tester, colours), isFolded);
+    expect(grip('height'), findsNothing, reason: 'as tall as its strip');
+    expect(grip('corner'), findsNothing);
     expect(heightOf(tester, sheets), sheetsTall);
     expect(
       tester.getTopLeft(body(sheets)).dy,
@@ -106,17 +115,7 @@ void main() {
       await press(tester, keyed('panel-tab-$tab'));
 
       expect(heightOf(tester, colours), tall);
-      expect(
-        tester
-            .widget<EditorPanelTabs>(
-              find.descendant(
-                of: body(colours),
-                matching: find.byType(EditorPanelTabs),
-              ),
-            )
-            .activeTabId,
-        tab,
-      );
+      expect(groupOf(tester, colours).activeTabId, tab);
     });
   }
 
@@ -133,6 +132,32 @@ void main() {
     await press(tester, keyed('legend-onion-open-panel'));
 
     expect(heightOf(tester, onion), tall);
+  });
+
+  testWidgets('🚨a panel put down in a folded group opens it', (tester) async {
+    final onion = EditorWorkspace.railGroupId(right: true, slot: 4);
+    await pump(tester);
+    await open(tester, colours);
+    await press(tester, keyed('$colours-collapse'));
+    expect(heightOf(tester, colours), isFolded, reason: '⛔premise');
+
+    groupOf(tester, colours).onTabMoved!(
+      EditorPanelTabDragData(
+        tabId: EditorWorkspace.onionSkinTabId,
+        fromGroupId: onion,
+      ),
+      0,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      groupOf(tester, colours).activeTabId,
+      EditorWorkspace.onionSkinTabId,
+    );
+    expect(
+      heightOf(tester, colours),
+      greaterThan(EditorPanelTabs.stripHeight * 2),
+    );
   });
 
   testWidgets('🚨the timeline and the conte, a line of their own to show, '
