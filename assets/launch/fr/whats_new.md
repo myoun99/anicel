@@ -25,6 +25,7 @@
 - **Ce qui n'a pas trouvé de place au collage est signalé** — Si vous copiez plusieurs lignes et les collez trop bas, ou si vous collez des clés d'une ligne que ce plan n'a pas, ce qui n'a pas de place est laissé de côté. Avant, rien ne le disait. Maintenant, l'application indique combien d'éléments n'ont pas été collés.
 - **« Convertir en plan lié » montre tout ce qui change** — Avant, seuls les dessins et les effets remplacés étaient listés. Maintenant, les réglages de calque, comme le mode de fusion et l'opacité, et les clés figurent aussi dans la fenêtre, avant la conversion.
 - **Le panneau Conte est plus léger dans les œuvres aux nombreux plans** — Avec un très grand nombre de plans, l'écran se figeait un instant quand vous supprimiez des plans, annuliez ou zoomiez. Seules les cases visibles sont maintenant préparées, et il se fige moins. L'image s'arrête aussi moins pendant la lecture du conte d'une très longue œuvre.
+- **Sélectionnez une plage sur la ligne « ACTION » du panneau Conte** — Supprimez, copiez ou coupez d'un coup les textes de plusieurs cases, et collez-les sur d'autres. Faites glisser les textes sélectionnés pour les échanger avec ceux d'autres cases. Les dessins et la durée des cases ne changent pas.
 
 ## Corrections
 
@@ -43,4 +44,5 @@
 - Dans la fenêtre d'importation, vous pouvez faire glisser la limite entre la liste et l'image pour changer la largeur de la liste. Cette limite ne pouvait pas être saisie.
 - Avec un téléphone tenu à la verticale et la « Taille de l'interface » à 100 %, tous les onglets des Préférences sont visibles. Le dernier dépassait le bord droit de la fenêtre et ne pouvait pas être ouvert au doigt. Le résultat d'un export, dont on ne voyait qu'une lettre, se lit maintenant en entier.
 - Avec un téléphone tenu à la verticale, l'aperçu se place en haut dans la fenêtre d'importation et dans « Ajuster le papier », et la liste et les réglages occupent toute la largeur en dessous. Placés à côté de l'aperçu, ils étaient trop étroits.
+- Coller des clés de caméra depuis la ligne de transition du panneau Conte les place maintenant au bon endroit du plan. À partir du deuxième plan, elles se retrouvaient après la fin du plan.
 - Avec un téléphone ou une tablette à la verticale, la fenêtre d'export place l'aperçu en haut et les réglages en dessous, visibles ensemble. Sur un téléphone, seule la gauche de l'aperçu s'affichait, et il fallait faire défiler vers le côté pour voir les réglages.
