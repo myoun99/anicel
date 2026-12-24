@@ -3977,6 +3977,14 @@ class LayerEffect {
     ...paths.keys,
   }.where((lane) => !keepsNoKeysAt(lane));
 
+  /// Whether it draws alike at every frame, as far as it says itself: off,
+  /// or no lane of it keyed and no plug-in, which is told the moment
+  /// ([sampleLayerEffectAt]).
+  bool get drawsAlike =>
+      !enabled ||
+      plugin == null &&
+          keyedLanes.every((lane) => laneTrack(lane)?.isEmpty ?? true);
+
   /// What every effect writes of itself, whatever its kind — all an
   /// [unread] one may be told here.
   Map<String, dynamic> get _toldOfAny => {

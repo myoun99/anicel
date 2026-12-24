@@ -58,6 +58,11 @@ abstract interface class PictureRoom {
   /// sooner, nor of one a screen shows. False when that leaves no room.
   bool makeRoomFor({required int bytes, required int step});
 
+  /// Whether what [makeRoomFor] and [letGoPastTheWindow] go by is read —
+  /// but for no more than they may read in the turn that asks them
+  /// ([readAhead]).
+  bool isReadAhead({required int bytes, required int from});
+
   /// Reads what [makeRoomFor] and [letGoPastTheWindow] go by, over turns,
   /// [aside] between two — the steps wanted as far as the room could hold
   /// them, a picture still to come from [from] on weighed as [bytes]: asked
@@ -512,9 +517,6 @@ class PlaybackPrerenderScheduler {
     var walkedBytes = 0;
     final weighed = <Object>{};
     var startedAhead = 0;
-    // Whether the frames the room is asked by are read ([PictureRoom
-    // .readAhead]) — once a walk, and again where it starts over.
-    var readAhead = false;
     final askedAhead = _AskedAhead(this, generation, demand);
     while (true) {
       if (demand.yieldsToEditing) {
@@ -551,7 +553,6 @@ class PlaybackPrerenderScheduler {
       if (_startOver ||
           lead != startedAhead ||
           (reached > 0 && !has(at(0) ?? const []))) {
-        readAhead = readAhead && !_startOver;
         _startOver = false;
         startedAhead = lead;
         reached = 0;
@@ -649,20 +650,6 @@ class PlaybackPrerenderScheduler {
       if (_isStale(generation)) {
         return;
       }
-      if (!readAhead) {
-        readAhead = await _roomReadAhead(
-          generation,
-          demand,
-          bytes: pictureBytes,
-          from: lead,
-        );
-        if (_isStale(generation)) {
-          return;
-        }
-        if (!readAhead) {
-          continue; // A hand came down: the gate, and the walk from there.
-        }
-      }
       final step = (lead + reached) % length;
       // 🗣️WHAT LIES PAST THE WINDOW IS LET GO AS IT FALLS PAST IT, THE ROOM
       // LEFT OR NOT (card cut-346-plays-with-frames-missing-on-the-galaxy-
@@ -679,10 +666,17 @@ class PlaybackPrerenderScheduler {
       // under the Galaxy Tab's 2040 MB: at most 32 of its 83 held, the
       // lap before's among them, while the playhead went as fast as the
       // walk made pictures).
-      final madeRoom = pictures.walkingOnce(() {
-        room?.letGoPastTheWindow(bytes: pictureBytes, step: step, from: lead);
-        return room?.makeRoomFor(bytes: pictureBytes, step: step) ?? true;
-      });
+      final madeRoom = await _madeRoom(
+        generation,
+        demand,
+        (bytes: pictureBytes, step: step, from: lead),
+      );
+      if (_isStale(generation)) {
+        return;
+      }
+      if (madeRoom == null) {
+        continue; // A hand came down: the gate, and the walk from there.
+      }
       // 🚨WHAT A RUN WAITS FOR IS MADE WHATEVER THE ROOM: an allowance with
       // no room for it — every picture held is on a screen — would stand
       // that run for good. Where the clock waits, the run stands BEFORE a
@@ -738,25 +732,51 @@ class PlaybackPrerenderScheduler {
     }
   }
 
-  /// What the room is asked by read over turns ([PictureRoom.readAhead]):
-  /// false where the walk went stale or a hand it stands aside for came
-  /// down before it was.
-  Future<bool> _roomReadAhead(
+  /// Whether the [room] has made room for [picture] — what lies past the
+  /// window it holds let go first ([PictureRoom.letGoPastTheWindow]) — or
+  /// null where the walk went stale, or a hand it stands aside for came
+  /// down, before what the room is asked by was read.
+  ///
+  /// 🚨WHAT IT IS ASKED BY IS READ OVER TURNS BEFORE EACH PICTURE THAT FINDS
+  /// IT UNREAD ([PictureRoom.isReadAhead]; card a-long-films-conte-play-
+  /// stands-still-as-the-window-is-let-go-past, 2026-12-24): the lighter a
+  /// picture, the further the window it is weighed in reaches. ↩️It was read
+  /// once a walk, as far as the first picture's weight had it — and a
+  /// lighter one's window read the rest in the turn that let go past it:
+  /// 🔬the conte of a 1500-cut file played from its head stood still up to
+  /// 2.66 s, the thread held 2.1 s at a time (검증/서피스, release).
+  Future<bool?> _madeRoom(
     int generation,
-    FrameDemand demand, {
-    required int bytes,
-    required int from,
-  }) async =>
-      await room?.readAhead(
-        bytes: bytes,
-        from: from,
-        aside: () async {
-          await _yield();
-          return !_isStale(generation) &&
-              (!demand.yieldsToEditing || _isQuietNow());
-        },
-      ) ??
-      true;
+    FrameDemand demand,
+    ({int bytes, int step, int from}) picture,
+  ) async {
+    final room = this.room;
+    if (room == null) {
+      return true;
+    }
+    final (:bytes, :step, :from) = picture;
+    bool ask() {
+      room.letGoPastTheWindow(bytes: bytes, step: step, from: from);
+      return room.makeRoomFor(bytes: bytes, step: step);
+    }
+
+    final asked = pictures.walkingOnce(
+      () => room.isReadAhead(bytes: bytes, from: from) ? ask() : null,
+    );
+    if (asked != null) {
+      return asked;
+    }
+    final read = await room.readAhead(
+      bytes: bytes,
+      from: from,
+      aside: () async {
+        await _yield();
+        return !_isStale(generation) &&
+            (!demand.yieldsToEditing || _isQuietNow());
+      },
+    );
+    return read && !_isStale(generation) ? pictures.walkingOnce(ask) : null;
+  }
 
   /// [picture] given up on, as [error] threw making it: noted, so the walk
   /// passes it at the content it has now, and reported.

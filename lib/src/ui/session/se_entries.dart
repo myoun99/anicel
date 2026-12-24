@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../services/project_lookup.dart'
     show projectLayersWithOwners, requireCut, requireLayerAnywhere;
 import '../../models/cut.dart';
@@ -15,6 +17,7 @@ import '../../models/track_transform_lane_carrier.dart' show trackWearing;
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../services/camera_projection_matrix.dart' show shotPlacement;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
+import '../../services/playback/still_stretches.dart' show stillStretchesOf;
 import '../../services/se_name_tag_plan.dart';
 import '../timeline/timeline_drag_preview.dart'
     show
@@ -99,12 +102,11 @@ class SeEntries {
     ({Set<LayerId> layerIds, double opacity})? opacityPreview,
   }) {
     final axis = _projectSettings.projectAxis();
-    final shown = _trackFrameShownBy(cut, localFrameIndex, axis);
-    final trackId = axis.entryFor(cut.id)?.trackId;
-    final track = trackId == null ? null : _project.trackById(trackId);
-    if (shown == null || track == null) {
+    final on = _onItsTrack(cut, localFrameIndex, axis);
+    if (on == null) {
       return const [];
     }
+    final (:track, :shown) = on;
     final row = timelineDragPreviewTrackRowFor(preview, track.id);
     final worn = row == null ? track : trackWearing(track, row);
     // Most tracks hold no SE writing at all, and this runs per painted
@@ -135,6 +137,44 @@ class SeEntries {
           shot: shot,
         ),
     ];
+  }
+
+  /// The first frame of [cut] whose name tags stand in the shot as those of
+  /// its [localFrameIndex] do, every frame between the two with it
+  /// ([seNameTagsForCutFrame], [ResolvedSeNameTag.inItsShot]): where the
+  /// stretch the track's SE rows draw alike over starts
+  /// ([stillStretchesOf]) — the frame itself where a burn-in, which counts
+  /// the frames, stands with them.
+  int nameTagsAlikeFrom(Cut cut, int localFrameIndex) {
+    final axis = _projectSettings.projectAxis();
+    final on = _onItsTrack(cut, localFrameIndex, axis);
+    if (on == null || on.track.burnsIn) {
+      return localFrameIndex;
+    }
+    final (:track, :shown) = on;
+    final stood = shown - stillStretchesOf(track.seLayers).startAt(shown);
+    final from = math.max(0, localFrameIndex - stood);
+    // Told by the track's frames, so only where the cut shows them one by
+    // one: a runway holds the cut's last.
+    return _trackFrameShownBy(cut, from, axis) ==
+            shown - (localFrameIndex - from)
+        ? from
+        : localFrameIndex;
+  }
+
+  /// The track [cut] stands on and the frame of it that the cut's own frame
+  /// [localFrameIndex] shows, or null where it stands on none.
+  ({Track track, int shown})? _onItsTrack(
+    Cut cut,
+    int localFrameIndex,
+    TrackFrameAxis axis,
+  ) {
+    final shown = _trackFrameShownBy(cut, localFrameIndex, axis);
+    final trackId = axis.entryFor(cut.id)?.trackId;
+    final track = trackId == null ? null : _project.trackById(trackId);
+    return shown == null || track == null
+        ? null
+        : (track: track, shown: shown);
   }
 
   /// The frame of its track [cut]'s own frame [localFrameIndex] shows, or

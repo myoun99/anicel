@@ -116,6 +116,20 @@ final class _Room implements PictureRoom {
     return has(step);
   }
 
+  /// Whether what it goes by is read — as a reading that goes through
+  /// leaves it.
+  bool read = false;
+
+  /// What it was asked whether it was read for, and whether the pictures
+  /// were walking once as it was.
+  final List<({int bytes, int from, bool once})> looked = [];
+
+  @override
+  bool isReadAhead({required int bytes, required int from}) {
+    looked.add((bytes: bytes, from: from, once: walking()));
+    return read;
+  }
+
   /// Whether it is read through, each time it is asked to read ahead.
   bool Function() readsThrough = () => true;
 
@@ -130,7 +144,7 @@ final class _Room implements PictureRoom {
   }) async {
     asks.add((ask: 'read', once: walking()));
     stepsAside = aside;
-    return readsThrough();
+    return read = readsThrough();
   }
 
   @override
@@ -240,12 +254,13 @@ void main() {
   });
 
   // opening-a-cut-holds-the-ui-before-the-band-starts (2026-12-19): what the
-  // room goes by is read over turns before it is asked — once a walk, for
-  // each reading walks the whole window again.
-  test('🚨what the room goes by is read ahead before it is asked, once a '
-      'walk — and again where the walk starts over', () async {
+  // room goes by is read over turns before it is asked. ↩️Once a walk, as
+  // far as its first picture's weight had it: a lighter one's window
+  // reached further, and read the rest in the turn that asked (card
+  // a-long-films-conte-play-stands-still-as-the-window-is-let-go-past).
+  test('🚨what the room goes by is read ahead before it is asked, each time '
+      'it is found unread — and no other', () async {
     final (pictures, room) = walking();
-    final scheduler = walker;
     int asked(String what) => room.asks.where((ask) => ask.ask == what).length;
 
     /// [frame], asked for ahead, not weighed: the walk comes to it as
@@ -264,11 +279,18 @@ void main() {
     await pumpEventQueue();
     expect(room.asks.first, (ask: 'read', once: false));
     expect((asked('read'), asked('past')), (1, 1));
+    expect(
+      room.looked,
+      [(bytes: 10, from: 0, once: true)],
+      reason: 'looked at by what the picture weighs, in the one stretch of '
+          'walks the room is asked in',
+    );
 
     await itsOwnAfter(0, 1);
     expect((asked('read'), asked('past')), (1, 2));
+    expect(room.looked.last, (bytes: 3, from: 0, once: true));
 
-    scheduler.wake(fromTheStart: true);
+    room.read = false;
     await itsOwnAfter(1, 2);
     expect((asked('read'), asked('past')), (2, 3));
   });
@@ -308,6 +330,7 @@ void main() {
     expect(await room.stepsAside(), isFalse, reason: 'the run is over');
 
     room.asks.clear();
+    room.read = false;
     scheduler.requestWarmCut(cutId: cut.id);
     for (var turn = 0; room.asks.isEmpty && turn < 400; turn += 1) {
       await Future<void>.delayed(const Duration(milliseconds: 5));

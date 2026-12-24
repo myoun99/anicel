@@ -97,6 +97,7 @@ import '../core/dev_profile.dart';
 import '../core/identity_memo.dart';
 import '../core/press_aftermath.dart';
 import 'playback/canvas_playback_controller.dart';
+import 'playback/frame_pictures.dart' show debugCheckFrameStanding;
 import 'session/active_cut_span.dart';
 import 'session/cut_placement.dart';
 import 'session/block_shift.dart';
@@ -160,6 +161,7 @@ import 'session/project_audio.dart';
 import 'session/movie_cel_hydrator.dart';
 import 'session/playback_rig.dart';
 import 'session/render_caches.dart';
+import 'session/run_frames.dart';
 import 'session/stands_with_its_picture.dart';
 import 'session/frame_range_move_drag.dart';
 import 'session/edge_drag.dart';
@@ -970,6 +972,49 @@ class EditorSessionManager extends ChangeNotifier
     );
   }
 
+  /// The pictures a run shows of [cut]'s frame [frameIndex]: the frame's,
+  /// on its paper or not, and its shot's name tags laid over it
+  /// ([FrameGhosts.nameTags]).
+  ///
+  /// 🚨EACH NAMED BY THE FIRST FRAME THAT SHOWS IT ([TrackFxOverCuts
+  /// .playedAlikeFrom], [SeEntries.nameTagsAlikeFrom]): a cel held a cut
+  /// long is one picture asked for by one name, read once. ↩️Named by its
+  /// own frame, each was laid and signed to be found the picture before it.
+  /// ⚠️By its own frame while a drag in flight moves the frames: where the
+  /// rows stand under it is not in the rows.
+  List<DemandedPicture> _playedPicturesOf(
+    Cut cut,
+    int frameIndex, {
+    required bool paintPaper,
+  }) {
+    DemandedPicture at(int frameIndex) => (
+      cut: cut,
+      frameIndex: frameIndex,
+      paintPaper: paintPaper,
+      ghosts: FrameGhosts.none,
+    );
+    if (playbackRig.framesInFlight()) {
+      return [at(frameIndex), nameTagsPictureOf(cut, frameIndex)];
+    }
+    final shown = at(trackFxOverCuts.playedAlikeFrom(cut, frameIndex));
+    final tags = nameTagsPictureOf(
+      cut,
+      seEntries.nameTagsAlikeFrom(cut, frameIndex),
+    );
+    assert(
+      !debugCheckFrameStanding ||
+          playbackRig.framePictures.isOnePicture(shown, at(frameIndex)) &&
+              playbackRig.framePictures.isOnePicture(
+                tags,
+                nameTagsPictureOf(cut, frameIndex),
+              ),
+      'frame $frameIndex of ${cut.id} is said to play as its '
+      '${shown.frameIndex} and its tags as its ${tags.frameIndex}, and does '
+      'not',
+    );
+    return [shown, tags];
+  }
+
   /// A run begins, and from here the warmer follows what it shows in the
   /// order it plays ([PlayingDemand]): the frame under the playhead first,
   /// so the pictures about to be shown are the ones made, and round to the
@@ -1000,71 +1045,42 @@ class EditorSessionManager extends ChangeNotifier
     // that (a drawing out on the runway) is no frame of the film's.
     final mediaStarts = <CutId, int>{};
     final drawn = drawnFrameCountsOf(repository.requireProject());
-    // The pictures each frame of the film shows, read once a frame while
-    // the project stands ([IdentityMemo]): the tracks' cuts and their
-    // transitions are the project's. 🔬Read anew at every asking, they were
-    // 21% of the UI isolate's samples while the conte played the Surface's
-    // 1500-cut test file — the budget's walks ask some 9,000 steps each, a
-    // few walks a picture made (2026-12-04, card conte-view-playback-costs-
-    // three-times-the-cpu-on-a-1500-cut-file).
-    // ⚠️At most `framesKept` frames: a run that plays on asks the frames
-    // behind its playhead no more, and past that many it reads anew from
-    // none — a miss costs what an asking did.
-    const framesKept = 1 << 15;
-    final shownUnder = IdentityMemo<Map<int, List<DemandedPicture>>>();
-    List<DemandedPicture> shownOnTheFilmAt(int frame) {
-      final shown = shownUnder.resolve(
-        identity: repository.requireProject(),
-        build: () => {},
-      );
-      if (shown[frame] case final known?) {
-        return known;
-      }
-      if (shown.length >= framesKept) {
-        shown.clear();
-      }
-      return shown[frame] = List.unmodifiable([
-        for (final contribution in rowSpans.trackStackContributionsAt(
-          frame,
-        )) ...[
-          (
-            cut: contribution.cut,
-            frameIndex: contribution.localFrameIndex,
-            // The film's stage — its lowest track covered here — is on its
-            // paper; a track over it is not (`CanvasTrackStackView`).
-            paintPaper: contribution.isBottomTrack,
-            ghosts: FrameGhosts.none,
-          ),
-          // Its shot's name tags, laid over it ([FrameGhosts.nameTags]).
-          nameTagsPictureOf(contribution.cut, contribution.localFrameIndex),
-        ],
-      ]);
-    }
+    final frames = RunFrames(
+      project: repository.requireProject,
+      inFlight: playbackRig.framesInFlight,
+      read: alone
+          ? (frame) => switch (resolvePlaybackPosition(
+              playlist: playlist,
+              globalFrameIndex: frame,
+            )) {
+              final position? => _playedPicturesOf(
+                position.cut,
+                position.localFrameIndex,
+                paintPaper: true,
+              ),
+              null => const <DemandedPicture>[],
+            }
+          : (frame) => [
+              for (final contribution in rowSpans.trackStackContributionsAt(
+                frame,
+              ))
+                // The film's stage — its lowest track covered here — is on
+                // its paper; a track over it is not (`CanvasTrackStackView`).
+                ..._playedPicturesOf(
+                  contribution.cut,
+                  contribution.localFrameIndex,
+                  paintPaper: contribution.isBottomTrack,
+                ),
+            ],
+    );
 
     playbackRig.prerenderScheduler.follow(
       PlayingDemand(
         lap: lap,
         loops: () => comesRound && playback.loopMode == PlaybackLoopMode.loop,
         playhead: () => playback.playlistFrame,
-        picturesOf: alone
-            ? (frame) {
-                final position = resolvePlaybackPosition(
-                  playlist: playlist,
-                  globalFrameIndex: frame,
-                );
-                return [
-                  if (position != null) ...[
-                    (
-                      cut: position.cut,
-                      frameIndex: position.localFrameIndex,
-                      paintPaper: true,
-                      ghosts: FrameGhosts.none,
-                    ),
-                    nameTagsPictureOf(position.cut, position.localFrameIndex),
-                  ],
-                ];
-              }
-            : shownOnTheFilmAt,
+        picturesOf: frames.at,
+        alikeTo: frames.alikeTo,
         playlistFrameOf: alone
             ? (cutId, frameIndex) =>
                   cutId == playlist.first.cutId ? frameIndex : null
@@ -2546,6 +2562,17 @@ class EditorSessionManager extends ChangeNotifier
     playbackRig: playbackRig,
   );
 
+  /// The V row's fx over the cuts of its track, as the canvas and a run lay
+  /// them.
+  late final TrackFxOverCuts trackFxOverCuts = TrackFxOverCuts(
+    project: this,
+    selection: this,
+    dragPreview: dragPreview,
+    effectsAndFx: effectsAndFx,
+    rowSpans: rowSpans,
+    transitions: transitions,
+  );
+
   // ── the editing canvas: its own object, in its own file ─────────────
   //
   // A collaborator (session/editing_canvas.dart): what the canvas draws at
@@ -2561,14 +2588,7 @@ class EditorSessionManager extends ChangeNotifier
     controllers: activeCutControllers,
     opacityVerbs: opacityVerbs,
     trackSe: trackSe,
-    trackFx: TrackFxOverCuts(
-      project: this,
-      selection: this,
-      dragPreview: dragPreview,
-      effectsAndFx: effectsAndFx,
-      rowSpans: rowSpans,
-      transitions: transitions,
-    ),
+    trackFx: trackFxOverCuts,
     movieLaidAt: (key) => movieCels.laidAt(key),
     ghostsAt: (cut, frameIndex, dragPreview) =>
         onionSkin.ghostsAt(cut, frameIndex, dragPreview),

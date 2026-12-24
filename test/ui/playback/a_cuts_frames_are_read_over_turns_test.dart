@@ -189,6 +189,49 @@ void main() {
     expect(pictures.keysSigned - signed, read);
   });
 
+  // Card a-long-films-conte-play-stands-still-as-the-window-is-let-go-past
+  // (2026-12-24): read once a walk, by what its first picture weighed.
+  test('🚨a room is said to be read as far as a picture of that weight '
+      'reaches in it, and no further', () async {
+    final s = session(inked: true);
+    addTearDown(s.dispose);
+    final pictures = picturesOf(s);
+    final budget = budgetOf(s)..debugSetPlaybackCacheBudgetBytes(50);
+    Future<void> readAhead(int bytes) =>
+        budget.readAhead(bytes: bytes, from: 0, aside: () async => true);
+
+    final signed = pictures.keysSigned;
+    expect(budget.isReadAhead(bytes: 10, from: 0), isFalse);
+    expect(
+      pictures.keysSigned - signed,
+      lessThanOrEqualTo(aStep),
+      reason: 'looking reads a turn\'s work at the most',
+    );
+
+    await readAhead(10);
+    final read = pictures.keysSigned;
+    expect(budget.isReadAhead(bytes: 10, from: 0), isTrue);
+    expect(pictures.keysSigned, read, reason: 'and found read, none');
+    expect(
+      budget.isReadAhead(bytes: 5, from: 0),
+      isFalse,
+      reason: 'ten of five fit where five of ten did',
+    );
+    await readAhead(5);
+    expect(budget.isReadAhead(bytes: 5, from: 0), isTrue);
+
+    s.layerSwitches.setAllLayersVisibility(false);
+    s.warmActiveCut();
+    expect(budget.isReadAhead(bytes: 5, from: 0), isFalse, reason: 'an edit');
+  });
+
+  test('a room no walk follows has nothing to read', () async {
+    final s = session(inked: true);
+    addTearDown(s.dispose);
+    s.playbackRig.prerenderScheduler.cancel();
+    expect(budgetOf(s).isReadAhead(bytes: 10, from: 0), isTrue);
+  });
+
   test('🚨a reading told to stop stops there, and one begun again goes on '
       'from what is read', () async {
     final s = session(inked: true);

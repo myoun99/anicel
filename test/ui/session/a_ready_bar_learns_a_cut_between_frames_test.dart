@@ -12,6 +12,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/playback/cut_composite_structure.dart';
 import 'package:anicel/src/services/step_aside.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -33,7 +34,7 @@ import '../../helpers/draw_on_current_frame.dart' show inkCel;
 void main() {
   const canvasSize = CanvasSize(width: 8, height: 8);
 
-  EditorSessionManager bare() => EditorSessionManager(
+  EditorSessionManager bare({bool keyed = false}) => EditorSessionManager(
     initialProject: Project(
       id: const ProjectId('project'),
       name: 'P',
@@ -52,6 +53,13 @@ void main() {
                 Layer(
                   id: const LayerId('layer'),
                   name: 'A',
+                  transformTrack: keyed
+                      ? TransformTrack(
+                          keyframes: {
+                            0: TransformPose(center: CanvasPoint(x: 4, y: 4)),
+                          },
+                        )
+                      : null,
                   frames: [Frame(id: const FrameId('a'), duration: 1)],
                   timeline: {
                     0: const TimelineExposure.drawing(FrameId('a'), length: 10),
@@ -71,9 +79,10 @@ void main() {
 
   /// Two blocks of one inked cel with a hole between them — frames 10–19
   /// show nothing — and nothing past frame 30. The blocks wait for their
-  /// picture; the hole and the tail are ready by definition.
-  EditorSessionManager session() {
-    final s = bare();
+  /// picture; the hole and the tail are ready by definition. [keyed], its
+  /// row could move at any frame, and each is learned by itself.
+  EditorSessionManager session({bool keyed = false}) {
+    final s = bare(keyed: keyed);
     inkCel(
       s,
       s.brushFrameKeyForCut(
@@ -114,7 +123,11 @@ void main() {
 
     await pumpEventQueue(times: 50);
 
-    expect(debugCompositeStructureFramesResolved - laid, 30);
+    expect(
+      debugCompositeStructureFramesResolved - laid,
+      3,
+      reason: 'a block, the hole and a block: one frame of each',
+    );
     expect(heard, greaterThan(0), reason: 'the bars are told to read again');
     expect(budget.playbackReadyRuns(0, 40), [theHole, theTail]);
   });
@@ -131,7 +144,7 @@ void main() {
       aTurnsWork = wasWork;
       stepsAsideToTheEventLoop = wasAside;
     });
-    final s = session();
+    final s = session(keyed: true);
     addTearDown(s.dispose);
     final budget = budgetOf(s);
     var heard = 0;

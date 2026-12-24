@@ -1961,6 +1961,9 @@ class _Room implements PictureRoom {
       );
 
   @override
+  bool isReadAhead({required int bytes, required int from}) => true;
+
+  @override
   Future<bool> readAhead({
     required int bytes,
     required int from,

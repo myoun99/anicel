@@ -12,6 +12,7 @@ import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/transform_pose.dart';
 import '../../services/cut_frame_composite_plan.dart';
+
 import '../../services/se_name_tag_plan.dart' show ResolvedSeNameTag;
 import '../brush/brush_editor_selection.dart';
 import '../canvas/canvas_layer_stack_view.dart';
@@ -305,6 +306,7 @@ class EditingCanvas {
             preview: null,
           ),
       ];
+
 
   /// [cut]'s SE rows' name tags at its frame [frameIndex] as its SHOT's own
   /// picture lays them (`FrameGhosts.nameTags`): each standing in the shot

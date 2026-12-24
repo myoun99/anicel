@@ -426,6 +426,9 @@ class _Asked implements PictureRoom {
   }
 
   @override
+  bool isReadAhead({required int bytes, required int from}) => true;
+
+  @override
   Future<bool> readAhead({
     required int bytes,
     required int from,

@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
+import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer_effect.dart' show ResolvedLayerEffect;
+import '../../services/playback/still_stretches.dart' show stillStretchesOf;
 import '../timeline/timeline_drag_preview.dart'
     show TimelineDragPreview, timelineDragPreviewTrackRowFor;
 import '../track_effect_paint_policy.dart' show trackEffectsAt;
@@ -49,6 +51,22 @@ class TrackFxOverCuts {
         enabled: _effectsAndFx.isCutFxEnabled(cutId),
         track: _project.trackOwningCut(cutId)?.id,
       );
+
+  /// The first frame of [cut] that plays as its [frameIndex] does, every
+  /// frame between the two with it (`EditingCanvas.playedStackAt`, no
+  /// ghosts in place): where the stretch its rows draw alike over starts
+  /// ([stillStretchesOf]), under a chain that draws alike over the cut.
+  ///
+  /// The track's SE rows, which join the open cut's frames, move none of
+  /// them: they take no pen, and a row of nothing drawn is no part of a
+  /// picture (`FramePictures.keyOfStack`).
+  int playedAlikeFrom(Cut cut, int frameIndex) =>
+      !_effectsAndFx.isCutFxEnabled(cut.id) ||
+          _effectsAndFx
+              .trackEffectsForCut(cut.id)
+              .every((effect) => effect.drawsAlike)
+      ? stillStretchesOf(cut.layers).startAt(frameIndex)
+      : frameIndex;
 
   /// The same over the open cut as it is shown: the chain with the keys and
   /// values under the hand, read where the drag lays the cut
