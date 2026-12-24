@@ -732,6 +732,9 @@ class InputInspectorPanel extends StatelessWidget {
       ' passed=${QaPenPoints.passed}'
       // H59 법 A: and those whose points did not all reach the book, by why.
       ' lost=${_lostSaid(QaPenPoints.lost)}'
+      // F-749: and the points told finer than the OS's pixel — or refused
+      // it, a device whose lines go through whole pixels yet.
+      ' place=${_placedSaid(QaPenPoints.placed)}'
       // And while the tablet driver's stream is open, how far its newest
       // packet ran behind the mouse message and the overflows its queue
       // said: a pkTime on another clock pairs no mouse point with the driver.
@@ -851,3 +854,8 @@ String _wintabHeard() {
 /// says it.
 String _lostSaid(({int full, int unread}) lost) =>
     'full ${lost.full} unread ${lost.unread}';
+
+/// Who told the places of the points the app took ([QaPenPoints.placed]),
+/// as the strip says it.
+String _placedSaid(({int byTheOs, int finer, int refused}) placed) =>
+    'os ${placed.byTheOs} finer ${placed.finer} refused ${placed.refused}';

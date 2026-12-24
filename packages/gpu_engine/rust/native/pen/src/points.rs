@@ -55,7 +55,25 @@ pub(crate) struct Point {
     /// (wintab.rs `pair`). None where no driver is asked.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) asked: Option<(i32, i32, u32)>,
+    /// Who told the place.
+    pub(crate) placed: Placed,
 }
+
+/// Who told a point's place ([`Point::finer`]). Counted, and read loud
+/// ([`Book::placed`]): a device whose every finer place is refused draws
+/// through whole pixels as it did, and nothing else would say so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Placed {
+    /// The OS, and nothing told it finer.
+    ByTheOs,
+    /// The digitizer or the tablet's driver, within a pixel of the OS's.
+    Finer,
+    /// The OS: a finer one was further than a pixel from it.
+    Refused,
+}
+
+/// How many tellers a place has ([`Placed`]).
+pub(crate) const PLACERS: usize = 3;
 
 /// How far from the pixel a point was told at a finer place of it may be:
 /// as far as two tellers round one place apart (points_win.rs
@@ -103,6 +121,7 @@ impl Point {
             orientation: f64::NAN,
             driven: None,
             asked: None,
+            placed: Placed::ByTheOs,
         }
     }
 
@@ -126,15 +145,18 @@ impl Point {
         let Some(place) = place else { return self };
         let (right, down) = (place.0 - f64::from(x), place.1 - f64::from(y));
         let here = right.abs() <= A_PIXEL && down.abs() <= A_PIXEL;
-        if here { Self { x: self.x + right, y: self.y + down, ..self } } else { self }
+        if !here {
+            return Self { placed: Placed::Refused, ..self };
+        }
+        Self { x: self.x + right, y: self.y + down, placed: Placed::Finer, ..self }
     }
 
     /// The point with what the driver's packet at its place says of the
-    /// pen: a point told at a whole pixel, at the packet's finer place.
+    /// pen — at the packet's finer place, where nothing told one before.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn driven_by(self, driven: Option<Driven>) -> Self {
-        let whole = self.x.fract() == 0.0 && self.y.fract() == 0.0;
-        let finer = driven.and_then(|driven| driven.place).filter(|_| whole);
+        let told = self.placed == Placed::Finer;
+        let finer = driven.and_then(|driven| driven.place).filter(|_| !told);
         let at = self.asked.map(|(x, y, _)| (x, y));
         let point = at.map_or(self, |at| self.finer(at, finer));
         Self { driven, ..point }
@@ -291,6 +313,8 @@ pub(crate) struct Book {
     /// The messages whose points did not all reach the book, by why
     /// ([`Lost`]).
     lost: [u64; LOSSES],
+    /// The points the app took, by who told their place ([`Placed`]).
+    placed: [u64; PLACERS],
 }
 
 static BOOK: Mutex<Book> = Mutex::new(Book::EMPTY);
@@ -306,6 +330,7 @@ impl Book {
         gathered: Vec::new(),
         passed: 0,
         lost: [0; LOSSES],
+        placed: [0; PLACERS],
     };
 
     /// A point of the message a Runner is handing over a point at a time:
@@ -372,5 +397,18 @@ impl Book {
     /// [`Lost`]'s order.
     pub(crate) fn lost(&self) -> [u64; LOSSES] {
         self.lost
+    }
+
+    /// Counts `points`, as the app takes them, by who told their place.
+    pub(crate) fn count_placed(&mut self, points: &[Point]) {
+        for point in points {
+            self.placed[point.placed as usize] += 1;
+        }
+    }
+
+    /// How many points the app took, by who told their place, in
+    /// [`Placed`]'s order.
+    pub(crate) fn placed(&self) -> [u64; PLACERS] {
+        self.placed
     }
 }

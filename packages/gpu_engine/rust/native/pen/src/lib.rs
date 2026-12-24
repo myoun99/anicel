@@ -321,6 +321,7 @@ pub extern "C" fn qa_pen_points_take(kind: i32, x: f64, y: f64) -> i32 {
     };
     #[cfg(windows)]
     wintab::pair(&mut points);
+    points::book().count_placed(&points);
     let count = points.len() as i32;
     *taken() = points;
     count
@@ -362,12 +363,34 @@ pub extern "C" fn qa_pen_points_passed() -> u64 {
 /// `out` is null or `room` writable `u64`s.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qa_pen_points_lost(out: *mut u64, room: usize) -> usize {
+    let lost = points::book().lost();
+    // SAFETY: the function's contract.
+    unsafe { hand_counts(&lost, out, room) }
+}
+
+/// How many points the app took, by who told their place
+/// (`points::Placed`, in its order), into `out`: the count written, at
+/// most `room`.
+///
+/// # Safety
+/// `out` is null or `room` writable `u64`s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_pen_points_placed(out: *mut u64, room: usize) -> usize {
+    let placed = points::book().placed();
+    // SAFETY: the function's contract.
+    unsafe { hand_counts(&placed, out, room) }
+}
+
+/// `counts` into `out`: how many written, at most `room`.
+///
+/// # Safety
+/// `out` is null or `room` writable `u64`s.
+unsafe fn hand_counts(counts: &[u64], out: *mut u64, room: usize) -> usize {
     if out.is_null() {
         return 0;
     }
-    let lost = points::book().lost();
-    let count = lost.len().min(room);
+    let count = counts.len().min(room);
     // SAFETY: see the function's contract.
-    unsafe { std::slice::from_raw_parts_mut(out, count) }.copy_from_slice(&lost[..count]);
+    unsafe { std::slice::from_raw_parts_mut(out, count) }.copy_from_slice(&counts[..count]);
     count
 }

@@ -1123,7 +1123,11 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     let leaning = Packet { azimuth: 900, altitude: 450, twist: 90, ..queued(time.wrapping_sub(1), 250) };
     driver.play(&script(&[Packet { x: 4 * there.x + 1, y: 4 * there.y + 2, ..leaning }]));
     wintab::drain();
+    let counted = crate::points::book().placed();
     let count = crate::qa_pen_points_take(crate::points::Kind::Mouse as i32, f64::from(far), f64::from(far));
+    let mut placed = [0; crate::points::PLACERS];
+    // SAFETY: room for each teller's count.
+    let tellers = unsafe { crate::qa_pen_points_placed(placed.as_mut_ptr(), placed.len()) };
     let mut words = [0.0; crate::points::POINT_WORDS];
     // SAFETY: room for one point.
     let read = unsafe { crate::qa_pen_points_taken(words.as_mut_ptr(), 1) };
@@ -1133,6 +1137,8 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     assert_eq!(words[6..], read_of_pen, "what the driver's packet says of the pen, as the point is read");
     let place = [f64::from(far) + 0.375, f64::from(far) + 0.625];
     assert_eq!(words[..2], place, "and where it has the pen");
+    let finer = crate::points::Placed::Finer as usize;
+    assert_eq!((tellers, placed[finer]), (placed.len(), counted[finer] + 1), "counted as the app takes it");
 }
 
 #[test]

@@ -1,7 +1,9 @@
 //! The book of the points the OS saw, and how a datum is paired with its
 //! batch, on answers worked out here.
 
-use crate::points::{Batch, Book, Driven, Kind, LOSSES, Lost, MOST_BATCHES, POINT_WORDS, Point, book};
+use crate::points::{
+    Batch, Book, Driven, Kind, LOSSES, Lost, MOST_BATCHES, PLACERS, POINT_WORDS, Placed, Point, book,
+};
 
 /// A message's batch: its points at `xs` along y 0, one microsecond apart
 /// from `from`, handed to Flutter at the last of them — of contact 1, a pen.
@@ -244,15 +246,17 @@ fn a_point_told_at_a_pixel_is_at_the_finer_place_within_a_pixel_of_it() {
     let point = at_a_pixel();
     let at = |place| {
         let finer = point.finer((110, 220), place);
-        assert_eq!(Point { x: point.x, y: point.y, ..finer }, point, "its place alone");
-        (finer.x, finer.y)
+        let whole = Point { x: point.x, y: point.y, placed: point.placed, ..finer };
+        assert_eq!(whole, point, "its place alone");
+        (finer.x, finer.y, finer.placed)
     };
-    assert_eq!(at(Some((110.25, 219.5))), (10.25, 19.5));
-    assert_eq!(at(Some((109.0, 221.0))), (9.0, 21.0), "a pixel off at most");
-    assert_eq!(at(Some((111.25, 220.0))), (10.0, 20.0), "another screen's, or a part of the tablet's");
-    assert_eq!(at(Some((110.0, 218.75))), (10.0, 20.0));
-    assert_eq!(at(Some((f64::NAN, 220.0))), (10.0, 20.0));
-    assert_eq!(at(None), (10.0, 20.0));
+    assert_eq!(at(Some((110.25, 219.5))), (10.25, 19.5, Placed::Finer));
+    assert_eq!(at(Some((109.0, 221.0))), (9.0, 21.0, Placed::Finer), "a pixel off at most");
+    // Another screen's, or a part of the tablet's.
+    assert_eq!(at(Some((111.25, 220.0))), (10.0, 20.0, Placed::Refused));
+    assert_eq!(at(Some((110.0, 218.75))), (10.0, 20.0, Placed::Refused));
+    assert_eq!(at(Some((f64::NAN, 220.0))), (10.0, 20.0, Placed::Refused));
+    assert_eq!(at(None), (10.0, 20.0, Placed::ByTheOs));
 }
 
 #[test]
@@ -268,6 +272,20 @@ fn a_point_is_at_its_packet_s_place_where_nothing_told_it_finer_before() {
     let bare = told.driven_by(packet(None));
     assert_eq!((bare.x, bare.y, bare.driven), (10.0, 20.0, packet(None)));
     assert_eq!(told.driven_by(None), told);
+    // One refused at its message is asked again of the packet heard since.
+    let refused = told.finer((110, 220), Some((300.0, 220.0)));
+    assert_eq!(refused.driven_by(packet(Some((110.5, 220.5)))).placed, Placed::Finer);
+}
+
+#[test]
+fn the_points_the_app_takes_are_counted_by_who_told_their_place() {
+    let point = at_a_pixel();
+    let by = |placed| Point { placed, ..point };
+    let mut book = Book::EMPTY;
+    assert_eq!(book.placed(), [0; PLACERS]);
+    book.count_placed(&[by(Placed::Finer), by(Placed::Refused), by(Placed::Finer), point]);
+    book.count_placed(&[by(Placed::Finer)]);
+    assert_eq!(book.placed(), [1, 3, 1], "the OS's own, the finer, the refused");
 }
 
 #[test]
