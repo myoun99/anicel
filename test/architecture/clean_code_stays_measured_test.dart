@@ -2132,7 +2132,16 @@ void main() {
   /// between them, `BrushBlendModeControl.build` lays the button the tool
   /// settings lay too, and `_CurveGraphPainter.paint` draws no line for a
   /// curve that is off.
-  const longBodies = 397;
+  ///
+  /// ⚠️397 → 398 on 2026-12-25, ONE name: `_FramePlan.anew` (76), the one
+  /// planning of a frame there is, come out of `_planned` with what it
+  /// remembers for a step to lay it again (card
+  /// a-stroke-trails-three-times-tvpaints). 🔬`clean_code_diff` against the
+  /// lane's base (`b002da5cf`) names it added and nothing gone. ⏳Down again
+  /// with the lane stacked on this one (`a-step-lays-its-plan-again`),
+  /// where the rows drawn live remember what they told by themselves, as
+  /// the holds asked do.
+  const longBodies = 398;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///

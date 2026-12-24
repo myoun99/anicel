@@ -200,10 +200,12 @@ const _ofNoEngine = <String, (int, String)>{
         '`GpuBlurs.placeAhead`), is that same bitmap: made with no engine',
   ),
   'set._set': (
-    1,
+    2,
     'a row\'s tiles are the page and slot of each, in memory '
         '(`GpuTileSet`, rust kernels/composite `Named`): made with no '
-        'engine — a plan that lays them is run on its own engine\'s pool',
+        'engine — a plan that lays them (`GpuPlan.lays`), or lays them in '
+        'place of another\'s (`GpuPlan.again`), is run on its own '
+        'engine\'s pool',
   ),
   'faces._faces': (
     3,
