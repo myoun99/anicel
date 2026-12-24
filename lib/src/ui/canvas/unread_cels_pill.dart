@@ -7,11 +7,9 @@ import '../../models/canvas_size.dart';
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../dialogs/unread_cel_window.dart';
 import '../editor_session_manager.dart';
-import '../input/control_press_claim.dart';
 import '../told_outside_the_build.dart';
 import '../text/app_strings.dart';
-import '../widgets/app_icon_button.dart';
-import 'canvas_capsule.dart';
+import 'canvas_warning_pill.dart';
 
 /// The warning the canvas wears while a cel of the frame it stands on
 /// could not be read ([LayerStack.celsThatCannotBeReadAt] — the cels whose
@@ -112,8 +110,8 @@ class _UnreadCelsPillState extends State<UnreadCelsPill> {
   }
 }
 
-/// 「읽지 못한 그림 n」 of [cels] on a pill of the canvas's ([CanvasBarPill],
-/// the transform box's look) — nothing while there are none; pressed, the
+/// 「읽지 못한 그림 n」 of [cels] on the canvas's warning pill
+/// ([CanvasWarningPill]) — nothing while there are none; pressed, the
 /// window of such pictures lists them, named as it names them
 /// ([UnreadPictures.nameOf]), and says why.
 ///
@@ -141,37 +139,14 @@ class UnreadPicturesPill extends StatelessWidget {
     if (cels.isEmpty) {
       return const SizedBox.shrink();
     }
-    void open() => _listThem(context);
     final words = AppText.strings.unreadCelsOnTheCanvasTemplate.replaceAll(
       '{count}',
       '${cels.length}',
     );
-    // A press on its rim is the pill's too, as the verbs' pills have it
-    // (`CanvasTargetPill`).
-    return ControlPressClaim(
-      onPressed: null,
-      child: CanvasBarPill(
-        keyValue: 'unread-cels-pill',
-        children: [
-          AppIconButton(
-            keyValue: 'unread-cels-pill-list',
-            tooltip: words,
-            icon: const Icon(Icons.error_outline),
-            onPressed: open,
-          ),
-          ControlPressClaim(
-            onPressed: open,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Text(
-                words,
-                key: const ValueKey<String>('unread-cels-pill-words'),
-                style: const TextStyle(fontSize: 12),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return CanvasWarningPill(
+      name: 'unread-cels-pill',
+      words: words,
+      onOpen: () => _listThem(context),
     );
   }
 

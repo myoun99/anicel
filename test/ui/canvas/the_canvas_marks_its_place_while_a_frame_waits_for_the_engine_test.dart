@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/media/viewer_page_loading.dart';
 import 'package:anicel/src/ui/playback/frame_wait_mark.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../../helpers/the_apps_engine_let_go.dart';
 
@@ -136,6 +137,51 @@ void main() {
     place.says(another, waits: false);
     await theMarkFollows(tester);
     expect(theMark, findsNothing);
+  });
+
+  testWidgets('a place says the frames shown in it that the device refused, '
+      'each while its view stands on it', (tester) async {
+    late FramesWaiting place;
+    await tester.pumpWidget(
+      FrameWaitPlace(
+        child: Builder(
+          builder: (context) {
+            place = FrameWaitPlace.of(context)!;
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+    var told = 0;
+    place.refused.addListener(() => told += 1);
+    RefusedFrame by(String why) => (why: GpuRefused(why), again: () {});
+    final (one, another) = (Object(), Object());
+    final (first, second) = (by('one'), by('another'));
+
+    place
+      ..saysRefused(one, first)
+      ..saysRefused(another, second);
+    expect(told, 0, reason: 'heard after the frame it is said in');
+    await tester.pump();
+    expect(told, 1);
+    expect(place.refused.value, [first, second]);
+
+    // Said again at every paint: the same refusal is no news.
+    place.saysRefused(one, first);
+    await tester.pump();
+    expect(told, 1);
+    // Refused anew, it is — what asks again is the last one's.
+    final anew = by('one');
+    place.saysRefused(one, anew);
+    await tester.pump();
+    expect(place.refused.value, [anew, second]);
+
+    place.saysRefused(one, null);
+    await tester.pump();
+    expect(place.refused.value, [second]);
+    place.saysRefused(another, null);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull, reason: 'gone as it was told');
   });
 
   // The canvas panel's shell seats the mark wherever it lies — a conte

@@ -1326,7 +1326,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         context,
         windowKey: const ValueKey<String>('gpu-refused-notice'),
         title: AppText.strings.commonNotice,
-        message: AppText.strings.gpuRefusedNotice,
+        message: switch (EngineRefusals.toldOf) {
+          RefusalTold.aJob => AppText.strings.gpuRefusedNotice,
+          RefusalTold.tooLarge => AppText.strings.gpuTooLargeNotice,
+        },
       ),
     );
   }

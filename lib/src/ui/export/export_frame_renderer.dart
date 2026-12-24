@@ -373,7 +373,8 @@ class ExportFrameRenderer {
   ///
   /// ⚠️Once per frame a caller asked for — a transition's two cuts are one
   /// frame, and the cut picture inside a video frame starts none
-  /// ([_cutPicture]).
+  /// ([_cutPicture]), nor does what goes out in a refused one's place
+  /// ([bareFilmFrame]).
   void _startFrame() {
     _pictures.orNull?.nextFrame();
     _drawn.orNull?.nextFrame();
@@ -1679,6 +1680,30 @@ class ExportFrameRenderer {
     };
   }
 
+  /// The frame [filmFrame] makes of [task], with nothing of its cuts on it:
+  /// the ground alone, as in a gap — what a film shows in the place of a
+  /// frame the graphics device refused (`RefusedFramesOfARun`). ⛔Never one
+  /// frame fewer: the film would run short, and its sound ahead of it.
+  Future<GpuShown> bareFilmFrame(
+    ExportFrameTask task,
+    ExportSizeMode mode, {
+    required bool preserveAlpha,
+  }) => _gapFrame(
+    switch (mode) {
+      ExportSizeMode.camera => session.camera.cameraFrameSize,
+      ExportSizeMode.canvas => task.cut.canvasSize,
+    },
+    _backdropGround(preserveAlpha: preserveAlpha),
+  );
+
+  Future<GpuShown> _gapFrame(CanvasSize size, ui.Color? ground) =>
+      _frameOf<_GapFrame>(
+        (size: size, ground: ground),
+        width: size.width,
+        height: size.height,
+        lay: _layGapFrame,
+      );
+
   /// The CANVAS-size video frame of [task] ([renderVideoFrame]): the
   /// backdrop in a gap, a transition's cuts mixed in their shared space, or
   /// the cut's own picture under its one-sided screens.
@@ -1693,13 +1718,7 @@ class ExportFrameRenderer {
       // A leading-gap frame: nothing plays — the BACKDROP (R3b), exactly
       // what playback shows in the gap. Opaque codecs bake the floor; an
       // alpha master keeps the gap transparent.
-      final size = outputSize ?? task.cut.canvasSize;
-      return _frameOf<_GapFrame>(
-        (size: size, ground: ground),
-        width: size.width,
-        height: size.height,
-        lay: _layGapFrame,
-      );
+      return _gapFrame(outputSize ?? task.cut.canvasSize, ground);
     }
     if (shared != null) {
       return _canvasSpaceTransitionFrame(

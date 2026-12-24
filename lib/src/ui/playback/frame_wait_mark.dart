@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../../core/once_a_microtask.dart';
 import '../../native/app_kernels_ahead.dart';
@@ -98,14 +100,24 @@ class FrameWaitMark extends StatelessWidget {
   }
 }
 
-/// The views of one place whose frame waits for the engine
-/// ([FrameWaitPlace]).
+/// A frame a place shows that the graphics device refused, its device
+/// standing: [why], and what asks for it [again].
+typedef RefusedFrame = ({GpuRefused why, void Function() again});
+
+/// The views of one place whose frame waits for the engine, or that it
+/// refused ([FrameWaitPlace]).
 class FramesWaiting {
   FramesWaiting._();
 
   final Set<Object> _views = Set.identity();
   final ValueNotifier<bool> _any = ValueNotifier(false);
   bool _gone = false;
+
+  /// The frames shown in this place that the graphics device refused — what
+  /// the canvas's warning says (`RefusedFramePill`).
+  ValueListenable<List<RefusedFrame>> get refused => _refused;
+  final Map<Object, RefusedFrame> _refusedOf = Map.identity();
+  final ValueNotifier<List<RefusedFrame>> _refused = ValueNotifier(const []);
 
   /// [view] says whether its frame [waits].
   ///
@@ -119,6 +131,26 @@ class FramesWaiting {
     }
   }
 
+  /// [view] says the frame it stands on, where the device [refused] it —
+  /// null where it did not. Heard as [says] is.
+  void saysRefused(Object view, RefusedFrame? refused) {
+    if (identical(_refusedOf[view]?.why, refused?.why)) {
+      return;
+    }
+    if (refused == null) {
+      _refusedOf.remove(view);
+    } else {
+      _refusedOf[view] = refused;
+    }
+    _refusedWord.ask();
+  }
+
+  late final _refusedWord = OnceAMicrotask(() {
+    if (!_gone) {
+      _refused.value = [..._refusedOf.values];
+    }
+  });
+
   late final _word = OnceAMicrotask(() {
     if (!_gone) {
       _any.value = _views.isNotEmpty;
@@ -128,5 +160,6 @@ class FramesWaiting {
   void _dispose() {
     _gone = true;
     _any.dispose();
+    _refused.dispose();
   }
 }

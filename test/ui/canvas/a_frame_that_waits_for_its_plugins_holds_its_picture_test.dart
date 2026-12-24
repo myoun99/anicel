@@ -47,7 +47,7 @@ import 'package:anicel/src/ui/widgets/still_raster.dart' show TickSceneLayer;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuComposite, debugKernelsCompiledHere;
+    show GpuComposite, GpuRefused, debugKernelsCompiledHere;
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_canvas_whose_frame_is_told.dart';
@@ -1961,6 +1961,38 @@ void main() {
     expect(tester.takeException(), same(failure));
     expect(tester.takeException(), isNull, reason: 'said once');
     expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // 🚨Card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas:
+  // 「알림이 한 번 뜬 뒤로는 앱이 말없이 앞 그림에 멈춘다」. ⚠️Its making is
+  // its own here: under the app a warmer makes the frame too, and notes it.
+  testWidgets('a cut parked on whose picture the graphics device refused says '
+      'so in its place, by why, for as long as it stands there', (
+    tester,
+  ) async {
+    final refused = GpuRefused('a job too large');
+    final store = StoreWhoseLaysThrow(refused);
+    await itsToolsOpen(tester, store);
+    final screen = GlobalKey();
+    await standOn(tester, screen, parkedOn, laidBy: store, parked: true);
+    final place = FrameWaitPlace.of(
+      tester.element(find.byType(FramePictureView)),
+    )!;
+
+    expect(
+      await settleAsync(tester, () => place.refused.value.isNotEmpty),
+      isTrue,
+    );
+    expect(place.refused.value.single.why, same(refused));
+    expect(tester.takeException(), same(refused));
+
+    // The place stays; its frame goes.
+    await tester.pumpWidget(
+      onAScreen(screen, size: viewSize, under: under, view: const SizedBox()),
+    );
+    await tester.pump();
+    expect(place.refused.value, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 

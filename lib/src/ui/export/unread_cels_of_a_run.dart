@@ -112,13 +112,15 @@ class UnreadCelsOfARun {
   }
 }
 
-/// A run's way past its pictures that would not read, handed to what draws
-/// one of its files with a renderer of its own (`writeFrameImage`): the
-/// cels that renderer leaves out ([UnreadCelsOfARun.leftOut]), and its
-/// render made again past them ([UnreadCelsOfARun.past]).
-typedef PastUnreadCels = ({
+/// A run's way past what stops a render, handed to what draws one of its
+/// files with a renderer of its own (`writeFrameImage`): the cels that
+/// renderer leaves out ([UnreadCelsOfARun.leftOut]), and its render made
+/// again past them ([UnreadCelsOfARun.past]) and past a refusal of the
+/// graphics device — null where the file goes unwritten for one
+/// (`RefusedFramesOfARun.past`).
+typedef PastWhatStopsARun = ({
   Set<BrushFrameKey> leaveOut,
-  Future<GpuShown> Function(Future<GpuShown> Function() render) past,
+  Future<GpuShown?> Function(Future<GpuShown?> Function() render) past,
 });
 
 /// [cel] of [cut] as the window of a picture that would not read names it

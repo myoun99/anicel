@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart'
     show Listenable, ValueNotifier, visibleForTesting;
 
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
+
 import '../../core/lru.dart';
 import '../../core/once_a_microtask.dart';
 import '../../core/tree_nodes.dart';
@@ -452,9 +454,11 @@ class FramePictures implements PlaybackPictures {
   /// 12-19 06:48, a release — the file let go, the cel read two seconds on,
   /// and the frame stood on white paper still at 33 s, till another was
   /// stepped to (2/2).
-  final Lru<FramePictureKey, List<BrushFrameKey>> _gaveNothing = Lru(
-    entryCap: () => 256,
-  );
+  ///
+  /// And with the graphics device's refusal, where that is what threw
+  /// ([refusalAt]).
+  final Lru<FramePictureKey, ({List<BrushFrameKey> cels, GpuRefused? refused})>
+  _gaveNothing = Lru(entryCap: () => 256);
 
   /// 🚨★WHAT THE CHAINS OF A FRAME A CANVAS STANDS ON PUT
   /// ([EngineChainHolds]; card paint-walk-redoes-the-same-work-each-step,
@@ -948,6 +952,23 @@ class FramePictures implements PlaybackPictures {
   /// to come.
   bool gaveUpAt(FramePictureKey key) => _stateAt(key) == PictureState.gaveUp;
 
+  /// Why the graphics device, standing, would not make [key]'s frame, which
+  /// was given up on for it ([gaveUpAt]) — null where it was given up on
+  /// for anything else, or not at all.
+  ///
+  /// What a canvas standing on such a frame says (`RefusedFramePill`): the
+  /// app has nothing of it to draw, and asks for no more of it by itself.
+  GpuRefused? refusalAt(FramePictureKey key) =>
+      gaveUpAt(key) ? _gaveNothing.peek(key)?.refused : null;
+
+  /// Forgets that the making of [key]'s frame threw, so that what stands on
+  /// it asks for it again ([givenUpMoved]).
+  void letBe(FramePictureKey key) {
+    if (_gaveNothing.take(key) != null) {
+      _gaveUpTold.ask();
+    }
+  }
+
   /// Whether [key]'s frame's picture is still to come — not there, nor
   /// given up on: what a move waits for (`StandsWithItsPicture`), and a
   /// canvas stands bare for in another cut (`FramePictureView`).
@@ -975,10 +996,9 @@ class FramePictures implements PlaybackPictures {
   /// Whether a making of [key]'s frame threw ([_gaveNothing]), and no cel it
   /// threw without came to read since.
   bool _isGivenUpOn(FramePictureKey key) {
-    final refused = _gaveNothing.peek(key);
-    return refused != null &&
-        (refused.isEmpty ||
-            refused.any(layerImages.frameStore.isRefusedThisMoment));
+    final cels = _gaveNothing.peek(key)?.cels;
+    return cels != null &&
+        (cels.isEmpty || cels.any(layerImages.frameStore.isRefusedThisMoment));
   }
 
   /// A cel came to be refused, or reads again: a frame given up on may be
@@ -1022,9 +1042,9 @@ class FramePictures implements PlaybackPictures {
   /// ⚠️Not where the frame is there: a cel's throw is handed on once the
   /// frame is laid without it ([make]), and the picture laid is no failure.
   @override
-  void noteFailure(DemandedPicture picture) {
+  void noteFailure(DemandedPicture picture, {Object? error}) {
     final stood = _standing(picture);
-    noteFailureAt(stood.key, cels: stood.cels.drawn);
+    noteFailureAt(stood.key, cels: stood.cels.drawn, error: error);
   }
 
   /// [noteFailure] of the frame under [key], which draws [cels]: as a screen
@@ -1032,11 +1052,13 @@ class FramePictures implements PlaybackPictures {
   void noteFailureAt(
     FramePictureKey key, {
     required Iterable<BrushFrameKey> cels,
+    Object? error,
   }) {
     if (!_isThere(key)) {
-      _gaveNothing.keep(key, [
-        ...cels.where(layerImages.frameStore.isRefusedThisMoment),
-      ]);
+      _gaveNothing.keep(key, (
+        cels: [...cels.where(layerImages.frameStore.isRefusedThisMoment)],
+        refused: error is GpuRefused && error.ofTheJobItself ? error : null,
+      ));
       _gaveUpTold.ask();
     }
   }
@@ -1061,8 +1083,9 @@ class FramePictures implements PlaybackPictures {
 
   /// Bumped once a making given up on is noted, or is let be again: all of
   /// them with their engine ([letGoWithTheirEngine]), or one as a cel of it
-  /// reads ([_isGivenUpOn]) — what a screen standing on such a frame asks
-  /// for it again at (`FramePictureView`).
+  /// reads ([_isGivenUpOn]) or the person asks for it ([letBe]) — what a
+  /// screen standing on such a frame asks for it again at
+  /// (`FramePictureView`).
   Listenable get givenUpMoved => _gaveUp;
   final ValueNotifier<int> _gaveUp = ValueNotifier<int>(0);
   late final _gaveUpTold = OnceAMicrotask(() => _gaveUp.value += 1);

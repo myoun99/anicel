@@ -6,7 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused, GpuShown;
 
 import '../../core/path_names.dart';
 import '../../core/set_toggle.dart';
@@ -39,6 +39,7 @@ import '../../services/persistence/session_scratch.dart';
 import '../editor_session_manager.dart';
 import '../frame_shots.dart' show pictureOfLaid;
 import '../panel_pictures.dart';
+import '../text/place_lines.dart' show cutNameWritten;
 import '../../models/export_overrides.dart';
 import '../../models/held_blocks.dart' show FrameSpan;
 import '../../models/layer.dart';
@@ -130,9 +131,11 @@ import '../widgets/app_window.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/display_settings_section.dart' show CameraLookRow;
 import '../dialogs/folder_pick_flow.dart';
+import '../dialogs/refused_frame_window.dart';
 import '../dialogs/unread_cel_window.dart'
     show askOfAnUnreadCel, unreadCelWhyWords;
 import 'tdts_handed_over.dart';
+import 'refused_frames_of_a_run.dart';
 import 'unread_cels_of_a_run.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
@@ -314,6 +317,20 @@ class ExportDialogState extends State<ExportDialog> {
   /// [UnreadCelsOfARun.leftOut], and every file of it is drawn past them
   /// ([_pastUnread]). A new one each run: the next asks again (-Q2).
   UnreadCelsOfARun _unread = UnreadCelsOfARun();
+
+  /// The frames of the run under way the graphics device refused, as
+  /// [_unread] is of the pictures that would not read ([_pastRefused]).
+  RefusedFramesOfARun _refused = RefusedFramesOfARun();
+
+  /// What a run met and was told to leave out is its own (-Q2): each run —
+  /// Export's, a queue's — starts with none.
+  ///
+  /// ↩️A queue went on with the last run's: what that had been told to
+  /// leave out went out of the queue's files too, unasked.
+  void _leaveOutNothing() {
+    _unread = UnreadCelsOfARun();
+    _refused = RefusedFramesOfARun();
+  }
 
   /// The pictures the files of the run under way go without, as the person
   /// said of them ([UnreadCelsOfARun.leftOut]) — none between runs: a
@@ -1653,15 +1670,28 @@ class ExportDialogState extends State<ExportDialog> {
           continue;
         }
         _sheetPartsMade += 1;
-        await take(
-          key,
-          await panels.frame(
-            cut,
-            picture.pictureFrame,
-            width: contePictureRenderWidth(picture, page.metrics, width),
-            region: picture.canvasRegion,
-          ),
+        Future<GpuShown?> made() => panels.frame(
+          cut,
+          picture.pictureFrame,
+          width: contePictureRenderWidth(picture, page.metrics, width),
+          region: picture.canvasRegion,
         );
+        // A panel the graphics device refuses is left blank on its page, the
+        // book's others as they are. ⛔Asked of a run alone: a preview says
+        // it on the panel (`ExportPreviewPanel`).
+        final frame = _isExporting
+            ? await _pastRefused(
+                made,
+                place: (
+                  of: cutNameWritten(cut.name),
+                  frame: picture.pictureFrame,
+                ),
+                without: () async => null,
+              )
+            : await made();
+        if (frame != null) {
+          await take(key, frame);
+        }
       }
     }
   }
@@ -2532,7 +2562,7 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   Future<void> _runGuarded(Future<String> Function() run) async {
-    _unread = UnreadCelsOfARun();
+    _leaveOutNothing();
     setState(() {
       _isExporting = true;
       _cancelRequested = false;
@@ -2544,7 +2574,9 @@ class ExportDialogState extends State<ExportDialog> {
       }
     } on Object catch (error) {
       if (mounted) {
-        setState(() => _statusMessage = AppText.strings.exFailed(error));
+        setState(
+          () => _statusMessage = AppText.strings.exFailed(_saidOf(error)),
+        );
       }
     } finally {
       if (mounted) {
@@ -2554,6 +2586,11 @@ class ExportDialogState extends State<ExportDialog> {
       }
     }
   }
+
+  /// What ended a run, as the window says it: the error's own words — but a
+  /// refusal of the graphics device, whose words are the engine's.
+  static Object _saidOf(Object error) =>
+      error is GpuRefused ? refusedFrameWhyWords(error) : error;
 
   /// What the files of the run just ended left out of them ([_leftOut]),
   /// in the notice a reader of a file says what it could not bring in —
@@ -2565,6 +2602,7 @@ class ExportDialogState extends State<ExportDialog> {
       ..._leftOut,
       // The pictures the person said to go on without (-Q1).
       ..._unread.leftOutSaid(_session.unreadPictures),
+      ..._refused.leftOutSaid(_session.framePlaceLabel),
     ];
     _leftOut.clear();
     unawaited(showWhatTheFileLeftOut(context, leftOut));
@@ -2595,6 +2633,39 @@ class ExportDialogState extends State<ExportDialog> {
     // sheet's (`EditorSessionManager.unreadPictures`).
     readAgain: _session.unreadPictures.readAgain,
   );
+
+  /// 🚨[render], a frame or a file of the run under way, drawn past each
+  /// picture that would not read ([_pastUnread]) and past the graphics
+  /// device's refusal of it ([RefusedFramesOfARun.past]): the window over
+  /// this one asks — 다시 그리기, or 뺀 채로 내보내기, [without] going out in
+  /// the place of [place].
+  Future<T> _pastRefused<T>(
+    Future<T> Function() render, {
+    required RefusedPlace place,
+    required Future<T> Function() without,
+  }) => _refused.past(
+    () => _pastUnread(render),
+    place: place,
+    without: without,
+    ask: (why, ways) async {
+      if (mounted) {
+        await askOfARefusedFrame(
+          context,
+          why: why,
+          what: [
+            refusedPlaceLine(
+              place.of,
+              from: place.frame,
+              to: place.frame,
+              framePlace: _session.framePlaceLabel,
+            ),
+          ],
+          ways: ways,
+        );
+      }
+    },
+  );
+
 
   /// [run] where the destination sends it: into [_location] — its lone file
   /// at the place it was asked ([_placedFile]) — or, handing over, into
@@ -2940,6 +3011,7 @@ class ExportDialogState extends State<ExportDialog> {
       return;
     }
     final setup = _setupNow();
+    _leaveOutNothing();
     setState(() {
       _isExporting = true;
       _cancelRequested = false;
@@ -3100,8 +3172,10 @@ class ExportDialogState extends State<ExportDialog> {
       // window's alone now (`homeFolded`).
       _queue.update(
         job.id,
-        (current) =>
-            current.copyWith(status: ExportJobStatus.failed, message: '$error'),
+        (current) => current.copyWith(
+          status: ExportJobStatus.failed,
+          message: '${_saidOf(error)}',
+        ),
       );
       return ExportJobStatus.failed;
     } finally {
@@ -3140,6 +3214,7 @@ class ExportDialogState extends State<ExportDialog> {
     required String Function(int index) fileNameFor,
     required _Tally says,
     ExportImageEncoder? Function(int index)? encoderFor,
+    RefusedPlace Function(int index)? placeOf,
     List<_AfterFile> thenWrite = const [],
   }) async {
     final files = count + thenWrite.length;
@@ -3158,7 +3233,11 @@ class ExportDialogState extends State<ExportDialog> {
     final steps = thenWrite.fold(count, (sum, file) => sum + file.steps);
     final summary = await _exportService.exportImages(
       count: count,
-      renderImage: (index) => _pastUnread(() => renderImage(index)),
+      renderImage: (index) => _pastRefused(
+        () => renderImage(index),
+        place: placeOf?.call(index) ?? (of: fileNameFor(index), frame: null),
+        without: () async => null,
+      ),
       fileNameFor: placedName == null ? fileNameFor : (_) => placedName,
       directoryPath: _outputDirectory,
       encoderFor: encoderFor,
@@ -3466,7 +3545,15 @@ class ExportDialogState extends State<ExportDialog> {
     try {
       return await widget.videoExportService.exportVideo(
         count: plan.length,
-        renderFrame: (index) => _pastUnread(() => run.frame(index)),
+        renderFrame: (index) => _pastRefused(
+          () => run.frame(index),
+          place: refusedPlaceOf(plan[index]),
+          without: () => renderer.bareFilmFrame(
+            plan[index],
+            sizeMode,
+            preserveAlpha: alphaVideo,
+          ),
+        ),
         outputFilePath: path,
         frameRate: _session.projectSettings.projectFrameRate,
         audioMixPath: audioMixPath,
@@ -3630,6 +3717,7 @@ class ExportDialogState extends State<ExportDialog> {
       return await _runImageExport(
         count: plan.length,
         renderImage: run.frame,
+        placeOf: (index) => refusedPlaceOf(plan[index]),
         fileNameFor: _sequenceFileNameFor,
         encoderFor: (_) => encoder,
         says: _Tally.frames,
@@ -3662,7 +3750,14 @@ class ExportDialogState extends State<ExportDialog> {
         onLeftOut: _leftOut.addAll,
       ),
       guideInk: guideColorOf(context),
-      unread: (leaveOut: _unread.leftOut, past: _pastUnread),
+      run: (
+        leaveOut: _unread.leftOut,
+        past: (render) => _pastRefused(
+          render,
+          place: refusedPlaceOf(task),
+          without: () async => null,
+        ),
+      ),
     );
     return written
         ? AppText.strings.exDoneFile(fileName)

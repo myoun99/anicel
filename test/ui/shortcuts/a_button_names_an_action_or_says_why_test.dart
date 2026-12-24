@@ -207,9 +207,10 @@ const ledger = <String, Why>{
   // A panel's ⋮ on its sill (I-212): it opens the panel's settings and
   // runs nothing.
   'panels/panel_sill.dart | keyValue': Why.aSecondLevel,
-  // The canvas's warning of pictures that would not read: it opens the
-  // window that lists them and runs nothing.
-  "canvas/unread_cels_pill.dart | 'unread-cels-pill-list'": Why.aSecondLevel,
+  // The canvas's warnings — of pictures that would not read, of a frame
+  // that was refused: each opens the window that says the rest and runs
+  // nothing.
+  "canvas/canvas_warning_pill.dart | '\$name-list'": Why.aSecondLevel,
 
   // ── IN A WINDOW ─────────────────────────────────────────────────────
   "brush/brush_tip_picker.dart | 'brush-tip-delete'": Why.inAWindow,

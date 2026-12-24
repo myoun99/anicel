@@ -272,7 +272,7 @@ final class _CanvasFrames {
       .then<void>(
         (_) {},
         onError: (Object error, StackTrace stack) {
-          pictures.noteFailure(picture);
+          pictures.noteFailure(picture, error: error);
           reportPictureFailure(
             error,
             stack,

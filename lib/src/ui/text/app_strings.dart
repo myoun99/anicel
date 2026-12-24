@@ -947,6 +947,23 @@ enum AppStrings {
   /// (`EngineRefusals`, gpu-canonical-store-Q14).
   String get gpuRefusedNotice => _s('gpuRefusedNotice');
 
+  /// … and what it says where what was refused is a job past what the
+  /// graphics card takes at once (`RefusalTold.tooLarge`): no restart helps
+  /// it. The window of a refused frame says it as its why.
+  String get gpuTooLargeNotice => _s('gpuTooLargeNotice');
+
+  /// The window of a frame the graphics card refused
+  /// (`refused_frame_window.dart`): its title, what it lists — the words of
+  /// the canvas's pill too —, why where nothing more is known, and its ways.
+  String get refusedFrameTitle => _s('refusedFrameTitle');
+  String get refusedFrameHeading => _s('refusedFrameHeading');
+  String get refusedFrameWhy => _s('refusedFrameWhy');
+  String get refusedFrameDrawAgain => _s('refusedFrameDrawAgain');
+  String get refusedFrameDrawAgainTip => _s('refusedFrameDrawAgainTip');
+  String get refusedFrameDrawAgainToExport =>
+      _s('refusedFrameDrawAgainToExport');
+  String get refusedFrameLeaveOutTip => _s('refusedFrameLeaveOutTip');
+
   /// The window a cel whose picture would not read opens
   /// (`unread_cel_window.dart`): its title, the fold over WHAT would not
   /// read, and WHY — the file it is kept in, gone or not reading.
@@ -3682,6 +3699,26 @@ enum AppStrings {
     'gpuRefusedNotice':
         'The graphics card could not complete an operation. What you just '
         'did may not have been applied. Save, then restart the program.',
+    'gpuTooLargeNotice':
+        'An effect or a drawing asks for more than this graphics card can '
+        "draw at once, so it was not drawn. Lower the effect's value and it "
+        'is drawn again.',
+    'refusedFrameTitle': 'Could not draw a frame',
+    'refusedFrameHeading': 'Frame not drawn',
+    'refusedFrameWhy':
+        'The graphics card could not draw this frame. It may be short of '
+        'memory.',
+    'refusedFrameDrawAgain': 'Draw again',
+    'refusedFrameDrawAgainTip':
+        'Nothing is lost. The frame is drawn again; if it cannot be, the '
+        'warning stays.',
+    'refusedFrameDrawAgainToExport':
+        'Nothing is lost. If it can be drawn, the export goes on with it; if '
+        'not, this window asks again.',
+    'refusedFrameLeaveOutTip':
+        'The export goes on without this frame, and says what was left out '
+        'when it ends. In a film its place is an empty picture. The project '
+        'stays as it is.',
     'gpuStartedAgainNotice':
         'The graphics card restarted. You can keep working. The stroke you '
         'were drawing may not have been applied.',
@@ -5645,6 +5682,17 @@ enum AppStrings {
         'この絵を除いたまま書き出しを続け、終わったら抜けたものを知らせます。プロジェクトの絵はそのままです。',
     'gpuRefusedNotice':
         'グラフィックカードが処理を完了できませんでした。直前の操作が反映されていない可能性があります。保存してからプログラムを再起動してください。',
+    'gpuTooLargeNotice':
+        'エフェクトか絵が、このグラフィックカードが一度に描ける大きさを超えているため、描けませんでした。エフェクトの値を下げればまた描かれます。',
+    'refusedFrameTitle': 'フレームを描けませんでした',
+    'refusedFrameHeading': '描けなかったフレーム',
+    'refusedFrameWhy': 'グラフィックカードがこのフレームを描けませんでした。メモリが足りない可能性があります。',
+    'refusedFrameDrawAgain': '描き直す',
+    'refusedFrameDrawAgainTip': '失うものはありません。このフレームをもう一度描きます。描けなければ警告は残ります。',
+    'refusedFrameDrawAgainToExport':
+        '失うものはありません。描ければそのフレームを入れて書き出しを続けます。描けなければもう一度尋ねます。',
+    'refusedFrameLeaveOutTip':
+        'このフレームを除いたまま書き出しを続け、終わったら抜けたものを知らせます。動画ではその位置が何もない画面になります。プロジェクトはそのままです。',
     'gpuStartedAgainNotice':
         'グラフィックカードが再起動しました。そのまま作業を続けられます。'
         '描いていたストロークは反映されていない可能性があります。',
@@ -6820,6 +6868,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}: 絵を読めませんでした — {detail}',
     'importWarning.fileUnreadable': '{file}: ファイルを読めませんでした — {detail}',
     'importWarning.celLeftOutUnread': '{place}: 読めなかったため除きました',
+    'importWarning.frameLeftOutRefused': '{place}: グラフィックカードが描けなかったため除きました',
     'importWarning.psdBitDepth': '{depth}ビットのドキュメントを8ビットに落としました。',
     'importWarning.psdVectorMask': '{name}: ベクターマスクを無視しました。',
     'importWarning.psdComposite': '合成画像の圧縮形式 {compression} には対応していません — 飛ばしました。',
@@ -8435,6 +8484,18 @@ enum AppStrings {
     'unreadCelLeaveOutTip': '이 그림을 뺀 채로 내보내기를 이어 가고, 끝나면 빠진 것을 알립니다. 프로젝트의 그림은 그대로입니다.',
     'gpuRefusedNotice':
         '그래픽 장치가 작업을 처리하지 못했습니다. 방금 한 작업이 반영되지 않았을 수 있습니다. 저장한 뒤 앱을 다시 시작해 주세요.',
+    'gpuTooLargeNotice':
+        '이펙트나 그림이 이 그래픽 장치가 한 번에 그릴 수 있는 크기를 넘어서 그리지 못했습니다. 이펙트의 값을 줄이면 다시 그려집니다.',
+    'refusedFrameTitle': '프레임을 그리지 못했습니다',
+    'refusedFrameHeading': '그리지 못한 프레임',
+    'refusedFrameWhy': '그래픽 장치가 이 프레임을 그리지 못했습니다. 메모리가 모자랄 수 있습니다.',
+    'refusedFrameDrawAgain': '다시 그리기',
+    'refusedFrameDrawAgainTip':
+        '잃는 것은 없습니다. 이 프레임을 다시 그려 봅니다. 안 그려지면 경고가 남습니다.',
+    'refusedFrameDrawAgainToExport':
+        '잃는 것은 없습니다. 그려지면 그 프레임을 넣어 내보내기를 이어 갑니다. 안 그려지면 다시 묻습니다.',
+    'refusedFrameLeaveOutTip':
+        '이 프레임을 뺀 채로 내보내기를 이어 가고, 끝나면 빠진 것을 알립니다. 영상에서는 그 자리가 빈 화면입니다. 프로젝트는 그대로입니다.',
     // 🗣️유저 2026-11-11 (a-lost-gpu-device-keeps-the-unsaved-tiles-Q1):
     // 「그래픽 장치가 다시 시작되었다고 알린다」 · 「그래픽장치가 왜
     // 다시시작되었는지는 알수있게. 사용자는 앱 원인인지 다른건지 모르니까
@@ -9622,6 +9683,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}: 그림을 읽지 못했습니다 — {detail}',
     'importWarning.fileUnreadable': '{file}: 파일을 읽지 못했습니다 — {detail}',
     'importWarning.celLeftOutUnread': '{place}: 읽지 못해 뺐습니다',
+    'importWarning.frameLeftOutRefused': '{place}: 그래픽 장치가 그리지 못해 뺐습니다',
     'importWarning.psdBitDepth': '{depth}비트 문서를 8비트로 낮췄습니다.',
     'importWarning.psdVectorMask': '{name}: 벡터 마스크를 무시했습니다.',
     'importWarning.psdComposite': '합성 이미지의 압축 방식 {compression} 은(는) 지원하지 않습니다 — 건너뛰었습니다.',
@@ -11325,6 +11387,25 @@ enum AppStrings {
         "La carte graphique n'a pas pu terminer une opération. Ce que vous "
         "venez de faire n'a peut-être pas été appliqué. Enregistrez, puis "
         'redémarrez le programme.',
+    'gpuTooLargeNotice':
+        'Un effet ou un dessin demande plus que cette carte graphique ne peut '
+        "dessiner d'un coup : il n'a pas été dessiné. Baissez la valeur de "
+        "l'effet et il se dessine à nouveau.",
+    'refusedFrameTitle': "Une image n'a pas pu être dessinée",
+    'refusedFrameHeading': 'Image non dessinée',
+    'refusedFrameWhy':
+        "La carte graphique n'a pas pu dessiner cette image. Elle manque "
+        'peut-être de mémoire.',
+    'refusedFrameDrawAgain': 'Redessiner',
+    'refusedFrameDrawAgainTip':
+        "Rien n'est perdu. L'image est redessinée ; si c'est impossible, "
+        "l'avertissement reste.",
+    'refusedFrameDrawAgainToExport':
+        "Rien n'est perdu. Si elle peut être dessinée, l'export continue avec "
+        'elle ; sinon, cette fenêtre redemande.',
+    'refusedFrameLeaveOutTip':
+        "L'export continue sans cette image et dit, à la fin, ce qui manque. "
+        'Dans un film, sa place est une image vide. Le projet reste tel quel.',
     'gpuStartedAgainNotice':
         'La carte graphique a redémarré. Vous pouvez continuer à travailler. '
         "Le trait que vous étiez en train de dessiner n'a peut-être pas été "
@@ -12548,6 +12629,8 @@ enum AppStrings {
         '{file} : impossible de lire le fichier — {detail}',
     'importWarning.celLeftOutUnread':
         '{place} : laissé de côté — le dessin ne se lisait pas',
+    'importWarning.frameLeftOutRefused':
+        '{place} : laissé de côté — la carte graphique n\'a pas pu le dessiner',
     'importWarning.psdBitDepth': 'Document {depth} bits ramené à 8 bits.',
     'importWarning.psdVectorMask': '{name} : masque vectoriel ignoré.',
     'importWarning.psdComposite':
@@ -14242,6 +14325,14 @@ enum AppStrings {
     'unreadCelLeaveOut': '不含此画面导出',
     'unreadCelLeaveOutTip': '不含此画面继续导出，结束后告知缺少的内容。项目中的画面保持不变。',
     'gpuRefusedNotice': '显卡未能完成操作。刚才的操作可能没有生效。请保存后重新启动程序。',
+    'gpuTooLargeNotice': '效果或画面超出了此显卡一次能绘制的大小，因此未能绘制。调低效果的数值后会重新绘制。',
+    'refusedFrameTitle': '未能绘制一帧',
+    'refusedFrameHeading': '未能绘制的帧',
+    'refusedFrameWhy': '显卡未能绘制此帧。可能是显存不足。',
+    'refusedFrameDrawAgain': '重新绘制',
+    'refusedFrameDrawAgainTip': '不会丢失任何内容。会再次绘制此帧；若仍无法绘制，警告会保留。',
+    'refusedFrameDrawAgainToExport': '不会丢失任何内容。能绘制则带上此帧继续导出；若不能，会再次询问。',
+    'refusedFrameLeaveOutTip': '不含此帧继续导出，结束后告知缺少的内容。在影片中，该位置为空白画面。项目保持不变。',
     'gpuStartedAgainNotice': '显卡已重新启动。您可以继续工作。正在绘制的笔画可能没有生效。',
     'gpuWentUnsaid': '无法确定原因。常见原因是显卡驱动更新、从睡眠中唤醒或驱动程序错误。',
     'gpuWentByMemory': '原因：显存不足。',
@@ -15377,6 +15468,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}：无法读取该画面——{detail}',
     'importWarning.fileUnreadable': '{file}：无法读取文件——{detail}',
     'importWarning.celLeftOutUnread': '{place}：未能读取，已略去',
+    'importWarning.frameLeftOutRefused': '{place}：显卡未能绘制，已略去',
     'importWarning.psdBitDepth': '{depth} 位文档已降为 8 位。',
     'importWarning.psdVectorMask': '{name}：已忽略矢量蒙版。',
     'importWarning.psdComposite': '合成图像使用压缩方式 {compression}——已跳过。',
@@ -16903,6 +16995,14 @@ enum AppStrings {
     'unreadCelLeaveOut': '不含此畫面匯出',
     'unreadCelLeaveOutTip': '不含此畫面繼續匯出，結束後告知缺少的內容。專案中的畫面保持不變。',
     'gpuRefusedNotice': '顯示卡未能完成操作。剛才的操作可能沒有生效。請儲存後重新啟動程式。',
+    'gpuTooLargeNotice': '效果或畫面超出了此顯示卡一次能繪製的大小，因此未能繪製。調低效果的數值後會重新繪製。',
+    'refusedFrameTitle': '未能繪製影格',
+    'refusedFrameHeading': '未能繪製的影格',
+    'refusedFrameWhy': '顯示卡未能繪製此影格。可能是顯示記憶體不足。',
+    'refusedFrameDrawAgain': '重新繪製',
+    'refusedFrameDrawAgainTip': '不會遺失任何內容。會再次繪製此影格；若仍無法繪製，警告會保留。',
+    'refusedFrameDrawAgainToExport': '不會遺失任何內容。能繪製則帶上此影格繼續匯出；若不能，會再次詢問。',
+    'refusedFrameLeaveOutTip': '不含此影格繼續匯出，結束後告知缺少的內容。在影片中，該位置為空白畫面。專案保持不變。',
     'gpuStartedAgainNotice': '顯示卡已重新啟動。您可以繼續工作。正在繪製的筆畫可能沒有生效。',
     'gpuWentUnsaid': '無法確定原因。常見原因是顯示卡驅動程式更新、從睡眠中喚醒或驅動程式錯誤。',
     'gpuWentByMemory': '原因：顯示記憶體不足。',
@@ -18027,6 +18127,7 @@ enum AppStrings {
     'importWarning.celUnreadable': '{file}：無法讀取該畫面——{detail}',
     'importWarning.fileUnreadable': '{file}：無法讀取檔案——{detail}',
     'importWarning.celLeftOutUnread': '{place}：未能讀取，已略過',
+    'importWarning.frameLeftOutRefused': '{place}：顯示卡未能繪製，已略過',
     'importWarning.psdBitDepth': '{depth} 位元文件已降為 8 位元。',
     'importWarning.psdVectorMask': '{name}：已忽略向量遮罩。',
     'importWarning.psdComposite': '合成影像使用壓縮方式 {compression}——已略過。',

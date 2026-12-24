@@ -69,6 +69,14 @@ void main() {
 
     expect(reported, hasLength(3));
     expect(uncaught, hasLength(1));
+    expect(EngineRefusals.toldOf, RefusalTold.aJob);
+
+    // A job past what the device takes at once is a cause of its own.
+    report(GpuRefused('step 0 runs on 51983 tiles; a page holds 32767'));
+    expect(await told(), 3);
+    expect(EngineRefusals.toldOf, RefusalTold.tooLarge);
+    report(GpuRefused('a row reads 9000 tiles at once; a page holds 2048'));
+    expect(await told(), 3, reason: 'its cause is told');
   });
 
   test('main watches both doors before the app is run', () {
@@ -126,5 +134,20 @@ void main() {
 
     await refused(GpuReadFailed('lost'));
     expect(window, findsOneWidget, reason: 'another cause');
+    await tester.tap(find.byKey(const ValueKey<String>('app-notice-close')));
+    await tester.pumpAndSettle();
+
+    // No restart draws what asks for more than the device takes at once.
+    await refused(
+      GpuRefused('step 0 runs on 51983 tiles; a page holds 32767'),
+    );
+    expect(
+      find.descendant(
+        of: window,
+        matching: find.text(AppText.strings.gpuTooLargeNotice),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(AppText.strings.gpuRefusedNotice), findsNothing);
   });
 }

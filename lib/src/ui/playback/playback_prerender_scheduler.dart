@@ -787,7 +787,7 @@ class PlaybackPrerenderScheduler {
   /// that never finishes. The record is what keeps that report to once per
   /// content state instead of once per stroke.
   void _gaveUpOn(DemandedPicture picture, Object error, StackTrace stack) {
-    pictures.noteFailure(picture);
+    pictures.noteFailure(picture, error: error);
     reportPictureFailure(
       error,
       stack,

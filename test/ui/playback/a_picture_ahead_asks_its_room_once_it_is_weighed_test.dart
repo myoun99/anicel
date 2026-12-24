@@ -56,7 +56,8 @@ final class _WeighedPictures implements PlaybackPictures {
   }
 
   @override
-  void noteFailure(DemandedPicture picture) => failed.add(picture.frameIndex);
+  void noteFailure(DemandedPicture picture, {Object? error}) =>
+      failed.add(picture.frameIndex);
 
   @override
   Future<int> bytesToMake(DemandedPicture picture) =>

@@ -75,9 +75,31 @@ Future<void> askOfAnUnreadCel(
   required List<String> what,
   required String why,
   required List<UnreadCelWay> ways,
-}) => showDialogVerb<bool>(
+}) => askOfAPicture(context, (
+  title: AppText.strings.unreadCelTitle,
+  why: why,
+  heading: AppText.strings.unreadCelHeading,
+  what: what,
+), ways);
+
+/// What the window of a picture not had says: its [title], [why], and
+/// [what] listed under [heading] — no list where it names none.
+typedef PictureNotHad = ({
+  String title,
+  String why,
+  String heading,
+  List<String> what,
+});
+
+/// The window of a picture the app could not have ([askOfAnUnreadCel]) or
+/// could not draw (`askOfARefusedFrame`): what it [says] and its [ways].
+Future<void> askOfAPicture(
+  BuildContext context,
+  PictureNotHad says,
+  List<UnreadCelWay> ways,
+) => showDialogVerb<bool>(
   context,
-  (context) => _UnreadCelWindow(what: what, why: why, ways: ways),
+  (context) => _PictureWindow(says, ways),
   staysUntilAnswered: !ways.any((way) => way.walksAway),
 );
 
@@ -476,22 +498,17 @@ List<UnreadCelWay> waysToTakePastAnUnreadCel({
   ];
 }
 
-class _UnreadCelWindow extends StatefulWidget {
-  const _UnreadCelWindow({
-    required this.what,
-    required this.why,
-    required this.ways,
-  });
+class _PictureWindow extends StatefulWidget {
+  const _PictureWindow(this.says, this.ways);
 
-  final List<String> what;
-  final String why;
+  final PictureNotHad says;
   final List<UnreadCelWay> ways;
 
   @override
-  State<_UnreadCelWindow> createState() => _UnreadCelWindowState();
+  State<_PictureWindow> createState() => _PictureWindowState();
 }
 
-class _UnreadCelWindowState extends State<_UnreadCelWindow> {
+class _PictureWindowState extends State<_PictureWindow> {
   /// A press under way: every way waits for it — one read again at a time,
   /// and no reset while it reads.
   bool _pressing = false;
@@ -521,16 +538,17 @@ class _UnreadCelWindowState extends State<_UnreadCelWindow> {
   @override
   Widget build(BuildContext context) => AppConfirmDialog(
     windowKey: const ValueKey<String>('unread-cel-window'),
-    title: _failed?.failed ?? AppText.strings.unreadCelTitle,
-    message: widget.why,
+    title: _failed?.failed ?? widget.says.title,
+    message: widget.says.why,
     // The list IS what the window is about (「뭘 못읽었는지는
     // 메시지창에서 표시」), so it starts open (`DetailsDisclosure`).
     details: [
-      NoticeDetails(
-        widget.what,
-        heading: AppText.strings.unreadCelHeading,
-        open: true,
-      ),
+      if (widget.says.what.isNotEmpty)
+        NoticeDetails(
+          widget.says.what,
+          heading: widget.says.heading,
+          open: true,
+        ),
     ],
     actions: [
       for (final way in widget.ways)

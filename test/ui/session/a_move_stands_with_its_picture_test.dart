@@ -20,9 +20,12 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/presses_wait_for_the_frame.dart';
+import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
+import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 import 'package:anicel/src/ui/session/stands_with_its_picture.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/an_effect_sampled.dart';
@@ -75,7 +78,9 @@ void main() {
   );
 
   /// Three frames, each a cel of its own colour.
-  FramePictures threeFrames() {
+  FramePictures threeFrames({
+    EngineFramePictureStore<FramePictureKey>? laidBy,
+  }) {
     final store = BrushFrameStore();
     for (final (frame, colour) in [
       (0, 0xFF0000FF),
@@ -92,7 +97,7 @@ void main() {
         color: colour,
       );
     }
-    final pictures = aStoreOfPictures();
+    final pictures = laidBy ?? aStoreOfPictures();
     addTearDown(pictures.dispose);
     return FramePictures(
       store: pictures,
@@ -138,8 +143,8 @@ void main() {
     ValueNotifier<int> frame,
     ValueNotifier<Cut> cutStood,
   })
-  aSession() {
-    final pictures = threeFrames();
+  aSession({EngineFramePictureStore<FramePictureKey>? laidBy}) {
+    final pictures = threeFrames(laidBy: laidBy);
     final frame = ValueNotifier<int>(0);
     final cutStood = ValueNotifier<Cut>(cut);
     final moves = StandsWithItsPicture(
@@ -246,6 +251,25 @@ void main() {
           'for the pen',
     );
     expect(s.moves.waitsFor.value, isNull);
+  });
+
+  // Card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas:
+  // the canvas that goes there says why it has none (`RefusedFramePill`).
+  testWidgets('a move to a frame whose making threw goes there all the same, '
+      'and the frame is given up on by what threw', (tester) async {
+    final refused = GpuRefused('a job too large');
+    final s = aSession(laidBy: StoreWhoseLaysThrow(refused));
+    s.pictures.noteFailure(frameAt(0));
+    s.moves.shownBy(tester);
+    s.moves.moveTo(1, () => s.frame.value = 1);
+    expect(s.frame.value, 0, reason: '⛔premise: it waits for the picture');
+
+    expect(await settleAsync(tester, () => s.frame.value == 1), isTrue);
+    expect(tester.takeException(), same(refused));
+    expect(
+      s.pictures.refusalAt(s.pictures.keyOf(frameAt(1))),
+      same(refused),
+    );
   });
 
   testWidgets('a move to a frame with its picture goes at once', (

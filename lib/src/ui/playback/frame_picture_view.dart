@@ -544,10 +544,10 @@ class _FramePictureViewState extends State<FramePictureView>
   /// opened — or found unable to open, nothing waits for them then — and
   /// its line come behind kernels still to be compiled, or through them.
   ///
-  /// And asks again for a frame whose making was given up on once it is let
-  /// be ([FramePictures.givenUpMoved], [_askAgainIfLetBe]).
+  /// And says a frame whose making was given up on, and asks for it again
+  /// once it is let be ([FramePictures.givenUpMoved], [_givenUpMoved]).
   void _hearItsStore() {
-    _pictures.givenUpMoved.addListener(_askAgainIfLetBe);
+    _pictures.givenUpMoved.addListener(_givenUpMoved);
     _store.waits.addListener(_paintAgain);
     _store.wentWithItsTools.addListener(_itsPicturesWent);
     _askForItsTools();
@@ -562,9 +562,25 @@ class _FramePictureViewState extends State<FramePictureView>
 
   /// Hears [pictures] and their store no more ([_hearItsStore]).
   void _hearNoMore(FramePictures pictures) {
-    pictures.givenUpMoved.removeListener(_askAgainIfLetBe);
+    pictures.givenUpMoved.removeListener(_givenUpMoved);
     pictures.store.waits.removeListener(_paintAgain);
     pictures.store.wentWithItsTools.removeListener(_itsPicturesWent);
+  }
+
+  /// ⚠️Said here as well as at the paint ([_waitsAtPaint]): a frame given
+  /// up on while it stands on the screen is drawn as it stood, and paints
+  /// nothing again.
+  void _givenUpMoved() {
+    _askAgainIfLetBe();
+    _place?.saysRefused(this, _refusal);
+  }
+
+  /// The frame this view stands on, where the graphics device refused it
+  /// and it was given up on for that ([FramePictures.refusalAt]).
+  RefusedFrame? get _refusal {
+    final key = _showing;
+    final why = key == null ? null : _pictures.refusalAt(key);
+    return why == null ? null : (why: why, again: () => _pictures.letBe(key!));
   }
 
   /// The frame this view stands on, its picture neither there nor being
@@ -646,16 +662,20 @@ class _FramePictureViewState extends State<FramePictureView>
   /// ⛔Not a frame drawn as it stands while its picture is on its way: it
   /// is on the screen. Nor one that waits for its plugins alone (🗣️관제
   /// 2026-11-10 23:05: the answer is of the engine's getting ready).
+  ///
+  /// And whether the graphics device refused the frame ([_refusal]).
   @override
-  void _waitsAtPaint({required bool refused}) => _place?.says(
-    this,
-    waits:
-        _store.toolsAreToCome ||
-        refused ||
-        (_making != null &&
-            (!_standsMeanwhile || _standsBare) &&
-            _store.waitsForKernels),
-  );
+  void _waitsAtPaint({required bool refused}) => _place
+    ?..says(
+      this,
+      waits:
+          _store.toolsAreToCome ||
+          refused ||
+          (_making != null &&
+              (!_standsMeanwhile || _standsBare) &&
+              _store.waitsForKernels),
+    )
+    ..saysRefused(this, _refusal);
 
   @override
   bool _hasAFrame(StackedFrame? asItStands) =>
@@ -721,7 +741,9 @@ class _FramePictureViewState extends State<FramePictureView>
   void dispose() {
     widget.run.landings.removeListener(_landed);
     _hearNoMore(_pictures);
-    _place?.says(this, waits: false);
+    _place
+      ?..says(this, waits: false)
+      ..saysRefused(this, null);
     _liveChanges?.removeListener(_liveMoved);
     _letGo(_store);
     _standingOn?.free();
@@ -1112,7 +1134,11 @@ class _FramePictureViewState extends State<FramePictureView>
               // moment it had thrown, for as long as it threw, and came back
               // to no frame of the app's (🔬2026-11-11: its pin never
               // ended; 🗣️관제: 「끝나지 않는 재시도로 가지 않는지」).
-              _pictures.noteFailureAt(key, cels: stackedCelsOf(nodes));
+              _pictures.noteFailureAt(
+                key,
+                cels: stackedCelsOf(nodes),
+                error: error,
+              );
               _report((error, stack), 'making the frame a screen shows');
             },
           )

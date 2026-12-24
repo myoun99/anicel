@@ -1416,18 +1416,25 @@ class _InteractiveCanvasBuild {
     ),
   );
 
-  /// The warning of a picture of this frame that would not read
-  /// ([UnreadCelsPill] — -Q6 a), with the picture it is of.
+  /// The warnings of this frame — a picture of it that would not read
+  /// ([UnreadCelsPill] — -Q6 a), and the frame itself where the graphics
+  /// device refused it ([RefusedFramePill]) — with the picture they are of.
   Widget _warning(EditorSessionManager session) => keptWhileSame<Symbol, Object>(
     _state._canvasKept,
     #warning,
     (ByIdentity(session), _canvasSize),
     () => ShownWithThePicture(
       shown: session.playheadCursors.shown,
-      child: UnreadCelsPill(
-        session: session,
-        turned: _state._frameTurned,
-        canvasSize: _canvasSize,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          UnreadCelsPill(
+            session: session,
+            turned: _state._frameTurned,
+            canvasSize: _canvasSize,
+          ),
+          const RefusedFramePill(),
+        ],
       ),
     ),
   );

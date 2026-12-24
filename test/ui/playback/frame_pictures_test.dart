@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
@@ -698,6 +699,48 @@ void main() {
       PictureState.gaveUp,
       reason: 'a frame no refused cel kept from being made is not let be',
     );
+  });
+
+  // 🚨Card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas
+  // (1.0.2): 「알림이 한 번 뜬 뒤로는 앱이 말없이 앞 그림에 멈춘다」.
+  testWidgets('🚨a frame the graphics device refused is given up on by why, '
+      'till it is let be — then to come again, who stands on it told', (
+    tester,
+  ) async {
+    final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+    addTearDown(images.dispose);
+    final pictures = picturesOf(images);
+    final refused = GpuRefused('a job too large');
+    final (one, other) = (pictures.keyOf(at(0)), pictures.keyOf(at(2)));
+    expect(pictures.refusalAt(one), isNull);
+
+    pictures
+      ..noteFailure(at(0), error: refused)
+      ..noteFailure(at(2), error: StateError('the app\'s own'));
+    await tester.pump();
+    expect(pictures.gaveUpAt(one), isTrue);
+    expect(pictures.refusalAt(one), same(refused));
+    expect(pictures.gaveUpAt(other), isTrue);
+    expect(pictures.refusalAt(other), isNull, reason: 'refused by no device');
+    // Nor where the device is gone: another is opened for that.
+    pictures.noteFailure(
+      at(2),
+      error: GpuRefused('the graphics device is gone'),
+    );
+    await tester.pump();
+    expect(pictures.refusalAt(other), isNull);
+
+    var told = 0;
+    pictures.givenUpMoved.addListener(() => told += 1);
+    pictures.letBe(pictures.keyOf(at(0, paintPaper: false)));
+    await tester.pump();
+    expect(told, 0, reason: 'none was given up on there');
+    pictures.letBe(one);
+    await tester.pump();
+    expect(told, 1);
+    expect(pictures.standingOf(at(0)).state, PictureState.toCome);
+    expect(pictures.refusalAt(one), isNull);
+    expect(pictures.gaveUpAt(other), isTrue, reason: 'it alone');
   });
 
   // 🪶Card frame-panels-build-in-one-frame (2026-10-28): the storyboard's

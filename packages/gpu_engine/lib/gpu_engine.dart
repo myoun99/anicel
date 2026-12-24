@@ -164,6 +164,17 @@ base class GpuRefused extends StateError {
   /// the holder's words ([_Held.ofIt]), read as [ofAGoneDevice] is: its
   /// words begin with what it was, 'a fold' or 'a plan'.
   bool get ofAFreedHandle => message.contains(_askedAfterItWasFreed);
+
+  /// Whether the job itself is what was refused: the engine that refused
+  /// it stands, and nothing it asked of had been freed. Others of that
+  /// engine's are done as before — a film's next frame, another cut's.
+  bool get ofTheJobItself => !ofAGoneDevice && !ofAFreedHandle;
+
+  /// Whether it was refused as more than a page of this device's tiles
+  /// takes at once — a chain run over too many, a row that reads too many
+  /// (rust/src/kernels/composite/mod.rs) —, read as [ofAGoneDevice] is:
+  /// asked again, the same job is refused again, whatever memory is free.
+  bool get ofMoreThanAPage => message.contains(_aPageHolds);
 }
 
 /// What the engine says of a device that is gone, wherever it says it
@@ -173,6 +184,10 @@ const _aGoneDevice = 'the graphics device is gone';
 /// What a holder says of what was asked after it was freed, wherever it
 /// says it ([GpuRefused.ofAFreedHandle]).
 const _askedAfterItWasFreed = 'was asked after it was freed';
+
+/// What the engine says of a job past what a page of tiles holds, wherever
+/// it says it ([GpuRefused.ofMoreThanAPage]).
+const _aPageHolds = '; a page holds ';
 
 /// A refusal a thread of the engine's told this isolate with no word of
 /// its own — a body handed over unwaited tells only whether it worked —:

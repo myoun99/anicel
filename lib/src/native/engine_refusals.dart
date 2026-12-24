@@ -33,6 +33,12 @@ import 'app_kernels_ahead.dart' show openTheAppsEngineAgain;
 /// that catches one says so itself: a catch that told would be a second
 /// place to forget.
 ///
+/// 🚨AND A JOB PAST WHAT A PAGE HOLDS IS ONE CAUSE, OF ITS OWN WORDS
+/// ([RefusalTold.tooLarge]; card a-tall-wave-warp-is-refused-by-the-
+/// engine-and-blanks-the-canvas, 1.0.2). ↩️It was told as any refusal is —
+/// 「저장한 뒤 앱을 다시 시작해 주세요」 — and a restart draws nothing more of
+/// an effect whose value asks for more than the device takes at once.
+///
 /// A cause is the refusal's own type, named by what threw it — the engine's
 /// answer, room for tiles (`TileRoomRefused`), a read back
 /// (`GpuReadFailed`). A refusal comes again at every stroke and frame once
@@ -89,6 +95,10 @@ abstract final class EngineRefusals {
   static Listenable get told => _told;
   static final Telling _told = Telling();
   static final Set<Object> _causes = {};
+
+  /// What [told] was told of last, for the shell to say.
+  static RefusalTold get toldOf => _toldOf;
+  static RefusalTold _toldOf = RefusalTold.aJob;
 
   /// The cause of every refusal once the app's device is gone.
   static const Object _deviceGone = #deviceGone;
@@ -220,10 +230,12 @@ abstract final class EngineRefusals {
         if (error.ofAFreedHandle && _causes.add(_freedAsked)) {
           _write('the app asked of what it had freed', [error.message]);
         }
+        final tooLarge = error.ofMoreThanAPage;
         _tellOnce(
-          error.runtimeType,
+          tooLarge ? RefusalTold.tooLarge : error.runtimeType,
           'the GPU refused a job, its device standing',
-          ['${error.runtimeType}: ${error.message}'],
+          first: ['${error.runtimeType}: ${error.message}'],
+          of: tooLarge ? RefusalTold.tooLarge : RefusalTold.aJob,
         );
       }
     } else if (!_openAnotherIfMay()) {
@@ -286,8 +298,9 @@ abstract final class EngineRefusals {
     return true;
   }
 
-  /// Tells [cause] the first time it is heard this run, and writes it
-  /// ([_write]) under [title] — [first] ahead of what the engine had sent.
+  /// Tells [cause] — [of] what — the first time it is heard this run, and
+  /// writes it ([_write]) under [title] — [first] ahead of what the engine
+  /// had sent.
   ///
   /// 🚨A WINDOW TOLD IS A LOSS WRITTEN (board a-lost-gpu-device-keeps-the-
   /// unsaved-tiles, 캔버스 베이스 2026-12-08, of F-658): the user saw the
@@ -298,12 +311,16 @@ abstract final class EngineRefusals {
   /// told its window and left nothing to say which job it was.
   static void _tellOnce(
     Object cause,
-    String title, [
+    String title, {
     List<String> first = const [],
-  ]) {
+    RefusalTold of = RefusalTold.aJob,
+  }) {
     if (_causes.add(cause)) {
       _write(title, first);
-      scheduleMicrotask(_told.tell);
+      scheduleMicrotask(() {
+        _toldOf = of;
+        _told.tell();
+      });
     }
   }
 
@@ -356,6 +373,19 @@ abstract final class EngineRefusals {
     _opening = null;
     _openedAnotherAt = null;
     _wentBy = GpuDeviceWent.unsaid;
+    _toldOf = RefusalTold.aJob;
     _openAnother = openTheAppsEngineAgain;
   }
+}
+
+/// What a refusal told to the person is of ([EngineRefusals.toldOf]).
+enum RefusalTold {
+  /// A job the device did not do, or a device that is gone: what the hand
+  /// did last may be lost, and a restart is the way on.
+  aJob,
+
+  /// A job past what the device takes at once
+  /// ([GpuRefused.ofMoreThanAPage]): nothing is lost, and what asks for it
+  /// is the way on.
+  tooLarge,
 }
