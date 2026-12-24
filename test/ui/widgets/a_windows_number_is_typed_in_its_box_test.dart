@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kDoubleTapTimeout;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/canvas_size.dart';
@@ -133,6 +134,43 @@ void main() {
       TargetPlatform.windows,
     }),
   );
+
+  testWidgets('Tab goes from one number to the next, and Shift+Tab back, '
+      'past the pencils — as between any two text fields', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showCameraSizeDialog(
+              context,
+              initialSize: const CanvasSize(width: 1920, height: 1080),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    const width = 'camera-size-width-field';
+    const height = 'camera-size-height-field';
+    bool typedInto(String keyValue) => tester
+        .widget<TextField>(find.byKey(ValueKey<String>(keyValue)))
+        .focusNode!
+        .hasFocus;
+
+    await pressTheBox(tester, width);
+    expect((typedInto(width), typedInto(height)), (true, false));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect((typedInto(width), typedInto(height)), (false, true));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect((typedInto(width), typedInto(height)), (true, false));
+  });
 
   testWidgets('a number that is fixed takes no press, and its pencil stands '
       'dead in its place', (tester) async {

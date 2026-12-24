@@ -153,11 +153,15 @@ class _NumberPadFieldState extends State<NumberPadField> {
               },
             ),
           ),
-          ValuePencil(
-            keyValue: '${widget.keyValue}-edit',
-            height: _pencilHeight,
-            enabled: widget.enabled,
-            onPressed: () => unawaited(_openPad(box)),
+          // Tab goes past it to the next field, as from any text field: the
+          // hand on the keyboard has the number under it already.
+          ExcludeFocusTraversal(
+            child: ValuePencil(
+              keyValue: '${widget.keyValue}-edit',
+              height: _pencilHeight,
+              enabled: widget.enabled,
+              onPressed: () => unawaited(_openPad(box)),
+            ),
           ),
         ],
       ),
