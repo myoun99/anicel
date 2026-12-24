@@ -928,13 +928,12 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
 
   @override
   Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
     children: [
-      Positioned.fill(
-        child: SlicedListenableBuilder<(bool, double)>(
-          listenable: widget.bar,
-          slice: () => (widget.bar.onStrip, widget.bar.place.along),
-          builder: (context, _) => _row(context),
-        ),
+      SlicedListenableBuilder<(bool, double)>(
+        listenable: widget.bar,
+        slice: () => (widget.bar.onStrip, widget.bar.place.along),
+        builder: (context, _) => _row(context),
       ),
       if (widget.brushTool case final tool?)
         SlicedListenableBuilder<BrushBarPlace?>(

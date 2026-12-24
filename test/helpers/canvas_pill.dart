@@ -79,7 +79,7 @@ double leftPillBandOf(WidgetTester tester, {Finder? of}) {
   }
 
   final shell = tester.getRect(inPanel('canvas-editor-panel-shell').first);
-  final pill = tester.getRect(inPanel('canvas-left-pill').first);
+  final pill = tester.getRect(inPanel('canvas-edge-pill').first);
   final margin = pill.left - shell.left;
   return margin + pill.width + margin;
 }

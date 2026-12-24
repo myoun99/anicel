@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/ui/brush/brush_bar.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/brush_value_group.dart';
 import 'package:anicel/src/ui/canvas/canvas_capsule.dart';
@@ -66,6 +67,8 @@ Future<ValueNotifier<BrushToolState>> pumpPill(
 }) async {
   final brushTool = ValueNotifier(BrushToolState.defaults);
   addTearDown(brushTool.dispose);
+  final bar = BrushBar();
+  addTearDown(bar.dispose);
   await tester.pumpWidget(
     MaterialApp(
       theme: buildAppTheme(),
@@ -78,7 +81,9 @@ Future<ValueNotifier<BrushToolState>> pumpPill(
                 onPointerDown: (event) => floor?.add(event.position),
               ),
             ),
-            Center(child: BrushValuesPill(brushTool: brushTool)),
+            Center(
+              child: BrushValuesPill(brushTool: brushTool, bar: bar),
+            ),
           ],
         ),
       ),
@@ -556,7 +561,7 @@ void main() {
     await pumpPill(tester);
     final pill = tester.getRect(capsule);
     expect(
-      tester.getRect(find.byType(BrushBlendModeControl)).top - pill.top,
+      tester.getRect(find.byType(BrushBarGrip)).top - pill.top,
       CanvasCapsule.barPillEnd,
     );
     expect(

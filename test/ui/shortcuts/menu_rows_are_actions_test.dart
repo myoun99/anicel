@@ -413,7 +413,7 @@ void main() {
         containsAllInOrder([
           EditorActionIds.toolRailOnRight,
           EditorActionIds.regionOnTop,
-          EditorActionIds.brushValuesOnStrip,
+          EditorActionIds.brushBar,
           EditorActionIds.railToolsOnly,
           EditorActionIds.resetLayout,
           'panel-timesheet',

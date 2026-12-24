@@ -333,7 +333,8 @@ void main() {
   /// row of one new registry action, 「Brush values on the top strip」 —
   /// answered in the other four languages by id
   /// (`shortcutAction.window-brush-values-on-strip`). The ceiling stood at
-  /// the count (138) when it came.
+  /// the count (138) when it came. ↩️The row is 「Brush bar」 since
+  /// 2026-12-24 (`shortcutAction.window-brush-bar`), one for one.
   ///
   /// 140 (I-128, the tool strip's shortcut buttons off, 2026-10-30): the
   /// English row of one new registry action, 「Tools only on the tool

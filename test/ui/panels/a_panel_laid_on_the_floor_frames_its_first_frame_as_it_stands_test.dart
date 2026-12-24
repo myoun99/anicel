@@ -18,8 +18,8 @@ import '../../helpers/rail_group_button.dart';
 /// framed its first frame without the left pill's band past the rail,
 /// which only a layout learns, and stood again a frame later: the
 /// timesheet's paper 32 px to the left of where it stood next. The floor
-/// keeps where its pill stood ([CanvasFloorInsets.leftPillBeside]), so
-/// every panel laid there frames its first frame as it stands.
+/// says where its pill stands ([CanvasFloorInsets.edgePill]), so every panel
+/// laid there frames its first frame as it stands.
 void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   final sheets = EditorWorkspace.railGroupId(right: true, slot: 2);
@@ -99,12 +99,12 @@ void main() {
       expect(first, standing, reason: sheet);
     }
 
-    // And not for nothing: the pill stands past the rail here, which the
-    // floor learned — else a frame framed without it would stand where it
-    // stands anyway.
+    // And not for nothing: the pill stands past the rail here — else a frame
+    // framed without it would stand where it stands anyway.
     final floor = tester.widget<CanvasFloorInsets>(
       find.byType(CanvasFloorInsets),
     );
-    expect(floor.leftPillBeside?.value, isTrue);
+    expect(floor.edgePill!.rect.left, greaterThan(floor.insets.left));
+    expect(floor.insets.left, greaterThan(0), reason: '⛔premise: a rail');
   });
 }

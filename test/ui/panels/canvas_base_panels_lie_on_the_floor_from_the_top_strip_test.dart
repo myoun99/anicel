@@ -353,8 +353,8 @@ void main() {
       standsOn(host);
     }
 
-    await tapPanelsDrawerRow(tester, 'menu-window-brush-values-on-strip');
-    expect(pill, findsNothing, reason: 'the strip holds them');
+    await tapPanelsDrawerRow(tester, 'menu-window-brush-bar');
+    expect(pill, findsNothing, reason: 'put away');
   });
 
   testWidgets('a button holding a panel that is no canvas-base panel finds no '
