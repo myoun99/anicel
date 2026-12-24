@@ -91,6 +91,7 @@ import '../text/byte_size_label.dart';
 import '../text/pixel_size_label.dart';
 import '../widgets/app_window.dart';
 import '../widgets/dock_edge_splitter.dart';
+import '../widgets/preview_beside_or_above.dart';
 import '../widgets/panel_flyout.dart' show PanelFlyoutEntry, showPanelFlyout;
 import '../media/media_asset_kind_icon.dart';
 import '../widgets/drag_chip.dart' show DragChipItem;
@@ -3696,13 +3697,14 @@ class _ImportDialogState extends State<ImportDialog> {
             _sourceBar(context),
             const Divider(height: 1),
           ],
-          Expanded(child: _twoZones(context)),
+          Expanded(child: _twoZones(context, room)),
         ],
       ),
     );
   }
 
-  /// The list and the picture, with a grip between them.
+  /// The list and the picture, with a grip between them: side by side, or
+  /// the picture above, as [window]'s shape has it ([PreviewBesideOrAbove]).
   ///
   /// The split is draggable because the two halves are wanted in different
   /// amounts by different work: eight option columns want the room when a
@@ -3710,7 +3712,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// looked at. Until it is dragged the list takes what its columns and a
   /// readable name need; where the window cannot give it that, the list
   /// scrolls sideways at that width instead of squeezing the name.
-  Widget _twoZones(BuildContext context) {
+  Widget _twoZones(BuildContext context, Size window) {
     final rows = [for (final key in _rowKeys) _tableRowOf(key)];
     final columns = _tableColumns();
     final preview = _preview();
@@ -3743,27 +3745,23 @@ class _ImportDialogState extends State<ImportDialog> {
         final narrowest = math.min(ImportFileTable.namesWidth, maxTable);
         double kept(double width) => width.clamp(narrowest, maxTable);
         double tableWidth() => kept(_tableWidth ?? metrics.preferredWidth);
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: tableWidth(),
-              child: _fileTable(rows, columns, metrics),
-            ),
-            // ↩️The other axis till 2026-12-24: a grip no pixel wide, which no
-            // hand had ever moved.
-            DockEdgeSplitter(
-              axis: Axis.vertical,
-              tooltip: AppText.strings.commonResize,
-              onDragDelta: (delta) {
-                final from = tableWidth();
-                final to = kept(from + delta);
-                setState(() => _tableWidth = to);
-                return to - from;
-              },
-            ),
-            Expanded(child: preview),
-          ],
+        return PreviewBesideOrAbove(
+          window: window,
+          preview: preview,
+          rest: _fileTable(rows, columns, metrics),
+          restWidth: tableWidth(),
+          // ↩️The other axis till 2026-12-24: a grip no pixel wide, which no
+          // hand had ever moved.
+          edge: DockEdgeSplitter(
+            axis: Axis.vertical,
+            tooltip: AppText.strings.commonResize,
+            onDragDelta: (delta) {
+              final from = tableWidth();
+              final to = kept(from + delta);
+              setState(() => _tableWidth = to);
+              return to - from;
+            },
+          ),
         );
       },
     );
@@ -4617,41 +4615,78 @@ class _ImportDialogState extends State<ImportDialog> {
               ? sources.single
               : mediaFileName(sources.single))
         : AppText.strings.imFileCount(sources.length);
+    final said = EllipsisText(
+      label,
+      key: const ValueKey<String>('import-source-line'),
+      style: theme.textTheme.bodySmall,
+    );
+    final pills = _sourcePills();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: EllipsisText(
-              label,
-              key: const ValueKey<String>('import-source-line'),
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-          const SizedBox(width: 8),
-          PillStrip(
-            items: [
-              PillItem(
-                keyValue: 'import-empty-bundle',
-                label: AppText.strings.imEmptyBundle,
-                selected: false,
-                onTap: _busy || !_bundlesStand ? null : _bundleRows.addEmpty,
+      child: LayoutBuilder(
+        builder: (context, room) =>
+            room.maxWidth >= _sourceRowLeastIn(context)
+            ? Row(
+                children: [
+                  Expanded(child: said),
+                  const SizedBox(width: _sourceGap),
+                  pills,
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: _sourceGap / 2,
+                children: [said, pills],
               ),
-            ],
-          ),
-          const SizedBox(width: 8),
-          TogglePill(
-            keyValue: 'import-only-picked',
-            on: _onlyPicked,
-            words: (
-              on: AppText.strings.imOnlyPicked,
-              off: AppText.strings.imWithTheirRuns,
-            ),
-            onChanged: _busy ? null : _pickedAlone,
+      ),
+    );
+  }
+
+  static const double _sourceGap = 8;
+
+  /// What the source line ends in — on two rows where one does not hold
+  /// both.
+  Widget _sourcePills() => Wrap(
+    alignment: WrapAlignment.end,
+    spacing: _sourceGap,
+    runSpacing: _sourceGap / 2,
+    children: [
+      PillStrip(
+        items: [
+          PillItem(
+            keyValue: 'import-empty-bundle',
+            label: AppText.strings.imEmptyBundle,
+            selected: false,
+            onTap: _busy || !_bundlesStand ? null : _bundleRows.addEmpty,
           ),
         ],
       ),
-    );
+      TogglePill(
+        keyValue: 'import-only-picked',
+        on: _onlyPicked,
+        words: _pickedWords,
+        onChanged: _busy ? null : _pickedAlone,
+      ),
+    ],
+  );
+
+  static ({String on, String off}) get _pickedWords => (
+    on: AppText.strings.imOnlyPicked,
+    off: AppText.strings.imWithTheirRuns,
+  );
+
+  /// The least the source line stands on one row in: its two pills at their
+  /// words, and a count beside them. Narrower, the line has a row of its own
+  /// over them — ↩️the last pill was cut off at the window's edge on an
+  /// upright phone (122 px of it on 360, in English).
+  static double _sourceRowLeastIn(BuildContext context) {
+    double wide(String word) => PillStrip.naturalWidthIn(context, [word]);
+    final (:on, :off) = _pickedWords;
+    return 80 +
+        _sourceGap +
+        wide(AppText.strings.imEmptyBundle) +
+        _sourceGap +
+        math.max(wide(on), wide(off));
   }
 
   /// Whether a picked picture comes in alone, or with the numbered run its

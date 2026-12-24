@@ -1,10 +1,14 @@
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_table.dart';
 import 'package:anicel/src/ui/import/import_preview.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart' show buildAppTheme;
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/widgets/app_window.dart';
 import 'package:anicel/src/ui/widgets/dock_edge_splitter.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -36,17 +40,22 @@ void main() {
 
   /// The window [wide] across — as wide as leaves the edge room to go either
   /// way.
-  Future<void> open(WidgetTester tester, {double wide = 3200}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    double wide = 3200,
+    double tall = 1400,
+  }) async {
     final path = (await tester.runAsync(() => writeSolidPng(temp, 'A.png')))!;
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
     );
     addTearDown(session.dispose);
-    tester.view.physicalSize = Size(wide, 1400);
+    tester.view.physicalSize = Size(wide, tall);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildAppTheme(),
         home: Scaffold(
           body: ImportDialog(session: session, initialPaths: [path]),
         ),
@@ -84,7 +93,7 @@ void main() {
   for (final wide in [1024.0, 1280.0]) {
     testWidgets('🎯$wide wide, with no room past the list\'s columns: the '
         'picture takes theirs, and the names stay', (tester) async {
-      await open(tester, wide: wide);
+      await open(tester, wide: wide, tall: 700);
       final edge = tester.getRect(list).right;
       final mouse = await tester.startGesture(
         tester.getCenter(grip),
@@ -109,6 +118,62 @@ void main() {
         moreOrLessEquals(120 + 18, epsilon: 0.5),
         reason: 'a name\'s least, as far in as a bundle\'s row stands',
       );
+    });
+  }
+
+  for (final (phone, keyboard) in const [
+    (Size(412, 915), 0.0),
+    (Size(360, 640), 0.0),
+    (Size(360, 640), 270.0),
+  ]) {
+    testWidgets('🎯upright, $phone under a keyboard of $keyboard: the picture '
+        'is above and the list under it, each the window\'s whole width, and '
+        'nothing is cut in English', (tester) async {
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await open(tester, wide: phone.width, tall: phone.height);
+      expect(
+        tester.getRect(picture).bottom,
+        keyboard == 0
+            ? tester.getRect(grip).top
+            : greaterThan(tester.getRect(grip).top),
+      );
+      expect(tester.getRect(grip).bottom, tester.getRect(list).top);
+      expect(tester.getSize(grip).height, DockEdgeSplitter.thickness);
+      expect(tester.getSize(list).width, tester.getSize(picture).width);
+      expect(tester.getSize(list).width, greaterThan(phone.width * 0.7));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  // 🐛An upright phone cut the last of them off at the window's edge.
+  for (final language in AppLanguage.values) {
+    testWidgets('${language.name}: the source line has its two pills beside '
+        'it on a wide window, and under it, whole, on an upright phone', (
+      tester,
+    ) async {
+      AppText.settings.value = AppLanguageSettings(programLanguage: language);
+      addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+      Rect keyed(String key) =>
+          tester.getRect(find.byKey(ValueKey<String>(key)));
+
+      await open(tester, wide: 1024, tall: 700);
+      final line = keyed('import-source-line');
+      expect(line.right, lessThan(keyed('import-empty-bundle').left));
+      expect(line.center.dy, keyed('import-only-picked').center.dy);
+
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, wide: 300, tall: 640);
+      for (final pill in ['import-empty-bundle', 'import-only-picked']) {
+        expect(
+          keyed(pill).top,
+          greaterThanOrEqualTo(keyed('import-source-line').bottom),
+        );
+        expect(
+          keyed(pill).right,
+          lessThanOrEqualTo(tester.getRect(find.byType(AppWindow)).right),
+        );
+      }
+      expect(tester.takeException(), isNull);
     });
   }
 

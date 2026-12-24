@@ -34,7 +34,14 @@ void main() {
   tearDown(() => deleteTempQuietly(temp));
 
   for (final language in AppLanguage.values) {
-    for (final wide in [1024.0, 2400.0]) {
+    // The widest list and the narrowest — and an upright phone's, which has
+    // the window's whole width under the picture (the-import-windows-list-
+    // is-narrow-on-an-upright-phone-Q1).
+    for (final Size(width: wide, height: tall) in const [
+      Size(1024, 900),
+      Size(2400, 900),
+      Size(412, 915),
+    ]) {
       testWidgets('${language.name}, $wide wide', (tester) async {
         AppText.settings.value = AppLanguageSettings(programLanguage: language);
         addTearDown(() => AppText.settings.value = const AppLanguageSettings());
@@ -58,7 +65,7 @@ void main() {
           letGo: (session) => session.dispose(),
         );
         addTearDown(projects.dispose);
-        tester.view.physicalSize = Size(wide, 900);
+        tester.view.physicalSize = Size(wide, tall);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         await tester.pumpWidget(
