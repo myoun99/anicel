@@ -127,8 +127,8 @@ void main() {
 
       expect(leftOut, [pasted], reason: '⛔premise');
       expect(await opened(), savedBefore ? pixelsOf(ink(1)) : isNull);
-      // ⛔Mutation: the cel adopted with the rest, or taken for kept → let go
-      // of here, and the picture nowhere.
+      // ⛔Mutation: taken over by a cel kept nowhere → let go of here, and
+      // the picture nowhere.
       expect(source.keptBytesHeldOn, 1);
       letGo();
       let = true;
