@@ -78,6 +78,18 @@ int AskWithWindows(HWND owner, const std::wstring& title,
 // that carries it (main.cpp, HandToTheRunningWindow) — this one, still
 // standing, as the next is this executable. Another window of it takes them
 // as a tab, as any start of it for files does.
+//
+// ⚠️This process ends only once another window stands in front (card
+// the-app-restarted-after-a-gpu-loss-opens-behind-other-windows, 검증/서피스
+// 2026-12-23: 3 of 3 the next Anicel came up behind the window of another
+// program, and stayed there). Windows lets a process come to the front that
+// the process in front started, and asks it as the first window shows: this
+// one, ended at once, was no longer there. The next one's splash takes the
+// place, and its main window has it from the splash.
+// ⛔Not AllowSetForegroundWindow: that leave is gone at the person's next
+// press of anything. And no call here moves the front — a person who took
+// another window meanwhile keeps it, and a run that stays behind (utils.h)
+// is not in front and waits for nothing.
 // Returns false, and ends nothing, where the next would not start.
 bool StartAgainFor(HWND window, const std::vector<std::wstring>& files);
 

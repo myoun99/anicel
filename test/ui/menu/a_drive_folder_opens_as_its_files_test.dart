@@ -63,11 +63,14 @@ void main() {
     ]);
     expect(sorted.refused, ['notes.xyz'], reason: 'named by its own name');
     expect(
-      sorted.folders,
-      isEmpty,
+      intoTheImportWindow(sorted),
+      sorted.media,
       reason: 'a document carries no token: the import window would read '
           'the folder itself as a document to copy',
     );
+    final folder = foldersIntoTheImportWindow(sorted).single;
+    expect(folder.name, 'C-045', reason: 'called by its own name');
+    expect(folder.files, sorted.media);
     expect(sorted.unlisted, isEmpty);
   });
 
@@ -100,7 +103,13 @@ void main() {
       ],
       ['D1.png', 'Out.png'],
     );
-    expect([for (final grant in sorted.folders) grant.path], [disk.path]);
+    expect(
+      [
+        for (final grant in intoTheImportWindow(sorted))
+          if (grant.kind == GrantKind.folder) grant.path,
+      ],
+      [disk.path],
+    );
     expect(sorted.unlisted, ['gone']);
   });
 }

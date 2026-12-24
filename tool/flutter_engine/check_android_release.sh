@@ -26,6 +26,11 @@
 #      offers the app to every device whose ABI has a folder in the bundle,
 #      and a 32-bit one would install an app with no engine in it (유저
 #      2026-11-05, gpu-engine-feasibility-Q2: 64-bit only).
+#   ⑤ a word in every language the app speaks, still in the resources: the
+#      device puts a language the package has nothing in behind the next one
+#      it is set to, and a release takes out the resources no code asks for.
+#      1.0.1's bundle held none, and a Traditional Chinese phone opened it in
+#      English (android/app/src/main/res/values/languages.xml).
 #
 # Ends `check_android_release: ok — …` (exit 0), or names every miss (exit 1).
 #
@@ -76,9 +81,11 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 # An apk keeps its dex at the root and its natives in lib/<abi>/; a bundle
 # keeps both under base/ (base/dex/, base/lib/<abi>/) — named as they are,
-# since this unzip's * stops at a slash.
-unzip -q -o "$bundle" 'classes*.dex' 'lib/*/libflutter.so' \
-  'base/dex/*.dex' 'base/lib/*/libflutter.so' -d "$scratch" 2>/dev/null
+# since this unzip's * stops at a slash. So with its table of resources,
+# resources.arsc in the one and base/resources.pb in the other.
+unzip -q -o "$bundle" 'classes*.dex' 'lib/*/libflutter.so' resources.arsc \
+  'base/dex/*.dex' 'base/lib/*/libflutter.so' base/resources.pb \
+  -d "$scratch" 2>/dev/null
 
 misses=()
 miss() { misses+=("$*"); }
@@ -151,6 +158,21 @@ while IFS= read -r abi; do
 done < <(unzip -Z1 "$bundle" 2>/dev/null |
   sed -nE 's#^(base/)?lib/([^/]+)/.*\.so$#\2#p' | sort -u)
 
+# Read off the words the source holds, so a language added there is asked
+# for here; both tables hold their words in UTF-8.
+languages=()
+while IFS= read -r language; do languages+=("$language"); done < <(
+  sed -nE 's#.*<string name="app_language">([^<]+)</string>.*#\1#p' \
+    "$here"/../../android/app/src/main/res/values*/languages.xml)
+[ "${#languages[@]}" -gt 0 ] ||
+  miss "the source names no language (res/values*/languages.xml)"
+for language in "${languages[@]}"; do
+  grep -rqaF --include=resources.arsc --include=resources.pb \
+    "$language" "$scratch" ||
+    miss "nothing in the resources is in $language — a device set to it" \
+      "opens the app in its next language"
+done
+
 if [ "${#misses[@]}" -gt 0 ]; then
   for miss in "${misses[@]}"; do
     echo "check_android_release: $miss" >&2
@@ -159,4 +181,5 @@ if [ "${#misses[@]}" -gt 0 ]; then
 fi
 echo "check_android_release: ok — createHardwareBufferTexture on $creator ·" \
   "HardwareBufferConsumer.acquireLatestHardwareBuffer ·" \
-  ".hardwareBufferReadSignal · libflutter.so of 0006 · 0007 · 0008 · 0009 in ${abis[*]}"
+  ".hardwareBufferReadSignal · in ${languages[*]} ·" \
+  "libflutter.so of 0006 · 0007 · 0008 · 0009 in ${abis[*]}"

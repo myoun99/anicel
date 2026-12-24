@@ -41,6 +41,10 @@ sealed class ImportLayerSpot {
   /// row — its kind, its label — is asked. Null everywhere else.
   LayerId? get celsOf => null;
 
+  /// Whether the pictures make no row of their own ([celsOf]) — the row they
+  /// are cels of may be one that is not there yet ([CelsBesideSpot]).
+  bool get makesNoRow => celsOf != null;
+
   /// Where the next file of the same drop lands once one [laid] frames
   /// here — one after another, in the pool's order (🗣️F-702-Q3 「고른 것
   /// 전부를 풀의 순서대로 이어 놓기」, Q9 「새 레이어 · 새 컷은 풀 순서대로
@@ -152,6 +156,24 @@ final class BlankCelsSpot extends ImportLayerSpot {
   LayerId get celsOf => layerId;
 }
 
+/// More cels of the row the pictures of [bringer] bring, coming in beside them
+/// (`PiecesOfARow`) — no drop's, and nowhere to land yet: the row, called
+/// [row], is there once they are in, and the pictures are frames of it then
+/// ([RowFramesSpot]).
+final class CelsBesideSpot extends ImportLayerSpot {
+  const CelsBesideSpot(this.bringer, {required this.row});
+
+  final String bringer;
+  final String row;
+
+  @override
+  ImportDestination? get answeredDestination =>
+      ImportDestination.activeCutLayer;
+
+  @override
+  bool get makesNoRow => true;
+}
+
 /// A SOUND let go on an SE row's empty cell: a new block on [layerId] from
 /// [trackFrame] on, as long as the sound or up to the row's next block
 /// (유저 2026-09-11, 미디어 배치 라운드: 「SE 행의 빈 칸 → 새 블록」) — on
@@ -225,6 +247,25 @@ final class ReferenceSwapSpot extends ImportLayerSpot {
 
   @override
   int get hashCode => Object.hash(ReferenceSwapSpot, layerId);
+}
+
+/// A new layer at the top of what the folder [folderId] holds — one an import
+/// made for a bundle's rows (I-233). No drop lands here.
+final class InFolderSpot extends ImportLayerSpot {
+  const InFolderSpot(this.folderId);
+
+  final LayerId folderId;
+
+  @override
+  ImportDestination? get answeredDestination =>
+      ImportDestination.activeCutLayer;
+
+  @override
+  bool operator ==(Object other) =>
+      other is InFolderSpot && other.folderId == folderId;
+
+  @override
+  int get hashCode => Object.hash(InFolderSpot, folderId);
 }
 
 /// A new layer at a gap between two rows of the layer area — where the

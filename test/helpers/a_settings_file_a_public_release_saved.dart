@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show SingleActivator;
 
@@ -22,44 +19,27 @@ import 'package:anicel/src/ui/shortcuts/shortcut_presets.dart';
 import 'package:anicel/src/ui/shortcuts/shortcut_settings_store.dart';
 import 'package:anicel/src/ui/shortcuts/touch_shortcuts.dart';
 
-/// One kind of file a settings room holds, as a public release saved it:
-/// a new version's first launch copies the last one's room and reads it
-/// (-Q1 「판마다 폴더」, 유저 12-09), so what a person made there has to
-/// read the same in every build after.
+import 'public_settings_kind.dart';
+import 'the_folders_a_public_release_saved.dart';
+import 'the_presets_a_public_release_saved.dart';
+
+/// Every kind a public release leaves a sample of: what of the settings
+/// room a person made — brushes, colours, keys, presets, papers, what they
+/// brought — which nothing but the file can give back. The rest of the room
+/// is [settingsWithNoSample].
 ///
-/// ⛔ONE SAMPLER FOR EVERY KIND. The brush library had one of its own
-/// (12-12), and the palette was the third family to need it (the project
-/// is the first) — so the kinds are entries here, read by one loop.
-final class PublicSettingsKind {
-  const PublicSettingsKind({
-    required this.name,
-    required this.version,
-    required this.write,
-    required this.read,
-  });
-
-  /// The sample's name before `_v<version>.json` — its store's file name.
-  final String name;
-
-  /// The version this build writes it in.
-  final int version;
-
-  /// Writes a sample at the path its store would, and gives back the facts
-  /// of what the save was handed — not of the file it wrote: read back out
-  /// of the file, a reader that lost something would write down the loss
-  /// as the truth.
-  final Future<Map<String, Object?>> Function(String path) write;
-
-  /// The facts of the file at the path, read the way the app reads it.
-  ///
-  /// ⚠️What a person would see lost, not the file's JSON: a later version
-  /// writes the same things in other words, and a field it adds with a
-  /// default would mark every public sample changed.
-  final Future<Map<String, Object?>> Function(String path) read;
-}
-
-/// Every kind a public release leaves a sample of.
+/// ↩️Four of them till 1.0.1, which gave people two more to make (the fx
+/// presets, the layer colours') and left no sample of either; the tips, the
+/// fonts, the papers, the plugins and the export presets had been in 1.0.0
+/// with none.
 final List<PublicSettingsKind> publicSettingsKinds = [
+  publicFxPresets,
+  publicLayerColorPresets,
+  publicExportPresets,
+  publicBrushTips,
+  publicFonts,
+  publicSheetForms,
+  publicFxPlugins,
   PublicSettingsKind(
     name: 'brush_presets',
     version: BrushPresetFileService.libraryVersion,
@@ -144,7 +124,7 @@ final List<PublicSettingsKind> publicSettingsKinds = [
       });
       return {
         for (final MapEntry(key: tool, value: hand) in _sampleHands.entries)
-          tool.name: _handFactsOf(hand),
+          tool.name: brushFactsOf(hand),
       };
     },
     read: (path) async {
@@ -153,7 +133,7 @@ final List<PublicSettingsKind> publicSettingsKinds = [
         for (final tool in _sampleHands.keys)
           tool.name: switch (bank[brushHandKey(tool, _handBrush)]) {
             // As the workspace lays it back over the brush it picks.
-            final overlay? => _handFactsOf(
+            final overlay? => brushFactsOf(
               brushSettingsUnderHand(_handBrushFile, overlay),
             ),
             null => 'none',
@@ -163,48 +143,37 @@ final List<PublicSettingsKind> publicSettingsKinds = [
   ),
 ];
 
-/// The samples of [kind] in [folder], oldest version first — none where it
-/// is not. Beside each, as `<name>.facts.json`, what it held when it was
-/// saved.
-List<File> publicSettingsSamplesIn(String folder, PublicSettingsKind kind) {
-  final directory = Directory(folder);
-  if (!directory.existsSync()) {
-    return const [];
-  }
-  final named = RegExp('^${RegExp.escape(kind.name)}_v\\d+\\.json\$');
-  final samples = [
-    for (final entry in directory.listSync())
-      if (entry is File && named.hasMatch(entry.uri.pathSegments.last))
-        entry,
-  ];
-  int version(File sample) => settingsVersionSavedIn(sample);
-  return samples..sort((a, b) => version(a).compareTo(version(b)));
-}
-
-/// The version [sample] says it was saved in — read off the file, not its
-/// name.
-int settingsVersionSavedIn(File sample) =>
-    (jsonDecode(sample.readAsStringSync()) as Map<String, dynamic>)['version']
-        as int;
-
-/// The facts [sample] was saved with.
-File settingsFactsBeside(File sample) => File(
-  '${sample.path.substring(0, sample.path.length - '.json'.length)}'
-  '.facts.json',
-);
-
-/// Saves the sample of [kind] in THIS build's version into [folder] with
-/// its facts, and gives back the sample.
-Future<File> writePublicSettingsSample(
-  String folder,
-  PublicSettingsKind kind,
-) async {
-  final sample = File('$folder/${kind.name}_v${kind.version}.json');
-  final facts = await kind.write(sample.path);
-  final text = const JsonEncoder.withIndent('  ').convert(facts);
-  settingsFactsBeside(sample).writeAsStringSync('$text\n');
-  return sample;
-}
+/// The rest of the settings room (`appSettingsEntries`), which leaves no
+/// sample: a switch, a number or a place among those the app offers, or
+/// what the app wrote down by itself. One a later build cannot read stands
+/// at its default, and a person sets it again as they set it.
+///
+/// ⚠️Named one by one, so a store added to the room is on neither list and
+/// the test that reads both asks which it is.
+const settingsWithNoSample = {
+  'accent_settings.json',
+  'audio_sync_settings.json',
+  'camera_look_settings.json',
+  'camera_path_settings.json',
+  'frame_count_settings.json',
+  'frame_grid_settings.json',
+  'fx_path_settings.json',
+  'input_settings.json',
+  'language_settings.json',
+  'launch_notice.json',
+  'layer_color_settings.json',
+  'memory_settings.json',
+  'onion_skin_settings.json',
+  'pixel_verb_settings.json',
+  'recent_projects.json',
+  'save_settings.json',
+  'sheet_laying_settings.json',
+  'ui_scale.json',
+  'usage_stats.json',
+  'window.json',
+  'workspace_colors.json',
+  'workspace_layout.json',
+};
 
 /// A brush library's groups' names in order, and for each brush its name,
 /// the group it sits in and how it draws.
@@ -218,11 +187,7 @@ Map<String, Object?> _brushLibraryFactsOf(BrushPresetLibraryData library) => {
           for (final group in library.groups)
             if (group.id == preset.groupId) group.name,
         ].firstOrNull,
-        'size': preset.settings.shape.size,
-        'opacity': preset.settings.shape.opacity,
-        'flow': preset.settings.shape.flow,
-        'hardness': preset.settings.shape.hardness,
-        'spacing': preset.settings.shape.spacing,
+        ...brushFactsOf(preset.settings),
       },
   ],
 };
@@ -450,8 +415,8 @@ final Map<CanvasTool, BrushSettings> _sampleHands = {
   ),
 };
 
-/// How a brush under the hand draws.
-Map<String, Object?> _handFactsOf(BrushSettings settings) => {
+/// How a brush draws.
+Map<String, Object?> brushFactsOf(BrushSettings settings) => {
   'size': settings.shape.size,
   'opacity': settings.shape.opacity,
   'flow': settings.shape.flow,

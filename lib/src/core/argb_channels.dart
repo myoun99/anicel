@@ -14,3 +14,8 @@ int argbAlpha(int argb) => (argb >> 24) & 0xFF;
 int argbRed(int argb) => (argb >> 16) & 0xFF;
 int argbGreen(int argb) => (argb >> 8) & 0xFF;
 int argbBlue(int argb) => argb & 0xFF;
+
+/// The colour of [argb] as a word of an effect the engine runs holds it:
+/// red lowest, no alpha.
+int argbAsRgbWord(int argb) =>
+    argbRed(argb) | (argbGreen(argb) << 8) | (argbBlue(argb) << 16);

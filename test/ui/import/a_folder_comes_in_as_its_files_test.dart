@@ -10,6 +10,11 @@
 // would give the import window, what they would bring in, and every other
 // kind where a pick sends it. Each case is measured against the files
 // themselves handed over — the same rows, the same layers, the same roads.
+//
+// ↩️What they bring stood in the open cut, as the files' does: the folder is
+// a bundle of its own in the window, and a cut of its own once it is in
+// (I-233, 유저 2026-12-21: 「폴더열기는 폴더 하나를 폴더타입 컷으로서
+// 만들어서 들이도록」 — folders_stand_as_bundles_test.dart).
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -81,7 +86,8 @@ void main() {
     WidgetTester tester,
     List<FolderGrant> handed,
   ) async {
-    final picked = intoTheImportWindow(await sortOpened(handed));
+    final sorted = await sortOpened(handed);
+    final picked = intoTheImportWindow(sorted);
     tester.view.physicalSize = const Size(1400, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -90,7 +96,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ImportDialog(session: s, picked: picked),
+          body: ImportDialog(
+            session: s,
+            picked: picked,
+            folders: foldersIntoTheImportWindow(sorted),
+          ),
         ),
       ),
     );
@@ -99,7 +109,7 @@ void main() {
       for (final row in tester
           .widget<ImportFileTable>(find.byType(ImportFileTable))
           .rows)
-        (row.path, row.name),
+        if (row.bundle == null) (row.path, row.name),
     ];
     final span = AppText.strings.imRunSpan('A1', 'A2', 2);
     expect(
@@ -164,9 +174,8 @@ void main() {
     );
   });
 
-  testWidgets('Import brings in what the files picked together bring', (
-    tester,
-  ) async {
+  testWidgets('Import brings in what the files picked together bring — in a '
+      'cut of its own', (tester) async {
     final cut = await writeFolder(tester);
     final picked = await open(tester, [
       for (final file in cut.pictures) handedPath(file),
@@ -175,10 +184,12 @@ void main() {
     await tester.pumpWidget(const SizedBox());
 
     final folder = await open(tester, [handedPath(cut.folder)]);
+    final stoodIn = folder.session.requireActiveCut.id;
     final fromFolder = await place(tester, folder.session);
 
-    expect(fromFolder, fromFiles);
-    expect(fromFolder, unorderedEquals([('A', 2), ('B', 1)]));
+    expect(folder.session.requireActiveCut.id, isNot(stoodIn));
+    expect(fromFolder, containsAll(fromFiles));
+    expect(fromFiles, unorderedEquals([('A', 2), ('B', 1)]));
   });
 
   /// What the one door did with [handed], in the order it did it: each
@@ -197,7 +208,8 @@ void main() {
     final door = OpenedFilesDoor(
       openProjects: (picks) async =>
           done.add('projects: ${[for (final pick in picks) pick.path]}'),
-      importWindow: (picked, {required toPool}) async => done.add(
+      importWindow: (picked, {required folders, required toPool}) async =>
+          done.add(
         'window: ${[
           for (final grant in picked)
             if (grant.kind == GrantKind.file) grant.path,

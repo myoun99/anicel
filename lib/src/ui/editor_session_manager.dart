@@ -22,7 +22,8 @@ import '../services/project_lookup.dart'
         cutWritingRow,
         firstTrackRead,
         rowPoseSpace;
-import '../models/attached_layer_resolve.dart' show layerBlocksMove;
+import '../models/attached_layer_resolve.dart'
+    show layerBlocksMove, layerTakesPlacedFrames;
 import '../models/attached_placement.dart';
 import '../models/app_frame_grid_settings.dart';
 import '../models/app_language.dart';
@@ -3622,13 +3623,13 @@ class EditorSessionManager extends ChangeNotifier
   }
 
   /// Whether a file dropped on [layerId]'s frame area may land there as new
-  /// frames (유저 2026-09-11: 「이미지 · 참조 레이어의 프레임 영역 → 받지
-  /// 않는다」): a row a dragged block may land on — that law, asked rather
-  /// than restated, and it already turns an image row away (its one cel is
-  /// pinned, [standsDownFromRetime]) — minus a reference row, whose cells
-  /// come from its file.
-  bool acceptsPlacedFrames(LayerId layerId) =>
-      blockMoveEligible(layerId) && layerById(layerId)?.mediaReference == null;
+  /// frames ([layerTakesPlacedFrames]) — a track's SE row's are sounds.
+  bool acceptsPlacedFrames(LayerId layerId) => switch (layerById(layerId)) {
+    final layer? when !isTrackSeLayerId(layerId) => layerTakesPlacedFrames(
+      layer,
+    ),
+    _ => false,
+  };
 
   /// Where a file let go on [layerId]'s frame area, at [frameIndex], lands
   /// — or null when it lands nowhere. Frames are pixels, so only a file

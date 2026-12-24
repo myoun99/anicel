@@ -1,0 +1,32 @@
+{
+  "presets": [
+    {
+      "name": "러시 체크",
+      "tab": "sequence",
+      "container": "mov",
+      "codec": "prores422",
+      "mbps": 24,
+      "scope": "project",
+      "size": "canvas",
+      "fx": "off",
+      "sound": false
+    },
+    {
+      "name": "To paint",
+      "tab": "cels",
+      "still": "tga",
+      "channels": "rgba",
+      "base": false,
+      "take": 2,
+      "kinds": [
+        "cel",
+        "timesheet"
+      ],
+      "sheet": "xdts",
+      "digits": 4,
+      "suffix": "_lo",
+      "cutFolder": true,
+      "cutFolderAs": "ep_C_paint"
+    }
+  ]
+}

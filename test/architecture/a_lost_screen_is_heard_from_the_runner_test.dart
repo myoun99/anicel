@@ -350,6 +350,23 @@ void main() {
     expect(letGo, greaterThanOrEqualTo(0));
     expect(started, greaterThan(letGo), reason: 'or it is handed the files');
     expect(ended, greaterThan(started));
+    // The next one may come to the front only while the one that started it
+    // stands there (lost_screen.h, StartAgainFor).
+    final held = again.indexOf('HoldThePlaceInFrontFor(started.hProcess);');
+    expect(held, greaterThan(started));
+    expect(ended, greaterThan(held), reason: 'or it opens behind the others');
+    expect(
+      sourceBodyOf(lost, 'void HoldThePlaceInFrontFor('),
+      stringContainsInOrder([
+        'while (StandsInFront()',
+        '::GetTickCount64() < till',
+        'WaitForSingleObject(next, kLookEveryMs) == WAIT_TIMEOUT',
+      ]),
+    );
+    expect(
+      sourceBodyOf(lost, 'bool StandsInFront()'),
+      contains('process_id == ::GetCurrentProcessId()'),
+    );
     expect(
       sourceBodyOf(lost, 'void EndThisProcess()'),
       contains('TerminateProcess(::GetCurrentProcess()'),

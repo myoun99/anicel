@@ -28,7 +28,10 @@ use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
-use crate::kernels::effects::{CHANGE_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, change_words, matrix_words};
+use crate::kernels::effects::{
+    BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, bright_words, change_words,
+    glow_words, matrix_words,
+};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
 use crate::kernels::plugin::PluginMade;
@@ -1114,13 +1117,65 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_change(plan: *mut Planned, chain:
     plan.op(chain, Op::Change(words), None)
 }
 
+/// Adds to effect chain `chain` the bright part of what it reads, for a
+/// glow to blur: past the threshold of `bright`, its three words as
+/// `bright.wgsl` reads them. 0, or -1 where the plan has no such chain or
+/// a word is past what the threshold holds; see the last error.
+///
+/// # Safety
+/// `plan` is live and `bright` holds three words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_bright(plan: *mut Planned, chain: u32, bright: *const u32) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, bright) = unsafe { (&mut *plan, *bright.cast::<[u32; BRIGHT_WORDS]>()) };
+    let Some(words) = bright_words(bright) else {
+        fail::<()>("a threshold word past what the threshold holds");
+        return -1;
+    };
+    plan.op(chain, Op::Bright(words), None)
+}
+
+/// Adds to effect chain `chain` fx Glow's light, which the op before it
+/// put, laid with what the op `back` before this one was handed, as `glow`
+/// says — its ten words as `glow.wgsl` has them. 0, or -1 where the plan
+/// has no such chain, a word is past what the glow holds or `back` is
+/// none; see the last error.
+///
+/// # Safety
+/// `plan` is live and `glow` holds ten words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_glow(
+    plan: *mut Planned,
+    chain: u32,
+    glow: *const u32,
+    back: u32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, glow) = unsafe { (&mut *plan, *glow.cast::<[u32; GLOW_WORDS]>()) };
+    let Some(words) = glow_words(glow).filter(|_| back > 0) else {
+        fail::<()>("a glow word past what the glow holds, or a glow laid with no op's picture");
+        return -1;
+    };
+    plan.op(chain, Op::Glow { glow: words, against: against(back) }, None)
+}
+
+/// What an op that lays lays against, as the C ABI says it: what the op
+/// `back` before it was handed, one the op right before — or, by none, what
+/// the chain was.
+fn against(back: u32) -> Against {
+    match back {
+        0 => Against::Head,
+        back => Against::Back(back as usize),
+    }
+}
+
 /// Adds to effect chain `chain` its mix: what the op before put laid
-/// against what that op was handed — or, where `head` is 1, what the chain
+/// against what the op `back` before this one was handed, one the op right
+/// before, as many as its effect has — or, where it is 0, what the chain
 /// was: an adjustment's — at `mix` of 65535 (I-226 ②), at each pixel as
 /// much of it as the plan's map `by` covers it, its alpha, where not -1 —
 /// an adjustment layer's masks. 0, or -1 where the plan has no such chain
-/// or map, the mix is past whole or `head` is neither 0 nor 1; see the
-/// last error.
+/// or map or the mix is past whole; see the last error.
 ///
 /// # Safety
 /// `plan` is live.
@@ -1129,24 +1184,16 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_mix(
     plan: *mut Planned,
     chain: u32,
     mix: u32,
-    head: u32,
+    back: u32,
     by: i32,
 ) -> i32 {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    let against = match head {
-        0 => Against::Op,
-        1 => Against::Head,
-        _ => {
-            fail::<()>(format!("a mix against {head}, neither an op's nor the chain's head"));
-            return -1;
-        }
-    };
     if mix > WHOLE {
         fail::<()>(format!("a mix of {mix}, past whole"));
         return -1;
     }
-    plan.op(chain, Op::Mix { mix, against, by: None }, named(by))
+    plan.op(chain, Op::Mix { mix, against: against(back), by: None }, named(by))
 }
 
 /// Adds to effect chain `chain` the runs of key chain `keys`, every key

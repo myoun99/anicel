@@ -355,6 +355,10 @@ abstract interface class _FrameFeed {
   /// Whether what the frame to come shows is a step of what is in the hand
   /// — a stroke's, a float's —, as [_catchUp] found it last.
   bool get _showsAStep;
+
+  /// What it draws live, but for how far the stroke in hand has gone
+  /// ([StackedFrame.liveButForItsSteps]) — null where it draws nothing live.
+  Object? get _liveButForItsSteps;
 }
 
 /// Reports [thrown], the first throw a cel's reading gave while [doing]
@@ -1287,14 +1291,16 @@ class _FramePictureViewState extends State<FramePictureView>
   /// from here on.
   ///
   /// 🚨ASKED AT EACH PAINT ([_catchUpAtPaint]) and where a build hands the
-  /// live rows anew — not at each change of theirs, where a change
-  /// and what goes with it come apart: a stroke that lands lets go of its
-  /// overlay in the call that commits it, and the painter of the cel as
-  /// committed comes with the next build. Measured at the change, the
-  /// overlay letting go was patched in with the stroke gone — into the
-  /// frame's one picture, which every screen showing that frame draws — and
-  /// the build patched it back. ↩️The display buffer measured at its paint
-  /// too (`_planMiss`).
+  /// live rows anew — and between two frames of the app's, of a canvas seen
+  /// beneath the window, for steps of the stroke in hand alone
+  /// ([_RenderFrameScreen._onlyStepped]) — not at each change of theirs,
+  /// where a change and what goes with it come apart: a stroke that lands
+  /// lets go of its overlay in the call that commits it, and the painter of
+  /// the cel as committed comes with the next build. Measured at the
+  /// change, the overlay letting go was patched in with the stroke gone —
+  /// into the frame's one picture, which every screen showing that frame
+  /// draws — and the build patched it back. ↩️The display buffer measured at
+  /// its paint too (`_planMiss`).
   ///
   /// ↩️⛔NOT ONE STEP ON ITS WAY AT A TIME, HELD FOR ITS LANDING (F-512, 유저
   /// 2026-10-30 「선이 커서 뒤로 처진다」): a patch into a `flutter_gpu` picture
@@ -1388,6 +1394,9 @@ class _FramePictureViewState extends State<FramePictureView>
 
   @override
   bool get _showsAStep => _stepOfItsFrame != null;
+
+  @override
+  Object? get _liveButForItsSteps => _live?.liveButForItsSteps;
 
   /// Writes the step this paint found for its frame, which it draws
   /// ([_stepOfItsFrame]) — found anew by each paint ([_catchUp]), so
@@ -2342,16 +2351,36 @@ class _RenderFrameScreen extends RenderBox
   }
 
   /// What this box's frames are drawn from moved ([_FrameScreen.repaint]):
-  /// painted again — or, its frame up being seen beneath the window, drawn
-  /// again there at the end of this turn, in no frame of the app's
-  /// ([_drawnBeneath]).
+  /// painted again — or, a step of the stroke in hand whose frame up is seen
+  /// beneath the window, drawn again there at the end of this turn, in no
+  /// frame of the app's ([_drawnBeneath]).
   void _drawAgain() {
-    if (_laidBeneath == null) {
-      markNeedsPaint();
-    } else {
+    if (_laidBeneath != null && _onlyStepped) {
       _atTheTurnsEnd.ask();
+    } else {
+      markNeedsPaint();
     }
   }
+
+  /// Whether nothing but steps of the stroke in hand came since this box
+  /// painted last: what may be drawn between two frames of the app's.
+  ///
+  /// 🚨★★★ALL ELSE IS A PAINT'S TO DRAW. A stroke that lands lets go of its
+  /// overlay in the call that commits it, and the cel as committed comes
+  /// with the next build ([_FrameFeed._catchUp]'s law): drawn between the
+  /// two, the frame had neither. 🗣️유저 2026-12-23 (card a-line-goes-for-
+  /// one-picture-as-the-pen-lifts-beneath-the-window): 「펜업시 간헐적으로
+  /// 1프레임 선이 사라졌다가 다시 생겨」 — 🔬every lift showed one picture
+  /// without its line, 1366 pixels of ink → 0 → 1372.
+  ///
+  /// ⛔Asked since the PAINT, not of the change at hand: the step of a next
+  /// stroke, come before the build that hands the last one's cel, is a step
+  /// too, and would show the page without the last.
+  bool get _onlyStepped =>
+      _view._liveButForItsSteps == _paintedButForItsSteps;
+
+  /// [_FrameFeed._liveButForItsSteps] as this box painted it last.
+  Object? _paintedButForItsSteps;
 
   late final OnceAMicrotask _atTheTurnsEnd = OnceAMicrotask(() {
     if (attached && !_drawnBeneath()) {
@@ -2382,9 +2411,11 @@ class _RenderFrameScreen extends RenderBox
   }
 
   /// Draws this box's frame as it is now, to be seen beneath the window —
-  /// false where it is to be seen in the app's own frames ([_beneathNow]).
+  /// false where a paint is to draw it: more than a step came since the
+  /// last ([_onlyStepped]), or it is to be seen in the app's own frames
+  /// ([_beneathNow]).
   bool _drawnBeneath() {
-    if (!hasSize || !_drawsAnything) {
+    if (!hasSize || !_drawsAnything || !_onlyStepped) {
       return false;
     }
     _view._catchUp();
@@ -3032,11 +3063,16 @@ class _RenderFrameScreen extends RenderBox
     }
   }
 
+  /// Written before it is shown: what this frame's paint moves is what this
+  /// frame shows — and what a step is told from ([_onlyStepped]).
+  void _catchUpAtPaint() {
+    _view._catchUp();
+    _paintedButForItsSteps = _view._liveButForItsSteps;
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
-    // Written before it is shown: what this frame's paint moves is what
-    // this frame shows.
-    _view._catchUp();
+    _catchUpAtPaint();
     final drawAsked = _drawAsked;
     _drawAsked = false;
     final (:layer, :refused) = !_drawsAnything

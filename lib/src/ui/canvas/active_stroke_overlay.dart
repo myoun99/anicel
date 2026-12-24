@@ -164,7 +164,9 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
 
   /// Where the stroke moved, a region an [updateRegion], since the pictures
   /// last changed any other way: from then on it is another list, and a
-  /// mark in this one tells nothing ([movedSince]). It goes with its stroke.
+  /// mark in this one tells nothing ([movedSince]). It goes with its stroke —
+  /// and an overlay cleared that held nothing changed in no way: the first
+  /// step of the stroke it is cleared for goes on from what is up.
   List<DirtyRegion> _moves = [];
 
   /// Overlay tile pictures by tile coordinate. Tiles never overlap, so the
@@ -743,9 +745,11 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   }
 
   void _clearTiles() {
+    if (strokeInHand) {
+      _moves = [];
+    }
     _owed.clear();
     _owedFrom = null;
-    _moves = [];
     for (final shown in _shown.values) {
       // The overlay being cleared is what the on-screen frame currently
       // shows (e.g. the stroke at commit); defer disposal past the frames

@@ -73,19 +73,46 @@ Future<FolderGrant?> pickFolderGrantForUser(
   BuildContext context, {
   String? initialDirectory,
   bool acceptsDocuments = false,
+}) async => (await _pickedFolders(
+  context,
+  allowMultiple: false,
+  initialDirectory: initialDirectory,
+  acceptsDocuments: acceptsDocuments,
+)).firstOrNull;
+
+/// [pickFolderGrantForUser] for the folders 「폴더 열기」 opens: as many as
+/// the system's window takes at once ([FolderPicker.pickFolders]), Drive's
+/// among them. Empty where that one is null.
+Future<List<FolderGrant>> pickFoldersToOpen(BuildContext context) =>
+    _pickedFolders(context, allowMultiple: true, acceptsDocuments: true);
+
+Future<List<FolderGrant>> _pickedFolders(
+  BuildContext context, {
+  required bool allowMultiple,
+  String? initialDirectory,
+  required bool acceptsDocuments,
 }) async {
   // Android resolves the system tree back to a real path, and that probe
   // fails without the All-Files grant — which would surface as "this
   // location has no folder path" and send the user hunting for a different
   // folder when the folder was never the problem. Ask first.
   if (!await _storageGrantCleared(context)) {
-    return null;
+    return const [];
   }
-  final grant = await FolderPicker.pick(initialDirectory: initialDirectory);
+  final grants = await FolderPicker.pickFolders(
+    allowMultiple: allowMultiple,
+    initialDirectory: initialDirectory,
+  );
   if (!context.mounted) {
-    return null;
+    return const [];
   }
-  return _spokenFor(context, grant, acceptsDocuments: acceptsDocuments);
+  // A failure arrives as ONE grant carrying the status, as [pickFiles]' does.
+  final first = await _spokenFor(
+    context,
+    grants.first,
+    acceptsDocuments: acceptsDocuments,
+  );
+  return first == null ? const [] : grants;
 }
 
 /// PICK-5: the same flow for FILES, keeping the grants whole.

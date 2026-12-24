@@ -72,7 +72,7 @@ void main() {
         done.add('projects');
         projectsGot = picks;
       },
-      importWindow: (picked, {required toPool}) async {
+      importWindow: (picked, {required folders, required toPool}) async {
         done.add('window');
         windowGot = picked;
         windowToPool = toPool;
@@ -395,13 +395,23 @@ void main() {
     expect(done, ['notice']);
   });
 
-  testWidgets('a folder with nothing the window takes opens no window — '
-      'as picking nothing does', (tester) async {
+  testWidgets('a folder with no file right inside it says so, and opens no '
+      'window — one that holds only folders among them', (tester) async {
     final empty = Directory('${folder.path}/empty')..createSync();
+    Directory('${empty.path}/inner').createSync();
+    File('${empty.path}/inner/A1.png').writeAsStringSync('-');
 
-    await knock(tester, [handedPath(empty.path)]);
+    var said = '';
+    await knock(
+      tester,
+      [handedPath(empty.path)],
+      onNotice: () => said = tester
+          .widget<AppConfirmDialog>(find.byType(AppConfirmDialog))
+          .message,
+    );
 
-    expect(done, isEmpty);
+    expect(done, ['notice']);
+    expect(said, AppText.strings.imFolderHasNoFile('empty'));
   });
 
   testWidgets('a pool\'s door says so to the window — the media panel\'s ＋ '

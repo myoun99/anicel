@@ -155,9 +155,12 @@ void main() {
           [(0, 100)],
         ),
         (
-          'one after a step, which may draw anywhere in the picture',
+          'one after a step that may draw anywhere in the picture',
           [
-            fx(EffectKind.directionalBlur, {'blurLength': 20}),
+            fx(EffectKind.directionalBlur, {
+              'blurLength': 20,
+              blurEdgeSpec.id: 1,
+            }),
             blur(100),
           ],
           1,

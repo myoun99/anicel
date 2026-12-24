@@ -956,6 +956,31 @@ CutFolderNameParts _walkNameTokens(List<String> tokens) {
   );
 }
 
+/// The number of the cut a folder called [folderName] is of, as it is written
+/// there — the first marked as a cut's (`c007_009`), else by the rule a cut's
+/// folder is named by ([_walkNameTokens]), else the one number in the name,
+/// with the letter of a cut put in later (`cut39A`). Null where it says none,
+/// or one of several.
+String? cutNumberInFolderName(String folderName) {
+  final tokens = folderName.split('_');
+  final marked = tokens.map(_markedACut.firstMatch).nonNulls.firstOrNull;
+  final said = marked?.group(1) ?? _walkNameTokens(tokens).cutNumber;
+  if (said != null) {
+    return said;
+  }
+  return _numbers.allMatches(folderName).length == 1
+      ? _cutNumber.firstMatch(folderName)?.group(0)
+      : null;
+}
+
+final RegExp _markedACut = RegExp(r'^[cC](\d+[A-Za-z]?)$');
+
+final RegExp _numbers = RegExp(r'\d+');
+
+/// A cut's number standing by itself: no more letters after it than the one
+/// that is its own (`012gen` says no number, for it could be `012g`).
+final RegExp _cutNumber = RegExp(r'\d+[A-Za-z]?(?![A-Za-z\d])');
+
 /// The folder name under the configured rule, warning into [warnings] when
 /// it names no cut at all.
 CutFolderNameParts _folderNameParts({

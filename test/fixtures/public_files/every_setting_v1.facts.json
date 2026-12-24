@@ -1,0 +1,413 @@
+{
+  "fx_presets.json": {
+    "presets": [
+      {
+        "name": "선화 추출",
+        "effects": [
+          {
+            "kind": "colorKey",
+            "on": true,
+            "basis": "frame",
+            "applied": [
+              {
+                "keyOperation": 0.0,
+                "keyColor": 4278190335.0,
+                "tolerance": 0.0,
+                "opacity": 1.0
+              },
+              {
+                "keyOperation": 0.0,
+                "keyColor": 4278190335.0,
+                "tolerance": 0.0,
+                "opacity": 1.0
+              },
+              {
+                "keyOperation": 0.0,
+                "keyColor": 4278190335.0,
+                "tolerance": 0.0,
+                "opacity": 1.0
+              }
+            ]
+          },
+          {
+            "kind": "blur",
+            "on": true,
+            "basis": "frame",
+            "applied": [
+              {
+                "blurriness": 12.5,
+                "blurDimensions": 0.0,
+                "repeatEdgePixels": 0.0,
+                "opacity": 1.0
+              },
+              {
+                "blurriness": 12.5,
+                "blurDimensions": 0.0,
+                "repeatEdgePixels": 0.0,
+                "opacity": 1.0
+              },
+              {
+                "blurriness": 12.5,
+                "blurDimensions": 0.0,
+                "repeatEdgePixels": 0.0,
+                "opacity": 1.0
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Flicker",
+        "effects": [
+          {
+            "kind": "brightnessContrast",
+            "on": true,
+            "basis": "block",
+            "applied": [
+              {
+                "brightness": 0.0,
+                "contrast": 0.0,
+                "opacity": 0.5
+              },
+              {
+                "brightness": -20.0,
+                "contrast": 0.0,
+                "opacity": 0.5
+              },
+              {
+                "brightness": -40.0,
+                "contrast": 0.0,
+                "opacity": 0.5
+              }
+            ]
+          },
+          {
+            "kind": "blur",
+            "on": false,
+            "basis": "frame",
+            "applied": [
+              {
+                "blurriness": 4.0,
+                "blurDimensions": 1.0,
+                "repeatEdgePixels": 0.0,
+                "opacity": 1.0
+              },
+              {
+                "blurriness": 4.0,
+                "blurDimensions": 1.0,
+                "repeatEdgePixels": 0.0,
+                "opacity": 1.0
+              },
+              {
+                "blurriness": 4.0,
+                "blurDimensions": 1.0,
+                "repeatEdgePixels": 0.0,
+                "opacity": 1.0
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "layer_color_presets.json": {
+    "presets": [
+      {
+        "name": "그림자",
+        "main": 4279251136,
+        "sub": 4291879167,
+        "on": true
+      },
+      {
+        "name": "Highlight",
+        "main": 4294934528,
+        "sub": 4294967295,
+        "on": true
+      }
+    ]
+  },
+  "export_settings.json": {
+    "presets": [
+      {
+        "name": "러시 체크",
+        "tab": "sequence",
+        "container": "mov",
+        "codec": "prores422",
+        "mbps": 24,
+        "scope": "project",
+        "size": "canvas",
+        "fx": "off",
+        "sound": false
+      },
+      {
+        "name": "To paint",
+        "tab": "cels",
+        "still": "tga",
+        "channels": "rgba",
+        "base": false,
+        "take": 2,
+        "kinds": [
+          "cel",
+          "timesheet"
+        ],
+        "sheet": "xdts",
+        "digits": 4,
+        "suffix": "_lo",
+        "cutFolder": true,
+        "cutFolderAs": "ep_C_paint"
+      }
+    ]
+  },
+  "brush_tips": {
+    "tips": [
+      {
+        "name": "마름모",
+        "id": "tip-1798000000000-1",
+        "size": 4,
+        "covers": [
+          0,
+          90,
+          90,
+          0,
+          90,
+          255,
+          255,
+          90,
+          90,
+          255,
+          255,
+          90,
+          0,
+          90,
+          90,
+          0
+        ]
+      },
+      {
+        "name": "Hair",
+        "id": "tip-1798000000000-2",
+        "size": 3,
+        "covers": [
+          200,
+          0,
+          0,
+          0,
+          255,
+          0,
+          0,
+          0,
+          200
+        ]
+      }
+    ]
+  },
+  "sheet_forms": {
+    "papers": [
+      {
+        "id": "public-paper",
+        "name": "OO 스튜디오",
+        "picture": "dGhlIHBpY3R1cmUgb2YgYSBwYXBlcg==",
+        "paper": "jisB4",
+        "bodies": [
+          2,
+          9.0,
+          41.0,
+          70.5,
+          306.0,
+          7.0
+        ],
+        "actions": [
+          4,
+          5.0,
+          5.5
+        ],
+        "dialogue": 10.0,
+        "cells": [
+          3,
+          8.0
+        ],
+        "cameras": [
+          1,
+          11.0
+        ],
+        "rows": [
+          6.5,
+          4.25,
+          102.0
+        ],
+        "header": [
+          12.0,
+          13.0,
+          3.0,
+          8.5,
+          [
+            "話数",
+            21.0,
+            "episode"
+          ],
+          [
+            "カット",
+            22.0,
+            "cut"
+          ],
+          [
+            "原画",
+            23.0,
+            null
+          ]
+        ],
+        "memo": [
+          14.0,
+          26.0,
+          150.0,
+          12.0
+        ],
+        "logo": [
+          180.0,
+          15.0,
+          40.0,
+          16.0
+        ]
+      }
+    ]
+  },
+  "brush_presets.json": {
+    "groups": [
+      "Inks",
+      "Paint"
+    ],
+    "brushes": [
+      {
+        "name": "My G-pen",
+        "group": "Inks",
+        "size": 7.5,
+        "opacity": 0.75,
+        "flow": 0.5,
+        "hardness": 0.25,
+        "spacing": 0.125
+      },
+      {
+        "name": "Wash",
+        "group": "Paint",
+        "size": 48.0,
+        "opacity": 0.5,
+        "flow": 0.25,
+        "hardness": 0.0,
+        "spacing": 0.25
+      },
+      {
+        "name": "Rough pencil",
+        "group": null,
+        "size": 3.0,
+        "opacity": 0.875,
+        "flow": 1.0,
+        "hardness": 0.5,
+        "spacing": 0.0625
+      }
+    ]
+  },
+  "color_palette.json": {
+    "palettes": [
+      {
+        "name": "Skin",
+        "places": {
+          "0": [
+            4293441690,
+            "base"
+          ],
+          "1": [
+            4291398510,
+            "shadow"
+          ],
+          "7": [
+            4294367428,
+            ""
+          ]
+        },
+        "locked": true,
+        "folded": false
+      },
+      {
+        "name": "Night",
+        "places": {
+          "2": [
+            4279970377,
+            ""
+          ],
+          "29": [
+            2164260863,
+            "mist"
+          ]
+        },
+        "locked": false,
+        "folded": true
+      }
+    ],
+    "shown": "Night"
+  },
+  "shortcut_overrides.json": {
+    "inUse": "public-my-keys",
+    "presets": [
+      {
+        "id": "public-my-keys",
+        "name": "My keys",
+        "base": "tvpaint",
+        "keys": {
+          "frame-next": [
+            {
+              "key": 108
+            }
+          ],
+          "frame-previous": [
+            {
+              "key": 106
+            },
+            {
+              "key": 106,
+              "shift": true
+            }
+          ]
+        },
+        "recorded": {
+          "playback-toggle": [
+            {
+              "key": 107
+            }
+          ]
+        }
+      }
+    ],
+    "recorded": {
+      "clipStudio": {
+        "edit-redo": [
+          {
+            "key": 121,
+            "ctrl": true,
+            "alt": true
+          }
+        ]
+      }
+    },
+    "touch": {
+      "edit-redo": "fourFingerTap",
+      "edit-undo": null
+    }
+  },
+  "brush_hand_settings.json": {
+    "brush": {
+      "size": 24.0,
+      "opacity": 0.5,
+      "flow": 1.0,
+      "hardness": 1.0,
+      "spacing": 0.1
+    },
+    "eraser": {
+      "size": 60.0,
+      "opacity": 1.0,
+      "flow": 0.75,
+      "hardness": 0.25,
+      "spacing": 0.1
+    }
+  },
+  "accent_settings.json": "at its defaults"
+}

@@ -75,6 +75,7 @@ void main() {
     bool onlyOneAnswer = false,
     List<ImportFileRow>? rows,
     List<ImportColumn<Object?>> extra = const [],
+    ImportTableMetrics? metrics,
     double? width = 640,
     double textScale = 1,
   }) async {
@@ -101,15 +102,16 @@ void main() {
                 // null = the narrowest the table may be laid out.
                 width:
                     width ??
-                    ImportFileTable.minimumWidth(
+                    ImportTableMetrics.of(
                       context,
                       rows: shownRows,
                       columns: columns,
-                    ),
+                    ).minimumWidth,
                 height: 300,
                 child: ImportFileTable(
                   rows: shownRows,
                   columns: columns,
+                  metrics: metrics,
                   picked: picked,
                   standing: null,
                   enabled: enabled,
@@ -287,11 +289,11 @@ void main() {
         await pumpTable(tester, rows: rows);
         return (
           tester.getRect(find.text(AppText.strings.imSize)),
-          ImportFileTable.minimumWidth(
+          ImportTableMetrics.of(
             tester.element(find.byType(ImportFileTable)),
             rows: rows,
             columns: const [],
-          ),
+          ).minimumWidth,
         );
       }
 
@@ -422,21 +424,21 @@ void main() {
         MaterialApp(
           home: Builder(
             builder: (context) {
-              one = ImportFileTable.minimumWidth(
+              one = ImportTableMetrics.of(
                 context,
                 rows: rows,
                 columns: [q.column],
-              );
-              two = ImportFileTable.minimumWidth(
+              ).minimumWidth;
+              two = ImportTableMetrics.of(
                 context,
                 rows: rows,
                 columns: [q.column, second],
-              );
-              preferred = ImportFileTable.preferredWidth(
+              ).minimumWidth;
+              preferred = ImportTableMetrics.of(
                 context,
                 rows: rows,
                 columns: [q.column],
-              );
+              ).preferredWidth;
               return const SizedBox();
             },
           ),
@@ -511,21 +513,21 @@ void main() {
         'for a short one — nothing beside the column moves', (tester) async {
       final rows = [row('a.png')];
       double narrowest(ImportColumn<Object?> column) =>
-          ImportFileTable.minimumWidth(
+          ImportTableMetrics.of(
             tester.element(find.byType(ImportFileTable)),
             rows: rows,
             columns: [column],
-          );
+          ).minimumWidth;
       Future<(Rect, double, double)> laidOutSaying(String word) async {
         await pumpSaying(tester, word);
         return (
           tester.getRect(find.text(AppText.strings.imSize)),
           narrowest(span(word)),
-          ImportFileTable.preferredWidth(
+          ImportTableMetrics.of(
             tester.element(find.byType(ImportFileTable)),
             rows: rows,
             columns: [span(word)],
-          ),
+          ).preferredWidth,
         );
       }
 
@@ -539,16 +541,43 @@ void main() {
       expect(narrowest(span(long, keepsRoomFor: null)), greaterThan(kept.$2));
     });
 
+    testWidgets('a table handed what it measures is laid out by that', (
+      tester,
+    ) async {
+      final rows = [row('a.png')];
+      Future<double> besideIt({ImportTableMetrics? metrics}) async {
+        await pumpTable(
+          tester,
+          rows: rows,
+          extra: [span('A1', keepsRoomFor: null)],
+          metrics: metrics,
+          width: 900,
+        );
+        return tester.getRect(find.text(AppText.strings.imSize)).left;
+      }
+
+      final own = await besideIt();
+      final handed = ImportTableMetrics.of(
+        tester.element(find.byType(ImportFileTable)),
+        rows: rows,
+        columns: [
+          question().column,
+          span(long, keepsRoomFor: null),
+        ],
+      );
+      expect(await besideIt(metrics: handed), lessThan(own));
+    });
+
     // 🗣️F-582-Q1 (유저 2026-11-10: 「넣을 곳도 같은 법으로」): a place's word
     // takes more than one shape, and which is the widest is the language's.
     testWidgets('🚨a room of several words is the widest of them, in '
         'whatever order they are kept', (tester) async {
       await pumpSaying(tester, room);
-      double narrowest(List<String> kept) => ImportFileTable.minimumWidth(
+      double narrowest(List<String> kept) => ImportTableMetrics.of(
         tester.element(find.byType(ImportFileTable)),
         rows: [row('a.png')],
         columns: [span('A1', keepsRoomFor: kept)],
-      );
+      ).minimumWidth;
       final widest = narrowest(const [room]);
 
       expect(narrowest(const [room, 'A1–A2 (2)']), widest);

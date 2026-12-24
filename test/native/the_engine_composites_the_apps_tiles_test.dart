@@ -778,28 +778,21 @@ void main() {
       );
     }
 
-    // What the lens and its mix in the chain hand on unrounded, rounded
-    // once past them as what the lens apart made is (-Q2 a): at the
-    // chain's end the lens there is rounded before its mix lays it.
-    Uint8List inTheChain({int? mix, bool handedOn = false}) => ran(
+    // The lens and its mix in the chain, rounded once past them as what the
+    // lens apart made is (-Q2 a).
+    Uint8List inTheChain({int? mix}) => ran(
       lensed((plan, chain, map) {
         plan.chainLens(chain, picture, lens, map: map);
         if (mix != null) {
           plan.chainMix(chain, mix);
-        }
-        if (handedOn) {
-          final unrounded = GpuChainRead(appGpuEngine);
-          addTearDown(unrounded.free);
-          plan.chainRead(chain, unrounded, unrounded: true);
         }
       }),
       out,
     );
 
     expect(await apart(), inTheChain());
-    final mixed = inTheChain(mix: 20000, handedOn: true);
+    final mixed = inTheChain(mix: 20000);
     expect(mixed, isNot(inTheChain()), reason: '⛔premise');
-    expect(inTheChain(mix: 20000), isNot(mixed), reason: '⛔premise');
     expect(await apart(mix: 20000), mixed);
   });
 
@@ -972,6 +965,20 @@ void main() {
         down: (sigma: 0, reach: 0),
         picture: (0, 0, 3 * gpuTileSide, gpuTileSide),
         puts: (0, 0, 3 * gpuTileSide, gpuTileSide),
+      )
+      // The colours like a red, by hue, turned back and lightened.
+      ..chainChange(closeChain, const [
+        1, 0x334dcc, 11139, 65535, 39322, //
+        217432719, 1407440000, 0, 0,
+        -77777, 23456, -20011,
+      ])
+      // What is bright of them, over them in two colours: once and a half
+      // along the cycle, from a fifth of it on.
+      ..chainBright(closeChain, const [1, 20000, 8224])
+      ..chainGlow(
+        closeChain,
+        [screen, 1, 1, 32768, 1, 0x20c0ff, 0xff4010, 384, 13107, 30000],
+        back: 1,
       )
       ..chainMix(closeChain, 40000, head: true)
       ..open();

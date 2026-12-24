@@ -1,0 +1,167 @@
+[anicel 0010] windows: a window surface through DirectComposition, a plain one where it fails
+
+Board playback-frame-raster-is-the-whole-window. In every Windows x64
+release since it passed on the Surface (2026-12-08): the window resized,
+minimised, and the machine back from sleep.
+
+The window surface is made through DirectComposition first: a flip-model
+swap chain the compositor shows as it is, where a bitblt one is copied
+into the window's redirection surface at every present. A swap chain
+ANGLE cannot make fails the surface, which falls back to the bitblt one.
+ANICEL_PLAIN_SURFACE set keeps the bitblt one, for a comparison in one
+build.
+
+A composed surface is resized where it stands: ANGLE is told its new
+fixed size and resizes its swap chain's buffers before the frame is drawn
+(eglSurfaceAttrib, then eglWaitClient). Made anew, as a plain surface is,
+the old surface took the window's composition target with it, and the
+window showed its bare background, white, till the new one's first frame
+was up: 15 and 14 frames of 60 while a window was dragged larger, and
+none on the plain surface (Surface Pro 11, 2026-12-05).
+
+Stands on no other patch.
+
+diff --git a/engine/src/flutter/shell/platform/windows/egl/manager.cc b/engine/src/flutter/shell/platform/windows/egl/manager.cc
+index 64fb765bf54..7d28ec54b21 100644
+--- a/engine/src/flutter/shell/platform/windows/egl/manager.cc
++++ b/engine/src/flutter/shell/platform/windows/egl/manager.cc
+@@ -287,6 +287,38 @@ std::unique_ptr<WindowSurface> Manager::CreateWindowSurface(HWND hwnd,
+     return nullptr;
+   }
+ 
++  // [anicel 0010] Through DirectComposition first: a flip-model swap chain
++  // the compositor shows as it is, where a bitblt one is copied into the
++  // window's redirection surface at every present. ANGLE asks for
++  // dcomp.dll loaded already (NativeWindow11Win32::createSwapChain), and a
++  // swap chain it cannot make fails the surface, which falls back to the
++  // bitblt one below. ANICEL_PLAIN_SURFACE set keeps the bitblt one, for a
++  // comparison in one build.
++  static const bool composed =
++      ::GetEnvironmentVariableW(L"ANICEL_PLAIN_SURFACE", nullptr, 0) == 0 &&
++      (::GetModuleHandleW(L"dcomp.dll") != nullptr ||
++       ::LoadLibraryW(L"dcomp.dll") != nullptr);
++  if (composed) {
++    const EGLint composed_attributes[] = {EGL_FIXED_SIZE_ANGLE,
++                                          EGL_TRUE,
++                                          EGL_WIDTH,
++                                          static_cast<EGLint>(width),
++                                          EGL_HEIGHT,
++                                          static_cast<EGLint>(height),
++                                          EGL_DIRECT_COMPOSITION_ANGLE,
++                                          EGL_TRUE,
++                                          EGL_NONE};
++    auto const surface = ::eglCreateWindowSurface(
++        display_, config_, static_cast<EGLNativeWindowType>(hwnd),
++        composed_attributes);
++    if (surface != EGL_NO_SURFACE) {
++      return std::make_unique<WindowSurface>(
++          display_, render_context_->GetHandle(), surface, width, height,
++          /*composed=*/true);
++    }
++    LogEGLError("A surface through DirectComposition failed; a plain one.");
++  }
++
+   // Disable ANGLE's automatic surface resizing and provide an explicit size.
+   // The surface will need to be destroyed and re-created if the HWND is
+   // resized.
+diff --git a/engine/src/flutter/shell/platform/windows/egl/window_surface.cc b/engine/src/flutter/shell/platform/windows/egl/window_surface.cc
+index f688c2774a5..0ec4e81b493 100644
+--- a/engine/src/flutter/shell/platform/windows/egl/window_surface.cc
++++ b/engine/src/flutter/shell/platform/windows/egl/window_surface.cc
+@@ -14,8 +14,38 @@ WindowSurface::WindowSurface(EGLDisplay display,
+                              EGLContext context,
+                              EGLSurface surface,
+                              size_t width,
+-                             size_t height)
+-    : Surface(display, context, surface), width_(width), height_(height) {}
++                             size_t height,
++                             bool composed)
++    : Surface(display, context, surface),
++      width_(width),
++      height_(height),
++      composed_(composed) {}
++
++bool WindowSurface::ResizeWhereItStands(size_t width, size_t height) {
++  if (!composed_ || !MakeCurrent()) {
++    return false;
++  }
++
++  if (::eglSurfaceAttrib(display_, surface_, EGL_WIDTH,
++                         static_cast<EGLint>(width)) != EGL_TRUE ||
++      ::eglSurfaceAttrib(display_, surface_, EGL_HEIGHT,
++                         static_cast<EGLint>(height)) != EGL_TRUE) {
++    WINDOWS_LOG_EGL_ERROR;
++    return false;
++  }
++
++  // ANGLE resizes a fixed-size surface's swap chain where it next checks it
++  // (SurfaceD3D::checkForOutOfDateSwapChain): at a swap -- after the frame
++  // drawn into the old buffers -- or here, before the frame is drawn.
++  if (::eglWaitClient() != EGL_TRUE) {
++    WINDOWS_LOG_EGL_ERROR;
++    return false;
++  }
++
++  width_ = width;
++  height_ = height;
++  return true;
++}
+ 
+ bool WindowSurface::SetVSyncEnabled(bool enabled) {
+   FML_DCHECK(IsCurrent());
+diff --git a/engine/src/flutter/shell/platform/windows/egl/window_surface.h b/engine/src/flutter/shell/platform/windows/egl/window_surface.h
+index 658e476e4f9..196d43f6b8d 100644
+--- a/engine/src/flutter/shell/platform/windows/egl/window_surface.h
++++ b/engine/src/flutter/shell/platform/windows/egl/window_surface.h
+@@ -18,11 +18,24 @@ namespace egl {
+ // This enables automatic error logging and mocking.
+ class WindowSurface : public Surface {
+  public:
++  // [anicel 0010] |composed|: the surface was made through DirectComposition.
+   WindowSurface(EGLDisplay display,
+                 EGLContext context,
+                 EGLSurface surface,
+                 size_t width,
+-                size_t height);
++                size_t height,
++                bool composed = false);
++
++  // [anicel 0010] Resizes the surface where it stands -- its swap chain's
++  // buffers, to the fixed size ANGLE is told -- and answers whether it did.
++  //
++  // A surface made through DirectComposition does: one made anew drops the
++  // window's composition target with the old one, and the window shows its
++  // bare background (white) till the new one's first frame is up. A plain
++  // one answers false and is made anew, as it always was.
++  //
++  // Makes the surface current.
++  virtual bool ResizeWhereItStands(size_t width, size_t height);
+ 
+   // If enabled, makes the surface's buffer swaps block until the v-blank.
+   //
+@@ -45,6 +58,7 @@ class WindowSurface : public Surface {
+   size_t width_ = 0;
+   size_t height_ = 0;
+   bool vsync_enabled_ = true;
++  bool composed_ = false;
+ 
+   FML_DISALLOW_COPY_AND_ASSIGN(WindowSurface);
+ };
+diff --git a/engine/src/flutter/shell/platform/windows/flutter_windows_view.cc b/engine/src/flutter/shell/platform/windows/flutter_windows_view.cc
+index cc0505d6232..e2771c709af 100644
+--- a/engine/src/flutter/shell/platform/windows/flutter_windows_view.cc
++++ b/engine/src/flutter/shell/platform/windows/flutter_windows_view.cc
+@@ -827,6 +827,13 @@ bool FlutterWindowsView::ResizeRenderSurface(size_t width, size_t height) {
+     return true;
+   }
+ 
++  // [anicel 0010] Where it stands, if it can -- a surface made through
++  // DirectComposition: made anew, the window would show its bare background
++  // between the two (egl::WindowSurface::ResizeWhereItStands).
++  if (surface_->ResizeWhereItStands(width, height)) {
++    return true;
++  }
++
+   auto const existing_vsync = surface_->vsync_enabled();
+ 
+   // TODO: Destroying the surface and re-creating it is expensive.

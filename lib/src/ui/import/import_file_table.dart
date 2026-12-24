@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/app_input_settings.dart' show AppInput;
@@ -20,24 +21,30 @@ import '../timeline/layer_label_controls.dart'
         layerRowNameStyleFor,
         layerSectionLabelSlotWidth,
         railSelectedRowColor;
-import '../timeline/layer_rail_columns.dart' show layerRailSlot;
+import '../timeline/layer_rail_columns.dart' show LayerFoldTwirl, layerRailSlot;
 import '../timeline/layer_row_drag.dart'
     show KeyRowSubject, LayerRowDragTarget, TimelineRowDragHooks;
 import '../timeline/rail_column_swipe.dart';
 import '../timeline/timeline_row_edges.dart';
 import '../timeline/timeline_visible_range.dart';
 import '../widgets/anchored_popup.dart';
+import '../widgets/answered_drag_chip.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/app_scrollbar.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/boolean_dot.dart';
+import '../widgets/carry_edge_pan.dart';
+import '../widgets/drag_chip.dart' show DragChipItem;
 import '../widgets/ellipsis_text.dart';
 import '../widgets/held_row.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/panel_flyout.dart' show PanelFlyoutEntry;
+import '../widgets/owning_draggable.dart';
 import '../widgets/settings_rows.dart' show settingsHelpTooltip;
 import '../input/control_press_claim.dart';
+
+part 'import_bundle_line.dart';
 
 /// The import window's file list: one row per file, one COLUMN per question.
 ///
@@ -48,6 +55,11 @@ import '../input/control_press_claim.dart';
 ///
 /// A column's header is a button too: it applies one answer to every row,
 /// because setting twenty files one at a time is not a feature.
+
+/// The columns a bundle's line says something in: where its rows go, and
+/// whether they stand together.
+const String importIntoColumnId = 'into';
+const String importBundleColumnId = 'bundle';
 
 /// How a column's cells are drawn.
 enum ImportColumnStyle {
@@ -78,6 +90,7 @@ class ImportColumn<T> {
     this.valuesFor,
     this.help,
     this.whyLocked,
+    this.saidByItsBundle,
   });
 
   /// What the keys are built from — the same in every language, which the
@@ -128,6 +141,11 @@ class ImportColumn<T> {
   /// 한 줄」): a file with no folder path is read through a copy and is
   /// never linked (PICK-7) — the cell says so.
   final String? Function(String path)? whyLocked;
+
+  /// Whether [path]'s answer is its bundle's, on whose line it is given: the
+  /// cell is its word alone, and asks nothing (I-233: 「폴더타입에 따라 내부가
+  /// 고정되는」).
+  final bool Function(String path)? saidByItsBundle;
 
   final void Function(Iterable<String> paths, T value) onPick;
 
@@ -198,6 +216,8 @@ class ImportFileRow {
     required this.size,
     required this.resolution,
     this.reading = false,
+    this.bundle,
+    this.inBundle,
   });
 
   final String path;
@@ -224,6 +244,24 @@ class ImportFileRow {
   /// 임포트시 로딩같은게 없어서 임포트중인건지 모르겟음. 항목에 로딩표시하면
   /// 같이 해결될듯」.
   final bool reading;
+
+  /// What it says for the rows in it, where the row is a bundle's line.
+  final ImportBundleLine? bundle;
+
+  /// The key of the bundle's line the row stands under — null in none.
+  final String? inBundle;
+
+  ImportFileRow under(String? bundle) => ImportFileRow(
+    path: path,
+    name: name,
+    extension: extension,
+    modified: modified,
+    size: size,
+    resolution: resolution,
+    reading: reading,
+    bundle: this.bundle,
+    inBundle: bundle,
+  );
 }
 
 /// What a row's switch says: whether the row comes in when Import is
@@ -250,6 +288,7 @@ class ImportFileTable extends StatefulWidget {
     super.key,
     required this.rows,
     required this.columns,
+    this.metrics,
     required this.picked,
     required this.standing,
     required this.onStand,
@@ -259,10 +298,16 @@ class ImportFileTable extends StatefulWidget {
     this.labelOf,
     this.onLabelEdited,
     this.labelListHead,
+    this.bundles,
   });
 
   final List<ImportFileRow> rows;
   final List<ImportColumn<Object?>> columns;
+
+  /// What [rows] and [columns] measure, where the one who made room for the
+  /// table has measured them ([ImportTableMetrics.of]) — null for a table
+  /// that measures them itself.
+  final ImportTableMetrics? metrics;
 
   /// The rows selected, in the order they are drawn.
   final RowSpanSelection<String> picked;
@@ -309,6 +354,9 @@ class ImportFileTable extends StatefulWidget {
   /// What the label list of [path]'s row has under its head, made as the
   /// list opens ([LayerMarkChip.listHead]).
   final List<PanelFlyoutEntry> Function(String path)? labelListHead;
+  /// What the bundles' lines ask and do — null in a table that has none, and
+  /// whose rows are not carried.
+  final ImportBundleVerbs? bundles;
 
   /// The switch's slot: the timeline rail's section band, where the export
   /// window's cels list wears its own row switch.
@@ -333,32 +381,14 @@ class ImportFileTable extends StatefulWidget {
 
   static const double _sidePadding = 8;
 
+  /// How far in a bundle's rows stand under its line, and where in that the
+  /// line down them runs.
+  static const double _indent = 18;
+  static const double _guideAt = 6;
+
   /// How wide the spinner a row being read turns is ([ImportFileRow.reading])
   /// — a line's text, so the cell it turns in stands as it always does.
   static const double _readingSpinner = 12;
-
-  /// The narrowest this table may be laid out: every column at its measured
-  /// width and the name still readable.
-  static double minimumWidth(
-    BuildContext context, {
-    required List<ImportFileRow> rows,
-    required List<ImportColumn<Object?>> columns,
-  }) => _ImportTableMetrics.of(
-    context,
-    rows: rows,
-    columns: columns,
-  ).tableWidthFor(nameMinWidth);
-
-  /// The width that gives the name [namePreferredWidth].
-  static double preferredWidth(
-    BuildContext context, {
-    required List<ImportFileRow> rows,
-    required List<ImportColumn<Object?>> columns,
-  }) => _ImportTableMetrics.of(
-    context,
-    rows: rows,
-    columns: columns,
-  ).tableWidthFor(namePreferredWidth);
 
   @override
   State<ImportFileTable> createState() => _ImportFileTableState();
@@ -368,8 +398,8 @@ class ImportFileTable extends StatefulWidget {
 /// words it shows in the language it shows them. The columns used to be
 /// fixed pixel widths sized for English words; the header and the cells
 /// asked those numbers separately, and the name got what was left.
-class _ImportTableMetrics {
-  _ImportTableMetrics._({
+class ImportTableMetrics {
+  ImportTableMetrics._({
     required this.modifiedWidth,
     required this.sizeWidth,
     required this.resolutionWidth,
@@ -377,7 +407,7 @@ class _ImportTableMetrics {
     required this.rowHeight,
   });
 
-  factory _ImportTableMetrics.of(
+  factory ImportTableMetrics.of(
     BuildContext context, {
     required List<ImportFileRow> rows,
     required List<ImportColumn<Object?>> columns,
@@ -388,7 +418,7 @@ class _ImportTableMetrics {
     );
 
     final chipHeight = text.size('Ag').height + 2 * chipPadV + 2 * chipBorder;
-    return _ImportTableMetrics._(
+    return ImportTableMetrics._(
       modifiedWidth:
           text.widest([
             AppText.strings.imModified,
@@ -468,15 +498,188 @@ class _ImportTableMetrics {
       resolutionWidth +
       columnWidths.fold(0.0, (sum, w) => sum + w);
 
-  double tableWidthFor(double nameWidth) =>
+  /// The narrowest the table may be laid out: every column at its measured
+  /// width and the name still readable.
+  double get minimumWidth => _tableWidthFor(ImportFileTable.nameMinWidth);
+
+  /// The width that gives the name [ImportFileTable.namePreferredWidth].
+  double get preferredWidth =>
+      _tableWidthFor(ImportFileTable.namePreferredWidth);
+
+  double _tableWidthFor(double nameWidth) =>
       2 * ImportFileTable._sidePadding +
       nameWidth +
       _fixedWidth +
       ImportFileTable.laneWidth;
 }
 
+/// One line of the table — the header and every row alike.
+///
+/// 🚨THE ALIGNMENT LAW LIVES HERE, and in the box it is laid out in. The
+/// header and the row each used to spell the same cells with the same
+/// widths; two copies of a column layout are two chances for the header to
+/// stop sitting over the values it names. One line was not enough on its
+/// own: the header's line was laid out 16px wider than the rows', because
+/// only the rows stood beside the scrollbar lane.
+///
+/// [toggle] and [cell] are handed the width the line keeps for them and
+/// stand as that box themselves: a row's switch stands as the rail's
+/// slot ([layerRailSlot]), and a press anywhere but a button sweeps rows
+/// (H91).
+class _TableLine extends StatelessWidget {
+  const _TableLine(
+    this.metrics, {
+    required this.columns,
+    required this.toggle,
+    this.label,
+    required this.name,
+    required this.modified,
+    required this.size,
+    required this.resolution,
+    required this.cell,
+  });
+
+  final ImportTableMetrics metrics;
+  final List<ImportColumn<Object?>> columns;
+  final Widget Function(double width) toggle;
+  final Widget? label;
+  final Widget name;
+  final Widget modified;
+  final Widget size;
+  final Widget resolution;
+  final Widget Function(ImportColumn<Object?> column, double width) cell;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      SizedBox(
+        height: metrics.lineHeight,
+        child: toggle(ImportFileTable.switchWidth),
+      ),
+      SizedBox(
+        width: ImportFileTable.labelWidth,
+        height: metrics.lineHeight,
+        child: label,
+      ),
+      Expanded(child: name),
+      SizedBox(
+        width: metrics.modifiedWidth,
+        child: Padding(
+          padding: const EdgeInsets.only(left: ImportTableMetrics.gap),
+          child: modified,
+        ),
+      ),
+      SizedBox(width: metrics.sizeWidth, child: size),
+      SizedBox(width: metrics.resolutionWidth, child: resolution),
+      for (var index = 0; index < columns.length; index += 1)
+        cell(columns[index], metrics.columnWidths[index]),
+    ],
+  );
+}
+
+TextStyle? _dimStyle(ThemeData theme) =>
+    theme.textTheme.labelSmall?.copyWith(color: AppColors.textDim);
+
+/// The cells of [row], a file's or a setting's.
+class _FileCells extends StatelessWidget {
+  const _FileCells(
+    this.metrics, {
+    required this.table,
+    required this.row,
+    required this.toggle,
+    required this.label,
+    required this.selected,
+    required this.targets,
+    required this.ink,
+  });
+
+  final ImportTableMetrics metrics;
+  final ImportFileTable table;
+  final ImportFileRow row;
+  final Widget Function(double width) toggle;
+  final Widget? label;
+  final bool selected;
+
+  /// The rows a press on one of its cells acts on.
+  final Iterable<String> targets;
+
+  /// A word's look, dim where the row is off.
+  final TextStyle? Function(TextStyle? style) ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dim = ink(_dimStyle(theme));
+    return _TableLine(
+      metrics,
+      columns: table.columns,
+      toggle: toggle,
+      label: label,
+      name: Row(
+        children: [
+          if (row.inBundle != null)
+            const SizedBox(width: ImportFileTable._indent),
+          Flexible(
+            child: EllipsisText(
+              row.name,
+              key: ValueKey<String>('import-name-${row.path}'),
+              maxLines: 1,
+              style: ink(
+                theme.textTheme.labelSmall?.copyWith(
+                  color: selected ? AppColors.accent : AppColors.text,
+                ),
+              ),
+            ),
+          ),
+          Text(row.extension, maxLines: 1, style: dim),
+        ],
+      ),
+      modified: Text(row.modified, style: dim, maxLines: 1),
+      size: Text(
+        row.size,
+        style: dim,
+        maxLines: 1,
+        textAlign: TextAlign.right,
+      ),
+      resolution: _resolution(dim),
+      cell: (column, width) => _OptionCell(
+        column: column,
+        path: row.path,
+        width: width,
+        enabled: table.enabled,
+        targets: targets,
+      ),
+    );
+  }
+
+  /// Its pixels — a turning ring while they are being read.
+  Widget _resolution(TextStyle? style) => row.reading
+      ? Align(
+          alignment: Alignment.centerRight,
+          child: RepaintBoundary(
+            child: SizedBox.square(
+              key: ValueKey<String>('import-reading-${row.path}'),
+              dimension: ImportFileTable._readingSpinner,
+              child: const AppSpinner(),
+            ),
+          ),
+        )
+      : Text(
+          row.resolution,
+          key: ValueKey<String>('import-resolution-${row.path}'),
+          style: style,
+          maxLines: 1,
+          textAlign: TextAlign.right,
+        );
+}
+
 class _ImportFileTableState extends State<ImportFileTable> {
   final ScrollController _scroll = ScrollController();
+
+  /// Of the drag over the list: what its chip wears, and the bundle it would
+  /// land in ([_BundleDropList]).
+  final ValueNotifier<bool?> _verdict = ValueNotifier<bool?>(null);
+  final ValueNotifier<String?> _over = ValueNotifier<String?>(null);
 
   @override
   void initState() {
@@ -487,10 +690,36 @@ class _ImportFileTableState extends State<ImportFileTable> {
   }
 
   @override
+  void didUpdateWidget(ImportFileTable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final standing = widget.standing;
+    if (standing != null && standing != oldWidget.standing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(standing));
+    }
+  }
+
+  /// The row at [path], now stood on, in sight: one just made is the last.
+  void _reveal(String path) {
+    final top = _paths.indexOf(path) * _rowHeight;
+    if (!mounted || top < 0 || !_scroll.hasClients) {
+      return;
+    }
+    final past = top + _rowHeight - _scroll.position.viewportDimension;
+    if (_scroll.offset > top || _scroll.offset < past) {
+      _scroll.jumpTo(math.min(top, math.max(_scroll.offset, past)));
+    }
+  }
+
+  /// A row's height, as the last build measured it.
+  double _rowHeight = 0;
+
+  @override
   void dispose() {
     _scroll
       ..removeListener(_onScrolled)
       ..dispose();
+    _verdict.dispose();
+    _over.dispose();
     super.dispose();
   }
 
@@ -549,22 +778,26 @@ class _ImportFileTableState extends State<ImportFileTable> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     _selectedAsBuilt = _selected;
-    final metrics = _ImportTableMetrics.of(
-      context,
-      rows: widget.rows,
-      columns: widget.columns,
-    );
+    _carried = null;
+    final metrics =
+        widget.metrics ??
+        ImportTableMetrics.of(
+          context,
+          rows: widget.rows,
+          columns: widget.columns,
+        );
+    _rowHeight = metrics.rowHeight;
     // Below the width that keeps every column and a readable name, the
     // table scrolls sideways at that width instead of overflowing — the
     // media pool's rule for its own rows (R10-①). A long translation or a
     // large text scale is what brings it here.
     return OverflowScrollers(
-      minWidth: metrics.tableWidthFor(ImportFileTable.nameMinWidth),
+      minWidth: metrics.minimumWidth,
       child: _table(theme, metrics),
     );
   }
 
-  Widget _table(ThemeData theme, _ImportTableMetrics metrics) {
+  Widget _table(ThemeData theme, ImportTableMetrics metrics) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -602,7 +835,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
                       metrics.rowHeight,
                       constraints.maxHeight,
                     ),
-                    child: _rowList(theme, metrics),
+                    child: _takingRows(metrics, _rowList(theme, metrics)),
                   ),
                 ),
                 SizedBox(
@@ -616,6 +849,29 @@ class _ImportFileTableState extends State<ImportFileTable> {
       ],
     );
   }
+
+  /// [list] taking the rows let go on it in the bundles there
+  /// ([_BundleDropList]), and panned while it carries them.
+  Widget _takingRows(ImportTableMetrics metrics, Widget list) =>
+      switch (widget.bundles) {
+        null => list,
+        final verbs => Builder(
+          builder: (context) => _BundleDropList(
+            verbs: verbs,
+            verdict: _verdict,
+            over: _over,
+            bundleAt: (position) {
+              final box = context.findRenderObject()! as RenderBox;
+              final along = box.globalToLocal(position).dy + _scroll.offset;
+              final row = widget.rows.elementAtOrNull(
+                math.max(0, along ~/ metrics.rowHeight),
+              );
+              return row?.bundle == null ? row?.inBundle : row!.path;
+            },
+            child: CarryEdgePan(scrolled: _scroll, child: list),
+          ),
+        ),
+      };
 
   /// The rows a stretch of the list covers, as the swipe reads them — the
   /// strip's one division ([railRowsAlong]) over the rows the list has
@@ -685,62 +941,12 @@ class _ImportFileTableState extends State<ImportFileTable> {
     ];
   }
 
-  /// One line of the table — the header and every row alike.
-  ///
-  /// 🚨THE ALIGNMENT LAW LIVES HERE, and in the box it is laid out in. The
-  /// header and the row each used to spell the same cells with the same
-  /// widths; two copies of a column layout are two chances for the header to
-  /// stop sitting over the values it names. One line was not enough on its
-  /// own: the header's line was laid out 16px wider than the rows', because
-  /// only the rows stood beside the scrollbar lane.
-  ///
-  /// [toggle] and [cell] are handed the width the line keeps for them and
-  /// stand as that box themselves: a row's switch stands as the rail's
-  /// slot ([layerRailSlot]), and a press anywhere but a button sweeps rows
-  /// (H91).
-  Widget _tableLine(
-    _ImportTableMetrics metrics, {
-    required Widget Function(double width) toggle,
-    Widget? label,
-    required Widget name,
-    required Widget modified,
-    required Widget size,
-    required Widget resolution,
-    required Widget Function(ImportColumn<Object?> column, double width) cell,
-  }) => Row(
-    children: [
-      SizedBox(
-        height: metrics.lineHeight,
-        child: toggle(ImportFileTable.switchWidth),
-      ),
-      SizedBox(
-        width: ImportFileTable.labelWidth,
-        height: metrics.lineHeight,
-        child: label,
-      ),
-      Expanded(child: name),
-      SizedBox(
-        width: metrics.modifiedWidth,
-        child: Padding(
-          padding: const EdgeInsets.only(left: _ImportTableMetrics.gap),
-          child: modified,
-        ),
-      ),
-      SizedBox(width: metrics.sizeWidth, child: size),
-      SizedBox(width: metrics.resolutionWidth, child: resolution),
-      for (var index = 0; index < widget.columns.length; index += 1)
-        cell(widget.columns[index], metrics.columnWidths[index]),
-    ],
-  );
-
-  TextStyle? _dimStyle(ThemeData theme) =>
-      theme.textTheme.labelSmall?.copyWith(color: AppColors.textDim);
-
-  Widget _headerCells(ThemeData theme, _ImportTableMetrics metrics) {
+  Widget _headerCells(ThemeData theme, ImportTableMetrics metrics) {
     final dim = _dimStyle(theme);
     final live = widget.enabled && widget.rows.isNotEmpty;
-    return _tableLine(
+    return _TableLine(
       metrics,
+      columns: widget.columns,
       // H91 ①: 「모두 선택」, over the rows' switches — the header's slot
       // there stood empty.
       toggle: (width) => AppIconButton(
@@ -778,7 +984,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
     );
   }
 
-  Widget _rowList(ThemeData theme, _ImportTableMetrics metrics) =>
+  Widget _rowList(ThemeData theme, ImportTableMetrics metrics) =>
       ListView.builder(
         controller: _scroll,
         padding: EdgeInsets.zero,
@@ -790,7 +996,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
 
   Widget _fileRow(
     ThemeData theme,
-    _ImportTableMetrics metrics,
+    ImportTableMetrics metrics,
     ImportFileRow row,
   ) {
     final switched = widget.switchOf?.call(row.path);
@@ -800,85 +1006,61 @@ class _ImportFileTableState extends State<ImportFileTable> {
     // ([layerRowNameStyleFor]) — and every word of the row with it.
     TextStyle? ink(TextStyle? style) =>
         style == null ? null : layerRowNameStyleFor(style, shown: on);
-    final dim = ink(_dimStyle(theme));
     final selected = _selectedAsBuilt;
     final isSelected = selected.contains(row.path);
     final standing = widget.standing == row.path;
     final targets = rowsActedOnWithin(selected, row.path);
+    final toggle = _slotted(
+      switched == null ? null : _switch(row, switched, metrics, targets),
+    );
+    final cells = switch (row.bundle) {
+      null => _FileCells(
+        metrics,
+        table: widget,
+        row: row,
+        toggle: toggle,
+        label: switch (widget.labelOf?.call(row.path)) {
+          null => null,
+          final said => _label(row, said, on: on, targets: targets),
+        },
+        selected: isSelected,
+        targets: targets,
+        ink: ink,
+      ),
+      final bundle => _BundleCells(
+        metrics,
+        table: widget,
+        path: row.path,
+        line: bundle,
+        toggle: toggle,
+        targets: targets,
+        ink: ink,
+      ),
+    };
     // The rail's two marks (㊴): the wash says where you stand — the row the
     // preview shows — and the selection's tint, over it, what is selected;
     // a row can honestly be both.
     final line = Container(
       key: ValueKey<String>('import-row-${row.name}${row.extension}'),
-      color: standing ? railSelectedRowColor(theme.colorScheme) : null,
+      color: standing
+          ? railSelectedRowColor(theme.colorScheme)
+          : row.bundle != null
+          ? AppColors.surfaceHigh
+          : null,
       foregroundDecoration: isSelected
           ? BoxDecoration(color: AppColors.accent.withValues(alpha: 0.14))
           : null,
-      padding: const EdgeInsets.fromLTRB(
-        ImportFileTable._sidePadding,
-        _ImportTableMetrics.rowPadV,
-        ImportFileTable._sidePadding,
-        _ImportTableMetrics.rowPadV,
-      ),
-      child: _tableLine(
-        metrics,
-        toggle: (width) => layerRailSlot(
-          Axis.horizontal,
-          width,
-          switched == null ? null : _switch(row, switched, metrics, targets),
-        ),
-        label: switch (widget.labelOf?.call(row.path)) {
-          null => null,
-          final said => _label(row, said, on: on, targets: targets),
-        },
-        name: Row(
-          children: [
-            Flexible(
-              child: EllipsisText(
-                row.name,
-                key: ValueKey<String>('import-name-${row.path}'),
-                maxLines: 1,
-                style: ink(
-                  theme.textTheme.labelSmall?.copyWith(
-                    color: isSelected ? AppColors.accent : AppColors.text,
-                  ),
-                ),
-              ),
-            ),
-            Text(row.extension, maxLines: 1, style: dim),
-          ],
-        ),
-        modified: Text(row.modified, style: dim, maxLines: 1),
-        size: Text(
-          row.size,
-          style: dim,
-          maxLines: 1,
-          textAlign: TextAlign.right,
-        ),
-        resolution: row.reading
-            ? Align(
-                alignment: Alignment.centerRight,
-                child: RepaintBoundary(
-                  child: SizedBox.square(
-                    key: ValueKey<String>('import-reading-${row.path}'),
-                    dimension: ImportFileTable._readingSpinner,
-                    child: const AppSpinner(),
-                  ),
-                ),
-              )
-            : Text(
-                row.resolution,
-                key: ValueKey<String>('import-resolution-${row.path}'),
-                style: dim,
-                maxLines: 1,
-                textAlign: TextAlign.right,
-              ),
-        cell: (column, width) => _OptionCell(
-          column: column,
-          path: row.path,
-          width: width,
-          enabled: widget.enabled,
-          targets: targets,
+      child: _AmongBundles(
+        row: row,
+        over: _over,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            ImportFileTable._sidePadding,
+            ImportTableMetrics.rowPadV,
+            ImportFileTable._sidePadding,
+            ImportTableMetrics.rowPadV,
+          ),
+          child: cells,
         ),
       ),
     );
@@ -916,10 +1098,33 @@ class _ImportFileTableState extends State<ImportFileTable> {
         onSelectCrossed: (rowDelta) => widget.picked.over(_paths, rowDelta),
         onGripTaken: taken,
         onGripReleased: released,
-        child: picks,
+        child: _lifted(picks, picked: isSelected),
       ),
     );
   }
+
+  static Widget Function(double width) _slotted(Widget? toggle) =>
+      (width) => layerRailSlot(Axis.horizontal, width, toggle);
+
+  /// [row], a row picked with the others it is carried with ([_LiftedRow]) —
+  /// but for the bundles' own lines, which stand in none.
+  Widget _lifted(Widget row, {required bool picked}) =>
+      switch (widget.bundles) {
+        null => row,
+        final verbs => _LiftedRow(
+          carried: picked && widget.enabled ? _carriedAsBuilt : const [],
+          chipOf: verbs.chipOf,
+          verdict: _verdict,
+          child: row,
+        ),
+      };
+
+  /// The rows a drag of the selection carries, in their order.
+  List<String> get _carriedAsBuilt => _carried ??= [
+    for (final row in widget.rows)
+      if (row.bundle == null && _selectedAsBuilt.contains(row.path)) row.path,
+  ];
+  List<String>? _carried;
 
   /// [row]'s switch: the app's boolean, in the box its slot promises, for
   /// [targets] — the rows a press on it acts on — and a drag from it paints
@@ -927,7 +1132,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
   Widget _switch(
     ImportFileRow row,
     ImportRowSwitch switched,
-    _ImportTableMetrics metrics,
+    ImportTableMetrics metrics,
     Iterable<String> targets,
   ) {
     final switchRows = widget.onSwitched;
@@ -972,7 +1177,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
     );
   }
 
-  Widget _scrollbar(BoxConstraints constraints, _ImportTableMetrics metrics) =>
+  Widget _scrollbar(BoxConstraints constraints, ImportTableMetrics metrics) =>
       AppScrollbar(
         axis: Axis.vertical,
         offset: _scroll.hasClients ? _scroll.offset : 0,
@@ -1083,6 +1288,21 @@ class _OptionCell extends StatelessWidget {
         ),
       );
     }
+    if (column.saidByItsBundle?.call(path) ?? false) {
+      return SizedBox(
+        width: width,
+        child: Center(
+          child: EllipsisText(
+            column.cellWordOf(path),
+            key: key,
+            maxLines: 1,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: AppColors.textDim,
+            ),
+          ),
+        ),
+      );
+    }
     final value = column.valueOf(path);
     // A value the file was FORCED to (an expanded PSD is baked, a new cut is
     // 1:1) is shown, and shown quiet: it is the answer, and it is not one
@@ -1128,27 +1348,18 @@ class _OptionCell extends StatelessWidget {
                   BooleanDot(
                     value: value == true,
                     enabled: !locked && enabled,
-                    size: _ImportTableMetrics.dotSize,
+                    size: ImportTableMetrics.dotSize,
                   ),
-                  const SizedBox(width: _ImportTableMetrics.dotGap),
+                  const SizedBox(width: ImportTableMetrics.dotGap),
                   Text(column.cellWordOf(path), style: wordStyle),
                 ],
               )
             : Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: _ImportTableMetrics.chipPadH,
-                  vertical: _ImportTableMetrics.chipPadV,
+                  horizontal: ImportTableMetrics.chipPadH,
+                  vertical: ImportTableMetrics.chipPadV,
                 ),
-                decoration: ShapeDecoration(
-                  shape: AppShapes.container(
-                    AppShapes.wellRadius,
-                    side: BorderSide(
-                      color: locked
-                          ? theme.dividerColor
-                          : AppColors.hairlineStrong,
-                    ),
-                  ),
-                ),
+                decoration: _chipDecoration(theme, locked: locked),
                 // Cut where the column keeps a room and the row says more
                 // than it holds — the app's one cut, which says its whole
                 // on hover (F-582).
@@ -1188,13 +1399,24 @@ class _OptionCell extends StatelessWidget {
         padding: EdgeInsets.symmetric(
           horizontal: column.keepsRoomFor == null
               ? 0
-              : _ImportTableMetrics.gap / 2,
+              : ImportTableMetrics.gap / 2,
         ),
         child: cell,
       ),
     );
   }
 }
+
+/// The well a chip of the table stands in.
+ShapeDecoration _chipDecoration(ThemeData theme, {required bool locked}) =>
+    ShapeDecoration(
+      shape: AppShapes.container(
+        AppShapes.wellRadius,
+        side: BorderSide(
+          color: locked ? theme.dividerColor : AppColors.hairlineStrong,
+        ),
+      ),
+    );
 
 /// One column's [answers], anchored under whatever was pressed — each in
 /// the word [wordOf] gives it: the row's, under a row's cell.

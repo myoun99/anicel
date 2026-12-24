@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../core/bounded_memo.dart';
 import '../models/app_gpu_settings.dart';
 import '../models/effect_parameter_spec.dart';
 import '../models/fx_plugin_description.dart';
@@ -104,17 +105,38 @@ final class GpuFxPlugin implements FxPluginRunner {
     scale: moment.scale,
   );
 
+  /// Each reach the plugin has said, by all it says one from: the bits of
+  /// its values, what of the moment it reads, and what it might spend.
+  ///
+  /// 🔬A frame's plan asks the same reach over and over (Surface Pro 11,
+  /// S5_BA cut 352 — about twelve times, 검증/서피스 2026-12-23, card
+  /// an-endless-plugin-stalls-the-app): a plugin whose reach never ends
+  /// spent its whole share at each, 83 ms, and held the isolate the app's
+  /// frames are built on a second a frame. Asked once, it is 83 ms — for
+  /// all the frames of a cut, where the plugin reads no moment.
+  final BoundedMemo<(Object, int, String), ({int? reach})> _said =
+      BoundedMemo(256);
+
   @override
   int? reach(Float64List values, FxPluginMoment moment) {
     final plugin = _plugin;
     if (plugin == null) {
       return null;
     }
+    final share = _share.reachShare;
+    final bits = values.buffer.asUint16List(
+      values.offsetInBytes,
+      values.lengthInBytes ~/ Uint16List.bytesPerElement,
+    );
+    return _said.resolve(
+      (readOf(moment), share, String.fromCharCodes(bits)),
+      () => (reach: _reachOf(plugin, _asked(values, moment), share)),
+    ).reach;
+  }
+
+  static int? _reachOf(GpuPlugin plugin, GpuPluginAsked asked, int share) {
     try {
-      return plugin.reach(
-        _asked(values, moment),
-        share: _share.reachShare,
-      );
+      return plugin.reach(asked, share: share);
     } on StateError {
       return null;
     }

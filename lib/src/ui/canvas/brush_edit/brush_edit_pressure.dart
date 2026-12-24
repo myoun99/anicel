@@ -264,8 +264,8 @@ class _BrushEditPressure {
     required int fixed,
   }) => _opened = (waited: waited, held: held, fixed: fixed);
 
-  /// What came of the arc this contact fills its first segment with, for
-  /// the `path` line ([PenPathTally.noteArc]).
+  /// What came of the arc this contact's landing is laid along, for the
+  /// `path` line ([PenPathTally.noteArc]).
   void noteArc(String said) => _path.noteArc(said);
 
   /// How this contact's samples leaned: how many there were, how many read

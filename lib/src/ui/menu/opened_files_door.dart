@@ -29,7 +29,7 @@ typedef SortedOpen = ({
   List<FolderGrant> sheets,
   List<FolderGrant> fxPlugins,
   List<String> refused,
-  List<FolderGrant> folders,
+  List<OpenedFolder> folders,
   List<String> unlisted,
 });
 
@@ -44,9 +44,8 @@ typedef SortedOpen = ({
 /// were they picked together ([filesDirectlyIn]) — one on a disk, or one
 /// with no path read through its documents: a Google Drive folder
 /// Android's folder window gives (handing-many-outputs-to-a-drive-folder-
-/// is-refused-on-android). The grant of one on a disk is kept in `folders`
-/// for the token the run reads them under, and the name of one that cannot
-/// be listed is in `unlisted`.
+/// is-refused-on-android). `folders` holds each with the files that came of
+/// it, and the name of one that cannot be listed is in `unlisted`.
 ///
 /// 🗣️H93 (유저 2026-11-26): 「폴더열기로 할 시 지금 컷 규칙 뭔가 지정해서
 /// 열텐데, 그거말고 그냥 여러파일선택 임포트를 폴더전체로 확장시킨느낌으로
@@ -95,33 +94,31 @@ Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
 }
 
 /// [handed] with each folder in it opened: its files in its place
-/// ([_filesIn]), the grant of one on a disk among the [folders] — a
-/// document has no token to keep — or its name among the [unlisted], where
-/// it cannot be listed.
+/// ([_filesIn]) and it among the [folders], or its name among the
+/// [unlisted], where it cannot be listed.
 Future<
   ({
     List<FolderGrant> picked,
-    List<FolderGrant> folders,
+    List<OpenedFolder> folders,
     List<String> unlisted,
   })
 >
 _openFolders(List<FolderGrant> handed) async {
   final picked = <FolderGrant>[];
-  final folders = <FolderGrant>[];
+  final folders = <OpenedFolder>[];
   final unlisted = <String>[];
   for (final grant in handed) {
     if (grant.kind != GrantKind.folder) {
       picked.add(grant);
       continue;
     }
+    final name = grant.document?.name ?? fileNameOfPath(grant.path ?? '');
     final files = await _filesIn(grant);
     if (files == null) {
-      unlisted.add(grant.document?.name ?? fileNameOfPath(grant.path!));
+      unlisted.add(name);
       continue;
     }
-    if (grant.path != null) {
-      folders.add(grant);
-    }
+    folders.add((name: name, grant: grant, files: files));
     picked.addAll(files);
   }
   return (picked: picked, folders: folders, unlisted: unlisted);
@@ -176,16 +173,32 @@ int _byName(String a, String b) {
 /// 2026-12-19: 「임포트시 같이있으면 반영 옵션항목 두고 기본값 반영」) — and a
 /// settings file too, its settings rows of it (🗣️I-142-Q6: 「임포트 창에
 /// 설정 파일의 행으로」 — 「최대한 통일하고싶은게 이유」) — with the grant of
-/// each folder they came from, for its token alone; nothing where none of
-/// it does.
+/// each folder on a disk they came from, for the token the run reads them
+/// under; nothing where none of it does.
 List<FolderGrant> intoTheImportWindow(SortedOpen sorted) => [
   ...sorted.media,
   ...sorted.sheets,
   ...sorted.settings,
   if ([sorted.media, sorted.sheets, sorted.settings]
       .any((files) => files.isNotEmpty))
-    ...sorted.folders,
+    for (final folder in sorted.folders)
+      if (folder.grant.path != null) folder.grant,
 ];
+
+/// The folders of [sorted] as the import window takes them, each a bundle of
+/// its own (🗣️I-233, 유저 2026-12-21: 「폴더열기는 폴더 하나를 폴더타입
+/// 컷으로서 만들어서 들이도록」): by the files of theirs that go there — a
+/// settings file is the device's, not a cut's, and stands in none.
+List<OpenedFolder> foldersIntoTheImportWindow(SortedOpen sorted) {
+  final going = Set<FolderGrant>.identity()
+    ..addAll(sorted.media)
+    ..addAll(sorted.sheets);
+  return [
+    for (final (:name, :grant, :files) in sorted.folders)
+      if (files.any(going.contains))
+        (name: name, grant: grant, files: files.where(going.contains).toList()),
+  ];
+}
 
 /// 「파일 열기」's pick: every kind some door takes, several at once — a
 /// file nothing takes is named by the pick itself, and a document with no
@@ -241,10 +254,15 @@ final class OpenedFilesDoor {
   /// holds the tabs a project opens into.
   final Future<void> Function(List<ProjectPick> picks) openProjects;
 
-  /// The import window over [picked], answering once it has closed.
+  /// The import window over [picked], answering once it has closed — the
+  /// files of each of [folders] among them.
   /// [toPool]: it was a pool's door that was knocked on — the media panel's
   /// ＋ or the viewer's 「미디어에 등록」 — so the window registers.
-  final Future<void> Function(List<FolderGrant> picked, {required bool toPool})
+  final Future<void> Function(
+    List<FolderGrant> picked, {
+    required List<OpenedFolder> folders,
+    required bool toPool,
+  })
   importWindow;
 
   /// Brings the brush file [name], holding [bytes], into the library — what
@@ -287,6 +305,9 @@ final class OpenedFilesDoor {
     }
     final said = [
       for (final name in sorted.unlisted) AppText.strings.imUnreadable(name),
+      // One that holds only folders opens as nothing (H93-Q1), and says so.
+      for (final folder in sorted.folders)
+        if (folder.files.isEmpty) AppText.strings.imFolderHasNoFile(folder.name),
       if (_intoTheLibraries(sorted))
         ...await bringBehindTheWaitWindow(context, () => _bringAll(sorted)),
     ];
@@ -306,7 +327,11 @@ final class OpenedFilesDoor {
     }
     final intoTheWindow = intoTheImportWindow(sorted);
     if (intoTheWindow.isNotEmpty) {
-      await importWindow(intoTheWindow, toPool: toPool);
+      await importWindow(
+        intoTheWindow,
+        folders: foldersIntoTheImportWindow(sorted),
+        toPool: toPool,
+      );
       if (!context.mounted) {
         return;
       }

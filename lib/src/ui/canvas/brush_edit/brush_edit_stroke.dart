@@ -42,7 +42,6 @@ class _BrushEditStroke {
     _state._activeStrokeInputSettings = strokeSettings;
     _state._opening.startContact(
       _state._pressure.noteSample(press, opening: true),
-      fillsItsGaps: _BrushEditOpening.fillsItsGapsOf(event.kind),
     );
     _arm(
       strokeSettings,
@@ -74,6 +73,7 @@ class _BrushEditStroke {
       },
       at: press.timeStamp,
       position: canvasPosition,
+      lands: _BrushEditOpening.landsOf(event.kind),
     );
     StrokeSteps.armed();
   }
@@ -326,8 +326,8 @@ class _BrushEditStroke {
   }
 
   /// The pen at [penPosition], taken [at], into the line — a sample as it
-  /// came, as it waited, or one of the points an iOS finger's first
-  /// segment is filled with ([_BrushEditOpening]).
+  /// came, as it waited, or one of the points an iOS finger's landing is
+  /// laid with ([_Landing]).
   ///
   /// The stabilizer smooths BEFORE clipping/interpolation, so every
   /// downstream consumer (overlay, commit, replay) sees one chain — the

@@ -46,6 +46,11 @@ dex_of() {
   mv "$scratch/dex_$name/classes.dex" "$scratch/$name.dex"
 }
 
+# The words of a release that kept every language, as its table holds them;
+# a case that leaves one out sets its own.
+languages=$(sed -nE 's#.*<string name="app_language">([^<]+)</string>.*#\1#p' \
+  "$here"/../../android/app/src/main/res/values*/languages.xml)
+
 # pack <out> <dex dir in it> <lib dir in it> <dex>
 #   <abi=patched|0008|0007|0006|stock|dependency>…
 # — patched is 0006 · 0007 · 0008 · 0009's native; the stock one holds
@@ -57,6 +62,10 @@ pack() {
   shift 4
   mkdir -p "$tree/$dexdir"
   cp "$dex" "$tree/$dexdir/classes.dex"
+  case "$libdir" in
+  base/*) printf 'res %s\0' "$languages" > "$tree/base/resources.pb" ;;
+  *) printf 'res %s\0' "$languages" > "$tree/resources.arsc" ;;
+  esac
   for abi in "$@"; do
     mkdir -p "$tree/$libdir/${abi%%=*}"
     case "${abi#*=}" in
@@ -272,5 +281,28 @@ for kind in patched dependency; do
     passed=$((passed + 1))
   done
 done
+
+# 9 — a language with no resource left is named, and it alone, in a bundle
+# and in an apk; a table with no word at all, as 1.0.1 went out, names every
+# one.
+every=$languages
+languages=$(printf '%s\n' "$every" | grep -v '繁體中文')
+pack "$scratch/five.aab" base/dex base/lib "$scratch/good.dex" arm64-v8a=patched
+pack "$scratch/five.apk" . lib "$scratch/good.dex" arm64-v8a=patched
+languages=
+pack "$scratch/none.aab" base/dex base/lib "$scratch/good.dex" arm64-v8a=patched
+languages=$every
+for five in "$scratch/five.aab" "$scratch/five.apk"; do
+  said=$(bash "$check" "$five" 2>&1) && fail "a release with a language gone passed"
+  [ "$(printf '%s\n' "$said" | wc -l)" -eq 1 ] &&
+    echo "$said" | grep -q 'nothing in the resources is in 繁體中文' ||
+    fail "the language gone is not named alone: $said"
+  passed=$((passed + 1))
+done
+said=$(bash "$check" "$scratch/none.aab" 2>&1) && fail "a release with no language passed"
+[ "$(printf '%s\n' "$said" | grep -c 'nothing in the resources is in')" -eq \
+  "$(printf '%s\n' "$every" | wc -l)" ] ||
+  fail "not every language gone is named: $said"
+passed=$((passed + 1))
 
 echo "check_android_release_test: $passed passed"

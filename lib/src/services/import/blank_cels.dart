@@ -150,13 +150,76 @@ Set<K> fillersOf<K>(Layer row, Map<K, PicturesForBlankCels> all) {
       ...all.values.where((each) => each.said.process == process),
     ...all.values,
   ].first.said;
+  return celsOfOneRow({
+    for (final MapEntry(:key, value: each) in all.entries)
+      if (each.said == stage) key: each.frames,
+  });
+}
+
+/// Which of [all] — the frames each brings, by its key and as they are listed
+/// — are the cels of one row together: all but one of a cel that another
+/// before it has.
+Set<K> celsOfOneRow<K>(Map<K, List<String>> all) {
   final drawn = <String>{};
-  final fill = <K>{};
-  for (final MapEntry(:key, value: each) in all.entries) {
-    if (each.said == stage && !each.frames.any(drawn.contains)) {
-      drawn.addAll(each.frames);
-      fill.add(key);
+  final cels = <K>{};
+  for (final MapEntry(:key, value: frames) in all.entries) {
+    if (!frames.any(drawn.contains)) {
+      drawn.addAll(frames);
+      cels.add(key);
     }
   }
-  return fill;
+  return cels;
+}
+
+/// THE PIECES THE SIZES OF ITS PICTURES CUT A RUN IN are one row still where a
+/// timesheet that comes in with them has them on a column: the first brings
+/// the row, and the others are more cels of it. [_pieces] are those, each by
+/// its key with the frames it brings, as they are listed.
+///
+/// 🗣️F-392 (유저 2026-10-17: 「중간에 해상도 다른거만나면 항목으로서
+/// 독립시키도록」) is of the list, and it lists them apart. Brought after their
+/// sheet they went in the cels of their numbers ([rowOfTheBlankCelsOf]) — 🐛and
+/// beside it the first size alone took the sheet, a row a picture standing by
+/// its blank cels (상담 2026-12-22; 검증/서피스, a real cut of 55).
+final class PiecesOfARow<K> {
+  PiecesOfARow(
+    this._pieces, {
+    required bool Function(K piece) comesIn,
+    required bool Function(K piece) joins,
+  }) : _coming = {
+         for (final piece in _pieces.keys)
+           if (comesIn(piece)) piece: joins(piece),
+       };
+
+  final Map<K, List<String>> _pieces;
+
+  /// The ones that come in, and whether each does as cels of another's row.
+  final Map<K, bool> _coming;
+
+  /// The row the ones that come in are, as they do — read once for them all:
+  /// each asked it for itself, and a window of 400 took half as long again to
+  /// draw.
+  late final Set<K> _row = _rowWith(null);
+
+  /// The pieces of the row, the one that brings it first — with [asked], were
+  /// it to come in as cels of it.
+  Set<K> _rowWith(K? asked) {
+    final coming = [
+      for (final each in _pieces.keys)
+        if (each == asked || _coming.containsKey(each)) each,
+    ];
+    return celsOfOneRow({
+      for (final each in coming)
+        if (each == coming.first || each == asked || _coming[each]!)
+          each: _pieces[each]!,
+    });
+  }
+
+  /// The piece whose row [piece] is more cels of, were it to come in as those
+  /// — null for the first of those that do, which brings the row, and for one
+  /// of a cel that another before it has.
+  K? bringerOf(K piece) {
+    final row = _coming[piece] ?? false ? _row : _rowWith(piece);
+    return piece != row.first && row.contains(piece) ? row.first : null;
+  }
 }

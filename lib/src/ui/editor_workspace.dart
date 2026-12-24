@@ -241,7 +241,8 @@ import 'timeline/timeline_orientation.dart';
 import 'timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
-import '../services/persistence/folder_grant.dart' show FolderGrant, handedPath;
+import '../services/persistence/folder_grant.dart'
+    show FolderGrant, OpenedFolder, handedPath;
 import '../services/persistence/photo_picker.dart';
 import '../services/persistence/session_scratch.dart' show SessionScratch;
 import '../services/persistence/settings_file.dart' show SettingsFile;
@@ -2674,9 +2675,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     openProjects: widget.onOpenProjects,
     // Into the window that stands, when one does (H81) — its 「파일 추가」
     // and 「폴더 추가」 come through this door.
-    importWindow: (picked, {required toPool}) =>
-        _importWindowInbox.takeIn(picked) ??
-        _openImportWindow(picked: picked, poolOnly: toPool),
+    importWindow: (picked, {required folders, required toPool}) =>
+        _importWindowInbox.takeIn(picked, folders) ??
+        _openImportWindow(picked: picked, folders: folders, poolOnly: toPool),
     // After the library has landed, as a resumed tool choice is
     // ([_WorkspaceBrushPresets.libraryLanded]): the read puts back what the
     // file holds, and brushes brought before it would go under it — a file
@@ -2760,8 +2761,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     await _door.open(context, [handedPath(copy)]);
   }
 
-  /// The top strip's 「폴더 열기」: a folder, through the one door as the
-  /// files directly inside it, picked together (H93).
+  /// The top strip's 「폴더 열기」: a folder, or as many as the system's
+  /// window takes at once, through the one door as the files directly inside
+  /// each, picked together (H93).
   Future<void> _pickFolderAndOpen() async {
     // PICK-2: not `getDirectoryPath`. That call is unimplemented on iOS and
     // returns a SAF tree URI on Android — and the window the folder goes to
@@ -2770,14 +2772,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // window's own 「컷 폴더…」 picked it so until F-282.) A folder with no
     // path — Drive's — comes as its document, and the door opens its files
     // through it.
-    final grant = await pickFolderGrantForUser(
-      context,
-      acceptsDocuments: true,
-    );
-    if (grant == null || !mounted) {
+    final grants = await pickFoldersToOpen(context);
+    if (grants.isEmpty || !mounted) {
       return;
     }
-    await _door.open(context, [grant]);
+    await _door.open(context, grants);
   }
 
   /// The one import window, from whichever entrance asked for it — done
@@ -2794,6 +2793,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   Future<void> _openImportWindow({
     List<String> initialPaths = const [],
     List<FolderGrant> picked = const [],
+    List<OpenedFolder> folders = const [],
     bool poolOnly = false,
     bool placeOnly = false,
     ImportLayerSpot? spot,
@@ -2809,6 +2809,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       openFolder: () => unawaited(_pickFolderAndOpen()),
       initialPaths: initialPaths,
       picked: picked,
+      folders: folders,
       poolOnly: poolOnly,
       placeOnly: placeOnly,
       spot: spot,

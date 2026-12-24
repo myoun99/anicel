@@ -692,6 +692,33 @@ List<DigitalSheetCel> _asTheRowCallsThem(
   ];
 }
 
+/// The cels of a row with a picture that a sheet laid on it has none of its
+/// own for: on the row's timeline until then, and in the row still.
+typedef PicturesTakenOff = ({LayerId row, Set<FrameId> cels});
+
+/// The cels [row] shows.
+Set<FrameId> celsShownOn(Layer row) => {
+  for (final exposure in row.timeline.values)
+    if (exposure.isDrawing) ?exposure.frameId,
+};
+
+/// The pictures that came off the rows [on] as they are [laid] — of a row
+/// that came in with the sheet as well, which was timed a frame a picture.
+List<PicturesTakenOff> picturesTakenOff(
+  RowsUnderASheet on,
+  List<Layer> laid,
+) => [
+  for (final was in on.layers)
+    if ({
+          for (final cel in celsShownOn(was).difference(
+            celsShownOn(laid.byId(was.id)!),
+          ))
+            if (on.holdsAPicture(was.id, cel)) cel,
+        }
+        case final cels when cels.isNotEmpty)
+      (row: was.id, cels: cels),
+];
+
 /// [row] holding [cels] and nothing it held: each on the cel of its number —
 /// one made where it has none. A drawing with no number is the row's own
 /// nameless ones in the order its blocks showed them — a sheet cannot say

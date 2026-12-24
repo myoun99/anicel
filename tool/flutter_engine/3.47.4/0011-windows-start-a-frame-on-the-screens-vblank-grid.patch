@@ -1,0 +1,97 @@
+[anicel 0011] windows: start a frame on the screen's vblank grid
+
+In every Windows x64 release since build 1109, on 0010.
+
+OnVsync put a frame's start on a grid from the clock's origin at the
+nominal refresh rate (DWM's rateRefresh), which drifts against the
+screen's real vblanks. With presents at SyncInterval 0, a frame laid as
+that phase came near DWM's composition deadline waited one refresh or
+two by turns, and a film played at 144 Hz stood its frames 5 and 7
+refreshes apart.
+
+The grid is DWM's own now: the last vblank's time (qpcVBlank), carried
+onto the engine's clock by how long ago the performance counter says it
+was, and the period DWM measures (qpcRefreshPeriod). Where DWM says
+neither, where a test sets the interval, and in a run with
+ANICEL_NOMINAL_VSYNC set (to compare both in one build, as 0010's
+ANICEL_PLAIN_SURFACE does), the old grid stands.
+
+diff --git a/engine/src/flutter/shell/platform/windows/flutter_windows_engine.cc b/engine/src/flutter/shell/platform/windows/flutter_windows_engine.cc
+index d9f797ca257..82705e28a9e 100644
+--- a/engine/src/flutter/shell/platform/windows/flutter_windows_engine.cc
++++ b/engine/src/flutter/shell/platform/windows/flutter_windows_engine.cc
+@@ -50,6 +50,47 @@ static std::chrono::nanoseconds SnapToNextTick(
+   return value + offset;
+ }
+ 
++// [anicel 0011] The screen's own beat, as DWM's composition clock measures
++// it: how long ago its last vblank was (qpcVBlank) and the period between
++// vblanks (qpcRefreshPeriod). Empty where DWM says neither.
++//
++// A frame used to start on a grid from the clock's origin at the nominal
++// refresh rate, which drifts against the screen's: a frame presented
++// (SyncInterval 0) as the phase came near DWM's composition deadline
++// waited one refresh or two by turns, and a film's frames stood 5 and 7
++// refreshes apart at 144 Hz (board playback-frame-raster-is-the-whole-
++// window; the user's Q6 of 2026-12-09: built for development and
++// measured).
++struct VblankGrid {
++  std::chrono::nanoseconds ago;
++  std::chrono::nanoseconds interval;
++};
++
++std::optional<VblankGrid> DwmVblankGrid() {
++  DWM_TIMING_INFO timing_info = {};
++  timing_info.cbSize = sizeof(timing_info);
++  LARGE_INTEGER counted = {};
++  LARGE_INTEGER frequency = {};
++  if (DwmGetCompositionTimingInfo(NULL, &timing_info) != S_OK ||
++      timing_info.qpcRefreshPeriod == 0 || timing_info.qpcVBlank == 0 ||
++      !QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0 ||
++      !QueryPerformanceCounter(&counted)) {
++    return std::nullopt;
++  }
++  auto nanos = [&frequency](int64_t ticks) {
++    return std::chrono::nanoseconds(ticks * 1000000000 / frequency.QuadPart);
++  };
++  // A whole number of periods aside, where DWM says one to come.
++  int64_t period = static_cast<int64_t>(timing_info.qpcRefreshPeriod);
++  int64_t ago =
++      (counted.QuadPart - static_cast<int64_t>(timing_info.qpcVBlank)) %
++      period;
++  if (ago < 0) {
++    ago += period;
++  }
++  return VblankGrid{nanos(ago), nanos(period)};
++}
++
+ // Creates and returns a FlutterRendererConfig that renders to the view (if any)
+ // of a FlutterWindowsEngine, using OpenGL (via ANGLE).
+ // The user_data received by the render callbacks refers to the
+@@ -715,10 +756,24 @@ void FlutterWindowsEngine::RemoveView(FlutterViewId view_id) {
+ }
+ 
+ void FlutterWindowsEngine::OnVsync(intptr_t baton) {
++  // [anicel 0011] On the screen's beat (DwmVblankGrid), read just before
++  // now is: the engine's clock is not the performance counter's, and the
++  // last vblank is put as long before now as the counter says it was. A
++  // test's interval stands as it is set, on the old grid — and so does a
++  // run with ANICEL_NOMINAL_VSYNC set, for a comparison in one build (as
++  // 0010's ANICEL_PLAIN_SURFACE keeps the old surface).
++  static const bool nominal =
++      ::GetEnvironmentVariableW(L"ANICEL_NOMINAL_VSYNC", nullptr, 0) != 0;
++  std::optional<VblankGrid> grid =
++      frame_interval_override_.has_value() || nominal ? std::nullopt
++                                                      : DwmVblankGrid();
+   std::chrono::nanoseconds current_time =
+       std::chrono::nanoseconds(embedder_api_.GetCurrentTime());
+-  std::chrono::nanoseconds frame_interval = FrameInterval();
+-  auto next = SnapToNextTick(current_time, start_time_, frame_interval);
++  std::chrono::nanoseconds frame_interval =
++      grid.has_value() ? grid->interval : FrameInterval();
++  std::chrono::nanoseconds phase =
++      grid.has_value() ? current_time - grid->ago : start_time_;
++  auto next = SnapToNextTick(current_time, phase, frame_interval);
+   embedder_api_.OnVsync(engine_, baton, next.count(),
+                         (next + frame_interval).count());
+ }

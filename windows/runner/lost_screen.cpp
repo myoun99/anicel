@@ -64,6 +64,31 @@ std::wstring Quoted(const std::wstring& argument) {
   return L"\"" + argument + L"\"";
 }
 
+// How long the next Anicel is waited for, and how often it is looked for.
+constexpr DWORD kInFrontWithinMs = 5000;
+constexpr DWORD kLookEveryMs = 10;
+
+// Whether the window in front is one of this process's. None in front is
+// one on its way there, and this process's place till it stands.
+bool StandsInFront() {
+  const HWND front = ::GetForegroundWindow();
+  if (front == nullptr) {
+    return true;
+  }
+  DWORD process_id = 0;
+  ::GetWindowThreadProcessId(front, &process_id);
+  return process_id == ::GetCurrentProcessId();
+}
+
+// Holds this process's place in front till another window has it, |next|
+// ended, or kInFrontWithinMs passed (StartAgainFor says why).
+void HoldThePlaceInFrontFor(HANDLE next) {
+  const ULONGLONG till = ::GetTickCount64() + kInFrontWithinMs;
+  while (StandsInFront() && ::GetTickCount64() < till &&
+         ::WaitForSingleObject(next, kLookEveryMs) == WAIT_TIMEOUT) {
+  }
+}
+
 }  // namespace
 
 LPARAM UnixMillisecondsNow() {
@@ -148,6 +173,7 @@ bool StartAgainFor(HWND window, const std::vector<std::wstring>& files) {
     return false;
   }
   ::CloseHandle(started.hThread);
+  HoldThePlaceInFrontFor(started.hProcess);
   ::CloseHandle(started.hProcess);
   // What there was to keep is saved: Dart asks for this only once every
   // save landed in its file.

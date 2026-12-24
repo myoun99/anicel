@@ -91,8 +91,8 @@ void main() {
           // A filter changes no pixel until a value moves; a kind whose
           // defaults change pixels changes them as it is added — a cel
           // number added writes the number (I-65), a colour key added
-          // keys, as AE's does (I-226-Q5), and a tint and a fill added are
-          // AE's too. A mask added is not drawn yet
+          // keys, as AE's does (I-226-Q5), and a tint, a fill and a glow
+          // added are AE's too. A mask added is not drawn yet
           // (fx-masks-and-mattes, 🗣️유저 2026-12-17: 「작성버튼 누르면 …
           // 마스크 작성」) and cuts nothing till it is.
           expect(
@@ -119,6 +119,7 @@ void main() {
             EffectKind.fill,
             EffectKind.colorKey,
             EffectKind.mask,
+            EffectKind.glow,
             EffectKind.celNumber,
           ],
         );

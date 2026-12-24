@@ -136,16 +136,19 @@ final class CutsByNumber {
 
   final Map<String, List<Cut>> _cuts = {};
 
-  /// The cut [sheet] is of, by its number and its scene — one of the same
-  /// scene before one that writes none, where the sheet or the cut has none
-  /// written; the [open] one before another. Null where there is none, or the
-  /// sheet writes no number.
-  Cut? of(DigitalSheet sheet, {required Cut? open}) {
-    final number = _asOne(sheet.cut);
-    final its = number.isEmpty ? const <Cut>[] : _cuts[number] ?? const [];
-    bool ofItsScene(Cut cut) => sameCutNumber(cut.metadata.scene, sheet.scene);
+  /// The cut [sheet] is of ([numbered]).
+  Cut? of(DigitalSheet sheet, {required Cut? open}) =>
+      numbered(sheet.cut, scene: sheet.scene, open: open);
+
+  /// The cut of [number] in [scene] — one of the same scene before one that
+  /// writes none, where neither it nor the cut has none written; the [open]
+  /// one before another. Null where there is none, or [number] is empty.
+  Cut? numbered(String number, {String scene = '', required Cut? open}) {
+    final written = _asOne(number);
+    final its = written.isEmpty ? const <Cut>[] : _cuts[written] ?? const [];
+    bool ofItsScene(Cut cut) => sameCutNumber(cut.metadata.scene, scene);
     bool ofNoOther(Cut cut) =>
-        sheet.scene.trim().isEmpty || cut.metadata.scene.trim().isEmpty;
+        scene.trim().isEmpty || cut.metadata.scene.trim().isEmpty;
     for (final fits in [ofItsScene, ofNoOther]) {
       final found = its.where(fits);
       if (found.isNotEmpty) {
@@ -154,6 +157,16 @@ final class CutsByNumber {
       }
     }
     return null;
+  }
+
+  /// Which of the cuts called just as [cut] is it is, from the first, and how
+  /// many there are of them.
+  ({int place, int count}) amongItsNamesakes(Cut cut) {
+    final its = [
+      for (final each in _cuts[_asOne(cut.name)] ?? const <Cut>[])
+        if (each.name == cut.name) each.id,
+    ];
+    return (place: its.indexOf(cut.id) + 1, count: its.length);
   }
 }
 
@@ -168,9 +181,12 @@ String _asOne(String written) =>
 /// one that writes no number, its [place]: the file's name and where in the
 /// file it is.
 String sheetNumberOf(DigitalSheet sheet, {required String place}) =>
-    sheet.cut.trim().isEmpty
-    ? place
-    : '${_asOne(sheet.scene)}/${_asOne(sheet.cut)}';
+    cutNumberAsOne(sheet.cut, scene: sheet.scene) ?? place;
+
+/// The cut of [number] in [scene], as a word every way of writing it comes to
+/// — null for no number.
+String? cutNumberAsOne(String number, {String scene = ''}) =>
+    number.trim().isEmpty ? null : '${_asOne(scene)}/${_asOne(number)}';
 
 /// The files of the sheets brought by the folders they are in, for the
 /// pictures brought with them to find theirs in ([ofAPicture]).

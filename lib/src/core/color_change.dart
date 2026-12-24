@@ -117,8 +117,8 @@ final class ColorChange {
     bool transforms = false,
     bool showsTheChoice = false,
   }) {
-    final source = _hlsOf(_wide(_rgb(from)));
-    final target = _hlsOf(_wide(_rgb(to)));
+    final source = _hlsOf(_wide(argbAsRgbWord(from)));
+    final target = _hlsOf(_wide(argbAsRgbWord(to)));
     final sets =
         _setsHue |
         (light ? _setsLight : 0) |
@@ -156,10 +156,10 @@ final class ColorChange {
     required List<int> reach,
     required List<int> made,
   }) {
-    final at = _hlsOf(_wide(_rgb(named)));
+    final at = _hlsOf(_wide(argbAsRgbWord(named)));
     return ColorChange._([
       how,
-      _rgb(named),
+      argbAsRgbWord(named),
       at.hue,
       at.light,
       at.saturation,
@@ -186,11 +186,8 @@ final class ColorChange {
     return on < _turn >> 1 ? on : on - _turn;
   }
 
-  /// [argb]'s channels as the engine reads a colour: red lowest.
-  static int _rgb(int argb) =>
-      argbRed(argb) | (argbGreen(argb) << 8) | (argbBlue(argb) << 16);
-
-  /// Those channels on the 16-bit scale.
+  /// The channels of [rgb], a word as the engine reads a colour
+  /// ([argbAsRgbWord]), on the 16-bit scale.
   static List<int> _wide(int rgb) => [
     (rgb & 0xff) * 257,
     ((rgb >> 8) & 0xff) * 257,

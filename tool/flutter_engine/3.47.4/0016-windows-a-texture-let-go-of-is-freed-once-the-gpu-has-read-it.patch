@@ -1,0 +1,119 @@
+[anicel 0016] windows: a texture let go of is freed once the GPU has read it
+
+A texture taken out of the registrar was destroyed in the raster thread's next
+task, some milliseconds after the last frame that shows it was handed over --
+while the GPU may still be reading it. An NVIDIA driver reset under that, the
+window growing with textures of another size opened in place of the old ones
+(board a-conte-scrub-over-a-cut-ol-reset-the-gpu-driver-on-the-main-pc).
+
+Now the raster thread first waits, by 0015's fence, till the GPU is through
+with all it was given. Only numbers already handed to the GPU are waited for,
+so none can fail to come; one whose device is lost is waited for no longer.
+The next frame waits as long, once for each screen that goes, and could not be
+put up before that either.
+
+
+diff --git a/engine/src/flutter/shell/platform/windows/egl/frames_fence.cc b/engine/src/flutter/shell/platform/windows/egl/frames_fence.cc
+index 857771d6e5f..9511e372fac 100644
+--- a/engine/src/flutter/shell/platform/windows/egl/frames_fence.cc
++++ b/engine/src/flutter/shell/platform/windows/egl/frames_fence.cc
+@@ -49,16 +49,42 @@ FramesFence::~FramesFence() {
+ }
+ 
+ void FramesFence::FrameDrawn() {
++  Pass();
++}
++
++void FramesFence::AwaitTheGpu() {
++  if (!Pass()) {
++    return;
++  }
++  const uint64_t last = drawn_.load();
++  ComPtr<ID3D11Device> device;
++  context_->GetDevice(device.GetAddressOf());
++  const HANDLE passed = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
++  if (passed != nullptr &&
++      SUCCEEDED(fence_->SetEventOnCompletion(last, passed))) {
++    // A GPU that hangs is reset by the system, and its device is gone then:
++    // nothing it was reading is read any more.
++    while (::WaitForSingleObject(passed, 100) == WAIT_TIMEOUT &&
++           SUCCEEDED(device->GetDeviceRemovedReason())) {
++    }
++  }
++  if (passed != nullptr) {
++    ::CloseHandle(passed);
++  }
++}
++
++bool FramesFence::Pass() {
+   const uint64_t frame = drawn_.load() + 1;
+   if (FAILED(context_->Signal(fence_.Get(), frame))) {
+     // The device is gone. A frame counted here would be one that never
+     // passes, and a queue would wait for it for good.
+-    return;
++    return false;
+   }
+   // Handed to the GPU now: whoever is told of the frame may wait for it at
+   // once, and a frame that is not put up flushes nothing after this.
+   context_->Flush();
+   drawn_.store(frame);
++  return true;
+ }
+ 
+ }  // namespace egl
+diff --git a/engine/src/flutter/shell/platform/windows/egl/frames_fence.h b/engine/src/flutter/shell/platform/windows/egl/frames_fence.h
+index 8da5e7573f6..1a8e7d9f3a4 100644
+--- a/engine/src/flutter/shell/platform/windows/egl/frames_fence.h
++++ b/engine/src/flutter/shell/platform/windows/egl/frames_fence.h
+@@ -43,6 +43,11 @@ class FramesFence {
+   // frame's number once the GPU is through with them. Raster thread.
+   void FrameDrawn();
+ 
++  // Returns once the GPU is through with every command issued by the device so
++  // far (patch 0016). Raster thread, between two frames: the next one waits
++  // as long, a few milliseconds, and could not be put up before that either.
++  void AwaitTheGpu();
++
+   // The fence's NT handle, its owner's: gone with it.
+   HANDLE handle() const { return handle_; }
+ 
+@@ -54,6 +59,10 @@ class FramesFence {
+               Microsoft::WRL::ComPtr<ID3D11Fence> fence,
+               HANDLE handle);
+ 
++  // Has the fence pass the next number once the GPU is through with what is
++  // issued so far, and hands that to the GPU. False where the device is gone.
++  bool Pass();
++
+   const Microsoft::WRL::ComPtr<ID3D11DeviceContext4> context_;
+   const Microsoft::WRL::ComPtr<ID3D11Fence> fence_;
+   const HANDLE handle_;
+diff --git a/engine/src/flutter/shell/platform/windows/flutter_windows_texture_registrar.cc b/engine/src/flutter/shell/platform/windows/flutter_windows_texture_registrar.cc
+index f71da67bd9d..39412f6b747 100644
+--- a/engine/src/flutter/shell/platform/windows/flutter_windows_texture_registrar.cc
++++ b/engine/src/flutter/shell/platform/windows/flutter_windows_texture_registrar.cc
+@@ -83,13 +83,24 @@ void FlutterWindowsTextureRegistrar::UnregisterTexture(int64_t texture_id,
+   });
+ 
+   bool posted = engine_->PostRasterThreadTask([this, texture_id, callback]() {
++    std::unique_ptr<ExternalTexture> texture;
+     {
+       std::lock_guard<std::mutex> lock(map_mutex_);
+       auto it = textures_.find(texture_id);
+       if (it != textures_.end()) {
++        texture = std::move(it->second);
+         textures_.erase(it);
+       }
+     }
++    // ANICEL -- not Flutter's (patch 0016): no frame from here on finds the
++    // texture, and those before are with the GPU, which may be reading it yet.
++    // It is let go of, and the plugin told that nothing reads it, once the GPU
++    // is through with them.
++    egl::Manager* manager = engine_->egl_manager();
++    if (texture && manager && manager->frames_fence()) {
++      manager->frames_fence()->AwaitTheGpu();
++    }
++    texture.reset();
+     if (callback) {
+       callback();
+     }

@@ -13,27 +13,74 @@ typedef _AskedSheet = ({
   /// The set it is of, and its number in it ([SheetComingIn]).
   int set,
   String number,
+
+  /// The bundle it stands in, and whether it is of that one's own cut
+  /// ([sheetsOfItsCut]).
+  ImportBundle? bundle,
+  bool its,
   RowsLeftOver others,
 });
 
-/// ONE PRESS OF IMPORT AS ITS SHEETS SEE IT: the cuts they are laid on —
-/// found, or made as the press reaches them — and the pictures that come with
-/// a sheet put in its cut before it is laid there, every other new layer in
-/// the one stood in.
+/// A bundle as a press brings it: what its cut is called — empty for the next
+/// name — and the cut there is of it, or the word the one to be made is known
+/// by ([_BundlesOwnCut]).
+typedef _AskedBundle = ({
+  ImportBundle bundle,
+  String name,
+  CutId? own,
+  String place,
+});
+
+/// Whose cut the rows of a file go in.
+sealed class _Home {
+  const _Home();
+}
+
+/// The cut stood in as Import was pressed.
+final class _StoodIn extends _Home {
+  const _StoodIn();
+}
+
+/// A cut of the row's own.
+final class _ItsOwn extends _Home {
+  const _ItsOwn();
+}
+
+/// The cut of the sheet that came with it.
+final class _WithItsSheet extends _Home {
+  const _WithItsSheet(this.sheet);
+
+  final _AskedSheet sheet;
+}
+
+/// Its bundle's: the cut, or the folder in the one stood in.
+final class _InItsBundle extends _Home {
+  const _InItsBundle(this.asked);
+
+  final _AskedBundle asked;
+}
+
+/// ONE PRESS OF IMPORT AS THE CUTS OF A PROJECT SEE IT: the cuts the sheets
+/// are laid on and the bundles are of — found, or made as the press reaches
+/// them — and the pictures that come with a sheet put in its cut before it is
+/// laid there.
 ///
-/// A picture's door lands it in the cut that is open, so its sheet's is
+/// A picture's door lands it in the cut that is open, so the one it goes in is
 /// opened for it (판단 = 관제 2026-12-22: 「창이 그림을 안 열린 컷에 못
 /// 놓으면 그 컷을 열고 놓는다」).
-final class _SheetsPress {
-  _SheetsPress(
+final class _Press {
+  _Press(
     this._session, {
     required this.spot,
     required List<_AskedSheet> sheets,
-    required String? Function(String path) homeOf,
+    required List<_AskedBundle> bundles,
+    required String? Function(String path) sheetOf,
   }) : _sheets = sheets,
-       _homeOf = homeOf,
+       _bundles = {for (final asked in bundles) asked.bundle.id: asked},
+       _sheetOf = sheetOf,
        _stoodIn = _session.activeCutOrNull?.id {
     for (final cut in _cuts) {
+      _there.add(cut.id);
       _hadLines.add(cut.id);
       _rowsBefore.addAll([for (final row in cut.layers) row.id]);
     }
@@ -41,14 +88,18 @@ final class _SheetsPress {
 
   final EditorSessionManager _session;
 
+  /// The project it brings into.
+  EditorSessionManager get session => _session;
+
   /// Where a drop put the files: a new cut lands there, and the next after it.
   ImportLayerSpot? spot;
 
   final List<_AskedSheet> _sheets;
+  final Map<int, _AskedBundle> _bundles;
 
-  /// The sheet whose cut the pictures at a path come into — null where that
-  /// is the open one.
-  final String? Function(String path) _homeOf;
+  /// The sheet whose cut the pictures at a path, in no bundle, come into —
+  /// null where that is the open one.
+  final String? Function(String path) _sheetOf;
 
   /// The cut open as Import was pressed.
   ///
@@ -59,15 +110,15 @@ final class _SheetsPress {
   /// a row before them had made.
   final CutId? _stoodIn;
 
-  /// The last cut a row of pictures made for itself: the one the sheets
-  /// beside it are laid on.
+  /// The last cut a picture row in no bundle made for itself: the one the
+  /// sheets beside it are laid on.
   CutId? _picturesMade;
 
   /// The last cut the press made: the next stands after it.
   CutId? _lastMade;
 
-  /// The cut the sheets of the open cut are laid on.
-  CutId? get _open => _picturesMade ?? _stoodIn;
+  /// Every cut there was as it was pressed, or that the press has made since.
+  final Set<CutId> _there = {};
 
   /// Every row of the project as it was pressed.
   final Set<LayerId> _rowsBefore = {};
@@ -76,8 +127,13 @@ final class _SheetsPress {
   /// since: the lines its track has under any other are other cuts'.
   final Set<CutId> _hadLines = {};
 
-  /// The cuts made for the sheets of an answer ([_placeOf]).
+  /// The cuts made for the sheets of an answer ([_placeOf]) and the bundles
+  /// ([_newOf]) — one for all of a number: a folder of it opened after another
+  /// finds the cut the first made.
   final Map<String, CutId?> _made = {};
+
+  /// The folder each bundle of that kind made.
+  final Map<int, LayerId?> _folders = {};
 
   /// The last cut made 겸용 of each set's first.
   final Map<int, CutId> _lastLinked = {};
@@ -99,55 +155,167 @@ final class _SheetsPress {
     }
   }
 
-  /// Opens the cut the file at [path] comes into: its sheet's, where it
-  /// [followsItsSheet] — answered true — or the one stood in; for one that
-  /// [makesItsCut], the one that is to stand after.
-  bool openCutOf(
-    String path, {
+  /// Whose cut the row of the file at [path] goes in, [settings] its answers —
+  /// a sound's as well: it lies under the cut the rest of its bundle is in.
+  _Home homeOf(
+    String path,
+    ImportFileSettings settings, {
+    required ImportBundle? bundle,
     required bool followsItsSheet,
-    required bool makesItsCut,
   }) {
-    final home = followsItsSheet ? _homeOf(path) : null;
-    final sheet = _sheets.where((sheet) => sheet.key == home).firstOrNull;
-    if (sheet != null) {
-      _show(_cutOf(sheet));
-    } else if (makesItsCut) {
-      _showWhereACutGoes();
-    } else {
-      _show(_stoodIn);
+    if (_bundles[bundle?.id] case final asked?) {
+      return _InItsBundle(asked);
     }
-    return sheet != null;
+    if (settings.into.makesItsCut) {
+      return const _ItsOwn();
+    }
+    final its = followsItsSheet ? _sheetOf(path) : null;
+    final sheet = _sheets.where((sheet) => sheet.key == its).firstOrNull;
+    return sheet == null ? const _StoodIn() : _WithItsSheet(sheet);
+  }
+
+  /// Opens [home] for a row of it to come in — answering where in it, and
+  /// whether the row is to make the cut: the first of a bundle whose cut is
+  /// not there yet.
+  ({ImportLayerSpot? spot, bool makesTheCut}) open(_Home home) {
+    switch (home) {
+      case _StoodIn():
+        _show(_stoodIn);
+        return (spot: spot, makesTheCut: false);
+      case _ItsOwn():
+        _showWhereACutGoes();
+        return (spot: spot, makesTheCut: false);
+      case _WithItsSheet(:final sheet):
+        _show(_cutOf(sheet));
+        return (spot: null, makesTheCut: false);
+      case _InItsBundle(:final asked)
+          when asked.bundle.kind == ImportBundleKind.folder:
+        _show(_stoodIn);
+        final folder = _folders[asked.bundle.id] ??= _session.importLanding
+            .makeFolder(asked.bundle.name);
+        return (
+          spot: folder == null ? null : InFolderSpot(folder),
+          makesTheCut: false,
+        );
+      case _InItsBundle(:final asked):
+        if (_cutOfBundle(asked) case final cut?) {
+          _show(cut);
+          return (spot: null, makesTheCut: false);
+        }
+        _showWhereACutGoes();
+        return (spot: spot, makesTheCut: true);
+    }
   }
 
   /// Opens the cut a new one is to stand after: the last the press made, or
   /// the one stood in — not one a row before it opened for itself.
   void _showWhereACutGoes() => _show(_lastMade ?? _stoodIn);
 
-  /// A row that [madeItsCut] is in, and the cut is the one open.
-  void landed({required bool madeItsCut}) {
+  /// A row of [home] is in, or did not come: the cut it made is known by it.
+  void landed(_Home home) {
     final open = _session.activeCutOrNull?.id;
-    if (madeItsCut && open != (_lastMade ?? _stoodIn)) {
-      _picturesMade = _lastMade = open;
+    if (open == null || _there.contains(open)) {
+      return;
+    }
+    if (home case _InItsBundle(:final asked)) {
+      // The door called it by its one file.
+      final after = _lastMade ?? _stoodIn;
+      _session.cutVerbs.renameCut(
+        open,
+        asked.name.isNotEmpty
+            ? asked.name
+            : CutCommandCoordinator.nextCutNameAfter(
+                _session.repository.requireProject(),
+                after == null ? null : _cutAt(after).name,
+              ),
+      );
+    }
+    _isOf(home, _madeNow(open));
+  }
+
+  /// [cut], just made, is [home]'s.
+  void _isOf(_Home home, CutId cut) {
+    switch (home) {
+      case _InItsBundle(:final asked):
+        _made[_newOf(asked.place)] = cut;
+      case _ItsOwn():
+        _picturesMade = cut;
+      case _StoodIn() || _WithItsSheet():
+        break;
     }
   }
 
-  /// The cut [asked]'s sheet is laid on, made where it is one to make — null
-  /// where a new cut has no place.
-  CutId? _cutOf(_AskedSheet asked) => switch (asked.into) {
-    SheetSeat.open when _open != null => _open,
-    SheetSeat.numbered => asked.own,
-    SheetSeat.linked => _made[_placeOf(asked)] ??= _makeLinked(asked),
-    _ => _made[_placeOf(asked)] ??= _make(asked.sheet),
+  /// The rows of the cut that is open.
+  Set<LayerId> get rowsNow => {
+    for (final row in [...?_session.activeCutOrNull?.layers]) row.id,
   };
 
-  /// Where [asked]'s sheet is laid, as a word two of one cut share: the
-  /// sheets of one number are laid on one cut, made for them or there.
-  static String _placeOf(_AskedSheet asked) => switch (asked.into) {
-    SheetSeat.open => 'open',
-    SheetSeat.numbered => 'cut ${asked.own!.value}',
-    SheetSeat.linked => 'linked ${asked.set} ${asked.number}',
-    _ => 'new ${asked.number}',
-  };
+  /// The row of pictures that came into the open cut since it had [before] —
+  /// null where none did.
+  LayerId? rowOfPicturesSince(Set<LayerId> before) =>
+      _session.activeCutOrNull?.layers
+          .where(
+            (row) => !before.contains(row.id) && layerTakesPlacedFrames(row),
+          )
+          .firstOrNull
+          ?.id;
+
+  /// A cut made for the first row of [home], a bundle's, to lie under where
+  /// that makes none of its own — a sound's.
+  void makeTheCutOf(_Home home) {
+    final name = home is _InItsBundle ? home.asked.name : '';
+    _session.cutVerbs.createCut(name: name.isEmpty ? null : name);
+    final open = _session.activeCutOrNull?.id;
+    if (open != null && !_there.contains(open)) {
+      _isOf(home, _madeNow(open));
+    }
+  }
+
+  /// The cut [asked]'s rows go in — made for its first sheet, where it has
+  /// one; null while it is a new one no row has made yet.
+  CutId? _cutOfBundle(_AskedBundle asked) {
+    final place = _newOf(asked.place);
+    if (asked.own ?? _made[place] case final cut?) {
+      return cut;
+    }
+    final sheet = _sheets
+        .where((sheet) => sheet.its && sheet.bundle?.id == asked.bundle.id)
+        .firstOrNull;
+    final made = sheet == null ? null : _make(sheet.sheet);
+    if (made != null && asked.name.isNotEmpty) {
+      _session.cutVerbs.renameCut(made, asked.name);
+    }
+    return _made[place] = made;
+  }
+
+  /// The new cut of [number] ([sheetNumberOf]).
+  static String _newOf(String number) => 'new $number';
+
+  /// The cut [asked]'s sheet is laid on, made where it is one to make — null
+  /// where a new cut has no place.
+  CutId? _cutOf(_AskedSheet asked) {
+    if (_bundles[asked.bundle?.id] case final its?
+        when asked.its && its.bundle.kind != ImportBundleKind.folder) {
+      return _cutOfBundle(its);
+    }
+    return switch (asked.into) {
+      SheetSeat.open when _openFor(asked) != null => _openFor(asked),
+      SheetSeat.numbered => asked.own,
+      SheetSeat.linked => _made[_placeOf(asked)] ??= _makeLinked(asked),
+      _ => _made[_placeOf(asked)] ??= _make(asked.sheet),
+    };
+  }
+
+  /// The cut 「열린 컷」 is for [asked]: the one the pictures beside it made for
+  /// themselves, or the one stood in.
+  CutId? _openFor(_AskedSheet asked) =>
+      asked.bundle == null ? _picturesMade ?? _stoodIn : _stoodIn;
+
+  /// The cut made for [asked]'s sheet, as a word two of one share: the sheets
+  /// of one number are laid on one cut.
+  static String _placeOf(_AskedSheet asked) => asked.into == SheetSeat.linked
+      ? 'linked ${asked.set} ${asked.number}'
+      : _newOf(asked.number);
 
   /// A cut made for [sheet], which is open then: the next one's place is
   /// right after it.
@@ -160,24 +328,35 @@ final class _SheetsPress {
     if (spot case final NewCutSpot at) {
       spot = at.following(sheet.duration);
     }
-    return _lastMade = _session.digitalSheets.makeCutFor(
-      sheet,
-      landing: landing,
-    );
+    return _madeNow(_session.digitalSheets.makeCutFor(sheet, landing: landing));
   }
 
-  CutId? _makeLinked(_AskedSheet asked) {
+  CutId _madeNow(CutId cut) {
+    _there.add(cut);
+    return _lastMade = cut;
+  }
+
+  /// The cut the 겸용 ones of [asked]'s set are of, where it is not one of
+  /// them: its bundle's, or the first's of its set that is laid on its own.
+  CutId? _firstOfItsSet(_AskedSheet asked) {
+    if (_bundles[asked.bundle?.id] case final its?) {
+      return its.bundle.kind == ImportBundleKind.folder
+          ? _stoodIn
+          : _cutOfBundle(its);
+    }
     final first = _sheets
         .where((sheet) => sheet.set == asked.set)
         .where((sheet) => sheet.into != SheetSeat.linked)
         .firstOrNull;
-    final of =
-        _lastLinked[asked.set] ?? (first == null ? null : _cutOf(first));
+    return first == null ? null : _cutOf(first);
+  }
+
+  CutId? _makeLinked(_AskedSheet asked) {
+    final of = _lastLinked[asked.set] ?? _firstOfItsSet(asked);
     if (of == null) {
       return null;
     }
-    final made = _session.digitalSheets.makeLinkedCut(of: of);
-    _lastMade = made;
+    final made = _madeNow(_session.digitalSheets.makeLinkedCut(of: of));
     final links = _session.repository.requireProject().linkRegistry;
     final brought = _brought[of] ?? const {};
     _brought[made] = {
@@ -197,25 +376,52 @@ final class _SheetsPress {
     for (final asked in _sheets) {
       _takeStock(_cutOf(asked));
     }
+    final came = <({_AskedSheet sheet, DigitalSheetLaid laid})>[];
     for (final asked in _sheets) {
       try {
         if (_layOne(asked) case final laid?) {
           tally
             ..imported += 1
             ..done.add(asked.key);
-          if (laid.soundsLost.isNotEmpty) {
-            tally.warnOf(
-              asked.name,
-              AppText.strings.imSheetSoundsLost(
-                asked.name,
-                laid.soundsLost.map(mediaFileName).join(', '),
-              ),
-            );
-          }
+          came.add((sheet: asked, laid: laid));
         }
       } on Object catch (error) {
         tally.warnAll([ImportWarning.fileUnreadable(asked.name, '$error')]);
       }
+    }
+    for (final (:sheet, :laid) in came) {
+      _sayWhatCameOff(laid, sheet, tally);
+    }
+  }
+
+  /// What [asked] could not keep, [laid] with every other of its press.
+  void _sayWhatCameOff(
+    DigitalSheetLaid laid,
+    _AskedSheet asked,
+    _ImportTally tally,
+  ) {
+    final name = asked.name;
+    if (laid.soundsLost.isNotEmpty) {
+      tally.warnOf(
+        name,
+        AppText.strings.imSheetSoundsLost(
+          name,
+          laid.soundsLost.map(mediaFileName).join(', '),
+        ),
+      );
+    }
+    final off = _session.digitalSheets.picturesOnNoFrame(
+      _cutOf(asked)!,
+      laid.picturesOff,
+    );
+    if (off.isNotEmpty) {
+      tally.warnOf(
+        name,
+        AppText.strings.imSheetPicturesOff(name, [
+          for (final (:row, :count) in off)
+            '$row ${AppText.strings.exCelCount(count)}',
+        ].join(', ')),
+      );
     }
   }
 
@@ -241,7 +447,7 @@ final class _SheetsPress {
         rows: _brought[cut]!,
         sheets: [
           for (final each in _sheets)
-            if (_placeOf(each) == _placeOf(asked)) each.sheet,
+            if (_cutOf(each) == cut) each.sheet,
         ],
         cutIsNew: _hadLines.add(cut),
       ),

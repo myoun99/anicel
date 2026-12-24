@@ -38,6 +38,7 @@ import '../media/png_reading.dart';
 import '../media/video_decode_worker.dart';
 import '../persistence/brush_drawing_binary_codec.dart' show AnicelLaidCel;
 import '../straight_rgba_image.dart';
+import 'picture_print.dart';
 import 'tile_cutter.dart';
 
 /// The longest side this device's engine hands a decoded picture back at:
@@ -276,6 +277,58 @@ Future<AnicelLaidCel> cutFileInWorker(FilePicture picture, PictureCut cut) {
       ),
     ),
   );
+}
+
+/// [picture]'s file read on a worker as [cutFileInWorker] reads it, and off
+/// that one read what its pixels print as ([printOf]) — with the tiles [cut]
+/// makes of it, or none where it is not cut.
+Future<({PicturePrint print, AnicelLaidCel? cel})> printFileInWorker(
+  FilePicture picture, {
+  PictureCut? cut,
+}) {
+  final sent = TransferableTypedData.fromList([picture.bytes]);
+  final width = picture.width;
+  final height = picture.height;
+  return onAWorker(() {
+    final printer = PicturePrinter();
+    void read(RowSink row) => readFileRows(
+      sent.materialize().asUint8List(),
+      width: width,
+      height: height,
+      row: (y, rgba) {
+        printer.add(y, rgba);
+        row(y, rgba);
+      },
+    );
+    if (cut == null) {
+      read((_, _) {});
+      return (print: printer.print, cel: null);
+    }
+    final tiles = TileCutter.cutting(tileCutOf(cut), width, read);
+    return (print: printer.print, cel: laidCelOf(cut.layout, tiles));
+  });
+}
+
+/// What says [picture] is another one again, and folds into its hold: every
+/// byte of its pixels ([PicturePrinter]), a row at a time as a file's are read
+/// — so one picture prints one way, whichever reader its file has.
+///
+/// 🐛One pixel of every four was read — on a picture a multiple of four
+/// wide, the same columns of every row — so a picture that differed only
+/// between them was taken for the one before and never came in, with
+/// nothing said (검증 2026-12-22).
+Future<PicturePrint> printOf(CelPicture picture) async {
+  if (picture is FilePicture) {
+    return (await printFileInWorker(picture)).print;
+  }
+  final printer = PicturePrinter();
+  eachRgbaRow(
+    await picture.straightRgba(),
+    picture.width,
+    picture.height,
+    printer.add,
+  );
+  return printer.print;
 }
 
 /// [picture]'s file read whole on a worker — every pixel of it, for a lay

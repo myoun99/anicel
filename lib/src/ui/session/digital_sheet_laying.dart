@@ -11,6 +11,7 @@ import '../../models/inbetween_mark.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_link_registry.dart' show LayerLinkMember;
 import '../../models/layer_section_defaults.dart';
 import '../../models/sheet_laying_settings.dart' show RowsNotOnSheet;
 import '../../models/sheet_memo_side.dart';
@@ -38,6 +39,10 @@ import 'session_roles.dart';
 typedef DigitalSheetLaid = ({
   /// The sounds no line of the cut plays any more, by their files.
   List<String> soundsLost,
+
+  /// The pictures the cut's rows show no more
+  /// ([DigitalSheetLaying.picturesOnNoFrame]).
+  List<PicturesTakenOff> picturesOff,
 });
 
 /// What one press brings to the cut a sheet is laid on.
@@ -174,6 +179,36 @@ class DigitalSheetLaying {
     return cutId;
   }
 
+  /// How many of the pictures that came [off] the rows of [cutId] are on no
+  /// frame now, row by row — one that a cut 겸용 with it shows is on its
+  /// frames, so this is asked once every sheet of a press is laid.
+  List<({String row, int count})> picturesOnNoFrame(
+    CutId cutId,
+    List<PicturesTakenOff> off,
+  ) {
+    final links = _project.repository.requireProject().linkRegistry;
+    Layer? rowOf(CutId cut, LayerId row) =>
+        _project.cutById(cut)?.layers.byId(row);
+    Set<FrameId> shownOn(LayerId row) => {
+      for (final (cut, row) in [
+        (cutId, row),
+        for (final use
+            in links.groupOf(cutId: cutId, layerId: row)?.members ??
+                const <LayerLinkMember>[])
+          (use.cutId, use.layerId),
+      ])
+        if (rowOf(cut, row) case final layer?) ...celsShownOn(layer),
+    };
+    return [
+      for (final (:row, :cels) in off)
+        // Another sheet's answer may have deleted it since.
+        if (rowOf(cutId, row) case final layer?)
+          if (cels.difference(shownOn(row)).length case final count
+              when count > 0)
+            (row: layer.name, count: count),
+    ];
+  }
+
   void _asOneStep(void Function() body) {
     _project.historyManager.gestures.runAsOneStep('Lay timesheet', body);
     _changes
@@ -213,7 +248,7 @@ class DigitalSheetLaying {
     final was = _positionOf(cutId);
     final drawn = _drawnFramesOf(was);
     final head = _layLengthAndTransitions(sheet, cutId, words);
-    _layCels(sheet, cutId, together);
+    final picturesOff = _layCels(sheet, cutId, together);
     _layMemo(sheet.memo, cutId);
     _layDirections(words.directions, cutId);
     if (words.camera case final camera?) {
@@ -237,7 +272,10 @@ class DigitalSheetLaying {
             drawn: drawn,
             sheet: under,
           );
-    return (soundsLost: _layLines(sheet, cutId, (sheet: under, anew: anew)));
+    return (
+      soundsLost: _layLines(sheet, cutId, (sheet: under, anew: anew)),
+      picturesOff: picturesOff,
+    );
   }
 
   CutPosition _positionOf(CutId cutId) =>
@@ -339,8 +377,8 @@ class DigitalSheetLaying {
   }
 
   /// [sheet]'s cel columns on their rows, block by block, and its books over
-  /// the ACTION block's.
-  void _layCels(
+  /// the ACTION block's — and the pictures that came off their frames for it.
+  List<PicturesTakenOff> _layCels(
     DigitalSheet sheet,
     CutId cutId,
     BroughtTogether together,
@@ -363,6 +401,7 @@ class DigitalSheetLaying {
       );
     }
 
+    final off = <PicturesTakenOff>[];
     for (final said in celBlocksSaid(sheet)) {
       final on = under(said);
       final laid = layCelColumns(
@@ -375,6 +414,7 @@ class DigitalSheetLaying {
         nextLayerId: _layerIds.mint,
         nextFrameId: _frameIds.mintFrameId,
       );
+      off.addAll(picturesTakenOff(on, laid));
       _fileRows(on, laid, cutId);
     }
     final on = under((
@@ -388,6 +428,7 @@ class DigitalSheetLaying {
       nextLayerId: _layerIds.mint,
     );
     _fileRows(on, withBooks, cutId);
+    return off;
   }
 
   RowsUnderASheet _rowsOf(

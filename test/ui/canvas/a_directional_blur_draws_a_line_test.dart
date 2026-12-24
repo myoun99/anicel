@@ -72,6 +72,7 @@ void main() {
       expect(plan.finalEffects, isEmpty);
     });
 
+    // Two passes: a pixel each past half the line.
     test('it is a step of its own, and grows the buffer half the line each '
         'way', () {
       final plan = resolveCompositeEffectPlan([
@@ -81,7 +82,7 @@ void main() {
       expect(plan.preSteps.single.lead, isA<ShadedEffect>());
       expect(plan.preSteps.single.then, isEmpty);
       expect(plan.finalEffects, isEmpty);
-      expect(plan.outsetPixels, 21);
+      expect(plan.outsetPixels, 22);
     });
 
     test('what comes before it is a step before it, and what follows it the '
@@ -103,7 +104,7 @@ void main() {
       expect(plan.finalEffects, [blur]);
       expect(
         plan.outsetPixels,
-        21 + 2 * 3,
+        22 + 2 * 3,
       );
     });
   });

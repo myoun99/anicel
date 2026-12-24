@@ -87,9 +87,8 @@ abstract base class _RowsOfTheirOwn {
       answersFor(column, key).contains(value) && canAnswer(column, key, value);
 }
 
-/// The Into column's id and the 「옵션」 column's, which the rows of their
-/// own are asked by ([_RowsOfTheirOwn.answersFor]).
-const String _intoColumnId = 'into';
+/// The 「옵션」 column's id, which the rows of their own are asked by
+/// ([_RowsOfTheirOwn.answersFor]).
 const String _optionColumnId = 'option';
 
 /// The words the [column] column keeps room for on account of [kinds]
@@ -132,6 +131,7 @@ ImportColumn<Object?> _askedOfOwnRows(
     gave: (key, value) =>
         kindOf(key)?.gave(id, key, value) ?? column.hasGiven(key, value),
     opensAQuestion: column.opensAQuestion,
+    saidByItsBundle: column.saidByItsBundle,
     valueOf: (key) => switch (kindOf(key)) {
       final rows? => rows.answerOf(id, key),
       null => column.valueOf(key),

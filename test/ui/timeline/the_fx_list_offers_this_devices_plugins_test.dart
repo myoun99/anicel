@@ -264,6 +264,7 @@ void main() {
       'fx-category-colorCorrection',
       'fx-category-generate',
       'fx-category-keying',
+      'fx-category-stylize',
       'fx-category-text',
     ]);
     expect(
@@ -299,6 +300,7 @@ void main() {
         ],
         'fx-category-generate': ['add-effect-fill'],
         'fx-category-keying': ['add-effect-linearColorKey', 'add-effect-mask'],
+        'fx-category-stylize': ['add-effect-glow'],
         'fx-category-text': ['add-effect-celNumber'],
       },
     );
@@ -326,7 +328,14 @@ void main() {
         for (final category in EffectCategory.values)
           category.labelFor(AppLanguage.ja),
       ],
-      ['ブラー＆シャープ', 'カラー補正', '描画', 'キーイング', 'テキスト'],
+      [
+        'ブラー＆シャープ',
+        'カラー補正',
+        '描画',
+        'キーイング',
+        'スタイライズ',
+        'テキスト',
+      ],
     );
   });
 

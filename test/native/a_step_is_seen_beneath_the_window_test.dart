@@ -10,7 +10,10 @@ import 'package:gpu_engine/gpu_engine.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_blend_mode.dart';
+import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -19,6 +22,7 @@ import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/rgba_color.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -29,9 +33,13 @@ import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/native/screen_turns.dart';
 import 'package:anicel/src/services/bitmap_tile_rgba.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
+import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
+import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/fill_range_mark.dart';
 import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
@@ -48,10 +56,50 @@ import '../helpers/settle_async.dart';
 /// pixels as it was shown.
 typedef _Seen = ({GpuSurface picture, int x, int y, Uint8List pixels});
 
-/// 🚨★★★A STEP OF WHAT IS IN THE HAND IS SEEN BENEATH THE WINDOW, IN NO
+/// A pen down on a cel, its line gone on a dab at a time: what each move of
+/// the pen tells the canvas ([ActiveStrokeOverlayModel.updateRegion]).
+class _Stroke {
+  _Stroke.on(BitmapSurface cel)
+    : overlay = ActiveStrokeOverlayModel(tileSize: cel.tileSize)
+        ..blendMode = BrushBlendMode.color
+        ..preBlendBase = cel,
+      _laid = BrushLiveStrokeRasterizer(
+        pasteboard: cel.canvasSize.pasteboardAt(PasteboardReach.whole),
+        tileSize: cel.tileSize,
+      );
+
+  final ActiveStrokeOverlayModel overlay;
+  final BrushLiveStrokeRasterizer _laid;
+  final List<BrushDab> _dabs = [];
+
+  /// A dab of [red] at [at] along the cel's diagonal.
+  void to(double at, {int red = 255}) {
+    _dabs.add(
+      BrushDab(
+        center: CanvasPoint(x: at * 8, y: at * 8),
+        color: 0xFF000000 | red << 16,
+        size: 12,
+        opacity: 1,
+        flow: 1,
+        hardness: 1,
+        tipShape: BrushTipShape.round,
+        pressure: 1,
+        sequence: _dabs.length,
+      ),
+    );
+    overlay.dabs.add(_dabs.last);
+    overlay.updateRegion(
+      source: _laid,
+      region: _laid.blendFrom(_dabs, from: _dabs.length - 1)!,
+    );
+  }
+}
+
+/// 🚨★★★A STEP OF THE STROKE IN HAND IS SEEN BENEATH THE WINDOW, IN NO
 /// FRAME OF THE APP'S ([BeneathTheWindow]): drawn where it moved, seen from
 /// the compositor's next frame on, through a hole in what Flutter draws —
-/// and whatever moves the view goes up in the app's own frames.
+/// whatever else changes waits for the canvas's paint, and whatever moves
+/// the view goes up in the app's own frames.
 ///
 /// 🗣️유저 2026-12-21 (card a-stroke-trails-three-times-tvpaints): 「일단
 /// 최우선항목은 선이 펜을 늦게 따라오는점이야」. The picture is the same one,
@@ -300,11 +348,13 @@ void main() {
       paintPaper: true,
       ghosts: FrameGhosts.none,
     );
-    final nodes = [
-      const CompositeLeaf<CanvasStackRow>(
-        CanvasActiveLayerRow(opacity: 1, frameKey: key),
-      ),
-    ];
+    const beside = BrushFrameKey(
+      projectId: ProjectId('p'),
+      trackId: TrackId('t'),
+      cutId: CutId('c'),
+      layerId: LayerId('beside'),
+      frameId: FrameId('f'),
+    );
 
     /// A cel with a slanting line of [color], no two rows of it alike.
     BitmapSurface lineOf(RgbaColor color) {
@@ -324,39 +374,58 @@ void main() {
       );
     }
 
-    BitmapSurfacePainter painterOf(BitmapSurface surface) =>
-        BitmapSurfacePainter(
-          surface: surface,
-          showTransparentBackground: false,
-        );
+    BitmapSurfacePainter painterOf(
+      BitmapSurface surface, {
+      ActiveStrokeOverlayModel? overlay,
+    }) => BitmapSurfacePainter(
+      surface: surface,
+      showTransparentBackground: false,
+      overlayModel: overlay,
+    );
 
     SelectionFloatPaint floatAt(double at) => SelectionFloatPaint(
       surface: painterOf(lineOf(RgbaColor(r: 255, g: 0, b: 0, a: 255))),
       surfaceOffset: CanvasPoint(x: at, y: at),
     );
 
-    /// The canvas's own picture carrying its overlays, a box in hand on
-    /// it, seen through [home] with its corner [at] the window's: the clock
-    /// of what is drawn over it, what the canvas's pictures go up together
-    /// by, the box in hand, and how the same canvas is seen otherwise.
+    /// The canvas's own picture carrying its overlays, a pen down on it,
+    /// seen through [home] with its corner [at] the window's: the clock of
+    /// what is drawn over it, what the canvas's pictures go up together by,
+    /// the stroke in hand, a box floating over it, and how the same canvas
+    /// is seen otherwise.
     Future<
       ({
         PictureUpView clock,
         PicturesUpTogether together,
+        _Stroke stroke,
         SelectionFloatOverlay float,
-        Future<void> Function(CanvasViewport view, {Offset at}) seenThrough,
+        Future<void> Function(CanvasViewport view, {Offset at, bool lifts})
+        seenThrough,
       })
     >
     aCanvas(
       WidgetTester tester, {
       required CanvasViewport home,
+      SelectionFloatOverlay? lifted,
       Offset at = Offset.zero,
     }) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
       final held = lineOf(RgbaColor(r: 0, g: 0, b: 255, a: 255));
+      final liftedCel = lineOf(RgbaColor(r: 0, g: 255, b: 0, a: 255));
+      final nodes = <CompositeLeaf<CanvasStackRow>>[
+        const CompositeLeaf(CanvasActiveLayerRow(opacity: 1, frameKey: key)),
+        if (lifted != null)
+          const CompositeLeaf(
+            CanvasLayerImageRequest(frameKey: beside, opacity: 1),
+          ),
+      ];
       final cels = BrushFrameStore();
       keepInAFile(cels, {key: held});
+      if (lifted != null) {
+        // In hand, as the cel a lift took its row's pixels from is.
+        cels.storeBakedSurface(beside, liftedCel);
+      }
       final images = LayerFrameImageCache(frameStore: cels);
       addTearDown(images.dispose);
       final store = aStoreOfPictures();
@@ -369,10 +438,17 @@ void main() {
       );
       final float = SelectionFloatOverlay(null);
       addTearDown(float.dispose);
+      final stroke = _Stroke.on(held);
+      addTearDown(stroke.overlay.dispose);
       final LiveRows live = (
-        activeSurfacePainter: painterOf(held),
+        activeSurfacePainter: painterOf(held, overlay: stroke.overlay),
         floatOverlay: float,
         liftedRows: const {},
+      );
+      final LiveRows liveBesideALift = (
+        activeSurfacePainter: live.activeSurfacePainter,
+        floatOverlay: float,
+        liftedRows: {beside: (surface: liftedCel, float: lifted)},
       );
       final view = PictureUpView();
       addTearDown(view.dispose);
@@ -383,6 +459,7 @@ void main() {
       Future<void> seenThrough(
         CanvasViewport viewport, {
         Offset at = Offset.zero,
+        bool lifts = false,
       }) => tester.pumpWidget(
         Padding(
           padding: EdgeInsets.only(left: at.dx, top: at.dy),
@@ -399,7 +476,7 @@ void main() {
                 picture: picture,
                 nodes: nodes,
                 viewport: viewport,
-                live: live,
+                live: lifts ? liveBesideALift : live,
                 carriesTheOverlays: true,
                 stood: stood,
               ),
@@ -419,6 +496,7 @@ void main() {
       return (
         clock: view,
         together: together,
+        stroke: stroke,
         float: float,
         seenThrough: seenThrough,
       );
@@ -472,17 +550,18 @@ void main() {
     testWidgets('🎯a step is seen beneath the window through a hole, and '
         'each after it in no frame of the app\'s', (tester) async {
       aGpu();
-      final (clock: _, :together, :float, seenThrough: _) = await aCanvas(
-        tester,
-        home: CanvasViewport(),
-        at: const Offset(30, 20),
-      );
+      final (clock: _, :together, :stroke, float: _, seenThrough: _) =
+          await aCanvas(
+            tester,
+            home: CanvasViewport(),
+            at: const Offset(30, 20),
+          );
       await seenAnew(tester);
       expect(seen, isEmpty, reason: 'nothing in the hand moved');
       expect(texturesLaid(tester), 1, reason: '⛔premise');
       expect(together.seenBeneath, isFalse);
 
-      float.value = floatAt(2);
+      stroke.to(2);
       await tester.pump();
       expect(seen, hasLength(1), reason: 'the first step, in a paint');
       await tester.pump();
@@ -492,7 +571,7 @@ void main() {
       expect(looked, 1, reason: '⛔premise: what it asked frames for is done');
 
       for (final (step, at) in const [3.0, 4.0, 5.0].indexed) {
-        float.value = floatAt(at);
+        stroke.to(at);
         await tester.idle();
         expect(seen, hasLength(step + 2), reason: 'drawn with no frame');
         expect(tester.binding.hasScheduledFrame, isFalse);
@@ -512,17 +591,118 @@ void main() {
       );
     });
 
+    for (final (said, change) in <(
+      String,
+      void Function(_Stroke stroke, SelectionFloatOverlay float),
+    )>[
+      ('the stroke let go of', (stroke, _) => stroke.overlay.reset()),
+      (
+        'its result shown in its place',
+        (stroke, _) => stroke.overlay.showResultTiles([
+          PromotedStrokeTile(
+            TileCoord(x: 0, y: 0),
+            lineOf(RgbaColor(r: 9, g: 0, b: 0, a: 255)).tiles.values.single,
+            1,
+          ),
+        ]),
+      ),
+      (
+        'the range of a held fill',
+        (stroke, _) => stroke.overlay.showFillRange(
+          FillRangeMark(
+            FillRange.over(
+              FloodFillRegion(
+                left: 3,
+                top: 5,
+                width: 9,
+                height: 4,
+                mask: Uint8List(9 * 4)..fillRange(0, 9 * 4, 255),
+              ),
+            ).coveredWithin(null)!,
+          ),
+        ),
+      ),
+      ('a box floated over it', (_, float) => float.value = floatAt(1)),
+    ]) {
+      testWidgets('🚨$said is seen from the canvas\'s paint on, and so is a '
+          'step that came after it: what was in the hand goes in the call that '
+          'commits it, and the cel comes with the next build — between the two '
+          'nothing is drawn (유저 2026-12-23 「펜업시 간헐적으로 1프레임 선이 '
+          '사라졌다가 다시 생겨」)', (tester) async {
+        final (clock: _, together: _, :stroke, :float, seenThrough: _) =
+            await aCanvas(tester, home: CanvasViewport());
+        stroke.to(2);
+        await tester.pumpAndSettle();
+        stroke.to(3);
+        await tester.idle();
+        expect(seen, hasLength(2), reason: '⛔premise: a step, in no frame');
+        expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+
+        // In one turn with a step, as a pen's last move and its lift come.
+        stroke.to(4);
+        change(stroke, float);
+        await tester.idle();
+        expect(seen, hasLength(2));
+        expect(tester.binding.hasScheduledFrame, isTrue, reason: 'it asks');
+        stroke.to(5);
+        await tester.idle();
+        expect(seen, hasLength(2));
+
+        await tester.pump();
+        expect(seen, hasLength(3), reason: 'the paint draws it all, once');
+        stroke.to(6);
+        await tester.idle();
+        expect(seen, hasLength(4), reason: 'a step again, in no frame');
+      });
+    }
+
+    testWidgets('🚨a box floated over a row lifted beside the live one is seen '
+        'from the canvas\'s paint on as well', (tester) async {
+      final lifted = SelectionFloatOverlay(null);
+      addTearDown(lifted.dispose);
+      final (clock: _, together: _, :stroke, float: _, :seenThrough) =
+          await aCanvas(tester, home: CanvasViewport(), lifted: lifted);
+      stroke.to(2);
+      await tester.pumpAndSettle();
+      await seenThrough(CanvasViewport(), lifts: true);
+      await tester.pumpAndSettle();
+      expect(texturesLaid(tester), 0, reason: '⛔premise');
+      final steps = seen.length;
+
+      lifted.value = floatAt(1);
+      await tester.idle();
+      expect(seen, hasLength(steps));
+      expect(tester.binding.hasScheduledFrame, isTrue, reason: 'it asks');
+      await tester.pump();
+      expect(seen, hasLength(steps + 1));
+    });
+
+    testWidgets('a stroke taken up on a canvas at rest is seen from its first '
+        'step on in no frame of the app\'s', (tester) async {
+      final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+          await aCanvas(tester, home: CanvasViewport());
+      stroke.to(2);
+      await tester.pump();
+      stroke.overlay.reset();
+      await tester.pumpAndSettle();
+      final steps = seen.length;
+
+      // As a pen comes down: the overlay cleared for it, though it is clear.
+      stroke.overlay.reset();
+      stroke.to(3);
+      await tester.idle();
+      expect(seen, hasLength(steps + 1));
+    });
+
     testWidgets('🚨what moves the view goes up in the app\'s own frames, the '
         'picture beneath standing till it is up', (tester) async {
-      final (clock: _, :together, :float, :seenThrough) = await aCanvas(
-        tester,
-        home: CanvasViewport(),
-      );
+      final (clock: _, :together, :stroke, float: _, :seenThrough) =
+          await aCanvas(tester, home: CanvasViewport());
       // On the frame its pan's first step drew, which holds all of its
       // texture: it would serve the next pan, but for where it is seen.
       await seenThrough(CanvasViewport(panX: 1));
       await tester.pump();
-      float.value = floatAt(2);
+      stroke.to(2);
       await tester.pump();
       await tester.pump();
       expect(texturesLaid(tester), 0, reason: '⛔premise');
@@ -540,7 +720,7 @@ void main() {
       }
       expect(hidden, 1);
 
-      float.value = floatAt(6);
+      stroke.to(6);
       await tester.pump();
       await tester.pump();
       expect(seen, hasLength(steps + 1), reason: 'at rest again');
@@ -556,17 +736,12 @@ void main() {
           '($said)', (tester) async {
         final (:gates, :hold) = aGpu();
         var home = CanvasViewport();
-        final (:clock, :together, :float, :seenThrough) = await aCanvas(
-          tester,
-          home: home,
-        );
+        final (:clock, :together, :stroke, float: _, :seenThrough) =
+            await aCanvas(tester, home: home);
         // A step that writes on what lies where it lay, as a stroke's does: its
         // frame takes what the one before it held.
         Future<void> stepped(int red) async {
-          float.value = SelectionFloatPaint(
-            surface: painterOf(lineOf(RgbaColor(r: red, g: 0, b: 0, a: 255))),
-            surfaceOffset: CanvasPoint(x: 2, y: 2),
-          );
+          stroke.to(2, red: red);
           await tester.pump();
           await tester.pump();
         }
@@ -594,7 +769,7 @@ void main() {
 
         gates.last.complete();
         await tester.idle();
-        float.value = floatAt(3);
+        stroke.to(3);
         await tester.idle();
         expect(seen, hasLength(steps), reason: 'the hole is not laid there yet');
         await tester.pump();
@@ -613,11 +788,9 @@ void main() {
 
     testWidgets('a canvas moved in the window has its picture beneath moved '
         'with its hole', (tester) async {
-      final (clock: _, together: _, :float, :seenThrough) = await aCanvas(
-        tester,
-        home: CanvasViewport(),
-      );
-      float.value = floatAt(2);
+      final (clock: _, together: _, :stroke, float: _, :seenThrough) =
+          await aCanvas(tester, home: CanvasViewport());
+      stroke.to(2);
       await tester.pump();
       await tester.pump();
       final before = seen.last;
@@ -645,12 +818,10 @@ void main() {
       tester,
     ) async {
       AppGpu.debugReset();
-      final (clock: _, :together, :float, seenThrough: _) = await aCanvas(
-        tester,
-        home: CanvasViewport(),
-      );
+      final (clock: _, :together, :stroke, float: _, seenThrough: _) =
+          await aCanvas(tester, home: CanvasViewport());
       for (final at in const [2.0, 3.0]) {
-        float.value = floatAt(at);
+        stroke.to(at);
         await tester.pump();
         await tester.pump();
       }
@@ -662,7 +833,7 @@ void main() {
       throwIt(on: true);
       await frames(tester, 1);
       expect(seen, isEmpty, reason: 'nothing in the hand moved');
-      float.value = floatAt(4);
+      stroke.to(4);
       await tester.pump();
       await tester.pump();
       expect(seen, hasLength(1));
@@ -688,18 +859,16 @@ void main() {
 
     testWidgets('🚨a step that can go there no more asks the app for its '
         'frame', (tester) async {
-      final (clock: _, together: _, :float, seenThrough: _) = await aCanvas(
-        tester,
-        home: CanvasViewport(),
-      );
-      float.value = floatAt(2);
+      final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+          await aCanvas(tester, home: CanvasViewport());
+      stroke.to(2);
       await tester.pumpAndSettle();
       expect(texturesLaid(tester), 0, reason: '⛔premise');
       throwIt(on: false);
       await tester.idle();
       expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
 
-      float.value = floatAt(3);
+      stroke.to(3);
       await tester.idle();
       expect(seen, hasLength(1));
       expect(tester.binding.hasScheduledFrame, isTrue);
@@ -714,11 +883,9 @@ void main() {
 
       testWidgets('once Flutter has shown the first hole over it, and found '
           'there, no more', (tester) async {
-        final (clock: _, together: _, :float, :seenThrough) = await aCanvas(
-          tester,
-          home: CanvasViewport(),
-        );
-        float.value = floatAt(2);
+        final (clock: _, together: _, :stroke, float: _, :seenThrough) =
+            await aCanvas(tester, home: CanvasViewport());
+        stroke.to(2);
         await tester.pump();
         expect(texturesLaid(tester), 0, reason: '⛔premise');
         await frames(tester, till - 1);
@@ -730,7 +897,7 @@ void main() {
         await tester.pump();
         expect(texturesLaid(tester), 1, reason: '⛔premise: left, and back');
         for (final at in const [3.0, 4.0]) {
-          float.value = floatAt(at);
+          stroke.to(at);
           await frames(tester, till + 1);
         }
         expect(looked, 1);
@@ -739,11 +906,9 @@ void main() {
 
       testWidgets('🚨not where the view moved before Flutter had shown its '
           'hole: the next to come there is', (tester) async {
-        final (clock: _, together: _, :float, :seenThrough) = await aCanvas(
-          tester,
-          home: CanvasViewport(),
-        );
-        float.value = floatAt(2);
+        final (clock: _, together: _, :stroke, float: _, :seenThrough) =
+            await aCanvas(tester, home: CanvasViewport());
+        stroke.to(2);
         await tester.pump();
         expect(texturesLaid(tester), 0, reason: '⛔premise');
         await seenThrough(CanvasViewport(panX: 4));
@@ -752,7 +917,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(looked, 0, reason: 'nothing there to look at');
 
-        float.value = floatAt(3);
+        stroke.to(3);
         await tester.pumpAndSettle();
         expect(texturesLaid(tester), 0, reason: '⛔premise');
         expect(looked, 1);
@@ -761,18 +926,16 @@ void main() {
       testWidgets('🚨though nothing else asks the app for a frame', (
         tester,
       ) async {
-        final (clock: _, together: _, :float, seenThrough: _) = await aCanvas(
-          tester,
-          home: CanvasViewport(),
-        );
-        float.value = floatAt(2);
+        final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+            await aCanvas(tester, home: CanvasViewport());
+        stroke.to(2);
         await tester.pump();
         await tester.pump();
         expect(looked, 0, reason: '⛔premise');
         await tester.pumpAndSettle();
         expect(looked, 1);
 
-        float.value = floatAt(3);
+        stroke.to(3);
         await tester.pump();
         expect(seen, hasLength(2));
         expect(
@@ -785,11 +948,9 @@ void main() {
       testWidgets('🚨not found, the canvas is in the app\'s own frames by '
           'itself, and stays there', (tester) async {
         looks.add(Future.value(false));
-        final (clock: _, :together, :float, seenThrough: _) = await aCanvas(
-          tester,
-          home: CanvasViewport(),
-        );
-        float.value = floatAt(2);
+        final (clock: _, :together, :stroke, float: _, seenThrough: _) =
+            await aCanvas(tester, home: CanvasViewport());
+        stroke.to(2);
         await tester.pump();
         await tester.pump();
         await frames(tester, till);
@@ -801,7 +962,7 @@ void main() {
         expect(together.seenBeneath, isFalse);
 
         final steps = seen.length;
-        float.value = floatAt(5);
+        stroke.to(5);
         await tester.pump();
         await tester.pump();
         expect(seen, hasLength(steps));
@@ -811,12 +972,10 @@ void main() {
       testWidgets('once, however long what is drawn does not tell — and what '
           'is drawn is seen there meanwhile', (tester) async {
         looks.add(Completer<bool>().future);
-        final (clock: _, together: _, :float, seenThrough: _) = await aCanvas(
-          tester,
-          home: CanvasViewport(),
-        );
+        final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+            await aCanvas(tester, home: CanvasViewport());
         for (final at in const [2.0, 3.0, 4.0]) {
-          float.value = floatAt(at);
+          stroke.to(at);
           await frames(tester, till + 1);
         }
         expect(looked, 1);
@@ -828,11 +987,9 @@ void main() {
           'be seen there next is looked at', (tester) async {
         final look = Completer<bool>();
         looks.add(look.future);
-        final (clock: _, together: _, :float, :seenThrough) = await aCanvas(
-          tester,
-          home: CanvasViewport(),
-        );
-        float.value = floatAt(2);
+        final (clock: _, together: _, :stroke, float: _, :seenThrough) =
+            await aCanvas(tester, home: CanvasViewport());
+        stroke.to(2);
         await tester.pump();
         await tester.pump();
         await frames(tester, till);
@@ -845,7 +1002,7 @@ void main() {
         await tester.idle();
         expect(looked, 1, reason: 'nothing there to look at');
 
-        float.value = floatAt(3);
+        stroke.to(3);
         await tester.pump();
         await tester.pump();
         expect(texturesLaid(tester), 0);
@@ -895,10 +1052,8 @@ void main() {
               look: under.look,
               free: under.free,
             );
-            final (clock: _, :together, :float, seenThrough: _) = await aCanvas(
-              tester,
-              home: CanvasViewport(),
-            );
+            final (clock: _, :together, stroke: _, :float, seenThrough: _) =
+                await aCanvas(tester, home: CanvasViewport());
             expect(BeneathTheWindow.inAWord, 'not yet');
 
             // A stroke that goes on: a line more at each step, and the
@@ -972,12 +1127,10 @@ void main() {
           if (!beneath) {
             BeneathTheWindow.debugOpen = (_) => null;
           }
-          final (clock: _, together: _, :float, seenThrough: _) = await aCanvas(
-            tester,
-            home: view,
-          );
+          final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+              await aCanvas(tester, home: view);
           for (final at in const [2.0, 7.0, 11.0]) {
-            float.value = floatAt(at);
+            stroke.to(at);
             await tester.pump();
             await tester.pump();
           }
@@ -1007,7 +1160,7 @@ void main() {
         expect(
           beneath.buffer.asUint32List().toSet().length,
           greaterThan(2),
-          reason: 'LIVENESS: the paper, the cel and the box in hand',
+          reason: 'LIVENESS: the paper, the cel and the stroke in hand',
         );
       });
     }

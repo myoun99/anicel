@@ -285,14 +285,22 @@ abstract final class InputInspector {
 
   /// The newest stroke, the points its line took ([PenPath.eventsOf]) one by
   /// one, each with what the platform's ledger had of its pressure
-  /// ([QaPenLedger]) — for the copy alone ([strokeLines]): what tells a line
-  /// that came in jagged from one drawn so, on a machine only its user has.
+  /// ([QaPenLedger]) and which of the stroke's messages brought it — for the
+  /// copy alone ([strokeLines]): what tells a line that came in jagged from
+  /// one drawn so, on a machine only its user has.
   ///
   /// 📮The first Mac's word on the app (2026-12-19, card
   /// a-mac-pens-lines-come-out-jagged): 「描線がガタガタする」 — whether its
   /// points came merged, or cut to whole pixels, no slot of [events] could
   /// say: each holds its kind's latest alone.
-  static final List<(InputInspectorSample, double?)> _stroke = [];
+  ///
+  /// 📮An iPhone finger's opening (F-611, 2026-12-23): the line can be no
+  /// earlier than the message its points came with, and no photo of the
+  /// drawing says when that was.
+  static final List<
+    ({InputInspectorSample point, double? force, int message})
+  >
+  _stroke = [];
 
   /// The most of it the copy takes: half a minute of a 240 Hz pen.
   static const int _strokeMost = 7200;
@@ -301,15 +309,17 @@ abstract final class InputInspector {
     if (phase == 'down') {
       _stroke.clear();
     } else if (_stroke.isEmpty ||
-        _stroke.first.$1.pointer != event.pointer ||
+        _stroke.first.point.pointer != event.pointer ||
         (phase != 'move' && phase != 'up')) {
       return;
     }
+    final message = _stroke.isEmpty ? 0 : _stroke.last.message + 1;
     for (final point in PenPath.eventsOf(event)) {
       if (_stroke.length < _strokeMost) {
         _stroke.add((
-          InputInspectorSample.of(point, phase),
-          QaPenLedger.forceAt(point.timeStamp)?.value,
+          point: InputInspectorSample.of(point, phase),
+          force: QaPenLedger.forceAt(point.timeStamp)?.value,
+          message: message,
         ));
       }
     }
@@ -317,22 +327,23 @@ abstract final class InputInspector {
 
   /// The newest stroke as text: what it is of, then a line a point — its
   /// milliseconds since the one that opened it; where, in logical pixels;
-  /// its event's pressure, and the ledger's (`-` where it had none).
+  /// its event's pressure, and the ledger's (`-` where it had none); and
+  /// the message it came with, counted from the press's.
   static List<String> strokeLines() {
     if (_stroke.isEmpty) {
       return const ['stroke -'];
     }
-    final opened = _stroke.first.$1;
+    final opened = _stroke.first.point;
     String since(InputInspectorSample point) =>
         ((point.at - opened.at).inMicroseconds / 1000).toStringAsFixed(2);
     return [
       'stroke ${opened.kind.name} ${_stroke.length} points in '
-          '${since(_stroke.last.$1)} ms',
-      for (final (point, said) in _stroke)
+          '${since(_stroke.last.point)} ms',
+      for (final (:point, :force, :message) in _stroke)
         '${since(point)} ${point.position.dx.toStringAsFixed(3)} '
             '${point.position.dy.toStringAsFixed(3)} '
             '${point.pressure.toStringAsFixed(3)} '
-            '${said?.toStringAsFixed(3) ?? '-'}',
+            '${force?.toStringAsFixed(3) ?? '-'} $message',
     ];
   }
 

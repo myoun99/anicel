@@ -25,11 +25,14 @@ import 'dart:ui' show Offset;
 ///
 /// 🗣️F-611 again (유저 2026-12-13, build 1109: 「첫 스트로크 직선 아직도
 /// 안고쳐져있네」): the arc that fills the hole was in that build, and no
-/// line from the phone said whether a stroke took it. A contact that fills
-/// its first segment says what came of it ([noteArc]): `arc=filled/4.2px` —
-/// laid, bent that far off the chord in canvas pixels — or `straight`
-/// (a corner, or a move that went nowhere), `lift` (no move after the
-/// first) or `late` (a first move past the wait). Any other says none.
+/// line from the phone said whether a stroke took it. A finger whose landing
+/// is laid says what came of it ([noteArc]): `arc=filled/4.2px let=7/33ms` —
+/// laid along an arc bent that far off its chord in canvas pixels, seven
+/// samples let go over 33 ms — or `straight` (a corner, or a lift right past
+/// it), or `lift` (within it, laid as reported). Any other says none. And how
+/// it opened: `straight=39px press=in/28px` — straight that far from the
+/// press, and the press that far inside the turn the hand went on in, or
+/// `out` of it.
 /// The same build's stroke came in with no hole (`1st=4ms/6pt`) and its
 /// start still showed straight — so the line also says how long the points
 /// the OS handed in ran straight from the press ([straightRun]): `run=…`.
@@ -72,8 +75,8 @@ class PenPathTally {
       ..add((at: at, where: where));
   }
 
-  /// What came of the arc the contact counted since its [press] fills its
-  /// first segment with, as the line [said] puts it after `arc=`.
+  /// What came of the arc the landing of the contact counted since its
+  /// [press] is laid along, as the line [said] puts it after `arc=`.
   void noteArc(String said) {
     if (_pressed != null) {
       _arc = said;

@@ -1565,7 +1565,12 @@ void main() {
   /// one up is still right — where it is seen is another question, and a
   /// box that moves asks it alone. 🔬`clean_code_diff` over master
   /// (`ecc693359`) names that one added and nothing gone.
-  const wideSignatures = 497;
+  ///
+  /// 497 → 496 on 2026-12-23, one gone (F-611, the third time): `gapCurve`
+  /// (five) is `openingArc` again, told a landing's press, the first sample
+  /// past it and the next. 🔬`clean_code_diff` over master (`b81c29fa1`)
+  /// names that one gone and none added.
+  const wideSignatures = 496;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

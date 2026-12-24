@@ -24,6 +24,22 @@ class DigitalSheet {
     this.memo = '',
   });
 
+  /// This sheet as the cut called [cut] has it.
+  DigitalSheet ofCut(String cut) => DigitalSheet(
+    cut: cut,
+    scene: scene,
+    episode: episode,
+    tab: tab,
+    duration: duration,
+    action: action,
+    cell: cell,
+    eitherBlock: eitherBlock,
+    dialogs: dialogs,
+    cameraworks: cameraworks,
+    books: books,
+    memo: memo,
+  );
+
   /// The cut NUMBER its header writes — a cut's name (`39A`).
   final String cut;
   final String scene;

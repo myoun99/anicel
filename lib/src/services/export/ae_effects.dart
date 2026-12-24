@@ -9,6 +9,7 @@ import '../../models/layer_effect.dart';
 import '../../models/mask_outline.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../../models/timeline_exposure.dart';
+import '../glow.dart' show Glow, GlowOperation;
 import '../guide_geometry.dart' show GuideTransform;
 import '../mask_cut.dart';
 import 'ae_script.dart';
@@ -35,7 +36,9 @@ import 'ae_script.dart';
 ///   lets about 15 % more through.
 /// - Change Color, Change to Color, Tint and Fill are AE's own to a value a
 ///   byte cannot tell (measured in After Effects 2027, 2026-12-22 —
-///   `color_change.dart`, `rec601Luminance`, `fillMatrix`).
+///   `color_change.dart`, `rec601Luminance`, `fillMatrix`), and so is Glow
+///   (2026-12-23, `glow.dart`) but for its two colours, which AE reads off
+///   a table, up to three of 255 off.
 /// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
 ///   values as they are: their names and ranges are AE's (I-132-Q4, their
 ///   forms the app's). Their menus are AE's words in AE's order, counted
@@ -59,6 +62,7 @@ AeEffect? aeEffectOf(
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
     EffectKind.cameraLensBlur => kin.cameraLensBlur(),
+    EffectKind.glow => kin.glow(),
     EffectKind.colorKey => kin.linearColorKey(),
     // After Effects' masks are its layer's own, no effect of it: [aeMaskOf].
     EffectKind.mask ||
@@ -266,6 +270,23 @@ class _AeKin {
     '0021': _repeatEdgePixels(),
     '0022': _flag('useLinearWorkingSpace'),
   }, nearer: _edgeNearer());
+
+  AeEffect glow() => _ae('ADBE Glo2', {
+    '0001': _menu('glowBasedOn'),
+    '0002': _number((at) => at.parameter('glowThreshold') * 2.55),
+    '0003': _same('glowRadius'),
+    '0004': _same('glowIntensity'),
+    '0005': _menu('compositeOriginal'),
+    '0006': _number((at) => GlowOperation.of(at).inAfterEffects.toDouble()),
+    '0007': _number((at) => Glow.isInTwoColours(at) ? 2 : 1),
+    '0008': _menu('colorLooping'),
+    '0009': _same('colorLoops'),
+    '0010': _same('colorPhase'),
+    '0011': _number((at) => at.parameter('glowMidpoint') / 100),
+    '0012': _color('glowColorA'),
+    '0013': _color('glowColorB'),
+    '0014': _menu('glowDimensions'),
+  });
 
   AeEffect linearColorKey() => _ae(
     'ADBE Linear Color Key2',

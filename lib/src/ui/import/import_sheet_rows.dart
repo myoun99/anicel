@@ -36,10 +36,21 @@ final class _SheetTab {
 typedef _SheetOptions = ({_SheetTab tab, RowsNotOnSheet? others});
 
 /// Where the sheets go of themselves, as the window stands
-/// ([_SheetRowsOfTheWindow._plan]).
-typedef _SheetsPlan = ({
-  Map<String, ({SheetComingIn sheet, Cut? own, SheetSeat seat})> sheets,
-  List<int> sets,
+/// ([_SheetRowsOfTheWindow._plan]) — `its`, whether one is of its bundle's
+/// own cut ([sheetsOfItsCut]).
+typedef _SheetsPlan = Map<
+  String,
+  ({SheetComingIn sheet, Cut? own, SheetSeat seat, bool its})
+>;
+
+/// The cut a bundle's rows go in: its number, what it is called
+/// ([ImportBundle.cutNameWith]), and the cut there is of that — [place], the
+/// word one to be made is known by ([sheetNumberOf]).
+typedef _BundlesOwnCut = ({
+  String number,
+  String name,
+  Cut? own,
+  String place,
 });
 
 /// What digital timesheets bring to the import window — a row for each cut a
@@ -57,6 +68,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     this._changed, {
     required this.session,
     required this.spot,
+    required this.bundles,
     required this.pictures,
     required this.registering,
   });
@@ -69,8 +81,12 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// Where a drop put the files, which a new cut lands at.
   final ImportLayerSpot? spot;
 
-  /// The rows of pictures the same press places, by a file of each — and
-  /// whether in this project, rather than each in a new one.
+  /// Which rows stand in which bundle: a sheet and the pictures in one came
+  /// together, and with nothing outside it.
+  final ImportBundles bundles;
+
+  /// The rows of pictures in no bundle the same press places, by a file of
+  /// each — and whether in this project, rather than each in a new one.
   final List<({String path, bool here})> Function() pictures;
 
   /// Whether the window was opened to register files for later: what it
@@ -87,9 +103,9 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   @override
   Iterable<String> get keys => _rows.keys;
 
-  /// Takes the timesheet at [path], holding [text], as its sheets' rows —
-  /// false where it brings none.
-  bool take(String path, String text) {
+  /// Takes the timesheet at [path], holding [text], as its sheets' rows, in
+  /// the bundle [into] — false where it brings none.
+  bool take(String path, String text, {int? into}) {
     final file = mediaFileName(path);
     final sheets =
         readDigitalSheets(text, half: xdtsHalfNamed(file)) ?? const [];
@@ -104,6 +120,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
         place: '${XdtsSheetHalf.nameWithoutMark(stem)}#${index + 1}',
         tabs: tabs,
       );
+      bundles.put(['$path#sheet-${index + 1}'], into);
     }
     look();
     return sheets.isNotEmpty;
@@ -142,152 +159,46 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     );
   }
 
-  /// Whether a sheet coming in has every one of [pictures] on a column called
-  /// [name] — by the frame each is, however the file and the sheet spell it
-  /// ([frameNameOnColumn]).
-  ///
-  /// ⚠️Asked by the answer the person gave, not by where the sheet goes of
-  /// itself ([_seedOf]), which asks in turn which pictures are placed.
-  bool draws(String name, List<RunPicture> pictures) => _columns.any(
-    (column) =>
-        sameRowName(column.name, name) &&
-        pictures.every((picture) => column.drawn.contains(picture.frame)),
-  );
+  /// Whether any sheet is to be laid with the row at [path] — by the answer
+  /// the person gave, as [draws] asks it.
+  bool anyToLayWith(String path) => _comingToLayIn(bundles.of(path)).isNotEmpty;
 
-  /// Whether any sheet is to be laid — by the answer the person gave, as
-  /// [draws] asks it.
-  bool get anyToLay => _comingToLay.isNotEmpty;
+  /// The sheets to be laid of those in [bundle] — null, of those in none.
+  Iterable<DigitalSheet> _comingToLayIn(ImportBundle? bundle) =>
+      bundle?.kind == ImportBundleKind.media
+      ? const []
+      : _keysIn(bundle).where(_laid).map(_sheetOf);
 
-  /// Whether a sheet coming in has a column called [name]: the pictures of a
-  /// row called so are found by their numbers.
-  bool hasAColumn(String name) =>
-      _columns.any((column) => sameRowName(column.name, name));
-
-  /// The columns of the sheets coming in, each with the frames drawn on it —
-  /// read once a [look], as [_blocks] is: every picture's row is asked of
-  /// them for every cell the table shows of it.
-  List<({String name, Set<String> drawn})> get _columns => _columnsRead ??= [
-    for (final sheet in _comingToLay)
-      for (final column in sheet.celRows)
-        (name: column.name, drawn: framesOnColumn(column)),
-  ];
-  List<({String name, Set<String> drawn})>? _columnsRead;
-
-  /// The block each run asked of is of ([blockOf]).
-  BlocksOfRuns _blocks = BlocksOfRuns();
-
-  Iterable<DigitalSheet> get _comingToLay =>
-      _rows.keys.where(_laid).map(_sheetOf);
+  /// The rows in [bundle], or in none.
+  Iterable<String> _keysIn(ImportBundle? bundle) =>
+      _rows.keys.where((key) => bundles.of(key)?.id == bundle?.id);
 
   bool _laid(String key) => _into[key] is! _LeftOut;
 
-  /// The sheets coming in that the pictures at [path] came with, every cut of
-  /// a 겸용 ([sheetSets]).
-  Iterable<DigitalSheet> _sheetsWith(String path) {
-    final its = _folders.ofAPicture(path);
-    final sets = sheetSets(_files, [its]);
-    return [
-      for (final (index, key) in _rows.keys.indexed)
-        if (sets[index] == sets[its.first] && _laid(key)) _sheetOf(key),
-    ];
-  }
+  /// What is written on them, for the pictures coming in with them.
+  late final _WrittenOnSheets written = _WrittenOnSheets(this);
 
-  /// The block of the sheets the pictures at [path] came with whose columns
-  /// called [name] write the more of [pictures], its run's ([BlocksOfRuns]).
-  DigitalSheetBlock? blockOf(
-    String path,
-    String name,
-    List<RunPicture> pictures,
-  ) => _blocks.of(
-    _folders.ofAPicture(path),
-    name,
-    pictures,
-    () => _sheetsWith(path),
-  );
+  /// Where they go of themselves.
+  late final _SheetsSeats seats = _SheetsSeats(this);
 
-  _SheetsPlan? _planned;
+  _SheetsPlan get _plan => seats.plan;
 
-  /// Lets go of what was read of the sheets — where they went ([_plan]), what
-  /// is on them ([_columns], [_blocks]): the window is about to show them, or
-  /// something it is asked of has changed.
+  /// Lets go of what was read of the sheets: the window is about to show
+  /// them, or something it is asked of has changed.
   void look() {
-    _planned = null;
-    _inFolders = null;
-    _columnsRead = null;
-    _blocks = BlocksOfRuns();
+    written.forget();
+    seats.forget();
   }
 
-  SheetsInFolders? _inFolders;
-
-  /// The files of the sheets, a sheet each.
-  List<String> get _files => [for (final key in _rows.keys) fileOf(key)];
-
-  SheetsInFolders get _folders => _inFolders ??= SheetsInFolders(
-    _files,
-    numbers: [for (final key in _rows.keys) _sheetOf(key).cut],
-  );
-
-  /// Where the sheets go of themselves as the window stands, read once for
-  /// everything it shows of them: every cell of the table asks, and the
-  /// answer is of every sheet, every row of pictures and every cut together.
-  _SheetsPlan get _plan => _planned ??= _planOf(_rows.keys.toList());
-
-  _SheetsPlan _planOf(List<String> keys) {
-    final placed = [
-      if (keys.isNotEmpty)
-        for (final (:path, :here) in pictures())
-          (sheets: _folders.ofAPicture(path), here: here),
-    ];
-    final sets = sheetSets(_files, {
-      for (final (:sheets, here: _) in placed) sheets,
-    });
-    final beside = _picturesBeside([
-      for (final (:sheets, :here) in placed) (set: sets[sheets.first], here: here),
-    ]);
-    final cuts = CutsByNumber(
-      session.repository.requireProject().tracks.expand((track) => track.cuts),
-    );
-    final open = session.activeCutOrNull;
-    final owns = [
-      for (final key in keys) cuts.of(_sheetOf(key), open: open),
-    ];
-    final coming = [
-      for (final (index, key) in keys.indexed)
-        (
-          number: sheetNumberOf(_sheetOf(key), place: _rows[key]!.place),
-          own: switch (owns[index]?.id) {
-            null => SheetsOwnCut.none,
-            final id when id == open?.id => SheetsOwnCut.open,
-            _ => SheetsOwnCut.another,
-          },
-          set: sets[index],
-          pictures: beside[sets[index]] ?? PicturesBeside.none,
-          comes: _into[key] is! _LeftOut,
-        ),
-    ];
-    final seats = seatsOfSheets(coming, aCutIsOpen: open != null);
-    return (
-      sheets: {
-        for (final (index, key) in keys.indexed)
-          key: (sheet: coming[index], own: owns[index], seat: seats[index]),
-      },
-      sets: sets,
-    );
-  }
-
-  /// Where the [pictures] that came with each set go: here, where any does.
-  static Map<int, PicturesBeside> _picturesBeside(
-    Iterable<({int set, bool here})> pictures,
-  ) => {
-    for (final (:set, here: _) in pictures) set: PicturesBeside.elsewhere,
-    for (final (:set, :here) in pictures)
-      if (here) set: PicturesBeside.here,
-  };
+  /// The files of the sheets at [keys], a sheet each.
+  List<String> _filesOf(Iterable<String> keys) => [
+    for (final key in keys) fileOf(key),
+  ];
 
   /// The cut [key]'s sheet is of by its number, where that is not the open
   /// one.
   Cut? _numberedCut(String key) {
-    final own = _plan.sheets[key]!.own;
+    final own = _plan[key]!.own;
     return own?.id == session.activeCutOrNull?.id ? null : own;
   }
 
@@ -295,10 +206,10 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
       session.importLanding.newCutLanding(spot) != null;
 
   /// Where [key]'s sheet goes until the person says otherwise
-  /// ([seatsOfSheets]).
+  /// ([seatsOfSheets], [seatsInABundle]).
   Object _seedOf(String key) => registering
       ? const _LeftOut()
-      : switch (_plan.sheets[key]!.seat) {
+      : switch (_plan[key]!.seat) {
           SheetSeat.nowhere => const _LeftOut(),
           SheetSeat.newCut =>
             _newCutHasAPlace ? ImportDestination.newCut : const _LeftOut(),
@@ -309,7 +220,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// one the pictures that came with them go into, and the others are 겸용
   /// of. [but] is not asked.
   String? _firstOf(int set, {String? but}) => _rows.keys
-      .where((key) => key != but && _plan.sheets[key]!.sheet.set == set)
+      .where((key) => key != but && _plan[key]!.sheet.set == set)
       .where(
         (key) => switch (_into[key] ?? _seedOf(key)) {
           SheetSeat.linked || _LeftOut() => false,
@@ -318,9 +229,14 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
       )
       .firstOrNull;
 
-  /// The set the pictures at [path] came with — null where no sheet came.
-  int? _setOfPictures(String path, _SheetsPlan plan) =>
-      plan.sets.isEmpty ? null : plan.sets[_folders.ofAPicture(path).first];
+  /// The set the pictures at [path], in no bundle, came with — null where no
+  /// sheet came, or the pictures are in one.
+  int? _setOfPictures(String path) {
+    final keys = _keysIn(null).toList();
+    return keys.isEmpty || bundles.of(path) != null
+        ? null
+        : _plan[keys[seats.folders.ofAPicture(path).first]]!.sheet.set;
+  }
 
   /// The sheet whose cut the pictures that came with [set] go into — null
   /// where that is the open one, or none of it comes in.
@@ -329,10 +245,10 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     return first == null || _intoOf(first) == SheetSeat.open ? null : first;
   }
 
-  /// The cut the pictures at [path] come into with their sheet, by its name —
-  /// null where that is the open one, or one of no name yet.
+  /// The cut the pictures at [path], in no bundle, come into with their sheet,
+  /// by its name — null where that is the open one, or one of no name yet.
   String? cutOfPictures(String path) {
-    final set = _setOfPictures(path, _plan);
+    final set = _setOfPictures(path);
     final home = set == null ? null : _homeOfSet(set);
     final name = home == null
         ? null
@@ -346,7 +262,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
 
   Object _intoOf(String key) {
     final said = _into[key];
-    return said != null && canAnswer(_intoColumnId, key, said)
+    return said != null && gives(importIntoColumnId, key, said)
         ? said
         : _seedOf(key);
   }
@@ -374,7 +290,12 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
 
   @override
   List<Object> answersFor(String column, String key) => switch (column) {
-    _intoColumnId => [
+    // Its bundle's to say, but for whether it comes at all.
+    importIntoColumnId when bundles.of(key) != null => [
+      if (_seedOf(key) case final seat when seat is! _LeftOut) seat,
+      const _LeftOut(),
+    ],
+    importIntoColumnId => [
       SheetSeat.open,
       if (_numberedCut(key) != null) SheetSeat.numbered,
       if (_hasOthersInItsSet(key)) SheetSeat.linked,
@@ -390,15 +311,15 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   };
 
   bool _hasOthersInItsSet(String key) {
-    final its = _plan.sheets[key]!.sheet;
-    return _plan.sheets.values.any(
+    final its = _plan[key]!.sheet;
+    return _plan.values.any(
       (each) => each.sheet.set == its.set && each.sheet.number != its.number,
     );
   }
 
   @override
   List<Object> ownAnswersOf(String column) => switch (column) {
-    _intoColumnId => const [
+    importIntoColumnId => const [
       SheetSeat.open,
       SheetSeat.numbered,
       SheetSeat.linked,
@@ -435,7 +356,7 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
 
   @override
   Object? answerOf(String column, String key) => switch (column) {
-    _intoColumnId => _intoOf(key),
+    importIntoColumnId => _intoOf(key),
     _optionColumnId => _optionsOf(key),
     _ => null,
   };
@@ -467,10 +388,12 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   bool canAnswer(String column, String key, Object? value) => switch (value) {
     SheetSeat.open =>
       session.activeCutOrNull != null ||
-          _plan.sheets[key]!.sheet.pictures == PicturesBeside.here,
+          _plan[key]!.sheet.pictures == PicturesBeside.here,
     SheetSeat.numbered => _numberedCut(key) != null,
+    // In a bundle it is 겸용 of the bundle's own cut, sheet or none.
     SheetSeat.linked =>
-      _firstOf(_plan.sheets[key]!.sheet.set, but: key) != null,
+      bundles.of(key) != null ||
+          _firstOf(_plan[key]!.sheet.set, but: key) != null,
     ImportDestination.newCut => _newCutHasAPlace,
     RowsNotOnSheet.delete => !_holdsAPicture(_notOnSheet(key)),
     _ => true,
@@ -493,14 +416,16 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   /// The cut by its name, and why a row with a picture is not deleted.
   @override
   String? wordOf(String column, String key, Object? value) => switch (value) {
+    // The cut its bundle's line names: what it brings there.
+    SheetSeat() || ImportDestination() when _plan[key]!.its =>
+      AppText.strings.panelTimesheet,
     SheetSeat.numbered => switch (_numberedCut(key)) {
       final cut? => AppText.strings.imOntoCutNamed(cut.name),
       null => null,
     },
-    SheetSeat.linked => switch (_firstOf(_plan.sheets[key]!.sheet.set, but: key)) {
-      final first? when _sheetOf(first).cut.isNotEmpty =>
-        AppText.strings.imOntoLinkedTo(_sheetOf(first).cut),
-      _ => null,
+    SheetSeat.linked => switch (_linkedTo(key)) {
+      '' => null,
+      final number => AppText.strings.imOntoLinkedTo(number),
     },
     final _SheetOptions options => _optionWords(
       options.tab.name,
@@ -510,6 +435,16 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
       AppText.strings.imRowsNotOnSheetHoldPictures,
     _ => null,
   };
+
+  /// The number of the cut [key]'s sheet is laid 겸용 of — empty where it has
+  /// none.
+  String _linkedTo(String key) {
+    if (bundles.of(key) case final bundle?) {
+      return seats.cutOfBundle(bundle).number;
+    }
+    final first = _firstOf(_plan[key]!.sheet.set, but: key);
+    return first == null ? '' : _sheetOf(first).cut;
+  }
 
   @override
   void pick(String column, Iterable<String> keys, Object? value) {
@@ -534,21 +469,27 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     });
   }
 
+  /// Locked off where its bundle has nowhere for it: the media pool's.
   @override
   ImportRowSwitch switchOf(String key) =>
-      (on: _intoOf(key) is! _LeftOut, locked: false);
+      (on: _intoOf(key) is! _LeftOut, locked: !_canComeIn(key));
+
+  bool _canComeIn(String key) => answersFor(
+    importIntoColumnId,
+    key,
+  ).any((answer) => answer is! _LeftOut);
 
   /// On is where it goes of itself; a sheet that goes nowhere of itself goes
   /// on the open cut, or on one of its own.
   @override
   void switchRows(Iterable<String> keys, bool on) => _changed(() {
-    for (final key in keys) {
+    for (final key in keys.where(_canComeIn)) {
       _into[key] = on ? _onOf(key) : const _LeftOut();
     }
   });
 
   Object _onOf(String key) => switch (_seedOf(key)) {
-    _LeftOut() when canAnswer(_intoColumnId, key, SheetSeat.open) =>
+    _LeftOut() when canAnswer(importIntoColumnId, key, SheetSeat.open) =>
       SheetSeat.open,
     _LeftOut() => ImportDestination.newCut,
     final seed => seed,
@@ -560,34 +501,77 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
       if (_intoOf(key) is! _LeftOut) key,
   ];
 
-  /// The press of Import as the sheets coming in see it, made as it is
-  /// pressed: each row's answers, and where the pictures beside them go.
-  _SheetsPress get press {
+  /// The press of Import as the sheets and the bundles see it, made as it is
+  /// pressed: each row's answers, and where the pictures beside them go. The
+  /// ones in a bundle that comes in as a new project are its own press's
+  /// ([pressOf]).
+  _Press get press {
     look();
-    final plan = _plan;
     // Which sheet's cut each set's pictures go in, as it is pressed: the
     // cuts made after are not to be found by it.
-    final homes = {for (final set in plan.sets) set: _homeOfSet(set)};
-    return _SheetsPress(
+    final homes = {
+      for (final (:sheet, own: _, seat: _, its: _) in _plan.values)
+        if (sheet.set >= 0) sheet.set: _homeOfSet(sheet.set),
+    };
+    final sets = <String, int?>{};
+    return _Press(
       session,
       spot: spot,
       sheets: [
         for (final key in comingIn)
-          (
-            key: key,
-            name: _rows[key]!.name,
-            sheet: _sheetOf(key),
-            into: _intoOf(key),
-            own: plan.sheets[key]!.own?.id,
-            set: plan.sheets[key]!.sheet.set,
-            number: plan.sheets[key]!.sheet.number,
-            others: (
-              become: _othersOf(key),
-              rows: _notOnSheet(key)?.rows ?? const [],
-            ),
-          ),
+          if (bundles.of(key)?.kind != ImportBundleKind.newProject)
+            _asked(key),
       ],
-      homeOf: (path) => homes[_setOfPictures(path, plan)],
+      bundles: [
+        for (final bundle in bundles.all)
+          if (bundle.kind != ImportBundleKind.newProject) _askedBundle(bundle),
+      ],
+      sheetOf: (path) => homes[sets[path] ??= _setOfPictures(path)],
+    );
+  }
+
+  /// The press of [bundle], a new project's, in the [project] made for it.
+  _Press pressOf(ImportBundle bundle, EditorSessionManager project) => _Press(
+    project,
+    spot: null,
+    sheets: [
+      for (final key in comingIn)
+        if (bundles.of(key)?.id == bundle.id) _asked(key),
+    ],
+    bundles: [_askedBundle(bundle)],
+    sheetOf: (_) => null,
+  );
+
+  _AskedBundle _askedBundle(ImportBundle bundle) {
+    final (number: _, :name, :own, :place) = seats.cutOfBundle(bundle);
+    return (bundle: bundle, name: name, own: own?.id, place: place);
+  }
+
+  _AskedSheet _asked(String key) {
+    final (:sheet, :own, seat: _, :its) = _plan[key]!;
+    final bundle = bundles.of(key);
+    final written = _sheetOf(key);
+    // A sheet of the bundle's cut is laid as of the number the bundle has: the
+    // one it writes may be another, where the person typed one.
+    final number = its && bundle != null
+        ? seats.cutOfBundle(bundle).number
+        : '';
+    return (
+      key: key,
+      name: _rows[key]!.name,
+      sheet: number.isEmpty || sameCutNumber(written.cut, number)
+          ? written
+          : written.ofCut(number),
+      into: _intoOf(key),
+      own: own?.id,
+      set: sheet.set,
+      number: sheet.number,
+      bundle: bundle,
+      its: its,
+      others: (
+        become: _othersOf(key),
+        rows: _notOnSheet(key)?.rows ?? const [],
+      ),
     );
   }
 

@@ -55,13 +55,14 @@ void main() {
     );
     expect(InputInspector.strokeLines(), [
       'stroke mouse 3 points in 9.00 ms',
-      '0.00 10.125 20.500 1.000 -',
-      '4.50 11.063 21.333 1.000 0.250',
-      '9.00 12.000 22.000 0.000 -',
+      '0.00 10.125 20.500 1.000 - 0',
+      '4.50 11.063 21.333 1.000 0.250 1',
+      '9.00 12.000 22.000 0.000 - 2',
     ]);
   });
 
-  test('a message of several points is written a line each', () {
+  test('a message of several points is written a line each, and each says '
+      'which it came with', () {
     OsPoint point(double ms, double x) => (
       x: x,
       y: 5,
@@ -81,9 +82,9 @@ void main() {
     );
     InputInspector.record(event);
     expect(InputInspector.strokeLines().skip(1), [
-      '0.00 0.500 5.000 1.000 -',
-      '1.00 1.500 5.000 1.000 -',
-      '2.00 2.500 5.000 1.000 -',
+      '0.00 0.500 5.000 1.000 - 0',
+      '1.00 1.500 5.000 1.000 - 1',
+      '2.00 2.500 5.000 1.000 - 1',
     ]);
   });
 
@@ -95,8 +96,8 @@ void main() {
     InputInspector.record(move(56, const Offset(31, 31), pointer: 8));
     expect(InputInspector.strokeLines(), [
       'stroke mouse 2 points in 6.00 ms',
-      '0.00 30.000 30.000 1.000 -',
-      '6.00 31.000 31.000 1.000 -',
+      '0.00 30.000 30.000 1.000 - 0',
+      '6.00 31.000 31.000 1.000 - 1',
     ]);
     InputInspector.clear();
     expect(InputInspector.strokeLines(), ['stroke -']);

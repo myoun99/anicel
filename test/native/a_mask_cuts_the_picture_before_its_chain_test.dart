@@ -216,8 +216,18 @@ void main() {
     ],
   };
   for (final MapEntry(key: name, value: masks) in hard.entries) {
-    test('a row shows through $name', () {
-      expect(offBy(masks, laid([row(red, effects: masks)])), lessThanOrEqualTo(2));
+    test('a row and a folder show through $name', () {
+      for (final node in [
+        row(red, effects: masks),
+        CompositeGroup<EngineRow>(
+          children: [row(red)],
+          opacity: 1,
+          blendMode: LayerBlendMode.normal,
+          effects: masks,
+        ),
+      ]) {
+        expect(offBy(masks, laid([node])), lessThanOrEqualTo(2));
+      }
     });
   }
 

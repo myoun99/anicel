@@ -2,11 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/persistence/app_support_path.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_file_a_public_release_saved.dart';
 import '../../helpers/a_settings_file_a_public_release_saved.dart';
 import '../../helpers/project_scratch_folder.dart';
+import '../../helpers/public_settings_kind.dart';
+import '../../helpers/the_files_a_public_release_handed_on.dart';
 
 /// Every format a public release saved in keeps one file here, and every
 /// build after it opens that file holding what it held.
@@ -37,8 +40,11 @@ const publicFilesFolder = 'test/fixtures/public_files';
 /// 폴더」, 유저 12-09). The brush library is read as the defaults when its
 /// version is not this build's — the brushes someone made, gone at their
 /// first update — and a palette whose old shape no longer reads is too.
+/// And so is what a person handed on as a file ([publicHandedOnKinds]).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  final kinds = [...publicSettingsKinds, ...publicHandedOnKinds];
 
   const release = int.fromEnvironment('ANICEL_PUBLIC_RELEASE');
   if (release != 0) {
@@ -52,11 +58,11 @@ void main() {
       if (!held.contains(release)) {
         await writePublicSample(publicFilesFolder);
       }
-      for (final kind in publicSettingsKinds) {
+      for (final kind in kinds) {
         final versions = publicSettingsSamplesIn(
           publicFilesFolder,
           kind,
-        ).map(settingsVersionSavedIn);
+        ).map((sample) => sample.version);
         if (!versions.contains(kind.version)) {
           await writePublicSettingsSample(publicFilesFolder, kind);
         }
@@ -95,16 +101,16 @@ void main() {
     );
   });
 
-  for (final kind in publicSettingsKinds) {
+  for (final kind in kinds) {
     // ⚠️This is also what keeps a public sample from being read as the
     // defaults: a version bump with nothing to carry the last one forward
     // loads it as a machine with nothing saved, here.
     for (final sample in publicSettingsSamplesIn(publicFilesFolder, kind)) {
-      test('a ${kind.name} saved in version ${settingsVersionSavedIn(sample)} '
-          'by a public release reads holding what it held', () async {
+      test('a ${kind.name} saved in version ${sample.version} by a public '
+          'release reads holding what it held', () async {
         expect(
           await _settingsFactsRead(kind, sample),
-          jsonDecode(settingsFactsBeside(sample).readAsStringSync()),
+          jsonDecode(sample.facts.readAsStringSync()),
         );
       });
     }
@@ -117,25 +123,35 @@ void main() {
       final sample = await writePublicSettingsSample(folder.path, kind);
 
       expect(
-        publicSettingsSamplesIn(
-          folder.path,
-          kind,
-        ).map((file) => file.uri.pathSegments.last),
-        ['${kind.name}_v${kind.version}.json'],
+        publicSettingsSamplesIn(folder.path, kind).map((held) => held.name),
+        [sample.name],
       );
-      expect(settingsVersionSavedIn(sample), kind.version);
+      expect(sample.version, kind.version);
       expect(
         await _settingsFactsRead(kind, sample),
-        jsonDecode(settingsFactsBeside(sample).readAsStringSync()),
+        jsonDecode(sample.facts.readAsStringSync()),
       );
     });
   }
+
+  test('every file of the settings room either leaves a sample or is said '
+      'to leave none', () {
+    final sampled = {for (final kind in publicSettingsKinds) kind.entry};
+    expect(sampled.intersection(settingsWithNoSample), isEmpty);
+    expect(
+      sampled.union(settingsWithNoSample),
+      appSettingsEntries.toSet(),
+      reason: 'a store the room gained: what a person made there leaves a '
+          'sample (publicSettingsKinds), a setting they pick does not '
+          '(settingsWithNoSample)',
+    );
+  });
 }
 
 /// [sample]'s facts as the app reads a [kind], in the JSON's own types.
 Future<Object?> _settingsFactsRead(
   PublicSettingsKind kind,
-  File sample,
+  PublicSettingsSample sample,
 ) async => jsonDecode(jsonEncode(await kind.read(sample.path)));
 
 /// [sample]'s facts as the app reads them, in the JSON's own types.

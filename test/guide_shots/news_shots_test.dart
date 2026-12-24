@@ -531,9 +531,13 @@ Future<void> _keyPastePicture(WidgetTester tester) async {
   await settleReal(tester, 4);
   await tester.tap(first);
   await settleReal(tester, 4);
+  await tester.ensureVisible(byKey('shared-copy-button'));
+  await settleReal(tester, 4);
   await tester.tap(byKey('shared-copy-button'));
   await settleReal(tester, 4);
   s.selectFrameIndex(4);
+  await settleReal(tester, 4);
+  await tester.ensureVisible(byKey('shared-paste-independent-button'));
   await settleReal(tester, 4);
   await tester.tap(byKey('shared-paste-independent-button'));
   await settleReal(tester, 6);
@@ -786,6 +790,14 @@ Future<void> _strengthPicture(WidgetTester tester) async {
   await closeWindow(tester);
 }
 
+/// The rows of the shortcut window's list.
+final _shortcutRows = find.byWidgetPredicate(
+  (widget) => switch (widget.key) {
+    ValueKey<String>(:final value) => value.startsWith('shortcut-row-'),
+    _ => false,
+  },
+);
+
 /// The shortcut window at the tools' modifiers.
 Future<void> _modifierPicture(WidgetTester tester) async {
   await tester.tap(byKey('top-strip-settings-button'));
@@ -814,8 +826,14 @@ Future<void> _modifierPicture(WidgetTester tester) async {
     rect: Rect.fromLTRB(
       shown.left,
       // The shelf's own heading, where the list is tall enough for it.
+      // The first row that is whole, where it is not.
       byKey('shortcut-shelf-toolModifiers').evaluate().isEmpty
-          ? shown.top
+          ? [
+              for (final row in find
+                  .descendant(of: list, matching: _shortcutRows)
+                  .evaluate())
+                tester.getRect(find.byWidget(row.widget)).top,
+            ].where((top) => top >= shown.top).reduce(math.min)
           : tester.getRect(byKey('shortcut-shelf-toolModifiers')).top - 4,
       shown.right,
       tester.getRect(last).bottom + 4,

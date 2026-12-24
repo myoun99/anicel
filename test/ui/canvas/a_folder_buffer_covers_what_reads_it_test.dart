@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/cel_number_letters.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
@@ -11,6 +12,7 @@ import 'package:anicel/src/services/composite_effect_paint.dart'
     show resolveCompositeEffectPlan;
 import 'package:anicel/src/services/layer_pose_matrix.dart';
 import 'package:anicel/src/ui/canvas/subtree_buffer_bounds.dart';
+import 'package:anicel/src/ui/text/cel_number_paint.dart' show celNumberExtent;
 
 import '../../helpers/placement_reading.dart';
 
@@ -20,6 +22,8 @@ import '../../helpers/placement_reading.dart';
 /// placement, a folder's the union of its children's. The editing stack and
 /// the camera both ask it (`every_route_composites_a_group_the_same_way`).
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   const canvas = CanvasSize(width: 100, height: 100);
   const everywhere = Rect.fromLTRB(-1000, -1000, 1000, 1000);
 
@@ -44,6 +48,112 @@ void main() {
         placementOf: (row) => row.placement,
         paper: canvas.canvasRect,
       );
+
+  // subtreeCovered: a row drawn on a part of what it stands for.
+  group('where of it what is drawn lies', () {
+    const part = Rect.fromLTRB(20, 30, 40, 50);
+    const whole = Rect.fromLTRB(0, 0, 100, 100);
+    Rect inkOf(CompositeNode<_Row> node, {Rect ink = part}) =>
+        subtreeCovered(
+          node,
+          coverOf: (row) => (stands: row.extent, ink: ink),
+          placementOf: (row) => row.placement,
+          paper: canvas.canvasRect,
+        ).ink;
+    final moved = placedBy(
+      TransformPose(center: CanvasPoint(x: 60, y: 50)),
+      canvas,
+    );
+    final blur = [
+      ResolvedLayerEffect(kind: EffectKind.blur, values: [6, 0]),
+    ];
+
+    test('a row\'s, as it lies, and a folder\'s rows\' together, one of '
+        'nothing adding nothing', () {
+      expect(inkOf(row(whole)), part);
+      expect(
+        inkOf(folder([row(whole), row(whole, placement: moved)])),
+        const Rect.fromLTRB(20, 30, 50, 50),
+      );
+      expect(inkOf(folder([row(whole)]), ink: Rect.zero), Rect.zero);
+    });
+
+    test('a number written on a row: its letters, as the row lies', () {
+      final letters = CelNumberLetters(
+        text: '7',
+        color: 0xFF000000,
+        center: CanvasPoint(x: 80, y: 20),
+        scale: CanvasPoint(x: 1, y: 1),
+      );
+      const on = CompositeLeaf<_Row>((extent: whole, placement: null));
+      expect(
+        inkOf(
+          folder([on, CompositeCelNumber(on: on, letters: letters)]),
+        ),
+        part.expandToInclude(celNumberExtent(letters)),
+      );
+    });
+
+    test('past a chain: as far as it paints — and all it stands for where a '
+        'step of it may draw there', () {
+      expect(inkOf(folder([row(whole)], effects: blur)), part.inflate(6));
+      final key = ResolvedLayerEffect(
+        kind: EffectKind.colorKey,
+        values: [for (final spec in colorKeyParameterSpecs) spec.defaultValue],
+      );
+      expect(
+        inkOf(folder([row(whole)], effects: [key, ...blur])),
+        part.inflate(6),
+      );
+      // A line drawn from what is drawn, and one from the paper's edge past
+      // it.
+      CompositeNode<_Row> lined({required BlurEdge edge}) => folder(
+        [row(whole)],
+        effects: [
+          ResolvedLayerEffect(
+            kind: EffectKind.directionalBlur,
+            values: [
+              for (final spec in EffectKind.directionalBlur.specs)
+                switch (spec.id) {
+                  'blurLength' => 9,
+                  final id when id == blurEdgeSpec.id => edge.index + 0.0,
+                  _ => spec.defaultValue,
+                },
+            ],
+          ),
+        ],
+      );
+      expect(inkOf(lined(edge: BlurEdge.black)), part.inflate(5.5));
+      final all = lined(edge: BlurEdge.replicate);
+      expect(inkOf(all), boundsOf(all));
+    });
+
+    test('what clips and what a matte cuts: its own; made opaque, all of '
+        'it', () {
+      expect(
+        inkOf(
+          CompositeClip(
+            base: row(whole),
+            scope: [row(whole, placement: moved)],
+            opacity: 1,
+            blendMode: LayerBlendMode.normal,
+          ),
+        ),
+        part,
+      );
+      expect(inkOf(CompositeOpaque(row(whole))), whole);
+      expect(
+        inkOf(
+          CompositeBackdropBlend(
+            backdrop: [row(whole)],
+            source: row(whole, placement: moved),
+            blendMode: LayerBlendMode.hue,
+          ),
+        ),
+        const Rect.fromLTRB(20, 30, 50, 50),
+      );
+    });
+  });
 
   test('a row: the rect it stands for, within what reads it', () {
     expect(
