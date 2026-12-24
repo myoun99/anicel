@@ -69,7 +69,7 @@ class GuideStep {
   final String see;
 
   /// The heading of [see] the link goes to: the one every language's page
-  /// gives this id (docsify's `## heading :id=<section>`), so the link
+  /// gives this id (`## heading :id=<section>`), so the link
   /// lands on it in each — the heading's own words are each language's.
   final String? section;
 }
