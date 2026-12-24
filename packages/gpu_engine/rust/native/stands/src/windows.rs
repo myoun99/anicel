@@ -3,6 +3,7 @@
 
 use std::ffi::c_void;
 use std::fmt::Write as _;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, HMODULE, LocalFree};
 use windows::Win32::System::Diagnostics::Debug::{
@@ -48,16 +49,29 @@ pub(crate) fn comes_first() {
 
 /// Tells what every thread stands in now, `app`'s first: a line a thread —
 /// its name, the processor time it has had, and its places, the innermost
-/// first.
+/// first. Then for how long they were stopped for it: `app`, all of them one
+/// after another, and the longest — what a look adds to a stand, to be taken
+/// off it.
+///
+/// 🔬A thread is stopped 0.05 ms (the middle of 3000, main PC 2026-12-24);
+/// on a machine full of work one in a hundred 14–33 ms, the longest 63: it
+/// stops where it next has the processor, and that is what it waits for.
 pub(crate) fn look(app: u32, tell: &mut dyn FnMut(&str)) {
-    let mut read = Read { stack: vec![0; WORDS], words: 0, at: 0 };
+    let mut read = Read { stack: vec![0; WORDS], words: 0, at: 0, stopped: Duration::ZERO };
+    let (mut its, mut all, mut longest) = (Duration::ZERO, Duration::ZERO, Duration::ZERO);
     let mut threads = threads();
     threads.sort_by_key(|&id| id != app);
     for id in threads {
         if let Some(line) = line(id, if id == app { DEEP } else { OTHERS_DEEP }, &mut read) {
             tell(&line);
         }
+        let stopped = std::mem::take(&mut read.stopped);
+        its += if id == app { stopped } else { Duration::ZERO };
+        all += stopped;
+        longest = longest.max(stopped);
     }
+    let us = |time: Duration| time.as_micros();
+    tell(&format!("stopped-us its {} all {} longest {}\n", us(its), us(all), us(longest)));
 }
 
 /// How many times this process waited for a page, what of it stands in
@@ -184,6 +198,8 @@ struct Read {
     stack: Vec<u64>,
     words: usize,
     at: u64,
+    /// How long the thread was stopped for it.
+    stopped: Duration,
 }
 
 impl Read {
@@ -195,15 +211,17 @@ impl Read {
         // caller's; the room is of the size said, and a read past the
         // stack's end fails.
         unsafe {
+            let from = Instant::now();
             if SuspendThread(thread) == u32::MAX {
                 return;
             }
             if GetThreadContext(thread, &mut context.0).is_ok() {
-                let (at, from) = stands_at(&context.0);
+                let (at, top) = stands_at(&context.0);
                 self.at = at;
-                self.copy(from as usize);
+                self.copy(top as usize);
             }
             ResumeThread(thread);
+            self.stopped = from.elapsed();
         }
     }
 

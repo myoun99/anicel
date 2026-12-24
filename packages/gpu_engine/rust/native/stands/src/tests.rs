@@ -86,6 +86,11 @@ fn an_app_that_gave_no_turn_is_told_where_it_stood() {
     assert!(stands.starts_with(&format!("{id} [a hand's] cpu-ms ")), "{told}");
     assert!(stands.contains("| ntdll.dll+"), "{told}");
     assert!(stands.contains(" stands-"), "called from this test's own code: {told}");
+    // What the look itself added, the app's first: no more than all of it.
+    let stopped = told.lines().find_map(|line| line.strip_prefix("stopped-us its ")).expect("said");
+    let us: Vec<u64> = stopped.split(' ').filter_map(|word| word.parse().ok()).collect();
+    let &[its, all, longest] = us.as_slice() else { panic!("{stopped}") };
+    assert!(0 < its && its <= longest && longest < all, "{stopped}");
     // Two looks fell in it, and the watcher tells itself in neither.
     assert_eq!(told.lines().filter(|line| line.starts_with("app at ")).count(), 2, "{told}");
     assert!(!told.contains("[stands]"), "{told}");
