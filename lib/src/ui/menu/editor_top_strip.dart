@@ -1313,27 +1313,27 @@ class _ProjectTabRow extends StatelessWidget {
             key: rowKey,
             mainAxisSize: MainAxisSize.min,
             children: [
-            for (final session in shown)
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: _maxTabWidth),
-                  child: _ProjectTab(
-                    index: sessions.indexOf(session),
-                    label: projectTabLabel(projects, session),
-                    selected: identical(session, active),
-                    onSelected: () => projects.activate(session),
-                    onClose: () => onClose(session),
+              for (final session in shown)
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: _maxTabWidth),
+                    child: _ProjectTab(
+                      index: sessions.indexOf(session),
+                      label: projectTabLabel(projects, session),
+                      selected: identical(session, active),
+                      onSelected: () => projects.activate(session),
+                      onClose: () => onClose(session),
+                    ),
                   ),
                 ),
-              ),
-            if (hidden.isNotEmpty)
-              SizedBox(
-                width: _minTabWidth,
-                child: _ProjectTabOverflow(
-                  projects: projects,
-                  hidden: hidden,
+              if (hidden.isNotEmpty)
+                SizedBox(
+                  width: _minTabWidth,
+                  child: _ProjectTabOverflow(
+                    projects: projects,
+                    hidden: hidden,
+                  ),
                 ),
-              ),
             ],
           ),
         );

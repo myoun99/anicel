@@ -555,6 +555,60 @@ void main() {
     });
   });
 
+  testWidgets('its size is known before it is laid out — stood and lying, at '
+      'twice the OS text too: where it stands is', (
+    tester,
+  ) async {
+    final brushTool = ValueNotifier(BrushToolState.defaults);
+    addTearDown(brushTool.dispose);
+    final bar = BrushBar();
+    addTearDown(bar.dispose);
+    await tester.binding.setSurfaceSize(const Size(1600, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final scale in [1.0, 2.0]) {
+      for (final stood in [true, false]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: const Size(1600, 1600),
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: Material(
+                child: Center(
+                  child: BrushValuesPill(
+                    brushTool: brushTool,
+                    bar: bar,
+                    stood: stood,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final sizes = BrushValuesPill.sizesIn(
+          tester.element(find.byType(BrushValuesPill)),
+        );
+        final own = stood ? sizes.stood : sizes.lying;
+        final laid = tester.getSize(capsule);
+        expect(laid.width, closeTo(own.width, 0.01), reason: '$stood $scale');
+        expect(laid.height, closeTo(own.height, 0.01), reason: '$stood $scale');
+        expect(
+          tester.getCenter(find.byKey(const ValueKey('brush-bar-grip'))) -
+              tester.getTopLeft(capsule),
+          stood
+              ? offsetMoreOrLessEquals(
+                  Offset(laid.width / 2, BrushValuesPill.heldAt),
+                )
+              : offsetMoreOrLessEquals(
+                  Offset(BrushValuesPill.heldAt, laid.height / 2),
+                ),
+        );
+      }
+    }
+  });
+
   testWidgets('the pill keeps the view pill\'s room inside both its ends', (
     tester,
   ) async {

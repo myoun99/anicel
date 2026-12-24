@@ -14,6 +14,7 @@
 // left edge, and wherever its grip carries them — along any edge, onto the
 // top strip — or nowhere, where Settings › 패널 › 「브러시 막대」 puts them
 // away; kept with the layout, and a reset of the layout bringing them back.
+import 'dart:convert' show jsonEncode;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -434,12 +435,15 @@ void main() {
         (payload) => (payload['brushBar'] as Map?)?['edge'] == 'strip',
       );
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.runAsync(
-        () => store.save(
-          {...payload, 'brushValuesOnStrip': true}
-            ..remove('brushBar')
-            ..remove('brushBarHidden'),
-        ),
+      // Written at once, not through the store: its writes go one after
+      // another, and one of the workspace that just went is on the fake
+      // clock.
+      File(store.filePath).writeAsStringSync(
+        jsonEncode({
+          ...payload,
+          'version': WorkspaceLayoutStore.layoutVersion,
+          'brushValuesOnStrip': true,
+        }..remove('brushBar')..remove('brushBarHidden')),
       );
 
       await pumpHome(tester, store: store);
@@ -447,60 +451,6 @@ void main() {
       await tester.pumpAndSettle();
       expectOnTheStrip('the restored layout');
     });
-  });
-
-  testWidgets('its size is known before it is laid out — stood and lying, at '
-      'twice the OS text too: where it stands is', (
-    tester,
-  ) async {
-    final brushTool = ValueNotifier(BrushToolState.defaults);
-    addTearDown(brushTool.dispose);
-    final bar = BrushBar();
-    addTearDown(bar.dispose);
-    await tester.binding.setSurfaceSize(const Size(1600, 1600));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    for (final scale in [1.0, 2.0]) {
-      for (final stood in [true, false]) {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: buildAppTheme(),
-            home: MediaQuery(
-              data: MediaQueryData(
-                size: const Size(1600, 1600),
-                textScaler: TextScaler.linear(scale),
-              ),
-              child: Material(
-                child: Center(
-                  child: BrushValuesPill(
-                    brushTool: brushTool,
-                    bar: bar,
-                    stood: stood,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-        final sizes = BrushValuesPill.sizesIn(
-          tester.element(find.byType(BrushValuesPill)),
-        );
-        final own = stood ? sizes.stood : sizes.lying;
-        final laid = tester.getSize(find.byKey(pill));
-        expect(laid.width, closeTo(own.width, 0.01), reason: '$stood $scale');
-        expect(laid.height, closeTo(own.height, 0.01), reason: '$stood $scale');
-        expect(
-          tester.getCenter(find.byKey(const ValueKey('brush-bar-grip'))) -
-              tester.getTopLeft(find.byKey(pill)),
-          stood
-              ? offsetMoreOrLessEquals(
-                  Offset(laid.width / 2, BrushValuesPill.heldAt),
-                )
-              : offsetMoreOrLessEquals(
-                  Offset(BrushValuesPill.heldAt, laid.height / 2),
-                ),
-        );
-      }
-    }
   });
 
   testWidgets('the pill as it was drawn (시안 판 6; I-135-Q1 a): as wide as '

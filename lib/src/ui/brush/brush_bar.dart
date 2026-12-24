@@ -22,8 +22,7 @@ class BrushBar extends ChangeNotifier {
   /// hand.
   BrushBarPlace? get carried => _carried;
 
-  /// The canvas's edge it stands on now — null in the strip, and hidden.
-  /// Whether the strip holds it: [onStrip].
+  /// Whether the top strip holds it now.
   bool get onStrip => _shown && _place.onStrip;
 
   void stand({BrushBarPlace? place, bool? shown}) {
