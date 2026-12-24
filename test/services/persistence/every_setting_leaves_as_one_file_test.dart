@@ -74,6 +74,12 @@ void main() {
     test('🚨 holds what was set the moment before, still on its way to its '
         'file', () async {
       put('ui_scale.json', jsonEncode({'version': 1, 'scale': 1}));
+      // A drive that takes longer than the reading of the room would.
+      debugSettingsFileWrite = (path, text) async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await File(path).writeAsString(text);
+      };
+      addTearDown(() => debugSettingsFileWrite = null);
       unawaited(
         saveVersionedSettings(
           filePath: at('ui_scale.json'),
