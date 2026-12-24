@@ -663,10 +663,10 @@ void main() {
     addTearDown(() => debugWorkersRunHere = true);
     final clip = writeClip();
     final here = <String>[];
-    AppFile.debugOpens = here.add;
-    addTearDown(() => AppFile.debugOpens = null);
+    AppFile.debugWaitsHere = here.add;
+    addTearDown(() => AppFile.debugWaitsHere = null);
     ClipContainer.at(clip);
-    expect(here, [clip], reason: 'premise: this isolate is heard');
+    expect(here, contains(clip), reason: 'premise: this isolate is heard');
 
     here.clear();
     final opened = await openedClip(clip);

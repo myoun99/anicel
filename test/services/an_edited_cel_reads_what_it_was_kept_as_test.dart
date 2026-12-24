@@ -368,9 +368,8 @@ void main() {
     });
 
     // 🗣️Card an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread
-    // (저장 2026-12-01): what the edit holds on is read here, as it lands,
-    // and written to the room on a worker
-    // (`BrushFrameStore._heldWrittenBehind`).
+    // (저장 2026-12-01): what the edit holds on is written to the room on a
+    // worker (`BrushFrameStore._heldReadBehind`).
     group('what its edit holds on, written on a worker', () {
       test('🚨nothing of it is written on this thread: the room has it once '
           'the write lands, and the tiles read it there', () async {

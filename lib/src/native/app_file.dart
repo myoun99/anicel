@@ -109,9 +109,9 @@ final class AppFile implements Finalizable {
     assert(() {
       // A test that refuses this isolate a file refuses it this one as well.
       IOOverrides.current?.createFile(path);
-      debugOpens?.call(path);
       return true;
     }());
+    assert(_waitedForHere(path));
     return using((arena) {
       final bytes = utf8.encode(path);
       final named = arena<Uint8>(math.max(bytes.length, 1))
@@ -135,10 +135,15 @@ final class AppFile implements Finalizable {
         : AppFile._(path, file);
   });
 
-  /// Test seam: hears each file opened on this isolate — none a worker
-  /// opens.
+  /// Test seam: hears the path of each file this isolate waits for the disk
+  /// to open or to read — none a worker does.
   @visibleForTesting
-  static void Function(String path)? debugOpens;
+  static void Function(String path)? debugWaitsHere;
+
+  static bool _waitedForHere(String path) {
+    debugWaitsHere?.call(path);
+    return true;
+  }
 
   /// The bytes of the file at [path], whole.
   static Uint8List readAsBytesSync(String path) =>
@@ -238,8 +243,10 @@ final class AppFile implements Finalizable {
 
   /// Reads up to [length] bytes into the block at [into], from the file's
   /// place on: how many — fewer only where the file ends first.
-  int readIntoBlockSync(Pointer<Uint8> into, int length) =>
-      _answered(_read(_held, into, length), 'readInto');
+  int readIntoBlockSync(Pointer<Uint8> into, int length) {
+    assert(_waitedForHere(path));
+    return _answered(_read(_held, into, length), 'readInto');
+  }
 
   /// The very file this is, held once more — whatever has its name by now —
   /// and to be closed for itself: asks nothing of the disk.
@@ -262,6 +269,7 @@ final class AppFile implements Finalizable {
     int length, {
     required String path,
   }) {
+    assert(_waitedForHere(path));
     final answer = _readAt(Pointer.fromAddress(address), offset, into, length);
     return answer < 0 ? _refuse(answer, 'readInto failed', path) : answer;
   }
@@ -275,7 +283,7 @@ final class AppFile implements Finalizable {
       0,
       count,
       (room, at, length) =>
-          _answered(_readAt(_held, offset + at, room, length), 'readInto'),
+          readAtThrough(address, offset + at, room, length, path: path),
     ),
   );
 

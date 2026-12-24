@@ -1893,17 +1893,20 @@ class BrushFrameStore {
     final behind = _heldBehind(
       stretch,
       bytes: () => _readWhereItLies(stretch),
-      write: (path) => _comingOutTurns.run(
-        () async => from.tiles.any(_waits)
-            ? await ScratchCelFiles.bringOnAWorker(
+      write: (path) => _comingOutTurns.run(() async {
+        if (debugComesOutAfter case final late?) {
+          await late;
+        }
+        return from.tiles.any(_waits)
+            ? ScratchCelFiles.bringOnAWorker(
                 stretch.filePath,
                 stretch.dataOffset,
                 stretch.length,
                 to: path,
                 held: OpenProjectFile.instance.again(stretch.filePath),
               )
-            : null,
-      ),
+            : null;
+      }),
     );
     final landed = behind.landed;
     final comingOut = (path: stretch.filePath, landed: landed);
@@ -1927,6 +1930,11 @@ class BrushFrameStore {
   /// One at a time: a close may leave hundreds behind, and each is a
   /// worker's.
   final Turns _comingOutTurns = Turns(1);
+
+  /// Test seam: a file that answers late — nothing is read of one for what
+  /// is held on till this is done ([_heldReadBehind]).
+  @visibleForTesting
+  static Future<void>? debugComesOutAfter;
 
   /// The stretches on their way out of a saved file ([_heldReadBehind]).
   /// ⚠️Every store's: who writes the file next may be another project's.
