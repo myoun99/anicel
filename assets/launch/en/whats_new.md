@@ -43,3 +43,4 @@
 - In the import window, you can drag the edge between the list and the picture to change the width of the list. The edge could not be grabbed before.
 - With a phone held upright and "Interface scale" at 100%, all the tabs of Preferences are in sight. The last one was past the window's right edge, where a finger could not open it. The result of an export, which showed one letter there, can now be read in full.
 - With a phone held upright, the preview now stands above in the import window and in "Fit the paper", and the list and settings below take the full width. They used to sit beside the preview and were too narrow.
+- With a phone or tablet held upright, the export window now has its preview above and its settings below, in sight together. On a phone, only the left of the preview used to show, and you had to scroll sideways to the settings.
