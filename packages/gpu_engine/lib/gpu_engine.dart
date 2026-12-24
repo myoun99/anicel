@@ -3540,6 +3540,23 @@ enum GpuColourLaw {
   rows,
 }
 
+/// A law by which an effect chain lays what an op put with what an op before
+/// it was handed ([GpuPlan.chainLays]), each by the words its kernel's file
+/// tells of.
+///
+/// ⚠️In the engine's order (rust/src/kernels/effects/blur/lays.rs,
+/// `Lays::named`): the number it is named by is the place here.
+enum GpuLaysLaw {
+  /// fx Glow's light and the picture it comes of, or fx Drop Shadow's shadow
+  /// and the picture over it (`blur/glow.wgsl`): 10 words.
+  glow,
+
+  /// The picture as opaque as what was put lies between two levels, of 255 —
+  /// clear at the first, opaque at the second —, or, where the third is 1,
+  /// that much of as opaque as it is (`blur/matte.wgsl`): 3 words.
+  matte,
+}
+
 /// The blends the executor has beside the app's table of 1 to 27 — the C
 /// engine's stroke ids, which blend.wgsl follows (`BLEND_NORMAL` and on):
 /// the app names those itself (brush_stroke_blend.dart), these only the
@@ -3557,7 +3574,7 @@ abstract final class GpuBlend {
   static const int plus = 30;
 
   /// No blend at all, what lands by itself: a glow's light without its
-  /// picture laid onto it ([GpuPlan.chainGlow]).
+  /// picture laid onto it ([GpuLaysLaw.glow]).
   static const int alone = 32;
 }
 
@@ -3888,34 +3905,25 @@ class GpuPlan implements _OfAnEngine, Finalizable {
     ),
   );
 
-  /// Adds to effect chain [chain] fx Glow's light, which the op before it
-  /// put, laid with what the op [back] before this one was handed, as
-  /// [glow] says — its ten words (`glow.wgsl`) —, or fx Drop Shadow's
-  /// shadow so.
-  void chainGlow(int chain, List<int> glow, {required int back}) {
-    if (glow.length != 10) {
-      throw ArgumentError('a glow of ${glow.length} words, not 10');
-    }
-    _checked(
-      using(
-        (arena) =>
-            rust.planChainGlow(_plan, chain, _words(arena, glow), back),
-      ),
-    );
-  }
-
-  /// Adds to effect chain [chain] a picture under a matte: what the op
-  /// [back] before this one was handed, as opaque as what the op before put
-  /// lies between [low], where it is clear, and [high], where it is opaque,
-  /// of 255 — or, where it [cuts], that much of as opaque as it is.
-  void chainMatte(
-    int chain, {
+  /// Adds to effect chain [chain] what the op before it put, laid by a [law]
+  /// of its [words] with what the op [back] before this one was handed. The
+  /// engine says so where they are not the law's ([GpuLaysLaw]).
+  void chainLays(
+    int chain,
+    GpuLaysLaw law,
+    List<int> words, {
     required int back,
-    int low = 0,
-    int high = 255,
-    bool cuts = false,
   }) => _checked(
-    rust.planChainMatte(_plan, chain, low, high, cuts ? 1 : 0, back),
+    using(
+      (arena) => rust.planChainLays(
+        _plan,
+        chain,
+        law.index,
+        _words(arena, words),
+        words.length,
+        back,
+      ),
+    ),
   );
 
   /// Adds to effect chain [chain] its mix: what the op before put laid

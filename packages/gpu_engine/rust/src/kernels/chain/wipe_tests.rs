@@ -4,6 +4,7 @@
 
 use super::tests::{chained, held, pixels, tiles};
 use super::{Against, Colour, Op};
+use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::effects::{MATTE_WORDS, WIPE_NAMED, WIPE_WORDS, matte_words, wipe_words};
 
@@ -214,7 +215,7 @@ fn what_is_left_alone_cuts_the_picture_as_the_wipe_does() {
     let alone = Named { alone: true, ..line() };
     let matte = held(&chained(tiles(ink), &[alone.op()]).expect("chain"));
     let shown = line().left();
-    let ops = [alone.op(), Op::Matte { between: cuts, against: Against::Back(1) }];
+    let ops = [alone.op(), Op::Laid { lays: Lays::Matte(cuts), against: Against::Back(1) }];
     let cut = held(&chained(tiles(ink), &ops).expect("chain"));
     let whole = held(&chained(tiles(ink), &[line().op()]).expect("chain"));
     for (at, (x, y)) in pixels().enumerate().filter(|(_, (_, y))| y % 16 == 3) {
@@ -230,7 +231,7 @@ fn a_share_is_rounded_to_the_nearest() {
     let between = |wipe: Named, low: u32| {
         let levels = matte_words([low, low + 1, 0]).expect("a matte");
         let alone = Named { alone: true, ..wipe };
-        let ops = [alone.op(), Op::Matte { between: levels, against: Against::Back(1) }];
+        let ops = [alone.op(), Op::Laid { lays: Lays::Matte(levels), against: Against::Back(1) }];
         held(&chained(tiles(|_, _| rgba(255, 255, 255, 255)), &ops).expect("chain"))[60 * 384 + 50 + 128] >> 24
     };
     // A quarter past one edge and nine sixteenths past the other: 9215.9.

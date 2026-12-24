@@ -30,10 +30,11 @@ use crate::kernels::effects::blur::gaussian::Way;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::ways::Blur;
 use crate::kernels::effects::blur::colour::Colour;
+use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
-use crate::kernels::effects::{GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, glow_words, matrix_words, matte_words};
+use crate::kernels::effects::{KEYS_PER_RUN, KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
 use crate::kernels::plugin::PluginMade;
@@ -1179,55 +1180,33 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_colour(
     }
 }
 
-/// Adds to effect chain `chain` fx Glow's light, which the op before it
-/// put, laid with what the op `back` before this one was handed, as `glow`
-/// says — its ten words as `glow.wgsl` has them. 0, or -1 where the plan
-/// has no such chain, a word is past what the glow holds or `back` is
+/// Adds to effect chain `chain` what the op before it put, laid with what
+/// the op `back` before this one was handed by the law numbered `law` and
+/// its `count` `words` (`Lays::named`). 0, or -1 where the plan has no such
+/// chain, it is no law's number, its words are not its own or `back` is
 /// none; see the last error.
 ///
 /// # Safety
-/// `plan` is live and `glow` holds ten words.
+/// `plan` is live and `words` holds `count` words.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_glow(
+pub unsafe extern "C" fn gpu_engine_plan_chain_lays(
     plan: *mut Planned,
     chain: u32,
-    glow: *const u32,
+    law: u32,
+    words: *const u32,
+    count: u32,
     back: u32,
 ) -> i32 {
     // SAFETY: see the function's contract.
-    let (plan, glow) = unsafe { (&mut *plan, *glow.cast::<[u32; GLOW_WORDS]>()) };
-    let Some(words) = glow_words(glow).filter(|_| back > 0) else {
-        fail::<()>("a glow word past what the glow holds, or a glow laid with no op's picture");
+    let (plan, words) = unsafe { (&mut *plan, std::slice::from_raw_parts(words, count as usize)) };
+    if back == 0 {
+        fail::<()>("an op that lays, with no op's picture");
         return -1;
-    };
-    plan.op(chain, Op::Glow { glow: words, against: against(back) }, None)
-}
-
-/// Adds to effect chain `chain` a picture under a matte: what the op `back`
-/// before this one was handed, as opaque as what the op before put lies
-/// between the levels `low` and `high`, of 255 — or, where it `cuts` (1),
-/// that much of as opaque as it is. 0, or -1 where the plan has no such
-/// chain, `high` is no level over `low`, `cuts` is neither or `back` is
-/// none; see the last error.
-///
-/// # Safety
-/// `plan` is live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_matte(
-    plan: *mut Planned,
-    chain: u32,
-    low: u32,
-    high: u32,
-    cuts: u32,
-    back: u32,
-) -> i32 {
-    // SAFETY: see the function's contract.
-    let plan = unsafe { &mut *plan };
-    let Some(between) = matte_words([low, high, cuts]).filter(|_| back > 0) else {
-        fail::<()>("levels a matte has none between, or a matte of no op's picture");
-        return -1;
-    };
-    plan.op(chain, Op::Matte { between, against: against(back) }, None)
+    }
+    match Lays::named(law, words) {
+        Some(lays) => plan.op(chain, Op::Laid { lays, against: against(back) }, None),
+        None => -1,
+    }
 }
 
 /// What an op that lays lays against, as the C ABI says it: what the op

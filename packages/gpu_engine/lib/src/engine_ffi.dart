@@ -1243,25 +1243,22 @@ external int planChainColour(
   int count,
 );
 
-@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>, Uint32)>(
-  symbol: 'gpu_engine_plan_chain_glow',
-)
-external int planChainGlow(
-  Pointer<Planned> plan,
-  int chain,
-  Pointer<Uint32> glow,
-  int back,
-);
-
 @Native<
-  Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Uint32, Uint32)
->(symbol: 'gpu_engine_plan_chain_matte')
-external int planChainMatte(
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Uint32,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_plan_chain_lays')
+external int planChainLays(
   Pointer<Planned> plan,
   int chain,
-  int low,
-  int high,
-  int cuts,
+  int law,
+  Pointer<Uint32> words,
+  int count,
   int back,
 );
 

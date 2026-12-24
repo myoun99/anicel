@@ -10,6 +10,7 @@ use crate::kernels::blend::mode::{
 };
 use crate::kernels::composite::tests::texel;
 use crate::kernels::effects::blur::Edge;
+use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::effects::{BRIGHT_WORDS, GLOW_WORDS, bright_words, glow_words, matrix_words};
 use crate::testing::assert_pinned;
@@ -52,7 +53,7 @@ fn from_to(first: u32, second: u32, cycle: u32, loops: u32, phase: u32, middle: 
 
 fn ops(bright: Bright, glow: [u32; GLOW_WORDS]) -> [Op<'static>; 2] {
     let (bright, glow) = (bright_words(bright).expect("a threshold"), glow_words(glow).expect("a glow"));
-    [Op::Colour(Colour::Bright(bright)), Op::Glow { glow, against: Against::Back(1) }]
+    [Op::Colour(Colour::Bright(bright)), Op::Laid { lays: Lays::Glow(glow), against: Against::Back(1) }]
 }
 
 /// Each of `picture`'s pixels as `bright` and `glow` make it with nothing
@@ -260,7 +261,7 @@ fn a_glow_lays_its_light_with_what_its_first_op_was_handed() {
     ]).expect("held")));
     let run = |back| {
         let [bright, _] = ops([EACH_CHANNEL, 35209, 8224], own(ADD, UNDER, 1, 0));
-        let glow = Op::Glow { glow: own(ADD, UNDER, 1, 0), against: Against::Back(back) };
+        let glow = Op::Laid { lays: Lays::Glow(own(ADD, UNDER, 1, 0)), against: Against::Back(back) };
         let blurred = Op::Gaussian(blur(1.0, 1.0, Edge::Nothing));
         let out = held(&chained(tiles(picture), &[turned.clone(), bright, blurred, glow]).expect("chain"));
         let at = |at| pixels().position(|pixel| pixel == at).map(|at| out[at]).expect("a pixel");
@@ -272,7 +273,7 @@ fn a_glow_lays_its_light_with_what_its_first_op_was_handed() {
     assert!(brighter(beside), "{beside:#010x}: the light past what is bright");
     assert_eq!(run(3)[0], rgba(100, 40, 20, 255), "⛔premise: three back is the chain's own");
     assert_eq!(run(1)[0], rgba(0, 0, 0, 255), "⛔premise: one back is the bright part");
-    assert!(chained(tiles(picture), &[Op::Glow { glow: own(ADD, UNDER, 1, 0), against: Against::Back(1) }]).is_none());
+    assert!(chained(tiles(picture), &[Op::Laid { lays: Lays::Glow(own(ADD, UNDER, 1, 0)), against: Against::Back(1) }]).is_none());
 }
 
 /// The bright part goes to the blur after it unrounded, and the glow takes
@@ -328,12 +329,12 @@ fn every_device_runs_the_pinned_glows() {
     let mut bytes = Vec::new();
     for (bright, glow) in glows {
         let [bright, glow] = ops(bright, glow);
-        let Op::Glow { glow, .. } = glow else { unreachable!("the glow it made") };
+        let Op::Laid { lays, .. } = glow else { unreachable!("the glow it made") };
         let picture = |x, y| texel(77, x, y);
         let blurred = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
-        let out = held(&chained(tiles(picture), &[bright, blurred, Op::Glow { glow, against: Against::Back(2) }]).expect("chain"));
+        let out = held(&chained(tiles(picture), &[bright, blurred, Op::Laid { lays, against: Against::Back(2) }]).expect("chain"));
         let touched = pixels().zip(&out).filter(|&((x, y), &pixel)| pixel != picture(x, y)).count();
-        assert!(touched > 2000, "LIVENESS — {glow:?} touches {touched} pixels");
+        assert!(touched > 2000, "LIVENESS — {lays:?} touches {touched} pixels");
         bytes.extend(out.into_iter().flat_map(u32::to_le_bytes));
     }
     assert_pinned("effects/glow", &bytes);

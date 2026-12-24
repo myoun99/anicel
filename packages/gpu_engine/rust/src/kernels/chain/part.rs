@@ -141,8 +141,7 @@ impl<'a> Op<'a> {
             Op::Lens { .. } | Op::Read { .. } | Op::Held | Op::Put(Put::Made { .. }) => true,
             Op::Mix { by, .. } => by.is_some_and(|by| by.is_laid()),
             Op::Colour(_)
-            | Op::Glow { .. }
-            | Op::Matte { .. }
+            | Op::Laid { .. }
             | Op::Keys(_)
             | Op::Gaussian(_)
             | Op::Boxes(_)
@@ -166,7 +165,7 @@ impl<'a> Op<'a> {
             Op::Line { passes, .. } => planes(passes.len()),
             Op::Mosaic(_) => planes(4),
             Op::Lens { .. } => 8,
-            Op::Colour(_) | Op::Glow { .. } | Op::Matte { .. } | Op::Keys(_) => 0,
+            Op::Colour(_) | Op::Laid { .. } | Op::Keys(_) => 0,
             Op::Read { .. } | Op::Put(_) | Op::Held | Op::Mix { .. } => 0,
         }
     }
@@ -176,7 +175,7 @@ impl<'a> Op<'a> {
     /// `whole` alone.
     fn reads(&self, puts: Pixels, whole: Pixels) -> Option<Pixels> {
         match self {
-            Op::Glow { .. } | Op::Matte { .. } | Op::Mix { .. } | Op::Keys(_) => Some(puts),
+            Op::Laid { .. } | Op::Mix { .. } | Op::Keys(_) => Some(puts),
             Op::Colour(colour) => Some(colour.reads(puts)),
             Op::Gaussian(blur) => blurred_from(blur, puts),
             Op::Boxes(blur) => blurred_from(blur, puts),

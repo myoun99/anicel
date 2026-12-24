@@ -11,7 +11,7 @@ use crate::kernels::shared::room;
 
 /// What a pass that lays reads the op before it by: its own words' place
 /// in the uniform and the picture they lay (put.wgsl).
-const PUT_WGSL: &str = include_str!("put.wgsl");
+pub(super) const PUT_WGSL: &str = include_str!("put.wgsl");
 
 #[derive(Clone)]
 pub(crate) struct MixPass {
@@ -45,28 +45,6 @@ impl MixPass {
     }
 }
 
-/// A pass that lays what an op put with what was handed by words of its own
-/// alone: fx Glow's light (glow.wgsl), which a shadow is laid by too, and
-/// a picture under a matte (matte.wgsl).
-pub(crate) struct WordsPass {
-    pipeline: wgpu::ComputePipeline,
-}
-
-impl WordsPass {
-    pub(crate) fn glow(engine: &Engine) -> Self {
-        Self { pipeline: compile(engine, &[PUT_WGSL], include_str!("glow.wgsl"), "glow_run") }
-    }
-
-    pub(crate) fn matte(engine: &Engine) -> Self {
-        Self { pipeline: compile(engine, &[PUT_WGSL], include_str!("matte.wgsl"), "matte_run") }
-    }
-
-    /// What `laying` has put, laid with what it has handed as `words` say —
-    /// the shader's own, one at least. Submits the work; the caller waits.
-    pub(crate) fn run(&self, engine: &Engine, laying: Laying<'_>, words: &[u32]) -> Option<Lent> {
-        laid_against(engine, &self.pipeline, laying, (words[0], &words[1..]), None, None)
-    }
-}
 
 /// What a pass lays, over `rect`: what an op `put` against what was
 /// `handed`, each as it lies, and how what comes of them is handed on
@@ -90,7 +68,7 @@ pub(crate) struct Laying<'a> {
 /// picture is named: over the whole rectangle, or over the tiles `again`
 /// says alone, the rest as it holds them. Submits the work; the caller
 /// waits.
-fn laid_against(
+pub(super) fn laid_against(
     engine: &Engine,
     pipeline: &wgpu::ComputePipeline,
     Laying { handed: (handed, taken), put: (put, put_as), rect, to }: Laying<'_>,

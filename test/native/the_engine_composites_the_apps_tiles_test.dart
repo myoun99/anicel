@@ -992,8 +992,9 @@ void main() {
       // What is bright of them, over them in two colours: once and a half
       // along the cycle, from a fifth of it on.
       ..chainColour(closeChain, GpuColourLaw.bright, const [1, 20000, 8224])
-      ..chainGlow(
+      ..chainLays(
         closeChain,
+        GpuLaysLaw.glow,
         [screen, 1, 1, 32768, 1, 0x20c0ff, 0xff4010, 384, 13107, 30000],
         back: 1,
       )
@@ -1017,20 +1018,21 @@ void main() {
       ..chainColour(closeChain, GpuColourLaw.cast, const [
         0x204060, 50000, 7, -5, //
       ])
-      ..chainGlow(
+      ..chainLays(
         closeChain,
+        GpuLaysLaw.glow,
         const [GpuBlend.alone, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000],
         back: 1,
       )
       // The grain under what the two make between two levels.
-      ..chainMatte(closeChain, low: 60, high: 180, back: 2)
+      ..chainLays(closeChain, GpuLaysLaw.matte, const [60, 180, 0], back: 2)
       // It cut by what a line aslant leaves of the paper.
       ..chainColour(closeChain, GpuColourLaw.wipe, [
         0, 1, 0, 0, 300, 120, //
         153600, 61440, 46341, 46341, 0, 0, 0,
         ...List.filled(160, 0),
       ])
-      ..chainMatte(closeChain, cuts: true, back: 1)
+      ..chainLays(closeChain, GpuLaysLaw.matte, const [0, 255, 1], back: 1)
       ..chainMix(closeChain, 40000, head: true)
       ..open();
     threeTileRow(
