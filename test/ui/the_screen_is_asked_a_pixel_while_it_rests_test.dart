@@ -200,13 +200,16 @@ void main() {
       expect(asked.sublist(2), ['runner', drawOf(2)], reason: 'LIVENESS');
     });
 
-    testWidgets('and fails as it comes is said as any that fails is', (
-      tester,
-    ) async {
+    testWidgets('and fails as it comes is said as any that fails is — with '
+        'no engine open its silence alone is none', (tester) async {
+      theAppHasNoEngineYet();
       final askedAt = now;
       unawaited(ScreenCanary.ask());
       await waited(tester, Duration.zero);
-      await waited(tester, RasterWatch.patience * 3);
+      for (var waits = 0; waits < 3; waits += 1) {
+        await waited(tester, RasterWatch.patience);
+      }
+      expect(ScreenCanary.notSaid.value, isNull);
       coming.completeError(StateError('the context is lost'));
       await waited(tester, Duration.zero);
       expect(
