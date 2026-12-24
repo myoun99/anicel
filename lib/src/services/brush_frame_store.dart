@@ -3651,6 +3651,47 @@ class BrushFrameStore {
     }
   }
 
+  /// Every cel the file does not hold under its name — moved to another
+  /// frame, or copied — that is kept by a ref a save found and wrote anew:
+  /// it is kept by that save's from here on. [was] the refs the save
+  /// found, [now] the refs of what it wrote.
+  ///
+  /// 🚨Of one moved or copied WHILE the save ran the save knows nothing, so
+  /// it has no ref for it to adopt — and it reads by the very ref the cel
+  /// it came of was read by, which names the file from before. 🐛Where a
+  /// whole write had put another file in that one's place it read the new
+  /// file at an offset of the old: its picture was gone, and each save
+  /// after threw on it (저장 2026-12-25, card
+  /// a-picture-moved-while-its-whole-file-is-written-is-lost).
+  ///
+  /// ⚠️Refs only: it is as unsaved as it was.
+  void unsavedRefsFollow(
+    Map<BrushFrameKey, AnicelCelFileRef> was,
+    Map<BrushFrameKey, AnicelCelFileRef> now,
+  ) {
+    // Asked of the unsaved cels, the few: [was] is walked — 277,125 refs at
+    // 1500 cuts — only where one of them is kept in a file.
+    final homes = Map<AnicelCelFileRef, AnicelCelFileRef?>.identity();
+    for (final key in _dirtySinceSave.keys) {
+      if (_fileCels[key] case final ref?) {
+        homes[ref] = null;
+      }
+    }
+    if (homes.isEmpty) {
+      return;
+    }
+    for (final MapEntry(:key, value: ref) in was.entries) {
+      if (homes.containsKey(ref)) {
+        homes[ref] = now[key] ?? homes[ref];
+      }
+    }
+    for (final key in _dirtySinceSave.keys) {
+      if (homes[_fileCels[key]] case final home?) {
+        _fileCels[key] = home;
+      }
+    }
+  }
+
   /// The files this store's clean cels read from — the project file, or a
   /// copy a save moved them onto.
   Set<String> get filesReadFrom => {

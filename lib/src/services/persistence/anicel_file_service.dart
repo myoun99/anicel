@@ -818,6 +818,7 @@ class AnicelFileService {
             snapshot.cold.containsKey(key) ||
             snapshot.fileRefs.containsKey(key) ||
             dirtySets[index].contains(key);
+        stores[index].unsavedRefsFollow(baked.fileRefs, adopted);
         stores[index].adoptSavedFile({
           for (final entry in adopted.entries)
             if (owns(entry.key)) entry.key: entry.value,
@@ -2059,20 +2060,18 @@ class AnicelFileService {
   /// prefix: the folder is the user's, so the recovery folder's broader
   /// `.tmp-` sweep must not run here.
   /// Deletes the `<filePath>.tmp-…` strays a failed swap left beside the
-  /// file. [except] is the one temp a caller that swaps for itself has
-  /// just moved in — or, when the platform copied instead, the one whose
-  /// bytes keys dirty-again may still be read from; it is the NEXT whole
-  /// write's stray, not this one's. So is one a cel's bytes are on their way
-  /// out of still ([BrushFrameStore.comingOutOf]).
-  static void sweepStaleSaveTemps(String filePath, {String? except}) {
+  /// file — and the one a caller that swaps for itself moved in, where the
+  /// platform copied it: no ref reads from it once the swap is told
+  /// (`replaceProjectFileCoordinated`). One a cel's bytes are on their way
+  /// out of still ([BrushFrameStore.comingOutOf]) is the NEXT whole write's
+  /// stray, not this one's.
+  static void sweepStaleSaveTemps(String filePath) {
     try {
       final prefix = '${filePath.replaceAll('\\', '/')}.tmp-';
-      final keep = except?.replaceAll('\\', '/');
       for (final entity in File(filePath).parent.listSync()) {
         final path = entity.path.replaceAll('\\', '/');
         if (entity is File &&
             path.startsWith(prefix) &&
-            path != keep &&
             BrushFrameStore.comingOutOf(path) == null) {
           entity.deleteSync();
         }

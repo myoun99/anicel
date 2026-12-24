@@ -728,11 +728,8 @@ class ProjectFileDoor {
   ///
   /// The staging save ADOPTS normally. After a
   /// successful replace the copy at [filePath] is byte-identical, so the
-  /// same offsets hold there and clean keys' refs are simply repointed.
-  /// ⚠️ Keys dirty AGAIN (drawn on while the save ran) keep their staging
-  /// refs and their dirt: repointing them through [adoptSavedFile] would
-  /// CLEAR that dirt, and the next save would quietly skip the stroke —
-  /// the exact loss shape the editTick round closed.
+  /// same offsets hold there and every ref is repointed, its cel as unsaved
+  /// as it was (`replaceProjectFileCoordinated`).
   ///
   /// A replace that also fails rethrows the file-system refusal: the
   /// notice names the real problem, and Q-drive-resave owns what the app
