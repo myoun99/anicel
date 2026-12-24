@@ -31,4 +31,3 @@
 - Quand vous utilisez « Convertir en plan lié » sur des plans faits séparément, les clés de transformation, de caméra et d'effet de même nom prennent la même valeur. Chaque plan gardait la sienne, et modifier l'une changeait soudain l'autre.
 - Sur iPhone et iPad, une courbe tracée vite au doigt est ronde dès son début. Elle commençait par une ligne droite.
 - Sur un appareil Android dont la première langue est le chinois traditionnel et qui a une deuxième langue, l'application démarre en chinois traditionnel. Elle démarrait dans la deuxième langue.
-- Dans la fenêtre d'importation, vous pouvez faire glisser la limite entre la liste et l'image pour changer la largeur de la liste. Cette limite ne pouvait pas être saisie.

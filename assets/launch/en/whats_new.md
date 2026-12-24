@@ -31,4 +31,3 @@
 - When you use "Convert to linked cut" on cuts made apart, the transform, camera and effect keys of the same name now take the same value. Each cut kept its own, and editing one suddenly changed the other.
 - On iPhone and iPad, a curve drawn quickly with a finger is round from its very start. It used to start as a straight line.
 - On an Android device whose first language is Traditional Chinese and that has a second language, the app now starts in Traditional Chinese. It used to start in the second language.
-- In the import window, you can drag the edge between the list and the picture to change the width of the list. The edge could not be grabbed before.
