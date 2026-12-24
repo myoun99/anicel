@@ -1682,8 +1682,14 @@ final _bodies = cloneBodies('lib');
 /// added — `updateTrackEffects | updateTrackDisplay` and the two commands'
 /// `_currentOrder | _currentEffects`: a V row's lanes are written by one
 /// verb and one command, its burn-in's with its chain's (I-234).
+///
+/// 182 → 181 (2026-12-24, a-cut-hand-walks-the-cuts-it-changed). 🔬
+/// `near_clones.dart --top 2000` on the lane over master (`f45649d7e`): one
+/// gone, none added — `ProjectRepository.removeCut |
+/// ProjectRepository.deleteLayer` (72%): a cut goes in the one write that
+/// closes its hole (`DeleteCutCommand`), and the repository takes none out.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 182;
+  const ceiling = 181;
 
   test(
     'near-miss copies across bodies do not grow past their count',
