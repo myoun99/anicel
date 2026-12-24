@@ -98,6 +98,7 @@ class _WorkspaceDocks {
         _state._mutatingLayout(() {
           _state._layout.selectTab(dockId, tabId);
         });
+        _state._unfoldFor(tabId);
       },
       onTabMoved: (data, insertIndex) =>
           _state._placeTab(data, dockId, insertIndex),
@@ -293,8 +294,9 @@ class _WorkspaceDocks {
     );
   }
 
-  /// The collapsed floating region: its 문턱 plus whatever the ACTIVE tab
-  /// says it needs at that size ([EditorPanelTab.collapsedExtent]).
+  /// [dockId] folded — the floating region, or a rail's group: its 문턱
+  /// plus whatever the ACTIVE tab says it needs at that size
+  /// ([EditorPanelTab.collapsedExtent]).
   ///
   /// Collapsed is not CLOSED — 유저 확정. The region stays on screen, keeps
   /// its threshold, and keeps taking drops; it just stops asking for a
@@ -308,8 +310,8 @@ class _WorkspaceDocks {
   /// is what turns that crop into a representation, and it is also what lets
   /// a tab with nothing to say at that size collapse to its sill alone
   /// (유저 확정 for 콘티·뷰어).
-  double _collapsedBottomHeight() {
-    final tabId = _state._layout.activeTabIn(EditorWorkspace.bottomGroupId);
+  double foldedHeight(String dockId) {
+    final tabId = _state._layout.activeTabIn(dockId);
     final extent = tabId == null
         ? 0.0
         : _state._tabs.tabFor(tabId).collapsedExtent;
@@ -325,7 +327,7 @@ class _WorkspaceDocks {
       // but in a window short enough for even that to crowd the drawing out
       // it is still the window that decides.
       return math.min(
-        _collapsedBottomHeight(),
+        foldedHeight(EditorWorkspace.bottomGroupId),
         math.max(0.0, bottomDockCeiling(availableExtent)),
       );
     }

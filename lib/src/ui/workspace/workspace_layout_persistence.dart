@@ -140,6 +140,7 @@ class _WorkspaceLayoutPersistence {
       _state._lockedTabIds = restored.lockedTabIds;
       _state._foldedDocks = {
         if (payload['bottomCollapsed'] == true) EditorWorkspace.bottomGroupId,
+        ...?_savedRails(payload[_foldedRailsKey]),
       };
       _state._regionOnTop = payload['regionOnTop'] == true;
       // A name this build does not know, or none, is the wheel.
@@ -154,7 +155,9 @@ class _WorkspaceLayoutPersistence {
         _state._bottomInsetOverride.value = savedInset.toDouble();
       }
       _restoreBrushPresetView(payload['brushPresetView']);
-      _restoreOpenRails(payload['openRails']);
+      if (_savedRails(payload['openRails']) case final open?) {
+        _state._openRails = open;
+      }
       _state._layout.restore(
         docks: restored.docks,
         dockExtents: restored.dockExtents,
@@ -175,11 +178,16 @@ class _WorkspaceLayoutPersistence {
     return true;
   }
 
-  /// The rails' open slots as the file kept them; absent, they stay as
-  /// they stand.
-  void _restoreOpenRails(Object? saved) {
+  /// The layout file's key for the rails' folded groups — the region's fold
+  /// has had its own since before a rail's group folded
+  /// (`bottomCollapsed`), which a build from then reads still.
+  static const _foldedRailsKey = 'foldedRails';
+
+  /// The rails' slots a list of the file names — its open ones, its folded
+  /// ones —, or null where the file has none.
+  Set<String>? _savedRails(Object? saved) {
     if (saved is! List) {
-      return;
+      return null;
     }
     // Filtered against the POOL, not taken on trust: a file written by a
     // build with a different pool size would otherwise leave open ids that
@@ -188,7 +196,7 @@ class _WorkspaceLayoutPersistence {
       ..._WorkspaceRail._railSlotIds(right: false),
       ..._WorkspaceRail._railSlotIds(right: true),
     };
-    _state._openRails = {
+    return {
       for (final id in saved)
         if (id is String && known.contains(id)) id,
     };
@@ -305,6 +313,10 @@ class _WorkspaceLayoutPersistence {
         StoryboardPanel.defaultConteWordsHeight)
       _conteWordsHeightKey: _state._conteWordsHeight.value,
     'openRails': _state._openRails.toList()..sort(),
+    _foldedRailsKey: [
+      for (final id in _state._foldedDocks)
+        if (_WorkspaceRail.isRailGroup(id)) id,
+    ]..sort(),
     'regionOnTop': _state._regionOnTop,
     'colorView': _state._colorView.value.name,
     'brushValuesOnStrip': _state._brushValuesOnStrip.value,

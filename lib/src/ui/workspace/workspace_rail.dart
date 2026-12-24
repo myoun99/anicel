@@ -192,7 +192,7 @@ class _WorkspaceRail {
     final at = _state._layout.locateTab(tabId);
     if (at != null) {
       ensureRailOpen(at.dockId);
-      _state._claimPanelIfFront(tabId, at.dockId);
+      _state._landed(tabId, at.dockId);
     }
     _state._layoutPersistence.scheduleLayoutSave();
   }
@@ -595,7 +595,7 @@ class _WorkspaceRail {
   /// saved height is FIXED, and a rail that cannot fit them all scrolls.
   double _railGroupHeight(String railId, double railExtent) {
     if (_state._isFolded(railId)) {
-      return EditorPanelTabs.stripHeight;
+      return _state._docks.foldedHeight(railId);
     }
     final floor = _state._verticalDockMinimumExtent(railId);
     final wanted = math.max(
@@ -735,7 +735,7 @@ class _WorkspaceRail {
                     top: top,
                     head: strip,
                     floor: _state._isFolded(railId)
-                        ? strip
+                        ? _state._docks.foldedHeight(railId)
                         : _state._verticalDockMinimumExtent(railId),
                     child: room.hosts[railId] ?? const SizedBox.shrink(),
                   ),
