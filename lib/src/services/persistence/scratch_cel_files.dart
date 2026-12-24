@@ -110,7 +110,7 @@ class ScratchCelFiles {
 
   /// The [length] bytes at [offset] of the file at [from] written alone at
   /// [to], a [newPath], on a worker — read through [held] where the file is
-  /// held here (`OpenProjectFile.again`), closed once that is done; else
+  /// held here (`OpenProjectFile.again`), open till that is done; else
   /// opened there by its name, one held this moment by another tried as one
   /// is ([BusyFile.retried]): [to], or null where the room refused. The
   /// file's refusal is thrown.
@@ -120,15 +120,7 @@ class ScratchCelFiles {
     int length, {
     required String to,
     AppFile? held,
-  }) async {
-    try {
-      return await onAWorker(
-        _bringing(from, offset, length, to, held?.address),
-      );
-    } finally {
-      held?.closeSync();
-    }
-  }
+  }) => onAWorker(_bringing(from, offset, length, to, held?.address));
 
   /// Made here, so the closure crosses with these alone
   /// (`onAWorkerReporting`'s 🚨).

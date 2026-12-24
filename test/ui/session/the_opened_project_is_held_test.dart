@@ -12,7 +12,6 @@ import 'package:anicel/src/ui/session/project_file_door.dart';
 
 import '../../helpers/opened_session.dart';
 import '../../helpers/draw_on_current_frame.dart';
-import '../../helpers/poll_until.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/shells_with_no_bytes.dart';
 
@@ -115,8 +114,8 @@ void main() {
     File(first).deleteSync();
   });
 
-  test('🚨and only once what an edit left on its way out of it is out: that '
-      'comes through the hold (저장 2026-12-25)', () async {
+  test('🚨at once, whatever is on its way out of it: that has a hold of its '
+      'own on the very file, not on its name (저장 2026-12-25)', () async {
     final directory = Directory.systemTemp.createTempSync('anicel-held-out');
     deleteAfterSessionEnds(directory);
     final first = '${directory.path}${Platform.pathSeparator}first.anicel';
@@ -135,8 +134,8 @@ void main() {
     final (key, ref) = [
       ...(await const AnicelFileService().open(filePath: first)).cels.entries,
     ].map((cel) => (cel.key, cel.value)).first;
-    final store = BrushFrameStore(shells: ShellsWithNoBytes())
-      ..restoreFromFile({key: ref});
+    final engine = ShellsWithNoBytes();
+    final store = BrushFrameStore(shells: engine)..restoreFromFile({key: ref});
     addTearDown(store.dispose);
     final looked = await store.lookAhead(key, canvasSize: ref.canvasSize);
     store.keepShellOf(
@@ -146,6 +145,8 @@ void main() {
       revision: store.sourceRevisionOf(key),
     );
     final shell = store.bakedSurfaceOrNull(key)!;
+    final tile = shell.tiles.values.first;
+    expect(tile.hasItsBytesHere, isFalse, reason: 'CONTROL');
     final answers = Completer<void>();
     BrushFrameStore.debugComesOutAfter = answers.future;
     addTearDown(() => BrushFrameStore.debugComesOutAfter = null);
@@ -160,13 +161,14 @@ void main() {
       second,
       asked: SaveAsked.byAPerson,
     );
-    expect(OpenProjectFile.instance.isHolding(first), isTrue);
+    expect(OpenProjectFile.instance.isHolding(first), isFalse);
 
     answers.complete();
-    expect(
-      await pollUntil(() => !OpenProjectFile.instance.isHolding(first)),
-      isTrue,
-    );
+    await store.drainTiering();
+    engine.slots = false;
+    expect(tile.pixels.any((byte) => byte != 0), isTrue);
+    // And let go of once it is out: Windows deletes no file that is held.
+    File(first).deleteSync();
   });
 
   test('a file a cel still READS from stays held when the session binds '

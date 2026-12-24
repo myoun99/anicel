@@ -17,6 +17,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
+import 'package:anicel/src/services/persistence/coordinated_project_swap.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:anicel/src/services/persistence/worker_file_reads.dart';
@@ -249,7 +251,8 @@ void main() {
     });
 
     test('🚨put there by somebody else, is not read for it: the file is the '
-        'one the session holds, whatever has its name', () async {
+        'one the session held, whatever has its name — and its project '
+        'closed meanwhile', () async {
       final away = File(path).renameSync('$path.away').path;
       OpenProjectFile.instance.debugHoldAs(away, path);
       // Another cel's bytes, of its very size.
@@ -259,11 +262,86 @@ void main() {
       )[key('f')]!;
       File(other.filePath).copySync(path);
 
-      store.storeBakedSurface(key('f'), inked(51));
+      drawnOnWhileTheFileIsSlow('f');
+      OpenProjectFile.instance.releaseFor(path);
+      theFileAnswers.complete();
 
       await reads(tile, 4);
-      OpenProjectFile.instance.releaseFor(path);
+      // Held no more once it is out: Windows deletes no file that is.
       File(away).deleteSync();
+    });
+  });
+
+  group('a swap the platform makes', () {
+    late String from;
+    late String to;
+    late void Function() asItIsAsked;
+    var asked = false;
+
+    setUp(() {
+      asked = false;
+      asItIsAsked = () {};
+      final refs = keepInAFile(store, {key('f'): inked(4), key('g'): inked(5)});
+      from = refs[key('f')]!.filePath;
+      to = refs[key('g')]!.filePath;
+      FolderPicker.debugCoordinatedReplacer = ({
+        required sourcePath,
+        required destinationPath,
+      }) async {
+        asked = true;
+        asItIsAsked();
+        // Moved, as the platform moves it — but where it is held on Windows,
+        // which moves no held file and has no coordinator.
+        final archive = File(sourcePath);
+        Platform.isWindows
+            ? archive.copySync(destinationPath)
+            : archive.renameSync(destinationPath);
+        return true;
+      };
+      addTearDown(() => FolderPicker.debugCoordinatedReplacer = null);
+    });
+
+    Future<void> swap() =>
+        replaceProjectFileCoordinated(from: from, to: to, stores: [store]);
+
+    for (final (frame, seed, file) in [
+      ('f', 4, 'the archive that goes there'),
+      ('g', 5, 'the file it goes over'),
+    ]) {
+      test('🚨is asked for once what is on its way out of $file is out',
+          () async {
+        final tile = await aTileTaken(frame);
+        drawnOnWhileTheFileIsSlow(frame);
+
+        final swapped = swap();
+
+        expect(await comesMeanwhile(() => asked), isFalse);
+        theFileAnswers.complete();
+        await swapped;
+        expect(asked, isTrue);
+        await reads(tile, seed);
+      });
+    }
+
+    test('🚨moves the archive from under its name while it is held: what an '
+        'edit leaves in it meanwhile is read all the same', () async {
+      final tile = await aTileTaken('f');
+      final held = <String, bool>{};
+      asItIsAsked = () {
+        held.addAll({
+          for (final path in [from, to])
+            path: OpenProjectFile.instance.isHolding(path),
+        });
+        drawnOnWhileTheFileIsSlow('f');
+      };
+
+      await swap();
+
+      expect(held, {from: true, to: false});
+      expect(OpenProjectFile.instance.isHolding(from), isFalse);
+      expect(OpenProjectFile.instance.isHolding(to), isTrue);
+      theFileAnswers.complete();
+      await reads(tile, 4);
     });
   });
 

@@ -22,6 +22,7 @@ import '../models/cut_id.dart';
 import '../models/movie_cel.dart';
 import '../models/pasteboard_bounds.dart';
 import '../models/tile_coord.dart';
+import '../native/app_file.dart';
 import '../native/drawing_engines.dart';
 import '../native/engine_tile_ledger.dart' show EngineTileLedger;
 import 'bitmap_surface_geometry.dart';
@@ -1865,7 +1866,7 @@ class BrushFrameStore {
   /// read AND written there on a worker, for the tiles of [from]: as an
   /// edit lands, ahead of one ([holdOnAhead]), and where a store lets go of
   /// every cel ([_letGoOfEveryCel]). Till it lands a read of it reads the
-  /// file, where it lies ([_readWhereItLies]).
+  /// file, where it lies ([_FileLeft.read]).
   ///
   /// 🚨★★★NOTHING OF IT IS READ HERE, AN EDIT'S NO MORE THAN ANY OTHER'S
   /// (card the-app-halts-for-two-seconds-just-after-the-pen-is-down). 🗣️유저
@@ -1890,9 +1891,14 @@ class BrushFrameStore {
     _KeptBytes from,
     AnicelCelFileRef stretch,
   ) {
+    final file = _left.firstWhere(
+      (file) => namesTheSameFile(file.path, stretch.filePath),
+      orElse: () => _FileLeft(stretch.filePath),
+    );
+    _left.add(file);
     final behind = _heldBehind(
       stretch,
-      bytes: () => _readWhereItLies(stretch),
+      bytes: () => file.read(stretch),
       write: (path) => _comingOutTurns.run(() async {
         if (debugComesOutAfter case final late?) {
           await late;
@@ -1903,29 +1909,23 @@ class BrushFrameStore {
                 stretch.dataOffset,
                 stretch.length,
                 to: path,
-                held: OpenProjectFile.instance.again(stretch.filePath),
+                held: file.held,
               )
             : null;
       }),
     );
-    final landed = behind.landed;
-    final comingOut = (path: stretch.filePath, landed: landed);
-    _comingOut.add(comingOut);
-    unawaited(landed.whenComplete(() => _comingOut.remove(comingOut)));
+    file.landings.add(behind.landed);
+    unawaited(
+      behind.landed.whenComplete(() {
+        file.landings.remove(behind.landed);
+        if (file.landings.isEmpty) {
+          _left.remove(file);
+          file.held?.closeSync();
+        }
+      }),
+    );
     return behind;
   }
-
-  /// [stretch] of a saved file read here: through the session's handle while
-  /// it has one, else through one opened for that alone — a project closed
-  /// holds its file no more, and is not to hold it again.
-  static Uint8List _readWhereItLies(AnicelCelFileRef stretch) =>
-      OpenProjectFile.instance.isHolding(stretch.filePath)
-      ? _readFileRefBytes(stretch)
-      : ScratchCelFiles.stretchOf(
-          stretch.filePath,
-          stretch.dataOffset,
-          stretch.length,
-        );
 
   /// One at a time: a close may leave hundreds behind, and each is a
   /// worker's.
@@ -1936,9 +1936,9 @@ class BrushFrameStore {
   @visibleForTesting
   static Future<void>? debugComesOutAfter;
 
-  /// The stretches on their way out of a saved file ([_heldReadBehind]).
+  /// The saved files something is on its way out of ([_heldReadBehind]).
   /// ⚠️Every store's: who writes the file next may be another project's.
-  static final Set<({String path, Future<void> landed})> _comingOut = {};
+  static final Set<_FileLeft> _left = {};
 
   /// Done once what is on its way out of the file at [path] now
   /// ([_heldReadBehind]) is out; null where nothing is. What a writer of
@@ -1946,8 +1946,8 @@ class BrushFrameStore {
   /// edit may have landed meanwhile.
   static Future<void>? comingOutOf(String path) {
     final landings = [
-      for (final each in _comingOut)
-        if (namesTheSameFile(each.path, path)) each.landed,
+      for (final file in _left)
+        if (namesTheSameFile(file.path, path)) ...file.landings,
     ];
     return landings.isEmpty ? null : Future.wait(landings);
   }
@@ -5353,6 +5353,44 @@ final class _KeptBytes {
       from = next;
     }
     return from;
+  }
+}
+
+/// A saved file stretches are on their way out of
+/// (`BrushFrameStore._heldReadBehind`), held for them alone from the moment
+/// the first was left there till the last has landed.
+///
+/// 🚨THE VERY FILE, NOT THE ONE OF ITS NAME, and whoever lets go of it
+/// meanwhile — its project closed, or saved as another file (저장
+/// 2026-12-25, card the-app-halts-for-two-seconds-just-after-the-pen-is-down):
+/// outside Windows a sync client may put another under the name, and what
+/// is read of that one is wrong and refuses nothing.
+final class _FileLeft {
+  _FileLeft(this.path) : held = OpenProjectFile.instance.again(path);
+
+  final String path;
+
+  /// Null where the session held none: read by its name then.
+  final AppFile? held;
+
+  final Set<Future<void>> landings = {};
+
+  /// [stretch] of it, read here.
+  Uint8List read(AnicelCelFileRef stretch) {
+    try {
+      if (held?.readAtSync(stretch.dataOffset, stretch.length)
+          case final bytes? when bytes.length == stretch.length) {
+        return bytes;
+      }
+    } on FileSystemException {
+      // A drive that went and came back: by its name, as
+      // [OpenProjectFile.readAt] opens it again.
+    }
+    return ScratchCelFiles.stretchOf(
+      stretch.filePath,
+      stretch.dataOffset,
+      stretch.length,
+    );
   }
 }
 

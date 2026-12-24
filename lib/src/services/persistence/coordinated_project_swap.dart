@@ -82,8 +82,7 @@ Future<void> replaceProjectFileCoordinated({
   // The refs read from [to] now — held, as after every adopting save
   // ([OpenProjectFile.hold]).
   OpenProjectFile.instance.hold(to);
-  if (BrushFrameStore.comingOutOf(from) == null &&
-      !stores.any((store) => store.filesReadFrom.contains(from))) {
+  if (!stores.any((store) => store.filesReadFrom.contains(from))) {
     OpenProjectFile.instance.releaseFor(from);
   }
   // The direct road sweeps its strays after every whole write; this road
