@@ -4439,6 +4439,7 @@ class ExportDialogState extends State<ExportDialog> {
             ),
           ],
           footerBetween: _footerBetween(theme),
+          footerBetweenLeast: _sentenceLeastWidth,
           actions: _windowActions(context),
         );
       },
@@ -4676,6 +4677,12 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   static const double _footerGap = 12;
+
+  /// The least width the sentence a run ends on is read whole in, on its
+  /// two lines ([_statusNote]). 🔬A film's, cancelled, is the longest a run
+  /// ends on with no file's name in it: 218 to 433px in the six languages
+  /// (2026-12-24, Japanese the most).
+  static const double _sentenceLeastWidth = 240;
 
   /// The least the footer's bar is given — drawn so in the F-289 mock.
   static const double _progressLeastWidth = 24;

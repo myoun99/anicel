@@ -37,11 +37,10 @@ import 'fake_ffmpeg_process.dart';
 /// to itself, and stands on two lines where one does not hold it — with the
 /// footer as tall as it was.
 ///
-/// ⚠️WHOLE at the scale a phone opens at (70%), in every language. At 100%
-/// the buttons leave 72 to 119px between them (measured 12-24, 411 wide) and
-/// two lines there hold this sentence in one language of the six: it says
-/// more than a letter, and the rest is a long press away, as every cut
-/// word's is ([EllipsisText]).
+/// 🚨WHOLE in every language at 100% too: the buttons leave 72 to 119px
+/// between them there (measured 12-24, 411 wide), and the footer stands its
+/// words above them. ↩️Between them still till the evening of 12-24, whole
+/// in one language of the six.
 void main() {
   opensTheEnginesScreens();
   setUpAll(loadTheAppFaces);
@@ -173,6 +172,7 @@ void main() {
       final state = await open(tester, const Size(411, 923) / scale);
       expect(keyed('export-order-line'), findsOneWidget);
       final button = tester.getRect(keyed('export-run-button'));
+      final queue = tester.getRect(keyed('export-queue-add-button'));
 
       await tester.runAsync(state.export);
       await tester.pump();
@@ -183,19 +183,19 @@ void main() {
           matching: find.bySubtype<RichText>(),
         ),
       );
-      if (scale < 1) {
-        expect(line.didExceedMaxLines, isFalse);
+      expect(line.didExceedMaxLines, isFalse);
+      final status = tester.getRect(keyed('export-status'));
+      if (scale == 1) {
+        expect((status.left, status.right), (queue.left, button.right));
+        expect(status.bottom, lessThan(queue.top));
       }
-      final queue = tester.getRect(keyed('export-queue-add-button'));
-      expect(
-        tester.getRect(keyed('export-status')).width,
-        moreOrLessEquals(button.left - queue.right - 16, epsilon: 1),
-        reason: 'all of the room between the two buttons',
-      );
       expect(keyed('export-order-line'), findsNothing);
       expect(
-        tester.getRect(keyed('export-run-button')),
-        button,
+        [
+          for (final key in ['export-queue-add-button', 'export-run-button'])
+            tester.getRect(keyed(key)),
+        ],
+        [queue, button],
         reason: 'nothing of the footer moved for it',
       );
       expect(tester.takeException(), isNull);

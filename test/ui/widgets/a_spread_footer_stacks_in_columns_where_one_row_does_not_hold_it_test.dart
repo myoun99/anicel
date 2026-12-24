@@ -14,6 +14,7 @@ void main() {
     List<String> left = const ['Files', 'Folder'],
     List<String> right = const ['Cancel', 'Import'],
     Widget? between,
+    double betweenLeast = 0,
     double? width,
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -34,6 +35,7 @@ void main() {
             body: const SizedBox(height: 100),
             leadingActions: [for (final label in left) action(label)],
             footerBetween: between,
+            footerBetweenLeast: betweenLeast,
             actions: [for (final label in right) action(label)],
           ),
         ),
@@ -150,6 +152,51 @@ void main() {
     expect((between.left, between.right), (export.left, export.right));
     expect(tester.takeException(), isNull);
   });
+
+  // The export window's on an upright phone (공통 2026-12-24).
+  for (final (right, rowsOfTheEnds) in [
+    (const ['Export'], 1),
+    (const ['Close', 'Export'], 2),
+  ]) {
+    testWidgets('🚨left less than its least by ends on $rowsOfTheEnds rows, '
+        'what lies between stands above them, as tall as they', (
+      tester,
+    ) async {
+      Future<List<Rect>> pumped(double height) async {
+        await pumpWindow(
+          tester,
+          screenWidth: 420,
+          left: const ['Enqueue'],
+          right: right,
+          between: SizedBox(
+            key: const ValueKey<String>('between'),
+            height: height,
+          ),
+          betweenLeast: 240,
+        );
+        return [
+          for (final key in ['between', 'Enqueue', ...right])
+            rectOf(tester, key),
+        ];
+      }
+
+      final [between, enqueue, ...ends] = await pumped(4);
+      expect((between.left, between.right), (enqueue.left, ends.last.right));
+      expect(between.width, greaterThan(240));
+      expect(enqueue.top - between.center.dy, 8 + enqueue.height / 2);
+      expect(ends.last.top - enqueue.top, switch (rowsOfTheEnds) {
+        1 => 0,
+        _ => enqueue.height + 8,
+      });
+
+      expect(
+        (await pumped(24)).skip(1),
+        [enqueue, ...ends],
+        reason: 'it says more, and no button moves',
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('— before the right end when the left end is the longer', (
     tester,

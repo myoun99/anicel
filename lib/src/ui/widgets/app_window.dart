@@ -151,6 +151,7 @@ class AppWindow extends StatelessWidget {
     this.actions = const <AppWindowAction>[],
     this.leadingActions = const <AppWindowAction>[],
     this.footerBetween,
+    this.footerBetweenLeast = 0,
     this.footerNote,
     this.onClose,
     this.titleGrip,
@@ -233,6 +234,13 @@ class AppWindow extends StatelessWidget {
   /// (the first launch's window, as drawn and settled — 🗣️유저 2026-12-20,
   /// the-first-run-window-tries-the-pen: 「좋아 그렇게하자」).
   final Widget? footerBetween;
+
+  /// The least width [footerBetween] says its words in: where the ends
+  /// leave it less, it stands on a row of its own above them, the
+  /// footer's whole width ([_SpreadFooter]). ⛔Asked of the window's width
+  /// and never of what it says now: a sentence that comes would move the
+  /// buttons under the hand.
+  final double footerBetweenLeast;
 
   /// Whether the footer is a SPREAD ([leadingActions], [footerBetween]).
   bool get _spreads => leadingActions.isNotEmpty || footerBetween != null;
@@ -567,6 +575,7 @@ class AppWindow extends StatelessWidget {
   /// ([_SpreadFooter]).
   Widget _spreadActions() => _SpreadFooter(
     leading: leadingActions.length,
+    betweenLeast: footerBetweenLeast,
     children: [
       for (final action in leadingActions) AppWindowActionButton(action),
       footerBetween ?? const SizedBox.shrink(),
@@ -701,25 +710,41 @@ class _RenderLendsNoWidth extends RenderProxyBox {
 /// 세로로 정렬된느낌」. ⛔So the two rows are never laid at the buttons'
 /// own widths: the columns are what the note asked for.
 ///
+/// 🚨What lies between is never left less than it says its words in
+/// ([betweenLeast]): it stands above the ends then, on a row of its own as
+/// tall as theirs (card the-export-windows-result-is-one-letter-on-an-
+/// upright-phone, 저장 · 공통 2026-12-24) — 🔬on an upright phone at 100%
+/// the export window's two buttons left it 72 to 119px, for a sentence of
+/// 218 to 433.
+///
 /// ⚠️Laid out by a render object, not a [LayoutBuilder]: the window asks
 /// its footer how wide it is on one row ([_WideEnoughForItsWords]), which a
 /// LayoutBuilder cannot say.
 class _SpreadFooter extends MultiChildRenderObjectWidget {
-  const _SpreadFooter({required this.leading, required super.children});
+  const _SpreadFooter({
+    required this.leading,
+    required this.betweenLeast,
+    required super.children,
+  });
 
   /// How many of the children are the left end. The one after them is
   /// what lies between, and the rest are the right end.
   final int leading;
 
+  /// The least width of what lies between ([AppWindow.footerBetweenLeast]).
+  final double betweenLeast;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderSpreadFooter(leading);
+      _RenderSpreadFooter(leading, betweenLeast);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderSpreadFooter renderObject,
-  ) => renderObject.leading = leading;
+  ) => renderObject
+    ..leading = leading
+    ..betweenLeast = betweenLeast;
 }
 
 class _SpreadFooterParentData extends ContainerBoxParentData<RenderBox> {}
@@ -732,7 +757,7 @@ class _RenderSpreadFooter extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _SpreadFooterParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _SpreadFooterParentData> {
-  _RenderSpreadFooter(this._leading);
+  _RenderSpreadFooter(this._leading, this._betweenLeast);
 
   static const double _gap = 8;
 
@@ -741,6 +766,14 @@ class _RenderSpreadFooter extends RenderBox
   set leading(int value) {
     if (value == _leading) return;
     _leading = value;
+    markNeedsLayout();
+  }
+
+  double get betweenLeast => _betweenLeast;
+  double _betweenLeast;
+  set betweenLeast(double value) {
+    if (value == _betweenLeast) return;
+    _betweenLeast = value;
     markNeedsLayout();
   }
 
@@ -782,7 +815,7 @@ class _RenderSpreadFooter extends RenderBox
     final width = constraints.maxWidth.isFinite
         ? constraints.maxWidth
         : _oneRow;
-    final cells = _oneRow <= width ? _onOneRow(width) : _onTwoRows(width);
+    final cells = _cellsIn(width);
     final sizes = [
       for (final cell in cells)
         ChildLayoutHelper.layoutChild(
@@ -792,21 +825,35 @@ class _RenderSpreadFooter extends RenderBox
           ).copyWith(maxHeight: constraints.maxHeight),
         ),
     ];
-    final heights = [0.0, 0.0];
-    for (final (i, cell) in cells.indexed) {
-      heights[cell.row] = math.max(heights[cell.row], sizes[i].height);
-    }
-    final tops = [0.0, heights[0] + _gap];
+    // Every row as tall as the tallest: what stands on a row of its own
+    // may say a line more later.
+    final tall = sizes.fold(0.0, (most, size) => math.max(most, size.height));
     for (final (i, cell) in cells.indexed) {
       (cell.child.parentData! as _SpreadFooterParentData).offset = Offset(
         cell.x,
-        tops[cell.row] + (heights[cell.row] - sizes[i].height) / 2,
+        cell.row * (tall + _gap) + (tall - sizes[i].height) / 2,
       );
     }
-    final twoRows = cells.any((cell) => cell.row == 1);
-    size = constraints.constrain(
-      Size(width, twoRows ? tops[1] + heights[1] : heights[0]),
-    );
+    final last = cells.fold(0, (last, cell) => math.max(last, cell.row));
+    size = constraints.constrain(Size(width, last * (tall + _gap) + tall));
+  }
+
+  /// Where each child stands in [width]: the ends on one row where they
+  /// fit and on two where they do not — and above them what lies between,
+  /// where they leave it less than its least.
+  List<_Cell> _cellsIn(double width) {
+    final cells = _oneRow <= width ? _onOneRow(width) : _onTwoRows(width);
+    final between = _ends.between;
+    if (cells.any(
+      (cell) => cell.child == between && cell.width >= _betweenLeast,
+    )) {
+      return cells;
+    }
+    return [
+      (child: between, row: 0, x: 0, width: width),
+      for (final (:child, :row, :x, width: held) in cells)
+        if (child != between) (child: child, row: row + 1, x: x, width: held),
+    ];
   }
 
   /// One row: the left end from the left, the right end from the right,
