@@ -1,5 +1,9 @@
 ## What's new in this version
 
+## Changed thanks to your feedback
+
+- **You can hide the canvas's scroll bars** — Turn off "Canvas scroll bars" at the bottom of "Preferences" › "Display". The scroll bars go from the canvas, the viewer, the timesheet and the like, and you can draw where they were. Those of the timeline and the conte stay.
+
 ## New
 
 - **Glow** — Makes the bright parts of a picture shine and spread into what is around them. Add "Glow" from the "Effects" menu › "Video" › "Stylize". Set how bright a part has to be to shine ("Glow Threshold"), how far it spreads ("Glow Radius") and how strong it is ("Glow Intensity"), or tint it in two colors with "A & B Colors". It is made to match the Glow in After Effects, and carries over as it is when you export with the AE script.

@@ -1,5 +1,9 @@
 ## Nouveautés de cette version
 
+## Changé grâce à vos retours
+
+- **Vous pouvez masquer les barres de défilement du canevas** — Désactivez « Barres de défilement du canevas » en bas de « Préférences » › « Affichage ». Elles disparaissent du canevas, de la visionneuse, de la feuille de temps, etc., et vous pouvez dessiner à leur place. Celles de la timeline et du conte restent affichées.
+
 ## Nouveau
 
 - **Lueur diffuse** — Fait briller les parties claires d'une image et les laisse rayonner autour d'elles. Ajoutez « Lueur diffuse » depuis le menu « Effets » › « Vidéo » › « Esthétiques ». Réglez à partir de quelle clarté elle apparaît (« Seuil »), jusqu'où elle s'étend (« Rayon ») et sa force (« Intensité »), ou teintez-la de deux couleurs avec « A et B ». Elle est faite pour correspondre à la Lueur diffuse d'After Effects et se transmet telle quelle à l'export avec le script AE.
