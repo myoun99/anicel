@@ -257,12 +257,25 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
     }
   }
 
+  /// The shape it is pressed on, where that is not its whole box
+  /// (`AppIconButtonMetrics.pressedOnItsShape`) — the one [stateLayer] fills,
+  /// so what one sees and what one presses cannot come apart.
+  @protected
+  ShapeBorder? get pressedShape => null;
+
+  @override
+  bool holdsPress(Offset position) =>
+      size.contains(position) &&
+      (pressedShape?.getOuterPath(Offset.zero & size).contains(position) ??
+          true);
+
   @override
   bool hitTestSelf(Offset position) => true;
 
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    final hit = super.hitTest(result, position: position);
+    final hit =
+        holdsPress(position) && super.hitTest(result, position: position);
     // An empty tooltip shows nothing, as an [AppTooltip] holding an empty
     // message is no tooltip — and stands aside for none.
     if (hit && tooltipMessage.isNotEmpty) {

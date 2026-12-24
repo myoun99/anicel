@@ -243,8 +243,8 @@ class ToolsPanel extends StatelessWidget {
   }
 }
 
-/// One button on the tool rail: a stylus-sized square that says its state
-/// with colour, not size.
+/// One button on the tool rail: a stylus-sized circle that says its state
+/// with colour, not size ([AppIconButtonSize.tool]).
 ///
 /// Public because the rail is no longer only tools — undo, redo and the
 /// onion toggle are handed in by the host and have to be the SAME button,
@@ -286,20 +286,16 @@ class RailButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 🚨★★★THE SELECTED CHIP IS GONE, and that is the app's own law arriving
-    // here at last. 「선택 표시는 색상만」 — an accent FOREGROUND, never a
-    // filled chip and never a check mark ([[ui-selection-style]]). This
-    // square wore `surfaceContainerHigh` behind the glyph while the comment
-    // right above it said 「앱에 버튼은 한 종류 (유저 확정)」; it was the one
-    // kind in shape and a second kind in state. 유저 2026-08-28 chose the
-    // tokens over collapsing the sizes, which is what let this join without
-    // the 42px stylus target (R9 #17) changing.
+    // 「앱에 버튼은 한 종류」: the app's one button, at the strip's size —
+    // whose ON state is the token's to say
+    // ([AppIconButtonMetrics.fillsWhenOn]). ↩️From 유저 2026-08-28 to
+    // 2026-12-25 it was an accent glyph on nothing, as everywhere else.
     return AppIconButton(
       keyValue: keyValue,
       tooltip: tooltip,
       isSelected: selected,
       size: AppIconButtonSize.tool,
-      // The whole square is what one drags, not the glyph in it.
+      // The whole button is what one drags, not the glyph in it.
       icon: lift?.call(SizedBox.expand(child: Center(child: icon))) ?? icon,
       onPressed: onPressed,
       shortcuts: shortcuts,

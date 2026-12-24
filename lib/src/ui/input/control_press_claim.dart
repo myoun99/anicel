@@ -27,11 +27,18 @@ bool pointerIsStillOn(BuildContext context, Offset globalPosition) =>
 
 /// [pointerIsStillOn], asked of the box itself — for a claim that IS its
 /// box ([PressClaim]) and has no context to find one by.
+///
+/// A control pressed on less than its box — a strip's button, on its circle
+/// — says so itself ([PressClaim.holdsPress]), and what is off that is off
+/// it.
 bool pointerIsStillOnBox(RenderBox? box, Offset globalPosition) {
   if (box == null || !box.hasSize) {
     return false;
   }
-  return box.size.contains(box.globalToLocal(globalPosition));
+  final position = box.globalToLocal(globalPosition);
+  return box is PressClaim
+      ? box.holdsPress(position)
+      : box.size.contains(position);
 }
 
 /// When a claimed control acts. The buttons are two families, and 유저
@@ -348,6 +355,9 @@ mixin PressClaim on RenderBox {
   /// What this control does — null is a dead control, and then nothing
   /// fires, but the claim still stands ([ControlPressClaim.onPressed]).
   VoidCallback? get onPress;
+
+  /// Whether a press at [position] — in its own box — is on this control.
+  bool holdsPress(Offset position) => size.contains(position);
 
   final _AbsorbingPair _pair = _AbsorbingPair(_VerbKnown.byTheFirstMove);
   PressFire _fireOn = PressFire.upInside;

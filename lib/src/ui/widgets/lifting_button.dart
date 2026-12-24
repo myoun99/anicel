@@ -52,7 +52,11 @@ class LiftingButton<T extends Object> extends StatelessWidget {
     maxSimultaneousDrags: 1,
     // The whole button, its empty room too.
     hitTestBehavior: HitTestBehavior.opaque,
-    stillOnTheThing: (global) => pointerIsStillOn(context, global),
+    // The button this is the face of: a strip's is left where its circle is.
+    stillOnTheThing: (global) => pointerIsStillOnBox(
+      context.findAncestorRenderObjectOfType<PressClaim>(),
+      global,
+    ),
     // The avatar origin IS the pointer, so drop regions can split
     // themselves into exact before/after halves from the drag offset.
     dragAnchorStrategy: pointerDragAnchorStrategy,

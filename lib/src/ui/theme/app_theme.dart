@@ -372,6 +372,17 @@ abstract final class AppShapes {
     side: side,
   );
 
+  /// AN ICON BUTTON IS A CIRCLE, as wide as its box is short.
+  ///
+  /// 🗣️유저 2026-12-25: 「지금 호버했을때는 모서리 슈퍼타원인 사각형에
+  /// 가까운느낌인데 호버했을때나 활성화때든 동일하게 원으로 하고싶은데. 버튼
+  /// 자체를 인식 자체를 원으로」 — the hover, the press and the ON state fill
+  /// this one circle and differ in the colour alone
+  /// (`a-lit-strip-button-is-told-at-a-glance`).
+  /// ⛔Not a button that draws its EDGE (`AppIconButton.outlined`), nor one
+  /// that wears a word: those are plates, [control]'s.
+  static const CircleBorder iconButton = CircleBorder();
+
   /// The shape of a container with an absolute [radius] — one of
   /// [windowRadius], [wellRadius] or [floatingPanelRadius].
   static RoundedSuperellipseBorder container(

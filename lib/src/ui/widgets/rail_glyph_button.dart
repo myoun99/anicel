@@ -200,6 +200,7 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
         context,
         isSelected: isSelected,
         danger: danger,
+        fillsWhenOn: size.fillsWhenOn,
         litReset: resetWearsAccent(resets: resets, live: enabled),
       ),
       focus: focus,
@@ -209,6 +210,7 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
         danger: danger,
         isSelected: isSelected,
       ),
+      pressedOnItsShape: size.pressedOnItsShape,
       ground: FaceGround.of(context),
       minWidth: box.minWidth,
       maxWidth: box.maxWidth,
@@ -237,6 +239,7 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
     required this.focus,
     required this.ink,
     required this.shape,
+    required this.pressedOnItsShape,
     required this.ground,
     required this.minWidth,
     required this.maxWidth,
@@ -257,6 +260,9 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
   final IconButtonFocus? focus;
   final IconButtonInk ink;
   final ShapeBorder shape;
+
+  /// [AppIconButtonMetrics.pressedOnItsShape].
+  final bool pressedOnItsShape;
 
   /// The ground it stands on ([FaceGround]).
   final Color? ground;
@@ -297,6 +303,7 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
   bool operator ==(Object other) =>
       other is RailGlyphSpec &&
       paintsAs(other) &&
+      other.pressedOnItsShape == pressedOnItsShape &&
       other.focus == focus &&
       other.tooltip == tooltip &&
       other.onPressed == onPressed &&
@@ -313,6 +320,7 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
     focus,
     ink,
     shape,
+    pressedOnItsShape,
     ground,
     minWidth,
     maxWidth,
@@ -378,7 +386,12 @@ class RenderRailGlyphFace extends RenderBox
     _spec.shape,
     _spec.ink.overlay(_states),
     ground: _spec.ground,
+    fill: _spec.ink.fill,
   );
+
+  @override
+  ShapeBorder? get pressedShape =>
+      _spec.pressedOnItsShape ? _spec.shape : null;
 
   /// What this face's ink is resolved against: the hover and the press,
   /// and the keyboard's focus where it is shown ([IconButtonFocus]).
