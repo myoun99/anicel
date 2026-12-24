@@ -1,4 +1,4 @@
-use crate::watch::{POSTS, Stand};
+use crate::watch::{POSTS, ROOM, Stand, tell};
 use crate::*;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -142,6 +142,16 @@ fn jobs_past_the_watched_go_unwatched() {
     drop(jobs);
     assert!(job().0.is_some());
     assert!(POSTS.iter().all(|post| post.since.load(Ordering::Relaxed) == 0));
+}
+
+/// An app that takes none of it — its isolate gone — is not filled up.
+#[test]
+fn what_nobody_takes_stays_within_its_room() {
+    let _alone = alone();
+    for _ in 0..3 {
+        tell(&"x".repeat(ROOM / 2), true);
+    }
+    assert_eq!(beat(false).map(|told| told.len()), Some(ROOM));
 }
 
 /// ⚠️What ended the app at its first halt (the crate's head) had passed

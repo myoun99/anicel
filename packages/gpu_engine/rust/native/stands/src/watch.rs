@@ -20,7 +20,7 @@ const EVERY: Duration = Duration::from_millis(20);
 
 /// Room for what is told and not taken yet, in bytes: past it the rest is
 /// let go.
-const ROOM: usize = 64 * 1024;
+pub(crate) const ROOM: usize = 64 * 1024;
 
 /// One thread watched: since when it has had no turn, in microseconds of
 /// [`now`] — 0 where none is due — and how long its last stand was.
@@ -138,7 +138,7 @@ fn watch() {
 }
 
 /// Keeps `line` for the app to take, now that the stand it is of is `over`.
-fn tell(line: &str, over: bool) {
+pub(crate) fn tell(line: &str, over: bool) {
     let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
     if told.0.len() + line.len() <= ROOM {
         told.0.push_str(line);

@@ -3,10 +3,9 @@
 //!
 //! Card the-app-halts-for-two-seconds-just-after-the-pen-is-down
 //! (2026-12-24): the user's app stood for some two seconds, a tenth of a
-//! second after the pen came down, the brush's cursor with it. Forty rounds
-//! of strokes made it once, on the engine's thread, after ten minutes' rest
-//! beside a machine short of memory. So the next one is to leave its own
-//! evidence: how long it stood, and where every thread of the process was
+//! second after the pen came down, the brush's cursor with it. An evening of
+//! strokes on a copy made it once, on the engine's thread, the machine full
+//! and short of memory. So the next one is to leave its own evidence: how long it stood, and where every thread of the process was
 //! meanwhile.
 //!
 //! Two kinds of thread are watched, and only while a hand is on the app:
