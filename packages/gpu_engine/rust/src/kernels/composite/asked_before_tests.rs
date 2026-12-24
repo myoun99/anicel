@@ -2,6 +2,7 @@
 //! (asked_before.rs).
 
 use super::asked_before::{AskedBefore, Step, read, write};
+use super::passes::{Next, Passes};
 use super::{Compiled, Composite, DEPTH};
 use crate::kernels::shared::ResampleModes;
 use std::path::PathBuf;
@@ -124,18 +125,27 @@ fn the_longest_unasked_go_past_sixty_four() {
 fn what_names_no_pass_of_this_run_is_passed_by() {
     let good = a_run_before(1, &[of_pages(2)]);
     let [head, made_of, pass] = good.lines().collect::<Vec<_>>()[..] else { panic!("{good}") };
+    // Each the good one but for a word.
+    let words: Vec<&str> = pass.split(' ').collect();
+    assert_eq!((words[0], &words[2..]), ("tiles", &["1", "001000", "2"][..]));
+    let but = |at: usize, word: &str| {
+        let mut words = words.clone();
+        words[at] = word;
+        words.join(" ")
+    };
     for bad in [
-        "tiles f 1 001000",
-        "tiles f 1 001000 2 7",
-        "tiles f 0 001000 2",
-        "tiles f 9 001000 2",
-        "tiles f 1 0010000 2",
-        "tiles f 1 001000 0",
-        "tiles ff 1 001000 2",
-        "tiles z 1 001000 2",
-        "rgba16float f 1 001000 2",
-        "rgba8unorm f 1 001000 2",
-        "",
+        words[..4].join(" "),
+        format!("{pass} 7"),
+        but(2, "0"),
+        but(2, "9"),
+        but(3, "0010000"),
+        but(4, "0"),
+        but(1, "ff"),
+        but(1, "z"),
+        but(0, "rgba16float"),
+        but(0, "rgba8unorm"),
+        but(0, "no surface"),
+        String::new(),
     ] {
         let said = format!("{head}\n{made_of}\n{bad}\n{pass}\n");
         assert_eq!(made_again_of(&said), [of_pages(2)], "{bad:?}");
@@ -147,6 +157,20 @@ fn what_names_no_pass_of_this_run_is_passed_by() {
     let (mut measured, _) = list(1, "");
     measured.asks(Compiled { variant: 3, ..PLAIN });
     assert_eq!(writes(&mut measured), None);
+}
+
+// The list's file is read and written once nothing is left to make: what a
+// plan asked for, and what was asked behind, are made sooner by a disk's wait.
+#[test]
+fn the_list_waits_for_the_passes_to_be_made() {
+    let passes = Passes::default();
+    passes.remember(AskedBefore::kept_in(PathBuf::from("passes"), 1, None));
+    passes.asked_behind(of_pages(3));
+    let next = |rests: bool| passes.next(|| rests);
+    assert!(next(false).is_none(), "a hand at work");
+    assert!(matches!(next(true), Some(Next::Make(pass)) if pass == of_pages(3)));
+    let _ = passes.asked(of_pages(2));
+    assert!(matches!(next(true), Some(Next::Make(pass)) if pass == of_pages(2)));
 }
 
 #[test]
