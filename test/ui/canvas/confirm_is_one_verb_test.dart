@@ -317,11 +317,21 @@ void main() {
 
   testWidgets('the bucket comes back too — its picture is what it holds, and '
       'the memory census sees it', (tester) async {
+    // Round a line, the same on both cels.
+    // ↩️Over a blank one till 2026-12-25: what a flood covers whole is held
+    // as its box, not a byte of it a pixel (F-747, 2026-12-24), and the
+    // census had nothing to see of it.
     await pumpApp(tester);
+    await strokeAt(tester, Offset.zero);
+    await seekTo(tester, 1);
+    await strokeAt(tester, Offset.zero);
+    await seekTo(tester, 0);
+    final line = inkIn(pixelsOf(tester, frameA));
+    expect(line, greaterThan(0), reason: '⛔premise: a line to fill round');
     await useTool(tester, CanvasTool.fill);
     await tester.pumpAndSettle();
     await tester.tapAt(
-      visibleCanvasPoint(tester),
+      visibleCanvasPoint(tester, offset: const Offset(-40, -40)),
       kind: PointerDeviceKind.stylus,
     );
     // The flood is asked at the tap, told on the engine's thread and lands
@@ -331,13 +341,17 @@ void main() {
     // (till 2026-11-25); before that it waited six rounds of real time,
     // worked out off the frame.
     expect(
-      await settleAsync(tester, () => inkIn(pixelsOf(tester, frameA)) > 0),
+      await settleAsync(tester, () => inkIn(pixelsOf(tester, frameA)) > line),
       isTrue,
       reason: '⛔premise: the flood was told',
     );
     await tester.pumpAndSettle();
     final filled = pixelsOf(tester, frameA);
-    expect(inkIn(filled), greaterThan(0), reason: '⛔CONTROL: the bucket filled');
+    expect(
+      inkIn(filled),
+      greaterThan(10 * line),
+      reason: '⛔CONTROL: the bucket filled',
+    );
     expect(
       LastStrokeSlot.allStrokeBytes,
       greaterThan(0),
@@ -346,6 +360,8 @@ void main() {
 
     await seekTo(tester, 1);
     await pressEnter(tester);
+    // Its edge is the engine's to lay, in real time as well.
+    await settleAsync(tester, () => inkIn(pixelsOf(tester, frameB)) > line);
     expect(pixelsOf(tester, frameB), filled);
   });
 
