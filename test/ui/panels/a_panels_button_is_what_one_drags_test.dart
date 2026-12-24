@@ -9,7 +9,6 @@ import 'package:anicel/src/ui/widgets/drag_chip.dart';
 
 import '../../helpers/lifting_buttons.dart';
 import '../../helpers/rail_group_button.dart';
-import '../../helpers/screens_left_of_the_engine.dart';
 
 /// 🚨A PANEL'S BUTTON IS WHAT ONE DRAGS (card the-strips-own-button-is-what-
 /// one-drags). 🗣️F-750 ① (유저 2026-12-24): 「버튼의 띠를 드래그하는데, 그거
@@ -17,8 +16,6 @@ import '../../helpers/screens_left_of_the_engine.dart';
 /// 드래그시작. 왜냐면 펜으로 떨리면서 클릭할떄 많을테니 … 버튼내에서
 /// 펜업까지 일어나면 클릭」 · 「패널 안의 탭도 똑같이 바꿈」.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
-
   /// The colour and the palettes: two tabs of one group.
   const colours = EditorWorkspace.rightGroupId;
   const palette = EditorWorkspace.colorPaletteTabId;
