@@ -445,7 +445,7 @@ void main() {
       meanwhile: (step, hand) {
         if (step == 1) {
           hand.overlay.showFillRange(
-            FillRangeMark(FillRange.over(cover).coveredWithin(null)!),
+            FillRangeMark(FillRange.over(cover).coveredWithin(null)),
           );
         }
         if (step == 3) {

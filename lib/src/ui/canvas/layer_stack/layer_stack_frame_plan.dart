@@ -211,8 +211,11 @@ typedef _DrawnLive = ({
 /// it was answered: the steps it laid are of those answers.
 final class _HoldsAsked {
   GpuHeldChains? _held;
-  final Map<Object, int> _numbers = {};
-  final Map<Object, bool> _kept = {};
+
+  /// Under what each asked: what a chain shows is a walk to hash — all a
+  /// folder draws —, and is asked for again at every step.
+  final Map<HashedOnce, int> _numbers = {};
+  final Map<HashedOnce, bool> _kept = {};
 
   /// [holding], each ask of it remembered here.
   ChainHolding? of(ChainHolding? holding) {
@@ -223,8 +226,14 @@ final class _HoldsAsked {
     return (
       held: holding.held,
       shownBy: holding.shownBy,
-      idOf: (shown) => _numbers[shown] = holding.idOf(shown),
-      keeps: (shown) => _kept[shown] = holding.keeps(shown),
+      idOf: (shown) {
+        final key = HashedOnce(shown);
+        return _numbers[key] = holding.idOf(key);
+      },
+      keeps: (shown) {
+        final key = HashedOnce(shown);
+        return _kept[key] = holding.keeps(key);
+      },
     );
   }
 
