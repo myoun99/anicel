@@ -9,6 +9,9 @@ import 'scratch_file.dart';
 import 'session_scratch.dart';
 import 'worker_file_reads.dart' show ReadBlock;
 
+/// A stretch of a file, as a worker is told of it.
+typedef FileStretch = ({String path, int offset, int length});
+
 /// Where a cooled cel's bytes live while they wait for the save that
 /// absorbs them: one file per cel in the run's 이사대기 room.
 ///
@@ -108,43 +111,36 @@ class ScratchCelFiles {
     return read;
   }
 
-  /// The [length] bytes at [offset] of the file at [from] written alone at
-  /// [to], a [newPath], on a worker — read through [held] where the file is
-  /// held here (`OpenProjectFile.again`), open till that is done; else
-  /// opened there by its name, one held this moment by another tried as one
-  /// is ([BusyFile.retried]): [to], or null where the room refused. The
-  /// file's refusal is thrown.
+  /// The bytes [from] names written alone at [to], a [newPath], on a worker
+  /// — read through [held] where their file is held here
+  /// (`OpenProjectFile.again`), open till that is done; else opened there by
+  /// its name, one held this moment by another tried as one is
+  /// ([BusyFile.retried]): [to], or null where the room refused. The file's
+  /// refusal is thrown.
   static Future<String?> bringOnAWorker(
-    String from,
-    int offset,
-    int length, {
+    FileStretch from, {
     required String to,
     AppFile? held,
-  }) => onAWorker(_bringing(from, offset, length, to, held?.address));
+  }) => onAWorker(_bringing(from, to, held?.forAWorker));
 
   /// Made here, so the closure crosses with these alone
   /// (`onAWorkerReporting`'s 🚨).
   static String? Function() _bringing(
-    String from,
-    int offset,
-    int length,
+    FileStretch from,
     String to,
-    int? held,
+    AppFileElsewhere? held,
   ) => () {
+    final (:path, :offset, :length) = from;
     final read = held == null
         ? BusyFile.retried(
-            from,
+            path,
             () => _whole(
-              ReadBlock.readHere(from, offset, length),
-              from,
+              ReadBlock.readHere(path, offset, length),
+              path,
               length,
             ),
           )
-        : _whole(
-            ReadBlock.readThrough(held, from, offset, length),
-            from,
-            length,
-          );
+        : _whole(ReadBlock.readThrough(held, offset, length), path, length);
     try {
       return ScratchFile.write(to, read.bytes);
     } finally {

@@ -374,42 +374,55 @@ class ProjectFileDoor {
     // Connect (실기 08-27: three kills, an iPad that survived the same
     // press, and not one line of evidence anywhere). An entry with no END
     // at the next launch is the only thing that says otherwise.
-    try {
-      await MemoryBlackBox.begin('save');
-      // A working copy's save is half the save: the document behind it
-      // takes the other half — what this save wrote of the copy, or the
-      // whole copy.
-      final handBack = ProviderDocuments.handBackOf(filePath);
-      AnicelWrittenSpans? wrote;
-      await _saveSomewhere(
-        filePath,
-        asked: asked,
-        told: (
-          onProgress: handBack == null || onProgress == null
-              ? onProgress
-              : (done) => onProgress(done / 2),
+    await MemoryBlackBox.during('save', () async {
+      try {
+        await _saveAndHandBack(
+          filePath,
+          asked: asked,
+          onProgress: onProgress,
           onStretch: onStretch,
-          onWrote: handBack == null
-              ? null
-              : (path, spans) {
-                  if (namesTheSameFile(path, filePath)) {
-                    wrote = spans;
-                  }
-                },
-        ),
-      );
-      if (handBack != null) {
-        await _handBackToItsDocument(handBack, wrote, (
-          onProgress: onProgress == null
-              ? null
-              : (done) => onProgress(0.5 + done / 2),
-          onStretch: onStretch,
-          onWrote: null,
-        ));
+        );
+      } finally {
+        _file.endSave();
       }
-    } finally {
-      _file.endSave();
-      await MemoryBlackBox.end('save');
+    });
+  }
+
+  /// A working copy's save is half the save: the document behind it takes
+  /// the other half — what this save wrote of the copy, or the whole copy.
+  Future<void> _saveAndHandBack(
+    String filePath, {
+    required SaveAsked asked,
+    required void Function(double)? onProgress,
+    required void Function(SaveStretch stretch)? onStretch,
+  }) async {
+    final handBack = ProviderDocuments.handBackOf(filePath);
+    AnicelWrittenSpans? wrote;
+    await _saveSomewhere(
+      filePath,
+      asked: asked,
+      told: (
+        onProgress: handBack == null || onProgress == null
+            ? onProgress
+            : (done) => onProgress(done / 2),
+        onStretch: onStretch,
+        onWrote: handBack == null
+            ? null
+            : (path, spans) {
+                if (namesTheSameFile(path, filePath)) {
+                  wrote = spans;
+                }
+              },
+      ),
+    );
+    if (handBack != null) {
+      await _handBackToItsDocument(handBack, wrote, (
+        onProgress: onProgress == null
+            ? null
+            : (done) => onProgress(0.5 + done / 2),
+        onStretch: onStretch,
+        onWrote: null,
+      ));
     }
   }
 

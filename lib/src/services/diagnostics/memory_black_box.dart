@@ -97,6 +97,17 @@ abstract final class MemoryBlackBox {
   /// asked for would leave its entry open, which says a kill.
   static Future<void> end(String what) => _append('END   $what');
 
+  /// [work] between its [begin] and its [end]. A stop or a throw is not a
+  /// kill, and an entry left open says one: it is closed after either.
+  static Future<T> during<T>(String what, Future<T> Function() work) async {
+    await begin(what);
+    try {
+      return await work();
+    } finally {
+      await end(what);
+    }
+  }
+
   /// The lines waiting for the write on its way, and who waits for them.
   static final List<String> _waiting = [];
   static Completer<void>? _waitingWritten;

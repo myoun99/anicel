@@ -52,14 +52,11 @@ class RecentProjectsStore {
 /// Writes only when the list actually changed — re-opening the project that
 /// is already at the front returns the same object, so a save-heavy session
 /// does not rewrite this file on every Ctrl+S.
-void recordRecentProject(RecentProject project, {RecentProjectsStore? store}) {
-  final next = AppRecent.projects.value.withOpened(_asRecorded(project));
-  if (identical(next, AppRecent.projects.value)) {
-    return;
-  }
-  AppRecent.projects.value = next;
-  unawaited((store ?? RecentProjectsStore()).save(next));
-}
+void recordRecentProject(RecentProject project, {RecentProjectsStore? store}) =>
+    storeRecentProjects(
+      AppRecent.projects.value.withOpened(_asRecorded(project)),
+      store: store,
+    );
 
 /// [project] as the row the NEXT launch can open (PICK-7): a working copy
 /// goes when its run does, so a project worked on in one is recorded as the

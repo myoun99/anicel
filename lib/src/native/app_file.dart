@@ -72,6 +72,10 @@ external void _close(Pointer<Void> file);
 @Native<Size Function(Int32, Pointer<Uint8>, Size)>(symbol: 'qa_file_says')
 external int _says(int code, Pointer<Uint8> into, int room);
 
+/// A file one isolate holds, as another is told of it
+/// ([AppFile.forAWorker]).
+typedef AppFileElsewhere = ({int address, String path});
+
 /// A file read and written with no other isolate made to wait for it.
 ///
 /// 🚨★★★**WHAT A WORKER WAITS FOR, THE APP WAITED FOR** (card
@@ -256,22 +260,23 @@ final class AppFile implements Finalizable {
   AppFile again() =>
       AppFile._heldFor(path, (refused) => _again(_held, refused));
 
-  /// Where it is held, for a worker to read it through ([readAtThrough]):
-  /// open till the worker is done, by whoever holds it here.
-  int get address => _held.address;
+  /// Itself as a worker is told of it, to read it through
+  /// ([readAtThrough]): open till the worker is done, by whoever holds it
+  /// here.
+  AppFileElsewhere get forAWorker => (address: _held.address, path: path);
 
-  /// [readIntoBlockSync] from [offset] on, of the file held at [address] by
-  /// another isolate.
+  /// [readIntoBlockSync] from [offset] on, of the file another isolate
+  /// holds.
   static int readAtThrough(
-    int address,
+    AppFileElsewhere held,
     int offset,
     Pointer<Uint8> into,
-    int length, {
-    required String path,
-  }) {
-    assert(_waitedForHere(path));
-    final answer = _readAt(Pointer.fromAddress(address), offset, into, length);
-    return answer < 0 ? _refuse(answer, 'readInto failed', path) : answer;
+    int length,
+  ) {
+    assert(_waitedForHere(held.path));
+    final at = Pointer<Void>.fromAddress(held.address);
+    final answer = _readAt(at, offset, into, length);
+    return answer < 0 ? _refuse(answer, 'readInto failed', held.path) : answer;
   }
 
   /// Up to [count] bytes from [offset] on, wherever its place is — which is
@@ -279,7 +284,7 @@ final class AppFile implements Finalizable {
   Uint8List readAtSync(int offset, int count) => _listed(
     count,
     (into, at, length) =>
-        readAtThrough(address, offset + at, into, length, path: path),
+        readAtThrough(forAWorker, offset + at, into, length),
   );
 
   int readIntoSync(List<int> buffer, [int start = 0, int? end]) => _intoList(

@@ -1905,9 +1905,11 @@ class BrushFrameStore {
         }
         return from.tiles.any(_waits)
             ? ScratchCelFiles.bringOnAWorker(
-                stretch.filePath,
-                stretch.dataOffset,
-                stretch.length,
+                (
+                  path: stretch.filePath,
+                  offset: stretch.dataOffset,
+                  length: stretch.length,
+                ),
                 to: path,
                 held: file.held,
               )

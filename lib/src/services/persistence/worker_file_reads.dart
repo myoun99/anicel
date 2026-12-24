@@ -46,17 +46,15 @@ final class ReadBlock {
         }
       });
 
-  /// [ReadBlock.readHere] of the file at [path] another isolate holds open
-  /// at [address] ([AppFile.address]), through that.
+  /// [ReadBlock.readHere] of the file another isolate holds open, through
+  /// that.
   factory ReadBlock.readThrough(
-    int address,
-    String path,
+    AppFileElsewhere held,
     int offset,
     int length,
   ) => ReadBlock._of(
     length,
-    (block) =>
-        AppFile.readAtThrough(address, offset, block, length, path: path),
+    (block) => AppFile.readAtThrough(held, offset, block, length),
   );
 
   factory ReadBlock._of(int length, int Function(Pointer<Uint8> block) reads) {

@@ -67,7 +67,11 @@ void main() {
     for (final through in [null, held]) {
       final to = ScratchCelFiles.newPath();
       await expectLater(
-        ScratchCelFiles.bringOnAWorker(path, 12, 5, to: to, held: through),
+        ScratchCelFiles.bringOnAWorker(
+          (path: path, offset: 12, length: 5),
+          to: to,
+          held: through,
+        ),
         refused,
       );
       expect(File(to).existsSync(), isFalse, reason: '$through');

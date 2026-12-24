@@ -375,8 +375,7 @@ final class ClipImportDoor {
       'a .clip bakes only into the session born for it — see '
       'ClipProjectRead',
     );
-    await MemoryBlackBox.begin('clip-import');
-    try {
+    return MemoryBlackBox.during('clip-import', () async {
       final warnings = [
         ...read._plan.warnings,
         ...drawingNoticesSaid(
@@ -396,10 +395,7 @@ final class ClipImportDoor {
       _changes.warmActiveCut();
       _changes.notifyChanged();
       return warnings;
-    } finally {
-      // A stop or a throw is not a kill, and an entry left open says one.
-      await MemoryBlackBox.end('clip-import');
-    }
+    });
   }
 
   /// The sounds taken out of the file become the project's own — CARRIED,
