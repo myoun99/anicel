@@ -339,10 +339,14 @@ void main() {
     for (final platform in kAppStorePlatforms) {
       expect(inside('app-store/$platform'), listed);
       for (final locale in listed) {
-        // ⚖️The Korean listing alone is put right (유저 2026-12-24): a field
-        // sent goes over what the user wrote in App Store Connect.
+        // ⚖️The Korean one of the iPhone and iPad app alone is put right
+        // (유저 2026-12-24; the Mac's was clean): a field sent goes over what
+        // the user wrote in App Store Connect.
         expect(inside('app-store/$platform/$locale'), [
-          if (locale == 'ko') ...['description.txt', 'keywords.txt'],
+          if (platform == 'ios' && locale == 'ko') ...[
+            'description.txt',
+            'keywords.txt',
+          ],
           'release_notes.txt',
         ]);
       }
@@ -357,27 +361,25 @@ void main() {
     final out = Directory.systemTemp.createTempSync('store-notes');
     deleteAfterSessionEnds(out);
     writeStoreNotes(out.path);
-    for (final (platform, sold) in [
-      ('ios', '「파일」 앱의 Anicel 폴더나 iCloud Drive'),
-      ('mac', '문서 폴더나 동기화 앱의 폴더처럼'),
-    ]) {
-      String sent(String field) => File(
-        '${out.path}/app-store/$platform/ko/$field.txt',
-      ).readAsStringSync();
-      final description = sent('description');
-      expect(
-        description,
-        startsWith('2D 애니메이션 제작, 콘티부터 작화·촬영까지 파일 하나로.\n'),
-      );
-      expect(description, endsWith('처음에는 꺼져 있습니다.'));
-      expect(description, contains(sold), reason: "the $platform app's own");
-      expect(description, isNot(contains('[')));
-      expect(description, isNot(contains('http')));
-      expect(description.length, lessThanOrEqualTo(4000));
-      final keywords = sent('keywords');
-      expect(keywords, isNot(contains(RegExp(r'[\s\[(]'))));
-      expect(keywords.split(','), hasLength(greaterThan(5)));
-      expect(keywords.length, lessThanOrEqualTo(100));
-    }
+    String sent(String field) =>
+        File('${out.path}/app-store/ios/ko/$field.txt').readAsStringSync();
+    final description = sent('description');
+    expect(
+      description,
+      startsWith('2D 애니메이션 제작, 콘티부터 작화·촬영까지 파일 하나로.\n'),
+    );
+    expect(description, endsWith('처음에는 꺼져 있습니다.'));
+    expect(
+      description,
+      contains('「파일」 앱의 Anicel 폴더나 iCloud Drive'),
+      reason: "the iPhone and iPad app's own, not the Mac's",
+    );
+    expect(description, isNot(contains('[')));
+    expect(description, isNot(contains('http')));
+    expect(description.length, lessThanOrEqualTo(4000));
+    final keywords = sent('keywords');
+    expect(keywords, isNot(contains(RegExp(r'[\s\[(]'))));
+    expect(keywords.split(','), hasLength(greaterThan(5)));
+    expect(keywords.length, lessThanOrEqualTo(100));
   });
 }

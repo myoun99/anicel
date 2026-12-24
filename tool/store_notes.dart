@@ -54,11 +54,12 @@ const kAppStorePlatforms = ['ios', 'mac'];
 ///
 /// ⚖️It holds only what the listing has wrong, never the whole of it: the
 /// listing is written in App Store Connect, and a field sent from here goes
-/// over whatever the user wrote there since. The Korean description was
-/// pasted with the notes under it, 「[키워드] (100자 이내 …)」 to 「[지원 URL]」,
-/// and stood so in the store (유저 2026-12-24, card
-/// the-korean-app-store-text-shows-our-notes) — it goes with 1.0.2, its
-/// keywords in their own field, and is taken out of here once that is public.
+/// over whatever the user wrote there since. The iPhone and iPad app's Korean
+/// description was pasted with the notes under it, 「[키워드] (100자 이내 …)」
+/// to 「[지원 URL]」, and stood so in the store (유저 2026-12-24, card
+/// the-korean-app-store-text-shows-our-notes; the Mac's was read clean that
+/// day) — it goes with 1.0.2, its keywords in their own field, and is taken
+/// out of here once that is public.
 const kListingFolder = 'ios/fastlane/listing';
 
 /// The app's languages: each one's App Store locale, and the line that
