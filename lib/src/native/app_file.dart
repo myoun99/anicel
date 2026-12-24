@@ -265,6 +265,21 @@ final class AppFile implements Finalizable {
   /// here.
   AppFileElsewhere get forAWorker => (address: _held.address, path: path);
 
+  /// Given up open, for another isolate to hold as its own
+  /// ([AppFile.handedOver]). What a worker opened so that this isolate waits
+  /// for no disk to.
+  AppFileElsewhere handOver() {
+    final given = forAWorker;
+    _forgotten.detach(this);
+    _file = nullptr;
+    return given;
+  }
+
+  /// The file another isolate opened and gave up ([handOver]), this one's to
+  /// close from here on.
+  factory AppFile.handedOver(AppFileElsewhere given) =>
+      AppFile._(given.path, Pointer.fromAddress(given.address));
+
   /// [readIntoBlockSync] from [offset] on, of the file another isolate
   /// holds.
   static int readAtThrough(

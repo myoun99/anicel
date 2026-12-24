@@ -11,6 +11,8 @@ import 'package:anicel/src/services/media/project_media_sources.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/media_blob_codec.dart';
 import 'package:anicel/src/services/persistence/media_staging_store.dart';
+import 'package:anicel/src/services/project_lookup.dart'
+    show projectMediaCarries;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter_test/flutter_test.dart';
@@ -116,7 +118,7 @@ void main() {
       Project project,
       Map<MediaCarry, MediaByteSource> sounds,
     ) => projectConformSources(
-      project: project,
+      carries: projectMediaCarries(project),
       projectFile: () => null,
       // Every sound has a conform built on this machine — the one a save
       // carries unless the rule says otherwise.

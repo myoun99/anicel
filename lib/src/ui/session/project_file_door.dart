@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
+import '../../core/on_a_worker.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_owners.dart';
 import '../../models/cut_id.dart';
@@ -32,13 +33,10 @@ import '../../services/media/project_font_sources.dart'
     show
         ProjectFontsToStore,
         fontNamesStored,
-        fontsLeftBehind,
         projectFontEntryNames;
 import '../../services/media/project_media_sources.dart'
-    show
-        ProjectConforms,
-        mediaEntryNamesFor,
-        mediaLeftBehind;
+    show ProjectConforms, mediaEntryNamesFor;
+import '../../services/media/save_carries.dart' show asksForTheSame;
 import '../../services/persistence/anicel_file_service.dart';
 import '../../services/persistence/anicel_incremental_writer.dart'
     show AnicelWrittenSpans;
@@ -93,12 +91,18 @@ const _SaveTold _toldNobody = (
   onWrote: null,
 );
 
-/// What every road of a save carries besides its path: THE PROJECT IT IS
-/// WRITING, the media the archive stores, the conforms beside them, the
-/// fonts registered with it, and
-/// who the UI said to tell. Made once per save — by
-/// [ProjectFileDoor._carryFor], the only place that reads either — and
-/// handed whole, so the four roads cannot disagree about what a save is.
+/// What a road of a save says of it besides the path it writes: the file the
+/// project is named after, whether the session may be bound to what is
+/// written — and so leave behind what its file holds
+/// ([ProjectFileDoor._keepWhatItLeavesBehind]) — and who the UI said to
+/// tell.
+typedef _SaveAs = ({String namedAfter, bool bindsHere, _SaveTold told});
+
+/// What a write takes besides its path: THE PROJECT IT IS WRITING, the
+/// media the archive stores, the conforms beside them, the fonts registered
+/// with it, and who the UI said to tell. Made by [ProjectFileDoor._carryFor],
+/// the only place that reads either, and handed whole, so the four roads
+/// cannot disagree about what a save is.
 typedef _SaveCarry = ({
   Project project,
   Map<MediaCarry, MediaByteSource> mediaToStore,
@@ -106,6 +110,9 @@ typedef _SaveCarry = ({
   ProjectFontsToStore fonts,
   _SaveTold told,
 });
+
+/// A write that landed: what it took, and the cels it could not.
+typedef _Saved = ({Map<BrushFrameKey, CelKeptIn> lost, _SaveCarry carry});
 
 /// What [ProjectFileDoor.writeArchiveCopy] wrote, and everything
 /// [ProjectFileDoor.adoptPlacedArchive] needs to make that archive the
@@ -396,7 +403,7 @@ class ProjectFileDoor {
     required void Function(double)? onProgress,
     required void Function(SaveStretch stretch)? onStretch,
   }) async {
-    final handBack = ProviderDocuments.handBackOf(filePath);
+    final handBack = await ProviderDocuments.handBackOf(filePath);
     AnicelWrittenSpans? wrote;
     await _saveSomewhere(
       filePath,
@@ -586,7 +593,11 @@ class ProjectFileDoor {
     _SaveTold told = _toldNobody,
   }) async {
     final asOf = _file.editCount;
-    await _saveArchive(copy, _carryFor(projectPath, told: told));
+    await _saveArchive(copy, (
+      namedAfter: projectPath,
+      bindsHere: false,
+      told: told,
+    ));
     _file.keptInFailedCopy(copy, asOf: asOf);
     _failedCopies.record(copy, projectPath);
   }
@@ -666,13 +677,12 @@ class ProjectFileDoor {
     void Function(SaveStretch stretch)? onStretch,
   }) async {
     final cleanAsOf = await _settleWorkInFlight(asked);
-    final carry = await _keepWhatItLeavesBehind(
-      _carryFor(
-        path,
-        told: (onProgress: onProgress, onStretch: onStretch, onWrote: null),
-      ),
-    );
-    celsLostToAMissingFile = await _saveArchive(path, carry, adoptRefs: false);
+    final (:lost, :carry) = await _saveArchive(path, (
+      namedAfter: path,
+      bindsHere: true,
+      told: (onProgress: onProgress, onStretch: onStretch, onWrote: null),
+    ), adoptRefs: false);
+    celsLostToAMissingFile = lost;
     return (
       mediaInFile: {...mediaEntryNamesFor(carry.mediaToStore).values},
       fontsInFile: carry.fonts.held,
@@ -737,18 +747,18 @@ class ProjectFileDoor {
   ///
   /// Answers what the staging save could not carry, as the direct save
   /// does — this path used to drop the answer (F-72).
-  Future<Map<BrushFrameKey, CelKeptIn>> _saveViaCoordinatedReplace(
+  Future<_Saved> _saveViaCoordinatedReplace(
     String filePath,
-    _SaveCarry carry,
+    _SaveAs asked,
   ) async {
     final stagingDirectory = Directory(SessionScratch.stagedFolder())
       ..createSync(recursive: true);
     final staging =
         '${stagingDirectory.path.replaceAll('\\', '/')}'
         '/replace.tmp-${DateTime.now().microsecondsSinceEpoch}';
-    final lost = await _saveArchive(staging, carry);
+    final saved = await _saveArchive(staging, asked);
     await _swapIn(from: staging, to: filePath);
-    return lost;
+    return saved;
   }
 
   /// Every save where the platform has a file coordinator: the ordinary
@@ -762,22 +772,22 @@ class ProjectFileDoor {
   /// grant reaches the item and nothing next to it) throws out of the
   /// service, and the staging road takes over — the same swap, from this
   /// run's own room.
-  Future<Map<BrushFrameKey, CelKeptIn>> _saveCoordinated(
+  Future<_Saved> _saveCoordinated(
     String filePath,
-    _SaveCarry carry, {
+    _SaveAs asked, {
     required bool rewriteWhole,
   }) async {
     String? leftBeside;
-    final Map<BrushFrameKey, CelKeptIn> lost;
+    final _Saved saved;
     try {
-      lost = await _saveArchive(
+      saved = await _saveArchive(
         filePath,
-        carry,
+        asked,
         rewriteWhole: rewriteWhole,
         onFullWriteLeftAt: (tempPath) => leftBeside = tempPath,
       );
     } on FileSystemException {
-      return _saveViaCoordinatedReplace(filePath, carry);
+      return _saveViaCoordinatedReplace(filePath, asked);
     }
     final temp = leftBeside;
     if (temp == null) {
@@ -786,10 +796,10 @@ class ProjectFileDoor {
       // the append has landed whatever the answer, and there is nothing
       // else to do with a refusal but carry on.
       await FolderPicker.touchFileCoordinated(filePath);
-      return lost;
+      return saved;
     }
     await _swapIn(from: temp, to: filePath);
-    return lost;
+    return saved;
   }
 
   /// 🚨★★★**THE FILE NEVER SEES A VIEW STATE.** What this save is writing,
@@ -807,10 +817,20 @@ class ProjectFileDoor {
   /// [VisibilitySolo.projectAsSaved], which is the project itself when no
   /// solo is up.
   ///
-  /// ⛔ONE read, not one per road. The media sources are resolved from the
-  /// SAME project, and [_saveArchive] writes it — three roads answered
-  ///「which project」 for themselves before this, and each was a place that
-  /// could have kept the solo's eyes.
+  /// ⛔ONE place it is read, not one per road. The media sources are resolved
+  /// from the SAME project, and [_saveArchive] writes it — three roads
+  /// answered「which project」 for themselves before this, and each was a
+  /// place that could have kept the solo's eyes.
+  ///
+  /// 🚨★★★**A WORKER FINDS WHAT IT CARRIES, AND THE PROJECT IS READ AFTER**
+  /// (card a-save-asks-the-drive-on-the-screens-thread-as-it-begins,
+  /// 2026-12-25): where the bytes are is the disk's to say, and a drive may
+  /// take seconds over it — with the app going on meanwhile. The cels are
+  /// taken as [_saveArchive] calls the write, so the project is read in that
+  /// same turn, after everything waited for: read before, a cel moved in
+  /// between was in the file by neither name — its old one with no picture,
+  /// its picture shown by nobody. So what was found is asked for again if
+  /// the project carries something else by then, and kept if it does not.
   ///
   /// The media is resolved against the CURRENT project path, before it
   /// moves. On a save-as that makes each source point into the file being
@@ -820,30 +840,47 @@ class ProjectFileDoor {
   /// ⚠️Call it AFTER `_settleWorkInFlight`: what is still in flight is not
   /// in the project yet.
   ///
-  /// The project goes in named as [namedAfter] — the file it is the
+  /// The project goes in named as [_SaveAs.namedAfter] — the file it is the
   /// project of (유저 10-09: 「애초에 프로젝트이름=파일이름아닌가? 애니셀이든
   /// 뭐든」): the name it holds is its file's from the write on, and the
   /// session takes the same once bound ([ProjectFile.bindToSavedFile]).
   /// ↩️Named only by the binding, after the write, the file held the name
   /// it was saved FROM — and a Save As back onto the first file rewrote it
   /// with another name, moving every entry behind it.
-  _SaveCarry _carryFor(String namedAfter, {_SaveTold told = _toldNobody}) {
-    final saved = _solo.projectAsSaved;
-    final name = projectDisplayName(namedAfter);
-    final project = saved.name == name ? saved : saved.copyWith(name: name);
-    final (:media, :conforms, :fonts) = _file.carriesToStore(project);
-    return (
-      project: project,
-      mediaToStore: media,
-      conforms: conforms,
-      fonts: fonts,
-      told: told,
-    );
+  Future<_SaveCarry> _carryFor(String filePath, _SaveAs saving) async {
+    while (true) {
+      final asked = _file.asksToCarry(_solo.projectAsSaved);
+      final (:media, :conforms, :fonts, :leftBehind) =
+          await ProjectFile.carriesToStore(asked);
+      final told = saving.bindsHere
+          ? await _keepWhatItLeavesBehind(leftBehind, saving.told)
+          : saving.told;
+      // What the write waits for before it takes the cels
+      // ([AnicelFileService.save]'s own gate), waited for before the
+      // project is read.
+      var comingOut = BrushFrameStore.comingOutOf(filePath);
+      while (comingOut != null) {
+        await comingOut;
+        comingOut = BrushFrameStore.comingOutOf(filePath);
+      }
+      final saved = _solo.projectAsSaved;
+      if (!asksForTheSame(asked, _file.asksToCarry(saved))) {
+        continue;
+      }
+      final name = projectDisplayName(saving.namedAfter);
+      return (
+        project: saved.name == name ? saved : saved.copyWith(name: name),
+        mediaToStore: media,
+        conforms: conforms,
+        fonts: fonts,
+        told: told,
+      );
+    }
   }
 
-  /// [carry], once every media entry of the bound file it does not carry
-  /// forward is in this run's room ([MediaStagingStore.keepLeftBehind]) —
-  /// its bar running through that copy first.
+  /// Every entry of the bound file a save does not carry forward — [left] —
+  /// into this run's room ([MediaStagingStore.keepLeftBehind]): answers who
+  /// the write is to tell, its bar running through that copy first.
   ///
   /// 🚨★★★**A SAVE THAT TAKES A CARRY OUT OF THE FILE HANDS ITS BYTES TO THE
   /// ROOM FIRST** (유저 2026-09-25 「이번 실행의 앱 룸으로 옮겨 둔다」, board
@@ -852,7 +889,8 @@ class ProjectFileDoor {
   /// the edited file, or nothing.
   ///
   /// ⚠️BEFORE the write, on both roads that can bind the session somewhere
-  /// new — [_writeProjectToFile] and [writeArchiveCopy]: a save onto the
+  /// new ([_SaveAs.bindsHere]) — [_writeProjectToFile] and
+  /// [writeArchiveCopy]: a save onto the
   /// bound file moves and overwrites those bytes, and a picker placing a
   /// Save As can put its copy over the very file they lie in. A failed copy
   /// ([_writeFailedCopy]) moves no binding, so it leaves nothing behind.
@@ -865,27 +903,18 @@ class ProjectFileDoor {
   /// same law, into the same room, under its own name (R9-rest): taking one
   /// out is a step of history, and on a machine that was never brought the
   /// font the file was the only place its bytes were (`fontsLeftBehind`).
-  Future<_SaveCarry> _keepWhatItLeavesBehind(_SaveCarry carry) async {
+  Future<_SaveTold> _keepWhatItLeavesBehind(
+    List<MediaLeftBehind> left,
+    _SaveTold told,
+  ) async {
     final boundFile = _file.path;
-    final left = [
-      ...mediaLeftBehind(
-        projectFilePath: boundFile,
-        mediaInFile: _file.mediaInFile,
-        mediaToStore: carry.mediaToStore,
-      ),
-      ...fontsLeftBehind(
-        projectFilePath: boundFile,
-        fontsInFile: _file.fontsInFile,
-        held: carry.fonts.held,
-      ),
-    ];
     if (boundFile == null || left.isEmpty) {
-      return carry;
+      return told;
     }
     final copying = left.fold(0, (sum, entry) => sum + entry.length);
-    final whole = File(boundFile).lengthSync();
+    final whole = await onAWorker(_lengthOf(boundFile));
     final share = copying / (whole > copying ? whole : copying);
-    final (:onProgress, :onStretch, :onWrote) = carry.told;
+    final (:onProgress, :onStretch, :onWrote) = told;
     onStretch?.call(SaveStretch.keepingLeftBehind);
     await _staging.keepLeftBehind(
       boundFile,
@@ -895,19 +924,16 @@ class ProjectFileDoor {
           : (done) => onProgress(done * share),
     );
     return (
-      project: carry.project,
-      mediaToStore: carry.mediaToStore,
-      conforms: carry.conforms,
-      fonts: carry.fonts,
-      told: (
-        onProgress: onProgress == null
-            ? null
-            : (done) => onProgress(share + (1 - share) * done),
-        onStretch: onStretch,
-        onWrote: onWrote,
-      ),
+      onProgress: onProgress == null
+          ? null
+          : (done) => onProgress(share + (1 - share) * done),
+      onStretch: onStretch,
+      onWrote: onWrote,
     );
   }
+
+  static int Function() _lengthOf(String path) =>
+      () => File(path).lengthSync();
 
   /// THE save call, once. Four sites used to build it — the direct save,
   /// the staging road, the coordinated road and the door's own writer —
@@ -920,40 +946,46 @@ class ProjectFileDoor {
   /// itself to say `adoptRefs: false`. It goes through here now (F-123,
   /// 2026-09-15): a field the session adds to every save would otherwise
   /// have had to be remembered there as well.
-  Future<Map<BrushFrameKey, CelKeptIn>> _saveArchive(
+  Future<_Saved> _saveArchive(
     String filePath,
-    _SaveCarry carry, {
+    _SaveAs saving, {
     bool rewriteWhole = false,
     bool adoptRefs = true,
     void Function(String tempPath)? onFullWriteLeftAt,
-  }) => _warmingStandsDownWhilePressing(
-    carry.told.onStretch,
-    (onStretch) => _anicelFileService.save(
-      project: carry.project,
-      brushFrameStore: _renderCaches.brushFrameStore,
-      auxCelStores: _auxCelStores,
-      filePath: filePath,
-      mediaToStore: carry.mediaToStore,
-      conforms: carry.conforms,
-      fonts: carry.fonts,
-      sessionFields: AnicelSessionFields(
-        grants: _grants.grantsToStore(),
-        mediaCrcs: _fingerprints.crcsToStore(),
-        resume: _whereTheWorkStands().toJson(),
+  }) async {
+    // ⛔Nothing waited for between the two: the project is of the turn the
+    // write takes the cels in ([_carryFor]).
+    final carry = await _carryFor(filePath, saving);
+    final lost = await _warmingStandsDownWhilePressing(
+      carry.told.onStretch,
+      (onStretch) => _anicelFileService.save(
+        project: carry.project,
+        brushFrameStore: _renderCaches.brushFrameStore,
+        auxCelStores: _auxCelStores,
+        filePath: filePath,
+        mediaToStore: carry.mediaToStore,
+        conforms: carry.conforms,
+        fonts: carry.fonts,
+        sessionFields: AnicelSessionFields(
+          grants: _grants.grantsToStore(),
+          mediaCrcs: _fingerprints.crcsToStore(),
+          resume: _whereTheWorkStands().toJson(),
+        ),
+        onProgress: carry.told.onProgress,
+        onStretch: onStretch,
+        onWrote: switch (carry.told.onWrote) {
+          final heard? => (wrote) => heard(filePath, wrote),
+          null => null,
+        },
+        heldEntries: _file.heldArchiveEntries,
+        adoptRefs: adoptRefs,
+        rewriteWhole: rewriteWhole,
+        onFullWriteLeftAt: onFullWriteLeftAt,
+        beforeReplacing: () => _file.readersLetGoOf(filePath),
       ),
-      onProgress: carry.told.onProgress,
-      onStretch: onStretch,
-      onWrote: switch (carry.told.onWrote) {
-        final heard? => (wrote) => heard(filePath, wrote),
-        null => null,
-      },
-      heldEntries: _file.heldArchiveEntries,
-      adoptRefs: adoptRefs,
-      rewriteWhole: rewriteWhole,
-      onFullWriteLeftAt: onFullWriteLeftAt,
-      beforeReplacing: () => _file.readersLetGoOf(filePath),
-    ),
-  );
+    );
+    return (lost: lost, carry: carry);
+  }
 
   /// [save], its stretches told to [heard] — and playback's warming
   /// standing down while it presses the cels it takes from RAM, from
@@ -1069,10 +1101,7 @@ class ProjectFileDoor {
     // file it was saved FROM as well」; the retirement is gone and the
     // capture stayed, for the reason further down.
     final previousPath = _file.path;
-    final carry = await _keepWhatItLeavesBehind(
-      _carryFor(filePath, told: told),
-    );
-    final mediaToStore = carry.mediaToStore;
+    final saving = (namedAfter: filePath, bindsHere: true, told: told);
     // 🚨A Save As is「writing somewhere else」and nothing more subtle: the
     // target is not the file this session has been saving to. 유저
     // 2026-08-31 asked for it to be a full write every time — 「기존 파일에
@@ -1090,19 +1119,12 @@ class ProjectFileDoor {
     // 2026-09-11). ⛔Not by what the path is:「provider item or not」was the
     // first draft and it was two rules for one write (유저 2026-09-13); a
     // local file pays nothing for coordination, so nothing is asked.
+    _Saved saved;
     if (FolderPicker.hasFileCoordinator) {
-      celsLostToAMissingFile = await _saveCoordinated(
-        filePath,
-        carry,
-        rewriteWhole: saveAs,
-      );
+      saved = await _saveCoordinated(filePath, saving, rewriteWhole: saveAs);
     } else {
       try {
-        celsLostToAMissingFile = await _saveArchive(
-          filePath,
-          carry,
-          rewriteWhole: saveAs,
-        );
+        saved = await _saveArchive(filePath, saving, rewriteWhole: saveAs);
       } on FileSystemException catch (refusal) {
         // A scoped platform WITHOUT a coordinator (Android) still reaches
         // the staging road, where the coordinated replace answers false
@@ -1117,20 +1139,17 @@ class ProjectFileDoor {
         if (refusal is SaveNotSwappedIn) {
           leftBehind.add(refusal.archive);
         }
-        celsLostToAMissingFile = await _saveViaCoordinatedReplace(
-          filePath,
-          carry,
-        );
+        saved = await _saveViaCoordinatedReplace(filePath, saving);
       }
     }
+    final (:lost, :carry) = saved;
+    celsLostToAMissingFile = lost;
     // 🚨The save ABSORBED the staged bytes, so the staged copy stops being
     // anything — 유저 08-27: 「사본 남으면 진짜 용서안할게」. Retired HERE
     // rather than on close or on import-undo, because this is the one
     // moment the bytes provably live somewhere else. The save's own step,
     // so it stays here rather than joining the binding below.
-    for (final carry in mediaToStore.keys) {
-      _staging.retire(carry);
-    }
+    carry.mediaToStore.keys.forEach(_staging.retire);
     // And the room's copy of a font goes the same way, for the same
     // sentence: one a save took out of the file and an undo brought back is
     // in the file again, and the copy that waited for that undo is a second
@@ -1139,7 +1158,7 @@ class ProjectFileDoor {
     final left = _file.path;
     _file.bindToSavedFile(
       filePath,
-      mediaInFile: {...mediaEntryNamesFor(mediaToStore).values},
+      mediaInFile: {...mediaEntryNamesFor(carry.mediaToStore).values},
       fontsInFile: carry.fonts.held,
       cleanAsOf: cleanAsOf,
     );

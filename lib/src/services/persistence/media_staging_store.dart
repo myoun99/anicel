@@ -98,6 +98,13 @@ class MediaStagingStore {
   String get directoryPath =>
       _injected ?? '${defaultDirectory().replaceAll(r'\', '/')}/$_namespace';
 
+  /// This store as it stands, for a worker to look in ([findNamed]): the
+  /// same folder — a run's room is found by the run, and a worker is none —
+  /// and the copies that are only waiting on a reader.
+  MediaStagingStore asItStands() =>
+      MediaStagingStore(directoryPath: directoryPath)
+        .._retireWhenLetGo.addAll(_retireWhenLetGo);
+
   final String? _injected;
 
   final String _namespace = 'm${_namespaces++}';

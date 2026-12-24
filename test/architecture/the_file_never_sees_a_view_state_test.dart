@@ -87,11 +87,18 @@ void main() {
   });
 
   test('and the carry is made of the project as the file has it', () {
+    // Twice: what the save carries is asked of it, and it is what the write
+    // is handed once that is found.
     expect(
       RegExp(
-        r'_SaveCarry _carryFor\([^)]*\) \{\s*'
-        r'final saved = _solo\.projectAsSaved;',
-      ).hasMatch(File(door).readAsStringSync()),
+        r'Future<_SaveCarry> _carryFor\([^)]*\) async \{\s*'
+        r'while \(true\) \{\s*'
+        r'final asked = _file\.asksToCarry\(_solo\.projectAsSaved\);'
+        r'[\s\S]*?\n      final saved = _solo\.projectAsSaved;'
+        r'[\s\S]*?\n        project: saved\.name == name \? saved : ',
+      ).hasMatch(
+        File(door).readAsStringSync().replaceAll('\r\n', '\n'),
+      ),
       isTrue,
       reason:
           'VisibilitySolo.projectAsSaved is what knows the eyes from '

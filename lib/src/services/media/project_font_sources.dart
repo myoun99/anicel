@@ -63,7 +63,10 @@ class ProjectFontsToStore {
 /// looked for and not let go of: such a font is in the project's list and
 /// nowhere else. (The list itself is not set right: `Project.fonts`.)
 Iterable<ProjectFontFile> projectFontsKept(Project project) =>
-    project.fonts.where((font) => isFontLibraryFileName(font.carriedAs));
+    _kept(project.fonts);
+
+Iterable<ProjectFontFile> _kept(Iterable<ProjectFontFile> fonts) =>
+    fonts.where((font) => isFontLibraryFileName(font.carriedAs));
 
 /// The archive entry names [project] may hold of its fonts — what
 /// [ProjectFontsToStore.held] is, and what the session remembers a file
@@ -113,27 +116,27 @@ MediaByteSource? storedFontBytesFor(
   return onDevice == null ? null : MediaFileBytes(onDevice);
 }
 
-/// What a save of [project] onto — or away from — the file at
-/// [projectFilePath] should do about its fonts ([storedFontBytesFor] for
-/// each).
+/// What a save of a project carrying [fonts], onto — or away from — the
+/// file [projectFile] reads, should do about them ([storedFontBytesFor]
+/// for each).
 ///
 /// ⚠️Resolved fresh at every save, like the media sources: the archive
 /// half is a byte range, and offsets belong to one layout.
 ProjectFontsToStore projectFontSources({
-  required Project project,
+  required List<ProjectFontFile> fonts,
   required ProjectFileAsRead? Function() projectFile,
   required MediaStagingStore? staging,
   required String? Function(String file) deviceFontFile,
 }) {
-  final fonts = projectFontsKept(project).toList();
-  if (fonts.isEmpty) {
+  final kept = _kept(fonts).toList();
+  if (kept.isEmpty) {
     return const ProjectFontsToStore.none();
   }
   final archive = projectFile();
   return ProjectFontsToStore(
-    held: {for (final font in fonts) anicelFontEntryName(font.carriedAs)},
+    held: {for (final font in kept) anicelFontEntryName(font.carriedAs)},
     entries: {
-      for (final font in fonts)
+      for (final font in kept)
         anicelFontEntryName(font.carriedAs): ?storedFontBytesFor(
           font.carriedAs,
           projectFile: archive,

@@ -22,6 +22,8 @@ import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:anicel/src/services/persistence/worker_file_reads.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_project_showing_its_cels.dart';
@@ -151,6 +153,33 @@ void main() {
   }
 
   group('a save', () {
+    test('🚨of a session writes the project as it is once that is out: what '
+        'was changed while it waited is in the file with its pictures',
+        () async {
+      final path = await openedOverAHole();
+      final tile = await aTileTaken('f1');
+      drawnOnWhileTheFileIsSlow('f1');
+      final session = EditorSessionManager(initialProject: project);
+      addTearDown(session.dispose);
+      var over = false;
+
+      final saving = session.projectDoor
+          .saveProjectToFile(path, asked: SaveAsked.byAPerson)
+          .whenComplete(() => over = true);
+
+      expect(await comesMeanwhile(() => over), isFalse);
+      session.cutVerbs.createCut();
+      theFileAnswers.complete();
+      await saving;
+      await reads(tile, 2);
+
+      final written = (await service.open(filePath: path)).project;
+      expect(
+        written.tracks.first.cuts,
+        hasLength(project.tracks.first.cuts.length + 1),
+      );
+    });
+
     test('🚨begins once what an edit left on its way out of the file is out — '
         'what it writes goes where the old copies lie, and asks nobody',
         () async {
@@ -398,13 +427,13 @@ void main() {
     final tile = await aTileTaken('f');
     drawnOnWhileTheFileIsSlow('f');
 
-    AnicelFileService.sweepStaleSaveTemps(project);
+    await AnicelFileService.sweepStaleSaveTemps(project);
     expect(stray.existsSync(), isTrue);
 
     theFileAnswers.complete();
     await reads(tile, 4);
     OpenProjectFile.instance.releaseAll();
-    AnicelFileService.sweepStaleSaveTemps(project);
+    await AnicelFileService.sweepStaleSaveTemps(project);
     expect(stray.existsSync(), isFalse);
   });
 }

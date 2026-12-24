@@ -843,15 +843,15 @@ class AnicelFileService {
     }
 
     /// How every save ends, whichever way it wrote: the lost refs go, the
-    /// file the refs now point into is HELD ([OpenProjectFile.hold] — a full
-    /// save's rename had to let go of it), and an archive waiting to go
+    /// file the refs now point into is HELD ([OpenProjectFile.holdApart] — a
+    /// full save's rename had to let go of it), and an archive waiting to go
     /// that nothing reads any more is retired ([retireWhenUnread]).
-    Map<BrushFrameKey, CelKeptIn> settle(
+    Future<Map<BrushFrameKey, CelKeptIn>> settle(
       Map<BrushFrameKey, CelKeptIn> lostKeys,
-    ) {
+    ) async {
       forgetEach(lostKeys.keys);
       if (adoptRefs) {
-        OpenProjectFile.instance.hold(filePath);
+        await OpenProjectFile.instance.holdApart(filePath);
       }
       _retireUnread();
       return lostKeys;
@@ -1045,7 +1045,7 @@ class AnicelFileService {
         if (appended != null) {
           onWrote?.call(appended.wrote);
           adoptEach(appended.refs, left: left);
-          return settle(lost(appended.refs, wrote: written, left: left));
+          return await settle(lost(appended.refs, wrote: written, left: left));
         }
         // A torn tail, refs the file does not back, or somebody else's
         // archive → the whole write below.
@@ -1069,7 +1069,10 @@ class AnicelFileService {
         parkOf: parkOf,
       );
       adoptEach(adopted, left: notHere);
-      return settle(lost(adopted, left: notHere));
+      if (onFullWriteLeftAt == null) {
+        await sweepStaleSaveTemps(filePath);
+      }
+      return await settle(lost(adopted, left: notHere));
     } finally {
       parksLetGo = true;
       for (final letGo in letGoOfParks) {
@@ -1999,7 +2002,6 @@ class AnicelFileService {
     } on FileSystemException catch (error) {
       throw SaveNotSwappedIn(archive: tempPath, error: error);
     }
-    sweepStaleSaveTemps(filePath);
     return refs;
   }
 
@@ -2065,21 +2067,38 @@ class AnicelFileService {
   /// (`replaceProjectFileCoordinated`). One a cel's bytes are on their way
   /// out of still ([BrushFrameStore.comingOutOf]) is the NEXT whole write's
   /// stray, not this one's.
-  static void sweepStaleSaveTemps(String filePath) {
+  ///
+  /// The folder is the user's, a cloud's as likely as not: a worker lists it
+  /// and takes the strays, and this thread only says which.
+  static Future<void> sweepStaleSaveTemps(String filePath) async {
     try {
-      final prefix = '${filePath.replaceAll('\\', '/')}.tmp-';
-      for (final entity in File(filePath).parent.listSync()) {
-        final path = entity.path.replaceAll('\\', '/');
-        if (entity is File &&
-            path.startsWith(prefix) &&
-            BrushFrameStore.comingOutOf(path) == null) {
-          entity.deleteSync();
-        }
+      final strays = [
+        for (final stray in await onAWorker(_straysBeside(filePath)))
+          if (BrushFrameStore.comingOutOf(stray) == null) stray,
+      ];
+      if (strays.isNotEmpty) {
+        await onAWorker(_deleting(strays));
       }
     } on Object {
       // Housekeeping never fails a save.
     }
   }
+
+  static List<String> Function() _straysBeside(String filePath) => () {
+    final prefix = '${filePath.replaceAll('\\', '/')}.tmp-';
+    return [
+      for (final entity in File(filePath).parent.listSync())
+        if (entity.path.replaceAll('\\', '/') case final path
+            when entity is File && path.startsWith(prefix))
+          path,
+    ];
+  };
+
+  static void Function() _deleting(List<String> paths) => () {
+    for (final path in paths) {
+      File(path).deleteSync();
+    }
+  };
 
   /// The archive write itself, off the UI isolate. Returns only the refs —
   /// the bytes never cross the port.

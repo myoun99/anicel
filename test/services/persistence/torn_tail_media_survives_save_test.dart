@@ -20,6 +20,8 @@ import 'package:anicel/src/services/media/project_media_sources.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/project_lookup.dart'
+    show projectMediaCarries;
 import '../../helpers/temp_dir.dart';
 
 /// The heal save must not be the destroyer.
@@ -112,7 +114,7 @@ void main() {
     // The save-side resolution must still find the bytes — the walk
     // recovers what the tail no longer names.
     final sources = projectMediaSources(
-      project: project,
+      carries: projectMediaCarries(project),
       projectFile: () => projectFileAsRead(path),
       mediaInFile: {...mediaEntryNames.values},
     );
@@ -171,7 +173,7 @@ void main() {
 
     expect(
       () => projectMediaSources(
-        project: project,
+        carries: projectMediaCarries(project),
         projectFile: () => projectFileAsRead(archivePath),
         mediaInFile: {
           ...mediaEntryNamesFor({carry: MediaFileBytes(audioPath)}).values,

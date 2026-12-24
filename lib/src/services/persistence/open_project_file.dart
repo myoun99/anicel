@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../core/on_a_worker.dart';
 import '../../native/app_file.dart';
 import 'same_file.dart';
 
@@ -153,6 +154,7 @@ class OpenProjectFile {
   /// and the protection would be off during exactly the window a save
   /// takes — and, with a project per tab, off for every OTHER tab's file.
   void releaseFor(String path) {
+    _beingOpened.removeWhere((opening) => namesTheSameFile(opening, path));
     final held = _heldAs(path);
     if (held != null) {
       _close(_handles.remove(held)!);
@@ -178,6 +180,48 @@ class OpenProjectFile {
       // Nothing at [path] to hold.
     }
   }
+
+  /// [hold], with this thread waiting for no disk: a worker opens it — how a
+  /// save takes the file it has just written.
+  ///
+  /// 🚨card a-save-asks-the-drive-on-the-screens-thread-as-it-begins (유저
+  /// 2026-12-24's halts, two of the seven): a cloud drive's app holds every
+  /// read of a file it is taking up, 3–5 s at a time, and a save opened and
+  /// read its file on the thread that draws.
+  ///
+  /// ⚠️Let go of before the worker answers ([releaseFor]), it is not held:
+  /// what let go was about to have it replaced, and a handle that came
+  /// after would stand in its way. Opened by a read meanwhile, that one
+  /// stays.
+  Future<void> holdApart(String path) async {
+    if (_heldAs(path) != null) {
+      return;
+    }
+    _beingOpened.add(path);
+    final given = await onAWorker(_openedApart(path));
+    final wanted = _beingOpened.remove(path);
+    if (given == null) {
+      return; // Nothing at [path] to hold.
+    }
+    final opened = AppFile.handedOver(given);
+    if (!wanted || _heldAs(path) != null) {
+      _close(opened);
+      return;
+    }
+    debugOpens += 1;
+    _handles[path] = opened;
+  }
+
+  /// What a worker is opening for [holdApart] and nobody has let go of.
+  final Set<String> _beingOpened = {};
+
+  static AppFileElsewhere? Function() _openedApart(String path) => () {
+    try {
+      return AppFile.openSync(path).handOver();
+    } on FileSystemException {
+      return null;
+    }
+  };
 
   /// Whether [path] is held and has lost its NAME — deleted or moved by
   /// someone else while our descriptor still reads it. POSIX only: Windows

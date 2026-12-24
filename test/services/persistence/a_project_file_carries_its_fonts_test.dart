@@ -245,7 +245,7 @@ void main() {
     /// saved.
     ProjectFontsToStore heldInTheFile(String path, Project project) =>
         projectFontSources(
-          project: project,
+          fonts: project.fonts,
           projectFile: () => projectFileAsRead(path),
           staging: null,
           deviceFontFile: (file) => null,
@@ -452,7 +452,7 @@ void main() {
       final project = carrying([registered(sansName)]);
 
       final sources = projectFontSources(
-        project: project,
+        fonts: project.fonts,
         projectFile: () => null,
         staging: null,
         deviceFontFile: (file) => null,
@@ -476,7 +476,7 @@ void main() {
 
     test('a project that carries none is handed nothing to hold', () {
       final sources = projectFontSources(
-        project: carrying(const []),
+        fonts: const [],
         projectFile: () => null,
         staging: null,
         deviceFontFile: (file) => fail('nothing to ask about'),
@@ -493,7 +493,7 @@ void main() {
       final asked = <String>[];
 
       final sources = projectFontSources(
-        project: carrying([registered(sansName), registered(serifName)]),
+        fonts: carrying([registered(sansName), registered(serifName)]).fonts,
         projectFile: () => null,
         staging: null,
         deviceFontFile: (file) {
@@ -526,7 +526,7 @@ void main() {
       );
 
       final sources = projectFontSources(
-        project: project,
+        fonts: project.fonts,
         projectFile: () => projectFileAsRead(s.path),
         staging: roomKeeping(sansName, List.filled(40, 3)),
         deviceFontFile: (file) => deviceFont('second.ttf', 31000, 9),
@@ -542,7 +542,7 @@ void main() {
         'save took out of the file, back in the list after an undo, is '
         'read from where that save left it', () {
       final sources = projectFontSources(
-        project: carrying([registered(sansName)]),
+        fonts: carrying([registered(sansName)]).fonts,
         projectFile: () => null,
         staging: roomKeeping(sansName, List.filled(40, 3)),
         deviceFontFile: (file) => deviceFont('second.ttf', 31000, 9),
@@ -571,10 +571,10 @@ void main() {
         final asked = <String>[];
 
         final sources = projectFontSources(
-          project: carrying([
+          fonts: [
             for (final name in unsafe) registered(name),
             registered(sansName),
-          ]),
+          ],
           projectFile: () => null,
           staging: roomKeeping(sansName, List.filled(40, 3)),
           deviceFontFile: (file) {

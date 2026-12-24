@@ -121,7 +121,14 @@ abstract final class WorkerFileReads {
   /// ([onAWorker]) into a block the caller gives back ([ReadBlock]) — or
   /// what the read threw: no file there, no leave to open it. Fewer where
   /// the file ends first.
-  static Future<ReadBlock> read(String path, int offset, int length) async {
+  static Future<ReadBlock> read(String path, int offset, int length) =>
+      run(path, _reading(path, offset, length));
+
+  /// [job] — whatever reads [path] and closes it again — on a worker, a read
+  /// of [path] like any other to who puts another file in its place
+  /// ([replacing]): what the file's directory says, asked while the app goes
+  /// on (`ProjectFile`).
+  static Future<T> run<T>(String path, T Function() job) async {
     // Asked again after each wait: another replace may have begun.
     var replaced = _replacingOf(path);
     while (replaced != null) {
@@ -134,7 +141,7 @@ abstract final class WorkerFileReads {
     final flight = (path: path, ended: ended.future);
     _inFlight.add(flight);
     try {
-      return await onAWorker(_reading(path, offset, length));
+      return await onAWorker(job);
     } finally {
       _inFlight.remove(flight);
       ended.complete();

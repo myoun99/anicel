@@ -36,18 +36,19 @@ Future<void> replaceProjectFileCoordinated({
   required String to,
   required List<BrushFrameStore> stores,
 }) async {
+  // [from] is held through the swap, which moves it from under its name: a
+  // cel drawn on while the platform is asked reads its bytes through that
+  // ([OpenProjectFile.again]).
+  await OpenProjectFile.instance.holdApart(from);
   // What is on its way out of either is out first
-  // ([BrushFrameStore.comingOutOf]). [from] is held through the swap, which
-  // moves it from under its name: a cel drawn on while the platform is
-  // asked reads its bytes through that ([OpenProjectFile.again]).
+  // ([BrushFrameStore.comingOutOf]) — asked last, so nothing waits between
+  // its answer and the swap.
   Future<void>? comingOut() =>
       BrushFrameStore.comingOutOf(from) ?? BrushFrameStore.comingOutOf(to);
   for (var out = comingOut(); out != null; out = comingOut()) {
     await out;
   }
-  OpenProjectFile.instance
-    ..hold(from)
-    ..releaseFor(to);
+  OpenProjectFile.instance.releaseFor(to);
   final replaced = await FolderPicker.replaceFileCoordinated(
     sourcePath: from,
     destinationPath: to,
@@ -70,9 +71,9 @@ Future<void> replaceProjectFileCoordinated({
   }
   OpenProjectFile.instance.releaseFor(from);
   // The refs read from [to] now — held, as after every adopting save
-  // ([OpenProjectFile.hold]).
-  OpenProjectFile.instance.hold(to);
+  // ([OpenProjectFile.holdApart]).
+  await OpenProjectFile.instance.holdApart(to);
   // The direct road sweeps its strays after every whole write; so does
   // this one, [from] among them where the platform copied it.
-  AnicelFileService.sweepStaleSaveTemps(to);
+  await AnicelFileService.sweepStaleSaveTemps(to);
 }

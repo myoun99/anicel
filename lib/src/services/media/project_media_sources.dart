@@ -5,11 +5,9 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 
 import '../../models/media_asset.dart' show MediaCarry, mediaCarryName;
-import '../../models/project.dart';
 import '../audio/wav16_header.dart';
 import '../persistence/anicel_incremental_writer.dart';
 import '../persistence/anicel_project_archive.dart';
-import '../project_lookup.dart';
 import '../persistence/media_blob_codec.dart';
 import '../persistence/media_staging_store.dart';
 import 'media_byte_source.dart';
@@ -211,8 +209,8 @@ ProjectFileAsRead? projectFileAsRead(String? path) {
 @visibleForTesting
 int debugLayoutReadsOnThisIsolate = 0;
 
-/// Where each piece of media the project should CARRY can be read from
-/// right now.
+/// Where each piece of media the project should CARRY — [carries],
+/// `projectMediaCarries` of it — can be read from right now.
 ///
 /// The answer moves. An asset just imported is a file on disk; the same
 /// asset after one save is a range inside the `.anicel`; and during a
@@ -235,20 +233,19 @@ int debugLayoutReadsOnThisIsolate = 0;
 /// ([anicelMediaEntryName]), and [mediaInFile] is the entries the project
 /// file is known to hold.
 Map<MediaCarry, MediaByteSource> projectMediaSources({
-  required Project project,
+  required Set<MediaCarry> carries,
   required ProjectFileAsRead? Function() projectFile,
   required Set<String> mediaInFile,
   MediaStagingStore? staging,
 }) {
-  final wanted = projectMediaCarries(project);
-  if (wanted.isEmpty) {
+  if (carries.isEmpty) {
     return const {};
   }
   // The archive as it reads now, read once for the whole walk — and not at
   // all for a project that carries nothing.
   final archive = projectFile();
   final sources = <MediaCarry, MediaByteSource>{};
-  for (final carry in wanted) {
+  for (final carry in carries) {
     final (:stored, :at) = storedMediaBytesFor(
       carry,
       layout: archive?.layout,
@@ -303,8 +300,8 @@ Map<MediaCarry, MediaByteSource> projectMediaSources({
 /// here; it is the pipeline that validates the fingerprint on read and
 /// rebuilds. Deciding that twice is how two answers drift apart.
 ///
-/// ⛔**CARRIED MEDIA ONLY**, which is why this walks
-/// [projectMediaCarries] rather than every audio path the project
+/// ⛔**CARRIED MEDIA ONLY**, which is why this walks [carries]
+/// (`projectMediaCarries`) rather than every audio path the project
 /// touches. A conform IS the audio — decoded, but every sample of it — so
 /// carrying the conform of a REFERENCED sound would put that sound inside
 /// the project after the user said to leave it linked. That the copy
@@ -317,7 +314,7 @@ Map<MediaCarry, MediaByteSource> projectMediaSources({
 /// samples again. A sound with no bytes to read keeps its conform — then
 /// the conform may be the only copy of it the project has.
 ProjectConforms projectConformSources({
-  required Project project,
+  required Set<MediaCarry> carries,
   required String? Function(String poolPath) conformBasePathFor,
   required Map<MediaCarry, MediaByteSource> sounds,
   required int sampleRate,
@@ -334,7 +331,6 @@ ProjectConforms projectConformSources({
     ),
     null => true,
   };
-  final carries = projectMediaCarries(project);
   if (carries.isEmpty) {
     return const ProjectConforms.none();
   }
