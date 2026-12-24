@@ -86,10 +86,7 @@ void main() {
     final cells = document.columns[cameraColumnOf(document)].cells;
 
     expect(
-      {
-        for (var row = 0; row < 24; row += 1)
-          if (cells[row].label case final word?) row: word,
-      },
+      {for (var row = 0; row < 24; row += 1) row: ?cells[row].label},
       {for (var row = 8; row < 18; row += 1) row: 'PAN'},
     );
     expect(
