@@ -98,6 +98,27 @@ void main() {
     expect((run.alikeTo(1), run.alikeTo(3)), (3, 4));
   });
 
+  test('a frame read past ones not read yet is no part of the stretch before '
+      'them, whatever it shows', () {
+    // Frames 0 to 2 show a's first, 3 its fifth, and 4 its first again.
+    final run = frames((frame) => [picture(a, frame == 3 ? 5 : 0)]);
+    run.at(0);
+    run.at(4);
+    expect((run.alikeTo(0), run.alikeTo(4)), (1, 5));
+    expect(run.at(3).single, picture(a, 5));
+  });
+
+  test('a walk that goes back and on again is answered for the frame it '
+      'asks', () {
+    final run = frames(film);
+    for (var at = 0; at < 9; at += 1) {
+      run.at(at);
+    }
+    for (final at in [0, 8, 2, 7, 6, 1]) {
+      expect(run.at(at).single, film(at).single, reason: '$at');
+    }
+  });
+
   test('a picture that differs in any of what names it is another', () {
     for (final other in [
       picture(b, 0),

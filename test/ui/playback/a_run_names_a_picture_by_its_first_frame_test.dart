@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -156,6 +157,26 @@ void main() {
 
     expect(names(demand, 0, 12).shown, List.filled(12, 0));
     expect(names(demand, 0, 12).tags, spoken);
+    expect(
+      demand.picturesAt(3)!.map((picture) => picture.paintPaper),
+      [true, false],
+      reason: 'the cut on its paper, and what is spoken over it',
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨a frame on the runway past what the film shows of its cut '
+      'names its tags by itself: it holds the cut\'s last', (tester) async {
+    final s = EditorSessionManager(initialProject: film());
+    addTearDown(s.dispose);
+    final held = s.repository.requireProject().tracks.first.cuts.first;
+    int from(int frame) => s.seEntries.nameTagsAlikeFrom(held, frame);
+    expect([for (final at in [8, 9, 11]) from(at)], [4, 9, 9]);
+    s.transitions.updateTransitionInstructions({
+      9: const InstructionEvent(instructionId: 'ol', length: 6),
+    });
+    expect(from(14), 9, reason: 'the last the O.L shows of it');
+    expect(from(15), 15);
     await tester.pumpAndSettle();
   });
 

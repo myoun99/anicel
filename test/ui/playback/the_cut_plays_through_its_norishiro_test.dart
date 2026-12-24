@@ -29,6 +29,8 @@ void main() {
   const leaving = CutId('a');
   const arriving = CutId('b');
 
+  /// A cel a frame, its のりしろ's too: a run names a picture by the first
+  /// frame that shows it, so each frame here is one of its own.
   Cut cut(CutId id) => Cut(
     id: id,
     name: id.value,
@@ -39,10 +41,15 @@ void main() {
         id: LayerId('row-${id.value}'),
         name: 'A',
         frames: [
-          Frame(id: FrameId('cel-${id.value}'), duration: 1),
+          for (var frame = 0; frame < 30; frame += 1)
+            Frame(id: FrameId('cel-${id.value}-$frame'), duration: 1),
         ],
         timeline: {
-          0: TimelineExposure.drawing(FrameId('cel-${id.value}'), length: 24),
+          for (var frame = 0; frame < 30; frame += 1)
+            frame: TimelineExposure.drawing(
+              FrameId('cel-${id.value}-$frame'),
+              length: 1,
+            ),
         },
       ),
     ],

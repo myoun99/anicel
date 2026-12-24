@@ -13,6 +13,9 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/playback/still_stretches.dart';
 
+import '../../helpers/a_plugin_that_shifts.dart'
+    show shiftingFxPluginDescription;
+
 /// Where a cut's rows — or a track's — may show another thing than at the
 /// frame before (card a-long-films-conte-play-stands-still-as-the-window-is-
 /// let-go-past): each block's start and end, and every frame where a row
@@ -102,6 +105,13 @@ void main() {
         mediaReference: shown('a.png', fx: pose),
       ),
       'its file a movie': row('m', {0: 9}, mediaReference: shown('a.mp4')),
+      'a plug-in on it, which is told the moment': row('m', {0: 9}, effects: [
+        LayerEffect.defaults(
+          id: const EffectId('shift'),
+          kind: EffectKind.plugin,
+          plugin: shiftingFxPluginDescription,
+        ),
+      ]),
       'its name tag keyed': row(
         'm',
         {0: 9},

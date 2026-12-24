@@ -16,7 +16,8 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart'
-    show FrameGhosts;
+    show FrameGhosts, PlayingDemand;
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/services/step_aside.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
@@ -224,6 +225,46 @@ void main() {
     s.warmActiveCut();
     expect(budget.isReadAhead(bytes: 5, from: 0), isFalse, reason: 'an edit');
   });
+
+  test('🚨a walk that starts farther on is read as far again: what comes '
+      'before its first picture weighs nothing', () async {
+    final s = session(inked: true);
+    addTearDown(s.dispose);
+    final budget = budgetOf(s)..debugSetPlaybackCacheBudgetBytes(50);
+    await budget.readAhead(bytes: 10, from: 0, aside: () async => true);
+    expect(budget.isReadAhead(bytes: 10, from: 0), isTrue);
+    expect(budget.isReadAhead(bytes: 10, from: 5), isFalse);
+  });
+
+  test('🚨a walk reads a stretch of frames that show the same by its first '
+      'alone', () async {
+    final s = session(inked: true);
+    addTearDown(s.dispose);
+    final asked = <int>[];
+    final held = PlayingDemand(
+      lap: const PlaybackLap.whole(frames),
+      loops: () => true,
+      playhead: () => 0,
+      picturesOf: (frame) {
+        asked.add(frame);
+        return [(
+          cut: s.requireActiveCut,
+          frameIndex: frame ~/ 6 * 6,
+          paintPaper: true,
+          ghosts: FrameGhosts.none,
+        )];
+      },
+      alikeTo: (frame) => (frame ~/ 6 + 1) * 6,
+      playlistFrameOf: (cutId, frameIndex) => frameIndex,
+    );
+    expect(
+      picturesOf(s).windowOf(held, room: 1000, toComeWeighs: 10),
+      isNull,
+      reason: '⛔premise: the room holds every step',
+    );
+    expect(asked, [0, 6, 12, 18]);
+  });
+
 
   test('a room no walk follows has nothing to read', () async {
     final s = session(inked: true);

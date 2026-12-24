@@ -1826,9 +1826,6 @@ class FramePictures implements PlaybackPictures {
     required int room,
     required ({int bytes, int from}) toCome,
   }) {
-    if (_readUnder() == null) {
-      return true; // Nothing read is kept.
-    }
     final signed = _keysSigned;
     TurnOfWork? turn;
     return _Walk(
