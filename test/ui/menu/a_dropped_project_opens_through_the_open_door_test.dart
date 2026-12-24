@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'dart:io';
 
@@ -43,12 +44,12 @@ void main() {
     // it: the others left theirs in the temp (2026-10-08).
     deleteAfterSessionEnds(folder);
     AppRecent.projects.value = const RecentProjects();
-    RecentProjectsStore().save(const RecentProjects());
+    unawaited(RecentProjectsStore().save(const RecentProjects()));
   });
 
   tearDown(() {
     AppRecent.projects.value = const RecentProjects();
-    RecentProjectsStore().save(const RecentProjects());
+    unawaited(RecentProjectsStore().save(const RecentProjects()));
   });
 
   String spelled(String path) => path.replaceAll(r'\', '/');

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -80,7 +81,7 @@ void main() {
     FolderPicker.debugFilePicker = null;
     ProviderDocuments.debugReset();
     AppRecent.projects.value = const RecentProjects();
-    RecentProjectsStore().save(const RecentProjects());
+    unawaited(RecentProjectsStore().save(const RecentProjects()));
   });
 
   String spelled(String path) => path.replaceAll(r'\', '/');
@@ -287,7 +288,7 @@ void main() {
       RecentProject(path: drive.uri, displayName: 'Cut.anicel'),
     );
     AppRecent.projects.value = seeded;
-    RecentProjectsStore().save(seeded);
+    unawaited(RecentProjectsStore().save(seeded));
     final projects = await pumpApp(tester);
 
     await tapKey(tester, 'top-strip-project-button');

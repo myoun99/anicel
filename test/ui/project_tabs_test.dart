@@ -364,10 +364,10 @@ void main() {
     File(path).writeAsStringSync('not an archive');
     final seeded = const RecentProjects().withOpened(RecentProject(path: path));
     AppRecent.projects.value = seeded;
-    RecentProjectsStore().save(seeded);
+    unawaited(RecentProjectsStore().save(seeded));
     addTearDown(() {
       AppRecent.projects.value = const RecentProjects();
-      RecentProjectsStore().save(const RecentProjects());
+      unawaited(RecentProjectsStore().save(const RecentProjects()));
     });
     final projects = await pumpApp(tester);
     final only = projects.active;
@@ -840,6 +840,7 @@ void main() {
     expect(find.byKey(notice), findsNothing);
 
     await tapKey(tester, 'project-tab-0');
+    await settleAsync(tester, () => find.byKey(notice).evaluate().isNotEmpty);
     expect(find.byKey(notice), findsOneWidget);
   });
 }

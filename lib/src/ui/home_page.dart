@@ -70,6 +70,8 @@ import '../services/persistence/recent_projects.dart';
 import '../services/persistence/recent_projects_store.dart';
 import '../services/persistence/audio_sync_settings_store.dart';
 import '../services/persistence/usage_stats_store.dart';
+import '../services/persistence/versioned_settings_file.dart'
+    show settingsFilesLanded;
 import '../services/usage_stats/aptabase_client.dart';
 import '../services/persistence/autosave_clock.dart';
 import '../services/persistence/session_scratch.dart';
@@ -2287,12 +2289,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Whether the app may close ([_mayLeaveForGood]) — and when it may, its
   /// usage statistics' `app_away` written down first (I-70-Q11, 유저
   /// 2026-10-29: 「닫을때도 보내게」): a closing window may not live to
-  /// report the lifecycle's hidden.
+  /// report the lifecycle's hidden. And every setting changed is in its file
+  /// ([settingsFilesLanded]): one still on its way ends with the process.
   Future<bool> _closing() async {
     if (!await _mayLeaveForGood()) {
       return false;
     }
     await _appSettings.usageStats.reportAway();
+    await settingsFilesLanded();
     return true;
   }
 

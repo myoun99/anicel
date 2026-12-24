@@ -91,7 +91,7 @@ void main() {
   tearDown(() {
     debugHomesInstead = null;
     AppRecent.projects.value = const RecentProjects();
-    RecentProjectsStore().save(const RecentProjects());
+    unawaited(RecentProjectsStore().save(const RecentProjects()));
   });
 
   String spelled(String path) => path.replaceAll(r'\', '/');

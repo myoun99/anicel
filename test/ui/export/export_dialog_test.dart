@@ -63,6 +63,7 @@ import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/export_cels_board_probe.dart';
 import '../../helpers/export_preview_probe.dart';
 import '../../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
+import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import 'fake_ffmpeg_process.dart';
 import '../../helpers/temp_dir.dart';
@@ -2099,8 +2100,12 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(File(store.filePath).existsSync(), isTrue);
-      expect(File(store.filePath).readAsStringSync(), contains('p1'));
+      final file = File(store.filePath);
+      await settleAsync(
+        tester,
+        () => file.existsSync() && file.readAsStringSync().contains('p1'),
+      );
+      expect(file.readAsStringSync(), contains('p1'));
       final reloaded = await store.load();
       expect(reloaded?.presets.map((preset) => preset.name), ['p1']);
 

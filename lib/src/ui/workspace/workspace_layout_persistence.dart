@@ -61,7 +61,12 @@ class _WorkspaceLayoutPersistence {
   /// every field the reset puts back is one the save writes.
   bool layoutResetChanges() => jsonEncode(_layoutPayload()) != _factoryPayload;
 
-  Timer? _layoutSaveTimer;
+  /// The layout saved once a burst of changes — a drag's, a splitter's — is
+  /// over: persistence must never block or crash the editor.
+  late final _layoutSave = SettingsSavedAtRest(
+    const Duration(milliseconds: 800),
+    () async => _layoutStore?.save(_layoutPayload()),
+  );
 
   /// 워크스페이스 초기화: EVERYTHING the workspace remembers, back to the
   /// factory arrangement (the debounced save persists the reset like any
@@ -261,21 +266,15 @@ class _WorkspaceLayoutPersistence {
     }
   }
 
-  /// Debounced fire-and-forget save: layout changes come in bursts (drags,
-  /// splitter moves) and persistence must never block or crash the editor.
+  /// A change of what the layout file keeps, where there is one.
+  ///
+  /// 🪦Chained its writes here once — two in flight interleaved into a file
+  /// no restore could read (V rows' splitter test, 2026-09-26). Every
+  /// settings file's writes keep their order now ([saveVersionedSettings]).
   void scheduleLayoutSave() {
-    final store = _layoutStore;
-    if (store == null) {
-      return;
+    if (_layoutStore != null) {
+      _layoutSave.changed();
     }
-    _layoutSaveTimer?.cancel();
-    // 🪦Chained its writes here once — two in flight interleaved into a
-    // file no restore could read (V rows' splitter test, 2026-09-26). Every
-    // settings file's writes keep their order now ([saveVersionedSettings]).
-    _layoutSaveTimer = Timer(
-      const Duration(milliseconds: 800),
-      () => unawaited(store.save(_layoutPayload())),
-    );
   }
 
   /// Everything the layout file keeps, as it stands now.

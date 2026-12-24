@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'versioned_settings_file.dart';
 
 import 'app_support_path.dart';
@@ -9,9 +11,9 @@ import 'recent_projects.dart';
 /// Shaped after [AppExportSettingsStore] rather than the settings stores
 /// beside it, for the two reasons that store gives:
 ///
-/// - **Sync `dart:io`.** Async `File` futures stall under `testWidgets`'
-///   fake-async zone, and this list is read while BUILDING the File menu —
-///   widget code that widget tests drive directly.
+/// - **Read with sync `dart:io`.** Async `File` futures stall under
+///   `testWidgets`' fake-async zone, and this list is read while BUILDING
+///   the app — widget code that widget tests drive directly.
 /// - **Redirected under FLUTTER_TEST.** Tests reach this through the
 ///   production menu wiring, and a test that recorded an open would
 ///   otherwise write into the real user's recent list.
@@ -38,7 +40,7 @@ class RecentProjectsStore {
       ) ??
       const RecentProjects();
 
-  void save(RecentProjects projects) => saveVersionedSettingsSync(
+  Future<void> save(RecentProjects projects) => saveVersionedSettings(
     filePath: filePath,
     version: version,
     json: projects.toJson(),
@@ -56,7 +58,7 @@ void recordRecentProject(RecentProject project, {RecentProjectsStore? store}) {
     return;
   }
   AppRecent.projects.value = next;
-  (store ?? RecentProjectsStore()).save(next);
+  unawaited((store ?? RecentProjectsStore()).save(next));
 }
 
 /// [project] as the row the NEXT launch can open (PICK-7): a working copy
@@ -83,5 +85,5 @@ void storeRecentProjects(RecentProjects next, {RecentProjectsStore? store}) {
     return;
   }
   AppRecent.projects.value = next;
-  (store ?? RecentProjectsStore()).save(next);
+  unawaited((store ?? RecentProjectsStore()).save(next));
 }

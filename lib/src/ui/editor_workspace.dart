@@ -248,6 +248,8 @@ import '../services/persistence/folder_grant.dart'
 import '../services/persistence/photo_picker.dart';
 import '../services/persistence/session_scratch.dart' show SessionScratch;
 import '../services/persistence/settings_file.dart' show SettingsFile;
+import '../services/persistence/versioned_settings_file.dart'
+    show SettingsSavedAtRest;
 import '../services/persistence/app_export_settings.dart'
     show AppExport, AppExportSettings;
 import '../services/persistence/app_export_settings_store.dart';
@@ -2101,12 +2103,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _mediaPoolView.dispose();
     _stopwatch.dispose();
     _brushTool.removeListener(_brushPresets.followBrushTool);
-    // A pending debounce would write after the tree is gone; the values are
-    // in memory, so writing them NOW is both safe and the last chance.
-    if (_brushPresets._brushHandSettingsSave?.isActive ?? false) {
-      _brushPresets._brushHandSettingsSave!.cancel();
-      _brushPresets.saveHandSettings();
-    }
+    // A save still waiting would come after the tree is gone; the values are
+    // in memory, so saving them NOW is both safe and the last chance.
+    _brushPresets._handSettingsSave.saveNow();
     _brushKeys.detach();
     _brushGroups.dispose();
     _presetLibrary.dispose();
@@ -2156,7 +2155,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _brushValuesOnStrip.dispose();
     _floorPillBeside.dispose();
     _railToolsOnly.dispose();
-    _layoutPersistence._layoutSaveTimer?.cancel();
+    _layoutPersistence._layoutSave.forget();
     _layout.removeListener(_layoutPersistence.scheduleLayoutSave);
     _layout.extentRevision.removeListener(_layoutPersistence.scheduleLayoutSave);
     for (final extent in _railExtents.values) {

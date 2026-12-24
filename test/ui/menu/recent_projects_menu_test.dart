@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart' show XTypeGroup;
@@ -25,11 +26,11 @@ void main() {
   setUp(() {
     folder = Directory.systemTemp.createTempSync('qa_recent_menu_');
     AppRecent.projects.value = const RecentProjects();
-    RecentProjectsStore().save(const RecentProjects());
+    unawaited(RecentProjectsStore().save(const RecentProjects()));
   });
   tearDown(() {
     AppRecent.projects.value = const RecentProjects();
-    RecentProjectsStore().save(const RecentProjects());
+    unawaited(RecentProjectsStore().save(const RecentProjects()));
     FolderPicker.debugFolderPicker = null;
     FolderPicker.debugFilePicker = null;
     FolderPicker.debugBookmarkResolver = null;
@@ -43,7 +44,7 @@ void main() {
   /// file under FLUTTER_TEST, so this never touches the real list.
   void seed(RecentProjects projects) {
     AppRecent.projects.value = projects;
-    RecentProjectsStore().save(projects);
+    unawaited(RecentProjectsStore().save(projects));
   }
 
   String writeProject(String name) {

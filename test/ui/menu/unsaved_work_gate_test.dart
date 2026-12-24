@@ -351,10 +351,10 @@ void main() {
     );
     final seeded = const RecentProjects().withOpened(RecentProject(path: path));
     AppRecent.projects.value = seeded;
-    RecentProjectsStore().save(seeded);
+    unawaited(RecentProjectsStore().save(seeded));
     addTearDown(() {
       AppRecent.projects.value = const RecentProjects();
-      RecentProjectsStore().save(const RecentProjects());
+      unawaited(RecentProjectsStore().save(const RecentProjects()));
     });
     return path;
   }
