@@ -6,6 +6,7 @@
 use super::{Against, Colour, Op};
 use super::tests::{AS_IT_IS, blur, chained, held, pixels, tiles};
 use crate::kernels::effects::blur::Edge;
+use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::effects::{CAST_WORDS, GLOW_WORDS, cast_words};
 
@@ -65,7 +66,7 @@ fn a_picture_lies_over_what_it_casts() {
         (13, 10) => rgba(9, 9, 9, 255),
         _ => 0,
     };
-    let laid = Op::Glow { glow: PICTURE_OVER, against: Against::Back(1) };
+    let laid = Op::Laid { lays: Lays::Glow(PICTURE_OVER), against: Against::Back(1) };
     let out = held(&chained(tiles(picture), &[cast(WHOLE, 1, 0), laid]).expect("chain"));
     let at = |at| pixels().position(|pixel| pixel == at).map(|at| out[at]).expect("a pixel");
     assert_eq!(at((10, 10)), rgba(200, 100, 0, 255), "nothing casts on it");
@@ -77,7 +78,7 @@ fn a_picture_lies_over_what_it_casts() {
 
     // The half-clear pixel over its own shadow: 128 of 255, and half of
     // what that leaves of 128 more.
-    let own = Op::Glow { glow: PICTURE_OVER, against: Against::Back(1) };
+    let own = Op::Laid { lays: Lays::Glow(PICTURE_OVER), against: Against::Back(1) };
     let out = held(&chained(tiles(picture), &[cast(WHOLE, 0, 0), own]).expect("chain"));
     let at = pixels().position(|pixel| pixel == (12, 10)).map(|at| out[at]);
     assert_eq!(at, Some(rgba(153, 77, 80, 192)));

@@ -380,6 +380,20 @@ unsafe fn coloured(plan: *mut Planned, chain: u32, law: u32, words: &[u32]) -> i
     unsafe { gpu_engine_plan_chain_colour(plan, chain, law, words.as_ptr(), words.len() as u32) }
 }
 
+/// A law that lays added to chain `chain` of `plan`, with what the op
+/// `back` before was handed.
+///
+/// # Safety
+/// `plan` is live.
+unsafe fn laid(plan: *mut Planned, chain: u32, law: u32, words: &[u32], back: u32) -> i32 {
+    // SAFETY: see the function's contract; `words` holds its own count.
+    unsafe { gpu_engine_plan_chain_lays(plan, chain, law, words.as_ptr(), words.len() as u32, back) }
+}
+
+/// The laws that lay, by number (`Lays::named`).
+const GLOW: u32 = 0;
+const MATTE: u32 = 1;
+
 // Every call names a field of its op: a row keyed and a row chained, a
 // chain of every op — a lens blur among them reading a map drawn from
 // rows —, and a folder's close chained at a mix composite as the same
@@ -457,14 +471,14 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain_mosaic(plan, 1, repeat.as_ptr(), [70, 9].as_ptr(), 0), 0);
         assert_eq!(gpu_engine_plan_chain_mosaic(plan, 1, wide.as_ptr(), [90, 60].as_ptr(), 1), 0);
         assert_eq!(coloured(plan, 1, BRIGHT, &bright), 0);
-        assert_eq!(gpu_engine_plan_chain_glow(plan, 1, glow.as_ptr(), 2), 0);
+        assert_eq!(laid(plan, 1, GLOW, &glow, 2), 0);
         assert_eq!(coloured(plan, 1, GRADIENT, &gradient), 0);
         assert_eq!(coloured(plan, 1, NOISE, &[90, 20000, 1]), 0);
         assert_eq!(coloured(plan, 1, CAST, &cast), 0);
         assert_eq!(coloured(plan, 1, CHANGE, &change), 0);
         assert_eq!(coloured(plan, 1, TABLES, &tables), 0);
-        assert_eq!(gpu_engine_plan_chain_glow(plan, 1, over.as_ptr(), 1), 0);
-        assert_eq!(gpu_engine_plan_chain_matte(plan, 1, 12, 230, 1, 4), 0);
+        assert_eq!(laid(plan, 1, GLOW, &over, 1), 0);
+        assert_eq!(laid(plan, 1, MATTE, &[12, 230, 1], 4), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 0), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 7), -1, "a map the plan has not");
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 0, 0), -1, "a mix past whole");
@@ -542,7 +556,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             }),
             Op::Mosaic(Mosaic { paper: repeat, blocks: [70, 9], alone: false }),
             Op::Mosaic(Mosaic { paper: wide, blocks: [90, 60], alone: true }),
-            Op::Colour(Colour::Bright(bright)), Op::Glow { glow, against: Against::Back(2) },
+            Op::Colour(Colour::Bright(bright)), Op::Laid { lays: Lays::Glow(glow), against: Against::Back(2) },
             Op::Colour(Colour::Gradient(gradient_words(gradient).expect("a gradient"))),
             Op::Colour(Colour::Noise([90, 20000, 1])),
             Op::Colour(Colour::Cast(cast)), Op::Colour(Colour::Change(change_words(change).expect("a change"))),
@@ -550,8 +564,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 words: tables[..512].to_vec().try_into().expect("four tables"),
                 paper: [3, -2, 200, 90],
             })),
-            Op::Glow { glow: over, against: Against::Back(1) },
-            Op::Matte { between: [12, 230, 1], against: Against::Back(4) },
+            Op::Laid { lays: Lays::Glow(over), against: Against::Back(1) },
+            Op::Laid { lays: Lays::Matte([12, 230, 1]), against: Against::Back(4) },
             Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
@@ -681,19 +695,19 @@ fn what_a_chain_s_call_refuses_says_why() {
             assert!(last_error().contains(said), "{}", last_error());
         }
         assert_eq!(coloured(plan, 0, CHANGE, &named(change_of(0, [0; 4], [0; 5], [0; 8]))), 0);
-        for (low, high, back) in [(9, 9, 1), (9, 256, 1), (9, 10, 0)] {
-            assert_eq!(gpu_engine_plan_chain_matte(plan, 0, low, high, 0, back), -1);
-            assert!(last_error().contains("a matte"), "{}", last_error());
-        }
-        assert_eq!(gpu_engine_plan_chain_matte(plan, 1, 9, 10, 0, 1), -1);
-        assert!(last_error().contains("no effect chain 1"), "{}", last_error());
         let glow = [1, 1, 1, 0, 0, 0, 0, 0, 0, 1];
-        assert_eq!(gpu_engine_plan_chain_glow(plan, 0, glow.as_ptr(), 0), -1);
-        assert!(last_error().contains("no op's picture"), "{}", last_error());
-        assert_eq!(gpu_engine_plan_chain_glow(plan, 0, [0; 10].as_ptr(), 1), -1);
-        assert!(last_error().contains("a glow word"), "{}", last_error());
-        assert_eq!(gpu_engine_plan_chain_glow(plan, 1, glow.as_ptr(), 1), -1);
-        assert!(last_error().contains("no effect chain 1"), "{}", last_error());
+        for (chain, law, words, back, said) in [
+            (0, GLOW, &glow[..], 0, "no op's picture"),
+            (1, GLOW, &glow, 1, "no effect chain 1"),
+            (0, GLOW, &[0; 10], 1, "a glow of 10 words"),
+            (0, GLOW, &glow[1..], 1, "a glow of 9 words"),
+            (0, MATTE, &[9, 9, 0], 1, "a matte of 3 words"),
+            (0, MATTE, &[9, 256, 0], 1, "a matte of 3 words"),
+            (0, MATTE + 1, &glow, 1, "no law 2 that lays"),
+        ] {
+            assert_eq!(laid(plan, chain, law, words, back), -1, "{said}");
+            assert!(last_error().contains(said), "{}", last_error());
+        }
         let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0, 0);
         assert_eq!(lensed, -1);
         assert!(last_error().contains("no blur map 0"), "{}", last_error());

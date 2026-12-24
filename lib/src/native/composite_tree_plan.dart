@@ -1302,10 +1302,10 @@ class _TreePlan {
       [if (law.holdsThePaper) ..._paperWords, ...law.words],
     ),
 
-    PaintedChoke(:final choke) => (chain) => plan.chainMatte(
+    PaintedChoke(:final choke) => (chain) => plan.chainLays(
       chain,
-      low: choke.low,
-      high: choke.high,
+      GpuLaysLaw.matte,
+      [choke.low, choke.high, 0],
       back: 1,
     ),
     PaintedMatteAlone(:final matte) => (chain) {
@@ -1313,10 +1313,11 @@ class _TreePlan {
       plan.chainColour(chain, law, words);
     },
     PaintedCut(:final back) => (chain) =>
-        plan.chainMatte(chain, cuts: true, back: back),
+        plan.chainLays(chain, GpuLaysLaw.matte, const [0, 255, 1], back: back),
     PaintedGlow(:final operation, :final light, :final back) => (chain) =>
-        plan.chainGlow(
+        plan.chainLays(
           chain,
+          GpuLaysLaw.glow,
           [
             _operationOf(operation),
             ...light,

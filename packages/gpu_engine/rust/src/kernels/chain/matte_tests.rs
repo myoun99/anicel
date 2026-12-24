@@ -5,6 +5,7 @@
 
 use super::tests::{AS_IT_IS, chained, held, pixels, tiles};
 use super::{Against, Colour, Op};
+use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::effects::{MATTE_WORDS, cast_words, matte_words};
 
@@ -24,7 +25,7 @@ fn cast(share: u32, right: i32) -> Op<'static> {
 }
 
 fn matte(low: u32, high: u32, cuts: u32) -> Op<'static> {
-    Op::Matte { between: matte_words([low, high, cuts]).expect("two levels"), against: Against::Back(1) }
+    Op::Laid { lays: Lays::Matte(matte_words([low, high, cuts]).expect("two levels")), against: Against::Back(1) }
 }
 
 fn choke(low: u32, high: u32) -> Op<'static> {

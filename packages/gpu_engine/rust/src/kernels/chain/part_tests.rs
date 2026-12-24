@@ -15,6 +15,7 @@ use crate::kernels::composite::{Lent, TileSet, WHOLE};
 use crate::kernels::effects::blur::boxed::{BoxWay, Boxes};
 use crate::kernels::effects::blur::extreme::{ExtremeWay, Extremes};
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
+use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
@@ -183,24 +184,24 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
         ("a glow's".into(), vec![
             Op::Colour(Colour::Bright([0, 20000, 30000])),
             decal(near),
-            Op::Glow { glow: GLOW, against: back(2) },
+            Op::Laid { lays: Lays::Glow(GLOW), against: back(2) },
         ]),
         ("a shadow's".into(), vec![
             cast,
             decal(near),
-            Op::Glow { glow: GLOW, against: back(2) },
+            Op::Laid { lays: Lays::Glow(GLOW), against: back(2) },
         ]),
-        ("a choker's".into(), vec![decal(near), Op::Matte { between: [40, 200, 0], against: back(1) }]),
+        ("a choker's".into(), vec![decal(near), Op::Laid { lays: Lays::Matte([40, 200, 0]), against: back(1) }]),
         ("a feathered wipe's".into(), vec![
             Op::Colour(wipe(true)),
             decal(near),
-            Op::Matte { between: [0, 255, 1], against: back(2) },
+            Op::Laid { lays: Lays::Matte([0, 255, 1]), against: back(2) },
         ]),
         ("a wipe between two others".into(), vec![decal(near), Op::Colour(wipe(false)), decal(near)]),
         ("a softened light's".into(), vec![
             Op::Colour(band(true)),
             decal(near),
-            Op::Matte { between: [0, 255, 1], against: back(2) },
+            Op::Laid { lays: Lays::Matte([0, 255, 1]), against: back(2) },
         ]),
         ("a light between two others".into(), vec![decal(near), Op::Colour(band(false)), decal(near)]),
         ("one mixed with what the chain was handed".into(), vec![
@@ -217,7 +218,7 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
             matrix(),
             Op::Colour(Colour::Bright([0, 20000, 30000])),
             decal(near),
-            Op::Glow { glow: GLOW, against: back(2) },
+            Op::Laid { lays: Lays::Glow(GLOW), against: back(2) },
         ]),
     ];
     for edge in EDGES {
@@ -321,7 +322,7 @@ fn a_part_reads_as_far_as_its_ops_reach() {
     assert_eq!(read, [Some([199, 99, 211, 105]), Some([199, 99, 211, 105]), Some([197, 98, 213, 106])]);
     let cast = Op::Colour(Colour::Cast([0, WHOLE - 1, 137, -21i32 as u32]));
     assert_eq!(read_for(vec![cast.clone()], ask), (Some([63, 121, 73, 125]), (0, 0, 2, 1)));
-    let shadowed = Op::Glow { glow: GLOW, against: Against::Back(1) };
+    let shadowed = Op::Laid { lays: Lays::Glow(GLOW), against: Against::Back(1) };
     assert_eq!(read_for(vec![cast, shadowed], ask), (Some([63, 100, 210, 125]), (0, 0, 2, 1)));
     let mixed = Op::Mix { mix: 9, against: Against::Head, by: None };
     let nothing = gaussian((2.5, 7), PAPER, Edge::Nothing, [0, 0, 9, 9]);
