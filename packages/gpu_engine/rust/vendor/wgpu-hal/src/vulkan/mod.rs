@@ -1677,10 +1677,6 @@ fn map_host_oom_and_ioca_err(err: vk::Result) -> crate::DeviceError {
     map_host_oom_err(err)
 }
 
-/// Maps a `vkCreate*Pipelines` failure of a pipeline of `stages`: the
-/// pipeline refused, the device standing — but where the driver says it
-/// lost the device (VK_ERROR_DEVICE_LOST).
-///
 /// ANICEL — not wgpu's: where a driver says, of a compute pipeline it makes,
 /// whether it took it from the cache it was handed
 /// (`VkPipelineCreationFeedback`, core from Vulkan 1.3): of the pipeline,
@@ -1690,8 +1686,14 @@ fn map_host_oom_and_ioca_err(err: vk::Result) -> crate::DeviceError {
 /// the-app-was-never-seen-on-a-mali-gpu, 2026-12-24): the count of stages
 /// may be 0 by the specification
 /// (VUID-VkComputePipelineCreateInfo-pipelineStageCreationFeedbackCount-
-/// 06566), and was, from build 1111 on; ANGLE hands a place for each all the
-/// same, for several drivers crash without (its vk_cache_utils.cpp).
+/// 06566), and was, from build 1111 to 1114 — and ARM's r44p1 writes to the
+/// first one's place whatever the count: the app crashed as it started on
+/// a Galaxy Tab S10 Ultra. 🔬On one (Android 15), the four ways a pipeline
+/// may be made, each in a process of its own: as wgpu does, with a
+/// cache, with a cache and this place — all stood; with a cache and the
+/// count 0, a segmentation fault at address 0, at the very instruction the
+/// store's reports name. ANGLE hands the place all the same, for several
+/// drivers crash without (its vk_cache_utils.cpp).
 #[derive(Default)]
 pub struct DriverSaid {
     pipeline: vk::PipelineCreationFeedback,
@@ -1702,12 +1704,11 @@ impl DriverSaid {
     /// Whether the driver of `properties` is asked, on a device and an
     /// instance of Vulkan `version` at the least.
     ///
-    /// 🚨⛔NOT ARM'S (the same card): the Galaxy Tab S10 Ultra's Mali
-    /// (r44p1, mt6989) crashed as the app started, in the pipeline made with
-    /// this asked of it — the app's one word to the driver wgpu does not
-    /// say, and one it can do without: what a driver does not take is made
-    /// again each launch, and nothing else is lost. Unasked till the app is
-    /// seen on a Mali with it.
+    /// 🚨⛔NOT ARM'S (the same card, 검증/메인PC 2026-12-24): r44p1 stands it
+    /// with the stage's place handed, and no other Mali driver was ever
+    /// seen, where a wrong word crashes the app as it starts. What it loses
+    /// unasked is this alone: a kept pipeline the driver passes over is not
+    /// kept over, and is made again each launch.
     pub fn is_asked_of(properties: &vk::PhysicalDeviceProperties, version: u32) -> bool {
         version >= vk::API_VERSION_1_3 && properties.vendor_id != crate::auxil::db::arm::VENDOR
     }
@@ -1728,6 +1729,10 @@ impl DriverSaid {
     }
 }
 
+/// Maps a `vkCreate*Pipelines` failure of a pipeline of `stages`: the
+/// pipeline refused, the device standing — but where the driver says it
+/// lost the device (VK_ERROR_DEVICE_LOST).
+///
 /// ANICEL (board fx-plugin-sdk-publish, 검증/메인PC 2026-12-17 09:28–09:33,
 /// a Galaxy Tab S9's Adreno): the driver could not compile a plugin's
 /// compute pipeline (logcat 「Shader compilation failed for shaderType: 5」),
