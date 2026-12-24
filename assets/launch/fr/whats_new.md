@@ -20,6 +20,7 @@
 - **« Remplir au-delà du canevas » remplit aussi ce que rien ne ferme** — Avant, une zone que rien ne fermait hors du canevas était refusée avec un message. Maintenant, elle est remplie jusqu'au bord du canevas. Une zone fermée hors du canevas est toujours remplie en entier.
 - **Ce qui n'a pas trouvé de place au collage est signalé** — Si vous copiez plusieurs lignes et les collez trop bas, ou si vous collez des clés d'une ligne que ce plan n'a pas, ce qui n'a pas de place est laissé de côté. Avant, rien ne le disait. Maintenant, l'application indique combien d'éléments n'ont pas été collés.
 - **« Convertir en plan lié » montre tout ce qui change** — Avant, seuls les dessins et les effets remplacés étaient listés. Maintenant, les réglages de calque, comme le mode de fusion et l'opacité, et les clés figurent aussi dans la fenêtre, avant la conversion.
+- **Le panneau Conte est plus léger dans les œuvres aux nombreux plans** — Avec un très grand nombre de plans, l'écran se figeait un instant quand vous supprimiez des plans, annuliez ou zoomiez. Seules les cases visibles sont maintenant préparées, et il se fige moins. L'image s'arrête aussi moins pendant la lecture du conte d'une très longue œuvre.
 
 ## Corrections
 

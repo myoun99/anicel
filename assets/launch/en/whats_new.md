@@ -20,6 +20,7 @@
 - **"Fill Beyond Canvas" fills what nothing closes, too** — An area that nothing closed outside the canvas used to be refused with a notice. Now it is filled up to the canvas's edge. An area closed out there is still filled whole.
 - **You are told what a paste had no place for** — When you copy several rows and paste them low down, or paste keys of a row this cut does not have, whatever has nowhere to go is left out. It used to happen without a word. Now you are told how many were not pasted.
 - **"Convert to linked cut" shows everything it changes** — It used to list only the drawings and effects that would change. Now the layer settings, such as blend mode and opacity, and the keys are listed in the window too, before you convert.
+- **The Conte panel is lighter in works with many cuts** — With a great many cuts, the screen used to stall for a moment when you deleted cuts, undid that or zoomed. Now only the panels in sight are prepared, so it stalls less. The picture also stops less while the conte of a very long work plays.
 
 ## Fixed
 
