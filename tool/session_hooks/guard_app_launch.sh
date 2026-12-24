@@ -27,12 +27,23 @@
 # `cd`): `echo Start-Process Anicel.exe` is refused too. The refusal says
 # what to run instead, so the cost of that mistake is one more call.
 set -u
-payload=$(cat)
-case "$payload" in *[Aa][Nn][Ii][Cc][Ee][Ll]*|*flutter*) ;; *) exit 0 ;; esac
-
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+here=${BASH_SOURCE[0]%/*}
+[ "$here" != "${BASH_SOURCE[0]}" ] || here=.
 . "$here/hook_reads.sh"
-verdict=$(printf '%s' "$payload" | command_text | command_starts | awk '
+read_payload
+after_command
+asked=${asked,,}
+# No refusal without a word that ends in anicel.exe or in /anicel, the
+# variable, or `flutter run`. This checkout's own folder ends in the second,
+# and `cd` to it stands in front of most commands: a place to go to starts
+# nothing, so those words are taken out first.
+home=${here%/tool/session_hooks}
+home=${home,,}
+asked=${asked//cd "$home"/cd .}
+[[ $home =~ ^([a-z]):(/.*)$ ]] && home="/${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+asked=${asked//cd "$home"/cd .}
+[[ $asked =~ anicel\.exe|anicel_qa_exe|[/\\]anicel([^a-z0-9_./\\-]|\\[^\\])|flutter(\.bat)?([^a-z0-9]|\\t)+run ]] || exit 0
+verdict=$(awk "$READS_AWK"'
 # The words of one command; a quoted stretch is one word, its quotes gone.
 function words_of(s, out,   n, i, c, q, w, has) {
   n = 0; w = ""; q = ""; has = 0
@@ -89,9 +100,11 @@ function starts_the_app(s,   words, n, k, prev, word, low, starts, assigns,
   }
   return 0
 }
-{
-  if (starts_the_app($0)) { print "refuse"; exit }
-}')
+function on_start(s) {
+  if (starts_the_app(s)) { print "refuse"; exit }
+}
+BEGIN { RS = "^$" }
+{ command_starts(command_text()) }' <<<"$payload")
 
 [ "$verdict" = refuse ] || exit 0
 

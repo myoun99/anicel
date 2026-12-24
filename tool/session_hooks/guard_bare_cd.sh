@@ -28,20 +28,31 @@
 # here; since 2026-12-16 it is hook_reads.sh's (shell_walk), which
 # guard_shared_target.sh walks too.
 #
-# ⛔NOT TO THE LAST QUOTE, as guard_git_add.sh cuts it: the payload goes on
+# ⛔NOT TO THE LAST QUOTE, as guard_git_add.sh cut it: the payload goes on
 # after the command (`description`, then the hook's own fields), and a `cd`
 # that ends the command took that tail in as its path — `cd` alone read as
 # `cd"},"description":...` and ran.
 set -u
 
-payload=$(cat)
-case "$payload" in *cd*) ;; *) exit 0 ;; esac
-
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-root="$(cd "$here/../.." && pwd)"
-
+here=${BASH_SOURCE[0]%/*}
+[ "$here" != "${BASH_SOURCE[0]}" ] || here=.
 . "$here/hook_reads.sh"
-bare=$(printf '%s' "$payload" | awk -v root="$root" "$READS_AWK"'
+root=${here%/tool/session_hooks}
+if [[ $here != */tool/session_hooks || ! $root =~ ^(/|[A-Za-z]:/) || $root == */..* ]]
+then root="$(cd "$here/../.." && pwd)"
+elif [[ $root =~ ^([A-Za-z]):(/.*)$ ]]
+then root="/${BASH_REMATCH[1],,}${BASH_REMATCH[2]}"; fi
+
+read_payload
+# No refusal without a `cd` — and the way back to the root, which stands in
+# front of most commands, is none: taken out where the command ends there.
+after_command
+for ends in ';' ' ;' '&&' ' &&' '\n' '"'; do
+  asked=${asked//cd "$root$ends"/"$ends"}
+done
+case "$asked" in *cd*) ;; *) exit 0 ;; esac
+
+bare=$(awk -v root="$root" "$READS_AWK"'
 # A cd in the session own shell — at the top: not in ( ), $( ) or
 # backticks — is refused unless it goes to the root.
 function on_command(scope, n, words,    k, target) {
@@ -62,7 +73,7 @@ BEGIN { RS = "\001" }
   if (NO_COMMAND) exit
   shell_walk(text, "0", 0)
   printf "%s", refused
-}')
+}' <<<"$payload")
 
 [ -z "$bare" ] && exit 0
 
