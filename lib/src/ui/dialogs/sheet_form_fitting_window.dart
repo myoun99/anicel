@@ -233,14 +233,19 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
     if (picture == null || _saving) {
       return;
     }
-    setState(() => _saving = true);
-    final png = await picture.toByteData(format: ui.ImageByteFormat.png);
-    final typed = _name.text.trim();
-    if (png != null) {
-      await widget.papers.keep(
-        _with('name', typed.isEmpty ? widget.sourceName : typed),
-        picture: png.buffer.asUint8List(),
-      );
+    _saving = true;
+    try {
+      final png = await picture.toByteData(format: ui.ImageByteFormat.png);
+      final typed = _name.text.trim();
+      if (png != null) {
+        await widget.papers.keep(
+          _with('name', typed.isEmpty ? widget.sourceName : typed),
+          picture: png.buffer.asUint8List(),
+        );
+      }
+    } finally {
+      // One that failed may be asked for again: the window stands.
+      _saving = false;
     }
     if (mounted) {
       Navigator.of(context).pop();

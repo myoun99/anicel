@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -421,6 +423,35 @@ void main() {
     expect(find.byKey(_window), findsNothing, reason: 'the window closed');
   });
 
+  testWidgets('a save that failed leaves the window standing, and may be '
+      'asked for again', (tester) async {
+    papers.dispose();
+    papers = _FailsOnce(
+      service: SheetFormLibraryService(directoryPath: '${room.path}/forms'),
+    );
+    await open(tester);
+    final failed = <Object>[];
+    Future<void> save() => runZonedGuarded(
+      () => tester.tap(
+        find.byKey(const ValueKey('sheet-form-fitting-save-button')),
+      ),
+      (error, _) => failed.add(error),
+    )!;
+
+    await save();
+    expect(await settleAsync(tester, () => failed.isNotEmpty), isTrue);
+    expect(failed, [isA<FileSystemException>()]);
+    expect(find.byKey(_window), findsOneWidget);
+
+    await save();
+    expect(
+      await settleAsync(tester, () => papers.forms.isNotEmpty),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(_window), findsNothing, reason: 'the window closed');
+  });
+
   testWidgets('another paper format makes the page that paper\'s picture', (
     tester,
   ) async {
@@ -438,6 +469,22 @@ void main() {
     );
     expect(_pictureOf(tester)!.height, b4.height);
   });
+}
+
+/// A device whose disk is full as the first paper is kept.
+class _FailsOnce extends SheetFormLibrary {
+  _FailsOnce({required super.service});
+
+  bool _failed = false;
+
+  @override
+  Future<UserSheetForm> keep(UserSheetForm form, {Uint8List? picture}) async {
+    if (!_failed) {
+      _failed = true;
+      throw const FileSystemException('no room');
+    }
+    return super.keep(form, picture: picture);
+  }
 }
 
 const _window = ValueKey<String>('sheet-form-fitting-window');
