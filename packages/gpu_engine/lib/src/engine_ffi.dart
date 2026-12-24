@@ -219,10 +219,10 @@ final class Plugin extends Opaque {}
 
 final class PluginMade extends Opaque {}
 
-@Native<Void Function(Pointer<Uint8>, Size)>(
+@Native<Void Function(Pointer<Uint8>, Size, Int32)>(
   symbol: 'gpu_engine_keep_shaders_in',
 )
-external void keepShadersIn(Pointer<Uint8> folder, int length);
+external void keepShadersIn(Pointer<Uint8> folder, int length, int remembers);
 
 @Native<Void Function(Uint32)>(symbol: 'gpu_engine_compile_shaders_as')
 external void compileShadersAs(int model);

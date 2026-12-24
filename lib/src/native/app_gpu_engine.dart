@@ -675,7 +675,12 @@ final appGpuFoldKernels = AppKernels<GpuFold>(
 /// opened by asking for it kept nothing, and compiled every kernel it drew
 /// with (board two-tests-spend-the-wait-windows-minute-under-load).
 GpuEngine Function() _opener() {
-  GpuEngine.keepShadersIn(appShaderFolder());
+  // ⛔Not in the folder a machine's test runs share: each would make at its
+  // first rest what all of them asked for.
+  GpuEngine.keepShadersIn(
+    appShaderFolder(),
+    rememberingPasses: debugAppShaderFolder == null,
+  );
   return debugAppGpuEngineOpener ?? switch (debugGpuAdapterChoice) {
     GpuAdapterChoice.flutters => GpuEngine.onFlutterAdapter,
     GpuAdapterChoice.first => GpuEngine.onFirstAdapter,

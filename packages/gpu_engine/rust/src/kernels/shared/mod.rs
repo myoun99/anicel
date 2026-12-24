@@ -444,6 +444,12 @@ pub(crate) fn storage_format(format: wgpu::TextureFormat) -> Option<&'static str
     }
 }
 
+/// The token `named` is, as [`storage_format`] hands them out — none where
+/// it hands out no such one.
+pub(crate) fn stored_token(named: &str) -> Option<&'static str> {
+    ["bgra8unorm", "rgba8unorm"].into_iter().find(|&token| token == named)
+}
+
 /// The format `token` names ([`storage_format`]).
 pub(crate) fn stored_as(token: &str) -> wgpu::TextureFormat {
     match token {

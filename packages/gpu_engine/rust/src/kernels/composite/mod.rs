@@ -74,6 +74,9 @@
 #[cfg(test)]
 mod a_step_tests;
 pub(crate) mod abi;
+mod asked_before;
+#[cfg(test)]
+mod asked_before_tests;
 pub(crate) mod drawn;
 #[cfg(test)]
 mod drawn_cost;
@@ -109,6 +112,7 @@ mod spares_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use std::borrow::Cow;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::panic::{AssertUnwindSafe, Location, catch_unwind};
@@ -133,6 +137,7 @@ use crate::kernels::shared::{
 };
 use crate::platform::{self, stores};
 
+use asked_before::AskedBefore;
 use held::HeldChains;
 use parts::Asked;
 pub(crate) use spares::{Lent, Spares};
@@ -1691,7 +1696,20 @@ impl Composite {
             [format, drawn::BUFFER].map(|onto| Box::new(move || drawn.ready(engine, onto)) as Compiling<'_>)
         });
         engine.side_by_side(fulls.chain(moves).chain(draws));
+        if let Some(folder) = crate::platform::passes_remembered_in() {
+            composite.remembers_in(&folder, engine, shown);
+        }
         Some(composite)
+    }
+
+    /// Keeps in `folder` which passes plans ask for, and makes at the hand's
+    /// rest those the runs before asked for that are made of other shaders
+    /// now (asked_before.rs). `shown`: what the app's screens are stored as.
+    fn remembers_in(&self, folder: &std::path::Path, engine: &Engine, shown: Option<&'static str>) {
+        let info = engine.adapter.get_info();
+        let made_of = made_of(&self.pages, &self.onto, &[&info.name, &info.driver, &info.driver_info]);
+        let file = folder.join("composite-passes.txt");
+        self.passes.remember(AskedBefore::kept_in(file, made_of, shown));
     }
 
     /// The composite of the passes `apart` makes, nothing else of it made:
@@ -3059,6 +3077,8 @@ fn compiles_apart(
         };
         let done = catch_unwind(AssertUnwindSafe(|| match next {
             Next::Make(wanted) => passes.put(wanted, make(&engine, wanted)),
+            Next::Recall(file) => passes.recalled(&asked_before::read(&file)),
+            Next::Remember(file, said) => asked_before::write(&file, &said),
             Next::Time(made) => {
                 if let Ok(charges) = timed(&engine, made, &|| engine.apart.resting()) {
                     passes.cost(made, charges);
@@ -3071,41 +3091,47 @@ fn compiles_apart(
     });
 }
 
+/// What the composite's own passes are made of, as one number: their WGSL,
+/// what the crate is built with (Cargo.lock: naga and wgpu-hal write what
+/// DXC and the driver are handed), and `by`, whose they are — so that a run
+/// whose number is another finds none of its passes in the folder that keeps
+/// them (`platform::keep_shaders`), or not all.
+///
+/// ⚠️Not DXC's own version, which only a run on Windows could ask: one that
+/// comes alone, with nothing else changed, is made under the hand as before.
+fn made_of(reads: &Pages, onto: &Pages, by: &[&str]) -> u64 {
+    let mut hash = FNV_START;
+    for surface in [None, Some("bgra8unorm")] {
+        for source in sources(reads, onto, Compiled::full(surface, reads.per_pass())) {
+            hash = fnv1a(hash, source.as_bytes());
+        }
+    }
+    by.iter().fold(fnv1a(hash, &BUILT_WITH.to_le_bytes()), |hash, whose| fnv1a(hash, whose.as_bytes()))
+}
+
+const BUILT_WITH: u64 = fnv1a(FNV_START, include_bytes!("../../../Cargo.lock"));
+
+const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// FNV-1a, 64 bits: the same on every machine and every Rust, so a number
+/// one build keeps is another's to compare.
+const fn fnv1a(mut hash: u64, bytes: &[u8]) -> u64 {
+    let mut at = 0;
+    while at < bytes.len() {
+        hash = (hash ^ bytes[at] as u64).wrapping_mul(0x0100_0000_01b3);
+        at += 1;
+    }
+    hash
+}
+
 /// The composite pass binding `compiled`'s count of the pages it reads
 /// ([`Pages::fewer`]) and the pages it puts on, reading maps of
 /// `compiled`'s modes alone, holding its levels and putting each pixel by
 /// its output's `put`: to_tiles.wgsl's, or to_surface.wgsl's for its
 /// surface's format, the surface bound past the pages it puts on.
 fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled) -> wgpu::ComputePipeline {
-    let output = match compiled.surface {
-        None => include_str!("to_tiles.wgsl").to_string(),
-        Some(token) => include_str!("to_surface.wgsl")
-            .replace("__BINDING__", &onto.end().to_string())
-            .replace("__FORMAT__", token),
-    };
-    let pages = reads.fewer(compiled.pages).stored() + "\n" + &onto.source();
-    let body = include_str!("composite.wgsl")
-        .replace("//__OUTPUT__", &output)
-        // Time, not bytes: a walk never reaches past the levels its batches
-        // do, so no test sees this; GPU timestamps do (a 1080p composite of
-        // one copied row, 11-06: 132 µs of GPU holding 8 levels, 79 one).
-        .replace("__DEPTH__", &compiled.levels.to_string());
-    let sources = [
-        ISQRT_WGSL,
-        BLEND_WGSL,
-        WIDE_WGSL,
-        RESAMPLE_WGSL,
-        TILE_WGSL,
-        KEY_WGSL,
-        MATRIX_WGSL,
-        PREMULTIPLY_WGSL,
-        LUMA_WGSL,
-        BYTE_WGSL,
-        OUTLINE_WGSL,
-        STILL_WGSL,
-        &pages,
-        &body,
-    ];
+    let sources = sources(reads, onto, compiled);
+    let sources: Vec<&str> = sources.iter().map(|source| &**source).collect();
     let [blend, pick, nearest, bilinear] = compiled.modes.constants();
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
@@ -3122,6 +3148,39 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
     let constants =
         [blend, pick, nearest, bilinear, masked, windowed, normal, outlined, matted, still, variant, by_float];
     pipeline_unzeroed(engine, &sources, "composite", &constants)
+}
+
+/// The WGSL [`compile`] compiles `compiled`'s pass of.
+fn sources(reads: &Pages, onto: &Pages, compiled: Compiled) -> [Cow<'static, str>; 14] {
+    let output = match compiled.surface {
+        None => include_str!("to_tiles.wgsl").to_string(),
+        Some(token) => include_str!("to_surface.wgsl")
+            .replace("__BINDING__", &onto.end().to_string())
+            .replace("__FORMAT__", token),
+    };
+    let pages = reads.fewer(compiled.pages).stored() + "\n" + &onto.source();
+    let body = include_str!("composite.wgsl")
+        .replace("//__OUTPUT__", &output)
+        // Time, not bytes: a walk never reaches past the levels its batches
+        // do, so no test sees this; GPU timestamps do (a 1080p composite of
+        // one copied row, 11-06: 132 µs of GPU holding 8 levels, 79 one).
+        .replace("__DEPTH__", &compiled.levels.to_string());
+    [
+        ISQRT_WGSL.into(),
+        BLEND_WGSL.into(),
+        WIDE_WGSL.into(),
+        RESAMPLE_WGSL.into(),
+        TILE_WGSL.into(),
+        KEY_WGSL.into(),
+        MATRIX_WGSL.into(),
+        PREMULTIPLY_WGSL.into(),
+        LUMA_WGSL.into(),
+        BYTE_WGSL.into(),
+        OUTLINE_WGSL.into(),
+        STILL_WGSL.into(),
+        pages.into(),
+        body.into(),
+    ]
 }
 
 /// Whether `step` reads an outline's cover (composite.wgsl's

@@ -465,10 +465,19 @@ class GpuEngine {
   /// driver made of each pipeline on it (rust/vendor/wgpu-hal,
   /// compile_cache.rs). 🗣️유저 2026-11-13,
   /// the-wait-window-stands-seven-seconds-on-the-surface-Q1 「디스크 캐시」.
-  static void keepShadersIn(String folder) => using((arena) {
-    final bytes = utf8.encode(folder);
-    rust.keepShadersIn(_bytes(arena, bytes), bytes.length);
-  });
+  /// And, [rememberingPasses], which passes its plans ask for: a build whose
+  /// shaders are others makes them there as the hand rests, not each under
+  /// the hand that first asks for it (rust/src/kernels/composite/
+  /// asked_before.rs).
+  static void keepShadersIn(String folder, {required bool rememberingPasses}) =>
+      using((arena) {
+        final bytes = utf8.encode(folder);
+        rust.keepShadersIn(
+          _bytes(arena, bytes),
+          bytes.length,
+          rememberingPasses ? 1 : 0,
+        );
+      });
 
   /// The app goes: no thread of the engine's tells this isolate anything
   /// from here on (rust/src/told.rs — a listener called once its isolate

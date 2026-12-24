@@ -18,9 +18,11 @@
 //! held by the composite itself, and the first full pass of an output the
 //! executor was not made with was compiled under it.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use super::Compiled;
+use super::asked_before::{AskedBefore, Step};
 
 /// A pass's cell, of one made once to an output: empty till it is made.
 pub(super) type Cell = Arc<OnceLock<wgpu::ComputePipeline>>;
@@ -72,6 +74,9 @@ struct Asked {
     /// wait for it hears it ([`Passes::broken`]).
     #[cfg_attr(not(test), allow(dead_code))]
     broke: Option<String>,
+    /// The passes plans asked for, this run's and those before — none where
+    /// the app named no folder for them.
+    before: Option<AskedBefore>,
 }
 
 /// A pass asked for: what for, its pipeline once made, and whether it was
@@ -96,11 +101,35 @@ pub(super) enum Next {
     Make(Compiled),
     /// Measure what a step costs a pass it made (step_cost.rs).
     Time(Compiled),
+    /// Read, or write, what the runs before asked for (asked_before.rs).
+    Recall(PathBuf),
+    Remember(PathBuf, String),
+}
+
+impl From<Step> for Next {
+    fn from(step: Step) -> Self {
+        match step {
+            Step::Recall(file) => Self::Recall(file),
+            Step::Write(file, said) => Self::Remember(file, said),
+        }
+    }
 }
 
 impl Passes {
     fn held(&self) -> MutexGuard<'_, Asked> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps the passes plans ask for in `before` from here on.
+    pub(super) fn remember(&self, before: AskedBefore) {
+        self.held().before = Some(before);
+    }
+
+    /// What the file of the passes asked before `said`: those to be made
+    /// are asked for behind.
+    pub(super) fn recalled(&self, said: &str) {
+        let again = self.held().before.as_mut().map(|before| before.recalled(said));
+        again.unwrap_or_default().into_iter().for_each(|pass| self.asked_behind(pass));
     }
 
     /// What a step costs `lays`, in the pace's charges, once measured.
@@ -136,14 +165,21 @@ impl Passes {
                 // A plan's from here on, made at a rest or not: one made
                 // behind kept the mark, counted with no plan's (🔬검증/메인PC
                 // 12-16, card the-first-stretch-of-a-box-waits-for-the-lift-to-answer).
-                held.passes[at].behind = false;
-                return (held.passes[at].made.clone(), false);
+                let first = std::mem::take(&mut held.passes[at].behind);
+                let made = held.passes[at].made.clone();
+                if let Some(before) = held.before.as_mut().filter(|_| first) {
+                    before.asks(wanted);
+                }
+                return (made, false);
             }
             // Asked behind, a plan's now: the latest asked.
             Some(at) => Ask { behind: false, ..held.passes.remove(at) },
             None => Ask { wanted, made: None, behind: false },
         };
         held.passes.push(ask);
+        if let Some(before) = &mut held.before {
+            before.asks(wanted);
+        }
         (None, !std::mem::replace(&mut held.compiling, true))
     }
 
@@ -162,8 +198,9 @@ impl Passes {
     /// else, where the hand `rests` (asked under this lock, so a rest that
     /// finds this thread running finds it taking one), a plan's own made
     /// and not timed, which is cut finer till it is (step_cost.rs), then
-    /// the latest asked behind — or none: the thread that compiles apart
-    /// ends on that word, and runs no longer.
+    /// the latest asked behind, then the list of what plans asked for, read
+    /// or written (asked_before.rs) — or none: the thread that compiles
+    /// apart ends on that word, and runs no longer.
     pub(super) fn next(&self, rests: impl FnOnce() -> bool) -> Option<Next> {
         let mut held = self.held();
         let latest = |behind: bool| {
@@ -171,7 +208,10 @@ impl Passes {
             to_make.filter(|ask| ask.behind == behind).map(|ask| ask.wanted).next()
         };
         let next = match latest(false) {
-            None if rests() => held.untimed().map(Next::Time).or_else(|| latest(true).map(Next::Make)),
+            None if rests() => {
+                let its_own = held.untimed().map(Next::Time).or_else(|| latest(true).map(Next::Make));
+                its_own.or_else(|| held.before.as_mut()?.next().map(Next::from))
+            }
             next => next.map(Next::Make),
         };
         if next.is_none() {
@@ -184,7 +224,9 @@ impl Passes {
     /// the hand rests: where a pass is to be made or timed and none runs.
     pub(super) fn begins_at_rest(&self) -> bool {
         let mut held = self.held();
-        let to_do = held.passes.iter().any(|ask| ask.made.is_none()) || held.untimed().is_some();
+        let to_do = held.passes.iter().any(|ask| ask.made.is_none())
+            || held.untimed().is_some()
+            || held.before.as_ref().is_some_and(AskedBefore::has_to_do);
         to_do && !std::mem::replace(&mut held.compiling, true)
     }
 

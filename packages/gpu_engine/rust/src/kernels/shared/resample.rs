@@ -410,6 +410,18 @@ impl ResampleModes {
         Self(self.0 | other.0)
     }
 
+    /// These as a number a file keeps, and read back by
+    /// [`Self::of_bits`].
+    pub(crate) fn bits(self) -> u32 {
+        self.0
+    }
+
+    /// The modes [`Self::bits`] wrote as `bits` — none where one of them is
+    /// no mode.
+    pub(crate) fn of_bits(bits: u32) -> Option<Self> {
+        (bits & !Self::ALL.0 == 0).then_some(Self(bits))
+    }
+
     /// How many modes these are.
     pub(crate) fn count(self) -> u32 {
         self.0.count_ones()

@@ -910,10 +910,15 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let folder = kept.path();
         let named = folder.to_string_lossy().into_owned();
         // SAFETY: `named` holds its length.
-        unsafe { crate::platform::gpu_engine_keep_shaders_in(named.as_ptr(), named.len()) };
+        unsafe { crate::platform::gpu_engine_keep_shaders_in(named.as_ptr(), named.len(), 1) };
+        let remembered = crate::platform::passes_remembered_in();
+        // SAFETY: `named` holds its length.
+        unsafe { crate::platform::gpu_engine_keep_shaders_in(named.as_ptr(), named.len(), 0) };
+        assert_eq!(remembered.as_deref(), Some(&*folder), "and the passes asked for, where it says so");
+        assert_eq!(crate::platform::passes_remembered_in(), None, "and only there");
         let (first, next) = (turn.engine(), turn.engine());
         // SAFETY: a length of 0 reads nothing.
-        unsafe { crate::platform::gpu_engine_keep_shaders_in(std::ptr::null(), 0) };
+        unsafe { crate::platform::gpu_engine_keep_shaders_in(std::ptr::null(), 0, 0) };
         let _ = pipeline(&first, &[WRITES_SEVEN], "main");
         let handed = pipeline(&next, &[WRITES_SEVEN], "main");
         assert_eq!(found(&next), 1, "the next engine is handed it");
