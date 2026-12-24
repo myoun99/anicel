@@ -138,16 +138,19 @@ final class EngineTiles extends EngineRow {
 }
 
 /// A fill range's mark ([EngineTiles.mark]): its checker laid under [mask]
-/// — the range's cover, in its row's pixels — inside [bounds] there, its
+/// — the range's cover, in its row's pixels — and whole past that mask's box
+/// over [past] of them, where it goes farther, inside [bounds] there, its
 /// cells pushed [shift] of them.
 final class EngineMark {
   const EngineMark({
     required this.mask,
     required this.bounds,
+    this.past,
     this.shift = ui.Offset.zero,
   });
 
   final GpuMask mask;
+  final DirtyRegion? past;
   final ui.Rect bounds;
   final ui.Offset shift;
 }
@@ -789,6 +792,16 @@ class _TreePlan {
         columns: _tiles.columns,
         rows: _tiles.rows,
         shift: (mark.shift.dx, mark.shift.dy),
+        past: switch (mark.past) {
+          null => null,
+          DirtyRegion(
+            :final left,
+            :final top,
+            :final rightExclusive,
+            :final bottomExclusive,
+          ) =>
+            (left, top, rightExclusive, bottomExclusive),
+        },
       );
   }
 

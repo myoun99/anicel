@@ -1034,7 +1034,11 @@ fn a_mark_built_call_by_call_composites_as_one_built_in_rust() {
     unsafe {
         gpu_engine_plan_set(plan, 0, 0, 2, 1, [at[0].word(), at[1].word()].as_ptr());
         gpu_engine_plan_row(plan, 0, -1, -1, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
-        assert_eq!(gpu_engine_plan_mark(plan, POSED.as_ptr(), 2.0, BLEND, 3 * TILE, TILE, shift[0], shift[1]), 1);
+        let past = [0, 0, 260, 90];
+        assert_eq!(
+            gpu_engine_plan_mark(plan, POSED.as_ptr(), 2.0, BLEND, 3 * TILE, TILE, shift[0], shift[1], past.as_ptr()),
+            1
+        );
         assert_eq!(gpu_engine_plan_mask(plan, mask), 0);
     }
     let built = ran(&pool, plan, [0, 0, 300, 120]).unwrap_or_else(|| panic!("{}", last_error()));
@@ -1045,7 +1049,10 @@ fn a_mark_built_call_by_call_composites_as_one_built_in_rust() {
     }
     let sets = [TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])] }];
     let posed = ResampleMap::new(POSED, 2.0, ResampleMode::Blend, 3 * TILE, TILE).expect("lands");
-    let steps = [row(0, None, None, map(POSED, ResampleMode::Blend), 65535, NORMAL), Step::Mark { map: posed, shift }];
+    let steps = [
+        row(0, None, None, map(POSED, ResampleMode::Blend), 65535, NORMAL),
+        Step::Mark { map: posed, shift, past: [0, 0, 260, 90] },
+    ];
     let range = masked((left, top), (width as u32, height as u32), cover);
     let want = ran_in_rust(&pool, &sets, &[], &[], &[], &steps, Some(&range.mask()));
     assert_eq!(built, want);
@@ -1061,7 +1068,7 @@ fn a_mark_whose_pose_lands_nothing_is_left_out() {
     let plan = planned();
     // SAFETY: `plan` is live and `nowhere` holds nine; then it is freed.
     unsafe {
-        assert_eq!(gpu_engine_plan_mark(plan, nowhere.as_ptr(), 1.0, BLEND, TILE, TILE, 0, 0), 0);
+        assert_eq!(gpu_engine_plan_mark(plan, nowhere.as_ptr(), 1.0, BLEND, TILE, TILE, 0, 0, std::ptr::null()), 0);
         assert!((*plan).steps.is_empty());
         gpu_engine_plan_free(plan);
     }
@@ -1093,7 +1100,7 @@ fn what_a_mark_refuses_says_why() {
         assert_eq!(gpu_engine_plan_mask(plan, other), -1);
         assert!(last_error().contains("one mask"), "{}", last_error());
         assert_eq!((*plan).mask.as_ref().map(|kept| kept.at), Some((0, 0)));
-        assert_eq!(gpu_engine_plan_mark(plan, IDENTITY.as_ptr(), 1.0, 2, TILE, TILE, 0, 0), -1);
+        assert_eq!(gpu_engine_plan_mark(plan, IDENTITY.as_ptr(), 1.0, 2, TILE, TILE, 0, 0, std::ptr::null()), -1);
         assert!(last_error().contains("sampling"), "{}", last_error());
         assert!((*plan).steps.is_empty());
         gpu_engine_plan_free(plan);

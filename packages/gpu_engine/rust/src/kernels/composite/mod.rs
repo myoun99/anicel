@@ -579,8 +579,12 @@ pub(crate) enum Step {
     /// range, in the row's own space, `map` taking canvas pixels there as
     /// the row's does. Right after the row, so the rows above it hide it.
     /// `shift`, Q.16 of the row's pixels, pushes the cells the way the
-    /// press moved (F-568-Q1 a).
-    Mark { map: ResampleMap, shift: [i32; 2] },
+    /// press moved (F-568-Q1 a). Past the mask's box the range is whole over
+    /// `past`, [left, top, right, bottom) of the row's pixels — nothing
+    /// where that holds none: what a fill nothing closes covers of a
+    /// pasteboard past what is drawn on it, with no byte a pixel of it
+    /// (F-747).
+    Mark { map: ResampleMap, shift: [i32; 2], past: [i32; 4] },
     /// Lays `paint` over the convex quadrilateral `outline` of the plan's
     /// own pixels — a show's, its target's texels — in normal, at the
     /// coverage the outline leaves each pixel, as a row is laid at its
@@ -3707,9 +3711,11 @@ fn plan_words(
                 [5, colour, left, top, right, bottom, 0, 0, 0, 0, 0, 0, 0, 0]
             }
             // Its map and its mask where a row keeps them (composite.wgsl's
-            // mark_colour and step_sampled read both).
-            Step::Mark { map, shift: [x, y] } => {
-                [6, x as u32, y as u32, 0, 0, 0, 0, 0, 0, 0, poses.posed(&map), 0, 1, 0]
+            // mark_colour and step_sampled read both), and how far it lies
+            // whole past that (stored_texel).
+            Step::Mark { map, shift: [x, y], past } => {
+                let [left, top, right, bottom] = past.map(|edge| edge as u32);
+                [6, x as u32, y as u32, left, top, right, bottom, 0, 0, 0, poses.posed(&map), 0, 1, 0]
             }
             // Its paint, then where its outline is among the poses.
             Step::Quad { paint, outline } => quad_step(Some(paint), poses.put(&outline.words())),

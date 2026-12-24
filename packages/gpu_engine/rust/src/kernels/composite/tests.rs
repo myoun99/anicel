@@ -3684,6 +3684,9 @@ const PRESSES: [[i32; 2]; 4] = [
     [-(2 << 16) - 0x4000, 0xc000],
 ];
 
+/// A mark whose range is its mask's box and no more.
+const NO_FARTHER: [i32; 4] = [0; 4];
+
 /// `steps` under `range` over tiles (0, 0) and (1, 0).
 fn marked(steps: Vec<Step>, range: &Mask) -> (Vec<u8>, Vec<(i32, i32)>) {
     let scene = Scene {
@@ -3706,7 +3709,7 @@ fn marked(steps: Vec<Step>, range: &Mask) -> (Vec<u8>, Vec<(i32, i32)>) {
 fn a_mark_lays_its_checker_where_its_range_is() {
     let range = range();
     for shift in PRESSES {
-        let mark = Step::Mark { map: ResampleMap::moved(0, 0), shift };
+        let mark = Step::Mark { map: ResampleMap::moved(0, 0), shift, past: NO_FARTHER };
         let (out, tiles) = marked(vec![mark], &range.mask());
         for y in 0..TILE as i32 {
             for x in 0..2 * TILE as i32 {
@@ -3728,7 +3731,7 @@ fn a_mark_lays_its_checker_where_its_range_is() {
 #[test]
 fn a_mark_lies_in_its_row_s_space() {
     let range = range();
-    let moved = Step::Mark { map: ResampleMap::moved(5, -3), shift: [0, 0] };
+    let moved = Step::Mark { map: ResampleMap::moved(5, -3), shift: [0, 0], past: NO_FARTHER };
     let (moved, tiles) = marked(vec![moved], &range.mask());
     for y in 0..TILE as i32 {
         for x in 0..2 * TILE as i32 {
@@ -3742,7 +3745,7 @@ fn a_mark_lies_in_its_row_s_space() {
     let quarter = [1.0, 0.0, 0.25, 0.0, 1.0, -0.5, 0.0, 0.0, 1.0];
     let map = ResampleMap::new(quarter, 1.0, ResampleMode::Blend, 2 * TILE, 2 * TILE)
         .expect("a map that lands");
-    let (posed, _) = marked(vec![Step::Mark { map, shift: [0, 0] }], &range.mask());
+    let (posed, _) = marked(vec![Step::Mark { map, shift: [0, 0], past: NO_FARTHER }], &range.mask());
     let cell = |u, v| checker((centre(u), centre(v)), [0, 0]);
     let mut pool = Pool::default();
     let sets = vec![pool.drawn(|u, v| u32::from_le_bytes(cell(u, v)), (0, 0), (2, 1), |_, _| {
@@ -3780,6 +3783,70 @@ fn a_mark_lies_in_its_row_s_space() {
     assert!(edges > 0);
 }
 
+// Past its mask's box a mark lies whole as far as it is told, and is what
+// the mask says inside it (F-747): byte for byte what it lays under a mask
+// that holds all of that itself, in place and posed under R1's tent — no
+// seam where the box ends. The range starts on row 2, and one of 120 rows
+// down from row 8 leaves tile rows with none of the mask's. Moved by
+// (40, 20) it starts inside the picture.
+#[test]
+fn a_mark_lies_whole_past_its_mask_s_box() {
+    let past = [-20, -7, 250, 125];
+    let [left, top, right, bottom] = past;
+    let quarter = [1.0, 0.0, 0.25, 0.0, 1.0, -0.5, 0.0, 0.0, 1.0];
+    let blend = ResampleMap::new(quarter, 1.0, ResampleMode::Blend, 2 * TILE, 2 * TILE);
+    let moved = [(0, 0), (5, -3), (40, 20)].map(|(dx, dy)| ResampleMap::moved(dx, dy));
+    let maps = [moved[0], moved[1], moved[2], blend.expect("lands")];
+    for (at, size) in [((3, 2), (200, 100)), ((3, 8), (200, 20)), ((-20, 40), (30, 85))] {
+        let (width, height) = (size.0 as i32, size.1 as i32);
+        let in_box = move |x: i32, y: i32| (at.0..at.0 + width).contains(&x) && (at.1..at.1 + height).contains(&y);
+        let small = masked(at, size, |x, y| if in_range(x, y) { 255 } else { 0 });
+        let whole = masked((left, top), ((right - left) as u32, (bottom - top) as u32), move |x, y| {
+            if !in_box(x, y) || in_range(x, y) { 255 } else { 0 }
+        });
+        for map in maps {
+            let mark = |past| vec![Step::Mark { map, shift: [0, 0], past }];
+            let (got, _) = marked(mark(past), &small.mask());
+            let (want, _) = marked(mark(NO_FARTHER), &whole.mask());
+            assert!(got == want, "a mask at {at:?} of {size:?}, posed by {map:?}");
+            // Not evidence — that the range past the box shows at all.
+            let (alone, _) = marked(mark(NO_FARTHER), &small.mask());
+            assert!(got != alone);
+        }
+    }
+}
+
+// A masked row is no mark: nothing of it lies past its mask's box, however
+// far down a plan it stands. Its set starts at column 3 and its map's words
+// past the 384th of the plan, so its own words, read for how far a mark
+// goes, would lay its first three rows.
+#[test]
+fn a_masked_row_is_nothing_past_its_mask_s_box() {
+    let quarter = [1.0, 0.0, 0.25, 0.0, 1.0, -0.5, 0.0, 0.0, 1.0];
+    let map = ResampleMap::new(quarter, 1.0, ResampleMode::Blend, 5 * TILE, TILE)
+        .expect("a map that lands");
+    let mut pool = Pool::default();
+    let sets = vec![pool.drawn(|_, _| BLUE, (3, 0), (2, 1), |_, _| Some(0))];
+    let scene = Scene {
+        chains: Vec::new(),
+        pool,
+        sets,
+        keys: Vec::new(),
+        matrices: Vec::new(),
+        steps: vec![masked_row(with_map(0, map, WHOLE, NORMAL)); 40],
+        tiles: vec![(3, 0), (4, 0)],
+    };
+    let mask = masked((0, 8), (5 * TILE, 20), |_, _| 255);
+    let out = under(&scene, Some(&mask.mask()), rig().composite.widest()).expect("composite");
+    for x in 3 * TILE as i32 + 2..5 * TILE as i32 - 2 {
+        for y in 0..TILE as i32 {
+            let got = pixel_at(&out, &scene.tiles, x, y);
+            // The tent reads rows y - 1 and y.
+            assert_eq!(got != [0; 4], (8..29).contains(&y), "({x}, {y})");
+        }
+    }
+}
+
 // A mark lays its colours in normal over what is under it, as a row of
 // them does.
 #[test]
@@ -3805,7 +3872,7 @@ fn a_mark_lays_as_a_row_of_its_colours() {
             tiles: vec![(0, 0), (1, 0)],
         };
         let want = widest(&scene);
-        scene.steps[1] = Step::Mark { map: ResampleMap::moved(0, 0), shift };
+        scene.steps[1] = Step::Mark { map: ResampleMap::moved(0, 0), shift, past: NO_FARTHER };
         let got = under(&scene, Some(&range.mask()), rig().composite.widest()).expect("composite");
         assert_same(&got, &want, &scene.tiles, format_args!("{shift:?}"));
     }
@@ -3814,7 +3881,7 @@ fn a_mark_lays_as_a_row_of_its_colours() {
 // A mark is a masked step: a plan with no mask is refused.
 #[test]
 fn a_mark_needs_its_range() {
-    let mark = Step::Mark { map: ResampleMap::moved(0, 0), shift: [0, 0] };
+    let mark = Step::Mark { map: ResampleMap::moved(0, 0), shift: [0, 0], past: NO_FARTHER };
     let scene = Scene { steps: vec![mark], ..red_over_blue() };
     assert!(under(&scene, None, rig().composite.widest()).is_none());
 }

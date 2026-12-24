@@ -662,14 +662,17 @@ pub unsafe extern "C" fn gpu_engine_plan_mask(plan: *mut Planned, mask: *const M
 
 /// Adds a fill range's mark ([`Step::Mark`]) under the plan's mask, posed
 /// as [`gpu_engine_plan_row`] poses a row — the mark's row's pose — its
-/// cells pushed (`shift_x`, `shift_y`), Q.16 of the row's pixels.
+/// cells pushed (`shift_x`, `shift_y`), Q.16 of the row's pixels. Past the
+/// mask's box it lies whole over the four of `past` — left, top, right,
+/// bottom, of the row's pixels —, and nowhere where that is null.
 ///
 /// Returns 1 where it was added, 0 where its pose lands nothing and so it
 /// lays nothing — not added —, and -1 for a sampling no mode has; see the
 /// last error.
 ///
 /// # Safety
-/// `plan` is live and `inverse` holds nine doubles.
+/// `plan` is live, `inverse` holds nine doubles and `past` four words, or
+/// is null.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_plan_mark(
@@ -681,16 +684,19 @@ pub unsafe extern "C" fn gpu_engine_plan_mark(
     rows: u32,
     shift_x: i32,
     shift_y: i32,
+    past: *const i32,
 ) -> i32 {
     // SAFETY: see the function's contract.
     let (plan, inverse) = unsafe { (&mut *plan, *inverse.cast::<[f64; 9]>()) };
+    // SAFETY: see the function's contract.
+    let past = unsafe { past.cast::<[i32; 4]>().as_ref() }.copied().unwrap_or_default();
     let Some(sampled) = sampling(sampling_id) else {
         return -1;
     };
     let Some(map) = ResampleMap::new(inverse, radius_floor, sampled, columns, rows) else {
         return 0;
     };
-    plan.steps.push(Step::Mark { map, shift: [shift_x, shift_y] });
+    plan.steps.push(Step::Mark { map, shift: [shift_x, shift_y], past });
     1
 }
 

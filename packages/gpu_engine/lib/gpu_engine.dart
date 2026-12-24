@@ -4212,7 +4212,9 @@ class GpuPlan implements _OfAnEngine {
   /// checker of cells of 8 of its row's pixels, white and black at half
   /// alpha, laid in normal under the plan's [mask] — the range — and posed
   /// as [row] poses its row, by [inverse] and the rest; its cells pushed
-  /// [shift] of the row's pixels, the press's move.
+  /// [shift] of the row's pixels, the press's move. Past the mask's box it
+  /// lies whole over [past] — left, top, right, bottom, of the row's
+  /// pixels —, where one is told.
   ///
   /// False where its pose lands nothing, so it lays nothing and is left
   /// out.
@@ -4222,12 +4224,19 @@ class GpuPlan implements _OfAnEngine {
     required int columns,
     required int rows,
     (double, double) shift = (0, 0),
+    (int, int, int, int)? past,
     double radiusFloor = 1,
   }) {
     if (inverse.length != 9) {
       throw ArgumentError('an inverse of ${inverse.length}, not 9');
     }
     final (dx, dy) = shift;
+    Pointer<Int32> edges(Arena arena) => switch (past) {
+      null => nullptr,
+      (final left, final top, final right, final bottom) =>
+        arena<Int32>(4)
+          ..asTypedList(4).setAll(0, [left, top, right, bottom]),
+    };
     final added = using(
       (arena) => rust.planMark(
         _plan,
@@ -4238,6 +4247,7 @@ class GpuPlan implements _OfAnEngine {
         rows,
         (dx * 65536).round(),
         (dy * 65536).round(),
+        edges(arena),
       ),
     );
     return _checked(added) == 1;

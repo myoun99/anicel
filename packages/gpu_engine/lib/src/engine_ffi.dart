@@ -1143,6 +1143,7 @@ external int planMask(Pointer<Planned> plan, Pointer<MaskPlane> mask);
     Uint32,
     Int32,
     Int32,
+    Pointer<Int32>,
   )
 >(symbol: 'gpu_engine_plan_mark')
 external int planMark(
@@ -1154,6 +1155,7 @@ external int planMark(
   int rows,
   int shiftX,
   int shiftY,
+  Pointer<Int32> past,
 );
 
 @Native<Uint32 Function(Pointer<Planned>)>(symbol: 'gpu_engine_plan_keys')
