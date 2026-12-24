@@ -280,7 +280,25 @@ void main() {
       ]);
     });
 
-    test('⛔two moves that meet are not one', () {
+    // 🗣️유저 2026-12-24: 「이어지면 한 줄로」.
+    test('🎯a move that goes on through a key is one, by the names of its '
+        'ends — and each panel writes the part of it that it holds', () {
+      CutCamera named(CutCamera camera) => called(
+        called(called(camera, 0, 'A'), 12, 'B'),
+        23,
+        'C',
+      );
+      final on = {0: at(0), 12: at(40), 23: at(80)};
+      expect(linesOf(on, named: named), [
+        ['A-C PAN (全尺)'],
+      ]);
+      expect(linesOf(on, lengths: const [8, 16], named: named), [
+        ['A-8f PAN (0+8)'],
+        ['9f-C PAN (0+16)'],
+      ]);
+    });
+
+    test('⛔two moves that meet are not one where the second turns back', () {
       expect(linesOf({0: at(0), 12: at(40), 23: at(0)}), [
         ['1f-13f PAN (0+12)', '13f-24f PAN (0+12)'],
       ]);

@@ -24,7 +24,8 @@ const cameraTurnWord = '回転';
 const cameraFixTerm = 'fix';
 
 /// THE CAMERA'S MOVES AS THE SHEET NAMES THEM (I-73 ⑤): each stretch
-/// between two of [track]'s keys that moves, with its term.
+/// between two of [track]'s keys that moves, with its term. What is written
+/// calls those that run on one move ([cameraMovesRunTogether]).
 ///
 /// 🗣️유저 2026-10-08: 「이 선 중앙에 카메라 움직임에 따라 지시명도
 /// 적을거거든? 상하좌우로만 움직이면 팬, 확대가 있으면 상화좌우 있더라도
@@ -54,33 +55,98 @@ List<CameraMove> cameraMoves(TransformTrack track) {
   ];
 }
 
-/// [moves] as they are called once: one after another of one term — each
-/// from the key the last came to — is one move, from the first's key to
-/// the last's.
+/// [moves], [track]'s, as they are called once: one after another of one
+/// term — each from the key the last came to, and on the way it came
+/// ([_goesOn]) — is one move, from the first's key to the last's.
 ///
 /// 🗣️I-232-Q1 (유저 2026-12-22): 「이어지면 생략할때 A->C PAN
-/// 이런식으로」.
-List<CameraMove> cameraMovesRunTogether(List<CameraMove> moves) {
+/// 이런식으로」, over the canvas — and wherever a move is written (유저
+/// 2026-12-24, card a-zoom-saved-by-1-0-1-splits-in-two-on-the-timesheet-Q1:
+/// 「이어지면 한 줄로」, whose words were 「방향이 바뀌거나 멈추면 거기서
+/// 나뉩니다」): the timesheet, the conte, the camera rows and the digital
+/// sheets. ↩️Those wrote a line to every two keys, one that a camera's path
+/// was given as it opened or came in among them — and the canvas called a
+/// pan there and back one. 🗣️유저 2026-12-24 「둘다 그렇게하자」, to a pan
+/// that comes back and a turn that turns back being two on the canvas and
+/// the timesheet alike, and a bent path one.
+List<CameraMove> cameraMovesRunTogether(
+  List<CameraMove> moves,
+  TransformTrack track,
+) {
   final run = <CameraMove>[];
   for (final move in moves) {
     final last = run.lastOrNull;
-    final one = last == null ? null : _asOne(last, move);
-    if (one == null) {
-      run.add(move);
+    if (last != null && _runsOn(last, move, track)) {
+      run.last = (
+        from: last.from,
+        to: move.to,
+        term: move.term,
+        turning: move.turning,
+      );
     } else {
-      run.last = one;
+      run.add(move);
     }
   }
   return run;
 }
 
-/// [first] and [next] called once, or null where they are two moves.
-CameraMove? _asOne(CameraMove first, CameraMove next) =>
+/// The stretches of [moves] that wear a word where every key is marked — the
+/// camera rows and the timesheet's CAM column: one to each move as it is
+/// called ([cameraMovesRunTogether]), its longest between two keys and the
+/// first of two as long, so the word stands over the line and on no mark.
+List<CameraMove> cameraMovesWorded(
+  List<CameraMove> moves,
+  TransformTrack track,
+) => [
+  for (final called in cameraMovesRunTogether(moves, track))
+    moves
+        .where((move) => move.from >= called.from && move.to <= called.to)
+        .reduce(
+          (longest, move) =>
+              move.to - move.from > longest.to - longest.from ? move : longest,
+        ),
+];
+
+/// Whether [next] is [first] going on.
+bool _runsOn(CameraMove first, CameraMove next, TransformTrack track) =>
     first.to == next.from &&
-        first.term == next.term &&
-        first.turning == next.turning
-    ? (from: first.from, to: next.to, term: next.term, turning: next.turning)
-    : null;
+    first.term == next.term &&
+    first.turning == next.turning &&
+    _goesOn(next, track);
+
+/// Whether what [move]'s word names goes on, at the key it starts on, the
+/// way it came to it: a pan's place, and the turn. A zoom's two ways are two
+/// terms.
+///
+/// Judged by what PLAYS, the frame before the key and the frame after it: a
+/// path that bends through its keys goes on, however far round it runs. ⚠️Mine,
+/// where between the two a corner falls: another way where it is nearer a
+/// quarter turn than straight on, so three keys laid by hand in a row are one
+/// pan.
+bool _goesOn(CameraMove move, TransformTrack track) {
+  final [before, on, after] = [
+    for (var frame = move.from - 1; frame <= move.from + 1; frame += 1)
+      _poseAt(track, frame),
+  ];
+  if (move.term == 'pan') {
+    final (inX, inY) = (
+      on.center.x - before.center.x,
+      on.center.y - before.center.y,
+    );
+    final (outX, outY) = (
+      after.center.x - on.center.x,
+      after.center.y - on.center.y,
+    );
+    if (inX * outX + inY * outY < (inX * outY - inY * outX).abs()) {
+      return false;
+    }
+  }
+  final turns = move.turning || move.term == cameraTurnTerm;
+  return !turns ||
+      (on.rotationDegrees - before.rotationDegrees) *
+              (after.rotationDegrees - on.rotationDegrees) >=
+          0;
+}
 
 /// What [move] is written as, in the glossary [defById] reads: its term's
 /// name, after 回転's where the turn changes along with it — the camera

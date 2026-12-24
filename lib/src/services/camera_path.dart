@@ -43,6 +43,7 @@ class CameraPath {
     this._shownAt,
     this.keys, {
     this.moves = const [],
+    this.called = const [],
     this.counted = 0,
   }) : _frames = List<List<Offset>?>.filled(
          keys.last.frameIndex - keys.first.frameIndex + 1,
@@ -73,6 +74,7 @@ class CameraPath {
       return null;
     }
     final names = transformKeyAgreedNames(cut.camera.track);
+    final moves = cameraMoves(cut.camera.track);
     return CameraPath._(
       (time) => cameraFrameShownAtTime(cut, frameSize, time),
       [
@@ -84,7 +86,8 @@ class CameraPath {
             name: names[frame.frameIndex],
           ),
       ],
-      moves: cameraMoves(cut.camera.track),
+      moves: moves,
+      called: cameraMovesRunTogether(moves, cut.camera.track),
     );
   }
 
@@ -175,9 +178,12 @@ class CameraPath {
   /// Every key, first to last.
   final List<CameraPathKey> keys;
 
-  /// The moves it makes between them, as the sheet names them — none on a
-  /// point's path, which is no camera's.
+  /// The moves it makes between them — none on a point's path, which is no
+  /// camera's.
   final List<CameraMove> moves;
+
+  /// [moves] as they are written ([cameraMovesRunTogether]).
+  final List<CameraMove> called;
 
   /// How far ahead of the cut's own the ruler counts that the path's frames
   /// are called by: none on the cut's, and by where the cut starts on the
@@ -345,7 +351,7 @@ Iterable<SheetMark> cameraPathMarks(
           for (final move in path.moves) ?path.stretchOf(move, first, last),
         ],
         said: [
-          for (final move in cameraMovesRunTogether(path.moves))
+          for (final move in path.called)
             if (path.stretchOf(move, first, last) case final over?)
               (
                 over: over,

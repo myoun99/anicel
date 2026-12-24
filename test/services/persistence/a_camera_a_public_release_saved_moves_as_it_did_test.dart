@@ -154,7 +154,7 @@ void main() {
         expect(moves, called);
       }
       // A key that had to stand between makes two of one, and loses none.
-      expect(cameraMovesRunTogether(moves), cameraMovesRunTogether(called));
+      expect(cameraMovesRunTogether(moves, track), called);
     });
   }
 

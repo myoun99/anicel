@@ -248,6 +248,27 @@ void main() {
     expect(written(s, cut302).xdts.keys, isNot(contains('Camera')));
   });
 
+  // 🗣️유저 2026-12-24: 「이어지면 한 줄로」.
+  testWidgets('🎯a move that goes on through a key is called once', (
+    tester,
+  ) async {
+    final s = session(
+      later: {14: pose(440, 300, scale: 3, turn: 40)},
+    );
+    final (:xdts, :tdts) = written(s, cut301);
+    Map<int, String> wordsOf(Map<int, List<String>> camera) => {
+      for (final MapEntry(key: frame, value: values) in camera.entries)
+        if (values.first != 'SYMBOL_HYPHEN') frame: values.first,
+    };
+    expect(wordsOf(xdts['Camera']!), {2: 'PAN', 6: 'Rotate TB'});
+    expect(wordsOf(tdts['Camera']!), {2: '12', 6: '25'});
+    expect(
+      xdts['Camera']!.keys,
+      [for (var frame = 2; frame <= 14; frame += 1) frame],
+      reason: 'each frame of it, with where the camera stands',
+    );
+  });
+
   testWidgets('a move that runs on past the sheet is on it to its last frame', (
     tester,
   ) async {

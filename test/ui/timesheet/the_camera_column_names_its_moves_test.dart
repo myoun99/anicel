@@ -79,6 +79,39 @@ void main() {
     );
   });
 
+  // 🗣️유저 2026-12-24: 「이어지면 한 줄로」.
+  test('🎯a move that goes on through a key is named once, on its longer '
+      'stretch — the key on its own row, and the line down both', () {
+    final document = sheetOf({2: at(0), 8: at(30), 18: at(90)});
+    final cells = document.columns[cameraColumnOf(document)].cells;
+
+    expect(
+      {
+        for (var row = 0; row < 24; row += 1)
+          if (cells[row].label case final word?) row: word,
+      },
+      {for (var row = 8; row < 18; row += 1) row: 'PAN'},
+    );
+    expect(
+      [
+        for (var row = 0; row < 24; row += 1)
+          if (cells[row].kind == TimesheetCellKind.cameraKey)
+            (row, cells[row].keyLabel),
+      ],
+      [(2, '3f'), (8, '9f'), (18, '19f')],
+    );
+    expect(
+      [
+        for (var row = 0; row < 24; row += 1)
+          if (cells[row].kind == TimesheetCellKind.cameraSpan) row,
+      ],
+      [
+        for (var row = 3; row < 18; row += 1)
+          if (row != 8) row,
+      ],
+    );
+  });
+
   // The camera row's sheet switch: the one the conte's ACTION lines read
   // too (`LayerStackQueries.cameraOnSheet`, I-93).
   test('a camera off the sheet leaves its column blank', () {

@@ -118,10 +118,10 @@ PropertyLaneRow transformUnionHeader({
 }
 
 /// THE CAMERA ROW'S LANE — its keys' union ([transformUnionHeader]) with,
-/// over the line between them, the move each stretch makes
-/// ([cameraMoves], I-73 ⑤) by its name in the vocabulary [defById] reads,
-/// in the row's key colour (`timelineStretchWordSpan`): the timeline's
-/// camera row and the storyboard's draw this one lane.
+/// over the line between them, each move the camera makes, once
+/// ([cameraMovesWorded], I-73 ⑤), by its name in the vocabulary [defById]
+/// reads, in the row's key colour (`timelineStretchWordSpan`): the
+/// timeline's camera row and the storyboard's draw this one lane.
 ///
 /// The line runs where the words are — 「멈춘구간은 선 안긋도록」(유저
 /// 2026-12-01, [PropertyLaneRow.keyLineStretches]) — so the two ask one
@@ -135,7 +135,7 @@ PropertyLaneRow cameraUnionHeader(
     track: track,
     expanded: false,
     stretchWords: [
-      for (final move in moves)
+      for (final move in cameraMovesWorded(moves, track))
         (
           from: move.from,
           to: move.to,

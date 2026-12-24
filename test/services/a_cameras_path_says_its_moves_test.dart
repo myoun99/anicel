@@ -113,7 +113,6 @@ void main() {
       'labels', () {
     for (final (what, keys) in [
       ('to the right', {0: at(100), 12: at(130)}),
-      ('back and forth', {0: at(100), 12: at(130), 24: at(100)}),
       ('a little closer', {0: at(100), 12: at(100, scale: 0.95)}),
       ('a little turned', {0: at(100), 12: at(100, turn: 4)}),
     ]) {
@@ -162,6 +161,11 @@ void main() {
       said(pathOf({0: at(100), 12: at(300), 24: at(500, turn: 30)})),
       ['A→B PAN', 'B→C 回転 PAN'],
     );
+  });
+
+  test('a pan there and back is two', () {
+    final path = pathOf({0: at(100), 12: at(300), 24: at(100)});
+    expect(said(path), ['A→B PAN', 'B→C PAN']);
   });
 
   test('a camera that stands between two moves parts them, and has no '

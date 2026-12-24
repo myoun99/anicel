@@ -12,10 +12,10 @@ import '../project_frame_rate.dart' show secondsPlusFramesLabel;
 typedef ConteCameraStretch = ({CameraMove? move, int frames});
 
 /// WHAT THE CAMERA DOES WHILE A CONTE CELL IS ON (I-93): the cut's frames
-/// [from] to [to], in order, as each of [moves] ([cameraMoves]) where it
-/// moves and a FIX where none does — a line each on the cell's ACTION
-/// column ([conteCameraLine]). A cell no move reaches has none: its FIX
-/// says nothing the blank does not.
+/// [from] to [to], in order, as each of [moves] ([cameraMovesRunTogether])
+/// where it moves and a FIX where none does — a line each on the cell's
+/// ACTION column ([conteCameraLine]). A cell no move reaches has none: its
+/// FIX says nothing the blank does not.
 ///
 /// 🗣️I-93 (유저 2026-10-12): 「콘티용지패널 내용란에 고정텍스트로 PAN이나
 /// TU나 추가로 콘티엔 시간정보가 같은 칸내에선 없으니 FIX부분 도

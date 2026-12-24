@@ -7,7 +7,8 @@ import '../../core/signed_memo.dart';
 import '../../models/camera_instruction.dart'
     show CameraInstructionSet, InstructionEvent;
 import '../../models/canvas_size.dart';
-import '../../models/camera_moves.dart' show CameraMove, cameraMoves;
+import '../../models/camera_moves.dart'
+    show CameraMove, cameraMoves, cameraMovesRunTogether;
 import '../../models/camera_work_marks.dart'
     show CameraKeyRole, cameraKeyLabel;
 import '../../models/conte/conte_camera_lines.dart';
@@ -563,7 +564,8 @@ ConteCellSource _cellSource({
   );
 }
 
-/// The moves [cut]'s camera writes on its cells: none off the sheet
+/// The moves [cut]'s camera writes on its cells, each as it is called
+/// ([cameraMovesRunTogether]): none off the sheet
 /// ([LayerStackQueries.cameraOnSheet], I-93).
 ///
 /// ⚠️Mine: a camera whose work is bypassed stands still — the camera row's
@@ -572,7 +574,7 @@ ConteCellSource _cellSource({
 List<CameraMove> _movesWrittenOn(Cut cut) =>
     cut.layers.cameraWorkBypassed || !cut.layers.cameraOnSheet
     ? const <CameraMove>[]
-    : cameraMoves(cut.camera.track);
+    : cameraMovesRunTogether(cameraMoves(cut.camera.track), cut.camera.track);
 
 /// What [camera] does over the frames [from] to [to], a line to each stretch
 /// ([conteCameraStretches]) in [project]'s glossary and count.

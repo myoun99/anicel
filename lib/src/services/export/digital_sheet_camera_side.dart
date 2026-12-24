@@ -44,8 +44,9 @@ List<DigitalSheetCameraworkTrack> digitalSheetCameraworks(
     ),
   );
   final camera = cut.layers.cameraLayer;
+  final track = cut.camera.track;
   final moves = camera != null && camera.onTimesheet
-      ? cameraMoves(cut.camera.track)
+      ? cameraMovesRunTogether(cameraMoves(track), track)
       : const <CameraMove>[];
   return [
     if (moves.isNotEmpty)
