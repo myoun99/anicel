@@ -32,6 +32,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show crc32Update;
 
 import '../../core/byte_needle.dart';
+import '../../native/app_file.dart';
 import 'anicel_project_archive.dart';
 
 /// One parsed central-directory record we care about.
@@ -498,7 +499,7 @@ AnicelZipLayout _parseFile(String path, {required _KeepNamed? keep}) =>
 /// [read] over the file at [path]: its length, and reads by seek — what the
 /// parse and the recovery both need from a file and nothing more.
 T _readingFile<T>(String path, T Function(int length, _ReadAt readAt) read) {
-  final raf = File(path).openSync();
+  final raf = AppFile.openSync(path);
   try {
     return read(raf.lengthSync(), (offset, count) {
       raf.setPositionSync(offset);
@@ -1228,7 +1229,7 @@ AnicelZipLayout appendAnicelEntries({
 
   // One sequential write after the committed end: locals + streamed
   // locals + central + EOCD.
-  final raf = file.openSync(mode: FileMode.append);
+  final raf = AppFile.openSync(file.path, mode: FileMode.append);
   try {
     raf.setPositionSync(committedEnd);
     for (final (header, data) in locals) {
@@ -1463,7 +1464,7 @@ Future<AnicelZipLayout> compactAnicelInPlace({
   // again lower down ([_cutDownTo]).
   _DirectoryRecords? committedRecords;
   final rounds = anicelCompactionRounds(plan.moves);
-  final raf = File(path).openSync(mode: FileMode.append);
+  final raf = AppFile.openSync(path, mode: FileMode.append);
   try {
     final buffer = Uint8List(_streamChunkBytes);
     for (final (index, round) in rounds.indexed) {
@@ -1570,7 +1571,7 @@ AnicelZipEntry _landedAt(
 /// whose home would overlap it where it is), so the copy never reads a
 /// byte it has written.
 void _copyDown(
-  RandomAccessFile raf,
+  AppFile raf,
   AnicelCompactionMove move,
   Uint8List buffer,
 ) {
@@ -1598,7 +1599,7 @@ void _copyDown(
 /// A round's commit: a directory of [records] written at the end of the
 /// file and made durable. Answers where it starts.
 int _commitDirectoryAtTheEnd(
-  RandomAccessFile raf,
+  AppFile raf,
   _DirectoryRecords records,
 ) {
   final at = raf.lengthSync();
@@ -1616,7 +1617,7 @@ int _commitDirectoryAtTheEnd(
 /// into it would write over the one directory a crash could open, so one
 /// more is committed at the end first.
 int _cutDownTo(
-  RandomAccessFile raf,
+  AppFile raf,
   int end,
   _DirectoryRecords records,
   int committed,
@@ -1657,7 +1658,7 @@ Uint8List? _cutClearOf(
 /// [directory] written at [end] and made durable — laid, not yet the
 /// file's: until the file is cut behind it ([_cutBehind]) the file still
 /// ends in the directory a crash opens.
-void _laidAt(RandomAccessFile raf, int end, Uint8List directory) {
+void _laidAt(AppFile raf, int end, Uint8List directory) {
   raf.setPositionSync(end);
   _write(raf, directory);
   _durable(raf);
@@ -1665,7 +1666,7 @@ void _laidAt(RandomAccessFile raf, int end, Uint8List directory) {
 
 /// The file cut to [length] — just behind a directory [_laidAt] laid, which
 /// this makes the file's.
-void _cutBehind(RandomAccessFile raf, int length) {
+void _cutBehind(AppFile raf, int length) {
   _truncate(raf, length);
   _durable(raf);
 }
@@ -1674,7 +1675,7 @@ void _cutBehind(RandomAccessFile raf, int length) {
 /// anything written after it can. The phases of a save lean on that order —
 /// a directory must not land ahead of the copies it names, nor a copy ahead
 /// of the directory that let go of its bytes.
-void _durable(RandomAccessFile raf) => raf.flushSync();
+void _durable(AppFile raf) => raf.flushSync();
 
 /// A central directory over [entries] and the records that close it, as it
 /// reads starting at [centralOffset].
@@ -1734,7 +1735,7 @@ AnicelWriteWatcher? anicelDebugWriteWatcher;
 /// the crash tests hear every one of them — and a save that records what
 /// it wrote ([recordingAnicelWrites]) has every span of it.
 void _write(
-  RandomAccessFile raf,
+  AppFile raf,
   List<int> bytes, [
   int start = 0,
   int? end,
@@ -1749,8 +1750,8 @@ void _write(
   raf.writeFromSync(bytes, start, stop);
 }
 
-/// [RandomAccessFile.truncateSync], heard like [_write].
-void _truncate(RandomAccessFile raf, int length) {
+/// [AppFile.truncateSync], heard like [_write].
+void _truncate(AppFile raf, int length) {
   anicelDebugWriteWatcher?.cut(length);
   _writesBeingRecorded?._cut(length);
   raf.truncateSync(length);
@@ -1842,7 +1843,7 @@ AnicelZipLayout writeAnicelArchiveFile({
 }) {
   final written = <AnicelZipEntry>[];
   var offset = 0;
-  final raf = File(path).openSync(mode: FileMode.write);
+  final raf = AppFile.openSync(path, mode: FileMode.write);
   try {
     for (final entry in entries) {
       final crc = anicelCrc32(entry.bytes);

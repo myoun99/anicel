@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/one_pass_at_a_time.dart';
+import '../../native/app_file.dart';
 import '../../native/qa_memory.dart';
 import '../persistence/app_support_path.dart';
 
@@ -155,7 +156,9 @@ abstract final class MemoryBlackBox {
       if (!file.existsSync()) {
         return null;
       }
-      final lines = file.readAsLinesSync().where((l) => l.isNotEmpty).toList();
+      final lines = AppFile.readAsLinesSync(
+        file.path,
+      ).where((l) => l.isNotEmpty).toList();
       // Walk backwards: the last BEGIN with no END after it is the work
       // that was interrupted. Anything older has already been answered.
       for (var i = lines.length - 1; i >= 0; i -= 1) {

@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 
 import '../../core/on_a_worker.dart';
 import '../../core/screens_turn.dart';
+import '../../native/app_file.dart';
 import '../../services/flutter_test_run.dart';
 import '../../models/export_format_selection.dart';
 import '../../models/project_frame_rate.dart';
@@ -992,7 +993,8 @@ Future<void> _writeGif(_GifJob job) async {
       }
       final bytes = encoder.finish();
       if (bytes != null) {
-        File(gif.path).writeAsBytesSync(
+        AppFile.writeAsBytesSync(
+          gif.path,
           gif.look.plays == 1 ? _playedOnce(bytes) : bytes,
           flush: true,
         );

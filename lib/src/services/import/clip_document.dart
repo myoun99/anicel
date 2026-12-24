@@ -8,6 +8,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/layer_color.dart';
+import '../../native/app_file.dart';
 import '../../native/tile_blocks.dart';
 import '../persistence/sqlite_bytes.dart';
 import 'clip_cmt.dart';
@@ -392,7 +393,7 @@ ClipDocument readClipDocument(
   required Directory scratch,
   void Function(double fraction)? onRead,
 }) {
-  final file = File(path).openSync();
+  final file = AppFile.openSync(path);
   try {
     final container = ClipContainer.indexOf(file);
     final ClipPlace(:length) = container.database;
@@ -420,7 +421,7 @@ final class _DocumentReader {
   _DocumentReader(this.database, this.file, this.container);
 
   final Database database;
-  final RandomAccessFile file;
+  final AppFile file;
   final ClipContainer container;
   final warnings = <String>[];
 

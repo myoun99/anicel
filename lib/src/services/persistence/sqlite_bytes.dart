@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../native/app_file.dart';
+
 /// [read] over the SQLite database [bytes] hold: opened read-only from a
 /// copy in a folder of its own under [within] — the system's temp unless
 /// the reader keeps its copies in a room of its own — which goes again
@@ -34,8 +36,9 @@ T readSqliteBytes<T>(
   try {
     // ⛔Not flushed: the copy goes with the read, and a flush waits for
     // whatever else the disk is writing.
-    final copy = File('${folder.path}/copy.db')..writeAsBytesSync(bytes);
-    final database = sqlite3.open(copy.path, mode: OpenMode.readOnly);
+    final copy = '${folder.path}/copy.db';
+    AppFile.writeAsBytesSync(copy, bytes);
+    final database = sqlite3.open(copy, mode: OpenMode.readOnly);
     try {
       return read(database);
     } finally {

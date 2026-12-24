@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:ffi';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
+import '../../native/app_file.dart';
 import '../../native/tile_blocks.dart';
 import 'same_file.dart';
 
@@ -38,19 +38,13 @@ final class ReadBlock {
   factory ReadBlock.readHere(String path, int offset, int length) {
     final block = TileBlocks.alloc(math.max(length, 1));
     try {
-      final file = File(path).openSync();
+      final file = AppFile.openSync(path);
       try {
         file.setPositionSync(offset);
-        final into = block.asTypedList(length);
-        var read = 0;
-        while (read < length) {
-          final more = file.readIntoSync(into, read);
-          if (more == 0) {
-            break;
-          }
-          read += more;
-        }
-        return ReadBlock(block.address, read);
+        return ReadBlock(
+          block.address,
+          file.readIntoBlockSync(block, length),
+        );
       } finally {
         file.closeSync();
       }

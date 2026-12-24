@@ -15,6 +15,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/one_pass_at_a_time.dart';
+import '../../native/app_file.dart';
 
 /// The document in [filePath] — the one saved last, landed or not — or null
 /// when it is missing, unreadable, or stamped with a version this build does
@@ -310,7 +311,7 @@ T? loadVersionedSettingsSync<T>({
       return null;
     }
     return _liftVersionedSettings(
-      owed?.text ?? file.readAsStringSync(),
+      owed?.text ?? AppFile.readAsStringSync(file.path),
       version: version,
       fromJson: fromJson,
     );

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
 import '../../core/piece_read.dart';
+import '../../native/app_file.dart';
 import '../../native/qa_media_span.dart';
 import '../persistence/anicel_incremental_writer.dart' show AnicelZipEntry;
 import '../persistence/media_blob_codec.dart';
@@ -237,10 +238,16 @@ abstract interface class MediaWindowReader {
 /// plain file, the app-support file and the archive entry, which reads
 /// from its own [base] and is clamped to its own [length].
 final class _FileWindowReader implements MediaWindowReader {
-  _FileWindowReader(String path, {this.base = 0, this.length})
-    : _file = File(path).openSync();
+  _FileWindowReader(this.path, {this.base = 0, this.length})
+    : _file = AppFile.openSync(path);
 
-  final RandomAccessFile _file;
+  final String path;
+  final AppFile _file;
+
+  /// The file as [readInto] reads it — `dart:io`'s own, whose awaited reads
+  /// wait on threads of its own and hold nobody's list. Opened with the
+  /// first asked for: who reads at once never opens it.
+  RandomAccessFile? _awaited;
   final int base;
   final int? length;
 
@@ -260,8 +267,9 @@ final class _FileWindowReader implements MediaWindowReader {
     if (wanted == 0) {
       return 0;
     }
-    await _file.setPosition(base + position);
-    return _file.readInto(buffer, 0, wanted);
+    final file = _awaited ??= File(path).openSync();
+    await file.setPosition(base + position);
+    return file.readInto(buffer, 0, wanted);
   }
 
   /// How much of [size] from [position] lies inside the file's [length].
@@ -274,7 +282,10 @@ final class _FileWindowReader implements MediaWindowReader {
   }
 
   @override
-  void close() => _file.closeSync();
+  void close() {
+    _file.closeSync();
+    _awaited?.closeSync();
+  }
 }
 
 /// [size] bytes from [position] through a [reader] opened for this one

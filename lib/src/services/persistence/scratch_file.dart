@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/on_a_worker.dart';
+import '../../native/app_file.dart';
 import 'worker_file_reads.dart' show ReadBlock;
 
 /// Writing and reading one file in the app container's per-run room —
@@ -48,8 +49,8 @@ class ScratchFile {
     final partPath = '$path.part';
     try {
       File(path).parent.createSync(recursive: true);
-      final part = File(partPath)..writeAsBytesSync(bytes, flush: true);
-      part.renameSync(path);
+      AppFile.writeAsBytesSync(partPath, bytes, flush: true);
+      File(partPath).renameSync(path);
       debugWritten?.call(path);
       return path;
     } on Object {
@@ -153,7 +154,7 @@ class ScratchFile {
   /// The bytes at [path], the file's refusal thrown where it will not read
   /// ([FileSystemException]): for a reader that tells a file held this
   /// moment from one gone (`BrushFrameStore.bakedSurfaceOrNone`).
-  static Uint8List readOrRefused(String path) => File(path).readAsBytesSync();
+  static Uint8List readOrRefused(String path) => AppFile.readAsBytesSync(path);
 
   /// Removes [path]. Silent: the room goes with the run anyway, so a
   /// leftover costs nothing but space until then.

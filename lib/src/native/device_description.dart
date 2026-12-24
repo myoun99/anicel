@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 
 import '../services/feedback/feedback_forms.dart';
+import 'app_file.dart';
 
 /// The device the app runs on, as the feedback forms ask for it (I-139):
 /// read straight from each OS — the registry on Windows, the system
@@ -75,12 +76,12 @@ abstract final class DeviceDescriptions {
   static DeviceDescription _linux() => (
     model: _or(() {
       String? line(String name) =>
-          File('/sys/class/dmi/id/$name').readAsStringSync().trim();
+          AppFile.readAsStringSync('/sys/class/dmi/id/$name').trim();
       return joinedModel(line('sys_vendor'), line('product_name'));
     }),
     os: FeedbackOs.linux,
     osVersion: _or(
-      () => prettyNameIn(File('/etc/os-release').readAsStringSync()),
+      () => prettyNameIn(AppFile.readAsStringSync('/etc/os-release')),
     ),
   );
 

@@ -629,12 +629,10 @@ void main() {
   test('🚨each picture is read where it is decoded, and what was read is '
       'given back', () async {
     final clip = writeClip();
-    final file = File(clip).openSync();
     final lengths = {
-      for (final place in ClipContainer.indexOf(file).externals.values)
+      for (final place in ClipContainer.at(clip).externals.values)
         place.length,
     };
-    file.closeSync();
     final before = {
       for (final length in lengths)
         length: (

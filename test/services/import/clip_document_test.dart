@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:anicel/src/models/frame.dart' show InbetweenMark;
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/import/clip_container.dart';
 import 'package:anicel/src/models/layer_color.dart';
@@ -1622,7 +1623,7 @@ void main() {
       Uint8List(length + 3)..[length + 2] = 7,
     );
     final told = <double>[];
-    final file = File(path).openSync();
+    final file = AppFile.openSync(path);
     addTearDown(file.closeSync);
 
     final bytes = readClipPlace(
@@ -1640,7 +1641,7 @@ void main() {
       'bytes', () {
     final path = '${folder.path}/short.bin';
     File(path).writeAsBytesSync(Uint8List(10));
-    final file = File(path).openSync();
+    final file = AppFile.openSync(path);
     addTearDown(file.closeSync);
 
     expect(

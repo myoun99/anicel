@@ -32,6 +32,7 @@ import '../../models/tile_coord.dart';
 import '../../models/track.dart';
 import '../../models/track_id.dart';
 import '../../models/track_se_migration.dart';
+import '../../native/app_file.dart';
 import '../../native/engine_tile_ledger.dart';
 import '../../services/diagnostics/memory_black_box.dart';
 import '../../services/import/clip_cel_raster.dart';
@@ -189,7 +190,7 @@ Future<Map<String, String>> _takeSoundsOut(
     return Future.value(const {});
   }
   return Isolate.run(() {
-    final file = File(path).openSync();
+    final file = AppFile.openSync(path);
     try {
       final container = ClipContainer.indexOf(file);
       final out = <String, String>{};
@@ -208,9 +209,13 @@ Future<Map<String, String>> _takeSoundsOut(
               : '${sound.fileName.substring(0, dot)} ($n)'
                     '${sound.fileName.substring(dot)}';
         }
-        final target = File('$folder/$name')
-          ..writeAsBytesSync(readClipPlace(file, place), flush: true);
-        out[sound.objectUuid] = normalizedMediaPath(target.path);
+        final target = '$folder/$name';
+        AppFile.writeAsBytesSync(
+          target,
+          readClipPlace(file, place),
+          flush: true,
+        );
+        out[sound.objectUuid] = normalizedMediaPath(target);
       }
       return out;
     } finally {
@@ -241,6 +246,13 @@ Future<ClipDocument?> _readStructure(
     return null;
   }
 });
+
+/// Where the file at [path] keeps its parts, walked on a worker: a read a
+/// chunk, and a file in the cloud comes down inside them.
+///
+/// ⛔ITS OWN FUNCTION, for [_readStructure]'s reason.
+Future<ClipContainer> _indexOf(String path) =>
+    onAWorker(() => ClipContainer.at(path));
 
 /// The project [plan] makes of [document]: its timelines' cuts on one
 /// track — each with the camera the plan gave it — its rate, and its
@@ -425,9 +437,10 @@ final class ClipImportDoor {
     bool Function()? isCancelled,
   }) async {
     final source = read._source;
+    final container = await _indexOf(source.path);
     final reader = await File(source.path).open();
     try {
-      final work = _workOf(read._plan, ClipContainer.indexOf(reader), warnings);
+      final work = _workOf(read._plan, container, warnings);
       // One read at a time: a seek and a read are two steps, and a turn
       // that came between them would read another picture's blocks.
       final reading = Turns(1);

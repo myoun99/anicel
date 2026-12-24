@@ -519,6 +519,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
 
 [[package]]
+name = "files"
+version = "0.0.1"
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -686,6 +690,7 @@ dependencies = [
  "compress",
  "crc32fast",
  "display",
+ "files",
  "fx_wgsl",
  "harfrust",
  "image_decode",

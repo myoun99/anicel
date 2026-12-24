@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../native/app_file.dart';
 import 'same_file.dart';
 
 /// The project file, held OPEN for as long as the session reads from it.
@@ -55,7 +56,7 @@ class OpenProjectFile {
   static final OpenProjectFile instance = OpenProjectFile._();
 
   /// The held descriptors, by the path each was first held under.
-  final Map<String, RandomAccessFile> _handles = {};
+  final Map<String, AppFile> _handles = {};
 
   /// How many times a read had to open the file.
   ///
@@ -97,7 +98,7 @@ class OpenProjectFile {
   }
 
   static Uint8List _readThrough(
-    RandomAccessFile handle,
+    AppFile handle,
     int offset,
     int length,
   ) {
@@ -115,13 +116,13 @@ class OpenProjectFile {
     return null;
   }
 
-  RandomAccessFile _handleFor(String path) {
+  AppFile _handleFor(String path) {
     final held = _heldAs(path);
     if (held != null) {
       return _handles[held]!;
     }
     debugOpens += 1;
-    final opened = File(path).openSync();
+    final opened = AppFile.openSync(path);
     _handles[path] = opened;
     return opened;
   }
@@ -188,10 +189,10 @@ class OpenProjectFile {
     }
     final open = _handles[held]!;
     final part = '$destination.part';
-    RandomAccessFile? out;
+    AppFile? out;
     try {
       File(destination).parent.createSync(recursive: true);
-      out = File(part).openSync(mode: FileMode.write);
+      out = AppFile.openSync(part, mode: FileMode.write);
       final buffer = Uint8List(1 << 20);
       open.setPositionSync(0);
       while (true) {
@@ -232,10 +233,10 @@ class OpenProjectFile {
   void debugHoldAs(String actual, String reported) {
     releaseFor(reported);
     debugOpens += 1;
-    _handles[reported] = File(actual).openSync();
+    _handles[reported] = AppFile.openSync(actual);
   }
 
-  static void _close(RandomAccessFile open) {
+  static void _close(AppFile open) {
     try {
       open.closeSync();
     } on Object {

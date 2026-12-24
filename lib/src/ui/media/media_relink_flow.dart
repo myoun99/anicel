@@ -1,10 +1,10 @@
 import 'dart:isolate';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../models/media_identity.dart';
+import '../../native/app_file.dart';
 import '../../services/import/media_identity_reader.dart';
 import '../../services/media/files_under.dart';
 import '../../services/media/media_relink_matcher.dart';
@@ -173,7 +173,7 @@ Map<String, MediaIdentity?> _identitiesOf(
 /// one whole into memory to hash it is the allocation that gets the app
 /// killed on the devices this project refuses to abandon.
 int _crc32OfFile(String path) {
-  final handle = File(path).openSync();
+  final handle = AppFile.openSync(path);
   try {
     var running = anicelCrc32Start;
     final buffer = Uint8List(256 * 1024);

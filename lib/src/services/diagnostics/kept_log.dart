@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/build_stamp.dart';
 import '../../core/one_pass_at_a_time.dart';
+import '../../native/app_file.dart';
 import '../persistence/app_support_path.dart';
 
 /// A diagnostic's file at the app's container root, kept across runs: a
@@ -43,9 +44,13 @@ final class KeptLog {
       final file = File(path);
       file.parent.createSync(recursive: true);
       final before = file.existsSync()
-          ? file.readAsLinesSync()
+          ? AppFile.readAsLinesSync(file.path)
           : const <String>[];
-      file.writeAsStringSync(_after(before, block), flush: true);
+      AppFile.writeAsStringSync(
+        file.path,
+        _after(before, block),
+        flush: true,
+      );
     } on Object {
       // A diagnostic that can fail the save after it is worse than none.
     }

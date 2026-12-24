@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 
+import 'app_file.dart';
+
 /// How full the battery is, and whether the device is ON POWER — plugged
 /// in, charging or already full: the bolt every OS draws over its battery.
 typedef BatteryReading = ({int percent, bool charging});
@@ -99,7 +101,7 @@ abstract final class DeviceBattery {
     for (final supply in named) {
       String? field(String name) {
         try {
-          return File('${supply.path}/$name').readAsStringSync().trim();
+          return AppFile.readAsStringSync('${supply.path}/$name').trim();
         } on FileSystemException {
           return null;
         }

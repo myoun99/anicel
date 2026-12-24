@@ -8,6 +8,7 @@ import '../../core/path_names.dart';
 import '../../core/progress_share.dart';
 import '../../models/media_asset.dart'
     show MediaCarry, isOneStoredName, mediaCarryName, mediaNameParts;
+import '../../native/app_file.dart';
 import '../media/media_byte_source.dart'
     show MediaByteSource, MediaWindowReader;
 import 'media_blob_codec.dart';
@@ -711,9 +712,9 @@ List<({String path, bool framed, int storedLength})> _stageBytes(
     if (basePath == null) {
       continue;
     }
-    final RandomAccessFile handle;
+    final AppFile handle;
     try {
-      handle = File(carry.poolPath).openSync();
+      handle = AppFile.openSync(carry.poolPath);
     } on FileSystemException {
       continue;
     }

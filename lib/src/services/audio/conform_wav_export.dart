@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../../native/app_file.dart';
 import '../media/media_byte_source.dart';
 import 'conform_pcm_codec.dart';
 import 'wav16_header.dart';
@@ -57,7 +58,7 @@ Future<bool> writeConformAsWav({
   } on Object {
     return false;
   }
-  final out = File(destinationPath).openSync(mode: FileMode.write);
+  final out = AppFile.openSync(destinationPath, mode: FileMode.write);
   // ⚠️ONE reader for the whole copy: a framed conform's reader keeps the
   // block it decoded, and a fresh read per chunk would open the entry and
   // decode the block a chunk straddles once for each side of it.

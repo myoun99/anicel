@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../core/path_names.dart';
+import '../../native/app_file.dart';
 import 'anicel_incremental_writer.dart' show AnicelWrittenSpans;
 import 'app_documents.dart';
 import 'move_into_folder.dart';
@@ -317,7 +318,7 @@ abstract final class ProviderDocuments {
   /// holds too, while the two are in step; null when it cannot be read.
   static ({int length, Uint8List tail})? _standing(String copy) {
     try {
-      final file = File(copy).openSync();
+      final file = AppFile.openSync(copy);
       try {
         final length = file.lengthSync();
         final tail = length < _tailBytes ? length : _tailBytes;

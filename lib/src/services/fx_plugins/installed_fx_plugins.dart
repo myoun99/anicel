@@ -8,6 +8,7 @@ import '../../models/app_gpu_settings.dart';
 import '../../models/fx_plugin_description.dart';
 import '../../models/fx_plugin_run.dart';
 import '../../models/project.dart';
+import '../../native/app_file.dart';
 import '../../native/app_gpu_engine.dart'
     show StandsOnTheAppsEngine, compiledHereOrOff;
 import '../../native/gpu_fx_plugin.dart';
@@ -473,7 +474,7 @@ FutureOr<FxPluginRunner?> openInstalledFxPlugin(
 FxPluginRunner? _openedHere(String path, FxPluginDescription description) {
   try {
     return GpuFxPlugin.open(
-      File(path).readAsStringSync(),
+      AppFile.readAsStringSync(path),
       description,
       cut: _cutting,
     ).plugin;

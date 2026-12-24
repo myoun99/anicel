@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../models/import/cut_folder_parse.dart'
     show PictureFolders, isANumberAlone;
 import '../../models/media_asset.dart' show mediaParentFolderName;
+import '../../native/app_file.dart';
 import 'anicel_project_archive.dart' show anicelProjectSuffix;
 import 'app_support_path.dart';
 import 'same_file.dart';
@@ -438,7 +439,7 @@ class SessionScratch {
   /// (`AnicelFileService.retireWhenUnread`).
   static void leftSaveIsPlaced(String path) {
     try {
-      File(_placedNoteOf(path)).writeAsStringSync('');
+      AppFile.writeAsStringSync(_placedNoteOf(path), '');
     } on FileSystemException {
       // No room for a note: the file is asked about once more at worst.
     }

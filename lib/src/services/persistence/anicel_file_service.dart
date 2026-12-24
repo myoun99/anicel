@@ -18,6 +18,7 @@ import '../../models/canvas_size.dart';
 import '../../models/cel_owners.dart';
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/project.dart';
+import '../../native/app_file.dart';
 import '../brush_frame_store.dart';
 import '../editing/links_without_cuts.dart' show CelRekey;
 import '../media/media_byte_source.dart';
@@ -191,7 +192,7 @@ class _CelWork {
     final file = File(refPath!);
     try {
       return BusyFile.retried(file.path, () {
-        final raf = file.openSync();
+        final raf = AppFile.openSync(file.path);
         try {
           raf.setPositionSync(refOffset);
           final blob = AnicelCelBlob(raf.readSync(refLength));
@@ -1260,7 +1261,7 @@ class AnicelFileService {
       return false; // Not an archive of ours — replace, don't append.
     }
     try {
-      final raf = File(filePath).openSync();
+      final raf = AppFile.openSync(filePath);
       Object? targetId;
       try {
         raf.setPositionSync(targetProjectEntry.dataOffset);
@@ -2191,7 +2192,7 @@ class AnicelFileService {
   /// from a cold disk.
   static ({BrushFrameKey key, AnicelCelSummary head}) _celHeadOf(
     AnicelZipEntry entry,
-    RandomAccessFile raf,
+    AppFile raf,
   ) {
     if (entry.summary case final summary?) {
       return (
@@ -2238,7 +2239,7 @@ class AnicelFileService {
   );
 
   /// The cel [ref] names, read whole out of its file, open as [raf].
-  static AnicelCelBlob _celIn(RandomAccessFile raf, AnicelCelFileRef ref) {
+  static AnicelCelBlob _celIn(AppFile raf, AnicelCelFileRef ref) {
     raf.setPositionSync(ref.dataOffset);
     return AnicelCelBlob(raf.readSync(ref.length));
   }
@@ -2268,7 +2269,7 @@ class AnicelFileService {
       if (entry == null) {
         return null;
       }
-      final raf = File(filePath).openSync();
+      final raf = AppFile.openSync(filePath);
       try {
         return _refOf(filePath, entry, _celHeadOf(entry, raf).head);
       } finally {
@@ -2327,7 +2328,7 @@ class AnicelFileService {
       );
       var done = 0;
       report(doneShare(done, budget));
-      final raf = File(filePath).openSync();
+      final raf = AppFile.openSync(filePath);
       try {
         raf.setPositionSync(projectEntry.dataOffset);
         // 🚨The format before any cel: a cel's head is read as THIS build
