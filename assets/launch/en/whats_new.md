@@ -31,6 +31,7 @@
 - The app now opens on Android devices with certain MediaTek chips too, such as the Galaxy Tab S10 Ultra. It used to close as soon as it started.
 - A picture copied from another project and pasted now stays as it is after you close that project. Once you had closed it and looked through many other pictures, the pasted one could look empty or fail to save.
 - Pictures of different sizes brought in with a timesheet now all go into their own cels on it. Only those of the first size did, and the rest stood on rows of their own.
+- On Windows, shortcuts keep working when you switch the keyboard language. One set on a key that changes with the language, such as "=" and "^", could stop working after the switch.
 - On Windows, when the graphics device stops and you press "Save and restart", the restarted app comes up in front. It hid behind other windows and looked as if it had closed.
 - A project with an effect plug-in that never finishes its work now opens without a long stall. It used to stall about a second for every frame under that effect.
 - When you use "Convert to linked cut" on cuts made apart, the transform, camera and effect keys of the same name now take the same value. Each cut kept its own, and editing one suddenly changed the other.

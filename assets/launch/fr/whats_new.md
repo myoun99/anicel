@@ -31,6 +31,7 @@
 - L'application s'ouvre aussi sur certains appareils Android à puce MediaTek, comme la Galaxy Tab S10 Ultra. Elle se fermait dès le démarrage.
 - Un dessin copié d'un autre projet et collé reste tel quel après la fermeture de ce projet. Une fois celui-ci fermé et beaucoup d'autres dessins affichés, le dessin collé pouvait paraître vide ou ne pas s'enregistrer.
 - Des dessins de tailles différentes importés avec une feuille de temps vont tous dans leurs cellulos. Seuls ceux de la première taille y allaient ; les autres restaient sur des lignes à part.
+- Sous Windows, les raccourcis fonctionnent toujours quand vous changez la langue du clavier. Un raccourci défini sur une touche qui varie selon la langue, comme « = » et « ^ », pouvait ne plus répondre après le changement.
 - Sous Windows, quand le périphérique graphique s'arrête et que vous appuyez sur « Enregistrer et redémarrer », l'application relancée s'affiche au premier plan. Elle restait cachée derrière les autres fenêtres, comme si elle s'était fermée.
 - Un projet dont un plug-in d'effet ne termine jamais son calcul s'ouvre sans long blocage. L'application se figeait environ une seconde pour chaque image portant cet effet.
 - Quand vous utilisez « Convertir en plan lié » sur des plans faits séparément, les clés de transformation, de caméra et d'effet de même nom prennent la même valeur. Chaque plan gardait la sienne, et modifier l'une changeait soudain l'autre.
