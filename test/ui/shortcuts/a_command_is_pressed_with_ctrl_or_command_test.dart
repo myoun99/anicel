@@ -37,7 +37,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Shortcuts.manager(
-          manager: EditorShortcutManager(shortcuts: bindings.shortcuts),
+          manager: EditorShortcutManager(keys: () => bindings.shortcuts),
           child: Actions(
             actions: <Type, Action<Intent>>{
               EditorActionIntent: CallbackAction<EditorActionIntent>(

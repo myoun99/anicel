@@ -423,7 +423,12 @@ class EditorShortcutBindings extends ChangeNotifier {
       _touchOverrides.containsKey(actionId);
 
   /// The app-level Shortcuts map: every live activator → the action's
-  /// intent. On a conflict (one activator bound to several actions) the
+  /// intent, as the keys stand and on the keyboard the machine has NOW.
+  /// 🚨Asked at the key that comes ([EditorShortcutManager.keys]), never
+  /// kept: the board is another once another language is chosen, and
+  /// nothing tells the app so.
+  ///
+  /// On a conflict (one activator bound to several actions) the
   /// LAST registry entry wins here; [conflictedActionIds] surfaces the
   /// clash to the settings dialog.
   Map<ShortcutActivator, Intent> get shortcuts {
@@ -1101,7 +1106,23 @@ class ModifiersLetGoActivator extends ShortcutActivator {
 /// shortcuts bind (Ctrl+C, ⌘Z …). Any other modified key still resolves
 /// here while a field has focus — Ctrl+S saves from inside a rename box.
 class EditorShortcutManager extends ShortcutManager {
-  EditorShortcutManager({super.shortcuts, this.onHoldKey});
+  EditorShortcutManager({required this.keys, this.onHoldKey});
+
+  /// What each key is bound to, asked anew at every key.
+  ///
+  /// 🚨NOT A MAP HANDED IN (card a-key-stops-answering-once-the-keyboard-
+  /// language-changes). ↩️Till 1.0.2 it was one, made as the keys' layer was
+  /// built — in the forms of the keyboard of that moment
+  /// ([pressableForms]) — and the machine's keyboard goes by the language
+  /// chosen. 🗣️유저 2026-12-24, JIS's ^ and every other board's = on one
+  /// action: 「일본어키보드로 전환해서 버튼누르면 작동하고, 영어키보드나
+  /// 한국어키보드등으로 전환해서 키보드의 같은버튼누르면 작동안함」. ⛔Nor one
+  /// made again as the language changes: whoever listens for that is one
+  /// more thing that can miss it.
+  final Map<ShortcutActivator, Intent> Function() keys;
+
+  @override
+  Map<ShortcutActivator, Intent> get shortcuts => keys();
 
   /// The held keys (I-15, `EditorKeyHolds.engage`) — taken on THIS road,
   /// after the text-field guard, so a focused field keeps its space bar the

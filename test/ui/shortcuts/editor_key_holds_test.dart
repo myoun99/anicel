@@ -48,7 +48,7 @@ void main() {
   Widget road(Widget focused) => MaterialApp(
     home: Shortcuts.manager(
       manager: EditorShortcutManager(
-        shortcuts: bindings.shortcuts,
+        keys: () => bindings.shortcuts,
         onHoldKey: holds.engage,
       ),
       child: Material(child: focused),

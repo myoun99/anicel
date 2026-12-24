@@ -29,7 +29,7 @@ void main() {
       MaterialApp(
         home: Shortcuts.manager(
           manager: EditorShortcutManager(
-            shortcuts: <ShortcutActivator, Intent>{
+            keys: () => <ShortcutActivator, Intent>{
               SingleActivator(key, control: control, meta: meta):
                   VoidCallbackIntent(() => fired += 1),
             },
