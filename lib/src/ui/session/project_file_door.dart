@@ -374,8 +374,8 @@ class ProjectFileDoor {
     // Connect (실기 08-27: three kills, an iPad that survived the same
     // press, and not one line of evidence anywhere). An entry with no END
     // at the next launch is the only thing that says otherwise.
-    MemoryBlackBox.begin('save');
     try {
+      await MemoryBlackBox.begin('save');
       // A working copy's save is half the save: the document behind it
       // takes the other half — what this save wrote of the copy, or the
       // whole copy.
@@ -409,7 +409,7 @@ class ProjectFileDoor {
       }
     } finally {
       _file.endSave();
-      MemoryBlackBox.end('save');
+      await MemoryBlackBox.end('save');
     }
   }
 

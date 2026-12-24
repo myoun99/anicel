@@ -26,6 +26,7 @@ import 'package:anicel/src/ui/menu/project_open_door.dart';
 import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/session/clip_import_door.dart';
 
+import '../../helpers/a_memory_log_held.dart';
 import '../../helpers/opened_session.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
@@ -399,9 +400,10 @@ void main() {
     final session = EditorSessionManager(initialProject: read!.project);
     addTearDown(session.dispose);
     final progress = <double>[];
-    final warnings = await session.clipDoor.bake(
-      read,
-      onProgress: progress.add,
+    // What the next launch says of a kill in it is one line, written first.
+    final warnings = await MemoryLogHeld().seenWaitedFor(
+      () => session.clipDoor.bake(read, onProgress: progress.add),
+      begun: () => progress.isNotEmpty,
     );
 
     expect(

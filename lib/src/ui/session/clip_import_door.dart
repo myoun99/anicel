@@ -363,7 +363,7 @@ final class ClipImportDoor {
       'a .clip bakes only into the session born for it — see '
       'ClipProjectRead',
     );
-    MemoryBlackBox.begin('clip-import');
+    await MemoryBlackBox.begin('clip-import');
     try {
       final warnings = [
         ...read._plan.warnings,
@@ -386,7 +386,7 @@ final class ClipImportDoor {
       return warnings;
     } finally {
       // A stop or a throw is not a kill, and an entry left open says one.
-      MemoryBlackBox.end('clip-import');
+      await MemoryBlackBox.end('clip-import');
     }
   }
 

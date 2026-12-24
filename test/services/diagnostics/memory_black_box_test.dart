@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +6,7 @@ import 'package:anicel/src/native/qa_memory.dart';
 import 'package:anicel/src/services/diagnostics/memory_black_box.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_memory_log_held.dart';
 import '../../helpers/a_reading_held_between.dart';
 
 /// The instrument that survives a kill.
@@ -30,9 +32,9 @@ void main() {
     MemoryBlackBox.reset();
   });
 
-  test('work that finished leaves nothing to report', () {
-    MemoryBlackBox.begin('save');
-    MemoryBlackBox.end('save');
+  test('work that finished leaves nothing to report', () async {
+    await MemoryBlackBox.begin('save');
+    await MemoryBlackBox.end('save');
     expect(MemoryBlackBox.unfinishedEntry(), isNull);
   });
 
@@ -51,11 +53,11 @@ void main() {
   });
 
   test('🚨 work that never ended is what the next launch reads — with the '
-      'size it had grown to', () {
+      'size it had grown to', () async {
     // Exactly the shape of a kill: the BEGIN was written, the END never
     // came, and the process is gone. Nothing else in this app leaves an
     // unclosed entry.
-    MemoryBlackBox.begin('save');
+    await MemoryBlackBox.begin('save');
 
     final report = MemoryBlackBox.unfinishedEntry();
     expect(report, isNotNull);
@@ -71,11 +73,11 @@ void main() {
   });
 
   test('the newest answer wins: a finished run after a killed one reports '
-      'nothing', () {
-    MemoryBlackBox.begin('save');
+      'nothing', () async {
+    await MemoryBlackBox.begin('save');
     // Next launch, and this time it lands.
-    MemoryBlackBox.begin('save');
-    MemoryBlackBox.end('save');
+    await MemoryBlackBox.begin('save');
+    await MemoryBlackBox.end('save');
     expect(
       MemoryBlackBox.unfinishedEntry(),
       isNull,
@@ -84,68 +86,119 @@ void main() {
   });
 
   test('the log is written where the app can always write, and written as '
-      'it goes', () {
-    MemoryBlackBox.begin('tvpp-import');
+      'it goes', () async {
+    await MemoryBlackBox.begin('tvpp-import');
     final file = File(MemoryBlackBox.logPath());
     expect(
       file.existsSync(),
       isTrue,
-      reason: 'a diagnostic still queued when the process dies records '
-          'nothing, which is the one outcome this must not have',
+      reason: 'a diagnostic still queued when the work it names begins '
+          'records nothing of a kill in it, which is the one outcome this '
+          'must not have',
     );
     expect(file.readAsStringSync(), contains('BEGIN tvpp-import'));
   });
 
-  test('🚨 a line is with the OS when the call returns, and the screen\'s '
-      'isolate waits for no disk', () {
-    final asked = <({String contents, bool flush})>[];
-    IOOverrides.runWithIOOverrides(() {
-      MemoryBlackBox.begin('save');
-      MemoryBlackBox.end('save');
-    }, _WritesHeard(asked.add));
+  group('on a disk held', () {
+    late MemoryLogHeld disk;
+    setUp(() => disk = MemoryLogHeld());
 
-    expect(
-      [for (final write in asked) write.contents.split(' ')[1]],
-      ['BEGIN', 'END'],
-      reason: 'a line that is not written before the call returns is one a '
-          'kill takes',
-    );
-    expect(
-      [for (final write in asked) write.flush],
-      [false, false],
-      reason: 'a flush waits for whatever else the disk is writing, on the '
-          'isolate that draws, at both ends of every save — and keeps '
-          'nothing a kill would take',
-    );
+    test('🚨 who says a line hears once it is the OS\'s, and not before',
+        () async {
+      var heard = false;
+      unawaited(MemoryBlackBox.begin('save').then((_) => heard = true));
+      await pumpEventQueue();
+      expect(disk.open.single, contains('BEGIN save'));
+      expect(
+        heard,
+        isFalse,
+        reason: 'the work begun before its line is written is work a kill '
+            'takes with nothing said of it',
+      );
+
+      await disk.land();
+      expect(heard, isTrue);
+    });
+
+    test('the lines said while one is written go in after it, whole and in '
+        'the order they were said', () async {
+      final said = [
+        MemoryBlackBox.begin('save'),
+        MemoryBlackBox.end('save'),
+        MemoryBlackBox.begin('tvpp-import'),
+      ];
+      await pumpEventQueue();
+      expect(disk.open, hasLength(1), reason: 'one write at a time');
+
+      await disk.land();
+      await disk.land();
+      await Future.wait(said);
+      expect(
+        [
+          for (final line in const LineSplitter().convert(disk.held))
+            line.split(RegExp(' +')).sublist(1, 3).join(' '),
+        ],
+        ['BEGIN save', 'END save', 'BEGIN tvpp-import'],
+      );
+    });
+
+    test('a line that would not go is not the work\'s to hear of, and the '
+        'next one goes', () async {
+      disk.failing = true;
+      final first = MemoryBlackBox.begin('save');
+      await pumpEventQueue();
+      await disk.land();
+      await expectLater(first, completes);
+
+      disk.failing = false;
+      final next = MemoryBlackBox.end('save');
+      await pumpEventQueue();
+      await disk.land();
+      await next;
+      expect(disk.held, contains('END'));
+    });
+  });
+
+  test('🚨 the screen\'s isolate waits for no disk: nothing of a line is '
+      'written on it, nor flushed', () async {
+    final asked = <String>[];
+    final others = IOOverrides.current;
+    addTearDown(() => IOOverrides.global = others);
+    IOOverrides.global = _AsksHeard(asked.add);
+    await MemoryBlackBox.begin('save');
+    await MemoryBlackBox.end('save');
+    IOOverrides.global = others;
+
+    expect(asked, ['write', 'write']);
   });
 
   test('with nothing standing in, the reading is the engine\'s — what the '
-      'process holds, and what more it may take', () {
+      'process holds, and what more it may take', () async {
     MemoryBlackBox.debugReading = null;
     int? megabytes(int? bytes) =>
         bytes == null ? null : (bytes / (1024 * 1024)).round();
-    int? logged(String name) {
+    Future<int?> logged(String name) async {
       MemoryBlackBox.reset();
-      MemoryBlackBox.begin('save');
+      await MemoryBlackBox.begin('save');
       final value = RegExp('$name=' r'(\d+)MB')
           .firstMatch(MemoryBlackBox.unfinishedEntry() ?? '')
           ?.group(1);
       return value == null ? null : int.parse(value);
     }
 
-    expectReadingHeldBetween(
+    await expectReadingHeldBetween(
       () => megabytes(QaMemory.processFootprintBytes),
       () => logged('footprint'),
     );
-    expectReadingHeldBetween(
+    await expectReadingHeldBetween(
       () => megabytes(QaMemory.availableMemoryBytes),
       () => logged('available'),
     );
   });
 
-  test('a platform that will not answer says so instead of guessing', () {
+  test('a platform that will not answer says so instead of guessing', () async {
     MemoryBlackBox.debugReading = () => (footprint: null, available: null);
-    MemoryBlackBox.begin('save');
+    await MemoryBlackBox.begin('save');
     final report = MemoryBlackBox.unfinishedEntry();
     expect(report, contains('footprint=?'));
     expect(
@@ -158,11 +211,12 @@ void main() {
   });
 }
 
-/// The files this isolate writes a string into at once, told to [heard].
-final class _WritesHeard extends IOOverrides {
-  _WritesHeard(this.heard);
+/// Every file's writes, and what of a file or its folder is asked of the
+/// disk while the isolate stands, told to [heard].
+final class _AsksHeard extends IOOverrides {
+  _AsksHeard(this.heard);
 
-  final void Function(({String contents, bool flush}) write) heard;
+  final void Function(String ask) heard;
 
   @override
   File createFile(String path) => _FileHeard(super.createFile(path), heard);
@@ -172,24 +226,45 @@ class _FileHeard extends Fake implements File {
   _FileHeard(this._file, this._heard);
 
   final File _file;
-  final void Function(({String contents, bool flush}) write) _heard;
+  final void Function(String ask) _heard;
 
   @override
-  Directory get parent => _file.parent;
+  Directory get parent => _FolderHeard(_file.parent, _heard);
 
   @override
-  void writeAsStringSync(
+  Future<File> writeAsString(
     String contents, {
     FileMode mode = FileMode.write,
     Encoding encoding = utf8,
     bool flush = false,
   }) {
-    _heard((contents: contents, flush: flush));
-    _file.writeAsStringSync(
+    _heard(flush ? 'flush' : 'write');
+    return _file.writeAsString(
       contents,
       mode: mode,
       encoding: encoding,
       flush: flush,
     );
   }
+
+  @override
+  void noSuchMethod(Invocation invocation) => _heard(
+    'the isolate stood for ${invocation.memberName}',
+  );
+}
+
+class _FolderHeard extends Fake implements Directory {
+  _FolderHeard(this._folder, this._heard);
+
+  final Directory _folder;
+  final void Function(String ask) _heard;
+
+  @override
+  Future<Directory> create({bool recursive = false}) =>
+      _folder.create(recursive: recursive);
+
+  @override
+  void noSuchMethod(Invocation invocation) => _heard(
+    'the isolate stood for ${invocation.memberName}',
+  );
 }

@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../core/one_pass_at_a_time.dart';
 import '../../native/qa_memory.dart';
 import '../persistence/app_support_path.dart';
 
@@ -50,6 +53,11 @@ abstract final class MemoryBlackBox {
   /// `test/flutter_test_config.dart`.
   static ({int? footprint, int? available}) Function()? debugReading;
 
+  /// The disk half of a line, in place of the real one: what a test holds
+  /// open to see what waits for it. Null puts the real write back.
+  @visibleForTesting
+  static Future<void> Function(String lines)? debugWrite;
+
   static ({int? footprint, int? available}) _read() {
     final override = debugReading;
     if (override != null) {
@@ -63,38 +71,73 @@ abstract final class MemoryBlackBox {
 
   /// Notes that [what] is starting, and how much room there was.
   ///
-  /// Synchronous on purpose: an async write that is still queued when the
-  /// process is killed records nothing, which is the one outcome this must
-  /// not have.
+  /// Completes once the line is the OS's: ⚠️the work it names begins AFTER
+  /// that. A line still on its way when the process is killed records
+  /// nothing, which is the one outcome this must not have.
   ///
-  /// ⛔And not flushed to the disk. A line written is the OS's, and the
+  /// ↩️It was written before this returned till 2026-12-24, which held the
+  /// UI isolate for as long as the disk had other work: 741 ms at a save's
+  /// start, under the pen (main PC, beside another program's reading). The
+  /// work waits for its line now, and the screen for nothing.
+  ///
+  /// ⛔Not flushed to the disk. A line written is the OS's, and the
   /// process's death does not take it (🔬20 of 20 processes killed right
   /// after the write left theirs, Surface, 2026-12-19) — only the machine's
   /// does, and that is no memory kill. ↩️Each line was flushed till that
   /// day, and a save's two held the UI isolate for as long as the disk had
   /// other work: 2 to 56 ms each beside another program's writing, 1 ms
   /// unflushed (card keep-every-save-light-and-every-file-small).
-  static void begin(String what) => _append('BEGIN $what');
+  static Future<void> begin(String what) => _append('BEGIN $what');
 
   /// Notes that [what] finished. An entry with no END is the signature of
   /// a kill — nothing else in the app leaves one.
-  static void end(String what) => _append('END   $what');
+  ///
+  /// ⚠️Waited for as [begin] is: an app that closes on the work it was
+  /// asked for would leave its entry open, which says a kill.
+  static Future<void> end(String what) => _append('END   $what');
 
-  static void _append(String line) {
+  /// The lines waiting for the write on its way, and who waits for them.
+  static final List<String> _waiting = [];
+  static Completer<void>? _waitingWritten;
+
+  /// One write at a time: two tabs' saves at once each write their lines
+  /// whole, in the order they were said.
+  static final _writes = OnePassAtATime(
+    due: () => _waiting.isNotEmpty,
+    pass: _writeTheWaiting,
+  );
+
+  static Future<void> _append(String line) {
     final reading = _read();
     final stamp = DateTime.now().toUtc().toIso8601String();
     final footprint = _mb(reading.footprint);
     final available = _mb(reading.available);
+    _waiting.add('$stamp $line footprint=$footprint available=$available\n');
+    final written = _waitingWritten ??= Completer<void>();
+    // In no one's zone, as a settings file's writes are
+    // (`saveVersionedSettings`).
+    unawaited(Zone.root.run(_writes.ask));
+    return written.future;
+  }
+
+  static Future<bool> _writeTheWaiting() async {
+    final lines = _waiting.join();
+    final written = _waitingWritten!;
+    _waiting.clear();
+    _waitingWritten = null;
     try {
-      final file = File(logPath());
-      file.parent.createSync(recursive: true);
-      file.writeAsStringSync(
-        '$stamp $line footprint=$footprint available=$available\n',
-        mode: FileMode.append,
-      );
+      await (debugWrite ?? _writeToTheLog)(lines);
     } on Object {
       // A diagnostic that can fail a save is worse than no diagnostic.
     }
+    written.complete();
+    return true;
+  }
+
+  static Future<void> _writeToTheLog(String lines) async {
+    final file = File(logPath());
+    await file.parent.create(recursive: true);
+    await file.writeAsString(lines, mode: FileMode.append);
   }
 
   static String _mb(int? bytes) =>
