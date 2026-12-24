@@ -3735,21 +3735,25 @@ class _ImportDialogState extends State<ImportDialog> {
           roomForTable,
         );
         final narrowest = math.min(minTable, maxTable);
-        final tableWidth =
-            (_tableWidth ?? metrics.preferredWidth).clamp(narrowest, maxTable);
+        double kept(double width) => width.clamp(narrowest, maxTable);
+        double tableWidth() => kept(_tableWidth ?? metrics.preferredWidth);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: tableWidth,
+              width: tableWidth(),
               child: _fileTable(rows, columns, metrics),
             ),
+            // ↩️The other axis till 2026-12-24: a grip no pixel wide, which no
+            // hand had ever moved.
             DockEdgeSplitter(
-              axis: Axis.horizontal,
+              axis: Axis.vertical,
               tooltip: AppText.strings.commonResize,
               onDragDelta: (delta) {
-                setState(() => _tableWidth = tableWidth + delta);
-                return delta;
+                final from = tableWidth();
+                final to = kept(from + delta);
+                setState(() => _tableWidth = to);
+                return to - from;
               },
             ),
             Expanded(child: preview),
