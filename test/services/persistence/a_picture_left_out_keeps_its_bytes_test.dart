@@ -59,13 +59,18 @@ void main() {
     };
   }
 
-  for (final savedBefore in [false, true]) {
+  for (final (:said, :savedBefore, :elsewhere) in [
+    (said: 'its cel never saved', savedBefore: false, elsewhere: false),
+    (said: 'another of its cel saved', savedBefore: true, elsewhere: false),
+    // Written whole: what the file held of the cel is carried over.
+    (said: 'and saved as another', savedBefore: true, elsewhere: true),
+  ]) {
     test('🚨the bytes of a picture a save went without stay till a save keeps '
-        'it — ${savedBefore ? 'another of its cel saved before' : 'its cel '
-                  'never saved'}', () async {
+        'it — $said', () async {
       final directory = Directory.systemTemp.createTempSync('anicel-left-out');
       addTearDown(() => deleteTempQuietly(directory));
-      final path = '${directory.path}/project.anicel';
+      var path = '${directory.path}/project.anicel';
+      String? last;
       final project = showingCels(createDefaultProject(), [pasted, drawn]);
       final engine = ShellsWithNoBytes();
       final source = BrushFrameStore(shells: engine);
@@ -76,9 +81,10 @@ void main() {
           project: project,
           brushFrameStore: store,
           filePath: path,
-          lastSavedIn: savedBefore ? path : null,
+          lastSavedIn: last,
           onLeftOut: (miss) => leftOut.add(miss.cel),
         );
+        last = path;
         store.letGoOfBytesTheEngineHolds();
         await ScratchFile.lettingGo;
       }
@@ -93,6 +99,9 @@ void main() {
       if (savedBefore) {
         store.storeBakedSurface(pasted, ink(1));
         await save();
+      }
+      if (elsewhere) {
+        path = '${directory.path}/another.anicel';
       }
       final before = theRoom();
       parkCold(source, {copied: ink(4)});
