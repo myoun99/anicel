@@ -16,26 +16,38 @@ import 'dock_edge_splitter.dart';
 /// 미리보기옮길땐 위쪽이 규칙. 보통 프로들 그렇게하니까」. ↩️Side by side in
 /// any window: an upright phone's list had room for three letters of a name.
 class PreviewBesideOrAbove extends StatefulWidget {
-  const PreviewBesideOrAbove({
+  /// [window]'s size says how the two stand ([standsAbove]).
+  PreviewBesideOrAbove({
     super.key,
-    required this.window,
+    required Size window,
     required this.preview,
     required this.rest,
     required this.restWidth,
     required this.edge,
-  });
+  }) : above = standsAbove(window);
 
-  /// The window's own size, which says how the two stand. ⛔Not the room
-  /// they are given: a keyboard that comes up takes height from that, and
-  /// would turn them under the field being typed in.
-  final Size window;
+  /// The two one over the other — for a window whose [standsAbove] answered
+  /// yes, and which stands its parts its own way where it answers no.
+  const PreviewBesideOrAbove.above({
+    super.key,
+    required this.preview,
+    required this.rest,
+  }) : above = true,
+       restWidth = null,
+       edge = null;
 
+  /// Whether a window of this size has its picture above. ⛔Its own size,
+  /// not the room the two are given: a keyboard that comes up takes height
+  /// from that, and would turn them under the field being typed in.
+  static bool standsAbove(Size window) => window.height > window.width;
+
+  final bool above;
   final Widget preview;
   final Widget rest;
 
   /// Side by side, how wide [rest] is and what parts it from the picture.
-  final double restWidth;
-  final Widget edge;
+  final double? restWidth;
+  final Widget? edge;
 
   @override
   State<PreviewBesideOrAbove> createState() => _PreviewBesideOrAboveState();
@@ -68,7 +80,7 @@ class _PreviewBesideOrAboveState extends State<PreviewBesideOrAbove> {
 
   @override
   Widget build(BuildContext context) {
-    final above = widget.window.height > widget.window.width;
+    final above = widget.above;
     return LayoutBuilder(
       builder: (context, constraints) {
         final room = math.max(
@@ -89,7 +101,7 @@ class _PreviewBesideOrAboveState extends State<PreviewBesideOrAbove> {
                   : null,
               child: widget.rest,
             ),
-            if (above) _grip(room) else widget.edge,
+            if (above) _grip(room) else ?widget.edge,
             Expanded(
               child: _CutAtTheFoot(
                 least: above ? _leastLaid : 0,
