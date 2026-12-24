@@ -531,9 +531,18 @@ class _AppControllerScrollbarState extends State<AppControllerScrollbar> {
     return (
       viewport: position.viewportDimension,
       content: position.viewportDimension + position.maxScrollExtent,
-      offset: position.pixels,
+      offset: _fromTheLanesStart(position, position.pixels),
     );
   }
+
+  /// How far [offset] of [position]'s stands from the end its lane starts at
+  /// — and back: a reversed scroller counts from the far end, and its thumb
+  /// stands where what it shows does. ↩️The command bar's zoom, the app's one
+  /// reversed scroller, showed its end with the thumb at the lane's start.
+  static double _fromTheLanesStart(ScrollPosition position, double offset) =>
+      axisDirectionIsReversed(position.axisDirection)
+      ? position.maxScrollExtent - offset
+      : offset;
 
   /// Looks once more after the frame has laid out, and rebuilds only if what
   /// was drawn is no longer true. Costs one callback and three comparisons
@@ -628,7 +637,10 @@ class _AppControllerScrollbarState extends State<AppControllerScrollbar> {
       return;
     }
     widget.controller.jumpTo(
-      offset.clamp(0.0, position.maxScrollExtent).toDouble(),
+      _fromTheLanesStart(
+        position,
+        offset.clamp(0.0, position.maxScrollExtent).toDouble(),
+      ),
     );
   }
 }

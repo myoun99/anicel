@@ -16,6 +16,10 @@ import 'package:anicel/src/ui/widgets/tick_layer.dart';
 /// pills' scroller once the pills give way, the zoom's once the right group
 /// does — and still scrolls by a drag on its empty space (F-685).
 /// ↩️F-685 (12-10) wore none.
+/// What [scroller] scrolls: its group's row, laid at its own width.
+Finder _contentOf(Finder scroller) =>
+    find.descendant(of: scroller, matching: find.byType(Row)).first;
+
 void main() {
   const pillKey = ValueKey<String>('a-pill');
   const zoomKey = ValueKey<String>('the-zoom');
@@ -225,6 +229,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getRect(thumb).left, moreOrLessEquals(before + way));
       expect(said(), 1);
+    }
+  });
+
+  testWidgets('🚨each thumb stands at the end its group shows, and pulled to '
+      'the other shows that one', (tester) async {
+    await pumpBar(tester, 260);
+    final bars = find.descendant(
+      of: find.byType(TimelineCommandBar),
+      matching: find.byType(AppControllerScrollbar),
+    );
+    // The pills hide from their end and the right group from its start
+    // (F-491), so the one shows its start and the other its end.
+    for (final (bar, content, atEnd) in [
+      (bars.first, _contentOf(scrollers.first), false),
+      (bars.last, _contentOf(scrollers.last), true),
+    ]) {
+      final thumb = find.descendant(
+        of: bar,
+        matching: find.byType(AppScrollbarThumbFace),
+      );
+      final lane = tester.getRect(bar);
+      double away(bool end) => end
+          ? lane.right - tester.getRect(thumb).right
+          : tester.getRect(thumb).left - lane.left;
+      double hidden(bool end) => end
+          ? tester.getRect(content).right - lane.right
+          : lane.left - tester.getRect(content).left;
+      expect(hidden(atEnd), moreOrLessEquals(0), reason: '⛔premise');
+      expect(hidden(!atEnd), greaterThan(1), reason: '⛔premise');
+      expect(away(atEnd), moreOrLessEquals(0));
+
+      await tester.dragFrom(
+        tester.getCenter(thumb),
+        Offset(atEnd ? -lane.width : lane.width, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(away(!atEnd), moreOrLessEquals(0));
+      expect(hidden(!atEnd), moreOrLessEquals(0));
     }
   });
 
