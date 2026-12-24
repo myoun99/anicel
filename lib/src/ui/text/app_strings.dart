@@ -5259,12 +5259,12 @@ enum AppStrings {
         '作画レイヤーがありません。',
     'convertLinkedCutUndoNote': '元に戻すと、変換で変わったカットがすべて復元されます。',
     'convertLinkedCutResizeFirst':
-        'キャンバスサイズが異なります。兼用カットはキャンバスを共有するため'
+        'カンバスサイズが異なります。兼用カットはカンバスを共有するため'
         'このカットは元のカットのサイズに変更されます。元に戻すと復元されます。',
     'guideKindSymmetry': '対称',
     'guideKindPerspective': 'パース',
     'guideDelete': 'ガイドを削除',
-    'guideShow': 'キャンバスに表示',
+    'guideShow': 'カンバスに表示',
     'guideActsOn': '線に効いている',
     'guideActsOff': '効いていない',
     'guideLibraryEmpty': 'このカットにはまだガイドがありません',
@@ -5394,7 +5394,7 @@ enum AppStrings {
     'canvasWidthLabel': '幅（px）',
     'canvasHeightLabel': '高さ（px）',
     'canvasSizePresets': 'プリセット',
-    'canvasAdjustOnCanvas': 'キャンバスで調整',
+    'canvasAdjustOnCanvas': 'カンバスで調整',
     'cameraRatioFree': '自由',
     'cameraRatioCurrent': '今の比率',
     'commonResize': 'サイズ変更',
@@ -5500,7 +5500,7 @@ enum AppStrings {
     'memoryItemTimelineTiles': 'タイムラインのタイル画像',
     'memoryItemMoviePictures': '参照動画のフレーム',
     'memoryItemMovieDecoders': '参照動画のデコーダー',
-    'memoryItemTileImages': 'キャンバスのタイル画像',
+    'memoryItemTileImages': 'カンバスのタイル画像',
     'memoryItemEngineScratch': '描画エンジンの作業バッファ',
     'memoryItemGpuInSystem': 'RAM上のGPUメモリ',
     'memoryOutsideAllowance': 'アプリの割り当ての外',
@@ -5565,7 +5565,7 @@ enum AppStrings {
     'memoryItemMovieDecodersHelp':
         '読むために開いている参照動画の、デコーダーのバッファです。',
     'memoryItemTileImagesHelp':
-        'GPU上のキャンバスの絵です。描いたタイルごとの絵、それを収めるエンジンのページ、作業中の選択範囲・塗りつぶし・ストロークの絵です。',
+        'GPU上のカンバスの絵です。描いたタイルごとの絵、それを収めるエンジンのページ、作業中の選択範囲・塗りつぶし・ストロークの絵です。',
     'memoryItemEngineScratchHelp':
         '描画エンジンの作業バッファです。これまでで一番大きい作業に合わせて大きくなり、その大きさを保ちます。',
     'memoryItemGpuInSystemHelp':
@@ -6958,7 +6958,7 @@ enum AppStrings {
     'exFxBasicOnly': '基本のみ',
     'exTabSequence': '連番',
     'exSizeCamera': 'カメラ',
-    'exSizeCanvas': 'キャンバス',
+    'exSizeCanvas': 'カンバス',
     'exPageImage': 'ページ画像',
     'exSaveCurrent': '+ 現在の設定を保存',
     'exRenderQueue': 'レンダーキュー',
@@ -6984,8 +6984,8 @@ enum AppStrings {
     'exGifForever': '無限',
     'exGifPlays': '{n}回',
     'exGifPlaysOne': '{n}回',
-    'exCanvasTemplate': 'キャンバス {size}',
-    'exCanvasPerCut': 'キャンバス（カットごと）',
+    'exCanvasTemplate': 'カンバス {size}',
+    'exCanvasPerCut': 'カンバス（カットごと）',
     'imImport': 'インポート',
     'imKeepSuffix': '接尾辞を記憶',
     'imKeepSuffixOfTemplate': '接尾辞「{letters}」を記憶',
