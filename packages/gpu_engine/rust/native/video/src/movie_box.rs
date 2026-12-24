@@ -17,6 +17,8 @@ use std::ops::Range;
 use media::iso_box::{self, Atom};
 use media::span::Span;
 
+use crate::decode::rate_to_fraction;
+
 /// Where the movie box of a file of `length` bytes is — its first byte and
 /// its size — its boxes' heads read through `read` (exactly as many bytes
 /// as asked from where asked, or false). None where a head will not read
@@ -163,6 +165,7 @@ pub(crate) fn edits(moov: &[u8], trak: &Atom) -> Vec<Edit> {
 /// 🔬A movie x264 wrote with its B-frames stores its first picture two
 /// frames into its media, and ffmpeg's list takes them off (11-17,
 /// `test/fixtures/ladder_two_frames_late.mp4`: 1024 of 12288 at 24).
+#[cfg_attr(not(any(windows, target_os = "android", test)), allow(dead_code))]
 pub(crate) fn media_start(moov: &[u8], trak: &Atom) -> Option<i64> {
     edits(moov, trak).iter().map(|edit| edit.starts).find(|&starts| starts >= 0)
 }
@@ -180,25 +183,54 @@ pub(crate) fn entries(bytes: &[u8], table: &Atom, skip: usize, width: usize) -> 
     (to <= table.end).then_some((count, from..to))
 }
 
-/// The time table's runs: how many samples, and how long each lasts.
+/// The time table's runs: how many samples, and how long each lasts — a run
+/// of none left out, so that the last run is the last picture's.
 pub(crate) fn times(bytes: &[u8], stts: &Atom) -> Option<Vec<(u32, u32)>> {
     let (_, at) = entries(bytes, stts, 0, 8)?;
-    bytes[at].chunks_exact(8).map(|run| Some((u32_at(run, 0)?, u32_at(run, 4)?))).collect()
+    let runs = bytes[at].chunks_exact(8).map(|run| Some((u32_at(run, 0)?, u32_at(run, 4)?)));
+    runs.filter(|run| !matches!(run, Some((0, _)))).collect()
 }
 
-/// The rate its pictures last at: the media's scale over the length most of
-/// its samples last, made as small as it goes — 24000/1001 for 23.976.
-pub(crate) fn rate_of(scale: u32, times: &[(u32, u32)]) -> (i32, i32) {
-    let Some(&(_, lasts)) = times.iter().filter(|run| run.1 > 0).max_by_key(|run| run.0) else { return (0, 0) };
-    let (mut a, mut b) = (scale, lasts);
+/// How long most of the pictures of a time table's runs last: no more than
+/// half of them less, nor more. None of one picture, or of none that lasts.
+fn most_last(times: &[(u32, u32)]) -> Option<u32> {
+    let mut lasting: Vec<(u32, u32)> = times.iter().copied().filter(|run| run.1 > 0).collect();
+    lasting.sort_unstable_by_key(|run| run.1);
+    let pictures: u64 = lasting.iter().map(|run| u64::from(run.0)).sum();
+    let mut before = 0;
+    let half = lasting.iter().find(|run| {
+        before += u64::from(run.0);
+        before * 2 >= pictures
+    });
+    half.filter(|_| pictures > 1).map(|run| run.1)
+}
+
+/// The rate pictures of a time table's runs are shown at: the media's
+/// `scale` over how long one lasts, made as small as it goes — 24000/1001
+/// for 23.976. None of one picture, or of none that lasts.
+///
+/// 🚨**A PICTURE HELD IS NOT A SLOWER MOVIE.** How long one lasts is what
+/// those lasting about as long as [`most_last`] do last between them — more
+/// than half that, and less than one and a half times it. ↩️Windows and Android
+/// divided how many there are by how long they run: twenty-four at 24, one
+/// of them held a second, were 12.25 a second, and every other picture was
+/// never shown (🔬2026-12-25, card a-movie-whose-last-picture-is-held-loses-
+/// pictures). Between them, for a phone times its pictures one by one, a
+/// hair longer and shorter in turn: the length any one of them has is not
+/// their rate.
+pub(crate) fn rate_of(scale: u32, times: &[(u32, u32)]) -> Option<(i32, i32)> {
+    let most = u64::from(most_last(times)?);
+    let about = || times.iter().filter(|run| (most + 1..most * 3).contains(&(u64::from(run.1) * 2)));
+    if about().any(|run| u64::from(run.1) != most) {
+        let pictures: u64 = about().map(|run| u64::from(run.0)).sum();
+        let ticks: u64 = about().map(|run| u64::from(run.0) * u64::from(run.1)).sum();
+        return Some(rate_to_fraction(f64::from(scale) * pictures as f64 / ticks as f64));
+    }
+    let (mut a, mut b) = (u64::from(scale), most);
     while b != 0 {
         (a, b) = (b, a % b);
     }
-    let (num, den) = (scale / a, lasts / a);
-    match (i32::try_from(num), i32::try_from(den)) {
-        (Ok(num), Ok(den)) => (num, den),
-        _ => (0, 0),
-    }
+    Some((i32::try_from(u64::from(scale) / a).ok()?, i32::try_from(most / a).ok()?))
 }
 
 /// What a movie's box says of when its pictures are shown — read of the
@@ -208,10 +240,8 @@ pub(crate) struct Timing {
     scale: u32,
     /// The movie's, which its edits' lengths are in; None where its header
     /// does not read.
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
     movie_scale: Option<u32>,
     /// The time table's runs ([`times`]) — none in a movie in fragments.
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
     times: Vec<(u32, u32)>,
     /// Its edit, where its list is that one alone and says how long it
     /// lasts — what nearly every movie with a list has. ⚠️One lasting 0, as
@@ -222,12 +252,13 @@ pub(crate) struct Timing {
 impl Timing {
     /// Of the movie at `path`, or in `span` of it — None where it is not an
     /// ISO or QuickTime movie, or its box does not read.
-    #[cfg(any(windows, target_os = "android"))]
+    #[cfg(any(windows, target_os = "android", target_vendor = "apple"))]
     pub(crate) fn of(path: &CStr, span: Option<(i64, i64, bool)>) -> Option<Timing> {
         Timing::said(&moov_read(&mut movie_at(path, span)?)?)
     }
 
-    fn said(moov: &[u8]) -> Option<Timing> {
+    /// What the movie box `moov` says.
+    pub(crate) fn said(moov: &[u8]) -> Option<Timing> {
         let whole = iso_box::atom(moov, 0, moov.len())?;
         let trak = track(moov, &whole, b"vide")?;
         let of_the_media = |path: &[&[u8; 4]]| iso_box::find(moov, trak.body, trak.end, path);
@@ -249,30 +280,23 @@ impl Timing {
     }
 
     /// How long its one edit says is shown, in ticks of `per_second`.
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    #[cfg_attr(not(any(windows, target_os = "android", test)), allow(dead_code))]
     pub(crate) fn lasts(&self, per_second: i64) -> Option<i64> {
         ticks_of(self.edit.as_ref()?.lasts.into(), self.movie_scale?, per_second)
     }
 
-    /// How long the last picture stored lasts, in ticks of `per_second`.
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-    pub(crate) fn last_lasts(&self, per_second: i64) -> Option<i64> {
-        ticks_of(self.times.last()?.1.into(), self.scale, per_second)
+    /// How long the last picture stored lasts, in ticks of `per_second` —
+    /// where it is held: for half as long again as most last, or more.
+    #[cfg_attr(not(any(windows, target_os = "android", test)), allow(dead_code))]
+    pub(crate) fn last_held(&self, per_second: i64) -> Option<i64> {
+        let lasts = self.times.last()?.1;
+        let held = most_last(&self.times).is_none_or(|most| u64::from(lasts) * 2 >= u64::from(most) * 3);
+        if held { ticks_of(lasts.into(), self.scale, per_second) } else { None }
     }
 
-    /// The rate its pictures last at ([`rate_of`]) where each lasts as long
-    /// as every other — the last may be held for longer. None of pictures
-    /// timed one by one, as a phone records them: the length most of them
-    /// happen to last is not their rate.
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-    pub(crate) fn steady_rate(&self) -> Option<(i32, i32)> {
-        let (&(count, last), before) = self.times.split_last()?;
-        let lasts = before.first().map_or(last, |run| run.1);
-        let steady = before.iter().all(|run| run.1 == lasts)
-            && (last == lasts || count == 1)
-            && (count > 1 || !before.is_empty());
-        let (num, den) = rate_of(self.scale, &[(1, lasts)]);
-        (steady && num > 0 && den > 0).then_some((num, den))
+    /// The rate its pictures are shown at ([`rate_of`]).
+    pub(crate) fn rate(&self) -> Option<(i32, i32)> {
+        rate_of(self.scale, &self.times)
     }
 }
 
@@ -325,13 +349,12 @@ mod tests {
         assert_eq!(ladder.starts(12288), Some(1024), "in the media's own ticks");
         assert_eq!(ladder.starts(1_000_000), Some(83_333), "in µs");
         assert_eq!(ladder.lasts(1_000_000), Some(1_000_000));
-        assert_eq!(ladder.last_lasts(12288), Some(512));
-        assert_eq!(ladder.last_lasts(1_000_000), Some(41_667), "to the nearest");
-        assert_eq!(ladder.steady_rate(), Some((24, 1)));
+        assert_eq!(ladder.last_held(12288), None, "as long as the others");
+        assert_eq!(ladder.rate(), Some((24, 1)));
         // The sink writer's: no list on its pictures.
         let tone = Timing::said(moov_of(&fixture("tone_with_video.mp4"))).expect("its timing");
         assert_eq!((tone.starts(24000), tone.lasts(24000)), (None, None));
-        assert_eq!((tone.last_lasts(24000), tone.steady_rate()), (Some(1000), Some((24, 1))));
+        assert_eq!((tone.last_held(24000), tone.rate()), (None, Some((24, 1))));
     }
 
     #[test]
@@ -352,19 +375,36 @@ mod tests {
     }
 
     #[test]
-    fn a_rate_is_the_tables_only_where_every_picture_lasts_as_long() {
-        let rate = |scale, times: &[(u32, u32)]| {
-            Timing { scale, movie_scale: None, times: times.to_vec(), edit: None }.steady_rate()
+    fn a_last_picture_is_held_where_it_lasts_half_as_long_again_as_most() {
+        let held = |times: &[(u32, u32)]| {
+            Timing { scale: 12288, movie_scale: None, times: times.to_vec(), edit: None }.last_held(1_000_000)
         };
-        assert_eq!(rate(24000, &[(120, 1001)]), Some((24000, 1001)));
-        assert_eq!(rate(12288, &[(60, 512), (60, 512)]), Some((24, 1)), "one length in two runs");
-        assert_eq!(rate(12288, &[(119, 512), (1, 12288)]), Some((24, 1)), "the last held");
-        assert_eq!(rate(12288, &[(1, 512), (1, 9999)]), Some((24, 1)), "two pictures, the last held");
-        assert_eq!(rate(90000, &[(30, 3003), (1, 2990), (30, 3003)]), None, "one picture shorter");
-        assert_eq!(rate(90000, &[(30, 3003), (2, 2990)]), None, "the last two shorter");
-        assert_eq!(rate(1000, &[(1, 10_000)]), None, "one picture has no rate");
-        assert_eq!(rate(1000, &[]), None, "a movie in fragments");
-        assert_eq!(rate(1000, &[(5, 0)]), None, "no length");
+        assert_eq!(held(&[(23, 512), (1, 12288)]), Some(1_000_000));
+        assert_eq!(held(&[(23, 512), (1, 768)]), Some(62_500), "half as long again");
+        assert_eq!(held(&[(23, 512), (1, 767)]), None, "a hair less");
+        assert_eq!(held(&[(23, 512), (1, 1)]), None, "cut short");
+        assert_eq!(held(&[(8, 512), (1, 12288), (15, 512)]), None, "one before it held");
+        assert_eq!(held(&[(1, 512)]), Some(41_667), "one picture, to the nearest");
+        assert_eq!(held(&[]), None, "a movie in fragments");
+    }
+
+    #[test]
+    fn a_rate_is_how_long_most_pictures_last() {
+        assert_eq!(rate_of(24000, &[(120, 1001)]), Some((24000, 1001)));
+        assert_eq!(rate_of(12288, &[(60, 512), (60, 512)]), Some((24, 1)), "one length in two runs");
+        assert_eq!(rate_of(12288, &[(119, 512), (1, 12288)]), Some((24, 1)), "the last held");
+        assert_eq!(rate_of(12288, &[(8, 512), (1, 12288), (15, 512)]), Some((24, 1)), "one in the middle held");
+        assert_eq!(rate_of(12288, &[(40, 512), (30, 1024), (29, 5120)]), Some((12, 1)), "most of them two frames long");
+        assert_eq!(rate_of(12288, &[(1, 512), (1, 9999)]), Some((24, 1)), "two pictures, the last held");
+        assert_eq!(rate_of(12288, &[(50, 512), (49, 256)]), Some((24, 1)), "half as long is not about as long");
+        assert_eq!(rate_of(12288, &[(50, 512), (49, 768)]), Some((24, 1)), "nor half as long again");
+        // A phone's, or a container that counts in thousandths: between them.
+        assert_eq!(rate_of(1000, &[(1, 41), (2, 42), (1, 41), (2, 42)]), Some((24, 1)));
+        assert_eq!(rate_of(90000, &[(20, 2990), (20, 3010), (20, 3000)]), Some((30, 1)));
+        assert_eq!(rate_of(90000, &[(20, 2993), (1, 90000), (20, 3013), (20, 3003)]), Some((30000, 1001)));
+        assert_eq!(rate_of(1000, &[(1, 10_000)]), None, "one picture has no rate");
+        assert_eq!(rate_of(1000, &[]), None, "a movie in fragments");
+        assert_eq!(rate_of(1000, &[(5, 0)]), None, "no length");
     }
 
     // The sink writer's movie has no list on its pictures; its sound's is

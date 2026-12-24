@@ -146,8 +146,13 @@ struct Layout {
     colr: Option<[u16; 3]>,
     /// The track header's matrix's first two words.
     turn: [i32; 2],
+    /// Which picture is held, and for how many pictures' length.
+    held: (u32, u32),
     /// The edit list's media time, where it has one.
     starts: Option<i32>,
+    /// How many pictures' length the list says is shown, where that is not
+    /// the whole.
+    ends: Option<u32>,
 }
 
 impl Default for Layout {
@@ -160,7 +165,9 @@ impl Default for Layout {
             chunked: (2, 1),
             colr: None,
             turn: [0x0001_0000, 0],
+            held: (0, 1),
             starts: None,
+            ends: None,
         }
     }
 }
@@ -212,18 +219,20 @@ fn movie(frames: &[Vec<u8>], layout: &Layout) -> Vec<u8> {
     entry.extend(boxed(b"fiel", &[1, 0]));
     entry.extend(boxed(b"pasp", &words(&[1, 1])));
     let count = frames.len() as u32;
+    let (at, held) = layout.held;
+    let times = [at, layout.lasts, 1, held * layout.lasts, count - at - 1, layout.lasts];
     let stbl = boxed(
         b"stbl",
         &[
             full(b"stsd", 0, &[words(&[1]), boxed(&layout.kind, &entry)].concat()),
-            full(b"stts", 0, &words(&[1, count, layout.lasts])),
+            full(b"stts", 0, &[words(&[3]), words(&times)].concat()),
             full(b"stsc", 0, &[words(&[(runs.len() / 3) as u32]), words(&runs)].concat()),
             full(b"stsz", 0, &[words(&[0, count]), words(&frames.iter().map(|f| f.len() as u32).collect::<Vec<_>>())].concat()),
             full(b"stco", 0, &[words(&[chunks.len() as u32]), words(&chunks)].concat()),
         ]
         .concat(),
     );
-    let duration = count * layout.lasts;
+    let duration = (count - 1 + held) * layout.lasts;
     // A handler: its component type and subtype, three empty words, and an
     // empty name.
     let handler = |kind: &[u8; 4], subtype: &[u8; 4]| full(b"hdlr", 0, &[&kind[..], &subtype[..], &[0; 13]].concat());
@@ -255,7 +264,8 @@ fn movie(frames: &[Vec<u8>], layout: &Layout) -> Vec<u8> {
         .concat(),
     );
     let edts = layout.starts.map_or_else(Vec::new, |starts| {
-        boxed(b"edts", &full(b"elst", 0, &words(&[1, duration, starts as u32, 0x0001_0000])))
+        let shown = layout.ends.map_or(duration, |ends| ends * layout.lasts);
+        boxed(b"edts", &full(b"elst", 0, &words(&[1, shown, starts as u32, 0x0001_0000])))
     });
     let trak = boxed(b"trak", &[tkhd, edts, mdia].concat());
     // Its rate and volume at one, ten reserved bytes, the unit matrix, six
@@ -301,7 +311,7 @@ fn a_prores_movie_says_where_each_picture_is() {
     assert_eq!(read.kind, *b"apcn");
     assert_eq!(read.stored, (32, 16));
     assert_eq!(read.rate, (24000, 1001));
-    assert_eq!((read.scale, read.start, read.end), (24000, 2002, 5 * 1001));
+    assert_eq!((read.scale, read.start, read.length), (24000, 2002, 3 * 1001));
     assert_eq!(read.colours, Colours { primaries: 1, transfer: 1, matrix: 1, range: 0 });
     assert_eq!(read.rotation, 90);
     let first = 20 + 8;
@@ -484,6 +494,42 @@ fn a_movie_starts_where_its_edit_list_says() {
     let [y, cb, cr] = SHOWN[1];
     assert!(frame_of(handle, 0, 32 * 16 * 4).chunks_exact(4).all(|pixel| pixel == by_hand(y, cb, cr, BT601[0])));
     qa_video_decode_close(handle);
+}
+
+// A picture held stays until the next one's time, and is no slower movie;
+// and a list that says where the movie ends is where it does — as every
+// reader has it (`walk.rs`, `runs_for`).
+#[test]
+#[cfg_attr(not(ffmpeg), ignore = "no FFmpeg is pinned for this target (build.rs)")]
+fn a_picture_held_stays_and_a_list_ends_the_movie() {
+    use super::super::{qa_video_decode_close, qa_video_decode_info, qa_video_decode_open, tests::one_at_a_time};
+    use crate::colour::BT601;
+    use crate::colour::tests::by_hand;
+    use std::ffi::CString;
+
+    library();
+    let _one = one_at_a_time();
+    for (name, layout, shows) in [
+        ("held", Layout { held: (1, 4), ..Layout::default() }, &[0, 1, 1, 1, 1, 2][..]),
+        ("last-held", Layout { held: (2, 3), ..Layout::default() }, &[0, 1, 2, 2, 2]),
+        ("ended", Layout { starts: Some(0), ends: Some(2), ..Layout::default() }, &[0, 1]),
+        ("late", Layout { starts: Some(-1), ..Layout::default() }, &[0, 1, 2]),
+    ] {
+        let file = oracle::TempFile::new(&format!("prores-{name}.mov"), &movie(&shown_frames(), &layout));
+        let path = CString::new(file.path().to_str().expect("a path")).expect("no NUL");
+        // SAFETY (each): a path of this test's, and out-parameters it holds.
+        let handle = unsafe { qa_video_decode_open(path.as_ptr()) };
+        assert_ne!(handle, 0, "{name}: {}", super::super::tests::last_error());
+        let (mut count, mut num, mut den, none) = (0i64, 0, 0, std::ptr::null_mut());
+        assert_eq!(unsafe { qa_video_decode_info(handle, none, none, &mut count, &mut num, &mut den) }, 1);
+        assert_eq!((count, num, den), (shows.len() as i64, 24000, 1001), "{name}");
+        for (index, &picture) in shows.iter().enumerate() {
+            let [y, cb, cr]: [u8; 3] = SHOWN[picture];
+            let rgba = frame_of(handle, index as i64, 32 * 16 * 4);
+            assert!(rgba.chunks_exact(4).all(|pixel| pixel == by_hand(y, cb, cr, BT601[0])), "{name}: frame {index}");
+        }
+        qa_video_decode_close(handle);
+    }
 }
 
 // A table that counts more entries than it holds is not read past.

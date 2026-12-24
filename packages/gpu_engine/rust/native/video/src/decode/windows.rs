@@ -17,9 +17,9 @@ use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Variant::{VT_I8, VT_UI8};
 use windows::core::{GUID, PCWSTR};
 
+use super::walk::{Step, Walk};
 use super::{
-    NO_DECODER, Opened, PAST_THE_END, Pixels, Rate, TAIL_READS, Why, frame_ticks, no_decoder_for, sample_reaches,
-    ticks_at,
+    NO_DECODER, Opened, Pixels, Rate, TAIL_READS, Tail, Why, frame_ticks, no_decoder_for, runs_for, ticks_at,
 };
 use crate::colour::media_foundation::colours_of;
 use crate::colour::{self, Colours, Decoded};
@@ -45,6 +45,8 @@ pub struct Reader {
     reader: IMFSourceReader,
     stored: (usize, usize),
     layout: Layout,
+    /// The pictures it has come to, each with the layout it came in.
+    walk: Walk<(IMFSample, Layout)>,
     /// Where the pictures start on the reader's clock ([`pictures_start`]):
     /// frame 0's stamp, which every time asked of it is counted from.
     start: i64,
@@ -142,7 +144,7 @@ impl Reader {
         // the stored bytes, and decodes nothing.
         let first = first_stamp(&reader);
         let presentation = presentation(&reader);
-        let video_end = video_end(&reader, presentation);
+        let (tail, last) = tail(&reader, presentation).unzip();
         // What the FILE says its pictures are — the stored type's, which
         // the container and the stream fill in (🔬a movie this app wrote
         // names all four there; `tone_with_video.mp4` names none).
@@ -182,22 +184,25 @@ impl Reader {
         // samples say where it ends; ⛔where they do not, the presentation
         // keeps the old count rather than none. Their end is on the reader's
         // clock, and the movie runs from where its pictures start there.
-        let start = pictures_start(path, span, first);
-        let length = if video_end > 0 { video_end - start } else { presentation };
+        let timing = Timing::of(path, span);
+        let start = pictures_start(timing.as_ref(), first);
+        let said = timing.as_ref().and_then(|timing| timing.lasts(TICKS));
+        let held = timing.as_ref().and_then(|timing| timing.last_held(TICKS));
+        let length = tail.map_or(presentation, |tail| runs_for(start, tail, held, said));
         let opened = Opened {
             stored_width: width as i32,
             stored_height: height as i32,
             colours,
             decodes: Pixels::Nv12,
             rotation: rotation as i32,
-            // Media Foundation hands the rate over as a ratio already — the
-            // one backend with nothing to reconstruct.
-            rate: Rate::Fraction(num as i32, den as i32),
+            // Media Foundation hands its own over as a ratio already.
+            rate: Rate::of(timing.as_ref(), Rate::Fraction(num as i32, den as i32)),
             length: (length, TICKS),
         };
         let stored = (width as usize, height as usize);
         let layout = Layout::of(&current, stored);
-        Ok((Reader { reader, stored, layout, start, furthest: presentation }, opened))
+        let walk = Walk::new(last);
+        Ok((Reader { reader, stored, layout, walk, start, furthest: presentation }, opened))
     }
 
     /// Moves the reader to `index`'s time on the movie's own clock — never
@@ -220,6 +225,7 @@ impl Reader {
     /// some-mp4s-open-and-then-show-no-picture-on-windows). Moved as far as
     /// it goes, it walks on from there.
     pub fn reposition(&mut self, index: i64, rate: (i32, i32)) -> Result<(), Why> {
+        self.walk.restart();
         let asked = ticks_at(index, TICKS, rate);
         let position = position(if self.furthest > 0 { asked.min(self.furthest) } else { asked });
         // ⚠️Its answer is not asked, as the C did not: a seek Media
@@ -231,57 +237,63 @@ impl Reader {
     }
 
     /// Walks forward to the picture for `index` and writes it at the stored
-    /// size, as NV12 padded even ([`Self::copy_nv12`]).
+    /// size, as NV12 padded even ([`copy_nv12`]).
     pub fn read(&mut self, index: i64, rate: (i32, i32), out: &mut [u8], alive: &dyn Fn()) -> Result<(), Why> {
-        let target = self.start + ticks_at(index, TICKS, rate);
+        let target = self.start.saturating_add(ticks_at(index, TICKS, rate));
         let frame = frame_ticks(TICKS, rate);
-        for _ in 0..WALK {
-            let (mut flags, mut stamp, mut sample) = (0, 0, None);
-            // SAFETY: a plain COM call; the out-parameters are this frame's.
-            unsafe { self.reader.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut stamp), Some(&mut sample)) }
-                .map_err(|_| "the reader failed mid-stream")?;
-            alive();
-            if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
-                return Err(PAST_THE_END.into());
-            }
-            if flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32 != 0 {
-                // SAFETY: a plain COM call.
-                let current = unsafe { self.reader.GetCurrentMediaType(VIDEO) }
-                    .map_err(|_| "the reader would not describe its output")?;
-                self.layout = Layout::of(&current, self.stored);
-            }
-            // None is a gap or a format change: keep reading.
-            let Some(sample) = sample else { continue };
-            if sample_reaches(stamp, target, frame) {
-                return self.copy(&sample, out);
-            }
-        }
-        Err("no picture reached that frame".into())
+        let Reader { reader, stored, layout, walk, .. } = self;
+        let (sample, layout) = walk.to(target, frame, WALK, || step(reader, *stored, layout, alive))?;
+        copy(sample, *layout, *stored, out)
     }
+}
 
-    fn copy(&self, sample: &IMFSample, out: &mut [u8]) -> Result<(), Why> {
-        // SAFETY (each): a plain COM call on live objects.
-        let buffer = unsafe { sample.ConvertToContiguousBuffer() }.map_err(|_| "the decoded frame has no buffer")?;
-        let (mut data, mut length) = (std::ptr::null_mut(), 0);
-        unsafe { buffer.Lock(&mut data, None, Some(&mut length)) }.map_err(|_| "the decoded frame would not lock")?;
-        // SAFETY: the locked buffer holds `length` bytes until Unlock.
-        let source = unsafe { std::slice::from_raw_parts(data, length as usize) };
-        let wrote = self.copy_nv12(source, out);
-        let _ = unsafe { buffer.Unlock() };
-        wrote
+/// The next sample of `reader`, in the `layout` its type says by then.
+fn step(
+    reader: &IMFSourceReader,
+    stored: (usize, usize),
+    layout: &mut Layout,
+    alive: &dyn Fn(),
+) -> Result<Step<(IMFSample, Layout)>, Why> {
+    let (mut flags, mut stamp, mut sample) = (0, 0, None);
+    // SAFETY: a plain COM call; the out-parameters are this step's.
+    unsafe { reader.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut stamp), Some(&mut sample)) }
+        .map_err(|_| "the reader failed mid-stream")?;
+    alive();
+    if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+        return Ok(Step::End);
     }
+    if flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32 != 0 {
+        // SAFETY: a plain COM call.
+        let current =
+            unsafe { reader.GetCurrentMediaType(VIDEO) }.map_err(|_| "the reader would not describe its output")?;
+        *layout = Layout::of(&current, stored);
+    }
+    // None is a gap or a format change: keep reading.
+    Ok(sample.map_or(Step::Nothing, |sample| Step::Picture(stamp, (sample, *layout))))
+}
 
-    /// The decoder's NV12 as it is, padded even (`colour::nv12_of`). NV12
-    /// is laid top-down: a type that says otherwise is refused rather than
-    /// read upside down.
-    fn copy_nv12(&self, source: &[u8], nv12: &mut [u8]) -> Result<(), Why> {
-        let ((width, height), Layout { stride, bottom_up, rows }) = (self.stored, self.layout);
-        let frame = Decoded::in_one_buffer(source, stride, rows, true);
-        if bottom_up || !colour::nv12_of(&frame, width, height, nv12) {
-            return Err("the decoded frame was short".into());
-        }
-        Ok(())
+fn copy(sample: &IMFSample, layout: Layout, stored: (usize, usize), out: &mut [u8]) -> Result<(), Why> {
+    // SAFETY (each): a plain COM call on live objects.
+    let buffer = unsafe { sample.ConvertToContiguousBuffer() }.map_err(|_| "the decoded frame has no buffer")?;
+    let (mut data, mut length) = (std::ptr::null_mut(), 0);
+    unsafe { buffer.Lock(&mut data, None, Some(&mut length)) }.map_err(|_| "the decoded frame would not lock")?;
+    // SAFETY: the locked buffer holds `length` bytes until Unlock.
+    let source = unsafe { std::slice::from_raw_parts(data, length as usize) };
+    let wrote = copy_nv12(source, layout, stored, out);
+    let _ = unsafe { buffer.Unlock() };
+    wrote
+}
+
+/// The decoder's NV12 as it is, padded even (`colour::nv12_of`). NV12
+/// is laid top-down: a type that says otherwise is refused rather than
+/// read upside down.
+fn copy_nv12(source: &[u8], layout: Layout, (width, height): (usize, usize), nv12: &mut [u8]) -> Result<(), Why> {
+    let Layout { stride, bottom_up, rows } = layout;
+    let frame = Decoded::in_one_buffer(source, stride, rows, true);
+    if bottom_up || !colour::nv12_of(&frame, width, height, nv12) {
+        return Err("the decoded frame was short".into());
     }
+    Ok(())
 }
 
 /// What the reader says when no decoder on this machine takes the movie's
@@ -453,41 +465,37 @@ fn presentation(reader: &IMFSourceReader) -> i64 {
 /// Nothing is shown before the first picture: a fragmented movie that names
 /// no list stores it two frames in as well, and those two were counted — a
 /// frame read on was the one, and after a jump the one two before it.
-fn pictures_start(path: &CStr, span: Option<(i64, i64, bool)>, first: i64) -> i64 {
-    Timing::of(path, span).and_then(|timing| timing.starts(TICKS)).unwrap_or(0).max(first)
+fn pictures_start(timing: Option<&Timing>, first: i64) -> i64 {
+    timing.and_then(|timing| timing.starts(TICKS)).unwrap_or(0).max(first)
 }
 
-/// Where the VIDEO ends, in 100 ns: the end of its last sample, read from a
-/// little before `presentation`'s end — a seek and a few seconds of samples,
-/// none decoded while the reader has no output type. 0 when they do not say.
+/// Where the VIDEO ends: its last samples, and the stamp of the one shown
+/// last, read from a little before `presentation`'s end — a seek and a few
+/// seconds of samples, none decoded while the reader has no output type.
+/// None when they do not say.
 ///
 /// 🚨★★★**MEDIA FOUNDATION DOES NOT ANSWER 「HOW LONG IS THE VIDEO」**: no
 /// source has ever answered the video stream's `MF_PD_DURATION` (검증
 /// 2026-10-23, windows-counts-a-movie-by-its-longest-track — refused for a
 /// `.mov` and an `.mp4` alike). The samples are what says.
-fn video_end(reader: &IMFSourceReader, presentation: i64) -> i64 {
+fn tail(reader: &IMFSourceReader, presentation: i64) -> Option<(Tail, i64)> {
     let from = position((presentation - TAIL).max(0));
     // SAFETY (each): a plain COM call; the out-parameters are this loop's.
-    if unsafe { reader.SetCurrentPosition(&GUID::zeroed(), &from) }.is_err() {
-        return 0;
-    }
-    let mut end = 0;
+    unsafe { reader.SetCurrentPosition(&GUID::zeroed(), &from) }.ok()?;
+    let (mut end, mut latest, mut stored_last) = (0, 0, 0);
     for _ in 0..TAIL_READS {
         let (mut flags, mut stamp, mut sample) = (0, 0, None);
-        let read = unsafe { reader.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut stamp), Some(&mut sample)) };
-        if read.is_err() {
-            return 0;
-        }
+        unsafe { reader.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut stamp), Some(&mut sample)) }.ok()?;
         if let Some(sample) = sample {
             let length = unsafe { sample.GetSampleDuration() }.unwrap_or(0);
-            end = end.max(stamp + length);
+            (end, latest, stored_last) = (end.max(stamp + length), latest.max(stamp), stamp);
         }
         if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
-            return end;
+            return (end > 0).then_some((Tail { end, stored_last }, latest));
         }
     }
     // ⛔Out of reads before the end: what was read is not where it ends.
-    0
+    None
 }
 
 /// Asks `reader` for its pictures as NV12, at the rate the file stores.

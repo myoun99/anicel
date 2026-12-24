@@ -11,7 +11,8 @@
 use media::iso_box::{self, Atom};
 
 use crate::colour::{Colours, UNSPECIFIED};
-use crate::movie_box::{self, entries, rate_of, times, u32_at};
+use crate::decode::{Tail, runs_for};
+use crate::movie_box::{self, Timing, entries, rate_of, times, u32_at};
 
 /// The sample entries ProRes is stored under: Proxy, LT, 422, HQ, 4444 and
 /// 4444 XQ.
@@ -37,13 +38,13 @@ pub(super) struct Movie {
     pub(super) rotation: i32,
     /// The media's ticks a second.
     pub(super) scale: u32,
-    /// The picture rate as its samples last: the media's scale over the
-    /// length most of them last.
+    /// The rate its pictures are shown at ([`rate_of`]); 0/0 where its table
+    /// does not say.
     pub(super) rate: (i32, i32),
     /// Where its edit list says its media starts, in media ticks.
     pub(super) start: i64,
-    /// Where its last picture ends, in media ticks.
-    pub(super) end: i64,
+    /// How long it runs from there, in media ticks ([`runs_for`]).
+    pub(super) length: i64,
     pub(super) samples: Vec<Sample>,
 }
 
@@ -71,15 +72,20 @@ impl Movie {
         let samples = laid_out(moov, &table(b"stsc")?, &chunks, &sizes, &times)?;
         let last = samples.last()?;
         let lasts = times.last().map_or(0, |run| run.1);
+        let start = movie_box::media_start(moov, &trak).unwrap_or(0);
+        // Each stands by itself: the last stored is the last shown, and the
+        // table says how long that one lasts.
+        let tail = Tail { end: last.time + i64::from(lasts), stored_last: last.time };
+        let said = Timing::said(moov).and_then(|timing| timing.lasts(scale.into()));
         Some(Movie {
             kind: entry.kind,
             stored: (i32::from(u16_at(moov, entry.body + 24)?), i32::from(u16_at(moov, entry.body + 26)?)),
             colours: colours_of(moov, &entry),
             rotation: rotation_of(moov, &trak),
             scale,
-            rate: rate_of(scale, &times),
-            start: movie_box::media_start(moov, &trak).unwrap_or(0),
-            end: last.time + i64::from(lasts),
+            rate: rate_of(scale, &times).unwrap_or((0, 0)),
+            start,
+            length: runs_for(start, tail, None, said),
             samples,
         })
     }

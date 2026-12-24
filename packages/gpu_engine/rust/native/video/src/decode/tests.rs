@@ -46,20 +46,18 @@ fn a_rate_is_an_exact_fraction() {
 #[test]
 fn a_movie_runs_as_its_pictures_are_stamped() {
     // B-frames: the last stored is not the last shown.
-    let tail = Tail { latest: 23, stored_last: 22 };
-    let ran = |first, tail, last_lasts, said| pictures_run(first, tail, 1, last_lasts, said);
-    assert_eq!(ran(0, tail, Some(1), Some(24)), (0, 24), "a list that takes the first's lateness off");
-    assert_eq!(ran(0, tail, None, None), (0, 24), "nothing said but the stamps");
-    let late = Tail { latest: 25, stored_last: 24 };
-    assert_eq!(ran(2, late, Some(1), None), (2, 24), "pictures two frames in, and no list");
-    assert_eq!(ran(12, Tail { latest: 35, stored_last: 34 }, Some(1), None), (12, 24), "an empty edit first");
-    let cut = Tail { latest: 19, stored_last: 18 };
-    assert_eq!(ran(-4, cut, Some(1), Some(20)), (0, 20), "a list that starts four pictures in");
-    assert_eq!(ran(0, tail, Some(1), Some(12)), (0, 12), "a list that ends before the pictures do");
-    assert_eq!(ran(0, tail, Some(24), Some(48)), (0, 46), "the last stored is held");
+    let tail = |latest: i64, stored_last| Tail { end: latest.saturating_add(1), stored_last };
+    assert_eq!(runs_for(0, tail(23, 22), None, Some(24)), 24, "a list that takes the first's lateness off");
+    assert_eq!(runs_for(0, tail(23, 22), None, None), 24, "nothing said but the stamps");
+    assert_eq!(runs_for(2, tail(25, 24), None, None), 24, "pictures two frames in, and no list");
+    assert_eq!(runs_for(0, tail(19, 18), None, Some(20)), 20, "a list that starts four pictures in");
+    assert_eq!(runs_for(0, tail(23, 22), None, Some(12)), 12, "a list that ends before the pictures do");
+    assert_eq!(runs_for(0, tail(23, 22), None, Some(48)), 24, "a list longer than pictures none of which is held");
+    assert_eq!(runs_for(0, tail(23, 23), Some(24), None), 47, "the last held, and no list");
+    assert_eq!(runs_for(0, tail(23, 20), Some(3), None), 24, "one before it held, and no further than it");
+    assert_eq!(runs_for(0, tail(23, 22), Some(18), Some(47)), 47, "the one shown last held, as the list says");
     // ⚠️What a container may claim does not overflow into an abort.
-    let absurd = Tail { latest: i64::MAX, stored_last: i64::MIN };
-    assert_eq!(ran(i64::MIN, absurd, Some(-1), None), (0, i64::MAX), "absurd stamps saturate");
+    assert_eq!(runs_for(i64::MIN, tail(i64::MAX, i64::MIN), Some(-1), None), i64::MAX, "absurd stamps saturate");
 }
 
 #[test]

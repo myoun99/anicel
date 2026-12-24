@@ -26,7 +26,7 @@ use media::span::Span;
 
 use self::library::{Decoder, Library, Picture};
 use self::movie::Movie;
-use super::{Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, sample_reaches, ticks_at};
+use super::{Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, sample_due, sample_reaches, ticks_at};
 use crate::colour::{self, Deep, Sums};
 use crate::movie_box;
 
@@ -58,7 +58,7 @@ impl Reader {
             decodes: pixels,
             rotation: movie.rotation,
             rate: Rate::Fraction(movie.rate.0, movie.rate.1),
-            length: (movie.end - movie.start, i64::from(movie.scale)),
+            length: (movie.length, i64::from(movie.scale)),
         };
         // ⚠️Sized as STORED where the movie names no matrix, as the law
         // sizes every movie (`upright`).
@@ -71,14 +71,16 @@ impl Reader {
     }
 
     /// Frame `index` at `rate` into `out`, at the stored size in the
-    /// document's [`Pixels`]: the first picture shown at or after its time,
-    /// with the law's half a frame of slack ([`sample_reaches`]).
+    /// document's [`Pixels`]: the picture on time, or the last before it —
+    /// what a reader that walks comes to (`walk.rs`), found in the table.
     pub fn read(&mut self, index: i64, rate: (i32, i32), out: &mut [u8], alive: &dyn Fn()) -> Result<(), Why> {
         let scale = i64::from(self.movie.scale);
         let target = self.movie.start.saturating_add(ticks_at(index, scale, rate));
         let frame = frame_ticks(scale, rate);
-        let at = self.movie.samples.partition_point(|sample| !sample_reaches(sample.time, target, frame));
-        let sample = *self.movie.samples.get(at).ok_or(PAST_THE_END)?;
+        let samples = &self.movie.samples;
+        let at = samples.partition_point(|sample| !sample_reaches(sample.time, target, frame));
+        let on_time = samples.get(at).filter(|sample| at == 0 || sample_due(sample.time, target, frame));
+        let sample = *on_time.or_else(|| samples[..at].last()).ok_or(PAST_THE_END)?;
         let size = sample.size as usize;
         if self.bytes.len() < size {
             self.bytes.try_reserve_exact(size - self.bytes.len()).map_err(|_| "out of memory reading a ProRes frame")?;

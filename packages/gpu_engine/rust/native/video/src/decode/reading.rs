@@ -243,13 +243,11 @@ fn answer_one<P: Pull>(
     upright(shape, scratch, &mut ask.picture, |into| pull.read(index, shape.rate, into, alive))
 }
 
-/// Which frame is wanted, and what the movie knows of it.
+/// Which frame is wanted: one the movie holds, so 「the end」 of it is false.
 pub(super) struct Wanted {
     pub index: i64,
     /// Whether the reader must be moved to it first.
     pub reposition: bool,
-    /// Whether the movie holds it — 「the end」 of a frame it holds is false.
-    pub inside: bool,
 }
 
 /// Frame `wanted` of a movie into `out`, through `reading` — asked once more
@@ -266,7 +264,7 @@ pub(super) fn read(
         return Err(STOPPED.into());
     };
     match first.ask(wanted.index, wanted.reposition, out, stall) {
-        Asked::Answered(read) if !falsely_ended(&read, wanted) => return read,
+        Asked::Answered(read) if !falsely_ended(&read) => return read,
         // It answered, wrongly: idle, so it closes as any reader does.
         Asked::Answered(_) => *reading = None,
         Asked::Stood => {
@@ -277,7 +275,7 @@ pub(super) fn read(
     }
     let mut fresh = reopen()?;
     match fresh.ask(wanted.index, true, out, stall) {
-        Asked::Answered(read) if !falsely_ended(&read, wanted) => {
+        Asked::Answered(read) if !falsely_ended(&read) => {
             *reading = Some(fresh);
             read
         }
@@ -290,6 +288,6 @@ pub(super) fn read(
 }
 
 /// Whether `read` said 「the end」 of a frame the movie holds.
-fn falsely_ended(read: &Result<(), Why>, wanted: &Wanted) -> bool {
-    wanted.inside && matches!(read, Err(why) if why == PAST_THE_END)
+fn falsely_ended(read: &Result<(), Why>) -> bool {
+    matches!(read, Err(why) if why == PAST_THE_END)
 }

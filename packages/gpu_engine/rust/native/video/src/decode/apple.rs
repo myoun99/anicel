@@ -30,6 +30,7 @@ use objc2_av_foundation::{
     AVAssetResourceLoaderDelegate, AVAssetResourceLoadingRequest, AVAssetTrack, AVFileTypeAppleM4V,
     AVFileTypeMPEG4, AVFileTypeQuickTimeMovie, AVMediaTypeVideo, AVURLAsset,
 };
+use objc2_core_foundation::CFRetained;
 use objc2_core_media::{CMFormatDescription, CMTime, CMTimeFlags, CMTimeRange, kCMTimePositiveInfinity};
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRow,
@@ -40,8 +41,10 @@ use objc2_core_video::{
 };
 use objc2_foundation::{NSData, NSDictionary, NSNumber, NSString, NSURL};
 
-use super::{NO_DECODER, Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, sample_reaches, ticks_at};
+use super::walk::{Step, Walk};
+use super::{NO_DECODER, Opened, Pixels, Rate, Why, frame_ticks, ticks_at};
 use crate::colour::{self, Colours, Decoded, core_video};
+use crate::movie_box::Timing;
 
 pub const SUPPORTED: bool = true;
 
@@ -68,6 +71,8 @@ pub struct Reader {
     serving: Option<(Retained<Serving>, DispatchRetained<DispatchQueue>)>,
     /// The reader over the range last started, and its one output.
     reading: Option<(Retained<AVAssetReader>, Retained<AVAssetReaderTrackOutput>)>,
+    /// The pictures it has come to.
+    walk: Walk<CFRetained<CVPixelBuffer>>,
     stored: (usize, usize),
     /// What the output is asked for: BGRA, or the movie's own two-plane
     /// 4:2:0 in the range it says ([`core_video::biplanar_of`]).
@@ -156,16 +161,16 @@ impl Reader {
                 colours,
                 decodes,
                 rotation,
-                // ⚠️The rate goes back RAW, as a number: the law makes it a
-                // fraction (`rate_to_fraction`), for MediaCodec's too.
-                rate: Rate::Nominal(f64::from(rate)),
+                // ⚠️AVFoundation's goes back RAW, as a number: the law makes
+                // it a fraction (`rate_to_fraction`), for MediaCodec's too.
+                rate: Rate::of(Timing::of(path, span).as_ref(), Rate::Nominal(f64::from(rate))),
                 length: ((seconds * 1_000_000.0 + 0.5) as i64, TICKS),
             };
             // ⛔No reader is built HERE: a reader owns a time RANGE, and which
             // depends on the frame asked for — `reposition`'s, which the law
             // calls exactly when the position it wants is not the one loaded.
             let stored = (width.max(0) as usize, height.max(0) as usize);
-            Ok((Reader { asset, track, serving, reading: None, stored, format }, opened))
+            Ok((Reader { asset, track, serving, reading: None, walk: Walk::new(None), stored, format }, opened))
         })
     }
 
@@ -201,8 +206,8 @@ impl Reader {
             let (key, value): (&NSString, &AnyObject) = (kCVPixelBufferPixelFormatTypeKey.as_ref(), &format);
             let settings = NSDictionary::from_slices(&[key], &[value]);
             let output = AVAssetReaderTrackOutput::assetReaderTrackOutputWithTrack_outputSettings(&self.track, Some(&settings));
-            // ⛔The buffer is copied out before the next pull, so there is
-            // nothing to protect from being reused.
+            // ⛔A buffer is read, never written: there is nothing a copy
+            // would protect.
             output.setAlwaysCopiesSampleData(false);
             if !reader.canAddOutput(&output) {
                 return Err(NO_DECODER.into());
@@ -219,6 +224,7 @@ impl Reader {
     /// Lets the reader go and leaves the asset: every reposition builds a
     /// fresh one over it.
     fn stop_reading(&mut self) {
+        self.walk.restart();
         if let Some((reader, _)) = self.reading.take() {
             // SAFETY: a reader of our own.
             unsafe { reader.cancelReading() };
@@ -232,45 +238,51 @@ impl Reader {
     /// next picture whenever the law asks for it, which is what makes the walk
     /// below empty in the common case.
     pub fn read(&mut self, index: i64, rate: (i32, i32), out: &mut [u8], alive: &dyn Fn()) -> Result<(), Why> {
-        let Some((reader, output)) = &self.reading else {
+        let Reader { reading, walk, stored, format, .. } = self;
+        let Some((reader, output)) = reading else {
             return Err("no document is open".into());
         };
         let (target, frame) = (ticks_at(index, TICKS, rate), frame_ticks(TICKS, rate));
         autoreleasepool(|_| {
-            for _ in 0..WALK {
-                // SAFETY: the output of a reader that started.
-                let next = unsafe { output.copyNextSampleBuffer() };
-                alive();
-                let Some(sample) = next else {
-                    // SAFETY: a property read on a reader of our own.
-                    if unsafe { reader.status() } != AVAssetReaderStatus::Failed {
-                        return Err(PAST_THE_END.into());
-                    }
-                    // What AVFoundation says went wrong, with its domain and
-                    // code. ↩️The sentence alone till 2026-12-11: a ProRes
-                    // movie failed so on the Mac runner (Apple engine run
-                    // 48730908764) and said nothing more to go on.
-                    // SAFETY: a property read on a reader of our own.
-                    let said = unsafe { reader.error() }.map_or_else(String::new, |error| {
-                        format!(": {} ({} {})", error.localizedDescription(), error.domain(), error.code())
-                    });
-                    return Err(Why::from(format!("the reader failed mid-stream{said}")));
-                };
-                // SAFETY: a sample of our own.
-                let stamp = micros(unsafe { sample.presentation_time_stamp() });
-                if !sample_reaches(stamp.unwrap_or(target), target, frame) {
-                    continue;
-                }
-                // SAFETY: as above.
-                let pixels = unsafe { sample.image_buffer() }.ok_or("that frame could not be read")?;
-                if self.format == kCVPixelFormatType_32BGRA {
-                    return copy_bgra(&pixels, self.stored, out);
-                }
-                return copy_nv12(&pixels, self.format, self.stored, out);
+            let pixels = walk.to(target, frame, WALK, || step(reader, output, target, alive))?;
+            if *format == kCVPixelFormatType_32BGRA {
+                return copy_bgra(pixels, *stored, out);
             }
-            Err("that frame could not be read".into())
+            copy_nv12(pixels, *format, *stored, out)
         })
     }
+}
+
+/// The next sample of a reader that started — one that says no time is
+/// taken for the time asked, `target`.
+fn step(
+    reader: &AVAssetReader,
+    output: &AVAssetReaderTrackOutput,
+    target: i64,
+    alive: &dyn Fn(),
+) -> Result<Step<CFRetained<CVPixelBuffer>>, Why> {
+    // SAFETY: the output of a reader that started.
+    let next = unsafe { output.copyNextSampleBuffer() };
+    alive();
+    let Some(sample) = next else {
+        // SAFETY: a property read on a reader of our own.
+        if unsafe { reader.status() } != AVAssetReaderStatus::Failed {
+            return Ok(Step::End);
+        }
+        // What AVFoundation says went wrong, with its domain and code.
+        // ↩️The sentence alone till 2026-12-11: a ProRes movie failed so on
+        // the Mac runner (Apple engine run 48730908764) and said nothing
+        // more to go on.
+        // SAFETY: a property read on a reader of our own.
+        let said = unsafe { reader.error() }.map_or_else(String::new, |error| {
+            format!(": {} ({} {})", error.localizedDescription(), error.domain(), error.code())
+        });
+        return Err(Why::from(format!("the reader failed mid-stream{said}")));
+    };
+    // SAFETY (each): a sample of our own.
+    let stamp = micros(unsafe { sample.presentation_time_stamp() });
+    // One can hold no picture, only say something of those around it.
+    Ok(unsafe { sample.image_buffer() }.map_or(Step::Nothing, |pixels| Step::Picture(stamp.unwrap_or(target), pixels)))
 }
 
 impl Drop for Reader {
