@@ -815,9 +815,10 @@ fn a_screen_is_shown_once_its_canvas_is_composed() {
 }
 
 // 🚨A canvas a compose failed on is none (`Screen::compose`'s 🚨): the
-// show after it fails by name, not with a canvas made again in part — the
-// frame a screen puts up stays what it was — and the next compose lays
-// it whole.
+// show after it fails by why the compose did, not with a canvas made again
+// in part — the frame a screen puts up stays what it was — and the next
+// compose lays it whole. As one refused onto a screen of nothing does, and
+// one refused over a film.
 #[test]
 fn a_compose_that_fails_leaves_no_canvas_to_show() {
     let Rig { engine, composite } = rig();
@@ -832,10 +833,22 @@ fn a_compose_that_fails_leaves_no_canvas_to_show() {
     let to = camera(1.0, (1.0, 0.0), (0.0, 0.0));
     let shown = screen.show(engine, composite, to, &texture, [0, 0, 1, 1], budget);
     assert!(shown.is_none(), "a canvas a compose failed on was shown");
-    assert_eq!(crate::last_error(), "a screen is shown before anything is composed on it");
+    assert_eq!(crate::last_error(), "step 0 lays tile set 0 of 0");
     let (pages, set, _) = composite_of(noise(42), CANVAS);
     screen.compose(engine, composite, &laid(&pages, &set), [0, 0, 1, 1], budget).expect("compose");
     assert!(canvas_bytes(&screen) == composited_whole(noise(42)), "not laid whole again");
+    screen.show(engine, composite, to, &texture, [0, 0, 1, 1], budget).expect("shown");
+
+    let refused = Plan { sets: &[], ..laid(&pages, &set) };
+    let mut anew = Screen::new(PAGE, 1.0).expect("screen");
+    assert!(anew.compose(engine, composite, &refused, PAGE, budget).is_none());
+    let mut over = Screen::new(PAGE, 1.0).expect("screen");
+    assert!(over.compose_over(engine, composite, &refused, &screen, [0, 0, 1, 1], budget).is_none());
+    for none in [anew, over] {
+        let _: Option<()> = crate::fail("another job's");
+        assert!(none.show(engine, composite, to, &texture, [0, 0, 1, 1], budget).is_none());
+        assert_eq!(crate::last_error(), "step 0 lays tile set 0 of 0");
+    }
 }
 
 // A tile meets a rectangle holding one of its pixels: its first and last
@@ -1111,7 +1124,7 @@ fn checker(x: i32, y: i32) -> u32 {
 /// A screen whose canvas is `kept`, whatever pool keeps it: shown as any
 /// screen's is.
 fn screen_of(kept: Kept) -> Screen {
-    Screen { extent: PAGE, floor: 1.0, canvas: Some(kept) }
+    Screen { extent: PAGE, floor: 1.0, canvas: Ok(kept) }
 }
 
 /// The tiles `screen`'s canvas names.
