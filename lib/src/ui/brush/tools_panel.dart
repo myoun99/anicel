@@ -57,6 +57,12 @@ class ToolsPanel extends StatelessWidget {
   /// with the panel's own padding.
   static const double buttonExtent = 42;
 
+  /// How far in from a strip's edge its buttons stand — every cluster's, on
+  /// the device's own pixels: a lit button is a circle, and two clusters a
+  /// fraction apart read as two columns.
+  static double buttonInset(BuildContext context) =>
+      DeviceGrid.of(context).position((dockWidth - buttonExtent) / 2);
+
   /// The rule a strip puts between two clusters of buttons.
   ///
   /// Public because the strip has THREE clusters, not two: history, the
@@ -114,7 +120,7 @@ class ToolsPanel extends StatelessWidget {
       // ⚠️Quantized because this panel scrolls — see the onion-skin
       // panel for why. 3 and 6 are both off the grid at 1.35.
       padding: EdgeInsets.only(
-        left: DeviceGrid.of(context).position(3),
+        left: buttonInset(context),
         top: DeviceGrid.of(context).position(6),
         bottom: DeviceGrid.of(context).position(6),
       ),

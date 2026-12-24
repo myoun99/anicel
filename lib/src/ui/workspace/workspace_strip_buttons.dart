@@ -48,7 +48,11 @@ class _WorkspaceStripButtons {
       );
       return Padding(
         padding: switch (axis) {
-          Axis.vertical => const EdgeInsets.only(left: 3, top: 4, bottom: 6),
+          Axis.vertical => EdgeInsets.only(
+            left: ToolsPanel.buttonInset(context),
+            top: 4,
+            bottom: 6,
+          ),
           // The top strip's rule stands its margin before what follows
           // it, where anything does — its other side's is the floor
           // switch's.

@@ -2,14 +2,17 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
 import 'package:anicel/src/ui/widgets/lifting_button.dart';
 import 'package:anicel/src/ui/widgets/press_face.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/rail_group_button.dart';
 
 /// 🚨A STRIP'S BUTTON IS ONE CIRCLE (card a-lit-strip-button-is-told-at-a-
 /// glance). 🗣️유저 2026-12-25: 「호버했을때나 활성화때든 동일하게 원으로
@@ -94,6 +97,13 @@ void main() {
         expect(on.debugStateLayer!.shape, isA<CircleBorder>());
         expect(on.debugStateLayer!.color, AppColors.accent);
         expect(on.size, const Size(42, 42), reason: 'ON takes no more room');
+        expect(
+          on is RenderRailGlyphFace
+              ? on.debugGlyphInk
+              : IconTheme.of(tester.element(find.byIcon(Icons.brush))).color,
+          AppColors.onAccent,
+          reason: 'the glyph is what stands on the accent',
+        );
         expect(
           tester.appIconButton(find.byKey(button)).isSelected,
           isTrue,
@@ -211,6 +221,20 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a button about something wrong is red, and not filled', (
+    tester,
+  ) async {
+    await pump(tester, child: const SizedBox());
+    final ink = IconButtonInk.of(
+      tester.element(find.byType(SizedBox)),
+      isSelected: true,
+      danger: true,
+      fillsWhenOn: true,
+    );
+    expect(ink.fill, isNull);
+    expect(ink.foreground(const {}), AppColors.danger);
+  });
+
   testWidgets('a button that is no strip\'s keeps its box, and says ON by its '
       'ink', (tester) async {
     var pressed = 0;
@@ -229,6 +253,28 @@ void main() {
       tester.getRect(find.byKey(button)).topLeft + const Offset(1, 1),
     );
     expect(pressed, 1);
+  });
+
+  testWidgets('a strip\'s circles stand in one column, whatever cluster '
+      'they are of', (tester) async {
+    // 3 px in is off the pixels here: 4.8 of them.
+    tester.view
+      ..devicePixelRatio = 1.6
+      ..physicalSize = const Size(2880, 1800);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(theme: buildAppTheme(), home: const HomePage()),
+    );
+    await tester.pumpAndSettle();
+    double middleOf(Finder button) => tester.getCenter(button).dx;
+    final tool = middleOf(
+      find.byKey(const ValueKey<String>('tool-eraser-button')),
+    );
+    expect(
+      middleOf(railGroupButton(EditorWorkspace.leftGroupId)),
+      tool,
+      reason: 'a tool\'s and a panel\'s',
+    );
   });
 
   testWidgets('🚨the corner of a tool is the strip\'s: a drag from there '
