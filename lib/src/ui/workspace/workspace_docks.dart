@@ -416,7 +416,7 @@ class _WorkspaceDocks {
     // over ([buildBottomDock]): the tabs' grip bands stand clear of it
     // (F-257).
     stripEdgeOutline: _floatingRingWidth,
-    trailing: [_bottomCollapseButton(onTop: onTop)],
+    trailing: [foldButton(EditorWorkspace.bottomGroupId, onTop: onTop)],
     collapsed: _state._bottomDockCollapsed,
   );
 
@@ -499,20 +499,25 @@ class _WorkspaceDocks {
     );
   }
 
-  Widget _bottomCollapseButton({bool onTop = false}) {
+  /// What folds [dockId] to its strip and opens it again: the floating
+  /// region and a rail's group alike. [onTop] says which edge the strip
+  /// stands on.
+  Widget foldButton(String dockId, {required bool onTop}) {
+    final region = dockId == EditorWorkspace.bottomGroupId;
+    final folded = _state._isFolded(dockId);
     return AppIconButton(
-      keyValue: 'floating-bottom-collapse',
-      tooltip: _state._bottomDockCollapsed
+      keyValue: region ? 'floating-bottom-collapse' : '$dockId-collapse',
+      tooltip: folded
           ? AppText.strings.panelExpandRegion
           : AppText.strings.panelCollapseRegion,
       size: AppIconButtonSize.dense,
-      shortcuts: const [EditorActionIds.regionFold],
-      onPressed: _state._toggleRegionFolded,
+      shortcuts: [if (region) EditorActionIds.regionFold],
+      onPressed: () => _state._toggleFolded(dockId),
       // The chevron points where the region would GO — toward the artwork
       // to open, toward the frame to collapse — so it flips with the edge
       // rather than always meaning "down".
       icon: Icon(
-        _state._bottomDockCollapsed == onTop
+        folded == onTop
             ? Icons.keyboard_arrow_down
             : Icons.keyboard_arrow_up,
       ),

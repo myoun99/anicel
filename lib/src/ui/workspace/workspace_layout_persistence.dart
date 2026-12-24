@@ -91,7 +91,7 @@ class _WorkspaceLayoutPersistence {
       _state._rebuild(() {
         _state._lockedTabIds = {EditorWorkspace.canvasTabId};
         _state._openRails = defaultOpenRails();
-        _state._bottomDockCollapsed = false;
+        _state._foldedDocks = {};
         _state._regionOnTop = false;
         _state._colorView.value = ColorPickerView.wheel;
         _state._brushValuesOnStrip.value = false;
@@ -138,7 +138,9 @@ class _WorkspaceLayoutPersistence {
     }
     _state._rebuild(() {
       _state._lockedTabIds = restored.lockedTabIds;
-      _state._bottomDockCollapsed = payload['bottomCollapsed'] == true;
+      _state._foldedDocks = {
+        if (payload['bottomCollapsed'] == true) EditorWorkspace.bottomGroupId,
+      };
       _state._regionOnTop = payload['regionOnTop'] == true;
       // A name this build does not know, or none, is the wheel.
       _state._colorView.value =

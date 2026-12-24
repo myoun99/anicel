@@ -2405,14 +2405,26 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     );
   }
 
-  bool _bottomDockCollapsed = false;
+  /// The docks folded to their strip — the floating region and any group
+  /// of a rail alike.
+  Set<String> _foldedDocks = {};
 
-  /// The floating region's fold — its chevron's one writer, which the key
-  /// presses too (I-40).
-  void _toggleRegionFolded() {
-    _rebuild(() => _bottomDockCollapsed = !_bottomDockCollapsed);
+  bool _isFolded(String dockId) => _foldedDocks.contains(dockId);
+
+  bool get _bottomDockCollapsed => _isFolded(EditorWorkspace.bottomGroupId);
+
+  /// [dockId]'s fold — its chevron's one writer.
+  void _toggleFolded(String dockId) {
+    _rebuild(() {
+      if (!_foldedDocks.remove(dockId)) {
+        _foldedDocks.add(dockId);
+      }
+    });
     _layoutPersistence.scheduleLayoutSave();
   }
+
+  /// The floating region's, which the key presses too (I-40).
+  void _toggleRegionFolded() => _toggleFolded(EditorWorkspace.bottomGroupId);
 
   /// How far the floating region is pulled in from BOTH side edges, once
   /// somebody has SAID how far. Null means nobody has, and the default

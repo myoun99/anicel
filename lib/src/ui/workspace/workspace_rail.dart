@@ -594,6 +594,9 @@ class _WorkspaceRail {
   /// which is a column's behaviour, not a floating panel's. 유저 확정: the
   /// saved height is FIXED, and a rail that cannot fit them all scrolls.
   double _railGroupHeight(String railId, double railExtent) {
+    if (_state._isFolded(railId)) {
+      return EditorPanelTabs.stripHeight;
+    }
     final floor = _state._verticalDockMinimumExtent(railId);
     final wanted = math.max(
       floor,
@@ -615,7 +618,11 @@ class _WorkspaceRail {
   /// wholesale, exactly the way the floor rides through as a `child:`.
   Map<String, Widget> railHosts({required bool right}) => {
     for (final id in openRailGroups(right: right))
-      id: _state._docks.buildDockHost(id),
+      id: _state._docks.buildDockHost(
+        id,
+        trailing: [_state._docks.foldButton(id, onTop: true)],
+        collapsed: _state._isFolded(id),
+      ),
   };
 
   /// The VERTICAL band one rail's column actually occupies, in the floor's
@@ -727,15 +734,20 @@ class _WorkspaceRail {
                     controller: controller,
                     top: top,
                     head: strip,
-                    floor: _state._verticalDockMinimumExtent(railId),
+                    floor: _state._isFolded(railId)
+                        ? strip
+                        : _state._verticalDockMinimumExtent(railId),
                     child: room.hosts[railId] ?? const SizedBox.shrink(),
                   ),
                 ),
               ),
             ),
             _widthGrip(railId, room),
-            _heightGrip(railId, railExtent),
-            _cornerGrip(railId, room, railExtent),
+            // As the region has none while folded: its height is the strip's.
+            if (!_state._isFolded(railId)) ...[
+              _heightGrip(railId, railExtent),
+              _cornerGrip(railId, room, railExtent),
+            ],
           ],
         ),
       );
