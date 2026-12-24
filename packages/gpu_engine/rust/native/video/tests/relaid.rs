@@ -302,6 +302,8 @@ fn a_picture_held_stays_and_every_other_is_shown_at_its_time() {
         let mut each = each;
         each.reverse();
         assert_eq!(shows(name, &movie, &back).1, each, "{name}: after a jump each");
+        let past = [count - 1, count].map(|at| shows(name, &movie, &[at]).1.remove(0).err());
+        assert_eq!(past, [None, Some("past the end of the stream".to_string())], "{name}: and no further");
     }
 }
 

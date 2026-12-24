@@ -155,6 +155,7 @@ mod tests {
         assert_eq!(shown(&[0, 10, 50, 60], 7), [0, 1, 1, 1, 1, 2, 3].map(Some), "held in the middle");
         assert_eq!(shown(&[0, 10], 5), [0, 1, 1, 1, 1].map(Some), "the last, to the movie's end");
         assert_eq!(shown(&[30, 40], 5), [0, 0, 0, 0, 1].map(Some), "the first, where none came before it");
+        assert_eq!(shown(&[30, 33, 40], 5), [0, 0, 0, 0, 2].map(Some), "the first on time, and one a hair after it");
         assert_eq!(shown(&[0, 3, 6, 10, 20], 3), [0, 2, 4].map(Some), "more pictures than frames: the first on time");
         assert_eq!(shown(&[-20, -10, 0, 10], 2), [2, 3].map(Some), "those before the movie starts are passed");
     }
@@ -170,11 +171,13 @@ mod tests {
 
     #[test]
     fn a_reader_moved_lets_its_pictures_go() {
-        let mut walk = Walk::new(None);
+        let mut walk = Walk::new(Some(60));
         let step = |stamp| move || Ok(Step::Picture(stamp, stamp));
         assert_eq!(walk.to(50, FRAME, 9, step(50)).copied().ok(), Some(50), "LIVENESS");
         walk.restart();
         assert_eq!(walk.to(10, FRAME, 9, step(10)).copied().ok(), Some(10));
+        let ended = walk.to(20, FRAME, 9, || Ok(Step::End)).copied();
+        assert_eq!(ended.err().as_deref(), Some(PAST_THE_END), "and still knows its last");
     }
 
     #[test]

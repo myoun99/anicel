@@ -79,7 +79,7 @@ impl Reader {
         let frame = frame_ticks(scale, rate);
         let samples = &self.movie.samples;
         let at = samples.partition_point(|sample| !sample_reaches(sample.time, target, frame));
-        let on_time = samples.get(at).filter(|sample| at == 0 || sample_due(sample.time, target, frame));
+        let on_time = samples.get(at).filter(|sample| sample_due(sample.time, target, frame));
         let sample = *on_time.or_else(|| samples[..at].last()).ok_or(PAST_THE_END)?;
         let size = sample.size as usize;
         if self.bytes.len() < size {
