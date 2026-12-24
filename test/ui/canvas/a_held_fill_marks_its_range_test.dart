@@ -461,10 +461,9 @@ void main() {
           CanvasSelectionShape.rect(left: 0, top: 0, right: 3, bottom: 6),
         ),
       );
-      final cover = FillRange.over(
-        square(0, 0, 6),
-      ).coveredWithin(clip).cover;
-      expect(cover.mask, [
+      final range = square(0, 0, 6);
+      final cover = FillRange.over(range).coveredWithin(clip).cover;
+      expect(cover.bytesOver(range.box), [
         for (var at = 0; at < 36; at += 1)
           if (at % 6 < 3) 255 else 0,
       ]);
@@ -491,15 +490,14 @@ void main() {
           antiAlias: true,
         ),
       );
-      final cover = FillRange.over(
-        square(0, 0, 6),
-      ).coveredWithin(clip).cover;
+      final range = square(0, 0, 6);
+      final cover = FillRange.over(range).coveredWithin(clip).cover;
       // The rectangle grown a pixel by its four sides — its corners not —
       // and every pixel of that taking some of the feather inward.
       bool takes(int x, int y) =>
           (x >= 1 && x <= 3 && y >= 0 && y <= 5) ||
           (x >= 0 && x <= 4 && y >= 1 && y <= 4);
-      expect(cover.mask, [
+      expect(cover.bytesOver(range.box), [
         for (var at = 0; at < 36; at += 1)
           if (takes(at % 6, at ~/ 6)) 255 else 0,
       ]);

@@ -303,7 +303,8 @@ void main() {
       });
 
       // 🗣️F-747 (유저 2026-12-23): 「캔버스 밖까지 안둘러쌓여있어도 칠
-      // 가능하게」. ↩️It was refused, and a notice said why.
+      // 가능하게」, and how far (12-24): 「페이스트보드 끝까지」. ↩️It was
+      // refused, and a notice said why; then it filled to the canvas's edge.
       group('a region nothing closes past the canvas', () {
         // Two legs down past the canvas's bottom edge, open below.
         final legs = {
@@ -324,29 +325,40 @@ void main() {
             ))?.dabsIn(0xFF3366CC) ??
             const [];
 
-        test('fills as with the option off: the canvas\'s edge is its '
-            'wall', () async {
-          expect(
-            piecesBox(await pressed(legs, x: 3, y: 5)),
-            (left: 3, top: 3, width: 2, height: 5),
-            reason: 'between the legs',
-          );
-          final round = await pressed(legs, x: 0, y: 0);
-          expect(piecesBox(round), (left: 0, top: 0, width: 8, height: 8));
-          expect(piecesAlphaAt(round, 3, 5), 0, reason: 'not between them');
+        // The pasteboard of an 8 × 8 canvas.
+        const pasteboard = (left: -8, top: -8, width: 24, height: 24);
+
+        test('fills to the pasteboard\'s end, on the canvas and past it, '
+            'wherever in it it is pressed', () async {
+          for (final (x, y) in [(3.0, 5.0), (0.0, 0.0), (3.0, 14.0), (-7.0, 9.0)]) {
+            final all = await pressed(legs, x: x, y: y);
+            expect(piecesBox(all), pasteboard, reason: 'pressed at $x, $y');
+            for (var y = -8; y < 16; y += 1) {
+              for (var x = -8; x < 16; x += 1) {
+                expect(
+                  piecesRgbaAt(all, x, y),
+                  legs.contains((x, y)) ? [0, 0, 0, 0] : [0x33, 0x66, 0xCC, 255],
+                  reason: 'at ($x, $y)',
+                );
+              }
+            }
+          }
         });
 
-        test('with nothing drawn fills the canvas', () async {
-          expect(
-            piecesBox(await pressed(const {}, x: 3, y: 3)),
-            (left: 0, top: 0, width: 8, height: 8),
-          );
+        test('with nothing drawn fills the pasteboard', () async {
+          for (final (x, y) in [(3.0, 3.0), (3.0, 9.0), (-8.0, -8.0)]) {
+            expect(
+              piecesBox(await pressed(const {}, x: x, y: y)),
+              pasteboard,
+            );
+          }
         });
 
-        test('fills nothing where it is pressed past the canvas', () async {
-          expect(await pressed(legs, x: 3, y: 9), isEmpty);
-          expect(await pressed(legs, x: -20, y: 9), isEmpty);
-          expect(await pressed(const {}, x: 3, y: 9), isEmpty);
+        test('fills nothing where it is pressed past the pasteboard', () async {
+          for (final (x, y) in [(3.0, 16.0), (-9.0, 3.0)]) {
+            expect(await pressed(legs, x: x, y: y), isEmpty);
+            expect(await pressed(const {}, x: x, y: y), isEmpty);
+          }
         });
 
         test('closed past it, pressed past it, fills whole', () async {
@@ -382,8 +394,8 @@ void main() {
         );
       });
 
-      test('it reads what is drawn past the canvas, once — and the canvas '
-          'alone where nothing is', () async {
+      test('it reads what is drawn under its wall and a ring round it, '
+          'once', () async {
         const size = CanvasSize(width: 4000, height: 3000);
         DirtyRegion box(int left, int top, int right, int bottom) =>
             DirtyRegion(
@@ -392,35 +404,39 @@ void main() {
               rightExclusive: right,
               bottomExclusive: bottom,
             );
-        final canvas = box(0, 0, 4000, 3000);
         const off = FloodFillOptions(expandPx: 0, antiAlias: false);
         for (final (name, drawn, options, read) in [
-          ('nothing drawn', null, past, [canvas]),
-          ('all of it on the canvas', box(9, 9, 90, 90), past, [canvas]),
+          ('nothing drawn: the pixel pressed', null, past, box(30, 30, 31, 31)),
+          ('all of it on the canvas', box(9, 9, 90, 90), past, box(7, 7, 92, 92)),
           (
             'a box across the left edge',
             box(-40, 10, 60, 50),
             past,
-            [box(-42, 8, 62, 52), canvas],
+            box(-42, 8, 62, 52),
           ),
-          ('the same, the option off', box(-40, 10, 60, 50), off, [canvas]),
+          (
+            'the same, the option off: as far as the canvas',
+            box(-40, 10, 60, 50),
+            off,
+            box(0, 8, 62, 52),
+          ),
           (
             'the same, its gaps closed and grown',
             box(-40, 10, 60, 50),
             past.copyWith(gapClosePx: 4, expandPx: 5),
-            [box(-55, -5, 75, 65), canvas],
+            box(-55, -5, 75, 65),
           ),
           (
             'more than one buffer holds: a ring round the canvas',
             box(-4000, -3000, 8000, 6000),
             past,
-            [box(-1024, -1024, 5024, 4024), canvas],
+            box(-1024, -1024, 5024, 4024),
           ),
           (
             'as far out, and small',
             box(-3990, 10, 100, 60),
             past,
-            [box(-3992, 8, 102, 62), canvas],
+            box(-3992, 8, 102, 62),
           ),
         ]) {
           final asked = <DirtyRegion>[];
@@ -437,13 +453,40 @@ void main() {
             options: options,
           );
           expect(range, isNull, reason: 'no picture to read');
-          expect(asked, read, reason: name);
+          expect(asked, [read], reason: name);
         }
       });
 
-      // The flood past the canvas reads what is drawn and a ring round it
-      // (`_boxPastTheCanvas`): a region whose finish or closed gap reaches
-      // past its line still reads as closed.
+      test('and where that is more than one buffer holds, it fills no '
+          'farther than it read', () async {
+        const size = CanvasSize(width: 4000, height: 3000);
+        final range = (await fillRangeAt(
+          canvasSize: size,
+          reads: fillReadsOfRows([
+            fillRow(
+              celOfPixels(size, {
+                for (final at in [(-3900, -2900), (7900, 5900)])
+                  at: const [0, 0, 0, 255],
+              }),
+            ),
+          ], canvasSize: size),
+          point: CanvasPoint(x: 30, y: 30),
+          options: past,
+        ))!;
+        expect(
+          range.region.reach,
+          DirtyRegion(
+            left: -1024,
+            top: -1024,
+            rightExclusive: 5024,
+            bottomExclusive: 4024,
+          ),
+        );
+      });
+
+      // The flood reads what is drawn and a ring round it (`_readUnder`): a
+      // region whose finish or closed gap reaches past its line still reads
+      // as closed.
       test('a grow, its ramp and a closed gap do not open a closed '
           'region', () async {
         for (final (name, ink, options) in [
@@ -475,6 +518,7 @@ void main() {
             options: options,
           ))!.dabsIn(0xFF3366CC);
           expect(piecesAlphaAt(dabs, -2, 3), 255, reason: name);
+          expect(piecesAlphaAt(dabs, -8, 15), 0, reason: '$name: not out');
         }
       });
 
@@ -534,36 +578,35 @@ void main() {
 
         // 🚨EACH side by itself: a box open past one wall floods to that
         // wall alone (mutants FD09–FD11 lived on the left side's pin,
-        // 2026-11-12), and fills to the canvas's edge — ↩️refused as open
-        // till F-747.
+        // 2026-11-12), and fills up to it — ↩️refused as open till F-747.
         for (final (side, ink, at, box) in [
           (
             'left',
             boxFrom(-3, 2, 4, 5),
             CanvasPoint(x: 0, y: 3),
-            (left: 0, top: 3, width: 4, height: 2),
+            (left: -2, top: 3, width: 6, height: 2),
           ),
           (
             'top',
             boxFrom(2, -3, 5, 4),
             CanvasPoint(x: 3, y: 0),
-            (left: 3, top: 0, width: 2, height: 4),
+            (left: 3, top: -2, width: 2, height: 6),
           ),
           (
             'right',
             boxFrom(3, 2, 10, 5),
             CanvasPoint(x: 7, y: 3),
-            (left: 4, top: 3, width: 4, height: 2),
+            (left: 4, top: 3, width: 6, height: 2),
           ),
           (
             'bottom',
             boxFrom(2, 3, 5, 10),
             CanvasPoint(x: 3, y: 7),
-            (left: 3, top: 4, width: 2, height: 4),
+            (left: 3, top: 4, width: 2, height: 6),
           ),
         ]) {
           test('a box whose wall stands past the pasteboard\'s on the $side '
-              'fills up to the canvas\'s edge', () async {
+              'fills up to that', () async {
             final dabs = await fill(
               ink,
               at: at,

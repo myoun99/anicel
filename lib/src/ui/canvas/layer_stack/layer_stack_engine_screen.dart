@@ -1684,6 +1684,7 @@ extension on _FrameReading {
     null => null,
     final range => EngineMark(
       mask: maskOf(range.cover),
+      past: range.cover.reach,
       bounds: range.bounds,
       shift: range.shift,
     ),

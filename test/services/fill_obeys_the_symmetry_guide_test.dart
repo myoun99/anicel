@@ -114,7 +114,7 @@ void main() {
 
   // 🗣️F-747 (유저 2026-12-23). ↩️The copy out in the open was dropped by
   // itself, and with every copy open a notice said why nothing filled.
-  test('a copy nothing closes past the canvas fills to the canvas\'s edge, '
+  test('a copy nothing closes past the canvas fills to the pasteboard\'s end, '
       'and the seed\'s own box fills with it', () async {
     // The seed's reflection about x = 2 is at x = 0.5, out in the open.
     final dabs = await fill(
@@ -132,15 +132,17 @@ void main() {
     expect(piecesAlphaAt(dabs, 3, 3), 255, reason: 'the seed\'s own box');
     expect(piecesAlphaAt(dabs, 11, 3), 0, reason: 'a box no copy is in');
     expect(piecesAlphaAt(dabs, 2, 2), 0, reason: 'the ink of its outline');
+    final CanvasSize(:width, :height) = canvasSize;
     for (final (x, y) in [
       (0, 0),
-      (canvasSize.width - 1, canvasSize.height - 1),
+      (width - 1, height - 1),
+      (-width, 2 * height - 1),
     ]) {
       expect(piecesAlphaAt(dabs, x, y), 255, reason: 'the open at ($x, $y)');
     }
     expect(
       piecesBox(dabs),
-      (left: 0, top: 0, width: canvasSize.width, height: canvasSize.height),
+      (left: -width, top: -height, width: 3 * width, height: 3 * height),
     );
   });
 }

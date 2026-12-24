@@ -84,16 +84,18 @@ class FloodFillOptions {
   /// the REAL barriers. 0 = off.
   final int gapClosePx;
 
-  /// Pasteboard fill: a region that crosses the canvas's edge fills whole,
-  /// its pixels past the canvas too, as far as the pasteboard goes — and one
-  /// nothing closes out there fills as it does with this off, the canvas's
-  /// edge its wall ([fillRangeAt]).
+  /// Pasteboard fill: the fill goes as far as the pasteboard does — what
+  /// closes a region past the canvas closes it there, and one nothing closes
+  /// fills to the pasteboard's end. Off, the canvas's edge is its wall
+  /// ([fillRangeAt]).
   ///
   /// 🗣️F-747 (유저 2026-12-23): 「캔버스밖채우기 on했을때, 캔버스 밖까지
-  /// 안둘러쌓여있어도 칠 가능하게? 굳이 필요없는 제약이니까」. ↩️Such a region
-  /// was refused, a notice saying it was not closed, from 2026-07-21 (#626)
-  /// till then: Flash's closed-shape rule, taken over as likeness by whoever
-  /// wrote it and asked for by nobody.
+  /// 안둘러쌓여있어도 칠 가능하게? 굳이 필요없는 제약이니까」, and F-747-Q1
+  /// (2026-12-24): 「페이스트보드 끝까지」. ↩️Such a region was refused, a
+  /// notice saying it was not closed, from 2026-07-21 (#626) — Flash's
+  /// closed-shape rule, taken over as likeness by whoever wrote it and asked
+  /// for by nobody —, and for a day filled to the canvas's edge, as Clip
+  /// Studio fills it.
   final bool extendBeyondCanvas;
 
   FloodFillOptions copyWith({
@@ -152,7 +154,12 @@ const int _mostPixelsRead = 1 << 25;
 /// drawings that far out, on a paper of 8K, say.
 const int _farthestReadPastTheCanvas = 1024;
 
-/// The filled region as a coverage mask in canvas coordinates.
+/// The filled region in canvas coordinates: a coverage mask over [box] and,
+/// where it goes farther than that, every pixel of [reach] past it, whole.
+///
+/// 🚨WHAT NOTHING IS DRAWN ON TAKES NO BYTES (F-747, 유저 2026-12-24: 「서너배
+/// 느린건 개선해야할사항」): a fill nothing closes covers a pasteboard nine
+/// times its canvas, and all of that past what is drawn is one answer.
 class FloodFillRegion {
   const FloodFillRegion({
     required this.left,
@@ -160,7 +167,22 @@ class FloodFillRegion {
     required this.width,
     required this.height,
     required this.mask,
-  });
+    DirtyRegion? reach,
+  }) : _reach = reach;
+
+  /// The region over [box] whose bytes there are [mask], as far as [reach].
+  FloodFillRegion.over(
+    DirtyRegion box, {
+    required Uint8List mask,
+    DirtyRegion? reach,
+  }) : this(
+         left: box.left,
+         top: box.top,
+         width: box.width,
+         height: box.height,
+         mask: mask,
+         reach: reach,
+       );
 
   final int left;
   final int top;
@@ -169,7 +191,69 @@ class FloodFillRegion {
 
   /// Row-major coverage bytes (width × height), 0..255.
   final Uint8List mask;
+
+  final DirtyRegion? _reach;
+
+  /// What [mask] says.
+  DirtyRegion get box =>
+      DirtyRegion.fromXYWH(x: left, y: top, width: width, height: height);
+
+  /// [box], and what the region covers whole past it.
+  DirtyRegion get reach => _reach ?? box;
+
+  /// Whether it covers the pixel at ([x], [y]) at all.
+  bool covers(int x, int y) =>
+      reach.containsPixel(x: x, y: y) &&
+      (!box.containsPixel(x: x, y: y) ||
+          mask[_rowOf(box, y) + x] > 0);
+
+  /// Its bytes over [over], row after row.
+  Uint8List bytesOver(DirtyRegion over) {
+    final bytes = Uint8List(over.width * over.height);
+    _putPast(bytes, over);
+    if (box.intersection(over) case final own?) {
+      for (var y = own.top; y < own.bottomExclusive; y += 1) {
+        final row = _rowOf(over, y);
+        bytes.setRange(
+          row + own.left,
+          row + own.rightExclusive,
+          mask,
+          _rowOf(box, y) + own.left,
+        );
+      }
+    }
+    return bytes;
+  }
+
+  /// Puts 255 on each pixel of [bytes] — a byte a pixel over [over] — that
+  /// it covers past its [box].
+  void _putPast(Uint8List bytes, DirtyRegion over) {
+    final reach = _reach?.intersection(over);
+    if (reach == null) {
+      return;
+    }
+    final box = this.box;
+    for (var y = reach.top; y < reach.bottomExclusive; y += 1) {
+      final row = _rowOf(over, y);
+      void whole(int from, int to) {
+        if (from < to) {
+          bytes.fillRange(row + from, row + to, 255);
+        }
+      }
+
+      if (y < box.top || y >= box.bottomExclusive) {
+        whole(reach.left, reach.rightExclusive);
+      } else {
+        whole(reach.left, math.min(box.left, reach.rightExclusive));
+        whole(math.max(box.rightExclusive, reach.left), reach.rightExclusive);
+      }
+    }
+  }
 }
+
+/// Where column 0 of row [y] stands among the bytes of [box], one a pixel,
+/// row after row.
+int _rowOf(DirtyRegion box, int y) => (y - box.top) * box.width - box.left;
 
 /// How far past its coverage an area's finish reaches: with the
 /// anti-alias, one pixel — the fill's ramp spreads ONE PIXEL OUTWARD past
@@ -266,9 +350,10 @@ Iterable<BrushDab> regionFillPieces({
     return;
   }
   final (:hard, :sheet, :reach) = area;
+  final reached = _tilesReached(hard, sheet: sheet, reach: reach);
   final runs = _runsOf(
     sheet,
-    covered: _tilesReached(hard, sheet: sheet, reach: reach),
+    as: (tile) => reached(tile) ? _TileCover.part : null,
   ).toList();
   final onEngine = _AreaOnEngine(
     region: region,
@@ -316,13 +401,7 @@ FillRange? regionFillRange({
     whole.free();
   }
   return FillRange.over(
-    FloodFillRegion(
-      left: sheet.left,
-      top: sheet.top,
-      width: sheet.width,
-      height: sheet.height,
-      mask: mask,
-    ),
+    FloodFillRegion.over(area.sheet, mask: mask),
     opacity: opacity,
   );
 }
@@ -499,7 +578,8 @@ final class FillRange {
   final List<_Piece> _made = [];
   Iterator<_Piece>? _making;
 
-  /// [region]'s pieces ([_runsOf]), each made once — and its coverage
+  /// [region]'s pieces ([_runsOf], [_downTheWall]), each made once — and its
+  /// coverage
   /// moved to the engine once — however often the range is laid: a
   /// gradient dragged over it lays it at every frame under new ends, and
   /// its commit lays it once more. An ask reads what the asks before made
@@ -508,15 +588,9 @@ final class FillRange {
   Iterable<_Piece> _pieces(FloodFillRegion finished) sync* {
     for (var at = 0; ; at += 1) {
       if (at == _made.length) {
-        final making = _making ??=
-            _runsOf(
-                  _boxOf(finished),
-                  covered: (tile) => _covers(finished, tile),
-                )
-                .map(
-                  (run) => _Piece.ofBytes(run, _bytesOver(finished, run.box)),
-                )
-                .iterator;
+        final making = _making ??= _downTheWall(
+          _runsOf(finished.reach, as: (tile) => _coverOf(finished, tile)),
+        ).map((run) => _Piece.of(finished, run)).iterator;
         if (!making.moveNext()) {
           return;
         }
@@ -528,15 +602,8 @@ final class FillRange {
 
   /// Whether a flood from [point] would flood what this one did: a pixel
   /// this range's flood covered, in the seed's space.
-  bool covers(CanvasPoint point) {
-    final column = point.x.floor() - region.left;
-    final row = point.y.floor() - region.top;
-    return column >= 0 &&
-        row >= 0 &&
-        column < region.width &&
-        row < region.height &&
-        region.mask[row * region.width + column] > 0;
-  }
+  bool covers(CanvasPoint point) =>
+      region.covers(point.x.floor(), point.y.floor());
 
   /// This range and [next] as one — what a continuous fill holds as its
   /// press passes from region to region ([FloodFillOptions.continuous]).
@@ -569,9 +636,8 @@ final class FillRange {
   /// selection cuts it, in the seed's space — read in one pass as the two
   /// marks of it ([FillRangeCover]).
   FillRangeCover coveredWithin(SelectionClip? within) {
-    final finished = region;
-    final width = finished.width;
-    final mask = within == null ? finished.mask : _within(finished, within);
+    final marked = within == null ? region : _within(region, within);
+    final mask = marked.mask;
     final cover = Uint8List(mask.length);
     // Four bytes at a time where the four are one answer — all ink inside a
     // run, all empty outside one — and a byte at a time where they are not
@@ -587,28 +653,68 @@ final class FillRange {
           )
         : null;
     final rows = _RowsCovered(
-      width: width,
+      width: marked.width,
       mask: mask,
       cover: cover,
       words: words,
     );
+    final FloodFillRegion(:box, :reach) = marked;
     final outline = pixelRunContours(
-      [for (var y = 0; y < finished.height; y += 1) rows.from(y * width)],
-      left: finished.left,
-      top: finished.top,
-      width: width,
+      [
+        for (var y = reach.top; y < reach.bottomExclusive; y += 1)
+          if (y < box.top || y >= box.bottomExclusive)
+            [0, reach.width]
+          else
+            _runsPast(
+              rows.from((y - box.top) * box.width),
+              before: box.left - reach.left,
+              width: box.width,
+              after: reach.rightExclusive - box.rightExclusive,
+            ),
+      ],
+      left: reach.left,
+      top: reach.top,
+      width: reach.width,
     );
     return (
       outline: outline,
-      cover: FloodFillRegion(
-        left: finished.left,
-        top: finished.top,
-        width: width,
-        height: finished.height,
-        mask: cover,
-      ),
+      cover: FloodFillRegion.over(box, mask: cover, reach: reach),
     );
   }
+}
+
+/// [runs] — a row's of a mask [width] pixels wide — with the pixels whole
+/// [before] it and [after] it, their columns counted from the first of
+/// those.
+List<int> _runsPast(
+  List<int> runs, {
+  required int before,
+  required int width,
+  required int after,
+}) {
+  if (before == 0 && after == 0) {
+    return runs;
+  }
+  final joined = <int>[];
+  void add(int from, int to) {
+    if (from == to) {
+      return;
+    }
+    if (joined.isNotEmpty && joined.last == from) {
+      joined.last = to;
+    } else {
+      joined
+        ..add(from)
+        ..add(to);
+    }
+  }
+
+  add(0, before);
+  for (var at = 0; at < runs.length; at += 2) {
+    add(before + runs[at], before + runs[at + 1]);
+  }
+  add(before + width, before + width + after);
+  return joined;
 }
 
 /// [finished]'s pixels [within] takes any of, whole, and none elsewhere —
@@ -619,28 +725,28 @@ final class FillRange {
 /// every region a held press reached (`SelectionClip.maskFor`, its grow,
 /// feather and anti-alias run there) and cut the range here a byte at a
 /// time.
-Uint8List _within(FloodFillRegion finished, SelectionClip within) {
-  final box = (
-    left: finished.left,
-    top: finished.top,
-    width: finished.width,
-    height: finished.height,
-  );
-  final meets = within.mayCover(
-    DirtyRegion.fromXYWH(
-      x: box.left,
-      y: box.top,
-      width: box.width,
-      height: box.height,
-    ),
-  );
-  if (!meets) {
-    return Uint8List(finished.mask.length);
+FloodFillRegion _within(FloodFillRegion finished, SelectionClip within) {
+  // No pixel past the selection's own box is any of it.
+  final meets = switch (within.box) {
+    null => null,
+    (:final left, :final top, :final width, :final height) =>
+      finished.reach.intersection(
+        DirtyRegion.fromXYWH(x: left, y: top, width: width, height: height),
+      ),
+  };
+  if (meets == null || !within.mayCover(meets)) {
+    return FloodFillRegion.over(
+      finished.box,
+      mask: Uint8List(finished.mask.length),
+    );
   }
-  return EngineSelectionMasks.cut(
-    finished.mask,
-    box: box,
-    by: within.maskOnEngine(),
+  return FloodFillRegion.over(
+    meets,
+    mask: EngineSelectionMasks.cut(
+      finished.bytesOver(meets),
+      box: _pixelsOf(meets),
+      by: within.maskOnEngine(),
+    ),
   );
 }
 
@@ -718,54 +824,81 @@ typedef FillPictureOver = FutureOr<GpuFloodPicture?> Function(DirtyRegion box);
 /// is clear —, null where nothing is.
 typedef FillReads = ({DirtyRegion? drawn, FillPictureOver over});
 
-/// What a flood past the canvas reads: all that is [drawn] under the
-/// pasteboard's [wall], and [ring] pixels of the clear round it — null where
-/// none of that lies past the [canvas], and so nothing closes a region there.
+/// What a fill reads under its [wall]: the box of all that is [drawn] there
+/// and [ring] pixels of the clear round it — null where nothing is drawn —,
+/// and the wall it fills to.
 ///
 /// 🚨★★★THE CLEAR ROUND WHAT IS DRAWN IS ONE PIECE OUT TO THE WALL, so a
-/// flood that comes to this box's edge has come to where nothing closes it
-/// ([_comesOutOf]), and no pixel past the box is ever read for it. ↩️It read
-/// an apron of 1024 pixels round the canvas whatever was drawn there — four
-/// times the canvas at 2340 × 1654 —, and a region closed farther out was
-/// open to it (till F-747, 2026-12-24).
-DirtyRegion? _boxPastTheCanvas(
-  DirtyRegion? drawn, {
-  required DirtyRegion wall,
+/// flood that comes to an edge of this box has all past it ([_outOf]), and
+/// no pixel past the box is ever read for it: a fill of a pasteboard reads
+/// what a fill of its canvas does. ↩️It read the whole canvas, however
+/// little was drawn there, and with the fill past the canvas on an apron of
+/// 1024 pixels round it — four times the canvas at 2340 × 1654 —, a region
+/// closed farther out open to it (till F-747, 2026-12-24).
+({DirtyRegion? box, DirtyRegion wall}) _readUnder(
+  DirtyRegion wall, {
+  required DirtyRegion? drawn,
   required DirtyRegion canvas,
   required int ring,
 }) {
-  final under = drawn?.intersection(wall);
-  if (under == null) {
-    return null;
+  DirtyRegion? boxUnder(DirtyRegion wall) =>
+      switch (drawn?.intersection(wall)) {
+        null => null,
+        final under => _ringed(under, ring).intersection(wall),
+      };
+  final box = boxUnder(wall);
+  if (box == null || box.width * box.height <= _mostPixelsRead) {
+    return (box: box, wall: wall);
   }
-  DirtyRegion ringed(DirtyRegion box, int by) => DirtyRegion(
-    left: box.left - by,
-    top: box.top - by,
-    rightExclusive: box.rightExclusive + by,
-    bottomExclusive: box.bottomExclusive + by,
-  );
-  final read = ringed(under, ring).intersection(wall)!;
-  if (read.union(canvas) == canvas) {
-    return null;
-  }
-  return read.width * read.height <= _mostPixelsRead
-      ? read
-      : read.intersection(ringed(canvas, _farthestReadPastTheCanvas));
+  final nearer = _ringed(canvas, _farthestReadPastTheCanvas);
+  final nearerWall = wall.intersection(nearer)!;
+  final nearerBox = boxUnder(nearerWall);
+  // Where it reads all that is drawn even so, what is past it is clear to
+  // the wall as ever.
+  return nearerBox == box
+      ? (box: box, wall: wall)
+      : (box: nearerBox, wall: nearerWall);
 }
 
-/// Whether [region] comes to an edge of [box] — a flood's, to where nothing
-/// closes it before the pasteboard's wall ([_boxPastTheCanvas]).
-bool _comesOutOf(DirtyRegion box, FloodFillRegion region) =>
-    region.left <= box.left ||
-    region.top <= box.top ||
-    region.left + region.width >= box.rightExclusive ||
-    region.top + region.height >= box.bottomExclusive;
+/// [box] and [by] pixels round it.
+DirtyRegion _ringed(DirtyRegion box, int by) => DirtyRegion(
+  left: box.left - by,
+  top: box.top - by,
+  rightExclusive: box.rightExclusive + by,
+  bottomExclusive: box.bottomExclusive + by,
+);
+
+/// [region], flooded over [box], with all it covers under [wall]: past each
+/// edge of the box it came to, whole to the wall — the box's edge there is
+/// of the clear round what is drawn, and all past it is that same clear
+/// ([_readUnder]).
+FloodFillRegion _outOf(
+  DirtyRegion box,
+  FloodFillRegion region, {
+  required DirtyRegion wall,
+}) {
+  final own = region.box;
+  return FloodFillRegion.over(
+    own,
+    mask: region.mask,
+    reach: DirtyRegion(
+      left: own.left <= box.left ? wall.left : own.left,
+      top: own.top <= box.top ? wall.top : own.top,
+      rightExclusive: own.rightExclusive >= box.rightExclusive
+          ? wall.rightExclusive
+          : own.rightExclusive,
+      bottomExclusive: own.bottomExclusive >= box.bottomExclusive
+          ? wall.bottomExclusive
+          : own.bottomExclusive,
+    ),
+  );
+}
 
 /// The flood a fill from [point] makes — the picture its canvas shows
 /// ([reads]), flooded on the engine (rust/src/kernels/flood) — as a
 /// [FillRange] laid later, in [FillRange.dabsIn]'s colour at [opacity].
-/// Null when nothing floods: the seed off the canvas where nothing closes it
-/// there, or no picture to read.
+/// Null when nothing floods: the seed past the fill's wall, or no picture to
+/// read.
 ///
 /// 🚨★★★THE FILL READS WHAT THE SCREEN SHOWS (🗣️유저
 /// gpu-canonical-store-Q1, 2026-11-06: 「화면과 똑같은 그림을 읽는다」): the
@@ -777,12 +910,11 @@ bool _comesOutOf(DirtyRegion box, FloodFillRegion region) =>
 /// (`LazyCanvasRasterRgb` · `floodFillRegion`, till 2026-11-12): what a
 /// fill walled on was not always what was on screen.
 ///
-/// The canvas's edge is the fill's wall. With the fill past the canvas on, a
-/// copy closed out there — short of the pasteboard's wall, as far as that
-/// reaches ([pasteboardReach], I-109) — fills whole, and only one nothing
-/// closes stops at the canvas's edge. Both in the space [point] is in:
-/// [space], the ARTWORK of the layer the dab lands on when it is posed (the
-/// draw-through wrap hands the seed over in it), null for the canvas.
+/// The canvas's edge is the fill's wall — with the fill past the canvas on,
+/// the pasteboard's, as far as that reaches ([pasteboardReach], I-109). In
+/// the space [point] is in: [space], the ARTWORK of the layer the dab lands
+/// on when it is posed (the draw-through wrap hands the seed over in it),
+/// null for the canvas.
 ///
 /// [symmetry] makes the tap fill every copy of the seed, unioned into the
 /// same one region — see below for why the stroke path's dab replication
@@ -803,21 +935,18 @@ Future<FillRange?> fillRangeAt({
   SymmetryShape? symmetry,
   PasteboardReach pasteboardReach = PasteboardReach.whole,
 }) async {
-  final canvas = PasteboardWall(canvasSize, PasteboardReach.none).region;
-  // With no pasteboard (I-109) there is nothing past the paper to fill
-  // into: the fill is the canvas's, as it is with the fill past it off.
-  final past =
-      options.extendBeyondCanvas && pasteboardReach != PasteboardReach.none
-      ? _boxPastTheCanvas(
-          reads.drawn,
-          wall: PasteboardWall(canvasSize, pasteboardReach).region,
-          canvas: canvas,
-          // As far as anything drawn is told in what fills round it — the
-          // gap's close to twice its gap, then the grow and the anti-alias —,
-          // and a pixel past that.
-          ring: 2 * options.gapClosePx + options.expandPx + 2,
-        )
-      : null;
+  DirtyRegion walledBy(PasteboardReach reach) =>
+      PasteboardWall(canvasSize, reach).region;
+  final canvas = walledBy(PasteboardReach.none);
+  final (:box, :wall) = _readUnder(
+    options.extendBeyondCanvas ? walledBy(pasteboardReach) : canvas,
+    drawn: reads.drawn,
+    canvas: canvas,
+    // As far as anything drawn is told in what fills round it — the gap's
+    // close to twice its gap, then the grow and the anti-alias —, and a
+    // pixel past that.
+    ring: 2 * options.gapClosePx + options.expandPx + 2,
+  );
   // A symmetry guide fills every copy of the SEED, not every copy of the
   // finished region: the mirrored region is whatever the picture encloses
   // over there, which is the whole point of drawing under a symmetry.
@@ -828,14 +957,14 @@ Future<FillRange?> fillRangeAt({
   // the other side. Reflecting the seed and flooding again is the only
   // thing that reads the other side's own outline.
   //
-  // A box's picture is made ONCE and every flood over it reads it, so N
+  // The picture is made ONCE and every flood reads it, so N
   // copies cost N floods and not N composites — and every copy sees the
   // same untouched picture, which is what makes the result independent of
   // seed order.
   //
   // [symmetry] is the CANVAS's and [point] is in [space]: the copies are
   // the canvas's, read through the seed's placement like a stroke's.
-  final seeds = [
+  final seeds = {
     for (final seed
         in symmetry == null
             ? [point]
@@ -846,55 +975,52 @@ Future<FillRange?> fillRangeAt({
                 ))
                   copy.apply(point),
               ])
-      (seed.x.floor(), seed.y.floor()),
-  ];
-  // Judged per COPY: one landing in the open says nothing about the others.
-  final closed = {
-    if (past != null)
-      for (final (seed, region) in await _floodedOver(
-        past,
-        seeds,
-        reads,
-        options,
-      ))
-        if (!_comesOutOf(past, region)) seed: region,
+      // A seed that simply landed past the wall answers nothing in silence,
+      // exactly as it did before symmetry existed.
+      if (wall.containsPixel(x: seed.x.floor(), y: seed.y.floor()))
+        (seed.x.floor(), seed.y.floor()),
   };
-  final parts = [
-    ...closed.values,
-    for (final (_, region) in await _floodedOver(
-      canvas,
-      [
-        for (final seed in seeds)
-          if (!closed.containsKey(seed)) seed,
-      ],
-      reads,
-      options,
-    ))
-      region,
-  ];
-  return parts.isEmpty
+  if (seeds.isEmpty) {
+    return null;
+  }
+  // Nothing drawn, all under the wall is one clear: the seed's own pixel
+  // says so of it.
+  final (x, y) = seeds.first;
+  final read =
+      box ?? DirtyRegion.fromXYWH(x: x, y: y, width: 1, height: 1);
+  final regions = await _floodedOver(
+    read,
+    // Past the box the clear is one piece: what a seed there floods is what
+    // the box's own pixel nearest it does.
+    {
+      for (final (x, y) in seeds)
+        (
+          x.clamp(read.left, read.rightExclusive - 1),
+          y.clamp(read.top, read.bottomExclusive - 1),
+        ),
+    },
+    reads,
+    options,
+  );
+  return regions.isEmpty
       ? null
-      : FillRange.over(_unionRegions(parts), opacity: opacity);
+      : FillRange.over(
+          _unionRegions([
+            for (final region in regions) _outOf(read, region, wall: wall),
+          ]),
+          opacity: opacity,
+        );
 }
 
-/// What each of [seeds] that lies in [box] floods of what a fill [reads]
+/// What each of [seeds], pixels of [box], floods of what a fill [reads]
 /// over that box, its edge their wall: finished as [options] say. None where
-/// no seed lies in it — a seed that simply landed outside answers nothing in
-/// silence, exactly as it did before symmetry existed —, or where there is
-/// no picture to read.
-Future<List<((int, int), FloodFillRegion)>> _floodedOver(
+/// there is no picture to read.
+Future<List<FloodFillRegion>> _floodedOver(
   DirtyRegion box,
-  List<(int, int)> seeds,
+  Set<(int, int)> seeds,
   FillReads reads,
   FloodFillOptions options,
 ) async {
-  final within = [
-    for (final seed in seeds)
-      if (box.containsPixel(x: seed.$1, y: seed.$2)) seed,
-  ];
-  if (within.isEmpty) {
-    return const [];
-  }
   final picture = await labProbe('fill.picture', () => reads.over(box));
   if (picture == null) {
     return const [];
@@ -906,7 +1032,7 @@ Future<List<((int, int), FloodFillRegion)>> _floodedOver(
     // refused one among them (`eagerError` off): one still on its way
     // reads it.
     filled = await Future.wait([
-      for (final (x, y) in within)
+      for (final (x, y) in seeds)
         EngineFloods.kernels.filled(
           picture,
           x,
@@ -921,16 +1047,13 @@ Future<List<((int, int), FloodFillRegion)>> _floodedOver(
     picture.free();
   }
   return [
-    for (final (at, (:left, :top, :width, :height, :mask)) in filled.indexed)
-      (
-        within[at],
-        FloodFillRegion(
-          left: left,
-          top: top,
-          width: width,
-          height: height,
-          mask: mask,
-        ),
+    for (final (:left, :top, :width, :height, :mask) in filled)
+      FloodFillRegion(
+        left: left,
+        top: top,
+        width: width,
+        height: height,
+        mask: mask,
       ),
   ];
 }
@@ -950,20 +1073,11 @@ FloodFillRegion _unionRegions(List<FloodFillRegion> parts) {
   if (parts.length == 1) {
     return parts.first;
   }
-  var left = parts.first.left;
-  var top = parts.first.top;
-  var right = parts.first.left + parts.first.width;
-  var bottom = parts.first.top + parts.first.height;
-  for (final part in parts.skip(1)) {
-    left = math.min(left, part.left);
-    top = math.min(top, part.top);
-    right = math.max(right, part.left + part.width);
-    bottom = math.max(bottom, part.top + part.height);
-  }
-  final width = right - left;
-  final height = bottom - top;
+  final box = parts.map((part) => part.box).reduce((a, b) => a.union(b));
+  final (:left, :top, :width, :height) = _pixelsOf(box);
   final mask = Uint8List(width * height);
   for (final part in parts) {
+    part._putPast(mask, box);
     for (var y = 0; y < part.height; y += 1) {
       final source = y * part.width;
       final target = (part.top - top + y) * width + (part.left - left);
@@ -975,12 +1089,11 @@ FloodFillRegion _unionRegions(List<FloodFillRegion> parts) {
       }
     }
   }
-  return FloodFillRegion(
-    left: left,
-    top: top,
-    width: width,
-    height: height,
+  return FloodFillRegion.over(
+    box,
     mask: mask,
+    // A part that goes past its box goes to the wall its others go to.
+    reach: parts.map((part) => part.reach).reduce((a, b) => a.union(b)),
   );
 }
 
@@ -989,10 +1102,23 @@ FloodFillRegion _unionRegions(List<FloodFillRegion> parts) {
 /// [opacity].
 typedef _Paint = ({int color, FillGradient? gradient, double opacity});
 
-/// A run of a fill's cel tiles along one tile row that its finished mask
-/// covers at all ([_runsOf]): the pixels it covers, and its first tile's
-/// place on the grid.
-typedef _Run = ({_Pixels box, int column, int row});
+/// How much of a cel tile a fill covers, where it covers any of it.
+enum _TileCover {
+  /// Some of its pixels, or some of them in part: its bytes say.
+  part,
+
+  /// Every pixel of the fill's there, whole — of a tile its wall cuts.
+  cut,
+
+  /// Every pixel of the tile, whole.
+  whole,
+}
+
+/// A run of a fill's cel tiles along one tile row that it covers one way
+/// ([_runsOf]) — or, where its wall cuts them, down the rows ([_downTheWall])
+/// —: the pixels it covers, its first tile's place on the grid, and how
+/// much of them.
+typedef _Run = ({_Pixels box, int column, int row, _TileCover as});
 
 /// A piece of a fill — a [_Run] of its tiles: the mask over `[left,
 /// left+width) × [top, top+height)`, the run's first tile at ([column],
@@ -1007,7 +1133,22 @@ final class _Piece {
       width = run.box.width,
       height = run.box.height,
       column = run.column,
-      row = run.row;
+      row = run.row,
+      everywhere = run.as != _TileCover.part;
+
+  /// [run] of [finished], a flood's range: the mask's bytes over it, or
+  /// where it covers all of the run nothing but that.
+  factory _Piece.of(FloodFillRegion finished, _Run run) =>
+      run.as == _TileCover.part
+      ? _Piece.ofBytes(run, finished.bytesOver(_regionOf(run.box)))
+      : _Piece(
+          run,
+          (piece) => _maskOf(piece, () {
+            final bytes = Uint8List(piece.width * piece.height);
+            return bytes..fillRange(0, bytes.length, 255);
+          }),
+          heldHere: 0,
+        );
 
   /// [run] of a mask the CPU holds — a flood's range, read whole for its
   /// mark ([FillRange]): [coverage], the mask's bytes over the run, moved
@@ -1018,18 +1159,23 @@ final class _Piece {
   _Piece.ofBytes(_Run run, Uint8List coverage)
     : this(
         run,
-        (piece) => EngineSelectionMasks.keptFor(
-          piece,
-          () => GpuMask(
-            appGpuComposite,
-            coverage,
-            x: piece.left,
-            y: piece.top,
-            width: piece.width,
-            height: piece.height,
-          ),
-        ),
+        (piece) => _maskOf(piece, () => coverage),
         heldHere: coverage.lengthInBytes,
+      );
+
+  /// [bytes] over [piece] on the engine the app has, handed up the first
+  /// time they are asked there.
+  static GpuMask _maskOf(_Piece piece, Uint8List Function() bytes) =>
+      EngineSelectionMasks.keptFor(
+        piece,
+        () => GpuMask(
+          appGpuComposite,
+          bytes(),
+          x: piece.left,
+          y: piece.top,
+          width: piece.width,
+          height: piece.height,
+        ),
       );
 
   final int left;
@@ -1038,6 +1184,9 @@ final class _Piece {
   final int height;
   final int column;
   final int row;
+
+  /// Whether it covers every pixel of its box, whole.
+  final bool everywhere;
   final GpuMask Function(_Piece piece) _coverage;
 
   /// How many bytes its coverage keeps here to be made on an engine again:
@@ -1050,9 +1199,9 @@ final class _Piece {
 }
 
 /// A finished coverage mask cut into STAMP PIECES: one for each run of cel
-/// tiles of [box] that the mask covers at all, along a tile row, in
-/// row-major order. [covered] says whether the mask covers any pixel of a
-/// tile. Empty when no tile has a covered pixel.
+/// tiles of [box] that the mask covers one way, along a tile row, in
+/// row-major order. [as] says how much of a tile it covers — null, none of
+/// its pixels. Empty when no tile has a covered pixel.
 ///
 /// 🚨★★★EVERY MASK A FILL LAYS IS CUT HERE — the bucket's flood and an
 /// area alike (board `an-area-dab-costs-its-box`, 2026-10-09). A piece lands
@@ -1076,9 +1225,10 @@ final class _Piece {
 /// and a thin line still carries only the tiles it crosses.
 Iterable<_Run> _runsOf(
   DirtyRegion box, {
-  required bool Function(TileSpan tile) covered,
+  required _TileCover? Function(TileSpan tile) as,
 }) sync* {
   final run = <TileSpan>[];
+  _TileCover? runs;
   _Run cut() {
     final first = run.first;
     final piece = (
@@ -1090,19 +1240,21 @@ Iterable<_Run> _runsOf(
       ),
       column: first.coord.x,
       row: first.coord.y,
+      as: runs!,
     );
     run.clear();
     return piece;
   }
 
   for (final tile in tileSpansOf(box, tileSize: _pieceSize)) {
-    if (run.isNotEmpty && run.last.coord.y != tile.coord.y) {
+    final cover = as(tile);
+    if (run.isNotEmpty &&
+        (run.last.coord.y != tile.coord.y || cover != runs)) {
       yield cut();
     }
-    if (covered(tile)) {
+    if (cover != null) {
+      runs = cover;
       run.add(tile);
-    } else if (run.isNotEmpty) {
-      yield cut();
     }
   }
   if (run.isNotEmpty) {
@@ -1110,12 +1262,55 @@ Iterable<_Run> _runsOf(
   }
 }
 
-/// The box [region] lies in.
-DirtyRegion _boxOf(FloodFillRegion region) => DirtyRegion(
-  left: region.left,
-  top: region.top,
-  rightExclusive: region.left + region.width,
-  bottomExclusive: region.top + region.height,
+/// [runs], those its wall cuts ([_TileCover.cut]) joined down the rows
+/// where each lies under the last, column for column: a side of the wall
+/// is one piece of all its tiles.
+///
+/// 🔬F-747 (2026-12-24, the Surface's VM, a blank 2340 × 1654 cel filled to
+/// its pasteboard's edge): a piece a row had 113 pieces, 78 of them the two
+/// sides' tiles, and the GPU was waited for at each. ⛔A run of whole tiles
+/// is not joined: of one colour it asks the GPU for nothing
+/// (`_StampLanding.of`), and under a gradient its mask is a byte a pixel,
+/// handed up in one go.
+Iterable<_Run> _downTheWall(Iterable<_Run> runs) sync* {
+  final sides = <int, _Run>{};
+  for (final run in runs) {
+    if (run.as != _TileCover.cut) {
+      yield run;
+      continue;
+    }
+    final (:left, :top, :width, :height) = run.box;
+    final above = sides[left];
+    if (above != null &&
+        above.box.width == width &&
+        above.box.top + above.box.height == top) {
+      sides[left] = (
+        box: (
+          left: left,
+          top: above.box.top,
+          width: width,
+          height: above.box.height + height,
+        ),
+        column: above.column,
+        row: above.row,
+        as: _TileCover.cut,
+      );
+      continue;
+    }
+    if (above != null) {
+      yield above;
+    }
+    sides[left] = run;
+  }
+  yield* sides.values;
+}
+
+/// [box] as a region.
+DirtyRegion _regionOf(_Pixels box) => DirtyRegion.fromXYWH(
+  x: box.left,
+  y: box.top,
+  width: box.width,
+  height: box.height,
 );
 
 /// How many fills have been laid as dabs ([_dabsOf]) since the app began.
@@ -1192,6 +1387,7 @@ BrushDab _pieceDab(
       // of a stamp lets go only of one nothing lays again there).
       coverageKeptFor: null,
       heldHere: piece.heldHere,
+      everywhere: piece.everywhere,
       whole: false,
       paint: paint,
       rgba: () => throw StateError(
@@ -1202,29 +1398,42 @@ BrushDab _pieceDab(
   );
 }
 
-/// Whether [finished] covers any pixel of [tile].
-bool _covers(FloodFillRegion finished, TileSpan tile) {
-  final width = tile.rightExclusive - tile.left;
-  for (var y = tile.top; y < tile.bottomExclusive; y += 1) {
-    final from =
-        (y - finished.top) * finished.width + (tile.left - finished.left);
-    for (var at = from; at < from + width; at += 1) {
-      if (finished.mask[at] != 0) {
-        return true;
+/// How much of [tile] — of [finished]'s reach — it covers, null for none of
+/// it. Eight of the mask's bytes at a time.
+_TileCover? _coverOf(FloodFillRegion finished, TileSpan tile) {
+  final all =
+      tile.rightExclusive - tile.left == _pieceSize &&
+          tile.bottomExclusive - tile.top == _pieceSize
+      ? _TileCover.whole
+      : _TileCover.cut;
+  final span = DirtyRegion(
+    left: tile.left,
+    top: tile.top,
+    rightExclusive: tile.rightExclusive,
+    bottomExclusive: tile.bottomExclusive,
+  );
+  final own = finished.box.intersection(span);
+  if (own == null) {
+    return all;
+  }
+  final bytes = ByteData.sublistView(finished.mask);
+  // What of the tile lies past the box is covered.
+  var some = own != span;
+  var every = true;
+  for (var y = own.top; y < own.bottomExclusive; y += 1) {
+    final row = _rowOf(finished.box, y);
+    final end = row + own.rightExclusive;
+    var at = row + own.left;
+    while (at < end) {
+      final eight = at + 8 <= end;
+      final covered = eight ? bytes.getInt64(at) : bytes.getInt8(at);
+      some = some || covered != 0;
+      every = every && covered == -1;
+      if (some && !every) {
+        return _TileCover.part;
       }
+      at += eight ? 8 : 1;
     }
   }
-  return false;
-}
-
-/// [finished]'s bytes over [box], row after row.
-Uint8List _bytesOver(FloodFillRegion finished, _Pixels box) {
-  final bytes = Uint8List(box.width * box.height);
-  for (var y = 0; y < box.height; y += 1) {
-    final from =
-        (box.top + y - finished.top) * finished.width +
-        (box.left - finished.left);
-    bytes.setRange(y * box.width, (y + 1) * box.width, finished.mask, from);
-  }
-  return bytes;
+  return every ? all : null;
 }

@@ -134,15 +134,16 @@ void main() {
     expect(piecesBox(dabs), (left: 0, top: 2, width: 4, height: 4));
   });
 
-  // 🗣️F-747 (유저 2026-12-23) ↩️refused as open, a notice saying so.
-  test('what nothing closes past the canvas fills to the canvas\'s '
-      'edge', () async {
+  // 🗣️F-747 (유저 2026-12-24): 「페이스트보드 끝까지」. ↩️Refused as open, a
+  // notice saying so, and for a day filled to the canvas's edge.
+  test('what nothing closes past the canvas fills to the pasteboard\'s '
+      'end', () async {
     final dabs = await fill(
       inkOf(block(-3, 2, 3, 5)),
       at: CanvasPoint(x: 0, y: 0),
       pastTheCanvas: true,
     );
-    expect(piecesBox(dabs), (left: 0, top: 0, width: 8, height: 8));
+    expect(piecesBox(dabs), (left: -8, top: -8, width: 24, height: 24));
     expect(piecesAlphaAt(dabs, 1, 3), 0, reason: 'the ink walls it still');
   });
 

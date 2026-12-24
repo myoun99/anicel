@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../core/argb_channels.dart';
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/brush_blend_mode.dart';
@@ -12,6 +13,7 @@ import '../models/dirty_region.dart';
 import '../models/dirty_tile_set.dart';
 import '../models/placed_tile.dart';
 import '../models/tile_coord.dart';
+import '../models/tiles_covering.dart';
 import '../native/app_gpu_engine.dart';
 import '../native/engine_stamp_pictures.dart';
 import '../native/engine_tile_ledger.dart';
@@ -81,7 +83,7 @@ BrushSurfaceMaterialization materializeBrushDabSequenceOnBitmapSurface({
 /// 352, 메인 PC 테스트 VM). What is made ahead waits for nothing.
 ///
 /// ⚠️NOT A SECOND WAY TO THE PIXELS: the stamp is asked as the waited road
-/// asks it ([_stampAsks]), laid as it lays it ([_layingOf]) and by the
+/// asks it ([_StampLanding]), laid as it lays it ([_layingOf]) and by the
 /// kernel it is laid by, and what lands is made of as it makes of it
 /// ([_placedOf]). The engine's door alone differs — `GpuStampLanding.
 /// finished` for `land` —, and that the two say the same of every tile is
@@ -158,30 +160,61 @@ Future<List<PlacedTile>> _stampOnceTold(
 /// either door: waited ([laid], [_stampOnEngine]) or told
 /// ([laidOnceTold], [_stampOnceTold]).
 final class _StampLanding {
-  _StampLanding._(this._again, this._coords, this._asks, this._tileSize);
+  _StampLanding._(
+    this._again,
+    this._coords,
+    this._asks,
+    this._tileSize,
+    this._ofOneColour,
+  );
 
-  /// Null where nothing of the stamp can land ([_stampAsks]).
+  /// Null where nothing of the stamp can land ([_stampClip]).
   static _StampLanding? of(
     BitmapSurface surface,
     _Laying laying,
     SelectionClip? within, {
     required bool ofTheHand,
   }) {
-    final asked = _stampAsks(surface, laying.landing, within);
-    if (asked == null) {
+    final clip = _stampClip(surface, laying.landing, within);
+    if (clip == null) {
       return null;
+    }
+    final tileSize = surface.tileSize;
+    final leaves = within == null ? laying.leaves : null;
+    final coords = <TileCoord>[];
+    final asks = <TileAsk>[];
+    final ofOneColour = <PlacedTile>[];
+    for (final span in tileSpansOf(clip, tileSize: tileSize)) {
+      final coord = span.coord;
+      final under = surface.tileAt(coord);
+      final whole =
+          span.rightExclusive - span.left == tileSize &&
+          span.bottomExclusive - span.top == tileSize;
+      if (leaves == null || !whole) {
+        coords.add(coord);
+        asks.add((column: coord.x, row: coord.y, under: under));
+        continue;
+      }
+      final left = BitmapTile.ofOneColour(size: tileSize, word: leaves);
+      final same = under == null
+          ? leaves == 0
+          : identical(under.pixelsKey, left.pixelsKey);
+      if (!same) {
+        ofOneColour.add((coord: coord, tile: left));
+      }
     }
     return _StampLanding._(
       StampLandsAgain._(
         laying.lays,
-        asked.clip,
+        clip,
         within,
         laid: laying.laid,
         ofTheHand: ofTheHand,
       ),
-      asked.coords,
-      asked.asks,
-      surface.tileSize,
+      coords,
+      asks,
+      tileSize,
+      ofOneColour,
     );
   }
 
@@ -190,17 +223,27 @@ final class _StampLanding {
   final List<TileAsk> _asks;
   final int _tileSize;
 
+  /// The tiles it covers whole in one colour ([_Laying]'s `leaves`), with
+  /// nothing asked of the engine.
+  final List<PlacedTile> _ofOneColour;
+
   /// The tiles it leaves, each tile's answer read in the call.
-  List<PlacedTile> laid() =>
-      _placedOf(_coords, _again._land(_asks, kept: true), _tileSize);
+  List<PlacedTile> laid() => [
+    ..._ofOneColour,
+    if (_asks.isNotEmpty)
+      ..._placedOf(_coords, _again._land(_asks, kept: true), _tileSize),
+  ];
 
   /// The tiles it leaves, with no wait for the GPU.
-  Future<List<PlacedTile>> laidOnceTold(void Function() unput) async =>
-      _placedOf(
+  Future<List<PlacedTile>> laidOnceTold(void Function() unput) async => [
+    ..._ofOneColour,
+    if (_asks.isNotEmpty)
+      ..._placedOf(
         _coords,
         await _again._landOnceTold(_asks, unput: unput),
         _tileSize,
-      );
+      ),
+  ];
 }
 
 /// [surface] with [tiles] put on it, and the tiles they change: what one
@@ -369,12 +412,42 @@ _Laying _inItsMode(BrushDabSequence stroke, BrushBlendMode blendMode) {
 
 /// Where a stamp lands, how the engine lays it over the `clip` of that it
 /// is handed, under the `mask` it is handed if any — and the stamp whose
-/// picture it lays, where it lays one (`StampLandsAgain.again`).
+/// picture it lays, where it lays one (`StampLandsAgain.again`). `leaves`
+/// is what each tile it covers whole becomes, whatever lay there: every
+/// pixel this word ([BitmapTile.ofOneColour]) — null where that is the
+/// engine's to say.
 typedef _Laying = ({
   DirtyRegion landing,
   _Lays Function(DirtyRegion clip, GpuMask? mask) lays,
   BrushStampImage? laid,
+  int? leaves,
 });
+
+/// What a stamp made as [ofMask] says, laid at [opacity] (65535 whole) in
+/// [blendMode], leaves of every pixel it covers whole ([_Laying]): nothing
+/// where it erases, its colour where it lays one in normal — null for the
+/// rest, a gradient's, a blend's or a part's.
+///
+/// 🗣️F-747 (유저 2026-12-24: 「서너배 느린건 개선해야할사항」): a fill nothing
+/// closes covers a pasteboard nine times its canvas, and nearly every tile
+/// of it was laid by the GPU, read for what it became and held in the pool
+/// as 64 KB of one colour. ↩️Till then a fill's every tile was.
+int? _leavesWhole(
+  StampOfMask ofMask, {
+  required int opacity,
+  required BrushBlendMode blendMode,
+  required bool erase,
+}) {
+  if (!ofMask.everywhere || opacity != 65535) {
+    return null;
+  }
+  return switch ((ofMask.paint, blendMode)) {
+    _ when erase => 0,
+    (GpuColour(:final argb), BrushBlendMode.color) =>
+      argbAsRgbWord(argb) | 0xFF000000,
+    _ => null,
+  };
+}
 
 /// Where [dab]'s [stamp] lands, and how the engine lays it over the
 /// `clip` of that it is handed, under the `mask` it is handed if any: a
@@ -414,6 +487,14 @@ _Laying _layingOf(
     // second landing of the same erase make it again: 🔬154.1 MB after a
     // loss (masks-made-again-after-a-loss-stay-with-the-historys-region).
     laid: ofMask == null ? stamp : null,
+    leaves: ofMask == null
+        ? null
+        : _leavesWhole(
+            ofMask,
+            opacity: opacity,
+            blendMode: blendMode,
+            erase: dab.erase,
+          ),
   );
 }
 
@@ -528,35 +609,16 @@ final class StampLandsAgain implements LandsAgain {
   }
 }
 
-/// What a stamp over [landing] asks of [surface]: the `clip` of it the
-/// pasteboard's wall leaves, and every tile that reaches — its `coords`,
-/// and each as a landing asks for it (`asks`), over [surface]'s tile
-/// there. Null where nothing of the stamp can land: past the wall, or
-/// where [within] covers none of it.
-({DirtyRegion clip, List<TileCoord> coords, List<TileAsk> asks})? _stampAsks(
+/// What of a stamp over [landing] can land on [surface]: the part of it the
+/// pasteboard's wall leaves — null where that is nothing, or where [within]
+/// covers none of it.
+DirtyRegion? _stampClip(
   BitmapSurface surface,
   DirtyRegion landing,
   SelectionClip? within,
 ) {
   final clip = landing.intersection(surface.pasteboard.region);
-  if (clip == null || !(within?.mayCover(clip) ?? true)) {
-    return null;
-  }
-  final (:firstX, :lastX, :firstY, :lastY) = clip.tileRange(
-    tileSize: surface.tileSize,
-  );
-  final coords = [
-    for (var y = firstY; y <= lastY; y += 1)
-      for (var x = firstX; x <= lastX; x += 1) TileCoord(x: x, y: y),
-  ];
-  return (
-    clip: clip,
-    coords: coords,
-    asks: [
-      for (final coord in coords)
-        (column: coord.x, row: coord.y, under: surface.tileAt(coord)),
-    ],
-  );
+  return clip != null && (within?.mayCover(clip) ?? true) ? clip : null;
 }
 
 /// [surface] with each tile of it that pen-up handed over, once told what it
@@ -877,6 +939,7 @@ BrushSurfaceMaterialization compositeStrokePixelsOntoBitmapSurface({
         mask: mask,
       )),
       laid: null,
+      leaves: null,
     ),
     selection,
   );

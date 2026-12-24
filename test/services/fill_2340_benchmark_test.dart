@@ -19,13 +19,17 @@ import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
+import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 
 /// R21 fill verdict bench (user report: fill still slow at 2340×1654):
 /// the whole tap — the frame's picture and its flood on the engine, the
 /// range's mark, the range cut into stamp pieces, their commit — timed per
-/// stage at the user's canvas size: a fill inside the line art, and the same
-/// line art let out past the canvas (F-747). Prints FILL2340 lines, each tap twice: its first compiles the
-/// flood's kernels, its second is the tap a user repeats. Run with
+/// stage at the user's canvas size: a fill inside the line art, the same
+/// line art let out past the canvas, and what nothing closes there — round
+/// the line art, and on a cel of nothing (F-747). Prints FILL2340 lines,
+/// each tap twice: its first compiles the flood's kernels, its second is
+/// the tap a user repeats — and what the cel holds after it: its tiles, how
+/// many of them hold pixels of their own, and its bytes in a file. Run with
 /// `--dart-define=BRUSH_LAB_PROFILE=true` for the inner probes too.
 void main() {
   opensTheEnginesScreens();
@@ -60,10 +64,18 @@ void main() {
         ),
       ], canvasSize: canvasSize);
 
-      for (final (where, at, past, gapClose) in [
-        ('inside', CanvasPoint(x: 1170, y: 827), false, 0),
-        ('inside', CanvasPoint(x: 1170, y: 827), false, 4),
-        ('past the canvas', CanvasPoint(x: 1170, y: 827), true, 0),
+      final nothing = fillReadsOfRows(const [], canvasSize: canvasSize);
+
+      final middle = CanvasPoint(x: 1170, y: 827);
+      final corner = CanvasPoint(x: 10, y: 10);
+      for (final (where, reads, at, past, gapClose) in [
+        ('inside', reads, middle, false, 0),
+        ('inside', reads, middle, false, 4),
+        ('inside, past the canvas on', reads, middle, true, 0),
+        ('round it', reads, corner, false, 0),
+        ('round it, past the canvas on', reads, corner, true, 0),
+        ('nothing drawn', nothing, middle, false, 0),
+        ('nothing drawn, past the canvas on', nothing, middle, true, 0),
       ]) {
         for (final tap in ['first', 'again', 'again']) {
           final floodWatch = Stopwatch()..start();
@@ -96,6 +108,14 @@ void main() {
           final commitWatch = Stopwatch()..start();
           coordinator.commitSourceStroke(sourceDabs: dabs);
           commitWatch.stop();
+          final cel = coordinator.currentSurfaceOf(key);
+          final own = {
+            for (final tile in cel.tiles.values)
+              if (tile.isOnlyOnEngine) tile,
+          };
+          final fileWatch = Stopwatch()..start();
+          final file = AnicelCelBlob.ofSurface(key, cel).bytes;
+          fileWatch.stop();
 
           // ignore: avoid_print
           print(
@@ -104,7 +124,9 @@ void main() {
             'mark=${markWatch.elapsedMilliseconds}ms '
             'pieces=${piecesWatch.elapsedMilliseconds}ms '
             'commit=${commitWatch.elapsedMilliseconds}ms '
-            'count=${dabs.length}',
+            'count=${dabs.length} tiles=${cel.tiles.length} '
+            'of their own=${own.length} file=${file.length}B '
+            'in ${fileWatch.elapsedMilliseconds}ms',
           );
         }
       }

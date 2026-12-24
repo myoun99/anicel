@@ -12,6 +12,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/dirty_region.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
@@ -104,8 +105,9 @@ void main() {
   });
 
   /// A range off the tile grid across both tiles, soft at its left edge,
-  /// with a hole: what a held fill covers there.
-  FillRangeCover covered() {
+  /// with a hole: what a held fill covers there — and all past its box as
+  /// far as [reach], where one is told.
+  FillRangeCover covered([DirtyRegion? reach]) {
     const left = 30;
     const top = 10;
     const width = 170;
@@ -124,6 +126,7 @@ void main() {
         width: width,
         height: height,
         mask: mask,
+        reach: reach,
       ),
     ).coveredWithin(null);
   }
@@ -137,12 +140,7 @@ void main() {
     ui.Offset shift, {
     int columns = 2,
   }) => surfaceOf(columns: columns, (x, y) {
-    final (column, row) = (x - cover.left, y - cover.top);
-    if (column < 0 ||
-        row < 0 ||
-        column >= cover.width ||
-        row >= cover.height ||
-        cover.mask[row * cover.width + column] == 0) {
+    if (!cover.covers(x, y)) {
       return null;
     }
     final across = ((x + 0.5 - shift.dx) / 8).floor();
@@ -252,6 +250,29 @@ void main() {
       );
     });
   }
+
+  // F-747: the bytes of a range nothing closes are of what is drawn alone.
+  test('🚨a range that goes past its bytes is marked as far as it '
+      'goes', () {
+    final range = covered(
+      DirtyRegion(left: 3, top: 2, rightExclusive: 251, bottomExclusive: 125),
+    );
+    expect(range.cover.mask.length, 170 * 90);
+    final row = CanvasActiveLayerRow(opacity: 1, frameKey: pen);
+    overlay.showFillRange(FillRangeMark(range).shifted(const ui.Offset(3, 1)));
+
+    final marked = shown(frameOf([CompositeLeaf(row)], live: penOn(cel())));
+    StackedFrame withCells(FloodFillRegion cover) => frameOf(
+      [
+        CompositeLeaf(row),
+        cellsRow(),
+      ],
+      live: BitmapSurfacePainter(surface: cel()),
+      cels: {cells: cellsOf(cover, const ui.Offset(3, 1))},
+    );
+    expect(marked, shown(withCells(range.cover)));
+    expect(marked, isNot(shown(withCells(covered().cover))));
+  });
 
   test('🚨under the rows above it, which hide it', () {
     final range = covered();
