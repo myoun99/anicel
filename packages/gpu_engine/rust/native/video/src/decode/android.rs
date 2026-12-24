@@ -18,10 +18,11 @@ use media::ndk::{Codec, Extractor, Format, ok, started_decoder};
 use media::served_span::ServedSpan;
 use media::span::Span;
 use ndk_sys::{
-    AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM, AMEDIAFORMAT_KEY_COLOR_FORMAT, AMediaCodec,
+    AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM, AMEDIAFORMAT_KEY_COLOR_FORMAT,
     AMEDIAFORMAT_KEY_DURATION, AMEDIAFORMAT_KEY_FRAME_RATE, AMEDIAFORMAT_KEY_HEIGHT, AMEDIAFORMAT_KEY_MIME,
     AMEDIAFORMAT_KEY_ROTATION, AMEDIAFORMAT_KEY_SLICE_HEIGHT, AMEDIAFORMAT_KEY_STRIDE, AMEDIAFORMAT_KEY_WIDTH,
-    AMediaCodec_dequeueInputBuffer, AMediaCodec_dequeueOutputBuffer, AMediaCodec_flush, AMediaCodec_getInputBuffer,
+    AMediaCodec, AMediaCodec_dequeueInputBuffer, AMediaCodec_dequeueOutputBuffer, AMediaCodec_flush,
+    AMediaCodec_getInputBuffer,
     AMediaCodec_getOutputBuffer, AMediaCodec_getOutputFormat, AMediaCodec_queueInputBuffer,
     AMediaCodec_releaseOutputBuffer,
     AMediaCodecBufferInfo, AMediaExtractor_advance, AMediaExtractor_getSampleTime,
@@ -32,9 +33,7 @@ use ndk_sys::{
 };
 
 use super::walk::{Step, Walk};
-use super::{
-    Opened, Pixels, Rate, TAIL_READS, Tail, Why, frame_ticks, no_decoder_for, runs_for, ticks_at,
-};
+use super::{Opened, Pixels, Rate, TAIL_READS, Tail, Why, frame_ticks, no_decoder_for, runs_for, ticks_at};
 use crate::colour::{self, Decoded, media_format};
 use crate::movie_box::Timing;
 
