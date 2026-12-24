@@ -299,7 +299,8 @@ fn tiles_first_met_on_the_way_are_laid_with_the_rest() {
         }
         // What moves differs on the stale columns alone: elsewhere the
         // picture stays what it was, as a drag's does.
-        let set = TileSet { x0: from, y0: 0, columns: 6, rows: SIDE as u32, tiles: vec![Some(drag.stack.at[k % STORED]); 48].into() };
+        let tiles = vec![Some(drag.stack.at[k % STORED]); 48].into();
+        let set = TileSet { x0: from, y0: 0, columns: 6, rows: SIDE as u32, tiles };
         let mut sets = drag.stack.sets(&plain());
         sets[ROWS - 1] = set;
         steps[ROWS] = row(ROWS - 1, (0, 0), 50000, NORMAL);
@@ -675,7 +676,8 @@ fn a_step_over_few_tiles_is_walked_whole() {
     assert!(16 * (ROWS + 1) < WORTH, "premise: fewer steps than it is worth");
     for k in 0..5 {
         let mut steps = rows();
-        let set = TileSet { x0: 0, y0: 0, columns: 4, rows: 4, tiles: vec![Some(drag.stack.at[k % STORED]); 16].into() };
+        let tiles = vec![Some(drag.stack.at[k % STORED]); 16].into();
+        let set = TileSet { x0: 0, y0: 0, columns: 4, rows: 4, tiles };
         let mut sets = drag.stack.sets(&plain());
         sets[ROWS - 1] = set;
         steps[ROWS] = row(ROWS - 1, (0, 0), WHOLE, NORMAL);
