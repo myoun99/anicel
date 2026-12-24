@@ -10,6 +10,7 @@
 // whether the autosave tick may run all live in [ProjectFile], which
 // this pushes into.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
@@ -1161,6 +1162,16 @@ class ProjectFileDoor {
           return;
         }
       }
+    }
+    if (BrushFrameStore.comingOutOf(left) case final comingOut?) {
+      // What an edit holds on comes out through this very handle: the file
+      // that has its name by now may be another (저장 2026-12-25).
+      unawaited(
+        comingOut.then(
+          (_) => _letGoOfTheFileItLeft(left, _file.path ?? filePath),
+        ),
+      );
+      return;
     }
     OpenProjectFile.instance.releaseFor(left);
   }
