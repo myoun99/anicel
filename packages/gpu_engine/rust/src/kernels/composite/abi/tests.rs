@@ -257,7 +257,7 @@ fn a_row_whose_pose_lands_nothing_is_left_out() {
     let added = unsafe { gpu_engine_plan_row(plan, 0, -1, -1, -1, nowhere.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL) };
     assert_eq!(added, 0);
     // SAFETY: `plan` is live.
-    assert!(unsafe { &*plan }.steps.is_empty());
+    assert!(unsafe { &*plan }.body.steps.is_empty());
     // SAFETY: `plan` came from `gpu_engine_plan_new`.
     unsafe { gpu_engine_plan_free(plan) };
 }
@@ -275,7 +275,7 @@ fn what_is_refused_says_why() {
         assert!(last_error().contains("sampling"), "{}", last_error());
         assert_eq!(gpu_engine_plan_matrix(plan, past.as_ptr()), -1);
         assert!(last_error().contains("matrix"), "{}", last_error());
-        assert!((*plan).steps.is_empty() && (*plan).matrices.is_empty());
+        assert!((&*plan).body.steps.is_empty() && (&*plan).body.matrices.is_empty());
         gpu_engine_plan_row(plan, 5, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
     }
     assert!(ran(&pool, plan, NO_EDGE).is_none());
@@ -999,7 +999,7 @@ fn a_buffer_closed_as_a_row_whose_pose_lands_nothing_is_taken_out() {
         gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
         let closed = gpu_engine_plan_close_row(plan, -1, own.as_ptr(), -1, nowhere.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
         assert_eq!(closed, 0);
-        assert!(matches!((&(*plan).steps)[..], [Step::Solid { .. }]), "{:?}", &(*plan).steps);
+        assert!(matches!((&(&*plan).body.steps)[..], [Step::Solid { .. }]), "{:?}", &(&*plan).body.steps);
         gpu_engine_plan_free(plan);
     }
 }
@@ -1031,7 +1031,7 @@ fn what_a_row_s_close_refuses_says_why() {
     assert!(last_error().contains("sampling"), "{}", last_error());
     // SAFETY: `plan` is live, then freed.
     unsafe {
-        assert!(matches!((&(*plan).steps)[..], [Step::Open]));
+        assert!(matches!((&(&*plan).body.steps)[..], [Step::Open]));
         gpu_engine_plan_free(plan);
     }
 }
@@ -1101,7 +1101,7 @@ fn a_mark_whose_pose_lands_nothing_is_left_out() {
     // SAFETY: `plan` is live and `nowhere` holds nine; then it is freed.
     unsafe {
         assert_eq!(gpu_engine_plan_mark(plan, nowhere.as_ptr(), 1.0, BLEND, TILE, TILE, 0, 0, std::ptr::null()), 0);
-        assert!((*plan).steps.is_empty());
+        assert!((&*plan).body.steps.is_empty());
         gpu_engine_plan_free(plan);
     }
 }
@@ -1131,10 +1131,10 @@ fn what_a_mark_refuses_says_why() {
         assert_eq!(gpu_engine_plan_mask(plan, mask), 0);
         assert_eq!(gpu_engine_plan_mask(plan, other), -1);
         assert!(last_error().contains("one mask"), "{}", last_error());
-        assert_eq!((*plan).mask.as_ref().map(|kept| kept.at), Some((0, 0)));
+        assert_eq!((&*plan).body.mask.as_ref().map(|kept| kept.at), Some((0, 0)));
         assert_eq!(gpu_engine_plan_mark(plan, IDENTITY.as_ptr(), 1.0, 2, TILE, TILE, 0, 0, std::ptr::null()), -1);
         assert!(last_error().contains("sampling"), "{}", last_error());
-        assert!((*plan).steps.is_empty());
+        assert!((&*plan).body.steps.is_empty());
         gpu_engine_plan_free(plan);
         gpu_engine_mask_free(mask);
         gpu_engine_mask_free(other);
@@ -1159,7 +1159,7 @@ fn a_read_and_a_put_name_the_plans_tile_sets() {
         assert_eq!(last_error(), "no tile set 1 of 1");
         assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, [set, set + 1].as_ptr(), 2, -1, false), -1);
         assert_eq!(last_error(), "no tile set 1 of 1");
-        match &(&(*plan).chains)[0].ops[..] {
+        match &(&(&*plan).body.chains)[0].ops[..] {
             [(Op::Read { rows, .. }, None), (Op::Put(Put::Landed(put)), None)] => {
                 assert_eq!(rows, &[set, set]);
                 assert_eq!(*put, set);
@@ -1698,6 +1698,64 @@ fn composed_and_shown(pool: &Pool, plan: *const Planned, extent: [i32; 4]) -> Ve
         gpu_engine_screen_free(screen);
     }
     engine.read_texture(&shown).expect("the screen shown")
+}
+
+// A plan laid again over other sets is the one built over them — its rows,
+// its matrix and its chain as they are —, and the one it was laid from is
+// what it was, whichever of the two goes first.
+#[test]
+fn a_plan_laid_again_is_the_one_built_over_its_sets() {
+    let engine = rig().engine;
+    let tiles = [tile(1, true), tile(2, false), tile(3, false), tile(4, true)];
+    let (pool, at) = stored(&tiles);
+    let words: Vec<u32> = at.iter().map(|&at| at.word()).collect();
+    let extent = [0, 0, 3 * TILE as i32, TILE as i32];
+    let turned: [f64; 20] = std::array::from_fn(|at| if matches!(at, 1 | 5 | 12 | 18) { 1.0 } else { 0.0 });
+    // A row under one seen through, which goes by a chain and a matrix.
+    let over = |under: &[u32], seen: &[u32]| {
+        let plan = planned();
+        // SAFETY: `plan` is live; each array holds what its call reads.
+        unsafe {
+            set_on(plan, (0, 0, 3, 1), under);
+            set_on(plan, (1, 0, 2, 1), seen);
+            assert_eq!(gpu_engine_plan_matrix(plan, turned.as_ptr()), 0);
+            assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 0);
+            assert_eq!(gpu_engine_plan_chain_matrix(plan, 0, turned.as_ptr()), 0);
+            for (set, chain, opacity) in [(0, -1, 65535), (1, 0, 40000)] {
+                let (matrix, map) = (set as i32 - 1, IDENTITY.as_ptr());
+                gpu_engine_plan_row(plan, set, matrix, -1, chain, map, 1.0, BLEND, 3 * TILE, TILE, opacity, NORMAL);
+            }
+        }
+        plan
+    };
+    let first = over(&words[..3], &words[1..3]);
+    let built = over(&[NO_TILE, words[3], words[0]], &words[1..3]);
+    let (before, want) = (ran(&pool, first, extent).expect("run"), ran(&pool, built, extent).expect("run"));
+    assert!(before != want, "the premise: the sets tell");
+    // SAFETY: every pointer is live till its free; nothing adds to a plan
+    // laid again.
+    unsafe {
+        let sets = [
+            gpu_engine_tile_set_new(0, 0, 3, 1, [NO_TILE, words[3], words[0]].as_ptr()),
+            gpu_engine_tile_set_new(1, 0, 2, 1, words[1..3].as_ptr()),
+        ];
+        let named = sets.map(|set| set.cast_const());
+        assert!(gpu_engine_plan_again(first_engine(), first, named.as_ptr(), 1).is_null());
+        assert!(last_error().contains("2 tile sets"), "{}", last_error());
+        let again = gpu_engine_plan_again(first_engine(), first, named.as_ptr(), 2);
+        let after = gpu_engine_plan_again(first_engine(), again, named.as_ptr(), 2);
+        for set in sets {
+            gpu_engine_tile_set_free(set);
+        }
+        assert!(ran(&pool, again, extent).as_ref() == Some(&want), "laid again");
+        assert!(ran(&pool, first, extent).as_ref() == Some(&before), "what it was laid from");
+        gpu_engine_plan_free(first);
+        gpu_engine_plan_free(again);
+        done_here(engine).expect("let go");
+        assert!(ran(&pool, after, extent).as_ref() == Some(&want), "laid again from that, both gone");
+        gpu_engine_plan_free(after);
+        gpu_engine_plan_free(built);
+    }
 }
 
 // A set the app keeps is laid by every plan it is named to, though the app

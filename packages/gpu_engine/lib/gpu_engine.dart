@@ -3655,11 +3655,12 @@ final class GpuTileSet implements Finalizable {
 /// colour matrices, effect chains and the blur maps their lens blurs read,
 /// and rows, folders, clips and solid colours laying them. The executor
 /// checks it where it runs.
-class GpuPlan implements _OfAnEngine {
+class GpuPlan implements _OfAnEngine, Finalizable {
   /// A plan of nothing, for an executor of [engine]'s to run: what it
   /// names is that engine's ([_OfAnEngine]).
   GpuPlan(this._engine)
-    : _given = _Held(rust.planNew(_engine._engine), 'a plan');
+    : _given = _Held(rust.planNew(_engine._engine), 'a plan'),
+      _namesAChain = false;
 
   @override
   final GpuEngine _engine;
@@ -3669,6 +3670,44 @@ class GpuPlan implements _OfAnEngine {
   /// weighs on their way have told ([_letGoOnceWeighed]).
   Pointer<rust.Planned> get _plan => _given.ofIt;
   final _Held<rust.Planned> _given;
+
+  /// This plan over [sets] — one in place of each it lays, in the order
+  /// they were added ([lays]) —, laying them as it lays its own: the
+  /// caller's to [free]. Nothing is added to either from here on, and
+  /// neither needs the other.
+  ///
+  /// 🚨THE REST OF A FRAME'S PLAN IS MADE ONCE (card a-stroke-trails-
+  /// three-times-tvpaints, 2026-12-24): a step of a stroke lays the frame
+  /// the step before laid, the drawn row's tiles others.
+  GpuPlan again(List<GpuTileSet> sets) => using((arena) {
+    final named = arena<Pointer<rust.TileSet>>(_held(sets.length));
+    for (final (at, set) in sets.indexed) {
+      named[at] = set._set;
+    }
+    final again = rust.planAgain(_engine._engine, _plan, named, sets.length);
+    sets.forEach(_reachable);
+    if (again == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    return GpuPlan._(_engine, again, namesAChain: _namesAChain);
+  });
+
+  GpuPlan._(
+    this._engine,
+    Pointer<rust.Planned> plan, {
+    required bool namesAChain,
+  }) : _given = _Held(plan, 'a plan'),
+      _namesAChain = namesAChain;
+
+  /// Lets go of the plan with this object where nothing [free]s it before:
+  /// one kept to be laid [again] for as long as what it is the plan of is.
+  void goesWithThis() => _freed.attach(this, _plan.cast(), detach: this);
+
+  static final NativeFinalizer _freed = NativeFinalizer(
+    Native.addressOf<NativeFunction<Void Function(Pointer<rust.Planned>)>>(
+      rust.planFree,
+    ).cast(),
+  );
 
   /// Adds [set] and returns the index a row lays it by.
   int lays(GpuTileSet set) => rust.planSet(_plan, set._set);
@@ -3736,7 +3775,7 @@ class GpuPlan implements _OfAnEngine {
   /// Whether an effect chain was added ([chain]): what the executor runs
   /// its chain kernels for ([GpuComposite.chainsAreToCome]).
   bool get namesAChain => _namesAChain;
-  bool _namesAChain = false;
+  bool _namesAChain;
 
   /// Adds to effect chain [chain] the colour matrix of [matrix] —
   /// `ColorFilter.matrix`'s twenty.
@@ -4353,6 +4392,7 @@ class GpuPlan implements _OfAnEngine {
   /// any is ([tilesMade]): each reads its answer off the plan.
   void free() {
     final plan = _given.letGo();
+    _freed.detach(this);
     if (_weighing == 0) {
       _letGoOf(plan);
     } else {

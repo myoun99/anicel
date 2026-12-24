@@ -223,7 +223,10 @@ final class EngineSolid extends EngineRow {
 ///
 /// Under [holding], a node's chain is held by the number it gives the node
 /// ([ChainHolding]).
-void planCompositeTree(
+///
+/// What each tile set of the plan was asked of [hold] by, in the plan's
+/// order: what a plan laid again asks again ([GpuPlan.again]).
+List<SetLaid> planCompositeTree(
   GpuPlan plan,
   List<CompositeNode<EngineRow>> nodes, {
   required TileHold hold,
@@ -232,13 +235,34 @@ void planCompositeTree(
   required EngineLetters letters,
   ChainHolding? holding,
   PlanPlugins? plugins,
-}) => _TreePlan(
-  _TileLaying(plan, hold, paper),
-  letters,
-  holding,
-  plugins,
-  shows,
-)._lay(nodes);
+}) {
+  final tiles = _TileLaying(plan, hold, paper);
+  _TreePlan(tiles, letters, holding, plugins, shows)._lay(nodes);
+  return tiles.laid;
+}
+
+/// What a tile set of a plan was asked by ([planCompositeTree]): [tiles],
+/// held as [lineage]'s — and the [row] whose own they are, if they are one's.
+typedef SetLaid = ({
+  Object lineage,
+  Map<TileCoord, BitmapTile> tiles,
+  EngineTiles? row,
+});
+
+/// What a plan reads of a row's pixels but the tiles it names: whether it
+/// has any, and how far they reach — a chain over them runs as far. A tree
+/// is planned with one row for another as it was with that, its tiles
+/// aside, where the two are the same row but for their pixels and these are
+/// equal ([GpuPlan.again]).
+typedef PixelsPlanned = ({bool none, Covered reach});
+
+/// [PixelsPlanned] of [row] — null where a hand holds something over it
+/// ([EngineTiles.held]) or a range is marked on it ([EngineTiles.mark]):
+/// those are laid by steps of their own.
+PixelsPlanned? pixelsPlannedOf(EngineTiles row) =>
+    row.held.isEmpty && row.mark == null
+    ? (none: row.surface.tiles.isEmpty, reach: _heldBy(row))
+    : null;
 
 /// Where the chains a plan runs are held past it ([GpuHeldChains]): the
 /// hold, what [shownBy] says a node shows — compared whole, null for one
@@ -991,7 +1015,7 @@ class _TreePlan {
     final opacity = strengthOf(row.opacity);
     if (alone) {
       plan.row(
-        set: _tiles.setOf(row.lineage, row.surface.tiles),
+        set: _tiles.setOf(row.lineage, row.surface.tiles, row: row),
         keys: keys,
         chain: chain,
         inverse: pose.posed,
@@ -1031,7 +1055,11 @@ class _TreePlan {
     plan.open();
     final tiles = row.surface.tiles;
     if (tiles.isNotEmpty) {
-      _tiles.lay(_tiles.setOf(row.lineage, tiles), null, GpuBlend.normal);
+      _tiles.lay(
+        _tiles.setOf(row.lineage, tiles, row: row),
+        null,
+        GpuBlend.normal,
+      );
     }
     for (final held in row.held) {
       _tiles.layHeld(held, row.surface.pasteboard);
@@ -2019,10 +2047,21 @@ final class _TileLaying {
   /// Opaque white, as a solid takes it.
   static final int _opaque = gpuColourOf(0xFFFFFFFF);
 
-  /// The tile set of [tiles], held as [lineage]'s: the box their
-  /// coordinates span, row by row, an empty place where none is.
-  int setOf(Object lineage, Map<TileCoord, BitmapTile> tiles) =>
-      plan.lays(hold.setOf(lineage, tiles));
+  /// What each set of the plan was asked by, in its order
+  /// ([planCompositeTree]).
+  final List<SetLaid> laid = [];
+
+  /// The tile set of [tiles], held as [lineage]'s — [row]'s own, where they
+  /// are a row's: the box their coordinates span, row by row, an empty place
+  /// where none is.
+  int setOf(
+    Object lineage,
+    Map<TileCoord, BitmapTile> tiles, {
+    EngineTiles? row,
+  }) {
+    laid.add((lineage: lineage, tiles: tiles, row: row));
+    return plan.lays(hold.setOf(lineage, tiles));
+  }
 
   /// [setOf], or a set with no tile where [tiles] has none: what a plug-in's
   /// step reads of a row with no cel, and puts where it drew nothing.

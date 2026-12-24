@@ -57,13 +57,20 @@ use super::{
 #[derive(Default)]
 pub(crate) struct Planned {
     sets: Vec<KeptSet>,
+    body: Arc<Body>,
+    weighed: Weighed,
+}
+
+/// How a plan lays its tile sets: every part of it but them — one, for the
+/// plans that are one plan over other sets ([`gpu_engine_plan_again`]).
+#[derive(Default)]
+struct Body {
     keys: Vec<KeyChain>,
     matrices: Vec<[u32; MATRIX_WORDS]>,
     chains: Vec<PlannedChain>,
     maps: Vec<PlannedMap>,
     steps: Vec<Step>,
     mask: Option<MaskPlane>,
-    weighed: Weighed,
 }
 
 /// The tiles a picture of a plan was weighed as ([`gpu_engine_plan_weigh`]):
@@ -126,6 +133,12 @@ enum MapFrom {
 }
 
 impl Planned {
+    /// How it lays, to be added to — which one laid again no longer is
+    /// ([`gpu_engine_plan_again`]).
+    fn adds(&mut self) -> &mut Body {
+        Arc::get_mut(&mut self.body).expect("a plan laid again is added to no more")
+    }
+
     /// It as the plan a run walks — `pool`'s pages, its chains and its
     /// mask named — handed to `run`: what `run` makes of it. ⛔ONE LAYING:
     /// the run, the show and the screen's two composes each spelled it,
@@ -155,10 +168,10 @@ impl Planned {
         let plan = Plan {
             pages,
             sets: &sets,
-            keys: &self.keys,
-            matrices: &self.matrices,
+            keys: &self.body.keys,
+            matrices: &self.body.matrices,
             chains: &chains,
-            steps: &self.steps,
+            steps: &self.body.steps,
             mask: mask.as_ref(),
             stamps,
             variant: 0,
@@ -168,13 +181,14 @@ impl Planned {
 
     /// The mask its masked steps are laid under, if it names one.
     fn masked(&self) -> Option<Mask<'_>> {
-        self.mask.as_ref().map(MaskPlane::mask)
+        self.body.mask.as_ref().map(MaskPlane::mask)
     }
 
     /// The effect chains as a plan names them, each lens blur reading its
     /// map.
     fn chained(&self) -> Vec<Chained<'_>> {
-        self.chains
+        self.body
+            .chains
             .iter()
             .map(|chain| Chained {
                 ops: chain.ops.iter().map(|(op, map)| self.mapped(op, *map)).collect(),
@@ -190,7 +204,7 @@ impl Planned {
         let Some(at) = map else {
             return op.clone();
         };
-        let PlannedMap { tiles, channel, focus } = &self.maps[at];
+        let PlannedMap { tiles, channel, focus } = &self.body.maps[at];
         let tiles = match tiles {
             MapFrom::Laid(tiles) => MapTiles::Laid(tiles),
             MapFrom::Drawn(steps) => MapTiles::Drawn(steps),
@@ -210,11 +224,11 @@ impl Planned {
     /// Adds `op` to effect chain `chain`, reading map `map` if any: 0, or
     /// -1 where the plan has no such chain or map (see the last error).
     fn op(&mut self, chain: u32, op: Op<'static>, map: Option<usize>) -> i32 {
-        if let Some(at) = map.filter(|&at| at >= self.maps.len()) {
+        if let Some(at) = map.filter(|&at| at >= self.body.maps.len()) {
             fail::<()>(format!("no blur map {at}"));
             return -1;
         }
-        let Some(planned) = self.chains.get_mut(chain as usize) else {
+        let Some(planned) = self.adds().chains.get_mut(chain as usize) else {
             fail::<()>(format!("no effect chain {chain}"));
             return -1;
         };
@@ -234,14 +248,14 @@ impl Planned {
     /// Adds the map of `tiles` read through `channel` at `focus` and
     /// returns its index.
     fn map(&mut self, tiles: MapFrom, channel: MapChannel, focus: Focus) -> i32 {
-        self.maps.push(PlannedMap { tiles, channel, focus });
-        self.maps.len() as i32 - 1
+        self.adds().maps.push(PlannedMap { tiles, channel, focus });
+        self.body.maps.len() as i32 - 1
     }
 
     /// Where the buffer open on top was opened among the steps, if one is.
     fn open_buffer(&self) -> Option<usize> {
         let mut closed = 0usize;
-        for (at, step) in self.steps.iter().enumerate().rev() {
+        for (at, step) in self.body.steps.iter().enumerate().rev() {
             match step.nesting() {
                 Nesting::Opens if closed == 0 => return Some(at),
                 Nesting::Opens => closed -= 1,
@@ -299,6 +313,40 @@ pub unsafe extern "C" fn gpu_engine_plan_new(engine: *const Engine) -> *mut Plan
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
     engine.hands(Planned::default())
+}
+
+/// `plan` over `sets` — a tile set in place of each of its own, in their
+/// order, `count` of them — laying them as it lays its own: `engine`'s to
+/// let go of. Null where they are not as many; see the last error.
+///
+/// 🚨WHAT A STROKE'S STEP LAYS IS WHAT THE STEP BEFORE LAID, over the drawn
+/// row's tiles as they are now (card a-stroke-trails-three-times-tvpaints,
+/// 2026-12-24): the rest of the plan is one, however many steps go.
+///
+/// # Safety
+/// `engine` is live and `plan` its own, `sets` holds `count` pointers, each
+/// live. Nothing adds to `plan` from here on, nor to what this hands out.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_again(
+    engine: *const Engine,
+    plan: *const Planned,
+    sets: *const *const KeptSet,
+    count: u32,
+) -> *mut Planned {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    // SAFETY: see the function's contract.
+    let (plan, sets) = unsafe { (&*plan, std::slice::from_raw_parts(sets, count as usize)) };
+    if sets.len() != plan.sets.len() {
+        fail::<()>(format!("a plan of {} tile sets laid again over {count}", plan.sets.len()));
+        return std::ptr::null_mut();
+    }
+    engine.hands(Planned {
+        // SAFETY: see the function's contract.
+        sets: sets.iter().map(|&set| unsafe { &*set }.clone()).collect(),
+        body: plan.body.clone(),
+        weighed: Weighed::default(),
+    })
 }
 
 /// Lets go of `plan` on the engine's thread, its caller waiting for none of
@@ -374,8 +422,8 @@ pub unsafe extern "C" fn gpu_engine_plan_matrix(plan: *mut Planned, matrix: *con
         fail::<()>("a colour matrix entry past what the matrix holds");
         return -1;
     };
-    plan.matrices.push(words);
-    plan.matrices.len() as i32 - 1
+    plan.adds().matrices.push(words);
+    plan.body.matrices.len() as i32 - 1
 }
 
 /// Adds a row: tile set `set`, keyed by key chain `keys` or run through
@@ -417,7 +465,7 @@ pub unsafe extern "C" fn gpu_engine_plan_row(
     let Some(map) = ResampleMap::new(inverse, radius_floor, sampled, columns, rows) else {
         return 0;
     };
-    plan.steps.push(Step::Row {
+    plan.adds().steps.push(Step::Row {
         set: set as usize,
         keys: named(keys),
         chain: named(chain),
@@ -440,7 +488,7 @@ pub unsafe extern "C" fn gpu_engine_plan_row(
 pub unsafe extern "C" fn gpu_engine_plan_open(plan: *mut Planned, opaque: bool) {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    plan.steps.push(if opaque { Step::OpenOpaque } else { Step::Open });
+    plan.adds().steps.push(if opaque { Step::OpenOpaque } else { Step::Open });
 }
 
 /// Closes the open buffer onto the one under it at `opacity` in `mode`,
@@ -455,7 +503,7 @@ pub unsafe extern "C" fn gpu_engine_plan_close(plan: *mut Planned, opacity: u32,
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
     let step = Step::Close { opacity, mode, matrix: named(matrix), chain: named(chain) };
-    plan.steps.push(step);
+    plan.adds().steps.push(step);
 }
 
 /// Closes the open buffer — opened on nothing, its steps laid in a row's
@@ -512,10 +560,10 @@ pub unsafe extern "C" fn gpu_engine_plan_close_row(
         return -1;
     };
     let Some(map) = ResampleMap::new(inverse, radius_floor, sampled, columns, rows) else {
-        plan.steps.truncate(open);
+        plan.adds().steps.truncate(open);
         return 0;
     };
-    plan.steps.push(Step::CloseRow { over, map, matrix: named(matrix), opacity, mode });
+    plan.adds().steps.push(Step::CloseRow { over, map, matrix: named(matrix), opacity, mode });
     1
 }
 
@@ -527,7 +575,7 @@ pub unsafe extern "C" fn gpu_engine_plan_close_row(
 pub unsafe extern "C" fn gpu_engine_plan_close_atop(plan: *mut Planned) {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    plan.steps.push(Step::CloseAtop);
+    plan.adds().steps.push(Step::CloseAtop);
 }
 
 /// Closes a matte's picture onto the buffer it cuts ([`Step::CloseMatte`]):
@@ -544,7 +592,7 @@ pub unsafe extern "C" fn gpu_engine_plan_close_matte(
 ) {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    plan.steps.push(Step::CloseMatte { luminance, inverted });
+    plan.adds().steps.push(Step::CloseMatte { luminance, inverted });
 }
 
 /// Lays `colour` — straight RGBA8, A<<24|B<<16|G<<8|R — over the canvas
@@ -563,7 +611,7 @@ pub unsafe extern "C" fn gpu_engine_plan_solid(
 ) {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    plan.steps.push(Step::Solid { colour, rect: [left, top, right, bottom] });
+    plan.adds().steps.push(Step::Solid { colour, rect: [left, top, right, bottom] });
 }
 
 /// The bytes of every mask the app keeps — made ([`gpu_engine_mask_new`])
@@ -652,11 +700,11 @@ pub extern "C" fn gpu_engine_mask_bytes() -> u64 {
 pub unsafe extern "C" fn gpu_engine_plan_mask(plan: *mut Planned, mask: *const MaskPlane) -> i32 {
     // SAFETY: see the function's contract.
     let (plan, mask) = unsafe { (&mut *plan, &*mask) };
-    if plan.mask.is_some() {
+    if plan.body.mask.is_some() {
         fail::<()>("a plan lays its masked steps under one mask");
         return -1;
     }
-    plan.mask = Some(mask.clone());
+    plan.adds().mask = Some(mask.clone());
     0
 }
 
@@ -696,7 +744,7 @@ pub unsafe extern "C" fn gpu_engine_plan_mark(
     let Some(map) = ResampleMap::new(inverse, radius_floor, sampled, columns, rows) else {
         return 0;
     };
-    plan.steps.push(Step::Mark { map, shift: [shift_x, shift_y], past });
+    plan.adds().steps.push(Step::Mark { map, shift: [shift_x, shift_y], past });
     1
 }
 
@@ -709,8 +757,8 @@ pub unsafe extern "C" fn gpu_engine_plan_mark(
 pub unsafe extern "C" fn gpu_engine_plan_keys(plan: *mut Planned) -> u32 {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    plan.keys.push(KeyChain { runs: Vec::new() });
-    plan.keys.len() as u32 - 1
+    plan.adds().keys.push(KeyChain { runs: Vec::new() });
+    plan.body.keys.len() as u32 - 1
 }
 
 /// Weighs the picture a screen makes of `plan` laid afresh over the pixels
@@ -808,7 +856,7 @@ pub unsafe extern "C" fn gpu_engine_plan_key_run(
         fail::<()>(format!("a run of {count} keys; one holds {KEYS_PER_RUN}"));
         return -1;
     }
-    let Some(chain) = plan.keys.get_mut(keys as usize) else {
+    let Some(chain) = plan.adds().keys.get_mut(keys as usize) else {
         fail::<()>(format!("no key chain {keys}"));
         return -1;
     };
@@ -838,8 +886,8 @@ pub unsafe extern "C" fn gpu_engine_plan_chain(plan: *mut Planned, x0: i32, y0: 
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
     let rect = TileRect { x0, y0, columns, rows };
-    plan.chains.push(PlannedChain { ops: Vec::new(), rect, held: None });
-    plan.chains.len() as u32 - 1
+    plan.adds().chains.push(PlannedChain { ops: Vec::new(), rect, held: None });
+    plan.body.chains.len() as u32 - 1
 }
 
 /// Holds what effect chain `chain` puts in `held` under `id`, the number
@@ -859,7 +907,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_held(
 ) -> i32 {
     // SAFETY: see the function's contract.
     let (plan, held) = unsafe { (&mut *plan, &*held) };
-    let Some(planned) = plan.chains.get_mut(chain as usize) else {
+    let Some(planned) = plan.adds().chains.get_mut(chain as usize) else {
         fail::<()>(format!("no effect chain {chain}"));
         return -1;
     };
@@ -1229,7 +1277,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_mix(
 pub unsafe extern "C" fn gpu_engine_plan_chain_keys(plan: *mut Planned, chain: u32, keys: u32) -> i32 {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    let Some(keyed) = plan.keys.get(keys as usize).cloned() else {
+    let Some(keyed) = plan.body.keys.get(keys as usize).cloned() else {
         fail::<()>(format!("no key chain {keys}"));
         return -1;
     };
@@ -1615,7 +1663,7 @@ pub unsafe extern "C" fn gpu_engine_plan_map_laid(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_plan_steps(plan: *const Planned) -> u32 {
     // SAFETY: see the function's contract.
-    unsafe { &*plan }.steps.len() as u32
+    unsafe { &*plan }.body.steps.len() as u32
 }
 
 /// Takes the plan's steps from step `first` on as the steps a blur map is
@@ -1638,14 +1686,14 @@ pub unsafe extern "C" fn gpu_engine_plan_map_drawn(
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
     let first = first as usize;
-    if first > plan.steps.len() {
-        fail::<()>(format!("a map drawn from step {first} of {}", plan.steps.len()));
+    if first > plan.body.steps.len() {
+        fail::<()>(format!("a map drawn from step {first} of {}", plan.body.steps.len()));
         return -1;
     }
     let Some(channel) = map_channel(channel) else {
         return -1;
     };
-    let steps = plan.steps.split_off(first);
+    let steps = plan.adds().steps.split_off(first);
     plan.map(MapFrom::Drawn(steps), channel, Focus { focal, inverts })
 }
 

@@ -672,6 +672,21 @@ external int poolFoldedBytes(Pointer<Pool> pool);
 )
 external Pointer<Planned> planNew(Pointer<Engine> engine);
 
+@Native<
+  Pointer<Planned> Function(
+    Pointer<Engine>,
+    Pointer<Planned>,
+    Pointer<Pointer<TileSet>>,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_plan_again')
+external Pointer<Planned> planAgain(
+  Pointer<Engine> engine,
+  Pointer<Planned> plan,
+  Pointer<Pointer<TileSet>> sets,
+  int count,
+);
+
 @Native<Void Function(Pointer<Planned>)>(symbol: 'gpu_engine_plan_free')
 external void planFree(Pointer<Planned> plan);
 

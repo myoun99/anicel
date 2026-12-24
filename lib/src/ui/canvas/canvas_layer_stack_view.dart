@@ -5,6 +5,7 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuCorners,
         GpuEngine,
         GpuFloodPicture,
+        GpuHeldChains,
         GpuMask,
         GpuPlan,
         GpuPool,
@@ -31,6 +32,7 @@ import '../../services/canvas_flood_fill.dart' show FloodFillRegion;
 import '../../services/cut_frame_composite_plan.dart'
     show CutFrameCompositeLayer;
 import '../../models/bitmap_surface.dart';
+import '../../models/bitmap_tile.dart' show BitmapTile;
 import '../../models/brush_frame_key.dart';
 import '../../models/composite_tree.dart';
 import '../../models/fx_plugin_run.dart';
@@ -68,6 +70,7 @@ import '../../services/playback/cut_frame_composite_signature.dart'
         SeNameTagRowSignature;
 import '../../services/tile_origin.dart';
 import '../text/se_name_tag_paint.dart' show seNameTagExtent;
+import '../text/text_measure.dart' show TextMeasure;
 import '../../core/display_filter.dart'
     show PictureLanding, filterQualityLanded;
 import '../../models/dirty_region.dart';
@@ -85,6 +88,7 @@ import '../debug/screen_asked.dart';
 import 'fx_plugin_stages.dart';
 
 part 'layer_stack/layer_stack_engine_screen.dart';
+part 'layer_stack/layer_stack_frame_plan.dart';
 part 'layer_stack/layer_stack_frame_reading.dart';
 
 /// One ROW that paints in the editing canvas's composite tree: a cached
@@ -501,6 +505,11 @@ final class StackedFrame {
   /// what the live row covers.
   Rect get extent => _FrameReading(_painter).frameExtent();
 
+  /// The plan kept for a step to lay again ([_FramePlan]), told apart from
+  /// any other: the same for as long as the frame was not planned anew.
+  @visibleForTesting
+  Object? get debugPlan => _painter.plan;
+
   /// What moves the live rows' pixels with no new frame — a stroke's step,
   /// a float's or a lift's drag — as it repaints the canvas's own stack.
   Listenable get changes => _FrameRows._liveListenable(
@@ -710,6 +719,10 @@ sealed class _SurfaceRow extends _PaintRow {
   /// The tint an onion ghost wears over its cel ([CanvasLayerImageRequest.
   /// tint]) — none on a row a pen or a lift holds.
   int? get tint => null;
+
+  /// Whether its pixels move with no new frame: the pen's row, or one a
+  /// lift holds.
+  bool get isDrawnLive => this is! _PaintCelSurface;
 }
 
 final class _PaintActiveSurface extends _SurfaceRow {
@@ -870,6 +883,17 @@ final class _FrameRows {
 
   /// The page the rows stand on, one value as it keys their picture.
   final FramePage page;
+
+  /// The plan it was laid by last, where something of it is drawn live
+  /// ([_FramePlan]) — in place of any before ([keeps]), and let go of with
+  /// this.
+  _FramePlan? get plan => _plan;
+  _FramePlan? _plan;
+
+  void keeps(_FramePlan? plan) {
+    _plan?.plan.free();
+    _plan = plan?..plan.goesWithThis();
+  }
 
   /// The coordinates whose token moved from [last] to [now]: one [now]
   /// holds under a different token (or newly), and one [now] no longer

@@ -1442,7 +1442,9 @@ GpuFloodPicture fillPictureOf(
 /// [run] reads of the canvas, where that is not of the world.
 ///
 /// 🚨ONE PLANNING: what a screen keeps ([EngineStackScreen._laid]) and what
-/// a fill reads ([fillPictureOf]) are the same rows by the same law.
+/// a fill reads ([fillPictureOf]) are the same rows by the same law
+/// ([_FramePlan.anew]) — a frame drawn live laid again over what moved,
+/// where that is all that did ([_FramePlan.again]).
 ///
 /// Throws [FrameKernelsToCome], nothing run, where the frame has an effect
 /// chain and the chains' kernels are not compiled yet.
@@ -1457,57 +1459,38 @@ T _planned<T>(
   Object? standing,
   Rect? reads,
 }) {
-  final pass = _FrameReading(frame._painter);
-  // A frame of nothing keeps one pixel of nothing: shown through any
-  // camera, it shows nothing.
-  final world = switch (pass.frameExtent()) {
-    final extent when extent.isEmpty => const Rect.fromLTWH(0, 0, 1, 1),
-    final extent => extent,
-  };
+  final rows = frame._painter;
+  final pass = _FrameReading(rows);
+  final on = (
+    composite: composite,
+    letters: letters,
+    maskOf: maskOf,
+    holds: holds,
+    reads: reads,
+  );
   final stages = FxPluginStages.recording;
   final ledger = EngineTileLedger.instance;
-  final paper = frame._painter.page.canvasSize.canvasRect;
-  final origins =
-      Map<CompositeNode<EngineRow>, CompositeNode<_PaintRow>>.identity();
   return ledger.held((hold) {
-    final plan = GpuPlan(composite.engine);
     Future<void>? done;
+    GpuPlan? again;
     try {
-      planCompositeTree(
-        plan,
-        [
-          ...mapCompositeLeaves<_PaintRow, EngineRow>(
-            pass._rootNodes,
-            (row) => pass._engineRowOf(row, maskOf, letters),
-            told: holds == null ? null : (node, to) => origins[to] = node,
-          ),
-          ...pass._marks(),
-        ],
-        hold: hold,
-        paper: paper,
-        // The world lies on the pasteboard in view, and moves on it as a hand
-        // draws: a chain runs over what of it that holds.
-        shows: reads == null
-            ? pass._visibleCanvasRect
-            : pass._visibleCanvasRect.expandToInclude(reads),
-        letters: letters,
-        holding: _holding(holds, composite.engine, pass, origins, paper),
-        plugins: stages == null
-            ? null
-            : (
-                steps: stages,
-                composite: composite,
-                ofThePensFrame: holds?.ofThePensFrame ?? false,
-              ),
-      );
+      again = stages == null ? rows.plan?.again(pass, on, hold) : null;
+      if (again == null) {
+        rows.keeps(_FramePlan.anew(pass, on, hold, stages));
+      }
+      final laid = rows.plan!;
+      final plan = again ?? laid.plan;
       // Not run while its chains' kernels are still to be compiled: the
       // run would compile them here, the app stopped meanwhile.
       FrameKernelsToCome.throwIfNamedBy(plan, composite);
-      final ran = run(ledger.pool, plan, world);
+      final ran = run(ledger.pool, plan, laid.world);
       done = doneOf?.call(ran);
       return ran;
     } finally {
-      plan.free();
+      again?.free();
+      if (stages != null || !(rows.plan?.isWorthKeeping ?? false)) {
+        rows.keeps(null);
+      }
       holds?.settleOnce(done, standing: standing);
     }
   });
@@ -1643,7 +1626,15 @@ extension on _FrameReading {
   /// each row it looks at, its pixels as it lays them keyed to what a check
   /// looks for, where the row lies, in the check's colour — on top of every
   /// row, as a check is read.
-  List<CompositeNode<EngineRow>> _marks() {
+  ///
+  /// Each told by [told], as every row is ([_FramePlan.anew]).
+  List<CompositeNode<EngineRow>> _marks(
+    EngineRow Function(
+      _PaintRow row,
+      EngineRow Function(_FrameReading pass) as,
+    )
+    told,
+  ) {
     final look = _painter.page.look;
     final marks = look?.marks ?? const <PixelMark>[];
     if (look == null || marks.isEmpty) {
@@ -1654,7 +1645,8 @@ extension on _FrameReading {
         if (node case CompositeLeaf(
           payload: final _SurfaceRow row,
         ) when _looksAt(look, row))
-          for (final mark in marks) CompositeLeaf(_markOf(row, mark)),
+          for (final mark in marks)
+            CompositeLeaf(told(row, (pass) => pass._markOf(row, mark))),
     ];
   }
 
