@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -31,11 +32,13 @@ import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/import/import_file_settings.dart' show MovieParts;
 import 'package:anicel/src/ui/import/import_file_table.dart';
 import 'package:anicel/src/ui/menu/opened_files_door.dart';
 import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/answered_drag_chip.dart';
+import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/ellipsis_text.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -47,6 +50,7 @@ import '../../helpers/import_rows.dart';
 import '../../helpers/placed_sound_conform.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
+import '../../helpers/stand_in_movie.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
 
@@ -641,8 +645,11 @@ void main() {
     Future<List<String>> said(WidgetTester tester) async {
       await settleAsync(
         tester,
+        // A sheet has none to wait for.
         () => table(tester).rows.every(
-          (row) => row.bundle != null || row.resolution.isNotEmpty,
+          (row) =>
+              !const {'.png', '.mov'}.contains(row.extension) ||
+              row.resolution.isNotEmpty,
         ),
         step: const Duration(milliseconds: 200),
       );
@@ -877,6 +884,58 @@ void main() {
       );
     });
 
+    testWidgets('and has room for four digits each way, in a cut of three, in '
+        'every language', (tester) async {
+      const page = CanvasSize(width: 9999, height: 9999);
+      ImportDialog.readFacts = (kind, path, hold) async =>
+          (size: page, pictures: 1, rate: null);
+      addTearDown(() => ImportDialog.readFacts = readMediaFacts);
+      ImportDialog.readSize = (path, hold) async => page;
+      addTearDown(() => ImportDialog.readSize = readPictureSize);
+      addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+      final handed = await folder(tester, 'c999', ['A1', 'A2']);
+      for (final language in AppLanguage.values) {
+        AppText.settings.value = AppLanguageSettings(programLanguage: language);
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, [handed], cuts: [cut('1')]);
+        await settle(tester);
+        final line = find.byKey(
+          ValueKey<String>('import-bundle-into-${bundleKey(tester, 0)}'),
+        );
+        expect(
+          tester.widget<EllipsisText>(line).data,
+          '${AppText.strings.imIntoNewCutOf('999')} · 9999×9999',
+        );
+        expect(
+          tester.renderObject<RenderParagraph>(line).didExceedMaxLines,
+          isFalse,
+          reason: language.name,
+        );
+      }
+    });
+
+    testWidgets('nor does a movie that brings its sound alone: it makes no '
+        'picture', (tester) async {
+      ImportDialog.readFacts = (kind, path, hold) async => (
+        size: path.contains('A1') ? wide : cel,
+        pictures: 1,
+        rate: null,
+      );
+      addTearDown(() => ImportDialog.readFacts = readMediaFacts);
+      final handed = await folder(tester, 'c012', ['BG']);
+      File('$handed/A1.mov').writeAsBytesSync(standInMovieBytes);
+      await open(tester, [handed], cuts: [cut('1')]);
+      String of(CanvasSize size) =>
+          '${strings.imIntoNewCutOf('12')} · ${size.width}×${size.height}';
+      expect(await said(tester), [of(wide)], reason: 'its picture, numbered');
+
+      table(tester).columns
+          .singleWhere((column) => column.id == 'option')
+          .onPick([rowKey(tester, 'A1')], MovieParts.sound);
+      await settle(tester);
+      expect(await said(tester), [of(cel)]);
+    });
+
     testWidgets('a picture switched off says nothing of it', (tester) async {
       final session = (await open(
         tester,
@@ -918,17 +977,18 @@ void main() {
             sizes: {'_BG': wide, 'A1': other, 'A2': other},
           ),
         ],
-        cuts: [cut('1'), cut('2')],
-        spot: const NewCutSpot(index: 1, leadingGapFrames: 0),
+        cuts: [cut('1'), cut('2'), cut('3')],
+        spot: const NewCutSpot(index: 2, leadingGapFrames: 0),
       )).session;
       await import(tester);
       expect(
         [for (final MapEntry(:key, :value) in cutsOf(session).entries) (key, value.$1)],
         [
           ('1', const CanvasSize(width: 8, height: 8)),
+          ('2', const CanvasSize(width: 8, height: 8)),
           ('12', cel),
           ('13', other),
-          ('2', const CanvasSize(width: 8, height: 8)),
+          ('3', const CanvasSize(width: 8, height: 8)),
         ],
       );
     });
@@ -1278,6 +1338,19 @@ void main() {
     );
     final scrolled = tester.widget<ListView>(list).controller!;
     expect(scrolled.position.maxScrollExtent, greaterThan(0));
+    final bar = tester.widget<AppScrollbar>(
+      find.descendant(
+        of: find.byType(ImportFileTable),
+        matching: find.byWidgetPredicate(
+          (it) => it is AppScrollbar && it.axis == Axis.vertical,
+        ),
+      ),
+    );
+    expect(
+      bar.contentExtent - bar.viewportExtent,
+      scrolled.position.maxScrollExtent,
+      reason: 'the bar\'s end is the list\'s',
+    );
     scrolled.jumpTo(scrolled.position.maxScrollExtent);
     await tester.pump();
 
