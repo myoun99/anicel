@@ -477,6 +477,7 @@ void main() {
     'cameraLookLabel': (s) => s.cameraLookLabel,
     'cameraLookSmooth': (s) => s.cameraLookSmooth,
     'cameraLookFitted': (s) => s.cameraLookFitted,
+    'canvasScrollbarsLabel': (s) => s.canvasScrollbarsLabel,
     'accent1Help': (s) => s.accent1Help,
     'sheetFormatTitle': (s) => s.sheetFormatTitle,
     'sheetFieldTitle': (s) => s.sheetFieldTitle,

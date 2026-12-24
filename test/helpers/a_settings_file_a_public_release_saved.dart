@@ -155,6 +155,7 @@ const settingsWithNoSample = {
   'audio_sync_settings.json',
   'camera_look_settings.json',
   'camera_path_settings.json',
+  'canvas_scrollbar_settings.json',
   'frame_count_settings.json',
   'frame_grid_settings.json',
   'fx_path_settings.json',

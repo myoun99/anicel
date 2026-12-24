@@ -51,6 +51,7 @@ import '../services/persistence/save_failure.dart' show SaveFailure;
 import '../services/persistence/photo_picker.dart' show PhotoPicker;
 import '../services/persistence/app_accent_settings_store.dart';
 import '../services/persistence/app_camera_path_settings_store.dart';
+import '../services/persistence/app_canvas_scrollbar_settings_store.dart';
 import '../services/persistence/app_frame_count_settings_store.dart';
 import '../services/persistence/app_camera_look_settings_store.dart';
 import '../services/persistence/app_frame_grid_settings_store.dart';
@@ -366,6 +367,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     onionSkinSettingsStore: _unlessTesting(AppOnionSkinSettingsStore.new),
     frameGridSettingsStore: _unlessTesting(AppFrameGridSettingsStore.new),
     cameraLookSettingsStore: _unlessTesting(AppCameraLookSettingsStore.new),
+    canvasScrollbarSettingsStore: _unlessTesting(
+      AppCanvasScrollbarSettingsStore.new,
+    ),
     frameCountSettingsStore: _unlessTesting(AppFrameCountSettingsStore.new),
     cameraPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.new),
     fxPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.ofFx),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/app_accents.dart';
 import '../../models/app_camera_look_settings.dart';
+import '../../models/app_canvas_scrollbar_settings.dart';
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/app_input_settings.dart';
 import '../../models/inbetween_mark.dart';
@@ -20,8 +21,9 @@ import 'accent_settings_dialog.dart';
 /// Preferences ▸ Display: the interface scale (R11), the palette (I-143),
 /// the accent colour, the cursor the drawing tools wear (I-54), whether the
 /// frame lines cross a block's paper (유저 2026-09-24), which mark a block
-/// with no name wears (F-489), and how a picture shot through the camera
-/// lands (F-652-Q2) — each a row of the one shape ([SettingsRow]).
+/// with no name wears (F-489), how a picture shot through the camera lands
+/// (F-652-Q2), and whether the canvas wears its scroll bars (유저
+/// 2026-12-24) — each a row of the one shape ([SettingsRow]).
 ///
 /// A LADDER, not a slider (유저 확정 2026-08-21: "배율을 사다리로"). The
 /// stops are [AppUiScale.ladder]'s — a continuous control would multiply
@@ -56,6 +58,7 @@ class DisplaySettingsSection extends StatelessWidget {
           builder: (context, grid, _) => _frameGridRows(grid),
         ),
         CameraLookRow(session: session),
+        CanvasScrollbarsRow(session: session),
       ],
     );
   }
@@ -123,6 +126,27 @@ class CameraLookRow extends StatelessWidget {
     PictureLanding.fitted => AppText.strings.cameraLookFitted,
     PictureLanding.smooth => AppText.strings.cameraLookSmooth,
   };
+}
+
+/// Whether the canvas wears its scroll bars ([AppCanvasScrollbarSettings]).
+class CanvasScrollbarsRow extends StatelessWidget {
+  const CanvasScrollbarsRow({super.key, required this.session});
+
+  final EditorSessionManager session;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<AppCanvasScrollbarSettings>(
+        valueListenable: AppCanvasScrollbarSettings.settings,
+        builder: (context, bars, _) => SettingsSwitchRow(
+          tileKey: const ValueKey<String>('settings-canvas-scrollbars'),
+          label: AppText.strings.canvasScrollbarsLabel,
+          value: bars.shown,
+          onChanged: (shown) => session.appSettings.setCanvasScrollbarSettings(
+            bars.copyWith(shown: shown),
+          ),
+        ),
+      );
 }
 
 /// The interface scale's row (R11): [AppUiScale.ladder] as a list. Here

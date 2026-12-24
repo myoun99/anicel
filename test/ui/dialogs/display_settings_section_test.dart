@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_accents.dart';
+import 'package:anicel/src/models/app_canvas_scrollbar_settings.dart';
 import 'package:anicel/src/models/app_frame_grid_settings.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/inbetween_mark.dart';
@@ -179,6 +180,33 @@ void main() {
       await tester.pump();
       expect(shown(tester), isTrue);
     });
+  });
+
+  // 🗣️the-canvas-scrollbars-can-be-hidden (유저 2026-12-24).
+  testWidgets('the canvas\'s scroll bars are a switch in this section, ON by '
+      'default: a press flips the live setting, and a second one puts it '
+      'back', (tester) async {
+    final row = find.byKey(const ValueKey<String>('settings-canvas-scrollbars'));
+    bool shown() => AppCanvasScrollbarSettings.settings.value.shown;
+    addTearDown(
+      () => AppCanvasScrollbarSettings.settings.value =
+          const AppCanvasScrollbarSettings(),
+    );
+    await pump(tester);
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.text(AppText.strings.canvasScrollbarsLabel),
+      ),
+      findsOneWidget,
+    );
+    final ring = find.descendant(of: row, matching: find.byType(BooleanDot));
+    for (final expected in [true, false, true]) {
+      expect(shown(), expected);
+      expect(tester.widget<BooleanDot>(ring).value, expected);
+      await tester.pressRingIn(row);
+      await tester.pump();
+    }
   });
 
   // 🗣️I-54 (유저 2026-09-30): 「브러시커서, 펜 커서 …, 십자커서 이렇게 세개」 —

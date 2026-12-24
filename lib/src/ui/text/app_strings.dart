@@ -1072,6 +1072,10 @@ enum AppStrings {
   /// name is the app's own in each table (摄影机, as `cameraPath`).
   String get cameraLookLabel => _s('cameraLookLabel');
   String get cameraLookSmooth => _s('cameraLookSmooth');
+
+  /// The switch that lays the canvas's scroll bars or not — Clip Studio
+  /// Paint's スクロールバー, said of the canvas: the timeline's stay.
+  String get canvasScrollbarsLabel => _s('canvasScrollbarsLabel');
   String get cameraLookFitted => _s('cameraLookFitted');
 
   // --- Accent colours ---
@@ -3729,6 +3733,7 @@ enum AppStrings {
     'cursorHandLeft': 'Left-handed',
     'cameraLookLabel': 'Camera quality',
     'cameraLookSmooth': 'Best',
+    'canvasScrollbarsLabel': 'Canvas scroll bars',
     'cameraLookFitted': 'Draft',
     'accent1Help': 'Selection, playhead, active toggles.',
     'sheetFormatTitle': 'Sheet format',
@@ -5684,6 +5689,7 @@ enum AppStrings {
     'cursorHandLeft': '左利き',
     'cameraLookLabel': 'カメラ画質',
     'cameraLookSmooth': '最高',
+    'canvasScrollbarsLabel': 'カンバスのスクロールバー',
     'cameraLookFitted': 'ドラフト',
     'accent1Help': '選択・再生ヘッド・オンの状態に使われます。',
     'sheetFormatTitle': 'シート書式',
@@ -8483,6 +8489,7 @@ enum AppStrings {
     'cursorHandLeft': '왼손잡이',
     'cameraLookLabel': '카메라 품질',
     'cameraLookSmooth': '최고',
+    'canvasScrollbarsLabel': '캔버스 스크롤바',
     'cameraLookFitted': '초안',
     'accent1Help': '선택·플레이헤드·켜진 토글에 쓰입니다.',
     'sheetFormatTitle': '타임시트 서식',
@@ -13595,6 +13602,7 @@ enum AppStrings {
     'cursorHandLeft': 'Gaucher',
     'cameraLookLabel': 'Qualité caméra',
     'cameraLookSmooth': 'Optimale',
+    'canvasScrollbarsLabel': 'Barres de défilement du canevas',
     'cameraLookFitted': 'Ébauche',
     'mediaRelinkScanning': 'Lecture du dossier…',
     'openProgressRunning': 'Ouverture…',
@@ -16279,6 +16287,7 @@ enum AppStrings {
     'cursorHandLeft': '左手',
     'cameraLookLabel': '摄影机品质',
     'cameraLookSmooth': '最佳',
+    'canvasScrollbarsLabel': '画布滚动条',
     'cameraLookFitted': '草图',
     'mediaRelinkScanning': '正在读取该文件夹…',
     'openProgressRunning': '正在打开…',
@@ -18924,6 +18933,7 @@ enum AppStrings {
     'cursorHandLeft': '左手',
     'cameraLookLabel': '攝影機品質',
     'cameraLookSmooth': '最佳',
+    'canvasScrollbarsLabel': '畫布捲軸',
     'cameraLookFitted': '草圖',
     'mediaRelinkScanning': '正在讀取該資料夾…',
     'openProgressRunning': '正在開啟…',
