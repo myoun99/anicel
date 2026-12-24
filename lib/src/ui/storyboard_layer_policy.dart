@@ -234,15 +234,39 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
       : storyboardConteStart(base.timeline) + fromCutStart;
 }
 
-/// A cut's row at [seat] and its blocks counted in the CONTE's frames —
-/// 0 at the cut's start on the track; null where the cut holds no row
-/// there, or nothing of it to show. Read off the cut's [laying] alone.
-({Layer row, Map<int, TimelineExposure> blocks})? _conteCellsOf(
-  _ConteLaying laying,
+/// A cut's row at a seat and its blocks counted in the CONTE's frames — 0
+/// at the cut's start on the track.
+typedef _ConteCells = ({Layer row, Map<int, TimelineExposure> blocks});
+
+/// The cells of a cut's row at [seat] ([_conteCellsReadOff]), read once for
+/// a conte group and a length: where the cut stands on the track moves none
+/// of them, and a write hands on the group of every cut it left alone.
+///
+/// ↩️A film's row is laid anew when any cut of it changed, and it read the
+/// cells of every cut again (검증/서피스, 2026-12-24: 11–14 of a cut hand's
+/// ~230 ms at 1500 cuts, card a-cut-hand-still-walks-every-cut-of-a-long-
+/// film).
+_ConteCells? _conteCellsOf(_ConteLaying laying, int seat) => _conteCells
+    .putIfAbsent(seat, () => SignedMemo("a conte row's cells"))
+    .resolve(
+      laying.group,
+      laying.duration,
+      () => _conteCellsReadOff(laying.group, laying.duration, seat),
+    );
+
+/// [_conteCellsOf]'s memo for each seat, as [_conteRowsShown] keeps its own.
+final Map<int, SignedMemo<int, _ConteCells?>> _conteCells = {};
+
+/// The cells of the row at [seat] of a cut [duration] frames long, read off
+/// its conte [group]; null where the cut holds no row there, or nothing of
+/// it to show.
+_ConteCells? _conteCellsReadOff(
+  List<ConteSeat> group,
+  int duration,
   int seat,
 ) {
   // The cut's conte — its group's base ([storyboardLayerForCut]).
-  final base = conteRowAtSeatOf(laying.group, 0);
+  final base = conteRowAtSeatOf(group, 0);
   if (base == null) {
     return null;
   }
@@ -250,7 +274,7 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
   if (seat == 0) {
     final tiled = storyboardTimelineFilledToCover(
       timeline: base.timeline,
-      cutDuration: laying.duration,
+      cutDuration: duration,
       conteStart: conteStart,
     );
     return tiled == null
@@ -264,7 +288,7 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
             },
           );
   }
-  final row = conteRowAtSeatOf(laying.group, seat);
+  final row = conteRowAtSeatOf(group, seat);
   if (row == null) {
     return null;
   }
@@ -282,7 +306,7 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
   // blocks, so no order of these rows lays another row (🔬11-22: handed
   // top row first, every pin of the row stays green — an equivalent
   // mutant, not a missing pin).
-  final layers = [for (final seated in laying.group.reversed) seated.row];
+  final layers = [for (final seated in group.reversed) seated.row];
   final shown = row.kind.groupsLayers
       ? folderBandOf(row, layers.subtreeMembersOf(row.id))
       : attachedRowAsShown(row, layers);
@@ -291,7 +315,7 @@ int? conteOwnFrameAt(Cut cut, int fromCutStart) {
     blocks: captureTimelineRun(
       timeline: shown.timeline,
       index: conteStart,
-      count: laying.duration,
+      count: duration,
     ).exposures,
   );
 }

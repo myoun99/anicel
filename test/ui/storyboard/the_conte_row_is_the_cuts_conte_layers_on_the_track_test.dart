@@ -1,3 +1,5 @@
+import 'dart:collection' show SplayTreeMap;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
@@ -121,6 +123,32 @@ void main() {
       expect(row.kind, LayerKind.storyboard);
     });
 
+    // 🔬a-cut-hand-still-walks-every-cut-of-a-long-film (검증/서피스,
+    // 2026-12-24): a film's row laid anew read the cells of every cut again.
+    test('🚨laid anew for one cut, the row has that cut\'s cells read and no '
+        'other\'s — each at the place it stands', () {
+      final reads = <String>[];
+      final cuts = [
+        for (final id in ['a', 'b', 'c'])
+          cut(
+            id,
+            10,
+            conteLayer: _ReadLayer(conte(id, {0: block('${id}1', 10)}), reads),
+          ),
+      ];
+      trackConteRowShown(trackId, entriesOf(cuts));
+      expect(reads, containsAll(['a', 'b', 'c']), reason: '⛔CONTROL');
+      reads.clear();
+
+      final row = trackConteRowShown(
+        trackId,
+        entriesOf([cuts.first, cuts[1].copyWith(leadingGapFrames: 5), cuts.last]),
+      );
+
+      expect(blocksOf(row), {0: ('a1', 10), 15: ('b1', 10), 25: ('c1', 10)});
+      expect(reads.toSet(), {'b'}, reason: 'a and c are the cuts they were');
+    });
+
     test('🚨laid alike, it is the same row — what draws it knows it by '
         'identity (I-57)', () {
       final a = cut('a', 10, conteLayer: conte('a', {0: block('a1', 10)}));
@@ -238,6 +266,52 @@ void main() {
 
       expect(again, isNot(same(row)));
       expect(blocksOf(again), {0: ('o1', 7)});
+    });
+
+    test('each row of one conte lays its own blocks, and the same cut laid '
+        'to another length its blocks to that', () {
+      final held = cut('a', 10, conteLayer: conte('a', {0: block('a1', 10)}));
+      final a = held.copyWith(
+        layers: [
+          ...held.layers,
+          Layer(
+            id: const LayerId('over'),
+            name: 'Over',
+            kind: LayerKind.animation,
+            attachedToLayerId: const LayerId('sb-a'),
+            attachedPlacement: AttachedPlacement.above,
+            attachedMode: AttachedMode.free,
+            frames: [Frame(id: const FrameId('o1'), duration: 1)],
+            timeline: {0: block('o1', 10)},
+          ),
+        ],
+      );
+      final [laid] = entriesOf([a]);
+      // A drag in flight: the cut is what it was, its length on the track not.
+      final shorter = StoryboardTimelineLayoutEntry(
+        trackId: laid.trackId,
+        cutId: laid.cutId,
+        trackIndex: laid.trackIndex,
+        cutIndex: laid.cutIndex,
+        startFrame: 0,
+        endFrame: 6,
+        duration: 6,
+        cut: a,
+      );
+
+      for (final (entry, length) in [(laid, 10), (shorter, 6), (laid, 10)]) {
+        expect(
+          [
+            for (final seat in [0, 1])
+              blocksOf(trackConteRowShown(trackId, [entry], seat: seat)),
+          ],
+          [
+            {0: ('a1', length)},
+            {0: ('o1', length)},
+          ],
+          reason: 'laid $length frames long',
+        );
+      }
     });
 
     test('a cut with no conte layer, and a gap, hold nothing', () {
@@ -597,4 +671,25 @@ void main() {
       reason: 'CONTROL: with no viewport to window by, both are laid',
     );
   });
+
+}
+
+/// [of] as a row that notes each time its blocks are read, by its cut.
+class _ReadLayer extends Layer {
+  _ReadLayer(Layer of, this._reads)
+    : super(
+        id: of.id,
+        name: of.name,
+        kind: of.kind,
+        frames: of.frames,
+        timeline: of.timeline,
+      );
+
+  final List<String> _reads;
+
+  @override
+  SplayTreeMap<int, TimelineExposure> get timeline {
+    _reads.add(id.value.split('-').last);
+    return super.timeline;
+  }
 }
