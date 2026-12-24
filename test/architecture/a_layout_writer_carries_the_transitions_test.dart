@@ -16,8 +16,8 @@ import '../helpers/dart_sources.dart';
 /// ⚠️It reads the repository's layout verbs, and the ONE INSERTION's two
 /// writes on a project (`projectWithCutInserted` · `projectWithCutTakenOut`)
 /// — since 2026-10-08 a new cut goes in by one `updateProject`, the linked
-/// cut's command with it, so the insertion and that command are seen by
-/// those two names. A command that writes the layout some OTHER way inside
+/// cut's command with it, and since 2026-12-24 a deleted one goes out by
+/// one, so those commands are seen by those two names. A command that writes the layout some OTHER way inside
 /// an `updateProject` is not seen here;
 /// `a_layout_command_carries_the_transitions_test` drives the ones there
 /// are.
@@ -51,9 +51,10 @@ void main() {
       containsAll(<Matcher>[
         endsWith('lib/src/services/commands/cut_insertion.dart'),
         endsWith('lib/src/services/commands/create_linked_cut_command.dart'),
+        endsWith('lib/src/services/commands/delete_cut_command.dart'),
       ]),
-      reason: 'the insertion and the linked cut are writers by NAME — a '
-          'count would not say which ones it lost',
+      reason: 'the insertion, the linked cut and the delete are writers by '
+          'NAME — a count would not say which ones it lost',
     );
     expect(
       bare,
@@ -69,7 +70,7 @@ void main() {
 /// A write that changes where cuts stand on a track: a repository verb, or
 /// one of the insertion's two writes on a project.
 final _layoutWrite = RegExp(
-  r'\b_?repository\.(insertCut|removeCut|setCutOrder|reorderCut|'
+  r'\b_?repository\.(setCutOrder|reorderCut|'
   r'updateCutDuration|updateCutLeadingGap|addCut)\(|'
   r'\bprojectWithCut(Inserted|TakenOut)\(',
 );

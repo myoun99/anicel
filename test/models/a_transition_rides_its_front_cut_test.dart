@@ -129,4 +129,51 @@ void main() {
       isTrue,
     );
   });
+
+  // 🔬a-cut-hand-still-walks-every-cut-of-a-long-film (2026-12-24): each
+  // deleted cut laid out both sides' cuts to carry a row that held nothing.
+  test('🚨a row that holds no transition is handed back, and no cut is '
+      'asked where it stands', () {
+    final asked = <String>[];
+    final bare = track([
+      _AskedCut('a', asked),
+      _AskedCut('b', asked),
+    ], spans: const {});
+    asked.clear();
+
+    expect(
+      transitionRowFollowingItsCuts(
+        before: bare,
+        after: bare.copyWith(cuts: [bare.cuts.last]),
+      ),
+      same(bare.transitionLayer),
+    );
+    expect(asked, isEmpty);
+
+    transitionRowFollowingItsCuts(
+      before: track(bare.cuts),
+      after: track(bare.cuts),
+    );
+    expect(asked, isNotEmpty, reason: '⛔CONTROL: a row with one asks');
+  });
+}
+
+/// A cut that notes each time its length is asked for.
+class _AskedCut extends Cut {
+  _AskedCut(String id, this._asked)
+    : super(
+        id: CutId(id),
+        name: id,
+        duration: 24,
+        canvasSize: const CanvasSize(width: 64, height: 36),
+        layers: const [],
+      );
+
+  final List<String> _asked;
+
+  @override
+  int get duration {
+    _asked.add(name);
+    return super.duration;
+  }
 }

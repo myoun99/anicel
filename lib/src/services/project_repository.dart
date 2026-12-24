@@ -298,8 +298,8 @@ class ProjectRepository {
   // leaves the source untouched). These helpers ARE that name for the
   // ordinary case — they do not replace the editor. A mutation that needs
   // a different message, or that must report WHAT it removed, still calls
-  // the editor itself: [removeCut], [reorderCut] and [deleteLayer] each
-  // do, and each says why where it does it.
+  // the editor itself: [reorderCut] and [deleteLayer] each do, and each
+  // says why where it does it.
 
   /// What one entity kind is called in that message, and the editor that
   /// finds it — the only two things the four kinds differed in.
@@ -667,27 +667,16 @@ class ProjectRepository {
     });
   }
 
+  /// [cut] after [trackId]'s last one.
   void addCut({required TrackId trackId, required Cut cut}) {
-    insertCut(trackId: trackId, cut: cut);
-  }
-
-  void insertCut({required TrackId trackId, required Cut cut, int? index}) {
     // A cut built elsewhere — an importer's plan, a duplicate — arrives
     // with run-edge SPECS and no ghosts; the write settles them where it
     // lands (invariant 5 of [_normalized]).
-    _mutate(_track, trackId, (track) {
-      // ⛔NOT [insertedAt]. That law CLAMPS, which is right for a row
-      // landing in a layer list; a cut index past the end is a caller
-      // that computed a position from a stale track, and the throw is
-      // pinned by "throws when inserting a cut at an out-of-range index".
-      final cuts = [...track.cuts];
-      if (index == null) {
-        cuts.add(cut);
-      } else {
-        cuts.insert(index, cut);
-      }
-      return track.copyWith(cuts: cuts);
-    });
+    _mutate(
+      _track,
+      trackId,
+      (track) => track.copyWith(cuts: [...track.cuts, cut]),
+    );
   }
 
   void reorderCut({
@@ -726,21 +715,6 @@ class ProjectRepository {
         ),
       );
     });
-  }
-
-  /// ⚠️Not [_mutate] with [_cut]: this REMOVES, so there is nothing to hand
-  /// an update — and the caller needs the cut BACK, to undo with.
-  Cut removeCut({required CutId cutId}) {
-    Cut? removedCut;
-    updateProject((project) {
-      final without = removeCutAnywhere(project, cutId);
-      removedCut = without.removed;
-      if (removedCut == null) {
-        throw StateError('Cut not found: $cutId');
-      }
-      return without.project;
-    });
-    return removedCut!;
   }
 
   void renameCut({required CutId cutId, required String name}) {

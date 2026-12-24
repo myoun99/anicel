@@ -9,6 +9,8 @@ import '../brush_frame_store.dart';
 import '../command.dart';
 import '../project_lookup.dart';
 import '../project_repository.dart';
+import '../project_tree_editor.dart';
+import 'cut_insertion.dart' show projectWithCutTakenOut;
 import 'transitions_ride_the_cuts.dart';
 
 class DeleteCutCommand implements Command {
@@ -96,27 +98,28 @@ class DeleteCutCommand implements Command {
       brushFrameStore?.rekeyFrames(_rekeys);
     }
     moveSheetInk(sheetInkStores, _inkMoves);
-    repository.updateProject(
-      (current) => current.copyWith(linkRegistry: swept.registry),
-    );
-    _deletedCut = repository.removeCut(cutId: cutId);
-
-    // ⑱: the removal itself is a list operation, so the frames the cut held
-    // have to be handed to something or every cut after it slides earlier.
-    if (absorbedByCutId != null && hole.frames > 0) {
-      repository.updateCutLeadingGap(
-        cutId: absorbedByCutId,
-        leadingGapFrames: _absorbedGapBefore! + hole.frames,
+    _deletedCut = location.cut;
+    // ONE write, as a cut goes in ([CutInsertion]). ↩️It was four, and
+    // every write settles the whole project — between the removal and the
+    // gap, with every cut after this one standing earlier.
+    repository.updateProject((current) {
+      final left = projectWithCutTakenOut(
+        current.copyWith(linkRegistry: swept.registry),
+        cutId: cutId,
+        // ⑱: the removal itself is a list operation, so the frames the cut
+        // held have to be handed to something or every cut after it slides
+        // earlier.
+        gaps: {?absorbedByCutId: (_absorbedGapBefore ?? 0) + hole.frames},
       );
-    }
-    // …and the movie's END LINE does not move either — one rule for the
-    // last cut of a track, the last track, and neither.
-    repository.updateTrailingFrames(
-      trailingFramesHoldingTheEnd(
-        before: project,
-        after: repository.requireProject(),
-      ),
-    );
+      // …and the movie's END LINE does not move either — one rule for the
+      // last cut of a track, the last track, and neither.
+      return left.copyWith(
+        trailingFrames: trailingFramesHoldingTheEnd(
+          before: project,
+          after: left,
+        ),
+      );
+    });
 
     if (!isDeletingActiveCut) {
       _hasExecuted = true;
@@ -148,36 +151,33 @@ class DeleteCutCommand implements Command {
       throw StateError('Command has not been executed.');
     }
 
-    repository.insertCut(
-      trackId: originalTrackId,
-      cut: deletedCut,
-      index: originalIndex,
-    );
-    // ⑱ backwards: the neighbour gives the hole back and the movie's tail
-    // returns to what it was.
-    final absorbedByCutId = _absorbedByCutId;
-    if (absorbedByCutId != null) {
-      repository.updateCutLeadingGap(
-        cutId: absorbedByCutId,
-        leadingGapFrames: _absorbedGapBefore!,
-      );
-    }
-    final trailingFramesBefore = _trailingFramesBefore;
-    if (trailingFramesBefore != null) {
-      repository.updateProject(
-        (current) => current.copyWith(trailingFrames: trailingFramesBefore),
-      );
-    }
     if (_rekeys.isNotEmpty) {
       brushFrameStore?.rekeyFrames([
         for (final (from, to) in _rekeys) (to, from),
       ]);
     }
     moveSheetInk(sheetInkStores, sheetInkMovesBack(_inkMoves));
-    final registryBefore = _registryBefore;
-    if (registryBefore != null) {
-      repository.restoreLinkRegistry(registryBefore);
-    }
+    // ⑱ backwards, in one write as it went: the cut back where it stood,
+    // the neighbour giving the hole back, the movie's tail and the link
+    // table as they were.
+    repository.updateProject(
+      (current) => updateTrackById(
+        current,
+        originalTrackId,
+        (track) => track.copyWith(
+          cuts: [
+            for (final cut in track.cuts)
+              if (cut.id == _absorbedByCutId)
+                cut.copyWith(leadingGapFrames: _absorbedGapBefore)
+              else
+                cut,
+          ]..insert(originalIndex, deletedCut),
+        ),
+      )!.copyWith(
+        trailingFrames: _trailingFramesBefore,
+        linkRegistry: _registryBefore,
+      ),
+    );
     editingSession.setActiveCutId(previousActiveCutId);
   }
 }

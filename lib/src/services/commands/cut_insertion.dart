@@ -3,6 +3,7 @@ import '../../models/cut_id.dart';
 import '../../models/project.dart';
 import '../../models/track_camera_head.dart' show cutJoiningWithCameraHead;
 import '../../models/track_id.dart';
+import '../editing/cut_deletion_helpers.dart' show cutDeletionHoleFor;
 import '../editing/cut_insertion_room.dart';
 import '../project_repository.dart';
 import '../project_tree_editor.dart';
@@ -125,7 +126,10 @@ typedef CutSlot = ({TrackId trackId, int? index});
   );
 }
 
-/// The way back: [cutId] out of [project], and the room handed back.
+/// The way out: [cutId] out of [project], and the cuts after it standing
+/// off the ones before them by [gaps] — for a cut put in and taken back,
+/// what [projectWithCutInserted] recorded; for one deleted, the hole it
+/// leaves ([cutDeletionHoleFor]).
 ///
 /// ⛔Back to the RECORDED numbers rather than gap+footprint: a follower may
 /// have had less room than the cut took, and adding the footprint back
@@ -133,14 +137,14 @@ typedef CutSlot = ({TrackId trackId, int? index});
 Project projectWithCutTakenOut(
   Project project, {
   required CutId cutId,
-  required Map<CutId, int> gapsBefore,
+  required Map<CutId, int> gaps,
 }) {
   final without = removeCutAnywhere(project, cutId);
   if (without.removed == null) {
     throw StateError('Cut not found: $cutId');
   }
   var next = without.project;
-  for (final MapEntry(key: followerId, value: gap) in gapsBefore.entries) {
+  for (final MapEntry(key: followerId, value: gap) in gaps.entries) {
     next =
         updateCutAnywhere(
           next,
@@ -156,7 +160,7 @@ Project projectWithCutTakenOut(
 /// taken back out exactly as it went in.
 ///
 /// ⛔ONE insertion for every new cut. Create Cut made room for its cut this
-/// way while an import appended with a bare `insertCut`: harmless while an
+/// way while an import appended with a bare insert: harmless while an
 /// import could only append (no cut follows it), wrong the moment a drop
 /// puts a new cut at a frame (storyboard-drop-follows-the-timeline-law).
 ///
@@ -239,7 +243,7 @@ final class CutInsertion {
     (project) => projectWithCutTakenOut(
       project,
       cutId: cut.id,
-      gapsBefore: _gapsBefore,
+      gaps: _gapsBefore,
     ),
   );
 

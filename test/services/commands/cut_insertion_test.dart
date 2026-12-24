@@ -82,7 +82,7 @@ void main() {
     final back = projectWithCutTakenOut(
       inserted.project,
       cutId: const CutId('new'),
-      gapsBefore: inserted.gapsBefore,
+      gaps: inserted.gapsBefore,
     );
 
     expect(laidOut(back), [('a', 0), ('b', 4)]);
@@ -122,7 +122,7 @@ void main() {
     final back = projectWithCutTakenOut(
       inserted.project,
       cutId: const CutId('new'),
-      gapsBefore: inserted.gapsBefore,
+      gaps: inserted.gapsBefore,
     );
     expect(laidOut(back), [('a', 0), ('b', 4)]);
   });
@@ -145,7 +145,7 @@ void main() {
       () => projectWithCutTakenOut(
         film.project,
         cutId: const CutId('never-put-in'),
-        gapsBefore: const {},
+        gaps: const {},
       ),
       throwsStateError,
     );

@@ -6,8 +6,9 @@
 /// index past the end lands at the end in all three — a row arriving
 /// from a stale count still lands rather than half-applying.
 ///
-/// ⚠️A CUT insert is NOT this law: [ProjectRepository.insertCut] throws
-/// on an out-of-range index on purpose, and says so at its own site.
+/// ⚠️A CUT insert is NOT this law: a cut's index past the end is a caller
+/// that worked out a place from a stale track, and it throws
+/// (`projectWithCutInserted`, `DeleteCutCommand`'s undo).
 List<T> insertedAt<T>(List<T> items, T item, int? index) {
   final next = [...items];
   if (index == null) {
