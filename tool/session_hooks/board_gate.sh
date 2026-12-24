@@ -93,8 +93,28 @@ REPO="myoun99/anicel"
 #
 # 🚨백그라운드로 띄운다: 재컴파일은 10초쯤 걸리고, 턴이 그걸 기다릴
 # 이유가 없다.
-("$HERE/board_up.sh" "$MEM" >/dev/null 2>&1 &)
+if [ -z "${BOARD_GATE_INSIDE:-}" ]; then
+  ("$HERE/board_up.sh" "$MEM" >/dev/null 2>&1 &)
 
+  # 🚨A GATE THAT DID NOT FINISH SAYS SO (관제 2026-12-25). Claude Code ends a
+  # hook at its timeout (install.dart: 40 s) without a word, and a turn that
+  # was not looked at reads exactly like one with nothing wrong. ⇒ All that
+  # follows runs inside a limit of its own, short of that one, and whatever
+  # ends it but its own last line — the limit, an unset name — is said to
+  # the person and kept in .board_gate.log. ⛔Said, not a block: on a machine
+  # that busy the next turn's end would be held by the same thing.
+  # `BOARD_GATE_LIMIT` is board_gate_test.sh's.
+  limit="${BOARD_GATE_LIMIT:-33}"
+  BOARD_GATE_INSIDE=yes timeout "$limit" bash "$HERE/board_gate.sh" "$@"
+  ended=$?
+  if [ "$ended" -ne 0 ]; then
+    why="exit $ended"
+    [ "$ended" -eq 124 ] && why="${limit}초 안에 끝나지 않음"
+    printf '%(%F %T)T board_gate: %s\n' -1 "$why" >> "$MEM/.board_gate.log"
+    say_aside "🚨턴 끝의 보드 검사가 끝까지 돌지 못했습니다 ($why) — 이번 턴의 보드와 PR 은 검사되지 않았습니다."
+  fi
+  exit 0
+fi
 
 # --- 답할 수 없는 결정 카드가 남았나 --------------------------------------
 # 🚨2026-08-26, 유저: 「지금 답할것 질문이 자세하게 안써있고 **대답칸도 없어서**

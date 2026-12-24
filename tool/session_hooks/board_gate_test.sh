@@ -38,7 +38,9 @@ printf '#!/usr/bin/env bash\ntouch "$1/.board-up-was-called"\n' > "$STAGE/board_
 cat > "$TMP/gh/gh" <<'GH'
 #!/usr/bin/env bash
 dir="$(dirname "$0")"
+printf '%s\n' "$*" > "$dir/asked.last"
 [ -f "$dir/fails" ] && exit 1
+[ -f "$dir/hangs" ] && sleep 20
 case "$*" in
   *statusCheckRollup*mergeStateStatus*) cat "$dir/open.tsv" 2>/dev/null ;;
   *mergedAt*) cat "$dir/merged.tsv" 2>/dev/null ;;
@@ -167,6 +169,10 @@ chk "카드 없는 착지는 둘뿐 — 칸으로 · 글로 적힌 것, 1분 전
   "$(gate "$landings" stub | sed -e 's/.*카드가 없는 PR:\\n//' -e 's/\\n\\n출구는.*//')" \
   '#53 Its number is the start of another\n#5 Short'
 : > "$TMP/gh/merged.tsv"; : > "$landings/.gate-ack"
+twice="$(board twice "$done_card" "$landed" '{"kind":"meta","landedSince":"2026-02-03T04:05:06Z"}')"
+gate "$twice" stub > /dev/null
+chk "기준이 두 번 적혔으면 마지막 것부터의 착지를 묻는다" \
+  "$(grep -o 'mergedAt > "[^"]*"' "$TMP/gh/asked.last")" 'mergedAt > "2026-02-03T04:05:06Z"'
 
 # --- a gh that does not answer: the board's half is said all the same --------
 touch "$TMP/gh/fails"
@@ -174,6 +180,22 @@ out="$(gate "$dirty" stub)"
 chk "🚨불평 · gh 가 답하지 않음 → 읽히는 막음"     "$(readable "$out")" "yes"
 chk "깨끗한 보드 · gh 가 답하지 않음 → 조용"       "$(gate "$landings" stub)" ""
 rm -f "$TMP/gh/fails"
+
+# --- 🚨a gate that does not finish says so, and is no block ------------------
+touch "$TMP/gh/hangs"
+from=$SECONDS
+out="$(BOARD_GATE_LIMIT=2 gate "$dirty" stub)"
+chk "제한을 넘기면 → 막지 않고 사람에게 한 줄"     "$out" \
+  '{"systemMessage":"🚨턴 끝의 보드 검사가 끝까지 돌지 못했습니다 (2초 안에 끝나지 않음) — 이번 턴의 보드와 PR 은 검사되지 않았습니다."}'
+chk "매달린 것을 기다리지 않는다"                 "$([ $((SECONDS - from)) -lt 15 ] && echo yes)" "yes"
+chk "그리고 적어 둔다"                           "$(cut -d' ' -f3- "$dirty/.board_gate.log")" "board_gate: 2초 안에 끝나지 않음"
+rm -f "$TMP/gh/hangs"
+cp "$STAGE/board_gate.sh" "$TMP/gate.whole"
+sed -i 's/^since=""$/since="$aNameNobodySet"/' "$STAGE/board_gate.sh"
+chk "🚨도중에 죽은 문지기도 그렇게 말한다(전에는 조용했다)" \
+  "$(gate "$landings" stub 2>/dev/null | grep -c '^{"systemMessage":".*(exit [0-9]*) — ')" "1"
+cp "$TMP/gate.whole" "$STAGE/board_gate.sh"
+chk "끝까지 돈 것은 아무것도 적지 않는다"          "$(gate "$landings" stub; ls -A "$held" | grep -c board_gate.log)" "0"
 
 # --- a (card, PR) pair that left the records ---------------------------------
 gone="$(board gone "$done_card" "$landed")"

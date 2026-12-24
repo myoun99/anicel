@@ -39,6 +39,11 @@ say_block() {
   printf '{"decision":"block","reason":"%s"}\n' "$(json_text "$1")"
 }
 
+# say_aside <text>: [text] shown to the person, and nothing held up by it.
+say_aside() {
+  printf '{"systemMessage":"%s"}\n' "$(json_text "$1")"
+}
+
 # say_context <event> <text>: [text] put in front of Claude, from a hook of
 # [event] (UserPromptSubmit, PostToolUse, SessionStart).
 say_context() {

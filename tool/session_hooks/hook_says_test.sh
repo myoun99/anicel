@@ -38,6 +38,7 @@ chk "context names its event" "$(say_context UserPromptSubmit $'on\n"now"')" \
   '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"on\n\"now\""}}'
 chk "a refusal of a tool call" "$(say_deny 'no `git add -A`')" \
   '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no `git add -A`"}}'
+chk "a word aside holds nothing up" "$(say_aside $'a "b"\nc')" '{"systemMessage":"a \"b\"\nc"}'
 chk "each says exactly one line" "$(say_block $'a\nb' | wc -l | tr -d ' ')" '1'
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
