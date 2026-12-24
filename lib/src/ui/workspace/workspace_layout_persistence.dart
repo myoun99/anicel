@@ -138,10 +138,7 @@ class _WorkspaceLayoutPersistence {
     }
     _state._rebuild(() {
       _state._lockedTabIds = restored.lockedTabIds;
-      _state._foldedDocks = {
-        if (payload['bottomCollapsed'] == true) EditorWorkspace.bottomGroupId,
-        ...?_savedRails(payload[_foldedRailsKey]),
-      };
+      _restoreOpenAndFolded(payload);
       _state._regionOnTop = payload['regionOnTop'] == true;
       // A name this build does not know, or none, is the wheel.
       _state._colorView.value =
@@ -155,9 +152,6 @@ class _WorkspaceLayoutPersistence {
         _state._bottomInsetOverride.value = savedInset.toDouble();
       }
       _restoreBrushPresetView(payload['brushPresetView']);
-      if (_savedRails(payload['openRails']) case final open?) {
-        _state._openRails = open;
-      }
       _state._layout.restore(
         docks: restored.docks,
         dockExtents: restored.dockExtents,
@@ -182,6 +176,18 @@ class _WorkspaceLayoutPersistence {
   /// has had its own since before a rail's group folded
   /// (`bottomCollapsed`), which a build from then reads still.
   static const _foldedRailsKey = 'foldedRails';
+
+  /// Which rails stood open and which docks stood folded, as the file kept
+  /// them: the open ones absent, they stay as they stand.
+  void _restoreOpenAndFolded(Map<String, dynamic> payload) {
+    _state._foldedDocks = {
+      if (payload['bottomCollapsed'] == true) EditorWorkspace.bottomGroupId,
+      ...?_savedRails(payload[_foldedRailsKey]),
+    };
+    if (_savedRails(payload['openRails']) case final open?) {
+      _state._openRails = open;
+    }
+  }
 
   /// The rails' slots a list of the file names — its open ones, its folded
   /// ones —, or null where the file has none.
