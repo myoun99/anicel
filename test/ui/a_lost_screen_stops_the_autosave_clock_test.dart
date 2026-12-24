@@ -14,7 +14,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:anicel/src/ui/text/app_strings.dart';
 
-import '../helpers/poll_until.dart';
+import '../helpers/settle_async.dart';
 import '../helpers/temp_dir.dart';
 
 /// 🗣️a-restart-save-with-strokes-lost-keeps-the-project-file-Q1 (유저
@@ -101,13 +101,9 @@ void main() {
     EditorSessionManager session,
   ) async {
     expect(saving(session), isTrue, reason: '⛔premise: the clock saves');
-    // A real save crosses into an isolate, which needs real time.
-    await tester.runAsync(
-      () => pollUntil(() async {
-        await tester.pump();
-        return !saving(session);
-      }, beat: const Duration(milliseconds: 5)),
-    );
+    // A real save crosses into an isolate, which needs real time; and it
+    // takes the screen's turns between, which are the pumped clock's.
+    await settleAsync(tester, () => !saving(session));
     expect(
       session.projectFile.hasUnsavedChanges,
       isFalse,

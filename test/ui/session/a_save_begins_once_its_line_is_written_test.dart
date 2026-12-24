@@ -6,7 +6,7 @@ import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_memory_log_held.dart';
-import '../../helpers/temp_dir.dart';
+import '../../helpers/project_scratch_folder.dart';
 
 /// A save is the work the app is likeliest to be killed in for its memory,
 /// and what the next launch says of it is one line, written before the save
@@ -18,7 +18,7 @@ void main() {
   test('🚨 a save begins once its line is written, and is over once it is '
       'closed', () async {
     final directory = Directory.systemTemp.createTempSync('anicel-save-line');
-    addTearDown(() => deleteTempQuietly(directory));
+    deleteAfterSessionEnds(directory);
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
     );

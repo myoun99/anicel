@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:anicel/src/services/diagnostics/memory_black_box.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'poll_until.dart';
+
 /// The memory log's disk (`MemoryBlackBox`), which takes a line when the
 /// test lands it: what waits for a line to be written is seen waiting.
 final class MemoryLogHeld {
@@ -82,9 +84,9 @@ final class MemoryLogHeld {
     return doing;
   }
 
-  Future<void> _aLineIsAsked() async {
-    while (open.isEmpty) {
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-    }
-  }
+  Future<void> _aLineIsAsked() async => expect(
+    await pollUntil(() => open.isNotEmpty),
+    isTrue,
+    reason: 'no line was asked of the log',
+  );
 }

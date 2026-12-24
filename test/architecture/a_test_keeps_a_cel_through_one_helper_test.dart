@@ -95,10 +95,20 @@ void main() {
     'test/ui/brush/'
             'an_edit_stands_on_the_picture_of_a_cel_just_read_again_test.dart':
         (1, 'opens what a real save of the edited cels wrote'),
+    'test/services/persistence/what_comes_out_of_a_file_is_out_before_it_is_'
+        'written_over_test.dart': (
+      2,
+      'opens what a real save wrote over a hole, and names a cel in a stray '
+          'left beside the project',
+    ),
     'test/ui/session/a_left_save_goes_once_its_work_is_settled_test.dart': (
       1,
       'opens what the session\'s own save wrote, in a second store closed '
           'at once',
+    ),
+    'test/ui/session/the_opened_project_is_held_test.dart': (
+      1,
+      'opens what the session\'s own save wrote, in a second store',
     ),
   };
 

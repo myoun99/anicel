@@ -11,6 +11,7 @@ import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/services/persistence/recent_projects.dart';
 import 'package:anicel/src/services/persistence/recent_projects_store.dart';
+import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
@@ -204,7 +205,13 @@ void main() {
     // found no file, or one held by the copy (OS 32), and failed the test
     // under load (10-06 · 10-07 · 10-08; board
     // `the-drive-tab-test-reads-its-document-while-it-is-rewritten`).
-    await until(tester, () => written > writes);
+    // And the window goes once the save's line in the memory log is closed:
+    // till then it turns, and settles nothing.
+    final window = find.byType(AppProgressDialog);
+    await until(
+      tester,
+      () => written > writes && window.evaluate().isEmpty,
+    );
     final saved = await cutsIn(tester, documents[drive.uri]!);
     // The save's window lingers a beat after it lands, then goes.
     await tester.pump(const Duration(seconds: 2));

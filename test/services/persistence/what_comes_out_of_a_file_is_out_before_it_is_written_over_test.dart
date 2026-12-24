@@ -28,8 +28,8 @@ import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/moved_as_the_platform_moves_it.dart';
 import '../../helpers/poll_until.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/shells_with_no_bytes.dart';
-import '../../helpers/temp_dir.dart';
 
 /// 🚨Card the-app-halts-for-two-seconds-just-after-the-pen-is-down (유저
 /// 2026-12-24): an edit of a cel the project file keeps leaves the bytes its
@@ -57,8 +57,7 @@ void main() {
     engine = ShellsWithNoBytes();
     store = BrushFrameStore(shells: engine);
     theFileAnswers = Completer();
-    addTearDown(() => deleteTempQuietly(directory));
-    addTearDown(OpenProjectFile.instance.releaseAll);
+    deleteAfterSessionEnds(directory);
     addTearDown(() => BrushFrameStore.debugComesOutAfter = null);
   });
 
@@ -110,8 +109,12 @@ void main() {
     BrushFrameStore.debugComesOutAfter = null;
   }
 
-  Future<bool> comesMeanwhile(bool Function() what) =>
-      pollUntil(what, patience: const Duration(milliseconds: 400));
+  /// Whether [what] came in the time given it, where nothing it waits for
+  /// has.
+  Future<bool> comesMeanwhile(bool Function() what) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    return what();
+  }
 
   Future<void> reads(BitmapTile tile, int seed) async {
     await store.drainTiering();
