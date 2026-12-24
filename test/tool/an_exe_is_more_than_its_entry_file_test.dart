@@ -21,11 +21,12 @@ import '../helpers/temp_dir.dart';
 /// file.
 ///
 /// ⚠️WHAT THIS FILE CANNOT TEST: the stamp is WRITTEN in shell —
-/// `tool/exe_stamp.sh`'s `sources_of`, the same rule — and the suite spawns
+/// `tool/exe_stamp.sh`'s `stamp_of`, the same rule — and the suite spawns
 /// no process (tests_do_not_race_the_code_test). They were verified
 /// byte-identical by measurement on 2026-08-31 (170815 bytes each) and again
 /// on 2026-10-18, when both began to follow every level: the same files in
-/// the same order, and the same bytes, for every entry in `tool/` —
+/// the same order, and the same bytes, for every entry in `tool/` — and
+/// again on 2026-12-25, when the shell began to read them by itself —
 /// ⛔and if they ever disagree the server relaunches on EVERY request, so
 /// the two comments point at each other and say「change both or neither」.
 void main() {
@@ -62,7 +63,7 @@ void main() {
 
   test('🚨sorted, because the stamp is a byte compare', () {
     // ⛔Two readers concatenate these — this one and `board_up.sh`'s
-    // `sources_of | sort -u`. An order that depends on how the imports
+    // `stamp_of`. An order that depends on how the imports
     // happened to be typed would make the two disagree, and a disagreement
     // here is not a stale exe, it is a relaunch on every request.
     write('a_model.dart', '1');

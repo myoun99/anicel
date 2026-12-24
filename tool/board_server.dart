@@ -140,9 +140,9 @@ List<File>? _liveSources;
 /// Derived rather than listed, because a listed name is a word somebody has
 /// to remember.
 ///
-/// ⛔THE SAME RULE LIVES IN `tool/exe_stamp.sh` (`sources_of`), because that
+/// ⛔THE SAME RULE LIVES IN `tool/exe_stamp.sh` (`stamp_of`), because that
 /// is what WRITES the stamp. Two spellings of one rule: change both or
-/// neither — the order included (theirs is `LC_ALL=C sort`, by byte).
+/// neither — the order included (theirs is under `LC_ALL=C`, by byte).
 List<File> sourcesOfEntry(File entry) {
   final dir = entry.parent.path.replaceAll('\\', '/');
   final imports = RegExp(r"^import '([A-Za-z0-9_]+\.dart)'", multiLine: true);
@@ -916,12 +916,13 @@ Future<void> _handle(HttpRequest req) async {
   }
 
   // A liveness probe with a name: it answers as soon as the board is up, which
-  // is what the rebuilding page waits for.
+  // is what the rebuilding page waits for — and whose board it is, which is
+  // what `board_up.sh` asks before it does anything (`serves`).
   if (path == '/fresh') {
     req.response
       ..headers.contentType = ContentType.json
       ..headers.set('Cache-Control', 'no-store')
-      ..write(jsonEncode({'moved': _sourceMoved()}));
+      ..write(jsonEncode({'moved': _sourceMoved(), 'records': _recordsPath}));
     await req.response.close();
     return;
   }

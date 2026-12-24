@@ -36,11 +36,14 @@
 # ⚠️No `set -u`: the Mac's bash 3.2 calls an empty "$@" unbound, and a tool
 # asked with no arguments would die here.
 
-# The Windows spelling where there is one: a tool hands this folder to
-# programs that are not bash (git's working directory, for one), and those
-# cannot read `/c/…`.
-TOOL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && { pwd -W 2>/dev/null || pwd; })"
+# ⛔NO `$( )` AND NO PIPE UP TO THE EXE THAT IS THERE (2026-12-25; the why is
+# tool/exe_stamp.sh's): test/tool/a_guard_starts_no_program_to_say_yes_test.dart
+# reads for them.
+case "${BASH_SOURCE[0]}" in */*) TOOL_DIR="${BASH_SOURCE[0]%/*}" ;; *) TOOL_DIR=. ;; esac
 . "$TOOL_DIR/exe_stamp.sh"
+# The Windows spelling where there is one: a tool hands this folder to
+# programs that are not bash (git's working directory, for one).
+folder_of "$TOOL_DIR" && TOOL_DIR="$FOLDER"
 . "$TOOL_DIR/machine_folder.sh"
 NAME="${1:?usage: bash tool/run.sh <tool> [arguments…]}"
 shift
@@ -72,29 +75,48 @@ export ANICEL_TOOL_DIR="$TOOL_DIR"
 # The SDK's own dart, past the launcher's lock; whatever PATH calls `dart`
 # when there is no SDK beside `flutter`.
 dart_of() {
-  local flutter sdk
-  if flutter="$(command -v flutter 2>/dev/null)"; then
-    sdk="${flutter%/*}/cache/dart-sdk/bin"
-    for d in "$sdk/dart.exe" "$sdk/dart"; do
-      [ -x "$d" ] && { printf '%s\n' "$d"; return 0; }
+  local at IFS=:
+  DART=
+  for at in $PATH; do
+    [ -f "$at/flutter" ] && [ -x "$at/flutter" ] || continue
+    for DART in "$at/cache/dart-sdk/bin/dart.exe" "$at/cache/dart-sdk/bin/dart"; do
+      [ -x "$DART" ] && return 0
     done
-  fi
-  command -v dart
+    break
+  done
+  DART="$(command -v dart)"
 }
-DART="$(dart_of)" || { echo "run.sh: no dart on this machine" >&2; exit 2; }
+dart_of || { echo "run.sh: no dart on this machine" >&2; exit 2; }
 jit() { exec "$DART" "$ENTRY" "$@"; }
 [ -f "$ENTRY" ] || jit "$@"
 
 # ⚠️Every step here is paid on every call, and a call made from an Idle
 # shell on a busy machine pays each process it starts many times over — so
-# what bash can say itself is not asked of a program.
+# what bash can say itself is not asked of a program: the exe is found by
+# what lies beside it, the bytes it was built from (<exe>.srcs, as beside the
+# board's two), and the sum that names it is asked for only when none is.
 case "$OSTYPE" in msys* | cygwin*) EXT=.exe ;; *) EXT= ;; esac
 CACHE="$MACHINE_FOLDER/tools"
+whole "${DART%/*}/../version"
+MADE_OF="$WHOLE"
+stamp_of "$ENTRY"
+MADE_OF+="$STAMP"
+for RECORD in "$CACHE/$NAME-"*"$EXT.srcs"; do
+  [ -x "${RECORD%.srcs}" ] && whole "$RECORD" && [ "$WHOLE" = "$MADE_OF" ] \
+    && exec "${RECORD%.srcs}" "$@"
+done
+
 sum() { if command -v sha1sum >/dev/null 2>&1; then sha1sum; else shasum; fi; }
-read -r KEY _ < <({ cat "${DART%/*}/../version" 2>/dev/null; stamp_of "$ENTRY"; } | sum)
+read -r KEY _ < <(printf '%s' "$MADE_OF" | sum)
 KEY="${KEY:0:16}"
 EXE="$CACHE/$NAME-$KEY$EXT"
-[ -x "$EXE" ] && exec "$EXE" "$@"
+# Its record is written by whoever runs it past the search above: an exe from
+# before the records, and one whose record was cut short, get theirs so.
+run_exe() {
+  printf '%s' "$MADE_OF" > "$EXE.srcs" 2>/dev/null
+  exec "$EXE" "$@"
+}
+[ -x "$EXE" ] && run_exe "$@"
 
 # One builder per exe. A build that is already under way is waited for —
 # a second compile, or a JIT run beside it, would spend the same CPU twice —
@@ -115,12 +137,13 @@ if mkdir "$LOCK" 2>/dev/null; then
   # hold two versions of one tool at once, and each would delete the other's
   # on every build. One that is running cannot be deleted on Windows; it is
   # simply asked again next time.
-  find "$CACHE" -maxdepth 1 -name "*-*$EXT" -mtime +7 -type f -delete 2>/dev/null
+  find "$CACHE" -maxdepth 1 \( -name "*-*$EXT" -o -name "*-*$EXT.srcs" \) \
+    -mtime +7 -type f -delete 2>/dev/null
 else
   for _ in $(seq 1 120); do
     [ -x "$EXE" ] || [ ! -d "$LOCK" ] && break
     sleep 1
   done
 fi
-[ -x "$EXE" ] && exec "$EXE" "$@"
+[ -x "$EXE" ] && run_exe "$@"
 jit "$@"

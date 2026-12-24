@@ -347,6 +347,12 @@ void main() {
 
       final back = await ask('GET', '/fresh', cookie: cookie.value);
       expect(back.status, HttpStatus.ok);
+      // Whose board this is, for `board_up.sh`: a turn that ends asks it
+      // before it asks anything of a program.
+      expect(
+        jsonDecode(back.body),
+        {'moved': false, 'records': records.path},
+      );
     });
 
     // 유저 2026-10-09, from an iPhone: the key was held (its POST carried a

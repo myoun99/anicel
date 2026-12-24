@@ -162,6 +162,43 @@ void main() {
     );
   });
 
+  // 🔬2026-12-25: a call of a tool started 17 programs beside the tool, and
+  // the look at the board at every turn's end 28 — nearly all of them to ask
+  // 「is this exe of this source」, twice for the board's two.
+  test('🚨a tool that is built is run, and a board that is up is left, with '
+      'none', () {
+    /// [script]'s code down to the line that holds [yes].
+    List<String> upTo(String script, String yes) {
+      final code = codeOf(script);
+      final at = code.indexWhere((l) => l.contains(yes));
+      expect(at, isNot(-1), reason: '$script: $yes');
+      return code.sublist(0, at + 1);
+    }
+
+    expect(
+      upTo(
+        'tool/run.sh',
+        r'exec "${RECORD%.srcs}" "$@"',
+      ).where(startsSomething),
+      [r'DART="$(command -v dart)"'],
+      reason: 'only where no SDK stands beside `flutter`',
+    );
+    expect(
+      upTo(
+        'tool/session_hooks/board_up.sh',
+        'quiet && exit 0',
+      ).where(startsSomething),
+      isEmpty,
+    );
+    // What both of them ask.
+    expect(
+      codeOf('tool/exe_stamp.sh').where(startsSomething),
+      [r'msys*) FOLDER="$(pwd -W)" ;;'],
+      reason: 'only for a folder that is on no drive, such as /tmp',
+    );
+    expect(codeOf('tool/machine_folder.sh').where(startsSomething), isEmpty);
+  });
+
   group('⏳ a wait', () {
     /// The lines of the first loop in [script] past the line [past] that
     /// starts with [head], down to the `done` of its own depth.

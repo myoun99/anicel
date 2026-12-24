@@ -15,7 +15,9 @@
 # another · a build that fails runs the tool by JIT and says why · a build
 # under way is waited for, a lock left by a dead builder is taken over · a
 # tool that is not there goes to dart as it is · the tool is told where it
-# was built from.
+# was built from · 🆕and (2026-12-25, card fewer-programs-start-while-a-game-
+# is-up) an exe that is there is found by the bytes it was built from, kept
+# beside it, and no sum is asked for.
 #
 # usage: bash tool/run_test.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,6 +29,10 @@ mkdir -p "$STAGE/tool" "$SDK/bin" "$TMP/cache"
 cp "$HERE/run.sh" "$HERE/exe_stamp.sh" "$HERE/machine_folder.sh" "$STAGE/tool/"
 echo "3.99.0" > "$SDK/version"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/flutter/bin/flutter"
+# The sum that names an exe, written down as it is asked for.
+SUM="$(type -P sha1sum || type -P shasum)"
+printf '#!/usr/bin/env bash\necho sum >> "%s"\nexec "%s"\n' "$TMP/sums" "$SUM" \
+  | tee "$TMP/flutter/bin/sha1sum" > "$TMP/flutter/bin/shasum"
 LOG="$TMP/calls"
 PRINTENV="$(type -P printenv)"
 cat > "$SDK/bin/dart" <<DART
@@ -42,7 +48,8 @@ fi
 echo "jit \$(basename "\$1") \${*:2}" >> "$LOG"
 exit 7
 DART
-chmod +x "$SDK/bin/dart" "$TMP/flutter/bin/flutter" 2>/dev/null
+chmod +x "$SDK/bin/dart" "$TMP/flutter/bin/flutter" \
+  "$TMP/flutter/bin/sha1sum" "$TMP/flutter/bin/shasum" 2>/dev/null
 EXT=; case "$OSTYPE" in msys* | cygwin*) EXT=.exe ;; esac
 export PATH="$TMP/flutter/bin:$PATH"
 export LOCALAPPDATA="$TMP/cache"
@@ -54,7 +61,7 @@ chk() {  # chk <what> <got> <want>
   else fail=$((fail + 1)); printf 'FAIL  %s\n  got:  %s\n  want: %s\n' "$1" "$2" "$3"; fi
 }
 calls() { grep -c "$1" "$LOG" 2>/dev/null || true; }
-exes() { find "$CACHE" -maxdepth 1 -type f -name "$1-*" ! -name '*.part*' 2>/dev/null | wc -l | tr -d ' '; }
+exes() { find "$CACHE" -maxdepth 1 -type f -name "$1-*" ! -name '*.part*' ! -name '*.srcs' 2>/dev/null | wc -l | tr -d ' '; }
 run() { (cd "$STAGE" && bash tool/run.sh "$@"); }
 
 printf "import 'b_model.dart';\nvoid main() {}\n" > "$STAGE/tool/a_tool.dart"
@@ -131,8 +138,54 @@ printf "import 'ab.dart';\nimport 'a_b.dart';\n" > "$STAGE/tool/z.dart"
 printf "1\n" > "$STAGE/tool/ab.dart"
 printf "2\n" > "$STAGE/tool/a_b.dart"
 chk "a_b before ab before z" \
-  "$(. "$STAGE/tool/exe_stamp.sh"; sources_of "$STAGE/tool/z.dart" | sed 's|.*/||' | tr '\n' ' ')" \
+  "$(. "$STAGE/tool/exe_stamp.sh"; stamp_of "$STAGE/tool/z.dart"; printf '%s ' "${SOURCES[@]##*/}")" \
   "a_b.dart ab.dart z.dart "
+
+echo "G an exe that is there is found by its record"
+sums() { cat "$TMP/sums" 2>/dev/null | wc -l | tr -d ' '; }
+records() { find "$CACHE" -maxdepth 1 -type f -name "$1-*.srcs" | wc -l | tr -d ' '; }
+printf "import 'h_model.dart';\nvoid main() {}\n" > "$STAGE/tool/h_tool.dart"
+# No newline at its end, and more than one block of it.
+{ for i in $(seq 1 4000); do echo "// line $i 한글"; done; printf "const h = 1;"; } \
+  > "$STAGE/tool/h_model.dart"
+run h_tool PATH >/dev/null
+chk "a build leaves its record" "$(records h_tool)" 1
+chk "which is the SDK's version and the bytes of every source" \
+  "$(cat "$CACHE"/h_tool-*.srcs | cksum)" \
+  "$(cat "$SDK/version" "$STAGE/tool/h_model.dart" "$STAGE/tool/h_tool.dart" | cksum)"
+rm -f "$TMP/sums"
+chk "the next call runs the exe" "$(run h_tool PATH)" "$PATH"
+chk "and asks for no sum" "$(sums)" 0
+chk "nor builds" "$(calls '^build h_tool.dart')" 1
+rm -f "$CACHE"/h_tool-*.srcs
+run h_tool PATH >/dev/null
+chk "an exe from before the records is not built again" "$(calls '^build h_tool.dart')" 1
+chk "and has its record from then on" "$(records h_tool)" 1
+printf 'cut sh' > "$(ls "$CACHE"/h_tool-*.srcs)"
+rm -f "$TMP/sums"
+run h_tool PATH >/dev/null; run h_tool PATH >/dev/null
+chk "a record cut short is written again, once" "$(sums):$(calls '^build h_tool.dart')" "1:1"
+rm -f "$CACHE"/h_tool-*"$EXT"
+[ -n "$EXT" ] || run h_tool PATH >/dev/null
+run h_tool PATH >/dev/null
+chk "a record whose exe is gone builds it" "$(exes h_tool):$(calls '^build h_tool.dart')" "1:2"
+echo "4.0.0" > "$SDK/version"
+run h_tool PATH >/dev/null
+chk "another SDK builds another" "$(exes h_tool):$(calls '^build h_tool.dart')" "2:3"
+printf "const h = 2;" > "$STAGE/tool/h_model.dart"
+run h_tool PATH >/dev/null
+chk "and so does a change no record holds" "$(exes h_tool):$(calls '^build h_tool.dart')" "3:4"
+
+echo "H where it stands, asked of the shell"
+. "$HERE/exe_stamp.sh"
+for at in "$HERE" "$HERE/.." "$STAGE/tool"; do
+  was="$PWD"
+  folder_of "$at"
+  chk "folder_of says what pwd -W does: $at" "$FOLDER" "$(cd "$at" && { pwd -W 2>/dev/null || pwd; })"
+  chk "and stands where it stood" "$PWD" "$was"
+done
+chk "a folder that is not there is said" "$(folder_of "$TMP/nowhere" || echo no)" no
+chk "the tool runs where it was called" "$(cd "$TMP" && bash stage/tool/run.sh a_tool PWD)" "$TMP"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

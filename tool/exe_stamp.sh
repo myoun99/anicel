@@ -30,41 +30,84 @@
 # (board_up.sh) and the reader (the repo) cannot land in the same instant,
 # and I proved it by taking the live board down -- the old exe found the
 # concatenation different on every request and exited every time.
-# ⚠️ONE awk, not a loop of grep · sed · sort: `tool/run.sh` pays this on
-# every call, and on a busy machine every process an Idle shell starts costs
-# tens of milliseconds — the loop it replaced took 1.0s of a 5.8s call
-# (2026-10-18, measured while a test batch ran). The files are in the
-# entry's folder (an import with a `/` in it is not one of ours here), the
-# folder of an entry with no folder is `.`, and the list is sorted by byte.
-sources_of() {
-  LC_ALL=C awk -v entry="$1" '
-    BEGIN {
-      dir = entry
-      if (!sub(/\/[^\/]*$/, "", dir)) dir = "."
-      seen[entry] = 1; queue[1] = entry; head = 1; tail = 1
-      while (head <= tail) {
-        file = queue[head++]
-        while ((getline line < file) > 0) {
-          if (match(line, /^import \047[A-Za-z0-9_]+\.dart\047/)) {
-            path = dir "/" substr(line, 9, RLENGTH - 9)
-            if (!(path in seen)) { seen[path] = 1; queue[++tail] = path }
-          }
-        }
-        close(file)
-      }
-      for (i = 1; i <= tail; i++) {
-        v = queue[i]
-        for (j = i - 1; j > 0 && sorted[j] > v; j--) sorted[j + 1] = sorted[j]
-        sorted[j + 1] = v
-      }
-      for (i = 1; i <= tail; i++) print sorted[i]
-    }'
+# 🚨NO PROGRAM IS STARTED TO ASK IT (2026-12-25, card fewer-programs-start-
+# while-a-game-is-up): `tool/run.sh` pays this on every call and board_up.sh
+# twice at every turn's end, and on Windows a `$( )` and each side of a pipe
+# is a bash.exe of its own beside the program it is for. One call of a tool
+# started 17 beside the tool, nearly all of them here, and starts 2; the
+# shell reads the files itself now, in blocks (`whole`). ↩️It was one awk, a cat and a cmp (2026-10-18), and a
+# loop of grep · sed · sort before that.
+
+# whole <file>: its bytes → WHOLE; 1 when there is no such file. ⚠️In blocks:
+# `read` up to a delimiter takes a file a hundred bytes at a time here —
+# 0.4 s for board_server.dart, where this takes 6 ms. The Mac's bash 3.2 has
+# no `-N`, and reads the other way at no such price.
+whole() {
+  local LC_ALL=C part
+  WHOLE=
+  [ -f "$1" ] || return 1
+  if [ "${BASH_VERSINFO[0]}" -lt 5 ]; then
+    IFS= read -r -d '' WHOLE < "$1"
+    return 0
+  fi
+  while IFS= read -r -N 65536 part || [ -n "$part" ]; do WHOLE+=$part; done < "$1"
 }
+
+# stamp_of <entry>: the files it is made of, sorted by byte → SOURCES, and
+# their bytes in that order → STAMP. The files are in the entry's folder (an
+# import with a `/` in it is not one of ours here), and the folder of an entry
+# with no folder is `.`.
 stamp_of() {
-  local IFS=$'\n' files
-  files="$(sources_of "$1")"
-  set -f
-  cat $files 2>/dev/null
-  set +f
+  local LC_ALL=C dir="${1%/*}" i=0 j line path text
+  local import="^import '([A-Za-z0-9_]+\.dart)'" bodies
+  [ "$dir" != "$1" ] || dir=.
+  SOURCES=("$1") bodies=()
+  while [ "$i" -lt "${#SOURCES[@]}" ]; do
+    whole "${SOURCES[i]}"
+    bodies[i]=$WHOLE
+    set -f
+    local IFS=$'\n'
+    for line in $WHOLE; do
+      [[ $line == import* && $line =~ $import ]] || continue
+      path="$dir/${BASH_REMATCH[1]}"
+      case "$IFS${SOURCES[*]}$IFS" in
+        *"$IFS$path$IFS"*) ;;
+        *) SOURCES+=("$path") ;;
+      esac
+    done
+    unset IFS
+    set +f
+    i=$((i + 1))
+  done
+  for ((i = 1; i < ${#SOURCES[@]}; i++)); do
+    path=${SOURCES[i]} text=${bodies[i]}
+    for ((j = i; j > 0; j--)); do
+      [[ ${SOURCES[j - 1]} > $path ]] || break
+      SOURCES[j]=${SOURCES[j - 1]} bodies[j]=${bodies[j - 1]}
+    done
+    SOURCES[j]=$path bodies[j]=$text
+  done
+  STAMP=
+  for text in "${bodies[@]}"; do STAMP+=$text; done
 }
-built_from() { [ -f "$2" ] && stamp_of "$1" | cmp -s - "$2"; }
+
+# built_from <entry> <record>: whether the record is what the entry is made of
+# now. A record is a STAMP, written as it is: `printf '%s' "$STAMP"`.
+built_from() { [ -f "$2" ] && stamp_of "$1" && whole "$2" && [ "$STAMP" = "$WHOLE" ]; }
+
+# folder_of <folder>: it → FOLDER, whole and as Windows spells it where there
+# is Windows: what is handed it is not always bash, and PowerShell and git
+# cannot read `/c/…`. Here for the two that ask the rest of this file, and
+# ask with no program: `pwd -W` says it on a `$( )` only.
+folder_of() {
+  local back="$PWD"
+  CDPATH= cd -- "$1" 2>/dev/null || return 1
+  FOLDER="$PWD"
+  case "$OSTYPE:$FOLDER" in
+    msys*:/[A-Za-z]/* | cygwin*:/[A-Za-z]/*)
+      FOLDER="${FOLDER:1:1}:${FOLDER:2}"
+      FOLDER="${FOLDER^}" ;;
+    msys*) FOLDER="$(pwd -W)" ;;
+  esac
+  cd -- "$back" || return 1
+}

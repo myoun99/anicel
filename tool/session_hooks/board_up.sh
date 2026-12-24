@@ -31,6 +31,12 @@
 #
 # It fails OPEN everywhere. A session must never fail to start because the
 # board would not come up.
+#
+# 🚨AND WHEN NOTHING IS TO BE DONE IT STARTS NO PROGRAM TO SEE IT (2026-12-25,
+# card fewer-programs-start-while-a-game-is-up). It runs at the end of every
+# turn of every session, and saw it with 28 — git, cygpath, two of each of
+# awk · cat · cmp, a PowerShell — nearly always to find the board up and
+# built. `quiet` below asks the same with the shell alone.
 # 🏠IN THE REPOSITORY SINCE 2026-10-07, and handed its folder. These hooks
 # sat in the memory folder — outside the repository, with no history — and
 # found the board and the flags by sitting beside them. A second machine has
@@ -50,20 +56,57 @@ set -u
 
 MEM="${1:-}"
 [ -d "$MEM" ] || exit 0
+# 「이 exe 가 이 소스인가」 -- `stamp_of` · `built_from`, and every decision
+# about them, live in tool/exe_stamp.sh since 2026-10-18: a third reader came
+# (tool/run.sh), and a second shell spelling of one rule is the copy this
+# project does not keep.
+HERE="${BASH_SOURCE[0]%/*}"
+[ "$HERE" != "${BASH_SOURCE[0]}" ] || HERE=.
+. "$HERE/../exe_stamp.sh"
 # 🪟The folder as WINDOWS spells it. It goes into PowerShell's own text below
 # (whose server is this, start this exe), and PowerShell cannot read a
 # `/c/…` path — it answers nothing and exits 0. The installer hands the
 # Windows form already; a hand that types the other one gets the same script.
-MEM="$(cygpath -m "$MEM")"
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -W)"
-AWAY="$(git -C "$REPO" config --get anicel.machine 2>/dev/null || true)"
+folder_of "$MEM" || exit 0
+MEM="$FOLDER"
+folder_of "$HERE/../.." || exit 0
+REPO="$FOLDER"
 SRC="$REPO/tool/board_server.dart"
 EXE="$MEM/board_server.exe"
+# The BOARD'S GATE, built the same way and for the same reason: `dart run`
+# costs 1.8s of JIT on every turn, which is exactly what retired the last
+# gate-side dart check (see board_gate.sh's header). An exe starts in tens of
+# milliseconds, so the check can run on every Stop without anyone noticing.
+CHECK_SRC="$REPO/tool/board_check.dart"
+CHECK_EXE="$MEM/board_check.exe"
 RECORDS="$MEM/board.jsonl"
+PORT=4321
+
+# serves <records>: whether the board that is up on the port says it serves
+# them. ⚠️Only ever a reason to do nothing: whose server it is, and so whether
+# it may be ended, is `listener`'s to say, by its exe.
+serves() {
+  local line said=
+  { exec 9<>"/dev/tcp/127.0.0.1/$PORT"; } 2>/dev/null || return 1
+  printf 'GET /fresh HTTP/1.0\r\nHost: localhost:%s\r\n\r\n' "$PORT" >&9
+  while IFS= read -r -t 3 line <&9 || [ -n "$line" ]; do said+="$line"; done
+  exec 9>&-
+  [[ "$said" == *"\"records\":\"$1\""* ]]
+}
+
+# quiet: both exes are what their sources are now, and this folder's board is
+# up — there is nothing to do.
+quiet() {
+  [ -f "$EXE" ] && [ -f "$CHECK_EXE" ] && serves "$RECORDS" \
+    && built_from "$SRC" "$EXE.srcs" \
+    && built_from "$CHECK_SRC" "$CHECK_EXE.srcs"
+}
+quiet && exit 0
+
+AWAY="$(git -C "$REPO" config --get anicel.machine 2>/dev/null || true)"
 # Where the installer puts gh on Windows; anywhere else, wherever PATH has it.
 GH="C:/Program Files/GitHub CLI/gh.exe"
 [ -x "$GH" ] || GH="$(cygpath -m "$(command -v gh 2>/dev/null)" 2>/dev/null)"
-PORT=4321
 
 # 🚨★★★THIS FOLDER'S SERVER IS THE ONLY ONE THIS SCRIPT MAY END (2026-10-07,
 # board `board-up-stops-whatever-listens-on-the-port`).
@@ -100,18 +143,14 @@ stop() {
 # it is fine.
 note() { echo "$(date '+%F %T') board_up: $1" >> "$MEM/.board_up.log"; }
 
-# 「이 exe 가 이 소스인가」 -- `sources_of` · `stamp_of` · `built_from`, and
-# every decision about them, live in tool/exe_stamp.sh since 2026-10-18: a
-# third reader came (tool/run.sh), and a second shell spelling of one rule
-# is the copy this project does not keep.
-. "$REPO/tool/exe_stamp.sh"
-
 # Rebuild when the recorded source hash is not this source. Windows will not
 # let us overwrite a running exe, so the old one has to come down first --
 # which is what we want anyway: the point of rebuilding is to serve the new
 # code. ⚠️The stamp is written only after a compile that EXITED 0, so a
 # failed build leaves the old stamp and is retried next turn instead of being
 # recorded as done.
+# And it is the source as it was BEFORE the compile: one that changes under
+# the compiler is then built again next turn.
 # 🆕And a failed build is SAID (`note`). `stop` ends only what it can tell is
 # this folder's server; one it could not tell (the same folder reached by
 # another spelling) keeps the exe open, the build fails on it, and the old
@@ -119,26 +158,21 @@ note() { echo "$(date '+%F %T') board_up: $1" >> "$MEM/.board_up.log"; }
 if [ -z "$AWAY" ] && [ -f "$SRC" ] && command -v dart >/dev/null 2>&1; then
   if [ ! -f "$EXE" ] || ! built_from "$SRC" "$EXE.srcs"; then
     stop
-    if (cd "$(dirname "$SRC")/.." && dart compile exe "$SRC" -o "$EXE") >/dev/null 2>&1
-    then stamp_of "$SRC" > "$EXE.srcs"
+    stamp_of "$SRC"
+    if (cd "$REPO" && dart compile exe "$SRC" -o "$EXE") >/dev/null 2>&1
+    then printf '%s' "$STAMP" > "$EXE.srcs"
     else note "could not build $EXE -- what was there goes on"; fi
   fi
 fi
 
-# The BOARD'S GATE, built the same way and for the same reason: `dart run`
-# costs 1.8s of JIT on every turn, which is exactly what retired the last
-# gate-side dart check (see board_gate.sh's header). An exe starts in tens of
-# milliseconds, so the check can run on every Stop without anyone noticing.
-CHECK_SRC="$REPO/tool/board_check.dart"
-CHECK_EXE="$MEM/board_check.exe"
 # ⚠️Same reader: the gate's own binary went stale the same way, and a gate
 # built from last week's rules is worse than no gate -- it answers with
 # confidence.
 if [ -f "$CHECK_SRC" ] && command -v dart >/dev/null 2>&1; then
   if [ ! -f "$CHECK_EXE" ] || ! built_from "$CHECK_SRC" "$CHECK_EXE.srcs"; then
-    if (cd "$(dirname "$CHECK_SRC")/.." \
-        && dart compile exe "$CHECK_SRC" -o "$CHECK_EXE") >/dev/null 2>&1
-    then stamp_of "$CHECK_SRC" > "$CHECK_EXE.srcs"
+    stamp_of "$CHECK_SRC"
+    if (cd "$REPO" && dart compile exe "$CHECK_SRC" -o "$CHECK_EXE") >/dev/null 2>&1
+    then printf '%s' "$STAMP" > "$CHECK_EXE.srcs"
     else note "could not build $CHECK_EXE -- what was there goes on"; fi
   fi
 fi
