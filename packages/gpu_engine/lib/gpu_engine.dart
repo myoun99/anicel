@@ -3417,8 +3417,16 @@ enum GpuColourLaw {
   emboss,
 
   /// Each pixel read from another place round a centre, by how far it lies
-  /// from it (`blur/moved.wgsl`): 9 words, then the 4098 of its table.
+  /// from it, or along a line (`blur/moved.wgsl`): 18 words, then the 4227
+  /// of its table.
   moved,
+
+  /// How much of a pixel a wipe leaves by where on its paper it lies
+  /// (`wipe.wgsl`): 13 words, then the 160 of its table.
+  wipe,
+
+  /// What stays by how bright it is (`blur/band.wgsl`): 8 words.
+  band,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C
@@ -3706,16 +3714,19 @@ class GpuPlan implements _OfAnEngine {
     );
   }
 
-  /// Adds to effect chain [chain] fx Simple Choker's matte: what the op
-  /// [back] before this one was handed, under the alpha that what the op
-  /// before put makes between [low], where it is clear, and [high], where
-  /// it is opaque, of 255.
-  void chainChoke(
+  /// Adds to effect chain [chain] a picture under a matte: what the op
+  /// [back] before this one was handed, as opaque as what the op before put
+  /// lies between [low], where it is clear, and [high], where it is opaque,
+  /// of 255 — or, where it [cuts], that much of as opaque as it is.
+  void chainMatte(
     int chain, {
-    required int low,
-    required int high,
     required int back,
-  }) => _checked(rust.planChainChoke(_plan, chain, low, high, back));
+    int low = 0,
+    int high = 255,
+    bool cuts = false,
+  }) => _checked(
+    rust.planChainMatte(_plan, chain, low, high, cuts ? 1 : 0, back),
+  );
 
   /// Adds to effect chain [chain] its mix: what the op before put laid
   /// against what the op [back] before this one was handed — as many as
@@ -3812,13 +3823,15 @@ class GpuPlan implements _OfAnEngine {
       _checked(rust.planChainStepHeld(_plan, chain));
 
   /// Adds to effect chain [chain] fx Gaussian Blur, the Gaussian itself a
-  /// way a pass, [across] and [down]: reading [picture] — past it as its
-  /// [edge] has it — and putting [puts], nothing outside it; both inside
-  /// the chain's tiles.
+  /// way a pass, [across] and [down] — each let down by [less] of its
+  /// middle's height, nothing under it —: reading [picture] — past it as
+  /// its [edge] has it — and putting [puts], nothing outside it; both
+  /// inside the chain's tiles.
   void chainGaussian(
     int chain, {
     required GpuGaussianWay across,
     required GpuGaussianWay down,
+    double less = 0,
     required (int, int, int, int) picture,
     GpuEdge edge = GpuEdge.black,
     required (int, int, int, int) puts,
@@ -3832,6 +3845,7 @@ class GpuPlan implements _OfAnEngine {
         chain,
         _doubles(arena, [across.sigma, down.sigma]),
         reaches,
+        less,
         _rect(arena, picture),
         edge.id,
         _rect(arena, puts),

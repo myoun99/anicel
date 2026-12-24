@@ -30,8 +30,13 @@
 //!   pixel's own;
 //! - the bright part (`bright.wgsl`): what of a picture fx Glow blurs, and
 //!   the glow (`blur/glow.wgsl`): the light that comes of it laid with it;
-//! - the matte (`blur/choke.wgsl`): fx Simple Choker, a picture under the
-//!   alpha its blurred one makes between two levels;
+//! - the matte (`blur/matte.wgsl`): fx Simple Choker, a picture under the
+//!   alpha its blurred one makes between two levels, and a feathered wipe's
+//!   under what it leaves, blurred;
+//! - the wipe (`wipe.wgsl`): fx Linear Wipe, Radial Wipe, Venetian Blinds and
+//!   Iris Wipe, how much of a pixel is left by where it lies;
+//! - the band (`blur/band.wgsl`): fx Luma Key, what stays of a picture by how
+//!   bright it is;
 //! - the sharpening, the edges and the emboss (`blur/sharpen.wgsl`,
 //!   `blur/edges.wgsl`, `blur/emboss.wgsl`): fx Sharpen, Find Edges, Emboss
 //!   and Color Emboss, a pixel by the ones a little way round it;
@@ -530,15 +535,77 @@ impl Moved {
     }
 }
 
-/// The two levels of one matte (blur/choke.wgsl's `Choke`, put.wgsl's three
-/// left out): what is clear up to, of 255, and what is opaque from.
-pub(crate) const CHOKE_WORDS: usize = 2;
+/// The words of one matte (blur/matte.wgsl's `Matte`, put.wgsl's three left
+/// out): what is clear up to, of 255, what is opaque from, and whether it
+/// cuts the picture's own alpha.
+pub(crate) const MATTE_WORDS: usize = 3;
 
-/// `words` as choke.wgsl may run them; `None` where the second is no level
-/// over the first.
-pub(crate) fn choke_words(words: [u32; CHOKE_WORDS]) -> Option<[u32; CHOKE_WORDS]> {
-    let [low, high] = words;
-    (low < high && high <= 255).then_some(words)
+/// `words` as matte.wgsl may run them; `None` where the second is no level
+/// over the first, or it neither cuts an alpha nor stands for it.
+pub(crate) fn matte_words(words: [u32; MATTE_WORDS]) -> Option<[u32; MATTE_WORDS]> {
+    let [low, high, cuts] = words;
+    (low < high && high <= 255 && cuts < 2).then_some(words)
+}
+
+/// The words of one band of light (blur/band.wgsl's head has them): the
+/// paper's four, whether what stays is put alone, the band's two ends, and
+/// whether what lies out of it stays.
+pub(crate) const BAND_WORDS: usize = 8;
+
+/// `words` as `band.wgsl` may run them; `None` where it is told neither to
+/// put a picture nor a matte, or neither to keep the band nor the rest.
+pub(crate) fn band_words(words: [u32; BAND_WORDS]) -> Option<[u32; BAND_WORDS]> {
+    (words[4] < 2 && words[7] < 2).then_some(words)
+}
+
+/// How much of a pixel a wipe leaves, by where it lies; its host defines
+/// `law_word` and `table_word` (the file's head has the words and the
+/// table). Needs shared/wide.wgsl.
+pub(crate) const WIPE_WGSL: &str = include_str!("wipe.wgsl");
+
+/// The words of one wipe and those of its table — a star's halves of a
+/// corner, five words each —, and those the app names one by.
+pub(crate) const WIPE_WORDS: usize = 13;
+pub(crate) const WIPE_TABLE: usize = 5 * 2 * WIPE_CORNERS as usize;
+pub(crate) const WIPE_NAMED: usize = WIPE_WORDS + WIPE_TABLE;
+/// The most corners a star has: After Effects' thirty-two points, half of
+/// them inner ones.
+const WIPE_CORNERS: u32 = 16;
+
+pub(crate) type Wipe = Tabled<WIPE_WORDS, WIPE_TABLE>;
+
+/// `named` as `wipe.wgsl` may run it; `None` where it hides what is none of
+/// its four, its paper holds no pixel, or it is past what the sums there
+/// hold: anything 65536 pixels away or farther, a way longer than one, a
+/// stripe under a pixel or more hidden than it is wide, a star of fewer
+/// corners than three or more than its table has.
+pub(crate) fn wipe_words(named: [u32; WIPE_NAMED]) -> Option<Wipe> {
+    const STRIPES: u32 = 2;
+    const STAR: u32 = 3;
+    let wipe = Wipe::split(&named)?;
+    let [hides, alone, left, top, right, bottom, x, y, ..] = wipe.words.map(|word| word as i32);
+    let near = |at: i32| at.unsigned_abs() < 1 << 26;
+    let on_paper = |[from, end]: [i32; 2]| from > -(1 << 16) && end < 1 << 16 && from < end;
+    let a_way = |way: &[u32]| way.iter().all(|&by| (by as i32).unsigned_abs() <= 1 << 16);
+    let (first, other) = (&wipe.words[8..10], [wipe.words[10], wipe.words[11]]);
+    let goes = match hides as u32 {
+        STRIPES => a_way(first) && (1024..1 << 26).contains(&other[0]) && other[1] <= other[0],
+        STAR => {
+            let halves = wipe.table.chunks_exact(5);
+            (3..=WIPE_CORNERS).contains(&other[0])
+                && halves.clone().all(|half| a_way(&half[..4]) && near(half[4] as i32))
+        }
+        _ => a_way(first) && a_way(&other),
+    };
+    let whole = hides < 4
+        && alone < 2
+        && on_paper([left, right])
+        && on_paper([top, bottom])
+        && near(x)
+        && near(y)
+        && goes
+        && wipe.words[12] < 2;
+    (hides >= 0 && alone >= 0 && whole).then_some(wipe)
 }
 
 /// The words of one glow as it is laid (blur/glow.wgsl's `Glow`, put.wgsl's

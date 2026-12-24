@@ -1225,14 +1225,15 @@ external int planChainGlow(
   int back,
 );
 
-@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Uint32)>(
-  symbol: 'gpu_engine_plan_chain_choke',
-)
-external int planChainChoke(
+@Native<
+  Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Uint32, Uint32)
+>(symbol: 'gpu_engine_plan_chain_matte')
+external int planChainMatte(
   Pointer<Planned> plan,
   int chain,
   int low,
   int high,
+  int cuts,
   int back,
 );
 
@@ -1356,6 +1357,7 @@ external int heldBytes();
     Uint32,
     Pointer<Double>,
     Pointer<Uint32>,
+    Double,
     Pointer<Int32>,
     Uint32,
     Pointer<Int32>,
@@ -1366,6 +1368,7 @@ external int planChainGaussian(
   int chain,
   Pointer<Double> sigmas,
   Pointer<Uint32> reaches,
+  double less,
   Pointer<Int32> picture,
   int edge,
   Pointer<Int32> puts,

@@ -346,6 +346,8 @@ const SHARPEN: u32 = 12;
 const EDGES: u32 = 13;
 const EMBOSS: u32 = 14;
 const MOVED: u32 = 15;
+const WIPE: u32 = 16;
+const BAND: u32 = 17;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -407,7 +409,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 2, 1), 0);
         assert_eq!(gpu_engine_plan_chain_matrix(plan, 0, contrast.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_keys(plan, 0, 0), 0);
-        let blurred = gpu_engine_plan_chain_gaussian(plan, 0, sigmas.as_ptr(), reaches.as_ptr(), repeat.as_ptr(), 1, repeat.as_ptr());
+        let blurred = gpu_engine_plan_chain_gaussian(plan, 0, sigmas.as_ptr(), reaches.as_ptr(), 0.25, repeat.as_ptr(), 1, repeat.as_ptr());
         assert_eq!(blurred, 0);
         let refused = gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), 4, taps.as_ptr(), passes.as_ptr(), 2);
         assert_eq!(refused, -1, "an edge of 4");
@@ -420,9 +422,9 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(lensed, 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 1, -1), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 1);
-        let past = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 4, wide.as_ptr());
+        let past = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), 0.0, wide.as_ptr(), 4, wide.as_ptr());
         assert_eq!(past, -1, "an edge past the menu's four");
-        let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 3, wide.as_ptr());
+        let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), 0.0, wide.as_ptr(), 3, wide.as_ptr());
         assert_eq!(across, 0);
         let past = gpu_engine_plan_chain_boxes(plan, 1, [100, 230].as_ptr(), 2, repeat.as_ptr(), 4, wide.as_ptr());
         assert_eq!(past, -1, "an edge past the menu's four");
@@ -440,7 +442,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(coloured(plan, 1, CHANGE, &change), 0);
         assert_eq!(coloured(plan, 1, TABLES, &tables), 0);
         assert_eq!(gpu_engine_plan_chain_glow(plan, 1, over.as_ptr(), 1), 0);
-        assert_eq!(gpu_engine_plan_chain_choke(plan, 1, 12, 230, 4), 0);
+        assert_eq!(gpu_engine_plan_chain_matte(plan, 1, 12, 230, 1, 4), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 0), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 7), -1, "a map the plan has not");
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 0, 0), -1, "a mix past whole");
@@ -477,8 +479,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 Op::Colour(Colour::Matrix(matrix_words(&contrast).expect("held"))),
                 Op::Keys(keys[0].clone()),
                 Op::Gaussian(Blur {
-                    across: Way { sigma: sigmas[0], reach: reaches[0] },
-                    down: Way { sigma: sigmas[1], reach: reaches[1] },
+                    across: Way { sigma: sigmas[0], reach: reaches[0], less: 0.25 },
+                    down: Way { sigma: sigmas[1], reach: reaches[1], less: 0.25 },
                     picture: repeat,
                     edge: Edge::Repeat,
                     puts: repeat,
@@ -496,8 +498,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         },
         Chained {
             ops: vec![Op::Gaussian(Blur {
-                across: Way { sigma: 0.7, reach: 2 },
-                down: Way { sigma: 0.0, reach: 0 },
+                across: Way { sigma: 0.7, reach: 2, less: 0.0 },
+                down: Way { sigma: 0.0, reach: 0, less: 0.0 },
                 picture: wide,
                 edge: Edge::Wrap,
                 puts: wide,
@@ -527,7 +529,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 paper: [3, -2, 200, 90],
             })),
             Op::Glow { glow: over, against: Against::Back(1) },
-            Op::Choke { between: [12, 230], against: Against::Back(4) },
+            Op::Matte { between: [12, 230, 1], against: Against::Back(4) },
             Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
@@ -641,17 +643,19 @@ fn what_a_chain_s_call_refuses_says_why() {
             (EDGES, &[0, 0, 1, 1, 2, 0], "an edge finder of 6 words"),
             (EMBOSS, &[0, 0, 1, 1, 0, 0, 0, 2, 0], "an emboss of 9 words"),
             (MOVED, &[0; 18], "a move of 18 words"),
-            (MOVED + 1, &[0; 4], "no colour law 16"),
+            (WIPE, &[0; 173], "a wipe of 173 words"),
+            (BAND, &[0; 9], "a band of light of 9 words"),
+            (BAND + 1, &[0; 4], "no colour law 18"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());
         }
         assert_eq!(coloured(plan, 0, CHANGE, &[0; 12]), 0);
         for (low, high, back) in [(9, 9, 1), (9, 256, 1), (9, 10, 0)] {
-            assert_eq!(gpu_engine_plan_chain_choke(plan, 0, low, high, back), -1);
-            assert!(last_error().contains("a choke"), "{}", last_error());
+            assert_eq!(gpu_engine_plan_chain_matte(plan, 0, low, high, 0, back), -1);
+            assert!(last_error().contains("a matte"), "{}", last_error());
         }
-        assert_eq!(gpu_engine_plan_chain_choke(plan, 1, 9, 10, 1), -1);
+        assert_eq!(gpu_engine_plan_chain_matte(plan, 1, 9, 10, 0, 1), -1);
         assert!(last_error().contains("no effect chain 1"), "{}", last_error());
         let glow = [1, 1, 1, 0, 0, 0, 0, 0, 0, 1];
         assert_eq!(gpu_engine_plan_chain_glow(plan, 0, glow.as_ptr(), 0), -1);

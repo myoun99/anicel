@@ -1,12 +1,12 @@
-//! fx Simple Choker's matte on a real GPU, by what choke.wgsl's head says
-//! of it, worked out by hand — never against a CPU copy of it
-//! (`kernels/mod.rs` has why). What it is made of is, here, what a cast
-//! puts: an alpha known at every pixel.
+//! A picture under a matte — fx Simple Choker's, a feathered wipe's — on a
+//! real GPU, by what matte.wgsl's head says of it, worked out by hand — never
+//! against a CPU copy of it (`kernels/mod.rs` has why). What it is made of
+//! is, here, what a cast puts: an alpha known at every pixel.
 
 use super::tests::{chained, held, pixels, tiles};
 use super::{Against, Colour, Op};
 use crate::kernels::effects::tests::rgba;
-use crate::kernels::effects::{CHANGE_WORDS, CHOKE_WORDS, cast_words, choke_words};
+use crate::kernels::effects::{CHANGE_WORDS, MATTE_WORDS, cast_words, matte_words};
 
 const WHOLE: u32 = 65535;
 const AS_IT_IS: Op = Op::Colour(Colour::Change([0; CHANGE_WORDS]));
@@ -23,8 +23,12 @@ fn cast(share: u32, right: i32) -> Op<'static> {
     Op::Colour(Colour::Cast(cast_words([0xffffff, share, right as u32, 0]).expect("a cast")))
 }
 
-fn choke(low: u32, high: u32, back: usize) -> Op<'static> {
-    Op::Choke { between: choke_words([low, high]).expect("two levels"), against: Against::Back(back) }
+fn matte(low: u32, high: u32, cuts: u32) -> Op<'static> {
+    Op::Matte { between: matte_words([low, high, cuts]).expect("two levels"), against: Against::Back(1) }
+}
+
+fn choke(low: u32, high: u32) -> Op<'static> {
+    matte(low, high, 0)
 }
 
 /// Clear at the lower level and under it, opaque at the higher and over it,
@@ -41,8 +45,8 @@ fn a_matte_is_as_opaque_as_its_blur_lies_between_two_levels() {
         // Half the way is 32767.5 of 65535: to the nearest, half up.
         (127, 129, [255, 0, 128, 0]),
     ] {
-        let of_tiles = held(&chained(tiles(ink), &[cast(WHOLE, 0), choke(low, high, 1)]).expect("chain"));
-        let ops = [AS_IT_IS, cast(WHOLE, 0), choke(low, high, 1)];
+        let of_tiles = held(&chained(tiles(ink), &[cast(WHOLE, 0), choke(low, high)]).expect("chain"));
+        let ops = [AS_IT_IS, cast(WHOLE, 0), choke(low, high)];
         let of_a_plane = held(&chained(tiles(ink), &ops).expect("chain"));
         for (at, (x, y)) in pixels().enumerate() {
             let alpha = wants[(x * 3 + y).rem_euclid(4) as usize];
@@ -57,7 +61,7 @@ fn a_matte_is_as_opaque_as_its_blur_lies_between_two_levels() {
 /// of itself says nothing.
 #[test]
 fn a_matte_past_what_is_drawn_is_black() {
-    let ops = [cast(WHOLE, 1), choke(0, 255, 1)];
+    let ops = [cast(WHOLE, 1), choke(0, 255)];
     let out = held(&chained(tiles(ink), &ops).expect("chain"));
     let mut black = 0;
     for (at, (x, y)) in pixels().enumerate() {
@@ -78,18 +82,34 @@ fn a_matte_past_what_is_drawn_is_black() {
 fn a_matte_reads_its_blur_unrounded() {
     let white = |_: i32, _: i32| rgba(255, 255, 255, 255);
     for (step, alpha) in [(0, 0), (64, 64), (193, 191), (257, 255)] {
-        let ops = [cast(127 * 257 + step, 0), choke(127, 128, 1)];
+        let ops = [cast(127 * 257 + step, 0), choke(127, 128)];
         let out = held(&chained(tiles(white), &ops).expect("chain"));
         let want = if alpha == 0 { 0 } else { rgba(255, 255, 255, alpha) };
         assert!(out.iter().all(|&pixel| pixel == want), "{step} steps: {:08x}, not {want:08x}", out[0]);
     }
 }
 
+/// One that cuts leaves of a pixel's own alpha as much as itself is: what
+/// falls beside the pixel there, and nothing where the pixel shows nothing.
+#[test]
+fn a_matte_that_cuts_leaves_that_much_of_the_pixel() {
+    let ops = [cast(WHOLE, 1), matte(0, 255, 1)];
+    let out = held(&chained(tiles(ink), &ops).expect("chain"));
+    for (at, (x, y)) in pixels().enumerate() {
+        let cut = if x == -128 { 0 } else { ALPHAS[((x - 1) * 3 + y).rem_euclid(4) as usize] };
+        let own = ink(x, y) >> 24;
+        // 128 of 40, of 255: 20.08; 40 of 255, 40.
+        let alpha = (own * cut + 127) / 255;
+        let want = if alpha == 0 { 0 } else { ink(x, y) & 0xffffff | alpha << 24 };
+        assert_eq!(out[at], want, "({x}, {y}) of {own} under {cut}");
+    }
+}
+
 #[test]
 fn a_matte_of_no_level_over_another_is_refused() {
-    let held: [u32; CHOKE_WORDS] = [254, 255];
-    assert_eq!(choke_words(held), Some(held));
-    for words in [[0, 0], [9, 8], [3, 256]] {
-        assert!(choke_words(words).is_none(), "{words:?}");
+    let held: [u32; MATTE_WORDS] = [254, 255, 1];
+    assert_eq!(matte_words(held), Some(held));
+    for words in [[0, 0, 0], [9, 8, 0], [3, 256, 0], [3, 4, 2]] {
+        assert!(matte_words(words).is_none(), "{words:?}");
     }
 }

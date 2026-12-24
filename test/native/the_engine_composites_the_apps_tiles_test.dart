@@ -1014,7 +1014,14 @@ void main() {
         back: 1,
       )
       // The grain under what the two make between two levels.
-      ..chainChoke(closeChain, low: 60, high: 180, back: 2)
+      ..chainMatte(closeChain, low: 60, high: 180, back: 2)
+      // It cut by what a line aslant leaves of the paper.
+      ..chainColour(closeChain, GpuColourLaw.wipe, [
+        0, 1, 0, 0, 300, 120, //
+        153600, 61440, 46341, 46341, 0, 0, 0,
+        ...List.filled(160, 0),
+      ])
+      ..chainMatte(closeChain, cuts: true, back: 1)
       ..chainMix(closeChain, 40000, head: true)
       ..open();
     threeTileRow(

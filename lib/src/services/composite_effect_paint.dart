@@ -16,12 +16,14 @@ import '../core/color_matrix.dart';
 import '../core/color_noise.dart';
 import '../core/color_steps.dart';
 import '../core/hls_change.dart';
+import '../core/light_band.dart';
+import '../core/moved_about.dart';
 import '../core/photo_filter.dart';
 import '../core/pixel_law.dart';
-import '../core/moved_about.dart';
 import '../core/round_law.dart';
 import '../core/vibrance.dart';
 import '../core/wave_shape.dart';
+import '../core/wipe_shape.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
@@ -134,12 +136,16 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
         );
         (r, g, b) = (filtered.r, filtered.g, filtered.b);
         a = _byte(filtered.a);
-      } else if (part is _PixelPart) {
-        final made = part.made.through(
+      } else if (switch (part) {
+        _PixelPart(:final made) => made.through,
+        _SpatialPart(:final byPixel) => byPixel,
+        _ => null,
+      } case final through?) {
+        final shown = through(
           (red: _wide(r), green: _wide(g), blue: _wide(b), alpha: a * 257),
           on,
         );
-        final laid = _laidOver((r, g, b, a), made, effect.effectOpacity);
+        final laid = _laidOver((r, g, b, a), shown, effect.effectOpacity);
         (r, g, b) = laid.colour;
         a = laid.alpha;
       }
@@ -153,7 +159,6 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
 
 /// A pixel, and the paper it is of.
 typedef PixelOfPaper = ({CanvasSize paper, int x, int y});
-
 
 int _byte(double channel) => channel.round().clamp(0, 255);
 
@@ -220,9 +225,14 @@ final class _PixelPart extends _PaintPart {
 /// or a glow's three, its bright part, that blurred, and the light laid
 /// with its picture.
 final class _SpatialPart extends _PaintPart {
-  const _SpatialPart(this.made);
+  const _SpatialPart(this.made, {this.byPixel});
 
   final List<PaintedEffect> made;
+
+  /// What the eyedropper's one pixel is through it, where that is told by
+  /// the pixel alone ([pixelThroughChain]): a tritone's, and a matte's
+  /// ([_mattePart]).
+  final WidePixel Function(WidePixel pixel, PixelOfPaper on)? byPixel;
 }
 
 /// A sample that changes no pixel though its values are not its defaults.
@@ -400,6 +410,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
       ofWhatShows: true,
     ),
+    EffectKind.tritone => _tritonePart(effect),
     EffectKind.fill => _colourPart(
       effect,
       fillMatrix(
@@ -447,6 +458,11 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.waveWarp => _movingAllPart(effect, paper),
     EffectKind.dropShadow => _shadowPart(effect),
     EffectKind.simpleChoker => _chokePart(effect),
+    EffectKind.linearWipe ||
+    EffectKind.radialWipe ||
+    EffectKind.venetianBlinds ||
+    EffectKind.irisWipe => _wipePart(effect),
+    EffectKind.lumaKey => _lumaKeyPart(effect),
     EffectKind.glow => _glowPart(effect),
     // ⛔A KEY IS A LEAD OF THE PLAN, NEVER A PAINT: `resolveCompositeEffectPlan`
     // takes each into a `KeyRun` before a paint is resolved. A color key
@@ -688,7 +704,6 @@ const _colourChannels = ['red', 'green', 'blue'];
 _PaintPart _curvesPart(List<ChannelCurve> colours) =>
     _PixelPart(PaintedTables(ChannelTables.of(colours)));
 
-
 /// fx Exposure's curves: the Master's for the three, or each channel's own
 /// — the words of its Channels, in order.
 List<ChannelCurve> _exposureCurves(ResolvedLayerEffect effect) {
@@ -880,6 +895,108 @@ _PaintPart _chokePart(ResolvedLayerEffect effect) {
     GaussianBlur(across: choke.reach, down: choke.reach, edge: BlurEdge.black),
     PaintedChoke(choke),
   ]);
+}
+
+/// A wipe: how much it leaves by where on the paper a pixel lies — blurred
+/// where its edge is feathered, and the picture cut by that. None where it
+/// has not begun, or is an iris of no size.
+_PaintPart _wipePart(ResolvedLayerEffect effect) {
+  final wipe = PaintedWipe(effect);
+  return wipe.hidesAny
+      ? _mattePart(wipe, [wipe.feather])
+      : const _NoPart();
+}
+
+/// A luma key: the pixels its band of light leaves, the edge of what stays
+/// thinned — or, under 0, thickened — and then feathered.
+///
+/// 🔬As After Effects does the two (검증 2026-12-24, on
+/// what-moves-the-pixels-joins-the-fx-list): a dark pixel thinned by 2 left
+/// a hole 5 a side, and a feather of 1 to 100 was [GaussianBlur.bell]'s, to
+/// 0.2 of 255 at the rms. The eyedropper reads the key as it is, neither
+/// thinned nor feathered.
+_PaintPart _lumaKeyPart(ResolvedLayerEffect effect) {
+  final thin = effect.parameter('lumaThin').round();
+  return _mattePart(
+    PaintedBand(
+      LightBand.key(
+        // The words of Key Type, in order.
+        LumaKeyType.values[effect.parameter('lumaKeyType').round()],
+        threshold: effect.parameter('lumaThreshold'),
+        tolerance: effect.parameter('lumaTolerance'),
+      ),
+    ),
+    [
+      ExtremeSquare.along(
+        0,
+        radius: thin.abs(),
+        most: thin < 0,
+        andBack: false,
+        channels: ExtremeChannels.alpha,
+        edge: BlurEdge.black,
+      ),
+      GaussianBlur.bell(effect.parameter('lumaFeather')),
+    ],
+  );
+}
+
+/// How much of a picture stays by [matte], each pixel by itself — or, where
+/// one of [round] reads past a pixel, that much alone, gone through those,
+/// and the picture cut by what comes of it.
+_PaintPart _mattePart(PaintedMatte matte, List<WayBlur> round) {
+  final reading = [
+    for (final blur in round)
+      if (blur.wholeReach != (0, 0)) blur,
+  ];
+  return reading.isEmpty
+      ? _PixelPart(matte)
+      : _SpatialPart([
+          PaintedMatteAlone(matte, forWhat: reading),
+          ...reading,
+          PaintedCut(back: reading.length + 1),
+        ], byPixel: matte.through);
+}
+
+/// fx Tritone: how bright each pixel is, as Rec. 601 has it, and a colour
+/// for that — each channel by a curve of its own —, as much of the
+/// picture's own kept as its Blend With Original says.
+_PaintPart _tritonePart(ResolvedLayerEffect effect) {
+  final grey = layerColorMatrix(
+    main: 0xFF000000,
+    sub: 0xFFFFFFFF,
+    luminance: rec601Luminance,
+  );
+  final tables = ChannelTables.of([
+    for (final channel in const [argbRed, argbGreen, argbBlue])
+      ToneCurve(
+        shadow: channel(effect.color('toneShadows')) / 255,
+        middle: channel(effect.color('toneMidtones')) / 255,
+        highlight: channel(effect.color('toneHighlights')) / 255,
+      ).of,
+  ]);
+  final laid = 1 - effect.parameter('toneBlend') / 100;
+  return _SpatialPart([
+    PaintedColour(grey),
+    PaintedTables(tables),
+    if (laid < 1) PaintedMix(laid, back: 2),
+  ], byPixel: (pixel, on) {
+    final light = rec601Luminance.r * pixel.red +
+        rec601Luminance.g * pixel.green +
+        rec601Luminance.b * pixel.blue;
+    final toned = tables.through((
+      red: light.round(),
+      green: light.round(),
+      blue: light.round(),
+      alpha: pixel.alpha,
+    ));
+    int mixed(int made, int was) => (was + (made - was) * laid).round();
+    return (
+      red: mixed(toned.red, pixel.red),
+      green: mixed(toned.green, pixel.green),
+      blue: mixed(toned.blue, pixel.blue),
+      alpha: pixel.alpha,
+    );
+  });
 }
 
 _PaintPart _roundPart(RoundLaw law) => _SpatialPart([PaintedRound(law)]);
@@ -1261,11 +1378,33 @@ final class ExtremeSquare extends WayBlur {
   final ExtremeChannels channels;
 }
 
+/// A blur a matte's edge is feathered by, which the eyedropper lays round
+/// its one pixel itself ([PaintedWipe.through]).
+sealed class FeatherBlur extends WayBlur {
+  const FeatherBlur({required super.edge});
+
+  /// After Effects' own blur of no name, told [by] pixels: its Channel
+  /// Blur's, and what its Radial and its Iris Wipe are feathered by.
+  ///
+  /// 🔬2026-12-24, on the-fx-list-grows-on-its-laid-floor: its Channel Blur
+  /// at fourteen radii from 0.3 to 7 — [GaussianBlur.bell] to 2.5, three
+  /// boxes ([BoxBlur.feather]) from 2.8 on, each to 0.0001 of the whole; a
+  /// box is three pixels wide at 2.71.
+  factory FeatherBlur.ofItsOwn(double by) =>
+      by * BoxBlur.widthPerFeather < 2
+      ? GaussianBlur.bell(by)
+      : BoxBlur.feather(by);
+
+  /// How much a pixel [far] pixels off, across or down, counts beside the
+  /// middle one.
+  double weighs(int far);
+}
+
 /// fx Gaussian Blur ([_blurPart]) as the engine takes it: its sigma each
 /// way, and how far each way it reaches past a pixel
 /// ([blurSpreadForRadius]) — the engine lays the Gaussian itself from these
 /// numbers (🗣️유저 gpu-canonical-store-Q2, composite_tree_plan.dart).
-final class GaussianBlur extends WayBlur {
+final class GaussianBlur extends FeatherBlur {
   /// One of the radius [across] and [down].
   GaussianBlur({
     required double across,
@@ -1274,7 +1413,8 @@ final class GaussianBlur extends WayBlur {
   }) : sigmaX = across * blurSigmaPerRadius,
        sigmaY = down * blurSigmaPerRadius,
        reachX = blurSpreadForRadius(across),
-       reachY = blurSpreadForRadius(down);
+       reachY = blurSpreadForRadius(down),
+       less = 0;
 
   /// A blur of [radius] along [dimensions] ([WayBlur._along]).
   factory GaussianBlur.along(
@@ -1286,13 +1426,38 @@ final class GaussianBlur extends WayBlur {
     return GaussianBlur(across: across, down: down, edge: edge);
   }
 
+  /// What After Effects feathers a matte's edge by where it goes by a curve
+  /// of its own, told [by] pixels: a Gaussian let down by what it is a pixel
+  /// past them, so it comes to nothing there.
+  ///
+  /// 🔬Its Luma Key (2026-12-24, on the-fx-list-grows-on-its-laid-floor):
+  /// at 1, 2, 3, 5, 10, 20, 50 and 100 pixels the curve is
+  /// e^(−2.385 (i / (by + 1))²), less e^(−2.385).
+  GaussianBlur.bell(double by)
+    : sigmaX = (by + 1) / math.sqrt(2 * _bellFall),
+      sigmaY = (by + 1) / math.sqrt(2 * _bellFall),
+      reachX = by,
+      reachY = by,
+      less = alikeExp(-_bellFall),
+      super(edge: BlurEdge.black);
+
+  static const double _bellFall = 2.385;
+
   final double sigmaX;
   final double sigmaY;
   final double reachX;
   final double reachY;
 
+  /// How far its curve is let down, of its middle's height.
+  final double less;
+
   @override
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
+
+  @override
+  double weighs(int far) => far.abs() > wholeReach.$1
+      ? 0
+      : alikeExp(-far * far / (2 * sigmaX * sigmaX)) - less;
 }
 
 /// fx Fast Box Blur ([_boxBlurPart]) as the engine takes it: how far its box
@@ -1303,7 +1468,7 @@ final class GaussianBlur extends WayBlur {
 /// what-reads-round-a-pixel-joins-the-fx-list): a box 2·radius + 1 pixels
 /// long, what a radius runs on past a pixel taken of the next one out — to
 /// 0.02 of 255 once and three times over.
-final class BoxBlur extends WayBlur {
+final class BoxBlur extends FeatherBlur {
   BoxBlur.along(
     double dimensions, {
     required double radius,
@@ -1312,6 +1477,21 @@ final class BoxBlur extends WayBlur {
   }) : radii = switch (WayBlur._along(dimensions, radius * parts)) {
          (final across, final down) => (across.round(), down.round()),
        };
+
+  /// What After Effects feathers a matte's edge by where it is told [by]
+  /// pixels: three boxes, each [widthPerFeather] of that and a pixel wide.
+  ///
+  /// 🔬2026-12-24, on what-moves-the-pixels-joins-the-fx-list — its wipes,
+  /// square and slanted, 0.2 of 255 at the rms.
+  BoxBlur.feather(double by)
+    : this.along(
+        0,
+        radius: widthPerFeather / 2 * by,
+        times: 3,
+        edge: BlurEdge.black,
+      );
+
+  static const double widthPerFeather = 0.738;
 
   /// A pixel's, the engine's `boxed::PARTS`.
   static const int parts = 64;
@@ -1325,6 +1505,34 @@ final class BoxBlur extends WayBlur {
     int reach(int radius) => (radius / parts).ceil() * times;
     return (reach(radii.$1), reach(radii.$2));
   }
+
+  @override
+  double weighs(int far) => far.abs() < _weighs.length ? _weighs[far.abs()] : 0;
+
+  /// [weighs] of each pixel from the middle one on: a box over the last
+  /// one's, [times] over.
+  late final List<double> _weighs = () {
+    final whole = radii.$1 ~/ parts;
+    final part = radii.$1 % parts / parts;
+    var weighs = [1.0];
+    for (var box = 0; box < times; box += 1) {
+      final far = weighs.length - 1;
+      double at(int off) => off.abs() <= far ? weighs[off.abs()] : 0;
+      // What the pixels up to one add up to, from the farthest before.
+      final upTo = [0.0];
+      for (var off = -far; off <= far; off += 1) {
+        upTo.add(upTo.last + at(off));
+      }
+      double before(int off) => upTo[(off + far).clamp(0, 2 * far + 1)];
+      weighs = [
+        for (var off = 0; off <= far + whole + 1; off += 1)
+          before(off + whole + 1) -
+              before(off - whole) +
+              part * (at(off - whole - 1) + at(off + whole + 1)),
+      ];
+    }
+    return weighs;
+  }();
 }
 
 /// A gradient ramp ([ColorGradient]): the straight colours of what lies
@@ -1379,7 +1587,6 @@ final class PaintedBright extends PaintedEffect {
   final List<int> words;
 }
 
-
 /// A [law] that makes each pixel of the ones a little way round it — fx
 /// Sharpen, Find Edges and the two embosses (`Colour::Sharpen` and its kin).
 final class PaintedRound extends PaintedEffect {
@@ -1396,8 +1603,137 @@ final class PaintedRound extends PaintedEffect {
   ).inflateRect(drawn);
 }
 
+/// How much stays of a picture, a pixel at a time — what is put, or how much
+/// stays alone ([PaintedMatteAlone]), for its edge to be softened.
+sealed class PaintedMatte extends PaintedByPixel {
+  const PaintedMatte();
+}
+
+/// What stays of a picture by how bright it is ([LightBand],
+/// `Colour::Band`): fx Luma Key's.
+final class PaintedBand extends PaintedMatte {
+  const PaintedBand(this.band);
+
+  final LightBand band;
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) =>
+      band.keeps(pixel.red, pixel.green, pixel.blue)
+      ? pixel
+      : (red: pixel.red, green: pixel.green, blue: pixel.blue, alpha: 0);
+}
+
+/// What an fx wipe leaves of a picture by where on the paper it lies
+/// ([WipeShape], `Colour::Wipe`): [effect]'s Linear Wipe, Radial Wipe,
+/// Venetian Blinds or Iris Wipe.
+final class PaintedWipe extends PaintedMatte {
+  PaintedWipe(this.effect);
+
+  final ResolvedLayerEffect effect;
+
+  /// 🔬As After Effects feathers each (2026-12-24, on
+  /// the-fx-list-grows-on-its-laid-floor): its Linear Wipe by three boxes at
+  /// every one of ten feathers from 0.5 to 10, its Radial Wipe at 1, 2 and 4
+  /// and its Iris Wipe at half of 2, 4 and 8 by [FeatherBlur.ofItsOwn].
+  late final FeatherBlur feather = switch (effect.kind) {
+    EffectKind.radialWipe => FeatherBlur.ofItsOwn(
+      effect.parameter('wipeFeather'),
+    ),
+    EffectKind.irisWipe => FeatherBlur.ofItsOwn(
+      effect.parameter('irisFeather') / 2,
+    ),
+    _ => BoxBlur.feather(effect.parameter('wipeFeather')),
+  };
+
+  /// Whether it has begun — an iris', by its two radii: another's
+  /// completion is its [EffectKind.strength], and it is no part without
+  /// ([ResolvedLayerEffect.isNoOp]).
+  bool get hidesAny =>
+      effect.kind != EffectKind.irisWipe ||
+      effect.parameter('irisOuter') > 0 ||
+      effect.flag('irisUsesInner') && effect.parameter('irisInner') > 0;
+
+  /// It on [paper], in the pixels that lies in.
+  WipeShape on(ui.Rect paper) {
+    final whole = paperOnWholePixels(paper);
+    final lane = effect.parameter;
+    return switch (effect.kind) {
+      EffectKind.linearWipe => WipeShape.line(
+        whole,
+        share: lane('wipeCompletion') / 100,
+        degrees: lane('wipeAngle'),
+      ),
+      EffectKind.radialWipe => WipeShape.sector(
+        whole,
+        centre: _placeOn(paper, effect, 'wipeCenter'),
+        share: lane('wipeCompletion') / 100,
+        degrees: lane('wipeStart'),
+        way: SectorWay.values[lane('wipeWay').round()],
+      ),
+      EffectKind.venetianBlinds => WipeShape.stripes(
+        whole,
+        share: lane('wipeCompletion') / 100,
+        degrees: lane('blindsDirection'),
+        width: lane('blindsWidth'),
+      ),
+      _ => WipeShape.star(
+        whole,
+        centre: _placeOn(paper, effect, 'irisCenter'),
+        points: lane('irisPoints').round(),
+        outer: lane('irisOuter'),
+        inner: effect.flag('irisUsesInner') ? lane('irisInner') : null,
+        degrees: lane('irisTurn'),
+      ),
+    };
+  }
+
+  /// The pixel, as much of it as is left: its feather over the pixels that
+  /// takes in, or over 49 by 49 squares of them at most.
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) {
+    final shape = this.on(on.paper.canvasRect);
+    final reach = feather.wholeReach.$1;
+    final each = (reach / 24).ceil().clamp(1, 1 << 20);
+    var (left, all) = (0.0, 0.0);
+    for (var y = -reach ~/ each * each; y <= reach; y += each) {
+      for (var x = -reach ~/ each * each; x <= reach; x += each) {
+        final share = feather.weighs(x) * feather.weighs(y);
+        left += share * shape.leftAt(on.x + x, on.y + y, wide: each);
+        all += share;
+      }
+    }
+    return (
+      red: pixel.red,
+      green: pixel.green,
+      blue: pixel.blue,
+      alpha: (pixel.alpha * left / all / 65535).round(),
+    );
+  }
+}
+
+/// How much [matte] leaves alone, [forWhat] comes after it to read: so far
+/// round what is drawn as those do.
+final class PaintedMatteAlone extends PaintedEffect {
+  const PaintedMatteAlone(this.matte, {required this.forWhat});
+
+  final PaintedMatte matte;
+  final List<WayBlur> forWhat;
+
+  @override
+  ui.Rect past(ui.Rect drawn) =>
+      forWhat.fold(drawn, (drawn, blur) => blur.past(drawn));
+}
+
+/// The picture its effect was handed, [back] before this, cut by what that
+/// effect made since: a softened matte's (`Op::Matte`).
+final class PaintedCut extends PaintedEffect {
+  const PaintedCut({required this.back});
+
+  final int back;
+}
+
 /// The picture under the matte that the effect before it — that picture
-/// blurred — makes between the two levels of [choke] (`Op::Choke`). Past
+/// blurred — makes between the two levels of [choke] (`Op::Matte`). Past
 /// what the blur draws there is none.
 final class PaintedChoke extends PaintedEffect {
   const PaintedChoke(this.choke);
@@ -1500,7 +1836,6 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
         }
       case _PixelPart(:final made):
         painted.addAll(_mixedIn([made], effect));
-
       case _SpatialPart(:final made):
         painted.addAll(_mixedIn(made, effect));
     }
@@ -1624,7 +1959,6 @@ ui.Rect paperOnWholePixels(ui.Rect paper) => ui.Rect.fromLTRB(
   paper.right.roundToDouble(),
   paper.bottom.roundToDouble(),
 );
-
 
 /// The onion-skin Colors tint as a color matrix: every pixel takes the
 /// tint's RGB and keeps only its own alpha (scaled by the tint's).
@@ -2170,14 +2504,13 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedByPixel() ||
     PaintedCast() ||
     PaintedRound() ||
-
     PaintedChoke() ||
+    PaintedCut() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
-    PaintedBright() || PaintedMix() => false,
+    PaintedBright() || PaintedMix() || PaintedMatteAlone() => false,
   },
 );
-
 
 /// The rect a row, a folder or an adjustment STANDS FOR — [content], all it
 /// holds and draws, a row's in its own space — grown by how far its own

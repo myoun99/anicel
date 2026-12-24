@@ -13,7 +13,8 @@
 //! tables, a gradient and grain always are; a blur is its kernel's
 //! (`effects::blur`). An effect of more ops than one — a glow's bright
 //! part, its blur, the light laid with the picture; a shadow's cast, its
-//! blur, the picture over it; a choker's blur, the matte that makes — lays
+//! blur, the picture over it; a choker's blur, the matte that makes; what a
+//! wipe leaves, its blur, the picture under it — lays
 //! against what its first was handed ([`Against::Back`]). A plan names a
 //! chain on a row or on a buffer's close
 //! ([`Chained`]), and the executor runs it before it walks the steps,
@@ -33,7 +34,9 @@
 //! connection-round-checklist 11-07 00:39).
 
 #[cfg(test)]
-mod choke_tests;
+mod band_tests;
+#[cfg(test)]
+mod matte_tests;
 #[cfg(test)]
 mod glow_tests;
 #[cfg(test)]
@@ -51,6 +54,8 @@ mod round_tests;
 mod shadow_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod wipe_tests;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -61,7 +66,7 @@ use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
 use crate::kernels::effects::blur::colour::{Colour, ColourPass};
-use crate::kernels::effects::{CHOKE_WORDS, GLOW_WORDS};
+use crate::kernels::effects::{GLOW_WORDS, MATTE_WORDS};
 use crate::kernels::effects::blur::mix::{Laying, MixPass, WordsPass};
 use crate::kernels::effects::blur::boxed::{BoxBlur, Boxes};
 use crate::kernels::effects::blur::extreme::{ExtremeBlur, Extremes};
@@ -86,10 +91,11 @@ pub(crate) enum Op<'a> {
     /// the op `against` names was handed: its own effect's picture. Or fx
     /// Drop Shadow's shadow, its picture over it.
     Glow { glow: [u32; GLOW_WORDS], against: Against },
-    /// fx Simple Choker's matte: what the op `against` names was handed,
-    /// under the alpha that what the op before put — that blurred — makes
-    /// between two levels (`effects::choke_words`).
-    Choke { between: [u32; CHOKE_WORDS], against: Against },
+    /// A picture under a matte: what the op `against` names was handed, as
+    /// opaque as what the op before put lies between two levels
+    /// (`effects::matte_words`) — fx Simple Choker's, by itself blurred, and
+    /// a feathered wipe's.
+    Matte { between: [u32; MATTE_WORDS], against: Against },
     /// A run of colour keys, keyed as a row's are (`KeyChain`): every key
     /// against the alpha of what the op reads, a run longer than
     /// `KEYS_PER_RUN` in the executor's runs of it — a key right after a key
@@ -337,7 +343,7 @@ impl<'a> Op<'a> {
     /// Directional or Radial Blur and Camera Lens Blur, whose passes read
     /// and put through held.wgsl, a
     /// colour, whose pass does ([`ColourPass`]) — a matrix's where it meets
-    /// such an op —, a mix, a glow and a choke, which read what was put as
+    /// such an op —, a mix, a glow and a matte, which read what was put as
     /// it lies ([`Laying`]),
     /// a read for a lens run apart, which keeps what it is handed for the
     /// lens and hands it on as it is, and what that lens made, where it is
@@ -360,7 +366,7 @@ impl<'a> Op<'a> {
                 | Op::Lens { .. }
                 | Op::Colour(_)
                 | Op::Glow { .. }
-                | Op::Choke { .. }
+                | Op::Matte { .. }
                 | Op::Mix { .. }
                 | Op::Read { unrounded: true, .. }
                 | Op::Put(Put::Made { hands: Hands::Plane, .. })
@@ -370,7 +376,7 @@ impl<'a> Op<'a> {
     /// What it lays what the op before it put against, where it lays.
     fn against(&self) -> Option<Against> {
         match *self {
-            Op::Glow { against, .. } | Op::Choke { against, .. } | Op::Mix { against, .. } => Some(against),
+            Op::Glow { against, .. } | Op::Matte { against, .. } | Op::Mix { against, .. } => Some(against),
             _ => None,
         }
     }
@@ -438,7 +444,7 @@ pub(crate) struct Chain {
     lens: LensBlur,
     colour: ColourPass,
     glow: WordsPass,
-    choke: WordsPass,
+    matte: WordsPass,
     mix: MixPass,
 }
 
@@ -462,7 +468,7 @@ impl Chain {
             let lens = at_once.begins(|| LensBlur::new(engine));
             let colour = at_once.begins(|| ColourPass::new(engine));
             let glow = at_once.begins(|| WordsPass::glow(engine));
-            let choke = at_once.begins(|| WordsPass::choke(engine));
+            let matte = at_once.begins(|| WordsPass::matte(engine));
             let mix = at_once.begins(|| MixPass::new(engine));
             Self {
                 gaussian: gaussian.made(),
@@ -473,7 +479,7 @@ impl Chain {
                 lens: lens.made(),
                 colour: colour.made(),
                 glow: glow.made(),
-                choke: choke.made(),
+                matte: matte.made(),
                 mix: mix.made(),
             }
         })
@@ -620,7 +626,7 @@ impl Chain {
     fn laid(&self, engine: &Engine, laying: Laying<'_>, op: &Op) -> Option<Lent> {
         match *op {
             Op::Glow { ref glow, .. } => self.glow.run(engine, laying, glow),
-            Op::Choke { ref between, .. } => self.choke.run(engine, laying, between),
+            Op::Matte { ref between, .. } => self.matte.run(engine, laying, between),
             Op::Mix { mix, by, .. } => {
                 let by = match by {
                     Some(MapTiles::Drawn(_)) => return fail("a map drawn from rows is the executor's to draw first"),
@@ -694,7 +700,7 @@ impl Chain {
                 as_taken => self.colour.run(engine, (made.buffer(), rect, as_taken), &UNCHANGED),
             },
             Op::Held => fail("a step under a hold is run, and the hold keeps none of its chain"),
-            Op::Glow { .. } | Op::Choke { .. } | Op::Mix { .. } => {
+            Op::Glow { .. } | Op::Matte { .. } | Op::Mix { .. } => {
                 fail("an op that lays is the chain's to run, after what it lays")
             }
         }

@@ -1367,6 +1367,47 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Tritone: how bright each pixel is said in three colours — its
+  /// darks, what is half as bright as white, and its lights, straight
+  /// between them (`ToneCurve`). It colours as it is added, as AE's.
+  tritone(
+    'tritone',
+    label: 'Tritone',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'toneHighlights',
+        label: 'Highlights',
+        defaultValue: LayerColor.white,
+      ),
+      EffectParameterSpec.color(
+        id: 'toneMidtones',
+        label: 'Midtones',
+        defaultValue: 0xFF7F6446,
+      ),
+      EffectParameterSpec.color(
+        id: 'toneShadows',
+        label: 'Shadows',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec(
+        id: 'toneBlend',
+        label: 'Blend With Original',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   /// AE's Vibrance: a colour made stronger, the more the weaker it is and
   /// the less a skin's, and its Saturation, which makes every one so
   /// (`Vibrance`).
@@ -2220,6 +2261,70 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// AE's Luma Key: the pixels brighter than its Threshold gone, or the
+  /// darker ones, or those as bright within its Tolerance, or all but those
+  /// (`LightBand`) — the edge of what stays thinned and feathered. It keys
+  /// as it is added, as AE's and the colour key do.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names, menu, ranges and first values are AE's.
+  lumaKey(
+    'lumaKey',
+    label: 'Luma Key',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: 'lumaKeyType',
+        label: 'Key Type',
+        choices: [
+          EffectChoice(id: 'keyOutBrighter', label: 'Key Out Brighter'),
+          EffectChoice(id: 'keyOutDarker', label: 'Key Out Darker'),
+          EffectChoice(id: 'keyOutSimilar', label: 'Key Out Similar'),
+          EffectChoice(id: 'keyOutDissimilar', label: 'Key Out Dissimilar'),
+        ],
+        defaultValue: 1,
+      ),
+      EffectParameterSpec(
+        id: 'lumaThreshold',
+        label: 'Threshold',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'lumaTolerance',
+        label: 'Tolerance',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'lumaThin',
+        label: 'Edge Thin',
+        defaultValue: 0,
+        minimum: -5,
+        maximum: 5,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'lumaFeather',
+        label: 'Edge Feather',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+        unit: EffectParameterUnit.pixels,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.keying,
+  ),
+
   /// The MASK (fx-masks-and-mattes): what of the row's picture shows, by a
   /// shape drawn on the row — AE's masks, its Mask Mode, Inverted, Mask
   /// Feather, Mask Opacity and Mask Expansion under their own names, each
@@ -2747,6 +2852,176 @@ enum EffectKind {
     category: EffectCategory.stylize,
   ),
 
+  /// AE's Iris Wipe: a star of nothing opened in the picture
+  /// (`WipeShape.star`), its corners half as many as its points — half of
+  /// those lie between two corners, After Effects' own count.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — AE's Transition effects but for the two that take another
+  /// layer (Gradient Wipe, Card Wipe) and Block Dissolve; names, ranges and
+  /// first values are AE's, a feather's range as far as a box blur reaches.
+  irisWipe(
+    'irisWipe',
+    label: 'Iris Wipe',
+    parameters: [
+      EffectParameterSpec.point(id: 'irisCenter', label: 'Iris Center'),
+      EffectParameterSpec(
+        id: 'irisPoints',
+        label: 'Iris Points',
+        defaultValue: 6,
+        minimum: 6,
+        maximum: 32,
+      ),
+      EffectParameterSpec(
+        id: 'irisOuter',
+        label: 'Outer Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 2000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(id: 'irisUsesInner', label: 'Use Inner Radius'),
+      EffectParameterSpec(
+        id: 'irisInner',
+        label: 'Inner Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 2000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'irisTurn',
+        label: 'Rotation',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'irisFeather',
+        label: 'Feather',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
+  ),
+
+  /// AE's Linear Wipe: the picture gone behind a line that crosses it
+  /// (`WipeShape.line`).
+  linearWipe(
+    'linearWipe',
+    label: 'Linear Wipe',
+    parameters: [
+      _wipeCompletionSpec,
+      EffectParameterSpec(
+        id: 'wipeAngle',
+        label: 'Wipe Angle',
+        defaultValue: 90,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      _wipeFeatherSpec,
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'wipeCompletion',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
+  ),
+
+  /// AE's Radial Wipe: the picture gone behind a hand that goes round it
+  /// (`WipeShape.sector`).
+  radialWipe(
+    'radialWipe',
+    label: 'Radial Wipe',
+    parameters: [
+      _wipeCompletionSpec,
+      EffectParameterSpec(
+        id: 'wipeStart',
+        label: 'Start Angle',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.point(id: 'wipeCenter', label: 'Wipe Center'),
+      EffectParameterSpec.choice(
+        id: 'wipeWay',
+        label: 'Wipe',
+        choices: [
+          EffectChoice(id: 'clockwise', label: 'Clockwise'),
+          EffectChoice(id: 'counterclockwise', label: 'Counterclockwise'),
+          EffectChoice(id: 'both', label: 'Both'),
+        ],
+      ),
+      _wipeFeatherSpec,
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'wipeCompletion',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
+  ),
+
+  /// AE's Venetian Blinds: the picture gone a stripe at a time, all at once
+  /// (`WipeShape.stripes`).
+  venetianBlinds(
+    'venetianBlinds',
+    label: 'Venetian Blinds',
+    parameters: [
+      _wipeCompletionSpec,
+      EffectParameterSpec(
+        id: 'blindsDirection',
+        label: 'Direction',
+        defaultValue: 0,
+        minimum: -3600,
+        maximum: 3600,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec(
+        id: 'blindsWidth',
+        label: 'Width',
+        defaultValue: 20,
+        minimum: 1,
+        maximum: 32000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      _wipeFeatherSpec,
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'wipeCompletion',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.transition,
+  ),
+
   /// The CEL NUMBER (I-65): the row's name and its drawing's, in letters
   /// laid over the row's picture — 「A1」 — where [LayerEffect.stand] puts
   /// them ([drawsItsOwnPicture]).
@@ -3249,6 +3524,12 @@ enum EffectKind {
     simpleChoker ||
     dropShadow ||
     glow ||
+    irisWipe ||
+    linearWipe ||
+    radialWipe ||
+    venetianBlinds ||
+    tritone ||
+    lumaKey ||
     colorKey => true,
     // A mask's own Opacity is how much of the row its shape shows, AE's
     // Mask Opacity, not a share of what it makes.
@@ -3277,6 +3558,8 @@ enum EffectKind {
     bulge || opticsCompensation || ripple => false,
     spherize || twirl || waveWarp => false,
     noise || simpleChoker || dropShadow || glow => false,
+    irisWipe || linearWipe || radialWipe || venetianBlinds => false,
+    tritone || lumaKey => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
@@ -3352,7 +3635,8 @@ enum EffectCategory {
   noiseAndGrain(label: 'Noise & Grain'),
   perspective(label: 'Perspective'),
   stylize(label: 'Stylize'),
-  text(label: 'Text');
+  text(label: 'Text'),
+  transition(label: 'Transition');
 
   const EffectCategory({required this.label});
 
@@ -3434,6 +3718,26 @@ const _blurDimensionsSpec = EffectParameterSpec.choice(
   id: 'blurDimensions',
   label: 'Blur Dimensions',
   choices: _blurWays,
+);
+
+/// How far a wipe has come and how soft its edge is, AE's of its Linear and
+/// Radial Wipe and its Venetian Blinds — the feather as many pixels as
+/// `PaintedWipe.feather` is told.
+const _wipeCompletionSpec = EffectParameterSpec(
+  id: 'wipeCompletion',
+  label: 'Transition Completion',
+  defaultValue: 0,
+  minimum: 0,
+  maximum: 100,
+);
+
+const _wipeFeatherSpec = EffectParameterSpec(
+  id: 'wipeFeather',
+  label: 'Feather',
+  defaultValue: 0,
+  minimum: 0,
+  maximum: 1000,
+  unit: EffectParameterUnit.pixels,
 );
 
 /// What fx Shift Channels takes a channel from, in the order of

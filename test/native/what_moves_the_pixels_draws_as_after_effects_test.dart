@@ -1,18 +1,14 @@
-import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/bitmap_surface.dart';
-import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
-import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../helpers/a_picture_of_four_tiles.dart';
 import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 
@@ -428,7 +424,7 @@ const _waves = {'waveHeight': 20.0, 'waveWidth': 60.0};
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const side = 256;
+  const side = fourTilesSide;
   late GpuComposite composite;
   late EngineLetters letters;
 
@@ -440,22 +436,7 @@ void main() {
     composite.free();
   });
 
-  const tile = 128;
-  final where = BitmapSurface(
-    canvasSize: const CanvasSize(width: side, height: side),
-    tileSize: tile,
-    tiles: {
-      for (final (left, top) in const [(0, 0), (1, 0), (0, 1), (1, 1)])
-        TileCoord(x: left, y: top): BitmapTile(
-          size: tile,
-          pixels: Uint8List.fromList([
-            for (var y = top * tile; y < (top + 1) * tile; y += 1)
-              for (var x = left * tile; x < (left + 1) * tile; x += 1)
-                ...[x, y, 128, 255],
-          ]),
-        ),
-    },
-  );
+  final where = aPictureOfFourTiles((x, y) => [x, y, 128, 255]);
 
   const wide = Rect.fromLTWH(0, 0, 512, 256);
   Future<void> movesAs(_Drawn case_, {Rect? paper, int? frame}) async {

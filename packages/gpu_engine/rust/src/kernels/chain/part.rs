@@ -116,7 +116,7 @@ impl<'a> Op<'a> {
             Op::Mix { by, .. } => by.is_some_and(|by| by.is_laid()),
             Op::Colour(_)
             | Op::Glow { .. }
-            | Op::Choke { .. }
+            | Op::Matte { .. }
             | Op::Keys(_)
             | Op::Gaussian(_)
             | Op::Boxes(_)
@@ -132,7 +132,7 @@ impl<'a> Op<'a> {
     /// `whole` alone.
     fn reads(&self, puts: Pixels, whole: Pixels) -> Option<Pixels> {
         match self {
-            Op::Glow { .. } | Op::Choke { .. } | Op::Mix { .. } | Op::Keys(_) => Some(puts),
+            Op::Glow { .. } | Op::Matte { .. } | Op::Mix { .. } | Op::Keys(_) => Some(puts),
             Op::Colour(colour) => Some(colour.reads(puts)),
             Op::Gaussian(blur) => blurred_from(blur, puts),
             Op::Boxes(blur) => blurred_from(blur, puts),

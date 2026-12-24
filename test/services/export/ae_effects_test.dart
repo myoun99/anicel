@@ -147,6 +147,86 @@ void main() {
     }
   });
 
+  test('🚨every kind is an effect in AE but the ones it has none of', () {
+    expect(
+      [
+        for (final kind in EffectKind.values)
+          // These two are made of more than a kind: a plug-in, a file's own.
+          if (kind != EffectKind.plugin &&
+              kind != EffectKind.unread &&
+              aeEffectOf(
+                    effectOf(kind, const {}),
+                    comp: (frames: 1, rate: ProjectFrameRate.fps24),
+                    paper: paper,
+                    blocks: null,
+                  ) ==
+                  null)
+            kind,
+      ],
+      unorderedEquals([
+        // Its layer's own there (`aeMaskOf`).
+        EffectKind.mask,
+        EffectKind.celNumber,
+        EffectKind.layerColor,
+        EffectKind.equalizer,
+        EffectKind.compressor,
+        EffectKind.noiseRemoval,
+      ]),
+    );
+  });
+
+  test('A Luma Key is AE\'s own', () {
+    expect(
+      all(EffectKind.lumaKey, {
+        'lumaKeyType': 3,
+        'lumaThreshold': 100,
+        'lumaTolerance': 30,
+        'lumaThin': -2,
+        'lumaFeather': 5,
+      }, 'ADBE Luma Key'),
+      [4, 100, 30, -2, 5],
+    );
+  });
+
+  test('A wipe is AE\'s own', () {
+    expect(
+      all(EffectKind.linearWipe, {
+        'wipeCompletion': 40,
+        'wipeAngle': -30,
+        'wipeFeather': 12,
+      }, 'ADBE Linear Wipe'),
+      [40, -30, 12],
+    );
+    expect(
+      all(EffectKind.radialWipe, {
+        'wipeCompletion': 40,
+        'wipeStart': 45,
+        'wipeWay': 2,
+        'wipeFeather': 12,
+      }, 'ADBE Radial Wipe'),
+      [40, 45, paper.width / 2, paper.height / 2, 3, 12],
+    );
+    expect(
+      all(EffectKind.venetianBlinds, {
+        'wipeCompletion': 40,
+        'blindsDirection': 15,
+        'wipeFeather': 3,
+      }, 'ADBE Venetian Blinds'),
+      [40, 15, 20, 3],
+    );
+    expect(
+      all(EffectKind.irisWipe, {
+        'irisPoints': 12,
+        'irisOuter': 80,
+        'irisUsesInner': 1,
+        'irisInner': 40,
+        'irisTurn': 20,
+        'irisFeather': 5,
+      }, 'ADBE IRIS_WIPE'),
+      [paper.width / 2, paper.height / 2, 12, 80, 1, 40, 20, 5],
+    );
+  });
+
   test('What moves pixels is AE\'s own', () {
     expect(
       all(EffectKind.bulge, {
@@ -364,6 +444,12 @@ void main() {
     expect(still(tint, '0002'), [0.2, 0.4, 0.6, 1]);
     expect(still(tint, '0003'), [40]);
     expect(tint.opacity!.value, [100]);
+    final tones = aeOf(coloured(EffectKind.tritone, 'toneBlend', 40));
+    expect(tones.matchName, 'ADBE Tritone');
+    for (final number in ['0001', '0002', '0003']) {
+      expect(still(tones, number), [0.2, 0.4, 0.6, 1]);
+    }
+    expect(still(tones, '0004'), [40]);
     final fill = aeOf(coloured(EffectKind.fill, 'fillOpacity', 40));
     expect(fill.matchName, 'ADBE Fill');
     expect(still(fill, '0002'), [0.2, 0.4, 0.6, 1]);

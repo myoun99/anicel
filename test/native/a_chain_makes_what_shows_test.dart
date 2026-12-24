@@ -275,6 +275,34 @@ void main() {
         points: {'twirlCenter': centre},
       ),
     ],
+    'a feathered line wiped over a wave': [
+      wave,
+      fx(EffectKind.linearWipe, const {
+        'wipeCompletion': 40,
+        'wipeAngle': 60,
+        'wipeFeather': 90,
+      }),
+    ],
+    'a wave of a feathered sector': [
+      fx(
+        EffectKind.radialWipe,
+        const {'wipeCompletion': 30, 'wipeFeather': 50},
+        points: {'wipeCenter': centre},
+      ),
+      wave,
+    ],
+    'a wave keyed by its light, thickened and feathered': [
+      wave,
+      fx(EffectKind.lumaKey, const {
+        'lumaThreshold': 110,
+        'lumaThin': -4,
+        'lumaFeather': 30,
+      }),
+    ],
+    'a wave in three colours, some of its own kept': [
+      wave,
+      fx(EffectKind.tritone, const {'toneBlend': 40}),
+    ],
   };
   const onItsSide = GuideTransform(0.3, 0.4, -0.4, 0.3, 90, 20);
   ResolvedLayerEffect mask(

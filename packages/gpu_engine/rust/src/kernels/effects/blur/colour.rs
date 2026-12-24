@@ -12,12 +12,13 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
-    BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, DRAWN_WGSL, EDGES_WORDS, EMBOSS_WORDS,
-    GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL,
-    HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL, Moved, NOISE_WGSL, NOISE_WORDS, SHARPEN_WORDS,
-    SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, VIBRANCE_WGSL, VIBRANCE_WORDS, bright_words,
-    cast_words, change_words, edges_words, emboss_words, glass_words, gradient_words, greys_words, hls_words,
-    moved_words, noise_words, sharpen_words, shift_words, steps_words, vibrance_words,
+    BAND_WORDS, BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, DRAWN_WGSL, EDGES_WORDS,
+    EMBOSS_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL, GREYS_WORDS, HEXCONE_WGSL,
+    HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL, Moved, NOISE_WGSL, NOISE_WORDS,
+    SHARPEN_WORDS, SHIFT_WGSL, SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tables, VIBRANCE_WGSL,
+    VIBRANCE_WORDS, WIPE_WGSL, Wipe, band_words, bright_words, cast_words, change_words, edges_words, emboss_words,
+    glass_words, gradient_words, greys_words, hls_words, moved_words, noise_words, sharpen_words, shift_words,
+    steps_words, vibrance_words, wipe_words,
 };
 use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, room, words_buffer};
 
@@ -79,6 +80,13 @@ pub(crate) enum Colour {
     /// along a line it lies (`effects::moved_words`): fx Twirl, Spherize,
     /// Bulge, Ripple, Wave Warp and Optics Compensation.
     Moved(Moved),
+    /// How much of a pixel is left by where it lies, that much of it put or
+    /// how much alone (`effects::wipe_words`): fx Linear Wipe, Radial Wipe,
+    /// Venetian Blinds and Iris Wipe.
+    Wipe(Wipe),
+    /// What stays by how bright it is, the paper beside it
+    /// (`effects::band_words`): fx Luma Key.
+    Band([u32; BAND_WORDS]),
 }
 
 impl Colour {
@@ -104,6 +112,8 @@ impl Colour {
             13 => ("an edge finder", read(words, edges_words, Self::Edges)),
             14 => ("an emboss", read(words, emboss_words, Self::Emboss)),
             15 => ("a move", read(words, moved_words, Self::Moved)),
+            16 => ("a wipe", read(words, wipe_words, Self::Wipe)),
+            17 => ("a band of light", read(words, band_words, Self::Band)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -125,6 +135,16 @@ impl Colour {
                 [put[0] - right, put[1] - down, put[2] - right, put[3] - down]
             }
             Self::Moved(moved) => moved.reads(put),
+            // What stays alone, past the paper, goes by the paper's nearest.
+            Self::Band([left, top, right, bottom, 1, ..]) => {
+                let [left, top, right, bottom] = [*left, *top, *right, *bottom].map(|side| side as i32);
+                [
+                    put[0].min(put[0].clamp(left, right - 1)),
+                    put[1].min(put[1].clamp(top, bottom - 1)),
+                    put[2].max(put[2].clamp(left + 1, right)),
+                    put[3].max(put[3].clamp(top + 1, bottom)),
+                ]
+            }
             _ => put,
         }
     }
@@ -162,7 +182,7 @@ impl Makes {
 
 /// Every law's kernel: the sources it takes, and what they make. Each law's
 /// place here is [`ColourPass::run`]'s to name.
-const KERNELS: [(&[&str], Makes); 17] = [
+const KERNELS: [(&[&str], Makes); 19] = [
     (&[MATRIX_WGSL], Straight("matrix_16(0u, pixel)")),
     (&[LUMA_WGSL, HEXCONE_WGSL, CHANGE_WGSL], Straight("change_16(pixel)")),
     (&[TABLES_WGSL], Straight("tables_16(pixel, on_the_paper(0u, at))")),
@@ -180,6 +200,8 @@ const KERNELS: [(&[&str], Makes); 17] = [
     (&[ROUND_WGSL, EDGES_WGSL], Straight("edges_16(pixel, at)")),
     (&[ROUND_WGSL, EMBOSS_WGSL], Straight("emboss_16(pixel, at)")),
     (&[WIDE_WGSL, ROUND_WGSL, MOVED_WGSL], Laid("moved_at(at)")),
+    (&[WIDE_WGSL, WIPE_WGSL], Laid("wipe_at(held_read(at.x, at.y), at)")),
+    (&[ROUND_WGSL, BAND_WGSL], Laid("band_at(at)")),
 ];
 
 /// What the laws that read round a pixel read it by, and they.
@@ -187,6 +209,7 @@ const ROUND_WGSL: &str = include_str!("round.wgsl");
 const SHARPEN_WGSL: &str = include_str!("sharpen.wgsl");
 const EDGES_WGSL: &str = include_str!("edges.wgsl");
 const EMBOSS_WGSL: &str = include_str!("emboss.wgsl");
+const BAND_WGSL: &str = include_str!("band.wgsl");
 
 pub(crate) struct ColourPass(Vec<wgpu::ComputePipeline>);
 
@@ -230,6 +253,8 @@ impl ColourPass {
             Colour::Edges(words) => (14, words, None),
             Colour::Emboss(words) => (15, words, None),
             Colour::Moved(of) => (16, &of.words, Some(&of.table[..])),
+            Colour::Wipe(of) => (17, &of.words, Some(&of.table[..])),
+            Colour::Band(words) => (18, words, None),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
         let mut words = words.to_vec();

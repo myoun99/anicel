@@ -52,6 +52,47 @@ void main() {
   Matcher lawOf(PixelLawKind kind) =>
       isA<PaintedLaw>().having((painted) => painted.law.kind, 'law', kind);
 
+  test('a wipe paints once it hides something, by its paper\'s whole '
+      'pixels', () {
+    ResolvedLayerEffect wipe(double completion) => fx(EffectKind.linearWipe, {
+      'wipeCompletion': completion,
+      'wipeAngle': 30,
+    });
+    expect(paintedEffectsOf([wipe(0)]), isEmpty);
+    expect(paintedEffectsOf([wipe(0.5)]), hasLength(1));
+    ResolvedLayerEffect iris(Map<String, double> lanes) =>
+        fx(EffectKind.irisWipe, lanes);
+    expect(paintedEffectsOf([iris(const {})]), isEmpty);
+    expect(
+      paintedEffectsOf([iris(const {'irisInner': 30})]),
+      isEmpty,
+      reason: 'an inner radius it does not use',
+    );
+    for (final lanes in const [
+      {'irisOuter': 30.0},
+      {'irisUsesInner': 1.0, 'irisInner': 30.0},
+    ]) {
+      expect(paintedEffectsOf([iris(lanes)]), hasLength(1), reason: '$lanes');
+    }
+
+    final lines = PaintedWipe(wipe(40));
+    expect(
+      lines
+          .on(const ui.Rect.fromLTRB(0.4, -0.3, 63.6, 48.4))
+          .words(alone: false),
+      lines.on(const ui.Rect.fromLTRB(0, 0, 64, 48)).words(alone: false),
+    );
+  });
+
+  test('an iris of points between two whole ones has the nearer', () {
+    const paper = ui.Rect.fromLTRB(0, 0, 64, 48);
+    List<int> of(double points) => PaintedWipe(
+      fx(EffectKind.irisWipe, {'irisPoints': points, 'irisOuter': 20}),
+    ).on(paper).words(alone: false);
+    expect(of(7.6), of(8));
+    expect(of(7.4), of(6), reason: 'and an odd one the even one under it');
+  });
+
   test('an empty chain paints nothing and grows no buffer', () {
     expect(paintedEffectsOf(const []), isEmpty);
     final plan = planOf(const []);
@@ -1237,6 +1278,12 @@ void main() {
       ]).outsetPixels,
       const EdgeInsets.all(39),
     );
+  });
+
+  test('🔬what After Effects feathers a matte by is three boxes, each 0.738 '
+      'of the feather and a pixel wide', () {
+    expect(BoxBlur.feather(100).radii, (2362, 2362));
+    expect(BoxBlur.feather(100).wholeReach, (111, 111));
   });
 
   test('a box of less than its 64th of a pixel is none', () {

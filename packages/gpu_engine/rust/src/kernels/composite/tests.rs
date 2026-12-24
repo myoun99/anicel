@@ -790,8 +790,8 @@ fn chained_rows() -> Scene {
     };
     let blur = |sigmas: (f64, f64), reaches: (u32, u32)| {
         Op::Gaussian(Blur {
-            across: Way { sigma: sigmas.0, reach: reaches.0 },
-            down: Way { sigma: sigmas.1, reach: reaches.1 },
+            across: Way { sigma: sigmas.0, reach: reaches.0, less: 0.0 },
+            down: Way { sigma: sigmas.1, reach: reaches.1, less: 0.0 },
             picture: rect.pixels(),
             edge: Edge::Nothing,
             puts: rect.pixels(),

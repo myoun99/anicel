@@ -33,20 +33,25 @@ import '../services/composite_effect_paint.dart'
         KeyRun,
         MosaicEffect,
         MovedEffect,
+        PaintedBand,
         PaintedBright,
+        PaintedByPixel,
         PaintedCast,
         PaintedChoke,
         PaintedColour,
+        PaintedCut,
         PaintedEffect,
         PaintedGlow,
         PaintedGradient,
         PaintedLaw,
+        PaintedMatteAlone,
         PaintedMix,
 
         PaintedNoise,
         PaintedRound,
         PaintedShift,
         PaintedTables,
+        PaintedWipe,
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
@@ -1247,31 +1252,16 @@ class _TreePlan {
     required (int, int, int, int) puts,
   }) => switch (painted) {
     PaintedColour(:final matrix) => (chain) => plan.chainMatrix(chain, matrix),
-    PaintedLaw(:final law) => (chain) =>
-        plan.chainColour(chain, _engineLaw(law.kind), law.words),
+    PaintedByPixel() => (chain) {
+      final (law, words) = _lawOf(painted);
+      plan.chainColour(chain, law, words);
+    },
     WayBlur() => (chain) => _blurred(
       chain,
       painted,
       reads: reads,
       puts: puts,
     ),
-    PaintedTables(:final tables) => (chain) => plan.chainColour(
-      chain,
-      GpuColourLaw.tables,
-      [...tables.words, ..._paperWords],
-    ),
-    PaintedShift(:final shift) => (chain) => plan.chainColour(
-      chain,
-      GpuColourLaw.shift,
-      [...shift.words, ..._paperWords],
-    ),
-    PaintedGradient() => (chain) => plan.chainColour(
-      chain,
-      GpuColourLaw.gradient,
-      painted.on(paper).words,
-    ),
-    PaintedNoise(:final noise) => (chain) =>
-        plan.chainColour(chain, GpuColourLaw.noise, noise.words),
     PaintedBright(:final words) => (chain) =>
         plan.chainColour(chain, GpuColourLaw.bright, words),
     PaintedCast(:final shadow) => (chain) => plan.chainColour(
@@ -1285,12 +1275,18 @@ class _TreePlan {
       [if (law.holdsThePaper) ..._paperWords, ...law.words],
     ),
 
-    PaintedChoke(:final choke) => (chain) => plan.chainChoke(
+    PaintedChoke(:final choke) => (chain) => plan.chainMatte(
       chain,
       low: choke.low,
       high: choke.high,
       back: 1,
     ),
+    PaintedMatteAlone(:final matte) => (chain) {
+      final (law, words) = _lawOf(matte, alone: true);
+      plan.chainColour(chain, law, words);
+    },
+    PaintedCut(:final back) => (chain) =>
+        plan.chainMatte(chain, cuts: true, back: back),
     PaintedGlow(:final operation, :final light, :final back) => (chain) =>
         plan.chainGlow(
           chain,
@@ -1305,6 +1301,34 @@ class _TreePlan {
         ),
     PaintedMix(:final share, :final back) => _mixed(share, back: back),
   };
+
+  /// The engine's law [painted] is, and what it reads of it — of a matte,
+  /// put on its picture or [alone].
+  (GpuColourLaw, List<int>) _lawOf(
+    PaintedByPixel painted, {
+    bool alone = false,
+  }) =>
+      switch (painted) {
+        PaintedLaw(:final law) => (_engineLaw(law.kind), law.words),
+        PaintedTables(:final tables) => (
+          GpuColourLaw.tables,
+          [...tables.words, ..._paperWords],
+        ),
+        PaintedShift(:final shift) => (
+          GpuColourLaw.shift,
+          [...shift.words, ..._paperWords],
+        ),
+        PaintedGradient() => (GpuColourLaw.gradient, painted.on(paper).words),
+        PaintedNoise(:final noise) => (GpuColourLaw.noise, noise.words),
+        PaintedWipe() => (
+          GpuColourLaw.wipe,
+          painted.on(paper).words(alone: alone),
+        ),
+        PaintedBand(:final band) => (
+          GpuColourLaw.band,
+          [..._paperWords, if (alone) 1 else 0, ...band.words],
+        ),
+      };
 
   static GpuColourLaw _engineLaw(PixelLawKind kind) => switch (kind) {
     PixelLawKind.change => GpuColourLaw.change,
@@ -1341,11 +1365,12 @@ class _TreePlan {
     final (x, y) = blur.wholeReach;
     final edge = _edgeOf(blur.edge);
     switch (blur) {
-      case GaussianBlur(:final sigmaX, :final sigmaY):
+      case GaussianBlur(:final sigmaX, :final sigmaY, :final less):
         plan.chainGaussian(
           chain,
           across: (sigma: sigmaX, reach: x),
           down: (sigma: sigmaY, reach: y),
+          less: less,
           picture: reads,
           edge: edge,
           puts: puts,

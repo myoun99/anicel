@@ -119,11 +119,13 @@ void main() {
             EffectKind.invert,
             EffectKind.photoFilter,
             EffectKind.tint,
+            EffectKind.tritone,
             EffectKind.bulge,
             EffectKind.waveWarp,
             EffectKind.fill,
             EffectKind.gradientRamp,
             EffectKind.colorKey,
+            EffectKind.lumaKey,
             EffectKind.mask,
             EffectKind.dropShadow,
             EffectKind.colorEmboss,
@@ -138,6 +140,14 @@ void main() {
         );
       },
     );
+
+    test('only a plug-in and a camera lens blur run apart from their chain — '
+        'each such step is a round of the plan of its own', () {
+      expect(EffectKind.values.where((kind) => kind.runsApart), [
+        EffectKind.cameraLensBlur,
+        EffectKind.plugin,
+      ]);
+    });
 
     test('the constructor NORMALIZES to the kind\'s full spec set', () {
       final partial = LayerEffect(

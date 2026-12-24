@@ -17,6 +17,39 @@ import '../guide_geometry.dart' show GuideTransform;
 import '../mask_cut.dart';
 import 'ae_script.dart';
 
+/// After Effects' own name of each kind whose parameters are its, in its
+/// order and as they are ([_AeKin.inOrder]).
+const _inAeOrder = <EffectKind, String>{
+  EffectKind.colorBalance: 'ADBE Color Balance 2',
+  EffectKind.colorBalanceHls: 'ADBE Color Balance (HLS)',
+  EffectKind.gammaPedestalGain: 'ADBE Gamma/Pedestal/Gain2',
+  EffectKind.changeColor: 'ADBE Change Color',
+  EffectKind.channelMixer: 'ADBE CHANNEL MIXER',
+  EffectKind.sharpen: 'ADBE Sharpen',
+  EffectKind.colorEmboss: 'ADBE Color Emboss',
+  EffectKind.emboss: 'ADBE Emboss',
+  EffectKind.minimax: 'ADBE Minimax',
+  EffectKind.mosaic: 'ADBE Mosaic',
+  EffectKind.opticsCompensation: 'ADBE Optics Compensation',
+  EffectKind.spherize: 'ADBE Spherize',
+  EffectKind.twirl: 'ADBE Twirl',
+  EffectKind.blackAndWhite: 'ADBE Black&White',
+  EffectKind.vibrance: 'ADBE Vibrance',
+  EffectKind.shiftChannels: 'ADBE Shift Channels',
+  EffectKind.posterize: 'ADBE Posterize',
+  EffectKind.leaveColor: 'ADBE Leave Color',
+  EffectKind.tint: 'ADBE Tint',
+  // Its throws are After Effects' own: as far and as even, each pixel
+  // another number.
+  EffectKind.noise: 'ADBE Noise2',
+  EffectKind.linearWipe: 'ADBE Linear Wipe',
+  EffectKind.radialWipe: 'ADBE Radial Wipe',
+  EffectKind.venetianBlinds: 'ADBE Venetian Blinds',
+  EffectKind.irisWipe: 'ADBE IRIS_WIPE',
+  EffectKind.tritone: 'ADBE Tritone',
+  EffectKind.lumaKey: 'ADBE Luma Key',
+};
+
 /// [effect] as the After Effects effect nearest it, over [comp] on [paper] —
 /// null for a kind After Effects has none of: a cel number, a plugin's.
 /// Those are not carried (Q2 「날것으로 — 이펙트 없이」).
@@ -63,43 +96,24 @@ AeEffect? aeEffectOf(
 }) {
   final (:frames, :rate) = comp;
   final kin = _AeKin(effect, frames: frames, paper: paper, blocks: blocks);
+  if (_inAeOrder[effect.kind] case final name?) {
+    return kin.inOrder(name);
+  }
   return switch (effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
     EffectKind.levels => kin.levels(),
-    EffectKind.colorBalance => kin.inOrder('ADBE Color Balance 2'),
-    EffectKind.colorBalanceHls => kin.inOrder('ADBE Color Balance (HLS)'),
     EffectKind.exposure => kin.exposure(),
-    EffectKind.gammaPedestalGain => kin.inOrder('ADBE Gamma/Pedestal/Gain2'),
     EffectKind.invert => kin.invert(),
-    EffectKind.changeColor => kin.inOrder('ADBE Change Color'),
-    EffectKind.channelMixer => kin.inOrder('ADBE CHANNEL MIXER'),
-    EffectKind.sharpen => kin.inOrder('ADBE Sharpen'),
-    EffectKind.colorEmboss => kin.inOrder('ADBE Color Emboss'),
-    EffectKind.emboss => kin.inOrder('ADBE Emboss'),
     EffectKind.findEdges => kin.findEdges(),
-    EffectKind.minimax => kin.inOrder('ADBE Minimax'),
-    EffectKind.mosaic => kin.inOrder('ADBE Mosaic'),
     EffectKind.bulge => kin.bulge(),
-    EffectKind.opticsCompensation => kin.inOrder('ADBE Optics Compensation'),
     EffectKind.ripple => kin.ripple(rate),
     EffectKind.waveWarp => kin.waveWarp(rate),
-    EffectKind.spherize => kin.inOrder('ADBE Spherize'),
-    EffectKind.twirl => kin.inOrder('ADBE Twirl'),
-    EffectKind.blackAndWhite => kin.inOrder('ADBE Black&White'),
     EffectKind.photoFilter => kin.photoFilter(),
-    EffectKind.vibrance => kin.inOrder('ADBE Vibrance'),
-    EffectKind.shiftChannels => kin.inOrder('ADBE Shift Channels'),
-    EffectKind.posterize => kin.inOrder('ADBE Posterize'),
     EffectKind.threshold => kin.threshold(),
     EffectKind.changeToColor => kin.changeToColor(),
-    EffectKind.leaveColor => kin.inOrder('ADBE Leave Color'),
-    EffectKind.tint => kin.inOrder('ADBE Tint'),
     EffectKind.fill => kin.fill(),
     EffectKind.gradientRamp => kin.gradientRamp(),
-    // Its throws are After Effects' own: as far and as even, each pixel
-    // another number.
-    EffectKind.noise => kin.inOrder('ADBE Noise2'),
     EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.fastBoxBlur => kin.fastBoxBlur(),
@@ -109,15 +123,9 @@ AeEffect? aeEffectOf(
     EffectKind.dropShadow => kin.dropShadow(),
     EffectKind.glow => kin.glow(),
     EffectKind.colorKey => kin.linearColorKey(),
-    // After Effects' masks are its layer's own, no effect of it: [aeMaskOf].
-    EffectKind.mask ||
-    EffectKind.celNumber ||
-    EffectKind.layerColor ||
-    EffectKind.plugin ||
-    EffectKind.equalizer ||
-    EffectKind.compressor ||
-    EffectKind.noiseRemoval ||
-    EffectKind.unread => null,
+    // None that After Effects has — a mask is its layer's own there
+    // ([aeMaskOf]).
+    _ => null,
   };
 }
 

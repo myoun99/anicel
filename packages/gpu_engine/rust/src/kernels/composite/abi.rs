@@ -33,7 +33,7 @@ use crate::kernels::effects::blur::colour::Colour;
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
-use crate::kernels::effects::{GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, choke_words, glow_words, matrix_words};
+use crate::kernels::effects::{GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, glow_words, matrix_words, matte_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
 use crate::kernels::plugin::PluginMade;
@@ -1155,29 +1155,31 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_glow(
     plan.op(chain, Op::Glow { glow: words, against: against(back) }, None)
 }
 
-/// Adds to effect chain `chain` fx Simple Choker's matte: what the op
-/// `back` before this one was handed, under the alpha that what the op
-/// before put makes between the levels `low` and `high`, of 255. 0, or -1
-/// where the plan has no such chain, `high` is no level over `low` or
-/// `back` is none; see the last error.
+/// Adds to effect chain `chain` a picture under a matte: what the op `back`
+/// before this one was handed, as opaque as what the op before put lies
+/// between the levels `low` and `high`, of 255 — or, where it `cuts` (1),
+/// that much of as opaque as it is. 0, or -1 where the plan has no such
+/// chain, `high` is no level over `low`, `cuts` is neither or `back` is
+/// none; see the last error.
 ///
 /// # Safety
 /// `plan` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_choke(
+pub unsafe extern "C" fn gpu_engine_plan_chain_matte(
     plan: *mut Planned,
     chain: u32,
     low: u32,
     high: u32,
+    cuts: u32,
     back: u32,
 ) -> i32 {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    let Some(between) = choke_words([low, high]).filter(|_| back > 0) else {
-        fail::<()>("levels a choke has none between, or a choke of no op's picture");
+    let Some(between) = matte_words([low, high, cuts]).filter(|_| back > 0) else {
+        fail::<()>("levels a matte has none between, or a matte of no op's picture");
         return -1;
     };
-    plan.op(chain, Op::Choke { between, against: against(back) }, None)
+    plan.op(chain, Op::Matte { between, against: against(back) }, None)
 }
 
 /// What an op that lays lays against, as the C ABI says it: what the op
@@ -1237,6 +1239,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_keys(plan: *mut Planned, chain: u
 /// Adds to effect chain `chain` fx Gaussian Blur: across by sigma
 /// `sigmas[0]` reaching `reaches[0]` pixels either side, down by
 /// `sigmas[1]` reaching `reaches[1]` — a way of no reach not blurred —,
+/// each way's curve let down by `less` of its middle's height (`Way::less`),
 /// reading `picture` — past it as `edge` has it, the app's menu word:
 /// 0 nothing, 1 its nearest pixel, 2 its pixels mirrored, 3 its far side
 /// (`Edge::of_menu`) — and putting `puts`, nothing outside it: [left, top,
@@ -1246,12 +1249,14 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_keys(plan: *mut Planned, chain: u
 /// # Safety
 /// `plan` is live, `sigmas` and `reaches` hold two words each, `picture`
 /// and `puts` four.
+#[allow(clippy::too_many_arguments)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
     plan: *mut Planned,
     chain: u32,
     sigmas: *const f64,
     reaches: *const u32,
+    less: f64,
     picture: *const i32,
     edge: u32,
     puts: *const i32,
@@ -1264,7 +1269,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
     let Some(over) = over else {
         return -1;
     };
-    let way = |at: usize| Way { sigma: sigmas[at], reach: reaches[at] };
+    let way = |at: usize| Way { sigma: sigmas[at], reach: reaches[at], less };
     plan.op(chain, Op::Gaussian(over([way(0), way(1)])), None)
 }
 

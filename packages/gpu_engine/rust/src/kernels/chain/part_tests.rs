@@ -17,7 +17,9 @@ use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
-use crate::kernels::effects::{GLOW_WORDS, MOVED_NAMED, MOVED_WORDS, matrix_words, moved_words};
+use crate::kernels::effects::{
+    GLOW_WORDS, MOVED_NAMED, MOVED_WORDS, WIPE_NAMED, band_words, matrix_words, moved_words, wipe_words,
+};
 use crate::testing::read_buffer;
 
 /// The tiles a whole chain runs over here: 640 × 512 pixels, past the
@@ -52,7 +54,7 @@ fn inside([left, top, right, bottom]: Pixels, x: i32, y: i32) -> bool {
 /// A Gaussian of `(sigma, reach)` both ways over the picture `picture`,
 /// putting `puts`.
 fn gaussian((sigma, reach): (f64, u32), picture: Pixels, edge: Edge, puts: Pixels) -> Op<'static> {
-    let way = Way { sigma, reach };
+    let way = Way { sigma, reach, less: 0.0 };
     Op::Gaussian(Blur { across: way, down: Way { reach: reach - 1, ..way }, picture, edge, puts })
 }
 
@@ -129,6 +131,24 @@ fn moved() -> Colour {
     Colour::Moved(moved_words(words.try_into().expect("a move's words")).expect("a move"))
 }
 
+/// A wipe past a slanted line through [`PAPER`]'s middle, put on the picture
+/// or `alone`.
+fn wipe(alone: bool) -> Colour {
+    let [left, top, right, bottom] = PAPER;
+    let mut words = vec![0, i32::from(alone), left, top, right, bottom];
+    words.extend([(left + right) * 512, (top + bottom) * 512, 39322, 52429]);
+    words.resize(WIPE_NAMED, 0);
+    let words: Vec<u32> = words.into_iter().map(|word| word as u32).collect();
+    Colour::Wipe(wipe_words(words.try_into().expect("a wipe's words")).expect("a wipe"))
+}
+
+/// What stays on [`PAPER`] of the light half, put on the picture or `alone`.
+fn band(alone: bool) -> Colour {
+    let [left, top, right, bottom] = PAPER.map(|side| side as u32);
+    let words = [left, top, right, bottom, u32::from(alone), 100 * 25700, 256 * 25700, 0];
+    Colour::Band(band_words(words).expect("a band"))
+}
+
 /// Chains of every op that reads round a pixel, or lays against what an op
 /// before it was handed — each with what tells it apart.
 fn chains() -> Vec<(String, Vec<Op<'static>>)> {
@@ -161,7 +181,19 @@ fn chains() -> Vec<(String, Vec<Op<'static>>)> {
             decal(near),
             Op::Glow { glow: GLOW, against: back(2) },
         ]),
-        ("a choker's".into(), vec![decal(near), Op::Choke { between: [40, 200], against: back(1) }]),
+        ("a choker's".into(), vec![decal(near), Op::Matte { between: [40, 200, 0], against: back(1) }]),
+        ("a feathered wipe's".into(), vec![
+            Op::Colour(wipe(true)),
+            decal(near),
+            Op::Matte { between: [0, 255, 1], against: back(2) },
+        ]),
+        ("a wipe between two others".into(), vec![decal(near), Op::Colour(wipe(false)), decal(near)]),
+        ("a softened light's".into(), vec![
+            Op::Colour(band(true)),
+            decal(near),
+            Op::Matte { between: [0, 255, 1], against: back(2) },
+        ]),
+        ("a light between two others".into(), vec![decal(near), Op::Colour(band(false)), decal(near)]),
         ("one mixed with what the chain was handed".into(), vec![
             decal(near),
             matrix(),

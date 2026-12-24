@@ -1,7 +1,7 @@
 /// CURVES EACH CHANNEL IS BENT BY ON ITS OWN — After Effects' Exposure,
-/// Gamma/Pedestal/Gain and Color Balance, each what one channel's value
-/// comes out as, 0…1 in and out. `ChannelTables.of` lays them as the tables
-/// the engine and the eyedropper read.
+/// Gamma/Pedestal/Gain, Color Balance and Tritone, each what one channel's
+/// value comes out as, 0…1 in and out. `ChannelTables.of` lays them as the
+/// tables the engine and the eyedropper read.
 ///
 /// 🔬Read off After Effects 2027 (검증 2026-12-23, 256 greys or 32,768
 /// colours a case, on eleven-colour-effects-join-the-fx-list): within 0.03
@@ -13,6 +13,24 @@ import 'alike_maths.dart';
 
 /// What a channel's value comes out as.
 typedef ChannelCurve = double Function(double value);
+
+/// After Effects' Tritone over one channel of a grey: from [shadow] through
+/// [middle], halfway, to [highlight], straight between them.
+final class ToneCurve {
+  const ToneCurve({
+    required this.shadow,
+    required this.middle,
+    required this.highlight,
+  });
+
+  final double shadow;
+  final double middle;
+  final double highlight;
+
+  double of(double value) => value < 0.5
+      ? shadow + (middle - shadow) * 2 * value
+      : middle + (highlight - middle) * (2 * value - 1);
+}
 
 /// After Effects' Exposure over one channel: its light made two to the
 /// [exposure] times as much, [offset] more, and bent by [gamma].

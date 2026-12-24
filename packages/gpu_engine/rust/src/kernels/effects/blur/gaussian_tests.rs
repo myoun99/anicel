@@ -12,7 +12,7 @@ use super::super::pictures::{
 };
 use super::super::{Dispatch, Edge, Hands, Held, TileRect, bands, plane_turns};
 use super::super::ways::MOST_REACH;
-use super::{Blur, Gaussian, Taps, Way, integers, stride_of, taps_of, weights};
+use super::{Blur, Gaussian, Taps, Way, integers, stride_of, taps_of};
 use crate::device::Engine;
 use crate::kernels::composite::TILE_TEXELS;
 use crate::kernels::effects::tests::rgba;
@@ -62,8 +62,20 @@ fn planes(blur: &Blur, band: [i32; 2]) -> u64 {
 
 /// A way of sigma 1 reaching 3: weights 26152 · 15862 · 3539 · 291 from
 /// its middle (`the_weights_are_the_gaussian_s_in_integers`).
-const ONE: Way = Way { sigma: 1.0, reach: 3 };
-const NONE: Way = Way { sigma: 0.0, reach: 0 };
+const ONE: Way = Way { sigma: 1.0, reach: 3, less: 0.0 };
+const NONE: Way = Way { sigma: 0.0, reach: 0, less: 0.0 };
+
+/// A Gaussian's weights, nothing off it.
+fn weights(sigma: f64, reach: u32) -> Vec<u32> {
+    super::weights(Way { sigma, reach, less: 0.0 })
+}
+
+/// A curve that comes to nothing a pixel past `reach`, as fx Luma Key's edge
+/// is feathered by: e^(−2.385 (i / (reach + 1))²), less e^(−2.385).
+fn let_down(reach: u32) -> Way {
+    let sigma = (f64::from(reach) + 1.0) / 4.77f64.sqrt();
+    Way { sigma, reach, less: libm::exp(-2.385) }
+}
 
 /// `across` and `down` over the whole of `rect`, nothing past it.
 fn whole(rect: TileRect, across: Way, down: Way) -> Blur {
@@ -98,6 +110,19 @@ fn the_weights_are_the_gaussian_s_in_integers() {
     assert_eq!(weights(0.05, 2), vec![65536, 0, 0]);
 }
 
+/// Let down by e^(−2.385), which it is at 2: 0.9079 and 0.4588 at 0 and 1,
+/// over 1.8255 of them, are 32594.63 · 16470.68 of 65536. Reaching 2:
+/// 21504.69 · 15990.75 · 6024.91; 5: 10683.16 · 9928.88 · 7943.93 · 5398.40
+/// · 2993.07 · 1162.14, the floors 65531. Let down further than a weight
+/// stands, that weighs nothing.
+#[test]
+fn a_curve_let_down_weighs_what_stands_over_that() {
+    assert_eq!(super::weights(let_down(1)), vec![32594, 16471]);
+    assert_eq!(super::weights(let_down(2)), vec![21504, 15991, 6025]);
+    assert_eq!(super::weights(let_down(5)), vec![10684, 9929, 7944, 5398, 2993, 1162]);
+    assert_eq!(super::weights(Way { reach: 4, ..let_down(2) }), vec![21504, 15991, 6025, 0, 0]);
+}
+
 /// Pairs of equal remainders: the nearer takes the two first. 65520 ·
 /// 4.5 · 3.5 floor to 65534 both sides — one pair's two short, and both
 /// pairs' remainders ½. No sigma we know of gives two equal remainders,
@@ -125,7 +150,7 @@ fn every_way_s_weights_sum_whole_and_fall_from_the_middle() {
 
 /// A way to three sigma, as the app lays every one.
 fn to_three_sigma(reach: u32) -> Way {
-    Way { sigma: f64::from(reach) / 3.0, reach }
+    Way { sigma: f64::from(reach) / 3.0, reach, less: 0.0 }
 }
 
 /// How far apart the splines lie: the most of 2, 4, 8 … that goes into the
@@ -137,7 +162,7 @@ fn a_far_way_goes_strides_a_25th_of_its_reach_or_less() {
     for (reach, stride) in strides {
         assert_eq!(stride_of(to_three_sigma(reach)), stride, "{reach}");
     }
-    assert_eq!(stride_of(Way { sigma: 2.0, reach: 500 }), 1);
+    assert_eq!(stride_of(Way { sigma: 2.0, reach: 500, less: 0.0 }), 1);
     assert!(taps_of(NONE).is_empty());
     assert_eq!(taps_of(ONE), vec![Taps { stride: 1, weights: weights(1.0, 3) }]);
     let taps: Vec<(u32, u32)> =
@@ -147,11 +172,18 @@ fn a_far_way_goes_strides_a_25th_of_its_reach_or_less() {
 
 /// A way in two is the Gaussian's one sum to within half of one in 255
 /// wherever a step of white begins, reaches no farther, and weighs a whole.
+/// So is a curve let down, to a hair more: more of it stands where the last
+/// of the splines would have been cut.
 #[test]
 fn a_way_in_two_is_the_one_sum_to_under_half_a_byte() {
+    assert!(the_most_in_two_is_off(to_three_sigma) < 0.5);
+    assert!(the_most_in_two_is_off(let_down) < 0.55);
+}
+
+fn the_most_in_two_is_off(way: fn(u32) -> Way) -> f64 {
     let mut most = 0.0f64;
     for reach in (50..=500).chain([799, 800, 1500]) {
-        let way = to_three_sigma(reach);
+        let way = way(reach);
         let [spline, places] = &taps_of(way)[..] else { panic!("{reach} goes in two") };
         let r = reach as i32;
         let mut both = vec![0.0; 2 * reach as usize + 1];
@@ -164,7 +196,7 @@ fn a_way_in_two_is_the_one_sum_to_under_half_a_byte() {
             }
         }
         assert!((both.iter().sum::<f64>() - 1.0).abs() < 1e-9, "{reach}");
-        let one = weights(way.sigma, reach);
+        let one = super::weights(way);
         let (mut off, mut worst) = (0.0f64, 0.0f64);
         for (at, two) in both.iter().enumerate() {
             let d = (at as i32 - r).unsigned_abs() as usize;
@@ -173,8 +205,8 @@ fn a_way_in_two_is_the_one_sum_to_under_half_a_byte() {
         }
         most = most.max(worst * 255.0);
     }
-    assert!(most < 0.5, "{most} of 255");
     println!("{most} of 255 at the most");
+    most
 }
 
 #[test]
@@ -359,7 +391,7 @@ fn repeat_reads_the_nearest_pixel_inside_and_puts_nothing_outside() {
 fn reflect_and_wrap_read_the_paper_mirrored_and_wrapped_round() {
     assert_eq!([9, 7, 4, 14, 17].map(|p| mirrored(p, [10, 14])), [10, 12, 12, 13, 10]);
     assert_eq!([9, 6, 2, 14, 19].map(|p| wrapped(p, [10, 14])), [13, 10, 10, 10, 11]);
-    let (across, down) = (Way { sigma: 2.0, reach: 6 }, Way { sigma: 1.3, reach: 4 });
+    let (across, down) = (Way { sigma: 2.0, reach: 6, less: 0.0 }, Way { sigma: 1.3, reach: 4, less: 0.0 });
     let edges: [(Edge, fn(i32, [i32; 2]) -> i32); 2] =
         [(Edge::Reflect, mirrored), (Edge::Wrap, wrapped)];
     for (edge, lands) in edges {
@@ -384,7 +416,7 @@ fn reflect_and_wrap_read_the_paper_mirrored_and_wrapped_round() {
 /// 65536 is 65535 · 65536 — what a u32 holds with the half beside it.
 #[test]
 fn white_stays_white_however_far_a_way_reaches() {
-    let far = Way { sigma: 16.7, reach: 50 };
+    let far = Way { sigma: 16.7, reach: 50, less: 0.0 };
     let blur = Blur {
         across: far,
         down: far,
@@ -430,7 +462,7 @@ fn a_reach_past_the_window_spreads_a_step_by_the_weights_it_reaches() {
     let first_off = |got: Vec<u32>, want: Vec<u32>| got.iter().zip(&want).position(|(g, w)| g != w);
 
     let rows = TileRect { x0: 0, y0: 0, columns: 24, rows: 1 };
-    let across = Way { sigma: 16.0, reach: 1100 };
+    let across = Way { sigma: 16.0, reach: 1100, less: 0.0 };
     assert_eq!(stride_of(across), 1, "⛔premise");
     let blur = whole(rows, across, NONE);
     let along = blurred(rows, &blur, |x, _| if x >= 1536 { WHITE } else { 0 }).expect("blur");
@@ -438,7 +470,7 @@ fn a_reach_past_the_window_spreads_a_step_by_the_weights_it_reaches() {
     assert_eq!(first_off(along.row(100, 0..3072), want), None, "along the rows");
 
     let columns = TileRect { x0: 0, y0: 0, columns: 1, rows: 12 };
-    let down = Way { sigma: 16.0, reach: 300 };
+    let down = Way { sigma: 16.0, reach: 300, less: 0.0 };
     let blur = whole(columns, NONE, down);
     let downward = blurred(columns, &blur, |_, y| if y >= 768 { WHITE } else { 0 }).expect("blur");
     let want = white(&step(down, [768, 1535], 0..1536));
@@ -472,7 +504,7 @@ fn a_blur_of_no_reach_is_refused() {
 
 #[test]
 fn a_reach_past_the_farthest_is_refused() {
-    let far = Way { sigma: 1.0, reach: MOST_REACH + 1 };
+    let far = Way { sigma: 1.0, reach: MOST_REACH + 1, less: 0.0 };
     for blur in [whole(ONE_TILE, far, NONE), whole(ONE_TILE, NONE, far)] {
         assert!(blurred(ONE_TILE, &blur, |_, _| WHITE).is_none(), "{blur:?}");
     }
@@ -481,11 +513,20 @@ fn a_reach_past_the_farthest_is_refused() {
 #[test]
 fn a_way_that_reaches_by_no_sigma_is_refused() {
     for sigma in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        let blur = whole(ONE_TILE, Way { sigma, reach: 2 }, NONE);
+        let blur = whole(ONE_TILE, Way { sigma, reach: 2, less: 0.0 }, NONE);
         assert!(blurred(ONE_TILE, &blur, |_, _| WHITE).is_none(), "{sigma}");
     }
-    let unreached = Way { sigma: f64::NAN, reach: 0 };
+    let unreached = Way { sigma: f64::NAN, reach: 0, less: 0.0 };
     assert!(blurred(ONE_TILE, &whole(ONE_TILE, ONE, unreached), |_, _| WHITE).is_none());
+}
+
+/// A curve let down to its middle or past it leaves nothing to weigh by.
+#[test]
+fn a_curve_let_down_past_its_middle_is_refused() {
+    for (less, held) in [(0.0, true), (0.99, true), (1.0, false), (-0.1, false), (f64::NAN, false)] {
+        let blur = whole(ONE_TILE, Way { less, ..ONE }, NONE);
+        assert_eq!(blurred(ONE_TILE, &blur, |_, _| WHITE).is_some(), held, "{less}");
+    }
 }
 
 #[test]
@@ -508,34 +549,34 @@ fn scenes() -> Vec<Blur> {
     let tiles = LEDGER_TILES.pixels();
     let inside = [-100, 10, 90, 200];
     vec![
-        whole(LEDGER_TILES, Way { sigma: 1.0, reach: 3 }, Way { sigma: 1.7, reach: 5 }),
-        whole(LEDGER_TILES, Way { sigma: 0.7, reach: 2 }, NONE),
+        whole(LEDGER_TILES, Way { sigma: 1.0, reach: 3, less: 0.0 }, Way { sigma: 1.7, reach: 5, less: 0.0 }),
+        whole(LEDGER_TILES, Way { sigma: 0.7, reach: 2, less: 0.0 }, NONE),
         Blur {
             across: NONE,
-            down: Way { sigma: 1.3, reach: 4 },
+            down: Way { sigma: 1.3, reach: 4, less: 0.0 },
             picture: inside,
             edge: Edge::Repeat,
             puts: inside,
         },
         Blur {
-            across: Way { sigma: 23.3, reach: 70 },
-            down: Way { sigma: 0.7, reach: 2 },
+            across: Way { sigma: 23.3, reach: 70, less: 0.0 },
+            down: Way { sigma: 0.7, reach: 2, less: 0.0 },
             picture: inside,
             edge: Edge::Nothing,
             puts: tiles,
         },
-        whole(LEDGER_TILES, Way { sigma: 0.3, reach: 1 }, Way { sigma: 11.0, reach: 33 }),
+        whole(LEDGER_TILES, Way { sigma: 0.3, reach: 1, less: 0.0 }, Way { sigma: 11.0, reach: 33, less: 0.0 }),
         // I-226-Q4 A: the menu's two edges past the walk's.
         Blur {
-            across: Way { sigma: 2.0, reach: 6 },
-            down: Way { sigma: 1.3, reach: 4 },
+            across: Way { sigma: 2.0, reach: 6, less: 0.0 },
+            down: Way { sigma: 1.3, reach: 4, less: 0.0 },
             picture: tiles,
             edge: Edge::Reflect,
             puts: tiles,
         },
         Blur {
-            across: Way { sigma: 1.0, reach: 3 },
-            down: Way { sigma: 2.0, reach: 6 },
+            across: Way { sigma: 1.0, reach: 3, less: 0.0 },
+            down: Way { sigma: 2.0, reach: 6, less: 0.0 },
             picture: tiles,
             edge: Edge::Wrap,
             puts: tiles,
