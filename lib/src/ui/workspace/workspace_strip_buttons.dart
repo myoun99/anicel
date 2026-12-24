@@ -25,7 +25,6 @@ class _WorkspaceStripButtons {
   Widget build({
     required List<String> groups,
     required String? emptySlot,
-    required ValueNotifier<bool> nearby,
     Axis axis = Axis.vertical,
   }) => ListenableBuilder(
     listenable: Listenable.merge([
@@ -33,10 +32,10 @@ class _WorkspaceStripButtons {
       _state._draggingGroup,
     ]),
     builder: (context, _) {
-      final slot = emptySlot == null ? null : _emptySlot(emptySlot, nearby);
+      final slot = emptySlot == null ? null : _emptySlot(emptySlot);
       final children = [
         for (final railId in groups) ...[
-          _button(railId, nearby),
+          _button(railId),
           alongBox(axis, 4),
         ],
         ?slot,
@@ -47,30 +46,23 @@ class _WorkspaceStripButtons {
         mainAxisSize: MainAxisSize.min,
         children: children,
       );
-      // The strip is what the band's first rung hears: anywhere on it,
-      // every button says it can be lifted, as every tab does anywhere on
-      // its panel.
-      return MouseRegion(
-        onEnter: (_) => nearby.value = true,
-        onExit: (_) => nearby.value = false,
-        child: Padding(
-          padding: switch (axis) {
-            Axis.vertical => const EdgeInsets.only(left: 3, top: 4, bottom: 6),
-            // The top strip's rule stands its margin before what follows
-            // it, where anything does — its other side's is the floor
-            // switch's.
-            Axis.horizontal when children.isNotEmpty => const EdgeInsets.only(
-              left: StripGroupRule.margin,
-            ),
-            Axis.horizontal => EdgeInsets.zero,
-          },
-          child: buttons,
-        ),
+      return Padding(
+        padding: switch (axis) {
+          Axis.vertical => const EdgeInsets.only(left: 3, top: 4, bottom: 6),
+          // The top strip's rule stands its margin before what follows
+          // it, where anything does — its other side's is the floor
+          // switch's.
+          Axis.horizontal when children.isNotEmpty => const EdgeInsets.only(
+            left: StripGroupRule.margin,
+          ),
+          Axis.horizontal => EdgeInsets.zero,
+        },
+        child: buttons,
       );
     },
   );
 
-  Widget _button(String railId, ValueNotifier<bool> nearby) {
+  Widget _button(String railId) {
     final dragging = _state._draggingTab.value;
     final carried = _state._draggingGroup.value;
     return _RailGroupButton(
@@ -87,7 +79,6 @@ class _WorkspaceStripButtons {
       // them, and tapping the back slot still swaps (⛔there is no swap
       // glyph: that would be the same verb twice).
       face: _state._rail._colorRailFace(railId),
-      nearby: nearby,
       dragging:
           dragging != null && _state._docks._canDockAccept(railId, dragging)
           ? dragging
@@ -106,7 +97,7 @@ class _WorkspaceStripButtons {
   /// The one empty slot on offer, and only while something it would take
   /// is in flight: a permanently visible "+" would be a button that does
   /// nothing until you happen to be dragging.
-  Widget? _emptySlot(String slotId, ValueNotifier<bool> nearby) {
+  Widget? _emptySlot(String slotId) {
     final dragging = _state._draggingTab.value;
     final carried = _state._draggingGroup.value;
     final takes =
@@ -119,7 +110,6 @@ class _WorkspaceStripButtons {
       railId: slotId,
       open: false,
       tabs: const [],
-      nearby: nearby,
       dragging: dragging,
       carried: carried,
       onPressed: null,
@@ -165,7 +155,6 @@ class _WorkspaceStripButtons {
   Widget buildFloorGroupButtons() => build(
     groups: _state._rail._topGroups(),
     emptySlot: _state._docks._emptyTopSlot(),
-    nearby: _state._stripNearby.top,
     axis: Axis.horizontal,
   );
 }

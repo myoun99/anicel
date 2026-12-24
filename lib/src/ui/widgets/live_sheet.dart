@@ -304,8 +304,7 @@ final class LiveLooks extends ChangeNotifier {
 /// sheet with the keyboard's focus on it showed that focus in no picture
 /// (`live_sheet_test`, a face moved onto a sheet).
 ///
-/// One code for both that lay one: a light face's state layer
-/// (`PressFace`) and a grip's band (`LiftingGripBand`).
+/// What lays one: a light face's state layer (`PressFace`).
 final class LaidLook<L extends Object> {
   LaidLook(this._box, this._look, this._paint);
 

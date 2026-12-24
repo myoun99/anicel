@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../layout/device_grid.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dock_edge_splitter.dart' show DockSplitterEdges;
-import '../widgets/grip_band.dart';
+import '../widgets/lifting_button.dart';
 import '../widgets/kept_tail_row.dart';
 import '../widgets/live_sheet.dart';
 import '../widgets/overflow_scrollers.dart';
@@ -210,8 +210,8 @@ class EditorPanelTabDragData {
 /// persist per-view state across switches). Rule of thumb: the strip only
 /// switches — tools/buttons belong to each panel's own toolbar below it.
 ///
-/// When [groupId] and [onTabMoved] are given, tabs become draggable (drag
-/// starts immediately on pointer movement; a plain tap still just
+/// When [groupId] and [onTabMoved] are given, tabs become draggable (the
+/// drag starts as the pointer leaves the tab; a press let go of on it
 /// switches): within the strip to reorder, and onto another group's strip
 /// to re-dock. Drop position follows the pointer (left/right half of a
 /// hovered tab inserts before/after it; the empty strip tail appends).
@@ -225,7 +225,6 @@ class EditorPanelTabs extends StatefulWidget {
     this.compact = false,
     this.chromeless = false,
     this.stripAtBottom = false,
-    this.stripEdgeOutline = 0,
     this.trailing,
     this.groupId,
     this.onTabMoved,
@@ -249,7 +248,7 @@ class EditorPanelTabs extends StatefulWidget {
   final bool compact;
 
   /// Renders the CONTENT with no tab strip at all — no names, no glyphs,
-  /// no grip, nothing to drop onto.
+  /// nothing to lift or to drop onto.
   ///
   /// For the fixed strips (사이드 띠 / 상단 띠, 유저 확정 「고정 도킹」):
   /// they hold one thing, it never moves, and a row of chrome above a
@@ -266,24 +265,6 @@ class EditorPanelTabs extends StatefulWidget {
   /// window frame carries "which panel is this". Dock the region at the top
   /// instead and both flip, from the same one law.
   final bool stripAtBottom;
-
-  /// The width of an outline the host draws OVER the strip's outer edge —
-  /// the floating region's ring, which is painted on top of what the region
-  /// holds. The tabs' grip bands stand that far in from the edge.
-  ///
-  /// 🗣️F-257 (유저 2026-10-02): 「바닥 도킹 패널만 탭 띠가 표시안됨. 규칙/법
-  /// 통일」, and where (2026-10-08): 「밑 도킹영역인 지금으로치면
-  /// 타임라인패널이나 콘티패널이 있는곳. 그 곳의 패널 버튼만 버튼에 호버해야
-  /// 드래그가능한 회색 띠가 뜸. 다른 사이드띠 패널들은 패널 안에 들어가기만하면
-  /// 띠가 뜨는데」.
-  ///
-  /// 🔬Measured (2026-10-08, the app's own pixels): the band DID take its
-  /// ink the moment the pointer entered that panel, like every dock's — and
-  /// could not be seen. A resting band is two pixels on the strip's outer
-  /// edge; in the floating region that edge is the region's outline, so the
-  /// ring covered one of the two and dimmed the other. Only the reaching
-  /// band — six pixels, under the pointer — rose clear of it.
-  final double stripEdgeOutline;
 
   /// Controls pinned to the strip's far end — the collapse toggle, and
   /// whatever else belongs to the REGION rather than to a tab.
@@ -375,23 +356,6 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
     );
   }
 
-  /// Whether the pointer is anywhere on this PANEL.
-  ///
-  /// 유저, R3 #9: 패널에 호버하면 기본색. The band that lifts a panel used to
-  /// appear only once the pointer was on the tab itself, which is a handle
-  /// you cannot find without already knowing where it is. Hovering the panel
-  /// is the moment to say "there is a handle, and it is here".
-  ///
-  /// A notifier and not `setState`: the strip holds the panel's whole
-  /// content, and repainting a 2px band is not a reason to rebuild it.
-  final ValueNotifier<bool> _panelHovered = ValueNotifier<bool>(false);
-
-  @override
-  void dispose() {
-    _panelHovered.dispose();
-    super.dispose();
-  }
-
   bool get _dragEnabled => widget.groupId != null && widget.onTabMoved != null;
 
   bool _willAccept(EditorPanelTabDragData data) =>
@@ -409,71 +373,66 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
 
     final strip = _strip(context, colorScheme, tabs, active);
 
-    return MouseRegion(
-      opaque: false,
-      onEnter: (_) => _panelHovered.value = true,
-      onExit: (_) => _panelHovered.value = false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (strip != null && !widget.stripAtBottom) strip,
-          // The content area shares the selected tab's background so the tab
-          // reads as part of the panel, not a floating chip above it.
-          Expanded(
-            // A panel's content may not paint outside the panel.
-            //
-            // It always could: the content box is a Stack, which does not
-            // clip, and a host that lays out a little taller than the room it
-            // was given simply spilled past the bottom. That was invisible
-            // while the strip was on TOP — the spill went off the region's
-            // bottom edge, which was the window's bottom edge. With the strip
-            // on the bottom inner edge the spill goes UNDER the 문턱, where it
-            // is still hit-testable but permanently covered: a long-press
-            // aimed at the sheet's last row switched the panel instead.
-            child: ClipRect(
-              // 🚨THE PANEL STANDS ON A SHEET THAT PAINTS ITS GROUND
-              // ([LiveSheet.ground]): what a pointer lights in the panel is
-              // laid under what the panel holds, and the dock keeps its
-              // image (card an-ink-well-repaints-its-material-for-a-hover-
-              // it-lays-no-ink-for, 2026-11-25). ↩️The ground was a
-              // [ColoredBox] in the dock's picture, and no sheet lay on it:
-              // a pointer onto each onion skin number or palette place took
-              // the dock's image again.
-              child: LiveSheet(
-                ground: colorScheme.surface,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (content != null)
-                      KeyedSubtree(
-                        key: ValueKey<String>('panel-content-${active.id}'),
-                        // OUTSIDE the cached content on purpose: that
-                        // instance never changes, and an inherited
-                        // dependency marks its dependents dirty directly —
-                        // so a fold reaches the panel without dropping the
-                        // cache.
-                        child: Padding(
-                          // Mounted whether it pads or not: a panel moved
-                          // between rails changes how far it stands off,
-                          // never what it sits in (F-103's one tree shape).
-                          padding: active.sparesSplitters
-                              ? DockSplitterEdges.of(context)
-                              : EdgeInsets.zero,
-                          child: PanelCollapsedScope(
-                            collapsed: widget.collapsed,
-                            child: content,
-                          ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (strip != null && !widget.stripAtBottom) strip,
+        // The content area shares the selected tab's background so the tab
+        // reads as part of the panel, not a floating chip above it.
+        Expanded(
+          // A panel's content may not paint outside the panel.
+          //
+          // It always could: the content box is a Stack, which does not
+          // clip, and a host that lays out a little taller than the room it
+          // was given simply spilled past the bottom. That was invisible
+          // while the strip was on TOP — the spill went off the region's
+          // bottom edge, which was the window's bottom edge. With the strip
+          // on the bottom inner edge the spill goes UNDER the 문턱, where it
+          // is still hit-testable but permanently covered: a long-press
+          // aimed at the sheet's last row switched the panel instead.
+          child: ClipRect(
+            // 🚨THE PANEL STANDS ON A SHEET THAT PAINTS ITS GROUND
+            // ([LiveSheet.ground]): what a pointer lights in the panel is
+            // laid under what the panel holds, and the dock keeps its
+            // image (card an-ink-well-repaints-its-material-for-a-hover-
+            // it-lays-no-ink-for, 2026-11-25). ↩️The ground was a
+            // [ColoredBox] in the dock's picture, and no sheet lay on it:
+            // a pointer onto each onion skin number or palette place took
+            // the dock's image again.
+            child: LiveSheet(
+              ground: colorScheme.surface,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (content != null)
+                    KeyedSubtree(
+                      key: ValueKey<String>('panel-content-${active.id}'),
+                      // OUTSIDE the cached content on purpose: that
+                      // instance never changes, and an inherited
+                      // dependency marks its dependents dirty directly —
+                      // so a fold reaches the panel without dropping the
+                      // cache.
+                      child: Padding(
+                        // Mounted whether it pads or not: a panel moved
+                        // between rails changes how far it stands off,
+                        // never what it sits in (F-103's one tree shape).
+                        padding: active.sparesSplitters
+                            ? DockSplitterEdges.of(context)
+                            : EdgeInsets.zero,
+                        child: PanelCollapsedScope(
+                          collapsed: widget.collapsed,
+                          child: content,
                         ),
                       ),
-                    if (widget.flash != null) _flashOverlay(tabs),
-                  ],
-                ),
+                    ),
+                  if (widget.flash != null) _flashOverlay(tabs),
+                ],
               ),
             ),
           ),
-          if (strip != null && widget.stripAtBottom) strip,
-        ],
-      ),
+        ),
+        if (strip != null && widget.stripAtBottom) strip,
+      ],
     );
   }
 
@@ -510,17 +469,13 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
             // times without the layer, once with it (10-24, test app).
             //
             // 🚨A SHEET LIES OVER ITS GROUND, IN THE TICK ([LiveSheet]): the
-            // band a hovered panel lights on its tabs
-            // ([LiftingGripBand.nearby]) and the hover of a tab behind
-            // another are laid on it, and the strip's tick is left as it was
-            // — the tick counts a sheet by itself and its place, not by what
-            // is laid on it — so the region keeps its image (card a-hover-in-
-            // a-capsule-or-a-dock-takes-the-regions-image-again, 2026-11-24).
-            // ↩️The band was painted in the tick, which a pointer coming onto
-            // any panel changed: the dock's image was taken again at each,
-            // the header's controls on the way among them. ↩️Then the sheet
-            // lay around the tick, under the strip's ground, and a tab's
-            // hover laid on it was hidden by that ground.
+            // hover of a tab is laid on it, and the strip's tick is left as
+            // it was — the tick counts a sheet by itself and its place, not
+            // by what is laid on it — so the region keeps its image (card
+            // a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again,
+            // 2026-11-24). ↩️The sheet lay around the tick at first, under
+            // the strip's ground, and a tab's hover laid on it was hidden by
+            // that ground.
             child: TickLayer(
               child: Stack(
                 children: [
@@ -571,7 +526,7 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
                     bottom: widget.stripAtBottom ? null : 0,
                     height: 1,
                     // Tight on both axes from the `Positioned`, so this leaf
-                    // has a size — unlike the band above, which had to be told.
+                    // has a size.
                     child: ColoredBox(color: colorScheme.outlineVariant),
                   ),
                   // ★띠는 스크롤하지 않는다 (유저 확정). It used to be a
@@ -814,26 +769,20 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
   Widget _buildTabButton(int index) {
     final tab = widget.tabs[index];
     final selected = tab.id == widget.activeTabId;
-    // The zone is the ONLY drag surface (R10-⑩): the rest of the tab is a
-    // plain tap target, so selection never waits on the drag arena and a
-    // stray drag can't tear a tab off mid-click. A LOCKED tab keeps the
-    // zone's footprint and never arms it — locking must never reshape the
-    // tab (R12-⑨).
+    // A LOCKED tab is not lifted, and stands as every other — locking must
+    // never reshape the tab (R12-⑨).
     final button = _PanelTabButton(
       key: tab.buttonKey ?? ValueKey<String>('panel-tab-${tab.id}'),
       label: tab.label,
       icon: tab.icon,
       selected: selected,
       locked: tab.locked,
-      gripKey: ValueKey<String>('panel-grip-${tab.id}'),
-      panelHovered: _panelHovered,
       dragData: _dragEnabled && !tab.locked
           ? EditorPanelTabDragData(tabId: tab.id, fromGroupId: widget.groupId!)
           : null,
       onTabDragChanged: widget.onTabDragChanged,
       onPressed: () => widget.onTabSelected(tab.id),
       stripAtBottom: widget.stripAtBottom,
-      edgeOutline: widget.stripEdgeOutline,
     );
     if (!_dragEnabled) {
       return button;
@@ -953,7 +902,8 @@ class _TabStripTailDropRegion extends StatelessWidget {
   }
 }
 
-/// One tab: an icon, and an 8px strip of its leading edge that lifts it.
+/// One tab: an icon, pressed to bring its panel forward and dragged out of
+/// itself to move it ([LiftingButton]).
 ///
 /// 패널 이름 글자는 어디에도 안 띄운다 (유저 확정). The name lives in the
 /// tooltip, which was always the tab's only accessibility name anyway, and
@@ -961,21 +911,11 @@ class _TabStripTailDropRegion extends StatelessWidget {
 /// its panel list out of it. What went with the name is the lock glyph and
 /// the X: closing is the settings list's job now, and the lock's job — a
 /// stray drag must not tear the drawing surface off — is done structurally,
-/// because the floor has no strip to grip in the first place.
+/// because the floor has no tab to lift in the first place.
 ///
-/// ⛔The GRIP glyph is gone, not the grip. Three dots said "you may drag
-/// me" at the cost of being the widest thing on a button that is otherwise
-/// one icon. A zone is the same promise in the same place, invisible at
-/// rest: the ONLY surface that lifts a tab, so selection never waits on a
-/// drag arena and a stray drag cannot tear a tab off mid-click (R10-⑩).
-///
-/// ★AND THE ZONE IS THE ACTIVE RULE (유저, R2 #9). The tab used to carry
-/// two marks on two different edges — a 2px accent rule on the window-facing
-/// edge saying "this one is open", and a separate lift zone on the leading
-/// edge saying "you may drag me". They are one band now, on the edge the
-/// rule was already on, and its THICKNESS is what says which thing it is
-/// saying: 2px for a state you read, 6px for a handle you can reach. The
-/// colour ladder underneath is the app's one grip ladder, unchanged.
+/// ↩️What lifted it was three dots, then a band 8px deep along its edge that
+/// showed as the pointer came onto the panel (R10-⑩, R2 #9, R3 #9), till
+/// F-750 ① (유저 2026-12-24).
 class _PanelTabButton extends StatelessWidget {
   const _PanelTabButton({
     super.key,
@@ -983,11 +923,8 @@ class _PanelTabButton extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.locked,
-    required this.gripKey,
-    required this.panelHovered,
     required this.onPressed,
     required this.stripAtBottom,
-    required this.edgeOutline,
     this.dragData,
     this.onTabDragChanged,
   });
@@ -996,11 +933,6 @@ class _PanelTabButton extends StatelessWidget {
   final IconData icon;
   final bool selected;
   final bool locked;
-  final Key gripKey;
-
-  /// Whether the pointer is anywhere on the PANEL this tab belongs to —
-  /// the first rung of the band's ladder (유저, R3 #9).
-  final ValueListenable<bool> panelHovered;
   final VoidCallback onPressed;
 
   /// Which side of the panel this tab's strip is on — the tab has to know,
@@ -1009,20 +941,10 @@ class _PanelTabButton extends StatelessWidget {
   /// invisible, and the square corners on the edge that should be rounded.
   final bool stripAtBottom;
 
-  /// How far in from the strip's outer edge the band stands — the width of
-  /// an outline drawn over that edge ([EditorPanelTabs.stripEdgeOutline]).
-  final double edgeOutline;
-
   /// What this tab carries when lifted; null for locked tabs and
-  /// non-draggable groups, which keep the zone's footprint and never arm.
+  /// non-draggable groups.
   final EditorPanelTabDragData? dragData;
   final ValueChanged<EditorPanelTabDragData?>? onTabDragChanged;
-
-  // ⛔The three numbers and the colour ladder LEFT this class (2026-08-10):
-  // they are [GripBand] now, because the command pill's `＋` wears the same
-  // band along its own top edge to open its list of kinds. A second copy of
-  // 「2px for a state, 6px for a handle, and the target is 8 either way」 is
-  // exactly the drift this repo keeps paying for.
 
   /// The tab's silhouette: rounded on the edge AWAY from the panel body,
   /// square where it meets it.
@@ -1043,20 +965,20 @@ class _PanelTabButton extends StatelessWidget {
         ? colorScheme.primary
         : colorScheme.onSurfaceVariant;
 
-    // The app's one lifting band ([LiftingGripBand]) — the strip's buttons
-    // wear it too (I-147).
-    final grip = LiftingGripBand<EditorPanelTabDragData>(
-      gripKey: gripKey,
-      data: dragData,
-      // Every drag's chip, hung where every drag hangs it (I-39) — this
-      // one sat centred on the pointer, a look of its own.
-      chip: [(icon: icon, label: label)],
-      nearby: panelHovered,
-      shape: _shape(),
-      atBottom: stripAtBottom,
-      edgeOutline: edgeOutline,
-      onLifted: onTabDragChanged,
+    final face = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: foreground),
+          if (locked) ...[
+            const SizedBox(width: 3),
+            Icon(Icons.lock, size: 9, color: colorScheme.primary),
+          ],
+        ],
+      ),
     );
+    final carried = dragData;
 
     // A CLEAR PLATE (card a-hover-in-a-capsule-or-a-dock-takes-the-regions-
     // image-again, 2026-11-24): its hover is laid on the strip's sheet, so a
@@ -1073,9 +995,6 @@ class _PanelTabButton extends StatelessWidget {
     // tab's hover. Manual trigger: hover tooltips still work, but no
     // long-press recognizer competes with drag lifts.
     //
-    // ⛔No MouseRegion of its own any more: the band's first rung is the
-    // PANEL being hovered, not this button, and the plate lights its own
-    // hover for the button itself.
     final plate = TooltipTheme(
       data: TooltipTheme.of(
         context,
@@ -1085,37 +1004,18 @@ class _PanelTabButton extends StatelessWidget {
         onPressed: onPressed,
         shape: _shape(),
         fill: selected ? colorScheme.surface : null,
-        // The band is CUT by the tab's shape, the way every other grip in
-        // the app is cut by the panel it belongs to: the tab's rounded
-        // corners cut it, so it reads as the tab's own edge.
-        //
-        // PASSTHROUGH, not the default loose fit. A loose Stack hands its
-        // non-positioned child the incoming constraints LOOSENED, so the
-        // tab's body shrank to its 16px glyph and sat at the top of a 30px
-        // strip: the selected fill stopped reaching the panel body it is
-        // supposed to merge into, and every glyph rode 7px high.
-        // Passthrough keeps the strip's tight height and the loose width,
-        // which is exactly what a tab wants — as tall as the strip, as wide
-        // as what it holds.
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 16, color: foreground),
-                  if (locked) ...[
-                    const SizedBox(width: 3),
-                    Icon(Icons.lock, size: 9, color: colorScheme.primary),
-                  ],
-                ],
+        // The tab itself is what one drags ([LiftingButton]), as a strip's
+        // button is — a locked one, and one of a group that moves nothing,
+        // is a press alone.
+        child: carried == null
+            ? face
+            : LiftingButton<EditorPanelTabDragData>(
+                data: carried,
+                // Every drag's chip, hung where every drag hangs it (I-39).
+                chip: [(icon: icon, label: label)],
+                onLifted: onTabDragChanged,
+                child: face,
               ),
-            ),
-            Positioned.fill(child: grip),
-          ],
-        ),
       ),
     );
     // THE SELECTED TAB IS THE PANEL'S FOOT, not a chip lying on the sill.
@@ -1123,9 +1023,7 @@ class _PanelTabButton extends StatelessWidget {
     // the body, so the seam between them disappears and the panel reads as
     // one shape that grows out of its buttons — which is what the sill was
     // for. Its neighbours are bare, so the fill still says which one is on,
-    // alongside the accent glyph and the band on the edge facing the WINDOW
-    // rather than along the seam the panel wants invisible — its plate's
-    // [RailPlateButton.fill].
+    // alongside the accent glyph — its plate's [RailPlateButton.fill].
     return plate;
   }
 }

@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/keyed_keep_alive_stack.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
-import 'package:anicel/src/ui/widgets/grip_band.dart';
 import 'package:anicel/src/ui/widgets/live_sheet.dart';
 
 import '../../helpers/raster_parity.dart';
@@ -970,129 +969,6 @@ void main() {
         inPlace.hovered,
         reason: 'under the pointer',
       );
-    });
-  });
-
-  group('a grip\'s band on the sheet', () {
-    testWidgets('lies over what it lifts, the pixels it paints in place — '
-        'near a hand, and under it', (tester) async {
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: const Offset(400, 280));
-      addTearDown(mouse.removePointer);
-      final nearby = ValueNotifier<bool>(false);
-      addTearDown(nearby.dispose);
-      const grip = ValueKey<String>('grip');
-      Widget surface(Widget Function(Widget child) sheet) => sheet(
-        Align(
-          alignment: Alignment.topLeft,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: SizedBox.square(
-              dimension: 40,
-              child: Stack(
-                children: [
-                  // What the band lifts, painted in the sheet.
-                  const Positioned.fill(child: ColoredBox(color: _blue)),
-                  Positioned.fill(
-                    child: LiftingGripBand<String>(
-                      gripKey: grip,
-                      data: 'lifted',
-                      chip: const [(icon: Icons.draw, label: 'lifted')],
-                      nearby: nearby,
-                      shape: AppShapes.control(40),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-
-      Future<({ByteData away, ByteData near, ByteData under, ByteData born})>
-      looksOf(Widget surface) async {
-        nearby.value = false;
-        await mouse.moveTo(const Offset(400, 280));
-        await pump(tester, surface);
-        await tester.pump();
-        final away = await captureBytes(tester);
-        nearby.value = true;
-        await tester.pump();
-        await tester.pump();
-        final near = await captureBytes(tester);
-        await mouse.moveTo(tester.getCenter(find.byKey(grip)));
-        await tester.pump();
-        await tester.pump();
-        await tester.pump();
-        final under = await captureBytes(tester);
-        // Near a hand as it comes into the tree.
-        await mouse.moveTo(const Offset(400, 280));
-        await pump(tester, const SizedBox());
-        await pump(tester, surface);
-        await tester.pump();
-        final born = await captureBytes(tester);
-        return (away: away, near: near, under: under, born: born);
-      }
-
-      final inPlace = await looksOf(
-        surface((child) => LiveSheet.inPlace(child: child)),
-      );
-      final onSheet = await looksOf(
-        surface((child) => LiveSheet(child: child)),
-      );
-
-      // The band's rows are the box's top ones; the box starts 20 in.
-      expect(at(tester, inPlace.away, const Offset(40, 21)), _blue);
-      expect(
-        at(tester, inPlace.near, const Offset(40, 21)),
-        isNot(_blue),
-        reason: 'near a hand, the band shows',
-      );
-      expect(at(tester, inPlace.near, const Offset(40, 24)), _blue);
-      expect(
-        at(tester, inPlace.under, const Offset(40, 24)),
-        isNot(_blue),
-        reason: 'under a hand, it is thick',
-      );
-      expectSame(tester, onSheet.away, inPlace.away, reason: 'no hand near');
-      expectSame(tester, onSheet.near, inPlace.near, reason: 'a hand near');
-      expectSame(tester, onSheet.under, inPlace.under, reason: 'under a hand');
-      expect(
-        at(tester, inPlace.born, const Offset(40, 21)),
-        isNot(_blue),
-        reason: 'a band near a hand as it comes into the tree shows',
-      );
-      expectSame(tester, onSheet.born, inPlace.born, reason: 'born near');
-    });
-
-    testWidgets('is in one picture: its box paints none of it while the '
-        'sheet draws it', (tester) async {
-      final nearby = ValueNotifier<bool>(true);
-      addTearDown(nearby.dispose);
-      Widget surface(Widget Function(Widget child) sheet) => sheet(
-        Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox.square(
-            dimension: 40,
-            child: LiftingGripBand<String>(
-              gripKey: const ValueKey<String>('grip'),
-              data: 'lifted',
-              chip: const [(icon: Icons.draw, label: 'lifted')],
-              nearby: nearby,
-              shape: AppShapes.control(40),
-            ),
-          ),
-        ),
-      );
-      // One box, met once for every element it is the box of.
-      RenderGripBand band() =>
-          tester.allRenderObjects.whereType<RenderGripBand>().toSet().single;
-
-      await pump(tester, surface((child) => LiveSheet.inPlace(child: child)));
-      expect(band(), isNot(paintsNothing), reason: 'in place, the box paints');
-
-      await pump(tester, surface((child) => LiveSheet(child: child)));
-      expect(band(), paintsNothing);
     });
   });
 }

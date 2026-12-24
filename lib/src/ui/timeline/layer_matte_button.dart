@@ -111,27 +111,18 @@ class LayerMatteButton extends StatefulWidget {
 class _LayerMatteButtonState extends State<LayerMatteButton> {
   final LayerMatteDrag _drag = LayerMatteDrag();
 
-  /// Whether the press became a drag: one brought back and let go inside
-  /// the button is no press, however it ends (a palette's place, I-131).
-  bool _drawnOut = false;
-
   LayerId get _row => layerIdNow(context, widget.layer.id);
 
-  void _open() {
-    if (_drawnOut) {
-      return;
-    }
-    unawaited(
-      showPanelFlyout(
-        context,
-        entries: layerMatteEntries(
-          _row,
-          keyPrefix: widget.keyPrefix,
-          hands: widget.hands,
-        ),
+  void _open() => unawaited(
+    showPanelFlyout(
+      context,
+      entries: layerMatteEntries(
+        _row,
+        keyPrefix: widget.keyPrefix,
+        hands: widget.hands,
       ),
-    );
-  }
+    ),
+  );
 
   /// The drag lifts out of the box at [button]: its lines are drawn from
   /// here.
@@ -202,8 +193,6 @@ class _LayerMatteButtonState extends State<LayerMatteButton> {
                 verdict: verdict,
               ),
             ),
-            onDragStarted: () => _drawnOut = true,
-            onDragEnd: (_) => _drawnOut = false,
             child: SizedBox(
               width: size.minWidth,
               height: size.height,

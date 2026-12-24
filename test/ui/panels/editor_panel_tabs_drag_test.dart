@@ -8,11 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/panels/editor_panel_layout.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
-import 'package:anicel/src/ui/widgets/grip_band.dart';
+import 'package:anicel/src/ui/widgets/drag_chip.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
-import '../../helpers/drawn_shapes.dart';
-import '../../helpers/grip_band_drawn.dart';
+import '../../helpers/lifting_buttons.dart';
 
 /// Two draggable tab groups wired to one layout model, the way the
 /// workspace docks are.
@@ -107,15 +106,9 @@ List<String> _tabsIn(EditorPanelLayoutModel model, String dockId) =>
 
 Finder _tab(String id) => find.byKey(ValueKey<String>('panel-tab-$id'));
 
-/// The lift zone. It is an 8px strip of the tab's leading edge now, not a
-/// glyph — so it is found by KEY. A finder that looked for the three dots
-/// would go quiet the moment they were replaced, which is exactly what a
-/// drag test must not do.
-Finder _grip(String id) => find.byKey(ValueKey<String>('panel-grip-$id'));
-
-/// Drags a tab to [target] by its GRIP (R10-⑩: only the grip lifts).
+/// Drags a tab to [target].
 Future<void> _dragTab(WidgetTester tester, String id, Offset target) async {
-  final gesture = await tester.startGesture(tester.getCenter(_grip(id)));
+  final gesture = await tester.startGesture(tester.getCenter(_tab(id)));
   await tester.pump(const Duration(milliseconds: 20));
   // Two hops so DragTarget onMove sees the final hover position.
   await gesture.moveTo(target + const Offset(0, -10));
@@ -136,108 +129,6 @@ Offset _tabHalf(WidgetTester tester, String id, {required bool right}) {
 }
 
 void main() {
-  testWidgets('the band is the GRIP ladder and nothing else: invisible '
-      'until the panel is under the pointer', (tester) async {
-    // 유저, R3 #9. The band carried two jobs — "this panel is open" and "you
-    // may drag me" — and the first always won, so the tab you were most
-    // likely to want to drag was the one tab whose band could never offer
-    // itself. It is the handle now, on three rungs: the PANEL is hovered
-    // (기본색) → the band itself is (호버색) → it is being dragged (클릭색).
-    final model = _twoGroups();
-    await tester.pumpWidget(_Harness(model: model));
-
-    List<DrawnShape> bandOf(String id) =>
-        gripBandDrawn(tester, ValueKey<String>('panel-grip-$id'));
-
-    // One band per tab, spanning the tab and lying on its top edge (the
-    // strip is above the body here).
-    final tab = tester.getRect(_tab('a'));
-    final band = tester.getRect(_grip('a'));
-    expect(band.width, closeTo(tab.width, 0.5));
-    expect(band.top, closeTo(tab.top, 0.5));
-
-    // At rest NEITHER band says anything — not even the open one.
-    expect(bandOf('a'), isEmpty);
-    expect(bandOf('b'), isEmpty);
-
-    // A pointer anywhere on the panel raises every band it can lift.
-    final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await pointer.addPointer(location: Offset.zero);
-    await pointer.moveTo(tester.getCenter(find.byType(EditorPanelTabs).first));
-    await tester.pumpAndSettle();
-    expect(bandOf('a'), isNotEmpty);
-    expect(bandOf('b'), isNotEmpty);
-
-    // ★THE BAND ITSELF, not the 8px zone that holds it.
-    //
-    // The zone's rect above says nothing about what is drawn inside it, and
-    // that gap hid the band completely: `Align` hands its child LOOSE
-    // constraints, and a `ColoredBox` with no child takes
-    // `constraints.smallest` — so a band given only a HEIGHT laid out 0px
-    // wide. Coloured, painted, on the right edge, and invisible (유저, R4 #6:
-    // 띠를 드래그해서 이동은 가능한데 그 띠 ui가 없어). The same trap
-    // collapsed a grip's height in R1a. The band is the tab's shape cut to
-    // its rows (Q10), so it spans the tab but for the corners the shape
-    // takes.
-    final corner =
-        (tester.widget(
-                  find
-                      .ancestor(
-                        of: _grip('a'),
-                        matching: find.byWidgetPredicate(
-                          (widget) => widget is LiftingGripBand,
-                        ),
-                      )
-                      .first,
-                )
-                as LiftingGripBand)
-            .shape
-            .borderRadius
-            .resolve(TextDirection.ltr)
-            .topLeft
-            .x;
-    final painted = bandOf('a').single.outline.getBounds();
-    expect(painted.left, lessThan(tab.left + corner));
-    expect(painted.right, greaterThan(tab.right - corner));
-    expect(painted.height, greaterThan(0));
-
-    // And when the hand leaves they go quiet again — which tab is OPEN is
-    // said by the tab's own fill, not by the band.
-    await pointer.removePointer();
-    await tester.pumpAndSettle();
-    expect(bandOf('a'), isEmpty);
-  });
-
-  // 🗣️a-live-dock-frame-costs-a-whole-draw-Q10: the band no longer stands
-  // inside the tab's clip, so it asks the tab's shape itself where a
-  // pointer meets it.
-  testWidgets('a pointer in the tab\'s cut corner is not on its grip', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_Harness(model: _twoGroups()));
-    final tab = tester.getRect(_tab('a'));
-    List<Color> inks() => [
-      for (final shape in gripBandDrawn(
-        tester,
-        const ValueKey<String>('panel-grip-a'),
-      ))
-        shape.paint.color,
-    ];
-    final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await pointer.addPointer(location: tab.topLeft + const Offset(0.5, 0.5));
-    addTearDown(pointer.removePointer);
-    await tester.pumpAndSettle();
-    expect(inks(), [
-      isSameColorAs(GripBand.ink(nearby: true, hovered: false, active: false)),
-    ], reason: 'in the corner the shape cut away');
-
-    await pointer.moveTo(Offset(tab.center.dx, tab.top + 1));
-    await tester.pumpAndSettle();
-    expect(inks(), [
-      isSameColorAs(GripBand.ink(nearby: true, hovered: true, active: false)),
-    ], reason: 'fixture: on the grip, it is');
-  });
-
   testWidgets('유저 R4 #1: a seam separates the tab strip from the body, and '
       'the OPEN tab cuts its own gap in it', (tester) async {
     // 패널 아이콘쪽 영역 밑에 가로선 둬서 탭이랑 내용 구분할 수 있게 하자.
@@ -319,9 +210,8 @@ void main() {
 
   testWidgets('a tab fills the strip: the selected fill reaches the panel '
       'body and the glyph is centred', (tester) async {
-    // The band moved into a Stack over the tab, and a Stack's default LOOSE
-    // fit handed the tab's body loosened constraints — so it shrank to its
-    // 16px glyph at the top of a 30px strip. The selected tab's fill stopped
+    // A Stack's default LOOSE fit once handed the tab's body loosened
+    // constraints — so it shrank to its 16px glyph at the top of a 30px strip. The selected tab's fill stopped
     // reaching the body it is supposed to merge into (a 14px seam of strip
     // colour appeared under it) and every glyph rode 7px high.
     final model = _twoGroups();
@@ -444,13 +334,14 @@ void main() {
     final model = _twoGroups();
     await tester.pumpWidget(_Harness(model: model, lockedTabIds: const {'a'}));
 
-    // A locked tab keeps its grip VISIBLE but inert (R12-⑨: locking must
-    // never reshape the tab); dragging it moves nothing.
-    expect(_grip('a'), findsOneWidget);
-    final gesture = await tester.startGesture(tester.getCenter(_grip('a')));
+    // Dragging a locked tab moves nothing.
+    expect(panelTabToLift('a'), findsNothing);
+    expect(panelTabToLift('b'), findsOneWidget);
+    final gesture = await tester.startGesture(tester.getCenter(_tab('a')));
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveTo(_tabHalf(tester, 'y', right: false));
     await tester.pump();
+    expect(find.byType(DragChip), findsNothing);
     await gesture.up();
     await tester.pumpAndSettle();
 
@@ -534,7 +425,7 @@ void main() {
     required PointerDeviceKind kind,
   }) async {
     final gesture = await tester.startGesture(
-      tester.getCenter(_grip(id)),
+      tester.getCenter(_tab(id)),
       kind: kind,
     );
     await tester.pump(const Duration(milliseconds: 20));
@@ -555,7 +446,7 @@ void main() {
     PointerDeviceKind.touch,
     PointerDeviceKind.mouse,
   ]) {
-    testWidgets('F-126: a ${kind.name} lifts a tab by its grip', (
+    testWidgets('F-126: a ${kind.name} lifts a tab', (
       tester,
     ) async {
       final model = _twoGroups();
@@ -574,13 +465,13 @@ void main() {
     });
   }
 
-  testWidgets('F-126: a pen pressed and lifted on the grip still opens the '
-      'tab — the grip claims the DRAG, not the press', (tester) async {
+  testWidgets('F-126: a pen pressed and lifted on a tab opens it — the lift '
+      'claims the DRAG, not the press', (tester) async {
     final model = _twoGroups();
     await tester.pumpWidget(_Harness(model: model));
 
     final pen = await tester.startGesture(
-      tester.getCenter(_grip('b')),
+      tester.getCenter(_tab('b')),
       kind: PointerDeviceKind.stylus,
     );
     await tester.pump();

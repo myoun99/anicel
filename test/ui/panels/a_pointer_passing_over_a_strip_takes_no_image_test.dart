@@ -14,6 +14,7 @@ import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 
+import '../../helpers/lifting_buttons.dart';
 import '../../helpers/rail_group_button.dart';
 
 /// Card the-left-tool-strip-rebakes-on-every-hover (11-22), on the real
@@ -329,18 +330,14 @@ void main() {
   testWidgets('a button offered a thing in flight paints itself, under the '
       'outline it is offered with', (tester) async {
     await pumpPage(tester);
-    final band = find.byKey(
-      const ValueKey<String>(
-        'rail-group-band-${EditorWorkspace.leftGroupId}',
-      ),
-    );
+    final button = railGroupButton(EditorWorkspace.leftGroupId);
     final offered = railGroupButton(
       EditorWorkspace.railGroupId(right: true, slot: 6),
     );
     expect(offered, findsNothing, reason: 'an empty slot shows for a carry');
-    expect(LiveSheet.overOf(tester.element(band)), isNotNull);
+    expect(LiveSheet.overOf(tester.element(liftIn(button))), isNotNull);
 
-    final lift = await tester.startGesture(tester.getCenter(band));
+    final lift = await tester.startGesture(tester.getCenter(button));
     await tester.pump(const Duration(milliseconds: 20));
     await lift.moveBy(const Offset(30, 0));
     await tester.pump();
@@ -351,7 +348,7 @@ void main() {
       isFalse,
     );
     // What is carried is offered nothing, and is on its strip's sheet yet.
-    expect(LiveSheet.overOf(tester.element(band)), isNotNull);
+    expect(LiveSheet.overOf(tester.element(liftIn(button))), isNotNull);
     await lift.up();
     await tester.pumpAndSettle();
   });

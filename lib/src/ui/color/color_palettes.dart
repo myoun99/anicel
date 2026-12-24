@@ -587,15 +587,6 @@ class _Place extends StatefulWidget {
 }
 
 class _PlaceState extends State<_Place> {
-  /// Whether this place's colour is being carried.
-  ///
-  /// A press that became a carry is not a press, however it ends — the
-  /// claim fires on any release inside the place, and a colour carried
-  /// out and brought back is let go inside it. The claim hears that lift
-  /// before the carry ends ([ControlPressClaim] reads the raw pointer
-  /// first), so this still says so then.
-  bool _carried = false;
-
   /// A press while the previous one's [kDoubleTapTimeout] still runs IS
   /// the second click of a double click — the dock splitter's reading
   /// ([SecondClickWindow]). ⛔Not a double tap on the ink: under the
@@ -605,9 +596,6 @@ class _PlaceState extends State<_Place> {
   final _secondClick = SecondClickWindow();
 
   void _press() {
-    if (_carried) {
-      return;
-    }
     final onEdit = widget.onEdit;
     if (onEdit == null) {
       widget.onPressed?.call();
@@ -731,8 +719,6 @@ class _PlaceState extends State<_Place> {
       childWhenDragging: DecoratedBox(
         decoration: _circle(color, left: true),
       ),
-      onDragStarted: () => setState(() => _carried = true),
-      onDragEnd: (_) => setState(() => _carried = false),
       child: circle,
     ),
   );

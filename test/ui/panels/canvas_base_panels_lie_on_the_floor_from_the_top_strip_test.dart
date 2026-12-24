@@ -1,3 +1,4 @@
+import '../../helpers/lifting_buttons.dart';
 import '../../helpers/screens_left_of_the_engine.dart';
 import 'dart:io';
 
@@ -56,12 +57,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder band(String groupId) =>
-      find.byKey(ValueKey<String>('rail-group-band-$groupId'));
   Finder floorButton(String tabId) =>
       find.byKey(ValueKey<String>('top-strip-floor-$tabId'));
 
-  /// Lifts [groupId]'s button by its band and lets it go over [target],
+  /// Drags [groupId]'s button out and lets it go over [target],
   /// found once the lift has raised the strips' empty slots.
   Future<void> carry(
     WidgetTester tester,
@@ -69,7 +68,9 @@ void main() {
     Finder Function() target, {
     Offset nudge = const Offset(-30, 0),
   }) async {
-    final gesture = await tester.startGesture(tester.getCenter(band(groupId)));
+    final gesture = await tester.startGesture(
+      tester.getCenter(railGroupButton(groupId)),
+    );
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(nudge);
     await tester.pump();
@@ -110,38 +111,30 @@ void main() {
     expect(railGroupButton(sheets), findsOneWidget);
   });
 
-  testWidgets('every strip button that holds panels wears the tab\'s band '
-      'inside its own square — the button does not grow (Q1 a); the floor '
-      'switch and the tools wear none', (tester) async {
+  testWidgets('every strip button that holds panels is dragged by the whole '
+      'of itself; the floor switch and the tools move nothing', (
+    tester,
+  ) async {
     await pumpApp(tester);
     for (final groupId in [
       EditorWorkspace.leftGroupId,
-      // The colour group's button is the swatch, and wears the band too.
+      // The colour group's button is the swatch, and is dragged too.
       EditorWorkspace.rightGroupId,
       sheets,
       media,
       onion,
     ]) {
       final button = tester.getRect(railGroupButton(groupId));
-      final grip = tester.getRect(band(groupId));
       expect(button.height, ToolsPanel.buttonExtent, reason: groupId);
-      expect(grip.top, button.top, reason: groupId);
-      expect(grip.left, button.left, reason: groupId);
-      expect(grip.right, button.right, reason: groupId);
-      expect(grip.bottom, lessThan(button.bottom), reason: groupId);
+      expect(
+        tester.getRect(liftIn(railGroupButton(groupId))),
+        button,
+        reason: groupId,
+      );
     }
-    expect(band(EditorWorkspace.centerGroupId), findsNothing);
+    expect(liftIn(floorButton(EditorWorkspace.canvasTabId)), findsNothing);
     expect(
-      find.descendant(
-        of: floorButton(EditorWorkspace.canvasTabId),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget.key is ValueKey<String> &&
-              (widget.key! as ValueKey<String>).value.startsWith(
-                'rail-group-band-',
-              ),
-        ),
-      ),
+      liftIn(find.byKey(const ValueKey<String>('tool-brush-button'))),
       findsNothing,
     );
   });
@@ -362,7 +355,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    final gesture = await tester.startGesture(tester.getCenter(band(media)));
+    final gesture = await tester.startGesture(tester.getCenter(railGroupButton(media)));
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(-30, 0));
     await tester.pump();
@@ -399,7 +392,7 @@ void main() {
     expect(railGroupButton(top(3)), findsNothing);
     expect(find.byType(CutEnvelopeTabHost), findsOneWidget);
     expect(
-      find.byKey(const ValueKey<String>('panel-grip-envelope')),
+      panelTabToLift('envelope'),
       findsOneWidget,
       reason: 'a tab of the onion\'s group now',
     );
@@ -439,7 +432,7 @@ void main() {
       await tester.tap(railGroupButton(sheets));
       await tester.pumpAndSettle();
     }
-    final sheet = find.byKey(const ValueKey<String>('panel-grip-timesheet'));
+    final sheet = panelTabToLift('timesheet');
     final gesture = await tester.startGesture(tester.getCenter(sheet));
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(-30, 0));
@@ -481,7 +474,7 @@ void main() {
       'onto no top strip button — a top button is one panel (Q2 a)', (
     tester,
   ) async {
-    final conteTab = find.byKey(const ValueKey<String>('panel-grip-conte'));
+    final conteTab = panelTabToLift('conte');
     await pumpApp(tester);
     await carry(tester, sheets, () => railGroupButton(top(1)));
     // Back to the sheets' own button beside the drawing, but the timesheet.
@@ -610,15 +603,5 @@ void main() {
     expect(railGroupButton(top(3)), findsOneWidget);
     expect(find.byType(ConteTabHost), findsOneWidget);
     expect(mainCanvasPanel(), findsNothing);
-  });
-
-  testWidgets('a press on the band that does not move is the button\'s own', (
-    tester,
-  ) async {
-    await pumpApp(tester);
-    expect(find.byType(MediaPoolPanel), findsNothing);
-    await tester.tapAt(tester.getCenter(band(media)));
-    await tester.pumpAndSettle();
-    expect(find.byType(MediaPoolPanel), findsOneWidget);
   });
 }

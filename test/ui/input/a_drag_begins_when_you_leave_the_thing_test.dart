@@ -97,9 +97,9 @@ void main() {
   }
 
   /// ⛔**AND NOWHERE ELSE.** 🗣️유저 확정: 「미디어풀처럼 선택할 필요, 서있는
-  /// 로직이 없는곳은 **지금처럼 바로드래그**」 — the media pool's rows and the
-  /// panel tab's grip are grabbed, not stood on, and [F-126] is the reason
-  /// they start on the first move. A source scan, because a behaviour test
+  /// 로직이 없는곳은 **지금처럼 바로드래그**」 — the media pool's rows are
+  /// grabbed, not stood on, and [F-126] is the reason they start on the
+  /// first move. A source scan, because a behaviour test
   /// of a source that did NOT change proves nothing about why.
   test('only the thing you stand on waits', () {
     final waiting = <String>[];
@@ -140,11 +140,15 @@ void main() {
         // 이렇게 두가지로」 — a row's matte button is stood on: let go of
         // inside it opens its list, and a drag out of it links the row.
         'lib/src/ui/timeline/layer_matte_button.dart',
+        // 🗣️F-750 ① (유저 2026-12-24): 「버튼내에서 펜업까지 일어나면 클릭 …
+        // 드래그해서 버튼밖으로 나가야 드래그시작」 — a panel's tab and a
+        // strip's button, dragged by themselves.
+        'lib/src/ui/widgets/lifting_button.dart',
       ]),
       reason:
-          '⛔the brush cell, the group tab, the palette place and the matte '
-          'button are the '
-          'drag sources you must first STAND on. A fifth name here is '
+          '⛔the brush cell, the group tab, the palette place, the matte '
+          'button and a panel\'s button are the '
+          'drag sources you must first STAND on. A sixth name here is '
           'either a new standing '
           'surface — say so at the site — or F-126 quietly coming undone '
           'somewhere it was never the question',

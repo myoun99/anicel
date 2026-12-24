@@ -77,14 +77,12 @@ class _WorkspaceDocks {
     bool compact = false,
     bool chromeless = false,
     bool stripAtBottom = false,
-    double stripEdgeOutline = 0,
     List<Widget>? trailing,
     bool collapsed = false,
   }) {
     return EditorDockHost(
       chromeless: chromeless,
       stripAtBottom: stripAtBottom,
-      stripEdgeOutline: stripEdgeOutline,
       trailing: trailing,
       collapsed: collapsed,
       layout: _state._layout,
@@ -164,9 +162,6 @@ class _WorkspaceDocks {
           _state._strips.build(
             groups: groups,
             emptySlot: emptySlot,
-            nearby: right
-                ? _state._stripNearby.right
-                : _state._stripNearby.left,
           ),
         ],
       ),
@@ -414,10 +409,6 @@ class _WorkspaceDocks {
     // frame, which is the far side from the artwork — so it flips with the
     // region out of the same law that moved the resize handle.
     stripAtBottom: !onTop,
-    // …and that edge is the region's own outline, which its ring is drawn
-    // over ([buildBottomDock]): the tabs' grip bands stand clear of it
-    // (F-257).
-    stripEdgeOutline: _floatingRingWidth,
     trailing: [foldButton(EditorWorkspace.bottomGroupId, onTop: onTop)],
     collapsed: _state._bottomDockCollapsed,
   );

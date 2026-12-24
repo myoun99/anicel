@@ -1,3 +1,4 @@
+import '../../helpers/lifting_buttons.dart';
 import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -545,7 +546,7 @@ void main() {
     final railId = EditorWorkspace.railGroupId(right: true, slot: 6);
     final freeSlot = railGroupButton(railId);
     final gesture = await tester.startGesture(
-      tester.getCenter(byKey('panel-grip-storyboard')),
+      tester.getCenter(panelTabToLift('storyboard')),
     );
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(30, 0));

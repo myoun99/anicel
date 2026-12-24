@@ -1,3 +1,4 @@
+import '../../helpers/lifting_buttons.dart';
 import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -274,21 +275,8 @@ void main() {
       'the pool file',
     );
 
-    final tab = find
-        .byWidgetPredicate((widget) {
-          final key = widget.key;
-          return key is ValueKey<String> && key.value == 'panel-tab-media';
-        })
-        .first;
     await expectChipAtPointer(
-      find.descendant(
-        of: tab,
-        matching: find.byWidgetPredicate((widget) {
-          final key = widget.key;
-          return key is ValueKey<String> &&
-              key.value.startsWith('panel-grip-');
-        }),
-      ),
+      panelTabToLift('media').first,
       const Offset(30, 0),
       'the panel tab',
     );

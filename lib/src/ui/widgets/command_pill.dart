@@ -5,7 +5,7 @@ import '../input/control_press_claim.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
 import 'app_icon_button.dart';
-import 'grip_band.dart';
+import 'grip_ink.dart';
 import 'keyboard_press.dart';
 import 'live_sheet.dart';
 import 'panel_flyout.dart';
@@ -90,8 +90,7 @@ class CommandPill extends StatelessWidget {
   final bool _bakedWhole;
 
   /// The pill's outer height. [AppIconButtonSize.bar] plus 2px of breath on
-  /// each side, which is what makes a pill sit inside a 36px command bar
-  /// with the [GripBand.hitExtent] of its `＋` reaching into the margin.
+  /// each side, which is what makes a pill sit inside a 36px command bar.
   ///
   /// At 1× — see [heightIn] for the pill where it is shown.
   static const double height = 28;
@@ -523,9 +522,7 @@ class _StrapIconButtonState extends State<StrapIconButton> {
 ///
 /// ⛔The accent never lands here. [StrapIconButton.accent] puts it on the
 /// `＋` GLYPH and only there (유저 확정) — an accented caret would claim the
-/// menu is the thing that adds. The ink climbs [GripBand]'s ladder instead,
-/// which is the same one the retired band used, so the hover and press
-/// shades are unchanged.
+/// menu is the thing that adds. The ink climbs [GripInk]'s ladder instead.
 class _ExpandButton extends StatelessWidget {
   const _ExpandButton({
     required this.menuKey,
@@ -587,7 +584,7 @@ class _ExpandButton extends StatelessWidget {
                 child: Icon(
                   Icons.arrow_drop_down,
                   size: 16,
-                  color: GripBand.ink(
+                  color: GripInk.of(
                     nearby: enabled,
                     hovered: hovered,
                     active: pressed,

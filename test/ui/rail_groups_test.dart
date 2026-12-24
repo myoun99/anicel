@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/widgets/face_ink_well.dart';
 
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/drawn_shapes.dart';
+import '../helpers/lifting_buttons.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/settings_flyout.dart';
 import '../helpers/rail_group_button.dart';
@@ -154,25 +155,20 @@ void main() {
       expect(leftButton.bottom, lessThan(leftStrip.bottom - 100));
     });
 
-    testWidgets('a group button\'s band MOVES the group — and a tool button '
-        'wears none', (tester) async {
-      // ↩️R2 #5 (유저 정정): R1 gave every strip button an 8px lift zone and
-      // nothing was wired to it — it painted, it took the grab cursor, and
-      // dragging it moved nothing. 🗣️I-147 (유저 2026-10-30) gave the GROUP
-      // buttons the tab's band again, and this time it carries the button
-      // with its panels (canvas_base_panels_lie_on_the_floor_from_the_top_
-      // strip_test). A band that moves nothing is still the R2 #5 bug.
+    testWidgets('a group\'s button dragged out MOVES the group — and a tool '
+        'button moves nothing', (tester) async {
+      // ↩️R2 #5 (유저 정정): R1 gave every strip button a lift zone and
+      // nothing was wired to it — dragging it moved nothing. 🗣️I-147 (유저
+      // 2026-10-30) has the GROUP buttons carry their panels
+      // (canvas_base_panels_lie_on_the_floor_from_the_top_strip_test).
       await pumpApp(tester);
-      final band = find.byKey(
-        const ValueKey<String>(
-          'rail-group-band-${EditorWorkspace.leftGroupId}',
-        ),
-      );
       final firstEmptyRight = EditorWorkspace.railGroupId(
         right: true,
         slot: 6,
       );
-      final gesture = await tester.startGesture(tester.getCenter(band));
+      final gesture = await tester.startGesture(
+        tester.getCenter(railGroupButton(EditorWorkspace.leftGroupId)),
+      );
       await tester.pump(const Duration(milliseconds: 20));
       await gesture.moveBy(const Offset(30, 0));
       await tester.pump();
@@ -186,16 +182,7 @@ void main() {
 
       // The tools are switches, not places.
       expect(
-        find.descendant(
-          of: find.byKey(const ValueKey<String>('tool-brush-button')),
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget.key is ValueKey<String> &&
-                (widget.key! as ValueKey<String>).value.startsWith(
-                  'rail-group-band-',
-                ),
-          ),
-        ),
+        liftIn(find.byKey(const ValueKey<String>('tool-brush-button'))),
         findsNothing,
       );
     });

@@ -24,8 +24,6 @@ void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   final sheets = EditorWorkspace.railGroupId(right: true, slot: 2);
   String top(int slot) => EditorWorkspace.topGroupId(slot: slot);
-  Finder band(String groupId) =>
-      find.byKey(ValueKey<String>('rail-group-band-$groupId'));
   Finder floorButton(String tabId) =>
       find.byKey(ValueKey<String>('top-strip-floor-$tabId'));
 
@@ -38,9 +36,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Lifts the sheets' button by its band and lets it go on the top strip.
+  /// Drags the sheets' button out and lets it go on the top strip.
   Future<void> carrySheetsToTheTopStrip(WidgetTester tester) async {
-    final gesture = await tester.startGesture(tester.getCenter(band(sheets)));
+    final gesture = await tester.startGesture(
+      tester.getCenter(railGroupButton(sheets)),
+    );
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(-30, 0));
     await tester.pump();

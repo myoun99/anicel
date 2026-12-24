@@ -922,19 +922,10 @@ Future<void> _railPicture(WidgetTester tester) async {
 /// off the rail of the tool settings, which hold theirs as wide as they
 /// need.
 Future<void> _narrowLibraryPictures(WidgetTester tester) async {
-  final grip = find.descendant(
-    of: byKey('panel-tab-brushes'),
-    matching: find.byWidgetPredicate(
-      (widget) => switch (widget.key) {
-        ValueKey<String>(:final value) => value.startsWith('panel-grip-'),
-        _ => false,
-      },
-    ),
-  );
   await tester.tap(byKey(railGroupButtonKey('rail-R1')));
   await settleReal(tester, 4);
   final hand = await tester.startGesture(
-    tester.getCenter(grip),
+    tester.getCenter(byKey('panel-tab-brushes')),
     kind: PointerDeviceKind.mouse,
   );
   await tester.pump(const Duration(milliseconds: 20));

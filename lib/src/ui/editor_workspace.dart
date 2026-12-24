@@ -150,12 +150,12 @@ import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
 import 'widgets/app_scrollbar.dart';
 import 'widgets/face_ink_well.dart';
+import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
 import 'widgets/static_raster.dart';
 import 'widgets/still_raster.dart';
 import 'widgets/superellipse_clip.dart';
 import 'widgets/tick_layer.dart';
-import 'widgets/grip_band.dart' show LiftingGripBand;
 import 'widgets/strip_group_rule.dart' show StripGroupRule;
 import 'keyed_keep_alive_stack.dart';
 import 'sliced_value_listenable_builder.dart';
@@ -988,23 +988,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     null,
   );
 
-  /// The strip BUTTON in flight, carried by its band (null = none) — the
+  /// The strip BUTTON in flight (null = none) — the
   /// strips raise their empty slot for it only while this is set.
   final ValueNotifier<_StripGroupDragData?> _draggingGroup = ValueNotifier(
     null,
-  );
-
-  /// Whether the pointer is on each strip — the first rung its buttons'
-  /// bands climb, as a tab's climbs when its panel is under the pointer.
-  final ({
-    ValueNotifier<bool> left,
-    ValueNotifier<bool> right,
-    ValueNotifier<bool> top,
-  })
-  _stripNearby = (
-    left: ValueNotifier(false),
-    right: ValueNotifier(false),
-    top: ValueNotifier(false),
   );
 
   /// The panel laid on the floor out of a top strip group — null while the
@@ -2141,10 +2128,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _subViewer.dispose();
     _draggingTab.dispose();
     _draggingGroup.dispose();
-    _stripNearby
-      ..left.dispose()
-      ..right.dispose()
-      ..top.dispose();
     _laidFloorTab.dispose();
     widget.layerNav?.unbind(this);
     widget.barCommands?.unbind(this);
@@ -3745,18 +3728,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 /// group. That is the only way to build a group, which is why the strip must
 /// not scroll — a scrolling strip would take the drag first.
 ///
-/// 🗣️I-147 (유저 2026-10-30): and it wears the panel tab's band along its top
-/// edge, inside its own square ([LiftingGripBand]) — 「버튼을 길게하는게
-/// 아니라 … 버튼내에서 공간나누던가해서 오버레이로 위에 띠」 — which lifts
-/// the button with every panel it holds to another strip's empty slot. The
-/// empty slot wears none: it holds nothing to lift, and it takes a lifted
-/// button as it takes a panel.
+/// 🗣️I-147 (유저 2026-10-30): and it is lifted, with every panel it holds, to
+/// another strip's empty slot — by being dragged out of its own square
+/// ([LiftingButton], F-750 ①), as a panel's tab is. The empty slot is not: it
+/// holds nothing to lift, and it takes a lifted button as it takes a panel.
 class _RailGroupButton extends StatelessWidget {
   const _RailGroupButton({
     required this.railId,
     required this.open,
     required this.tabs,
-    required this.nearby,
     required this.dragging,
     required this.onPressed,
     required this.onTabDropped,
@@ -3769,9 +3749,6 @@ class _RailGroupButton extends StatelessWidget {
   final String railId;
   final bool open;
   final List<EditorPanelTab> tabs;
-
-  /// Whether the pointer is on the strip — the band's first rung.
-  final ValueListenable<bool> nearby;
 
   /// The panel in flight that this button would take — null when none is,
   /// or when the one that is may not stand here.
@@ -3791,7 +3768,7 @@ class _RailGroupButton extends StatelessWidget {
   /// Where a carried button lands — the empty slot's alone.
   final ValueChanged<_StripGroupDragData>? onGroupDropped;
 
-  /// Told what this button's band carries as it is lifted, null as it lands.
+  /// Told what this button carries as it is lifted, null as it lands.
   final ValueChanged<_StripGroupDragData?>? onLifted;
 
   @override
@@ -3800,26 +3777,21 @@ class _RailGroupButton extends StatelessWidget {
     final tooltip = tabs.isEmpty
         ? AppText.strings.panelNewGroup
         : [for (final tab in tabs) tab.label].join(' · ');
-    final band = tabs.isEmpty
-        ? null
-        : LiftingGripBand<_StripGroupDragData>(
-            gripKey: ValueKey<String>('rail-group-band-$railId'),
-            data: _StripGroupDragData(railId),
-            chip: [
-              for (final tab in tabs) (icon: tab.icon, label: tab.label),
-            ],
-            nearby: nearby,
-            shape: AppShapes.control(ToolsPanel.buttonExtent),
-            onLifted: onLifted,
-          );
-    final button = face == null
+    Widget lifted(Widget face) => LiftingButton<_StripGroupDragData>(
+      data: _StripGroupDragData(railId),
+      chip: [for (final tab in tabs) (icon: tab.icon, label: tab.label)],
+      onLifted: onLifted,
+      child: face,
+    );
+    final shown = face;
+    final button = shown == null
         ? RailButton(
             keyValue: 'rail-group-$railId',
             tooltip: tooltip,
             icon: Icon(tabs.isEmpty ? Icons.add : tabs.first.icon),
             selected: open,
             onPressed: onPressed,
-            band: band,
+            lift: tabs.isEmpty ? null : lifted,
           )
         // 🚨ON A TICK LAYER (card the-left-tool-strip-rebakes-on-every-hover,
         // 2026-11-22): what this button shows is a value a hand moves
@@ -3844,12 +3816,7 @@ class _RailGroupButton extends StatelessWidget {
                     // that wears a face is the same square as every other.
                     child: SizedBox.square(
                       dimension: ToolsPanel.buttonExtent,
-                      child: Stack(
-                        children: [
-                          Positioned.fill(child: face!),
-                          if (band != null) Positioned.fill(child: band),
-                        ],
-                      ),
+                      child: tabs.isEmpty ? shown : lifted(shown),
                     ),
                   ),
                 ),
@@ -3898,15 +3865,14 @@ class _RailGroupButton extends StatelessWidget {
         ),
       ),
     ),
-    // The outline lies over the button and its band: under it they are
-    // painted in place, not on the strip's sheet, whose band would lie
-    // over the outline ([LiveSheet.inPlace]).
+    // The outline lies over the button: under it the button's look is
+    // painted in place, not on the strip's sheet, which would lie over
+    // the outline ([LiveSheet.inPlace]).
     child: LiveSheet.inPlace(child: child),
   );
 }
 
-/// A strip BUTTON in flight — carried by its band ([LiftingGripBand]) with
-/// every panel it holds (I-147).
+/// A strip BUTTON in flight, with every panel it holds (I-147).
 class _StripGroupDragData {
   const _StripGroupDragData(this.groupId);
 

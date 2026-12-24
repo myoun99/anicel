@@ -1,3 +1,4 @@
+import '../../helpers/lifting_buttons.dart';
 import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -262,7 +263,7 @@ void main() {
         reason: '⛔전제: the playhead out of sight');
     await showTimeline(tester);
 
-    // Dragged by its grip onto the closed group's button: the group takes
+    // Dragged by its tab onto the closed group's button: the group takes
     // it and opens.
     const group = EditorWorkspace.rightGroupId;
     final button = railGroupButton(group);
@@ -270,9 +271,7 @@ void main() {
     expect(find.byType(StoryboardPanel), findsNothing,
         reason: '⛔전제: the storyboard is not built behind the timeline');
     final gesture = await tester.startGesture(
-      tester.getCenter(
-        find.byKey(const ValueKey<String>('panel-grip-storyboard')),
-      ),
+      tester.getCenter(panelTabToLift('storyboard')),
     );
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveTo(tester.getCenter(button) + const Offset(0, -10));

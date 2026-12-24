@@ -249,16 +249,13 @@ class ToolsPanel extends StatelessWidget {
 /// Public because the rail is no longer only tools — undo, redo and the
 /// onion toggle are handed in by the host and have to be the SAME button,
 /// or the column stops reading as one grid.
-/// 🔄A strip button that holds panels wears a GRIP again — [band] (🗣️I-147,
-/// 유저 2026-10-30: 「이 버튼 자체 탭 띠는 공용으로 다른 사이드띠에도
-/// 쓸수있게해서 해당 버튼들 패널들 통째로 옮길수있도록」): the panel tab's
-/// band, inside the button's own box, and it lifts the button with every
-/// panel it holds.
-/// ↩️It had none (유저 정정, R2 #5). It grew one in R1 on the reading that
-/// every button on a strip should be liftable, and dragging it moved
-/// nothing — a promise with nothing behind it, while the panel it opened
-/// already had a draggable tab. ⚠️What changed is that dragging it now
-/// MOVES something; a band that moves nothing is still the R2 #5 bug.
+///
+/// 🔄A strip button that holds panels is LIFTED by being dragged — [lift]
+/// (🗣️F-750 ①, 유저 2026-12-24) — with every panel it holds (I-147, 유저
+/// 2026-10-30: 「해당 버튼들 패널들 통째로 옮길수있도록」). A button that
+/// moves nothing is a switch alone: taken out of it, the press is dropped.
+/// ⛔Do not make one liftable that lands nowhere (유저 정정, R2 #5).
+/// ↩️A band along its top edge lifted it (I-147-Q1).
 class RailButton extends StatelessWidget {
   const RailButton({
     super.key,
@@ -268,7 +265,7 @@ class RailButton extends StatelessWidget {
     required this.selected,
     required this.onPressed,
     this.shortcuts = const [],
-    this.band,
+    this.lift,
   });
 
   final String keyValue;
@@ -283,9 +280,9 @@ class RailButton extends StatelessWidget {
   /// The actions this square presses — [AppIconButton.shortcuts].
   final List<String> shortcuts;
 
-  /// The band laid over the square along its top edge, inside its
-  /// press (`LiftingGripBand`) — null for a button that lifts nothing.
-  final Widget? band;
+  /// What makes the square's face the thing one drags, inside its press
+  /// (`LiftingButton`) — null for a button that moves nothing.
+  final Widget Function(Widget face)? lift;
 
   @override
   Widget build(BuildContext context) {
@@ -302,19 +299,8 @@ class RailButton extends StatelessWidget {
       tooltip: tooltip,
       isSelected: selected,
       size: AppIconButtonSize.tool,
-      icon: switch (band) {
-        null => icon,
-        // The whole square, so the band runs its full width, cut by the
-        // square's own corners as the tab's band is cut by the tab's.
-        final band => SizedBox.expand(
-          child: Stack(
-            children: [
-              Center(child: icon),
-              Positioned.fill(child: band),
-            ],
-          ),
-        ),
-      },
+      // The whole square is what one drags, not the glyph in it.
+      icon: lift?.call(SizedBox.expand(child: Center(child: icon))) ?? icon,
       onPressed: onPressed,
       shortcuts: shortcuts,
     );

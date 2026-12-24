@@ -5,38 +5,26 @@ import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/selection_shape_history_command.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
-import 'package:anicel/src/ui/widgets/grip_band.dart';
+import 'package:anicel/src/ui/widgets/grip_ink.dart';
 
 /// Two small laws with nothing naming them (the audit's untested-file
-/// pass, 2026-09-05): the grip band's colour ladder, and selecting as an
+/// pass, 2026-09-05): the grips' colour ladder, and selecting as an
 /// undoable step.
 void main() {
-  group('the grip band', () {
-    test('★the TARGET never moves — the band grows toward the edge inside a '
-        'constant hit extent, so a pointer resting on a grip does not find '
-        'the thing it is over sliding out from under it', () {
-      expect(GripBand.rest, lessThan(GripBand.hitExtent));
-      expect(GripBand.reach, lessThan(GripBand.hitExtent));
-    });
-
-    test('thickness says WHICH thing it is saying — a state you read is '
-        'thinner than a handle you can reach', () {
-      expect(GripBand.rest, lessThan(GripBand.reach));
-    });
-
+  group('the grip ladder', () {
     test('the ladder has three rungs, on the three things a hand does', () {
       expect(
-        GripBand.ink(nearby: true, hovered: false, active: false),
+        GripInk.of(nearby: true, hovered: false, active: false),
         AppColors.hairlineStrong,
         reason: 'nearby',
       );
       expect(
-        GripBand.ink(nearby: true, hovered: true, active: false),
+        GripInk.of(nearby: true, hovered: true, active: false),
         AppColors.gripHover,
         reason: 'under the pointer',
       );
       expect(
-        GripBand.ink(nearby: true, hovered: true, active: true),
+        GripInk.of(nearby: true, hovered: true, active: true),
         AppColors.accent,
         reason: 'being used',
       );
@@ -45,20 +33,20 @@ void main() {
     test('🚨ACTIVE wins over hovered — a grip being dragged reads as used '
         'even while the pointer is still over it, which it always is', () {
       expect(
-        GripBand.ink(nearby: false, hovered: true, active: true),
+        GripInk.of(nearby: false, hovered: true, active: true),
         AppColors.accent,
       );
     });
 
-    test('idle is the caller\'s — a strip of tabs would be noise, but a '
-        'menu nobody can see is a menu nobody opens', () {
+    test('idle is the caller\'s — a menu nobody can see is a menu nobody '
+        'opens', () {
       expect(
-        GripBand.ink(nearby: false, hovered: false, active: false),
+        GripInk.of(nearby: false, hovered: false, active: false),
         Colors.transparent,
-        reason: 'the tab default',
+        reason: 'the default',
       );
       expect(
-        GripBand.ink(
+        GripInk.of(
           nearby: false,
           hovered: false,
           active: false,

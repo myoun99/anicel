@@ -14,7 +14,13 @@ import 'package:flutter/gestures.dart'
         VerticalDragGestureRecognizer;
 
 import '../../services/input/pen_path.dart';
-import '../input/value_control_pointers.dart' show valueControlOwnsPointer;
+import '../input/value_control_pointers.dart'
+    show
+        claimPointerForValueControl,
+        forgetPointerDragStep,
+        markPointerDragStepped,
+        releasePointerForValueControl,
+        valueControlOwnsPointer;
 
 /// 🚨★★★ **THE LAW: A PRESS THAT LANDS ON A BAR BELONGS TO THAT BAR.**
 ///
@@ -178,6 +184,7 @@ class OwningMultiDragGestureRecognizer extends MultiDragGestureRecognizer {
         event.position,
         event.kind,
         gestureSettings,
+        event.pointer,
         stillOnTheThing,
       );
 
@@ -190,10 +197,15 @@ class _FirstMovePointerState extends MultiDragPointerState {
     super.initialPosition,
     super.kind,
     super.gestureSettings,
+    this._pointer,
     this._stillOnTheThing,
   );
 
+  final int _pointer;
   final bool Function(Offset globalPosition)? _stillOnTheThing;
+
+  /// Whether the press was taken out of what it stood on.
+  bool _drawnOut = false;
 
   /// The starter held back while the pointer has not left yet.
   ///
@@ -240,15 +252,42 @@ class _FirstMovePointerState extends MultiDragPointerState {
       return;
     }
     _held = null;
-    held(initialPosition);
+    _drawOut(held);
   }
 
   @override
   void accepted(GestureMultiDragStartCallback starter) {
-    if (_stillOn) {
+    if (_stillOnTheThing == null) {
+      starter(initialPosition);
+    } else if (_stillOn) {
       _held = starter;
-      return;
+    } else {
+      _drawOut(starter);
     }
+  }
+
+  /// The drag of a thing stood on starts: from here the press is the drag's,
+  /// however it ends — brought back and let go of on the thing it is no
+  /// click (`PressClaim`), and held under the hand it opens no tooltip.
+  ///
+  /// ⛔Said here for every one of them. ↩️The row's matte button and a
+  /// palette's place each kept a flag of their own for the first half, and
+  /// the panels' buttons would have been the third to.
+  void _drawOut(GestureMultiDragStartCallback starter) {
+    _drawnOut = true;
+    claimPointerForValueControl(_pointer);
+    markPointerDragStepped(_pointer, by: this);
     starter(initialPosition);
+  }
+
+  // ⚠️After the lift is heard: a pointer's own box hears its up before its
+  // recognisers do, so the press asks while the claim still stands.
+  @override
+  void dispose() {
+    if (_drawnOut) {
+      releasePointerForValueControl(_pointer);
+      forgetPointerDragStep(_pointer, by: this);
+    }
+    super.dispose();
   }
 }
