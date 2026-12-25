@@ -236,10 +236,8 @@ pub(crate) enum Turn {
 pub(crate) fn told_by(message: u32, w: WPARAM, pen: bool) -> Option<Turn> {
     const BUTTONS: usize = 0x0001 | 0x0002 | 0x0010 | 0x0020 | 0x0040; // MK_L/R/M/X1/X2BUTTON
     match message {
-        // 🚨A pointer's message may be the mouse's own: a Wintab driver's DLL
-        // turns the process's mouse into one (EnableMouseInPointer), and it
-        // stays so. ↩️Every one let go of what was kept, a hundred times in a
-        // stroke (🔬검증/서피스 2026-12-25, SuperDisplay's).
+        // The mouse's own message as a pointer is read as the mouse's before
+        // it comes here (points_win.rs `hear_of`).
         WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_LBUTTONDOWN | WM_LBUTTONDBLCLK
         | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK | WM_XBUTTONDOWN
         | WM_XBUTTONDBLCLK | WM_MOUSEMOVE

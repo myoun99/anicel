@@ -11,7 +11,7 @@ use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Input::Pointer::POINTER_INFO;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetMessageTime, MSG, PM_REMOVE, PT_PEN, PT_TOUCH,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetMessageTime, MSG, PM_REMOVE, PT_MOUSE, PT_PEN, PT_TOUCH,
     PeekMessageW, PostMessageW, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, WM_CAPTURECHANGED,
     WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
     WM_MOUSEMOVE, WM_NCDESTROY, WM_NULL, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
@@ -1604,6 +1604,95 @@ fn a_press_in_the_stand_the_mouse_came_over_the_view_in_keeps_its_line() {
     let told: Vec<(f64, i64)> = points.iter().map(|point| (point.x - handed.0, point.micros)).collect();
     assert_eq!(told, [(-20.0, 4_000), (0.0, 5_000)]);
     assert!(held, "and the receiver is told something is kept");
+}
+
+/// The points the datum handed at `handed` takes now, as how far each is from
+/// it, and its time.
+fn taken_at(handed: (f64, f64)) -> Option<Vec<(f64, i64)>> {
+    let points = crate::points::book().take(crate::points::Kind::Mouse, handed, crate::points_win::now_micros())?;
+    Some(points.iter().map(|point| (point.x - handed.0, point.micros)).collect())
+}
+
+// 🚨card a-stroke-tangles-in-a-stall-once-the-tablet-driver-made-the-mouse-a-
+// pointer: a driver's DLL has the mouse come as a pointer, and its own
+// messages after it. The line's points were written of both.
+#[test]
+fn a_mouse_told_as_a_pointer_and_as_itself_goes_its_way_once() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let far: i16 = -21_000;
+    let (x, y, time) = a_place_no_mouse_is_at(&window, far);
+    nothing_kept();
+    crate::points_win::forget_written();
+    let at = |dx: i32| (x + dx, y, time);
+    crate::mouse_kept::keep_from(crate::mouse_kept::Kept::from(at(-60), 1_000));
+    // The way to the press, the press at -40, on to -20, and on to 0.
+    crate::mouse_kept::sent(vec![at(-40), at(-50), at(-60)], 3, 3_000);
+    crate::mouse_kept::sent(vec![at(-20), at(-30), at(-40), at(-50), at(-60)], 5, 5_000);
+    crate::mouse_kept::sent(vec![at(0), at(-10), at(-20), at(-30), at(-40), at(-50), at(-60)], 7, 7_000);
+    let word = |at: i32| (at as i16 as u16) as isize;
+    // A pointer's message says its place on the screen, the mouse's own in
+    // the view.
+    let as_a_pointer = |message, dx: i32| {
+        let there = LPARAM(word(x + dx) | (word(y) << 16));
+        crate::points_win::hear_of(window.0, message, WPARAM(1), there, Some(PT_MOUSE));
+    };
+    let as_itself = |message, w, dx: i32| {
+        let there = LPARAM(word(i32::from(far) + dx) | (word(far.into()) << 16));
+        crate::points_win::hear(window.0, message, WPARAM(w), there);
+    };
+    let handed = |dx: i32| (f64::from(far) + f64::from(dx), f64::from(far));
+
+    as_a_pointer(WM_POINTERDOWN, -40);
+    let pressed = taken_at(handed(-40));
+    as_itself(WM_LBUTTONDOWN, 1, -40);
+    let pressed_again = taken_at(handed(-40));
+    as_a_pointer(WM_POINTERUPDATE, -20);
+    let moved = taken_at(handed(-20));
+    as_itself(WM_MOUSEMOVE, 1, -20);
+    let moved_again = taken_at(handed(-20));
+    as_a_pointer(WM_POINTERUPDATE, 0);
+    as_itself(WM_MOUSEMOVE, 1, 0);
+    let moved_on = taken_at(handed(0));
+    as_a_pointer(WM_POINTERUP, 0);
+    let lifted = taken_at(handed(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
+    crate::points_win::forget_written();
+
+    assert_eq!(pressed, Some(vec![]), "a button says nowhere it has been");
+    assert_eq!(pressed_again, Some(vec![]));
+    assert_eq!(moved, Some(vec![(-10.0, 4_000), (0.0, 5_000)]), "from the press on");
+    assert_eq!(moved_again, Some(vec![(0.0, 5_000)]), "the same point, at the time it had");
+    // The datum told last by then: the mouse's own, the pointer's passed by.
+    assert_eq!(moved_on, Some(vec![(0.0, 7_000)]));
+    assert_eq!(lifted, Some(vec![]));
+}
+
+// …and what is no telling of it over is a move as every other.
+#[test]
+fn a_mouse_s_message_where_no_pointer_told_it_is_its_own() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let far: i16 = -21_000;
+    let (x, y, time) = a_place_no_mouse_is_at(&window, far);
+    nothing_kept();
+    crate::points_win::forget_written();
+    let word = |at: i32| (at as i16 as u16) as isize;
+    let on_the_screen = |dx: i32| LPARAM(word(x + dx) | (word(y) << 16));
+    let in_the_view = |dx: i32| LPARAM(word(i32::from(far) + dx) | (word(far.into()) << 16));
+    let handed = |dx: i32| (f64::from(far) + f64::from(dx), f64::from(far));
+    crate::points_win::hear_of(window.0, WM_POINTERUPDATE, WPARAM(1), on_the_screen(-40), Some(PT_MOUSE));
+    taken_at(handed(-40));
+    // What enters or leaves is no telling of a place.
+    crate::points_win::hear_of(window.0, WM_POINTERENTER, WPARAM(1), on_the_screen(-40), Some(PT_MOUSE));
+    let mut kept = crate::mouse_kept::Kept::from((x - 40, y, time), 1_000);
+    kept.hear(&[(x, y, time), (x - 10, y, time)], 2, 3_000);
+    crate::mouse_kept::keep_from(kept);
+    crate::points_win::hear(window.0, WM_MOUSEMOVE, WPARAM(0), in_the_view(0));
+    let moved = taken_at(handed(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
+    crate::points_win::forget_written();
+    assert_eq!(moved, Some(vec![(-10.0, 2_000), (0.0, 3_000)]));
 }
 
 // What shows at the mouse's place is what it is over: a view beneath another

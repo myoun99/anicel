@@ -85,6 +85,23 @@ const PRESSES: [u32; 9] = [
     WM_XBUTTONDBLCLK,
 ];
 
+/// The mouse's messages a datum is made of: its moves, and its buttons.
+const MOUSE_MESSAGES: [u32; 13] = [
+    WM_MOUSEMOVE,
+    WM_LBUTTONDOWN,
+    WM_LBUTTONDBLCLK,
+    WM_LBUTTONUP,
+    WM_RBUTTONDOWN,
+    WM_RBUTTONDBLCLK,
+    WM_RBUTTONUP,
+    WM_MBUTTONDOWN,
+    WM_MBUTTONDBLCLK,
+    WM_MBUTTONUP,
+    WM_XBUTTONDOWN,
+    WM_XBUTTONDBLCLK,
+    WM_XBUTTONUP,
+];
+
 /// How many moves `GetMouseMovePointsEx` keeps, the most it hands.
 const MOUSE_HISTORY: i32 = 64;
 
@@ -100,6 +117,7 @@ static MOUSE_WRITTEN: Mutex<Option<Move>> = Mutex::new(None);
 #[cfg(test)]
 pub(crate) fn forget_written() {
     *MOUSE_WRITTEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    *TOLD_AS_A_POINTER.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 /// Subclasses the Flutter view of the app's window: true from then on.
@@ -145,15 +163,40 @@ unsafe extern "system" fn heard(
 /// queue drained first where it presses ([`wintab::drain`]) —, and what it
 /// says to the touchpad's panning (panning.rs).
 pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
-    let by_hand = a_pen_s_or_a_finger_s(message, w);
+    hear_of(view, message, w, l, pointer_type(message, w));
+}
+
+/// [`hear`], a pointer's `message` being of `kind` ([`pointer_type`]).
+///
+/// 🚨THE MOUSE HAS ONE TELLING, WHICHEVER MESSAGE IT COMES BY (card
+/// a-stroke-tangles-in-a-stall-once-the-tablet-driver-made-the-mouse-a-
+/// pointer, 2026-12-25). A Wintab driver's DLL may turn the process's mouse
+/// into a pointer (EnableMouseInPointer), and it stays so. Each move comes
+/// twice from then on: as the pointer's message, and as the mouse's own,
+/// which DefWindowProc makes of it — and the embedder hands Flutter both as
+/// one mouse's. ↩️Each wrote the moves since the last of its own kind, the
+/// pointer's off its history and the mouse's off what was kept: a stroke
+/// went the way, back to where it began, and the way again (🔬검증/서피스
+/// 12-25, SuperDisplay's: 207–921 px of a stood stroke off its way, 117–3310
+/// of a figure of eight at 1 kHz with no stand). The pointer's is read as
+/// the mouse's own now, and the message after it at its place says the same
+/// point over.
+pub(crate) fn hear_of(view: HWND, message: u32, w: WPARAM, l: LPARAM, kind: Option<POINTER_INPUT_TYPE>) {
+    let by_hand = kind.is_some_and(|kind| kind != PT_MOUSE && kind != PT_TOUCHPAD);
     if by_hand {
         panning::heard(view, message, w);
     }
+    let own = if kind == Some(PT_MOUSE) { the_mouse_s_own(view, message, l) } else { None };
+    let as_a_pointer = own.is_some();
+    let (message, w, l) = own.unwrap_or((message, w, l));
     if PRESSES.contains(&message) {
         wintab::drain();
     }
     // SAFETY: asked while the message is handled, as the doc requires.
     let pen = unsafe { GetMessageExtraInfo() }.0 & SIGNATURE == PEN_OR_TOUCH;
+    if !as_a_pointer && !pen && MOUSE_MESSAGES.contains(&message) && again(l) {
+        return;
+    }
     match mouse_kept::told_by(message, w, pen || by_hand) {
         Some(Turn::Pressed) => mouse_kept::press(message_move(view, l)),
         Some(Turn::Followed) => mouse_kept::let_go(),
@@ -168,12 +211,7 @@ pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
     match message {
         WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => pointer(view, w, l),
         WM_MOUSEMOVE if !pen => mouse(view, l),
-        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_RBUTTONUP
-        | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK | WM_MBUTTONUP | WM_XBUTTONDOWN | WM_XBUTTONDBLCLK | WM_XBUTTONUP
-            if !pen =>
-        {
-            button(l);
-        }
+        _ if MOUSE_MESSAGES.contains(&message) && !pen => button(l),
         WM_TIMER => panning::timer(view, w),
         WM_NCDESTROY => {
             panning::forget();
@@ -184,6 +222,43 @@ pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
         _ if message == panning::told() => panning::once_quiet(view),
         _ => {}
     }
+    if as_a_pointer {
+        *TOLD_AS_A_POINTER.lock().unwrap_or_else(PoisonError::into_inner) = book().newest(Kind::Mouse);
+    }
+}
+
+/// What the mouse's message as a pointer wrote last — till the next of
+/// them: what its own message after it tells again ([`again`]).
+static TOLD_AS_A_POINTER: Mutex<Option<Batch>> = Mutex::new(None);
+
+/// The message the mouse's own would be, of its `message` as a pointer,
+/// which carries its place on the screen: a move, or its first button going
+/// down or its last up. Which button is none's to ask here.
+fn the_mouse_s_own(view: HWND, message: u32, l: LPARAM) -> Option<(u32, WPARAM, LPARAM)> {
+    let (own, held) = match message {
+        WM_POINTERDOWN => (WM_LBUTTONDOWN, 1),
+        WM_POINTERUP => (WM_LBUTTONUP, 0),
+        WM_POINTERUPDATE => (WM_MOUSEMOVE, 0),
+        _ => return None,
+    };
+    let at = in_view(view, of(l));
+    let at = LPARAM(((at.y as u16 as isize) << 16) | at.x as u16 as isize);
+    Some((own, WPARAM(held), at))
+}
+
+/// Whether the mouse's message at `l` is one told as a pointer's already,
+/// at the same place: then it writes the same point over, its own datum's —
+/// at the time it had, for the moves after it may be made before now — and
+/// says nothing of the mouse.
+fn again(l: LPARAM) -> bool {
+    let told = TOLD_AS_A_POINTER.lock().unwrap_or_else(PoisonError::into_inner);
+    let at = of(l);
+    let Some(told) = told.as_ref().filter(|told| told.handed == (f64::from(at.x), f64::from(at.y))) else {
+        return false;
+    };
+    let points = told.points.last().copied().into_iter().collect();
+    book().write(Batch { told: now_micros(), points, ..told.clone() });
+    true
 }
 
 /// The message's own point, as `l` carries it: signed words.
@@ -253,20 +328,20 @@ fn micros_of(count: u64) -> i64 {
     (count as i128 * 1_000_000 / i128::from(frequency.max(1))) as i64
 }
 
-/// Whether `message` is a pointer's that is no mouse's and no touchpad's —
-/// one the OS says nothing of is taken for a pen's, whose own points are
-/// read of it.
-fn a_pen_s_or_a_finger_s(message: u32, w: WPARAM) -> bool {
+/// What a pointer's `message` is of — none where it is no pointer's. One
+/// the OS says nothing of is taken for a pen's, whose own points are read
+/// of it.
+fn pointer_type(message: u32, w: WPARAM) -> Option<POINTER_INPUT_TYPE> {
     if !matches!(
         message,
         WM_POINTERENTER | WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERLEAVE
     ) {
-        return false;
+        return None;
     }
     let mut kind = POINTER_INPUT_TYPE::default();
     // SAFETY: a local to write; asked while the message is handled.
     let told = unsafe { GetPointerType((w.0 & 0xFFFF) as u32, &mut kind) }.is_ok();
-    !(told && (kind == PT_MOUSE || kind == PT_TOUCHPAD))
+    Some(if told { kind } else { PT_PEN })
 }
 
 /// A pointer message's points: its history, the oldest first

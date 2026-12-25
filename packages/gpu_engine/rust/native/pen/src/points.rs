@@ -423,6 +423,12 @@ impl Book {
         Some(batch.points)
     }
 
+    /// The batch of `kind` written last, where it still waits.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn newest(&self, kind: Kind) -> Option<Batch> {
+        self.batches.iter().rev().find(|batch| batch.kind == kind).cloned()
+    }
+
     /// How many batches wait for their datums.
     #[cfg(test)]
     pub(crate) fn batches(&self) -> usize {
