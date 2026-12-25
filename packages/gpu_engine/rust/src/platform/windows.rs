@@ -515,6 +515,11 @@ fn beside_engine() -> PathBuf {
 /// 🔬RTX 4080, `what_a_picture_made_at_the_canvas_costs`, two runs each —,
 /// and where that edge lies is each vendor's. Baked for each model, a
 /// device reads what it compiles today.
+///
+/// 🗣️유저 2026-12-25 (the-first-launch-of-a-build-waits-longer-and-longer):
+/// a build made by hand is laid here what its machine kept before it was
+/// made (tool/bake_dxil.sh, `here`; windows/CMakeLists.txt) — for that
+/// device's model alone, and with what its driver made of each pipeline.
 pub(crate) fn baked_beside_engine() -> Option<PathBuf> {
     media::beside::named("dxil")
 }
@@ -812,6 +817,25 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let eight = pipeline(&next, &[&WRITES_SEVEN.replace("7u", "8u")], "main");
         assert_eq!(found_baked(&next), 1, "what was not baked is compiled");
         assert_eq!(first_word(&next, &eight), 8);
+    }
+
+    // A build made by hand is laid what its machine kept, what the driver
+    // made with it (`baked_beside_engine`): the first launch of one makes
+    // neither again.
+    #[test]
+    fn what_the_driver_made_is_handed_from_the_baked_folder_too() {
+        let turn = a_device_of_its_own();
+        let (made, empty) = (kept_in("bake_driver_made"), kept_in("bake_driver_empty"));
+        let _ = pipeline(&keeping(&turn, &made.path()), &[WRITES_SEVEN], "main");
+        let next = keeping(&turn, &empty.path());
+        // SAFETY: names only where the hal device reads what was baked.
+        unsafe { next.device().as_hal::<super::Dx12>() }
+            .expect("DX12")
+            .read_baked_shaders_from(Some(made.path().to_path_buf()));
+        let handed = pipeline(&next, &[WRITES_SEVEN], "main");
+        assert_eq!((found_baked(&next), pipelines_found(&next)), (1, 1), "DXC's and the driver's");
+        assert_eq!(first_word(&next, &handed), 7);
+        assert!(kept_files(&empty.path(), "pso").is_empty(), "and nothing was made to keep");
     }
 
     /// The folder baked beside the test binary — the module here —, gone

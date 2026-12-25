@@ -92,6 +92,23 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
 
+# What this machine made of the app's shaders before the build, where
+# tool/bake_dxil.sh kept it for builds made by hand (`here`) - laid where a
+# release's bake lies, beside the engine, which looks for it there
+# (packages/gpu_engine/rust/src/platform/windows.rs, baked_beside_engine). A
+# release's is laid over this one as its build ends (tool/release_build.sh).
+# No build fails for want of it: a bake may be writing the folder as this
+# copies it, and the engine takes no file that is not whole.
+set(SHADERS_HERE "${PROJECT_BUILD_DIR}shaders_here")
+install(CODE "
+  file(REMOVE_RECURSE \"${INSTALL_BUNDLE_LIB_DIR}/dxil\")
+  if(IS_DIRECTORY \"${SHADERS_HERE}\")
+    execute_process(COMMAND \"${CMAKE_COMMAND}\" -E copy_directory
+      \"${SHADERS_HERE}\" \"${INSTALL_BUNDLE_LIB_DIR}/dxil\"
+      RESULT_VARIABLE SHADERS_LAID OUTPUT_QUIET ERROR_QUIET)
+  endif()
+  " COMPONENT Runtime)
+
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.
 set(FLUTTER_ASSET_DIR_NAME "flutter_assets")

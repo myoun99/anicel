@@ -7,15 +7,22 @@ import 'package:flutter_test/flutter_test.dart';
 /// makes of all the app compiles ahead, for every shader model a device may
 /// compile for, and a launch reads it beside the engine.
 ///
-/// ⚠️A SOURCE PIN, of three files in three languages that say one thing:
-/// the release script bakes, the bake lays its DXIL in a folder, and the
-/// engine reads the folder of that name. No test builds a release; what
+/// 🗣️유저 2026-12-25 (the-first-launch-of-a-build-waits-longer-and-longer):
+/// and a build made by hand carries what its machine kept before it was
+/// made — the first launch of the user's own stood 48 s behind the wait
+/// window, with no such folder.
+///
+/// ⚠️A SOURCE PIN, of files in four languages that say one thing: the
+/// release script bakes, the bake lays its DXIL in a folder — or keeps this
+/// machine's in one, which windows/CMakeLists.txt lays in its place —, and
+/// the engine reads the folder of that name. No test builds the app; what
 /// the engine does with the folder is the engine's tests'
 /// (rust/src/platform/windows.rs).
 void main() {
   final release = File('tool/release_build.sh').readAsStringSync();
   final bake = File('tool/bake_dxil.sh').readAsStringSync();
   final baker = File('tool/bake_dxil_test.dart').readAsStringSync();
+  final build = File('windows/CMakeLists.txt').readAsStringSync();
   final engine = File(
     'packages/gpu_engine/rust/src/platform/windows.rs',
   ).readAsStringSync();
@@ -53,5 +60,24 @@ void main() {
   test('laid in the folder the engine reads beside itself', () {
     expect(bake, contains(r'"$release/dxil/"'));
     expect(engine, contains('media::beside::named("dxil")'));
+  });
+
+  test('a build made by hand is laid what this machine kept for it', () {
+    // Kept in the checkout such a build is made in, for the device's own
+    // model…
+    expect(bake, contains(r'kept="$checkout/build/shaders_here"'));
+    expect(bake, contains(r'bake_for own "$(cd "$kept"'));
+    // …and laid from there where the engine reads, by the build itself.
+    expect(build, contains(r'"${PROJECT_BUILD_DIR}shaders_here"'));
+    expect(
+      build,
+      matches(
+        RegExp(
+          r'copy_directory\s+\\"\$\{SHADERS_HERE\}\\" '
+          r'\\"\$\{INSTALL_BUNDLE_LIB_DIR\}/dxil\\"\s+RESULT_VARIABLE',
+        ),
+      ),
+      reason: 'laid beside the engine, and no build fails for want of it',
+    );
   });
 }

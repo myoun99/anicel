@@ -4,10 +4,30 @@
 # build in build/ (rust/src/platform/windows.rs, `baked_beside_engine`).
 #
 #   bash tool/bake_dxil.sh
+#   bash tool/bake_dxil.sh here [<checkout>]
 #
 # Run by tool/release_build.sh after `flutter build windows`; by hand after
 # one too. Each model is a run of tool/bake_dxil_test.dart of its own: the
 # app has one engine, and a model is said before it opens.
+#
+# HERE — for the builds a hand makes on this machine: what the app compiles
+# ahead, for this machine's own shader model, and what this machine's driver
+# makes of each pipeline, kept in build/shaders_here of the checkout such
+# builds are made in — the trunk's, where none is said. windows/CMakeLists.txt
+# lays that folder where a release's bake lies, so such a build finds its
+# shaders by the one law (`baked_beside_engine`).
+#   🗣️유저 2026-12-25 (the-first-launch-of-a-build-waits-longer-and-longer):
+# the first launch of the app they had built that day stood 48 s behind its
+# wait window, and it had no dxil folder at all — only a release is baked for
+# as it is built (관제, the card's 17:24: 「유저는 매일 스스로 지은 앱을 켠다」,
+# 「유저가 손으로 할 일이 없어야 한다」).
+#   ⇒ Run after a landing, from a worktree at the trunk's tip — ⛔not from the
+# trunk's own checkout, whose flutter is the user's. What was kept before is
+# handed back as an engine compiles, so only what changed is compiled; one
+# whose sources were baked for already is no run at all.
+#   ⛔NOT IN THE MACHINE'S FOLDER (%LOCALAPPDATA%\anicel, tool/machine_folder.sh):
+# what a session of the Claude app writes there lands in that app's own copy
+# of the folder, which no app the user starts sees (measured 2026-12-25).
 #
 # 🗣️유저 2026-12-03 (the-wait-window-stands-seven-seconds-on-the-surface-Q3,
 # 「윈도 빌드에 DXIL 을 구워 넣는다」).
@@ -31,6 +51,45 @@
 
 models='60 61 62 63 64 65 66 67 68'
 
+# One run of the bake: for shader model $1 — `own`, the device's —, kept in
+# the folder $2, what the run said in $3.
+bake_for() {
+  local model="$1" into="$2" said="$3" code ended
+  [ "$model" = own ] && model=
+  ANICEL_BAKE_MODEL=$model ANICEL_BAKE_INTO="$into" \
+    bash tool/run.sh test_queue flutter test tool/bake_dxil_test.dart -v 2>&1 \
+    | tee "$said" | grep -a --line-buffered '^test_queue:'
+  code=${PIPESTATUS[0]}
+  [ "$code" = 0 ] && return 0
+  tail -n 60 "$said"
+  ended=$(sed -n 's/.*flutter_tester process at pid .* exited with code=\(-\{0,1\}[0-9]*\).*/\1/p' "$said" | tail -n 1)
+  [ -n "$ended" ] && ended=$(printf '0x%08X' $((ended & 0xFFFFFFFF)))
+  echo "::error::the bake for shader model $1 ended $code, its test process ${ended:-unsaid}"
+  exit "$code"
+}
+
+if [ "${1:-}" = here ]; then
+  checkout="${2:-$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd)}"
+  kept="$checkout/build/shaders_here"
+  # What the shaders and the app's list of them are made of.
+  of=$(git rev-parse HEAD:packages/gpu_engine HEAD:lib/src/native HEAD:tool/bake_dxil_test.dart) || exit $?
+  if [ -d "$kept" ] && [ "$(cat "$kept.of" 2>/dev/null)" = "$of" ]; then
+    echo "bake: $kept holds these sources' already"
+    exit 0
+  fi
+  rm -f "$kept.of"
+  mkdir -p "$kept" build || exit $?
+  # A file handed back is touched as it is read (compile_cache.rs,
+  # `read_kept`): what is older than this run is of no shader the app has.
+  started=$(mktemp build/bake_here.XXXXXX) || exit $?
+  trap 'rm -f "$started"' EXIT
+  bake_for own "$(cd "$kept" && (pwd -W 2>/dev/null || pwd))" build/bake_here.log
+  find "$kept" -type f ! -newer "$started" -delete
+  printf '%s\n' "$of" > "$kept.of"
+  echo "bake: $(ls "$kept" | wc -l) files, $(du -sh "$kept" | cut -f1) in $kept"
+  exit 0
+fi
+
 releases=$(ls -d build/windows/*/runner/Release 2>/dev/null)
 if [ -z "$releases" ]; then
   echo "::error::no Windows build under build/windows to bake for"
@@ -43,18 +102,7 @@ for model in $models; do
   mkdir -p "$bake/$model"
   into=$(cd "$bake/$model" && pwd -W 2>/dev/null || pwd)
   echo "bake: shader model $model"
-  said="$bake/$model.log"
-  ANICEL_BAKE_MODEL=$model ANICEL_BAKE_INTO="$into" \
-    bash tool/run.sh test_queue flutter test tool/bake_dxil_test.dart -v 2>&1 \
-    | tee "$said" | grep -a --line-buffered '^test_queue:'
-  code=${PIPESTATUS[0]}
-  if [ "$code" != 0 ]; then
-    tail -n 60 "$said"
-    ended=$(sed -n 's/.*flutter_tester process at pid .* exited with code=\(-\{0,1\}[0-9]*\).*/\1/p' "$said" | tail -n 1)
-    [ -n "$ended" ] && ended=$(printf '0x%08X' $((ended & 0xFFFFFFFF)))
-    echo "::error::the bake for shader model $model ended $code, its test process ${ended:-unsaid}"
-    exit "$code"
-  fi
+  bake_for "$model" "$into" "$bake/$model.log"
   echo "bake: $(ls "$bake/$model"/*.dxil | wc -l) files for shader model $model"
 done
 
