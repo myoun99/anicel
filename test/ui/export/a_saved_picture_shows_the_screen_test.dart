@@ -527,6 +527,34 @@ void main() {
       });
     });
 
+    // Card a-saved-picture-is-greyed-where-the-camera-sees-past-the-canvas
+    // (검증/서피스 2026-12-26): black at the dim lay over all the camera saw
+    // past the paper, which the canvas shows none of.
+    for (final (where, by, zoom) in [
+      ('wider than the canvas', 0.0, 0.4),
+      ('standing half off it', 100.0, 1.0),
+    ]) {
+      testWidgets('🚨a camera $where: what it sees past the paper is not '
+          'dimmed — the picture is one, its eye open or shut', (tester) async {
+        await tester.runAsync(() async {
+          final s = sessionOf();
+          pan(s, by: by, zoom: zoom);
+          s.selectFrameIndex(5);
+          final shut = await shown(s, mode: ExportSizeMode.camera);
+          final edge = cameraSize.width - 3;
+          expect(
+            at(shut, edge, edge, width: cameraSize.width)[3],
+            0,
+            reason: '⛔premise: past the paper',
+          );
+
+          openTheEye(s);
+
+          expect(await shown(s, mode: ExportSizeMode.camera), shut);
+        });
+      });
+    }
+
     testWidgets('⛔stood on its row with its eye shut, the canvas dims '
         'nothing and neither does the picture', (tester) async {
       await tester.runAsync(() async {
