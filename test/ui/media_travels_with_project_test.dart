@@ -79,7 +79,7 @@ void main() {
     // FRAMED when it compresses, and the archive then holds its blob —
     // what the save streams is not what the file says.
     expect(
-      reopened.projectFile.mediaByteSourceFor(asset.path).readSync(),
+      (await reopened.projectFile.mediaByteSourceFor(asset.path)).readSync(),
       expected,
     );
     reopened.dispose();
@@ -171,7 +171,7 @@ void main() {
     expect(sources[asset.carry], isA<MediaArchiveBytes>());
     // Through the consumers' door — see the test above.
     expect(
-      reopened.projectFile.mediaByteSourceFor(asset.path).readSync(),
+      (await reopened.projectFile.mediaByteSourceFor(asset.path)).readSync(),
       expected,
     );
     reopened.dispose();
@@ -257,6 +257,6 @@ void main() {
           'asked (audit 09-25)',
     );
     final path = reopened.mediaPool.mediaAssets.single.path;
-    expect(reopened.projectFile.mediaByteSourceFor(path).readSync(), expected);
+    expect((await reopened.projectFile.mediaByteSourceFor(path)).readSync(), expected);
   });
 }

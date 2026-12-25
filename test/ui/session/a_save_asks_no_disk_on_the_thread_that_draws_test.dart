@@ -158,7 +158,7 @@ void main() {
     addTearDown(reopened.dispose);
     expect(reopened.mediaPool.mediaAssets.map((asset) => asset.path), [two]);
     expect(
-      reopened.projectFile.mediaByteSourceFor(two).readSync(),
+      (await reopened.projectFile.mediaByteSourceFor(two)).readSync(),
       File(two).readAsBytesSync(),
     );
   });
@@ -398,7 +398,7 @@ void main() {
       addTearDown(reopened.dispose);
       expect(reopened.mediaPool.mediaAssets, hasLength(2));
       expect(
-        reopened.projectFile.mediaByteSourceFor(two),
+        await reopened.projectFile.mediaByteSourceFor(two),
         isNot(isA<MediaFileBytes>()),
         reason: 'the file has it, not only its name',
       );

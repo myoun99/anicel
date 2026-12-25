@@ -122,7 +122,8 @@ void main() {
       );
 
   /// What every reader of [path] gets — the one door they all go through.
-  List<int> read() => file.mediaByteSourceFor(path).readSync();
+  Future<List<int>> read() async =>
+      (await file.mediaByteSourceFor(path)).readSync();
 
   /// The original edited, then carried again after its removal — and then
   /// edited once more, so what reads [second] read the CARRIED bytes: the
@@ -149,13 +150,13 @@ void main() {
     setUp(() async {
       await pool.addMediaAssets([path], carried: true);
       await save();
-      expect(read(), first, reason: 'the premise: the file holds the first');
+      expect(await read(), first, reason: 'the premise: the file holds the first');
       await carryTheEditAgain();
     });
 
-    test('🚨every reader gets the carry the pool names now', () {
+    test('🚨every reader gets the carry the pool names now', () async {
       expect(
-        read(),
+        await read(),
         second,
         reason:
             'the project file still holds the first carry — for an undo — '
@@ -190,7 +191,7 @@ void main() {
       addTearDown(reopened.dispose);
 
       expect(
-        reopened.projectFile.mediaByteSourceFor(path).readSync(),
+        (await reopened.projectFile.mediaByteSourceFor(path)).readSync(),
         second,
         reason:
             'named by the path, the save found the old entry in the file, '
@@ -198,13 +199,13 @@ void main() {
       );
     });
 
-    test('🚨undoing back to the first carry reads the first carry', () {
+    test('🚨undoing back to the first carry reads the first carry', () async {
       session.undo(); // the second import
       session.undo(); // the removal
 
       expect(pool.mediaAssets.single.carriedAs, isNotNull);
       expect(
-        read(),
+        await read(),
         first,
         reason: 'its entry is still in the file, under its own name',
       );
@@ -218,9 +219,9 @@ void main() {
     });
 
     test('🚨the new carry takes the edited file — not the copy the first '
-        'carry left for an undo', () {
+        'carry left for an undo', () async {
       expect(
-        read(),
+        await read(),
         second,
         reason:
             'the store found the first carry\'s copy under the path and '
@@ -228,11 +229,11 @@ void main() {
       );
     });
 
-    test('and undoing back to the first carry reads the first carry', () {
+    test('and undoing back to the first carry reads the first carry', () async {
       session.undo();
       session.undo();
 
-      expect(read(), first);
+      expect(await read(), first);
     });
 
     test('a save then holds the carry the pool names', () async {
@@ -245,7 +246,7 @@ void main() {
       );
       addTearDown(reopened.dispose);
 
-      expect(reopened.projectFile.mediaByteSourceFor(path).readSync(), second);
+      expect((await reopened.projectFile.mediaByteSourceFor(path)).readSync(), second);
     });
   });
 
@@ -259,7 +260,7 @@ void main() {
     await pool.addMediaAssets([path]);
 
     expect(pool.mediaAssets.single.carried, isFalse);
-    expect(read(), second, reason: 'the user said keep the link');
+    expect(await read(), second, reason: 'the user said keep the link');
     expect(file.projectHoldsMediaBytes(path), isFalse);
   });
 
@@ -292,7 +293,7 @@ void main() {
           'the removed carry and held nothing',
     );
     File(path).deleteSync();
-    expect(read(), second);
+    expect(await read(), second);
   });
 
   test('the size shown asks the readers\' own gate — the file\'s record, not '

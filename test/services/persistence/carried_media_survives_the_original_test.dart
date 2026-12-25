@@ -135,7 +135,7 @@ void main() {
     addTearDown(reopened.dispose);
 
     // What every consumer reads through — the decoder over the framed entry.
-    expect(reopened.projectFile.mediaByteSourceFor(path).readSync(), original);
+    expect((await reopened.projectFile.mediaByteSourceFor(path)).readSync(), original);
     // And what the next save streams: found, so the save does not refuse.
     final sources = projectMediaSources(
       carries: projectMediaCarries(reopened.repository.requireProject()),
@@ -204,7 +204,7 @@ void main() {
       File(path).deleteSync();
 
       // What the conform pipeline and the missing-banner probe call.
-      final source = session.projectFile.mediaByteSourceFor(path);
+      final source = await session.projectFile.mediaByteSourceFor(path);
 
       expect(source.existsSync(), isTrue, reason: 'the project owns it now');
       expect(
@@ -309,7 +309,7 @@ void main() {
 
       File(path).deleteSync();
 
-      final source = session.projectFile.mediaByteSourceFor(path);
+      final source = await session.projectFile.mediaByteSourceFor(path);
       expect(source.existsSync(), isTrue);
       expect(source.readSync(), original);
     });
@@ -346,7 +346,7 @@ void main() {
     );
 
     File(to).deleteSync();
-    expect(session.projectFile.mediaByteSourceFor(to).readSync(), original);
+    expect((await session.projectFile.mediaByteSourceFor(to)).readSync(), original);
   });
 
   test('a file picked in the OS\'s spelling is relinked in the pool\'s — '
@@ -422,7 +422,7 @@ void main() {
 
       expect(carryIn(session, from), before);
       expect(
-        session.projectFile.mediaByteSourceFor(from).readSync(),
+        (await session.projectFile.mediaByteSourceFor(from)).readSync(),
         original,
         reason:
             '🪦the relink retired this copy, and the undo found only the '
@@ -445,7 +445,7 @@ void main() {
       session.undo();
 
       expect(
-        session.projectFile.mediaByteSourceFor(from).readSync(),
+        (await session.projectFile.mediaByteSourceFor(from)).readSync(),
         original,
       );
     });

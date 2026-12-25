@@ -46,7 +46,7 @@ class LayerClipboard implements BringsMedia {
     required ChangeSink changes,
     required LayerStack layerStack,
     required RenderCaches renderCaches,
-    required MediaByteSource Function(String poolPath) mediaBytesOf,
+    required Future<MediaByteSource> Function(String poolPath) mediaBytesOf,
     required MediaStagingStore staging,
     required RowSelection rowSelection,
     required LayerVerbs layerVerbs,
@@ -79,7 +79,7 @@ class LayerClipboard implements BringsMedia {
   final RenderCaches _renderCaches;
 
   /// Where this project keeps a medium's bytes ([CopiedNames.bytesOf]).
-  final MediaByteSource Function(String poolPath) _mediaBytesOf;
+  final Future<MediaByteSource> Function(String poolPath) _mediaBytesOf;
 
   /// Where a paste from another project stages the media it carries in.
   final MediaStagingStore _staging;

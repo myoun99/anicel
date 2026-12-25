@@ -112,7 +112,7 @@ void main() {
     expect(block.frameId, clip.frameId);
     // The WAV round-trips exactly as long as the recording.
     final decoded = readWrittenWav(
-      manager.projectFile.mediaByteSourceFor(clip.filePath).readSync(),
+      (await manager.projectFile.mediaByteSourceFor(clip.filePath)).readSync(),
     );
     expect(decoded.sampleRate, 48000);
     expect(decoded.length, 48000);
@@ -142,7 +142,7 @@ void main() {
       expect(placed, isTrue);
       final clip = manager.activeTrack.seLayers.first.audioClips.single;
       final decoded = readWrittenWav(
-      manager.projectFile.mediaByteSourceFor(clip.filePath).readSync(),
+      (await manager.projectFile.mediaByteSourceFor(clip.filePath)).readSync(),
     );
       expect(
         decoded.length,
@@ -192,7 +192,7 @@ void main() {
     );
     final clip = manager.activeTrack.seLayers.first.audioClips.single;
     final decoded = readWrittenWav(
-      manager.projectFile.mediaByteSourceFor(clip.filePath).readSync(),
+      (await manager.projectFile.mediaByteSourceFor(clip.filePath)).readSync(),
     );
     expect(decoded.length, 48000 + 12000);
     expect(
@@ -274,7 +274,7 @@ void main() {
     expect(drawingBlocks(lane.timeline).single.length, 6);
     final clip = lane.audioClips.single;
     final decoded = readWrittenWav(
-      manager.projectFile.mediaByteSourceFor(clip.filePath).readSync(),
+      (await manager.projectFile.mediaByteSourceFor(clip.filePath)).readSync(),
     );
     // 6 frames @ 24 fps @ 48 kHz = 12000 samples: capture past the
     // punch-out was context, not take.

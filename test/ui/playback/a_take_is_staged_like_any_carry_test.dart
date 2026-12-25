@@ -234,7 +234,7 @@ void main() {
     final path = manager.mediaPool.mediaAssets.single.path;
 
     final decoded = decodeAudioSource(
-      manager.projectFile.mediaByteSourceFor(path),
+      await manager.projectFile.mediaByteSourceFor(path),
     );
 
     expect(decoded, isNotNull, reason: 'no decoder read what was written');
@@ -343,7 +343,7 @@ void main() {
     final read = <List<int>?>[];
     final conforms = AudioConformStore(
       resolveConformPath: (_) => null,
-      resolveByteSource: (path) => manager.projectFile.mediaByteSourceFor(path),
+      resolveBytes: (path) => manager.projectFile.soundBytesFor(path),
       resolveCarry: (path) => manager.projectFile.mediaCarryFor(path),
       runner: (request) async {
         final source = request.source;

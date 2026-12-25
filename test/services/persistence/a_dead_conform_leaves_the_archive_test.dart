@@ -414,7 +414,7 @@ void main() {
       );
 
       expect(
-        session.projectFile.carriedConformFor(audio),
+        (await session.projectFile.soundBytesFor(audio)).conform,
         isNotNull,
         reason: 'the sound is not decoded again for want of reading',
       );

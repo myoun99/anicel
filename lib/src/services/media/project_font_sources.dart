@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -212,12 +213,12 @@ List<MediaLeftBehind> fontsLeftBehind({
 /// ⚠️Bytes that stay where they were said to be and still will not read
 /// are a font nobody has — [attempts] is where this gives up on them.
 Future<Uint8List?> readLookingAgain({
-  required MediaByteSource? Function() find,
+  required FutureOr<MediaByteSource?> Function() find,
   required Future<Uint8List?> Function(MediaByteSource source) read,
   int attempts = 3,
 }) async {
   for (var attempt = 0; attempt < attempts; attempt += 1) {
-    final source = find();
+    final source = await find();
     if (source == null) {
       return null;
     }

@@ -18,10 +18,11 @@ import 'package:anicel/src/ui/audio/audio_conform_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/project_file.dart' show ProjectFile;
 
+import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🚨AN OPEN READS ITS FILE'S DIRECTORY ONCE FOR ALL ITS SOUNDS
-/// (`ProjectFile.withOneReadOfTheFile`).
+/// (`ProjectFile.soundBytesFor`, asked for all of them at once).
 ///
 /// 🔬card anicel-open-stands-still-while-it-settles (Surface, 2026-11-20,
 /// a 393 MB project of 678 entries, the app's own workers): the warm of
@@ -115,10 +116,7 @@ void main() {
       initialProject: project,
       audioConformStore: AudioConformStore(
         resolveConformPath: (_) => null,
-        resolveByteSource: (path) =>
-            session.projectFile.mediaByteSourceFor(path),
-        resolveCarriedConform: (path) =>
-            session.projectFile.carriedConformFor(path),
+        resolveBytes: (path) => session.projectFile.soundBytesFor(path),
         resolveCarry: (path) => session.projectFile.mediaCarryFor(path),
         runner: (request) async {
           asked.add(request);
@@ -147,17 +145,18 @@ void main() {
     debugLayoutReadsOnThisIsolate = 0;
 
     session.projectDoor.warmAudioConforms();
+    await pollUntil(() => asked.length == file.sounds.length);
 
     expect(
       debugLayoutReadsOnThisIsolate,
       1,
       reason: '🪦two a sound — where its bytes are, and its conform',
     );
-    session.projectFile.carriedConformFor(file.sounds.first);
+    await session.projectFile.soundBytesFor(file.sounds.first);
     expect(
       debugLayoutReadsOnThisIsolate,
       2,
-      reason: 'the read is not held past its batch — offsets belong to one '
+      reason: 'the read is not held once it is in — offsets belong to one '
           'layout',
     );
     final layout = parseAnicelZipLayoutFile(file.path);
@@ -244,8 +243,8 @@ void main() {
     expect(carried.fonts.held, hasLength(1));
   });
 
-  test('a batch whose session moves to another file reads that one anew — '
-      'offsets belong to one layout', () async {
+  test('a sound asked for as the session moves to another file is answered '
+      'of that one — offsets belong to one layout', () async {
     final first = await saved('first');
     final second = await saved('second', length: 20000);
     final sound = first.sounds.first;
@@ -266,22 +265,20 @@ void main() {
       isNot(offsetIn(first.path)),
       reason: 'the premise: the two files hold the conform at two offsets',
     );
+    Future<(String?, int?)> conform() async {
+      final found = (await session.projectFile.soundBytesFor(sound)).conform;
+      return (found?.span?.path, found?.span?.offset);
+    }
+
     bindTo(first.path, first.media);
+    expect(await conform(), (first.path, offsetIn(first.path)));
 
-    final (before, after) = session.projectFile.withOneReadOfTheFile(() {
-      final before = session.projectFile.carriedConformFor(sound);
-      bindTo(second.path, second.media);
-      return (before, session.projectFile.carriedConformFor(sound));
-    });
+    final asked = conform();
+    bindTo(second.path, second.media);
+    final askedOfThatOne = conform();
 
-    expect(
-      (before?.span?.path, before?.span?.offset),
-      (first.path, offsetIn(first.path)),
-    );
-    expect(
-      (after?.span?.path, after?.span?.offset),
-      (second.path, offsetIn(second.path)),
-    );
+    expect(await asked, (second.path, offsetIn(second.path)));
+    expect(await askedOfThatOne, (second.path, offsetIn(second.path)));
   });
 }
 

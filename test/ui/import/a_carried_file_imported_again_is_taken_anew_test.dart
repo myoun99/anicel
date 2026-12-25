@@ -141,7 +141,7 @@ void main() {
       addTearDown(session.dispose);
       final (:path, row: _) = await placeCarried(tester, session);
       final before = carryIn(session, path);
-      final held = session.projectFile.mediaByteSourceFor(path).readSync();
+      final held = (await session.projectFile.mediaByteSourceFor(path)).readSync();
       expect(held, isNot(File(path).readAsBytesSync()), reason: 'premise');
 
       final anew = await tester.runAsync(
@@ -151,7 +151,7 @@ void main() {
       expect(anew, {path});
       expect(carryIn(session, path), isNot(before));
       expect(
-        session.projectFile.mediaByteSourceFor(path).readSync(),
+        (await session.projectFile.mediaByteSourceFor(path)).readSync(),
         File(path).readAsBytesSync(),
       );
       expect(stagedCopyIn(session, path), isNotNull, reason: 'held, not read');
@@ -161,7 +161,7 @@ void main() {
       );
       session.historyManager.undo();
       expect(carryIn(session, path), before);
-      expect(session.projectFile.mediaByteSourceFor(path).readSync(), held);
+      expect((await session.projectFile.mediaByteSourceFor(path)).readSync(), held);
     });
 
     testWidgets('a file the pool points at, and a carried one whose file is '
@@ -502,7 +502,7 @@ void main() {
 
       expect(carryIn(session, path), isNot(before));
       expect(
-        session.projectFile.mediaByteSourceFor(path).readSync(),
+        (await session.projectFile.mediaByteSourceFor(path)).readSync(),
         File(path).readAsBytesSync(),
       );
       expect(middleOf(session, cutId, row), bluePixel);
@@ -542,8 +542,7 @@ void main() {
       // A second for every thousand bytes the conform is OF.
       final conforms = soundConformStore(
         secondsOf: (request) => request.effectiveSource.lengthSync() / 1000,
-        resolveByteSource: (path) =>
-            session.projectFile.mediaByteSourceFor(path),
+        resolveBytes: (path) => session.projectFile.soundBytesFor(path),
         resolveCarry: (path) => session.projectFile.mediaCarryFor(path),
       );
       session = EditorSessionManager(

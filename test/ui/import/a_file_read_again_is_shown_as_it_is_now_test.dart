@@ -186,7 +186,7 @@ void main() {
 
     expect(carryIn(session, path), isNot(before));
     expect(
-      session.projectFile.mediaByteSourceFor(path).readSync(),
+      (await session.projectFile.mediaByteSourceFor(path)).readSync(),
       File(path).readAsBytesSync(),
     );
     expect(middleOf(session, row), bluePixel);

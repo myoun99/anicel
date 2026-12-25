@@ -202,10 +202,20 @@ ProjectFileAsRead? projectFileAsRead(String? path) {
   return layout == null ? null : (path: path!, layout: layout);
 }
 
+/// What a sound is conformed from, as one answer of one moment: the carry
+/// the pool names there (null: it points at the file), where the bytes of it
+/// are, and the conform the project file carries of them — null when it
+/// carries none.
+typedef SoundBytes = ({
+  MediaCarry? carry,
+  MediaByteSource source,
+  MediaByteSource? conform,
+});
+
 /// How many directories [carriedAnicelLayout] has read on THIS isolate —
 /// an instrument because a static does not cross an isolate, as
-/// `debugIdentityReadsOnThisIsolate` is: what a batch of questions costs in
-/// reads of the file (`ProjectFile.withOneReadOfTheFile`).
+/// `debugIdentityReadsOnThisIsolate` is: what the questions asked together
+/// cost in reads of the file (`ProjectFile.soundBytesFor`).
 @visibleForTesting
 int debugLayoutReadsOnThisIsolate = 0;
 

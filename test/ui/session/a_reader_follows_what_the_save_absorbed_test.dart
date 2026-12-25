@@ -382,7 +382,7 @@ void main() {
       expect(told, isEmpty, reason: 'its bytes are still where it reads them');
       session.undo();
       expect(
-        fileOf(session).mediaByteSourceFor(path).span?.path,
+        (await fileOf(session).mediaByteSourceFor(path)).span?.path,
         file,
         reason: 'the asset an undo brings back reads what the file kept',
       );

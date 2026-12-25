@@ -2425,8 +2425,7 @@ class EditorSessionManager extends ChangeNotifier
       (_injectedAudioConformStore ??
             AudioConformStore(
               resolveConformPath: projectFile.conformPathFor,
-              resolveByteSource: projectFile.mediaByteSourceFor,
-              resolveCarriedConform: projectFile.carriedConformFor,
+              resolveBytes: projectFile.soundBytesFor,
               resolveCarry: projectFile.mediaCarryFor,
               resolveProjectSampleRate: () =>
                   repository.requireProject().audioSampleRate,

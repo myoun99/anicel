@@ -52,7 +52,7 @@ class CutClipboard implements BringsMedia {
     required StoryboardRows storyboardRows,
     required CutPlacement placement,
     required RenderCaches renderCaches,
-    required MediaByteSource Function(String poolPath) mediaBytesOf,
+    required Future<MediaByteSource> Function(String poolPath) mediaBytesOf,
     required MediaStagingStore staging,
   }) : _board = board,
        _project = project,
@@ -81,7 +81,7 @@ class CutClipboard implements BringsMedia {
   final CutPlacement _placement;
 
   /// Where this project keeps a medium's bytes ([CopiedNames.bytesOf]).
-  final MediaByteSource Function(String poolPath) _mediaBytesOf;
+  final Future<MediaByteSource> Function(String poolPath) _mediaBytesOf;
 
   /// Where a paste from another project stages the media it carries in.
   final MediaStagingStore _staging;
