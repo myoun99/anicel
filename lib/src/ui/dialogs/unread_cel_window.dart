@@ -603,12 +603,12 @@ List<UnreadCelWay> waysToSavePastAnUnreadCel({
   ];
 }
 
-/// What the app knows of a picture that would not read: the name every
-/// window of such a picture gives it, and its kept bytes read again where
-/// they are kept — whether it reads now. The session's answer
+/// What the app knows of pictures that would not read: the name every
+/// window of such a picture gives each, and one's kept bytes read again
+/// where they are kept — whether it reads now. The session's answer
 /// (`UnreadPicturesOf`).
 abstract interface class UnreadPictures {
-  String nameOf(BrushFrameKey cel);
+  Map<BrushFrameKey, String> namesOf(Iterable<BrushFrameKey> cels);
 
   Future<bool> readAgain(BrushFrameKey cel);
 }
@@ -646,7 +646,7 @@ Future<void> takePastAnUnreadPicture(
   var read = false;
   await askOfAnUnreadCel(
     context,
-    what: [unread.nameOf(miss.cel)],
+    what: [...unread.namesOf([miss.cel]).values],
     why: unreadCelWhyWords([miss]),
     ways: waysToTakePastAnUnreadCel(
       readAgain: () async => read = await unread.readAgain(miss.cel),

@@ -154,7 +154,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.transformCelsUnderfoot,
     this.transformCelsUnderfootChanges,
     this.pieceGround,
-    this.celNamed,
+    this.celsNamed,
     this.projectFileOf,
   });
 
@@ -496,9 +496,10 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// the panel ([BrushCanvasPanel.pieceGround]).
   final PieceGround Function()? pieceGround;
 
-  /// [cel] named as the window of a picture that would not read names it
-  /// ([askOfAnEditOfUnreadCels]) — null where it cannot be named.
-  final String? Function(BrushFrameKey cel)? celNamed;
+  /// Cels as the window of a picture that would not read names them
+  /// ([UnreadPictures.namesOf]).
+  final Map<BrushFrameKey, String> Function(Iterable<BrushFrameKey> cels)?
+  celsNamed;
 
   /// The project file the session last saved or opened — where that
   /// window's 마지막 저장 판 불러오기 reads ([UnreadCelsOfAnEdit.projectFile]);
@@ -590,14 +591,10 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
   }
 
   Future<void> _askOfTheUnreadCels(UnreadCelsOfAnEdit unread) async {
-    final named = widget.celNamed;
     await askOfAnEditOfUnreadCels(
       context,
       unread: unread,
-      what: [
-        if (named != null)
-          for (final cel in unread.misses.keys) ?named(cel),
-      ],
+      what: [...?widget.celsNamed?.call(unread.misses.keys).values],
     );
     // What it read, or the blank it began again on, shows.
     if (mounted) {

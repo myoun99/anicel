@@ -164,7 +164,7 @@ class _CelsNotAsSavedPill extends StatelessWidget {
           cacheInvalidationSink: session.renderCaches.cacheInvalidationHub,
           history: session.historyManager,
         ),
-        what: [for (final cel in cels) session.unreadPictures.nameOf(cel)],
+        what: [...session.unreadPictures.namesOf(cels).values],
       ),
     );
   }
@@ -173,7 +173,7 @@ class _CelsNotAsSavedPill extends StatelessWidget {
 /// 「읽지 못한 그림 n」 of [cels] on the canvas's warning pill
 /// ([CanvasWarningPill]) — nothing while there are none; pressed, the
 /// window of such pictures lists them, named as it names them
-/// ([UnreadPictures.nameOf]), and says why.
+/// ([UnreadPictures.namesOf]), and says why.
 ///
 /// ONE for the canvas ([UnreadCelsPill]) and the export window's preview
 /// (`ExportPreviewPanel`): the preview of a frame whose picture would not
@@ -217,7 +217,7 @@ class UnreadPicturesPill extends StatelessWidget {
     unawaited(
       askOfAnUnreadCel(
         context,
-        what: [for (final cel in cels) session.unreadPictures.nameOf(cel)],
+        what: [...session.unreadPictures.namesOf(cels).values],
         why: misses.isEmpty ? '' : unreadCelWhyWords(misses),
         ways: [
           UnreadCelWay(

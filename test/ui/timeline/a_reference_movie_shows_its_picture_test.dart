@@ -528,7 +528,8 @@ void main() {
         run.leftOutSaid(s.unreadPictures),
         {
           ImportWarning.celUnreadable(
-            s.unreadPictures.nameOf(celAt(s, layer, 0)),
+            '${s.requireActiveCut.name} · ${layer.name} · '
+            '${unnamedDrawingMark.glyph} · 1',
             AppText.strings.unreadCelMovieUnread,
           ),
         },

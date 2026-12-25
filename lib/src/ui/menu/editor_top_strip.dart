@@ -15,7 +15,6 @@ import '../../services/brush_frame_store.dart'
 import '../../services/persistence/anicel_file_service.dart' show CelLeftOut;
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
-import '../../services/persistence/cel_places.dart';
 import '../../services/persistence/failed_save_copies.dart';
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart';
@@ -43,7 +42,7 @@ import '../text/app_strings.dart';
 import '../../models/media_asset.dart' show MediaAssetKind;
 import '../../models/names_used.dart' show staffUsedIn;
 import '../../models/timesheet_info.dart';
-import '../text/place_lines.dart' show celPlaceLine;
+import '../text/place_lines.dart' show celPlaceLines;
 import '../text/text_measure.dart';
 import '../open_projects.dart';
 import '../widgets/app_icon_button.dart';
@@ -1968,7 +1967,7 @@ Future<({T saved, Set<BrushFrameKey> leftOut})?> savedPastUnreadPictures<T>(
         if (context.mounted) {
           await askOfAnUnreadCel(
             context,
-            what: [unread.nameOf(miss.cel)],
+            what: [...unread.namesOf([miss.cel]).values],
             why: unreadCelWhyWords([miss]),
             ways: ways,
           );
@@ -2304,11 +2303,11 @@ void tellWhatTheSaveCouldNotCarry(
       details: [
         for (final (:cels, sentence: _, :heading) in told)
           NoticeDetails([
-            for (final place in celPlacesOf(
+            ...celPlaceLines(
               session.repository.requireProject(),
               cels,
-            ))
-              celPlaceLine(place, framePlace: session.framePlaceLabel),
+              framePlace: session.framePlaceLabel,
+            ).values,
           ], heading: heading),
       ],
       windowKey: const ValueKey<String>('save-cels-lost-notice'),

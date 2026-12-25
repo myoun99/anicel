@@ -2701,7 +2701,7 @@ class ExportDialogState extends State<ExportDialog> {
       if (mounted) {
         await askOfAnUnreadCel(
           context,
-          what: [_session.unreadPictures.nameOf(miss.cel)],
+          what: [..._session.unreadPictures.namesOf([miss.cel]).values],
           why: unreadCelWhyWords([miss]),
           ways: ways,
         );

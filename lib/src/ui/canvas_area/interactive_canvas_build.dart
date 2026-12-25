@@ -464,7 +464,7 @@ class _InteractiveCanvasBuild {
       // F-293: the cut tool's stamp lands where 픽셀 붙여넣기 lands — the
       // ground is read by the one that reads it for the paste.
       pieceGround: session.pixelVerbs.pieceGround,
-      celNamed: (cel) => unreadCelNamed(session.cutById(cel.cutId), cel),
+      celsNamed: session.unreadPictures.namesOf,
       projectFileOf: () => session.projectFile.path,
       // Camera mode still needs artwork on screen: fall
       // back to the first drawn layer at the playhead.

@@ -216,8 +216,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The window up, naming c1's row — and c1 still the picture it kept:
-  /// nothing of the edit was written.
+  /// The window up, naming c1 by its cut and its row — and c1 still the
+  /// picture it kept: nothing of the edit was written.
   void asked(
     WidgetTester tester,
     EditorSessionManager session,
@@ -227,7 +227,9 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(window),
-        matching: find.textContaining(row(session).name),
+        matching: find.textContaining(
+          '${session.requireActiveCut.name} · ${row(session).name} · ',
+        ),
       ),
       findsWidgets,
       reason: 'it names the cel',

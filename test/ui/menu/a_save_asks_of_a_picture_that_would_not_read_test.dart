@@ -41,6 +41,13 @@ void main() {
   late Directory folder;
   late int picked;
 
+  /// The drawing [name] as the window that asks and the notice that tells
+  /// both name it.
+  String placed(String name) {
+    final cut = session.requireActiveCut;
+    return '${cut.name} · ${cut.layers.first.name} · $name';
+  }
+
   /// Each write: whether it was made to go without what would not read.
   late List<bool> written;
 
@@ -168,7 +175,8 @@ void main() {
     await saveAs(tester);
     await until(tester, () => up(window));
 
-    expect(find.text(session.unreadPictures.nameOf(one)), findsOneWidget);
+    // ↩️Its row and frame alone, no cut: the notice called it another name.
+    expect(find.text(placed('7')), findsOneWidget);
     expect(find.text(strings.unreadCelRoomBusy), findsOneWidget);
     for (final way in [
       strings.commonCancel,
@@ -218,12 +226,8 @@ void main() {
       findsOneWidget,
     );
     await press(tester, 'app-notice-details-toggle');
-    final cut = session.requireActiveCut;
     for (final name in ['7', '8']) {
-      expect(
-        find.text('${cut.name} · ${cut.layers.first.name} · $name'),
-        findsOneWidget,
-      );
+      expect(find.text(placed(name)), findsOneWidget);
     }
     await tester.pumpAndSettle();
   });
@@ -379,7 +383,7 @@ void main() {
       final [title, message, ...buttons] = asked.single;
       expect(title, strings.unreadCelTitle);
       expect(message, contains(strings.unreadCelRoomBusy));
-      expect(message, contains(session.unreadPictures.nameOf(one)));
+      expect(message, contains(placed('7')));
       expect(buttons, [
         strings.commonCancel,
         strings.unreadCelSaveWithout,

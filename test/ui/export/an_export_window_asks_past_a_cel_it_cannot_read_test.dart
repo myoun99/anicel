@@ -300,7 +300,9 @@ void main() {
   Finder theEndNames(String what) =>
       find.descendant(of: notice, matching: find.textContaining(what));
 
-  String celOver() => AppText.strings.imIntoRowCell('over', 1);
+  /// The cel over, as every list names a drawing: its cut, its row, its
+  /// name and the frame it stands on.
+  String celOver() => 'Cut · over · 1 · 1';
 
   for (final (tab, wentWithout) in [
     (ExportTab.image, 'its frame of the row under alone'),
@@ -516,7 +518,7 @@ void main() {
 
   // A sheet's handwriting is a picture kept as a cel is, in its sheet's
   // own store (`RenderCaches.sheetInkStoreFor`).
-  String handwriting() => 'Cut ${AppText.strings.memoryItemSheetInk}';
+  String handwriting() => '${AppText.strings.panelTimesheet} · Cut';
 
   /// The Cels tab writing the cut's timesheet beside its cels, as [format]
   /// — an XDTS with the pages' handwriting beside it, as its Viewer reads
@@ -621,7 +623,10 @@ void main() {
         );
       }
       expect(anyPageShows(120), isFalse, reason: 'its handwriting left out');
-      expect(theEndNames(handwriting()), findsOneWidget);
+      expect(
+        theEndNames('${AppText.strings.panelConte} · Cut · 1'),
+        findsOneWidget,
+      );
       await tester.untilTheExportPreviewLands();
     });
   }

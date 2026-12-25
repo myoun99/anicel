@@ -197,7 +197,7 @@ void main() {
       await tester.tap(pillWords);
       await tester.pumpAndSettle();
       expect(
-        find.textContaining(s.unreadPictures.nameOf(cel)),
+        find.textContaining('Cut · A · ${unnamedDrawingMark.glyph} · 1'),
         findsOneWidget,
       );
       expect(find.textContaining(why(AppText.strings)), findsOneWidget);

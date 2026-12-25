@@ -236,6 +236,9 @@ void main() {
     await pump(tester);
     await nothingElseThrows(() async {
       final session = await onC1(tester);
+      final row = session.layers.firstWhere(
+        (l) => l.frames.length == cels.length,
+      );
       await tester.tap(find.byKey(words));
       await tester.pumpAndSettle();
 
@@ -244,7 +247,8 @@ void main() {
         find.descendant(
           of: find.byKey(window),
           matching: find.text(
-            session.unreadPictures.nameOf(keyOf(session, 'c1')),
+            '${session.requireActiveCut.name} · ${row.name} · '
+            '${unnamedDrawingMark.glyph} · 2',
             findRichText: true,
           ),
         ),
@@ -466,7 +470,7 @@ void main() {
       for (final said in [
         strings.changedCelTitle,
         strings.changedCelWhy,
-        session.unreadPictures.nameOf(c1),
+        session.unreadPictures.namesOf([c1])[c1]!,
       ]) {
         expect(
           find.descendant(

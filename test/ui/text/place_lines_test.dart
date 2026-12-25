@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_sync.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -11,6 +13,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/project_timeline.dart';
 import 'package:anicel/src/models/storyboard_video_row_name.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -87,6 +90,77 @@ void main() {
     );
   });
 
+  test('🚨handwriting on a conte block says the block it is on: an unnamed '
+      'drawing\'s trails no empty part, and two blocks of one drawing are '
+      'two lines', () {
+    // ↩️「콘티 · C1 · 」 for both.
+    String ink(String celName, int blockStart) => celPlaceLine(
+      ConteRowInkPlace(
+        owner: const PlaceOwner('C1'),
+        celName: celName,
+        blockStart: blockStart,
+      ),
+      framePlace: counted,
+    );
+    final conte = AppText.strings.panelConte;
+
+    expect(ink('', 0), '$conte · C1 · 1');
+    expect(ink('2', 0), '$conte · C1 · 2 · 1');
+    expect(ink('2', 16), '$conte · C1 · 2 · 17');
+  });
+
+  test('🚨two cuts\' first pictures of a row B are two names, each its own '
+      'cut\'s', () {
+    // ↩️The window of an unread picture said 「B · 1번 칸」 of both.
+    BrushFrameKey first(String cut) => BrushFrameKey(
+      projectId: const ProjectId('p'),
+      trackId: const TrackId('t'),
+      cutId: CutId(cut),
+      layerId: LayerId('$cut-b'),
+      frameId: const FrameId('drawn'),
+    );
+    final project = Project(
+      id: const ProjectId('p'),
+      name: 'P',
+      createdAt: DateTime.utc(2026),
+      tracks: [
+        Track(
+          id: const TrackId('t'),
+          name: 'V',
+          cuts: [
+            for (final cut in ['0401', '0402'])
+              Cut(
+                id: CutId(cut),
+                name: cut,
+                duration: 4,
+                canvasSize: const CanvasSize(width: 8, height: 8),
+                layers: [
+                  Layer(
+                    id: LayerId('$cut-b'),
+                    name: 'B',
+                    frames: [
+                      Frame(id: const FrameId('drawn'), duration: 1, name: '1'),
+                    ],
+                    timeline: const {
+                      0: TimelineExposure.drawing(FrameId('drawn'), length: 4),
+                    },
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+
+    expect(
+      celPlaceLines(project, [
+        first('0402'),
+        first('0401'),
+      ], framePlace: counted),
+      {first('0401'): '0401 · B · 1 · 1', first('0402'): '0402 · B · 1 · 1'},
+    );
+  });
+
   test('🗣️I-150: a place in another timeline says that timeline before '
       'what holds it, on every sheet', () {
     final away = PlaceOwner(
@@ -113,8 +187,8 @@ void main() {
       '예고 · C1 · BG',
     );
     expect(
-      said(ConteRowInkPlace(owner: away, celName: '1')),
-      '${strings.panelConte} · 예고 · C1 · 1',
+      said(ConteRowInkPlace(owner: away, celName: '1', blockStart: 8)),
+      '${strings.panelConte} · 예고 · C1 · 1 · 9',
     );
     expect(said(EnvelopeInkPlace(away)), '${strings.panelEnvelope} · 예고 · C1');
     expect(

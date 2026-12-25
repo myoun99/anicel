@@ -1,14 +1,10 @@
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
 import '../../models/brush_frame_key.dart';
-import '../../models/cut.dart';
 import '../../models/import/import_warning.dart';
-import '../../models/layer.dart' show LayerStackQueries;
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/persistence/anicel_file_service.dart' show CelLeftOut;
 import '../dialogs/unread_cel_window.dart';
-import '../text/app_strings.dart';
-import 'export_cel_group_plan.dart' show firstExposureOf;
 
 /// The pictures one export — or one save — met that would not read, and
 /// what the person said of them: [leftOut], which its files go without and
@@ -43,13 +39,16 @@ class UnreadCelsOfARun {
   /// What the end says of the pictures [leftOut], each as a door says one
   /// it could not read, named as [unread] names it — a movie that did not
   /// open once, whatever the frames of it the run went without.
-  Set<ImportWarning> leftOutSaid(UnreadPictures unread) => {
-    for (final miss in leftOutWhy)
-      ImportWarning.celUnreadable(
-        unread.nameOf(miss.cel),
-        unreadCelWhyWords([miss]),
-      ),
-  };
+  Set<ImportWarning> leftOutSaid(UnreadPictures unread) {
+    final names = unread.namesOf(leftOut);
+    return {
+      for (final miss in leftOutWhy)
+        ImportWarning.celUnreadable(
+          names[miss.cel]!,
+          unreadCelWhyWords([miss]),
+        ),
+    };
+  }
 
   /// [cel] would not read as a frame was made: [ask] puts the window up
   /// with its two ways — unless this export already leaves such pictures
@@ -159,35 +158,3 @@ typedef PastWhatStopsARun = ({
   Set<BrushFrameKey> leaveOut,
   Future<GpuShown?> Function(Future<GpuShown?> Function() render) past,
 });
-
-/// [cel] of [cut] as the window of a picture that would not read names it
-/// — the edit's and the export's alike: its row, and the frame it first
-/// shows on ([firstExposureOf] — a cel has no time of its own, as an
-/// export's is sampled there). Null where its row is gone.
-String? unreadCelNamed(Cut? cut, BrushFrameKey cel) {
-  final layer = cut?.layers.byId(cel.layerId);
-  if (layer == null) {
-    return null;
-  }
-  return switch (firstExposureOf(layer, cel.frameId)) {
-    final frame? => AppText.strings.imIntoRowCell(layer.name, frame + 1),
-    null => layer.name,
-  };
-}
-
-/// The one name every window of a picture that would not read gives [cel]
-/// of [cut] — the export's and a take's alike: a sheet's handwriting
-/// ([ofASheet]) by its cut, 「<컷> 용지 손글씨」 as the memory window says it
-/// (브러시/렌더링, 12-17); a cel by its row and frame ([unreadCelNamed]),
-/// its row's id where the row is gone.
-String unreadPictureNamed(
-  BrushFrameKey cel, {
-  required Cut? cut,
-  required bool ofASheet,
-}) {
-  if (ofASheet) {
-    final ink = AppText.strings.memoryItemSheetInk;
-    return cut == null ? ink : '${cut.name} $ink';
-  }
-  return unreadCelNamed(cut, cel) ?? cel.layerId.value;
-}

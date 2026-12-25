@@ -1802,6 +1802,8 @@ class EditorSessionManager extends ChangeNotifier
   /// one names them and reads them again (card an-edit-can-start-from-an-
   /// empty-cel-when-its-room-file-misses-a-read-Q3).
   late final UnreadPictures unreadPictures = UnreadPicturesOf(
+    project: repository.requireProject,
+    framePlaceLabel: framePlaceLabel,
     cutById: cutById,
     caches: renderCaches,
     pixelEditing: pixelEditing,

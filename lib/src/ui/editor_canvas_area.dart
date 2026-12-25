@@ -113,7 +113,6 @@ import 'playback/transition_veil_paint.dart';
 import 'debug/device_grid_probe.dart';
 import 'debug/input_inspector.dart';
 import 'text/app_face.dart';
-import 'export/unread_cels_of_a_run.dart' show unreadCelNamed;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'text/app_strings.dart';
 import 'dialogs/app_confirm_dialog.dart'
