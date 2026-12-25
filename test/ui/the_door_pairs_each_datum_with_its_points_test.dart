@@ -1,4 +1,6 @@
-import 'dart:ui' as ui show PointerChange, PointerData, PointerDataPacket;
+import 'dart:ui'
+    as ui
+    show PointerChange, PointerData, PointerDataPacket, PointerSignalKind;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -38,7 +40,7 @@ void main() {
     PointerDeviceKind? kind,
     List<PointerDeviceKind>? kinds,
   }) {
-    QaPenPoints.debugTake = (asking, x, y) {
+    QaPenPoints.debugTake = (asking, x, y, _) {
       asked.add(Offset(x, y));
       kinds?.add(asking);
       if (Offset(x, y) != handed || (kind != null && asking != kind)) {
@@ -66,6 +68,9 @@ void main() {
     PointerDeviceKind kind = PointerDeviceKind.stylus,
     Offset? from,
     int buttons = 0,
+    Duration stamped = const Duration(milliseconds: 40),
+    bool synthesized = false,
+    ui.PointerSignalKind? signal,
   }) => ui.PointerData(
     viewId: tester.view.viewId,
     change: change,
@@ -79,7 +84,9 @@ void main() {
     physicalDeltaY: from == null ? 0 : physical.dy - from.dy,
     pressure: 500,
     pressureMax: 1024,
-    timeStamp: const Duration(milliseconds: 40),
+    timeStamp: stamped,
+    synthesized: synthesized,
+    signalKind: signal,
   );
 
   testWidgets('a move hears the points of its message, the newest its own', (
@@ -321,6 +328,79 @@ void main() {
     expect(heard, isEmpty, reason: 'the finger is kept out');
     expect(asked, [const Offset(300, 200)]);
   });
+
+  // 🚨Card a-stroke-that-ends-where-it-landed-loses-its-way-in-a-stall
+  // (2026-12-25): the hover the engine makes up ahead of a press took the
+  // press's points, and the press took what ended on its pixel next — the
+  // lift's.
+  testWidgets(
+    'the press asks for its own message\'s points, when it was stamped — and '
+    'the hover the engine makes up ahead of it for none; the move it makes '
+    'up ahead of a lift asks for the lift\'s',
+    (tester) async {
+      await tester.pumpWidget(const SizedBox.expand());
+      final asked = <(Offset, int)>[];
+      QaPenPoints.debugTake = (kind, x, y, stamped) {
+        asked.add((Offset(x, y), stamped.inMilliseconds));
+        return null;
+      };
+      // 🔬What a Galaxy Tab's app was handed once it had stood, of the end of
+      // one stroke and the whole of the next (검증/메인PC 2026-12-25) — and a
+      // wheel's notch, which no pen makes, ahead of them.
+      const lifted = Offset(797.5, 734);
+      const landed = Offset(660, 490);
+      const drawn = Offset(661.25, 496);
+      ui.PointerData told(
+        ui.PointerChange change,
+        Offset at,
+        int ms, {
+        bool madeUp = false,
+        ui.PointerSignalKind? signal,
+      }) => datum(
+        tester,
+        change,
+        at,
+        stamped: Duration(milliseconds: ms),
+        synthesized: madeUp,
+        signal: signal,
+      );
+      binding.pumpPointerPacket(
+        ui.PointerDataPacket(
+          data: [
+            told(ui.PointerChange.hover, lifted, 3000),
+            told(
+              ui.PointerChange.hover,
+              lifted,
+              3001,
+              signal: ui.PointerSignalKind.scroll,
+            ),
+            told(ui.PointerChange.down, lifted, 3150),
+            told(ui.PointerChange.move, const Offset(796.25, 746), 3185),
+            told(ui.PointerChange.move, lifted, 3190, madeUp: true),
+            told(ui.PointerChange.up, lifted, 3190),
+            told(ui.PointerChange.hover, landed, 3251, madeUp: true),
+            told(ui.PointerChange.down, landed, 3251),
+            told(ui.PointerChange.move, drawn, 3687),
+            told(ui.PointerChange.move, landed, 3692, madeUp: true),
+            told(ui.PointerChange.up, landed, 3692),
+          ],
+        ),
+      );
+      await tester.pump();
+
+      expect(asked, [
+        (lifted, 3000),
+        (lifted, 3150),
+        (const Offset(796.25, 746), 3185),
+        (lifted, 3190),
+        (lifted, 3190),
+        (landed, 3251),
+        (drawn, 3687),
+        (landed, 3692),
+        (landed, 3692),
+      ]);
+    },
+  );
 
   testWidgets('a datum no message of a contact made asks nothing', (
     tester,

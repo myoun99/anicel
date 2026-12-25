@@ -15,9 +15,9 @@
 //!
 //! One book for every platform, and no platform in it: a platform's reader
 //! writes each message's points as one batch, the newest last, with the
-//! point the embedder hands Flutter for that message; the app pairs a
-//! pointer datum with the batch that ends where the datum is. Its cases run
-//! on every host.
+//! point the embedder hands Flutter for that message and when; the app
+//! pairs a pointer datum with its own message's batch ([`Book::take`]). Its
+//! cases run on every host.
 //!
 //! Why FFI and not a channel: as the pen ledger's (ledger.rs) — a channel
 //! message and a pointer event travel two queues with no order between
@@ -274,15 +274,21 @@ impl Kind {
 /// A message's points, the newest last, and where the embedder hands
 /// Flutter its point — in the shape the embedder hands it (Windows: the
 /// message's whole screen pixels, put in the view; iOS: `locationInView`,
-/// not the finer place; Android: `getX`/`getY`): the key a datum is paired
-/// with its batch by, compared exactly, among its [`Kind`]'s. And the OS's
-/// own name of the contact (a pointer's id; the mouse's one): what a
-/// pairing passes by is the earlier messages of that contact alone.
+/// not the finer place; Android: `getX`/`getY`), and when: the key a datum
+/// is paired with its batch by, among its [`Kind`]'s ([`Book::take`]). And
+/// the OS's own name of the contact (a pointer's id; the mouse's one).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Batch {
     pub(crate) contact: u64,
     pub(crate) kind: Kind,
     pub(crate) handed: (f64, f64),
+    /// The time its datum is stamped, in microseconds: the message's own,
+    /// where the embedder stamps a datum by it (iOS, Android) — or when the
+    /// batch is written, where it stamps the moment it hands a message on
+    /// (Windows): after this, and before the next message's.
+    pub(crate) told: i64,
+    /// None where the message says nowhere the contact has been: a mouse's
+    /// button.
     pub(crate) points: Vec<Point>,
 }
 
@@ -303,8 +309,9 @@ pub(crate) enum Lost {
     /// handed back (`GetMouseMovePointsEx`, from the move asked) newer than
     /// the one written last (points_win.rs `mouse_lost`).
     Full,
-    /// The history could not be read — the message's own point alone. A
-    /// mouse move Windows made and keeps none of reads so too.
+    /// The history could not be read — the message's own point alone, or
+    /// nothing of a pointer's message the OS would say nothing of. A mouse
+    /// move Windows made and keeps none of reads so too.
     Unread,
 }
 
@@ -355,7 +362,9 @@ impl Book {
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(crate) fn end(&mut self, contact: u64, kind: Kind, handed: (f64, f64)) {
         let points = std::mem::take(&mut self.gathered);
-        self.write(Batch { contact, kind, handed, points });
+        // The newest is the message's own (PenPoints.kt).
+        let told = points.last().map_or(i64::MIN, |newest| newest.micros);
+        self.write(Batch { contact, kind, handed, told, points });
     }
 
     /// Writes a message's batch, every point of it.
@@ -366,32 +375,58 @@ impl Book {
     /// pen-points-are-taken-off-the-ui-thread).
     pub(crate) fn write(&mut self, batch: Batch) {
         if self.batches.len() == MOST_BATCHES {
-            self.batches.pop_front();
-            self.passed += 1;
+            let pushed = self.batches.pop_front();
+            self.passed += u64::from(pushed.is_some_and(|batch| !batch.points.is_empty()));
         }
         self.batches.push_back(batch);
     }
 
-    /// The points of the datum of `kind` Flutter was handed at `handed`: the
-    /// first batch of that kind, from the oldest unread, that ends there —
-    /// every earlier batch of its contact passed by; another contact's wait
-    /// for their own datums, which a platform may hand in another order
-    /// (UIKit's set of touches, the cursor that follows a pen on Windows:
-    /// [`Kind`]). None where none ends there, and nothing is read: the
-    /// datum's own point is all there is of it (a message no reader wrote).
-    pub(crate) fn take(&mut self, kind: Kind, handed: (f64, f64)) -> Option<Vec<Point>> {
-        let at =
-            self.batches.iter().position(|batch| batch.kind == kind && batch.handed == handed)?;
-        let batch = self.batches.remove(at)?;
-        let before = self.batches.len();
-        let mut index = 0;
+    /// The points of the datum of `kind` Flutter was handed at `handed` and
+    /// stamped `at`: its own message's batch — of those of that kind that end
+    /// there, the one told last by then ([`Batch::told`]). None where there is
+    /// none, and nothing is read: the datum's own point is all there is of it
+    /// (a message no reader wrote).
+    ///
+    /// 🚨BY WHEN, NOT WHERE ALONE (cards an-old-pen-bunch-is-taken-at-the-
+    /// same-pixel and a-stroke-that-ends-where-it-landed-loses-its-way-in-a-
+    /// stall; 🔬검증/서피스 and 검증/메인PC 2026-12-25). ↩️The oldest unread
+    /// one that ended there was taken: a pen comes to a pixel again and
+    /// again, and Flutter keeps to itself a hover that moved nowhere, so its
+    /// batch stayed. A press took a hover's of minutes before — or, where a
+    /// stroke ended on the pixel it began on, its lift's, and all of its line
+    /// was passed by.
+    ///
+    /// 🚨AND WHAT WAS TOLD BEFORE IT GOES: datums come in as their messages
+    /// did, so no datum is to come of a batch written before it — of its own
+    /// contact, or of one of its kind told earlier: a pen that goes away and
+    /// comes back is another contact. Another finger's told at one time with
+    /// it waits: a message of several may be handed on in another order than
+    /// written (UIKit's set of touches). ⛔Nothing of another kind's: a
+    /// finger's beside a pen's, the cursor's that follows it, go with their
+    /// own.
+    pub(crate) fn take(&mut self, kind: Kind, handed: (f64, f64), at: i64) -> Option<Vec<Point>> {
+        let its = |batch: &&Batch| batch.kind == kind && batch.handed == handed && batch.told <= at;
+        let told = self.batches.iter().filter(its).map(|batch| batch.told).max()?;
+        // Of two told at one time — a clock of whole milliseconds — the
+        // earlier: the later is the next datum's.
+        let nth = self.batches.iter().position(|batch| its(&batch) && batch.told == told)?;
+        let batch = self.batches.remove(nth)?;
+        let mut before = nth;
         self.batches.retain(|other| {
-            let earlier = index < at;
-            index += 1;
-            !(earlier && other.contact == batch.contact)
+            let earlier = before > 0;
+            before = before.saturating_sub(1);
+            let went_before = other.kind == batch.kind && other.told < batch.told;
+            let gone = earlier && (other.contact == batch.contact || went_before);
+            self.passed += u64::from(gone && !other.points.is_empty());
+            !gone
         });
-        self.passed += (before - self.batches.len()) as u64;
         Some(batch.points)
+    }
+
+    /// How many batches wait for their datums.
+    #[cfg(test)]
+    pub(crate) fn batches(&self) -> usize {
+        self.batches.len()
     }
 
     /// How many batches were passed by ([`Book::passed`]).

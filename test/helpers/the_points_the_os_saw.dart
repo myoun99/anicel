@@ -10,7 +10,7 @@ import 'package:anicel/src/services/input/pen_path.dart';
 /// comes in ([PenPath.arrived]): what a platform's reader wrote into the
 /// book for that message. One logical pixel to a physical one.
 void pairWithThePointsTheOsSaw(PointerEvent event, List<OsPoint> points) {
-  QaPenPoints.debugTake = (_, _, _) => points;
+  QaPenPoints.debugTake = (_, _, _, _) => points;
   try {
     PenPath.arrived(
       event,

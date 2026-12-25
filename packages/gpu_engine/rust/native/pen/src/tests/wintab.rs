@@ -14,7 +14,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetMessageTime, MSG, PM_REMOVE, PT_PEN, PT_TOUCH,
     PeekMessageW, PostMessageW, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, WM_CAPTURECHANGED,
     WM_LBUTTONDOWN, WM_NULL, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
-    WS_POPUP,
+    WS_POPUP, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEMOVE,
+    WM_POINTERDOWN, WM_POINTERUPDATE, WM_POINTERUP, SetMessageExtraInfo, WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK,
+    WM_MBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONDBLCLK, WM_XBUTTONUP,
 };
 use windows::core::{HSTRING, PCWSTR, s, w};
 use wintab32::{
@@ -1010,9 +1012,9 @@ fn a_mouse_message_gives_its_point_the_driver_s_pressure() {
     crate::points_win::mouse(window.0, LPARAM(words));
     crate::qat_close();
     let at = (f64::from(far), f64::from(far));
-    let pen = crate::points::book().take(crate::points::Kind::Pen, at);
+    let pen = crate::points::book().take(crate::points::Kind::Pen, at, crate::points_win::now_micros());
     assert_eq!(pen, None, "a mouse's batch is a mouse's datum's alone (H61)");
-    let points = crate::points::book().take(crate::points::Kind::Mouse, at);
+    let points = crate::points::book().take(crate::points::Kind::Mouse, at, crate::points_win::now_micros());
     let points = points.expect("the message's");
     let driven: Vec<f64> = points.iter().map(|point| pressure_of(&point.driven)).collect();
     assert_eq!(driven, [250.0 * (1.0 / 1000.0)]);
@@ -1174,7 +1176,10 @@ fn a_move_s_packet_heard_after_its_message_is_its_reading_as_the_app_reads_it() 
     driver.play(&script(&[Packet { x: 4 * there.x + 1, y: 4 * there.y + 2, ..leaning }]));
     wintab::drain();
     let counted = crate::points::book().placed();
-    let count = crate::qa_pen_points_take(crate::points::Kind::Mouse as i32, f64::from(far), f64::from(far));
+    let count = {
+        let (mouse, now) = (crate::points::Kind::Mouse as i32, crate::points_win::now_micros());
+        crate::qa_pen_points_take(mouse, f64::from(far), f64::from(far), now)
+    };
     let mut placed = [0; crate::points::PLACERS];
     // SAFETY: room for each teller's count.
     let tellers = unsafe { crate::qa_pen_points_placed(placed.as_mut_ptr(), placed.len()) };
@@ -1218,6 +1223,59 @@ fn the_points_a_batch_had_no_packet_for_take_theirs_in_their_order() {
     crate::qat_close();
     assert_eq!(none_heard, [100.0, 200.0, 300.0]);
     assert_eq!(newest_heard, [100.0, 200.0, 900.0]);
+}
+
+// 🚨card an-old-pen-bunch-is-taken-at-the-same-pixel: a button's message says
+// nowhere the mouse has been, and its datum took the batch of a move that
+// ended on its pixel — one Flutter had kept to itself, of whenever.
+#[test]
+fn a_button_s_datum_takes_its_own_message_s_batch_not_a_move_s_that_ended_there() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let far: i16 = -19_000;
+    let word = (far as u16) as isize;
+    let there = LPARAM(word | (word << 16));
+    let take = |by| {
+        let at = (f64::from(far), f64::from(far));
+        crate::points::book().take(crate::points::Kind::Mouse, at, by)
+    };
+    let now = crate::points_win::now_micros;
+    let buttons = [
+        [WM_LBUTTONDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONUP],
+        [WM_RBUTTONDOWN, WM_RBUTTONDBLCLK, WM_RBUTTONUP],
+        [WM_MBUTTONDOWN, WM_MBUTTONDBLCLK, WM_MBUTTONUP],
+        [WM_XBUTTONDOWN, WM_XBUTTONDBLCLK, WM_XBUTTONUP],
+    ];
+    for message in buttons.concat() {
+        let before = now() - 1;
+        crate::points_win::hear(window.0, WM_MOUSEMOVE, WPARAM(0), there);
+        assert_eq!(take(before), None, "{message:#x}: the move is told when it is written");
+        crate::points_win::hear(window.0, message, WPARAM(0), there);
+        assert_eq!(take(now()), Some(vec![]), "{message:#x}: its own, of no point");
+        assert_eq!(take(now()), None, "{message:#x}: and the move's is gone");
+    }
+    // One Windows made of a pen's is no mouse's: the embedder leaves it, and
+    // no datum is to come of it.
+    // SAFETY: this thread's own word, put back.
+    let word = unsafe { SetMessageExtraInfo(LPARAM(0xFF51_5700)) };
+    crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), there);
+    unsafe { SetMessageExtraInfo(word) };
+    assert_eq!(take(now()), None, "a pen's own message carries its points");
+}
+
+// A pointer's message the OS will say nothing of writes no batch, and is no
+// silent loss.
+#[test]
+fn a_pointer_s_message_that_cannot_be_read_is_counted_lost() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let unread = || crate::points::book().lost()[crate::points::Lost::Unread as usize];
+    for message in [WM_POINTERDOWN, WM_POINTERUPDATE, WM_POINTERUP] {
+        let before = unread();
+        // No pointer of the system's has that number.
+        crate::points_win::hear(window.0, message, WPARAM(0), LPARAM(0));
+        assert_eq!(unread(), before + 1, "{message:#x}");
+    }
 }
 
 #[test]
@@ -1469,7 +1527,7 @@ fn a_mouse_message_takes_its_moves_from_what_was_kept_while_a_button_is_down() {
     crate::points_win::mouse(window.0, LPARAM(word | (word << 16)));
     crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
     let at = (f64::from(far), f64::from(far));
-    let points = crate::points::book().take(crate::points::Kind::Mouse, at).expect("the message's");
+    let points = crate::points::book().take(crate::points::Kind::Mouse, at, crate::points_win::now_micros()).expect("the message's");
     let places: Vec<f64> = points.iter().map(|point| point.x).collect();
     assert_eq!(places, [f64::from(far) - 10.0, f64::from(far)], "the move kept before it, then its own");
     let times: Vec<i64> = points.iter().map(|point| point.micros).collect();
@@ -1508,7 +1566,7 @@ fn a_mouse_message_hears_what_the_receiver_sent_before_it_in_the_order_read() {
     crate::points_win::mouse(window.0, LPARAM(word | (word << 16)));
     crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
     let at = (f64::from(far), f64::from(far));
-    let points = crate::points::book().take(crate::points::Kind::Mouse, at).expect("the message's");
+    let points = crate::points::book().take(crate::points::Kind::Mouse, at, crate::points_win::now_micros()).expect("the message's");
     let places: Vec<f64> = points.iter().map(|point| point.x).collect();
     assert_eq!(places, [f64::from(far) - 10.0, f64::from(far)], "the move read before it, then its own");
     let times: Vec<i64> = points.iter().map(|point| point.micros).collect();

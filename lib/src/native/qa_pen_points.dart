@@ -44,8 +44,10 @@ typedef DriverReading = ({
 @Native<Int32 Function()>(symbol: 'qa_pen_points_start')
 external int _start();
 
-@Native<Int32 Function(Int32, Double, Double)>(symbol: 'qa_pen_points_take')
-external int _take(int kind, double x, double y);
+@Native<Int32 Function(Int32, Double, Double, Int64)>(
+  symbol: 'qa_pen_points_take',
+)
+external int _take(int kind, double x, double y, int micros);
 
 @Native<Size Function(Pointer<Double>, Size)>(symbol: 'qa_pen_points_taken')
 external int _taken(Pointer<Double> out, int room);
@@ -61,7 +63,7 @@ external int _placed(Pointer<Uint64> out, int room);
 
 /// THE POINTS THE OS SAW (H56) — the book a platform's reader writes each
 /// message's points into before Flutter hears of the message, read here by
-/// the point the message's datum is handed at.
+/// where the message's datum is handed and when.
 ///
 /// ⚠️A channel could not carry this, for the pen ledger's reason
 /// ([QaPenLedger]): a channel message and a pointer event travel two queues
@@ -75,7 +77,12 @@ abstract final class QaPenPoints {
   /// Replaces the native book in tests — the test binding runs on no
   /// platform that writes one.
   @visibleForTesting
-  static List<OsPoint>? Function(PointerDeviceKind kind, double x, double y)?
+  static List<OsPoint>? Function(
+    PointerDeviceKind kind,
+    double x,
+    double y,
+    Duration stamped,
+  )?
   debugTake;
 
   /// Starts the platform's reader once there is a window to read
@@ -89,17 +96,23 @@ abstract final class QaPenPoints {
   }
 
   /// The points of the datum of [kind] Flutter was handed at ([x], [y]) —
-  /// in the shape the embedder hands it — the oldest first; null where no
-  /// reader wrote its message's, and the datum's own point is all there is.
+  /// in the shape the embedder hands it — and [stamped], the oldest first;
+  /// null where no reader wrote its message's, and the datum's own point is
+  /// all there is.
   ///
   /// 🚨Of its own [kind] alone (H61): on Windows the cursor that follows a
   /// pen writes its batches on the pen's pixels (points.rs `Kind`).
-  static List<OsPoint>? take(PointerDeviceKind kind, double x, double y) {
+  static List<OsPoint>? take(
+    PointerDeviceKind kind,
+    double x,
+    double y,
+    Duration stamped,
+  ) {
     final override = debugTake;
     if (override != null) {
-      return override(kind, x, y);
+      return override(kind, x, y, stamped);
     }
-    final count = _take(_numberOf(kind), x, y);
+    final count = _take(_numberOf(kind), x, y, stamped.inMicroseconds);
     if (count < 0) {
       return null;
     }

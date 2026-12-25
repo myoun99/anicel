@@ -50,7 +50,7 @@ abstract final class PenPath {
   /// Every datum a message makes, as it comes in — ahead of every gate,
   /// so a datum kept out still takes its message's points out of the book.
   static void arrived(PointerEvent event, ui.PointerData datum, double ratio) {
-    if (!_pairs(datum.change)) {
+    if (!_pairs(datum)) {
       return;
     }
     QaPenPoints.start();
@@ -58,6 +58,7 @@ abstract final class PenPath {
       datum.kind,
       datum.physicalX,
       datum.physicalY,
+      datum.timeStamp,
     );
     if (points == null || points.isEmpty) {
       return;
@@ -76,10 +77,22 @@ abstract final class PenPath {
     ];
   }
 
-  /// The changes a message of a contact makes: the ones its points are
-  /// written for.
-  static bool _pairs(ui.PointerChange change) => switch (change) {
-    ui.PointerChange.hover ||
+  /// Whether [datum] is what a message of a contact makes, whose points are
+  /// written for it.
+  ///
+  /// 🚨NOT THE HOVER THE ENGINE MAKES UP AHEAD OF A PRESS (card a-stroke-
+  /// that-ends-where-it-landed-loses-its-way-in-a-stall, 🔬검증/메인PC on a
+  /// Galaxy Tab, 2026-12-25): to bring the pointer where it is
+  /// pressed (pointer_data_packet_converter.cc, `synthesized`), of the
+  /// press's own message — the press's points are the press's. ↩️The hover
+  /// took them, and the press what ended on its pixel next: the lift's.
+  /// ⛔But the move it makes up ahead of a lift does: the line goes the way
+  /// the lift's points go, and the lift after it is where they end.
+  static bool _pairs(ui.PointerData datum) => switch (datum.change) {
+    ui.PointerChange.hover =>
+      !datum.synthesized &&
+          (datum.signalKind ?? ui.PointerSignalKind.none) ==
+              ui.PointerSignalKind.none,
     ui.PointerChange.down ||
     ui.PointerChange.move ||
     ui.PointerChange.up => true,

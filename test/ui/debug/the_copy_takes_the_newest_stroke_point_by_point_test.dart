@@ -72,7 +72,7 @@ void main() {
       orientation: null,
       driven: null,
     );
-    QaPenPoints.debugTake = (kind, x, y) => [point(1, 1.5), point(2, 2.5)];
+    QaPenPoints.debugTake = (_, _, _, _) => [point(1, 1.5), point(2, 2.5)];
     final event = move(2, const Offset(2.5, 5));
     InputInspector.record(down(0, const Offset(0.5, 5)));
     PenPath.arrived(

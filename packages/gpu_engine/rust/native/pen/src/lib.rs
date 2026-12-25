@@ -301,9 +301,10 @@ fn taken() -> std::sync::MutexGuard<'static, Vec<points::Point>> {
 
 /// Takes the points of the datum of `kind` (`points::Kind`'s number)
 /// Flutter was handed at (`x`, `y`), in the shape the embedder hands it
-/// (`points::Batch::handed`) — every point the reader wrote of its
-/// message —, and holds them for [`qa_pen_points_taken`]: their count; -1
-/// where no batch of that kind ends there, or no kind has that number. A
+/// (`points::Batch::handed`), and stamped `micros` — every point the reader
+/// wrote of its message (`points::Book::take`) —, and holds them for
+/// [`qa_pen_points_taken`]: their count; -1 where no batch of that kind is
+/// its, or no kind has that number. A
 /// point the tablet driver's packet was not heard for at its message is
 /// given it here where it is heard now (wintab.rs `pair`).
 ///
@@ -312,11 +313,11 @@ fn taken() -> std::sync::MutexGuard<'static, Vec<points::Point>> {
 /// every batch to as many: no one asked for the cut (H59 법 A, card
 /// pen-points-are-taken-off-the-ui-thread, 11-17).
 #[unsafe(no_mangle)]
-pub extern "C" fn qa_pen_points_take(kind: i32, x: f64, y: f64) -> i32 {
+pub extern "C" fn qa_pen_points_take(kind: i32, x: f64, y: f64, micros: i64) -> i32 {
     let Some(kind) = points::Kind::named(kind) else {
         return -1;
     };
-    let Some(mut points) = points::book().take(kind, (x, y)) else {
+    let Some(mut points) = points::book().take(kind, (x, y), micros) else {
         return -1;
     };
     #[cfg(windows)]

@@ -36,9 +36,10 @@ use windows::Win32::UI::Input::Pointer::{
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetMessageExtraInfo, GetMessageTime, PT_PEN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN, WM_POINTERUP,
-    WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN,
+    FindWindowExW, GetMessageExtraInfo, GetMessageTime, PT_PEN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN, WM_POINTERUP,
+    WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN,
+    WM_XBUTTONUP,
 };
 use windows::core::w;
 
@@ -149,6 +150,12 @@ pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
     match message {
         WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => pointer(view, w, l),
         WM_MOUSEMOVE if !pen => mouse(view, l),
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_RBUTTONUP
+        | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK | WM_MBUTTONUP | WM_XBUTTONDOWN | WM_XBUTTONDBLCLK | WM_XBUTTONUP
+            if !pen =>
+        {
+            button(l);
+        }
         WM_NCDESTROY => {
             // SAFETY: this subclass, on the window it was set on.
             let _ = unsafe { RemoveWindowSubclass(view, Some(heard), SUBCLASS) };
@@ -232,7 +239,9 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
     let mut info = POINTER_INFO::default();
     // SAFETY: the message's pointer, asked while the message is handled.
     if unsafe { GetPointerInfo(id, &mut info) }.is_err() {
-        return;
+        // ↩️Gone without a word till 12-25: a line the OS saw, and nothing
+        // that told of it.
+        return book().lose(Lost::Unread);
     }
     // All the OS keeps: the book cuts a batch, and counts it (`Book::write`).
     let mut count = info.historyCount.max(1);
@@ -261,7 +270,7 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
         book.lose(Lost::Unread);
     }
     let kind = Kind::of_windows_pointer(info.pointerType.0);
-    book.write(Batch { contact: u64::from(id), kind, handed, points });
+    book.write(Batch { contact: u64::from(id), kind, handed, told: now_micros(), points });
 }
 
 /// A pointer message's `history`, the newest first, as its points, the
@@ -420,7 +429,17 @@ pub(crate) fn mouse(view: HWND, l: LPARAM) {
     if let Some(why) = lost {
         book.lose(why);
     }
-    book.write(Batch { contact: MOUSE, kind: Kind::Mouse, handed, points });
+    book.write(Batch { contact: MOUSE, kind: Kind::Mouse, handed, told: now_micros(), points });
+}
+
+/// Writes a mouse button's message, which says nowhere the mouse has been:
+/// its datum has a batch of its own as every other has, and takes none that
+/// ends where it is ([`crate::points::Book::take`]).
+fn button(l: LPARAM) {
+    let at = of(l);
+    let handed = (f64::from(at.x), f64::from(at.y));
+    let batch = Batch { contact: MOUSE, kind: Kind::Mouse, handed, told: now_micros(), points: Vec::new() };
+    book().write(batch);
 }
 
 /// What a mouse message at `own`, told `history` (`found` as
