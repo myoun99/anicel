@@ -40,6 +40,8 @@ void main() {
     String? documentName,
     EdgeInsets cover = EdgeInsets.zero,
     double bottomOverlay = 0,
+    double topOverlay = 0,
+    CanvasPanbars panbars = CanvasPanbars.both,
     ValueChanged<CanvasViewport>? onViewportChanged,
   }) {
     final panel = BrushCanvasPanel(
@@ -48,6 +50,7 @@ void main() {
       cacheInvalidationSink: BrushEditCacheInvalidationSink(),
       canvasSize: const CanvasSize(width: 300, height: 300),
       onViewportChanged: onViewportChanged,
+      panbars: panbars,
       transport: transport
           ? const CanvasTransportBand(
               height: bandHeight,
@@ -67,7 +70,10 @@ void main() {
             child: onFloor
                 ? CanvasFloorInsets(
                     insets: cover,
-                    bottomOverlaySpan: bottomOverlay,
+                    overlay: EdgeInsets.only(
+                      top: topOverlay,
+                      bottom: bottomOverlay,
+                    ),
                     child: panel,
                   )
                 : panel,
@@ -282,6 +288,37 @@ void main() {
         centre.dy,
         closeTo(pill + (panelSize.height - pill - under) / 2, 0.5),
         reason: 'nothing framed lies under the capsule',
+      );
+    });
+
+    // the-view-pill-lies-on-the-folded-row-with-the-panel-on-top
+    // (2026-12-25): the row a region folded at the top leaves lay under the
+    // pill.
+    testWidgets('🎯under a row lying over the top edge the pill stands clear '
+        'of it, and Fit and a tall bar clear of the pill', (tester) async {
+      const top = EdgeInsets.only(top: 80);
+      final centre = await fittedCentre(
+        tester,
+        (onChanged) => harness(
+          onFloor: true,
+          transport: false,
+          cover: top,
+          topOverlay: overlay,
+          panbars: CanvasPanbars.tall,
+          onViewportChanged: onChanged,
+        ),
+      );
+      final panel = rectOf(tester, 'canvas-editor-panel-shell');
+      final pill = rectOf(tester, 'canvas-view-pill');
+      expect(
+        pill.top,
+        panel.top + top.top + overlay + CanvasCapsule.margin,
+      );
+      final over = pill.bottom + CanvasCapsule.margin - panel.top;
+      expect(centre.dy, closeTo((over + panelSize.height) / 2, 0.5));
+      expect(
+        rectOf(tester, 'canvas-panbar-vertical').top,
+        closeTo(panel.top + over, 0.01),
       );
     });
   });

@@ -2991,6 +2991,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   EdgeInsets get _framingInsets {
     final floor = _floor;
     final cover = _floorCover;
+    final overlay = floor?.overlay ?? EdgeInsets.zero;
     final bar = floor?.edgePill?.band ?? EdgeInsets.zero;
     final lanes = _onFloor
         ? EdgeInsets.zero
@@ -3000,7 +3001,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       onFloor: _onFloor,
       underIt: CanvasEdgePill.underTransport(
         cover: cover,
-        overlay: floor?.bottomOverlaySpan ?? 0,
+        overlay: overlay,
         edgePill: floor?.edgePill,
       ),
     );
@@ -3011,6 +3012,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
             bar.top,
             CanvasEdgePill.overViewPill(
                   cover: cover,
+                  overlay: overlay,
                   edgePill: floor?.edgePill,
                   below: _viewPillBelow.value,
                 ) +
@@ -4458,9 +4460,11 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// above the band.
   ///
   /// ⚠️The floor's overlay — the collapsed row — frames nothing by itself
-  /// ([CanvasFloorInsets.bottomOverlaySpan]): it is see-through, and
+  /// ([CanvasFloorInsets.overlay]): it is see-through, and
   /// the picture does not move for it. The capsule standing ON it is not
-  /// see-through, so with a transport the cover reaches from the edge up.
+  /// see-through, so with a transport the cover reaches from the edge up —
+  /// as it reaches down past the view pill under a row at the top
+  /// ([CanvasEdgePill.overViewPill]).
   static double transportCover(
     CanvasTransportBand? transport, {
     required bool onFloor,
@@ -4490,7 +4494,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     this.documentName,
     this.documentAbsent = false,
     this.warning,
-    this.bottomOverlaySpan = 0,
+    this.overlay = EdgeInsets.zero,
     this.rightRailBand,
     required this.onViewPillLaidOut,
     required this.panbars,
@@ -4559,7 +4563,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     onFloor: onFloor,
     underIt: CanvasEdgePill.underTransport(
       cover: cover,
-      overlay: bottomOverlaySpan,
+      overlay: overlay,
       edgePill: edgePill,
     ),
   );
@@ -4578,9 +4582,9 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// nothing is covering.
   final EdgeInsets cover;
 
-  /// ⑩: what lies ON the artwork at the bottom edge (the collapsed row).
-  /// The horizontal bar steps up by it; framing does not.
-  final double bottomOverlaySpan;
+  /// ⑩: what lies ON the artwork at the edge the region is on (the collapsed
+  /// row). What stands on that edge steps in by it; framing does not.
+  final EdgeInsets overlay;
 
   /// The vertical band the rail on the right edge occupies — see
   /// [CanvasFloorInsets.rightRailBand].
@@ -4666,7 +4670,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           // docked on TOP is above it, a rail beside it is not. On a docked
           // panel it floats over what the lanes and the transport leave.
           left: 0,
-          top: cover.top,
+          top: cover.top + overlay.top,
           right: onFloor ? 0 : lane,
           bottom:
               cover.bottom + (onFloor ? 0 : _acrossLane + _transportCover),
@@ -4697,7 +4701,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
                 Positioned.fill(
                   child: CustomSingleChildLayout(
                     delegate: _ViewPillSeat(
-                      coverTop: cover.top,
+                      coverTop: cover.top + overlay.top,
                       height: _CanvasViewportBottomBar.heightIn(context),
                       edgePill: edgePill,
                       onLaidOut: onViewPillLaidOut,
@@ -4778,6 +4782,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
               wholeFrom: panbars == CanvasPanbars.tall
                   ? CanvasEdgePill.overViewPill(
                           cover: cover,
+                          overlay: overlay,
                           edgePill: edgePill,
                           below: viewPillBelow,
                         ) +
@@ -4822,7 +4827,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     final bottom =
         cover.bottom +
         (transport == null
-            ? bottomOverlaySpan + _capsuleMargin
+            ? overlay.bottom + _capsuleMargin
             : _transportCover);
     final width = edgePill?.floor.width ?? 0;
     final side = (width - _capsuleTrack(width)) / 2;
@@ -4897,7 +4902,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
       cover.left + _capsuleMargin,
       0,
       cover.right + _capsuleMargin,
-      cover.bottom + bottomOverlaySpan + _capsuleMargin,
+      cover.bottom + overlay.bottom + _capsuleMargin,
     ),
     height: transport.height,
     child: CanvasCapsule(

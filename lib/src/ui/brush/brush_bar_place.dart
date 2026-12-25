@@ -100,7 +100,7 @@ class BrushBarGround {
   const BrushBarGround({
     required this.size,
     this.cover = EdgeInsets.zero,
-    this.overlay = 0,
+    this.overlay = EdgeInsets.zero,
     this.leftRailBand,
     this.rightRailBand,
   });
@@ -110,8 +110,8 @@ class BrushBarGround {
   /// See [CanvasFloorInsets.insets].
   final EdgeInsets cover;
 
-  /// See [CanvasFloorInsets.bottomOverlaySpan].
-  final double overlay;
+  /// See [CanvasFloorInsets.overlay].
+  final EdgeInsets overlay;
 
   /// WHERE each side column actually is, vertically: a rail panel is as
   /// tall as it was left at, so a short one covers a band and not an edge
@@ -121,8 +121,8 @@ class BrushBarGround {
 
   static const double _margin = CanvasCapsule.margin;
 
-  double get _top => cover.top + _margin;
-  double get _bottom => size.height - cover.bottom - overlay - _margin;
+  double get _top => cover.top + overlay.top + _margin;
+  double get _bottom => size.height - cover.bottom - overlay.bottom - _margin;
 
   /// How far a bar [length] long may start from the run's own start.
   double _travel(CanvasEdge edge, double length) => edge.upright

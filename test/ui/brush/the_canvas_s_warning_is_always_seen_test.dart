@@ -49,7 +49,7 @@ void main() {
               child: onFloor
                   ? CanvasFloorInsets(
                       insets: cover,
-                      bottomOverlaySpan: bottomOverlay,
+                      overlay: EdgeInsets.only(bottom: bottomOverlay),
                       child: panel,
                     )
                   : panel,

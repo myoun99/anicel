@@ -100,23 +100,25 @@ class CanvasEdgePill {
   /// over it.
   static double underTransport({
     required EdgeInsets cover,
-    required double overlay,
+    required EdgeInsets overlay,
     required CanvasEdgePill? edgePill,
   }) => math.max(
-    overlay,
+    overlay.bottom,
     (edgePill?.band.bottom ?? 0) - _margin - cover.bottom,
   );
 
   /// How far down the floor the view pill's band starts: under what covers
-  /// the top edge, and under the brush's bar where the pill stands [below]
-  /// it.
+  /// the top edge and what lies over it there, the collapsed row, and under
+  /// the brush's bar where the pill stands [below] it.
   static double overViewPill({
     required EdgeInsets cover,
+    required EdgeInsets overlay,
     required CanvasEdgePill? edgePill,
     required bool below,
-  }) => below
-      ? math.max(cover.top, (edgePill?.band.top ?? 0) - _margin)
-      : cover.top;
+  }) {
+    final top = cover.top + overlay.top;
+    return below ? math.max(top, (edgePill?.band.top ?? 0) - _margin) : top;
+  }
 
   /// The pill for the box of its [rect]: an edge shorter than the pill gets
   /// the whole pill, smaller — never one that overflows, and never one
@@ -167,7 +169,7 @@ class CanvasFloorInsets extends InheritedWidget {
     required this.insets,
     this.strips = EdgeInsets.zero,
     this.rightRailBand,
-    this.bottomOverlaySpan = 0,
+    this.overlay = EdgeInsets.zero,
     this.edgePill,
     this.viewPillBelow,
     this.viewCommands,
@@ -195,7 +197,7 @@ class CanvasFloorInsets extends InheritedWidget {
   ///
   /// ★Everything that floats over the floor is laid in the box these leave,
   /// as it is laid in the whole floor beside a ground: so [insets],
-  /// [rightRailBand], [bottomOverlaySpan] and [edgePill] are all said in
+  /// [rightRailBand], [overlay] and [edgePill] are all said in
   /// that box, and only the canvas itself, and what frames it, know of the
   /// floor past it.
   final EdgeInsets strips;
@@ -215,16 +217,20 @@ class CanvasFloorInsets extends InheritedWidget {
   /// ⑩ (user, 2026-08-12): 「캔버스 패널 가로 스크롤바가 간편 오버레이와
   /// 겹치니 스크롤바를 더 위로」.
   ///
-  /// How much floats over the floor's BOTTOM edge without framing the
-  /// artwork — the collapsed row, which is drawn on the drawing with no
-  /// ground of its own.
+  /// How much floats over the floor's bottom edge, or its top one under a
+  /// region there, without framing the artwork — the collapsed row, which is
+  /// drawn on the drawing with no ground of its own.
+  ///
+  /// ↩️The bottom edge's alone until 2026-12-25: with the region at the top
+  /// the view pill lay on the row (the-view-pill-lies-on-the-folded-row-
+  /// with-the-panel-on-top).
   ///
   /// ⚠️Deliberately NOT part of [insets]. That one deflates the window the
   /// artist looks through, and adding this to it would shift the picture
   /// every time the panel folded. A control that must not be buried asks
   /// this instead — the same distinction [rightRailBand] draws for a side
   /// column: where something IS, versus what the framing owes it.
-  final double bottomOverlaySpan;
+  final EdgeInsets overlay;
 
   /// What stands on an edge of whichever panel lies on the floor: the
   /// brush's values (I-34, 유저 2026-10-18: 「캔버스 패널의 왼쪽 중앙 알약
@@ -277,7 +283,7 @@ class CanvasFloorInsets extends InheritedWidget {
       oldWidget.insets != insets ||
       oldWidget.strips != strips ||
       oldWidget.rightRailBand != rightRailBand ||
-      oldWidget.bottomOverlaySpan != bottomOverlaySpan ||
+      oldWidget.overlay != overlay ||
       oldWidget.edgePill != edgePill ||
       oldWidget.viewPillBelow != viewPillBelow ||
       !identical(oldWidget.viewCommands, viewCommands);

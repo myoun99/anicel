@@ -3572,12 +3572,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 
   Positioned _floor(_WorkspaceFrame frame, Widget? floor) {
     // ⑩: the collapsed row lies ON the artwork just past the region's edge.
-    // It frames nothing, so it is not in `insets` — but a bar on the bottom
+    // It frames nothing, so it is not in `insets` — but what stands on that
     // edge would be under it.
-    final overlay =
-        frame.hasBottomDock && _bottomDockCollapsed && !frame.onTop
+    final row = frame.hasBottomDock && _bottomDockCollapsed
         ? _collapsedRows.collapsedRowHeight()
         : 0.0;
+    final overlay = frame.onTop
+        ? EdgeInsets.only(top: row)
+        : EdgeInsets.only(bottom: row);
     // WHERE each column actually is, not just how wide it is. A rail panel is
     // as tall as it was left at, so a short one covers a band and not an edge
     // — and the scrollbar that stepped aside for the whole edge read as
@@ -3608,7 +3610,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
               builder: (context, _) => CanvasFloorInsets(
                 insets: frame.floorCover,
                 strips: frame.strips,
-                bottomOverlaySpan: overlay,
+                overlay: overlay,
                 rightRailBand: ground.rightRailBand,
                 edgePill: _brushBar.shown
                     ? _edgePillAt(context, ground, _brushBar.place)

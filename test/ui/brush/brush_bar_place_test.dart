@@ -70,7 +70,7 @@ void main() {
       const ground = BrushBarGround(
         size: Size(1000, 600),
         cover: EdgeInsets.only(bottom: 200),
-        overlay: 20,
+        overlay: EdgeInsets.only(bottom: 20),
       );
       expect(ground.rectOf(CanvasEdge.bottom, 0.5, lying).bottom, 374);
       expect(ground.rectOf(CanvasEdge.left, 1, own).bottom, 374);
