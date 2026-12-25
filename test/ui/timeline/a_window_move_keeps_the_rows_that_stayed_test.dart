@@ -247,11 +247,10 @@ void main() {
       final first = tester.getCenter(eye(arrived[0]));
       final second = tester.getCenter(eye(arrived[1]));
       final wasVisible = (visible(arrived[0]), visible(arrived[1]));
-      // Latched near the top of the first row's eye with a short move, as
-      // the eye sweep's own test does: the recognizer reports where it won.
-      final eyeRadius = tester.getSize(eye(arrived[0])).shortestSide / 2;
+      // Latched near the top of the first row with a short move, as the
+      // eye sweep's own test does: the recognizer reports where it won.
       final gesture = await tester.startGesture(
-        first - Offset(0, eyeRadius - 1),
+        first - Offset(0, (second.dy - first.dy) / 2 - 2),
       );
       await tester.pump();
       await gesture.moveBy(const Offset(0, 4));

@@ -375,6 +375,7 @@ class _AppIconButtonFaceState extends State<AppIconButtonFace>
         danger: widget.danger,
         isSelected: widget.isSelected,
       ),
+      isACell: widget.size.isACell,
       minWidth: box.minWidth,
       maxWidth: box.maxWidth,
       minHeight: box.height,
@@ -417,6 +418,7 @@ class IconButtonPressFace extends SingleChildRenderObjectWidget {
     required this.focus,
     required this.ink,
     required this.shape,
+    this.isACell = false,
     required this.minWidth,
     required this.maxWidth,
     required this.minHeight,
@@ -435,6 +437,9 @@ class IconButtonPressFace extends SingleChildRenderObjectWidget {
   final IconButtonFocus focus;
   final IconButtonInk ink;
   final ShapeBorder shape;
+
+  /// [AppIconButtonMetrics.isACell].
+  final bool isACell;
   final double minWidth;
   final double maxWidth;
 
@@ -468,6 +473,7 @@ class IconButtonPressFace extends SingleChildRenderObjectWidget {
     focus: focus,
     ink: ink,
     shape: shape,
+    isACell: isACell,
     ground: FaceGround.of(context),
     minWidth: minWidth,
     maxWidth: maxWidth,
@@ -489,6 +495,7 @@ final class IconButtonPressSpec implements FaceSpec<IconButtonPressSpec> {
     required this.focus,
     required this.ink,
     required this.shape,
+    required this.isACell,
     required this.ground,
     required this.minWidth,
     required this.maxWidth,
@@ -504,6 +511,9 @@ final class IconButtonPressSpec implements FaceSpec<IconButtonPressSpec> {
   final IconButtonFocus focus;
   final IconButtonInk ink;
   final ShapeBorder shape;
+
+  /// [AppIconButtonMetrics.isACell].
+  final bool isACell;
 
   /// The ground it stands on ([FaceGround]).
   final Color? ground;
@@ -549,6 +559,7 @@ final class IconButtonPressSpec implements FaceSpec<IconButtonPressSpec> {
   bool operator ==(Object other) =>
       other is IconButtonPressSpec &&
       paintsAs(other) &&
+      other.isACell == isACell &&
       other.focus == focus &&
       other.tooltip == tooltip &&
       other.onPressed == onPressed &&
@@ -562,6 +573,7 @@ final class IconButtonPressSpec implements FaceSpec<IconButtonPressSpec> {
     focus,
     ink,
     shape,
+    isACell,
     ground,
     minWidth,
     maxWidth,
@@ -617,6 +629,9 @@ class RenderIconButtonPressFace extends RenderShiftedBox
     ground: _spec.ground,
     fill: _spec.ink.fill,
   );
+
+  @override
+  ShapeBorder? get pressedShape => _spec.isACell ? null : _spec.shape;
 
   /// The state layer painted right now — for tests.
   @visibleForTesting

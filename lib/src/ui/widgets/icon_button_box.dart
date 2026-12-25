@@ -36,6 +36,12 @@ abstract interface class AppIconButtonMetrics {
   /// and the colours alone turn over. ↩️From 08-28 a strip's ON was the
   /// glyph's ink, as it still is everywhere else.
   bool get fillsWhenOn;
+
+  /// Whether the button is a CELL of a column whose cells meet, one a drag
+  /// sweeps down: pressed on the whole of its box, and not on the circle it
+  /// shows ([PressFace.pressedShape]). A rail's button is one whatever its
+  /// size says ([RailGlyphButton]).
+  bool get isACell;
 }
 
 /// A box the parent already promised — the rails' 20–22px slots and the
@@ -53,6 +59,7 @@ class AppIconButtonBox implements AppIconButtonMetrics {
     required double width,
     required this.height,
     required this.iconSize,
+    this.isACell = false,
   }) : minWidth = width,
        maxWidth = width;
 
@@ -64,6 +71,9 @@ class AppIconButtonBox implements AppIconButtonMetrics {
   final double height;
   @override
   final double iconSize;
+
+  @override
+  final bool isACell;
 
   @override
   bool get parentOwnsBox => true;
@@ -124,6 +134,9 @@ enum AppIconButtonSize implements AppIconButtonMetrics {
   final double iconSize;
   @override
   final bool fillsWhenOn;
+
+  @override
+  bool get isACell => false;
 
   @override
   bool get parentOwnsBox => false;

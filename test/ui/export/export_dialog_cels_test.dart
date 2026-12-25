@@ -1008,6 +1008,21 @@ void main() {
     expect(celCount(tester), AppText.strings.exWrittenCount(4));
   });
 
+  // The switches over a row's blocks meet as a rail's eyes do, and are swept
+  // as they are ([AppIconButtonMetrics.isACell]).
+  testWidgets('a block\'s switch is pressed to the corner of its cell', (
+    tester,
+  ) async {
+    final session = celsSession();
+    await pumpCels(tester, session);
+    final first = tester.celsBoardOutput('a', 'f1');
+    await tester.ensureVisible(first);
+    await tester.pump();
+    await tester.tapAt(tester.getRect(first).topLeft + const Offset(1, 1));
+    await tester.pump();
+    expect(tester.celsBoardBlocksOf('a'), [('1', false), ('2', true)]);
+  });
+
   testWidgets('🚨a sweep over the blocks of a row left out turns each it '
       'crosses on: the first puts the row in, and the next leaves it in', (
     tester,

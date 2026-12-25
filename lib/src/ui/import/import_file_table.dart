@@ -1171,6 +1171,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
           width: ImportFileTable.switchWidth,
           height: metrics.lineHeight,
           iconSize: 14,
+          isACell: true,
         ),
         onChanged: widget.enabled && !switched.locked && switchRows != null
             ? (bool on) => switchRows(targets, on)

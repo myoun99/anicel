@@ -127,9 +127,15 @@ void main() {
   Finder switchOf(String file) =>
       find.byKey(ValueKey<String>('import-switch-${pathOf(file)}'));
 
-  /// A mouse pressed on [from] and dragged to [to], in steps.
-  Future<void> drag(WidgetTester tester, Finder from, Finder to) async {
-    final start = tester.getCenter(from);
+  /// A mouse pressed on [from] — [off] its middle — and dragged to [to], in
+  /// steps.
+  Future<void> drag(
+    WidgetTester tester,
+    Finder from,
+    Finder to, {
+    Offset off = Offset.zero,
+  }) async {
+    final start = tester.getCenter(from) + off;
     final end = Offset(start.dx, tester.getCenter(to).dy);
     final mouse = await tester.startGesture(
       start,
@@ -266,16 +272,30 @@ void main() {
     );
   });
 
-  testWidgets('the row\'s switch is swept the same way', (tester) async {
-    final table = await pumpTable(tester);
+  // Its cells meet as a rail's eyes do: from the middle of one, and from a
+  // corner of its cell, off the circle it shows
+  // ([AppIconButtonMetrics.isACell]).
+  for (final corner in [false, true]) {
+    testWidgets('the row\'s switch is swept the same way, from '
+        '${corner ? 'a corner of its cell' : 'its middle'}', (tester) async {
+      final table = await pumpTable(tester);
+      final cell = tester.getSize(switchOf('b.png'));
 
-    await drag(tester, switchOf('b.png'), switchOf('d.png'));
+      await drag(
+        tester,
+        switchOf('b.png'),
+        switchOf('d.png'),
+        off: corner
+            ? const Offset(1, 1) - cell.center(Offset.zero)
+            : Offset.zero,
+      );
 
-    expect(
-      [for (final file in files) table.on[pathOf(file)]],
-      [true, false, false, false],
-    );
-  });
+      expect(
+        [for (final file in files) table.on[pathOf(file)]],
+        [true, false, false, false],
+      );
+    });
+  }
 
   testWidgets('⛔a drag from a CHOICE cell neither selects nor sweeps — it '
       'is the control\'s', (tester) async {

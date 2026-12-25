@@ -6,6 +6,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/boolean_dot.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
 import 'package:anicel/src/ui/widgets/lifting_button.dart';
 import 'package:anicel/src/ui/widgets/press_face.dart';
@@ -279,6 +280,57 @@ void main() {
           expect(pressed, 1);
         });
       }
+    }
+  });
+
+  // ⛔The user was asked of the canvas's and the bars' small buttons (F-750 ②
+  // -Q3), never of a rail's: its cells meet, and a sweep down them starts
+  // wherever the hand comes down (관제 2026-12-26, the broad check).
+  group('🚨a cell of a column whose cells meet is pressed on the whole of it, '
+      'and lit on its circle —', () {
+    const box = AppIconButtonBox(width: 20, height: 26, iconSize: 14);
+    Widget railButton(AppIconButtonMetrics size, VoidCallback press) =>
+        RailGlyphButton(
+          name: 'the cell',
+          tooltip: '',
+          glyph: const RailIconGlyph(Icons.visibility),
+          size: size,
+          onPressed: press,
+        );
+    final cells = <String, Widget Function(VoidCallback press)>{
+      'a rail\'s button': (press) => railButton(box, press),
+      'a rail\'s button of a named size': (press) =>
+          railButton(AppIconButtonSize.bar, press),
+      'a swept list\'s switch': (press) => BooleanDotButton(
+        keyValue: 'the cell',
+        tooltip: '',
+        value: true,
+        size: const AppIconButtonBox(
+          width: 20,
+          height: 26,
+          iconSize: 12,
+          isACell: true,
+        ),
+        onChanged: (_) => press(),
+      ),
+    };
+    for (final MapEntry(key: name, value: cell) in cells.entries) {
+      testWidgets(name, (tester) async {
+        var pressed = 0;
+        await pump(tester, child: cell(() => pressed += 1));
+        final face = faceOf(tester);
+        expect(face.debugStateLayer!.shape, isA<CircleBorder>());
+        final at = face.localToGlobal(Offset.zero) & face.size;
+        for (final corner in [
+          at.topLeft + const Offset(0.5, 0.5),
+          at.topRight + const Offset(-0.5, 0.5),
+          at.bottomLeft + const Offset(0.5, -0.5),
+          at.bottomRight + const Offset(-0.5, -0.5),
+        ]) {
+          await tester.tapAt(corner);
+        }
+        expect(pressed, 4);
+      });
     }
   });
 

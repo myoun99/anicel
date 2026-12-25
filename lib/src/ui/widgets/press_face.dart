@@ -257,9 +257,9 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
     }
   }
 
-  /// It is pressed on the shape [stateLayer] fills — what one sees and what
-  /// one presses cannot come apart — and on its whole box where it lays
-  /// none.
+  /// The shape it is pressed on, where that is not its whole box: an icon
+  /// button's — the one [stateLayer] fills, so what one sees and what one
+  /// presses cannot come apart.
   ///
   /// 🗣️유저 2026-12-25: 「버튼 자체를 인식 자체를 원으로」 · 「눌리는자리도
   /// 원으로 하라고」 — every icon button's, large and small. The corners of
@@ -268,10 +268,20 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   /// them (F-748, zoom presses swallowed on an iPad); 「씹힌다는건 렉걸려서
   /// 동작이 매끄럽게 바로되지 않는단거지 눌리는범위 얘기가아니야. 그런건
   /// 건들지마」.
+  ///
+  /// ⛔Not a CELL's of a column whose cells meet — a rail's button and its
+  /// plates, a swept list's switch ([AppIconButtonMetrics.isACell]): the
+  /// user was asked of the canvas's and the bars' small buttons, never of
+  /// those. ↩️They were pressed on their shape too from 069f048fab till
+  /// 12-26, and a sweep down the eyes that began between two of the circles
+  /// began nothing (관제, the broad check).
+  @protected
+  ShapeBorder? get pressedShape => null;
+
   @override
   bool holdsPress(Offset position) =>
       size.contains(position) &&
-      (stateLayer?.shape.getOuterPath(Offset.zero & size).contains(position) ??
+      (pressedShape?.getOuterPath(Offset.zero & size).contains(position) ??
           true);
 
   @override

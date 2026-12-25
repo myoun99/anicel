@@ -149,15 +149,11 @@ void main() {
       expect(tester.getRect(main_).bottomLeft, slot.bottomLeft);
       expect(tester.getRect(sub).bottomRight, slot.bottomRight);
 
-      // A pixel inside the slot's sides and its foot, off the discs and the
-      // round of a plate's corners: held, not let go — a rail row's button
-      // acts on the press.
-      final quarter = slot.size / 2;
+      // A pixel inside each corner of the slot's foot, off the discs: held,
+      // not let go — a rail row's button acts on the press.
       for (final (at, of) in [
-        (slot.bottomLeft + Offset(1, -quarter.height / 2), 'main'),
-        (slot.bottomLeft + Offset(quarter.width / 2, -1), 'main'),
-        (slot.bottomRight + Offset(-1, -quarter.height / 2), 'sub'),
-        (slot.bottomRight + Offset(-quarter.width / 2, -1), 'sub'),
+        (slot.bottomLeft + const Offset(1, -1), 'main'),
+        (slot.bottomRight + const Offset(-1, -1), 'sub'),
       ]) {
         final hand = await tester.startGesture(at);
         expect(heard, ['$of a']);

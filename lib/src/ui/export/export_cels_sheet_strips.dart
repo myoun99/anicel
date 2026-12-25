@@ -124,6 +124,7 @@ class ExportCelsSheetSwitches extends StatelessWidget {
             width: cell.width,
             height: cell.height - (hairline?.dimensions.vertical ?? 0),
             iconSize: 12,
+            isACell: true,
           ),
           onChanged: switched == null ? null : (_) => switched(sheet),
         ),
