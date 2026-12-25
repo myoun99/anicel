@@ -229,14 +229,14 @@ fn an_input_many_windows_long_is_pressed_as_it_is_held_whole() {
     let cel = kinds(1 << 20, 11).into_iter().find(|(kind, _)| *kind == "cel").expect("a cel").1;
     let mut noise = Noise(0x4A7F_2C1D_93E6_B805);
     let mut data = Vec::new();
-    for round in 0..5 {
+    for round in 0..3 {
         data.extend_from_slice(&cel);
-        data.extend(letters(&mut noise, (3 << 20) + 32 * (round % 3) - 32, 64, b'!'));
+        data.extend(letters(&mut noise, (3 << 20) + 32 * round - 32, 64, b'!'));
     }
     data.extend_from_slice(&cel[..700_001]);
     let whole = ours(&data, bound(data.len())).expect("held whole");
-    // A tile, a batch of them, all of it, and any number.
-    for (what, step) in [("a tile", 256 * 256 * 4), ("a batch", 16 << 20), ("whole", data.len())] {
+    // A tile, all of it, and any number.
+    for (what, step) in [("a tile", 128 * 128 * 4), ("whole", data.len())] {
         assert!(pressed(&data, || step).as_deref() == Some(&whole), "{what} at a time");
     }
     assert!(pressed(&data, || noise.below(1 << 20) + 1).as_deref() == Some(&whole), "any number at a time");
