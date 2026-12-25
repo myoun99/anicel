@@ -17,9 +17,11 @@ description: >
 inputs:
   answered-by:
     description: >-
-      A workflow whose green run on a commit with this commit's files has
-      already given this step's answer (apple-engine-tests.yml), so it is not
-      asked again. Empty: always run. The job needs `actions: read`.
+      A workflow whose green run on this commit's files has already given
+      this step's answer (apple-engine-tests.yml; ci.yml for the Linux
+      build), so it is not asked again. Empty: always run. The job needs
+      `actions: read`, and `pull-requests: read` for a workflow that runs
+      on pull requests.
     required: false
     default: ''
 
@@ -43,13 +45,31 @@ runs:
         # tree is what is compared, not the commit, so a bundle merged
         # without a change counts too. Anything this cannot read — no such
         # run, the API not answering — runs the tests, as before.
+        #
+        # A PULL REQUEST'S RUN TESTED THE MERGE, NOT ITS HEAD (관제 12-25,
+        # card linux-builds-engine-tests-outgrew-their-limit): GitHub checks
+        # out the head merged into its base, so where the base held something
+        # the head did not, the green is for other files than the head's. The
+        # run is listed by its head all the same. So the merge's files are
+        # asked for too — merge_commit_sha, the test merge while the pull
+        # request is open and the merge itself after.
         if [ -n "$ANSWERED_BY" ]; then
           tree=$(git rev-parse 'HEAD^{tree}')
-          for sha in $(gh run list --repo "$GITHUB_REPOSITORY" \
+          has_these_files() {
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$1" \
+              --jq .tree.sha 2>/dev/null)" = "$tree" ]
+          }
+          for run in $(gh run list --repo "$GITHUB_REPOSITORY" \
               --workflow "$ANSWERED_BY" --status success --limit 30 \
-              --json headSha --jq '.[].headSha' 2>/dev/null | sort -u); do
-            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$sha" \
-              --jq .tree.sha 2>/dev/null)" = "$tree" ] || continue
+              --json event,headSha --jq '.[] | .event + ":" + .headSha' \
+              2>/dev/null | sort -u); do
+            sha=${run#*:}
+            has_these_files "$sha" || continue
+            if [ "${run%%:*}" = pull_request ]; then
+              merge=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
+                --jq '.[0].merge_commit_sha // empty' 2>/dev/null) || continue
+              [ -n "$merge" ] && has_these_files "$merge" || continue
+            fi
             echo "engine tests: $ANSWERED_BY went green at $sha, whose files are this commit's (tree $tree) — not run again"
             exit 0
           done

@@ -54,22 +54,28 @@ case "$1 $2" in
     while read -r w s sha; do
       [ -z "$workflow" ] || [ "$w" = "$workflow" ] || continue
       [ -z "$status" ] || [ "$s" = "$status" ] || continue
-      echo "$sha"
+      if grep -q "^$sha " "$STUB/pulls"; then echo "pull_request:$sha"
+      else echo "push:$sha"; fi
     done < "$STUB/runs"
     ;;
+  "api "*/pulls) sha="${2%/pulls}"; sed -n "s/^${sha##*/} //p" "$STUB/pulls" ;;
   "api "*) sha="${2##*/}"; sed -n "s/^$sha //p" "$STUB/trees" ;;
 esac
 EOF
 chmod +x "$STUB/gh"
 
 runs() { # workflow outcome sha tree, …
-  rm -f "$STUB/runs" "$STUB/trees" "$STUB/calls" "$STUB/fail"
-  : > "$STUB/runs"; : > "$STUB/trees"
+  rm -f "$STUB/runs" "$STUB/trees" "$STUB/calls" "$STUB/fail" "$STUB/pulls"
+  : > "$STUB/runs"; : > "$STUB/trees"; : > "$STUB/pulls"
   while [ $# -gt 3 ]; do
     echo "$1 $2 $3" >> "$STUB/runs"
     echo "$3 $4" >> "$STUB/trees"
     shift 4
   done
+}
+pull() { # head merge tree-of-the-merge: that head's run is a pull request's
+  echo "$1 $2" >> "$STUB/pulls"
+  [ -z "$2" ] || echo "$2 $3" >> "$STUB/trees"
 }
 E=apple-engine-tests.yml
 run() { # answered-by; sets OUT, ERR, CODE
@@ -108,6 +114,29 @@ run $E
 [ "$CODE" -eq 3 ] || say_fail "a failed run: exit $CODE ($OUT)"
 case "$ERR" in *"the selector ran"*) ;; *) say_fail "a failed run on these files skipped the engine tests";; esac
 
+# A pull request's run tested its head merged into its base. Where the merge
+# holds the head's files and no others, that is these files.
+runs ci.yml success bbb2 "$TREE"
+pull bbb2 fff6 "$TREE"
+run ci.yml
+[ "$CODE" -eq 0 ] || say_fail "a pull request's green: exit $CODE ($ERR)"
+case "$OUT" in *"went green at bbb2"*"not run again"*) ;; *) say_fail "a pull request's green said: $OUT";; esac
+
+# Where the base held something more, what went green is other files than the
+# head's, though the run is listed by the head: they run.
+runs ci.yml success bbb2 "$TREE"
+pull bbb2 fff6 merged-tree
+run ci.yml
+[ "$CODE" -eq 3 ] || say_fail "a merge with more in it: exit $CODE ($OUT)"
+case "$ERR" in *"the selector ran"*) ;; *) say_fail "a merge that holds more than the head skipped the engine tests";; esac
+
+# A pull request GitHub made no merge of tells nothing of what was tested.
+runs ci.yml success bbb2 "$TREE"
+pull bbb2 "" ""
+run ci.yml
+[ "$CODE" -eq 3 ] || say_fail "no merge: exit $CODE ($OUT)"
+case "$ERR" in *"the selector ran"*) ;; *) say_fail "a pull request with no merge skipped the engine tests";; esac
+
 # GitHub not answering is no answer: the tests run.
 runs $E success bbb2 "$TREE"
 : > "$STUB/fail"
@@ -121,5 +150,5 @@ run ""
 [ "$CODE" -eq 3 ] || say_fail "none named: exit $CODE"
 [ -f "$STUB/calls" ] && say_fail "none named, and gh was asked: $(cat "$STUB/calls")"
 
-[ $fail -eq 0 ] && echo "ALL OK (same files · other files · another workflow · a failed run · no answer · none named)"
+[ $fail -eq 0 ] && echo "ALL OK (same files · other files · another workflow · a failed run · a pull request's merge, the same · more in it · none · no answer · none named)"
 exit $fail
