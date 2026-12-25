@@ -318,13 +318,29 @@ class ExportCelGroupPlan {
   /// whether its files are written, and never whether they are there.
   ///
   /// ⛔Not among [sheets]: what lays the files — the run, the AE script's
-  /// comps, the cuts the window lists — asks nothing of a row the rules
-  /// leave out. Read a cut at a time, as the list shows one: made as it is
-  /// read.
+  /// comps — asks nothing of a row the rules leave out. Read a cut at a
+  /// time, as the list shows one: made as it is read.
   Iterable<ExportCelSheet> leftOutOf(CutId cut) =>
       _leftOut[cut]?.call() ?? const [];
 
   final Map<CutId, Iterable<ExportCelSheet> Function()> _leftOut;
+
+  /// The cuts the list can show: every one with a file in it, a drawing's
+  /// or a document's, whether or not its row's switch is on
+  /// ([leftOutOf]).
+  ///
+  /// 🔎F-415 (검증 2026-11-16 ②): a 겸용 pair with nothing drawn yet, under
+  /// the project scope, listed no drawing, so the list stood on the cut the
+  /// window opened on — and the pair's timesheets, listed in the cut the
+  /// export walks the pair from, stood in no row. A document is a file the
+  /// list shows as a drawing is. F-751: and a cut whose every row was off
+  /// was no cut of the list, with no way there to switch one on.
+  late final Set<CutId> listedCuts = {
+    for (final sheet in sheets) sheet.cut.id,
+    for (final document in documents) document.listedIn.id,
+    for (final cut in _leftOut.keys)
+      if (leftOutOf(cut).isNotEmpty) cut,
+  };
 
   /// Every file of the documents the export writes beside the cels — each
   /// cut's timesheet, its cut envelope — in the order the walk meets them:

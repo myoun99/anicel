@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/export_overrides.dart';
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -48,11 +49,11 @@ void main() {
   const first = CutId('c1');
   const second = CutId('c2');
 
-  Layer drawing(String id) => Layer(
+  Layer drawing(String id, {bool drawn = true}) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
     frames: [
-      Frame(id: FrameId('$id-f1'), duration: 1, name: '1'),
+      if (drawn) Frame(id: FrameId('$id-f1'), duration: 1, name: '1'),
     ],
     mark: const LayerMark(process: LayerProcess.key),
     isVisible: true,
@@ -65,14 +66,19 @@ void main() {
     duration: 2,
     canvasSize: const CanvasSize(width: 8, height: 8),
     layers: [
-      for (final layer in layers) drawing(layer),
+      for (final layer in layers) drawing(layer, drawn: layer != 'bare'),
       createCameraLayer(cutId: id),
     ],
   );
 
-  /// Two cuts that share no layer: 001 draws A and B, 002 draws D and E.
-  EditorSessionManager twoCuts() => inkEveryCel(EditorSessionManager(
+  /// Two cuts that share no layer: 001 draws A and B, 002 draws D and E —
+  /// or [seconds]. The hand did [overrides] to them.
+  EditorSessionManager twoCuts({
+    List<String> seconds = const ['d', 'e'],
+    ExportProjectOverrides? overrides,
+  }) => inkEveryCel(EditorSessionManager(
     initialProject: Project(
+      exportOverrides: overrides,
       id: const ProjectId('project'),
       name: 'Project',
       cameraSize: const CanvasSize(width: 32, height: 18),
@@ -83,7 +89,7 @@ void main() {
           name: 'Track',
           cuts: [
             cutOf(first, '001', ['a', 'b']),
-            cutOf(second, '002', ['d', 'e']),
+            cutOf(second, '002', seconds),
           ],
         ),
       ],
@@ -279,6 +285,72 @@ void main() {
 
     expect(listedIds(tester), const ['e', 'd', 'document-timesheet']);
     expect(tester.celsBoardBlocksOf('document-timesheet'), [('002', true)]);
+  });
+
+  testWidgets('🗣️a cut whose every row is off is a cut to pick, its drawings '
+      'there and off (F-751, 유저 2026-12-25: 「행이 off인상태로 셀출력탭 켜면, '
+      '블록들이 비어있어서 … 등장해있게」)', (tester) async {
+    final session = twoCuts();
+    addTearDown(session.dispose);
+    await pumpCels(tester, session, scope: ExportScopeKind.project);
+    await pick(tester, second);
+
+    await switchStackLine(tester, 'd');
+    await switchStackLine(tester, 'e');
+
+    expect(stoodCut(tester), '002', reason: 'the list stays where it stood');
+    expect(listedIds(tester), const ['e', 'd']);
+    for (final row in ['e', 'd']) {
+      expect(tester.celsBoardSwitchState(row), BooleanMix.off);
+      expect(tester.celsBoardBlocksOf(row), [('1', false)]);
+    }
+
+    await pick(tester, first);
+    await pick(tester, second);
+    expect(stoodCut(tester), '002');
+    await tester.pressInCelsBoard(tester.celsBoardSwitch('d'));
+    expect(tester.celsBoardBlocksOf('d'), [('1', true)]);
+    expect(tester.celsBoardBlocksOf('e'), [('1', false)]);
+  });
+
+  testWidgets('a cut with nothing drawn at all is no cut to pick', (
+    tester,
+  ) async {
+    final session = twoCuts(seconds: const ['bare']);
+    addTearDown(session.dispose);
+    await pumpCels(tester, session, scope: ExportScopeKind.project);
+    expect(
+      [
+        for (final folder in tester.celsBoard.folderColumns.single.folders)
+          folder.name,
+      ],
+      ['001'],
+    );
+  });
+
+  testWidgets('a row with nothing drawn, switched on, is on for what is '
+      'drawn on it later', (tester) async {
+    const bare = LayerId('bare');
+    final session = twoCuts(
+      seconds: const ['bare', 'e'],
+      overrides: ExportProjectOverrides(
+        celsCutDeltas: {
+          second: ExportCelsCutDelta(offRows: {bare}),
+        },
+      ),
+    );
+    addTearDown(session.dispose);
+    await pumpCels(tester, session, scope: ExportScopeKind.project);
+    await pick(tester, second);
+    expect(tester.celsBoardBlocksOf('bare'), isEmpty, reason: 'the premise');
+
+    await tester.pressInCelsBoard(tester.celsBoardSwitch('bare'));
+
+    expect(
+      session.repository.requireProject().exportOverrides.deltaFor(second),
+      isNull,
+      reason: 'its row is off no longer, and the rules say the rest',
+    );
   });
 
   testWidgets('under the cut scope the button is there, shut, naming the '
