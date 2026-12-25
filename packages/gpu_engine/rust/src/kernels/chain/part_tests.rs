@@ -17,6 +17,7 @@ use crate::kernels::effects::blur::extreme::{ExtremeWay, Extremes};
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::blur::line::LinePass;
+use crate::kernels::effects::blur::median::Median;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::{Edge, Hands, TileRect};
 use crate::kernels::effects::{
@@ -178,6 +179,12 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
             decal(near),
             Op::Mosaic(Mosaic { paper: PAPER, blocks: [5, 200], alone: true }),
             extremes(Edge::Repeat, PAPER),
+        ]),
+        ("a median".into(), vec![Op::Median(Median { paper: PAPER, reach: 5, with_alpha: true })]),
+        ("a wide one between two others".into(), vec![
+            decal(near),
+            Op::Median(Median { paper: PAPER, reach: 140, with_alpha: false }),
+            decal(near),
         ]),
         ("laws round a pixel, one after another".into(), round_a_pixel().map(Op::Colour).into()),
         ("a move between two others".into(), vec![decal(near), Op::Colour(moved()), decal(near)]),

@@ -352,7 +352,7 @@ void main() {
           'add-effect-mask',
         ],
         'fx-category-matte': ['add-effect-simpleChoker'],
-        'fx-category-noiseAndGrain': ['add-effect-noise'],
+        'fx-category-noiseAndGrain': ['add-effect-median', 'add-effect-noise'],
         'fx-category-perspective': ['add-effect-dropShadow'],
         'fx-category-stylize': [
           'add-effect-colorEmboss',

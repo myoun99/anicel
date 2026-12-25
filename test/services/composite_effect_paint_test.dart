@@ -2180,6 +2180,31 @@ void main() {
     expect(blocks(paper).past(ui.Rect.zero), ui.Rect.zero);
   });
 
+  test('a Median is a step that takes a change as far as its square reaches '
+      '— none, of one pixel alone', () {
+    const paper = ui.Rect.fromLTWH(10, 20, 100, 50);
+    CompositeEffectPlan middle(Map<String, double> lanes) =>
+        resolveCompositeEffectPlan([
+          fx(EffectKind.median, lanes),
+        ], paper: paper);
+    final plan = middle({'medianRadius': 6.6, 'operateOnAlpha': 1});
+    final lead = plan.preSteps.single.lead! as MedianEffect;
+    expect((lead.reach, lead.onAlpha, lead.paper), (7, true, paper));
+    expect(
+      plan.past(const ui.Rect.fromLTRB(30, 21, 40, 22)),
+      const ui.Rect.fromLTRB(23, 14, 47, 29),
+    );
+    expect(plan.past(ui.Rect.zero), ui.Rect.zero);
+    expect(middle({'medianRadius': 0.4}).preSteps, isEmpty);
+    final kept = middle({'medianRadius': 1}).preSteps.single.lead!;
+    expect((kept as MedianEffect).onAlpha, isFalse);
+    expect(
+      EffectKind.median.parameters.first.maximum,
+      255,
+      reason: 'as far as the engine counts (median.rs, FARTHEST)',
+    );
+  });
+
   group('A pattern', () {
     const paper = CanvasSize(width: 256, height: 256);
     const onPaper = ui.Rect.fromLTWH(0, 0, 256, 256);

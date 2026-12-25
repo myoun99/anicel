@@ -287,6 +287,12 @@ final class _MosaicPart extends _PaintPart {
   const _MosaicPart();
 }
 
+/// A median: a step of its own, its squares cut at the paper's edge
+/// ([MedianEffect]).
+final class _MedianPart extends _PaintPart {
+  const _MedianPart();
+}
+
 /// What reads each pixel from another place, by where on the paper it lies: a
 /// step of its own ([MovedEffect]) — no [law] where it is asked with no
 /// paper, by a reader that does no spatial work and skips it.
@@ -491,6 +497,10 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.findEdges => _edgesPart(effect),
     EffectKind.minimax => _minimaxPart(effect),
     EffectKind.mosaic => const _MosaicPart(),
+    EffectKind.median =>
+      effect.parameter('medianRadius').round() == 0
+          ? const _NoPart()
+          : const _MedianPart(),
     EffectKind.bulge ||
     EffectKind.ripple ||
     EffectKind.spherize ||
@@ -2167,12 +2177,14 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
       case _StepPart() ||
           _PaperEdgePart() ||
           _MosaicPart() ||
+          _MedianPart() ||
           _MovedPart() ||
           _PluginPart():
         assert(
           false,
-          'A shaded effect, a blur on the paper, a mosaic, a move and a '
-          'plugin are steps of their own — see resolveCompositeEffectPlan.',
+          'A shaded effect, a blur on the paper, a mosaic, a median, a move '
+          'and a plugin are steps of their own — see '
+          'resolveCompositeEffectPlan.',
         );
       case _NoPart():
         break;
@@ -2509,6 +2521,32 @@ final class MosaicEffect extends EffectStepLead {
   bool get drawsAnywhere => false;
 }
 
+/// fx Median: each colour, and the alpha where it runs on it, the middle one
+/// of the square [reach] pixels about its pixel — one on the [paper]
+/// counting none past it (median.rs).
+///
+/// Tukey's running median, of every pixel's straight colour — of an even
+/// many the upper middle, so no colour is made that the picture has not.
+/// What is clear has no colour, and counts for none: the ink's edge keeps
+/// the ink's.
+final class MedianEffect extends EffectStepLead {
+  const MedianEffect(this.effect, {required this.paper});
+
+  final ResolvedLayerEffect effect;
+  final ui.Rect paper;
+
+  int get reach => effect.parameter('medianRadius').round();
+
+  /// Whether the alpha is made as the colours are, or kept.
+  bool get onAlpha => effect.flag('operateOnAlpha');
+
+  @override
+  ui.Rect past(ui.Rect drawn) => drawn.inflate(reach.toDouble());
+
+  @override
+  bool get drawsAnywhere => false;
+}
+
 /// What the fx list has under Distort: each pixel read from another place, as
 /// [law] says (`Colour::Moved`).
 final class MovedEffect extends EffectStepLead {
@@ -2764,6 +2802,7 @@ CompositeEffectPlan resolveCompositeEffectPlan(
           paper: paper,
         ),
         _MosaicPart() => MosaicEffect(effect, paper: paper),
+        _MedianPart() => MedianEffect(effect, paper: paper),
         _MovedPart(:final law?, :final laid, :final over) => MovedEffect(
           effect,
           law,

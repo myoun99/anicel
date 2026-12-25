@@ -1457,6 +1457,17 @@ external int planChainMosaic(
 );
 
 @Native<
+  Int32 Function(Pointer<Planned>, Uint32, Pointer<Int32>, Uint32, Uint32)
+>(symbol: 'gpu_engine_plan_chain_median')
+external int planChainMedian(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Int32> paper,
+  int reach,
+  int withAlpha,
+);
+
+@Native<
   Int32 Function(
     Pointer<Planned>,
     Uint32,

@@ -87,6 +87,7 @@ use crate::kernels::effects::blur::mix::{Laying, MixPass};
 use crate::kernels::effects::blur::boxed::{BoxBlur, Boxes};
 use crate::kernels::effects::blur::extreme::{ExtremeBlur, Extremes};
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
+use crate::kernels::effects::blur::median::{Median, Medians};
 use crate::kernels::effects::blur::mosaic::{Mosaic, Mosaics};
 use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
 use crate::kernels::shared::room;
@@ -119,6 +120,8 @@ pub(crate) enum Op<'a> {
     Extremes(Extremes),
     /// fx Mosaic, its blocks counted from its paper.
     Mosaic(Mosaic),
+    /// fx Median, its square cut at its paper's edge.
+    Median(Median),
     /// fx Directional or Radial Blur's passes over `plate`, reading past it
     /// as `edge` has it.
     Line { plate: [i32; 4], edge: Edge, passes: Vec<LinePass> },
@@ -349,7 +352,7 @@ impl<'a> Op<'a> {
     /// Whether it takes its pixels unrounded from the op before it and
     /// hands them on so to the op after it, where that one does too
     /// ([`Hands::Plane`]): fx Gaussian Blur, Fast Box Blur, Minimax, Mosaic,
-    /// Directional or Radial Blur and Camera Lens Blur, whose passes read
+    /// Median, Directional or Radial Blur and Camera Lens Blur, whose passes read
     /// and put through held.wgsl, a
     /// colour, whose pass does ([`ColourPass`]) — a matrix's where it meets
     /// such an op —, a mix and every other that lays, which read what was
@@ -371,6 +374,7 @@ impl<'a> Op<'a> {
                 | Op::Boxes(_)
                 | Op::Extremes(_)
                 | Op::Mosaic(_)
+                | Op::Median(_)
                 | Op::Line { .. }
                 | Op::Lens { .. }
                 | Op::Colour(_)
@@ -449,6 +453,7 @@ pub(crate) struct Chain {
     boxes: BoxBlur,
     extremes: ExtremeBlur,
     mosaics: Mosaics,
+    medians: Medians,
     line: LineBlur,
     lens: LensBlur,
     colour: ColourPass,
@@ -472,6 +477,7 @@ impl Chain {
             let boxes = at_once.begins(|| BoxBlur::new(engine));
             let extremes = at_once.begins(|| ExtremeBlur::new(engine));
             let mosaics = at_once.begins(|| Mosaics::new(engine));
+            let medians = at_once.begins(|| Medians::new(engine));
             let line = at_once.begins(|| LineBlur::new(engine));
             let lens = at_once.begins(|| LensBlur::new(engine));
             let colour = at_once.begins(|| ColourPass::new(engine));
@@ -482,6 +488,7 @@ impl Chain {
                 boxes: boxes.made(),
                 extremes: extremes.made(),
                 mosaics: mosaics.made(),
+                medians: medians.made(),
                 line: line.made(),
                 lens: lens.made(),
                 colour: colour.made(),
@@ -675,6 +682,7 @@ impl Chain {
             Op::Boxes(blur) => self.boxes.run(engine, (tiles, rect, hands), blur),
             Op::Extremes(blur) => self.extremes.run(engine, (tiles, rect, hands), blur),
             Op::Mosaic(mosaic) => self.mosaics.run(engine, (tiles, rect, hands), mosaic),
+            Op::Median(median) => self.medians.run(engine, (tiles, rect, hands), median),
             Op::Line { plate, edge, passes } => {
                 self.line.run(engine, (tiles, rect, hands), (*plate, *edge), passes)
             }

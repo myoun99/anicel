@@ -97,6 +97,7 @@ void main() {
     'a directional blur': (EffectKind.directionalBlur, {'blurLength': 9}),
     'a radial blur': (EffectKind.radialBlur, {'amount': 12}),
     'a camera lens blur': (EffectKind.cameraLensBlur, {'blurRadius': 5}),
+    'a median': (EffectKind.median, {'medianRadius': 3}),
     'a colour': (
       EffectKind.brightnessContrast,
       {'brightness': 10, 'contrast': 10},

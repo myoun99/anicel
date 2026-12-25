@@ -3133,6 +3133,38 @@ enum EffectKind {
     category: EffectCategory.matte,
   ),
 
+  /// Median: each colour of a pixel the middle one of the square about it,
+  /// Radius pixels either way (`MedianEffect`) — its alpha kept, or made so
+  /// too with Operate On Alpha Channel. Its names and ranges are AE's.
+  median(
+    'median',
+    label: 'Median',
+    parameters: [
+      EffectParameterSpec(
+        id: 'medianRadius',
+        label: 'Radius',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec.flag(
+        id: 'operateOnAlpha',
+        label: 'Operate On Alpha Channel',
+      ),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'medianRadius',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.noiseAndGrain,
+  ),
+
   /// AE's Noise: each pixel's colour thrown up or down by a number of its
   /// own, half of Amount of Noise at the most each way and no farther than
   /// black or white — each channel by one of its own with Use Color Noise
@@ -4210,7 +4242,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
     spherize || twirl || waveWarp => true,
-    noise || simpleChoker || dropShadow || glow => true,
+    median || noise || simpleChoker || dropShadow || glow => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
     lumaKey || colorKey => true,
     // A mask's own Opacity is how much of the row its shape shows, AE's
@@ -4242,7 +4274,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || twirl || waveWarp => false,
-    noise || simpleChoker || dropShadow || glow => false,
+    median || noise || simpleChoker || dropShadow || glow => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,
     tritone || lumaKey || unmult => false,
     colorKey || celNumber || mask || layerColor => false,
