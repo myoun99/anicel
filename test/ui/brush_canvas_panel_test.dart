@@ -1144,20 +1144,23 @@ void main() {
       expect(over.dy, closeTo(band + (transport.top - 6 - band) / 2, 0.5));
     });
 
-    testWidgets('left, beside a rail in a narrow window: what the bar reaches '
-        'on the top and the bottom edge stands aside from it', (tester) async {
-      await fitWith(
-        tester,
-        barOn(CanvasEdge.left, const Size(28, 600)),
-        width: 260,
-      );
-      final bar = at(tester, 'canvas-edge-pill');
-      final pill = at(tester, 'canvas-view-pill');
-      expect(pill.left, greaterThanOrEqualTo(bar.right + 6 - 0.01));
-      expect(pill.right, lessThanOrEqualTo(260 - 6 + 0.01));
-      final scroll = at(tester, 'canvas-panbar-horizontal');
-      expect(scroll.overlaps(bar), isFalse);
-    });
+    for (final edge in const [CanvasEdge.left, CanvasEdge.right]) {
+      testWidgets('${edge.name}, in a narrow window: what the bar reaches on '
+          'the top and the bottom edge stands aside from it', (tester) async {
+        await fitWith(
+          tester,
+          barOn(edge, const Size(28, 600)),
+          width: 260,
+        );
+        final bar = at(tester, 'canvas-edge-pill');
+        final pill = at(tester, 'canvas-view-pill');
+        expect(pill.inflate(6 - 0.01).overlaps(bar), isFalse);
+        expect(pill.left, greaterThanOrEqualTo(6 - 0.01));
+        expect(pill.right, lessThanOrEqualTo(260 - 6 + 0.01));
+        final scroll = at(tester, 'canvas-panbar-horizontal');
+        expect(scroll.overlaps(bar), isFalse);
+      });
+    }
   });
 
   testWidgets('🗣️playback\'s fit — the frame an owner hands a view nobody '
