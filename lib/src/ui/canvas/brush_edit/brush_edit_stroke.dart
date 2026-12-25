@@ -12,6 +12,11 @@ class _BrushEditStroke {
 
   final _InteractiveBrushEditCanvasViewState _state;
 
+  /// The pen's line bent between points far apart (F-749): made at
+  /// pointer-down where the switch is on ([MeasurementMode.bentStrokes]),
+  /// none otherwise, and fed AFTER the lock.
+  StrokeBends? _bends;
+
   /// A stroke begins under [event]: the pointer is ours, the settings are
   /// the tool's (or the eraser's on a mapped tail), the stabiliser, the
   /// snap session, the symmetry, the dynamics and the ground mixer are
@@ -357,6 +362,12 @@ class _BrushEditStroke {
       start: (position: at, readings: _readings),
       at: startedAt,
     );
+    _bends = MeasurementMode.bentStrokes.value
+        ? StrokeBends(
+            start: (position: at, readings: _readings),
+            zoom: _state.widget.viewport.zoom,
+          )
+        : null;
   }
 
   /// What the pen reads now.
@@ -584,14 +595,30 @@ class _BrushEditStroke {
   void advanceStrokeThroughGuides(CanvasPoint canvasPosition) {
     final lock = _state._strokeLock;
     if (lock == null) {
-      advanceStrokeTo(canvasPosition);
+      drawTo(canvasPosition);
       return;
     }
     for (final locked in lock.follow(
       canvasPosition,
       shift: _state._press.constrainHeld,
     )) {
-      advanceStrokeTo(locked);
+      drawTo(locked);
+    }
+  }
+
+  /// The pen's line goes on to [canvasPosition], where it is steadied and
+  /// locked already: straight — or bent the way the hand turns, where the
+  /// two points stand far apart and it is asked for ([StrokeBends]). All of
+  /// it now, either way: the line ends where the pen is.
+  void drawTo(CanvasPoint canvasPosition) {
+    final bends = _bends;
+    if (bends == null) {
+      advanceStrokeTo(canvasPosition);
+      return;
+    }
+    final way = bends.to((position: canvasPosition, readings: _readings));
+    for (final point in way) {
+      paintReading(point.readings, () => advanceStrokeTo(point.position));
     }
   }
 
@@ -900,6 +927,7 @@ class _BrushEditStroke {
     // The reservoir is per stroke: a new stroke starts with a clean brush.
     _state._groundMixer = null;
     _state._stabilizer = null;
+    _bends = null;
     _state._drawn = null;
     _state._collectedDabs.clear();
     _state._pendingOverlayDabs.clear();

@@ -386,6 +386,19 @@ class _Head extends StatelessWidget {
                 icon: const Icon(Icons.science_outlined),
               ),
             ),
+            // And whether a quick stroke is bent between its points (유저
+            // 2026-12-25, F-749).
+            ValueListenableBuilder<bool>(
+              valueListenable: MeasurementMode.bentStrokes,
+              builder: (context, bent, _) => AppIconButton(
+                keyValue: 'debug-window-bent-strokes',
+                tooltip: 'Bend Quick Strokes',
+                size: AppIconButtonSize.micro,
+                isSelected: bent,
+                onPressed: () => MeasurementMode.bentStrokes.value = !bent,
+                icon: const Icon(Icons.gesture),
+              ),
+            ),
             // And whether a stroke's steps are seen beneath the window (유저
             // 2026-12-22, 「마스터엔 별도로 착지시키거나 가능한가. pc에서 그거로
             // 사용하게」): the one of them kept between runs.

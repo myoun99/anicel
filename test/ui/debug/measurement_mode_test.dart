@@ -59,6 +59,29 @@ void main() {
     expect(MeasurementMode.tentWindow.value, isFalse);
   });
 
+  // 유저 2026-12-25 (F-749): the bend is chosen by drawing with it and
+  // without — off till thrown, and off again after a reset.
+  testWidgets('a quick stroke is bent only once the head throws it', (
+    tester,
+  ) async {
+    expect(MeasurementMode.bentStrokes.value, isFalse);
+    MeasurementMode.debugWindow.value = true;
+    await tester.pumpWidget(const AnicelApp());
+    await tester.pump();
+    final button = find.byKey(
+      const ValueKey<String>('debug-window-bent-strokes'),
+    );
+    await tester.tap(button);
+    await tester.pump();
+    expect(MeasurementMode.bentStrokes.value, isTrue);
+    await tester.tap(button);
+    await tester.pump();
+    expect(MeasurementMode.bentStrokes.value, isFalse);
+    MeasurementMode.bentStrokes.value = true;
+    MeasurementMode.reset();
+    expect(MeasurementMode.bentStrokes.value, isFalse);
+  });
+
   // On from the start since 1.0.2, for who meets a trouble of it to turn off
   // — through the app's settings, which keep it between runs, beside whatever
   // else they hold.

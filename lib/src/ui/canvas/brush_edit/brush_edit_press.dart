@@ -457,7 +457,7 @@ class _BrushEditPress {
     final lock = _state._strokeLock;
     if (lock != null) {
       for (final locked in lock.finish()) {
-        _state._stroke.advanceStrokeTo(locked);
+        _state._stroke.drawTo(locked);
       }
     }
     // The whole line is down now, and it is laid again where its 後補正
