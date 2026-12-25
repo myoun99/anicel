@@ -9,11 +9,11 @@
 //! the road memory pressure takes too, a cooling's.
 
 use super::{BLOCK_HEADER, Frame};
-use crate::compress_bound;
 
-/// The room a block is written into: its own size twice and a page. A block
-/// that codes to more than its size is stored whatever room it had, so past
-/// this the room changes nothing.
+/// The room a block is written into: its own size twice and a page. One that
+/// codes to its size or more is stored whatever room it had, so past this
+/// the room changes nothing of the frame — [`super::compress`]'s blocks have
+/// all that is left of its destination.
 const fn block_room(block_size: usize) -> usize {
     BLOCK_HEADER + 2 * block_size + 4096
 }
@@ -31,10 +31,6 @@ pub struct Press {
     /// The frame, as far as it is written and not taken ([`Press::take`]).
     written: Vec<u8>,
     room: Vec<u8>,
-    /// What `compress` would have left of a destination of
-    /// `compress_bound`: a block is given no more, so that one near the end
-    /// is stored here where it is stored there.
-    left: usize,
 }
 
 impl Press {
@@ -50,7 +46,7 @@ impl Press {
         let mut room = vec![0; block_room(frame.block_size)];
         let header = frame.header(&mut room)?;
         let written = room[..header].to_vec();
-        Some(Press { frame, kept, most, to_come: size, written, room, left: compress_bound(size) - header })
+        Some(Press { frame, kept, most, to_come: size, written, room })
     }
 
     /// The next bytes of the input: how many of the frame are written and
@@ -73,10 +69,8 @@ impl Press {
     /// Every block that has come whole, written.
     fn write(&mut self) -> Option<()> {
         while let Some(range) = self.frame.next().filter(|range| range.end <= self.kept.len()) {
-            let room = self.room.len().min(self.left);
-            let size = self.frame.block(&mut self.room[..room], &self.kept, range)?;
+            let size = self.frame.block(&mut self.room, &self.kept, range)?;
             self.written.extend_from_slice(&self.room[..size]);
-            self.left -= size;
         }
         Some(())
     }

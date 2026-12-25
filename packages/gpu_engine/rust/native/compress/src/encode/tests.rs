@@ -49,8 +49,8 @@ fn same_frame(answers: &mut Answers, data: &[u8], what: &str) {
     assert!(back == data, "{what}: the input back");
     let mut noise = Noise(data.len() as u64 | 1);
     let mut pieces = || noise.below([64, 5000, 300_000][noise.0 as usize % 3]) + 1;
-    // ⛔Mutation: a block read before it is whole, or what it may reach let
-    // go — and a block given room `compress` had not.
+    // ⛔Mutation: a block read before it is whole, what it may reach let go,
+    // or a block given no more room than its size.
     assert!(pressed(data, &mut pieces).as_deref() == Some(&mine), "{what}: the same come in pieces");
     answers.add(mine.len() as i64, &mine);
 }
