@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart' show IterableExtension;
+
 import '../../models/cut.dart';
 import '../../models/export_overrides.dart';
 import '../../models/export_spec.dart';
@@ -33,7 +35,10 @@ class ExportCelsListing {
   /// The list's rows: the cut's file rows ([layerRows]), and under them the
   /// documents the plan lists for it ([documentRows]).
   List<ExportCelsBoardRow> rows(ExportCelGroupPlan plan) => [
-    ...layerRows(plan.sheets.where((sheet) => sheet.cut.id == cut.id)),
+    ...layerRows(
+      plan.sheets.where((sheet) => sheet.cut.id == cut.id),
+      leftOut: plan.leftOutOf(cut.id),
+    ),
     ...documentRows(
       plan.documents.where((sheet) => sheet.listedIn.id == cut.id),
     ),
@@ -58,40 +63,41 @@ class ExportCelsListing {
 
   /// The cut's FILE rows, top to bottom as the timeline draws the stack: a
   /// row a stack ([exportCelsHeadsAStack]), its files the drawings the plan
-  /// files on its bundle's axis ([sheets]) — none while the stack holds no
-  /// picture, and the row is there all the same, switched off — but for a
-  /// base that wears no label the colour label leaves out ([_listsEmpty]).
+  /// files on its bundle's axis ([sheets]) — or, while the files hold no
+  /// picture of the stack, the ones it would write ([leftOut]), the row
+  /// switched off — but for a base that wears no label the colour label
+  /// leaves out ([_listsLeftOut]).
   ///
   /// 🗣️(유저 2026-10-09): 「블록 없어도 그냥 행 보이게하는게 좋을거같단
   /// 생각들었어 … 그냥 말없이 출력행에서 안보이면 별로라. 보이더라도
   /// 다른거처럼 이름 흐리게 이런거 동일하게」. ↩️The consult first left a row
   /// with no file to write out of the list (「안보이게 해도 된다고생각」), and
-  /// took it back within the hour.
-  List<ExportCelsLayerRow> layerRows(Iterable<ExportCelSheet> sheets) {
+  /// took it back within the hour. ↩️Such a row had no block till it was
+  /// switched on once (F-751).
+  List<ExportCelsLayerRow> layerRows(
+    Iterable<ExportCelSheet> sheets, {
+    required Iterable<ExportCelSheet> leftOut,
+  }) {
     final layers = cut.layers;
-    final byBase = <LayerId, List<ExportCelSheet>>{};
-    for (final sheet in sheets) {
-      (byBase[exportCelsStackOf(sheet.row, layers)] ??= []).add(sheet);
-    }
+    Map<LayerId, List<ExportCelSheet>> byBase(Iterable<ExportCelSheet> sheets) =>
+        sheets.groupListsBy((sheet) => exportCelsStackOf(sheet.row, layers));
+    final held = byBase(sheets);
+    final wouldBe = byBase(leftOut);
     return [
       for (final layer in horizontalLayerDisplayOrder(layers))
-        if (exportCelsHeadsAStack(layer, layers, spec))
-          if (byBase[layer.id] case final files?)
+        if (exportCelsHeadsAStack(layer, layers, spec) &&
+            (held.containsKey(layer.id) || _listsLeftOut(layer)))
+          if (held[layer.id] ?? wouldBe[layer.id] ?? const [] case final files)
             ExportCelsLayerRow(
               layer: layer,
               state: exportRowState(files),
               sheets: files,
-            )
-          else if (_listsEmpty(layer))
-            ExportCelsLayerRow(
-              layer: layer,
-              state: BooleanMix.off,
-              sheets: const [],
+              leftOut: !held.containsKey(layer.id),
             ),
     ];
   }
 
-  /// Whether the base [layer], with no file, is a row of the list: not
+  /// Whether the base [layer], with no file held, is a row of the list: not
   /// where it wears no label and the colour label leaves it out
   /// ([exportCelsLabelAdmits]) — under 「라벨 없음」 it is the label's own.
   ///
@@ -103,7 +109,7 @@ class ExportCelsListing {
   /// 다른필터행있어도됨」), and a row with a file is a row whatever its base
   /// wears (Q2 「지금대로」: the file keeps its base's name). ↩️A row with no
   /// label stood in every label's list.
-  bool _listsEmpty(Layer layer) =>
+  bool _listsLeftOut(Layer layer) =>
       !layer.mark.isNone ||
       exportCelsLabelAdmits(
         layer,
@@ -183,6 +189,29 @@ ExportProjectOverrides exportRowSwitched(
         );
 }
 
+/// [delta] — what the hand did to the cut of [row] — with the row's stack
+/// put into the cut's files where they hold nothing of it
+/// ([ExportCelsBoardRow.leftOut]), or nothing that can be a file: its base
+/// in, as its blocks showed it — kept as the hand's answer only where it is
+/// not the [rules]' — and its own switch [off] or on. A row that was left
+/// out is a row switched off from there, and its switch and its blocks' are
+/// turned by the one law ([exportRowSwitched] · [exportFileSwitched]).
+ExportCelsCutDelta exportRowPutIn(
+  ExportCelsCutDelta delta,
+  ExportCelsBoardRow row, {
+  required ExportCelsSelection rules,
+  required bool off,
+}) {
+  final holdsSome = !row.leftOut && row.sheets.any((file) => file.planned);
+  if (row is! ExportCelsLayerRow || holdsSome) {
+    return delta;
+  }
+  final base = row.layer;
+  return delta
+      .withLayerOverride(base.id, rules.includes(base) ? null : true)
+      .withRowOff(base.id, off);
+}
+
 /// [overrides] with the block of [file], one of the [files] of its row,
 /// turned off — or back on.
 ///
@@ -256,8 +285,8 @@ class ExportCelsStanding {
   final int place;
 
   /// The row of [rows] stood on: [row] while the list shows it, the first
-  /// row that holds a drawing otherwise — the first row in a list with no
-  /// drawing at all, and null in an empty one.
+  /// row whose drawings the files hold otherwise — the first row in a list
+  /// with none at all, and null in an empty one.
   ///
   /// 🗣️유저 2026-10-08: 「그림 자체가 존재안하는 레이어는 서있는것도
   /// 불가능한데, 서있을수는 있게하고」 — a row with no file is stood on like
@@ -269,7 +298,7 @@ class ExportCelsStanding {
       if (each.idValue == row) {
         return each;
       }
-      if (drawn == null && each.sheets.isNotEmpty) {
+      if (drawn == null && !each.leftOut && each.sheets.isNotEmpty) {
         drawn = each;
       }
     }

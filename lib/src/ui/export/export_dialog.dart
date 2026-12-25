@@ -836,7 +836,7 @@ class ExportDialogState extends State<ExportDialog> {
       ],
       onSwitched: _isExporting
           ? null
-          : (layer, on) => _toggleCelRows(cut, [layer], on),
+          : (layer, on) => _toggleCelRow(cut, layer, on),
       onAxisPicked: switch (row) {
         final ExportCelsLayerRow stack when !_isExporting =>
           (layer) => _pickCelAxis(cut, stack, layer),
@@ -847,7 +847,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// [layer] picked to number the cels of the stack [row] is — kept as the
   /// hand's answer only where it is not the rules'
-  /// ([exportCelsAxisByTheRules]), as a row's switch is ([_toggleCelRows]).
+  /// ([exportCelsAxisByTheRules]), as a row's switch is ([_toggleCelRow]).
   void _pickCelAxis(Cut cut, ExportCelsLayerRow row, Layer layer) {
     final base = row.layer;
     final ruled = exportCelsAxisByTheRules(
@@ -885,7 +885,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// [layer] put into [cut]'s film, or taken out — kept as the hand's
   /// answer only where it is not the rules', as a row of the cels is
-  /// ([_toggleCelRows]).
+  /// ([_toggleCelRow]).
   void _toggleFilmLayer(Cut cut, Layer layer, bool include) {
     final rule = exportFilmLayersOf(cut: cut, spec: _celsSpec);
     _editCelDelta(
@@ -897,25 +897,40 @@ class ExportDialogState extends State<ExportDialog> {
     );
   }
 
-  /// A row's switch ([exportRowSwitched]). On a row whose stack holds no
-  /// picture there is no file to turn: its BASE is put back in, and its
-  /// files come with it (ⓑ, 유저 2026-10-09: 「가」) — the row on, if it had
-  /// been switched off while it held some.
-  void _switchCelRow(Cut cut, ExportCelsBoardRow row, bool on) {
-    if (row.sheets.any((sheet) => sheet.planned)) {
-      _editCelOverrides(
+  /// A row's switch ([exportRowSwitched]). On one the files hold nothing of,
+  /// its BASE is put back in first ([exportRowPutIn] — ⓑ, 유저 2026-10-09:
+  /// 「가」), the row's own switch on with it.
+  void _switchCelRow(Cut cut, ExportCelsBoardRow row, bool on) =>
+      _editCelRow(
+        cut,
+        row,
+        off: !on,
         (overrides) => exportRowSwitched(overrides, row.sheets, on: on),
       );
-      return;
-    }
-    if (on && row is ExportCelsLayerRow) {
-      final base = row.layer.id;
-      _editCelDelta(cut.id, (delta) => delta.withRowOff(base, false));
-      _toggleCelRows(cut, [
-        for (final layer in cut.layers)
-          if (layer.id == base) layer,
-      ], true);
-    }
+
+  /// Rewrites what the hand did to [row] of [cut] — put into the files
+  /// first where they hold nothing of it, its own switch [off] or on
+  /// ([exportRowPutIn]).
+  void _editCelRow(
+    Cut cut,
+    ExportCelsBoardRow row,
+    ExportProjectOverrides Function(ExportProjectOverrides overrides) edit, {
+    required bool off,
+  }) {
+    final rules = _celsSelectionOf(cut, withDelta: false);
+    _editCelOverrides(
+      (overrides) => edit(
+        overrides.withCelsDelta(
+          cut.id,
+          exportRowPutIn(
+            overrides.deltaFor(cut.id) ?? ExportCelsCutDelta(),
+            row,
+            rules: rules,
+            off: off,
+          ),
+        ),
+      ),
+    );
   }
 
   /// Moves where the Cels list stands, and shows it.
@@ -976,7 +991,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// pointer is (유저 2026-10-06: 「나갈 수 없는 그림은 작동하려하면 이유
   /// 띄우자」). ↩️The block's own press, till F-688 gave it the switch over
   /// it.
-  void _switchCelSheet(ExportCelsBoardRow row, ExportListSheet sheet) {
+  void _switchCelSheet(ExportCelsBoardRow built, ExportListSheet sheet) {
     final refused = sheet.refused;
     if (refused != null) {
       final strings = AppText.strings;
@@ -987,7 +1002,14 @@ class ExportDialogState extends State<ExportDialog> {
       });
       return;
     }
-    _editCelOverrides(
+    // The row as it stands now, as [sheet] is ([_celSheetNow]): a sweep's
+    // first block has put it in by its second.
+    final (plan: _, :cut, :rows, standing: _) = _celsList();
+    final row = rows.firstWhere((row) => row.idValue == built.idValue);
+    _editCelRow(
+      cut,
+      row,
+      off: true,
       (overrides) => exportFileSwitched(
         overrides,
         row.sheets,
@@ -5300,23 +5322,20 @@ class ExportDialogState extends State<ExportDialog> {
     _settleStanding();
   }
 
-  /// Turns [rows] of [cut] on or off — storing null where the wish equals
+  /// Turns [row] of [cut] on or off — storing null where the wish equals
   /// the rule's outcome, so the delta stays exactly the hand exceptions
-  /// (Reset = clear, a filter press re-applies the rule). A line of the
-  /// attach column ([ExportCelsStack]), and the base a row with no file
-  /// puts back ([_switchCelRow]). ↩️A list row's switch, and a folder's
-  /// (every row under it at once).
-  void _toggleCelRows(Cut cut, Iterable<Layer> rows, bool include) {
+  /// (Reset = clear, a filter press re-applies the rule): a line of the
+  /// attach column ([ExportCelsStack]). ↩️A list row's switch, and a
+  /// folder's (every row under it at once).
+  void _toggleCelRow(Cut cut, Layer row, bool include) {
     final rule = _celsSelectionOf(cut, withDelta: false);
-    _editCelDelta(cut.id, (delta) {
-      for (final row in rows) {
-        delta = delta.withLayerOverride(
-          row.id,
-          include == rule.includes(row) ? null : include,
-        );
-      }
-      return delta;
-    });
+    _editCelDelta(
+      cut.id,
+      (delta) => delta.withLayerOverride(
+        row.id,
+        include == rule.includes(row) ? null : include,
+      ),
+    );
   }
 
   /// A filter press — the label, its take, 기준 · 어태치 · 시트만 — drops the

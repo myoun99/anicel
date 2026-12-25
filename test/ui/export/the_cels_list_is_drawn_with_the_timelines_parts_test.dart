@@ -413,8 +413,8 @@ void main() {
   });
 
   testWidgets('a drawing whose file is not written is HOLLOW: no paper, the '
-      'block\'s outline, its name unbolded — turned off by hand or refused '
-      'alike', (tester) async {
+      'block\'s outline, its name unbolded — turned off by hand, refused or '
+      'in a row left out alike', (tester) async {
     await pumpBoard(
       tester,
       delta: ExportCelsCutDelta().withCelSkipped((
@@ -428,8 +428,12 @@ void main() {
       ('3', true),
     ]);
     expect(tester.celsBoardBlocksOf('n'), [('1', true), ('2', false)]);
-    expect(tester.celsBoardBlocksOf('l'), isEmpty, reason: 'it holds none');
-    for (final (rowId, frameId) in [('b', 'b-2'), ('n', 'n-2')]) {
+    expect(tester.celsBoardBlocksOf('l'), [('1', false)]);
+    for (final (rowId, frameId) in [
+      ('b', 'b-2'),
+      ('n', 'n-2'),
+      ('l', 'l-1'),
+    ]) {
       final paper = paperOf(tester, rowId, frameId);
       expect(paper.color, isNull, reason: '$rowId $frameId');
       expect(
@@ -483,7 +487,7 @@ void main() {
   });
 
   testWidgets('a press on a block shows that drawing, on its switch turns '
-      'it; on a name, its row\'s — a row with no file too — and nothing '
+      'it; on a name, its row\'s — a row left out too — and nothing '
       'takes a press while an export runs', (tester) async {
     await pumpBoard(tester);
     await tester.tap(tester.celsBoardBlock('b', 'b-3'));

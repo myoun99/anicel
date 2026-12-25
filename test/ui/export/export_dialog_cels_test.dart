@@ -355,9 +355,9 @@ void main() {
     // the same, off (유저 2026-10-09: 「블록 없어도 그냥 행 보이게」).
     expect(tester.celsBoardSwitchState('b'), BooleanMix.off);
 
-    // One block a drawing: A's two, bright — and none on B.
+    // One block a drawing: A's two, bright — and B's, hollow (F-751).
     expect(tester.celsBoardBlocksOf('a'), [('1', true), ('2', true)]);
-    expect(tester.celsBoardBlocksOf('b'), isEmpty);
+    expect(tester.celsBoardBlocksOf('b'), [('1', false)]);
     expect(tester.celsBoardBlocksOf('c'), [('1', true)]);
 
     // A ×2 + C + D; the paper row is applied, not counted.
@@ -972,7 +972,7 @@ void main() {
     expect(seat('a'), findsNothing, reason: 'a line the files do not hold');
   });
 
-  testWidgets('🚨every line switched off: the row stays, off with no file, '
+  testWidgets('🚨every line switched off: the row stays, off with its blocks, '
       'and is still stood on — its switch puts the base back', (
     tester,
   ) async {
@@ -987,7 +987,7 @@ void main() {
     expect(tester.celsStackLines, [('a-color', false), ('a', false)]);
     expect(tester.celsBoardRowIds, contains('a'));
     expect(tester.celsBoardSwitchState('a'), BooleanMix.off);
-    expect(tester.celsBoardBlocksOf('a'), isEmpty);
+    expect(tester.celsBoardBlocksOf('a'), [('1', false), ('2', false)]);
     expect('${tester.celsBoard.standing}', 'a');
     expect(celCount(tester), AppText.strings.exWrittenCount(2));
 
@@ -1001,11 +1001,36 @@ void main() {
     // files come back written.
     await tapKey(tester, 'export-cels-switch-a');
     await tester.pressCelsStackSwitch('a');
-    expect(tester.celsBoardBlocksOf('a'), isEmpty);
+    expect(tester.celsBoardBlocksOf('a'), [('1', false), ('2', false)]);
     expect(deltaOf(session)?.offRows, {const LayerId('a')});
     await tapKey(tester, 'export-cels-switch-a');
     expect(tester.celsBoardSwitchState('a'), BooleanMix.on);
     expect(celCount(tester), AppText.strings.exWrittenCount(4));
+  });
+
+  testWidgets('🚨a sweep over the blocks of a row left out turns each it '
+      'crosses on: the first puts the row in, and the next leaves it in', (
+    tester,
+  ) async {
+    final session = celsSession();
+    await pumpCels(tester, session);
+    await standOn(tester, 'a');
+    await tester.pressCelsStackSwitch('a-color');
+    await tester.pressCelsStackSwitch('a');
+    expect(tester.celsBoardBlocksOf('a'), [('1', false), ('2', false)]);
+
+    // A quick hand: the press and the step onto the next in one frame, the
+    // board's rows still the ones it was built with.
+    await tester.ensureVisible(tester.celsBoardOutput('a', 'f1'));
+    await tester.pump();
+    final gesture = await tester.startGesture(
+      tester.getCenter(tester.celsBoardOutput('a', 'f1')),
+    );
+    await gesture.moveTo(tester.getCenter(tester.celsBoardOutput('a', 'f2')));
+    await gesture.up();
+    await tester.pump();
+    expect(tester.celsBoardBlocksOf('a'), [('1', true), ('2', true)]);
+    expect(tester.celsBoardSwitchState('a'), BooleanMix.on);
   });
 
   testWidgets('🗣️a block wears the drawing\'s switch: turned off it stays '
@@ -1223,7 +1248,7 @@ void main() {
 
   testWidgets('the drawing shown is turned off: it stays shown, among what '
       'is written, and turned back on it still is (F-688-Q1) — and on a row '
-      'that holds no file, nothing is', (tester) async {
+      'that is off, its first is', (tester) async {
     await pumpCels(tester, celsSession());
 
     await standOn(tester, 'a');
@@ -1233,11 +1258,11 @@ void main() {
     await switchBlock(tester, 'a', 'f1');
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
 
-    // B's stack holds no picture: stood on, the preview has nothing to show
-    // — its attach column is where a picture is put back.
+    // The files hold no picture of B's stack: stood on, the preview shows
+    // what they would (F-751) — its attach column is where it is put back.
     await standOn(tester, 'b');
     expect('${tester.celsBoard.standing}', 'b');
-    expect(tester.exportPreviewDocument, isNull);
+    expect(tester.exportPreviewLine, 'B1.png · 1 / 1');
     expect(tester.celsStackLines, [('b', false)]);
   });
 
@@ -1514,6 +1539,8 @@ void main() {
     await tester.settleExportPreview();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('layer-mark-option-none')));
+    await tester.pump();
+    await tester.settleExportPreview();
     await tester.pumpAndSettle();
     expect(state.debugSpecs.cels.label, LayerMark.none);
     expect(

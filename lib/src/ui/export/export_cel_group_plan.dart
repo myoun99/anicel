@@ -297,7 +297,9 @@ class ExportCelGroupPlan {
     required this.sheets,
     this.documents = const [],
     this.writesSheetInk = false,
-  }) : cels = [
+    Map<CutId, Iterable<ExportCelSheet> Function()> leftOut = const {},
+  }) : _leftOut = leftOut,
+       cels = [
         for (final sheet in sheets)
           if (sheet.planned) sheet.look,
       ];
@@ -305,6 +307,24 @@ class ExportCelGroupPlan {
   /// Every drawing of every listed row, in the order the walk meets them —
   /// what the window lists.
   final List<ExportCelSheet> sheets;
+
+  /// The drawings of the stacks of [cut] the files hold no picture of: what
+  /// each would write with its row switched on — its base's cels — every
+  /// one of them off.
+  ///
+  /// 🗣️F-751 (유저 2026-12-25): 「셀출력시 행이 off인상태로 셀출력탭 켜면,
+  /// 블록들이 비어있어서 그 행 한번 on해야 등장하는데, 등장해있게
+  /// 할수있나? 이상한 규칙 두지않고 규칙 통일해서」 — a row's switch says
+  /// whether its files are written, and never whether they are there.
+  ///
+  /// ⛔Not among [sheets]: what lays the files — the run, the AE script's
+  /// comps, the cuts the window lists — asks nothing of a row the rules
+  /// leave out. Read a cut at a time, as the list shows one: made as it is
+  /// read.
+  Iterable<ExportCelSheet> leftOutOf(CutId cut) =>
+      _leftOut[cut]?.call() ?? const [];
+
+  final Map<CutId, Iterable<ExportCelSheet> Function()> _leftOut;
 
   /// Every file of the documents the export writes beside the cels — each
   /// cut's timesheet, its cut envelope — in the order the walk meets them:
@@ -444,14 +464,17 @@ int celGroupFirstExposure(ExportCelGroupTask task) =>
 
 /// One cut as this export run sees it: the cut itself, the name its files
 /// carry (a 겸용 group's joined name), the run's namer, what the hand did
-/// to this cut and which of its cels show anything ([CelDrawn]). They
-/// travel together because every step of the walk needs them.
+/// to this cut and which of its cels show anything ([CelDrawn]) — and
+/// whether the walk is of the stacks the files hold no picture of
+/// ([ExportCelGroupPlan.leftOutOf]). They travel together because every step
+/// of the walk needs them.
 typedef _CutRun = ({
   Cut cut,
   String cutName,
   _NamingRun run,
   ExportCelsCutDelta? delta,
   CelDrawn drawn,
+  bool ofLeftOut,
 });
 
 /// Whether [row]'s cel [cel] in [cut] holds a picture — the timeline's own
@@ -509,9 +532,10 @@ typedef _CelBundle = ({
 });
 
 /// The bundle the selection makes of every listed base's stack, in stack
-/// order — none of a stack it keeps no picture of. A base of a kind the
-/// export does not write is not listed, so it is not here
-/// ([exportCelsListsRow]).
+/// order: of the stacks it keeps a picture of — or, on a walk of the ones
+/// left out ([_CutRun]'s `ofLeftOut`), of the others, each the bundle it is
+/// with its base put back in. A base of a kind the export does not write is
+/// not listed, so it is not here ([exportCelsListsRow]).
 Iterable<_CelBundle> _celBundlesOf(
   _CutRun cut,
   ExportCelsSelection selection,
@@ -523,10 +547,11 @@ Iterable<_CelBundle> _celBundlesOf(
     if (!exportCelsHeadsAStack(base, layers, cut.run.spec)) {
       continue;
     }
-    final pictures = exportCelsStackPictures(cut.cut, base, selectedIds);
-    if (pictures.isEmpty) {
+    final held = exportCelsStackPictures(cut.cut, base, selectedIds);
+    if (held.isEmpty != cut.ofLeftOut) {
       continue;
     }
+    final pictures = held.isEmpty ? [base] : held;
     yield _bundleOf(
       cut.cut,
       (
@@ -1003,6 +1028,7 @@ ExportCelGroupTask _cel(
     celName: listed.celName,
     fileName: fileName,
     skipped:
+        cut.ofLeftOut ||
         held(delta?.skippedCels) ||
         (delta?.offRows.contains(
               exportCelsStackOf(listed.row, cut.cut.layers),
@@ -1214,7 +1240,7 @@ ExportCelGroupPlan buildExportCelGroupPlan({
   int Function(Cut cut)? sheetPagesOf,
   StrengthWords? strengthWords,
 }) {
-  final run = (
+  _NamingRun naming() => (
     project: project,
     spec: spec,
     namer: ExportCelFileNamer(
@@ -1223,8 +1249,10 @@ ExportCelGroupPlan buildExportCelGroupPlan({
     ),
     strengthWords: strengthWords,
   );
+  final run = naming();
   final projectScope = spec.scope == ExportScopeKind.project;
   final sheets = <ExportCelSheet>[];
+  final leftOut = <CutId, Iterable<ExportCelSheet> Function()>{};
   final documents = <ExportDocumentSheet>[];
   for (final cut in exportCutsInScope(
     project: project,
@@ -1241,20 +1269,27 @@ ExportCelGroupPlan buildExportCelGroupPlan({
       spec: spec,
       delta: delta,
     );
-    final entry = (
+    _CutRun entryOf(_NamingRun run, {required bool ofLeftOut}) => (
       cut: cut,
       cutName: celGroupCutName(project, cut),
       run: run,
       delta: delta,
       drawn: drawn,
+      ofLeftOut: ofLeftOut,
     );
+    final entry = entryOf(run, ofLeftOut: false);
     sheets.addAll(_celSheetsFor(entry, selection));
+    // A namer of its own at each reading: a file that is not written takes
+    // no name from one that is.
+    leftOut[cut.id] = () =>
+        _celSheetsFor(entryOf(naming(), ofLeftOut: true), selection);
     documents.addAll(
       _documentsOf(entry, overrides, sheetPagesOf ?? (cut) => 1),
     );
   }
   return ExportCelGroupPlan(
     sheets: sheets,
+    leftOut: leftOut,
     documents: documents,
     writesSheetInk: spec.writesSheetInk(fps: project.fps),
   );
