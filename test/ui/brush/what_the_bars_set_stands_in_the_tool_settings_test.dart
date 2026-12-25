@@ -37,6 +37,11 @@ void main() {
     ToolParameter.blend: blend,
   };
 
+  /// A brush in hand whose blend's eye is on: it starts off.
+  final held = BrushToolState.defaults.copyWith(
+    shown: {...BrushToolState.defaults.shown, BrushSettingsRow.blend},
+  );
+
   Future<ValueNotifier<BrushToolState>> pump(
     WidgetTester tester,
     BrushToolState start,
@@ -93,7 +98,7 @@ void main() {
   for (final tool in CanvasTool.values) {
     testWidgets('${tool.name}: a row for each value the bars set for it, and '
         'none for the rest', (tester) async {
-      final state = BrushToolState.defaults.copyWith(tool: tool);
+      final state = held.copyWith(tool: tool);
       final notifier = await pump(tester, state);
       for (final MapEntry(key: parameter, value: key) in rows.entries) {
         expect(
@@ -139,7 +144,7 @@ void main() {
     // word and is no choice any more.
     final notifier = await pump(
       tester,
-      BrushToolState.defaults.copyWith(blendMode: BrushBlendMode.erase),
+      held.copyWith(blendMode: BrushBlendMode.erase),
     );
     expect(blendButton(tester).enabled, isTrue);
     notifier.value = notifier.value.copyWith(tool: CanvasTool.eraser);
@@ -176,7 +181,7 @@ void main() {
 
   testWidgets('the size and the opacity of a brush end in their curves, and '
       'write their numbers with a unit', (tester) async {
-    await pump(tester, BrushToolState.defaults);
+    await pump(tester, held);
     for (final (key, target) in [
       (size, BrushPressureTarget.size),
       (opacity, BrushPressureTarget.opacity),
@@ -208,15 +213,21 @@ void main() {
     expect(find.byType(PressureCurveButton), findsNothing);
   });
 
-  testWidgets('a brush hides each by its eye, as any row of its', (
-    tester,
-  ) async {
+  testWidgets('a brush hides each by its eye, as any row of its — the blend '
+      'from the start, and no other tool its own', (tester) async {
     final notifier = await pump(tester, BrushToolState.defaults);
+    expect(find.byKey(blend), findsNothing);
+    notifier.value = notifier.value.copyWith(tool: CanvasTool.fill);
+    await tester.pump();
+    expect(find.byKey(blend), findsOneWidget, reason: 'a fill has no eyes');
+    notifier.value = held;
+    await tester.pump();
     for (final (row, key) in [
       (BrushSettingsRow.size, size),
       (BrushSettingsRow.opacity, opacity),
       (BrushSettingsRow.blend, blend),
     ]) {
+      expect(find.byKey(key), findsOneWidget, reason: row.name);
       notifier.value = notifier.value.copyWith(
         shown: {...notifier.value.shown}..remove(row),
       );
@@ -226,7 +237,7 @@ void main() {
   });
 
   testWidgets('🚨a row shows its own news and no one else\'s', (tester) async {
-    final notifier = await pump(tester, BrushToolState.defaults);
+    final notifier = await pump(tester, held);
     final kept = {
       for (final key in rows.values) key: tester.widget(find.byKey(key)),
     };

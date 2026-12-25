@@ -72,7 +72,13 @@ enum BrushSettingsRow {
   /// What a brush shows when nothing says otherwise — a brush another
   /// app's file brought, or one whose own file names none: the three the
   /// user named for every brush (I-141 — 손떨림 보정 적용 · 손떨림 보정 ·
-  /// 안티앨리어스), and what the brush's bars set ([_joinedShown]).
+  /// 안티앨리어스), the size and the opacity ([_joinedShown]).
+  ///
+  /// ⛔Not the blend (유저 2026-12-25, card
+  /// a-brush-shows-its-blend-only-where-it-is-turned): a brush shows it as
+  /// Clip Studio's own do from the start, where it is a setting that kind of
+  /// brush is turned by (`_shownByGroup`), and any other once its eye is
+  /// turned on. ↩️It showed for every brush for a day, in no build.
   static const Set<BrushSettingsRow> shownByDefault = {
     ..._joinedShown,
     antiAlias,
@@ -80,12 +86,11 @@ enum BrushSettingsRow {
     stabilizer,
   };
 
-  /// The rows that joined after a release had written what brushes show:
-  /// the size and the opacity, with their curves, and the blend (유저
+  /// The rows that joined after a release had written what brushes show, and
+  /// show from the start: the size and the opacity, with their curves (유저
   /// 2026-12-24). A choice written before them says nothing of them, so
-  /// they show in it — and a brush that hides one says so
-  /// ([namesOf]).
-  static const Set<BrushSettingsRow> _joinedShown = {size, opacity, blend};
+  /// they show in it — and a brush that hides one says so ([namesOf]).
+  static const Set<BrushSettingsRow> _joinedShown = {size, opacity};
 
   /// [shown] as a brush's file writes it: the names of the rows, in the
   /// panel's order, and with a minus the ones of [_joinedShown] that are

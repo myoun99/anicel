@@ -54,7 +54,6 @@ void main() {
       expect(some.toJson()['shown'], [
         '-size',
         '-opacity',
-        '-blend',
         'flow',
         'spacing',
       ], reason: 'in order');
@@ -75,27 +74,23 @@ void main() {
       );
     });
 
-    // 유저 2026-12-24: the size and the opacity took their curves here, and
-    // the blend joined them — a release had written what brushes show by
-    // then, and a brush with no way to its curve is one that lost it.
-    test('🚨a choice written before the size, the opacity and the blend '
-        'were rows shows them, and what it chose', () {
+    // 유저 2026-12-24: the size and the opacity took their curves here — a
+    // release had written what brushes show by then, and a brush with no way
+    // to its curve is one that lost it.
+    test('🚨a choice written before the size and the opacity were rows shows '
+        'them, and what it chose — and no blend, which starts unseen', () {
       Set<BrushSettingsRow> read(List<String> names) => BrushSettings.fromJson({
         ...plain.toJson(),
         'shown': names,
       }).shown;
-      const joined = {
-        BrushSettingsRow.size,
-        BrushSettingsRow.opacity,
-        BrushSettingsRow.blend,
-      };
+      const joined = {BrushSettingsRow.size, BrushSettingsRow.opacity};
       expect(read(['flow', 'spacing']), {
         ...joined,
         BrushSettingsRow.flow,
         BrushSettingsRow.spacing,
       });
       expect(read([]), joined);
-      expect(read(['-opacity', 'flow']), {
+      expect(read(['-opacity', 'blend', 'flow']), {
         BrushSettingsRow.size,
         BrushSettingsRow.blend,
         BrushSettingsRow.flow,
@@ -173,7 +168,10 @@ void main() {
       for (final preset in defaultBrushPresets) {
         expect(
           preset.settings.shown,
-          containsAll(BrushSettingsRow.shownByDefault),
+          containsAll(
+            {...BrushSettingsRow.shownByDefault}
+              ..remove(BrushSettingsRow.opacity),
+          ),
           reason: preset.id.value,
         );
       }
@@ -204,6 +202,35 @@ void main() {
         reason: 'a group\'s own, not every group\'s',
       );
     });
+  });
+
+  // 🗣️유저 2026-12-25 (card a-brush-shows-its-blend-only-where-it-is-turned):
+  // the blend is seen from the start in no brush but the kinds Clip Studio
+  // shows it in — and the opacity in all but those it does not.
+  test('🚨a brush\'s blend starts unseen, but in the kinds turned by it — '
+      'and the opacity seen, but in the kinds that are not', () {
+    expect(plain.shown, contains(BrushSettingsRow.opacity));
+    expect(plain.shown, isNot(contains(BrushSettingsRow.blend)));
+    Set<String> showing(BrushSettingsRow row) => {
+      for (final group in defaultBrushGroups)
+        if (defaultBrushPresets
+            .where((preset) => preset.groupId == group.id)
+            .map((preset) => preset.settings.shown.contains(row))
+            .toSet()
+            .single)
+          group.name,
+    };
+    expect(showing(BrushSettingsRow.blend), {
+      'Watercolor',
+      'Airbrush',
+      'Texture',
+    });
+    final every = {for (final group in defaultBrushGroups) group.name};
+    expect(showing(BrushSettingsRow.size), every);
+    expect(
+      showing(BrushSettingsRow.opacity),
+      every.difference({'Oil', 'Airbrush', 'Blend'}),
+    );
   });
 
   group('the panel and the brush detail window', () {

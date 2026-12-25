@@ -263,14 +263,18 @@ Map<BrushDynamicsKey, BrushPressureCurve> _toothRow(double heaviest) => {
 };
 
 /// The built-ins as the library seeds them: each as made below, showing in
-/// the panel what its group's brushes show ([_shownByGroup]).
+/// the panel what its group's brushes show ([_shownByGroup] ·
+/// [_opacityUnseen]).
 final List<BrushPreset> defaultBrushPresets = List.unmodifiable(<BrushPreset>[
   for (final preset in _builtinsAsMade)
     preset.copyWith(
       settings: BrushSettings.fromShape(
         preset.settings.shape,
         shown: {
-          ...BrushSettingsRow.shownByDefault,
+          for (final row in BrushSettingsRow.shownByDefault)
+            if (row != BrushSettingsRow.opacity ||
+                !_opacityUnseen.contains(preset.groupId))
+              row,
           ...?_shownByGroup[preset.groupId],
         },
       ),
@@ -282,6 +286,14 @@ final List<BrushPreset> defaultBrushPresets = List.unmodifiable(<BrushPreset>[
 /// kind is turned by most. I-141: the user named the three every brush
 /// shows and left the rest of the first choice to me; a brush's own is
 /// changed in the brush detail window.
+///
+/// The blend, and the opacity ([_opacityUnseen]), are Clip Studio's own
+/// choice (유저 2026-12-25, card
+/// a-brush-shows-its-blend-only-where-it-is-turned): shown where more than
+/// half the brushes it ships of that kind show it. 🔬관제 read them off its
+/// factory tools (EditImageTool.todb) that day — the blend: watercolour
+/// 5/7, airbrush 5/5, its hatching and sand 9/9, and 0/6 of its pens, 0/2
+/// pencils, 0/4 pastels, 0/9 thick paints, 1/7 blends.
 final Map<BrushGroupId, Set<BrushSettingsRow>> _shownByGroup = {
   _basicGroup: {BrushSettingsRow.hardness},
   _pencilGroup: {BrushSettingsRow.textureDensity},
@@ -289,13 +301,27 @@ final Map<BrushGroupId, Set<BrushSettingsRow>> _shownByGroup = {
   _penGroup: {BrushSettingsRow.postCorrection},
   for (final group in [_watercolorGroup, _oilGroup, _blendGroup])
     group: {
+      if (group == _watercolorGroup) BrushSettingsRow.blend,
       BrushSettingsRow.paintAmount,
       BrushSettingsRow.paintDensity,
       BrushSettingsRow.colorStretch,
     },
-  _airbrushGroup: {BrushSettingsRow.flow},
+  _airbrushGroup: {BrushSettingsRow.blend, BrushSettingsRow.flow},
   for (final group in [_textureGroup, _decorationGroup])
-    group: {BrushSettingsRow.scatter, BrushSettingsRow.scatterCount},
+    group: {
+      if (group == _textureGroup) BrushSettingsRow.blend,
+      BrushSettingsRow.scatter,
+      BrushSettingsRow.scatterCount,
+    },
+};
+
+/// The groups whose brushes start with their opacity's eye off: Clip Studio
+/// shows it on 3 of its 9 thick paints, 1 of 5 airbrushes and 2 of 7 blends
+/// ([_shownByGroup]'s head).
+final Set<BrushGroupId> _opacityUnseen = {
+  _oilGroup,
+  _airbrushGroup,
+  _blendGroup,
 };
 
 /// The step of a brush that deals each dab a throw of its own
