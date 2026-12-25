@@ -222,15 +222,27 @@ void main() {
       isTrue,
       reason: '⛔premise: the save failed, and its copy is kept',
     );
-    for (var step = 0; step < 6; step += 1) {
-      await pen.moveBy(const Offset(4, 0));
-      await tester.pump(const Duration(seconds: 1));
-      expect(notice, findsNothing);
-    }
+    // Real time still to come: the telling follows the copy by a turn of
+    // its own. ⛔Mutation: told at once → it is up under the moving pen.
+    await lendBothClocks(
+      tester,
+      rounds: 80,
+      step: const Duration(milliseconds: 50),
+      everyFrame: () async {
+        await pen.moveBy(const Offset(1, 0));
+        expect(notice, findsNothing);
+      },
+    );
 
-    await tester.pump(HandAtRest.rest);
-    await tester.pumpAndSettle();
-    expect(notice, findsOneWidget);
+    expect(
+      await settleAsync(
+        tester,
+        () => notice.evaluate().isNotEmpty,
+        step: const Duration(milliseconds: 50),
+      ),
+      isTrue,
+      reason: 'the hand at rest, it is told',
+    );
     await pen.removePointer();
   });
 
