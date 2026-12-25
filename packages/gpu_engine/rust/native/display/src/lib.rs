@@ -28,8 +28,8 @@ const _CHECKOUT: Option<&str> = option_env!("QA_CHECKOUT");
 
 #[cfg(target_os = "android")]
 mod android;
-#[cfg(target_os = "ios")]
-mod ios;
+#[cfg(target_vendor = "apple")]
+mod apple;
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]
@@ -37,8 +37,8 @@ mod win;
 
 #[cfg(target_os = "android")]
 pub use android::{Beneath, Buffer, Fence, windows};
-#[cfg(target_os = "ios")]
-pub use ios::{Beneath, Buffer, Fence, windows};
+#[cfg(target_vendor = "apple")]
+pub use apple::{Beneath, Buffer, Fence, windows};
 #[cfg(windows)]
 pub use win::{Beneath, Over, Shown, app_window, shown_of};
 
