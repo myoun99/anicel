@@ -571,7 +571,7 @@ fn the_first_there_is_room_for_are_laid_by_what_stands_still() {
         let mut sets = drag.stack.sets(&plain());
         for set in &mut sets[..ROWS - 1] {
             set.rows = 1;
-            set.tiles.truncate(SIDE as usize);
+            set.tiles = set.tiles[..SIDE as usize].into();
         }
         let mut steps = rows();
         steps[ROWS] = dragged(ROWS - 1, k, NORMAL);
