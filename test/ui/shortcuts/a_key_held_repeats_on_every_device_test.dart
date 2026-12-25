@@ -120,6 +120,27 @@ void main() {
     expect(acts.length, 32, reason: 'let go, it repeats no more');
   });
 
+  // 🐛(card a-sweep-begun-in-a-stall-opens-the-rows-menu, 2026-12-25): what
+  // the hand did while the app stood still is heard after its clocks ring.
+  testWidgets('🎯a key let go while the app stood still repeats nothing — not '
+      'at its delay, nor once more on its way', (tester) async {
+    final acts = await pumpBound(tester);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
+    await tester.binding.delayed(_unsaid.delay * 1.02);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    await tester.pump();
+    expect(acts, [false]);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
+    await tester.pump(_unsaid.delay);
+    expect(acts, [false, false, true], reason: '⛔전제: it repeats');
+    await tester.binding.delayed(_unsaid.interval);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    await tester.pump();
+    expect(acts.length, 3);
+  });
+
   testWidgets('🎯the OS\'s repeats add nothing: held as long, a key repeats '
       'as often with them as without', (tester) async {
     final acts = await pumpBound(tester);

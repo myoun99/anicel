@@ -46,6 +46,7 @@ import 'brush_tool_state.dart';
 import 'tool_glyph.dart' show HeldToolGlyph;
 import '../text/app_strings.dart';
 import '../input/control_press_claim.dart';
+import '../input/heard_hand.dart';
 import '../input/held_press.dart';
 import '../sliced_value_listenable_builder.dart';
 import '../timeline/memo_token.dart' show Kept, keptWhileSame;
@@ -673,10 +674,13 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
     _springTargetIsRoot = isRoot;
     // Long enough that dragging ACROSS the rail does not flip through every
     // tab on the way, short enough to feel like an invitation.
-    _springTimer = Timer(const Duration(milliseconds: 350), () {
-      if (mounted && _dragging) {
-        _openTab(_springTarget);
-      }
+    late final Timer spring;
+    spring = _springTimer = Timer(const Duration(milliseconds: 350), () {
+      onceTheHandIsHeard(() {
+        if (mounted && _dragging && identical(_springTimer, spring)) {
+          _openTab(_springTarget);
+        }
+      });
     });
   }
 

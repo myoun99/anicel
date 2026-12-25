@@ -13,6 +13,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../input/heard_hand.dart';
 import '../input/value_control_pointers.dart' show pointerDragTookAStep;
 
 /// THE APP'S TOOLTIP around anything that is not a light face — ONE box
@@ -252,8 +253,9 @@ abstract final class _Nesting {
 }
 
 /// Flutter's long press, all of it — its time, its slop, its lift, its
-/// cancel — but for two things: the arena's verdict does not end it, and a
-/// drag that has changed something on its press does ([didExceedDeadline]).
+/// cancel — but for three things: the arena's verdict does not end it, a drag
+/// that has changed something on its press does, and it is due once the hand
+/// is heard ([didExceedDeadline]).
 ///
 /// 🚨WHY (a locked cell of the import window, held four to five seconds by
 /// a finger and by a pen on a Galaxy Tab, never said why — 2026-12-15):
@@ -293,15 +295,25 @@ final class _LongPressHeardPastTheArena extends LongPressGestureRecognizer {
   /// press is not a drag to one and a long press to the other. A control
   /// whose drag only holds the pointer — a button, a locked cell — uses
   /// nothing, and a trembling hand held on it is still told what it is.
+  ///
+  /// Asked once the hand is heard ([onceTheHandIsHeard]), as a press menu
+  /// asks it: a press swept away or let go while the app stood still is no
+  /// long press.
   @override
   void didExceedDeadline() {
     final pointer = primaryPointer!;
-    if (pointerDragTookAStep(pointer)) {
-      resolve(GestureDisposition.rejected);
-      stopTrackingPointer(pointer);
-      return;
-    }
-    super.didExceedDeadline();
+    onceTheHandIsHeard(() {
+      if (state != GestureRecognizerState.possible ||
+          primaryPointer != pointer) {
+        return;
+      }
+      if (pointerDragTookAStep(pointer)) {
+        resolve(GestureDisposition.rejected);
+        stopTrackingPointer(pointer);
+        return;
+      }
+      super.didExceedDeadline();
+    });
   }
 }
 

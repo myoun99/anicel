@@ -291,4 +291,46 @@ void main() {
     expect(SummonedTooltip.debugTarget, isNull);
     await letGo(tester, hand);
   });
+
+  // 🐛(card a-sweep-begun-in-a-stall-opens-the-rows-menu, 검증/메인PC
+  // 2026-12-25): the app stood still from the press on, and the long press's
+  // clock rang before what the hand had done meanwhile was heard.
+  group('a long press whose clock rang before the hand was heard summons '
+      'nothing', () {
+    Future<void> after(
+      WidgetTester tester,
+      Future<void> Function(TestGesture hand) then,
+    ) async {
+      await pump(
+        tester,
+        AppTooltip(message: 'Why it is locked', child: control(null)),
+      );
+      final hand = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey<String>('control'))),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.binding.delayed(
+        kLongPressTimeout + const Duration(milliseconds: 50),
+      );
+      await then(hand);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(SummonedTooltip.debugTarget, isNull);
+    }
+
+    testWidgets('🎯where the hand had let go', (tester) async {
+      await after(tester, (hand) => hand.up());
+    });
+
+    testWidgets('🎯where it had gone off', (tester) async {
+      await after(tester, (hand) => hand.moveBy(const Offset(40, 0)));
+    });
+
+    testWidgets('and where the control has gone', (tester) async {
+      await after(
+        tester,
+        (hand) => tester.pumpWidget(const SizedBox.shrink()),
+      );
+    });
+  });
 }

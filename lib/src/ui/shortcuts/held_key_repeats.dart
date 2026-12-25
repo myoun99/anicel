@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../native/os_key_repeat.dart';
 import '../../services/flutter_test_run.dart';
 import '../../services/input/modifier_keys.dart';
+import '../input/heard_hand.dart';
 
 /// 🚨A KEY HELD REPEATS BY THE APP'S OWN CLOCK, ON EVERY DEVICE — what a
 /// shortcut held down does again and again until it is let go
@@ -80,9 +81,12 @@ final class HeldKeyRepeats {
           letGo();
           return;
         }
+        // Each once the hand is heard: a key let go while the app stood
+        // still, in an undo of half a second say, is held no more.
+        void due() => onceTheHandIsHeard(() => _repeat(held));
         held.timer = Timer(pace.delay, () {
-          held.timer = Timer.periodic(pace.interval, (_) => _repeat(held));
-          _repeat(held);
+          held.timer = Timer.periodic(pace.interval, (_) => due());
+          due();
         });
       }),
     );
