@@ -393,6 +393,8 @@ unsafe fn laid(plan: *mut Planned, chain: u32, law: u32, words: &[u32], back: u3
 /// The laws that lay, by number (`Lays::named`).
 const GLOW: u32 = 0;
 const MATTE: u32 = 1;
+const APART: u32 = 2;
+const TAKEN: u32 = 3;
 
 // Every call names a field of its op: a row keyed and a row chained, a
 // chain of every op — a lens blur among them reading a map drawn from
@@ -479,6 +481,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(coloured(plan, 1, TABLES, &tables), 0);
         assert_eq!(laid(plan, 1, GLOW, &over, 1), 0);
         assert_eq!(laid(plan, 1, MATTE, &[12, 230, 1], 4), 0);
+        assert_eq!(laid(plan, 1, APART, &[2, 32768, 1500], 3), 0);
+        assert_eq!(laid(plan, 1, TAKEN, &[5, 3, -2i32 as u32, 200, 90], 1), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 0), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 7), -1, "a map the plan has not");
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 0, 0), -1, "a mix past whole");
@@ -566,6 +570,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             })),
             Op::Laid { lays: Lays::Glow(over), against: Against::Back(1) },
             Op::Laid { lays: Lays::Matte([12, 230, 1]), against: Against::Back(4) },
+            Op::Laid { lays: Lays::Apart([2, 32768, 1500]), against: Against::Back(3) },
+            Op::Laid { lays: Lays::Taken([5, 3, -2i32 as u32, 200, 90]), against: Against::Back(1) },
             Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
@@ -703,7 +709,9 @@ fn what_a_chain_s_call_refuses_says_why() {
             (0, GLOW, &glow[1..], 1, "a glow of 9 words"),
             (0, MATTE, &[9, 9, 0], 1, "a matte of 3 words"),
             (0, MATTE, &[9, 256, 0], 1, "a matte of 3 words"),
-            (0, MATTE + 1, &glow, 1, "no law 2 that lays"),
+            (0, APART, &[256, 0, 0], 1, "a carrying on of 3 words"),
+            (0, TAKEN, &[0; 5], 1, "a taking of colours of 5 words"),
+            (0, TAKEN + 1, &glow, 1, "no law 4 that lays"),
         ] {
             assert_eq!(laid(plan, chain, law, words, back), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

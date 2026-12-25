@@ -30,6 +30,8 @@
 //!   pixel's own;
 //! - the bright part (`bright.wgsl`): what of a picture fx Glow blurs, and
 //!   the glow (`blur/glow.wgsl`): the light that comes of it laid with it;
+//! - what lies apart from a picture blurred (`blur/apart.wgsl`): fx Unsharp
+//!   Mask; and colours of it taken (`blur/taken.wgsl`): fx Channel Blur;
 //! - the matte (`blur/matte.wgsl`): fx Simple Choker, a picture under the
 //!   alpha its blurred one makes between two levels, and a feathered wipe's
 //!   under what it leaves, blurred;
@@ -557,6 +559,29 @@ pub(crate) const MATTE_WORDS: usize = 3;
 pub(crate) fn matte_words(words: [u32; MATTE_WORDS]) -> Option<[u32; MATTE_WORDS]> {
     let [low, high, cuts] = words;
     (low < high && high <= 255 && cuts < 2).then_some(words)
+}
+
+/// The words of one carrying on (blur/apart.wgsl's `Apart`, put.wgsl's
+/// three left out): how many times what is apart, whole and in 65535ths, and
+/// the threshold, on the 16-bit scale.
+pub(crate) const APART_WORDS: usize = 3;
+
+/// `words` as apart.wgsl may run them; `None` where a channel so many times
+/// over is past its sums, or a word past its scale.
+pub(crate) fn apart_words(words: [u32; APART_WORDS]) -> Option<[u32; APART_WORDS]> {
+    let [times, part, least] = words;
+    (times < 1 << 8 && part <= 65535 && least <= 65535).then_some(words)
+}
+
+/// The words of one taking of colours (blur/taken.wgsl's `Taken`, put.wgsl's
+/// three left out): which, a bit each, and the rectangle past which nothing
+/// is left, [left, top, right, bottom).
+pub(crate) const TAKEN_WORDS: usize = 5;
+
+/// `words` as taken.wgsl may run them; `None` where they name no colour, or
+/// one there is none of.
+pub(crate) fn taken_words(words: [u32; TAKEN_WORDS]) -> Option<[u32; TAKEN_WORDS]> {
+    (1..8).contains(&words[0]).then_some(words)
 }
 
 /// The words of one band of light (blur/band.wgsl's head has them): the

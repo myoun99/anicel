@@ -275,9 +275,10 @@ final class _StepPart extends _PaintPart {
 /// it is drawn with, so it is drawn over the paper cut out alone, a step of
 /// its own.
 final class _PaperEdgePart extends _PaintPart {
-  const _PaperEdgePart(this.blurs);
+  const _PaperEdgePart(this.made);
 
-  final List<WayBlur> blurs;
+  /// The blur, or blurs, and what is laid of each.
+  final List<PaintedEffect> made;
 }
 
 /// A mosaic: a step of its own, its blocks counted from the paper
@@ -474,6 +475,14 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.radialBlur => _radialBlurPart(effect, paper),
     EffectKind.cameraLensBlur => _cameraLensBlurPart(effect, paper),
     EffectKind.fastBoxBlur => _boxBlurPart(effect),
+    EffectKind.channelBlur => _channelBlurPart(effect),
+    EffectKind.unsharpMask => _SpatialPart([
+      GaussianBlur.soft(effect.parameter('unsharpRadius')),
+      PaintedApart(
+        amount: effect.parameter('unsharpAmount') / 100,
+        threshold: effect.parameter('unsharpThreshold') / 255,
+      ),
+    ]),
     EffectKind.sharpen => _roundPart(
       RoundLaw.sharpen(effect.parameter('sharpenAmount')),
     ),
@@ -890,12 +899,50 @@ _PaintPart _minimaxPart(ResolvedLayerEffect effect) {
   ]);
 }
 
-/// [blurs], one after another, all of one edge: what the composite draw
+/// fx Channel Blur ([_wayPart]): the picture as opaque as it is once
+/// blurred by the alpha's own radius, and then the colours of each radius
+/// blurred by that and taken of it — each radius as far as any other blur's
+/// ([GaussianBlur]).
+_PaintPart _channelBlurPart(ResolvedLayerEffect effect) {
+  double radiusOf(String channel) =>
+      effect.parameter('${channel}Blurriness');
+  final edge = BlurEdge.of(effect);
+  GaussianBlur blur(double by) => GaussianBlur.along(
+    effect.parameter('blurDimensions'),
+    radius: by,
+    edge: edge,
+  );
+  final colours = <double, int>{};
+  for (final (at, channel) in _colourChannels.indexed) {
+    colours.update(
+      radiusOf(channel),
+      (those) => those | 1 << at,
+      ifAbsent: () => 1 << at,
+    );
+  }
+  final alpha = radiusOf('alpha');
+  return _wayPart([
+    if (alpha > 0) ...[blur(alpha), const PaintedChoke(SimpleChoke.none)],
+    for (final MapEntry(key: by, value: those) in colours.entries)
+      if (by > 0) ...[
+        blur(by),
+        PaintedTaken(those, onThePaper: edge.keepsToThePaper),
+      ],
+  ]);
+}
+
+/// [made], its blurs all of one edge ([_edgeOf]): what the composite draw
 /// carries, or a step where they read past the paper's edge
-/// ([PaperEdgeEffect]).
-_PaintPart _wayPart(List<WayBlur> blurs) => blurs.first.edge.keepsToThePaper
-    ? _PaperEdgePart(blurs)
-    : _SpatialPart(blurs);
+/// ([PaperEdgeEffect]) — nothing for nothing.
+_PaintPart _wayPart(List<PaintedEffect> made) => made.isEmpty
+    ? const _NoPart()
+    : _edgeOf(made).keepsToThePaper
+    ? _PaperEdgePart(made)
+    : _SpatialPart(made);
+
+/// What the blurs of [made] read past the edge of what they are handed.
+BlurEdge _edgeOf(List<PaintedEffect> made) =>
+    made.whereType<WayBlur>().first.edge;
 
 /// A glow: its bright part, that blurred — not where its radius is none —
 /// and the light laid with the picture the bright part came of.
@@ -2010,6 +2057,39 @@ final class PaintedChoke extends PaintedEffect {
   final SimpleChoke choke;
 }
 
+/// Each colour of the picture carried on, away from what the effect before
+/// it — that picture blurred — made of it: by [amount] of what the two are
+/// apart, 1 for as much again, less [threshold] of the whole, 0…1
+/// (`Op::Laid`, blur/apart.wgsl). It draws no pixel more nor less.
+final class PaintedApart extends PaintedEffect {
+  const PaintedApart({required this.amount, required this.threshold});
+
+  final double amount;
+  final double threshold;
+
+  /// apart.wgsl's: the whole of [amount], its 65535ths, the threshold.
+  List<int> get words {
+    final times = amount.floor();
+    return [
+      times,
+      ((amount - times) * 65535).round(),
+      (threshold * 65535).round(),
+    ];
+  }
+}
+
+/// The picture with [colours] of it those of what the effect before it —
+/// that picture blurred — made of it (`Op::Laid`, blur/taken.wgsl).
+final class PaintedTaken extends PaintedEffect {
+  const PaintedTaken(this.colours, {required this.onThePaper});
+
+  /// A bit each: red's 1, green's 2, blue's 4.
+  final int colours;
+
+  /// Whether nothing past the paper is left.
+  final bool onThePaper;
+}
+
 /// What a picture casts ([DropShadow]): what a drop shadow's Gaussian blurs
 /// (`Colour::Cast`).
 final class PaintedCast extends PaintedEffect {
@@ -2346,8 +2426,8 @@ final class ShadedEffect extends EffectStepLead {
 
 /// Blurs repeating the paper's edge pixels past it and cut to it — a
 /// Gaussian's Repeat Edge Pixels (🗣️I-132-Q14 a, 유저 2026-10-28: the
-/// paper's edge, on a layer and a folder alike), [blurs] one after another
-/// drawn over the [paper] cut out of the step's input.
+/// paper's edge, on a layer and a folder alike), what is [made] one after
+/// another, a blur over the [paper] cut out of what it is handed.
 ///
 /// 🔬WHY A STEP. Measured on Impeller (10-28, `flutter_tester
 /// --enable-impeller`): a blur's clamp repeats the edge of the image it is
@@ -2355,18 +2435,18 @@ final class ShadedEffect extends EffectStepLead {
 /// it repeats nothing — the decal's pixels. The paper has to be an image of
 /// its own, and only a step holds one.
 final class PaperEdgeEffect extends EffectStepLead {
-  const PaperEdgeEffect(this.effect, this.blurs, {required this.paper});
+  const PaperEdgeEffect(this.effect, this.made, {required this.paper});
 
   final ResolvedLayerEffect effect;
-  final List<WayBlur> blurs;
+  final List<PaintedEffect> made;
   final ui.Rect paper;
 
   @override
   ui.Rect past(ui.Rect drawn) => _keptToThePaper(
-    blurs.fold(drawn, (at, blur) => blur.past(at)),
+    made.fold(drawn, (at, each) => each.past(at)),
     drawn: drawn,
     paper: paper,
-    edge: blurs.first.edge,
+    edge: _edgeOf(made),
   );
 
   @override
@@ -2678,9 +2758,9 @@ CompositeEffectPlan resolveCompositeEffectPlan(
       }
       final lead = switch (part) {
         _StepPart(:final passes) => ShadedEffect(effect, passes, paper: paper),
-        _PaperEdgePart(:final blurs) => PaperEdgeEffect(
+        _PaperEdgePart(:final made) => PaperEdgeEffect(
           effect,
-          blurs,
+          made,
           paper: paper,
         ),
         _MosaicPart() => MosaicEffect(effect, paper: paper),
@@ -2760,6 +2840,8 @@ bool _paints(List<PaintedEffect> painted) => painted.any(
     PaintedCast() ||
     PaintedRound() ||
     PaintedChoke() ||
+    PaintedApart() ||
+    PaintedTaken() ||
     PaintedCut() ||
     PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),

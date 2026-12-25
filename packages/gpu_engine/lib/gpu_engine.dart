@@ -3555,6 +3555,16 @@ enum GpuLaysLaw {
   /// clear at the first, opaque at the second —, or, where the third is 1,
   /// that much of as opaque as it is (`blur/matte.wgsl`): 3 words.
   matte,
+
+  /// The picture carried on away from what was put, it blurred, so many
+  /// times what the two are apart — the whole of that and its 65535ths —,
+  /// less a threshold on the 16-bit scale (`blur/apart.wgsl`): 3 words.
+  apart,
+
+  /// Of the picture's colours those of what was put that the first names, a
+  /// bit each from red's, and nothing past a rectangle's left, top, right
+  /// and bottom (`blur/taken.wgsl`): 5 words.
+  taken,
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C

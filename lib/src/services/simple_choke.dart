@@ -65,6 +65,9 @@ final class SimpleChoke {
     return squares / whole;
   }
 
+  /// One of no choke, whose matte is as opaque as it is.
+  static const none = SimpleChoke._(reach: 0, low: 0, high: 255);
+
   /// How far its Gaussian reaches, both ways: three sigma — nowhere for a
   /// choke of none, which changes no pixel.
   final double reach;
