@@ -1647,5 +1647,15 @@ bool _healStaleCelSizes(
   for (final cutId in healedCuts) {
     store.resizeBakedSurfaces(cutSizes[cutId]!, cutId: cutId);
   }
+  // ⛔One its file refused stops the open, as it always has: read a moment
+  // later, at the size its cut no longer has, it would show EMPTY and be
+  // lost to the first stroke — the very loss healed here. One torn never
+  // reads, and is told so.
+  for (final key in store.celsRefusedThisMoment) {
+    final miss = store.unreadNow(key);
+    if (miss.why != CelReadMiss.torn) {
+      throw miss;
+    }
+  }
   return healedCuts.isNotEmpty;
 }

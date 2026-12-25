@@ -207,6 +207,15 @@ void main() {
     expect(said, greaterThan(60), reason: 'each whose rest is gone, at least');
     store = BrushFrameStore()..restoreFromFile(cels);
     expect(() => store.bakedSurfaceOrNull(torn), unreadAs(torn));
+    // Copied onto a canvas of another size: decoded on the way.
+    expect(
+      () => store.copyCel(
+        torn,
+        moved,
+        canvasSize: const CanvasSize(width: 64, height: 64),
+      ),
+      unreadAs(torn),
+    );
   });
 
   test('a stream cut short anywhere, or a count in it torn, is one '

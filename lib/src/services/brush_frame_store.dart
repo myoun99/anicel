@@ -4559,10 +4559,6 @@ class BrushFrameStore {
       _keepCopy(key, kept);
       return size;
     }
-    final blob = _takeKeptOrNull(source, (blob) => blob);
-    if (blob == null) {
-      return null;
-    }
     // ⚠️Laid HERE, on the UI thread, and no step works it out ahead: 🔬card
     // `a-kept-cel-copied-to-another-canvas-size-is-rewritten-on-the-ui-thread`
     // (저장 11-14) read every door that copies, and none copies onto a
@@ -4571,12 +4567,18 @@ class BrushFrameStore {
     // (`linkedCutSiblings`). This is the guard for a cut that is not, where
     // a copy kept at its source's size would show EMPTY and be lost to the
     // first stroke (the D5 loss); 🔬~23 ms a cel of 2436×1524.
-    switch (remakeKeptCel(
-      key,
-      blob,
-      laidOn(size, reach: _pasteboardReach),
-      parkAt: ScratchCelFiles.newPath(),
-    )) {
+    final laid = _takeKeptOrNull(
+      source,
+      (blob) => (
+        cel: remakeKeptCel(
+          key,
+          blob,
+          laidOn(size, reach: _pasteboardReach),
+          parkAt: ScratchCelFiles.newPath(),
+        ),
+      ),
+    );
+    switch (laid?.cel) {
       case (blob: final copy, path: final path?, was: _):
         _keepCopy(
           key,
@@ -5108,16 +5110,20 @@ class BrushFrameStore {
   ///
   /// 🚨★★★**ONE LOOP, BECAUSE THE TWO WERE THE SAME ALGORITHM.** The
   /// parked half and the project-file half differ in exactly one thing —
-  /// how the bytes are read — and everything else (skip, decode, rewrite,
+  /// how the bytes are read, which is the one door's to know ([_takeKept])
+  /// — and everything else (skip, decode, rewrite,
   /// re-encode, park, mark dirty) was written out twice — and then a
   /// third time, when a pasteboard's wall moved (I-109) as a resize does.
   /// ⛔The destination is the same either way: the `.anicel` is read-only
   /// from here, so a rewritten cel is unsaved work and belongs in the room
   /// with the rest of it.
   ///
-  /// ⛔A read that answers null leaves the cel EXACTLY as it was — ref,
-  /// file and all. A cel that will not read right now is not a cel to
-  /// rewrite into nothing; the next pass finds it again.
+  /// ⛔A cel that will not read right now is left EXACTLY as it was — ref,
+  /// file and all — and told unread ([celsRefusedThisMoment]): it is not a
+  /// cel to rewrite into nothing, and the next pass finds it again. ↩️Till
+  /// 2026-12-25 only a parked one was; a stretch of the project file that
+  /// was refused, or torn, threw out of the middle of the pass, with the
+  /// cels before it rewritten and no step holding what they were.
   ///
   /// [ahead] holds what was worked out already, by the ref it was worked
   /// out from ([cutCelsAhead]) — null for a cel left as it is — and a
@@ -5148,7 +5154,7 @@ class BrushFrameStore {
     void Function(AnicelCelFileRef ref)? stands,
   }) {
     final rewritten = <BrushFrameKey, BitmapSurface>{};
-    for (final (from, read) in _keptSources) {
+    for (final from in [_coldCels, _fileCels]) {
       for (final key in from.keys.toList()) {
         final ref = from[key]!;
         if (skips(key, ref)) {
@@ -5156,7 +5162,7 @@ class BrushFrameStore {
         }
         final worked = ahead != null && ahead.containsKey(ref)
             ? (rewrite: ahead.remove(ref))
-            : _rewriteHere(key, read(ref), remake, wasBehind: wasBehind);
+            : _rewriteHere(key, remake, wasBehind: wasBehind);
         if (worked == null) {
           continue;
         }
@@ -5188,26 +5194,37 @@ class BrushFrameStore {
     return rewritten;
   }
 
-  /// [key]'s kept [blob] remade HERE ([remakeKeptCel]): its rewrite — null
-  /// for a picture left as it is — or null when there is nothing to read or
-  /// the room would not take the remade bytes, and the cel waits for the
-  /// next pass exactly as it was.
+  /// [key]'s kept bytes remade HERE ([remakeKeptCel]): its rewrite — null
+  /// for a picture left as it is — or null when they would not read or the
+  /// room would not take the remade ones, and the cel waits for the next
+  /// pass exactly as it was.
   ({_KeptCelRewrite? rewrite})? _rewriteHere(
     BrushFrameKey key,
-    AnicelCelBlob? blob,
     KeptCelRemake remake, {
     PasteboardReach? wasBehind,
   }) {
-    if (blob == null) {
+    final ({RemadeKeptCel? cel})? taken;
+    try {
+      taken = _takeKept(
+        key,
+        (blob) => (
+          cel: remakeKeptCel(
+            key,
+            blob,
+            remake,
+            parkAt: ScratchCelFiles.newPath(),
+            wasBehind: wasBehind,
+          ),
+        ),
+      );
+    } on CelUnreadableNow catch (unread, stack) {
+      CaughtErrors.hear(unread, stack);
       return null;
     }
-    final remade = remakeKeptCel(
-      key,
-      blob,
-      remake,
-      parkAt: ScratchCelFiles.newPath(),
-      wasBehind: wasBehind,
-    );
+    if (taken == null) {
+      return null;
+    }
+    final remade = taken.cel;
     if (remade == null) {
       return (rewrite: null);
     }
@@ -5234,21 +5251,6 @@ class BrushFrameStore {
       _ => null,
     },
   );
-
-  /// Where a cel that is not hot keeps its bytes, each with how they are
-  /// read: parked in the run's room, or in the saved project — what a pass
-  /// over the kept cels walks ([_rewriteKeptCels]), and what one worked
-  /// out ahead of it walks too ([cutCelsAhead]).
-  List<
-    (
-      Map<BrushFrameKey, AnicelCelFileRef>,
-      AnicelCelBlob? Function(AnicelCelFileRef),
-    )
-  >
-  get _keptSources => [
-    (_coldCels, _readScratchBlob),
-    (_fileCels, (ref) => AnicelCelBlob(_readFileRefBytes(ref))),
-  ];
 
   /// The HOT surface for [key], or null — NO materialization: cold and
   /// file cels answer null. The resize command's retained-bytes account
