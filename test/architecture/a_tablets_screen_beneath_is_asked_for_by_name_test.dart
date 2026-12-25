@@ -5,21 +5,22 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/dart_sources.dart';
 import '../helpers/source_ledger.dart' show codeOfLines;
 
-/// 🚨THE SCREEN BENEATH THE WINDOW IS THE TABLETS' TO GIVE, IN A LANGUAGE NO
-/// TEST HERE RUNS (card a-stroke-trails-three-times-tvpaints): on iOS the
-/// engine looks the plugin's functions up by name, and one it finds under no
-/// such name is an app with no such screen — said by nobody, for a stroke is
-/// seen in the app's own frames then. On Android it stands beneath the view
-/// the activity hands over. Read against each other here.
+/// 🚨THE SCREEN BENEATH THE WINDOW IS THE TABLETS' TO GIVE, AND THE MAC'S, IN
+/// A LANGUAGE NO TEST HERE RUNS (card a-stroke-trails-three-times-tvpaints):
+/// on iOS and macOS the engine looks the plugin's functions up by name, and
+/// one it finds under no such name is an app with no such screen — said by
+/// nobody, for a stroke is seen in the app's own frames then. On Android it
+/// stands beneath the view the activity hands over. Read against each other
+/// here.
 void main() {
   String read(String path) => codeOfLines(File(path).readAsStringSync());
 
-  test('🎯every name the engine looks up on iOS is one the plugin exports, '
+  test('🎯every name the engine looks up on Apple is one the plugin exports, '
       'and every one it exports for that is looked up', () {
     final asked = {
       for (final name in RegExp(
         r'c"(gpu_engine_beneath_\w+)"',
-      ).allMatches(read('packages/gpu_engine/rust/native/display/src/ios.rs')))
+      ).allMatches(read('packages/gpu_engine/rust/native/display/src/apple.rs')))
         name.group(1)!,
     };
     final exported = {

@@ -13,8 +13,9 @@ Pod::Spec.new do |s|
   # for iOS and macOS (pubspec.yaml, sharedDarwinSource).
   s.source_files     = 'Classes/**/*'
   s.public_header_files = 'Classes/**/*.h'
-  s.frameworks       = 'CoreVideo'
-  s.ios.frameworks   = 'IOSurface', 'QuartzCore', 'UIKit'
+  s.frameworks       = 'CoreVideo', 'IOSurface', 'QuartzCore'
+  s.ios.frameworks   = 'UIKit'
+  s.osx.frameworks   = 'Cocoa'
   s.ios.dependency 'Flutter'
   s.osx.dependency 'FlutterMacOS'
   # ↩️As the C engine's pods had them, till that package went (2026-11-13).
