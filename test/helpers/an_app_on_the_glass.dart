@@ -88,7 +88,7 @@ class AppOnTheGlass {
       show: (picture, place, {required marked}) => marked
           ? null
           : app._shownBeneath(picture.read(), place, picture.width),
-      reads: (_, _, _) => Future.value(true),
+      reads: (_, _) => Future.value(true),
       look: () => Future.value(true),
       free: () {},
     );
@@ -143,10 +143,9 @@ class AppOnTheGlass {
   static final _window = GlobalKey();
 
   /// The window as the compositor puts it together: what the app draws, and
-  /// through what of it is seen through, the picture beneath it on its
-  /// floor — as the engine lays one there (rust/src/platform/under.rs,
-  /// `what_a_picture_shows_through_is_the_floor_it_lies_on`) — and which of
-  /// its pixels Flutter drew half clear over that picture.
+  /// through what of it is seen through, the picture beneath it, through
+  /// which nothing is — and which of its pixels Flutter drew half clear over
+  /// that picture.
   Future<({Shot shot, Set<int> halfClear})> photo() async {
     final app = await shotOfBox(
       tester,
@@ -174,28 +173,14 @@ class AppOnTheGlass {
       if (through < 255) {
         halfClear.add(at ~/ 4);
       }
-      final floor = _colourOf(place.floor, x, y);
+      expect(pixels[under + 3], 255, reason: 'black is seen there else');
       for (var channel = 0; channel < 4; channel += 1) {
-        final laid =
-            pixels[under + channel] +
-            (floor >> channel * 8 & 0xFF) * (255 - pixels[under + 3]) / 255;
         photo[at + channel] =
-            (photo[at + channel] + laid * through / 255).round();
+            (photo[at + channel] + pixels[under + channel] * through / 255)
+                .round();
       }
     }
     return (shot: (rgba: photo, width: app.width), halfClear: halfClear);
-  }
-
-  /// What [paint] lays on the texel ([x], [y]), `A<<24 | B<<16 | G<<8 | R`.
-  static int _colourOf(GpuQuadPaint paint, int x, int y) {
-    final cell = paint.cell;
-    if (cell == null) {
-      return paint.light;
-    }
-    final (left, top) = paint.origin;
-    final column = ((x + 0.5 - left) / cell).floor();
-    final row = ((y + 0.5 - top) / cell).floor();
-    return (column + row).isEven ? paint.light : paint.dark;
   }
 
   BrushToolState get tool => _workspace.brushTool!.value;

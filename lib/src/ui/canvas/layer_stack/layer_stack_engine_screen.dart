@@ -521,6 +521,23 @@ final class StackedScreen extends ScreenStackPart {
   final PictureLanding landing;
 }
 
+/// [paint] over the whole target, moved by no view: the floor the canvas
+/// lies on (`StageFloor`), laid under all of it.
+///
+/// 🚨THE CANVAS'S OWN PICTURE HAS ITS FLOOR IN IT, WHEREVER IT IS SHOWN: in
+/// the app's frames, where Flutter lays the same floor under it, and
+/// beneath the window, where nothing lies under it (`PlaceBeneath`).
+/// 관제 2026-12-23 (card the-backdrop-is-black-while-the-canvas-is-seen-
+/// beneath-the-window): 「배경색 · 체크무늬 · 반투명 페이스트보드를 두 길이
+/// 같은 코드로 그리게 해서, 다를 수가 없게 합니다」. ↩️Flutter laid the one and
+/// the engine another under each picture it put beneath, a second pass over
+/// all of it at every step.
+final class StackedFloor extends ScreenStackPart {
+  const StackedFloor(this.paint);
+
+  final StackPaint paint;
+}
+
 /// [paint] over the quadrilateral [corners] of the canvas [viewport]
 /// shows, landed as [landing] says, its edges anti-aliased by what they
 /// cover of each texel ([GpuShowQuad]) — or, [onTheGrid], an upright
@@ -583,7 +600,7 @@ final class StackedOutline {
   cut;
 }
 
-/// What a [StackedQuad] lays.
+/// What a [StackedQuad] or a [StackedFloor] lays.
 sealed class StackPaint {
   const StackPaint();
 
@@ -670,6 +687,8 @@ final class _Stacked {
       switch (part) {
         case StackedScreen(:final screen, :final viewport, :final landing):
           _layScreen(screen, viewport, landing);
+        case StackedFloor(:final paint):
+          _layQuad(_whole, paint);
         case StackedQuad(
           :final corners,
           :final paint,
@@ -721,6 +740,18 @@ final class _Stacked {
       ),
     );
     _shape.add(#screen);
+  }
+
+  /// The whole target, off its own corner: a floor of one colour is where
+  /// it was, whatever the cameras over it are moved by.
+  _Landed get _whole {
+    final (columns, rows) = size;
+    return _landedOff((
+      (0, 0),
+      (columns * 256, 0),
+      (columns * 256, rows * 256),
+      (0, rows * 256),
+    ), (0, 0));
   }
 
   void _layQuad(_Landed at, StackPaint paint) {

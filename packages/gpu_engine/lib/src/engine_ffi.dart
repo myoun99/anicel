@@ -1678,11 +1678,6 @@ external Pointer<Under> underNew(Pointer<Engine> engine);
     Pointer<Surface>,
     Int32,
     Int32,
-    Uint32,
-    Uint32,
-    Int32,
-    Int32,
-    Int32,
     Bool,
   )
 >(symbol: 'gpu_engine_under_show')
@@ -1692,11 +1687,6 @@ external void underShow(
   Pointer<Surface> surface,
   int x,
   int y,
-  int light,
-  int dark,
-  int cell,
-  int originX,
-  int originY,
   bool marked,
 );
 
@@ -1710,11 +1700,6 @@ external int underSpotSide();
     Pointer<Surface>,
     Uint32,
     Uint32,
-    Uint32,
-    Uint32,
-    Int32,
-    Int32,
-    Int32,
     Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
     Uint64,
   )
@@ -1725,11 +1710,6 @@ external void underReads(
   Pointer<Surface> surface,
   int x,
   int y,
-  int light,
-  int dark,
-  int cell,
-  int originX,
-  int originY,
   Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
   int number,
 );

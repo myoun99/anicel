@@ -5035,59 +5035,39 @@ class GpuUnder implements _OfAnEngine {
   @visibleForTesting
   static int get debugLive => _unfreed.length;
 
-  /// [picture] seen on it over [floor], its corner at ([x], [y]) of the
-  /// window's own pixels: copied whole as it stands once what was handed
-  /// over before has drawn it, so it may be drawn on again at once. Waited
-  /// for by none; a failure is told by the next [GpuEngine.done].
+  /// [picture] seen on it, its corner at ([x], [y]) of the window's own
+  /// pixels: copied whole as it stands once what was handed over before has
+  /// drawn it, so it may be drawn on again at once. Waited for by none; a
+  /// failure is told by the next [GpuEngine.done].
   ///
-  /// [floor] is what is seen where the picture shows through, its grid on
-  /// the picture's texels: nothing Flutter draws lies beneath the window.
+  /// Nothing is seen through it: nothing Flutter draws lies beneath the
+  /// window, so the floor the picture lies on is drawn with it.
   ///
   /// [marked], the spot read last ([reads]) is a little off, check by check:
   /// as no eye tells it from the picture, and [look] does.
-  void show(
-    GpuSurface picture,
-    int x,
-    int y, {
-    required GpuQuadPaint floor,
-    bool marked = false,
-  }) => rust.underShow(
-    _engine._engine,
-    _given.ofIt,
-    _engine._its(picture)._surface,
-    x,
-    y,
-    floor.light,
-    floor.dark,
-    _q8(floor.cell ?? 0),
-    _q8(floor.origin.$1),
-    _q8(floor.origin.$2),
-    marked,
-  );
+  void show(GpuSurface picture, int x, int y, {bool marked = false}) =>
+      rust.underShow(
+        _engine._engine,
+        _given.ofIt,
+        _engine._its(picture)._surface,
+        x,
+        y,
+        marked,
+      );
 
   /// The side of the spot the window is looked through at, in texels.
   static final int spotSide = rust.underSpotSide();
 
-  /// Whether the spot of [picture], on [floor], with its corner on the texel
-  /// ([x], [y]) was read, for it to be [show]n marked: false where it is not
-  /// whole on it.
-  Future<bool> reads(
-    GpuSurface picture,
-    int x,
-    int y, {
-    required GpuQuadPaint floor,
-  }) => _asked(
+  /// Whether the spot of [picture] with its corner on the texel ([x], [y])
+  /// was read, for it to be [show]n marked: false where it is not whole on
+  /// it.
+  Future<bool> reads(GpuSurface picture, int x, int y) => _asked(
     (told, number) => rust.underReads(
       _engine._engine,
       _given.ofIt,
       _engine._its(picture)._surface,
       x,
       y,
-      floor.light,
-      floor.dark,
-      _q8(floor.cell ?? 0),
-      _q8(floor.origin.$1),
-      _q8(floor.origin.$2),
       told,
       number,
     ),
@@ -5506,7 +5486,7 @@ final class GpuShowQuad extends GpuShowStep {
   final GpuQuadPaint paint;
 }
 
-/// What a quadrilateral lays ([GpuShowQuad]), or a floor ([GpuUnder.show]):
+/// What a quadrilateral lays ([GpuShowQuad]):
 /// a colour, or a checker of two — the engine's `Paint`
 /// (rust/src/kernels/composite/mod.rs).
 @immutable

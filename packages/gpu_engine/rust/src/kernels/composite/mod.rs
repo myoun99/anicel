@@ -675,15 +675,6 @@ impl Paint {
     }
 }
 
-/// What `light`, `dark`, `cell` and `origin` say over the C ABI: a checker,
-/// or a colour — `light` — where `cell` is none.
-pub(crate) fn paint_of(light: u32, dark: u32, cell: i32, origin: [i32; 2]) -> Paint {
-    match cell {
-        ..=0 => Paint::Colour(light),
-        _ => Paint::Checker { light, dark, cell, origin },
-    }
-}
-
 /// The step's words of a quadrilateral laying `paint` — a cut to one where
 /// none — whose outline's words start at `outline` (outline.wgsl's
 /// quad_colour and outline_cover): the kind, the paint's words, where the

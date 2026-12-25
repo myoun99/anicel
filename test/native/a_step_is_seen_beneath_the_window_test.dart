@@ -55,8 +55,8 @@ import '../helpers/an_unseen_app_window.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/settle_async.dart';
 
-/// A picture seen beneath the window: which surface's, where and on what
-/// floor, and its pixels as it was shown.
+/// A picture seen beneath the window: which surface's, where, and its pixels
+/// as it was shown.
 typedef _Seen = ({GpuSurface picture, PlaceBeneath place, Uint8List pixels});
 
 /// A texture Flutter shows by [id], read as soon as it is.
@@ -79,8 +79,7 @@ class _ATexture implements SharedTexture {
 /// The floor what these tests show lies on.
 const _floor = Color(0xFF00FF00);
 
-PlaceBeneath _placeAt(int x, int y) =>
-    (x: x, y: y, floor: GpuQuadPaint.colour(gpuColourOf(_floor.toARGB32())));
+PlaceBeneath _placeAt(int x, int y) => (x: x, y: y);
 
 /// A pen down on a cel, its line gone on a dab at a time: what each move of
 /// the pen tells the canvas ([ActiveStrokeOverlayModel.updateRegion]).
@@ -161,7 +160,7 @@ void main() {
             : seen.add(
                 (picture: picture, place: place, pixels: picture.read()),
               ),
-        reads: (_, _, spot) async {
+        reads: (_, spot) async {
           spots.add(spot);
           return true;
         },
@@ -907,36 +906,44 @@ void main() {
     testWidgets('🚨what is seen beneath lies on the floor the app lays under '
         'the canvas: its colour, or the checker of an absent one from the '
         'box\'s corner on — and once that is another, on that', (tester) async {
+      // Moved down, for the floor to be seen past the canvas's top.
+      final home = CanvasViewport(panY: 40);
       final (clock: _, together: _, :stroke, float: _, :seenThrough) =
-          await aCanvas(tester, home: CanvasViewport());
+          await aCanvas(tester, home: home);
+      // The box's first row off the picture seen last: the floor alone.
+      Uint32List firstRow() {
+        final box = tester.renderObject<RenderBox>(
+          theFrameScreenIn(theFramesPicture()),
+        );
+        final (:picture, place: _, :pixels) = seen.last;
+        final left = (picture.width - box.size.width) ~/ 2;
+        final top = (picture.height - box.size.height) ~/ 2;
+        final row = (top * picture.width + left) * 4;
+        return Uint32List.fromList(
+          pixels.buffer.asUint32List(
+            pixels.offsetInBytes + row,
+            box.size.width.toInt(),
+          ),
+        );
+      }
+
       stroke.to(2);
       await tester.pumpAndSettle();
-      expect(
-        seen.last.place.floor,
-        GpuQuadPaint.colour(gpuColourOf(_floor.toARGB32())),
-      );
+      expect(firstRow().toSet(), {gpuColourOf(_floor.toARGB32())});
       expect(texturesLaid(tester), 0, reason: '⛔premise');
 
       const absent = (color: _floor, none: true);
-      await seenThrough(CanvasViewport(), floor: absent);
+      await seenThrough(home, floor: absent);
       await tester.pumpAndSettle();
       expect(texturesLaid(tester), 0);
-      final shown = tester.renderObject<RenderBox>(
-        theFrameScreenIn(theFramesPicture()),
-      );
-      final texture = seen.last.picture;
-      expect(
-        seen.last.place.floor,
-        GpuQuadPaint.checker(
-          light: gpuColourOf(absentPlaneLight),
-          dark: gpuColourOf(absentPlaneDark),
-          cell: absentPlaneCell,
-          origin: (
-            (texture.width - shown.size.width) / 2,
-            (texture.height - shown.size.height) / 2,
+      final row = firstRow();
+      expect(row.length, greaterThan(absentPlaneCell * 2), reason: 'LIVENESS');
+      expect(row, [
+        for (var x = 0; x < row.length; x += 1)
+          gpuColourOf(
+            (x ~/ absentPlaneCell).isEven ? absentPlaneLight : absentPlaneDark,
           ),
-        ),
-      );
+      ]);
     });
 
     testWidgets('a floor that is another is told to what lies on it, which '
@@ -1257,20 +1264,14 @@ void main() {
                     (picture: picture, place: place, pixels: picture.read()),
                   );
                 }
-                under.show(
-                  picture,
-                  place.x,
-                  place.y,
-                  floor: place.floor,
-                  marked: marked,
-                );
+                under.show(picture, place.x, place.y, marked: marked);
                 // The window shows the picture there without its mark.
                 if (gone) {
-                  under.show(picture, place.x, place.y, floor: place.floor);
+                  under.show(picture, place.x, place.y);
                 }
               },
-              reads: (picture, place, spot) =>
-                  under.reads(picture, spot.$1, spot.$2, floor: place.floor),
+              reads: (picture, spot) =>
+                  under.reads(picture, spot.$1, spot.$2),
               look: () async => found = await under.look(),
               free: under.free,
             );

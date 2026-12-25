@@ -313,7 +313,7 @@ void main() {
           StackedQuad(paint: StackColour(:final argb)) => [argb],
           StackedQuad(:final paint) => [paint],
           StackedGroup(:final parts) => of(parts),
-          StackedScreen() => const <Object>[],
+          StackedScreen() || StackedFloor() => const <Object>[],
         },
     ];
     return of(unit.planes);

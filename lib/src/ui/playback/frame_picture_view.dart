@@ -37,6 +37,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         LiveRows,
         LiveSurfaceTokens,
         ScreenStackPart,
+        StackedFloor,
         StackedFrame,
         StackedScreen,
         pluginStepsOf,
@@ -2539,9 +2540,9 @@ class _RenderFrameScreen extends RenderBox
 
   /// Where a frame drawn now, its view's corner on the texel [corner] of
   /// [texture], is seen beneath the window ([BeneathTheWindow]): the pixel
-  /// of the window's that texture's corner stands on, and the floor the
-  /// app lays under it. Null where it is seen in the app's frames, as every
-  /// frame is but the canvas's own picture at rest ([_isTheOneUpAgain]).
+  /// of the window's that texture's corner stands on. Null where it is seen
+  /// in the app's frames, as every frame is but the canvas's own picture at
+  /// rest ([_isTheOneUpAgain]).
   PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) =>
       _isTheCanvasItself &&
           _isTheOneUpAgain(texture, corner) &&
@@ -2551,7 +2552,7 @@ class _RenderFrameScreen extends RenderBox
 
   /// Whether this box is the canvas's own picture, whole and nothing drawn
   /// behind it but a floor somebody says ([StageFloor]): the one that is
-  /// seen beneath the window.
+  /// seen beneath the window, and has that floor in it ([StackedFloor]).
   bool get _isTheCanvasItself =>
       _overlays != null &&
       _floor != null &&
@@ -2566,11 +2567,7 @@ class _RenderFrameScreen extends RenderBox
   PlaceBeneath _inTheWindow((int, int) corner) {
     final (cornerX, cornerY) = corner;
     final at = localToGlobal(Offset.zero) * _devicePixelRatio;
-    return (
-      x: at.dx.round() - cornerX,
-      y: at.dy.round() - cornerY,
-      floor: stackPaintOfPlane(_floor!)!.on(corner, _devicePixelRatio),
-    );
+    return (x: at.dx.round() - cornerX, y: at.dy.round() - cornerY);
   }
 
   /// Has the window looked through at a spot of the frame up, where it is
@@ -3148,6 +3145,7 @@ class _RenderFrameScreen extends RenderBox
       landing: on.landing,
     );
     final parts = <ScreenStackPart>[
+      if (_isTheCanvasItself) StackedFloor(stackPaintOfPlane(_floor!)!),
       ...(_around?.call(picture) ?? [picture]),
       for (final over in _overs)
         ...switch (over) {

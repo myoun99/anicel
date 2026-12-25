@@ -20,13 +20,8 @@ use std::{
 };
 
 use super::Surface;
-#[cfg(windows)]
-use super::surface_format;
 use crate::device::{Encoding, Engine, Sent, let_go_unwaited};
 use crate::fail;
-#[cfg(windows)]
-use crate::kernels::composite::drawn::Floor;
-use crate::kernels::composite::{Paint, paint_of};
 use crate::told::{Listener, Telling};
 
 /// How long a side of the spot is that the window is looked through at, in
@@ -134,8 +129,6 @@ pub struct Under {
     beneath: display::Beneath,
     /// The picture it was last made for, as large and stored alike.
     made_for: Option<(wgpu::Extent3d, wgpu::TextureFormat)>,
-    /// What lies under a picture there, by the format it is drawn on.
-    floor: (wgpu::TextureFormat, Floor),
     /// The spot it is looked for by, once read off a picture
     /// ([`Self::reads`]).
     spot: Arc<Mutex<Option<Spot>>>,
@@ -149,31 +142,26 @@ impl Under {
         let target = wgpu::SurfaceTargetUnsafe::CompositionVisual(beneath.visual());
         // SAFETY: a live visual, which the surface takes a hold of its own on.
         match unsafe { engine.instance.create_surface_unsafe(target) } {
-            // The app's own surfaces are of this format (`Surface`): compiled
-            // before a picture is shown, whose hole is laid at once.
-            Ok(screen) => {
-                let format = surface_format(true);
-                let floor = (format, Floor::onto(engine, format));
-                Some(Self { screen, beneath, made_for: None, floor, spot: Arc::default(), marked: None })
-            }
+            Ok(screen) => Some(Self { screen, beneath, made_for: None, spot: Arc::default(), marked: None }),
             Err(error) => fail(format!("no screen beneath the window: {error}")),
         }
     }
 
-    /// `picture` laid on the screen's next one, whole, over `floor`.
+    /// `picture` laid on the screen's next one, whole.
     ///
-    /// 🚨THE FLOOR IS LAID HERE, AND NOT SEEN THROUGH A PICTURE: nothing of
-    /// Flutter's lies beneath the app's window. What it lays under the
-    /// canvas is the floor (`StageFloorPainter`), and the hole takes that
-    /// away with the canvas's own texture. ↩️The picture went up alone, as
-    /// one nothing is seen through: black wherever it shows its floor — past
-    /// the pasteboard, through a pasteboard or a paper in part, and where a
-    /// backdrop is absent (유저 2026-12-23: 「줌인/아웃하면 페이스트보드 밖?
-    /// 배경쪽이 밝아졋다가 선 그리기 시작하면 다시 정상적으로 돌아와」).
+    /// 🚨IT HAS ITS FLOOR IN IT, FOR NOTHING IS SEEN THROUGH IT THERE:
+    /// nothing of Flutter's lies beneath the app's window, and the hole
+    /// takes what it lays under the canvas away with the canvas's own
+    /// texture. The app draws the floor with the picture (`StackedFloor`),
+    /// wherever that is shown. ↩️Till 2026-12-23 there was none here: black
+    /// past the pasteboard and through whatever of the canvas is seen
+    /// through (유저: 「줌인/아웃하면 페이스트보드 밖? 배경쪽이 밝아졋다가 선
+    /// 그리기 시작하면 다시 정상적으로 돌아와」) — and then one laid under
+    /// the picture by this screen, told of it apart, as Flutter laid its own.
     ///
     /// None where it would lie over the window: asked at each, for Flutter
     /// may make its surface again while the app runs.
-    fn laid(&mut self, engine: &Engine, picture: &wgpu::Texture, floor: Paint) -> Option<wgpu::SurfaceTexture> {
+    fn laid(&mut self, engine: &Engine, picture: &wgpu::Texture) -> Option<wgpu::SurfaceTexture> {
         if !self.beneath.is_beneath() {
             self.stands(None)?;
             return fail("the screen would lie over the app's window, not beneath it".to_owned());
@@ -181,16 +169,14 @@ impl Under {
         let asked = (picture.size(), picture.format());
         if self.made_for != Some(asked) {
             self.screen.configure(&engine.device(), &wgpu::SurfaceConfiguration {
-                usage: wgpu::TextureUsages::COPY_DST
-                    | wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
                 format: asked.1,
                 color_space: wgpu::SurfaceColorSpace::Srgb,
                 width: asked.0.width,
                 height: asked.0.height,
                 present_mode: wgpu::PresentMode::Mailbox,
                 desired_maximum_frame_latency: PICTURES - 1,
-                // Nothing is seen through a picture on its floor.
+                // Its floor is in it.
                 alpha_mode: wgpu::CompositeAlphaMode::Opaque,
                 view_formats: Vec::new(),
             });
@@ -204,40 +190,27 @@ impl Under {
         // With what drew the picture, in one submit ([`Encoding`]).
         let mut encoding = Encoding::new(engine);
         encoding.encoder().copy_texture_to_texture(picture.as_image_copy(), next.texture.as_image_copy(), asked.0);
-        if self.floor.0 != asked.1 {
-            self.floor = (asked.1, Floor::onto(engine, asked.1));
-        }
-        self.floor.1.lie_under(&mut encoding, &next.texture, floor)?;
         encoding.submit();
         Some(next)
     }
 
-    /// `picture` up on the screen over `floor`, its corner at `at` of the
-    /// window's pixels.
-    fn show(&mut self, engine: &Engine, picture: &wgpu::Texture, floor: Paint, at: (i32, i32)) -> Option<()> {
-        let laid = self.laid(engine, picture, floor)?;
+    /// `picture` up on the screen, its corner at `at` of the window's
+    /// pixels.
+    fn show(&mut self, engine: &Engine, picture: &wgpu::Texture, at: (i32, i32)) -> Option<()> {
+        let laid = self.laid(engine, picture)?;
         engine.queue.puts_up(laid);
         self.marked = None;
         self.stands(Some(at))
     }
 
-    /// Reads the spot at `corner` off `picture` on `floor`, for
+    /// Reads the spot at `corner` off `picture`, for
     /// [`Self::show_marked`], and tells `came` once it has: waited for by
-    /// none. ⚠️Read off this screen, laid as [`Self::show`] lays it: what the
-    /// mark is off is what a hole over it is to show, the floor with it.
-    fn reads(
-        &mut self,
-        engine: &Engine,
-        picture: &wgpu::Texture,
-        floor: Paint,
-        corner: (u32, u32),
-        came: Came,
-    ) -> Option<()> {
+    /// none.
+    fn reads(&mut self, engine: &Engine, picture: &wgpu::Texture, corner: (u32, u32), came: Came) -> Option<()> {
         let (width, height) = (picture.width(), picture.height());
         if corner.0.saturating_add(SPOT) > width || corner.1.saturating_add(SPOT) > height {
             return Some(());
         }
-        let laid = self.laid(engine, picture, floor)?;
         let padded = (SPOT * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = engine.device().create_buffer(&wgpu::BufferDescriptor {
             label: Some("the spot the window is looked through at"),
@@ -249,7 +222,7 @@ impl Under {
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 origin: wgpu::Origin3d { x: corner.0, y: corner.1, z: 0 },
-                ..laid.texture.as_image_copy()
+                ..picture.as_image_copy()
             },
             wgpu::TexelCopyBufferInfo {
                 buffer: &buffer,
@@ -258,8 +231,6 @@ impl Under {
             wgpu::Extent3d { width: SPOT, height: SPOT, depth_or_array_layers: 1 },
         );
         engine.queue.submit([encoder.finish()]);
-        // Seen by no one: Flutter shows the very picture over it.
-        engine.queue.puts_up(laid);
         let spot = self.spot.clone();
         let blue_first = picture.format() == wgpu::TextureFormat::Bgra8Unorm;
         engine.read_buffer_then(&buffer, move |read| {
@@ -274,17 +245,11 @@ impl Under {
 
     /// `picture` up as [`Self::show`] has it, the spot read last marked —
     /// for a look to find ([`Self::look`]).
-    fn show_marked(
-        &mut self,
-        engine: &Engine,
-        picture: &wgpu::Texture,
-        floor: Paint,
-        at: (i32, i32),
-    ) -> Option<()> {
+    fn show_marked(&mut self, engine: &Engine, picture: &wgpu::Texture, at: (i32, i32)) -> Option<()> {
         let Some(spot) = self.spot.lock().unwrap_or_else(PoisonError::into_inner).take() else {
             return fail("no spot was read to mark");
         };
-        let laid = self.laid(engine, picture, floor)?;
+        let laid = self.laid(engine, picture)?;
         engine.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 origin: wgpu::Origin3d { x: spot.corner.0, y: spot.corner.1, z: 0 },
@@ -326,15 +291,15 @@ pub enum Under {}
 
 #[cfg(not(windows))]
 impl Under {
-    fn show(&mut self, _: &Engine, _: &wgpu::Texture, _: Paint, _: (i32, i32)) -> Option<()> {
+    fn show(&mut self, _: &Engine, _: &wgpu::Texture, _: (i32, i32)) -> Option<()> {
         match *self {}
     }
 
-    fn show_marked(&mut self, _: &Engine, _: &wgpu::Texture, _: Paint, _: (i32, i32)) -> Option<()> {
+    fn show_marked(&mut self, _: &Engine, _: &wgpu::Texture, _: (i32, i32)) -> Option<()> {
         match *self {}
     }
 
-    fn reads(&mut self, _: &Engine, _: &wgpu::Texture, _: Paint, _: (u32, u32), _: Came) -> Option<()> {
+    fn reads(&mut self, _: &Engine, _: &wgpu::Texture, _: (u32, u32), _: Came) -> Option<()> {
         match *self {}
     }
 
@@ -364,11 +329,10 @@ pub unsafe extern "C" fn gpu_engine_under_new(engine: *const Engine) -> *mut Und
 }
 
 /// `surface`'s picture up on `under`, its corner at (`x`, `y`) of the
-/// window's pixels, over the floor `light`, `dark`, `cell`, `origin_x` and
-/// `origin_y` say ([`paint_of`]): copied whole as it stands once what was
-/// handed over before this has drawn it, and seen from the compositor's next
-/// frame on, whatever Flutter draws meanwhile. `surface` may be drawn on again
-/// behind this, in turn. Waited for by none; a failure is the next done's
+/// window's pixels: copied whole as it stands once what was handed over
+/// before this has drawn it, and seen from the compositor's next frame on,
+/// whatever Flutter draws meanwhile. `surface` may be drawn on again behind
+/// this, in turn. Waited for by none; a failure is the next done's
 /// ([`Engine::posted`]).
 ///
 /// `marked`, the spot read last ([`gpu_engine_under_reads`]) is a little off,
@@ -379,23 +343,16 @@ pub unsafe extern "C" fn gpu_engine_under_new(engine: *const Engine) -> *mut Und
 /// `engine`, `under` and `surface` are live, both made on `engine` and let
 /// go of on its thread behind this.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_under_show(
     engine: *const Engine,
     under: *mut Under,
     surface: *const Surface,
     x: i32,
     y: i32,
-    light: u32,
-    dark: u32,
-    cell: i32,
-    origin_x: i32,
-    origin_y: i32,
     marked: bool,
 ) {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    let floor = paint_of(light, dark, cell, [origin_x, origin_y]);
     let handed = Sent((engine.clone(), under, surface));
     engine.posted(move || {
         let (engine, under, surface) = handed.taken();
@@ -403,8 +360,8 @@ pub unsafe extern "C" fn gpu_engine_under_show(
         // thread alone (the function's contract).
         let (under, surface) = unsafe { (&mut *under, &*surface) };
         match marked {
-            true => under.show_marked(&engine, &surface.texture, floor, (x, y)),
-            false => under.show(&engine, &surface.texture, floor, (x, y)),
+            true => under.show_marked(&engine, &surface.texture, (x, y)),
+            false => under.show(&engine, &surface.texture, (x, y)),
         }
     });
 }
@@ -416,39 +373,32 @@ pub extern "C" fn gpu_engine_under_spot_side() -> u32 {
     SPOT
 }
 
-/// Reads the spot of `surface`'s picture with its corner at (`x`, `y`), on
-/// the floor [`gpu_engine_under_show`] is told of, to be marked there — and
-/// tells `told` by `number` once it has: false where it could not, the spot
-/// not whole on the picture among it. Waited for by none.
+/// Reads the spot of `surface`'s picture with its corner at (`x`, `y`), to
+/// be marked ([`gpu_engine_under_show`]) — and tells `told` by `number` once
+/// it has: false where it could not, the spot not whole on the picture among
+/// it. Waited for by none.
 ///
 /// # Safety
 /// As [`gpu_engine_under_show`]'s; `told` is one any thread may call.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_under_reads(
     engine: *const Engine,
     under: *mut Under,
     surface: *const Surface,
     x: u32,
     y: u32,
-    light: u32,
-    dark: u32,
-    cell: i32,
-    origin_x: i32,
-    origin_y: i32,
     told: Listener,
     number: u64,
 ) {
     let came = Came { telling: told.now(), number, so: false };
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    let floor = paint_of(light, dark, cell, [origin_x, origin_y]);
     let handed = Sent((engine.clone(), under, surface));
     engine.posted(move || {
         let (engine, under, surface) = handed.taken();
         // SAFETY: as in [`gpu_engine_under_show`].
         let (under, surface) = unsafe { (&mut *under, &*surface) };
-        under.reads(&engine, &surface.texture, floor, (x, y), came)
+        under.reads(&engine, &surface.texture, (x, y), came)
     });
 }
 
@@ -503,7 +453,7 @@ pub(crate) mod tests {
     };
     use windows::core::{HSTRING, PCWSTR, w};
 
-    use super::{Came, MARK, Paint, SPOT, Spot, Under};
+    use super::{Came, MARK, SPOT, Spot, Under};
     use crate::told::Listener;
     use crate::device::{Engine, storage_texture};
     use crate::testing::a_device_of_its_own;
@@ -613,28 +563,17 @@ pub(crate) mod tests {
     /// `format` stores them.
     fn painted(
         engine: &Engine,
-        size: (u32, u32),
-        format: wgpu::TextureFormat,
-        texel: impl Fn(u32, u32) -> [u8; 3],
-    ) -> wgpu::Texture {
-        stored(engine, size, format, |x, y| {
-            let [first, second, third] = texel(x, y);
-            [first, second, third, 255]
-        })
-    }
-
-    /// A picture of the four channels `texel` says at each place, as
-    /// `format` stores them.
-    fn stored(
-        engine: &Engine,
         (width, height): (u32, u32),
         format: wgpu::TextureFormat,
-        texel: impl Fn(u32, u32) -> [u8; 4],
+        texel: impl Fn(u32, u32) -> [u8; 3],
     ) -> wgpu::Texture {
         let made = storage_texture(&engine.device(), width, height, format);
         let texels: Vec<u8> = (0..height)
             .flat_map(|y| (0..width).map(move |x| (x, y)))
-            .flat_map(|(x, y)| texel(x, y))
+            .flat_map(|(x, y)| {
+                let [first, second, third] = texel(x, y);
+                [first, second, third, 255]
+            })
             .collect();
         engine.queue.write_texture(
             made.as_image_copy(),
@@ -669,7 +608,7 @@ pub(crate) mod tests {
         ];
         for (seed, (size, format)) in asked.into_iter().enumerate() {
             let drawn = picture(&engine, size, format, seed as u8);
-            let laid = under.laid(&engine, &drawn, GREEN).expect("laid");
+            let laid = under.laid(&engine, &drawn).expect("laid");
             assert_eq!(laid.texture.size(), drawn.size());
             assert_eq!(laid.texture.format(), format);
             assert!(
@@ -690,67 +629,12 @@ pub(crate) mod tests {
         let engine = turn.engine();
         let (mut under, mut window) = beneath_a_window(&engine);
         let drawn = picture(&engine, (40, 24), wgpu::TextureFormat::Bgra8Unorm, 0);
-        under.show(&engine, &drawn, GREEN, (1, 1)).expect("beneath");
+        under.show(&engine, &drawn, (1, 1)).expect("beneath");
         assert!(under.beneath.is_seen());
         window.1 = None;
-        assert_eq!(under.show(&engine, &drawn, GREEN, (1, 1)), None);
+        assert_eq!(under.show(&engine, &drawn, (1, 1)), None);
         assert_eq!(crate::testing::last_error(), "the screen would lie over the app's window, not beneath it");
         assert!(!under.beneath.is_seen(), "and what was seen there is taken away");
-    }
-
-    /// A floor no picture here is of.
-    const GREEN: Paint = Paint::Colour(0xFF20_C040);
-
-    /// What a picture shows through is the floor, by as much as it does —
-    /// each channel what it holds and the floor's share of the rest, as
-    /// Flutter lays the app's texture on the floor it draws — and nothing
-    /// is seen through both: 유저 2026-12-23, 「페이스트보드 밖? 배경쪽이
-    /// 밝아졋다가 선 그리기 시작하면 다시 정상적으로 돌아와」, black there
-    /// while a line was drawn.
-    #[test]
-    fn what_a_picture_shows_through_is_the_floor_it_lies_on() {
-        let turn = a_device_of_its_own();
-        let engine = turn.engine();
-        let (mut under, _window) = beneath_a_window(&engine);
-        use wgpu::TextureFormat::{Bgra8Unorm, Rgba8Unorm};
-        let size = (48, 40);
-        // Every strength along a row, premultiplied; opaque at its end.
-        let through = |x: u32, y: u32| {
-            let alpha = (x * 255 / 47) as u8;
-            [alpha, alpha / 2, if y.is_multiple_of(2) { alpha } else { 0 }, alpha]
-        };
-        // A checker of cells of 5½ texels, its grid off the corner.
-        let checker = Paint::Checker { light: 0xFFFF_FFFF, dark: 0xFFD8_D8D8, cell: 1408, origin: [640, -384] };
-        let floors = [GREEN, Paint::Colour(0xFF00_0000), Paint::Colour(0xFFFF_FFFF), checker];
-        for (format, paint) in [Bgra8Unorm, Rgba8Unorm].into_iter().flat_map(|format| floors.map(|floor| (format, floor))) {
-            let drawn = stored(&engine, size, format, through);
-            let laid = under.laid(&engine, &drawn, paint).expect("laid");
-            let seen = engine.read_texture(&laid.texture).expect("the screen's");
-            for (at, texel) in seen.chunks_exact(4).enumerate() {
-                let (x, y) = (at as u32 % size.0, at as u32 / size.0);
-                let colour = match paint {
-                    Paint::Colour(colour) => colour,
-                    Paint::Checker { light, dark, cell, origin: [left, top] } => {
-                        let column = ((x as i32 * 256 + 128) - left).div_euclid(cell);
-                        let row = ((y as i32 * 256 + 128) - top).div_euclid(cell);
-                        if (column + row).rem_euclid(2) == 0 { light } else { dark }
-                    }
-                };
-                let [red, green, blue, _] = colour.to_le_bytes();
-                let floor = if format == Bgra8Unorm { [blue, green, red, 255] } else { [red, green, blue, 255] };
-                let over = through(x, y);
-                for channel in 0..4 {
-                    let rest = f32::from(floor[channel]) * (1.0 - f32::from(over[3]) / 255.0);
-                    let asked = f32::from(over[channel]) + rest;
-                    assert!(
-                        (f32::from(texel[channel]) - asked).abs() <= 1.0,
-                        "{format:?} on {paint:?} at ({x}, {y}): {texel:?}, channel {channel} asked {asked}"
-                    );
-                }
-                assert_eq!(texel[3], 255, "nothing is seen through both");
-            }
-            engine.queue.puts_up(laid);
-        }
     }
 
     /// What is asked of this thread's window answered, as the app's thread
@@ -824,7 +708,6 @@ pub(crate) mod tests {
         const SIZE: (u32, u32) = (64, 56);
         const CORNER: (u32, u32) = (20, 11);
         const AT: (i32, i32) = (9, 5);
-        const FLOOR: Paint = Paint::Checker { light: 0xFFFF_FFFF, dark: 0xFFD8_D8D8, cell: 1408, origin: [640, -384] };
         // What the window shows of the picture up, but for its alpha: a
         // window's says nothing.
         let seen = |under: &Under| {
@@ -841,32 +724,30 @@ pub(crate) mod tests {
             for (drawn, number) in [
                 (painted(&engine, SIZE, format, |_, _| PAPER), number),
                 (picture(&engine, SIZE, format, 7), number + 4),
-                // Nothing drawn: what is seen there is its floor.
-                (stored(&engine, SIZE, format, |_, _| [0; 4]), number + 7),
             ] {
                 assert!(told_of(number, |came| {
-                    under.reads(&engine, &drawn, FLOOR, CORNER, came).expect("asked");
+                    under.reads(&engine, &drawn, CORNER, came).expect("asked");
                 }), "read");
                 let before = seen(&under);
-                under.show_marked(&engine, &drawn, FLOOR, AT).expect("shown");
+                under.show_marked(&engine, &drawn, AT).expect("shown");
                 let marked = once_shown(|| seen(&under), |now| now != before);
                 assert!(told_of(number + 1, |came| under.look(came)), "it is seen, in {format:?}");
                 // The picture as it is, in its place: a look finds no mark,
                 // and no eye did.
-                under.show(&engine, &drawn, FLOOR, AT).expect("shown");
+                under.show(&engine, &drawn, AT).expect("shown");
                 assert!(!told_of(number + 2, |came| under.look(came)), "none is marked");
                 let plain = once_shown(|| seen(&under), |now| now != marked);
                 let off = plain.iter().zip(&marked).map(|(is, was)| is.abs_diff(*was)).max();
-                assert_eq!(off, Some(MARK), "the mark is off the picture on its floor, and by that much");
+                assert_eq!(off, Some(MARK), "the mark is off the picture, and by that much");
             }
         }
 
         let drawn = painted(&engine, SIZE, Bgra8Unorm, |_, _| PAPER);
         let marked = |under: &mut Under, number: u64| {
             assert!(told_of(number, |came| {
-                under.reads(&engine, &drawn, FLOOR, CORNER, came).expect("asked");
+                under.reads(&engine, &drawn, CORNER, came).expect("asked");
             }), "read");
-            under.show_marked(&engine, &drawn, FLOOR, AT).expect("shown");
+            under.show_marked(&engine, &drawn, AT).expect("shown");
         };
         // Nothing beneath the window, and what a hole over it shows: what the
         // system has there, white, and what the paper is.
@@ -902,12 +783,12 @@ pub(crate) mod tests {
             });
             engine.on_thread(|| ());
             assert!(!told_of(number, |came| {
-                under.reads(&engine, &drawn, FLOOR, corner, came).expect("asked");
+                under.reads(&engine, &drawn, corner, came).expect("asked");
                 drop(held);
             }));
             assert_eq!(told.recv(), Ok(Ok(())), "a done asked before it");
         }
-        assert_eq!(under.show_marked(&engine, &drawn, FLOOR, AT), None);
+        assert_eq!(under.show_marked(&engine, &drawn, AT), None);
         assert_eq!(crate::testing::last_error(), "no spot was read to mark");
     }
 
