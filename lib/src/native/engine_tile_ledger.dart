@@ -1640,7 +1640,7 @@ final GpuEngine _engine;
   /// one block [blocks] gives.
   ///
   /// 🚨A READ ASKS FOR NO MORE THAN ONE BATCH: a cel is parked when memory
-  /// is tight (`encodeCelEntryFromSurface`), so its bytes go a batch at a
+  /// is tight (`AnicelCelBlob.ofSurface`), so its bytes go a batch at a
   /// time through one block, never the cel whole. 🔢64 tiles, 4 MiB here
   /// and as much on the GPU's side, a cel of 2116 tiles (5800² inked
   /// whole) in 34 maps — 브러시/렌더링's pick (flip lane ⓓ), to measure.

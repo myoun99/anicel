@@ -733,8 +733,8 @@ class UndoSurfaceSnapshot {
     // 🎯ONE copy of the payload, not four — see [pressedBlobOnAWorker] for
     // the measurement, and the road cooling takes. ↩️The surface
     // serialised here, straight into a flat buffer (no per-tile defensive
-    // copy), and the buffer crossed to the worker; a worker serialises a
-    // copy of its own now, handed it a batch of tiles at a time.
+    // copy), and the buffer crossed to the worker; a worker presses the
+    // tiles now, handed them a batch at a time.
     //
     // ⚠️The picture as it would be with these tiles alone: a cel's own
     // stream, so an owned plate tile goes out under its text and comes

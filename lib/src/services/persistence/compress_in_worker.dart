@@ -6,10 +6,11 @@ import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import 'brush_drawing_binary_codec.dart';
 
-/// [key]'s blob of the hot cel [surface] — its stream serialised and
-/// pressed on a worker ([onAWorkerWithCelBlob]) — handed back as a [TransferableTypedData] rather than as an ordinary
-/// message: what a cooling's park, an undo snapshot's park and a save
-/// write ([blobPressedOnAWorker] where the blob is wanted here).
+/// [key]'s blob of the hot cel [surface] — its stream written and pressed
+/// on a worker ([onAWorkerWithCelBlob]) — handed back as a
+/// [TransferableTypedData] rather than as an ordinary message: what a
+/// cooling's park, an undo snapshot's park and a save write
+/// ([blobPressedOnAWorker] where the blob is wanted here).
 ///
 /// 🚨**PRESSED ON THE WORKER, FOR THE SAVE TOO** (card
 /// incremental-save-holds-every-dirty-cel-at-once, 2026-11-21). The save

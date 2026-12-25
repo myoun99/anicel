@@ -390,9 +390,9 @@ final class _CelSources {
   /// save's isolate — 🧪30–43 ms a whole-canvas cel (315 tiles, 20.6 MB;
   /// the heavy save benchmark under `flutter test`, Surface Pro 11,
   /// 2026-11-13: read back 10–18 ms, the stream 12–23, its copy 6–11). A
-  /// worker serialises it now from a copy it is handed a batch of tiles at
-  /// a time, and presses it ([pressedBlobOnAWorker]); the screen has its
-  /// turns between the batches, and what stays here is the read (card
+  /// worker is handed its tiles now a batch at a time, and presses them as
+  /// they come ([pressedBlobOnAWorker]); the screen has its turns between
+  /// the batches, and what stays here is the read (card
   /// `a-save-serialises-each-hot-cel-on-the-ui-isolate`, the CPU census —
   /// 관제 2026-11-13).
   Future<_CelWork?> workFor(BrushFrameKey key) async {
