@@ -180,9 +180,9 @@ jobs:
       # ⚠️Till 2026-12-22 it asked for the title alone, and the launch's
       # picture is a window titled Anicel too: an engine that never drew a
       # frame passed (card the-arm64-launch-check-is-content-with-the-splash).
-      # ⏳No first frame WARNS, for now: no run has yet said that the engine
-      # draws one here, on a runner without a GPU, and a round stops where
-      # this job fails. Make it an error once a run has said `first frame`.
+      # ⛔No first frame is red. ↩️It warned till a run had said that the
+      # engine draws at all on this runner, which has no GPU: build 1116's did
+      # (2026-12-25, "first frame after 1.5 s of waiting").
       - name: Launch
         shell: pwsh
         run: |
@@ -190,7 +190,6 @@ jobs:
           $said = & .\tool\windows_first_frame.ps1 -Id $app.Id
           $drawn = $LASTEXITCODE
           Write-Output "$said"
-          if ($drawn -ne 0) { Write-Output "::warning::launch: $said" }
           Start-Sleep -Seconds 15
           $app.Refresh()
           if ($app.HasExited) {
@@ -213,10 +212,16 @@ jobs:
             Write-Output "::error::no window titled Anicel, got '$title'"
             exit 1
           }
+          if ($drawn -ne 0) {
+            Write-Output "::error::launch: $said"
+            exit 1
+          }
           exit 0
 
-      # What stood on the runner's screen then, for eyes to look at.
+      # What stood on the runner's screen then, for eyes to look at — above
+      # all where no first frame was drawn.
       - name: Upload the launch's picture
+        if: success() || failure()
         continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
