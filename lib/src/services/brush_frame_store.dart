@@ -34,7 +34,8 @@ import 'persistence/compress_in_worker.dart';
 import 'persistence/busy_file.dart';
 import 'persistence/open_project_file.dart';
 import 'persistence/same_file.dart';
-import 'persistence/anicel_incremental_writer.dart' show AnicelRelocation;
+import 'persistence/anicel_incremental_writer.dart'
+    show AnicelRelocation, anicelCrc32;
 import 'persistence/scratch_cel_files.dart';
 import 'persistence/scratch_file.dart';
 import 'persistence/thaw_in_worker.dart';
@@ -2364,8 +2365,10 @@ class BrushFrameStore {
       return null;
     }
     try {
-      final taken = take(_read(kept));
+      final read = _read(kept);
+      final taken = take(read);
       _readThisMoment(key);
+      _tellWhetherAsSaved(key, kept.ref, read.bytes);
       return taken;
     } on FileSystemException {
       throw _refusedOfItsOwn(key, kept, torn: false);
@@ -2435,6 +2438,55 @@ class BrushFrameStore {
     if (_refusedNow.containsKey(key)) {
       _refusedNow.remove(key);
       _refusedNowMoved.value += 1;
+    }
+  }
+
+  /// The cels whose picture read, and is not what was saved: the bytes in
+  /// the project file no longer count to what its directory says
+  /// ([AnicelCelFileRef.crc32]) — a disk that rotted, a copy that went
+  /// wrong. Shown as they read, and told (`UnreadCelsPill`).
+  ///
+  /// 🗣️a-torn-picture-in-the-project-file-stops-every-save-Q1 (유저
+  /// 2026-12-25): 「보여 주고 알린다」. ↩️Such a picture was shown and nothing
+  /// said: 🔬a byte changed anywhere past its head, 229 of 315 read all the
+  /// same.
+  ///
+  /// ⚠️Till a person says what is to be made of it ([settleAsItIs]) — drawn
+  /// on, it is still that picture under the stroke.
+  final Set<BrushFrameKey> _notAsSaved = {};
+
+  bool get anyCelIsNotAsSaved => _notAsSaved.isNotEmpty;
+
+  /// Whether [key]'s picture is not what was saved ([_notAsSaved]).
+  bool isNotAsSaved(BrushFrameKey key) =>
+      _notAsSaved.contains(_canonicalize(key));
+
+  /// Bumps whenever [isNotAsSaved] moves.
+  ValueListenable<int> get notAsSavedMoved => _notAsSavedMoved;
+  final ValueNotifier<int> _notAsSavedMoved = ValueNotifier<int>(0);
+
+  /// [bytes], read for [key] by [ref], told where they are not what was
+  /// saved there.
+  void _tellWhetherAsSaved(
+    BrushFrameKey key,
+    AnicelCelFileRef ref,
+    Uint8List bytes,
+  ) {
+    if (!ref.holdsWhatWasSaved(bytes)) {
+      tellNotAsSaved(key);
+    }
+  }
+
+  /// [key]'s picture told not to be what was saved ([isNotAsSaved]).
+  void tellNotAsSaved(BrushFrameKey key) => _sayNotAsSaved(key, true);
+
+  /// [key]'s picture is what a person made of it: told no more.
+  void settleAsItIs(BrushFrameKey key) => _sayNotAsSaved(key, false);
+
+  void _sayNotAsSaved(BrushFrameKey key, bool now) {
+    key = _canonicalize(key);
+    if (now ? _notAsSaved.add(key) : _notAsSaved.remove(key)) {
+      _notAsSavedMoved.value += 1;
     }
   }
 
@@ -2530,10 +2582,14 @@ class BrushFrameStore {
       return _readAnew(key);
     }
     final BitmapSurface picture;
+    final Uint8List bytes;
     try {
-      picture = await BusyFile.retriedAwaited(
+      (picture, bytes) = await BusyFile.retriedAwaited(
         kept.ref.filePath,
-        () => _pictureOf(_read(kept)),
+        () {
+          final read = _read(kept);
+          return (_pictureOf(read), read.bytes);
+        },
       );
     } on FileSystemException {
       return false;
@@ -2546,6 +2602,7 @@ class BrushFrameStore {
       return _bakedSurfaces.containsKey(key) && _readAnew(key);
     }
     _keepThawed(key, picture);
+    _tellWhetherAsSaved(key, kept.ref, bytes);
     return _readAnew(key);
   }
 
@@ -3082,9 +3139,16 @@ class BrushFrameStore {
       return null;
     }
     try {
-      final keepsIt =
+      bool keepsIt() =>
           identical(_coldCels[key], ref) || identical(_fileCels[key], ref);
-      return keepsIt ? await use(read) : null;
+      if (!keepsIt()) {
+        return null;
+      }
+      final used = await use(read);
+      if (keepsIt()) {
+        _tellWhetherAsSaved(key, ref, read.bytes);
+      }
+      return used;
     } finally {
       read.giveBack();
     }
@@ -3092,15 +3156,15 @@ class BrushFrameStore {
 
   /// [saved] — [key]'s cel as the project file last saved it
   /// (`AnicelFileService.lastSavedOf`) — read and thawed on a worker as a
-  /// kept cel is ([_layThawed]), for 마지막 저장 판 불러오기 (-Q2). Null
-  /// where it would not read, or what it read is not [key]'s cel; the
-  /// error heard.
+  /// kept cel is ([_layThawed]), for 마지막 저장 판 불러오기 (-Q2), and
+  /// whether it is what was saved ([isNotAsSaved]). Null where it would not
+  /// read, or what it read is not [key]'s cel; the error heard.
   ///
   /// ⚠️Read once, at once, and its head's key asked: a ref this store keeps
   /// none of, so a save moving the file's stretches meanwhile moves no ref
   /// of it ([_withKeptRead] hands on only bytes read under a ref kept) —
   /// what lies at its stretch by then is another cel's, or no cel.
-  Future<BitmapSurface?> lastSavedPicture(
+  Future<({BitmapSurface picture, bool asSaved})?> lastSavedPicture(
     BrushFrameKey key,
     AnicelCelFileRef saved,
   ) async {
@@ -3114,7 +3178,10 @@ class BrushFrameStore {
         if (AnicelCelBlob(read.bytes).key != _canonicalize(key)) {
           return null;
         }
-        return await _layThawed(read);
+        return (
+          picture: await _layThawed(read),
+          asSaved: saved.holdsWhatWasSaved(read.bytes),
+        );
       } finally {
         read.giveBack();
       }
@@ -3650,6 +3717,10 @@ class BrushFrameStore {
     if (_refusedNow.isNotEmpty) {
       _refusedNow.clear();
       _refusedNowMoved.value += 1;
+    }
+    if (_notAsSaved.isNotEmpty) {
+      _notAsSaved.clear();
+      _notAsSavedMoved.value += 1;
     }
     _frames.clear();
     _revisionsMoved += 1;
@@ -4476,6 +4547,7 @@ class BrushFrameStore {
     required BrushFrameKey source,
   }) {
     storeBakedSurface(key, surface);
+    _sayNotAsSaved(key, isNotAsSaved(source));
     final from = _canonicalize(source);
     if (!identical(_bakedSurfaces[from], surface)) {
       return;
@@ -4557,6 +4629,7 @@ class BrushFrameStore {
     final key = _canonicalize(to);
     if (kept.ref.canvasSize == size) {
       _keepCopy(key, kept);
+      _sayNotAsSaved(key, isNotAsSaved(source));
       return size;
     }
     // ⚠️Laid HERE, on the UI thread, and no step works it out ahead: 🔬card
@@ -4589,6 +4662,7 @@ class BrushFrameStore {
       case null:
         return null;
     }
+    _sayNotAsSaved(key, isNotAsSaved(source));
     return size;
   }
 
@@ -4667,6 +4741,7 @@ class BrushFrameStore {
         _hotWeights.move(from, to);
       }
       final kept = _keptMoves(from, to);
+      _sayNotAsSaved(to, _notAsSaved.remove(from));
       if (baked != null || kept) {
         // The saved file still labels these bytes with the OLD key, so
         // both cels are save-relevant: [from]'s entry must vanish and
@@ -5415,6 +5490,7 @@ class AnicelCelFileRef {
     required this.tileSize,
     required this.photoPaths,
     required this.showsSomething,
+    this.crc32,
   });
 
   /// The ref to the SAME bytes where they are now — moved to another file
@@ -5435,6 +5511,7 @@ class AnicelCelFileRef {
         tileSize: tileSize,
         photoPaths: photoPaths,
         showsSomething: showsSomething,
+        crc32: crc32,
       );
 
   final String filePath;
@@ -5452,6 +5529,18 @@ class AnicelCelFileRef {
   /// says (`AnicelCelBlob.showsSomething`) — what a cel's block asks of a
   /// cel that is not hot ([BrushFrameStore.celHasRenderableContent]).
   final bool showsSomething;
+
+  /// What the bytes counted to when they were saved, as their file's
+  /// directory says (`AnicelZipEntry.crc32`) — null for a park in the run's
+  /// room, which nothing counted.
+  final int? crc32;
+
+  /// Whether [bytes], read where this says, are what was saved there.
+  ///
+  /// 🔬7 µs for a cel of 200 KB (저장 2026-12-25, the Surface), and of the
+  /// 517,928 entries of 209 projects at hand none did not match.
+  bool holdsWhatWasSaved(Uint8List bytes) =>
+      crc32 == null || anicelCrc32(bytes) == crc32;
 
   /// What this ref keeps of the cel's head ([AnicelCelBlob.head]).
   AnicelCelSummary get head => (

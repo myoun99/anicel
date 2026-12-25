@@ -1130,14 +1130,21 @@ typedef AnicelReaders = ({
   Set<String> holding,
 });
 
-/// What the directory is to tell of a cel whose own bytes tell nothing
-/// ([anicelEntrySummaryOf]), by its entry's name: one torn, carried as it
-/// lies (`AnicelCelBlob.summaryOf`). ⛔Written without, its head is read by
-/// the next open, which then refuses the whole project.
+/// What the directory is to tell of a cel whose bytes are not what was
+/// saved, carried as they lie — by its entry's name.
+///
+/// Its [summary] where its own bytes tell nothing ([anicelEntrySummaryOf]):
+/// one torn (`AnicelCelBlob.summaryOf`). ⛔Written without, its head is read
+/// by the next open, which then refuses the whole project.
+///
+/// And the [crc32] of what WAS saved, which these bytes are not. ⛔Never
+/// counted anew of them: a file that says they are as saved says it for
+/// good, and the picture that changed is never told of again
+/// (`BrushFrameStore.isNotAsSaved`).
 ///
 /// Asked once an entry is pulled, so a writer pulling lazily may be handed
 /// a map its entries fill.
-typedef AnicelEntryTells = Map<String, Uint8List>;
+typedef AnicelEntryTells = Map<String, ({Uint8List? summary, int? crc32})>;
 
 /// Appends [newEntries] ({name: raw bytes, STORE'd}) and [streamedEntries]
 /// to the .anicel at [path], IN PLACE: the new locals and a fresh central
@@ -1193,7 +1200,8 @@ AnicelZipLayout appendAnicelEntries({
   var writeOffset = committedEnd;
 
   for (final entry in newEntries.entries) {
-    final crc = anicelCrc32(entry.value);
+    final told = tells[entry.key];
+    final crc = told?.crc32 ?? anicelCrc32(entry.value);
     final header = _localHeaderBytes(entry.key, entry.value.length, crc);
     appended.add(
       AnicelZipEntry(
@@ -1203,7 +1211,7 @@ AnicelZipLayout appendAnicelEntries({
         length: entry.value.length,
         crc32: crc,
         summary:
-            anicelEntrySummaryOf(entry.key, entry.value) ?? tells[entry.key],
+            anicelEntrySummaryOf(entry.key, entry.value) ?? told?.summary,
       ),
     );
     locals.add((header, entry.value));
@@ -1858,7 +1866,8 @@ AnicelZipLayout writeAnicelArchiveFile({
   final raf = AppFile.openSync(path, mode: FileMode.write);
   try {
     for (final entry in entries) {
-      final crc = anicelCrc32(entry.bytes);
+      final told = tells[entry.name];
+      final crc = told?.crc32 ?? anicelCrc32(entry.bytes);
       final header = _localHeaderBytes(entry.name, entry.bytes.length, crc);
       raf.writeFromSync(header);
       raf.writeFromSync(entry.bytes);
@@ -1870,8 +1879,7 @@ AnicelZipLayout writeAnicelArchiveFile({
           length: entry.bytes.length,
           crc32: crc,
           summary:
-              anicelEntrySummaryOf(entry.name, entry.bytes) ??
-              tells[entry.name],
+              anicelEntrySummaryOf(entry.name, entry.bytes) ?? told?.summary,
         ),
       );
       offset += header.length + entry.bytes.length;

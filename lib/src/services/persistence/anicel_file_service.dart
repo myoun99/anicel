@@ -226,6 +226,7 @@ class _CelWork {
       final blob = BusyFile.retried(path, () => AnicelCelBlob(_asItLies()));
       return _bytesOf(
         blob.key == key ? blob : AnicelCelBlob.reKeyed(blob, key),
+        crc32: ref!.holdsWhatWasSaved(blob.bytes) ? null : ref!.crc32,
       );
     } on FormatException {
       throw CelUnreadableNow(key, why: CelReadMiss.torn, keptIn: keptIn!);
@@ -244,8 +245,8 @@ class _CelWork {
     }
   }
 
-  static _CelBytes _bytesOf(AnicelCelBlob blob) =>
-      (bytes: blob.bytes, head: blob.head);
+  static _CelBytes _bytesOf(AnicelCelBlob blob, {int? crc32}) =>
+      (bytes: blob.bytes, head: blob.head, crc32: crc32);
 
   /// What lies where [ref] says, whatever it is.
   Uint8List _asItLies() {
@@ -283,14 +284,18 @@ class _CelWork {
         return (cel: null, miss: miss);
       }
       final bytes = BusyFile.retried(ref!.filePath, _asItLies);
-      return (cel: (bytes: bytes, head: ref!.head), miss: miss);
+      return (
+        cel: (bytes: bytes, head: ref!.head, crc32: ref!.crc32),
+        miss: miss,
+      );
     }
   }
 }
 
 /// A cel's bytes as a save writes them, and what its ref keeps of their
-/// head.
-typedef _CelBytes = ({Uint8List bytes, AnicelCelSummary head});
+/// head — with the [crc32] of what was saved where they are not that
+/// ([AnicelEntryTells]), null where they are.
+typedef _CelBytes = ({Uint8List bytes, AnicelCelSummary head, int? crc32});
 
 /// The cels one save takes as it writes them, and what comes of the ones
 /// that would not read — an append's and a whole write's alike.
@@ -302,18 +307,21 @@ final class _CelsTaken {
   /// The ones it went on past, to be told of.
   final leftOut = <CelUnreadableNow>[];
 
-  /// What the directory says of those written as they lie, and of whatever
-  /// else is written unread ([AnicelEntryTells]).
-  final tells = <String, Uint8List>{};
+  /// What the directory says of those that are not what was saved, and of
+  /// whatever else is written unread.
+  final AnicelEntryTells tells = {};
 
   /// [_CelWork.taken], its miss kept.
   ({_CelBytes? cel, CelUnreadableNow? miss}) take(_CelWork work) {
     final (:cel, :miss) = work.taken(goesWithout: goesWithout);
     if (miss != null) {
       leftOut.add(miss);
-      if (cel != null) {
-        tells[work.name] = AnicelCelBlob.summaryOf(cel.head);
-      }
+    }
+    if (cel != null && (miss != null || cel.crc32 != null)) {
+      tells[work.name] = (
+        summary: AnicelCelBlob.summaryOf(cel.head),
+        crc32: cel.crc32,
+      );
     }
     return (cel: cel, miss: miss);
   }
@@ -452,7 +460,9 @@ final class _LastSave {
   /// them ([AnicelEntryTells]). None where it tells nothing and their head
   /// does not read either: an open reads such a head, and refuses the whole
   /// project for it.
-  ({Uint8List bytes, Uint8List tells})? pictureOf(BrushFrameKey key) {
+  ({Uint8List bytes, ({Uint8List summary, int crc32}) tells})? pictureOf(
+    BrushFrameKey key,
+  ) {
     final entry = _layout?.entryNamed(anicelCelEntryName(key));
     return entry == null
         ? null
@@ -461,8 +471,11 @@ final class _LastSave {
             try {
               raf.setPositionSync(entry.dataOffset);
               final bytes = raf.readSync(entry.length);
-              final tells = entry.summary ?? AnicelCelBlob(bytes).summary;
-              return (bytes: bytes, tells: tells);
+              final summary = entry.summary ?? AnicelCelBlob(bytes).summary;
+              return (
+                bytes: bytes,
+                tells: (summary: summary, crc32: entry.crc32),
+              );
             } finally {
               raf.closeSync();
             }
@@ -2523,6 +2536,7 @@ class AnicelFileService {
     tileSize: head.tileSize,
     photoPaths: head.photoPaths,
     showsSomething: head.showsSomething,
+    crc32: entry.crc32,
   );
 
   /// The cel [ref] names, read whole out of its file, open as [raf].

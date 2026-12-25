@@ -699,18 +699,21 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     AnicelCelFileRef saved, {
     CacheInvalidationSink? cacheInvalidationSink,
   }) async {
-    final picture = await frameStore.lastSavedPicture(key, saved);
-    if (picture == null || !_standsAt(picture.canvasSize)) {
+    final read = await frameStore.lastSavedPicture(key, saved);
+    if (read == null || !_standsAt(read.picture.canvasSize)) {
       return false;
     }
     _takenAs(
       key,
       _sessionAfresh(
         key,
-        resizeBitmapSurfaceCanvas(picture, sessionStore.canvasSize),
+        resizeBitmapSurfaceCanvas(read.picture, sessionStore.canvasSize),
       ),
       cacheInvalidationSink,
     );
+    if (!read.asSaved) {
+      frameStore.tellNotAsSaved(key);
+    }
     return true;
   }
 
@@ -758,6 +761,7 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     CacheInvalidationSink? cacheInvalidationSink,
   ) {
     _unread.read(frameStore.canonicalKeyOf(key));
+    frameStore.settleAsItIs(key);
     _restore(key, state, cacheInvalidationSink);
   }
 }

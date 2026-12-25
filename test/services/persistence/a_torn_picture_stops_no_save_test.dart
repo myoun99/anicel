@@ -17,6 +17,7 @@ import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
@@ -409,5 +410,167 @@ void main() {
     final again = await opened(elsewhere);
     expect(again.isCelFileBacked(torn), isFalse);
     expect(pixelsOf(again.bakedSurfaceOrNull(after)!), pixelsOf(ink(3)));
+  });
+
+  // 🗣️a-torn-picture-in-the-project-file-stops-every-save-Q1 (유저
+  // 2026-12-25): 「보여 주고 알린다」 — ↩️a byte changed past its head, 229
+  // of 315 read all the same, and nothing said so.
+  group('one whose bytes changed and still read as a picture', () {
+    /// [whole] with one byte past its head changed, a picture still —
+    /// another one.
+    Uint8List changedOf(Uint8List whole) {
+      final was = pixelsOf(AnicelCelBlob(whole).toSurface());
+      final head = AnicelCelBlob.headerLengthOf(whole);
+      for (var at = head; at < whole.length; at += 1) {
+        final bytes = Uint8List.fromList(whole)..[at] ^= 0x55;
+        try {
+          final now = pixelsOf(AnicelCelBlob(bytes).toSurface());
+          if (!listEquals(now, was)) {
+            return bytes;
+          }
+        } on FormatException {
+          continue;
+        }
+      }
+      fail('⛔premise: no byte of it changes the picture');
+    }
+
+    late Uint8List changed;
+
+    /// [openedWithOneTorn], the one changed in place of torn.
+    Future<void> openedWithOneChanged() async {
+      changed = changedOf(await openedWithOneTorn());
+      lay(path, torn, changed);
+      store = await opened(path);
+    }
+
+    Uint8List asItReads() => pixelsOf(AnicelCelBlob(changed).toSurface());
+
+    test('🎯is shown as it reads, and told — it alone, once it is read', () async {
+      await openedWithOneChanged();
+      var told = 0;
+      store.notAsSavedMoved.addListener(() => told += 1);
+      expect(store.bakedSurfaceOrNull(after), isNotNull);
+      expect((store.anyCelIsNotAsSaved, told), (false, 0));
+
+      expect(pixelsOf(store.bakedSurfaceOrNull(torn)!), asItReads());
+
+      expect(
+        [for (final cel in [before, torn, after]) store.isNotAsSaved(cel)],
+        [false, true, false],
+      );
+      expect(told, 1);
+      expect(store.celsRefusedThisMoment, isEmpty, reason: 'it did read');
+    });
+
+    for (final (road, read) in <(String, Future<void> Function())>[
+      ('a look', () async => store.bakedSurfaceOrNull(torn, read: CelRead.look)),
+      ('a thaw ahead', () async => store.thawAhead(torn, canvasSize: canvas)),
+      ('a look ahead', () async => store.lookAhead(torn, canvasSize: canvas)),
+      ('a read again', () async => store.readAgain(torn)),
+    ]) {
+      test('$road tells it too', () async {
+        await openedWithOneChanged();
+        await read();
+        expect(store.isNotAsSaved(torn), isTrue);
+      });
+    }
+
+    test('🚨a save keeps it told in the file it writes, whole or in place — '
+        'one nobody read, too', () async {
+      await openedWithOneChanged();
+      final counted = entryOf(path, torn).crc32;
+      expect(counted, isNot(anicelCrc32(changed)), reason: '⛔premise');
+
+      // ⛔Mutation: counted anew as it is written → a changed picture made
+      // the saved one, and never told of again.
+      expect(await save(elsewhere), isEmpty);
+      expect(entryOf(elsewhere, torn).crc32, counted);
+      expect(bytesOf(elsewhere, torn), changed);
+      final again = await opened(elsewhere);
+      expect(pixelsOf(again.bakedSurfaceOrNull(torn)!), asItReads());
+      expect(again.isNotAsSaved(torn), isTrue);
+
+      store
+        ..rekeyFrames([(torn, moved)])
+        ..storeBakedSurface(before, ink(4));
+      AnicelWrittenSpans? inPlace;
+      await save(elsewhere, onWrote: (wrote) => inPlace = wrote);
+      expect(inPlace, isNotNull, reason: '⛔premise: it saved in place');
+      final third = await opened(elsewhere);
+      expect(pixelsOf(third.bakedSurfaceOrNull(moved)!), asItReads());
+      expect(third.isNotAsSaved(moved), isTrue);
+      third.bakedSurfaceOrNull(after);
+      third.bakedSurfaceOrNull(before);
+      expect(third.isNotAsSaved(after), isFalse);
+      expect(third.isNotAsSaved(before), isFalse);
+    });
+
+    test('one torn, saved as it lay, says still what was saved', () async {
+      await openedWithOneTorn();
+      final counted = entryOf(path, torn).crc32;
+      await save(elsewhere, goingWithout: true);
+      expect(entryOf(elsewhere, torn).crc32, counted);
+    });
+
+    test('🚨and so does the last saved picture of a cel a save went '
+        'without', () async {
+      await openedWithOneChanged();
+      final counted = entryOf(path, torn).crc32;
+      store.storeBakedSurface(torn, aPictureKeptNowhere(ink(6)));
+
+      await save(elsewhere, goingWithout: true);
+
+      expect([for (final miss in leftOut) miss.cel], [torn]);
+      expect(entryOf(elsewhere, torn).crc32, counted);
+      expect(bytesOf(elsewhere, torn), changed);
+    });
+
+    test('drawn on, it is told still; settled, no more — and saved, it is '
+        'what was saved', () async {
+      await openedWithOneChanged();
+      store.bakedSurfaceOrNull(torn);
+      store.storeBakedSurface(torn, ink(6));
+      expect(store.isNotAsSaved(torn), isTrue);
+
+      var told = 0;
+      store.notAsSavedMoved.addListener(() => told += 1);
+      store.settleAsItIs(torn);
+      expect((store.isNotAsSaved(torn), told), (false, 1));
+      store.settleAsItIs(torn);
+      expect(told, 1, reason: 'nothing moved');
+
+      await save(elsewhere);
+      final again = await opened(elsewhere);
+      expect(pixelsOf(again.bakedSurfaceOrNull(torn)!), pixelsOf(ink(6)));
+      expect(again.isNotAsSaved(torn), isFalse);
+    });
+
+    test('it goes with the picture: to where it is moved, and to a copy — '
+        'and what lands on it is itself', () async {
+      await openedWithOneChanged();
+      store
+        ..bakedSurfaceOrNull(torn)
+        ..rekeyFrames([(torn, moved)]);
+      expect((store.isNotAsSaved(torn), store.isNotAsSaved(moved)), (
+        false,
+        true,
+      ));
+
+      store.copyCel(moved, torn);
+      expect(store.isNotAsSaved(torn), isTrue, reason: 'a copy of it, hot');
+      store.copyCel(after, torn);
+      expect(store.isNotAsSaved(torn), isFalse, reason: 'another, hot or kept');
+      store.rekeyFrames([(after, moved)]);
+      expect(store.isNotAsSaved(moved), isFalse);
+    });
+
+    test('a store laid in anew tells nothing of the one before', () async {
+      await openedWithOneChanged();
+      store.bakedSurfaceOrNull(torn);
+      expect(store.anyCelIsNotAsSaved, isTrue, reason: '⛔premise');
+      store.restoreFromFile((await service.open(filePath: path)).cels);
+      expect(store.anyCelIsNotAsSaved, isFalse);
+    });
   });
 }
