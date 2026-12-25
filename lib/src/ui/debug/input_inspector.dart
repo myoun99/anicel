@@ -793,12 +793,12 @@ class InputInspectorPanel extends StatelessWidget {
       ' echo=${InputInspector.echoes}'
       // H56: and the messages whose points the OS saw no datum took — each
       // a stretch of a line lost.
-      ' passed=${QaPenPoints.passed}'
+      ' passed=${QaPenPoints.passed ?? _uncounted}'
       // H59 법 A: and those whose points did not all reach the book, by why.
-      ' lost=${_lostSaid(QaPenPoints.lost)}'
+      ' lost=${lostSaid(QaPenPoints.lost)}'
       // F-749: and the points told finer than the OS's pixel — or refused
       // it, a device whose lines go through whole pixels yet.
-      ' place=${_placedSaid(QaPenPoints.placed)}'
+      ' place=${placedSaid(QaPenPoints.placed)}'
       // And how the newest stroke's places lie, whoever told them: on a
       // platform with no finer place to ask for, what its OS hands over.
       ' ${InputInspector.liesSaid()}'
@@ -918,12 +918,19 @@ String _wintabHeard() {
       : ' wt open try=${opening.tries} ${opening.refusal?.name ?? '-'}';
 }
 
+/// A count nobody keeps on this platform, as the strip says it: no nought.
+const String _uncounted = 'uncounted';
+
 /// What the point book lost ([QaPenPoints.lost]), by why, as the strip
 /// says it.
-String _lostSaid(({int full, int unread}) lost) =>
-    'full ${lost.full} unread ${lost.unread}';
+@visibleForTesting
+String lostSaid(({int full, int unread})? lost) =>
+    lost == null ? _uncounted : 'full ${lost.full} unread ${lost.unread}';
 
 /// Who told the places of the points the app took ([QaPenPoints.placed]),
 /// as the strip says it.
-String _placedSaid(({int byTheOs, int finer, int refused}) placed) =>
-    'os ${placed.byTheOs} finer ${placed.finer} refused ${placed.refused}';
+@visibleForTesting
+String placedSaid(({int byTheOs, int finer, int refused})? placed) =>
+    placed == null
+    ? _uncounted
+    : 'os ${placed.byTheOs} finer ${placed.finer} refused ${placed.refused}';

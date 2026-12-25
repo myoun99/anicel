@@ -323,6 +323,15 @@ pub(crate) const LOSSES: usize = 2;
 pub(crate) const LATE_WITHIN: [i64; 7] = [1, 2, 4, 8, 16, 32, 64];
 pub(crate) const LATES: usize = LATE_WITHIN.len() + 1;
 
+/// Whether a reader writes the book here: on Windows points_win.rs, on iOS
+/// and Android the Runner. macOS and Linux hand Flutter every point as a
+/// datum of its own, and nobody there knows of one that never came.
+///
+/// 🚨What nobody counts is no nought (card a-lost-point-reads-as-none-on-mac-
+/// and-linux, 관제 2026-12-25): the counts are told where this holds, and
+/// told as uncounted elsewhere.
+pub(crate) const WRITTEN: bool = cfg!(any(windows, target_os = "ios", target_os = "android"));
+
 pub(crate) struct Book {
     batches: VecDeque<Batch>,
     /// The points a Runner has handed of a message it has not ended

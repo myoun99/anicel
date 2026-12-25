@@ -52,7 +52,7 @@ external int _take(int kind, double x, double y, int micros);
 @Native<Size Function(Pointer<Double>, Size)>(symbol: 'qa_pen_points_taken')
 external int _taken(Pointer<Double> out, int room);
 
-@Native<Uint64 Function()>(symbol: 'qa_pen_points_passed')
+@Native<Int64 Function()>(symbol: 'qa_pen_points_passed')
 external int _passed();
 
 @Native<Size Function(Pointer<Uint64>, Size)>(symbol: 'qa_pen_points_lost')
@@ -185,27 +185,39 @@ abstract final class QaPenPoints {
   }
 
   /// How many messages' points no datum was paired with — each a message
-  /// whose points no stroke got.
-  static int get passed => debugTake != null ? 0 : _passed();
+  /// whose points no stroke got. Null where nobody counts them: no reader
+  /// writes the book on macOS and Linux (points.rs `WRITTEN`).
+  static int? get passed {
+    final passed = debugTake != null ? 0 : _passed();
+    return passed < 0 ? null : passed;
+  }
 
   /// How many messages' points did not all reach the book, by why
   /// (points.rs `Lost`): the mouse's history [full], a history [unread]
   /// — each a stretch of a line the OS saw and no stroke got (H59 법 A:
   /// counted first). The book itself keeps every point a reader writes.
-  static ({int full, int unread}) get lost {
-    final [full, unread] = _counts(_lost, _losses);
-    return (full: full, unread: unread);
-  }
+  /// Null where nobody counts them, as [passed] is.
+  static ({int full, int unread})? get lost =>
+      switch (_counts(_lost, _losses)) {
+        [final full, final unread] => (full: full, unread: unread),
+        _ => null,
+      };
 
   /// How many points the app took, by who told their place (points.rs
   /// `Placed`): the OS itself, a [finer] teller within a pixel of the OS's
   /// — or one [refused], further from it than that, and the point left at
   /// the OS's (F-749: a line through whole pixels is a staircase, and a
-  /// device whose every finer place is refused draws one yet).
-  static ({int byTheOs, int finer, int refused}) get placed {
-    final [byTheOs, finer, refused] = _counts(_placed, _placers);
-    return (byTheOs: byTheOs, finer: finer, refused: refused);
-  }
+  /// device whose every finer place is refused draws one yet). Null where
+  /// nobody counts them, as [passed] is.
+  static ({int byTheOs, int finer, int refused})? get placed =>
+      switch (_counts(_placed, _placers)) {
+        [final byTheOs, final finer, final refused] => (
+          byTheOs: byTheOs,
+          finer: finer,
+          refused: refused,
+        ),
+        _ => null,
+      };
 
   /// How many messages of a pen on its tablet were heard how late: within
   /// each of [lateWithin] milliseconds of the driver's own stamp, and past
@@ -220,7 +232,8 @@ abstract final class QaPenPoints {
   static const int _losses = 2;
   static const int _placers = 3;
 
-  /// The [many] counts [read] writes — none while a test plays the book.
+  /// The counts [read] writes, [many] at most — each a nought while a test
+  /// plays the book.
   static List<int> _counts(
     int Function(Pointer<Uint64> out, int room) read,
     int many,
@@ -231,7 +244,7 @@ abstract final class QaPenPoints {
     final out = malloc<Uint64>(many);
     try {
       final count = read(out, many);
-      return List.generate(many, (at) => at < count ? out[at] : 0);
+      return [for (var at = 0; at < count; at += 1) out[at]];
     } finally {
       malloc.free(out);
     }

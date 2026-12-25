@@ -354,15 +354,16 @@ pub unsafe extern "C" fn qa_pen_points_taken(out: *mut f64, room: usize) -> usiz
 }
 
 /// How many messages' batches no datum was paired with
-/// (`points::Book::passed`): each a message whose points no stroke got.
+/// (`points::Book::passed`): each a message whose points no stroke got — -1
+/// where no reader writes the book (`points::WRITTEN`).
 #[unsafe(no_mangle)]
-pub extern "C" fn qa_pen_points_passed() -> u64 {
-    points::book().passed()
+pub extern "C" fn qa_pen_points_passed() -> i64 {
+    if points::WRITTEN { points::book().passed() as i64 } else { -1 }
 }
 
 /// How many messages' points did not all reach the book, by why
 /// (`points::Lost`, in its order), into `out`: the count written, at
-/// most `room`.
+/// most `room` — none where nobody counts them (`points::WRITTEN`).
 ///
 /// # Safety
 /// `out` is null or `room` writable `u64`s.
@@ -375,7 +376,7 @@ pub unsafe extern "C" fn qa_pen_points_lost(out: *mut u64, room: usize) -> usize
 
 /// How many points the app took, by who told their place
 /// (`points::Placed`, in its order), into `out`: the count written, at
-/// most `room`.
+/// most `room` — none where nobody counts them (`points::WRITTEN`).
 ///
 /// # Safety
 /// `out` is null or `room` writable `u64`s.
@@ -405,7 +406,7 @@ pub unsafe extern "C" fn qa_pen_points_late(out: *mut u64, room: usize) -> usize
 /// # Safety
 /// `out` is null or `room` writable `u64`s.
 unsafe fn hand_counts(counts: &[u64], out: *mut u64, room: usize) -> usize {
-    if out.is_null() {
+    if out.is_null() || !points::WRITTEN {
         return 0;
     }
     let count = counts.len().min(room);
