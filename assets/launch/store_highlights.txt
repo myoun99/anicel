@@ -4,9 +4,10 @@
 # theirs. Five to seven on each platform, one of another platform left out;
 # tool/store_notes.dart stops at anything else. A new version starts with
 # none: empty this when its what's new is begun.
-이펙트가 30가지 넘게 늘었습니다
+저장하는 동안 옮기거나 복사한 그림을 잃지 않습니다.
+동기화 폴더에 둔 프로젝트에서 그림을 그리거나 넘길 때 화면이 2~5초씩 멈추지 않습니다.
+이펙트가 50가지 가까이 늘었습니다
 폴더가 묶음으로 들어옵니다
 카메라의 움직임이 캔버스에 적힙니다
 컷 이름과 시간을 화면에 찍는 「번인」
 캔버스의 스크롤바를 숨길 수 있습니다
-컷이 많은 작품의 콘티가 가벼워졌습니다
