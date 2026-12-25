@@ -85,6 +85,7 @@ import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/a_row_as_it_is_held.dart';
 import '../canvas/canvas_selection_layer.dart';
+import '../canvas/canvas_selection_pill.dart';
 import '../canvas/canvas_touch_contacts.dart' show CanvasTouchContacts;
 import '../widgets/ellipsis_text.dart';
 import 'promoted_touch_aim_policy.dart' show aimIsPromotedTouch;
@@ -1138,11 +1139,11 @@ class BrushCanvasPanel extends StatefulWidget {
   final CanvasShapeAsked? shapeAsked;
 
   /// The rows the pill under a finished selection lays out right of its own
-  /// four ([CanvasSelectionLayer.pillRows]) — the 색 편집 list's on the
+  /// four ([CanvasSelectionPill.rows]) — the 색 편집 list's on the
   /// main canvas (I-191). Null: the pill wears its four alone.
   final SelectionPillRows? selectionPillRows;
 
-  /// What the pill's ▲▼◀▶ press ([CanvasSelectionLayer.nudge], I-200).
+  /// What the pill's ▲▼◀▶ press ([CanvasSelectionPill.nudge], I-200).
   /// Null: refused.
   final SelectionNudge? selectionNudge;
 
@@ -2647,6 +2648,23 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     );
   }
 
+  /// The pill under [selection] — made here for every tool: the selection
+  /// layer lays it among its own while it is mounted, and the deck lays it
+  /// over the tool where it is not ([_PanelBuild._toolDeck]).
+  Widget _selectionPill(
+    CanvasSelectionRegion selection,
+    CanvasViewport viewport,
+  ) => CanvasSelectionPill(
+    selection: selection,
+    viewport: viewport,
+    pasteboard: _stagePasteboard,
+    commands: widget.selectionCommands,
+    maskOptions: _mask,
+    onMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
+    rows: widget.selectionPillRows,
+    nudge: widget.selectionNudge,
+  );
+
   Positioned _selectionLayer() {
     return Positioned.fill(
       // Keyed: a tool held lays its own layer under this one, and a box
@@ -2808,11 +2826,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                     final owner =>
                       (options) => owner.value = options,
                   },
-              maskOptions: _mask,
-              onMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
               combineMode: () => _brush.selectionCombineMode,
-              pillRows: widget.selectionPillRows,
-              nudge: widget.selectionNudge,
+              selectionPill: (selection) =>
+                  _selectionPill(selection, _viewShown),
               antsTold: _antsTold,
             ),
         ),

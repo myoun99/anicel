@@ -132,6 +132,21 @@ List<Widget> targetPillVerbs(
   ),
 ];
 
+/// 안티앨리어스 as a pill's button, lit while [on] — the one both pills
+/// wear, each turning its own tool's switch (I-165: 「안티앨리어스
+/// 적용/미적용 버튼」, and on the box 「추가로 안티앨리어스」).
+Widget pillAntiAliasButton(
+  String keyValue, {
+  required bool on,
+  ValueChanged<bool>? onChanged,
+}) => AppIconButton(
+  keyValue: keyValue,
+  tooltip: AppText.strings.brAntiAlias,
+  icon: const Icon(Icons.blur_linear),
+  isSelected: on,
+  onPressed: onChanged == null ? null : () => onChanged(!on),
+);
+
 class _UnderTheTarget extends SingleChildLayoutDelegate {
   const _UnderTheTarget(this.target);
 

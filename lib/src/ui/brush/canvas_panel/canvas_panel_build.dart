@@ -330,8 +330,8 @@ class _PanelBuild {
 
   /// The deck: two ENTRANCES, one over the other — the CONTROLS on top
   /// ([BrushCanvasPanel.viewportControlsBuilder]: the standing row's box,
-  /// what is adjusted on the canvas, a run's layer) and the TOOL's under
-  /// them ([_toolEntrance]).
+  /// what is adjusted on the canvas, a run's layer; and the selection's pill)
+  /// and the TOOL's under them ([_toolEntrance]).
   ///
   /// 🗣️F-377 (유저 2026-10-17): 「그런 누름 관련, 입구 확실하게 나눠서
   /// 근본/구조적으로 해결해줬으면」. A Stack hands a pointer to the first child
@@ -371,26 +371,45 @@ class _PanelBuild {
             child: _toolEntrance(_standsDownForTheLine(_toolsHeard(context))),
           ),
         ),
+        // The selection's pill, under every tool whose layer does not lay
+        // it (유저 2026-12-25, the-selections-pill-stays-with-any-tool).
+        // Not while the canvas takes no tool: the Select tool's goes then
+        // too, with its layer.
+        if (_idleSelection case final selection?
+            when _state.widget.toolInputEnabled)
+          _controlOver(
+            const ValueKey<String>('canvas-selection-pill-place'),
+            (_, viewport) => _state._selectionPill(selection, viewport),
+          ),
         // F-222: the standing row's box sits over every tool, and claims the
-        // presses that are its own. ↩️It was keyed while it stood among the
-        // tool layers, which come and go with the tool — a grab in flight
-        // must not lose its State when one does. Here it is the second of
-        // two children, and its place never moves.
+        // presses that are its own. Keyed: a grab in flight must not lose
+        // its State as the pill under it comes and goes.
         if (controlsBuilder != null)
-          Positioned.fill(
-            // Hit only where a control is, so what it records are the
-            // presses the controls took.
-            child: _standsDownForTheLine(
-              Listener(
-                behavior: HitTestBehavior.deferToChild,
-                onPointerDown: _state._controlHolds.hold,
-                child: _state._onThePicture(controlsBuilder),
-              ),
-            ),
+          _controlOver(
+            const ValueKey<String>('canvas-controls-place'),
+            controlsBuilder,
           ),
       ],
     );
   }
+
+  /// A control over the tools ([_toolDeck]), laid on the picture as it is
+  /// shown.
+  Widget _controlOver(
+    Key key,
+    Widget Function(BuildContext context, CanvasViewport viewport) control,
+  ) => Positioned.fill(
+    key: key,
+    // Hit only where a control is, so what it records are the presses the
+    // controls took.
+    child: _standsDownForTheLine(
+      Listener(
+        behavior: HitTestBehavior.deferToChild,
+        onPointerDown: _state._controlHolds.hold,
+        child: _state._onThePicture(control),
+      ),
+    ),
+  );
 
   /// The TOOL's entrance ([_toolDeck]) — what hears a pointer only where no
   /// control over the tools took it:

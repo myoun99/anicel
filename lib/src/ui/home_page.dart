@@ -102,7 +102,7 @@ import 'input/warmer_hand.dart';
 import '../services/input/pencil_interaction_service.dart';
 import 'shortcuts/touch_shortcuts.dart';
 import 'brush/canvas_selection_commands.dart';
-import 'canvas/canvas_selection_layer.dart' show SelectionNudgeWay;
+import 'canvas/canvas_selection_pill.dart' show SelectionNudgeWay;
 import 'selection_nudge_press.dart';
 import 'brush/canvas_traces.dart';
 import 'brush/cel_text_commands.dart';

@@ -41,8 +41,9 @@ import '../../services/cache_invalidation_executor.dart';
 import '../../services/history_manager.dart';
 import '../../services/piece_landing.dart';
 import '../canvas/active_stroke_overlay.dart';
-import '../canvas/canvas_selection_layer.dart'
-    show CanvasShapeAsked, SelectionNudge, SelectionPillRows;
+import '../canvas/canvas_selection_layer.dart' show CanvasShapeAsked;
+import '../canvas/canvas_selection_pill.dart'
+    show SelectionNudge, SelectionPillRows;
 import '../../services/layer_pose_paint.dart';
 import '../dialogs/unread_cel_window.dart';
 import 'brush_canvas_panel.dart';

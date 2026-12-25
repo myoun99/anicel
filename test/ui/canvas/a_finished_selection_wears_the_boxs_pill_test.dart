@@ -71,9 +71,16 @@ void main() {
       ValueNotifier<TransformToolOptions> transform,
       Future<void> Function(CanvasTool tool) setTool,
       Future<void> Function(ValueNotifier<BrushToolState> next) handOver,
+      HistoryManager history,
     })
   >
-  pumpPanel(WidgetTester tester, {CanvasTool tool = CanvasTool.select}) async {
+  pumpPanel(
+    WidgetTester tester, {
+    CanvasTool tool = CanvasTool.select,
+    bool toolInput = true,
+    Widget? control,
+    CanvasViewport? view,
+  }) async {
     final frameKeys = BrushCanvasFixture.createFrameKeys();
     final coordinator = BrushCanvasFixture.createCoordinator(
       frameKeys: frameKeys,
@@ -90,7 +97,7 @@ void main() {
     var brush = first;
     addTearDown(transform.dispose);
     addTearDown(first.dispose);
-    final viewport = seedFromRender(tester, CanvasViewport());
+    final viewport = seedFromRender(tester, view ?? CanvasViewport());
     Future<void> pumpWith(CanvasTool tool) async {
       brush.value = brush.value.copyWith(tool: tool);
       await tester.pumpWidget(
@@ -109,6 +116,10 @@ void main() {
                 onSelectionMaskOptionsChanged: (options) => brush.value =
                     brush.value.copyWith(selectionMaskOptions: options),
                 transformOptions: transform,
+                toolInputEnabled: toolInput,
+                viewportControlsBuilder: control == null
+                    ? null
+                    : (_, _) => control,
               ),
             ),
           ),
@@ -127,6 +138,7 @@ void main() {
         brush = next;
         return pumpWith(next.value.tool);
       },
+      history: history,
     );
   }
 
@@ -159,9 +171,7 @@ void main() {
   }
 
   testWidgets('a finished selection wears the pill under it — 선택 해제, '
-      '캔버스 안 · 밖 반전, 안티앨리어스 — and only the Select tool\'s', (
-    tester,
-  ) async {
+      '캔버스 안 · 밖 반전, 안티앨리어스', (tester) async {
     final env = await pumpPanel(tester);
     expect(find.byKey(selectionPill), findsNothing, reason: 'none selected');
 
@@ -192,13 +202,142 @@ void main() {
     );
   });
 
+  // 🗣️the-selections-pill-stays-with-any-tool (유저 2026-12-25): 「그대로
+  // 반영. 변형도구등에서만 필요한 상황에서 알약 바뀌는식으로」.
+  testWidgets('🚨it stays, in its place, whatever tool is in hand — but the '
+      'Transform\'s, whose box wears its own — and goes with the selection', (
+    tester,
+  ) async {
+    final env = await pumpPanel(tester);
+    await select(tester, env.commands);
+    final at = tester.getRect(find.byKey(selectionPill));
+    for (final tool in CanvasTool.values) {
+      await env.setTool(tool);
+      if (tool == CanvasTool.move) {
+        expect(find.byKey(selectionPill), findsNothing);
+        expect(find.byKey(boxPill), findsOneWidget);
+        continue;
+      }
+      expect(find.byKey(selectionPill), findsOneWidget, reason: '$tool');
+      expect(tester.getRect(find.byKey(selectionPill)), at, reason: '$tool');
+      expect(find.byKey(boxPill), findsNothing, reason: '$tool');
+    }
+    for (final tool in CanvasTool.values) {
+      await env.setTool(tool);
+      env.commands.setRegion(null);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(selectionPill), findsNothing, reason: '$tool');
+      await select(tester, env.commands);
+    }
+  });
+
+  testWidgets('🚨a press on it is its button\'s under every tool, and the tool '
+      'does nothing', (tester) async {
+    final env = await pumpPanel(tester);
+    for (final tool in CanvasTool.values) {
+      if (tool == CanvasTool.move) {
+        continue;
+      }
+      await env.setTool(tool);
+      await select(tester, env.commands);
+      final steps = env.history.undoCount;
+
+      // Its rim, between two buttons, is the pill's too.
+      final pill = tester.getRect(find.byKey(selectionPill));
+      await tester.dragFrom(
+        pill.centerLeft + const Offset(1, 0),
+        const Offset(-60, -60),
+      );
+      await tester.pump();
+      expect(env.commands.region, square, reason: '$tool');
+      expect(env.history.undoCount, steps, reason: '$tool');
+
+      await press(tester, deselect);
+      expect(env.commands.region, isNull, reason: '$tool');
+      expect(
+        env.history.undoCount,
+        steps + 1,
+        reason: '$tool: the selection let go, and nothing drawn',
+      );
+    }
+  });
+
+  testWidgets('🚨a stroke begun beside it goes on beneath it, and the pill '
+      'stands where it stood all the while', (tester) async {
+    final env = await pumpPanel(tester, tool: CanvasTool.brush);
+    await select(tester, env.commands);
+    final at = tester.getRect(find.byKey(selectionPill));
+    final steps = env.history.undoCount;
+
+    final stroke = await tester.startGesture(at.topCenter - const Offset(0, 30));
+    for (var i = 0; i < 6; i += 1) {
+      await stroke.moveBy(const Offset(0, 10));
+      await tester.pump();
+      expect(tester.getRect(find.byKey(selectionPill)), at, reason: '$i');
+    }
+    await stroke.up();
+    await tester.pump();
+    expect(env.history.undoCount, steps + 1, reason: 'one stroke');
+    expect(env.commands.region, square);
+    expect(tester.getRect(find.byKey(selectionPill)), at);
+  });
+
+  testWidgets('a control over the canvas keeps its State as the pill comes '
+      'and goes under it — a grab in flight goes on', (tester) async {
+    const grab = ValueKey<String>('grab');
+    final env = await pumpPanel(
+      tester,
+      tool: CanvasTool.brush,
+      control: StatefulBuilder(
+        key: grab,
+        builder: (_, _) => const SizedBox.expand(),
+      ),
+    );
+    final held = tester.state(find.byKey(grab));
+    await select(tester, env.commands);
+    expect(find.byKey(selectionPill), findsOneWidget, reason: '⛔premise');
+    expect(tester.state(find.byKey(grab)), same(held));
+    env.commands.setRegion(null);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.state(find.byKey(grab)), same(held));
+  });
+
+  testWidgets('an outline another tool draws changes no selection: the pill '
+      'stays while it is traced', (tester) async {
+    for (final tool in const [CanvasTool.shape, CanvasTool.fillShape]) {
+      final env = await pumpPanel(tester, tool: tool);
+      await select(tester, env.commands);
+      final origin = tester.getTopLeft(find.byKey(layerKey));
+      final drag = await tester.startGesture(origin + const Offset(120, 120));
+      await tester.pump();
+      await drag.moveBy(const Offset(30, 30));
+      await tester.pump();
+      expect(find.byKey(selectionPill), findsOneWidget, reason: '$tool');
+      await drag.up();
+      await tester.pump();
+    }
+  });
+
+  testWidgets('it goes while the canvas takes no tool, under every tool '
+      'alike', (tester) async {
+    for (final tool in const [CanvasTool.select, CanvasTool.brush]) {
+      final env = await pumpPanel(tester, tool: tool, toolInput: false);
+      await select(tester, env.commands);
+      expect(find.byKey(selectionPill), findsNothing, reason: '$tool');
+    }
+  });
+
   testWidgets('a picture held whole for a box is no selection, and wears no '
       'pill', (tester) async {
-    final env = await pumpPanel(tester);
-    env.commands.setRegion(square, implicit: true);
-    await tester.pump();
-    await tester.pump();
-    expect(find.byKey(selectionPill), findsNothing);
+    for (final tool in const [CanvasTool.select, CanvasTool.brush]) {
+      final env = await pumpPanel(tester, tool: tool);
+      env.commands.setRegion(square, implicit: true);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(selectionPill), findsNothing, reason: '$tool');
+    }
   });
 
   testWidgets('a box opened under the Select tool wears its own pill alone', (
@@ -224,18 +363,26 @@ void main() {
   });
 
   testWidgets('it stands where the box\'s pill stands over the same '
-      'selection — under its middle', (tester) async {
-    final env = await pumpPanel(tester);
-    await select(tester, env.commands);
-    final ours = tester.getRect(find.byKey(selectionPill));
+      'selection — under its middle, however the canvas is shown', (
+    tester,
+  ) async {
+    for (final tool in const [CanvasTool.select, CanvasTool.brush]) {
+      final env = await pumpPanel(
+        tester,
+        tool: tool,
+        view: CanvasViewport(zoom: 0.5, panX: 90, panY: 40),
+      );
+      await select(tester, env.commands);
+      final ours = tester.getRect(find.byKey(selectionPill));
 
-    await env.setTool(CanvasTool.move);
-    env.commands.beginTransform();
-    await tester.pump();
-    final box = tester.getRect(find.byKey(boxPill));
+      await env.setTool(CanvasTool.move);
+      env.commands.beginTransform();
+      await tester.pump();
+      final box = tester.getRect(find.byKey(boxPill));
 
-    expect(ours.center.dx, closeTo(box.center.dx, 0.01));
-    expect(ours.top, closeTo(box.top, 0.01));
+      expect(ours.center.dx, closeTo(box.center.dx, 0.01), reason: '$tool');
+      expect(ours.top, closeTo(box.top, 0.01), reason: '$tool');
+    }
   });
 
   testWidgets('while an outline is being traced the selection is not '
