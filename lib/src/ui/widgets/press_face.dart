@@ -270,11 +270,12 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   /// 건들지마」.
   ///
   /// ⛔Not a CELL's of a column whose cells meet — a rail's button and its
-  /// plates, a swept list's switch ([AppIconButtonMetrics.isACell]): the
-  /// user was asked of the canvas's and the bars' small buttons, never of
-  /// those. ↩️They were pressed on their shape too from 069f048fab till
-  /// 12-26, and a sweep down the eyes that began between two of the circles
-  /// began nothing (관제, the broad check).
+  /// plates, a swept list's switch ([AppIconButtonMetrics.isACell]): those
+  /// are pressed on the whole of the cell, with no gap between two of them.
+  /// 🗣️유저 2026-12-26, asked which of the two (card every-icon-button-is-
+  /// pressed-on-the-circle-one-sees-Q1): 「칸 전체 (전과 같게)」. ↩️They were
+  /// pressed on their shape too from 069f048fab till that day, and a sweep
+  /// down the eyes that began between two of the circles began nothing.
   @protected
   ShapeBorder? get pressedShape => null;
 

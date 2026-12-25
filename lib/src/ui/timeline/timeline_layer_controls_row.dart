@@ -1058,7 +1058,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
   AppIconButtonBox get _nameButtonBox => railSlotBox(
     axis,
     slot: layerGraphSlotWidth,
-    across: 26,
+    across: layerRailCellAcross,
     iconSize: 15,
   );
 
@@ -1301,7 +1301,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
         size: railSlotBox(
           axis,
           slot: layerClipSlotWidth,
-          across: 26,
+          across: layerRailCellAcross,
           iconSize: 16,
         ),
         onPressed: () => onToggle(layerIdNow(context, layer.id)),
@@ -1323,7 +1323,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
       size: railSlotBox(
         axis,
         slot: layerMatteSlotWidth,
-        across: 26,
+        across: layerRailCellAcross,
         iconSize: 16,
       ),
     );
@@ -1376,7 +1376,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
         size: railSlotBox(
           axis,
           slot: layerOnionSlotWidth,
-          across: 26,
+          across: layerRailCellAcross,
           iconSize: 15,
         ),
         glyph: RailIconGlyph(
@@ -1557,7 +1557,7 @@ class _FoldTwirl extends StatelessWidget {
       axis: axis,
       expanded: expanded,
       side: half,
-      across: half == null ? 24 : railHalfAcross,
+      across: half == null ? layerRailCellAcross : railHalfAcross,
       iconSize: half == null ? 16 : railHalfIcon,
       lit: lit,
       onToggle: () => onToggle(layerIdNow(context, layer.id)),

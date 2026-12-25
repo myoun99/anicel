@@ -295,11 +295,11 @@ void main() {
         isVisible: true,
         onToggle: () {},
       ),
-      const Size(layerVisibilitySlotWidth, 26),
+      const Size(layerVisibilitySlotWidth, layerRailCellAcross),
     );
     await check(
       FxToggleButton(name: 'fx', state: LayerFxState.on, onToggle: () {}),
-      const Size(layerFxSlotWidth, 26),
+      const Size(layerFxSlotWidth, layerRailCellAcross),
     );
     await check(
       LayerTimesheetToggleButton(
@@ -308,7 +308,7 @@ void main() {
         onTimesheet: true,
         onToggle: (_) {},
       ),
-      const Size(layerTimesheetSlotWidth, layerTimesheetSlotWidth),
+      const Size(layerTimesheetSlotWidth, layerRailCellAcross),
     );
   });
 
