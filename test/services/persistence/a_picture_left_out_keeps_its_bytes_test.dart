@@ -22,8 +22,8 @@ import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/os_file_modes.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/shells_with_no_bytes.dart';
-import '../../helpers/temp_dir.dart';
 
 /// 🚨A PICTURE A SAVE WENT WITHOUT IS NOWHERE BUT IN THE RUN'S ROOM: pasted
 /// of a project closed since, its bytes there would not read for the moment.
@@ -68,7 +68,7 @@ void main() {
     test('🚨the bytes of a picture a save went without stay till a save keeps '
         'it — $said', () async {
       final directory = Directory.systemTemp.createTempSync('anicel-left-out');
-      addTearDown(() => deleteTempQuietly(directory));
+      addTearDown(() => deleteAfterSessionEnds(directory));
       var path = '${directory.path}/project.anicel';
       String? last;
       final project = showingCels(createDefaultProject(), [pasted, drawn]);
