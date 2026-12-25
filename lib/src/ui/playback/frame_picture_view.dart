@@ -909,7 +909,7 @@ class _FramePictureViewState extends State<FramePictureView>
       return true;
     }
     if (key == _showing) {
-      return false;
+      return _standOnItsPageIfRefused();
     }
     // 🚨A PAGE A PEN DRAWS ON IS A PICTURE TOO ([FramePictures.makeShown]):
     // drawn as it stood, each step of its first stroke composed the whole
@@ -985,13 +985,35 @@ class _FramePictureViewState extends State<FramePictureView>
   }
 
   /// A frame with nothing of it to wait for — its page alone where nothing
-  /// is drawn live, or one whose making threw — drawn as it stands.
+  /// is drawn live, or one whose making threw — drawn as it stands: its
+  /// page alone too where the graphics device refused it ([_refusal]).
+  ///
+  /// 🚨A CANVAS SHOWS NO OTHER FRAME'S PICTURE FOR ONE THAT WAS REFUSED
+  /// (card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-canvas,
+  /// 검증/메인PC 2026-12-25; 유저 2026-09-17: 「보이는 중이랑 결과랑 절대로
+  /// 다르면 안 되」). ↩️Drawn as its cels stand, it was refused at each paint
+  /// as its picture had been, and a screen stays on what it showed: the cut
+  /// before it stood there, under a warning that was of another.
   void _standAsStored(FramePictureKey key) {
     _letGo(_store, forAnother: true);
-    final now = _pictures.drawingNow(widget.nodes, widget.picture);
-    _asItStands = now.frame;
     _showing = key;
+    final now = _pictures.drawingNow(
+      _refusal == null ? widget.nodes : const [],
+      widget.picture,
+    );
+    _asItStands = now.frame;
     _report(now.thrown, 'drawing a frame as its cels stand');
+  }
+
+  /// The frame this view stands on already, drawn as it stood till its
+  /// picture came, on its page alone once the graphics device refused that
+  /// picture ([_standAsStored]). Whether the view draws another for it.
+  bool _standOnItsPageIfRefused() {
+    if (_refusal == null || _asItStands != null) {
+      return false;
+    }
+    _standAsStored(_showing!);
+    return true;
   }
 
   /// [_make]s [key]'s frame — or, where the frame drawn as it stands is the
@@ -1728,8 +1750,8 @@ class _FramePictureViewState extends State<FramePictureView>
     // ⛔Not the stored cels where the view draws rows live: a frame of no
     // row is a page the pen may be drawing on — nor the live rows of a
     // frame that waits for its plugins, nor of one it stands bare for
-    // ([_standsBare]).
-    final asItStands = _waits || _standsBare
+    // ([_standsBare]), nor of one refused ([_standAsStored]).
+    final asItStands = _waits || _standsBare || _refusal != null
         ? _asItStands
         : _live ?? _asItStands;
     final repaint = Listenable.merge([_repaint, _liveChanges]);
