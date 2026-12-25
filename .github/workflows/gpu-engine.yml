@@ -91,6 +91,7 @@ jobs:
           channel: stable
           cache: true
       - name: plugin half on macOS
+        id: plugin
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         working-directory: packages/gpu_engine/example
         timeout-minutes: 20
@@ -99,7 +100,15 @@ jobs:
           build/macos/Build/Products/Debug/gpu_engine_example.app/Contents/MacOS/gpu_engine_example > "$RUNNER_TEMP/probe.log" 2>&1 || true
           cat "$RUNNER_TEMP/probe.log"
           report=$(find "$HOME/Library/Containers/com.myoun.gpuEngineExample/Data/tmp" "${TMPDIR:-/tmp}" -path '*/gpu_probe_out/report.txt' 2>/dev/null | head -n 1)
+          echo "report=$report" >> "$GITHUB_OUTPUT"
           bash report_matched.sh "$report"
+      # The picture the engine puts up beneath the window, read off the app's
+      # own window: the same run's report, and a step of its own, so that
+      # what the plugin half shows is not told by it.
+      - name: a picture beneath the window on macOS
+        if: ${{ !cancelled() && steps.plugin.outputs.report != '' }}
+        working-directory: packages/gpu_engine/example
+        run: bash report_beneath.sh "${{ steps.plugin.outputs.report }}"
       - name: plugin half compiled for iOS
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         working-directory: packages/gpu_engine/example
