@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_memory_log_held.dart';
 import '../../helpers/a_reading_held_between.dart';
+import '../../helpers/poll_until.dart';
 
 /// The instrument that survives a kill.
 ///
@@ -162,7 +163,10 @@ void main() {
   testWidgets('a line said on a clock that stands holds up none said '
       'after it', (tester) async {
     unawaited(MemoryBlackBox.begin('on a test\'s own clock'));
-    await tester.runAsync(() => MemoryBlackBox.end('on the real one'));
+    unawaited(MemoryBlackBox.end('on a test\'s own clock'));
+    await tester.runAsync(
+      () => patiently(MemoryBlackBox.end('on the real one')),
+    );
     expect(
       File(MemoryBlackBox.logPath()).readAsStringSync(),
       contains('on the real one'),

@@ -264,9 +264,12 @@ final class _SettingsFileWrites {
 
   Future<void> _wait(({String? text}) next) {
     _waiting = next;
-    final landed = _waitingLanded ??= Completer<void>();
     // The run's, not the asker's: made in no one's zone, so a save asked on
-    // a test's faked clock does not hold every later one of its file.
+    // a test's faked clock does not hold every later one of its file — nor
+    // who asks of the file while that save waits, and hears with it.
+    final landed = _waitingLanded ??= Zone.root.run<Completer<void>>(
+      Completer.new,
+    );
     unawaited(Zone.root.run(_writes.ask));
     return landed.future;
   }

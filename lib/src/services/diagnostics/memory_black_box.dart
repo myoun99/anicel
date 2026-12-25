@@ -125,9 +125,11 @@ abstract final class MemoryBlackBox {
     final footprint = _mb(reading.footprint);
     final available = _mb(reading.available);
     _waiting.add('$stamp $line footprint=$footprint available=$available\n');
-    final written = _waitingWritten ??= Completer<void>();
     // In no one's zone, as a settings file's writes are
     // (`saveVersionedSettings`).
+    final written = _waitingWritten ??= Zone.root.run<Completer<void>>(
+      Completer.new,
+    );
     unawaited(Zone.root.run(_writes.ask));
     return written.future;
   }

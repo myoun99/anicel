@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/persistence/versioned_settings_file.dart';
 
+import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🚨A SETTINGS FILE HOLDS WHAT WAS SAVED LAST (board
@@ -293,20 +294,19 @@ void main() {
     });
 
     testWidgets('a save asked on a test\'s faked clock lands, and holds no '
-        'later one of its file', (tester) async {
+        'later one of its file — neither the one on its way nor the one that '
+        'waits behind it', (tester) async {
       final path = '${directory.path}/faked.json';
-      unawaited(
-        saveVersionedSettings(filePath: path, version: 1, json: {'value': 1}),
+      Future<void> save(int value) => saveVersionedSettings(
+        filePath: path,
+        version: 1,
+        json: {'value': value},
       );
-      await tester.runAsync(
-        () => saveVersionedSettings(
-          filePath: path,
-          version: 1,
-          json: {'value': 2},
-        ),
-      );
+      unawaited(save(1));
+      unawaited(save(2));
+      await tester.runAsync(() => patiently(save(3)));
 
-      expect((jsonDecode(File(path).readAsStringSync()) as Map)['value'], 2);
+      expect((jsonDecode(File(path).readAsStringSync()) as Map)['value'], 3);
     });
   });
 }
