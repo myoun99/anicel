@@ -442,7 +442,7 @@ void main() {
       row('a', blocks: {0: ('1', 6)}).copyWith(effects: [blurOf(10)]),
     ]);
     final effects = layerNamed(compNamed(comps, 'C1 canvas'), 'A').effects;
-    expect(effects.map((effect) => effect.matchName), ['ADBE Gaussian Blur 2']);
+    expect(effects.map((effect) => effect.matchName), ['ADBE Box Blur2']);
   });
 
   test('waves a row\'s blocks hold stand where the project\'s clock has '
@@ -493,7 +493,7 @@ void main() {
     ];
 
     const grey = 'ADBE CHANNEL MIXER';
-    expect(effectsOf('F', 'A'), ['ADBE Gaussian Blur 2', grey, 'ADBE Tint']);
+    expect(effectsOf('F', 'A'), ['ADBE Box Blur2', grey, 'ADBE Tint']);
     expect(effectsOf('C1 canvas', 'F'), [grey, 'ADBE Tint']);
     expect(effectsOf('C1 canvas', 'B'), isEmpty);
     final [mixer, tint] = layerNamed(
@@ -627,7 +627,7 @@ void main() {
         ['A', 'S', 'T'],
       );
       final [a, s, t] = canvas.layers;
-      const blur = 'ADBE Gaussian Blur 2';
+      const blur = 'ADBE Box Blur2';
       expect(namesOf(a), [blur, ...tinted]);
       expect(namesOf(s), [blur], reason: 'the base\'s colour is not on it');
       expect(namesOf(t), [blur, ...tinted]);
@@ -1171,7 +1171,7 @@ void main() {
     final grade = layerNamed(canvasComp, 'G');
     expect(grade.source, isA<AeAdjustmentSource>());
     expect(grade.transform!.opacity.value, [25]);
-    expect(grade.effects.single.matchName, 'ADBE Gaussian Blur 2');
+    expect(grade.effects.single.matchName, 'ADBE Box Blur2');
     expect(canvasComp.leftOut, [
       (row: 'N', what: AeLeftOut.effect),
     ], reason: 'laid nowhere, said');
@@ -1185,7 +1185,7 @@ void main() {
     ]);
     final f = layerNamed(compNamed(comps, 'C1 canvas'), 'F');
     expect(f.source, isA<AeCompSource>());
-    expect(f.effects.single.matchName, 'ADBE Gaussian Blur 2');
+    expect(f.effects.single.matchName, 'ADBE Box Blur2');
   });
 
   // 🗣️I-117-Q2: an effect AE has no kin of is not carried (Q2) — and is
@@ -1216,7 +1216,7 @@ void main() {
     ]);
     expect(
       layerNamed(canvas, 'A').effects.map((effect) => effect.matchName),
-      ['ADBE Gaussian Blur 2'],
+      ['ADBE Box Blur2'],
     );
   });
 
@@ -1595,7 +1595,7 @@ void main() {
       name: name,
       source: const AeNullSource(),
       effects: [
-        AeEffect(matchName: 'ADBE Gaussian Blur 2', values: {}, nearer: nearer),
+        AeEffect(matchName: 'ADBE Box Blur2', values: {}, nearer: nearer),
       ],
     );
     AeComp comp(List<AeLayer> layers) => AeComp(

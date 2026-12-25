@@ -12,6 +12,8 @@ import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/composite_effect_paint.dart'
+    show GaussianBlur;
 import 'package:anicel/src/services/export/ae_effects.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
 
@@ -70,8 +72,8 @@ void main() {
     );
   });
 
-  test('a Gaussian\'s Blurriness is turned to AE\'s sigma, its menu to AE\'s '
-      'count from 1', () {
+  test('a Gaussian is AE\'s Fast Box Blur, four boxes that spread as far, '
+      'its menu AE\'s count from 1', () {
     final ae = aeOf(
       effectOf(EffectKind.blur, {
         'blurriness': 30,
@@ -79,10 +81,78 @@ void main() {
         'repeatEdgePixels': 1,
       }),
     );
-    expect(ae.matchName, 'ADBE Gaussian Blur 2');
-    expect(still(ae, '0001').single, closeTo(30 * 1.17, 1e-9));
-    expect(still(ae, '0002'), [3], reason: 'the app\'s third word, Vertical');
-    expect(still(ae, '0003'), [1]);
+    expect(ae.matchName, 'ADBE Box Blur2');
+    expect(still(ae, '0001').single, aeBoxRadiusOf(30));
+    expect(still(ae, '0002'), [4]);
+    expect(still(ae, '0003'), [3], reason: 'the app\'s third word, Vertical');
+    expect(still(ae, '0004'), [1]);
+  });
+
+  // After Effects' box: 2·radius + 1 pixels, what the radius runs on past a
+  // pixel taken of the next one out.
+  test('four boxes of the radius a Blurriness goes as lay an edge as the '
+      'app\'s Gaussian does', () {
+    /// How much of white a pixel [past] an edge is, through [weights], as
+    /// many either side of their middle.
+    double edge(List<double> weights, int past) {
+      final middle = weights.length ~/ 2;
+      return [
+        for (final (at, weight) in weights.indexed)
+          if (at - middle > past) weight,
+      ].fold(0, (sum, weight) => sum + weight);
+    }
+
+    List<double> through(List<double> weights, List<double> box) => [
+      for (var at = 0; at < weights.length + box.length - 1; at += 1)
+        [
+          for (final (by, share) in box.indexed)
+            if (at - by >= 0 && at - by < weights.length)
+              weights[at - by] * share,
+        ].fold(0, (sum, weight) => sum + weight),
+    ];
+
+    for (final (blurriness, off) in const [
+      (4.0, 0.7),
+      (5.0, 2.2),
+      (8.0, 1.4),
+      (12.0, 1.5),
+      (12.5, 1.6),
+      (40.0, 1.4),
+      (100.0, 1.4),
+    ]) {
+      final radius = aeBoxRadiusOf(blurriness);
+      final ofTheNext = radius - radius.floor();
+      final box = [
+        ofTheNext,
+        for (var at = 0; at < 2 * radius.floor() + 1; at += 1) 1.0,
+        ofTheNext,
+      ].map((share) => share / (2 * radius + 1)).toList();
+      var boxes = [1.0];
+      for (var time = 0; time < aeBoxesPerGaussian; time += 1) {
+        boxes = through(boxes, box);
+      }
+      final blur = GaussianBlur(
+        across: blurriness,
+        down: 0,
+        edge: BlurEdge.black,
+      );
+      final reach = blur.wholeReach.$1;
+      final weights = [
+        for (var far = -reach; far <= reach; far += 1) blur.weighs(far),
+      ];
+      final whole = weights.fold(0.0, (sum, weight) => sum + weight);
+      final bell = [for (final weight in weights) weight / whole];
+      for (var past = -reach; past <= reach; past += 1) {
+        expect(
+          255 * edge(boxes, past),
+          closeTo(255 * edge(bell, past), off),
+          reason: 'a Blurriness of $blurriness, $past past the edge',
+        );
+      }
+    }
+    expect(aeBoxRadiusOf(0), 0);
+    expect(aeBoxRadiusOf(12), closeTo(2.95, 0.005));
+    expect(aeBoxRadiusOf(40), closeTo(10.91, 0.005));
   });
 
   test('a Fast Box Blur and a Channel Mixer are AE\'s own', () {
@@ -471,7 +541,7 @@ void main() {
   test('a blur\'s Border Type is AE\'s Repeat Edge Pixels, off for Black '
       'alone', () {
     for (final (kind, box) in [
-      (EffectKind.blur, '0003'),
+      (EffectKind.blur, '0004'),
       (EffectKind.cameraLensBlur, '0021'),
       (EffectKind.fastBoxBlur, '0004'),
     ]) {
@@ -1109,8 +1179,12 @@ void main() {
       frames: 3,
     );
     expect(ae.enabled, isFalse);
-    final frames = ae.values['ADBE Gaussian Blur 2-0001']!.frames!;
-    expect(frames.map((value) => value.single), [0, 10 * 1.17, 20 * 1.17]);
+    final frames = ae.values['ADBE Box Blur2-0001']!.frames!;
+    expect(frames.map((value) => value.single), [
+      0,
+      aeBoxRadiusOf(10),
+      aeBoxRadiusOf(20),
+    ]);
   });
 
   // fx-masks-and-mattes: a mask is AE's own kind of thing — its layer's,

@@ -12,6 +12,7 @@ import '../../models/mask_outline.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../../models/project_frame_rate.dart';
 import '../../models/timeline_exposure.dart';
+import '../composite_effect_paint.dart' show GaussianBlur;
 import '../effect_operation.dart';
 import '../glow.dart' show Glow;
 import '../guide_geometry.dart' show GuideTransform;
@@ -63,8 +64,12 @@ const _inAeOrder = <EffectKind, String>{
 ///   half: AE adds Brightness to 0…255 where the app adds 2.55 of it, and
 ///   AE's positive Contrast steepens by 100 / (100 − c) where the app's does
 ///   by (100 + c) / 100 (its negative is the app's). AE stops at ±150.
-/// - A Gaussian's sigma is [aeBlurrinessPerBlurriness] of AE's Blurriness
-///   to the app's (`blurSigmaPerRadius`).
+/// - A Gaussian is AE's Fast Box Blur, [aeBoxesPerGaussian] boxes as wide as
+///   it is ([aeBoxRadiusOf]). ↩️AE's own Gaussian (ADBE Gaussian Blur 2, at
+///   1.17 of the app's Blurriness) mixes colours as light — where two meet
+///   it comes out up to 68 of 255 off the app's, whatever the project's
+///   colour settings, and it has no setting for it (After Effects 2027,
+///   2026-12-26, card a-gaussian-leaves-for-after-effects-mixed-as-light).
 /// - Directional Blur is a tent in AE, a box in the app: lengths matched by
 ///   how wide an edge goes from a quarter to three quarters
 ///   ([aeBlurLengthPerBlurLength]).
@@ -206,9 +211,46 @@ List<double> _aeColor(int argb) => [
   1,
 ];
 
-/// After Effects' Gaussian Blurriness for the app's: AE's sigma is 0.284
-/// of its Blurriness (10, 30, 60 and 100 alike), the app's a third.
-const double aeBlurrinessPerBlurriness = 1.17;
+/// How many boxes a Gaussian is in After Effects ([aeBoxRadiusOf]): an edge
+/// through four is at most 1.6 of 255 off the app's own from a Blurriness of
+/// 8 up, and through AE's usual three 2.1; more than four have a radius too
+/// short to drag.
+const int aeBoxesPerGaussian = 4;
+
+/// The Blur Radius of After Effects' Fast Box Blur whose
+/// [aeBoxesPerGaussian] boxes spread a pixel as far as the app's Gaussian of
+/// [blurriness] does.
+///
+/// A box goes 2·radius + 1 pixels, what the radius runs on past a pixel
+/// taken of the next one out (`BoxBlur`), so how far it spreads (its
+/// variance) is n(n + 1) / 3 at a whole radius n and in between what the
+/// share of the next pixel makes it.
+double aeBoxRadiusOf(double blurriness) {
+  if (blurriness <= 0) {
+    return 0;
+  }
+  final blur = GaussianBlur(
+    across: blurriness,
+    down: blurriness,
+    edge: BlurEdge.black,
+  );
+  var weight = blur.weighs(0);
+  var spread = 0.0;
+  for (var far = 1; far <= blur.wholeReach.$1; far += 1) {
+    weight += 2 * blur.weighs(far);
+    spread += 2 * blur.weighs(far) * far * far;
+  }
+  final each = spread / weight / aeBoxesPerGaussian;
+  var whole = 0;
+  while ((whole + 1) * (whole + 2) / 3 <= each) {
+    whole += 1;
+  }
+  final next = whole + 1;
+  return whole +
+      (2 * whole + 1) *
+          (each - whole * next / 3) /
+          (2 * (next * next - each));
+}
 
 /// After Effects' Directional Blur length for the app's: an edge a quarter
 /// to three quarters across 0.54 of AE's length, half of the app's.
@@ -423,12 +465,11 @@ class _AeKin {
     '0033': _flag('unmultLifts'),
   });
 
-  AeEffect gaussianBlur() => _ae('ADBE Gaussian Blur 2', {
-    '0001': _number(
-      (at) => at.parameter('blurriness') * aeBlurrinessPerBlurriness,
-    ),
-    '0002': _menu('blurDimensions'),
-    '0003': _repeatEdgePixels(),
+  AeEffect gaussianBlur() => _ae('ADBE Box Blur2', {
+    '0001': _number((at) => aeBoxRadiusOf(at.parameter('blurriness'))),
+    '0002': _number((_) => aeBoxesPerGaussian.toDouble()),
+    '0003': _menu('blurDimensions'),
+    '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
 
   AeEffect bulge() => _ae('ADBE Bulge', {
