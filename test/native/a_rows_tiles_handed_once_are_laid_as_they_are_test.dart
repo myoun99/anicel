@@ -123,7 +123,7 @@ void main() {
         ];
         laid += rows.length;
 
-        List<int> laidBy(EngineTileLedger? ledger) => rowsLaidOnce(
+        List<int> laidBy(EngineTileLedger ledger) => rowsLaidOnce(
           composite,
           letters,
           canvas,
@@ -132,7 +132,13 @@ void main() {
         );
         final kept = laidBy(ledger);
 
-        expect(kept, laidBy(null), reason: 'turn $turn');
+        // Freed with its turn: each holds a page of its own.
+        final anew = EngineTileLedger(appGpuEngine);
+        try {
+          expect(kept, laidBy(anew), reason: 'turn $turn');
+        } finally {
+          anew.free();
+        }
       }
 
       // ⛔LIVENESS: a row that did not change was handed over by no turn but
