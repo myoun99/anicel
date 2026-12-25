@@ -47,6 +47,7 @@ void main(List<String> args) {
   _closeHandle(out);
   _closeHandle(process);
   if (written == 0) {
+    File(part).deleteSync();
     stderr.writeln('native call watch: the dump of $pid was not written');
     exit(1);
   }

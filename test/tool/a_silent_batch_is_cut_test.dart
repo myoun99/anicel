@@ -11,10 +11,12 @@ import '../../tool/affected_tests.dart'
         BatchSilence,
         finishedByCounter,
         flutterTestArguments,
+        kIdleBatch,
         kReporter,
         kSilentBatch,
         lastSkipCount,
         stillRunning;
+import '../../tool/test_seconds.dart' show allOver;
 
 /// 🗣️유저 2026-10-21, tests-crowd-the-machine-Q17 「15분 동안 끝나는 테스트가
 /// 없으면 배치를 끊는다」: a batch that finishes no test for [kSilentBatch] is
@@ -87,6 +89,49 @@ void main() {
       ..heard('+3: the walk that never ends', at(2))
       ..heard('+3: the walk that never ends', at(10));
     expect(silence.isPast(kSilentBatch, at(16)), isTrue);
+  });
+
+  group('a batch with every test over', () {
+    String event(Map<String, Object> e) => jsonEncode({...e, 'time': 0});
+    String started(int id, String name) => event({
+      'type': 'testStart',
+      'test': {'id': id, 'suiteID': 1, 'name': name},
+    });
+    String ended(int id) =>
+        event({'type': 'testDone', 'testID': id, 'result': 'success'});
+    final suite = event({
+      'type': 'suite',
+      'suite': {'id': 1, 'path': 'C:/w/test/a_test.dart'},
+    });
+    final loaded = [suite, started(1, 'loading a_test.dart'), ended(1)];
+
+    test('🚨stands idle — two minutes are given it, not a test\'s fifteen',
+        () {
+      // 2026-12-26: 580 tests over, one tester that would not go, and
+      // fifteen minutes waited for no test at all.
+      expect(kIdleBatch, const Duration(minutes: 2));
+      expect(kIdleBatch, lessThan(kSilentBatch));
+      expect(
+        allOver([...loaded, started(2, 'draws'), ended(2)].join('\n')),
+        isTrue,
+      );
+    });
+
+    test('⛔not while a test runs, nor while a file compiles', () {
+      expect(allOver([...loaded, started(2, 'draws')].join('\n')), isFalse);
+      expect(
+        allOver([
+          ...loaded,
+          started(2, 'loading b_test.dart'),
+        ].join('\n')),
+        isFalse,
+      );
+    });
+
+    test('⛔nor before anything began: the run is still building', () {
+      expect(allOver(''), isFalse);
+      expect(allOver(suite), isFalse);
+    });
   });
 
   test('the cut names the tests started and never finished — not a suite '

@@ -69,8 +69,10 @@ void main() {
         asked.add(left);
         return 5;
       },
-      run: (batch, suites, {required kind}) async =>
-          ran.add((batch.join(' '), kind)),
+      run: (batch, suites, {required kind}) async {
+        ran.add((batch.join(' '), kind));
+        return true;
+      },
     );
     expect(ran, [
       ('a_test.dart e_test.dart', BatchKind.crowd),

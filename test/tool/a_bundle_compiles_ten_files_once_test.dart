@@ -649,7 +649,11 @@ void main() {
       contains('final made = bundle != null && bundled && kind == '
           'BatchKind.crowd'),
     );
-    expect(source, contains('await runAll(selected, bundled: true, ('));
+    expect(
+      source,
+      contains('await runAll(selected, bundled: true, idleGoesBack: true, '
+          'keep);'),
+    );
     expect(
       source,
       contains('    for (final files in rerunsOf(reds, stoodInCut)) {\n'

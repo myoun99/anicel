@@ -39,13 +39,14 @@ void main() {
     final events = <String>[];
     final ran = {'here': <String>[], 'twin': <String>[]};
     var turn = 0;
-    Future<void> Function(List<String>, int, {required BatchKind kind})
+    Future<bool> Function(List<String>, int, {required BatchKind kind})
     side(String where) => (batch, suites, {required kind}) async {
       events.add('$where ${kind.name} @$suites');
       ran[where]!.addAll(batch);
       await Future<void>.delayed(Duration.zero);
       events.add('$where ended');
       if (hereThrows && where == 'here') throw StateError('red launch');
+      return true;
     };
     try {
       await runInBatches(

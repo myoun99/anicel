@@ -55,6 +55,19 @@ void main() {
     );
   });
 
+  test('🚨the dumper is run by the SDK\'s dart, not by the program that '
+      'asks — and a minidump is told of by its file', () {
+    // 2026-12-26: `affected_tests` is an exe, ran itself for the dumper,
+    // and told of a minidump nobody had written.
+    final dart = sdkDart(Platform.environment);
+    expect(dart, isNotNull, reason: 'LIVENESS: the suite runs on an SDK');
+    expect(File(dart!).existsSync(), isTrue);
+    expect(dart, contains('dart-sdk'));
+    expect(sdkDart(const {}), isNull);
+    expect(dumpSaid(kDumper), 'the minidump: $kDumper');
+    expect(dumpSaid('$kDumper.none'), 'no minidump came of it');
+  });
+
   test('a platform without its tool says so by name', () {
     for (final os in ['linux', 'macos', 'windows', 'fuchsia']) {
       final none = stackCommand(os, 1, tools: const {}, dumps: 'd');
@@ -77,6 +90,9 @@ void main() {
           '    _report(cutSaid(cut, await stillStanding(cut)));\n'),
     );
     final stacks = File('tool/stuck_stacks.dart').readAsStringSync();
+    // A tool that `tool/run.sh` runs is an exe of its own, and asked for
+    // itself it starts itself.
+    expect(stacks, isNot(contains('= Platform.resolvedExecutable')));
     expect(
       stacks,
       contains("Platform.environment['CI'] == 'true'"),

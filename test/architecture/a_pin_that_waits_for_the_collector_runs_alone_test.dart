@@ -119,8 +119,10 @@ void main() {
           asked.add(left);
           return suites[turn++ % suites.length];
         },
-        run: (batch, suites, {required kind}) async =>
-            ran.add((batch.join(' '), suites, kind == BatchKind.collector)),
+        run: (batch, suites, {required kind}) async {
+          ran.add((batch.join(' '), suites, kind == BatchKind.collector));
+          return true;
+        },
       );
       return (ran, asked);
     }
