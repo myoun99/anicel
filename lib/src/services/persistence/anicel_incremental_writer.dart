@@ -1146,6 +1146,31 @@ typedef AnicelReaders = ({
 /// a map its entries fill.
 typedef AnicelEntryTells = Map<String, ({Uint8List? summary, int? crc32})>;
 
+/// The local header of the entry [name] holding [bytes], written [at], and
+/// what the directory says of it — what [tells] has of it first
+/// ([AnicelEntryTells]).
+(Uint8List header, AnicelZipEntry entry) _entryHolding(
+  Uint8List bytes, {
+  required String name,
+  required int at,
+  required AnicelEntryTells tells,
+}) {
+  final told = tells[name];
+  final crc = told?.crc32 ?? anicelCrc32(bytes);
+  final header = _localHeaderBytes(name, bytes.length, crc);
+  return (
+    header,
+    AnicelZipEntry(
+      name: name,
+      localHeaderOffset: at,
+      dataOffset: at + header.length,
+      length: bytes.length,
+      crc32: crc,
+      summary: anicelEntrySummaryOf(name, bytes) ?? told?.summary,
+    ),
+  );
+}
+
 /// Appends [newEntries] ({name: raw bytes, STORE'd}) and [streamedEntries]
 /// to the .anicel at [path], IN PLACE: the new locals and a fresh central
 /// directory (old actives minus shadowed names minus [removeNames], plus
@@ -1199,23 +1224,16 @@ AnicelZipLayout appendAnicelEntries({
   final appended = <AnicelZipEntry>[];
   var writeOffset = committedEnd;
 
-  for (final entry in newEntries.entries) {
-    final told = tells[entry.key];
-    final crc = told?.crc32 ?? anicelCrc32(entry.value);
-    final header = _localHeaderBytes(entry.key, entry.value.length, crc);
-    appended.add(
-      AnicelZipEntry(
-        name: entry.key,
-        localHeaderOffset: writeOffset,
-        dataOffset: writeOffset + header.length,
-        length: entry.value.length,
-        crc32: crc,
-        summary:
-            anicelEntrySummaryOf(entry.key, entry.value) ?? told?.summary,
-      ),
+  for (final MapEntry(key: name, value: bytes) in newEntries.entries) {
+    final (header, entry) = _entryHolding(
+      bytes,
+      name: name,
+      at: writeOffset,
+      tells: tells,
     );
-    locals.add((header, entry.value));
-    writeOffset += header.length + entry.value.length;
+    appended.add(entry);
+    locals.add((header, bytes));
+    writeOffset += header.length + bytes.length;
   }
 
   // Streamed entries are checksummed BEFORE the file is touched. Their
@@ -1865,24 +1883,17 @@ AnicelZipLayout writeAnicelArchiveFile({
   var offset = 0;
   final raf = AppFile.openSync(path, mode: FileMode.write);
   try {
-    for (final entry in entries) {
-      final told = tells[entry.name];
-      final crc = told?.crc32 ?? anicelCrc32(entry.bytes);
-      final header = _localHeaderBytes(entry.name, entry.bytes.length, crc);
-      raf.writeFromSync(header);
-      raf.writeFromSync(entry.bytes);
-      written.add(
-        AnicelZipEntry(
-          name: entry.name,
-          localHeaderOffset: offset,
-          dataOffset: offset + header.length,
-          length: entry.bytes.length,
-          crc32: crc,
-          summary:
-              anicelEntrySummaryOf(entry.name, entry.bytes) ?? told?.summary,
-        ),
+    for (final (:name, :bytes) in entries) {
+      final (header, entry) = _entryHolding(
+        bytes,
+        name: name,
+        at: offset,
+        tells: tells,
       );
-      offset += header.length + entry.bytes.length;
+      raf.writeFromSync(header);
+      raf.writeFromSync(bytes);
+      written.add(entry);
+      offset += header.length + bytes.length;
     }
     // Media last, and streamed. A cel resolves to a small blob that is
     // already compressed, so holding one at a time costs nothing; an
