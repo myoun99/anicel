@@ -18,6 +18,10 @@ We heard that strokes look shaky even with the stabilizer off, and changed how t
 
 - **The pen's position is read more finely (Windows)** — It used to be read in whole screen pixels. Now it is read finer than a pixel, as the tablet reports it.
 
+We heard that the line trails the pen a little, and made a new way for it to reach the screen.
+
+- **The line stays closer to the pen (Windows)** — The line you are drawing now goes straight to the screen instead of by way of the app's window.
+
 ## New
 
 - **Glow** — Makes the bright parts of a picture shine and spread into what is around them. Add "Glow" from the "Effects" menu › "Video" › "Stylize". Set how bright a part has to be to shine ("Glow Threshold"), how far it spreads ("Glow Radius") and how strong it is ("Glow Intensity"), or tint it in two colors with "A & B Colors". It is made to match the Glow in After Effects, and carries over as it is when you export with the AE script.
@@ -64,7 +68,7 @@ We heard that strokes look shaky even with the stabilizer off, and changed how t
 - In the import window, you can drag the edge between the list and the picture to change the width of the list. The edge could not be grabbed before.
 - With a phone held upright and "Interface scale" at 100%, all the tabs of Preferences are in sight. The last one was past the window's right edge, where a finger could not open it. The result of an export, which showed one letter there, can now be read in full.
 - With a phone held upright, the preview now stands above in the import window and in "Fit the paper", and the list and settings below take the full width. They used to sit beside the preview and were too narrow.
-- Pasting camera keys while on the conte panel's transition row now puts them in their place in that cut. From the second cut on, they used to land past the cut's end.
+- When you copy the camera row together with other rows and paste while on the conte panel's transition row, the camera keys now go to their place in that cut. From the second cut on, they used to land past the cut's end.
 - With a phone or tablet held upright, the export window now has its preview above and its settings below, in sight together. On a phone, only the left of the preview used to show, and you had to scroll sideways to the settings.
 - When the computer is very busy, the app no longer says that the graphics device has stopped and asks you to restart. It took a slow answer for a stopped device.
 - When a narrow screen puts a scrollbar on the button row of the timeline or the Conte panel, the buttons can still be pressed all the way down. The scrollbar used to cover their lower part, and dragging the one on the right moved the row the wrong way.

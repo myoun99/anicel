@@ -18,6 +18,10 @@ On nous a signalé des traits tremblants même sans stabilisateur : nous avons r
 
 - **La position du stylet est lue plus finement (Windows)** — Elle était lue au pixel d'écran près. Elle est maintenant lue plus finement qu'un pixel, telle que la tablette la transmet.
 
+On nous a dit que le trait suivait le stylet avec un léger retard : nous lui avons fait un nouveau chemin jusqu'à l'écran.
+
+- **Le trait suit le stylet de plus près (Windows)** — Le trait que vous dessinez va maintenant tout droit à l'écran, sans passer par la fenêtre de l'application.
+
 ## Nouveau
 
 - **Lueur diffuse** — Fait briller les parties claires d'une image et les laisse rayonner autour d'elles. Ajoutez « Lueur diffuse » depuis le menu « Effets » › « Vidéo » › « Esthétiques ». Réglez à partir de quelle clarté elle apparaît (« Seuil »), jusqu'où elle s'étend (« Rayon ») et sa force (« Intensité »), ou teintez-la de deux couleurs avec « A et B ». Elle est faite pour correspondre à la Lueur diffuse d'After Effects et se transmet telle quelle à l'export avec le script AE.
@@ -64,7 +68,7 @@ On nous a signalé des traits tremblants même sans stabilisateur : nous avons r
 - Dans la fenêtre d'importation, vous pouvez faire glisser la limite entre la liste et l'image pour changer la largeur de la liste. Cette limite ne pouvait pas être saisie.
 - Avec un téléphone tenu à la verticale et la « Taille de l'interface » à 100 %, tous les onglets des Préférences sont visibles. Le dernier dépassait le bord droit de la fenêtre et ne pouvait pas être ouvert au doigt. Le résultat d'un export, dont on ne voyait qu'une lettre, se lit maintenant en entier.
 - Avec un téléphone tenu à la verticale, l'aperçu se place en haut dans la fenêtre d'importation et dans « Ajuster le papier », et la liste et les réglages occupent toute la largeur en dessous. Placés à côté de l'aperçu, ils étaient trop étroits.
-- Coller des clés de caméra depuis la ligne de transition du panneau Conte les place maintenant au bon endroit du plan. À partir du deuxième plan, elles se retrouvaient après la fin du plan.
+- Quand vous copiez la ligne de la caméra avec d'autres lignes et collez depuis la ligne de transition du panneau Conte, les clés de caméra vont maintenant au bon endroit du plan. À partir du deuxième plan, elles se retrouvaient après la fin du plan.
 - Avec un téléphone ou une tablette à la verticale, la fenêtre d'export place l'aperçu en haut et les réglages en dessous, visibles ensemble. Sur un téléphone, seule la gauche de l'aperçu s'affichait, et il fallait faire défiler vers le côté pour voir les réglages.
 - Quand l'appareil est très occupé, l'application n'annonce plus que le périphérique graphique s'est arrêté et ne demande plus de redémarrer. Elle prenait une réponse lente pour un arrêt.
 - Quand un écran étroit fait apparaître une barre de défilement sur la ligne de boutons de la timeline ou du panneau Conte, les boutons répondent sur toute leur hauteur. La barre en couvrait le bas, et celle de droite déplaçait la ligne dans le mauvais sens.
