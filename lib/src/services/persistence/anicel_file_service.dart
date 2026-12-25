@@ -387,7 +387,7 @@ final class _LastSave {
     return entry == null
         ? null
         : _read((path) {
-            final raf = File(path).openSync();
+            final raf = AppFile.openSync(path);
             try {
               raf.setPositionSync(entry.dataOffset);
               return AnicelCelBlob(raf.readSync(entry.length));

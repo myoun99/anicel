@@ -48,7 +48,8 @@ void main() {
       // Made again without each picture it met, so it stands down and up.
       var restAt = 0;
       await pollUntil(() async {
-        await tester.pump();
+        // The clock turned too: a cel written gives the screen its turn.
+        await tester.pump(const Duration(milliseconds: 1));
         restAt = saving() ? 0 : restAt + 1;
         return restAt > 20;
       }, beat: const Duration(milliseconds: 5));

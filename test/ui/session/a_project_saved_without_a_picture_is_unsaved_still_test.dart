@@ -6,6 +6,7 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/save_failure.dart';
+import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter_test/flutter_test.dart';
@@ -75,10 +76,17 @@ void main() {
 
       // ⛔Mutation: caught with the rest → a `SaveFailure` that blames the
       // file, and a copy in the room that met the same picture.
+      var runs = 0;
       await expectLater(
-        s.projectDoor.saveProjectToFile(path, asked: asked),
+        s.projectDoor.saveProjectToFile(
+          path,
+          asked: asked,
+          onStretch: (stretch) =>
+              runs += stretch == SaveStretch.pressing ? 1 : 0,
+        ),
         tellsTheCel(),
       );
+      expect(runs, 1, reason: 'no copy was tried');
 
       expect(s.projectFile.failedCopy, isNull);
       expect(s.failedSaveCopies.entries, isEmpty);

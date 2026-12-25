@@ -15,13 +15,13 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
+import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_picture_kept_nowhere.dart';
 import '../../helpers/a_project_showing_its_cels.dart';
-import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/os_file_modes.dart';
 import '../../helpers/shells_with_no_bytes.dart';
 import '../../helpers/temp_dir.dart';
@@ -218,34 +218,53 @@ void main() {
     expect(store.dirtyCelKeysSinceSave, isEmpty);
   });
 
-  test('🚨a park another program holds is said of its cel too, and the save '
-      'goes without it', () async {
-    parkCold(store, {pasted: ink(4), drawn: ink(2)});
-    final letGo = holdUnread(
-      store.bakedSnapshotForSave().cold[pasted]!.filePath,
-    );
-    var let = false;
-    addTearDown(() => let ? null : letGo());
+  for (final (:written, :savedBefore) in [
+    (written: 'whole', savedBefore: false),
+    (written: 'in place', savedBefore: true),
+  ]) {
+    test('🚨a park another program holds is said of its cel too, and the save '
+        'goes without it — $written', () async {
+      if (savedBefore) {
+        store
+          ..storeBakedSurface(pasted, ink(1))
+          ..storeBakedSurface(drawn, ink(3));
+        await save(path);
+      }
+      store
+        ..storeBakedSurface(pasted, ink(4))
+        ..storeBakedSurface(drawn, ink(2))
+        ..hotCelByteBudget = 0
+        ..coolToBudget();
+      await store.drainCooling();
+      final letGo = holdUnread(
+        store.bakedSnapshotForSave().cold[pasted]!.filePath,
+      );
+      var let = false;
+      addTearDown(() => let ? null : letGo());
 
-    await expectLater(
-      save(path),
-      throwsA(
-        isA<CelUnreadableNow>()
-            .having((miss) => miss.cel, 'cel', pasted)
-            .having((miss) => miss.why, 'why', CelReadMiss.busy)
-            .having((miss) => miss.keptIn, 'keptIn', CelKeptIn.runsRoom),
-      ),
-    );
-    await save(path, goingWithout: true);
-    expect(goneWithout(), [pasted]);
-    expect(await opened(path, drawn), pixelsOf(ink(2)));
-    expect(await opened(path, pasted), isNull);
+      await expectLater(
+        save(path),
+        throwsA(
+          isA<CelUnreadableNow>()
+              .having((miss) => miss.cel, 'cel', pasted)
+              .having((miss) => miss.why, 'why', CelReadMiss.busy)
+              .having((miss) => miss.keptIn, 'keptIn', CelKeptIn.runsRoom),
+        ),
+      );
+      await save(path, goingWithout: true);
+      expect(goneWithout(), [pasted]);
+      expect(await opened(path, drawn), pixelsOf(ink(2)));
+      expect(
+        await opened(path, pasted),
+        savedBefore ? pixelsOf(ink(1)) : isNull,
+      );
 
-    letGo();
-    let = true;
-    await save(path);
-    expect(await opened(path, pasted), pixelsOf(ink(4)));
-  }, skip: nothingIsHeldHere);
+      letGo();
+      let = true;
+      await save(path);
+      expect(await opened(path, pasted), pixelsOf(ink(4)));
+    }, skip: nothingIsHeldHere);
+  }
 
   /// The whole save's runs, by the stretch each names once.
   var runs = 0;
@@ -323,14 +342,22 @@ void main() {
     expect(await opened(elsewhere, pasted), pixelsOf(ink(1)));
   }, skip: nothingIsHeldHere);
 
-  test('one whose file is gone, or no archive, has nothing to carry '
-      'over', () async {
+  test('one whose file is gone, is no archive, or holds no picture where '
+      'the cel\'s was has nothing to carry over', () async {
     await savedThenPastedOver();
     final noArchive = File('${directory.path}/none.anicel')
       ..writeAsStringSync('no archive');
+    final torn = File('${directory.path}/torn.anicel');
+    final its = readAnicelZipLayoutFile(path)
+        .entryNamed(anicelCelEntryName(pasted))!;
+    torn.writeAsBytesSync(
+      File(path).readAsBytesSync()
+        ..fillRange(its.dataOffset, its.dataOffset + its.length, 0xff),
+    );
     for (final (index, last) in [
       '${directory.path}/gone.anicel',
       noArchive.path,
+      torn.path,
     ].indexed) {
       final to = '${directory.path}/to$index.anicel';
       await save(to, goingWithout: true, lastSavedIn: last);
