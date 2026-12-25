@@ -10,6 +10,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import '../core/build_stamp.dart';
 import '../native/app_stands.dart';
 import '../services/diagnostics/kept_log.dart';
+import 'held_pointer.dart';
 
 /// 🚨WHERE THE APP STANDS UNDER A HAND, WHAT IT WAS DOING IS WRITTEN DOWN
 /// ([standLog], [longJobLog]) — evidence only: nothing is asked and nothing
@@ -26,9 +27,12 @@ import '../services/diagnostics/kept_log.dart';
 /// ⚠️AND A PEN THAT SAYS NOTHING WHILE IT IS DOWN looks the same to the hand:
 /// the line stands, the cursor with it, and every thread of the app has its
 /// turns. So a silence of [silence] under a pen held down is written as
-/// well, the two told apart. And a frame that took [longFrame] on either of
-/// its threads, by the engine's word of it: the thread that draws the screen
-/// has no beat of its own here.
+/// well, the two told apart. And a frame that took [longFrame] from its beat
+/// till it was drawn, by the engine's word of it — the thread that draws the
+/// screen has no beat of its own here — or was asked for that long and not
+/// begun, which the engine has no word of. And the system's cursor and a pen
+/// or a mouse held down, where one stood while the other went
+/// ([HeldPointer]).
 ///
 /// ONLY IN A BUILD NOBODY STAMPED, ON WINDOWS ([install]): one made on this
 /// machine, for the hands that found it. A release build carries it asleep
@@ -46,7 +50,7 @@ abstract final class StandWatch {
   // ⏳My number, not measured.
   static const Duration silence = Duration(seconds: 1);
 
-  /// How long a frame's build or raster is before it is written: what
+  /// How long a frame takes, or is waited for, before it is written: what
   /// native/stands calls a stand (its `LONG`).
   static const Duration longFrame = Duration(milliseconds: 200);
 
@@ -58,6 +62,14 @@ abstract final class StandWatch {
   /// When the pen held down last said something, as its event says — null
   /// while none is down.
   static Duration? _penSaid;
+
+  /// The turns a frame asked for has been waited for, and the beat of the
+  /// one begun last.
+  static int _waited = 0;
+  static Duration _begun = Duration.zero;
+
+  /// The pen or the mouse held down — null while none is.
+  static HeldPointer? _held;
 
   /// Watches from here on, for the app's lifetime: `main`, once. [build] is
   /// what a release's build stamps ([buildNumber]).
@@ -75,11 +87,12 @@ abstract final class StandWatch {
     }
     final long = [
       for (final frame in frames)
-        if (frame.buildDuration >= longFrame ||
-            frame.rasterDuration >= longFrame)
+        if (frame.totalSpan >= longFrame)
           'done ${_wallTimeOf(frame)} '
+              'begun after ${frame.vsyncOverhead.inMilliseconds} ms '
               'build ${frame.buildDuration.inMilliseconds} ms '
-              'raster ${frame.rasterDuration.inMilliseconds} ms',
+              'raster ${frame.rasterDuration.inMilliseconds} ms '
+              'of ${frame.totalSpan.inMilliseconds} ms',
     ];
     if (long.isNotEmpty) {
       _write('a frame took long', long);
@@ -99,9 +112,28 @@ abstract final class StandWatch {
       }
       _penSaid = event.down ? event.timeStamp : null;
     }
+    _heardOfTheHeld(event);
     if (_beats == null) {
       _beats = Timer.periodic(every, _turn);
       _beat(more: true);
+    }
+  }
+
+  /// A finger moves no cursor.
+  static void _heardOfTheHeld(PointerEvent event) {
+    if (event is PointerDownEvent && event.kind != PointerDeviceKind.touch) {
+      _held?.lifted();
+      _held = HeldPointer(
+        event,
+        (line) => _write('a held pointer and the cursor parted', [line]),
+      );
+    } else if (event.pointer == _held?.pointer) {
+      if (event is PointerUpEvent || event is PointerCancelEvent) {
+        _held?.lifted();
+        _held = null;
+      } else {
+        _held?.said(event);
+      }
     }
   }
 
@@ -111,6 +143,8 @@ abstract final class StandWatch {
       ).toIso8601String();
 
   static void _turn(Timer beats) {
+    _held?.looked();
+    _lookAtTheFrame();
     _quiet += 1;
     final more = every * _quiet < rest;
     if (!more) {
@@ -118,6 +152,24 @@ abstract final class StandWatch {
       _beats = null;
     }
     _beat(more: more);
+  }
+
+  /// Whether the frame asked for has begun since the last turn.
+  static void _lookAtTheFrame() {
+    final binding = SchedulerBinding.instance;
+    final begun = binding.currentSystemFrameTimeStamp;
+    if (binding.hasScheduledFrame && begun == _begun) {
+      _waited += 1;
+      return;
+    }
+    final waited = every * _waited;
+    if (waited >= longFrame) {
+      _write('a frame asked for was not begun', [
+        'for ${waited.inMilliseconds} ms',
+      ]);
+    }
+    _begun = begun;
+    _waited = 0;
   }
 
   static void _beat({required bool more}) {
@@ -139,5 +191,8 @@ abstract final class StandWatch {
     _beats = null;
     _quiet = 0;
     _penSaid = null;
+    _waited = 0;
+    _begun = Duration.zero;
+    _held = null;
   }
 }

@@ -259,3 +259,24 @@ fn the_app_is_handed_what_fits() {
     // SAFETY: no room at all.
     assert_eq!(unsafe { qa_stands_beat(0, std::ptr::null_mut(), 0) }, 0);
 }
+
+#[test]
+fn the_cursor_is_told_where_the_system_has_it() {
+    use ::windows::Win32::Foundation::POINT;
+    use ::windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    // SAFETY: no room at all.
+    assert_eq!(unsafe { qa_stands_cursor(std::ptr::null_mut()) }, 0);
+    // A hand may be moving it: some one asking finds it at rest.
+    let agrees = (0..500).any(|_| {
+        let (mut says, mut place) = ([i32::MIN; 3], POINT::default());
+        // SAFETY: room for three, and a local to write.
+        let (said, has) =
+            unsafe { (qa_stands_cursor(says.as_mut_ptr()), GetCursorPos(&mut place).is_ok()) };
+        std::thread::sleep(Duration::from_millis(1));
+        match said {
+            0 => !has && says == [i32::MIN; 3],
+            _ => says[..2] == [place.x, place.y] && (0..=2).contains(&says[2]),
+        }
+    });
+    assert!(agrees);
+}

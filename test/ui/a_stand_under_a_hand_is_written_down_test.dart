@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/native/app_stands.dart';
 import 'package:anicel/src/services/diagnostics/kept_log.dart';
+import 'package:anicel/src/ui/held_pointer.dart';
 import 'package:anicel/src/ui/stand_watch.dart';
 
 import '../helpers/settle_async.dart';
@@ -43,6 +44,8 @@ void main() {
   });
   tearDown(() {
     AppStands.debugBeat = null;
+    AppStands.debugCursor = null;
+    HeldPointer.debugNow = null;
     StandWatch.debugForget();
     clear();
   });
@@ -157,33 +160,158 @@ void main() {
     await handGone(tester);
   });
 
-  testWidgets('a frame that took long under a hand is written, with which of '
-      'its threads it took', (tester) async {
-    FrameTiming frame({required int build, required int raster}) =>
-        FrameTiming(
-          vsyncStart: 0,
-          buildStart: 0,
-          buildFinish: build * 1000,
-          rasterStart: build * 1000,
-          rasterFinish: (build + raster) * 1000,
-          rasterFinishWallTime: 0,
-        );
+  testWidgets('a frame that took long under a hand is written, with where '
+      'the time went', (tester) async {
+    FrameTiming frame({
+      int begun = 0,
+      int build = 4,
+      int queue = 0,
+      int raster = 6,
+    }) => FrameTiming(
+      vsyncStart: 0,
+      buildStart: begun * 1000,
+      buildFinish: (begun + build) * 1000,
+      rasterStart: (begun + build + queue) * 1000,
+      rasterFinish: (begun + build + queue + raster) * 1000,
+      rasterFinishWallTime: 0,
+    );
     StandWatch.drawn([frame(build: 900, raster: 900)]);
     expect(await written(tester), isEmpty, reason: 'no hand is on it');
 
     StandWatch.heard(const PointerHoverEvent());
-    StandWatch.drawn([frame(build: 199, raster: 199)]);
+    StandWatch.drawn([frame(begun: 50, build: 50, queue: 50, raster: 49)]);
     expect(await written(tester), isEmpty);
     StandWatch.drawn([
-      frame(build: 4, raster: 200),
-      frame(build: 5, raster: 6),
-      frame(build: 200, raster: 7),
+      frame(raster: 200),
+      frame(),
+      frame(begun: 300),
+      frame(queue: 400),
     ]);
     final lines = await written(tester);
     expect(lines.first, endsWith('a frame took long'));
-    expect(lines, hasLength(4));
-    expect(lines[2], endsWith('build 4 ms raster 200 ms'));
-    expect(lines[3], endsWith('build 200 ms raster 7 ms'));
+    expect(lines, hasLength(5));
+    expect(
+      lines[2],
+      endsWith('begun after 0 ms build 4 ms raster 200 ms of 204 ms'),
+    );
+    expect(
+      lines[3],
+      endsWith('begun after 300 ms build 4 ms raster 6 ms of 310 ms'),
+    );
+    expect(
+      lines[4],
+      endsWith('begun after 0 ms build 4 ms raster 6 ms of 410 ms'),
+    );
+    await handGone(tester);
+  });
+
+  testWidgets('a frame asked for that did not begin is written once it has, '
+      'one that came in time is not', (tester) async {
+    StandWatch.heard(const PointerHoverEvent());
+    Future<void> frameAfter(int beats) async {
+      SchedulerBinding.instance.scheduleFrame();
+      await tester.pump(StandWatch.every * beats);
+      expect(SchedulerBinding.instance.hasScheduledFrame, isFalse);
+      await tester.pump(StandWatch.every);
+    }
+
+    await frameAfter(3);
+    expect(await written(tester), isEmpty);
+    await frameAfter(6);
+    final lines = await written(tester);
+    expect(lines.first, endsWith('a frame asked for was not begun'));
+    expect(lines.last, 'for 300 ms');
+    await frameAfter(3);
+    expect(await written(tester), lines);
+    await handGone(tester);
+  });
+
+  testWidgets('a cursor that stood under a held pen or mouse is written, '
+      'one under a finger or a hover is not', (tester) async {
+    var now = Duration.zero;
+    HeldPointer.debugNow = () => now;
+    AppStands.debugCursor = () => (x: 7, y: 7, flags: 1);
+    void stroke(PointerDeviceKind kind, {bool cancelled = false}) {
+      StandWatch.heard(PointerDownEvent(pointer: 4, kind: kind));
+      // Another pointer's word is none of its.
+      StandWatch.heard(
+        PointerHoverEvent(kind: kind, position: const Offset(900, 0)),
+      );
+      now += const Duration(milliseconds: 250);
+      StandWatch.heard(
+        PointerMoveEvent(
+          pointer: 4,
+          kind: kind,
+          position: const Offset(40, 0),
+        ),
+      );
+      StandWatch.heard(
+        cancelled
+            ? PointerCancelEvent(pointer: 4, kind: kind)
+            : PointerUpEvent(pointer: 4, kind: kind),
+      );
+    }
+
+    stroke(PointerDeviceKind.touch);
+    expect(await written(tester), isEmpty);
+    stroke(PointerDeviceKind.mouse);
+    stroke(PointerDeviceKind.stylus, cancelled: true);
+    final lines = await written(tester);
+    expect(lines.first, endsWith('a held pointer and the cursor parted'));
+    String stood(String kind) =>
+        'cursor stood 250 ms from 0 ms after the press while the $kind went '
+        '40 px, cursor flags 1';
+    expect(
+      lines.where((line) => line.startsWith('cursor ')),
+      [stood('mouse'), stood('stylus')],
+    );
+    await handGone(tester);
+  });
+
+  testWidgets('a press whose lift never came is written as the next comes', (
+    tester,
+  ) async {
+    var now = Duration.zero;
+    HeldPointer.debugNow = () => now;
+    AppStands.debugCursor = () => (x: 7, y: 7, flags: 1);
+    const pen = PointerDeviceKind.stylus;
+    StandWatch.heard(const PointerDownEvent(pointer: 4, kind: pen));
+    now += const Duration(milliseconds: 120);
+    StandWatch.heard(
+      const PointerMoveEvent(pointer: 4, kind: pen, position: Offset(0, 50)),
+    );
+    expect(await written(tester), isEmpty);
+    StandWatch.heard(const PointerDownEvent(pointer: 5, kind: pen));
+    expect(
+      (await written(tester)).last,
+      'cursor stood 120 ms from 0 ms after the press while the stylus went '
+      '50 px, cursor flags 1',
+    );
+    await handGone(tester);
+  });
+
+  testWidgets('between its words a held pointer is looked at with each beat', (
+    tester,
+  ) async {
+    var (now, x) = (Duration.zero, 0);
+    HeldPointer.debugNow = () => now;
+    AppStands.debugCursor = () => (x: x, y: 7, flags: 1);
+    StandWatch.heard(
+      const PointerDownEvent(pointer: 4, kind: PointerDeviceKind.mouse),
+    );
+    for (var beat = 0; beat < 4; beat += 1) {
+      now += StandWatch.every;
+      x += 30;
+      await tester.pump(StandWatch.every);
+    }
+    StandWatch.heard(
+      const PointerUpEvent(pointer: 4, kind: PointerDeviceKind.mouse),
+    );
+    expect(
+      (await written(tester)).last,
+      'mouse stood 200 ms from 0 ms after the press while the cursor went '
+      '120 px, cursor flags 1',
+    );
     await handGone(tester);
   });
 

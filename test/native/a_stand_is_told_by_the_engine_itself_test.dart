@@ -30,4 +30,11 @@ void main() {
     expect(told, isNot(contains(r'\')));
     expect(told, isNot(contains('/')));
   }, skip: !Platform.isWindows);
+
+  test('where the system\'s cursor is comes from the engine too', () {
+    // A desktop that is not the test's own says nothing, and no more is
+    // asked of it than the one answer (native/stands' tests).
+    final said = AppStands.cursor();
+    expect(said?.flags, anyOf(isNull, isIn(const [0, 1, 2])));
+  });
 }

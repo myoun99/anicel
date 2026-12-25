@@ -24,6 +24,7 @@ use windows::Win32::System::Threading::{
     SuspendThread, THREAD_GET_CONTEXT, THREAD_PRIORITY_HIGHEST, THREAD_QUERY_LIMITED_INFORMATION,
     THREAD_SUSPEND_RESUME,
 };
+use windows::Win32::UI::WindowsAndMessaging::{CURSORINFO, GetCursorInfo};
 use windows::core::PCWSTR;
 
 /// How many places of the app's thread are told, and of each other one.
@@ -94,6 +95,15 @@ pub(crate) fn memory() -> String {
         machine.ullAvailPhys >> 20,
         machine.ullAvailPageFile >> 20
     )
+}
+
+/// The cursor's place and what is said of its picture — none where the
+/// desktop asked about is not the caller's.
+pub(crate) fn cursor() -> Option<[i32; 3]> {
+    let mut says = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
+    // SAFETY: a local that says its size.
+    unsafe { GetCursorInfo(&mut says) }.ok()?;
+    Some([says.ptScreenPos.x, says.ptScreenPos.y, says.flags.0 as i32])
 }
 
 /// This process's threads but the asker's.
