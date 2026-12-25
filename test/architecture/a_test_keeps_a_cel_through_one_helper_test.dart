@@ -75,6 +75,13 @@ void main() {
       1,
       'opens what a real save of a parked cel wrote',
     ),
+    'test/services/persistence/a_picture_left_out_keeps_its_bytes_test.dart': (
+      1,
+      'opens what a save that left a picture out wrote',
+    ),
+    'test/services/persistence/'
+            'a_save_goes_without_a_picture_that_would_not_read_test.dart':
+        (2, 'opens what a save made without a picture wrote'),
     'test/services/persistence/a_photo_index_survives_every_save_test.dart': (
       2,
       'opens what each save wrote',
