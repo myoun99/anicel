@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/persistence/app_save_settings.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/input/hand_at_rest.dart';
+import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,6 +109,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(box), findsOneWidget);
     await pen.removePointer();
+  });
+
+  /// A tick due on work of a project never saved, the hand not at rest yet.
+  Future<EditorSessionManager> due(WidgetTester tester) async {
+    final session = await up(tester);
+    session.projectFile.markDirty();
+    await tester.pump(const Duration(minutes: 1));
+    return session;
+  }
+
+  testWidgets('saved before the hand rests, it is asked nothing', (
+    tester,
+  ) async {
+    (await due(tester)).projectFile.bindToOpenedFile(
+      'C:/work.anicel',
+      mediaInFile: const {},
+      fontsInFile: const {},
+      unsaved: true,
+    );
+    await tester.pump(HandAtRest.rest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(box), findsNothing);
+  });
+
+  testWidgets('behind another tab before the hand rests, its question is not '
+      'spent: asked at a tick after it is shown', (tester) async {
+    final session = await due(tester);
+    final projects = tester
+        .widget<EditorTopStrip>(find.byType(EditorTopStrip))
+        .projects;
+    projects.open(createDefaultProject());
+    await tester.pumpAndSettle();
+    expect(projects.active, isNot(same(session)), reason: '⛔premise');
+    await tester.pump(HandAtRest.rest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(box), findsNothing);
+
+    await projects.activate(session);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(HandAtRest.rest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(box), findsOneWidget);
   });
 
   testWidgets('🚨what the clock could not save is told once the hand rests '
