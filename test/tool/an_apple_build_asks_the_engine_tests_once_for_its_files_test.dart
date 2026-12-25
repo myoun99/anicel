@@ -46,6 +46,34 @@ void main() {
     );
   });
 
+  // 관제 12-25 (card a-mac-pens-lines-come-out-jagged): the user asked
+  // whether the Mac's side of the pen was sound, and the tests that ask
+  // AppKit so had stood in a workflow nobody had dispatched since.
+  test("the Apple engine tests run the pen's own on the Mac they have — a "
+      'step of that run alone, which stops nothing and says how it went', () {
+    final run = read('.github/workflows/apple-engine-tests.yml');
+    final from = run.indexOf("      - name: The pen's tests on AppKit\n");
+    final engine = run.indexOf('uses: ./.github/actions/engine-tests\n');
+    expect(from, isNonNegative);
+    expect(engine, greaterThan(from), reason: 'minutes, before the long one');
+    final pen = run.substring(from, engine);
+    expect(pen, contains('        continue-on-error: true\n'));
+    expect(pen, contains('        timeout-minutes: '), reason: 'nor by hanging');
+    expect(
+      pen,
+      contains('        run: cargo test --locked --no-fail-fast -p pen\n'),
+    );
+    expect(pen, contains(r'SAID: ${{ steps.pen.outcome }}'));
+    expect(
+      File('packages/gpu_engine/rust/native/pen/Cargo.toml').readAsStringSync(),
+      contains('name = "pen"'),
+    );
+    expect(
+      read('.github/actions/engine-tests/action.yml'),
+      isNot(contains('-p pen')),
+    );
+  });
+
   // 관제 12-25 (card linux-builds-engine-tests-outgrew-their-limit): build
   // 1116's was cut twice at 30 minutes, asking what CI's Linux shards had
   // answered for the same files before the bundle merged.
