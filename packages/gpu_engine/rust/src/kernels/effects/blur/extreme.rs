@@ -71,8 +71,11 @@ impl Spread for ExtremeWay {
         (along, lines)
     }
 
+    /// 🔬A pixel of a pass (`what_a_pixel_of_a_pass_charges`, 2026-12-25):
+    /// the Surface 490 of 3 and 1,481 of 17, 2,460 where they lie far apart;
+    /// the Galaxy Tab 1,208 of 17.
     fn spends(reads: &Reads) -> Spends {
-        Spends::square(2 * reads.each_side + 1)
+        Spends { threads: GROUP * GROUP, charges: 500 + 140 * u64::from(2 * reads.each_side + 1) }
     }
 
     fn again(&self) -> Option<Self> {

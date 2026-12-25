@@ -80,10 +80,13 @@ impl Pass {
 }
 
 /// What a workgroup of [`RUN`]s spends: each a sum of the box round its
-/// first pixel, slid along the rest by two pixels each — and by two more
-/// where it takes a part of them (box.wgsl's `blur_slide`).
+/// first pixel, slid along the rest (box.wgsl's `blur_slide`).
+///
+/// 🔬A pixel of a pass (`what_a_pixel_of_a_pass_charges`, 2026-12-25): the
+/// Surface 1,384 of a box of 5 and 1,408 of 21, 1,933 of 201 and 3,247 of
+/// 1,001; the Galaxy Tab 977 of 21.
 pub(super) fn slid(radius: u32) -> Spends {
-    Spends { puts: RUN, ..Spends::square(2 * radius + 1 + 4 * RUN) }
+    Spends { threads: GROUP * GROUP, charges: 1700 * u64::from(RUN) + 130 * u64::from(2 * radius + 1) }
 }
 
 /// A way's three passes cut into strips of a workgroup each (three.wgsl's

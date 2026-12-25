@@ -122,7 +122,7 @@ fn round_a_pixel() -> [Colour; 3] {
 
 /// A twirl of 40 pixels across and 25 down, 20 pixels in from [`PAPER`]'s
 /// left and halfway down it, that draws in.
-fn moved() -> Colour {
+pub(super) fn moved() -> Colour {
     let [left, top, _, bottom] = PAPER;
     let (centre, down) = (left + 20, (top + bottom) / 2);
     let steps = 2048;

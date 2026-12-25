@@ -104,8 +104,14 @@ impl Spread for Way {
     }
 
     /// A thread a pixel, by every tap either side of it.
+    ///
+    /// 🔬A pixel of a pass (`what_a_pixel_of_a_pass_charges`, 2026-12-25):
+    /// the Surface 587 of 5 taps, 1,602 of 61 and 2,480 of 99, some 7,800
+    /// of 255 and 88,000 of 2,047 — the farther its taps lie, the more each
+    /// costs; the Galaxy Tab 917 of 61.
     fn spends(reads: &Reads) -> Spends {
-        Spends { threads: THREADS, ..Spends::square(2 * reads.each_side + 1) }
+        let taps = u64::from(2 * reads.each_side + 1);
+        Spends { threads: THREADS, charges: 600 + if taps <= 128 { 26 } else { 45 } * taps }
     }
 
     /// Unzeroed: what a thread reads of the window its workgroup wrote in the

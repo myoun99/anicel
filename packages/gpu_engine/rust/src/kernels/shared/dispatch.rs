@@ -168,8 +168,8 @@ pub(crate) fn bands(
 /// and a camera lens blur's gather alike (lens-blur-sends-every-band-in-one
 /// -submit, 2026-11-22), a composite's walk, by its runs of output tiles
 /// (composite/mod.rs's `tiles_a_submit`, 2026-12-18), and a chain's passes
-/// (effects/blur/mod.rs's `submits`, 2026-12-25). ↩️A plug-in's own till
-/// then.
+/// (effects/blur/mod.rs's `submits`, 2026-12-25), within a budget of their
+/// own. ↩️A plug-in's own till then.
 pub(crate) fn chunks([across, down]: [u32; 2], most: u64) -> Vec<([u32; 2], [u32; 2])> {
     if across == 0 || down == 0 {
         return Vec::new();

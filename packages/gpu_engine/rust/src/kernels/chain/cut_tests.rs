@@ -2,7 +2,7 @@
 //! `submits`) on a real GPU: what they put in one, to the byte — and what a
 //! pixel of each costs a device.
 
-use super::part_tests::{PAPER, RECT, chains, gaussian, tiles_on};
+use super::part_tests::{PAPER, RECT, chains, gaussian, moved, tiles_on};
 use super::placed_tests::smaller;
 use super::rows_tests::crossed;
 use super::tests::lens;
@@ -16,7 +16,7 @@ use crate::kernels::effects::blur::extreme::ExtremeWay;
 use crate::kernels::effects::blur::gaussian::Way;
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::ways::Blur;
-use crate::kernels::effects::blur::{Edge, TileRect};
+use crate::kernels::effects::blur::{Edge, SUBMIT_BUDGET, TileRect};
 use crate::kernels::effects::matrix_words;
 use crate::kernels::plugin::{Pace, seconds_of};
 use crate::testing::{an_engine_of_its_own, read_buffer};
@@ -55,8 +55,9 @@ impl Rig {
 #[test]
 fn a_chain_cut_into_submits_puts_what_it_puts_in_one() {
     let (slow, quick) = (rig(), rig());
-    let (few, a_group) = (60.0, 64.0 * 5000.0);
-    slow.engine.plugin_pace.set(Pace::new(0.0, 0.1 / (few * a_group))).expect("none known before");
+    let (few, a_group) = (12.0, 64.0 * 5000.0);
+    let budget = SUBMIT_BUDGET.as_secs_f64();
+    slow.engine.plugin_pace.set(Pace::new(0.0, budget / (few * a_group))).expect("none known before");
     let decal = || gaussian((2.5, 7), PAPER, Edge::Nothing, PAPER);
     let mixed = vec![decal(), Op::Mix { mix: 30000, against: Against::Back(1), by: None }];
     let ran = |rig: &Rig, by_a_picture: bool, ops: &[Op]| {
@@ -85,7 +86,8 @@ fn a_chain_cut_into_submits_puts_what_it_puts_in_one() {
 #[test]
 fn a_law_that_reads_more_goes_in_more_submits() {
     let slow = rig();
-    slow.engine.plugin_pace.set(Pace::new(0.0, 0.1 / (20.0 * 64.0 * 5000.0))).expect("none known before");
+    let budget = SUBMIT_BUDGET.as_secs_f64();
+    slow.engine.plugin_pace.set(Pace::new(0.0, budget / (20.0 * 64.0 * 5000.0))).expect("none known before");
     let submits = |law: Colour| {
         let handed = Lent::alone(tiles_on(&slow.engine, RECT, |x, y| texel(7, x, y)));
         let before = slow.submitted();
@@ -95,6 +97,34 @@ fn a_law_that_reads_more_goes_in_more_submits() {
     let bright = Colour::Bright([0, 20000, 30000]);
     let many = [crossed(0), bright, covering(20.0), smaller(7.0), crossed(3)].map(submits);
     assert!(many.is_sorted_by(|less, more| less < more), "{many:?}");
+}
+
+/// A blur of a whole canvas goes to the slowest tablet met in one submit,
+/// near or far: cut in parts that each took it some ten milliseconds, its
+/// GPU's clock stayed low and the blur took twice as long
+/// ([`SUBMIT_BUDGET`] has the measurements). By the pace the Galaxy Tab S9
+/// Ultra measured of itself (검증/메인PC 2026-12-25).
+#[test]
+fn a_blur_of_a_canvas_goes_to_the_tablet_in_one_submit() {
+    let rig = rig();
+    rig.engine.plugin_pace.set(Pace::new(4.07e-8, 5.07e-12)).expect("none known before");
+    let (rect, picture) = (TileRect { x0: -4, y0: -4, columns: 27, rows: 21 }, [0, 0, 2340, 1654]);
+    let clear = vec![0; (rect.tiles() * TILE_BYTES) as usize];
+    let source = Lent::alone(rig.engine.filled("a canvas", &clear, wgpu::BufferUsages::STORAGE));
+    let [near, middling, far] = [30, 100, 500].map(|reach: i32| {
+        let way = Way { sigma: f64::from(reach) / 3.0, reach: reach as u32, less: 0.0 };
+        let puts = [-reach, -reach, 2340 + reach, 1654 + reach];
+        Op::Gaussian(Blur { across: way, down: way, picture, edge: Edge::Nothing, puts })
+    });
+    let boxed = BoxWay { radius: 20 * 64, times: 1 };
+    let puts = [-20, -20, 2360, 1674];
+    let boxed = Op::Boxes(Blur { across: boxed, down: boxed, picture, edge: Edge::Nothing, puts });
+    for (name, op) in [("30", near), ("100", middling), ("500", far), ("a box", boxed), ("a move", Op::Colour(moved()))] {
+        let handed = source.clone();
+        let before = rig.submitted();
+        drop(rig.run(&[op], handed, rect));
+        assert_eq!(rig.submitted() - before, 1, "{name}");
+    }
 }
 
 /// What a chain is said to hold at once as it runs ([`Chained::holds`]) is no
@@ -125,8 +155,8 @@ fn a_chain_holds_no_more_than_it_is_said_to() {
 }
 
 /// 🔬What a pixel of each pass costs this device, in its pace's charges
-/// (`effects::blur`'s `PUT_CHARGES` and `READ_CHARGES`): each over 2048
-/// pixels square, the quickest of five — run by hand:
+/// (`effects::blur`'s `Spends`, each kind's own numbers no less): each over
+/// 2048 pixels square, the quickest of five — run by hand:
 /// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture
 /// what_a_pixel_of_a_pass_charges`.
 #[test]
@@ -141,8 +171,14 @@ fn what_a_pixel_of_a_pass_charges() {
         let way = Way { sigma: f64::from(reach) / 3.0 + 0.1, reach, less: 0.0 };
         Op::Gaussian(Blur { across: way, down: way, picture, edge, puts: picture })
     };
-    let boxes = BoxWay { radius: 640, times: 1 };
-    let most = ExtremeWay { reach: 8, what: 30 };
+    let boxed = |radius| {
+        let way = BoxWay { radius, times: 1 };
+        Op::Boxes(Blur { across: way, down: way, picture, edge, puts: picture })
+    };
+    let extreme = |reach| {
+        let way = ExtremeWay { reach, what: 30 };
+        Op::Extremes(Blur { across: way, down: way, picture, edge, puts: picture })
+    };
     let line = |taps, step| Op::Line { plate: picture, edge, passes: vec![LinePass::along(step, taps)] };
     let ops = [
         ("a matrix", 1.0, Op::Colour(Colour::Matrix(matrix_words(&contrast()).expect("a matrix")))),
@@ -152,10 +188,22 @@ fn what_a_pixel_of_a_pass_charges() {
         ("a wall of 20 pixels each", 1.0, Op::Colour(covering(20.0))),
         ("a picture by its rows", 1.0, Op::Colour(crossed(0))),
         ("by its rows, halved thrice", 1.0, Op::Colour(crossed(3))),
+        ("a move", 1.0, Op::Colour(moved())),
+        ("a Gaussian of 5", 2.0, gaussian(2)),
         ("a Gaussian of 61", 2.0, gaussian(30)),
-        ("a Gaussian of 241", 2.0, gaussian(120)),
-        ("a box of 21", 2.0, Op::Boxes(Blur { across: boxes, down: boxes, picture, edge, puts: picture })),
-        ("the most of 17", 2.0, Op::Extremes(Blur { across: most, down: most, picture, edge, puts: picture })),
+        ("a Gaussian of 99", 2.0, gaussian(49)),
+        ("a Gaussian of 15 and 57", 4.0, gaussian(120)),
+        ("a Gaussian of 63 and 59", 4.0, gaussian(500)),
+        ("a Gaussian of 255 and 59", 4.0, gaussian(2000)),
+        ("a Gaussian of 2047 and 33", 4.0, gaussian(12800)),
+        ("a box of 5", 2.0, boxed(2 * 64)),
+        ("a box of 21", 2.0, boxed(10 * 64)),
+        ("a box of 201", 2.0, boxed(100 * 64)),
+        ("a box of 1001", 2.0, boxed(500 * 64)),
+        ("the most of 3", 2.0, extreme(1)),
+        ("the most of 17", 2.0, extreme(8)),
+        ("the most of 201", 6.0, extreme(100)),
+        ("the most of 2001", 6.0, extreme(1000)),
         ("a line of 8", 1.0, line(8, [1.5, 0.5])),
         ("a line of 32", 1.0, line(32, [60.0, 40.0])),
         ("a line of 32 down", 1.0, line(32, [0.0, 60.0])),

@@ -273,12 +273,18 @@ impl Pace {
     }
 
     /// The most workgroups of `group` pixels one chunk takes when each
-    /// invocation may run `most` charges: as many as finish within
-    /// [`CHUNK_BUDGET`] — or within the time one lane takes to run them,
-    /// where that is longer — and one at least.
+    /// invocation may run `most` charges ([`Self::within`] a
+    /// [`CHUNK_BUDGET`]).
     pub(crate) fn chunk(&self, most: u32, group: u32) -> u64 {
+        self.within(CHUNK_BUDGET, most, group)
+    }
+
+    /// The most workgroups of `group` pixels, each invocation running `most`
+    /// charges, that finish within `budget` — or within the time one lane
+    /// takes to run them, where that is longer — and one at least.
+    pub(crate) fn within(&self, budget: Duration, most: u32, group: u32) -> u64 {
         let most = f64::from(most.max(1));
-        let within = CHUNK_BUDGET.as_secs_f64().max(most * self.lane);
+        let within = budget.as_secs_f64().max(most * self.lane);
         let groups = within / (most * self.pixel * f64::from(group.max(1)));
         (groups as u64).max(1)
     }

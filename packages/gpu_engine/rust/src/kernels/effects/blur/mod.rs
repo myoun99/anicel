@@ -44,6 +44,8 @@ pub(crate) mod placed;
 mod submits_tests;
 pub(crate) mod ways;
 
+use std::time::Duration;
+
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
@@ -210,40 +212,51 @@ struct Dispatch {
 }
 
 /// What a workgroup of a pass spends at most: how many invocations it is,
-/// how many pixels each puts, and how many it reads for them — what a
-/// submit of the pass is sized by ([`submits`]).
+/// and what each does, in the charges a device's [`Pace`] is measured in —
+/// what a submit of the pass is sized by ([`submits`]).
+///
+/// 🚨EACH KIND OF PASS BY ITS OWN NUMBERS, no less than it took either
+/// device measured (`what_a_pixel_of_a_pass_charges`): the Surface Pro 11,
+/// and the Galaxy Tab S9 Ultra, which took a fifth to four fifths as many
+/// (검증/메인PC 2026-12-25). ↩️One pair held them all, a line's: a Gaussian
+/// was taken to cost the Tab eight times what it does, and went in as many
+/// more submits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Spends {
     threads: u32,
-    puts: u32,
-    reads: u32,
+    charges: u64,
 }
 
 impl Spends {
     /// A workgroup of [`GROUP`] a side, each invocation putting a pixel by
-    /// the `reads` it reads.
+    /// the `reads` it reads, as dear as the dearest kind met.
+    ///
+    /// 🔬The Surface, 2026-12-25: a line of 8 taps, four pixels each, 3,965
+    /// a pixel and of 32 taps 8,441; a matrix 1,232, a Wave Warp 3,744.
     fn square(reads: u32) -> Self {
-        Self { threads: GROUP * GROUP, puts: 1, reads }
+        Self { threads: GROUP * GROUP, charges: 4500 + 40 * u64::from(reads) }
     }
 
     /// The most workgroups one submit holds at `pace`.
     fn a_submit(self, pace: Pace) -> u64 {
-        let charges = u64::from(self.puts) * PUT_CHARGES + u64::from(self.reads) * READ_CHARGES;
-        pace.chunk(u32::try_from(charges).unwrap_or(u32::MAX), self.threads)
+        pace.within(SUBMIT_BUDGET, u32::try_from(self.charges).unwrap_or(u32::MAX), self.threads)
     }
 }
 
-/// What a pixel a pass puts costs, and what each it reads for it, in the
-/// charges a device's [`Pace`] is measured in.
+/// The longest one submit of a chain's passes keeps the device: a fourth of
+/// what Windows resets one at that answers nothing.
 ///
-/// 🔬Measured on the Surface Pro 11 (2026-12-25 05:02,
-/// `what_a_pixel_of_a_pass_charges`), a pass over 2048 pixels square: a
-/// matrix 1,173 a pixel; a Gaussian of 61 taps 1,341 and of 241 taps 2,053;
-/// a box 728; the most of 17 pixels 1,684; a line of 8 taps 4,090 and of 32
-/// taps 4,456 at most. These hold every one of them: a larger one only
-/// makes a pass's submits smaller.
-const PUT_CHARGES: u64 = 4500;
-const READ_CHARGES: u64 = 40;
+/// 🚨★★NOT A PLUG-IN'S ([`crate::kernels::plugin::CHUNK_BUDGET`], a fifth of
+/// it): A SHORT PASS CUT IN PARTS GOES SLOWER THAN WHOLE (card
+/// a-blur-takes-twice-as-long-on-the-galaxy-since-chains-go-in-parts,
+/// 2026-12-25). 🔬The Galaxy Tab S9 Ultra leaves its GPU's clock at 220 to
+/// 401 MHz under submits of some ten milliseconds, however close they come,
+/// and raises it to 719 at once under one: a Gaussian over 2340 × 1654 in
+/// four to ten submits took 63–109, 95–114 and 151–161 ms at 30, 100 and
+/// 500, and whole 34, 42 and 97. What a plug-in may spend has no end known;
+/// what a pass does is measured ([`Spends`]), so one submit may hold more
+/// of it.
+pub(crate) const SUBMIT_BUDGET: Duration = Duration::from_millis(500);
 
 /// The pixels a pass that lays one law on each reads, at most: one laid by
 /// words, tables or the pixels round it.
@@ -254,7 +267,7 @@ const LAW_READS: u32 = 16;
 type Piece = (usize, [u32; 2], [u32; 2]);
 
 /// `dispatches` cut into submits, one after another: each as many of their
-/// workgroups as the device finishes within the budget at `pace`
+/// workgroups as the device finishes within [`SUBMIT_BUDGET`] at `pace`
 /// ([`Spends::a_submit`]) — a dispatch of more goes in several, and as many
 /// as one holds go in one.
 ///
