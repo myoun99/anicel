@@ -11,13 +11,13 @@ use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Input::Pointer::POINTER_INFO;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetMessageTime, MSG, PM_REMOVE, PT_MOUSE, PT_PEN, PT_TOUCH,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetMessageTime, MSG, PM_REMOVE, PT_MOUSE, PT_PEN, PT_TOUCH, PT_TOUCHPAD,
     PeekMessageW, PostMessageW, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, WM_CAPTURECHANGED,
     WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
     WM_MOUSEMOVE, WM_NCDESTROY, WM_NULL, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
     WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_TIMER, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW, WS_CHILD,
     WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
-    SetMessageExtraInfo,
+    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetMessageExtraInfo, SetWindowPos,
 };
 use windows::core::{HSTRING, PCWSTR, s, w};
 use wintab32::{
@@ -1620,6 +1620,10 @@ fn taken_at(handed: (f64, f64)) -> Option<Vec<(f64, i64)>> {
 fn a_mouse_told_as_a_pointer_and_as_itself_goes_its_way_once() {
     let (_driver, _turn) = driver();
     let window = AppWindow::show();
+    // Where the view's corner is not the screen's.
+    let as_it_is = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+    // SAFETY: the window shown, moved alone.
+    unsafe { SetWindowPos(window.0, None, 37, 21, 0, 0, as_it_is) }.expect("moved");
     let far: i16 = -21_000;
     let (x, y, time) = a_place_no_mouse_is_at(&window, far);
     nothing_kept();
@@ -1683,16 +1687,21 @@ fn a_mouse_s_message_where_no_pointer_told_it_is_its_own() {
     let handed = |dx: i32| (f64::from(far) + f64::from(dx), f64::from(far));
     crate::points_win::hear_of(window.0, WM_POINTERUPDATE, WPARAM(1), on_the_screen(-40), Some(PT_MOUSE));
     taken_at(handed(-40));
-    // What enters or leaves is no telling of a place.
-    crate::points_win::hear_of(window.0, WM_POINTERENTER, WPARAM(1), on_the_screen(-40), Some(PT_MOUSE));
     let mut kept = crate::mouse_kept::Kept::from((x - 40, y, time), 1_000);
     kept.hear(&[(x, y, time), (x - 10, y, time)], 2, 3_000);
     crate::mouse_kept::keep_from(kept);
     crate::points_win::hear(window.0, WM_MOUSEMOVE, WPARAM(0), in_the_view(0));
     let moved = taken_at(handed(0));
+    // What enters tells no place over: the press after it is its own, not
+    // the move there the mouse told itself.
+    crate::points_win::hear(window.0, WM_MOUSEMOVE, WPARAM(0), in_the_view(0));
+    crate::points_win::hear_of(window.0, WM_POINTERENTER, WPARAM(1), on_the_screen(0), Some(PT_MOUSE));
+    crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(1), in_the_view(0));
+    let pressed = taken_at(handed(0));
     crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     crate::points_win::forget_written();
     assert_eq!(moved, Some(vec![(-10.0, 2_000), (0.0, 3_000)]));
+    assert_eq!(pressed, Some(vec![]));
 }
 
 // What shows at the mouse's place is what it is over: a view beneath another
@@ -1848,6 +1857,22 @@ fn a_pen_s_message_lets_go_of_what_the_cursor_did_with_it() {
     let kept = crate::mouse_kept::hold().as_ref().map(|kept| (kept.moves.len(), kept.newest));
     crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     assert_eq!(kept, Some((0, (x, y, time))), "heard, let go of, and kept on from there");
+}
+
+// …and a touchpad's is no hand's on the glass: what the mouse did stays.
+#[test]
+fn a_touchpad_s_message_lets_go_of_nothing_the_mouse_did() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let (x, y, time) = a_place_no_mouse_is_at(&window, -21_000);
+    nothing_kept();
+    let mut kept = crate::mouse_kept::Kept::from((x - 20, y, time), 1_000);
+    kept.hear(&[(x, y, time), (x - 10, y, time)], 2, 3_000);
+    crate::mouse_kept::keep_from(kept);
+    crate::points_win::hear_of(window.0, WM_POINTERUPDATE, WPARAM(0), LPARAM(0), Some(PT_TOUCHPAD));
+    let kept = crate::mouse_kept::hold().as_ref().map(|kept| kept.moves.len());
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
+    assert_eq!(kept, Some(2));
 }
 
 // The embedder asks for WM_MOUSELEAVE at a mouse's move alone: what a pen's

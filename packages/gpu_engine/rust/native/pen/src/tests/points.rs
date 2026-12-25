@@ -39,6 +39,19 @@ fn a_datum_is_handed_the_points_of_the_batch_that_ends_where_it_is_oldest_first(
 }
 
 #[test]
+fn the_newest_of_a_kind_is_the_one_written_last_and_stays_in_the_book() {
+    let mut book = Book::EMPTY;
+    assert_eq!(book.newest(Kind::Mouse), None);
+    book.write(of((9, Kind::Mouse), 0, &[1.0]));
+    book.write(of((9, Kind::Mouse), 10, &[2.0]));
+    book.write(batch(20, &[3.0]));
+    let newest = book.newest(Kind::Mouse).expect("the mouse's second");
+    assert_eq!(xs(&newest.points), [2.0]);
+    assert_eq!(xs(&book.take(Kind::Mouse, (2.0, 0.0), BY_NOW).expect("still there")), [2.0]);
+    assert_eq!(book.newest(Kind::Mouse), None, "the pen's alone waits");
+}
+
+#[test]
 fn a_datum_no_batch_ends_at_reads_nothing_and_its_own_point_is_all_there_is() {
     let mut book = Book::EMPTY;
     book.write(batch(0, &[1.0, 2.0]));
