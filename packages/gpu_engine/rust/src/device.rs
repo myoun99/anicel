@@ -1032,7 +1032,7 @@ impl Queue {
         self.queue.write_texture(texture, data, layout, size);
     }
 
-    #[cfg(any(test, target_os = "android", target_os = "ios"))]
+    #[cfg(any(test, target_os = "android", target_vendor = "apple"))]
     pub(crate) fn on_submitted_work_done(&self, callback: impl FnOnce() + Send + 'static) {
         self.queue.on_submitted_work_done(callback);
     }
@@ -2176,7 +2176,7 @@ impl Engine {
     /// in its place, and before whoever asks for a done behind it is told
     /// ([`Self::done_then`]). Of a device that is lost, too: nothing says how
     /// it went, and what refused is that done's to tell.
-    #[cfg(any(test, target_os = "android", target_os = "ios"))]
+    #[cfg(any(test, target_os = "android", target_vendor = "apple"))]
     pub(crate) fn once_through(&self, then: impl FnOnce() + Send + 'static) {
         self.queue.flush_open();
         self.queue.on_submitted_work_done(then);

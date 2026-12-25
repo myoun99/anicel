@@ -12,20 +12,20 @@
 //! What is beneath a window is asked of the system's compositor
 //! (`display::Beneath`), and how a picture goes up there is each one's own:
 //! copied onto a swap chain's on Windows (under/composed.rs), the surface
-//! itself handed over on Android and iOS (under/handed.rs). Elsewhere there
-//! is none (under/none.rs), and the picture goes up in the app's frames as
-//! every other does.
+//! itself handed over on Android, iOS and macOS (under/handed.rs). On Linux
+//! there is none (under/none.rs), and the picture goes up in the app's frames
+//! as every other does.
 
 #[cfg(windows)]
 #[path = "under/composed.rs"]
 mod screen;
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_vendor = "apple"))]
 #[path = "under/handed.rs"]
 mod screen;
-#[cfg(not(any(windows, target_os = "android", target_os = "ios")))]
+#[cfg(not(any(windows, target_os = "android", target_vendor = "apple")))]
 #[path = "under/none.rs"]
 mod screen;
-#[cfg(any(test, target_os = "android", target_os = "ios"))]
+#[cfg(any(test, target_os = "android", target_vendor = "apple"))]
 mod reads;
 
 pub(crate) use screen::ReadBeneath;
@@ -35,11 +35,11 @@ pub(crate) use screen::tests;
 
 /// Who reads a surface beneath the window where the compositor is handed none
 /// of the app's: nobody.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_vendor = "apple")))]
 #[derive(Default)]
 pub(crate) struct NotRead;
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_vendor = "apple")))]
 impl NotRead {
     fn unread(&self) -> u64 {
         0
@@ -66,7 +66,7 @@ struct Came {
 impl Came {
     /// ⚠️Taken whole: a closure that sets the field alone takes the field
     /// alone, and the rest is told at once.
-    #[cfg(any(windows, target_os = "android", target_os = "ios"))]
+    #[cfg(any(windows, target_os = "android", target_vendor = "apple"))]
     fn to(mut self, so: bool) {
         self.so = so;
     }
@@ -88,12 +88,12 @@ impl Drop for Came {
 pub unsafe extern "C" fn gpu_engine_under_new(engine: *const Engine) -> *mut Under {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    #[cfg(any(windows, target_os = "android", target_os = "ios"))]
+    #[cfg(any(windows, target_os = "android", target_vendor = "apple"))]
     let made = match display::Beneath::the_app() {
         Some(beneath) => engine.on_thread(|| Under::new(engine, beneath)),
         None => fail("the app shows no window whose pictures lie over a screen".to_owned()),
     };
-    #[cfg(not(any(windows, target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(windows, target_os = "android", target_vendor = "apple")))]
     let made: Option<Under> = fail("this platform has no screen beneath the window".to_owned());
     made.map_or(std::ptr::null_mut(), |made| engine.hands(made))
 }
