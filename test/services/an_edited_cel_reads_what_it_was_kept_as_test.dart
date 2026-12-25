@@ -601,6 +601,32 @@ void main() {
       expect(store.readsAgainOf(f), 1);
     }, skip: nothingIsHeldHere);
 
+    test('🚨so does one whose bytes there are no cel\'s any more', () async {
+      final drawn = drawOn(itsShell(), 9);
+      slotsGone();
+      final whole = File(park).readAsBytesSync();
+      for (final torn in [
+        Uint8List.fromList(whole)..fillRange(0, 16, 0xEE),
+        Uint8List.fromList(whole)
+          ..fillRange(whole.length ~/ 2, whole.length, 0),
+      ]) {
+        File(park).writeAsBytesSync(torn);
+
+        // ⛔Mutation: the decoder's own error let out → no reader of a cel
+        // catches it.
+        expect(
+          () => drawn.tiles[left]!.pixels,
+          throwsA(isA<CelUnreadableNow>()),
+        );
+        expect(store.celsRefusedThisMoment, [f]);
+        expect(await store.readAgain(f), isFalse);
+      }
+
+      File(park).writeAsBytesSync(whole);
+      expect(await store.readAgain(f), isTrue);
+      expect(drawn.tiles[left]!.pixels, pixelsOf(4));
+    });
+
     test('one that reads by itself is told unread no more', () {
       final drawn = drawOn(itsShell(), 9);
       slotsGone();

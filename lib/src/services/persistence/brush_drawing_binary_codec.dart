@@ -855,8 +855,17 @@ typedef AnicelCelSummary = ({
   List<String> photoPaths,
 });
 
+/// Throws a [FormatException] where [bytes] are no cel's stream, or end in
+/// the middle of one.
 AnicelCelEntry decodeCelEntry(Uint8List bytes) {
-  final reader = _ByteReader(bytes);
+  try {
+    return _celEntryOf(_ByteReader(bytes));
+  } on RangeError catch (past) {
+    throw FormatException('A cel cut short in its stream: $past');
+  }
+}
+
+AnicelCelEntry _celEntryOf(_ByteReader reader) {
   final (:key, :canvasSize, :tileSize, follows: photos, version: _) =
       _celStreamHeaderOf(reader);
   final tileCount = reader.u32();

@@ -177,6 +177,51 @@ void main() {
     expect(pixelsOf(store.bakedSurfaceOrNull(torn)!), pixelsOf(ink(2)));
   });
 
+  test('🚨and one torn past its head, wherever, reads as it was or is said '
+      'torn — never an error no reader catches', () async {
+    final whole = await openedWithOneTorn();
+    final head = AnicelCelBlob.headerLengthOf(whole);
+    final step = (whole.length - head) ~/ 60 + 1;
+    final cels = (await service.open(filePath: path)).cels;
+    var said = 0;
+    for (var at = head; at < whole.length; at += step) {
+      for (final bytes in [
+        Uint8List.fromList(whole)..[at] ^= 0x55,
+        Uint8List.fromList(whole)..fillRange(at, whole.length, 0),
+      ]) {
+        lay(path, torn, bytes);
+        // One that never read it: what a look held is no read.
+        store = BrushFrameStore()..restoreFromFile(cels);
+        // ⛔Mutation: only its head read inside the door → the thaw's own
+        // error, out of a paint.
+        try {
+          store.bakedSurfaceOrNone(torn);
+        } on CelUnreadableNow catch (unread) {
+          said += 1;
+          expect(unread.why, CelReadMiss.torn);
+          expect(store.celsRefusedThisMoment, [torn]);
+          expect(await store.readAgain(torn), isFalse);
+        }
+      }
+    }
+    expect(said, greaterThan(60), reason: 'each whose rest is gone, at least');
+    store = BrushFrameStore()..restoreFromFile(cels);
+    expect(() => store.bakedSurfaceOrNull(torn), unreadAs(torn));
+  });
+
+  test('a stream cut short anywhere, or a count in it torn, is one '
+      'refusal', () {
+    final stream = encodeCelEntryFromSurface(torn, ink(2));
+    for (var length = 0; length < stream.length; length += 97) {
+      expect(
+        () => decodeCelEntry(Uint8List.sublistView(stream, 0, length)),
+        throwsFormatException,
+        reason: 'cut at $length of ${stream.length}',
+      );
+    }
+    expect(decodeCelEntry(stream).key, torn);
+  });
+
   test('so does one shown by the engine alone, its bytes waiting in the '
       'file', () async {
     final whole = await openedWithOneTorn();
