@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/until_the_settings_land.dart';
 
 /// THE ONE WINDOW the layer colour presets are kept in (card
 /// a-row-shows-in-one-colour) — the fx presets' window over another kind
@@ -72,11 +73,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(keyed('name-text-field'), '그림자');
     await tester.tap(keyed('name-ok-button'));
-    await tester.pump();
-    expect(
-      await settleAsync(tester, () => presets.presets.isNotEmpty),
-      isTrue,
-    );
+    await tester.pumpAndSettle();
+    await untilTheSettingsLand(tester);
     await tester.pumpAndSettle();
 
     final saved = presets.presets.single;

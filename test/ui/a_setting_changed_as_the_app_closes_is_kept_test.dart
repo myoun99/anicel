@@ -22,6 +22,7 @@ import '../helpers/project_scratch_folder.dart';
 import '../helpers/rail_group_button.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/until_the_brushes_land.dart';
+import '../helpers/until_the_settings_land.dart';
 
 void main() {
   final bank = File(BrushHandSettingsStore.defaultBrushHandSettingsFilePath());
@@ -84,7 +85,7 @@ void main() {
       layout: WorkspaceLayoutStore(filePath: file.path),
     );
     await tester.pump(const Duration(seconds: 2));
-    await settleAsync(tester, bank.existsSync);
+    await untilTheSettingsLand(tester);
     if (file.existsSync()) {
       file.deleteSync();
     }

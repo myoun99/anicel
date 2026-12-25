@@ -39,9 +39,9 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/an_empty_drawing_row.dart';
 import '../../helpers/conte_track_fixture.dart';
 import '../../helpers/named_finders.dart';
-import '../../helpers/settle_async.dart';
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/until_the_settings_land.dart';
 
 /// THE LAYER COLOUR'S ROW (card a-row-shows-in-one-colour, 유저 2026-12-20:
 /// 「버튼이랑 옆에 삼각형 버튼으로 색고르는 2중구조 좋은데, 위치만 레이어
@@ -593,10 +593,7 @@ void main() {
         '그림자',
       );
       await pick(tester, 'layer-color-preset-name-ok-button');
-      expect(
-        await settleAsync(tester, () => presets.presets.isNotEmpty),
-        isTrue,
-      );
+      await untilTheSettingsLand(tester);
       expect(
         [for (final kept in presets.presets) (kept.name, kept.color)],
         [('그림자', const LayerColor(main: red))],
