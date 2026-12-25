@@ -135,17 +135,17 @@ void main() {
     final stabilizer = _from(CanvasPoint(x: 0, y: 0));
     stabilizer.follow(CanvasPoint(x: 100, y: 0), _rest, at: Duration.zero);
     // The frame clock starts wherever it likes; only its steps count.
-    expect(stabilizer.lookAtFrame(_ms(7000)), isEmpty);
-    final moved = stabilizer.lookAtFrame(_ms(7010));
+    expect(stabilizer.lookAgain(_ms(7000)), isEmpty);
+    final moved = stabilizer.lookAgain(_ms(7010));
     expect(moved.single.position.x, closeTo(100 * _oneLag, 1e-9));
-    expect(stabilizer.lookAtFrame(_ms(7010)), isEmpty, reason: 'no time');
+    expect(stabilizer.lookAgain(_ms(7010)), isEmpty, reason: 'no time');
   });
 
   test('a sample after frames starts the frame count over from it', () {
     final stabilizer = _from(CanvasPoint(x: 0, y: 0));
     stabilizer.follow(CanvasPoint(x: 100, y: 0), _rest, at: Duration.zero);
-    stabilizer.lookAtFrame(_ms(500));
-    stabilizer.lookAtFrame(_ms(510));
+    stabilizer.lookAgain(_ms(500));
+    stabilizer.lookAgain(_ms(510));
     final atSample = stabilizer.follow(
       CanvasPoint(x: 100, y: 0),
       _rest,
@@ -153,7 +153,7 @@ void main() {
     );
     // The frames already brought the brush to the sample's time.
     expect(atSample.single.position.x, closeTo(100 * _oneLag, 1e-9));
-    expect(stabilizer.lookAtFrame(_ms(520)), isEmpty, reason: 'marks only');
+    expect(stabilizer.lookAgain(_ms(520)), isEmpty, reason: 'marks only');
   });
 
   // 🎯THE D (H56, 2026-11-19): a frame came between the line and the
@@ -164,8 +164,8 @@ void main() {
       'since the sample before', () {
     final stabilizer = _from(CanvasPoint(x: 0, y: 0));
     stabilizer.follow(CanvasPoint(x: 100, y: 0), _rest, at: Duration.zero);
-    stabilizer.lookAtFrame(_ms(7000));
-    stabilizer.lookAtFrame(_ms(7010));
+    stabilizer.lookAgain(_ms(7000));
+    stabilizer.lookAgain(_ms(7010));
     final late = stabilizer.follow(
       CanvasPoint(x: 100, y: 100),
       _rest,
@@ -187,8 +187,8 @@ void main() {
       'it', () {
     final stabilizer = _from(CanvasPoint(x: 0, y: 0));
     stabilizer.follow(CanvasPoint(x: 100, y: 0), _rest, at: Duration.zero);
-    stabilizer.lookAtFrame(_ms(7000));
-    stabilizer.lookAtFrame(_ms(7010));
+    stabilizer.lookAgain(_ms(7000));
+    stabilizer.lookAgain(_ms(7010));
     final onTime = stabilizer.follow(
       CanvasPoint(x: 100, y: 100),
       _rest,
@@ -208,16 +208,16 @@ void main() {
     final pen = CanvasPoint(x: 100, y: 0);
     const pressed = (pressure: 0.9, lean: null, twist: null, speed: 0.3);
     stabilizer.follow(pen, pressed, at: Duration.zero);
-    stabilizer.lookAtFrame(Duration.zero);
+    stabilizer.lookAgain(Duration.zero);
     var frame = 0;
     while (!stabilizer.settled && frame < 1000) {
       frame += 1;
-      stabilizer.lookAtFrame(_ms(frame));
+      stabilizer.lookAgain(_ms(frame));
     }
     expect(stabilizer.settled, isTrue);
     expect(stabilizer.brush, (position: pen, readings: pressed));
     expect(frame, lessThan(200), reason: 'ln(100 / 0.01) lags is ~92 ms');
-    expect(stabilizer.lookAtFrame(_ms(frame + 16)), isEmpty);
+    expect(stabilizer.lookAgain(_ms(frame + 16)), isEmpty);
   });
 
   test('the pen lifts and the line goes straight to where it was, reading '
@@ -235,7 +235,7 @@ void main() {
     final stabilizer = _from(CanvasPoint(x: 5, y: 5));
     expect(stabilizer.settled, isTrue);
     expect(stabilizer.finish(), isEmpty);
-    expect(stabilizer.lookAtFrame(_ms(16)), isEmpty);
+    expect(stabilizer.lookAgain(_ms(16)), isEmpty);
   });
 
   test('how far behind the line runs is asked at the speed the pen moves '
@@ -324,9 +324,9 @@ void main() {
         'too', () {
       final stabilizer = _from(CanvasPoint(x: 0, y: 0), keepsCorners: true);
       _right(stabilizer, downTo: 40, lift: false, still: true);
-      expect(stabilizer.lookAtFrame(_ms(1000)), isEmpty);
+      expect(stabilizer.lookAgain(_ms(1000)), isEmpty);
       expect(
-        stabilizer.lookAtFrame(_ms(1020)).map((point) => point.position),
+        stabilizer.lookAgain(_ms(1020)).map((point) => point.position),
         [corner, isA<CanvasPoint>()],
       );
     });

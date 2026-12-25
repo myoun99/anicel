@@ -33,9 +33,12 @@ class _BrushEditOverlay {
   /// 최우선항목은 선이 펜을 늦게 따라오는점이야」. One step at a time all the
   /// same: what comes while a frame is being drawn is the next one's
   /// ([_stepNow]).
-  void _askTheNextStep() => _state._picturesUp?.seenBeneath ?? false
-      ? _stepAtTheTurnsEnd()
-      : _stepAtTheNextFrame();
+  void _askTheNextStep() =>
+      isSeenBeneath ? _stepAtTheTurnsEnd() : _stepAtTheNextFrame();
+
+  /// Whether a step is seen beneath the window, in no frame of the app's
+  /// ([PicturesUpTogether.seenBeneath]).
+  bool get isSeenBeneath => _state._picturesUp?.seenBeneath ?? false;
 
   /// The stroke's next step asked for at the next frame's start
   /// ([stepPendingOverlayDabs]).
@@ -83,7 +86,7 @@ class _BrushEditOverlay {
   /// the frame went up — outside any frame —, and the samples come before
   /// the next vsync found no frame being drawn and went as a second step;
   /// and where a resting pen's line was moved on by the frames
-  /// ([_BrushEditStroke._steadyOneFrame]) while one was drawn, the frame
+  /// ([_BrushEditStroke._takeTheLineOn]) while one was drawn, the frame
   /// after it went up laid what was held from the queue's callback — the
   /// one the line's own last move asked for —, and then the line's move
   /// in that frame as another, the paint that begins the frame still to

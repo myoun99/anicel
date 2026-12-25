@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show scheduleMicrotask, unawaited;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
@@ -302,14 +302,17 @@ abstract final class StrokeSteps {
   /// null, the frame itself. Told what that frame did ([FrameDid]) and when
   /// it was built ([_micros]) — its paint through, the pictures it asked
   /// for drawn after.
+  ///
+  /// ⚠️Seen beneath the window what went out is drawn by the end of this
+  /// turn, and no frame of the app's is asked for by it: one waited for
+  /// came whenever something else asked.
   static void _afterItsFrame(
     PicturesUpTogether? together,
     void Function(FrameDid did, int built) up,
   ) {
     final wrote = PictureWrites.counted;
     final shows = ScreenAsked.shows;
-    // After the paint that draws it: the frame begun there shows it.
-    SchedulerBinding.instance.addPostFrameCallback((_) {
+    void begun() {
       final built = _micros();
       final now = PictureWrites.counted;
       final did = (
@@ -326,7 +329,18 @@ abstract final class StrokeSteps {
       } else {
         unawaited(drawn.then((_) => up(did, built)));
       }
-    });
+    }
+
+    // After the paint that draws it: the frame begun there shows it.
+    void afterThePaint() =>
+        SchedulerBinding.instance.addPostFrameCallback((_) => begun());
+    if (together == null || !together.seenBeneath) {
+      afterThePaint();
+      return;
+    }
+    scheduleMicrotask(
+      () => together.beingDrawn == null ? afterThePaint() : begun(),
+    );
   }
 
   /// A step of [stroke]'s up [up] after its first dab: in [upMicros], and

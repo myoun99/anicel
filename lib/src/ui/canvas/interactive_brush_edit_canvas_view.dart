@@ -1,4 +1,4 @@
-import 'dart:async' show scheduleMicrotask, unawaited;
+import 'dart:async' show Timer, scheduleMicrotask, unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
@@ -638,9 +638,6 @@ class _InteractiveBrushEditCanvasViewState
   /// The stroke's dice ([_BrushEditStroke._armItsOwn]) — kept so a stroke
   /// laid again rolls its scatter and jitter as it first did.
   int _strokeDice = 0;
-
-  /// A frame is asked for the stabilizer to keep closing on a resting pen.
-  bool _steadyingFrameAsked = false;
 
   /// The active stroke's lock — a snapping perspective's ray, or the eight
   /// ways while Shift is held (I-61): created at pointer-down, and fed

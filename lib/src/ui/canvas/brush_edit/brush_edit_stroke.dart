@@ -395,29 +395,82 @@ class _BrushEditStroke {
     }
   }
 
-  /// While the line has not reached the pen, frames move it on — Clip
-  /// Studio's line keeps going while the pen rests (F-418).
-  void _keepSteadying() {
-    if (_state._steadyingFrameAsked || (_state._stabilizer?.settled ?? true)) {
+  /// The app's next frame is asked for, to take the line on.
+  bool _steadyingFrameAsked = false;
+
+  /// The screen's beats that take the line on in the frames' place — null
+  /// while none do.
+  Timer? _steadyingBeats;
+
+  /// While the line has not reached the pen, it is taken on — Clip Studio's
+  /// line keeps going while the pen rests (F-418): by the app's frames, or —
+  /// while the canvas's picture is seen beneath the window
+  /// ([_BrushEditOverlay.isSeenBeneath]) — by a timer, a beat of the screen
+  /// each, on from [at] of the frames' clock.
+  ///
+  /// 🚨★★★NO FRAME OF THE APP'S FOR A LINE SEEN IN NONE. 🗣️유저 2026-12-25
+  /// (card the-line-stands-within-ten-ms-of-the-pen): 「그을때마다 모든행
+  /// 준비하던거 안하게하는거처럼 그런 다방면으로 검사하면 …」. A line that is
+  /// steadied stands behind a moving pen always, so every stroke asked for
+  /// every frame, each only to find a sample had come since: 🔬133 a second
+  /// at Clip Studio's 0 under the system's own cursor (2026-12-26, 144 Hz,
+  /// a cut of 63 rows on a busy machine), and the line 2.0 ± 0.5 ms further
+  /// behind the pen for the thread they took.
+  void _keepSteadying([Duration at = Duration.zero]) {
+    if (_steadyingFrameAsked ||
+        _steadyingBeats != null ||
+        (_state._stabilizer?.settled ?? true)) {
       return;
     }
-    _state._steadyingFrameAsked = true;
-    SchedulerBinding.instance.scheduleFrameCallback(_steadyOneFrame);
+    if (_state._overlay.isSeenBeneath) {
+      final beat = _aBeatOfTheScreen;
+      _steadyingBeats = Timer.periodic(
+        beat,
+        // By the beats gone, heard late or not.
+        (beats) => _takeTheLineOn(at + beat * beats.tick),
+      );
+      return;
+    }
+    _steadyingFrameAsked = true;
+    SchedulerBinding.instance.scheduleFrameCallback((frameAt) {
+      _steadyingFrameAsked = false;
+      if (_takeTheLineOn(frameAt)) {
+        // On screen THIS frame, in the one step the frame lays.
+        _state._overlay.stepPendingOverlayDabs();
+      }
+      _keepSteadying(frameAt);
+    });
   }
 
-  void _steadyOneFrame(Duration frameAt) {
-    _state._steadyingFrameAsked = false;
+  /// How long the screen shows one picture, in the whole milliseconds a
+  /// timer counts by — 60 a second at the slowest, as where the platform
+  /// tells none.
+  Duration get _aBeatOfTheScreen => Duration(
+    milliseconds:
+        (1000 / math.max(60, View.of(_state.context).display.refreshRate))
+            .ceil(),
+  );
+
+  /// Takes the steadied line on to [at], the pen resting since its latest
+  /// sample; whether it moved.
+  bool _takeTheLineOn(Duration at) {
     final stabilizer = _state._stabilizer;
     if (!_state.mounted || stabilizer == null) {
-      return;
+      return false;
     }
-    final moved = stabilizer.lookAtFrame(frameAt);
-    if (moved.isNotEmpty) {
-      _paintSteadied(moved);
-      // On screen THIS frame, in the one step the frame lays.
-      _state._overlay.stepPendingOverlayDabs();
+    final moved = stabilizer.lookAgain(at);
+    _paintSteadied(moved);
+    if (stabilizer.settled) {
+      _stopTheBeats();
     }
-    _keepSteadying();
+    return moved.isNotEmpty;
+  }
+
+  /// No beat takes the line on any more: it stands where the pen is, or its
+  /// stroke is over.
+  void _stopTheBeats() {
+    _steadyingBeats?.cancel();
+    _steadyingBeats = null;
   }
 
   /// The pen lifted: the line goes straight to where it was (F-418-Q2).
@@ -927,6 +980,7 @@ class _BrushEditStroke {
     // The reservoir is per stroke: a new stroke starts with a clean brush.
     _state._groundMixer = null;
     _state._stabilizer = null;
+    _stopTheBeats();
     _bends = null;
     _state._drawn = null;
     _state._collectedDabs.clear();

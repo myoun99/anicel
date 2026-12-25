@@ -50,7 +50,7 @@ import 'stroke_corners.dart';
 /// runs 2.3 ms further behind a 240 Hz pen at 0 than it did.
 ///
 /// Times are the PEN's: a sample's [follow] carries the event's time, and
-/// a frame's [lookAtFrame] is counted from the first frame after the last
+/// a look's [lookAgain] is counted from the first look after the last
 /// sample — the two clocks are never compared.
 ///
 /// Each move answers the way the line went: every corner it went through,
@@ -103,16 +103,16 @@ class StrokeStabilizer {
   /// sample says the pen did not rest ([_goOnFromTheSamples]).
   Duration _brushAt;
 
-  /// The pen time of the latest sample, and the frame that first looked
-  /// after it — or null while no frame has.
+  /// The pen time of the latest sample, and when it was first looked after
+  /// it, on the lookers' clock — or null while none has.
   Duration _sampleAt;
-  Duration? _firstFrameAfterSample;
+  Duration? _firstLookAfterSample;
 
   /// Where the line has got to, and what it reads there.
   PenPoint get brush => _brush;
 
   /// The pen time the line stands at: the latest sample's, or as far past
-  /// it as the frames took the line on since ([lookAtFrame]).
+  /// it as the looks took the line on since ([lookAgain]).
   Duration get brushAt => _brushAt;
 
   /// The line has reached the pen and nothing moves it until the pen does.
@@ -129,25 +129,26 @@ class StrokeStabilizer {
     _pen = (position: pen, readings: readings);
     _goThrough(_corners?.add(_pen) ?? const []);
     _sampleAt = at;
-    _firstFrameAfterSample = null;
+    _firstLookAfterSample = null;
     return [..._closeTo(at), _brush];
   }
 
-  /// A frame at [frameAt] on the frame clock: the brush keeps closing on
-  /// the pen while it rests. Answers nothing when this frame moved it
-  /// nowhere — the first frame after a sample only marks where the pen's
-  /// time stands on the frame clock.
-  List<PenPoint> lookAtFrame(Duration frameAt) {
+  /// A look at the line at [at] on the lookers' clock — a frame's of the
+  /// app's, or a beat's of the screen: the brush keeps closing on the pen
+  /// while it rests. Answers nothing when this look moved it nowhere — the
+  /// first after a sample only marks where the pen's time stands on the
+  /// lookers' clock.
+  List<PenPoint> lookAgain(Duration at) {
     if (settled) {
       return const [];
     }
-    final firstFrame = _firstFrameAfterSample;
-    if (firstFrame == null) {
-      _firstFrameAfterSample = frameAt;
+    final firstLook = _firstLookAfterSample;
+    if (firstLook == null) {
+      _firstLookAfterSample = at;
       return const [];
     }
     final before = _brush;
-    final through = _closeTo(_sampleAt + (frameAt - firstFrame));
+    final through = _closeTo(_sampleAt + (at - firstLook));
     return _brush == before ? const [] : [...through, _brush];
   }
 

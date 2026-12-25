@@ -140,7 +140,7 @@ void main() {
   for (final (line, correction) in [
     ('a line as the pen went', BrushCorrection.none),
     ('a steadied line', const BrushCorrection()),
-    // Behind the pen, the frames move it on (`_steadyOneFrame`).
+    // Behind the pen, the frames move it on (`_takeTheLineOn`).
     (
       'a line steadied far behind the pen',
       const BrushCorrection(stabilization: 100),
@@ -171,7 +171,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 8));
       }
       // The pen rests: from the second frame after its last sample, a line
-      // behind it is moved on by the frames alone (StrokeStabilizer.lookAtFrame).
+      // behind it is moved on by the frames alone (StrokeStabilizer.lookAgain).
       for (var frame = 0; frame < 3; frame++) {
         await tester.pump(const Duration(milliseconds: 8));
       }
@@ -366,6 +366,113 @@ void main() {
       await tester.pump();
     });
   }
+
+  testWidgets('🚨in the app\'s own frames each takes a resting pen\'s line '
+      'on, and shows it itself, till it stands at the pen', (tester) async {
+    final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+    addTearDown(overlay.dispose);
+    final pen = await aPenOn(
+      tester,
+      overlay: overlay,
+      together: PicturesUpTogether(),
+      correction: const BrushCorrection(stabilization: 100),
+    );
+    pen.move(const Offset(200, 20));
+    // The first after a sample tells where the pen's time stands.
+    await tester.pump(const Duration(milliseconds: 8));
+    var tip = overlay.dabs.last.center.x;
+    for (var frame = 0; frame < 5; frame += 1) {
+      expect(
+        tester.binding.transientCallbackCount,
+        greaterThan(0),
+        reason: 'the next one is asked for',
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(overlay.dabs.last.center.x, greaterThan(tip));
+      tip = overlay.dabs.last.center.x;
+    }
+    for (var frame = 0; frame < 1000 && tip < 199; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 8));
+      tip = overlay.dabs.last.center.x;
+    }
+    expect(tip, closeTo(200, 1));
+
+    pen.lift(const Offset(200, 20));
+    await tester.pump();
+    await tester.pump();
+  });
+
+  // 🗣️유저 2026-12-25 (card the-line-stands-within-ten-ms-of-the-pen):
+  // 「그을때마다 모든행 준비하던거 안하게하는거처럼 …」 — a line behind the pen
+  // asked for every frame of the app's, and was seen in none.
+  testWidgets('🚨where the canvas\'s picture is seen beneath the window, a '
+      'steadied line behind the pen is taken on in no frame of the app\'s',
+      (tester) async {
+    final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+    addTearDown(overlay.dispose);
+    final together = PicturesUpTogether();
+    final pen = await aPenOn(
+      tester,
+      overlay: overlay,
+      together: together,
+      correction: const BrushCorrection(stabilization: 100),
+    );
+    final beats = <Timer>[];
+    Future<void> hearing(Future<void> Function() what) => runZoned(
+      what,
+      zoneSpecification: ZoneSpecification(
+        createPeriodicTimer: (self, parent, zone, period, beat) {
+          beats.add(parent.createPeriodicTimer(zone, period, beat));
+          return beats.last;
+        },
+      ),
+    );
+    double tip() => overlay.dabs.last.center.x;
+    Future<void> rest(Duration time) async {
+      await tester.binding.delayed(time);
+      await tester.idle();
+      expect(
+        tester.binding.transientCallbackCount,
+        0,
+        reason: 'no frame is asked for a line no frame shows',
+      );
+    }
+
+    // A while into the run, by the frames' clock.
+    await tester.pump(const Duration(seconds: 1));
+    pen.move(const Offset(100, 20));
+    await tester.pump(const Duration(milliseconds: 8));
+    expect(
+      tester.binding.transientCallbackCount,
+      greaterThan(0),
+      reason: 'seen in the frames, the next one is to take it on',
+    );
+
+    // Seen beneath from here on: the frame asked last takes it on, and the
+    // beats go on from where that left it, no sample come since.
+    together.seenBeneath = true;
+    await hearing(() => tester.pump(const Duration(milliseconds: 8)));
+    final left = tip();
+    expect(left, lessThan(60), reason: '⛔premise: the line is far behind');
+    await rest(const Duration(milliseconds: 40));
+    final soon = tip();
+    expect(soon, greaterThan(left), reason: 'the beats take the line on');
+    expect(soon, lessThan(95), reason: 'by the time gone, not to the pen');
+
+    // The pen goes on, and rests: its line comes to where it is.
+    pen.move(const Offset(200, 20));
+    await rest(const Duration(seconds: 8));
+    expect(tip(), closeTo(200, 1));
+    expect(beats.single.isActive, isFalse, reason: 'it stands at the pen');
+
+    // Lifted while the line is behind: no beat is left.
+    await hearing(() async => pen.move(const Offset(300, 20)));
+    expect(beats.last.isActive, isTrue, reason: '⛔premise: it is behind');
+    pen.lift(const Offset(300, 20));
+    expect(beats.where((beat) => beat.isActive), isEmpty);
+    await tester.pump();
+    await tester.pump();
+  });
 
   // 🔬What the frame statistics count of it (`StrokeSteps`): each step as
   // it goes, with the dabs it carried.
