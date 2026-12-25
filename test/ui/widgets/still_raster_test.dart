@@ -1895,15 +1895,20 @@ void main() {
     required String what,
     double left = _left,
     double width = 240,
+    // [child] stands in a region of its own already.
+    bool itsOwn = false,
   }) async {
+    Widget inARegion(String key) => itsOwn
+        ? KeyedSubtree(key: ValueKey(key), child: child)
+        : StillRaster(
+            key: ValueKey(key),
+            debugLabel: 'parity',
+            child: child,
+          );
     StillRaster.debugCachePaysOverride = true;
     final fromImage = await surfaceBytes(
       tester,
-      StillRaster(
-        key: const ValueKey('image'),
-        debugLabel: 'parity',
-        child: child,
-      ),
+      inARegion('image'),
       left: left,
       width: width,
       height: 240,
@@ -1917,11 +1922,7 @@ void main() {
     StillRaster.debugCachePaysOverride = false;
     final painted = await surfaceBytes(
       tester,
-      StillRaster(
-        key: const ValueKey('painted'),
-        debugLabel: 'parity',
-        child: child,
-      ),
+      inARegion('painted'),
       left: left,
       width: width,
       height: 240,
@@ -1983,6 +1984,7 @@ void main() {
       tester,
       ToolsPanel(tool: CanvasTool.brush, onPress: (_) {}),
       what: 'the tool column',
+      itsOwn: true,
     );
   });
 

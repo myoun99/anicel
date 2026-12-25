@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 
 import '../../helpers/rail_group_button.dart';
+import '../../helpers/test_window.dart';
 
 /// 🗣️F-452 (유저 2026-10-23): 「브러시 도구 라이브러리의 스크롤바는 스플리터
 /// 자리를 따로 두고 스크롤바 둬서 서로 안겹치는데, 다른 라이브러리나
@@ -135,8 +136,7 @@ void main() {
 
   group('docked in the workspace', () {
     Future<void> pumpHome(WidgetTester tester) async {
-      await tester.binding.setSurfaceSize(const Size(1600, 1000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      openTestWindow(tester, const Size(1600, 1000));
       await tester.pumpWidget(
         MaterialApp(theme: buildAppTheme(), home: const HomePage()),
       );
@@ -270,7 +270,7 @@ void main() {
         // the left strip took two more buttons (the-onion-group-holds-
         // five-panels-Q5 = keep-a, 유저 2026-12-15: 「A 그대로 착지」 — the
         // card's what said 300 → 320).
-        await tester.binding.setSurfaceSize(const Size(1600, 320));
+        openTestWindow(tester, const Size(1600, 320));
         await tester.pumpAndSettle();
         final floorBar = tester.getRect(
           find
@@ -290,7 +290,7 @@ void main() {
         expect(floorBar.right, right.right, reason: tab);
         expect(floorBar.width, AppScrollbarLane.thick, reason: tab);
         expect(floorBar.center.dx, lessThan(right.left), reason: tab);
-        await tester.binding.setSurfaceSize(const Size(1600, 1000));
+        openTestWindow(tester, const Size(1600, 1000));
         await tester.pumpAndSettle();
       }
 

@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
+import '../helpers/test_window.dart';
+
 /// R6-⑤ — 유저: 「컬러휠패널, 타임시트패널의 아래스플리터가 조작중에 멋대로
 /// 그립이 풀려버림. **클릭중인데도.**」
 ///
@@ -19,7 +21,7 @@ import 'package:anicel/src/ui/home_page.dart';
 /// that only checked "it still scrolls" would pass on the old code too.
 void main() {
   Future<void> pump(WidgetTester tester, Size size) async {
-    await tester.binding.setSurfaceSize(size);
+    openTestWindow(tester, size);
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
@@ -28,7 +30,6 @@ void main() {
 
   testWidgets('the rail keeps ONE tree shape across the overflow boundary — '
       'the scroller is always mounted, only sometimes live', (tester) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
     // Tall enough that the open rail groups fit.
     await pump(tester, const Size(1600, 1100));
 

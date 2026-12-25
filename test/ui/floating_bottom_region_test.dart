@@ -156,11 +156,12 @@ void main() {
       expect(grip('bottom-inset-left').overlaps(leadingTab()), isFalse);
       expect(grip('bottom-inset-right').overlaps(collapseButton()), isFalse);
 
-      // Numbers are not the promise: pressed at its very corner, the tab
-      // has to actually lift.
+      // Numbers are not the promise: pressed at its very corner — as far
+      // into it as the region's own round one leaves — the tab has to
+      // actually lift.
       final gesture = await tester.startGesture(
         tester.getRect(panelTabToLift('timeline')).bottomLeft +
-            const Offset(4, -6),
+            const Offset(6, -6),
       );
       await tester.pump(const Duration(milliseconds: 20));
       await gesture.moveBy(const Offset(30, 0));

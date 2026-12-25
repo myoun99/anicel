@@ -22,6 +22,8 @@ import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
 
+import '../helpers/test_window.dart';
+
 /// The shrink-floor round (user, 2026-08-02).
 ///
 /// > 타임라인패널의 세로스플리터를 줄여서 패널을 작게 하면 (…) 패널 자체가
@@ -665,8 +667,7 @@ void main() {
       // not a claim on someone else's. Without this the splitter went
       // inert at a height the window could not show, and the user could
       // no longer drag their way back — worse than before the round.
-      await tester.binding.setSurfaceSize(const Size(1000, 320));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      openTestWindow(tester, const Size(1000, 320));
       await tester.pumpWidget(
         MaterialApp(theme: buildAppTheme(), home: const HomePage()),
       );

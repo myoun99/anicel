@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
 import '../../helpers/scrollable_of.dart';
+import '../../helpers/test_window.dart';
 import '../../helpers/timeline_zoom.dart';
 
 /// 🗣️I-111 (유저 2026-10-19): 「타임라인/콘티패널등 줌 fit 버튼 추가. 해당
@@ -75,8 +76,7 @@ void main() {
   final fit = find.byKey(const ValueKey<String>('timeline-zoom-fit-button'));
 
   Future<EditorSessionManager> open(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1500, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1500, 1000));
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),

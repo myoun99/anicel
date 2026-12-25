@@ -4,7 +4,7 @@
 // 사라지도록」.
 //
 // THE TOOL STRIP CAN HOLD ITS TOOLS ALONE: Settings › 패널 › 「툴 바에 도구만」
-// takes the shortcut buttons off the strip, and the rule under them with
+// takes the shortcut buttons off the strip, and the pill they stand in with
 // them — the choice kept with the layout, and a reset of the layout putting
 // them back.
 import 'dart:io';
@@ -15,13 +15,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/strip_pill.dart';
 
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/settings_flyout.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/test_window.dart';
 
 const row = 'menu-window-rail-tools-only';
+
+/// Tall enough that the shortcut buttons stand beside the tools and not on
+/// the top strip (`arrangeStrips`).
+const tall = Size(1600, 1100);
 
 Finder inTheStrip(Finder matching) => find.descendant(
   of: find.byKey(const ValueKey<String>('tools-panel')),
@@ -50,7 +56,7 @@ Future<bool> rowMarked(WidgetTester tester) async {
   return marked;
 }
 
-void expectShortcutsAboveTheTools(String why) {
+void expectShortcutsAboveTheTools(WidgetTester tester, String why) {
   for (final key in ['undo-button', 'redo-button', 'tool-brush-button']) {
     expect(
       inTheStrip(find.byKey(ValueKey<String>(key))),
@@ -58,7 +64,18 @@ void expectShortcutsAboveTheTools(String why) {
       reason: '$key — $why',
     );
   }
-  expect(inTheStrip(find.byType(Divider)), findsOneWidget, reason: why);
+  // ↩️A rule stood between them, until each cluster stood in a pill (F-750).
+  Rect pillOf(String key) => tester.getRect(
+    find.ancestor(
+      of: inTheStrip(find.byKey(ValueKey<String>(key))),
+      matching: find.byType(StripPill),
+    ),
+  );
+  expect(
+    pillOf('tool-brush-button').top - pillOf('undo-button').bottom,
+    StripPill.gap,
+    reason: 'each in a pill of its own — $why',
+  );
 }
 
 void expectTheToolsAlone(String why) {
@@ -75,27 +92,25 @@ void expectTheToolsAlone(String why) {
     reason: 'the tools stay — $why',
   );
   expect(
-    inTheStrip(find.byType(Divider)),
-    findsNothing,
-    reason: 'the rule goes with the buttons — $why',
+    inTheStrip(find.byType(StripPill)),
+    findsOneWidget,
+    reason: 'their pill goes with the buttons — $why',
   );
 }
 
 void main() {
-  testWidgets('by default the shortcut buttons stand above the tools, a rule '
-      'between', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+  testWidgets('by default the shortcut buttons stand above the tools, each '
+      'cluster in its pill', (tester) async {
+    openTestWindow(tester, tall);
     await pumpHome(tester);
 
-    expectShortcutsAboveTheTools('the default');
+    expectShortcutsAboveTheTools(tester, 'the default');
     expect(await rowMarked(tester), isFalse, reason: 'the row says so');
   });
 
   testWidgets('Settings › 패널 › 「툴 바에 도구만」 takes them off with their '
-      'rule, and again puts them back', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+      'pill, and again puts them back', (tester) async {
+    openTestWindow(tester, tall);
     await pumpHome(tester);
 
     await tapPanelsDrawerRow(tester, row);
@@ -103,7 +118,7 @@ void main() {
     expect(await rowMarked(tester), isTrue);
 
     await tapPanelsDrawerRow(tester, row);
-    expectShortcutsAboveTheTools('the row put them back');
+    expectShortcutsAboveTheTools(tester, 'the row put them back');
     expect(await rowMarked(tester), isFalse);
   });
 
@@ -120,8 +135,7 @@ void main() {
     final store = WorkspaceLayoutStore(
       filePath: '${directory.path}/workspace_layout.json',
     );
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, tall);
     await pumpHome(tester, store: store);
 
     await tapPanelsDrawerRow(tester, row);
@@ -147,6 +161,6 @@ void main() {
     expectTheToolsAlone('the restored layout');
 
     await tapPanelsDrawerRow(tester, 'menu-window-reset-layout');
-    expectShortcutsAboveTheTools('the reset');
+    expectShortcutsAboveTheTools(tester, 'the reset');
   });
 }

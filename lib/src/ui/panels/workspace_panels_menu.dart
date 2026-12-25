@@ -82,6 +82,13 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
 
   WidgetBuilder? _floorGroups;
 
+  /// Undo's cluster, where the tools' strip is too short to keep it
+  /// (`arrangeStrips`) — nothing where it stands beside the tools.
+  Widget historyPill(BuildContext context) =>
+      _historyPill?.call(context) ?? const SizedBox.shrink();
+
+  WidgetBuilder? _historyPill;
+
   /// Which edge the FLOATING REGION is docked to — the timeline and the
   /// paper panels it switches between.
   ///
@@ -139,6 +146,7 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     List<WorkspaceFloorTab> Function()? floorTabs,
     void Function(String tabId)? floorTabSelector,
     WidgetBuilder? floorGroups,
+    WidgetBuilder? historyPill,
     bool Function()? regionOnTop,
     void Function(bool onTop)? regionMover,
     bool Function()? railToolsOnly,
@@ -156,6 +164,7 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     _floorTabs = floorTabs;
     _floorTabSelector = floorTabSelector;
     _floorGroups = floorGroups;
+    _historyPill = historyPill;
     _regionOnTop = regionOnTop;
     _regionMover = regionMover;
     _railToolsOnly = railToolsOnly;
@@ -192,6 +201,7 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
     _floorTabs = null;
     _floorTabSelector = null;
     _floorGroups = null;
+    _historyPill = null;
     _regionOnTop = null;
     _regionMover = null;
     _railToolsOnly = null;

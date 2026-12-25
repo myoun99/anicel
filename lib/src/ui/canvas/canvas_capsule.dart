@@ -101,8 +101,14 @@ class CanvasCapsule extends StatelessWidget {
     // The corner follows the SHORT axis, the way every control's does. A
     // capsule with neither axis stated would ask for an infinite radius, so
     // the fallback is the app's smallest corner rather than a crash.
+    //
+    // 🗣️F-750 (유저 2026-12-25): a pill of bar buttons ends in half circles,
+    // as a strip's does (`StripPill`) — its buttons are circles. What holds
+    // bars and thumbs keeps the control's corner.
     final short = math.min(width ?? double.infinity, height ?? double.infinity);
-    final shape = short.isFinite
+    final shape = height == barPillHeight
+        ? AppShapes.container(barPillHeight / 2)
+        : short.isFinite
         ? AppShapes.control(short)
         : AppShapes.container(AppShapes.wellRadius);
     final held = SizedBox(width: width, height: height, child: child);

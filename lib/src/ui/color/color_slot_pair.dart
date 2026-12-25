@@ -2,7 +2,7 @@ import '../widgets/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import '../input/control_press_claim.dart';
 import '../text/app_strings.dart' show AppText;
-import '../theme/app_theme.dart' show AppCursors;
+import '../theme/app_theme.dart' show AppColors, AppCursors;
 
 /// The Photoshop-style overlapped foreground/background swatch pair.
 ///
@@ -34,16 +34,15 @@ class ColorSlotPair extends StatelessWidget {
   /// both mount one without their tests colliding.
   final String keyPrefix;
 
-  static const double _slot = 26;
-  static const double _overlap = 10;
+  static const double _slot = 21;
+  static const double _overlap = 8;
 
-  /// The pair's square extent — 2 slots less their overlap.
+  /// The pair's square extent — 2 slots less their overlap: the pair lies
+  /// inside its button's circle (F-750; ↩️it filled the button's square).
   static const double extent = _slot * 2 - _overlap;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     Widget swatch(String key, Color color) {
       return Container(
         key: ValueKey<String>(key),
@@ -55,7 +54,9 @@ class ColorSlotPair extends StatelessWidget {
         // shapes for one meaning is the report.
         decoration: BoxDecoration(
           color: color,
-          border: Border.all(color: colorScheme.outlineVariant),
+          // The stronger line: a white slot on a light pill has nothing else
+          // to end it.
+          border: Border.all(color: AppColors.hairlineStrong),
           shape: BoxShape.circle,
         ),
       );

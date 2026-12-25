@@ -14,6 +14,7 @@ import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/rail_group_button.dart';
+import '../../helpers/test_window.dart';
 
 /// 🚨A STRIP'S BUTTON IS ONE CIRCLE (card a-lit-strip-button-is-told-at-a-
 /// glance). 🗣️유저 2026-12-25: 「호버했을때나 활성화때든 동일하게 원으로
@@ -358,8 +359,7 @@ void main() {
 
   testWidgets('🚨the corner of a tool is the strip\'s: a drag from there '
       'scrolls it, a tap changes no tool', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 520));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1400, 520));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );

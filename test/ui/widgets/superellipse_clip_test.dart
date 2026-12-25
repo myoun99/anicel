@@ -97,9 +97,9 @@ void main() {
   ) async {
     const dock = Size(533.33333333333337, 616.95238095238074);
     final shape = AppShapes.containerRadius(
-      const BorderRadius.vertical(
-        top: Radius.circular(AppShapes.floatingPanelRadius),
-      ),
+      // The corner the dock wore then: which boxes the engine misjudges
+      // depends on it.
+      const BorderRadius.vertical(top: Radius.circular(14)),
     );
     expect(
       shape.borderRadius

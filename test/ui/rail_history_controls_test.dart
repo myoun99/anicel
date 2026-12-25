@@ -15,6 +15,8 @@ import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
     show editorActionLabel;
 import 'package:anicel/src/ui/timeline/timeline_row_filter.dart';
 
+import '../helpers/test_window.dart';
+
 /// Undo, redo and the onion toggle moved from the top strip to the head of
 /// the tool rail — the verbs a hand reaches for BETWEEN strokes belong
 /// where the hand already is. The top strip is on its way out entirely, so
@@ -258,6 +260,9 @@ void main() {
   group('the solo — a second door under 확정', () {
     testWidgets('it stands right under 확정, named and keyed as the legend '
         'eye\'s solo', (tester) async {
+      // Tall enough that the cluster stands beside the tools
+      // (`arrangeStrips`).
+      openTestWindow(tester, const Size(1600, 1100));
       await pumpHome(tester);
 
       final solo = railButton('rail-visibility-solo-button');

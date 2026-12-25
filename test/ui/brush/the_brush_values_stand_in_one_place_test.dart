@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/vertical_writing_text.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
+import 'package:anicel/src/ui/widgets/strip_pill.dart';
 
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/brush_values_on_strip.dart';
@@ -41,6 +42,7 @@ import '../../helpers/settings_flyout.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/text_finders.dart';
+import '../../helpers/test_window.dart';
 
 const pill = ValueKey<String>('canvas-brush-pill');
 const row = 'menu-window-brush-bar';
@@ -124,8 +126,7 @@ void expectOnTheStrip(String why) {
 void main() {
   testWidgets('by default the canvas\'s pill holds them, on its left edge in '
       'the middle of its room, and the strip holds none', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await pumpHome(tester);
 
     expectInThePill('the default');
@@ -181,8 +182,7 @@ void main() {
         );
 
     Future<void> pumpWide(WidgetTester tester) async {
-      await tester.binding.setSurfaceSize(const Size(1600, 1000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      openTestWindow(tester, const Size(1600, 1000));
       await pumpHome(tester);
     }
 
@@ -277,9 +277,14 @@ void main() {
       await tester.pumpAndSettle();
       expectOnTheStrip('let go there');
       expect(barOf(tester).place, const BrushBarPlace.strip());
-      final atTheEnd = tester.getRect(inStrip('top-strip-opacity-bar'));
+      final atTheEnd = tester.getRect(
+        find.ancestor(
+          of: inStrip('top-strip-opacity-bar'),
+          matching: find.byType(StripPill),
+        ),
+      );
       expect(atTheEnd.right, closeTo(shown.right, 0.5));
-      expect(strip.right - atTheEnd.right, lessThan(12));
+      expect(strip.right - atTheEnd.right, StripPill.margin);
 
       final to = Offset(strip.left + 700, strip.center.dy);
       gesture = await carry(tester, to);
@@ -302,8 +307,7 @@ void main() {
 
     testWidgets('a strip with no room for the bars keeps the grip beside the '
         'button they are under', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(560, 1000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      openTestWindow(tester, const Size(560, 1000));
       await pumpHome(tester);
       barOf(tester).stand(place: const BrushBarPlace.strip(0.4));
       await tester.pumpAndSettle();
@@ -330,8 +334,7 @@ void main() {
 
   testWidgets('Settings › 패널 › 「브러시 막대」 puts the bar away, and again '
       'brings it back where it stood', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await pumpHome(tester);
     await standBrushValuesOnStrip(tester);
 
@@ -354,8 +357,7 @@ void main() {
         () => Directory.systemTemp.createTemp('brush_values_place'),
       ))!;
       deleteAfterSessionEnds(directory);
-      await tester.binding.setSurfaceSize(const Size(1600, 1000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      openTestWindow(tester, const Size(1600, 1000));
       return WorkspaceLayoutStore(
         filePath: '${directory.path}/workspace_layout.json',
       );
@@ -455,8 +457,7 @@ void main() {
       'its numbers, every part 20 across and centred in it, the two bars one '
       'length — each without its name — and the blend as long as their '
       'tracks, written down it', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await pumpHome(tester);
 
     // The pill as DRAWN is the size it lays itself out at (`getSize`), not
@@ -568,8 +569,7 @@ void main() {
   ) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await pumpHome(tester);
 
     // The size's readout is its bar's pencil: a press opens the bar's number

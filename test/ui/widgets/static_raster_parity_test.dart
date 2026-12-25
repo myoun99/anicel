@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/onion_skin_settings.dart';
-import 'package:anicel/src/ui/brush/brush_tool_state.dart';
-import 'package:anicel/src/ui/brush/tools_panel.dart';
 import 'package:anicel/src/ui/panels/onion_skin_panel.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 
@@ -212,16 +210,6 @@ void main() {
       tester,
       overflowing,
       what: 'a child painting far outside its box',
-    );
-  });
-
-  testWidgets('the tool column bakes to the same pixels it paints', (
-    tester,
-  ) async {
-    await _expectParity(
-      tester,
-      ToolsPanel(tool: CanvasTool.brush, onPress: (_) {}),
-      what: 'the tool column',
     );
   });
 

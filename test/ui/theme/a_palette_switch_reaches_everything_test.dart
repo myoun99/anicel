@@ -90,11 +90,10 @@ void main() {
   /// leaves them the colour they say, the start both share included
   /// (↩️I-143-Q5 had that start follow the palette's floor).
   test('a stage keeps the colour its setting says in either palette', () {
-    expect(
-      const Color(defaultProjectBackdropArgb),
-      AppPalette.dark.backdrop,
-      reason: 'what a project stores as its start is the dark floor',
-    );
+    // A project that says nothing of the two means these: a file saved so
+    // opens in them whatever the theme's own floor has become (F-750).
+    expect(defaultProjectBackdropArgb, 0xFF141517);
+    expect(defaultProjectPasteboardArgb, 0xFF141517);
     expect(
       AppPalette.light.backdrop,
       isNot(AppPalette.dark.backdrop),

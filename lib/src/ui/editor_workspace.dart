@@ -100,6 +100,7 @@ import 'import/settings_rows.dart';
 import 'import/swap_reference_rows.dart';
 import 'menu/opened_files_door.dart';
 import 'menu/project_open_door.dart' show ProjectPick;
+import 'menu/strip_brush_group.dart';
 import '../services/import/import_layer_spot.dart';
 import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
@@ -123,6 +124,8 @@ import 'layout/device_grid.dart';
 import 'layout/device_grid_scroll_controller.dart';
 import 'layout/scroll_stood_in_layout.dart';
 import 'layout/scroll_window_part.dart';
+import 'layout/strip_room.dart';
+import 'layout/top_strip_bottom.dart' show projectTabMinWidth;
 import '../services/audio/conform_wav_export.dart';
 import '../services/persistence/file_type_groups.dart';
 import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
@@ -152,11 +155,9 @@ import 'widgets/app_scrollbar.dart';
 import 'widgets/face_ink_well.dart';
 import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
-import 'widgets/static_raster.dart';
-import 'widgets/still_raster.dart';
 import 'widgets/superellipse_clip.dart';
 import 'widgets/tick_layer.dart';
-import 'widgets/strip_group_rule.dart' show StripGroupRule;
+import 'widgets/strip_pill.dart';
 import 'keyed_keep_alive_stack.dart';
 import 'sliced_value_listenable_builder.dart';
 import 'timeline/axis_turn.dart' show alongBox;
@@ -243,6 +244,7 @@ import 'timeline/frame_panel_sill.dart';
 import 'timeline/timeline_orientation.dart';
 import 'timeline/timeline_orientation_toggle.dart';
 import 'timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
+import 'workspace/strip_arrangement.dart';
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
 import '../services/persistence/folder_grant.dart'
@@ -1442,13 +1444,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // And where the brush's bar stands.
     _brushBar
       ..addListener(_layoutPersistence.scheduleLayoutSave)
+      ..addListener(_followBar)
       ..overFloor = _brushPlaceAt;
+    _followBar();
     widget.panelsMenu?.attach(
       entriesProvider: _panelMenuEntries,
       toggler: _togglePanelVisibility,
       relay: Listenable.merge([
         _layout,
-        _railToolsOnly,
+        _pillsAsked,
         _laidFloorTab,
       ]),
       layoutReset: _layoutPersistence.resetWorkspaceLayout,
@@ -1467,6 +1471,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       ],
       floorTabSelector: _tabs.selectFloorTab,
       floorGroups: (context) => _strips.buildFloorGroupButtons(),
+      historyPill: _rail.historyPillOnTop,
       regionOnTop: () => _regionOnTop,
       regionMover: (onTop) {
         if (_regionOnTop == onTop) {
@@ -2136,11 +2141,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     widget.panelsMenu?.detach();
     _brushBar
       ..overFloor = null
+      ..removeListener(_followBar)
       ..removeListener(_layoutPersistence.scheduleLayoutSave);
     _ownBrushBar?.dispose();
     _viewPillBelow.dispose();
     // After the bridge lets go: its relay listens to it.
     _railToolsOnly.dispose();
+    _barOnStrip.dispose();
     _layout.removeListener(_layoutPersistence.scheduleLayoutSave);
     _layout.extentRevision.removeListener(_layoutPersistence.scheduleLayoutSave);
     for (final extent in _railExtents.values) {
@@ -2557,6 +2564,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// stands the shortcut buttons above them
   /// ([WorkspacePanelsMenuController.railToolsOnly], I-128).
   final ValueNotifier<bool> _railToolsOnly = ValueNotifier<bool>(false);
+
+  /// Whether the brush's bar stands on the top strip — told as that turns,
+  /// not at every step of a hand carrying it ([BrushBar.carried]).
+  final ValueNotifier<bool> _barOnStrip = ValueNotifier<bool>(false);
+
+  void _followBar() => _barOnStrip.value = _brushBar.onStrip;
+
+  /// What moves a pill from strip to strip beside the layout and the window
+  /// ([_WorkspaceRail.arrangementIn]).
+  late final Listenable _pillsAsked = Listenable.merge([
+    _railToolsOnly,
+    _barOnStrip,
+  ]);
 
   /// How close to the rail's width counts as "the same", so the edge lands on
   /// the pass-through boundary instead of just beside it.
@@ -3809,14 +3829,16 @@ class _RailGroupButton extends StatelessWidget {
                 child: ControlPressClaim(
                   onPressed: onPressed,
                   child: FaceInkWell(
-                    edge: AppShapes.control(ToolsPanel.buttonExtent),
-                    fill: open ? colorScheme.surfaceContainerHigh : null,
+                    edge: AppShapes.container(ToolsPanel.buttonExtent / 2),
+                    fill: open ? AppColors.pillShown : null,
                     onTap: silentPress(onPressed),
-                    // The pair sizes itself to one button cell, so a group
-                    // that wears a face is the same square as every other.
+                    // The same circle as every other button of the strip,
+                    // the pair in the middle of it.
                     child: SizedBox.square(
                       dimension: ToolsPanel.buttonExtent,
-                      child: tabs.isEmpty ? shown : lifted(shown),
+                      child: tabs.isEmpty
+                          ? Center(child: shown)
+                          : lifted(Center(child: shown)),
                     ),
                   ),
                 ),
@@ -3855,8 +3877,7 @@ class _RailGroupButton extends StatelessWidget {
   }) => DecoratedBox(
     position: DecorationPosition.foreground,
     decoration: ShapeDecoration(
-      shape: AppShapes.control(
-        ToolsPanel.buttonExtent,
+      shape: AppShapes.iconButton.copyWith(
         side: BorderSide(
           color: hovered
               ? colorScheme.primary

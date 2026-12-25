@@ -26,6 +26,7 @@ import '../../helpers/rail_group_button.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/until_the_brushes_land.dart';
 import '../../helpers/until_the_panel_pictures_land.dart';
+import '../../helpers/test_window.dart';
 
 /// 🗣️F-723 (유저 2026-12-19: 「더 줄일수있게 … 아무튼 최대한 줄게」): a rail
 /// is dragged down to what the brush library is laid whole at — and every
@@ -84,8 +85,7 @@ void main() {
         'openRails': [group],
       }),
     );
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: HomePage(layoutStore: store)),
     );
@@ -160,8 +160,7 @@ void main() {
     await loadTheAppFaces();
     AppText.settings.value = AppLanguageSettings(programLanguage: language);
     addTearDown(() => AppText.settings.value = const AppLanguageSettings());
-    await tester.binding.setSurfaceSize(screen);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, screen);
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );

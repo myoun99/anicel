@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
+import 'package:anicel/src/ui/widgets/strip_pill.dart';
 import 'package:anicel/src/ui/widgets/value_hands.dart' show ValuePencil;
 
 import '../../helpers/app_faces.dart';
@@ -602,7 +603,14 @@ void main() {
       final with_ = await buttonFrom(batteryAt(100));
       final room =
           tester.getRect(inStrip(gauge)).right -
-          tester.getRect(inStrip(groupButton)).right;
+          tester
+              .getRect(
+                find.ancestor(
+                  of: inStrip(groupButton),
+                  matching: find.byType(StripPill),
+                ),
+              )
+              .right;
       expect(room, greaterThan(0), reason: '⛔premise: the gauge takes room');
       expect(with_ - without, closeTo(room, 0.5));
     });

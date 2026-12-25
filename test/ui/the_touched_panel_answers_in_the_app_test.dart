@@ -37,6 +37,7 @@ import '../helpers/conte_track_fixture.dart';
 import '../helpers/home_page_probes.dart';
 import '../helpers/named_finders.dart';
 import '../helpers/rail_group_button.dart';
+import '../helpers/test_window.dart';
 
 /// 🗣️유저 2026-09-24 — THE PANEL LAST TOUCHED ANSWERS, through the app:
 ///
@@ -56,8 +57,7 @@ void main() {
       workspaceOf(tester).session;
 
   Future<void> pumpHome(WidgetTester tester, {Project? project}) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: project)),
     );

@@ -174,7 +174,7 @@ const ledger = <String, Why>{
   // and writes nothing — the row picked there writes the field.
   "widgets/used_name_field.dart | '\${fieldKey.value}-used'":
       Why.aSecondLevel,
-  "menu/editor_top_strip.dart | 'top-strip-brush-group-button'":
+  "menu/strip_brush_group.dart | 'top-strip-brush-group-button'":
       Why.aSecondLevel,
   // The strip's popover buttons, made by one widget.
   'menu/editor_top_strip.dart | keyValue': Why.aSecondLevel,

@@ -14,8 +14,10 @@ class _WorkspaceStripButtons {
 
   final _EditorWorkspaceState _state;
 
-  /// [groups]' buttons along [axis], and [emptySlot]'s while something it
-  /// would take is in flight.
+  /// [groups]' buttons along [axis] in their pills ([_pillsOf]), and
+  /// [emptySlot]'s, at the end of the last, while something it would take is
+  /// in flight. [after] a pill of the strip's own, the first stands the
+  /// pills' gap from it.
   ///
   /// 띠는 스크롤하지 않는다 (유저 확정): a strip that scrolls hands drags to
   /// its scroll arena before the buttons ever see them, and dragging a
@@ -25,6 +27,7 @@ class _WorkspaceStripButtons {
   Widget build({
     required List<String> groups,
     required String? emptySlot,
+    required bool after,
     Axis axis = Axis.vertical,
   }) => ListenableBuilder(
     listenable: Listenable.merge([
@@ -33,38 +36,48 @@ class _WorkspaceStripButtons {
     ]),
     builder: (context, _) {
       final slot = emptySlot == null ? null : _emptySlot(emptySlot);
-      final children = [
-        for (final railId in groups) ...[
-          _button(railId),
-          alongBox(axis, 4),
-        ],
-        ?slot,
-      ];
-      final buttons = Flex(
+      final pills = _pillsOf(groups);
+      if (slot != null &&
+          (pills.isEmpty || _state._rail.wearsColours(pills.last.last))) {
+        pills.add([]);
+      }
+      return Flex(
         direction: axis,
-        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
-        children: children,
-      );
-      return Padding(
-        padding: switch (axis) {
-          Axis.vertical => EdgeInsets.only(
-            left: ToolsPanel.buttonInset(context),
-            top: 4,
-            bottom: 6,
-          ),
-          // The top strip's rule stands its margin before what follows
-          // it, where anything does — its other side's is the floor
-          // switch's.
-          Axis.horizontal when children.isNotEmpty => const EdgeInsets.only(
-            left: StripGroupRule.margin,
-          ),
-          Axis.horizontal => EdgeInsets.zero,
-        },
-        child: buttons,
+        children: [
+          for (final (i, ids) in pills.indexed) ...[
+            if (after || i > 0) alongBox(axis, StripPill.gap),
+            StripPill(
+              debugLabel: 'strip:${ids.firstOrNull ?? emptySlot}',
+              child: StripPillButtons(
+                axis: axis,
+                children: [
+                  for (final railId in ids) _button(railId),
+                  if (i == pills.length - 1) ?slot,
+                ],
+              ),
+            ),
+          ],
+        ],
       );
     },
   );
+
+  /// [groups] in the pills they stand in: together, in their order, and the
+  /// one that shows the colours in one of its own (F-750's drawing).
+  List<List<String>> _pillsOf(List<String> groups) {
+    final pills = <List<String>>[];
+    var alone = true;
+    for (final id in groups) {
+      final colours = _state._rail.wearsColours(id);
+      if (colours || alone) {
+        pills.add([]);
+      }
+      pills.last.add(id);
+      alone = colours;
+    }
+    return pills;
+  }
 
   Widget _button(String railId) {
     final dragging = _state._draggingTab.value;
@@ -159,6 +172,7 @@ class _WorkspaceStripButtons {
   Widget buildFloorGroupButtons() => build(
     groups: _state._rail._topGroups(),
     emptySlot: _state._docks._emptyTopSlot(),
+    after: true,
     axis: Axis.horizontal,
   );
 }

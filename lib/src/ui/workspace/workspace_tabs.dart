@@ -454,9 +454,15 @@ class _WorkspaceTabs {
           // panel — color/size/knob tweaks must not rebuild it.
           // I-128: the shortcut buttons stand above the tools unless the
           // workspace holds the strip to its tools alone.
-          builder: (context) => ValueListenableBuilder<bool>(
-            valueListenable: _state._railToolsOnly,
-            builder: (context, toolsOnly, _) =>
+          // And undo's cluster leaves for the top strip where this one is too
+          // short for it, by what the layout has in it and the window's own
+          // height ([_WorkspaceRail.arrangementIn]).
+          builder: (context) => ListenableBuilder(
+            listenable: Listenable.merge([
+              _state._pillsAsked,
+              _state._layout,
+            ]),
+            builder: (context, _) =>
                 SlicedValueListenableBuilder<BrushToolState, CanvasTool>(
                   valueListenable: _state._brushTool,
                   slice: (state) => state.tool,
@@ -467,9 +473,9 @@ class _WorkspaceTabs {
                     onPress: _state._pressTool,
                     // The between-strokes group. Its own listeners, so
                     // undoing does not rebuild the tool column above it.
-                    historyControls: toolsOnly
-                        ? null
-                        : _state._rail._railHistoryControls(),
+                    historyControls: _state._rail.historyBesideTools(
+                      StripRoom.of(context),
+                    ),
                   ),
                 ),
           ),

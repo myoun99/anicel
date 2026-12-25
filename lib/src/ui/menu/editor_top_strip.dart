@@ -33,7 +33,6 @@ import '../brush/brush_tool_state.dart';
 import '../brush/brush_value_group.dart';
 import '../brush/tools_panel.dart' show RailButton;
 import '../canvas/guide_overlay.dart' show guideColorOf;
-import '../widgets/anchored_popup.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/kept_tail_row.dart';
@@ -50,8 +49,7 @@ import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
 import 'menu_item.dart';
 import 'open_from_rows.dart';
-import '../widgets/setting_source_button.dart';
-import '../widgets/strip_group_rule.dart';
+import '../widgets/strip_pill.dart';
 import '../dialogs/folder_pick_flow.dart';
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/feedback_window.dart';
@@ -75,6 +73,7 @@ import '../../models/import/import_warning.dart' show ImportWarning;
 import '../panels/workspace_panels_menu.dart';
 import 'project_open_door.dart';
 import 'project_settings_menu.dart';
+import 'strip_brush_group.dart';
 import '../session/project_file_door.dart'
     show SaveAsked, StagedArchive;
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
@@ -83,6 +82,7 @@ import '../shortcuts/editor_key_funnel.dart' show EditorKeyRoad;
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../shortcuts/panel_actions.dart';
 import '../shortcuts/shortcut_settings_dialog.dart';
+import '../layout/top_strip_bottom.dart' show projectTabMinWidth;
 import '../theme/app_theme.dart';
 
 /// The editor's top strip: two icon buttons and the work's name, the way
@@ -739,37 +739,43 @@ class EditorTopStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const SizedBox(width: 3),
-        _StripPopoverButton(
-          keyValue: 'top-strip-project-button',
-          tooltip: AppText.strings.topStripProject,
-          icon: Icons.folder_outlined,
-          entriesBuilder: () => _projectEntries(context),
+        const SizedBox(width: StripPill.margin),
+        StripPill(
+          debugLabel: 'strip:app',
+          child: StripPillButtons(
+            children: [
+              _StripPopoverButton(
+                keyValue: 'top-strip-project-button',
+                tooltip: AppText.strings.topStripProject,
+                icon: Icons.folder_outlined,
+                entriesBuilder: () => _projectEntries(context),
+              ),
+              _StripPopoverButton(
+                keyValue: 'top-strip-settings-button',
+                tooltip: AppText.strings.topStripSettings,
+                icon: Icons.settings_outlined,
+                entriesBuilder: () => _settingsEntries(context),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(width: 4),
-        _StripPopoverButton(
-          keyValue: 'top-strip-settings-button',
-          tooltip: AppText.strings.topStripSettings,
-          icon: Icons.settings_outlined,
-          entriesBuilder: () => _settingsEntries(context),
-        ),
-        const SizedBox(width: StripGroupRule.margin),
-        const StripGroupRule(),
-        const SizedBox(width: StripGroupRule.margin),
         _FloorSwitch(panelsMenu: panelsMenu),
         // 🗣️I-147 (유저 2026-10-30): 「상단띠에서 배경에 붙은 고정패널이랑
-        // 변동이랑 구분하기위해 사이에 세로선추가. 환경설정/캔버스패널 사이에
-        // 있는 같은 세로선」 — the floor's own two before it, which nothing
-        // moves, and the buttons whose panels lie on the floor after it —
-        // which stand the rule's margin before them where there are any
-        // (`_WorkspaceStripButtons.build`).
-        const SizedBox(width: StripGroupRule.margin),
-        const StripGroupRule(),
+        // 변동이랑 구분하기위해 사이에 세로선추가」 — the floor's own two,
+        // which nothing moves, in one pill, and the buttons whose panels lie
+        // on the floor in the next. ↩️The rule itself went as the strip's
+        // clusters took their plates (F-750).
         ListenableBuilder(
           listenable: panelsMenu,
-          builder: (context, _) => panelsMenu.floorGroups(context),
+          builder: (context, _) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              panelsMenu.floorGroups(context),
+              panelsMenu.historyPill(context),
+            ],
+          ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: StripPill.gap),
         Expanded(
           child: _TabsAndBrushGroup(
             tabs: (key) => _ProjectTabRow(
@@ -782,7 +788,7 @@ class EditorTopStrip extends StatelessWidget {
             battery: battery,
           ),
         ),
-        const SizedBox(width: 3),
+        const SizedBox(width: StripPill.margin),
       ],
     );
   }
@@ -899,7 +905,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
         (widget.battery == null
             ? 0
             : _BatteryGauge.gap + _BatteryGauge.widthIn(context)) -
-        _BrushGroup.fullWidth;
+        StripBrushGroup.fullWidth;
     return end > tabs
         ? (from: tabs, travel: end - tabs)
         : (from: math.max(0, end), travel: 0);
@@ -918,7 +924,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
     final blank = _blankIn(strip);
     return BrushBarPlace.strip(
       BrushBarPlace.alongAt(
-        at.dx - _BrushGroup.heldAt - blank.from,
+        at.dx - StripBrushGroup.heldAt - blank.from,
         travel: blank.travel,
         snap: BrushBarPlace.stripEnd,
       ),
@@ -960,7 +966,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
       bottom: 0,
       child: Center(
         child: BrushBarLanding(
-          child: _BrushGroup(
+          child: StripBrushGroup(
             bar: widget.bar,
             brushTool: tool,
             bars: BrushValueBars.full,
@@ -990,7 +996,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
       return gauge == null
           ? tabs
           : KeptTailRow(
-              headKeeps: _ProjectTabRow._minTabWidth,
+              headKeeps: _ProjectTabRow.leastWidth,
               head: tabs,
               tail: gauge,
             );
@@ -1003,14 +1009,14 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
           // only their list button's place and the group's fixed parts
           // and the battery stand.
           constraints.maxWidth -
-              _ProjectTabRow._minTabWidth -
-              _BrushGroup.fixedWidth -
+              _ProjectTabRow.leastWidth -
+              StripBrushGroup.fixedWidth -
               (gauge == null ? 0 : _BatteryGauge.gap + gauge.width),
           narrowest,
         );
         return _withTheGroup(
           tabs,
-          _BrushGroup(bar: bar, brushTool: tool, bars: bars),
+          StripBrushGroup(bar: bar, brushTool: tool, bars: bars),
           gauge,
           bar.place.along,
         );
@@ -1049,7 +1055,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
   }
 
   static Widget _held(Widget tabs, Widget tail, double along) => KeptTailRow(
-    headKeeps: _ProjectTabRow._minTabWidth,
+    headKeeps: _ProjectTabRow.leastWidth,
     head: tabs,
     tail: tail,
     tailAlong: along,
@@ -1130,118 +1136,6 @@ class _BatteryGauge extends StatelessWidget {
   }
 }
 
-/// The brush's bar as the strip shows it: its grip, and its values in a row
-/// — or, where not even the narrowest bars fit, the button that opens them.
-class _BrushGroup extends StatelessWidget {
-  const _BrushGroup({
-    required this.bar,
-    required this.brushTool,
-    required this.bars,
-  });
-
-  final BrushBar bar;
-  final ValueNotifier<BrushToolState> brushTool;
-
-  /// How wide the two bars stand — null where they do not fit
-  /// ([BrushValueBars.widthsIn]).
-  final BrushBarWidths? bars;
-
-  static const double _gripGap = 2;
-
-  /// Everything of the group that is not a bar.
-  static const double fixedWidth =
-      BrushBarGrip.run + _gripGap + BrushValuesRow.fixedWidth;
-
-  /// The group with its bars whole.
-  static const double fullWidth = fixedWidth + BrushValueBars.fullBar * 2;
-
-  /// How far in from the group's start a hand on its grip holds it.
-  static const double heldAt = BrushBarGrip.run / 2;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: BrushValueBars.barHeight,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        BrushBarGrip(bar: bar, axis: Axis.horizontal),
-        const SizedBox(width: _gripGap),
-        switch (bars) {
-          final bars? => BrushValuesRow(brushTool: brushTool, bars: bars),
-          null => _BrushGroupButton(brushTool: brushTool),
-        },
-      ],
-    ),
-  );
-}
-
-/// The brush's group as ONE button, for a strip with no room for the group:
-/// pressed, the same controls open under it, one to a line — a window this
-/// narrow has no width to lay them side by side in.
-///
-/// ⚠️The bars' own note stands (below): a popover closes on the first press
-/// outside it, so here a value is set by open → set → close → draw. That is
-/// the cost the answer was shown and took, for windows too narrow for the
-/// narrowed bars.
-class _BrushGroupButton extends StatelessWidget {
-  const _BrushGroupButton({required this.brushTool});
-
-  final ValueNotifier<BrushToolState> brushTool;
-
-  static const double _padding = 8;
-  static const double _lineGap = BrushValueBars.lineGap;
-
-  @override
-  Widget build(BuildContext context) {
-    // The names of what is under it, in the words those controls wear —
-    // what the button says, and what its popover is called (the popover's
-    // name is read out, so it is words and not a key).
-    final name =
-        '${AppText.strings.brBlend} · ${AppText.strings.brSize} · '
-        '${AppText.strings.brOpacity}';
-    return RailButton(
-      keyValue: 'top-strip-brush-group-button',
-      tooltip: name,
-      icon: const Icon(Icons.more_horiz),
-      selected: false,
-      onPressed: () => unawaited(
-        showAnchoredPopup<void>(
-          context,
-          label: name,
-          width:
-              _padding * 2 +
-              BrushValueBars.fullBar +
-              BrushValueBars.gap +
-              SettingSourceButton.slotWidth,
-          height:
-              _padding * 2 + BrushValueBars.barHeight * 3 + _lineGap * 2,
-          builder: (context, _) => Padding(
-            padding: const EdgeInsets.all(_padding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  height: BrushValueBars.barHeight,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: BrushBlendModeControl(brushTool: brushTool),
-                  ),
-                ),
-                const SizedBox(height: _lineGap),
-                BrushValueBars(
-                  brushTool: brushTool,
-                  widths: BrushValueBars.full,
-                  layout: BrushValuesLayout.popover,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// What a project tab says: the saved file's name without its extension,
 /// the name a project not saved yet came with from the file it was read
 /// out of (a .tvpp, a .clip — 유저 10-09: 「애초에 프로젝트이름=파일이름
@@ -1276,8 +1170,11 @@ String projectTabLabel(OpenProjects projects, EditorSessionManager session) {
 /// project is both shown and closed. Its ✕ is always there, not on hover:
 /// a control that appears under the pointer is UI this app does not make.
 ///
-/// ⛔Selection is COLOUR only — the shown tab wears the raised fill and the
-/// accent label. The tabs share the row and shrink with it, their names cut
+/// 🗣️F-750 ④ (유저 2026-12-24): 「프로젝트 탭은 탭처럼」 — the tabs lie in one
+/// pill, and the shown one is a pill within it ([AppColors.pillShown]), its
+/// name in the ink the other names stand back from.
+/// ⛔Selection is COLOUR only: the drawing wrote the shown name bolder too,
+/// and a name that bolds moves its tab's end. The tabs share the row and shrink with it, their names cut
 /// short; what cannot fit at [_minTabWidth] waits in a list at the row's
 /// end, in a tab's place — the panel strips' law for a row too full
 /// (「넘치면 오버플로로 넘긴다」), and with it their other half: the tabs
@@ -1297,8 +1194,11 @@ class _ProjectTabRow extends StatelessWidget {
   final OpenProjects projects;
   final ValueChanged<EditorSessionManager> onClose;
 
-  static const double _minTabWidth = 96;
+  static const double _minTabWidth = projectTabMinWidth;
   static const double _maxTabWidth = 200;
+
+  /// The least the row keeps: one tab's place, in its pill.
+  static const double leastWidth = _minTabWidth + StripPill.pad * 2;
 
   @override
   Widget build(BuildContext context) {
@@ -1306,10 +1206,11 @@ class _ProjectTabRow extends StatelessWidget {
     final active = projects.active;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final width = constraints.maxWidth - StripPill.pad * 2;
         var room = sessions.length;
-        if (room * _minTabWidth > constraints.maxWidth) {
+        if (room * _minTabWidth > width) {
           // The list's button takes one tab's place.
-          room = (constraints.maxWidth / _minTabWidth).floor() - 1;
+          room = (width / _minTabWidth).floor() - 1;
           room = room < 0 ? 0 : room;
         }
         final shown = sessions.take(room).toList();
@@ -1317,32 +1218,41 @@ class _ProjectTabRow extends StatelessWidget {
         return Align(
           alignment: Alignment.centerLeft,
           widthFactor: 1,
-          child: Row(
+          child: StripPill(
             key: rowKey,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final session in shown)
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: _maxTabWidth),
-                    child: _ProjectTab(
-                      index: sessions.indexOf(session),
-                      label: projectTabLabel(projects, session),
-                      selected: identical(session, active),
-                      onSelected: () => projects.activate(session),
-                      onClose: () => onClose(session),
+            debugLabel: 'strip:projects',
+            child: SizedBox(
+              height: AppShapes.controlLarge,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final session in shown)
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: _maxTabWidth,
+                        ),
+                        child: _ProjectTab(
+                          index: sessions.indexOf(session),
+                          label: projectTabLabel(projects, session),
+                          selected: identical(session, active),
+                          onSelected: () => projects.activate(session),
+                          onClose: () => onClose(session),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              if (hidden.isNotEmpty)
-                SizedBox(
-                  width: _minTabWidth,
-                  child: _ProjectTabOverflow(
-                    projects: projects,
-                    hidden: hidden,
-                  ),
-                ),
-            ],
+                  if (hidden.isNotEmpty)
+                    SizedBox(
+                      width: _minTabWidth,
+                      child: _ProjectTabOverflow(
+                        projects: projects,
+                        hidden: hidden,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -1369,12 +1279,7 @@ class _ProjectTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final shape = AppShapes.control(AppShapes.controlSmall);
-    const around = EdgeInsets.symmetric(horizontal: 2, vertical: 8);
-    final content = Padding(
-      padding: const EdgeInsets.only(left: 10, right: 3),
-      child: _nameAndClose(colorScheme),
-    );
+    final shape = AppShapes.container(AppShapes.controlLarge / 2);
     // 🚨A PLATE ON THE STRIP'S SHEET: its hover is laid there, under it,
     // and the strip keeps its image (card an-ink-well-repaints-its-
     // material-for-a-hover-it-lays-no-ink-for, 2026-11-23). ↩️A `Material`
@@ -1387,16 +1292,16 @@ class _ProjectTab extends StatelessWidget {
     // 층에」) — and pressing it does nothing, so it takes no press at all.
     // ↩️Its fill was a ground of its own over the sheet, its ✕ lit in place
     // on it (`LiveSheet.inPlace`).
-    return Padding(
-      padding: around,
-      child: RailPlateButton(
-        key: ValueKey<String>('project-tab-$index'),
-        name: 'project-tab-$index',
-        tooltip: label,
-        onPressed: selected ? null : onSelected,
-        shape: shape,
-        fill: selected ? colorScheme.surfaceContainerHigh : null,
-        child: content,
+    return RailPlateButton(
+      key: ValueKey<String>('project-tab-$index'),
+      name: 'project-tab-$index',
+      tooltip: label,
+      onPressed: selected ? null : onSelected,
+      shape: shape,
+      fill: selected ? AppColors.pillShown : null,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 18, right: 12),
+        child: _nameAndClose(colorScheme),
       ),
     );
   }
@@ -1417,7 +1322,7 @@ class _ProjectTab extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             color: selected
-                ? colorScheme.primary
+                ? colorScheme.onSurface
                 : colorScheme.onSurfaceVariant,
           ),
         ),
@@ -1510,18 +1415,23 @@ class _FloorSwitch extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final active = panelsMenu.floorTabId;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final tab in tabs)
-              RailButton(
-                keyValue: 'top-strip-floor-${tab.tabId}',
-                tooltip: tab.label,
-                icon: Icon(tab.icon),
-                selected: tab.tabId == active,
-                onPressed: () => panelsMenu.selectFloorTab(tab.tabId),
-              ),
-          ],
+        return Padding(
+          padding: const EdgeInsets.only(left: StripPill.gap),
+          child: StripPill(
+            debugLabel: 'strip:floor',
+            child: StripPillButtons(
+              children: [
+                for (final tab in tabs)
+                  RailButton(
+                    keyValue: 'top-strip-floor-${tab.tabId}',
+                    tooltip: tab.label,
+                    icon: Icon(tab.icon),
+                    selected: tab.tabId == active,
+                    onPressed: () => panelsMenu.selectFloorTab(tab.tabId),
+                  ),
+              ],
+            ),
+          ),
         );
       },
     );

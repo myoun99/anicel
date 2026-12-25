@@ -8,7 +8,6 @@ import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
 import 'package:anicel/src/ui/brush/brush_settings_panel.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
-import 'package:anicel/src/ui/color/color_slot_pair.dart';
 import 'package:anicel/src/ui/color/color_status_bar.dart';
 import 'package:anicel/src/ui/color/color_wheel_panel.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -27,6 +26,7 @@ import '../helpers/panel_finders.dart';
 import '../helpers/settings_flyout.dart';
 import '../helpers/rail_group_button.dart';
 import '../helpers/the_bottom_panel_up.dart';
+import '../helpers/test_window.dart';
 
 /// A rail button is a GROUP of panels, and the rail is a column of them.
 ///
@@ -41,8 +41,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1600, 1000),
   }) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, size);
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
@@ -205,8 +204,21 @@ void main() {
         findsOneWidget,
       );
       expect(swatchColor(tester, 'tool-color-foreground-swatch'), isNotNull);
-      // …and it is exactly the rail's button cell.
-      expect(ColorSlotPair.extent, ToolsPanel.buttonExtent);
+      // …and it lies whole inside the circle every rail button is.
+      final button = tester.getRect(
+        railGroupButton(EditorWorkspace.rightGroupId),
+      );
+      expect(button.size, const Size.square(ToolsPanel.buttonExtent));
+      for (final slot in ['foreground', 'background']) {
+        final swatch = tester.getRect(
+          find.byKey(ValueKey<String>('tool-color-$slot-swatch')),
+        );
+        expect(
+          (swatch.center - button.center).distance + swatch.width / 2,
+          lessThan(ToolsPanel.buttonExtent / 2),
+          reason: slot,
+        );
+      }
     });
 
     testWidgets('there is NO swap glyph — the back slot already is one', (
@@ -648,10 +660,9 @@ void main() {
       final face = find
           .ancestor(of: swatch, matching: find.byType(FaceInkWell))
           .first;
-      final open = Theme.of(tester.element(swatch)).colorScheme;
       expect(
         face,
-        isNot(paintsShape(color: open.surfaceContainerHigh)),
+        isNot(paintsShape(color: AppColors.pillShown)),
         reason: 'shut',
       );
 
@@ -660,7 +671,7 @@ void main() {
 
       expect(
         face,
-        paintsShape(color: open.surfaceContainerHigh),
+        paintsShape(color: AppColors.pillShown),
         reason: 'open',
       );
       final panel = find.byType(ColorWheelPanel);

@@ -7,6 +7,8 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 
+import '../../helpers/test_window.dart';
+
 /// **H22 — the timeline follows the window down.**
 ///
 /// 유저 2026-08-23: 「타임라인패널 크기 키워둔채로 창 크기 축소하면 **그 크기
@@ -27,7 +29,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 /// case below is what says so.
 void main() {
   Future<void> pumpAt(WidgetTester tester, Size size) async {
-    await tester.binding.setSurfaceSize(size);
+    openTestWindow(tester, size);
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
@@ -35,7 +37,7 @@ void main() {
   }
 
   Future<void> resizeTo(WidgetTester tester, Size size) async {
-    await tester.binding.setSurfaceSize(size);
+    openTestWindow(tester, size);
     await tester.pumpAndSettle();
   }
 
@@ -56,7 +58,6 @@ void main() {
   testWidgets('a timeline dragged tall shrinks with the window', (
     tester,
   ) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
     await pumpAt(tester, const Size(1600, 1200));
     await growTimeline(tester, 400);
 
@@ -86,7 +87,6 @@ void main() {
   testWidgets('and grows back when the window does — the drag is not lost', (
     tester,
   ) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
     await pumpAt(tester, const Size(1600, 1200));
     await growTimeline(tester, 400);
     final tall = regionHeight(tester);
@@ -111,7 +111,6 @@ void main() {
   for (final height in const [500.0, 620.0, 740.0, 1000.0, 1440.0, 2400.0]) {
     testWidgets('🚨the first pull of a panel no hand has dragged moves it by '
         'the pull, down and back, in a window $height tall', (tester) async {
-      addTearDown(() => tester.binding.setSurfaceSize(null));
       await pumpAt(tester, Size(1600, height));
       final grip = find.byKey(const ValueKey<String>('dock-resize-bottom'));
       for (final by in const [6.0, -3.0]) {
@@ -130,7 +129,6 @@ void main() {
         'at where that is more, and no further, in a window $height tall', (
       tester,
     ) async {
-      addTearDown(() => tester.binding.setSurfaceSize(null));
       await pumpAt(tester, Size(1600, height));
       final opened = regionHeight(tester);
       final half =
@@ -144,7 +142,6 @@ void main() {
   testWidgets('⛔an UNDRAGGED dock is not clamped by the half at all', (
     tester,
   ) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
     // 🚨This is the case 결정 8 refused the clamp over, and it is still
     // refused. In a window this short the timeline's opening is its floor
     // rather than half the window, and clamping the opening too would draw

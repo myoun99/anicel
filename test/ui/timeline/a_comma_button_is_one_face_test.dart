@@ -315,15 +315,17 @@ void main() {
         // face fills the app's control shape as the shape it is (the icon
         // buttons' since 2026-09-10), where the InkWell traced its outline
         // as a path — the edge is anti-aliased a little differently, at
-        // most 5 of 255 in a channel (measured: 180 channels of ~22,000).
-        // Wherever no layer shows, nothing differs at all.
+        // most 6 of 255 in a channel (measured; the more the layer's ink
+        // stands off the ground, the more: 5 till F-750 made the dark
+        // set's text brighter). Wherever no layer shows, nothing differs at
+        // all.
         //
         // 🔧HELD DOWN, the face shows the press's layer alone, as every
         // icon button beside it does; the InkWell laid the press's over
         // the hover's, a little brighter (6 of 255, measured). The bar's
         // buttons press alike now.
         final (bound, rim) = switch (state) {
-          'hovered' || 'keyboard focus' => (5, 400),
+          'hovered' || 'keyboard focus' => (6, 400),
           'pressed' => (8, 1 << 20),
           _ => (0, 1),
         };

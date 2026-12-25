@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../input/pen_friendly_scroll_controller.dart';
 import '../layout/device_grid.dart';
+import '../theme/app_theme.dart';
 
-/// Which screen edge the dock is attached to; the hairline border sits on
-/// the edge facing the canvas.
+/// Which screen edge the dock is attached to.
 enum EditorPanelDockSide { left, right }
 
 class EditorPanelDock extends StatefulWidget {
@@ -16,9 +16,10 @@ class EditorPanelDock extends StatefulWidget {
   }) : child = null,
        dockId = null;
 
-  /// A dock filled by a single [child] (e.g. a tab shell) flush against the
-  /// dock edges — no padding, no scroll list. Unlike the list variant the
-  /// width is taken as-is (slim edge docks go below the palette minimum).
+  /// A strip down a side of the window: [child] flush against its edges —
+  /// no padding, no scroll list — on the strips' ground
+  /// ([AppColors.strip]). Unlike the list variant the width is taken as-is
+  /// (slim edge docks go below the palette minimum).
   const EditorPanelDock.filled({
     super.key,
     required Widget this.child,
@@ -64,9 +65,7 @@ class _EditorPanelDockState extends State<EditorPanelDock> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final isLeft = widget.side == EditorPanelDockSide.left;
-    final borderSide = BorderSide(color: colorScheme.outlineVariant);
     final children = widget.children;
     return Container(
       key: ValueKey<String>(
@@ -85,13 +84,7 @@ class _EditorPanelDockState extends State<EditorPanelDock> {
       // are rounded floating objects now, so what lies between and behind
       // them has to be the workspace itself.
       decoration: children == null
-          ? BoxDecoration(
-              color: colorScheme.surfaceContainerLow,
-              border: Border(
-                left: isLeft ? BorderSide.none : borderSide,
-                right: isLeft ? borderSide : BorderSide.none,
-              ),
-            )
+          ? BoxDecoration(color: AppColors.strip)
           : null,
       // ⛔No PanelScrollbar by hand. `AppScrollBehavior` gives every
       // scrollable in the app the same one, so placing it here would be

@@ -319,8 +319,8 @@ void main() {
       RenderStillRaster named(String label) => StillRaster.census.singleWhere(
         (region) => region.attached && region.debugLabel == label,
       );
-      final strip = named('strip:${EditorWorkspace.toolLeftGroupId}');
-      final history = named('rail-history');
+      final strip = named('strip:tools');
+      final history = named('strip:history');
       final bar = tester.renderObject<RenderStillRaster>(
         find.descendant(
           of: find.byType(TimelineCommandBar),

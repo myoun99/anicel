@@ -143,7 +143,9 @@ import 'timeline/merge_layer_rows.dart';
 import 'timeline/frame_pill_windows.dart' show showTimelineCommaCountDialog;
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
+import 'layout/strip_room.dart';
 import 'text/app_strings.dart';
+import 'theme/app_theme.dart' show AppColors;
 import 'text/label_words_scope.dart';
 import 'dialogs/label_words_window.dart';
 import 'text/word_bake.dart' show BakedWords;
@@ -165,9 +167,7 @@ import 'workspace/workspace_door_commands.dart';
 import 'timeline/memo_token.dart' show ByList;
 import 'sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import 'widgets/cursor_notice.dart';
-import 'widgets/live_sheet.dart';
 import 'widgets/panel_flyout.dart' show pressFlyoutRow;
-import 'widgets/still_raster.dart';
 
 /// The editor shell: a slim top menu strip (menu bar + quick actions —
 /// the AppBar retired so the editor keeps the vertical space) plus the
@@ -2050,12 +2050,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       changes: Listenable.merge([_session, _session.historyManager]),
       read: () => _session.projectSettings.labelWords,
       openSettings: _openLabelWords,
-      child: _editor(context),
+      child: StripRoom.ofWindow(child: _editor(context)),
     ),
   );
 
   Widget _editor(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     // PEN-11: the Android back button must never silently kill the
     // editor — back asks first and only an explicit Close exits (the
     // task-manager "close all" can't be intercepted; the autosave
@@ -2069,6 +2068,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
       },
       child: Scaffold(
+        // Under a tablet's status bar and a phone's cutouts lies the strips'
+        // own ground, so the strips reach the screen's edges (F-750).
+        backgroundColor: AppColors.strip,
         // PEN-8 #1: keep the editor out of the notch and the side cutouts —
         // desktop insets are zero, so this is a tablet-only effect.
         //
@@ -2138,49 +2140,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               // work's name. The seven-menu bar it replaced
                               // is gone — every command it carried now lives
                               // on the surface that shows its result, and
-                              // undo/redo/export went with them. 48px so the
-                              // buttons sit on the same grid as the rail's.
+                              // undo/redo/export went with them. As tall as
+                              // the side strips are wide, so the buttons sit
+                              // on the same grid as the rail's.
                               //
-                              // The SAME fill as the tool rail, because they are
-                              // the same thing: inert chrome. It used to sit two
-                              // steps up the container ladder, which is why the
-                              // strip and the rail never looked like one app.
+                              // The SAME ground as the tool rail, because they
+                              // are the same thing: inert chrome.
                               Material(
-                                color: colorScheme.surface,
-                                child: Container(
+                                color: AppColors.strip,
+                                child: SizedBox(
                                   // The strip is the SECOND link in the
                                   // window-origin chain: everything below it,
                                   // including the canvas, starts at this
-                                  // height. 48 is on the grid at every Windows
-                                  // scaling step (48 = 16x3) and OFF it the
-                                  // moment a UI scale makes the ratio a
-                                  // product — 48 x 1.35 is 64.8.
+                                  // height, so it is landed on the grid.
                                   height: DeviceGrid.of(
                                     context,
                                   ).position(topStripHeight),
-                                  // The seam the tool rail already had and this
-                                  // strip did not (유저, R4 #1: 상단띠랑 캔버스
-                                  // 사이엔 없거든? 상단띠에도 아래에 추가).
-                                  // Same `outlineVariant` and the same idiom as
-                                  // `EditorPanelDock` — the border is drawn
-                                  // INSIDE the strip's own height, so the
-                                  // canvas below does not move to make room
-                                  // for it. ⚠️Its own HEIGHT, not 48: the
-                                  // line above quantizes it, so at an
-                                  // effective 1.35 the strip is 47.41. The
-                                  // seam the user sees — this border's bottom
-                                  // edge against the canvas — is what lands
-                                  // on the grid; the border's own 1.0-logical
-                                  // width is 1.35 device px and can never be
-                                  // crisp, which is a hairline problem and
-                                  // not this link's.
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color: colorScheme.outlineVariant,
-                                      ),
-                                    ),
-                                  ),
+                                  // ↩️A hairline ended it, as one ended each side
+                                  // strip (유저, R4 #1): the strips' ground is told
+                                  // from the canvas by its tone now, and none of
+                                  // the three has a line (F-750-Q2's drawing).
+                                  //
                                   // What the strip shows of the open
                                   // projects is their TABS. A tab opened,
                                   // closed or brought on screen rebuilds
@@ -2205,14 +2185,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                           in _projects.sessions)
                                         projectTabLabel(_projects, session),
                                     ]),
-                                    builder: (context, _) => StillRaster(
-                                      debugLabel: 'top-strip',
-                                      // The app's menus and, on a Mac, the
-                                      // screen's: one place for both.
-                                      child: MacMenuBar(
-                                        invoke: _invokeAction,
-                                        child: LiveSheet(child: _topStrip()),
-                                      ),
+                                    // The app's menus and, on a Mac, the
+                                    // screen's: one place for both.
+                                    builder: (context, _) => MacMenuBar(
+                                      invoke: _invokeAction,
+                                      child: _topStrip(),
                                     ),
                                   ),
                                 ),

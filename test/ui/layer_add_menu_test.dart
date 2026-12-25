@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/app_shortcuts.dart';
 import '../helpers/dart_sources.dart';
+import '../helpers/test_window.dart';
 
 /// ⑤⑥ 유저 2026-08-12 — the Add Layer entrance.
 void main() {
@@ -23,8 +24,7 @@ void main() {
     WidgetTester tester, {
     Size window = const Size(1700, 900),
   }) async {
-    await tester.binding.setSurfaceSize(window);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, window);
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );

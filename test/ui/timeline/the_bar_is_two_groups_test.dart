@@ -20,6 +20,7 @@ import 'package:anicel/src/ui/widgets/kept_tail_row.dart' show FoldFloor;
 
 import '../../helpers/rail_group_button.dart';
 import '../../helpers/storyboard_host.dart';
+import '../../helpers/test_window.dart';
 import '../../helpers/timeline_host.dart';
 
 /// 🗣️F-491 (유저 2026-10-27 23:15): 「다시 번복해서 미안한데, 재생쪽은 역시
@@ -60,8 +61,7 @@ void main() {
   const appTab = Size(1069, 396);
 
   Future<void> pumpApp(WidgetTester tester, Size size) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, size);
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );

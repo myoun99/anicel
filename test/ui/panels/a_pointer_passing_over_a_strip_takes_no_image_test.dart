@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/live_sheet.dart';
 import 'package:anicel/src/ui/widgets/press_face.dart';
@@ -16,6 +17,7 @@ import 'package:anicel/src/ui/widgets/still_raster.dart';
 
 import '../../helpers/lifting_buttons.dart';
 import '../../helpers/rail_group_button.dart';
+import '../../helpers/test_window.dart';
 
 /// Card the-left-tool-strip-rebakes-on-every-hover (11-22), on the real
 /// workspace: the strips no dock holds — the two tool strips and the top
@@ -29,9 +31,22 @@ import '../../helpers/rail_group_button.dart';
 const _capture = ValueKey<String>('strip-capture');
 const _away = Offset(800, 500);
 
-const _left = 'strip:${EditorWorkspace.toolLeftGroupId}';
-const _right = 'strip:${EditorWorkspace.toolRightGroupId}';
-const _top = 'top-strip';
+/// Every pill of a strip is a region of its own ([StripPill]), named so.
+const _strip = 'strip:';
+const _colours = 'strip:${EditorWorkspace.rightGroupId}';
+const _projects = 'strip:projects';
+
+/// The pills this test's page shows: two of the tools' strip and its panels',
+/// the colour's and the panels' on the other, and three of the top one.
+const _pills = [
+  'strip:history',
+  'strip:tools',
+  'strip:${EditorWorkspace.leftGroupId}',
+  _colours,
+  'strip:app',
+  'strip:floor',
+  _projects,
+];
 
 void main() {
   setUp(() {
@@ -53,12 +68,13 @@ void main() {
   }
 
   Future<TestGesture> pumpPage(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(
-      const RepaintBoundary(
+      RepaintBoundary(
         key: _capture,
-        child: MaterialApp(home: HomePage()),
+        // The app's own theme: what a button lights is the ink's, and the
+        // pill it lights is the palette's.
+        child: MaterialApp(theme: buildAppTheme(), home: const HomePage()),
       ),
     );
     await tester.pumpAndSettle();
@@ -72,15 +88,14 @@ void main() {
 
   Map<String, RenderStillRaster> strips() => {
     for (final region in StillRaster.census.where((r) => r.attached))
-      if (const [_left, _right, _top].contains(region.debugLabel))
-        region.debugLabel: region,
+      if (region.debugLabel.startsWith(_strip)) region.debugLabel: region,
   };
 
   testWidgets('🎯a pointer passing along a strip leaves it drawn from its '
       'image on every frame, and takes none again', (tester) async {
     final mouse = await pumpPage(tester);
     final regions = strips();
-    expect(regions.keys, containsAll(const [_left, _right, _top]));
+    expect(regions.keys, containsAll(_pills));
 
     // The SHOWN project's tab among them: a filled plate, its fill laid on
     // the strip's sheet and its ✕'s hover over it (🗣️card a-hover-in-a-
@@ -116,12 +131,11 @@ void main() {
       await frames(tester, 30);
       taken[label] = region.debugCaptureCount - before;
     }
-    expect(taken[_left], 0, reason: 'the tools and the panel buttons');
-    expect(taken[_top], 0);
     // The colour pair stands on a tick of its own: cut out as it first
     // moves, and taken back once it has stood still — the tick's law
     // (`TickSceneLayer`), not the hover's.
-    expect(taken[_right], lessThanOrEqualTo(2));
+    expect(taken.remove(_colours), lessThanOrEqualTo(2));
+    expect(taken.values.toSet(), {0}, reason: '$taken');
   });
 
   /// The filled faces standing on [looks] — whose insides a sheet holds at
@@ -223,7 +237,7 @@ void main() {
     await frames(tester, 30);
     final behind = find.byKey(const ValueKey<String>('project-tab-0'));
     final plate = tester.renderObject<RenderRailPlateFace>(behind);
-    final region = strips()[_top]!;
+    final region = strips()[_projects]!;
     expect(region.debugDrawnFromImage, isTrue, reason: 'at rest');
 
     final before = region.debugCaptureCount;
@@ -236,18 +250,18 @@ void main() {
       expect(region.debugDrawnFromImage, isTrue, reason: '${x - box.left}');
     }
     expect(plate.debugState.hovered, isTrue);
-    // Its hover, beside the shown tab's fill (Q3) and the circle of the one
-    // lit button of this strip, the canvas's (F-750 ②).
-    expect(LiveSheet.underOf(tester.element(behind))!.debugLaid, 3);
+    // Its hover, beside the shown tab's fill (Q3).
+    expect(LiveSheet.underOf(tester.element(behind))!.debugLaid, 2);
     final hovered = await shot(tester);
-    // Before the name, in the tab's own room (its padding of 10): the test
-    // font draws each glyph a solid block in the name's colour, over the
-    // hover as over the rest, so what the name covers shows nothing.
+    // Before the name, in the tab's own room (its padding of 18), clear of
+    // its round end: the test font draws each glyph a solid block in the
+    // name's colour, over the hover as over the rest, so what the name covers
+    // shows nothing.
     final inside = Rect.fromLTRB(
-      box.left + 2,
-      box.top + 2,
-      box.left + 9,
-      box.bottom - 2,
+      box.left + 8,
+      box.center.dy - 10,
+      box.left + 17,
+      box.center.dy + 10,
     );
     expect(
       changedIn(inside, rest, hovered),
@@ -266,7 +280,7 @@ void main() {
     bool onAStrip(RenderObject face) {
       for (var above = face.parent; above != null; above = above.parent) {
         if (above is RenderStillRaster) {
-          return const [_left, _right, _top].contains(above.debugLabel);
+          return above.debugLabel.startsWith(_strip);
         }
       }
       return false;

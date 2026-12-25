@@ -20,7 +20,7 @@ import 'package:anicel/src/ui/panels/stopwatch_panel.dart';
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
-import 'package:anicel/src/ui/widgets/strip_group_rule.dart';
+import 'package:anicel/src/ui/widgets/strip_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,6 +29,7 @@ import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
 import '../../helpers/settings_flyout.dart' show tapPanelsDrawerRow;
 import '../../helpers/settle_async.dart';
+import '../../helpers/test_window.dart';
 
 /// 🗣️I-147 (유저 2026-10-30): 「캔버스베이스 패널들 … 상단띠 통해 배경에
 /// 깔수있게 하도록. 다만 캔버스패널이랑 메인뷰어패널은 지금처럼 배경고정.
@@ -49,8 +50,7 @@ void main() {
       EditorWorkspace.railGroupId(right: false, slot: slot);
 
   Future<void> pumpApp(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1100));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
@@ -83,29 +83,35 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the top strip draws a second rule after the canvas and the '
-      'main viewer, and nothing after it until a button is carried there '
-      '(Q3 c)', (tester) async {
+  /// The pill [button] stands in.
+  Finder pillOf(Finder button) =>
+      find.ancestor(of: button, matching: find.byType(StripPill));
+
+  testWidgets('the canvas and the main viewer stand in a pill of their own on '
+      'the top strip, the projects next after them until a button is carried '
+      'there (Q3 c)', (tester) async {
     await pumpApp(tester);
-    final viewer = tester.getRect(
-      floorButton(EditorWorkspace.mediaViewerTabId),
-    );
-    final ruleFinder = find.byType(StripGroupRule);
-    final rules = [
-      for (var i = 0; i < ruleFinder.evaluate().length; i += 1)
-        tester.getRect(ruleFinder.at(i)),
-    ].where((rect) => (rect.center.dy - viewer.center.dy).abs() < 20);
+    final floor = pillOf(floorButton(EditorWorkspace.canvasTabId));
     expect(
-      rules.where((rect) => rect.left >= viewer.right),
-      isNotEmpty,
-      reason: 'the rule after the floor\'s own two',
+      tester.element(floor),
+      same(
+        tester.element(pillOf(floorButton(EditorWorkspace.mediaViewerTabId))),
+      ),
+    );
+    final settings = pillOf(
+      find.byKey(const ValueKey<String>('top-strip-settings-button')),
+    );
+    final projects = pillOf(
+      find.byKey(const ValueKey<String>('project-tab-0')),
     );
     expect(
-      rules.where((rect) => rect.right <= tester.getRect(
-        floorButton(EditorWorkspace.canvasTabId),
-      ).left),
-      isNotEmpty,
-      reason: 'the rule after the settings stands as it stood',
+      tester.getRect(floor).left - tester.getRect(settings).right,
+      StripPill.gap,
+    );
+    expect(
+      tester.getRect(projects).left - tester.getRect(floor).right,
+      StripPill.gap,
+      reason: 'a window tall enough to keep undo beside the tools',
     );
     expect(railGroupButton(top(1)), findsNothing);
     expect(railGroupButton(sheets), findsOneWidget);
@@ -155,16 +161,21 @@ void main() {
     // 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」 — the stopwatch, no
     // canvas-base panel, stays on the sheets' side button, alone.
     expect(railGroupButton(sheets), findsOneWidget);
-    // The rule's margin stands before them, as on its other side.
-    final first = tester.getRect(railGroupButton(top(1)));
-    final ruleFinder = find.byType(StripGroupRule);
-    final rule = [
-      for (var i = 0; i < ruleFinder.evaluate().length; i += 1)
-        tester.getRect(ruleFinder.at(i)),
-    ].where((rect) => rect.right <= first.left).reduce(
-      (a, b) => a.right > b.right ? a : b,
+    // In one pill, the next after the floor's own two — what tells what may
+    // be moved from what may not (🗣️I-147: 「고정패널이랑 변동이랑
+    // 구분하기위해」).
+    final carried = pillOf(railGroupButton(top(1)));
+    expect(
+      tester.element(carried),
+      same(tester.element(pillOf(railGroupButton(top(3))))),
     );
-    expect(first.left - rule.right, StripGroupRule.margin);
+    expect(
+      tester.getRect(carried).left -
+          tester
+              .getRect(pillOf(floorButton(EditorWorkspace.canvasTabId)))
+              .right,
+      StripPill.gap,
+    );
     expect(find.byType(TimesheetTabHost), findsOneWidget);
     expect(mainCanvasPanel(), findsNothing);
     // The timesheet lies on the floor: the whole room the floor has.
@@ -579,8 +590,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    openTestWindow(tester, const Size(1600, 1100));
     await open();
     await carry(tester, sheets, () => railGroupButton(top(1)));
     await tester.tap(railGroupButton(top(2)));
