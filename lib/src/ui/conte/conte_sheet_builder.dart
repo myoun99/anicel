@@ -8,7 +8,7 @@ import '../../models/camera_instruction.dart'
     show CameraInstructionSet, InstructionEvent;
 import '../../models/canvas_size.dart';
 import '../../models/camera_moves.dart'
-    show CameraMove, cameraMoves, cameraMovesRunTogether;
+    show CameraMove, cameraKeyLabels, cameraMoves, cameraMovesRunTogether;
 import '../../models/camera_work_marks.dart'
     show CameraKeyRole, cameraKeyLabel;
 import '../../models/conte_group.dart' show contePanelsOf;
@@ -19,7 +19,6 @@ import '../../models/cut.dart';
 import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart';
-import '../../models/key_range_move.dart' show transformKeyAgreedNames;
 import '../../models/layer.dart';
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
@@ -161,7 +160,7 @@ List<SheetFixedLines> sheetPageFixedLines(
     return const [];
   }
   final defById = project.cameraInstructions.defById;
-  final keyNames = transformKeyAgreedNames(cut.camera.track);
+  final keys = cameraKeyLabels(cut.camera.track);
   // A sheet's rows are the cut's own frames, the のりしろ before its conte
   // among them.
   final cameraLines = [
@@ -174,7 +173,7 @@ List<SheetFixedLines> sheetPageFixedLines(
         sheetCameraLine(
           move,
           defById: defById,
-          keyNames: keyNames,
+          keys: keys,
           wholeCut:
               cameraMoveRunsTheCut(move, drawnFrames: pages.drawnFrames)
               ? words.wholeCut
@@ -355,7 +354,7 @@ final SignedMemo<_CameraReading, List<_CellCamera>> _cellCameras =
 typedef _CutCamera = ({
   int conteStart,
   CameraPath? path,
-  Map<int, String> names,
+  Map<int, String> keys,
   List<CameraMove> moves,
 });
 
@@ -378,7 +377,7 @@ List<_CellCamera> _cellCamerasOf(
   final camera = (
     conteStart: storyboardConteStart(storyboardLayerForCut(cut)?.timeline),
     path: CameraPath.of(cut, project.cameraSize),
-    names: transformKeyAgreedNames(cut.camera.track),
+    keys: cameraKeyLabels(cut.camera.track),
     moves: _movesWrittenOn(cut),
   );
   final runsTheCut = cells.length == 1
@@ -406,7 +405,7 @@ List<_CellCamera> _cellCamerasOf(
                 sheetCameraLine(
                   runsTheCut,
                   defById: project.cameraInstructions.defById,
-                  keyNames: camera.names,
+                  keys: camera.keys,
                   wholeCut: page.wholeCut,
                 ),
               ],
@@ -621,7 +620,7 @@ List<String> _cameraLinesIn(
     conteCameraLine(
       stretch,
       defById: project.cameraInstructions.defById,
-      keyNames: camera.names,
+      keys: camera.keys,
       framesPerSecond: project.frameRate.countingBase,
     ),
 ];
@@ -640,7 +639,7 @@ List<String> _cameraLinesIn(
 /// whatever the zoom, and a push-in's closer frame lies inside the wider.
 ///
 /// A key's label is its NAME — the name the camera row's header shows for
-/// it (`transformKeyAgreedNames`): its lanes agree on it — else the frame
+/// it ([cameraKeyLabels]): its lanes agree on it — else the frame
 /// it stands on, as every surface labels a key ([cameraKeyLabel], 유저
 /// 2026-10-12); a key whose lanes disagree («...») is unnamed (유저
 /// 2026-09-30: 「레인끼리 달라서 헤더가 ...으로 표시되는 경우 … 이름
@@ -673,11 +672,10 @@ ConteCameraWork? _cameraWorkIn(
     field: _wholePixelsAround(cameraFramesBounds([...corners, ...trails])),
     keys: [
       for (final (index, frame) in frames.indexed)
-        _cameraKey(
-          frame.corners,
-          CameraKeyRole.at(index, frames.length),
-          camera.names[frame.frameIndex],
-          frame.frameIndex,
+        ConteCameraKey(
+          corners: frame.corners,
+          role: CameraKeyRole.at(index, frames.length),
+          label: cameraKeyLabel(camera.keys[frame.frameIndex], frame.frameIndex),
         ),
     ],
     trails: trails,
@@ -717,18 +715,6 @@ Rect _wholePixelsAround(Rect region) {
     (region.bottom - hair).ceilToDouble(),
   );
 }
-
-/// A key [named] or not, on [frameIndex], as every surface labels it.
-ConteCameraKey _cameraKey(
-  List<Offset> corners,
-  CameraKeyRole role,
-  String? named,
-  int frameIndex,
-) => ConteCameraKey(
-  corners: corners,
-  role: role,
-  label: cameraKeyLabel(named, frameIndex),
-);
 
 /// Frames of a track, `[start, end)`.
 typedef _FrameSpan = ({int start, int end});

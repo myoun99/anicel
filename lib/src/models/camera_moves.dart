@@ -1,7 +1,9 @@
 import '../core/neighbour_pairs.dart';
 import 'camera_instruction.dart';
 import 'camera_pose.dart' show CameraPose;
+import 'camera_work_marks.dart' show cameraKeyLabel;
 import 'canvas_point.dart';
+import 'key_range_move.dart' show transformKeyAgreedNames;
 import 'transform_track.dart';
 
 /// One stretch of a camera between two of its keys — from the key on
@@ -23,9 +25,21 @@ const cameraTurnWord = '回転';
 /// where the same cell has none (I-93, `conteCameraStretches`).
 const cameraFixTerm = 'fix';
 
+/// What every key of a camera's [track] is called, by the frame it stands on
+/// ([cameraKeyLabel]).
+Map<int, String> cameraKeyLabels(TransformTrack track) {
+  final names = transformKeyAgreedNames(track);
+  return {
+    for (final frame in track.keyedFrames)
+      frame: cameraKeyLabel(names[frame], frame),
+  };
+}
+
 /// THE CAMERA'S MOVES AS THE SHEET NAMES THEM (I-73 ⑤): each stretch
-/// between two of [track]'s keys that moves, with its term. What is written
-/// calls those that run on one move ([cameraMovesRunTogether]).
+/// between two of [track]'s keys that moves, with its term. The canvas, the
+/// camera rows, the timesheet's CAM column and the digital sheets write each;
+/// a paper's fixed lines call those that run on one move
+/// ([cameraMovesRunTogether]).
 ///
 /// 🗣️유저 2026-10-08: 「이 선 중앙에 카메라 움직임에 따라 지시명도
 /// 적을거거든? 상하좌우로만 움직이면 팬, 확대가 있으면 상화좌우 있더라도
@@ -69,6 +83,13 @@ List<CameraMove> cameraMoves(TransformTrack track) {
 /// pan there and back one. 🗣️유저 2026-12-24 「둘다 그렇게하자」, to a pan
 /// that comes back and a turn that turns back being two on the canvas and
 /// the timesheet alike, and a bent path one.
+///
+/// ↩️On a paper's fixed lines alone, the timesheet's memo and the conte's:
+/// 🗣️유저 2026-12-25 (card each-path-of-the-camera-says-its-own-word),
+/// 「타임시트의 카메라란도 전처럼 궤도마다 T.U같은거 쓰는데, 고정텍스트
+/// 메모란만 지금처럼 같으면 생략 … 콘티용지패널 고정텍스트도 지금처럼
+/// 같은키모임이면 하나로 함축해서」. Wherever the keys stand under the words,
+/// each stretch between two of them wears its own.
 List<CameraMove> cameraMovesRunTogether(
   List<CameraMove> moves,
   TransformTrack track,
@@ -89,23 +110,6 @@ List<CameraMove> cameraMovesRunTogether(
   }
   return run;
 }
-
-/// The stretches of [moves] that wear a word where every key is marked — the
-/// camera rows and the timesheet's CAM column: one to each move as it is
-/// called ([cameraMovesRunTogether]), its longest between two keys and the
-/// first of two as long, so the word stands over the line and on no mark.
-List<CameraMove> cameraMovesWorded(
-  List<CameraMove> moves,
-  TransformTrack track,
-) => [
-  for (final called in cameraMovesRunTogether(moves, track))
-    moves
-        .where((move) => move.from >= called.from && move.to <= called.to)
-        .reduce(
-          (longest, move) =>
-              move.to - move.from > longest.to - longest.from ? move : longest,
-        ),
-];
 
 /// Whether [next] is [first] going on.
 bool _runsOn(CameraMove first, CameraMove next, TransformTrack track) =>

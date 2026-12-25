@@ -75,9 +75,10 @@ class CameraPathOverlay extends StatefulWidget {
     // Read at a glance over a whole frame: three quarters of a key's
     // letters. ⚠️Mine.
     arrowHead: 18,
-    // A little over a key's label (I-232-Q1: 「비슷한거에서 살짝 더
-    // 큰정도」).
-    moveSize: 28,
+    // Three quarters of a key's label, as the user drew them (2026-12-25:
+    // 「글자 크기도 너무크면 겹칠때 힘드니까 내가 스샷에 그린정도로?」).
+    // ↩️A little over it, at 28 (I-232-Q1: 「비슷한거에서 살짝 더 큰정도」).
+    moveSize: 18,
   );
 
   /// [sizes] in canvas pixels, where the camera stands at [pose]: the

@@ -79,15 +79,24 @@ void main() {
     );
   });
 
-  // 🗣️유저 2026-12-24: 「이어지면 한 줄로」.
-  test('🎯a move that goes on through a key is named once, on its longer '
-      'stretch — the key on its own row, and the line down both', () {
+  // 🗣️유저 2026-12-25: 「타임시트의 카메라란도 전처럼 궤도마다 T.U같은거
+  // 쓰는데」. ↩️Once, on its longer stretch (2026-12-24, 「이어지면 한 줄로」).
+  test('🎯a move that goes on through a key is named on either side of it — '
+      'the key on its own row, and the line down both', () {
     final document = sheetOf({2: at(0), 8: at(30), 18: at(90)});
     final cells = document.columns[cameraColumnOf(document)].cells;
 
     expect(
       {for (var row = 0; row < 24; row += 1) row: ?cells[row].label},
-      {for (var row = 8; row < 18; row += 1) row: 'PAN'},
+      {for (var row = 2; row < 18; row += 1) row: 'PAN'},
+    );
+    expect(
+      [
+        for (final row in [5, 13])
+          (cells[row].spanLength, cells[row].spanOffset),
+      ],
+      [(7, 3), (11, 5)],
+      reason: 'each over the middle of its own',
     );
     expect(
       [

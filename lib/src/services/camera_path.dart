@@ -9,7 +9,6 @@ import '../models/camera_moves.dart';
 import '../models/camera_work_marks.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
-import '../models/conte/conte_camera_lines.dart' show cameraMoveLine;
 import '../models/cut.dart';
 import '../models/key_range_move.dart' show transformKeyAgreedNames;
 import '../models/property_track.dart';
@@ -43,7 +42,6 @@ class CameraPath {
     this._shownAt,
     this.keys, {
     this.moves = const [],
-    this.called = const [],
     this.counted = 0,
   }) : _frames = List<List<Offset>?>.filled(
          keys.last.frameIndex - keys.first.frameIndex + 1,
@@ -74,7 +72,6 @@ class CameraPath {
       return null;
     }
     final names = transformKeyAgreedNames(cut.camera.track);
-    final moves = cameraMoves(cut.camera.track);
     return CameraPath._(
       (time) => cameraFrameShownAtTime(cut, frameSize, time),
       [
@@ -86,8 +83,7 @@ class CameraPath {
             name: names[frame.frameIndex],
           ),
       ],
-      moves: moves,
-      called: cameraMovesRunTogether(moves, cut.camera.track),
+      moves: cameraMoves(cut.camera.track),
     );
   }
 
@@ -181,9 +177,6 @@ class CameraPath {
   /// The moves it makes between them — none on a point's path, which is no
   /// camera's.
   final List<CameraMove> moves;
-
-  /// [moves] as they are written ([cameraMovesRunTogether]).
-  final List<CameraMove> called;
 
   /// How far ahead of the cut's own the ruler counts that the path's frames
   /// are called by: none on the cut's, and by where the cut starts on the
@@ -296,9 +289,16 @@ class CameraPath {
 /// either side of it (I-89-Q9).
 ///
 /// Each of a camera's moves ends in an arrowhead on every trail, and is
-/// called over one of them by its keys and its term in the glossary
-/// [defById] reads — moves of one term that follow on from each other once
-/// ([cameraMoveMarks], I-232). A point's path is no camera's, and has none.
+/// called over the one the keys' names stand by, by its term alone in the
+/// glossary [defById] reads ([cameraMoveMarks], I-232). A point's path is no
+/// camera's, and has none.
+///
+/// 🗣️유저 2026-12-25 (card each-path-of-the-camera-says-its-own-word): 「그냥
+/// 키의 궤도마다 적어주도록. 같은 T.U라면 생략하는거 이제 안하고. 하나하나
+/// 궤도마다. 그러고 1f->10f 이런 이름적어주는건 … 중복되니까 생략」. ↩️The
+/// two keys stood before the term, and moves of one term that follow on from
+/// each other were called once (I-232-Q1: 「A->B PAN 이런식으로 … 이어지면
+/// 생략할때 A->C PAN 이런식으로」).
 ///
 /// [place] lays a point of the path on the surface. Only the frames [from]
 /// to [to] are written, where a surface keeps to some. [written] are the
@@ -341,7 +341,6 @@ Iterable<SheetMark> cameraPathMarks(
     crossed: true,
     written: written,
   ).toList();
-  final keyNames = {for (final key in path.keys) key.frameIndex: ?key.name};
   return [
     ...work,
     ...cameraMoveMarks(
@@ -351,17 +350,9 @@ Iterable<SheetMark> cameraPathMarks(
           for (final move in path.moves) ?path.stretchOf(move, first, last),
         ],
         said: [
-          for (final move in path.called)
+          for (final move in path.moves)
             if (path.stretchOf(move, first, last) case final over?)
-              (
-                over: over,
-                text: cameraMoveLine(
-                  move,
-                  defById: defById,
-                  keyNames: keyNames,
-                  toward: '→',
-                ),
-              ),
+              (over: over, text: cameraMoveWord(move, defById)),
         ],
       ),
       among: (

@@ -281,8 +281,11 @@ void main() {
     });
 
     // 🗣️유저 2026-12-24: 「이어지면 한 줄로」.
+    // A ~ where a key is passed: 유저 2026-12-25, 「1f~21f T.U 이런식으로
+    // 물결로 생략. 아닐땐 - 이 표시」.
     test('🎯a move that goes on through a key is one, by the names of its '
-        'ends — and each panel writes the part of it that it holds', () {
+        'ends and a ~ for the key between — and each panel writes the part of '
+        'it that it holds, with a ~ where it holds the key', () {
       CutCamera named(CutCamera camera) => called(
         called(called(camera, 0, 'A'), 12, 'B'),
         23,
@@ -290,11 +293,16 @@ void main() {
       );
       final on = {0: at(0), 12: at(40), 23: at(80)};
       expect(linesOf(on, named: named), [
-        ['A-C PAN (全尺)'],
+        ['A~C PAN (全尺)'],
       ]);
       expect(linesOf(on, lengths: const [8, 16], named: named), [
         ['A-8f PAN (0+8)'],
-        ['9f-C PAN (0+16)'],
+        ['9f~C PAN (0+16)'],
+      ]);
+      // The key itself is an end of the panel it begins.
+      expect(linesOf(on, lengths: const [12, 12], named: named), [
+        ['A-12f PAN (0+12)'],
+        ['B-C PAN (0+12)'],
       ]);
     });
 

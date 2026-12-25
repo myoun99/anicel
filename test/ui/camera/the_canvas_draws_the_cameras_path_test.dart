@@ -239,8 +239,9 @@ void main() {
     await drain(tester);
   });
 
-  // 🗣️I-232-Q1 (유저 2026-12-22): 「궤도 위에. 다만 A->B PAN 이런식으로
-  // 적어줄것」.
+  // 🗣️I-232-Q1 (유저 2026-12-22): 「궤도 위에」 — by its term alone (유저
+  // 2026-12-25: 「이름적어주는건 … 중복되니까 생략」), smaller than a key's
+  // name (「글자 크기도 너무크면 겹칠때 힘드니까 내가 스샷에 그린정도로?」).
   testWidgets('it says what the camera does between its keys, over a trail, '
       'in the project\'s own words — with an arrowhead at the end of each '
       'corner\'s', (tester) async {
@@ -249,9 +250,14 @@ void main() {
     await pumpArea(tester, s);
     List<String> said() => [
       for (final mark in marks(tester))
-        if (mark is SheetWords && mark.text.contains('→')) mark.text,
+        if (mark is SheetWords &&
+            (mark.size - 0.75 * CameraPathOverlay.sizes.labelSize *
+                        labelsZoom(tester))
+                    .abs() <
+                1e-9)
+          mark.text,
     ];
-    expect(said(), ['1f→6f PAN']);
+    expect(said(), ['PAN']);
     final heads = [
       for (final mark in marks(tester))
         if (mark is SheetStroke && mark.argb == cameraArrowArgb) mark,
@@ -274,7 +280,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(said(), ['1f→6f つけ']);
+    expect(said(), ['つけ']);
 
     await drain(tester);
   });
@@ -614,9 +620,9 @@ void main() {
       final hundred = await pumpPath(tester, zoom: 1, printedAt: camera);
       expect(
         wordsOf(hundred),
-        {24.0, 28.0},
+        {24.0, 18.0},
         reason: 'a key\'s name: the mock\'s 12 twice over — and what the '
-            'camera does between them, a little larger (I-232-Q1)',
+            'camera does between them, three quarters of it (유저 2026-12-25)',
       );
       final mock = sizesOf(hundred);
       expect(mock, contains(CameraPathOverlay.sizes.frameWidth));
@@ -639,7 +645,7 @@ void main() {
       );
       expect(
         wordsOf(closer),
-        {24.0, 28.0},
+        {24.0, 18.0},
         reason: 'a label is not the line\'s',
       );
     });
@@ -718,7 +724,7 @@ void main() {
         return (
           ticks: [
             for (final mark in marks)
-              if (mark is SheetWords && mark.size < 24 * zoom)
+              if (mark is SheetWords && mark.size < 18 * zoom)
                 mark.size
               else if (mark is SheetStroke &&
                   mark.width == CameraPathOverlay.tickWidth)

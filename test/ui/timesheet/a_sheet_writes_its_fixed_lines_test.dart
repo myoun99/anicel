@@ -440,11 +440,14 @@ void main() {
     });
 
     // 🗣️유저 2026-12-24: 「이어지면 한 줄로」 — 「방향이 바뀌거나 멈추면
-    // 거기서 나뉩니다」.
-    test('🎯a move that goes on through a key is one, to the end of it', () {
+    // 거기서 나뉩니다」; 2026-12-25: 「대신 1f~21f T.U 이런식으로 물결로
+    // 생략. 아닐땐 - 이 표시」.
+    test('🎯a move that goes on through a key is one, to the end of it, with a '
+        '~ for the key it passes', () {
       expect(written({0: at(0), 12: at(40), 23: at(80)}), [
-        '1f-24f PAN (全尺)',
+        '1f~24f PAN (全尺)',
       ]);
+      expect(written({0: at(0), 9: at(40), 20: at(80)}), ['1f~21f PAN']);
     });
 
     test('⛔one that turns back there is two', () {

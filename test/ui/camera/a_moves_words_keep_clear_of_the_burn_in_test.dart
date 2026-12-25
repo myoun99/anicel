@@ -21,11 +21,13 @@ import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart'
     show seNameTagGroupLaneId;
 
 import '../../helpers/camera_path_drawn.dart';
+import '../../helpers/words_written.dart';
 
 /// The burn-in is written over the picture the camera shows (I-234), at the
 /// top right the user chose for it (I-234-Q1), and the words of a camera's
-/// moves over its trails (I-232-Q1): the words keep clear of it wherever
-/// the camera takes it, so they stand in one place while the film plays.
+/// moves over the top left corner's trail (I-232, 유저 2026-12-25): the words
+/// keep clear of it wherever the camera takes it, so they stand in one place
+/// while the film plays.
 ///
 /// 🗣️검증/메인PC (2026-12-24, card I-232): 「번인을 켜면 말이 번인 덩이에
 /// 가려 앞 몇 글자만 읽힙니다」.
@@ -119,9 +121,9 @@ void main() {
     addTearDown(brushTool.dispose);
     addTearDown(cameraView.dispose);
     addTearDown(cameraDim.dispose);
-    // Down and to the left: the picture's top right corner draws the trail
-    // the words stand over, and the burn-in in it goes along under them.
-    final s = moving(const Offset(-600, 200));
+    // Far to the right: the middle of the top left corner's trail is where
+    // the burn-in was as the camera set out.
+    final s = moving(const Offset(3200, 120));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -139,16 +141,8 @@ void main() {
     /// What is written of the move, on the screen.
     SheetWords words() => cameraPathDrawn(tester).marks
         .whereType<SheetWords>()
-        .where((mark) => mark.text.contains('→'))
+        .where((mark) => mark.text == 'PAN')
         .single;
-    List<Offset> writtenBy(SheetWords words) {
-      final right = Offset.fromDirection(words.turn);
-      final down = Offset(-right.dy, right.dx) * words.slot.height;
-      final from =
-          words.slot.topLeft + right * (words.slot.width / 6);
-      final to = from + right * (words.slot.width * 2 / 3);
-      return [from, to, to + down, from + down];
-    }
 
     /// The frames whose burn-in lies over the words.
     List<int> coveredAt() {
@@ -157,7 +151,7 @@ void main() {
           .viewport;
       return [
         for (var frame = 0; frame <= last; frame += 1)
-          if (convexIntersection(writtenBy(words()), [
+          if (convexIntersection(moveWordsWritten(words()), [
             for (final corner in burnInAt(s, frame))
               viewport.canvasToViewportOffset(
                 CanvasPoint(x: corner.dx, y: corner.dy),
