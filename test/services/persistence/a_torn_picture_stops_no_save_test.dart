@@ -546,6 +546,38 @@ void main() {
       expect(again.isNotAsSaved(torn), isFalse);
     });
 
+    test('nobody having read it, a copy laid on a canvas of another size '
+        'is told as it is made', () async {
+      await openedWithOneChanged();
+      store.copyCel(
+        torn,
+        moved,
+        canvasSize: const CanvasSize(width: 64, height: 64),
+      );
+      expect(store.isNotAsSaved(moved), isTrue);
+    });
+
+    test('a file moved whole tells it where it lies now', () async {
+      await openedWithOneChanged();
+      File(path).copySync(elsewhere);
+      store.repointFileRefs(path, elsewhere);
+      expect(pixelsOf(store.bakedSurfaceOrNull(torn)!), asItReads());
+      expect(store.isNotAsSaved(torn), isTrue);
+    });
+
+    test('a picture of the run, read back out of its room, is told of '
+        'nothing', () async {
+      store = BrushFrameStore()
+        ..storeBakedSurface(torn, ink(2))
+        ..storeBakedSurface(after, ink(3))
+        ..hotCelByteBudget = 0
+        ..coolToBudget();
+      await store.drainCooling();
+      expect(store.isCelCold(torn), isTrue, reason: '⛔premise');
+      expect(pixelsOf(store.bakedSurfaceOrNull(torn)!), pixelsOf(ink(2)));
+      expect(store.isNotAsSaved(torn), isFalse);
+    });
+
     test('it goes with the picture: to where it is moved, and to a copy — '
         'and what lands on it is itself', () async {
       await openedWithOneChanged();
