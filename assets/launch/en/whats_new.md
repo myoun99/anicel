@@ -11,6 +11,7 @@
 - **Folders come in as bundles** — Each folder you open stands in the import window as one bundle, and the pictures, sounds and timesheets in it go into the cut whose number is in the folder's name. If there is no such cut, one is made at the size of the cels. For each bundle you can correct the cut number, or send it to a folder in the current cut, a new project or the media pool instead. You can also make an "Empty bundle" and drag rows into it. On Windows, macOS and Linux you can open several folders at once.
 - **The camera's moves are written on the canvas** — Along the path the camera takes, you now read which key it goes from, which it goes to and how, as in "A→B PAN". Moves of one kind that follow on from each other are written once, as "A→C PAN". An arrowhead stands wherever the path reaches a key, so you can see which way it goes. Pictures you export with the camera work show the same.
 - **"Burn-In" prints the cut's name and the time over the picture** — Open the "Cut" row in the Conte panel and "Burn-In" is at the bottom. Turn on its fx and three lines appear at the top right of the picture: the cut's name with its conte panel's number, the time in the cut, and the time in the whole film. They are in playback and in video export too. On the canvas you can drag all three together, change their size, "Text Colour" and "Box Colour", and set keys.
+- **Fold panels to a single line** — The panels on the left and right now have the timeline's "Collapse" button on their tab row too. Press it and only the tabs stay; press a tab on the folded line to open the panels again. What you fold stays folded the next time you start the app.
 
 ## Improved
 
@@ -28,10 +29,12 @@
 - **"Convert to linked cut" shows everything it changes** — It used to list only the drawings and effects that would change. Now the layer settings, such as blend mode and opacity, and the keys are listed in the window too, before you convert.
 - **The Conte panel is lighter in works with many cuts** — With a great many cuts, the screen used to stall for a moment when you deleted cuts, undid that or zoomed. Now only the panels in sight are prepared, so it stalls less. The picture also stops less while the conte of a very long work plays.
 - **Select a range on the conte panel's "ACTION" row** — Delete, copy or cut the words of several cells at once, and paste them on others. Drag the words you selected to swap them with those of other cells. The cells' pictures and lengths stay as they are.
+- **The New Layer button asks which kind** — Pressing it used to make an animation layer at once, and the other kinds were behind the arrow beside it. It now opens a list of the layers you can add, and the arrow is gone. The shortcut still makes one at once.
+- **The playback buttons stand down the left of the panel** — They used to share the top row of the timeline and the Conte panel, and on a narrow screen only a few of the other buttons were in view. They are now at the left edge, and the top row shows more of the others. The playback speed and "Show X-sheet" are on the tab row at the bottom, to the left of "Collapse".
 
 ## Fixed
 
-- The app no longer stops for two or three seconds just after you start a line. It could when the project file was slow to read, as a few seconds after a save into a cloud folder such as Google Drive.
+- In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could a little after a save, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
 - The app now opens on Android devices with certain MediaTek chips too, such as the Galaxy Tab S10 Ultra. It used to close as soon as it started.
 - A picture copied from another project and pasted now stays as it is after you close that project. Once you had closed it and looked through many other pictures, the pasted one could look empty or fail to save.
@@ -51,3 +54,5 @@
 - Pasting camera keys while on the conte panel's transition row now puts them in their place in that cut. From the second cut on, they used to land past the cut's end.
 - With a phone or tablet held upright, the export window now has its preview above and its settings below, in sight together. On a phone, only the left of the preview used to show, and you had to scroll sideways to the settings.
 - When the computer is very busy, the app no longer says that the graphics device has stopped and asks you to restart. It took a slow answer for a stopped device.
+- When a narrow screen puts a scrollbar on the button row of the timeline or the Conte panel, the buttons can still be pressed all the way down. The scrollbar used to cover their lower part, and dragging the one on the right moved the row the wrong way.
+- The export window always starts with the whole range and the name of the cut or project. The range you had trimmed with "In" and "Out" and the file name you had typed used to stay for the next export, even in another project.
