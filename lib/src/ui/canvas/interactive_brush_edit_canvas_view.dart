@@ -10,7 +10,8 @@ import 'package:flutter/scheduler.dart';
 import '../../core/laid_whole.dart';
 import '../../core/neighbour_pairs.dart';
 import '../../models/bitmap_surface.dart';
-import '../../native/app_gpu_engine.dart' show StandsOnTheAppsEngine;
+import '../../native/app_gpu_engine.dart'
+    show StandsOnTheAppsEngine, appGpuEngineOpen;
 import '../../native/qa_pen_ledger.dart';
 import '../../services/input/modifier_keys.dart';
 import '../../services/input/pen_path.dart';

@@ -1,6 +1,6 @@
-//! A step of a stroke as the app hands it over: its pile, the compose of the
-//! screen it is on and that screen's show, each a body behind the last, none
-//! waited for.
+//! A step of a stroke as the app hands it over: its pile, the landing of the
+//! tiles it reaches, the compose of the screen it is on and that screen's
+//! show, each a body behind the last, none waited for.
 
 use std::sync::{Arc, Mutex};
 
@@ -8,8 +8,9 @@ use super::screen::{Camera, Screen, ShowStep};
 use super::shown::Shown;
 use super::tests::row;
 use super::{Composite, Outline, Paint, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet, WHOLE};
-use crate::device::{Encoding, Engine, Sent, storage_texture};
+use crate::device::{Encoding, Engine, Sent, WAIT_LIMIT, gpu_engine_done_within, storage_texture};
 use crate::kernels::blend::mode::NORMAL;
+use crate::kernels::dab::landing::{Asked, Laid};
 use crate::kernels::dab::stroke::Stroke;
 use crate::kernels::dab::tests::{radial, round, table};
 use crate::kernels::shared::{ResampleMode, words_buffer};
@@ -51,12 +52,27 @@ impl Scene {
 
     /// Hands over the bodies of a step whose dab is at `x`.
     fn step(self: &Arc<Self>, x: f64) {
+        self.steps(x, || {});
+    }
+
+    /// [`Self::step`], `between` run behind each body handed over but the
+    /// last.
+    fn steps(self: &Arc<Self>, x: f64, between: impl Fn()) {
         self.posts(move |scene| {
             let ramp = table(&(0..200).map(|at| (5.5 - f64::from(at) / 16.0).clamp(0.0, 1.0)).collect::<Vec<_>>());
             let whole = table(&[1.0; 200]);
             let profile = radial(&ramp, &whole, 5.5, 4.5);
             scene.stroke.lock().expect("the stroke").pile(&scene.engine, &[round(&profile, [x, 40.0])], None, None)
         });
+        between();
+        self.posts(|scene| {
+            let asked = [Asked { column: 0, row: 0, under: Some(TileAt { page: 0, slot: 0 }) }];
+            let laid = Laid { opacity: WHOLE, mode: NORMAL, mask: None };
+            let mut encoding = Encoding::new(&scene.engine);
+            let stroke = scene.stroke.lock().expect("the stroke");
+            stroke.made_on(&mut encoding, &scene.engine, (&scene.composite, &scene.pages), &asked, &laid).map(drop)
+        });
+        between();
         self.posts(|scene| {
             let extent = Step::Solid { colour: 0xffff_ffff, rect: EXTENT };
             let steps = [extent, row(0, (0, 0), WHOLE, NORMAL)];
@@ -74,6 +90,7 @@ impl Scene {
             let budget = scene.composite.widest();
             scene.screen.lock().expect("the screen").compose(&scene.engine, &scene.composite, &plan, EXTENT, budget)
         });
+        between();
         self.posts(|scene| {
             let side = SIDE * 256;
             let ground = Outline::new([[0, 0], [side, 0], [side, side], [0, side]])?;
@@ -87,6 +104,7 @@ impl Scene {
             let mut shown = scene.shown.lock().expect("what is shown");
             shown.show(&scene.engine, &scene.composite, &[&screen], &steps, &scene.target, rect, budget)
         });
+        between();
         // As the screen beneath the window takes it (platform/under.rs).
         self.posts(|scene| {
             let (from, onto) = (scene.target.as_image_copy(), scene.up.as_image_copy());
@@ -102,9 +120,19 @@ impl Scene {
 
     /// Its GPU done and every body heard to have worked.
     fn through(&self) {
+        self.done().recv().expect("done").expect("each body worked");
+    }
+
+    /// Told once the GPU is through with what was handed over by now.
+    fn done(&self) -> std::sync::mpsc::Receiver<Result<(), String>> {
         let (tell, told) = std::sync::mpsc::channel();
         self.engine.done_then(move |done| tell.send(done).expect("heard"));
-        told.recv().expect("done").expect("each body worked");
+        told
+    }
+
+    /// The submits made so far, once every body handed over has run.
+    fn submitted(&self) -> u64 {
+        self.engine.on_thread(|| self.engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number))
     }
 }
 
@@ -133,4 +161,79 @@ fn a_stroke_s_step_goes_to_the_gpu_in_one_submit() {
     go.send(()).expect("the hold waits");
     scene.through();
     assert_eq!(submitted() - before, 1);
+}
+
+// 🚨AND SO IT DOES WHERE THE ENGINE IS THROUGH WITH EACH BODY BEFORE THE NEXT
+// IS HANDED OVER, its compose asking to be told when it is done (card
+// the-line-stands-within-ten-ms-of-the-pen, 2026-12-25: three submits a step
+// in the app, where the test above counts one). What is asked in the middle
+// is told of the one submit, and what comes after goes as it did.
+#[test]
+fn a_step_said_to_be_one_goes_in_one_submit_however_late_its_bodies_come() {
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let scene = Arc::new(Scene::new(engine));
+    for x in [20.0, 24.0] {
+        scene.step(x);
+        scene.through();
+    }
+    scene.composite.settle();
+    // The engine through with all that is handed over by now.
+    let behind = || engine.on_thread(|| ());
+
+    // Unsaid, each body goes by itself as its thread finds none behind it.
+    let before = scene.submitted();
+    scene.steps(26.0, behind);
+    assert_eq!(scene.submitted() - before, 5, "LIVENESS: a body at a time");
+
+    let before = scene.submitted();
+    let asked = std::cell::RefCell::new(Vec::new());
+    engine.together(true);
+    scene.steps(28.0, || {
+        behind();
+        asked.borrow_mut().push(scene.done());
+        behind();
+    });
+    assert_eq!(scene.submitted() - before, 0, "none goes before the last");
+    for told in asked.borrow().iter() {
+        assert!(told.try_recv().is_err(), "told before what it was asked of has gone");
+    }
+    engine.together(false);
+    assert_eq!(scene.submitted() - before, 1);
+    for told in asked.into_inner() {
+        told.recv().expect("told").expect("each body worked");
+    }
+
+    // Through with it, a body goes as it did — and so does one said to be of
+    // two steps once both are.
+    let before = scene.submitted();
+    scene.steps(30.0, behind);
+    assert_eq!(scene.submitted() - before, 5);
+    let before = scene.submitted();
+    engine.together(true);
+    engine.together(true);
+    scene.steps(32.0, behind);
+    engine.together(false);
+    assert_eq!(scene.submitted() - before, 0, "one of the two is on");
+    engine.together(false);
+    assert_eq!(scene.submitted() - before, 1);
+    scene.through();
+}
+
+// 🚨WHO STANDS FOR A DONE IS TOLD OF WHAT IS THERE, said to go together or not:
+// it hands over nothing while it stands, so nothing else would send it.
+#[test]
+fn a_done_stood_for_among_bodies_of_one_submit_sends_what_is_there() {
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let scene = Arc::new(Scene::new(engine));
+    scene.step(20.0);
+    scene.through();
+    engine.together(true);
+    scene.step(24.0);
+    let within = WAIT_LIMIT.as_micros() as u64;
+    // SAFETY: the engine is live through the call.
+    assert!(unsafe { gpu_engine_done_within(std::ptr::from_ref(engine), within) });
+    engine.together(false);
+    scene.through();
 }

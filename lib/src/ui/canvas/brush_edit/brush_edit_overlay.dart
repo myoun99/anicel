@@ -127,11 +127,17 @@ class _BrushEditOverlay {
     }
     // Each frame built meanwhile asks again, of the same frames: the first
     // told asks for the next frame's step, and the rest find it asked.
-    if (!_state._heldForTheFramesDrawn(_askTheNextStep)) {
-      flushPendingOverlayDabs();
+    if (_state._heldForTheFramesDrawn(_askTheNextStep)) {
+      StrokeSteps.held();
       return;
     }
-    StrokeSteps.held();
+    // Its dabs, its tiles and — seen beneath the window, drawn at the end of
+    // this very turn (`_RenderFrameScreen._drawAgain`) — its picture go to
+    // the GPU as one ([GpuEngine.inOneSubmit]).
+    final engine = appGpuEngineOpen.value;
+    engine == null
+        ? flushPendingOverlayDabs()
+        : engine.inOneSubmit(flushPendingOverlayDabs, tillTheTurnsEnd: true);
   }
 
   /// The dabs queued, laid now — a frame being drawn or not: what reads

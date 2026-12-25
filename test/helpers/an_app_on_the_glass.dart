@@ -10,6 +10,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
+import 'package:anicel/src/native/app_gpu_engine.dart' show appGpuEngine;
 import 'package:anicel/src/native/beneath_the_window.dart';
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/services/persistence/versioned_settings_file.dart'
@@ -50,6 +51,12 @@ class AppOnTheGlass {
   /// How many of them were put up beneath the window.
   int putBeneath = 0;
 
+  /// How often the engine sent work to the GPU for each of those, since the
+  /// one before was read: its own read, which takes along what is not sent
+  /// yet, is the last.
+  final List<int> submitsOfEach = [];
+  int _submitted = 0;
+
   /// The picture beneath the window as it is, where it is and how wide —
   /// null till one is seen there.
   ({Uint8List pixels, PlaceBeneath place, int width})? beneathNow;
@@ -85,9 +92,16 @@ class AppOnTheGlass {
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
       // Marked, it is looked at by the engine alone, and no ink is on it yet.
-      show: (picture, place, {required marked}) => marked
-          ? null
-          : app._shownBeneath(picture.read(), place, picture.width),
+      show: (picture, place, {required marked}) {
+        if (marked) {
+          return;
+        }
+        final pixels = picture.read();
+        final sent = _submits();
+        app.submitsOfEach.add(sent - app._submitted);
+        app._submitted = sent;
+        app._shownBeneath(pixels, place, picture.width);
+      },
       reads: (_, _) => Future.value(true),
       look: () => Future.value(true),
       free: () {},
@@ -138,6 +152,12 @@ class AppOnTheGlass {
     }
     await app.frames(1);
     return app;
+  }
+
+  /// How often the app's engine has sent work to the GPU, all of it read back.
+  static int _submits() {
+    final told = appGpuEngine.unfinishedSubmits.trim().split('\n').last;
+    return int.parse(RegExp(r'submit #(\d+) ').firstMatch(told)!.group(1)!);
   }
 
   static final _window = GlobalKey();

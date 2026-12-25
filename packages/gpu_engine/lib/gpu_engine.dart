@@ -897,6 +897,31 @@ class GpuEngine {
     return ended.future;
   }
 
+  /// What [hands] answers, all it hands the engine — and, [tillTheTurnsEnd],
+  /// what the microtasks it asks for hand it — in one submit to the GPU
+  /// (rust/src/device.rs, `Engine::together`): sent once the last of it is
+  /// handed over, or by what of it is to go at once, a frame's going up
+  /// beneath the window ([GpuUnder.show]) or a cut that keeps the device no
+  /// longer than a budget. A [done] asked meanwhile is told of that submit.
+  ///
+  /// ⛔For what comes one behind another while the GPU has nothing else to
+  /// begin on — a step of a stroke, a frame drawn: a submit costs the
+  /// engine's thread whatever it holds.
+  T inOneSubmit<T>(T Function() hands, {bool tillTheTurnsEnd = false}) {
+    rust.engineTogether(_engine, true);
+    try {
+      return hands();
+    } finally {
+      tillTheTurnsEnd ? scheduleMicrotask(_allHanded) : _allHanded();
+    }
+  }
+
+  void _allHanded() {
+    if (!_closed) {
+      rust.engineTogether(_engine, false);
+    }
+  }
+
   /// Whether the GPU finished, within [bound], all that was submitted on
   /// this engine before it, in turn — as [done] would end — this isolate
   /// waiting that long and no longer, outside the driver

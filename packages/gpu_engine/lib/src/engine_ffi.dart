@@ -366,6 +366,9 @@ external void doneThen(
   int wait,
 );
 
+@Native<Void Function(Pointer<Engine>, Bool)>(symbol: 'gpu_engine_together')
+external void engineTogether(Pointer<Engine> engine, bool begins);
+
 @Native<Bool Function(Pointer<Engine>, Uint64, Pointer<Uint64>)>(
   symbol: 'gpu_engine_done_waited',
 )

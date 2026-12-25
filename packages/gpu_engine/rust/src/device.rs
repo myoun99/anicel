@@ -14,7 +14,7 @@ use crate::kernels::shared::{Counted, built_here, put_built_here};
 use crate::submits::Submits;
 use crate::told::Listener;
 use crate::took::Took;
-use crate::uploads::{Recording, Uploads};
+use crate::uploads::{AsksOfIt, Recording, Uploads};
 use crate::{copy_out, fail, last_error, platform, put_last_error, take_last_error};
 
 /// How long a wait for the GPU is waited out before it is answered that the
@@ -825,8 +825,8 @@ impl Queue {
                 None => (buffers, None),
             };
             let index = queue.submit(ahead.into_iter().chain(buffers));
-            *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(index);
-            uploads.come_back(went.unwrap_or_default());
+            *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(index.clone());
+            uploads.gone(went.unwrap_or_default(), Some(&index));
             if let (Some(stamps), Some((clock, took, _))) = (stamps, stamping) {
                 if let Some(clocked) = &clocked {
                     clocked.stamped();
@@ -890,8 +890,8 @@ impl Queue {
         }
     }
 
-    /// [`Self::submitted`] of `recording`, the chunks it copies from asked
-    /// back behind it ([`Uploads::come_back`]).
+    /// [`Self::submitted`] of `recording`, and what it leaves to do behind
+    /// it ([`Uploads::gone`]).
     fn submits_recorded(
         &self,
         by: &'static Location<'static>,
@@ -900,7 +900,19 @@ impl Queue {
     ) {
         let (commands, went) = recording.finish();
         self.submitted(by, [commands], clocked);
-        self.uploads.come_back(went);
+        self.uploads.gone(went, self.submitted_last().as_ref());
+    }
+
+    /// Has `ask` told of the submission what the bodies before left encoded
+    /// goes in, where they left any — or hands it back, nothing being open.
+    fn asked_of_the_open(&self, ask: AsksOfIt) -> Option<AsksOfIt> {
+        match &mut *self.open.lock().unwrap_or_else(PoisonError::into_inner) {
+            Some(open) => {
+                open.recording.asked(ask);
+                None
+            }
+            None => Some(ask),
+        }
     }
 
     /// ⚠️A write of the queue's runs at the head of the next submit, ahead
@@ -1142,6 +1154,10 @@ thread_local! {
     /// ([`Encoding`]): a write of the queue's made now would run ahead of
     /// what the bodies before encoded on it ([`Queue::write_buffer`]).
     static SHARED_HELD: Cell<u32> = const { Cell::new(0) };
+    /// How many callers are handing over, body after body, what goes to the
+    /// GPU in one submit ([`Engine::together`]) — said in turn, on the
+    /// engine's thread.
+    static TOGETHER: Cell<u32> = const { Cell::new(0) };
 }
 
 /// That no encoding on this thread holds parts a submit made now would run
@@ -1632,12 +1648,44 @@ impl Engine {
                     resume_unwind(panic);
                 }
             }
-            // No such body handed behind it, and none holding an encoder
-            // here — a body this one is a part of: what they left encoded
-            // goes now ([`Encoding`]).
-            if behind.load(Ordering::Acquire) == 0 && HOLDING.with(Cell::get) == 0 {
+            // No such body handed behind it, nor said to come
+            // ([`Self::together`]), and none holding an encoder here — a
+            // body this one is a part of: what they left encoded goes now
+            // ([`Encoding`]).
+            if behind.load(Ordering::Acquire) == 0 && TOGETHER.get() == 0 && HOLDING.with(Cell::get) == 0 {
                 queue.flush_open();
             }
+        });
+    }
+
+    /// Says, in turn, that the bodies the caller hands over from here on go
+    /// to the GPU in one submit — or, `begins` false, that the last of them
+    /// is handed over: what they left encoded goes now, whoever is behind.
+    /// Said again before that, it is ended as many times. A done asked
+    /// meanwhile is told of that submit ([`Self::done_waited`]).
+    ///
+    /// 🚨★★★A STEP OF A STROKE IS HANDED OVER WHILE THE ENGINE WORKS ON IT
+    /// (브러시/렌더링 2026-12-25, card the-line-stands-within-ten-ms-of-the-
+    /// pen; 🗣️유저: 「펜 따라오는거 1자리수도 가능한가? 진짜 극한으로하면」):
+    /// its pile, its landing, its compose and its show come 0.1 to 0.5 ms
+    /// apart, and none being behind yet is not that none comes. ↩️What was
+    /// encoded went whenever a body ended with none behind it, and once
+    /// more for the done the compose asks: three submits a step, where a
+    /// test handing it whole counted one. 🔬The main PC busy, a cut of 63
+    /// rows, 4,854 steps: each submit's finish and submit took 0.6 to
+    /// 0.7 ms of the 5.0 a step has the engine's thread.
+    pub(crate) fn together(&self, begins: bool) {
+        let queue = self.queue.clone();
+        self.posted(move || {
+            let left = match begins {
+                true => TOGETHER.get() + 1,
+                false => TOGETHER.get().saturating_sub(1),
+            };
+            TOGETHER.set(left);
+            if left == 0 {
+                queue.flush_open();
+            }
+            Some(())
         });
     }
 
@@ -2035,7 +2083,23 @@ impl Engine {
     /// ([`Waited`]): how long it stood in turn on the engine's thread
     /// before its poll was asked, and how long the poll stood in the driver
     /// till the GPU had finished all that was submitted before it.
+    ///
+    /// Asked among bodies that go in one submit ([`Self::together`]), it is
+    /// told of that one: what the bodies before it left encoded stays open
+    /// for those to come.
     fn done_waited(&self, limit: Duration, then: impl FnOnce(Result<Waited, String>) + Send + 'static) {
+        self.done_asked(limit, true, then);
+    }
+
+    /// [`Self::done_waited`] — but not `together`, sent to the GPU at once
+    /// whatever is to come: its caller stands till it is told, and hands
+    /// over nothing meanwhile.
+    fn done_asked(
+        &self,
+        limit: Duration,
+        together: bool,
+        then: impl FnOnce(Result<Waited, String>) + Send + 'static,
+    ) {
         let asked = Instant::now();
         // Set as the poll is asked, read as it is told — ⛔not a Told made
         // in the body: a body never run drops what it holds untold, and a
@@ -2065,12 +2129,20 @@ impl Engine {
             // again on the next engine (lib/src/ui/frame_shots.dart) was
             // thrown instead, by turns.
             let refused = refused.taken(asker);
-            let _ = polled.set((asked.elapsed(), Instant::now()));
+            let ask: AsksOfIt = Box::new(move |till| {
+                let _ = polled.set((asked.elapsed(), Instant::now()));
+                told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit, refused);
+            });
+            let ask = match together && TOGETHER.get() > 0 {
+                true => queue.asked_of_the_open(ask),
+                false => Some(ask),
+            };
             // What was submitted by now, in turn — and nothing after: what
             // the bodies before it left encoded among it.
-            queue.flush_open();
-            let till = queue.submitted_last();
-            told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit, refused);
+            if let Some(ask) = ask {
+                queue.flush_open();
+                ask(queue.submitted_last());
+            }
         });
     }
 
@@ -4386,6 +4458,18 @@ pub unsafe extern "C" fn gpu_engine_done_then(
     });
 }
 
+/// [`Engine::together`] across the boundary: the bodies handed to `engine`
+/// from here on go to the GPU in one submit, till as many calls with
+/// `begins` false. Waited for by none.
+///
+/// # Safety
+/// `engine` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_together(engine: *const Engine, begins: bool) {
+    // SAFETY: see the function's contract.
+    unsafe { &*engine }.together(begins);
+}
+
 /// Takes how the wait `wait` went where it finished
 /// ([`gpu_engine_done_then`], [`Waited`]): into `into` — two words, the
 /// microseconds it stood in turn on the engine's thread, then those its
@@ -4428,7 +4512,7 @@ pub unsafe extern "C" fn gpu_engine_done_within(engine: *const Engine, micros: u
     let engine = unsafe { &*engine };
     WAITED_HERE.with(|waited| waited.set(waited.get() + 1));
     let (tell, told) = mpsc::sync_channel(1);
-    engine.done_waited(WAIT_LIMIT, move |done| {
+    engine.done_asked(WAIT_LIMIT, false, move |done| {
         let _ = tell.send(done.is_ok());
     });
     told.recv_timeout(Duration::from_micros(micros)).unwrap_or(false)

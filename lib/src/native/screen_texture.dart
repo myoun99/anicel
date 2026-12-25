@@ -756,7 +756,7 @@ sealed class ScreenTexture with _DrawsAhead {
     _sinceItsDraw
       ..reset()
       ..start();
-    _draw((next) {
+    void drawn(GpuSurface next) {
       _drawnOnLast = next;
       draw(next);
       // What the frame wrote, handed over where Flutter shows another
@@ -766,7 +766,14 @@ sealed class ScreenTexture with _DrawsAhead {
       if (beneath != null) {
         BeneathTheWindow.show(this, _engine, next, beneath);
       }
-    });
+    }
+
+    // What its pictures are composed by and what shows them go to the GPU as
+    // one ([GpuEngine.inOneSubmit]).
+    final engine = _engine;
+    engine == null || engine.isClosed
+        ? _draw(drawn)
+        : engine.inOneSubmit(() => _draw(drawn));
     _itsDrawMicros = _sinceItsDraw.elapsedMicroseconds;
     _itsFrameBegun = _AlternatedTextures._framesBegun;
     return (asked: asked, drawnFor: drawnFor, beneath: beneath);

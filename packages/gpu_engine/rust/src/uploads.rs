@@ -31,6 +31,14 @@ const KEPT: usize = 4;
 pub(crate) struct Uploads(Arc<Mutex<Vec<wgpu::Buffer>>>);
 
 impl Uploads {
+    /// What `went` leaves to do, done: it is in the submission `till`.
+    pub(crate) fn gone(&self, went: Went, till: Option<&wgpu::SubmissionIndex>) {
+        self.come_back(went.chunks);
+        for ask in went.asks {
+            ask(till.cloned());
+        }
+    }
+
     /// A chunk of `bytes` at least, the CPU's to write: a kept one, or one
     /// made — as long as is asked, where that is past [`CHUNK`].
     fn chunk(&self, device: &wgpu::Device, bytes: u64) -> wgpu::Buffer {
@@ -63,17 +71,31 @@ impl Uploads {
     }
 }
 
+/// What asks for the poll of what a submission holds, once it has gone.
+pub(crate) type AsksOfIt = Box<dyn FnOnce(Option<wgpu::SubmissionIndex>) + Send>;
+
 /// An encoder, and the chunks what it puts goes up through.
 pub(crate) struct Recording {
     pub(crate) encoder: wgpu::CommandEncoder,
     /// The last is written from `used` on.
     chunks: Vec<wgpu::Buffer>,
     used: u64,
+    /// Who is to be told once the GPU is through with what is encoded here
+    /// ([`Queue::asked_of_the_open`](crate::device::Queue)).
+    asks: Vec<AsksOfIt>,
+}
+
+/// What a [`Recording`] submitted leaves to do: its chunks to ask back
+/// ([`Uploads::come_back`]), and the polls asked of it.
+#[derive(Default)]
+pub(crate) struct Went {
+    pub(crate) chunks: Vec<wgpu::Buffer>,
+    pub(crate) asks: Vec<AsksOfIt>,
 }
 
 impl From<wgpu::CommandEncoder> for Recording {
     fn from(encoder: wgpu::CommandEncoder) -> Self {
-        Self { encoder, chunks: Vec::new(), used: 0 }
+        Self { encoder, chunks: Vec::new(), used: 0, asks: Vec::new() }
     }
 }
 
@@ -111,14 +133,18 @@ impl Recording {
         self.used = (self.used + length).next_multiple_of(wgpu::MAP_ALIGNMENT);
     }
 
-    /// Its commands, to submit, and the chunks they copy from — the
-    /// device's now, and to be asked back once submitted
-    /// ([`Uploads::come_back`]).
-    pub(crate) fn finish(self) -> (wgpu::CommandBuffer, Vec<wgpu::Buffer>) {
+    /// Has `ask` told of the submission this goes in.
+    pub(crate) fn asked(&mut self, ask: AsksOfIt) {
+        self.asks.push(ask);
+    }
+
+    /// Its commands, to submit, and what is left to do once they are: the
+    /// chunks they copy from are the device's till then.
+    pub(crate) fn finish(self) -> (wgpu::CommandBuffer, Went) {
         for chunk in &self.chunks {
             chunk.unmap();
         }
-        (self.encoder.finish(), self.chunks)
+        (self.encoder.finish(), Went { chunks: self.chunks, asks: self.asks })
     }
 }
 
@@ -208,7 +234,7 @@ mod tests {
         for recording in recordings {
             let (commands, went) = recording.finish();
             engine.queue.submit([commands]);
-            uploads.come_back(went);
+            uploads.gone(went, None);
         }
         through(engine);
         assert_eq!(uploads.kept(), KEPT);
