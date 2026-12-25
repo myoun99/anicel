@@ -69,14 +69,6 @@ Iterable<ProjectFontFile> projectFontsKept(Project project) =>
 Iterable<ProjectFontFile> _kept(Iterable<ProjectFontFile> fonts) =>
     fonts.where((font) => isFontLibraryFileName(font.carriedAs));
 
-/// The archive entry names [project] may hold of its fonts — what
-/// [ProjectFontsToStore.held] is, and what the session remembers a file
-/// was written with (`ProjectFile.fontsInFile`).
-Set<String> projectFontEntryNames(Project project) => {
-  for (final font in projectFontsKept(project))
-    anicelFontEntryName(font.carriedAs),
-};
-
 /// Where the bytes of the font a project carries as [carriedAs] are right
 /// now, in the ONE ORDER every reader and the save look in — the order a
 /// carried medium's are looked for in (`storedMediaBytesFor`):
@@ -161,6 +153,15 @@ Iterable<String> fontNamesStored(ProjectFontsToStore fonts) => [
     if (name.startsWith(anicelFontEntryPrefix))
       name.substring(anicelFontEntryPrefix.length),
 ].where(isFontLibraryFileName);
+
+/// The font entries the file holds once a save handed [fonts] has written
+/// it — [before] being those it held till then: every one the save had bytes
+/// for, and one it found nowhere this moment that the file held already,
+/// which the save took nothing away of ([ProjectFontsToStore]).
+Set<String> fontEntriesHeldAfter(
+  ProjectFontsToStore fonts, {
+  required Set<String> before,
+}) => {...fonts.entries.keys, ...fonts.held.intersection(before)};
 
 /// The font entries of the project file at [projectFilePath] that a write
 /// holding [held] does not carry forward — those its record ([fontsInFile],

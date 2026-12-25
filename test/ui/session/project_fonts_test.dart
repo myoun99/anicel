@@ -6,7 +6,10 @@ import 'package:anicel/src/models/font_face_facts.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_font_file.dart';
 import 'package:anicel/src/services/command.dart';
+import 'package:anicel/src/native/app_file.dart';
 import 'package:anicel/src/services/font_library_service.dart';
+import 'package:anicel/src/services/media/media_byte_source.dart';
+import 'package:anicel/src/services/media/project_font_sources.dart';
 import 'package:anicel/src/services/persistence/media_staging_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart';
@@ -189,6 +192,69 @@ void main() {
       ));
       expect(fontsOf(session), isEmpty);
       expect(fonts.faces.holds('Probe Sans'), isFalse);
+    });
+
+    test('🎯which they are asks nothing of the project file: not once it is '
+        'opened, not once it is saved', () async {
+      final waits = <String>[];
+      addTearDown(() => AppFile.debugWaitsHere = null);
+      List<String> reckonedIn(EditorSessionManager session) {
+        AppFile.debugWaitsHere = waits.add;
+        final files = session.projectFonts.letterFaceFiles;
+        AppFile.debugWaitsHere = null;
+        return [for (final file in files) file.name];
+      }
+
+      final first = aSession(home);
+      final name = await broughtHome(regular);
+      first.repository.updateFonts([
+        ProjectFontFile(carriedAs: name, facts: regular),
+      ]);
+      await save(first);
+      // The device's own is gone: the file alone holds it from here.
+      File('${root.path}/home/fonts/$name').deleteSync();
+      expect(reckonedIn(first), [name]);
+
+      final session = await openedSession(
+        projectPath,
+        make: (project) => aSession(elsewhere, project),
+      );
+      expect(reckonedIn(session), [name]);
+      // ⛔Mutation: the file's directory read to say it → seconds on the
+      // thread that draws, where a drive is still sending up the last save.
+      expect(waits, isEmpty);
+    });
+
+    test('⛔one no save found the bytes of is not said to be in the file — '
+        'not after the save, not when it is opened', () async {
+      final first = aSession(elsewhere);
+      first.repository.updateFonts([
+        ProjectFontFile(carriedAs: await broughtHome(regular), facts: regular),
+      ]);
+      await save(first);
+      expect(first.projectFonts.letterFaceFiles, isEmpty);
+
+      final session = await openedSession(
+        projectPath,
+        make: (project) => aSession(elsewhere, project),
+      );
+      expect(fontsOf(session), hasLength(1), reason: '⛔premise');
+      expect(session.projectFonts.letterFaceFiles, isEmpty);
+    });
+
+    test('one a save found nowhere this moment is in the file still, where '
+        'it was — and one the list let go of is not', () {
+      const fonts = ProjectFontsToStore(
+        held: {'fonts/there.ttf', 'fonts/unfound.ttf', 'fonts/nowhere.ttf'},
+        entries: {'fonts/there.ttf': MediaFileBytes('there.ttf')},
+      );
+      expect(
+        fontEntriesHeldAfter(
+          fonts,
+          before: {'fonts/unfound.ttf', 'fonts/taken-out.ttf'},
+        ),
+        {'fonts/there.ttf', 'fonts/unfound.ttf'},
+      );
     });
 
     test('🚨after a save took it out and an undo brought it back, out of '

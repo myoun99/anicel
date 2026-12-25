@@ -32,8 +32,8 @@ import '../../services/media/sheet_photo_edits.dart';
 import '../../services/media/project_font_sources.dart'
     show
         ProjectFontsToStore,
-        fontNamesStored,
-        projectFontEntryNames;
+        fontEntriesHeldAfter,
+        fontNamesStored;
 import '../../services/media/project_media_sources.dart'
     show ProjectConforms, mediaEntryNamesFor;
 import '../../services/media/save_carries.dart' show asksForTheSame;
@@ -754,10 +754,15 @@ class ProjectFileDoor {
     celsLostToAMissingFile = lost;
     return (
       mediaInFile: {...mediaEntryNamesFor(carry.mediaToStore).values},
-      fontsInFile: carry.fonts.held,
+      fontsInFile: _fontsHeldAfter(carry),
       cleanAsOf: carry.without.asOf(settled),
     );
   }
+
+  /// The font entries the file a save handed [carry] wrote holds
+  /// ([ProjectFile.fontsInFile]).
+  Set<String> _fontsHeldAfter(_SaveCarry carry) =>
+      fontEntriesHeldAfter(carry.fonts, before: _file.fontsInFile);
 
   /// The archive at [placedPath] IS this project now — no second write.
   ///
@@ -1232,7 +1237,7 @@ class ProjectFileDoor {
     _file.bindToSavedFile(
       filePath,
       mediaInFile: {...mediaEntryNamesFor(carry.mediaToStore).values},
-      fontsInFile: carry.fonts.held,
+      fontsInFile: _fontsHeldAfter(carry),
       cleanAsOf: carry.without.asOf(settled),
     );
     _letGoOfTheFileItLeft(left, filePath);
@@ -1337,10 +1342,8 @@ class ProjectFileDoor {
       // asset is carried is its own `carriedAs`, not whether it is here: a
       // carry the file does not hold reads its staged copy, or its original.
       mediaInFile: {...result.mediaEntryNames.values},
-      // The font entries, as the project's own list says them: a font the
-      // list names and the file does not hold is looked for and not found,
-      // which costs nothing (`fontsLeftBehind`).
-      fontsInFile: projectFontEntryNames(read.project),
+      // And the font entries, the same way.
+      fontsInFile: result.fontEntryNames,
       // Dirty when the cels are being read out of a staged copy rather than
       // the project's own address — and when the load just HEALED
       // mismatched cels, where memory no longer matches the file (R7q2), or

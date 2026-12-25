@@ -51,6 +51,7 @@ class AnicelOpenResult {
     required this.project,
     required this.cels,
     this.mediaEntryNames = const {},
+    this.fontEntryNames = const {},
     this.session = AnicelOpenedSessionFields.none,
     this.mediaMoved = const {},
     this.celsMoved = const [],
@@ -97,6 +98,10 @@ class AnicelOpenResult {
   /// and plays the wrong sound. A name survives that, and the layout is
   /// already parsed whenever the bytes are actually wanted.
   final Map<String, String> mediaEntryNames;
+
+  /// Every font entry the file holds ([anicelFontEntryPrefix]), as its
+  /// directory says.
+  final Set<String> fontEntryNames;
 }
 
 /// Hears one cel a save went without, and why its picture would not read
@@ -2586,6 +2591,7 @@ class AnicelFileService {
       :project,
       :cels,
       :celsMoved,
+      :fontEntryNames,
       :counted,
     ) = await onAWorkerReporting(onRead, (report) {
       // A save that died partway opens as the last one that finished (plus,
@@ -2660,6 +2666,10 @@ class AnicelFileService {
           project: linked?.project ?? document.project,
           cels: cels,
           celsMoved: linked?.rekeys ?? const <CelRekey>[],
+          fontEntryNames: {
+            for (final entry in layout.entries)
+              if (entry.name.startsWith(anicelFontEntryPrefix)) entry.name,
+          },
           // The highest drawing number the read met ([countedSoFar]) — the
           // worker's count is its own, and the run's has to pass it.
           counted: countedSoFar(),
@@ -2701,6 +2711,7 @@ class AnicelFileService {
       cels: cels,
       celsMoved: celsMoved,
       mediaEntryNames: mediaEntryNames,
+      fontEntryNames: fontEntryNames,
       mediaMoved: remap,
       carriesNamedAnew: document.carriesNamedAnew,
       savedByANewerAnicel: document.savedByANewerAnicel,

@@ -586,12 +586,6 @@ void main() {
         expect(sources.held, {anicelFontEntryName(sansName)});
         expect(sources.entries.keys, [anicelFontEntryName(sansName)]);
         expect(asked, isEmpty, reason: 'the room answered for the one');
-        expect(
-          projectFontEntryNames(
-            carrying([for (final name in unsafe) registered(name)]),
-          ),
-          isEmpty,
-        );
       });
 
       test('⛔is not read out of the project file either, though an entry '

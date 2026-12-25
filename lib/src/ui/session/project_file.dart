@@ -43,6 +43,7 @@ import '../../services/persistence/anicel_project_archive.dart'
     show
         anicelConformEntryNames,
         anicelConformEntryPrefix,
+        anicelFontEntryName,
         anicelMediaEntryName,
         anicelMediaEntryPrefix,
         projectDisplayName;
@@ -109,14 +110,18 @@ class ProjectFile {
   /// its own name ([mediaEntryHeld]).
   Set<String> _mediaInFile = const {};
 
-  /// The font entries the bound file was last written or opened with, by
-  /// entry name (`projectFontEntryNames`).
+  /// The font entries the bound file holds, by entry name: what it said as
+  /// it was opened, or a save put or left there (`fontEntriesHeldAfter`).
   ///
   /// What a save asks to learn which fonts it is about to take OUT of the
   /// file (`fontsLeftBehind`): the ones here that the project's list no
   /// longer names. Remembered, as [_mediaInFile] is and for its reason — a
   /// save that takes nothing out must not open the archive's directory to
-  /// find that out, and almost every save takes nothing out.
+  /// find that out, and almost every save takes nothing out. And what the
+  /// faces are reckoned by ([fontsWithBytes]).
+  ///
+  /// ↩️Till 2026-12-25 a font the list named and no save had found bytes for
+  /// was here too, so whether the file HOLDS one was asked of the file.
   Set<String> _fontsInFile = const {};
 
   /// The carry the pool's [poolPath] asset is right now, or null when the
@@ -779,10 +784,8 @@ class ProjectFile {
   /// in too (`storedFontBytesFor`) — null when they are nowhere this
   /// machine can reach. [projectFile] is the bound file as it reads now.
   ///
-  /// ⛔The FILE is asked, not the record of what it was written with
-  /// ([fontsInFile]): that record exists so a save need not read the
-  /// directory to learn it takes nothing out, and a font is looked for a
-  /// few times a run — when the faces are reckoned, when one is read.
+  /// ⛔The FILE is asked, not the record of what it holds ([fontsInFile]):
+  /// a name says a font is in it, and where is the directory's to say.
   MediaByteSource? _whereTheFontIs(
     ProjectFontFile font,
     ProjectFileAsRead? projectFile,
@@ -797,20 +800,20 @@ class ProjectFile {
   /// read right now — what its families are set with while it is on screen
   /// (`ProjectFonts.letterFaceFiles`).
   ///
-  /// ⚠️Cheap by construction — a stat a font, and the file's directory
-  /// read once when it holds any of them — because it is asked whenever
-  /// the faces are reckoned, not when one is read.
-  List<ProjectFontFile> fontsWithBytes(Project project) {
-    final fonts = projectFontsKept(project).toList();
-    if (fonts.isEmpty) {
-      return const [];
-    }
-    final projectFile = projectFileAsRead(_projectFilePath);
-    return [
-      for (final font in fonts)
-        if (_whereTheFontIs(font, projectFile) != null) font,
-    ];
-  }
+  /// ⚠️Cheap by construction, because it is asked whenever the faces are
+  /// reckoned, not when one is read: what the file holds is remembered
+  /// ([fontsInFile]), and only a font it does not is looked for, a stat
+  /// apiece, in the run's room and this device's library. ↩️The file's
+  /// directory was read here, on the thread that draws, as a tab came on
+  /// screen — seconds, where a drive was still sending up the last save
+  /// (card opening-a-carried-sound-or-movie-reads-the-files-list-on-the-
+  /// screens-thread).
+  List<ProjectFontFile> fontsWithBytes(Project project) => [
+    for (final font in projectFontsKept(project))
+      if (_fontsInFile.contains(anicelFontEntryName(font.carriedAs)) ||
+          _whereTheFontIs(font, null) != null)
+        font,
+  ];
 
   /// The bytes of [font], a font this project carries, read from wherever
   /// they are now — null when they are nowhere this machine can reach, or
