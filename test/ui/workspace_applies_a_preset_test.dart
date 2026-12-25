@@ -141,11 +141,12 @@ void main() {
 
   double size(WidgetTester tester) => tester.widget<FieldSlider>(sizeBar).value;
 
-  /// A tap on the strip's size bar, [along] of the way across — the bar sets
-  /// the value at the pointer and keeps it.
+  /// A tap on the strip's size bar, [along] of the way across its track —
+  /// the bar sets the value at the pointer and keeps it.
   Future<void> setSizeAt(WidgetTester tester, double along) async {
     final bar = tester.getRect(sizeBar);
-    await tester.tapAt(Offset(bar.left + bar.width * along, bar.center.dy));
+    final track = bar.width - FieldSlider.handsReach;
+    await tester.tapAt(Offset(bar.left + track * along, bar.center.dy));
     await tester.pumpAndSettle();
   }
 

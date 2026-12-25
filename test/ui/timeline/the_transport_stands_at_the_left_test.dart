@@ -181,15 +181,21 @@ void main() {
       }
     });
 
-    testWidgets('a press half way down a button\'s room is the button\'s — '
-        'the ${panel.name}\'s loop turns from the foot of its 32', (
-      tester,
-    ) async {
+    // ↩️From the foot of its 32, till every icon button was pressed on the
+    // circle one sees of it (F-750-Q3, 유저 2026-12-25: 「눌리는자리도 원으로
+    // 하라고」).
+    testWidgets('a press at the foot of a button\'s circle is the button\'s, '
+        'and one between two circles is nobody\'s — the ${panel.name}\'s '
+        'loop', (tester) async {
       final session = await panel.pump(tester, tab);
       final playback = session.playbackRig.playback;
       final before = playback.loopMode;
       final loop = stood(tester)[2];
-      await tester.tapAt(loop.bottomCenter - const Offset(0, 1));
+      final foot = Offset(0, loop.shortestSide / 2);
+      await tester.tapAt(loop.center + foot + const Offset(0, 1));
+      await tester.pump();
+      expect(playback.loopMode, before);
+      await tester.tapAt(loop.center + foot - const Offset(0, 1));
       await tester.pump();
       expect(playback.loopMode, isNot(before));
     });

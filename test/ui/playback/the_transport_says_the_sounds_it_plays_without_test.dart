@@ -287,7 +287,14 @@ void main() {
     }
     expect(tester.takeException(), isNull);
 
-    await tester.tapAt(frames.center);
+    // On the figures, where they lie on the button's circle.
+    final press = Offset(quiet.center.dx, frames.bottom - 1);
+    expect(
+      (press - quiet.center).distance,
+      lessThan(quiet.shortestSide / 2),
+      reason: '⛔premise',
+    );
+    await tester.tapAt(press);
     await tester.pump();
     expect(controller.isPlaying, isFalse, reason: 'the press stopped it');
     controller.detachTicker();
