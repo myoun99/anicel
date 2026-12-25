@@ -53,6 +53,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
   ![A camera going right](camera-path.png)
 - **"Burn-In" prints the cut's name and the time over the picture** — Open the "Cut" row in the Conte panel and "Burn-In" is at the bottom. Turn on its fx and three lines appear at the top right of the picture: the cut's name with its conte panel's number, the time in the cut, and the time in the whole film. They are in playback and in video export too. On the canvas you can drag all three together, change their size, "Text Colour" and "Box Colour", and set keys.
   ![The three lines at the top right](burn-in.png)
+- **Send what you export straight to another app (iPhone, iPad, Android)** — When an export is done, press "Share" beside "Export" to hand the movie or the pictures to another app. Several pictures all go together.
 
 ## Improved
 
@@ -68,6 +69,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **You are told what a paste had no place for** — When you copy several rows and paste them low down, or paste keys of a row this cut does not have, whatever has nowhere to go is left out. It used to happen without a word. Now you are told how many were not pasted.
 - **"Convert to linked cut" shows everything it changes** — It used to list only the drawings and effects that would change. Now the layer settings, such as blend mode and opacity, and the keys are listed in the window too, before you convert.
 - **You can save even when a picture cannot be read** — A single damaged or unreadable picture used to stop the whole save. Now you are told which picture it is, and choose whether to read it again, save without it, or cancel. A picture left out is tried again at the next save. Autosave leaves it out and tells you afterwards.
+- **You are told when a drawing's data has changed since it was saved** — A failing disk or a copy that went wrong can alter a drawing inside the project file. It used to be shown altered, with nothing said. Now the canvas says "Altered drawing"; press it to keep the drawing as it is, restore it from history or reset it.
 - **The Conte panel is lighter in works with many cuts** — With a great many cuts, the screen used to stall for a moment when you deleted cuts, undid that or zoomed. Now only the panels in sight are prepared, so it stalls less. The picture also stops less while the conte of a very long work plays.
 - **Select a range on the conte panel's "ACTION" row** — Delete, copy or cut the words of several cells at once, and paste them on others. Drag the words you selected to swap them with those of other cells. The cells' pictures and lengths stay as they are.
 - **Drawings of rows that are off are listed too** — In the export window's "Cels · Timesheet" tab, a row that was off showed its drawings only once you had turned it on. They are now there from the start, turned off, so you can see what a row holds before turning it on, or turn on a single drawing.
@@ -112,3 +114,6 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - A movie whose pictures come at uneven intervals, such as a screen recording, now comes in whole. Pictures used to go missing, or its end was cut off.
 - When a movie's sound starts later than its pictures, the sound is now heard when it should be. It used to be heard that much too early.
 - An export goes on to the end even past a frame that could not be drawn. It used to stop there when the graphics card failed on a single frame. You now choose to draw it again or to go on without it, and the cuts and frames left out are listed at the end.
+- "Queue" and "Presets" in the export window now open when pressed on smaller laptop and tablet screens too. Folded for want of room, they used to stay shut when pressed.
+- When you delete a cut, or duplicate one and undo it, its pictures leave the memory too. Pictures of cuts that were gone used to stay, and memory use grew.
+- A "Gaussian Blur" exported with the AE script now blurs in After Effects in nearly the same colors as in the app. Where two colors met, they used to mix differently. It arrives in After Effects as "Fast Box Blur".
