@@ -217,8 +217,13 @@ pub(crate) fn steps_words(words: [u32; STEPS_WORDS]) -> Option<[u32; STEPS_WORDS
     }
 }
 
+/// One number of a straight pixel, by its place in After Effects' menus.
+/// Needs [`HEXCONE_WGSL`] and shared/luma.wgsl.
+pub(crate) const CHANNEL_WGSL: &str = include_str!("channel.wgsl");
+
 /// One straight pixel's channels taken from others; its host defines
-/// `law_word` (the file's head has its first four words).
+/// `law_word` (the file's head has its first four words). Needs
+/// [`CHANNEL_WGSL`].
 pub(crate) const SHIFT_WGSL: &str = include_str!("shift.wgsl");
 
 /// The words of one shift: where the four are taken from, then the paper's

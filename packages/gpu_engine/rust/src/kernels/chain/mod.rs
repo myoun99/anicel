@@ -63,6 +63,8 @@ mod tiled_tests;
 #[cfg(test)]
 mod moved_tests;
 #[cfg(test)]
+mod told_tests;
+#[cfg(test)]
 mod round_tests;
 #[cfg(test)]
 mod shadow_tests;
@@ -93,6 +95,7 @@ use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
 use crate::kernels::shared::room;
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, LensBlur};
 use crate::kernels::effects::blur::line::{LineBlur, LinePass};
+use crate::kernels::effects::blur::told::{Told, ToldPass};
 
 /// One op of a chain, its kernel's own parameters.
 #[derive(Clone)]
@@ -106,6 +109,10 @@ pub(crate) enum Op<'a> {
     /// What the op before it put, laid by a law of the two with what the op
     /// `against` names was handed: its own effect's picture ([`Lays`]).
     Laid { lays: Lays, against: Against },
+    /// Each pixel by what the picture of `row`, another row of the cut's,
+    /// tells of it ([`Told`]) — its tiles laid, or drawn from the rows it
+    /// reads ([`MapTiles`]); none till the plan names it.
+    Told { told: Told, row: Option<MapTiles<'a>> },
     /// A run of colour keys, keyed as a row's are (`KeyChain`): every key
     /// against the alpha of what the op reads, a run longer than
     /// `KEYS_PER_RUN` in the executor's runs of it — a key right after a key
@@ -325,7 +332,8 @@ pub(crate) fn each_pixel([left, top, right, bottom]: [i32; 4], rect: TileRect, m
     }
 }
 
-/// What a lens blur's map, or the picture a mix goes by, is read from:
+/// What a lens blur's map, the row that tells of a pixel ([`Op::Told`]), or
+/// the picture a mix goes by, is read from:
 /// tiles laid over the chain's rectangle, or the steps that draw the rows
 /// the effect names — a mix's, the masks it goes by —, which the
 /// executor draws alone over that rectangle, where they show by
@@ -341,10 +349,19 @@ pub(crate) enum MapTiles<'a> {
     Drawn(&'a [Step]),
 }
 
-impl MapTiles<'_> {
+impl<'a> MapTiles<'a> {
     /// Whether it is tiles laid over the chain's rectangle already.
     fn is_laid(self) -> bool {
         matches!(self, MapTiles::Laid(_))
+    }
+
+    /// Its tiles, where they are laid; a failure where they are still to be
+    /// drawn: the executor's to draw first ([`with_drawn`]).
+    fn laid(self) -> Option<&'a Lent> {
+        match self {
+            MapTiles::Laid(tiles) => Some(tiles),
+            MapTiles::Drawn(_) => fail("a map drawn from rows is the executor's to draw first"),
+        }
     }
 }
 
@@ -355,8 +372,8 @@ impl<'a> Op<'a> {
     /// Median, Directional or Radial Blur and Camera Lens Blur, whose passes read
     /// and put through held.wgsl, a
     /// colour, whose pass does ([`ColourPass`]) — a matrix's where it meets
-    /// such an op —, a mix and every other that lays, which read what was
-    /// put as it lies ([`Laying`]),
+    /// such an op —, and one another row tells, a mix and every other that
+    /// lays, which read what was put as it lies ([`Laying`]),
     /// a read for a lens run apart, which keeps what it is handed for the
     /// lens and hands it on as it is, and what that lens made, where it is
     /// held so ([`Put::Made`]) — it is handed nothing.
@@ -378,6 +395,7 @@ impl<'a> Op<'a> {
                 | Op::Line { .. }
                 | Op::Lens { .. }
                 | Op::Colour(_)
+                | Op::Told { .. }
                 | Op::Laid { .. }
                 | Op::Mix { .. }
                 | Op::Read { unrounded: true, .. }
@@ -394,12 +412,13 @@ impl<'a> Op<'a> {
     }
 
     /// The steps this op's map is drawn from, where it names a map drawn
-    /// so: a lens's, or a read's for a lens run apart — and those of the
-    /// picture a mix goes by.
+    /// so: a lens's, or a read's for a lens run apart — those of the row
+    /// that tells it, and those of the picture a mix goes by.
     pub(crate) fn map_rows(&self) -> Option<&'a [Step]> {
         match self {
             Op::Lens { map: Some(BlurMap { tiles, .. }), .. }
             | Op::Read { map: Some(BlurMap { tiles, .. }), .. }
+            | Op::Told { row: Some(tiles), .. }
             | Op::Mix { by: Some(tiles), .. } => match tiles {
                 MapTiles::Drawn(rows) => Some(rows),
                 MapTiles::Laid(_) => None,
@@ -408,8 +427,8 @@ impl<'a> Op<'a> {
         }
     }
 
-    /// Whether it reads a blur map drawn from rows of the cut — what a
-    /// blur map's own rows never do (`composite`'s `reads_drawn_maps`). The
+    /// Whether it reads a map drawn from rows of the cut — what a map's own
+    /// rows never do (`composite`'s `reads_drawn_maps`). The
     /// masks a mix goes by are no row's, and read none.
     pub(crate) fn reads_rows(&self) -> bool {
         !matches!(self, Op::Mix { .. }) && self.map_rows().is_some()
@@ -425,7 +444,9 @@ pub(crate) fn with_drawn<'b>(ops: &[Op<'b>], drawn: &'b [Option<Lent>]) -> Vec<O
             (Op::Lens { map: Some(map), .. } | Op::Read { map: Some(map), .. }, Some(tiles)) => {
                 map.tiles = MapTiles::Laid(tiles);
             }
-            (Op::Mix { by: Some(by), .. }, Some(tiles)) => *by = MapTiles::Laid(tiles),
+            (Op::Told { row: Some(by), .. } | Op::Mix { by: Some(by), .. }, Some(tiles)) => {
+                *by = MapTiles::Laid(tiles);
+            }
             _ => {}
         }
         op
@@ -457,6 +478,7 @@ pub(crate) struct Chain {
     line: LineBlur,
     lens: LensBlur,
     colour: ColourPass,
+    told: ToldPass,
     lays: LaysPass,
     mix: MixPass,
 }
@@ -481,6 +503,7 @@ impl Chain {
             let line = at_once.begins(|| LineBlur::new(engine));
             let lens = at_once.begins(|| LensBlur::new(engine));
             let colour = at_once.begins(|| ColourPass::new(engine));
+            let told = at_once.begins(|| ToldPass::new(engine));
             let lays = at_once.begins(|| LaysPass::new(engine));
             let mix = at_once.begins(|| MixPass::new(engine));
             Self {
@@ -492,6 +515,7 @@ impl Chain {
                 line: line.made(),
                 lens: lens.made(),
                 colour: colour.made(),
+                told: told.made(),
                 lays: lays.made(),
                 mix: mix.made(),
             }
@@ -640,12 +664,8 @@ impl Chain {
         match *op {
             Op::Laid { ref lays, .. } => self.lays.run(engine, laying, lays),
             Op::Mix { mix, by, .. } => {
-                let by = match by {
-                    Some(MapTiles::Drawn(_)) => return fail("a map drawn from rows is the executor's to draw first"),
-                    Some(MapTiles::Laid(by)) => Some(by.buffer()),
-                    None => None,
-                };
-                self.mix.run(engine, laying, (mix, by), None)
+                let by = by.map_or(Some(None), |by| by.laid().map(Some))?;
+                self.mix.run(engine, laying, (mix, by.map(Lent::buffer)), None)
             }
             _ => fail("an op that lays nothing is not laid"),
         }
@@ -677,6 +697,12 @@ impl Chain {
                 coloured(Through { keys: None, matrix: Some(matrix) })
             }
             Op::Colour(colour) => self.colour.run(engine, (tiles, rect, hands), colour),
+            Op::Told { told, row } => {
+                let Some(row) = row else {
+                    return fail("an op another row tells is told by none");
+                };
+                self.told.run(engine, (tiles, rect, hands), told, row.laid()?.buffer())
+            }
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
             Op::Boxes(blur) => self.boxes.run(engine, (tiles, rect, hands), blur),
@@ -720,26 +746,13 @@ impl Chain {
     }
 }
 
-/// `map`'s tiles as `tiles` takes them, where they are laid; none where it
-/// names no map, and a failure where they are still to be drawn: the
-/// executor's to draw first ([`with_drawn`]).
+/// `map`'s tiles as `tiles` takes them, where they are laid
+/// ([`MapTiles::laid`]); none where it names no map.
 fn laid<'m, T>(map: &Option<BlurMap<MapTiles<'m>>>, tiles: impl FnOnce(&'m Lent) -> T) -> Option<Option<BlurMap<T>>> {
-    match *map {
-        None => Some(None),
-        Some(BlurMap {
-            tiles: MapTiles::Laid(laid),
-            channel,
-            focus,
-        }) => Some(Some(BlurMap {
-            tiles: tiles(laid),
-            channel,
-            focus,
-        })),
-        Some(BlurMap {
-            tiles: MapTiles::Drawn(_),
-            ..
-        }) => fail("a map drawn from rows is the executor's to draw first"),
-    }
+    let Some(BlurMap { tiles: of, channel, focus }) = *map else {
+        return Some(None);
+    };
+    Some(Some(BlurMap { tiles: tiles(of.laid()?), channel, focus }))
 }
 
 /// The colour matrix that changes no pixel (`effects::matrix_words` of the

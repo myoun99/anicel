@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../../core/collection_equality.dart';
 import '../../core/neighbour_pairs.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_id.dart';
 import '../../models/mask_outline.dart' show MaskMode;
 import '../../models/project_frame_rate.dart';
 
@@ -43,6 +44,7 @@ class AeComp {
     required this.frames,
     required this.layers,
     this.mattes = const [],
+    this.maps = const {},
     this.tucked = false,
     this.leftOut = const [],
   });
@@ -60,6 +62,10 @@ class AeComp {
   /// matte (fx-masks-and-mattes-Q1, 유저 2026-12: the app's two are After
   /// Effects' two).
   final List<AeMatte> mattes;
+
+  /// The layers of [layers] its effects read a row of the cut in, by that
+  /// row ([AeEffect.reads]).
+  final Map<LayerId, AeLayer> maps;
 
   /// Whether the comp goes into the bin's sub-bin of parts — a row's cels,
   /// a folder's picture — rather than beside the cut comps.
@@ -242,6 +248,8 @@ class AeEffect {
   const AeEffect({
     required this.matchName,
     required this.values,
+    this.reads,
+    this.isToldByIt = false,
     this.opacity,
     this.enabled = true,
     this.nearer = const {},
@@ -249,6 +257,14 @@ class AeEffect {
 
   final String matchName;
   final Map<String, AeChannel> values;
+
+  /// The row of the cut it reads, by the one property of it that takes a
+  /// layer ([AeComp.maps]) — and whether that row is what tells it all it
+  /// makes: it is laid switched off then where its comp has no such layer,
+  /// for After Effects would have it read the layer it is on.
+  final LayerId? reads;
+  final bool isToldByIt;
+
   final AeChannel? opacity;
   final bool enabled;
 
@@ -467,6 +483,17 @@ class _AeScriptWriter {
       _out.writeln(
         '  matte(${layers[layer]}, ${layers[by]}, TrackMatteType.$type);',
       );
+    }
+    for (final layer in comp.layers) {
+      for (final (index, effect) in layer.effects.indexed) {
+        final id = layers[layer]!;
+        if (layers[comp.maps[effect.reads]] case final map?) {
+          _out.writeln('  read($id, ${index + 1}, $map);');
+        } else if (effect.isToldByIt) {
+          final off = _pathText(['ADBE Effect Parade', index + 1]);
+          _out.writeln('  prop($id, $off).enabled = false;');
+        }
+      }
     }
     // The nulls on top, in the order they stand, as AE hands them over.
     final nulls = [
@@ -852,6 +879,16 @@ const String _helpers = r'''
   function parent(layer, to) {
     if (layer.setParentWithJump) { layer.setParentWithJump(to); }
     else { layer.parent = to; }
+  }
+  function read(layer, number, map) {
+    var effect = prop(layer, ["ADBE Effect Parade", number]);
+    for (var i = 1; i <= effect.numProperties; i += 1) {
+      var at = effect.property(i);
+      if (at.propertyValueType === PropertyValueType.LAYER_INDEX) {
+        at.setValue(map.index);
+        return;
+      }
+    }
   }
   function matte(layer, by, type) {
     var shown = by.enabled;

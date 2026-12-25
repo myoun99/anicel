@@ -16,8 +16,8 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::{
-    BAND_WORDS, BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, DRAWN_WGSL, EDGES_WORDS,
-    EMBOSS_WORDS, FOUR_WGSL, FOUR_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL,
+    BAND_WORDS, BRIGHT_WGSL, BRIGHT_WORDS, CAST_WORDS, CHANGE_WGSL, CHANGE_WORDS, CHANNEL_WGSL, DRAWN_WGSL,
+    EDGES_WORDS, EMBOSS_WORDS, FOUR_WGSL, FOUR_WORDS, GLASS_WGSL, GLASS_WORDS, GRADIENT_WGSL, GRADIENT_WORDS, GREYS_WGSL,
     GREYS_WORDS, HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS, MOVED_WGSL, Moved,
     NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, OKLAB_WORDS, PATTERN_WGSL, PATTERN_WORDS, SHARPEN_WORDS, SHIFT_WGSL,
     SHIFT_WORDS, STEPS_WGSL, STEPS_WORDS, TABLES_WGSL, Tabled, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL,
@@ -212,7 +212,7 @@ fn read<const GIVEN: usize, Held>(
 }
 
 /// What a law's kernel makes of the pixel that lies `at`, in its own words.
-enum Makes {
+pub(super) enum Makes {
     /// Of its straight colour, `pixel`, a straight one.
     Straight(&'static str),
     /// Of others, one as it is put: premultiplied.
@@ -243,7 +243,7 @@ const KERNELS: [(&[&str], Makes); 26] = [
     (&[], Straight("cast_at(at)")),
     (&[HEXCONE_WGSL, HLS_WGSL], Straight("hls_16(pixel)")),
     (&[LUMA_WGSL, STEPS_WGSL], Straight("steps_16(pixel)")),
-    (&[LUMA_WGSL, HEXCONE_WGSL, SHIFT_WGSL], Straight("shift_16(pixel, on_the_paper(1u, at))")),
+    (&[LUMA_WGSL, HEXCONE_WGSL, CHANNEL_WGSL, SHIFT_WGSL], Straight("shift_16(pixel, on_the_paper(1u, at))")),
     (&[HEXCONE_WGSL, GREYS_WGSL], Straight("greys_16(pixel)")),
     (&[LINEAR_WGSL, GLASS_WGSL], Straight("glass_16(pixel)")),
     (&[HEXCONE_WGSL, LINEAR_WGSL, VIBRANCE_WGSL], Straight("vibrance_16(pixel)")),
@@ -262,8 +262,38 @@ const KERNELS: [(&[&str], Makes); 26] = [
     (&[WIDE_WGSL, ROUND_WGSL, ROWS_WGSL], Laid("rows_at(at)")),
 ];
 
+/// `makes` compiled, a pixel of the picture at a time, from its `sources`.
+pub(super) fn kernel(engine: &Engine, sources: &[&str], makes: &Makes) -> wgpu::ComputePipeline {
+    compile(engine, &[sources, &[&makes.law()]].concat(), include_str!("colour.wgsl"), "colour_run")
+}
+
+/// What the law compiled as `pipeline` ([`kernel`]) makes of what is handed
+/// in over `rect` (`hands[0]`), by its `words` and its table, handed on as
+/// `hands[1]` says; it reads `reads` pixels to put one, at most. Submits the
+/// work; the caller waits.
+pub(super) fn put_by(
+    engine: &Engine,
+    pipeline: &wgpu::ComputePipeline,
+    (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
+    (words, table): (&[u32], Option<&wgpu::Buffer>),
+    reads: u32,
+) -> Option<Lent> {
+    let per_tile = TILE / GROUP;
+    let mut words = words.to_vec();
+    words.resize(MATRIX_WORDS, 0);
+    let dispatch = Dispatch {
+        from: hands[0].held(rect),
+        to: hands[1].held(rect),
+        words,
+        groups: (rect.columns * per_tile, rect.rows * per_tile),
+        spends: Spends::square(reads),
+    };
+    let (room, more): (_, Vec<_>) = (room(engine), table.into_iter().collect());
+    run(engine, pipeline, (tiles, rect, hands), (0, room), &[dispatch], (&more, None))
+}
+
 /// What the laws that read round a pixel read it by, and they.
-const ROUND_WGSL: &str = include_str!("round.wgsl");
+pub(super) const ROUND_WGSL: &str = include_str!("round.wgsl");
 const SHARPEN_WGSL: &str = include_str!("sharpen.wgsl");
 const EDGES_WGSL: &str = include_str!("edges.wgsl");
 const EMBOSS_WGSL: &str = include_str!("emboss.wgsl");
@@ -273,11 +303,7 @@ pub(crate) struct ColourPass(Vec<wgpu::ComputePipeline>);
 
 impl ColourPass {
     pub(crate) fn new(engine: &Engine) -> Self {
-        Self(engine.side_by_side(KERNELS.map(|(sources, makes)| {
-            move || {
-                compile(engine, &[sources, &[&makes.law()]].concat(), include_str!("colour.wgsl"), "colour_run")
-            }
-        })))
+        Self(engine.side_by_side(KERNELS.map(|(sources, makes)| move || kernel(engine, sources, &makes))))
     }
 
     /// `colour` over what is handed in over `rect` (`hands[0]`), handed on
@@ -288,7 +314,6 @@ impl ColourPass {
         (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         colour: &Colour,
     ) -> Option<Lent> {
-        let per_tile = TILE / GROUP;
         let paper = match colour {
             Colour::Tables(of) => of.paper.map(|side| side as u32),
             _ => [0; 4],
@@ -322,16 +347,6 @@ impl ColourPass {
             Colour::Rows(of) => (25, &of.words, Some(&of.table[..])),
         };
         let table = table.map(|table| words_buffer(engine, "a law's table", table, wgpu::BufferUsages::STORAGE));
-        let mut words = words.to_vec();
-        words.resize(MATRIX_WORDS, 0);
-        let dispatch = Dispatch {
-            from: hands[0].held(rect),
-            to: hands[1].held(rect),
-            words,
-            groups: (rect.columns * per_tile, rect.rows * per_tile),
-            spends: Spends::square(colour.reads_a_pixel()),
-        };
-        let (room, more): (_, Vec<_>) = (room(engine), table.iter().collect());
-        run(engine, &self.0[kernel], (tiles, rect, hands), (0, room), &[dispatch], (&more, None))
+        put_by(engine, &self.0[kernel], (tiles, rect, hands), (words, table.as_ref()), colour.reads_a_pixel())
     }
 }

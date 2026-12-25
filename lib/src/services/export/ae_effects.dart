@@ -97,8 +97,7 @@ const _inAeOrder = <EffectKind, String>{
 ///   which choose and move a colour in OKLab here (`color_change.dart`; card
 ///   effects-made-our-own-way) — a tolerance of a whole 2 where AE counts to
 ///   2. Their menus are AE's words in AE's order, counted
-///   from 1; a 0…255 the app holds where AE holds 0…1 is divided down. A
-///   Camera Lens Blur's map layer is not named.
+///   from 1; a 0…255 the app holds where AE holds 0…1 is divided down.
 AeEffect? aeEffectOf(
   LayerEffect effect, {
   required ({int frames, ProjectFrameRate rate}) comp,
@@ -134,6 +133,9 @@ AeEffect? aeEffectOf(
     EffectKind.mirror => kin.mirror(),
     EffectKind.offset => kin.offset(),
     EffectKind.polarCoordinates => kin.polarCoordinates(),
+    EffectKind.displacementMap => kin.displacementMap(),
+    EffectKind.setMatte => kin.setMatte(),
+    EffectKind.gradientWipe => kin.gradientWipe(),
     EffectKind.motionTile => kin.motionTile(),
     EffectKind.simpleChoker => kin.simpleChoker(),
     EffectKind.unmult => kin.unmult(),
@@ -582,6 +584,27 @@ class _AeKin {
     '0003': _byte('unsharpThreshold'),
   });
 
+  AeEffect displacementMap() => _ae('ADBE Displacement Map', {
+    '0002': _menu('displacedAcrossBy'),
+    '0003': _same('mostAcross'),
+    '0004': _menu('displacedDownBy'),
+    '0005': _same('mostDown'),
+    '0007': _flag('wrapPixelsAround'),
+  });
+
+  AeEffect setMatte() => _ae('ADBE Set Matte3', {
+    '0002': _menu('mattedBy'),
+    '0003': _flag('invertMatte'),
+    '0005': _flag('matteCutsTheOriginal'),
+    '0006': _flag('premultiplyMatte'),
+  });
+
+  AeEffect gradientWipe() => _ae('ADBE Gradient Wipe', {
+    '0001': _number((at) => at.parameter('wipeCompletion') / 100),
+    '0002': _number((at) => at.parameter('wipeSoftness') / 100),
+    '0005': _flag('invertGradient'),
+  });
+
   AeEffect findEdges() => _ae('ADBE Find Edges', {
     '0001': _flag('invertEdges'),
     '0002': _number((at) => at.parameter('edgesBlend') / 100),
@@ -740,6 +763,8 @@ class _AeKin {
   }) => AeEffect(
     matchName: matchName,
     enabled: effect.enabled,
+    reads: effect.layers.values.nonNulls.firstOrNull,
+    isToldByIt: effect.kind.isToldByARow,
     opacity: effect.kind.takesEffectOpacity
         ? _same(effectOpacitySpec.id)
         : null,

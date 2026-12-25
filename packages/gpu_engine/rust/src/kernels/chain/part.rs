@@ -143,7 +143,7 @@ impl<'a> Op<'a> {
     fn runs_whole(&self) -> bool {
         match self {
             Op::Lens { .. } | Op::Read { .. } | Op::Held | Op::Put(Put::Made { .. }) => true,
-            Op::Mix { by, .. } => by.is_some_and(|by| by.is_laid()),
+            Op::Told { row: by, .. } | Op::Mix { by, .. } => by.is_some_and(|by| by.is_laid()),
             Op::Colour(_)
             | Op::Laid { .. }
             | Op::Keys(_)
@@ -171,7 +171,7 @@ impl<'a> Op<'a> {
             Op::Mosaic(_) => planes(4),
             Op::Lens { .. } => 8,
             // A median's go by a block of its size: [`Chained::holds`].
-            Op::Colour(_) | Op::Laid { .. } | Op::Keys(_) | Op::Median(_) => 0,
+            Op::Colour(_) | Op::Told { .. } | Op::Laid { .. } | Op::Keys(_) | Op::Median(_) => 0,
             Op::Read { .. } | Op::Put(_) | Op::Held | Op::Mix { .. } => 0,
         }
     }
@@ -183,6 +183,7 @@ impl<'a> Op<'a> {
         match self {
             Op::Laid { .. } | Op::Mix { .. } | Op::Keys(_) => Some(puts),
             Op::Colour(colour) => Some(colour.reads(puts)),
+            Op::Told { told, .. } => Some(told.reads(puts)),
             Op::Gaussian(blur) => blurred_from(blur, puts),
             Op::Boxes(blur) => blurred_from(blur, puts),
             Op::Extremes(blur) => blurred_from(blur, puts),

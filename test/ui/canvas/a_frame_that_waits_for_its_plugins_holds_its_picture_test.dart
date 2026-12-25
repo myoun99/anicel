@@ -895,28 +895,34 @@ void main() {
   // (🗣️lens-blur-sends-every-band-in-one-submit-Q1 a, 2026-12-18) nothing
   // past the lens was kept at all; the lens here read no map, its row
   // reading none ([CompositeReadsRows]), and ran the plugin again anyway.
-  testWidgets('a plugin past a lens blur that reads the pen\'s row runs '
-      'again as the pen steps', (tester) async {
-    final runner = ShiftingFxPlugin(by: 1);
-    final (:overlay, store: _, handAnew: _) = await standingBeside(
-      tester,
-      [
-        fx(
-          EffectKind.cameraLensBlur,
-          {'blurRadius': 5, 'blurFocalDistance': 128},
-          layers: {'blurMapLayer': key.layerId},
-        ),
-        aPlugin(runner),
-      ],
-      readsThePensRow: true,
-    );
-    expect(runner.renders, 1, reason: '⛔premise: run for the picture');
+  for (final reader in [
+    fx(
+      EffectKind.cameraLensBlur,
+      {'blurRadius': 5, 'blurFocalDistance': 128},
+      layers: {'blurMapLayer': key.layerId},
+    ),
+    fx(
+      EffectKind.displacementMap,
+      const {},
+      layers: {'displacementLayer': key.layerId},
+    ),
+  ]) {
+    testWidgets('a plugin past a ${reader.kind.label} that reads the pen\'s '
+        'row runs again as the pen steps', (tester) async {
+      final runner = ShiftingFxPlugin(by: 1);
+      final (:overlay, store: _, handAnew: _) = await standingBeside(
+        tester,
+        [reader, aPlugin(runner)],
+        readsThePensRow: true,
+      );
+      expect(runner.renders, 1, reason: '⛔premise: run for the picture');
 
-    await stepsOf(tester, overlay);
+      await stepsOf(tester, overlay);
 
-    expect(runner.renders, greaterThan(1));
-    await tester.pumpWidget(const SizedBox());
-  });
+      expect(runner.renders, greaterThan(1));
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   // 🚨A KEPT STEP IS SHOWN AS ONE RUN IS: told how it went each time it is
   // shown (`FxPluginRun.told`) — a plugin that failed, failed again.

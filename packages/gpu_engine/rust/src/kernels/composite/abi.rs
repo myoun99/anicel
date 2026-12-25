@@ -35,6 +35,7 @@ use crate::kernels::effects::blur::lays::Lays;
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
+use crate::kernels::effects::blur::told::Told;
 use crate::kernels::effects::{KEYS_PER_RUN, KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
@@ -216,8 +217,9 @@ impl Planned {
             Op::Lens { map, .. } | Op::Read { map, .. } => {
                 *map = Some(BlurMap { tiles, channel: *channel, focus: *focus });
             }
-            // Its alpha, whatever channel the map names.
-            Op::Mix { by, .. } => *by = Some(tiles),
+            // As its law reads it — a mix its alpha —, whatever channel the
+            // map names.
+            Op::Told { row: by, .. } | Op::Mix { by, .. } => *by = Some(tiles),
             _ => {}
         }
         op
@@ -1206,6 +1208,31 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_lays(
     }
     match Lays::named(law, words) {
         Some(lays) => plan.op(chain, Op::Laid { lays, against: against(back) }, None),
+        None => -1,
+    }
+}
+
+/// Adds to effect chain `chain` what the plan's map `row` — another row of
+/// the cut's, drawn over the chain's rectangle — tells of each pixel: the
+/// law numbered `law`, by its `count` `words` (`Told::named`). 0, or -1 where
+/// the plan has no such chain or map, it is no law's number or its words are
+/// not its own; see the last error.
+///
+/// # Safety
+/// `plan` is live and `words` holds `count` words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_told(
+    plan: *mut Planned,
+    chain: u32,
+    law: u32,
+    words: *const u32,
+    count: u32,
+    row: u32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, words) = unsafe { (&mut *plan, std::slice::from_raw_parts(words, count as usize)) };
+    match Told::named(law, words) {
+        Some(told) => plan.op(chain, Op::Told { told, row: None }, Some(row as usize)),
         None => -1,
     }
 }

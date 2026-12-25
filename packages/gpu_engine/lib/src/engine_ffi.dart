@@ -1262,6 +1262,25 @@ external int planChainLays(
   int back,
 );
 
+@Native<
+  Int32 Function(
+    Pointer<Planned>,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Uint32,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_plan_chain_told')
+external int planChainTold(
+  Pointer<Planned> plan,
+  int chain,
+  int law,
+  Pointer<Uint32> words,
+  int count,
+  int row,
+);
+
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Int32)>(
   symbol: 'gpu_engine_plan_chain_mix',
 )

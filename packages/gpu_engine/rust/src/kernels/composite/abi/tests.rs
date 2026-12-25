@@ -424,6 +424,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let (bright, glow) = ([1, 9000, 40000], [6, 1, 2, 777, 2, 0x334dcc, 0xe66633, 700, 0x2345, 0x3000]);
     let (cast, over) = ([0x204060, 50000, 7, -5i32 as u32], [32, 0, 1, 0, 0, 0, 0, 0, 0, 0x8000]);
     let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700];
+    let displaced = [0, 0, 250, 128, 1, 7 * 65537, 2, (-5 * 65537i32) as u32, 1];
+    let matted = [0, 0, 250, 128, 4, 1, 1, 6000, 40000, 0];
     // A tenth lighter all over; the red's table turned over, on a paper.
     let change = named(change_of(0, [0; 4], [65535, 0, 0, 0, 0], [58982, 0, 0, 0, 0, 0, 58982, 26214]));
     let turned = |at: u32| if at < 256 { 65535 - at * 257 } else { at % 256 * 257 };
@@ -485,6 +487,11 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(laid(plan, 1, MATTE, &[12, 230, 1], 4), 0);
         assert_eq!(laid(plan, 1, APART, &[2, 32768, 1500], 3), 0);
         assert_eq!(laid(plan, 1, TAKEN, &[5, 3, -2i32 as u32, 200, 90], 1), 0);
+        let told = |law, words: &[u32], row| gpu_engine_plan_chain_told(plan, 1, law, words.as_ptr(), words.len() as u32, row);
+        assert_eq!(told(0, &displaced, 0), 0);
+        assert_eq!(told(1, &matted, 0), 0);
+        assert_eq!(told(1, &matted, 7), -1, "a row the plan has not");
+        assert_eq!(told(2, &matted, 0), -1, "no law a row tells");
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 0), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 0, 7), -1, "a map the plan has not");
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 0, 0), -1, "a mix past whole");
@@ -576,6 +583,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             Op::Laid { lays: Lays::Matte([12, 230, 1]), against: Against::Back(4) },
             Op::Laid { lays: Lays::Apart([2, 32768, 1500]), against: Against::Back(3) },
             Op::Laid { lays: Lays::Taken([5, 3, -2i32 as u32, 200, 90]), against: Against::Back(1) },
+            Op::Told { told: Told::Displaced(displaced), row: Some(MapTiles::Drawn(&map_rows)) },
+            Op::Told { told: Told::Matted(matted), row: Some(MapTiles::Drawn(&map_rows)) },
             Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
