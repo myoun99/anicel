@@ -287,6 +287,33 @@ class _CelWork {
 /// head.
 typedef _CelBytes = ({Uint8List bytes, AnicelCelSummary head});
 
+/// The cels one save takes as it writes them, and what comes of the ones
+/// that would not read — an append's and a whole write's alike.
+final class _CelsTaken {
+  _CelsTaken({required this.goesWithout});
+
+  final bool goesWithout;
+
+  /// The ones it went on past, to be told of.
+  final leftOut = <CelUnreadableNow>[];
+
+  /// What the directory says of those written as they lie, and of whatever
+  /// else is written unread ([AnicelEntryTells]).
+  final tells = <String, Uint8List>{};
+
+  /// [_CelWork.taken], its miss kept.
+  ({_CelBytes? cel, CelUnreadableNow? miss}) take(_CelWork work) {
+    final (:cel, :miss) = work.taken(goesWithout: goesWithout);
+    if (miss != null) {
+      leftOut.add(miss);
+      if (cel != null) {
+        tells[work.name] = AnicelCelBlob.summaryOf(cel.head);
+      }
+    }
+    return (cel: cel, miss: miss);
+  }
+}
+
 /// Where a save takes each cel it writes from: the three homes its snapshot
 /// holds, asked one way by an append and a whole write alike.
 final class _CelSources {
@@ -1898,23 +1925,15 @@ class AnicelFileService {
     required bool goesWithout,
   }) {
     final blobs = <(BrushFrameKey, String, _CelBytes)>[];
-    final leftOut = <CelUnreadableNow>[];
-    final tells = <String, Uint8List>{};
+    final took = _CelsTaken(goesWithout: goesWithout);
     for (final work in works) {
       progress.stretch(SaveStretch.cels);
-      final (:cel, :miss) = work.taken(goesWithout: goesWithout);
-      if (cel != null) {
+      if (took.take(work).cel case final cel?) {
         blobs.add((work.key, work.name, cel));
-      }
-      if (miss != null) {
-        leftOut.add(miss);
-      }
-      if (cel != null && miss != null) {
-        tells[work.name] = AnicelCelBlob.summaryOf(cel.head);
       }
       progress.step();
     }
-    return (blobs: blobs, leftOut: leftOut, tells: tells);
+    return (blobs: blobs, leftOut: took.leftOut, tells: took.tells);
   }
 
   /// The refs to adopt: where each blob actually LANDED, read back from
@@ -2367,12 +2386,11 @@ class AnicelFileService {
         // would keep every cel resident and give back exactly the memory
         // this streams to avoid.
         final heads = <BrushFrameKey, ({String name, AnicelCelSummary head})>{};
-        final leftOut = <CelUnreadableNow>[];
-        final tells = <String, Uint8List>{};
+        final took = _CelsTaken(goesWithout: goesWithout);
         final lastSave = _LastSave(lastSavedIn);
         final layout = writeAnicelArchiveFile(
           path: tempPath,
-          tells: tells,
+          tells: took.tells,
           entries: () sync* {
             final projectEntry = pieces.entry(
               saveDirectory: saveDirectory,
@@ -2385,21 +2403,15 @@ class AnicelFileService {
               // Resolved HERE rather than up front: the generator is pulled
               // lazily, so exactly one cel is resident at a time.
               progress.stretch(SaveStretch.cels);
-              final (:cel, :miss) = work.taken(goesWithout: goesWithout);
-              if (miss != null) {
-                leftOut.add(miss);
-              }
+              final (:cel, :miss) = took.take(work);
               if (cel != null) {
                 heads[work.key] = (name: work.name, head: cel.head);
-                if (miss != null) {
-                  tells[work.name] = AnicelCelBlob.summaryOf(cel.head);
-                }
                 yield (name: work.name, bytes: cel.bytes);
               } else if (miss != null) {
                 // ⛔Not into [heads]: this entry is what the file last held
                 // of the cel, not the picture it shows.
                 if (lastSave.pictureOf(work.key) case final before?) {
-                  tells[work.name] = before.tells;
+                  took.tells[work.name] = before.tells;
                   yield (name: work.name, bytes: before.bytes);
                 }
               }
@@ -2437,7 +2449,7 @@ class AnicelFileService {
             for (final MapEntry(:key, value: (:name, :head)) in heads.entries)
               key: _refOf(filePath, written[name]!, head),
           },
-          leftOut: leftOut,
+          leftOut: took.leftOut,
         );
       }),
     );
