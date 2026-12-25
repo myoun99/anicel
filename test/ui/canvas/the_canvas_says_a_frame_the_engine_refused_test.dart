@@ -13,6 +13,8 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/text/place_lines.dart' show cutNameWritten;
+import 'package:flutter/foundation.dart' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused, GpuSurface;
@@ -98,7 +100,9 @@ void main() {
     // walk that makes frames ahead of a play.
     final reported = <Object>[];
     final was = FlutterError.onError;
+    final wasUncaught = PlatformDispatcher.instance.onError;
     FlutterError.onError = (details) => reported.add(details.exception);
+    EngineRefusals.install();
     try {
       await tester.pumpWidget(
         MaterialApp(home: HomePage(initialProject: fixture())),
@@ -130,6 +134,22 @@ void main() {
       session.selectLayer(row.id);
       await standsOn(1, refused: false);
       await standsOn(0, refused: true);
+      // The notice of it, once a run, names the frame that was refused.
+      final notice = find.byKey(const ValueKey<String>('gpu-refused-notice'));
+      expect(await settleAsync(tester, () => notice.evaluate().isNotEmpty), isTrue);
+      expect(
+        find.descendant(
+          of: notice,
+          matching: find.textContaining(
+            '${cutNameWritten(session.requireActiveCut.name)} · '
+            '${session.framePlaceLabel(0)}',
+          ),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('app-notice-close')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(
         tester.widget<Text>(find.byKey(words)).data,
         AppText.strings.refusedFrameHeading,
@@ -172,6 +192,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     } finally {
       FlutterError.onError = was;
+      PlatformDispatcher.instance.onError = wasUncaught;
     }
   });
 

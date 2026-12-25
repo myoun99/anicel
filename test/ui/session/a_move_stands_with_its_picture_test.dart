@@ -31,6 +31,7 @@ import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/an_effect_sampled.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/the_places_failures_say.dart';
 
 /// the-standing-canvas-composes-a-frame-twice-before-its-picture-Q1 = B
 /// (유저 2026-11-18, 「임시 그리기를 뺀다」): a canvas that stands goes to a
@@ -264,8 +265,12 @@ void main() {
     s.moves.moveTo(1, () => s.frame.value = 1);
     expect(s.frame.value, 0, reason: '⛔premise: it waits for the picture');
 
-    expect(await settleAsync(tester, () => s.frame.value == 1), isTrue);
+    final (:said, :stop) = hearTheirPlaces();
+    final went = await settleAsync(tester, () => s.frame.value == 1);
+    stop();
+    expect(went, isTrue);
     expect(tester.takeException(), same(refused));
+    expect(said, [(of: 'cc', frame: 1)]);
     expect(
       s.pictures.refusalAt(s.pictures.keyOf(frameAt(1))),
       same(refused),

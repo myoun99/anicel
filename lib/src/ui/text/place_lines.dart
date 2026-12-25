@@ -102,6 +102,21 @@ String celPlaceLine(CelPlace place, {required FramePlaceLabel framePlace}) {
 /// (`ProjectAccess.framePlaceLabel`).
 typedef FramePlaceLabel = String Function(int frameIndex);
 
+/// [of] — a cut's written name, a file's — and the frames of it from [from]
+/// to [to] where it has any: what the graphics device refused
+/// (`RefusedPlace`).
+String refusedPlaceLine(
+  String of, {
+  required int? from,
+  required int? to,
+  required FramePlaceLabel framePlace,
+}) => switch ((from, to)) {
+  (final from?, final to?) when from != to =>
+    '$of · ${framePlace(from)}–${framePlace(to)}',
+  (final from?, _) => '$of · ${framePlace(from)}',
+  _ => of,
+};
+
 /// [layerId]'s drawings [frameIds], each as [celPlaceLine] names it, in the
 /// order given — none for a row [project] does not hold, or for a drawing
 /// its bank does not.

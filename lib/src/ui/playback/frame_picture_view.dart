@@ -363,14 +363,19 @@ abstract interface class _FrameFeed {
 }
 
 /// Reports [thrown], the first throw a cel's reading gave while [doing]
-/// — the cel noted and drawn without.
-void _report((Object, StackTrace)? thrown, String doing) {
-  if (thrown case (final error, final stack)) {
+/// — the cel noted and drawn without — or what refused a picture [of] a
+/// frame, null where it is of none.
+void _report(
+  (Object, StackTrace)? thrown,
+  String doing, {
+  required DemandedPicture? of,
+}) {
+  if (thrown != null) {
     reportPictureFailure(
-      error,
-      stack,
+      thrown,
       library: 'frame picture view',
       doing: doing,
+      of: of == null ? null : (cut: of.cut, frameIndex: of.frameIndex),
     );
   }
 }
@@ -814,6 +819,7 @@ class _FramePictureViewState extends State<FramePictureView>
           onScreen: onScreen,
         ),
         'reading what is on screen already',
+        of: widget.picture,
       );
     }
     final frame = _pictures.frameAsItStands(
@@ -874,6 +880,7 @@ class _FramePictureViewState extends State<FramePictureView>
             onScreen: (cel) => _pictures.keptUnread(cel, picture),
           ),
           'reading a cel its read ahead missed',
+          of: picture,
         );
         if (stackedCelsOf(nodes).any(
               (cel) => !inHand.contains(cel) && _pictures.inHand(cel, picture),
@@ -945,7 +952,11 @@ class _FramePictureViewState extends State<FramePictureView>
   void _written() {
     if (_shown?.failed case final failed? when !_standing.whole) {
       _standing.whole = true;
-      _report(failed, 'writing a step into the picture shown');
+      _report(
+        failed,
+        'writing a step into the picture shown',
+        of: widget.picture,
+      );
     }
     if (_writing) {
       return;
@@ -1002,7 +1013,11 @@ class _FramePictureViewState extends State<FramePictureView>
       widget.picture,
     );
     _asItStands = now.frame;
-    _report(now.thrown, 'drawing a frame as its cels stand');
+    _report(
+      now.thrown,
+      'drawing a frame as its cels stand',
+      of: widget.picture,
+    );
   }
 
   /// The frame this view stands on already, drawn as it stood till its
@@ -1137,11 +1152,12 @@ class _FramePictureViewState extends State<FramePictureView>
     }
     _making = key;
     final nodes = widget.nodes;
+    final picture = widget.picture;
     unawaited(
       _pictures
           .makeShown(
             nodes,
-            widget.picture,
+            picture,
             shouldAbort: () => !mounted || _making != key,
             canvas: _canvas,
           )
@@ -1161,7 +1177,11 @@ class _FramePictureViewState extends State<FramePictureView>
                 cels: stackedCelsOf(nodes),
                 error: error,
               );
-              _report((error, stack), 'making the frame a screen shows');
+              _report(
+                (error, stack),
+                'making the frame a screen shows',
+                of: picture,
+              );
             },
           )
           .whenComplete(() {
@@ -1490,7 +1510,11 @@ class _FramePictureViewState extends State<FramePictureView>
       return;
     } on StateError catch (error, stack) {
       _standing.whole = true;
-      _report((error, stack), 'writing a step into the picture shown');
+      _report(
+        (error, stack),
+        'writing a step into the picture shown',
+        of: widget.picture,
+      );
       return;
     } finally {
       _writing = false;
@@ -1626,6 +1650,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// shown — false where they threw, said.
   Future<bool> _writeWhatIsOwed() async {
     final (owed, live, shown) = (_owed!, _live!, _shown);
+    final picture = widget.picture;
     _owed = null;
     final FramePictureKey? went;
     try {
@@ -1638,7 +1663,11 @@ class _FramePictureViewState extends State<FramePictureView>
         holds: _pictures.heldNodes,
       );
     } on Object catch (error, stack) {
-      _report((error, stack), 'writing a step through its plugins');
+      _report(
+        (error, stack),
+        'writing a step through its plugins',
+        of: picture,
+      );
       return false;
     }
     if (went != null && mounted) {
@@ -1715,6 +1744,7 @@ class _FramePictureViewState extends State<FramePictureView>
       final stood = ++_stood;
       // What no cel stores is no part of the frame's picture ([_keptUnder]).
       final keepable = !_showsUnstored(frame.tokens);
+      final picture = widget.picture;
       unawaited(
         composed.then<void>(
           (_) => _keepWhatStood(
@@ -1728,7 +1758,11 @@ class _FramePictureViewState extends State<FramePictureView>
             if (identical(_composedOn, frame)) {
               _composedOn = null;
             }
-            _report((error, stack), 'drawing a frame as it stands');
+            _report(
+              (error, stack),
+              'drawing a frame as it stands',
+              of: picture,
+            );
             _keepWhatStood(screen, frame, laidBy: null);
           },
         ),
@@ -2374,7 +2408,11 @@ class _RenderFrameScreen extends RenderBox
       compiled.then(
         (_) => _paintAgain(),
         onError: (Object error, StackTrace stack) {
-          _report((error, stack), 'compiling the kernels a frame is laid on');
+          _report(
+            (error, stack),
+            'compiling the kernels a frame is laid on',
+            of: null,
+          );
           // Laid by the paint all the same: its run says why it cannot be.
           _paintAgain();
         },

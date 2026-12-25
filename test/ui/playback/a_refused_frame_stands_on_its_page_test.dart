@@ -31,6 +31,7 @@ import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_cut_the_engine_refuses.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/the_places_failures_say.dart';
 
 /// 🚨A CANVAS SHOWS NO OTHER FRAME'S PICTURE FOR ONE THE GRAPHICS DEVICE
 /// REFUSED (card a-tall-wave-warp-is-refused-by-the-engine-and-blanks-the-
@@ -68,8 +69,8 @@ void main() {
             Frame(id: FrameId(frame), duration: 1),
         ],
         timeline: {
-          0: TimelineExposure.drawing(const FrameId('good'), length: 1),
-          1: TimelineExposure.drawing(const FrameId('bad'), length: 1),
+          0: const TimelineExposure.drawing(FrameId('good'), length: 1),
+          1: const TimelineExposure.drawing(FrameId('bad'), length: 1),
         },
       ),
     ],
@@ -172,11 +173,14 @@ void main() {
     final reported = <Object>[];
     final was = FlutterError.onError;
     FlutterError.onError = (details) => reported.add(details.exception);
+    final (:said, stop: _) = hearTheirPlaces();
     try {
       await body();
     } finally {
       FlutterError.onError = was;
     }
+    expect(said.first, (of: 'cb', frame: 1), reason: 'by the frame it is of');
+    expect(said, everyElement(isNotNull));
     expect(
       reported,
       everyElement(

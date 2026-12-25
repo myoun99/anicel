@@ -789,11 +789,11 @@ class PlaybackPrerenderScheduler {
   void _gaveUpOn(DemandedPicture picture, Object error, StackTrace stack) {
     pictures.noteFailure(picture, error: error);
     reportPictureFailure(
-      error,
-      stack,
+      (error, stack),
       library: 'playback prerender',
       doing:
           'warming cut ${picture.cut.id.value} frame ${picture.frameIndex}',
+      of: (cut: picture.cut, frameIndex: picture.frameIndex),
     );
   }
 

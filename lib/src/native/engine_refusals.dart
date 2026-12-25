@@ -97,8 +97,20 @@ abstract final class EngineRefusals {
   static final Set<Object> _causes = {};
 
   /// What [told] was told of last, for the shell to say.
-  static RefusalTold get toldOf => _toldOf;
-  static RefusalTold _toldOf = RefusalTold.aJob;
+  static RefusalTold get toldOf => _toldLast.of;
+
+  /// What was being made as that was refused, where what reported it said
+  /// ([FailureOfAPlace]) — null where it did not: a stroke's landing.
+  ///
+  /// 🚨THE WINDOW NAMES IT (card a-tall-wave-warp-is-refused-by-the-engine-
+  /// and-blanks-the-canvas, 검증/메인PC 2026-12-25): the walk ahead makes
+  /// every cut's frames, and a file whose third cut is refused put the
+  /// window up as it opened, over a first cut that was drawn as it should
+  /// be — which read as if that one were not.
+  static RefusedPlace? get toldAt => _toldLast.at;
+
+  static _Told _toldLast = _aJobOfNoPlace;
+  static const _Told _aJobOfNoPlace = (of: RefusalTold.aJob, at: null);
 
   /// The cause of every refusal once the app's device is gone.
   static const Object _deviceGone = #deviceGone;
@@ -157,7 +169,10 @@ abstract final class EngineRefusals {
     _openAnother = openAnother;
     final reported = FlutterError.onError;
     FlutterError.onError = (details) {
-      _hear(details.exception);
+      _hear(
+        details.exception,
+        at: details is FailureOfAPlace ? details.place : null,
+      );
       reported?.call(details);
     };
     final uncaught = PlatformDispatcher.instance.onError;
@@ -210,7 +225,7 @@ abstract final class EngineRefusals {
     return !isTheAppsEngine(engine);
   }
 
-  static void _hear(Object error) {
+  static void _hear(Object error, {RefusedPlace? at}) {
     if (error is! GpuRefused || _opening != null) {
       return;
     }
@@ -235,7 +250,10 @@ abstract final class EngineRefusals {
           tooLarge ? RefusalTold.tooLarge : error.runtimeType,
           'the GPU refused a job, its device standing',
           first: ['${error.runtimeType}: ${error.message}'],
-          of: tooLarge ? RefusalTold.tooLarge : RefusalTold.aJob,
+          says: (
+            of: tooLarge ? RefusalTold.tooLarge : RefusalTold.aJob,
+            at: at,
+          ),
         );
       }
     } else if (!_openAnotherIfMay()) {
@@ -298,9 +316,9 @@ abstract final class EngineRefusals {
     return true;
   }
 
-  /// Tells [cause] — [of] what — the first time it is heard this run, and
-  /// writes it ([_write]) under [title] — [first] ahead of what the engine
-  /// had sent.
+  /// Tells [cause] — what it [says] — the first time it is heard this run,
+  /// and writes it ([_write]) under [title] — [first] ahead of what the
+  /// engine had sent.
   ///
   /// 🚨A WINDOW TOLD IS A LOSS WRITTEN (board a-lost-gpu-device-keeps-the-
   /// unsaved-tiles, 캔버스 베이스 2026-12-08, of F-658): the user saw the
@@ -313,12 +331,12 @@ abstract final class EngineRefusals {
     Object cause,
     String title, {
     List<String> first = const [],
-    RefusalTold of = RefusalTold.aJob,
+    _Told says = _aJobOfNoPlace,
   }) {
     if (_causes.add(cause)) {
       _write(title, first);
       scheduleMicrotask(() {
-        _toldOf = of;
+        _toldLast = says;
         _told.tell();
       });
     }
@@ -373,9 +391,31 @@ abstract final class EngineRefusals {
     _opening = null;
     _openedAnotherAt = null;
     _wentBy = GpuDeviceWent.unsaid;
-    _toldOf = RefusalTold.aJob;
+    _toldLast = _aJobOfNoPlace;
     _openAnother = openTheAppsEngineAgain;
   }
+}
+
+/// What the window of a refusal says of it.
+typedef _Told = ({RefusalTold of, RefusedPlace? at});
+
+/// What was being made as the graphics device refused it: a frame [of] a
+/// cut, as its name is written — or, where it is no [frame], the file called
+/// so.
+typedef RefusedPlace = ({String of, int? frame});
+
+/// A failure reported with what was being made as it came: a refusal's place
+/// in the window that tells it ([EngineRefusals.toldAt]).
+class FailureOfAPlace extends FlutterErrorDetails {
+  const FailureOfAPlace({
+    required super.exception,
+    required this.place,
+    super.stack,
+    super.library,
+    super.context,
+  });
+
+  final RefusedPlace place;
 }
 
 /// What a refusal told to the person is of ([EngineRefusals.toldOf]).

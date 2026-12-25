@@ -107,7 +107,11 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
             }
           },
           onError: (Object error, StackTrace stack) =>
-              _report((error, stack), 'opening the engine a cel is shown on'),
+              _report(
+                (error, stack),
+                'opening the engine a cel is shown on',
+                of: null,
+              ),
         ),
       );
     }
@@ -242,7 +246,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
         if (whole == null || whole == _wholeLays) {
           _held = null;
         }
-        _report((error, stack), 'laying a cel drawn on live');
+        _report((error, stack), 'laying a cel drawn on live', of: null);
       },
     ),
   );

@@ -39,7 +39,7 @@ import '../../services/persistence/session_scratch.dart';
 import '../editor_session_manager.dart';
 import '../frame_shots.dart' show pictureOfLaid;
 import '../panel_pictures.dart';
-import '../text/place_lines.dart' show cutNameWritten;
+import '../text/place_lines.dart' show cutNameWritten, refusedPlaceLine;
 import '../../models/export_overrides.dart';
 import '../../models/held_blocks.dart' show FrameSpan;
 import '../../models/layer.dart';
@@ -135,6 +135,7 @@ import '../dialogs/refused_frame_window.dart';
 import '../dialogs/unread_cel_window.dart'
     show askOfAnUnreadCel, unreadCelWhyWords;
 import 'tdts_handed_over.dart';
+import '../../native/engine_refusals.dart' show RefusedPlace;
 import 'refused_frames_of_a_run.dart';
 import 'unread_cels_of_a_run.dart';
 import '../text/app_face.dart';

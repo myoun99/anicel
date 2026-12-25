@@ -274,10 +274,10 @@ final class _CanvasFrames {
         onError: (Object error, StackTrace stack) {
           pictures.noteFailure(picture, error: error);
           reportPictureFailure(
-            error,
-            stack,
+            (error, stack),
             library: 'stands with its picture',
             doing: 'making the frame a move waits for',
+            of: (cut: picture.cut, frameIndex: picture.frameIndex),
           );
         },
       );

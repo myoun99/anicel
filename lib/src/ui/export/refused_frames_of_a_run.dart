@@ -1,14 +1,12 @@
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../../models/import/import_warning.dart';
+import '../../native/engine_refusals.dart' show RefusedPlace;
 import '../dialogs/refused_frame_window.dart';
 import '../dialogs/unread_cel_window.dart' show UnreadCelWay;
-import '../text/place_lines.dart' show FramePlaceLabel, cutNameWritten;
+import '../text/place_lines.dart'
+    show FramePlaceLabel, cutNameWritten, refusedPlaceLine;
 import 'export_plan.dart' show ExportFrameTask;
-
-/// What a run was making as the graphics device refused it: a frame [of] a
-/// cut — or, where it is no [frame], the file called so.
-typedef RefusedPlace = ({String of, int? frame});
 
 /// [task]'s frame as it is named where it is refused: its cut, and where in
 /// it — one of a gap, which other tracks may play over, by the cut it is
@@ -116,16 +114,3 @@ class RefusedFramesOfARun {
     };
   }
 }
-
-/// [of], and the frames of it from [from] to [to] where it has any.
-String refusedPlaceLine(
-  String of, {
-  required int? from,
-  required int? to,
-  required FramePlaceLabel framePlace,
-}) => switch ((from, to)) {
-  (final from?, final to?) when from != to =>
-    '$of · ${framePlace(from)}–${framePlace(to)}',
-  (final from?, _) => '$of · ${framePlace(from)}',
-  _ => of,
-};

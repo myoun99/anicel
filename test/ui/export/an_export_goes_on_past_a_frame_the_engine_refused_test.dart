@@ -6,6 +6,7 @@ import 'package:anicel/src/services/editing/default_cut_helpers.dart'
     show createBareCut;
 import 'package:anicel/src/ui/dialogs/unread_cel_window.dart';
 import 'package:anicel/src/ui/export/export_plan.dart' show ExportFrameTask;
+import 'package:anicel/src/native/engine_refusals.dart' show RefusedPlace;
 import 'package:anicel/src/ui/export/refused_frames_of_a_run.dart';
 
 /// What one export does with the frames the graphics device refuses (card

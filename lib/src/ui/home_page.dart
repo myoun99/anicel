@@ -16,6 +16,7 @@ import 'widgets/app_window.dart' show AppWindowActionEmphasis;
 import 'dialogs/app_progress_dialog.dart' show runWithAppProgress;
 import 'dialogs/behind_the_wait_window.dart' show stepBehindTheWaitWindow;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
+import 'text/place_lines.dart' show refusedPlaceLine;
 import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
 import 'dialogs/pen_trial_canvas.dart';
 import 'dialogs/launch_notice_window.dart' show showLaunchNoticeIfDue;
@@ -1321,6 +1322,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (LostScreen.hasGone) {
       return;
     }
+    final at = EngineRefusals.toldAt;
     unawaited(
       showAppNotice(
         context,
@@ -1330,6 +1332,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           RefusalTold.aJob => AppText.strings.gpuRefusedNotice,
           RefusalTold.tooLarge => AppText.strings.gpuTooLargeNotice,
         },
+        details: [
+          if (at != null)
+            NoticeDetails(
+              [
+                refusedPlaceLine(
+                  at.of,
+                  from: at.frame,
+                  to: at.frame,
+                  framePlace: _session.framePlaceLabel,
+                ),
+              ],
+              heading: AppText.strings.refusedFrameHeading,
+              open: true,
+            ),
+        ],
       ),
     );
   }

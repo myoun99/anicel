@@ -45,6 +45,7 @@ import 'package:anicel/src/ui/playback/playback_prerender_scheduler.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/poll_until.dart';
+import '../../helpers/the_places_failures_say.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'package:anicel/src/native/engine_chain_holds.dart';
 import 'package:anicel/src/native/engine_frame_tools.dart';
@@ -1847,10 +1848,10 @@ void main() {
         final f = inked(gone: const FrameId('f1'), into: reads);
         final layerImages = f.layerImages;
         final pictures = f.pictures;
-        final reported = <Object>[];
         final previous = FlutterError.onError;
-        FlutterError.onError = (details) => reported.add(details.exception);
+        FlutterError.onError = (_) {};
         addTearDown(() => FlutterError.onError = previous);
+        final (said: reported, stop: _) = hearTheirPlaces();
         final scheduler = PlaybackPrerenderScheduler(
           pictures: pictures,
           resolveCut: (_) => four(),
@@ -1887,7 +1888,11 @@ void main() {
           )).cannotRead,
           isTrue,
         );
-        expect(reported, hasLength(1), reason: 'the failure is said, once');
+        expect(
+          reported,
+          [(of: 'cCut', frame: 1)],
+          reason: 'the failure is said, once, by the frame it is of',
+        );
         expect(
           passedAtEach,
           hasLength(5),
