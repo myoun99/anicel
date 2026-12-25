@@ -92,7 +92,13 @@ pub(crate) fn look_now() {
 /// WM_NCHITTEST. 0.1 ms at the median on a busy machine — so its rectangle
 /// is asked first.
 pub(crate) fn over(view: HWND) -> bool {
-    stands().is_some_and(|(place, _)| within(view, place) && under(place) == view)
+    stands().is_some_and(|(place, _)| is_over(view, place, false))
+}
+
+/// Whether a mouse at `place` is over `view`: what shows there is asked
+/// where it `was` not over it before.
+pub(crate) fn is_over(view: HWND, place: (i32, i32), was: bool) -> bool {
+    within(view, place) && (was || under(place) == view)
 }
 
 /// Whether `place` on the screen is in `view`'s rectangle, whatever lies
@@ -105,7 +111,7 @@ fn within(view: HWND, (x, y): (i32, i32)) -> bool {
 }
 
 /// The window at `place` on the screen.
-fn under((x, y): (i32, i32)) -> HWND {
+pub(crate) fn under((x, y): (i32, i32)) -> HWND {
     // SAFETY: takes a place alone.
     unsafe { WindowFromPoint(POINT { x, y }) }
 }
@@ -117,7 +123,7 @@ pub(crate) type Stands = ((i32, i32), u32);
 
 /// Where the mouse stands now; None where the cursor's place is not told (a
 /// desktop locked).
-fn stands() -> Option<Stands> {
+pub(crate) fn stands() -> Option<Stands> {
     let (mut cursor, mut last) = (POINT::default(), LASTINPUTINFO::default());
     last.cbSize = size_of::<LASTINPUTINFO>() as u32;
     // SAFETY: two locals to write, the second told its size.
@@ -247,10 +253,9 @@ pub(crate) fn look_on_its_own() -> Option<Duration> {
 
 /// A look at the mouse, standing `now`, over `view` or not, in `keeping`:
 /// when it was made — None where it saw nothing, its read refused.
-fn look(seen: &mut Seen, view: HWND, keeping: u32, now: Stands) -> Option<i64> {
-    let is_over = |was| within(view, now.0) && (was || under(now.0) == view);
+pub(crate) fn look(seen: &mut Seen, view: HWND, keeping: u32, now: Stands) -> Option<i64> {
     let at = now_micros();
-    let Look::Read { came_from } = seen.look(keeping, (now, at), is_over) else {
+    let Look::Read { came_from } = seen.look(keeping, (now, at), |was| is_over(view, now.0, was)) else {
         return Some(at);
     };
     if let Some((((x, y), time), at)) = came_from {

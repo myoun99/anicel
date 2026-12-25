@@ -5,8 +5,8 @@
 
 use windows::Win32::Foundation::WPARAM;
 use windows::Win32::UI::WindowsAndMessaging::{
-    WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERUPDATE,
-    WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
+    WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN,
+    WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
 };
 
 use crate::mouse_kept::{Kept, Told, Turn, WM_MOUSELEAVE, held, history_for, told_by, turned};
@@ -217,7 +217,10 @@ fn a_press_starts_a_line_and_the_mouse_gone_from_the_view_ends_the_keeping() {
     for message in [WM_LBUTTONDOWN, WM_MOUSEMOVE] {
         assert_eq!(told_by(message, left, true), Some(Turn::Followed), "{message:#x} of a pen's or a finger's");
     }
-    assert_eq!(told_by(WM_POINTERUPDATE, WPARAM(0), false), Some(Turn::Followed));
+    for message in [WM_POINTERDOWN, WM_POINTERUPDATE, WM_POINTERUP] {
+        assert_eq!(told_by(message, WPARAM(0), true), Some(Turn::Followed), "{message:#x}");
+        assert_eq!(told_by(message, WPARAM(0), false), None, "{message:#x} of the mouse's own");
+    }
 }
 
 /// What `kept` hands the message at `own`, the oldest first.

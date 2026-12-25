@@ -32,14 +32,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Input::Pointer::{
     GetPointerDeviceRects, GetPointerInfo, GetPointerInfoHistory, GetPointerPenInfoHistory,
-    POINTER_INFO, POINTER_PEN_INFO,
+    GetPointerType, POINTER_INFO, POINTER_PEN_INFO,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetMessageExtraInfo, GetMessageTime, PT_PEN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN, WM_POINTERUP,
-    WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN,
-    WM_XBUTTONUP,
+    FindWindowExW, GetMessageExtraInfo, GetMessageTime, POINTER_INPUT_TYPE, PT_MOUSE, PT_PEN,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDBLCLK,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 use windows::core::w;
 
@@ -146,7 +146,7 @@ pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
     }
     // SAFETY: asked while the message is handled, as the doc requires.
     let pen = unsafe { GetMessageExtraInfo() }.0 & SIGNATURE == PEN_OR_TOUCH;
-    match mouse_kept::told_by(message, w, pen) {
+    match mouse_kept::told_by(message, w, pen || a_pen_s_or_a_finger_s(message, w)) {
         Some(Turn::Pressed) => mouse_kept::press(message_move(view, l)),
         Some(Turn::Followed) => mouse_kept::let_go(),
         // SAFETY: asked while the message is handled.
@@ -240,6 +240,18 @@ fn micros_of(count: u64) -> i64 {
     // SAFETY: a local to write.
     let _ = unsafe { QueryPerformanceFrequency(&mut frequency) };
     (count as i128 * 1_000_000 / i128::from(frequency.max(1))) as i64
+}
+
+/// Whether `message` is a pointer's that is no mouse's — one the OS says
+/// nothing of is taken for a pen's, whose own points are read of it.
+fn a_pen_s_or_a_finger_s(message: u32, w: WPARAM) -> bool {
+    if !matches!(message, WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP) {
+        return false;
+    }
+    let mut kind = POINTER_INPUT_TYPE::default();
+    // SAFETY: a local to write; asked while the message is handled.
+    let told = unsafe { GetPointerType((w.0 & 0xFFFF) as u32, &mut kind) }.is_ok();
+    !(told && kind == PT_MOUSE)
 }
 
 /// A pointer message's points: its history, the oldest first

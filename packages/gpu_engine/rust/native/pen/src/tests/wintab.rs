@@ -1606,6 +1606,89 @@ fn a_press_in_the_stand_the_mouse_came_over_the_view_in_keeps_its_line() {
     assert!(held, "and the receiver is told something is kept");
 }
 
+// What shows at the mouse's place is what it is over: a view beneath another
+// window there is not — till it came over it, and then for as long as it is
+// in the view's rectangle.
+#[test]
+fn the_mouse_is_over_the_window_that_shows_where_it_is() {
+    let (_driver, _turn) = driver();
+    let corner = (0, 0);
+    let hidden = AppWindow::make(RUNNER, false);
+    // On a desktop locked nothing shows anywhere.
+    let shows = |place| Some(crate::mouse_seen::under(place)).filter(|window| !window.is_invalid());
+    if let Some(shown) = shows(corner) {
+        assert!(crate::mouse_seen::is_over(shown, corner, false));
+    }
+    assert!(!crate::mouse_seen::is_over(hidden.0, corner, false), "another shows there, or none");
+    assert!(crate::mouse_seen::is_over(hidden.0, corner, true));
+    for out in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+        assert!(!crate::mouse_seen::is_over(hidden.0, out, true), "{out:?}");
+    }
+}
+
+// A look at the mouse come over a view sends where it came from, and what it
+// did there.
+#[test]
+fn a_look_sends_that_the_mouse_came_and_what_it_did() {
+    let (_driver, _turn) = driver();
+    nothing_kept();
+    let none_kept = crate::mouse_kept::keeping();
+    // Whatever window the mouse is over: it is asked, and not moved. A hand
+    // may be moving it, so its history is of a place it is at no more.
+    let looks: Vec<_> = (0..20)
+        .filter_map(|_| {
+            let now = crate::mouse_seen::stands()?;
+            let view = Some(crate::mouse_seen::under(now.0)).filter(|view| !view.is_invalid())?;
+            crate::mouse_kept::unheard();
+            crate::mouse_seen::look(&mut Default::default(), view, none_kept, now);
+            let sent = crate::mouse_kept::unheard();
+            // Windows tells no history of a cursor a program put there.
+            let read = crate::mouse_seen::read(none_kept).is_some_and(|read| read.found > 0);
+            Some((((now.0.0, now.0.1, now.1), read), sent))
+        })
+        .collect();
+    let whole = |((stood, read), sent): &((Move, bool), Vec<Sent>)| {
+        let came = matches!(sent.first(), Some(Sent::Came { from, .. }) if from == stood);
+        came && *read == matches!(sent.get(1), Some(Sent::Read(_)))
+    };
+    // A desktop locked tells no place.
+    assert!(looks.is_empty() || looks.iter().any(whole), "{looks:?}");
+}
+
+// The leave was told late, and the mouse is back over the view: what it made
+// there since is a line's.
+#[test]
+fn a_leave_told_with_the_mouse_back_over_the_view_keeps_what_was_made_since() {
+    let (_driver, _turn) = driver();
+    let kept_after = |view: HWND| {
+        nothing_kept();
+        let mut kept = crate::mouse_kept::Kept::from((0, 0, 100), 0);
+        kept.moves.extend([((1, 0, 140), 40_000), ((2, 0, 150), 50_000), ((3, 0, 160), 60_000)]);
+        crate::mouse_kept::keep_from(kept);
+        crate::mouse_kept::leave(view, 150);
+        let moves = |kept: &crate::mouse_kept::Kept| kept.moves.iter().map(|&(at, _)| at.0).collect::<Vec<_>>();
+        let kept = crate::mouse_kept::hold().as_ref().map(moves);
+        crate::mouse_kept::release();
+        kept
+    };
+    // Whatever window the mouse is over: it is asked, and not moved. A hand
+    // may be moving it.
+    let mut came_back = Vec::new();
+    for _ in 0..20 {
+        let mut place = POINT::default();
+        // SAFETY: a local to write.
+        let told = unsafe { GetCursorPos(&mut place) }.is_ok();
+        let view = crate::mouse_seen::under((place.x, place.y));
+        if told && !view.is_invalid() {
+            came_back.push(kept_after(view));
+        }
+    }
+    let gone = kept_after(AppWindow::make(RUNNER, false).0);
+    // A desktop locked tells no place.
+    assert!(came_back.is_empty() || came_back.contains(&Some(vec![3])), "{came_back:?}");
+    assert_eq!(gone, None);
+}
+
 // 🚨THE VIEW IS WATCHED WITH NO MESSAGE OF ITS OWN (mouse_seen.rs): from when
 // the reader starts on it till it is gone.
 #[test]
@@ -1791,6 +1874,7 @@ fn a_mouse_message_hears_what_the_receiver_sent_before_it_in_the_order_read() {
 
 #[test]
 fn a_pointer_s_points_are_where_its_digitizer_has_them() {
+    let (_driver, _turn) = driver();
     let window = AppWindow::show();
     let mut corner = POINT::default();
     // SAFETY: the window shown, and a local.

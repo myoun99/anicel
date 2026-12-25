@@ -85,6 +85,11 @@ fn a_mouse_over_the_view_as_what_was_kept_is_let_go_of_comes_over_it_anew() {
     });
     assert_eq!((look, was_told), (Look::Read { came_from: Some(at(0, 10)) }, false));
     assert!(seen.news(read_of(&[(0, 0, 10)])).is_some(), "where it is, sent again");
+    // Gone on meanwhile, it came from where the look before had it: what it
+    // did since is timed from then.
+    seen.look(HELD + 2, at(4, 20), OVER);
+    seen.news(read_of(&[(4, 0, 20)]));
+    assert_eq!(seen.look(HELD + 3, at(9, 30), OVER), Look::Read { came_from: Some(at(4, 20)) });
 }
 
 // 🚨The mouse lies on the canvas for as long as an app is open: its history

@@ -223,7 +223,7 @@ pub(crate) enum Turn {
 }
 
 /// What `message` to the view says of the mouse ([`Turn`]) — `w` its word,
-/// `pen` whether Windows made it of a pen's or a finger's. A button pressed
+/// `pen` whether it is a pen's or a finger's, or made of one. A button pressed
 /// while another is down starts no line: the moves waiting are still the
 /// one's under way.
 ///
@@ -236,9 +236,13 @@ pub(crate) enum Turn {
 pub(crate) fn told_by(message: u32, w: WPARAM, pen: bool) -> Option<Turn> {
     const BUTTONS: usize = 0x0001 | 0x0002 | 0x0010 | 0x0020 | 0x0040; // MK_L/R/M/X1/X2BUTTON
     match message {
-        WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => Some(Turn::Followed),
-        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN
-        | WM_MBUTTONDBLCLK | WM_XBUTTONDOWN | WM_XBUTTONDBLCLK | WM_MOUSEMOVE
+        // 🚨A pointer's message may be the mouse's own: a Wintab driver's DLL
+        // turns the process's mouse into one (EnableMouseInPointer), and it
+        // stays so. ↩️Every one let go of what was kept, a hundred times in a
+        // stroke (🔬검증/서피스 2026-12-25, SuperDisplay's).
+        WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_LBUTTONDOWN | WM_LBUTTONDBLCLK
+        | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK | WM_XBUTTONDOWN
+        | WM_XBUTTONDBLCLK | WM_MOUSEMOVE
             if pen =>
         {
             Some(Turn::Followed)
@@ -467,6 +471,13 @@ pub(crate) fn keep_from(kept: Kept) {
 #[cfg(test)]
 pub(crate) fn hold() -> MutexGuard<'static, Option<Kept>> {
     kept()
+}
+
+/// What was sent and not heard yet, taken from the UI's thread — for a test
+/// to see what a look sends.
+#[cfg(test)]
+pub(crate) fn unheard() -> Vec<Sent> {
+    SENT.1.lock().unwrap_or_else(PoisonError::into_inner).try_iter().collect()
 }
 
 /// Sends a read of `history` made `at`, as the receiver sends one — for a
