@@ -2,13 +2,16 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/store_notes.dart' show kNoneChosen;
+
 /// 🗣️play-auto-upload (유저 2026-10-31 「지금 빌드시 자동으로 올리는것도
 /// 할수있나? 플레이스토어쪽?」): `tool/play_upload.sh` publishes a bundle on
 /// the closed test. Only the control tower's round runs it and a wrong step
 /// reaches testers, so what it must not get wrong is read here. No test may
 /// start it (`tests_do_not_race_the_code_test`): 📏it ran against a stand-in
 /// for Google when written, every step in this order and each refusal
-/// stopping there.
+/// stopping there — and again on 2026-12-25 with what is new in the bundle:
+/// told, none chosen yet, and one refused before Play was asked anything.
 ///
 /// `tool/play_universal_apk.sh` (store-distribution-plan-Q8 · 유저
 /// 2026-12-11 「사이트에 apk랑 플레이스토어 테스터등록 이렇게 두개」) fetches
@@ -28,9 +31,14 @@ void main() {
 
   const checkBranch = r'if [ "$mode" = --check ]';
 
-  test('it uploads, names the release and validates before it publishes', () {
+  test('it makes the notes before Play is asked anything, then uploads, names '
+      'the release and validates before it publishes', () {
     final steps = [
+      'dart tool/store_notes.dart',
+      "'opening an edit'",
       "'uploading the bundle'",
+      "'reading the listing'",
+      r'dart "$tree/tool/play_release.dart"',
       "'naming the release'",
       "'validating the edit'",
       checkBranch,
@@ -48,9 +56,18 @@ void main() {
   test('the release goes to every tester of the closed test, and no further',
       () {
     expect(script, contains(RegExp(r'^track=alpha\s*$', multiLine: true)));
-    expect(script, contains(r'\"status\":\"completed\"'));
-    expect(script, contains(r'\"versionCodes\":[\"$number\"]'));
-    expect(script, contains(r'\"name\":\"$number ($version)\"'));
+    // What it says of the release is tool/play_release.dart's, held by its
+    // own test (a_play_release_tells_what_is_new_in_the_listing_s_languages).
+    expect(script, contains(r'"$track" "$number" "$version"'));
+    expect(script, contains(r'--data-binary "@$work/release.json"'));
+  });
+
+  // 🗣️유저 2026-12-25, card play-shows-no-whats-new.
+  test("what's new goes with it — without where none is chosen yet, and not "
+      'at all where what is chosen does not hold', () {
+    expect(script, contains(r'0) notes=("$work/notes/google-play") ;;'));
+    expect(script, contains('\n  $kNoneChosen) echo '));
+    expect(script, contains(r'*) die "the notes of $version were not made" ;;'));
   });
 
   test('both scripts sign with the one token, and keep no copy of it', () {

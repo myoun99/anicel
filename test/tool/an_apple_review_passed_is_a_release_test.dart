@@ -76,12 +76,14 @@ void main() {
     expect(workflow, isNot(contains(r'run: ${{')));
     expect(
       RegExp(r'\$\{\{ inputs\.').allMatches(workflow),
-      hasLength(2),
-      reason: 'each input once, into env',
+      hasLength(3),
+      reason: 'the number twice and the platforms once, into env',
     );
     expect(
       workflow,
-      contains(r'run: dart tool/store_notes.dart "$RUNNER_TEMP/notes"'),
+      contains(
+        r'run: dart tool/store_notes.dart "$RUNNER_TEMP/notes" "$BUILD_NUMBER"',
+      ),
     );
     expect(
       workflow,

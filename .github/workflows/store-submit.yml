@@ -8,8 +8,9 @@
 # button of the user's is left after this run. The builds are already in App
 # Store Connect — TestFlight's and the Mac App Store's runs uploaded them
 # under the round's number — so nothing is built here: the version, its
-# notes in five languages (tool/store_notes.dart) and the submission, all
-# through the App Store Connect API (the Fastfile's `submit` lanes).
+# notes in the listing's languages (tool/store_notes.dart) and the
+# submission, all through the App Store Connect API (the Fastfile's
+# `submit` lanes).
 #
 # ⛔NO SCHEDULE AND NO PUSH TRIGGER: what is submitted here is released by
 # the store. The round's `submit` asks for it after the user's 「게시」, with
@@ -59,8 +60,12 @@ jobs:
           channel: stable
           cache: true
 
-      - name: The version's notes, fitted to the store
-        run: dart tool/store_notes.dart "$RUNNER_TEMP/notes"
+      # The few big things chosen for this version, or the run ends here with
+      # nothing sent. The number is where their last line leads.
+      - name: The version's notes
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: dart tool/store_notes.dart "$RUNNER_TEMP/notes" "$BUILD_NUMBER"
 
       - uses: ruby/setup-ruby@v1
         with:

@@ -1,0 +1,12 @@
+# What of this version the stores are told, in the order they are told it: an
+# item a line, by its head as ko/whats_new.md says it (its bold opening, or
+# its first sentence). The other languages are read at the same place in
+# theirs. Five to seven on each platform, one of another platform left out;
+# tool/store_notes.dart stops at anything else. A new version starts with
+# none: empty this when its what's new is begun.
+이펙트가 30가지 넘게 늘었습니다
+폴더가 묶음으로 들어옵니다
+카메라의 움직임이 캔버스에 적힙니다
+컷 이름과 시간을 화면에 찍는 「번인」
+캔버스의 스크롤바를 숨길 수 있습니다
+컷이 많은 작품의 콘티가 가벼워졌습니다

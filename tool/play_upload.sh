@@ -14,6 +14,11 @@
 # path is an argument. ⛔A testing track only: production is the user's own
 # call (「릴리즈 할때도 같은방식으로」 is a command of its own, not the round),
 # and the account holds no right to it.
+#
+# What's new goes with the bundle, in the languages the listing has
+# (tool/store_notes.dart, tool/play_release.dart; card play-shows-no-whats-
+# new). A version whose big things are not chosen yet goes out without: a
+# test build is made every day, and the choosing waits for the version.
 
 set -uo pipefail
 
@@ -36,8 +41,18 @@ esac
 
 # The API's name for the closed test: 1084 stood there, read 2026-10-31.
 track=alpha
-version=$(tr -d '\r' < "$(dirname "$0")/../pubspec.yaml" |
+tree="$(cd "$(dirname "$0")/.." && pwd)"
+version=$(tr -d '\r' < "$tree/pubspec.yaml" |
   sed -n 's/^version: *\([^+]*\).*/\1/p')
+
+# Before anything is asked of Play: notes that do not hold send nothing.
+notes=()
+( cd "$tree" && dart tool/store_notes.dart "$work/notes" "$number" )
+case $? in
+  0) notes=("$work/notes/google-play") ;;
+  66) echo "play: nothing of $version is chosen for the stores yet — it goes without notes" ;;
+  *) die "the notes of $version were not made" ;;
+esac
 
 token=$(play_token "$key") || exit 1
 
@@ -52,9 +67,13 @@ call 'uploading the bundle' -X POST -T "$bundle" -H 'expect:' \
   "$api_root/upload/androidpublisher/v3/applications/$package/edits/$edit/bundles?uploadType=media" \
   > /dev/null
 
-release="{\"name\":\"$number ($version)\",\"versionCodes\":[\"$number\"],\"status\":\"completed\"}"
+call 'reading the listing' "$app/edits/$edit/listings" \
+  > "$work/listings.json"
+dart "$tree/tool/play_release.dart" "$work/listings.json" "$work/release.json" \
+  "$track" "$number" "$version" ${notes[@]+"${notes[@]}"} \
+  || die "the release was not written"
 call 'naming the release' -X PUT -H 'content-type: application/json' \
-  -d "{\"track\":\"$track\",\"releases\":[$release]}" \
+  --data-binary "@$work/release.json" \
   "$app/edits/$edit/tracks/$track" > /dev/null
 
 call 'validating the edit' -X POST -d '' "$app/edits/$edit:validate" \
