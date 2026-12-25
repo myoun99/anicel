@@ -15,6 +15,8 @@ mod hid_axis;
 mod ledger;
 #[cfg(windows)]
 mod mouse_kept;
+#[cfg(windows)]
+mod mouse_seen;
 mod points;
 #[cfg(windows)]
 mod points_win;

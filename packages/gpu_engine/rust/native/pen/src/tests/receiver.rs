@@ -12,9 +12,9 @@ fn with_no_work_lasting_no_timer_wakes_it() {
     let at = Instant::now();
     let mut schedule = Schedule::default();
     assert_eq!(schedule.next(), None, "nothing yet");
-    schedule.done(Work::Keep, FOUR, at, true);
-    schedule.done(Work::Keep, FOUR, at + FOUR, false);
-    assert_eq!(schedule.next(), None, "the button let go");
+    schedule.done(Work::Keep, Some(FOUR), at);
+    schedule.done(Work::Keep, None, at + FOUR);
+    assert_eq!(schedule.next(), None, "the mouse gone");
     assert!(schedule.due_by(at + FOUR * 10).is_empty());
 }
 
@@ -22,13 +22,13 @@ fn with_no_work_lasting_no_timer_wakes_it() {
 fn a_work_that_lasts_comes_round_every_so_often_from_when_it_was_done() {
     let at = Instant::now();
     let mut schedule = Schedule::default();
-    schedule.done(Work::Drain, FOUR, at, true);
+    schedule.done(Work::Drain, Some(FOUR), at);
     assert_eq!(schedule.next(), Some(at + FOUR));
     assert!(schedule.due_by(at + FOUR - Duration::from_micros(1)).is_empty(), "not before");
     assert_eq!(schedule.due_by(at + FOUR), [(Work::Drain, FOUR)]);
     // Done late, it comes round from when it was done.
     let late = at + FOUR * 3;
-    schedule.done(Work::Drain, FOUR, late, true);
+    schedule.done(Work::Drain, Some(FOUR), late);
     assert_eq!(schedule.next(), Some(late + FOUR));
 }
 
@@ -37,11 +37,11 @@ fn the_timer_wakes_it_for_the_soonest_and_only_what_is_due_is_done() {
     let at = Instant::now();
     let asleep = Duration::from_secs(10);
     let mut schedule = Schedule::default();
-    schedule.done(Work::Drain, asleep, at, true);
-    schedule.done(Work::Keep, FOUR, at, true);
+    schedule.done(Work::Drain, Some(asleep), at);
+    schedule.done(Work::Keep, Some(FOUR), at);
     assert_eq!(schedule.next(), Some(at + FOUR), "the mouse's, before the drain's");
     assert_eq!(schedule.due_by(at + FOUR), [(Work::Keep, FOUR)], "each at its own turn");
     assert_eq!(schedule.due_by(at + asleep), [(Work::Drain, asleep), (Work::Keep, FOUR)]);
-    schedule.done(Work::Keep, FOUR, at + FOUR, false);
-    assert_eq!(schedule.next(), Some(at + asleep), "the drain's alone, the button let go");
+    schedule.done(Work::Keep, None, at + FOUR);
+    assert_eq!(schedule.next(), Some(at + asleep), "the drain's alone, the mouse gone");
 }

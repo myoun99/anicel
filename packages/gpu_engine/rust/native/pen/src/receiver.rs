@@ -12,7 +12,7 @@
 //! - the OS: a pen's HID report, as WM_INPUT to its window ([`crate::raw`]);
 //! - its timer: a high-resolution waitable timer, armed only while a work
 //!   that comes round every so often lasts — a Wintab context open
-//!   ([`Work::Drain`]), a mouse button down ([`Work::Keep`]) — and at the
+//!   ([`Work::Drain`]), a view watched for the mouse ([`Work::Keep`]) — and at the
 //!   soonest of them ([`Schedule::next`]). With none, no timer: it wakes for
 //!   messages alone;
 //! - the UI: one posted message ([`now`]) — a press to keep from, a move
@@ -65,7 +65,7 @@ use windows::core::{PCWSTR, w};
 pub(crate) enum Work {
     /// The Wintab context's queue drained ([`crate::wintab`]).
     Drain = 0,
-    /// The mouse's history read while a button is down ([`crate::mouse_kept`]).
+    /// The mouse looked at, and read over the view ([`crate::mouse_seen`]).
     Keep = 1,
 }
 
@@ -78,10 +78,10 @@ pub(crate) struct Schedule {
 }
 
 impl Schedule {
-    /// `work`, done at `at`: due again `every` on while it `lasts`, and off
-    /// the schedule where it does not.
-    pub(crate) fn done(&mut self, work: Work, every: Duration, at: Instant, lasts: bool) {
-        self.due[work as usize] = lasts.then_some((every, at + every));
+    /// `work`, done at `at`: due again `next` on, and off the schedule
+    /// where it does not last.
+    pub(crate) fn done(&mut self, work: Work, next: Option<Duration>, at: Instant) {
+        self.due[work as usize] = next.map(|next| (next, at + next));
     }
 
     /// The works due by `at`, each with how often it comes round.
@@ -107,11 +107,13 @@ pub(crate) fn if_free<T>(lock: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
     }
 }
 
-/// Does `work` now, on the receiver's thread: whether it lasts.
-fn run(work: Work) -> bool {
+/// Does `work` now, on the receiver's thread, asked to every `every`: how
+/// long till its next turn, or None where it does not last. The mouse's own
+/// says how soon (mouse_seen.rs `Seen::next`).
+fn run(work: Work, every: Duration) -> Option<Duration> {
     match work {
-        Work::Drain => crate::wintab::drain_on_its_own(),
-        Work::Keep => crate::mouse_kept::keep_on_its_own(),
+        Work::Drain => crate::wintab::drain_on_its_own().then_some(every),
+        Work::Keep => crate::mouse_seen::look_on_its_own(),
     }
 }
 
@@ -178,8 +180,8 @@ fn receive(made: &Sender<Option<isize>>) {
         wait(timer, SCHEDULE.with(|schedule| schedule.borrow().next()));
         answer_all();
         for (work, every) in SCHEDULE.with(|schedule| schedule.borrow().due_by(Instant::now())) {
-            let lasts = run(work);
-            SCHEDULE.with(|schedule| schedule.borrow_mut().done(work, every, Instant::now(), lasts));
+            let next = run(work, every);
+            SCHEDULE.with(|schedule| schedule.borrow_mut().done(work, next, Instant::now()));
         }
     }
 }
@@ -258,8 +260,8 @@ unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARA
         WM_NOW => {
             if let Some(&work) = WORKS.get(w.0) {
                 let every = Duration::from_micros(l.0.unsigned_abs() as u64);
-                let lasts = run(work);
-                SCHEDULE.with(|schedule| schedule.borrow_mut().done(work, every, Instant::now(), lasts));
+                let next = run(work, every);
+                SCHEDULE.with(|schedule| schedule.borrow_mut().done(work, next, Instant::now()));
             }
             LRESULT(0)
         }

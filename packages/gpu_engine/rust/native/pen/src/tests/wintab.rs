@@ -11,12 +11,13 @@ use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Input::Pointer::POINTER_INFO;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetMessageTime, MSG, PM_REMOVE, PT_PEN, PT_TOUCH,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetMessageTime, MSG, PM_REMOVE, PT_PEN, PT_TOUCH,
     PeekMessageW, PostMessageW, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, WM_CAPTURECHANGED,
-    WM_LBUTTONDOWN, WM_NULL, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
-    WS_POPUP, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEMOVE,
-    WM_POINTERDOWN, WM_POINTERUPDATE, WM_POINTERUP, SetMessageExtraInfo, WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK,
-    WM_MBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONDBLCLK, WM_XBUTTONUP,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_MOUSEMOVE, WM_NCDESTROY, WM_NULL, WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDBLCLK,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW, WS_CHILD,
+    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+    SetMessageExtraInfo,
 };
 use windows::core::{HSTRING, PCWSTR, s, w};
 use wintab32::{
@@ -24,6 +25,7 @@ use wintab32::{
     Packet, Script, Seen,
 };
 
+use crate::mouse_kept::{Read, Sent, WM_MOUSELEAVE};
 use crate::points::{Driven, Point};
 use crate::points_win::{Digitizer, Move};
 use crate::wintab::{self, Heard, Output, QUEUE, Refusal, Scales, Screen};
@@ -159,6 +161,28 @@ impl AppWindow {
                 let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             }
             Self(window)
+        }
+    }
+}
+
+impl AppWindow {
+    /// The view Flutter makes in the app's window: a child of its class.
+    fn with_a_view(&self) -> Self {
+        let class = w!("FLUTTERVIEW");
+        // SAFETY: this process's module, a class of it, and a child of the
+        // window shown.
+        unsafe {
+            let module: HMODULE = GetModuleHandleW(None).expect("this module");
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(answer),
+                hInstance: module.into(),
+                lpszClassName: class,
+                ..Default::default()
+            });
+            let parent = Some(self.0);
+            let style = WS_CHILD | WS_VISIBLE;
+            let view = CreateWindowExW(Default::default(), class, w!(""), style, 0, 0, 1, 1, parent, None, None, None);
+            Self(view.expect("a view"))
         }
     }
 }
@@ -1293,7 +1317,7 @@ fn a_press_drains_the_queue_before_its_point_is_read() {
     // SAFETY: room for eight records.
     let count = unsafe { crate::qat_poll(room.as_mut_ptr(), 8) };
     crate::qat_close();
-    crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     assert_eq!(count, 1, "the contact heard at the press, not a drain later");
 }
 
@@ -1319,20 +1343,25 @@ fn a_message_taken_after(window: &AppWindow, wait: std::time::Duration) {
 const A_TICK_EITHER_WAY: i64 = 32_000;
 
 #[test]
-fn a_mouse_press_in_the_view_keeps_its_history_till_the_capture_goes() {
+fn a_mouse_press_in_the_view_keeps_its_history_till_the_mouse_leaves() {
     let (_driver, _turn) = driver();
     let window = AppWindow::show();
+    nothing_kept();
     let before = crate::points_win::now_micros();
     a_message_taken_after(&window, std::time::Duration::ZERO);
     crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
-    let (pressed, read_at) = (crate::mouse_kept::keeping(), crate::mouse_kept::read_at());
+    let (pressed, read_at) = (crate::mouse_kept::is_kept(), crate::mouse_kept::read_at());
     let after = crate::points_win::now_micros();
+    crate::points_win::hear(window.0, WM_LBUTTONUP, WPARAM(0), LPARAM(0));
     crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    let let_up = crate::mouse_kept::is_kept();
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     assert!(pressed, "kept from the press");
+    assert!(let_up, "kept on with the button let go: the next press may be made while the UI stands");
     let read_at = read_at.unwrap_or_default();
     let from = before - A_TICK_EITHER_WAY;
     assert!((from..=after).contains(&read_at), "heard from the press on: {from} ≤ {read_at} ≤ {after}");
-    assert!(!crate::mouse_kept::keeping(), "let go with the capture");
+    assert!(!crate::mouse_kept::is_kept(), "let go as the mouse left");
 }
 
 // 🚨A PRESS THE UI TOOK LATE IS KEPT FROM WHEN IT WAS MADE (mouse_kept.rs
@@ -1342,34 +1371,38 @@ fn a_mouse_press_in_the_view_keeps_its_history_till_the_capture_goes() {
 fn a_press_taken_late_is_kept_from_when_its_message_was_made() {
     let (_driver, _turn) = driver();
     let window = AppWindow::show();
+    nothing_kept();
     let posted = crate::points_win::now_micros();
     a_message_taken_after(&window, std::time::Duration::from_millis(600));
     crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
     let read_at = crate::mouse_kept::read_at().unwrap_or_default();
-    crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     let off = read_at - posted;
     assert!(off.abs() <= A_TICK_EITHER_WAY, "kept from the press's post, not its taking: {} ms off", off / 1000);
 }
 
-// 🔬A held button's history is read every 4 ms, not at the system's clock
+// 🔬The mouse's history is read every 4 ms, not at the system's clock
 // tick — 15.6 ms on Surface Pro 11, past the 8 ms an 8 kHz mouse's 64 moves
 // last. The best of five spans: a busy machine may hold the thread up in one.
 #[test]
-fn a_held_button_s_history_is_read_well_inside_an_8_khz_mouse_s_64_moves() {
+fn the_mouse_s_history_is_read_well_inside_an_8_khz_mouse_s_64_moves() {
     let (_driver, _turn) = driver();
     let window = AppWindow::show();
-    let reads = || crate::mouse_kept::READS.load(std::sync::atomic::Ordering::Relaxed);
+    let reads = || crate::mouse_seen::LOOKS.load(std::sync::atomic::Ordering::Relaxed);
     let span = std::time::Duration::from_millis(100);
-    crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
     let best = (0..5)
         .map(|_| {
+            // Kept anew each time: a mouse still for longer is looked at
+            // less often (mouse_seen.rs `RESTS_AFTER`).
+            crate::mouse_kept::release();
+            crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
             let from = reads();
             std::thread::sleep(span);
             reads() - from
         })
         .max()
         .unwrap_or(0);
-    crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     let eight_khz = std::time::Duration::from_millis(8);
     assert!(span < eight_khz * u32::try_from(best).unwrap(), "{best} reads in {span:?}");
 }
@@ -1382,18 +1415,18 @@ fn a_held_button_s_history_is_read_well_inside_an_8_khz_mouse_s_64_moves() {
 fn a_ui_that_stands_holding_what_is_kept_never_stands_the_mouse_s_reads() {
     let (_driver, _turn) = driver();
     let window = AppWindow::show();
-    let reads = || crate::mouse_kept::READS.load(std::sync::atomic::Ordering::Relaxed);
+    let reads = || crate::mouse_seen::LOOKS.load(std::sync::atomic::Ordering::Relaxed);
     crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
     let held = crate::mouse_kept::hold();
     let from = reads();
     // Past the one read that may have been under way as the UI took hold.
     // ↩️It asked for a read every 8 ms of 100 ms: how often is
-    // `a_held_button_s_history_is_read_well_inside_an_8_khz_mouse_s_64_moves`'s
+    // `the_mouse_s_history_is_read_well_inside_an_8_khz_mouse_s_64_moves`'s
     // question; this one is whether the reads go on at all (`came_within`).
     let read_on = came_within(std::time::Duration::from_secs(2), || reads() - from >= 3);
     let read = reads() - from;
     drop(held);
-    crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     assert!(read_on, "{read} reads in 2 s with the UI standing");
 }
 
@@ -1458,24 +1491,210 @@ fn a_context_closed_is_asked_nothing_more() {
     assert_eq!(driver.seen().asks, closed, "asked after the close");
 }
 
-// 🚨THE READS END WITH THE BUTTON: a work that no longer lasts leaves the
-// receiver's schedule, and its timer with it (pen-receive-threads-are-one).
+// 🚨THE READS START WITH THE MOUSE OVER THE VIEW, NO BUTTON DOWN (card
+// a-press-inside-a-stall-loses-its-first-moves) — AND END AS IT LEAVES: a
+// work that no longer lasts leaves the receiver's schedule, and its timer
+// with it (pen-receive-threads-are-one).
 #[test]
-fn the_mouse_s_reads_end_with_the_button() {
+fn the_mouse_s_reads_start_as_it_comes_over_the_view_and_end_as_it_leaves() {
     let (_driver, _turn) = driver();
     let window = AppWindow::show();
-    let reads = || crate::mouse_kept::READS.load(std::sync::atomic::Ordering::Relaxed);
+    let reads = || crate::mouse_seen::LOOKS.load(std::sync::atomic::Ordering::Relaxed);
     let wait = || std::thread::sleep(std::time::Duration::from_millis(30));
     let before = reads();
-    crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
+    crate::points_win::hear(window.0, WM_MOUSEMOVE, WPARAM(0), LPARAM(0));
     let read = came_within(std::time::Duration::from_secs(2), || reads() > before);
-    crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     // A read already under way ends.
     wait();
     let let_go = reads();
     wait();
-    assert!(read, "LIVENESS — read while the button was down");
-    assert_eq!(reads(), let_go, "read with no button down");
+    assert!(read, "read with no button down");
+    assert_eq!(reads(), let_go, "read with the mouse gone");
+}
+
+/// The view's place `far`, on the screen — where no mouse is: the OS keeps
+/// no history of it —, and the thread's message clock at now.
+fn a_place_no_mouse_is_at(window: &AppWindow, far: i16) -> Move {
+    a_message_taken_after(window, std::time::Duration::ZERO);
+    // SAFETY: the time of the last message this thread took.
+    let time = unsafe { GetMessageTime() } as u32;
+    let mut there = POINT { x: far.into(), y: far.into() };
+    // SAFETY: the window shown, and a local.
+    let _ = unsafe { ClientToScreen(window.0, &mut there) };
+    (there.x, there.y, time)
+}
+
+/// Nothing kept, and nothing sent: a read already under way ends.
+fn nothing_kept() {
+    crate::mouse_kept::release();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    crate::mouse_kept::release();
+}
+
+// 🚨card a-press-inside-a-stall-loses-its-first-moves: what the receiver
+// sent before the press was handled is the line's from the press on. It was
+// let go of.
+#[test]
+fn a_press_the_ui_took_late_keeps_what_was_read_since_it_was_made() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let far: i16 = -21_000;
+    let (x, y, time) = a_place_no_mouse_is_at(&window, far);
+    nothing_kept();
+    let at = |dx: i32| (x + dx, y, time);
+    crate::mouse_kept::keep_from(crate::mouse_kept::Kept::from(at(-60), 1_000));
+    // The way to the press, the press at -40, and on to 0.
+    crate::mouse_kept::sent(vec![at(-40), at(-50), at(-60)], 3, 3_000);
+    crate::mouse_kept::sent(vec![at(0), at(-20), at(-40), at(-50), at(-60)], 5, 5_000);
+    let word = |at: i16| (at as u16) as isize;
+    let told = |dx: i16| LPARAM(word(far + dx) | (word(far) << 16));
+    crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(1), told(-40));
+    crate::points_win::forget_written();
+    crate::points_win::hear(window.0, WM_MOUSEMOVE, WPARAM(1), told(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
+    let handed = (f64::from(far), f64::from(far));
+    let points = crate::points::book().take(crate::points::Kind::Mouse, handed, crate::points_win::now_micros()).expect("the message's");
+    let told: Vec<(f64, i64)> = points.iter().map(|point| (point.x - handed.0, point.micros)).collect();
+    assert_eq!(told, [(-20.0, 4_000), (0.0, 5_000)]);
+}
+
+// What the mouse did first after a rest is timed since the receiver last saw
+// it at rest: a look that found it still sent nothing.
+#[test]
+fn a_read_heard_after_a_rest_is_timed_since_the_look_before_it() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let (x, y, time) = a_place_no_mouse_is_at(&window, -21_000);
+    nothing_kept();
+    let at = |dx: i32| (x + dx, y, time);
+    let history = vec![at(0), at(-10), at(-20)];
+    crate::mouse_kept::keep_from(crate::mouse_kept::Kept::from(at(-20), 1_000));
+    crate::mouse_kept::send(Sent::Read(Read { history, found: 3, since: Some(900_000), at: 904_000 }));
+    // A press elsewhere, made before them: heard, and let go of nothing.
+    crate::mouse_kept::press((x - 500, y, time.wrapping_sub(500)));
+    let kept = crate::mouse_kept::hold().as_ref().map(|kept| kept.moves.iter().map(|&(_, at)| at).collect::<Vec<_>>());
+    crate::mouse_kept::release();
+    assert_eq!(kept, Some(vec![902_000, 904_000]));
+}
+
+// 🚨card a-press-inside-a-stall-loses-its-first-moves, 관제 12-25: the mouse
+// came over the view and was pressed there in one stand — no message of it
+// was handled before.
+#[test]
+fn a_press_in_the_stand_the_mouse_came_over_the_view_in_keeps_its_line() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let far: i16 = -21_000;
+    let (x, y, time) = a_place_no_mouse_is_at(&window, far);
+    nothing_kept();
+    let at = |dx: i32| (x + dx, y, time);
+    crate::mouse_kept::send(Sent::Came { from: at(-60), at: 1_000 });
+    crate::mouse_kept::sent(vec![at(-40), at(-50), at(-60)], 3, 3_000);
+    crate::mouse_kept::sent(vec![at(0), at(-20), at(-40), at(-50), at(-60)], 5, 5_000);
+    let word = |at: i16| (at as u16) as isize;
+    let told = |dx: i16| LPARAM(word(far + dx) | (word(far) << 16));
+    crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(1), told(-40));
+    let held = crate::mouse_kept::held(crate::mouse_kept::keeping());
+    crate::points_win::forget_written();
+    crate::points_win::hear(window.0, WM_MOUSEMOVE, WPARAM(1), told(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
+    let handed = (f64::from(far), f64::from(far));
+    let points = crate::points::book().take(crate::points::Kind::Mouse, handed, crate::points_win::now_micros()).expect("the message's");
+    let told: Vec<(f64, i64)> = points.iter().map(|point| (point.x - handed.0, point.micros)).collect();
+    assert_eq!(told, [(-20.0, 4_000), (0.0, 5_000)]);
+    assert!(held, "and the receiver is told something is kept");
+}
+
+// 🚨THE VIEW IS WATCHED WITH NO MESSAGE OF ITS OWN (mouse_seen.rs): from when
+// the reader starts on it till it is gone.
+#[test]
+fn a_view_is_watched_for_the_mouse_till_it_is_gone() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    nothing_kept();
+    let looks = || crate::mouse_seen::LOOKS.load(std::sync::atomic::Ordering::Relaxed);
+    let before = looks();
+    crate::mouse_seen::watch(window.0);
+    let looked = came_within(std::time::Duration::from_secs(2), || looks() - before >= 3);
+    // Whether it moved or not, and whether anything was read of it.
+    let told = crate::mouse_seen::looked(crate::mouse_kept::keeping());
+    let told_on = came_within(std::time::Duration::from_secs(2), || {
+        crate::mouse_seen::looked(crate::mouse_kept::keeping()) > told
+    });
+    let of_another = crate::mouse_seen::looked(crate::mouse_kept::keeping().wrapping_add(1));
+    crate::points_win::hear(window.0, WM_NCDESTROY, WPARAM(0), LPARAM(0));
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    let gone = looks();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(looked, "looked at with nothing kept");
+    // A desktop locked tells no place, and nothing is seen.
+    let mut place = POINT::default();
+    // SAFETY: a local to write.
+    if unsafe { GetCursorPos(&mut place) }.is_ok() {
+        assert!(told.is_some() && told_on, "each look says when it was: {told:?}");
+    }
+    assert_eq!(of_another, None, "and in which keeping: none looked in the next");
+    assert_eq!(looks(), gone, "looked at with the view gone");
+}
+
+// …and the reader the app starts is what watches it: the Flutter view of the
+// app's window, from its start till the view goes.
+#[test]
+fn the_reader_the_app_starts_watches_its_view() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    nothing_kept();
+    let looks = || crate::mouse_seen::LOOKS.load(std::sync::atomic::Ordering::Relaxed);
+    let before = looks();
+    let with_no_view = crate::qa_pen_points_start();
+    let view = window.with_a_view();
+    // The app asks till it is told: which window is its own is asked again
+    // after a while alone.
+    let started = came_within(std::time::Duration::from_secs(5), || crate::qa_pen_points_start() == 1);
+    let looked = came_within(std::time::Duration::from_secs(2), || looks() - before >= 3);
+    drop(view);
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    let gone = looks();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(with_no_view, 0);
+    assert!(started && looked, "started {started}, looked at {looked}");
+    assert_eq!(looks(), gone, "looked at with the view gone");
+}
+
+// The receiver sends every move of the cursor, a pen's too, and none of a
+// pen's messages takes any.
+#[test]
+fn a_pen_s_message_lets_go_of_what_the_cursor_did_with_it() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let (x, y, time) = a_place_no_mouse_is_at(&window, -21_000);
+    nothing_kept();
+    crate::mouse_kept::keep_from(crate::mouse_kept::Kept::from((x - 20, y, time), 1_000));
+    crate::mouse_kept::sent(vec![(x, y, time), (x - 10, y, time)], 2, 3_000);
+    crate::points_win::hear(window.0, WM_POINTERUPDATE, WPARAM(0), LPARAM(0));
+    let kept = crate::mouse_kept::hold().as_ref().map(|kept| (kept.moves.len(), kept.newest));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
+    assert_eq!(kept, Some((0, (x, y, time))), "heard, let go of, and kept on from there");
+}
+
+// The embedder asks for WM_MOUSELEAVE at a mouse's move alone: what a pen's
+// message started nothing would end.
+#[test]
+fn a_pen_s_message_starts_no_keeping() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let (x, y, time) = a_place_no_mouse_is_at(&window, -21_000);
+    nothing_kept();
+    crate::mouse_kept::send(Sent::Came { from: (x - 20, y, time), at: 1_000 });
+    crate::mouse_kept::sent(vec![(x, y, time), (x - 20, y, time)], 2, 3_000);
+    crate::points_win::hear(window.0, WM_POINTERUPDATE, WPARAM(0), LPARAM(0));
+    let at_the_pen_s = crate::mouse_kept::is_kept();
+    crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(1), LPARAM(0));
+    let read_at = crate::mouse_kept::read_at();
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
+    assert!(!at_the_pen_s);
+    assert!(read_at.is_some_and(|at| at > 3_000), "kept from the press, what the pen did let go of");
 }
 
 // 🚨A stop of Raw Input lets go of the pen's reports, not of the receiver:
@@ -1485,19 +1704,19 @@ fn a_raw_input_stop_leaves_the_receiver_receiving() {
     let (_driver, _turn) = driver();
     let _raw = super::raw::one_at_a_time();
     let window = AppWindow::show();
-    let reads = || crate::mouse_kept::READS.load(std::sync::atomic::Ordering::Relaxed);
+    let reads = || crate::mouse_seen::LOOKS.load(std::sync::atomic::Ordering::Relaxed);
     let started = crate::qpr_start();
     crate::qpr_stop();
     crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
     let from = reads();
     let read = came_within(std::time::Duration::from_secs(2), || reads() > from);
-    crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     assert_eq!(started, 1, "LIVENESS — Raw Input listened to, and stopped");
     assert!(read, "read after the stop");
 }
 
 #[test]
-fn a_mouse_message_takes_its_moves_from_what_was_kept_while_a_button_is_down() {
+fn a_mouse_message_takes_its_moves_from_what_was_kept() {
     let (_driver, _turn) = driver();
     let window = AppWindow::show();
     // The thread's message clock at now: a message taken off its queue.
@@ -1510,7 +1729,7 @@ fn a_mouse_message_takes_its_moves_from_what_was_kept_while_a_button_is_down() {
     // SAFETY: the time of the last message this thread took.
     let time = unsafe { GetMessageTime() } as u32;
     // A place no mouse is, and no other test's: the OS keeps no history of
-    // it, what is kept since a press there is two moves to it, and no move
+    // it, what is kept since a message there is two moves to it, and no move
     // another test wrote in the same tick of the message clock is told alike.
     let far: i16 = -21_000;
     let mut there = POINT { x: far.into(), y: far.into() };
@@ -1520,12 +1739,12 @@ fn a_mouse_message_takes_its_moves_from_what_was_kept_while_a_button_is_down() {
     kept.hear(&[(there.x, there.y, time), (there.x - 10, there.y, time)], 2, 3_000);
     crate::mouse_kept::keep_from(kept);
     // As the first mouse message of all — nothing written before it, what
-    // the tests before it wrote forgotten: every move kept since the press
-    // is handed on (`handed_on`).
+    // the tests before it wrote forgotten: every move kept is handed on
+    // (`handed_on`).
     crate::points_win::forget_written();
     let word = (far as u16) as isize;
     crate::points_win::mouse(window.0, LPARAM(word | (word << 16)));
-    crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     let at = (f64::from(far), f64::from(far));
     let points = crate::points::book().take(crate::points::Kind::Mouse, at, crate::points_win::now_micros()).expect("the message's");
     let places: Vec<f64> = points.iter().map(|point| point.x).collect();
@@ -1553,10 +1772,7 @@ fn a_mouse_message_hears_what_the_receiver_sent_before_it_in_the_order_read() {
     let mut there = POINT { x: far.into(), y: far.into() };
     // SAFETY: the window shown, and a local.
     let _ = unsafe { ClientToScreen(window.0, &mut there) };
-    // Nothing sent before this test's press: a read already under way ends.
-    crate::mouse_kept::release();
-    std::thread::sleep(std::time::Duration::from_millis(10));
-    crate::mouse_kept::release();
+    nothing_kept();
     crate::mouse_kept::keep_from(crate::mouse_kept::Kept::from((there.x - 20, there.y, time), 1_000));
     let at = |dx: i32| (there.x + dx, there.y, time);
     crate::mouse_kept::sent(vec![at(-10), at(-20)], 2, 2_000);
@@ -1564,7 +1780,7 @@ fn a_mouse_message_hears_what_the_receiver_sent_before_it_in_the_order_read() {
     crate::points_win::forget_written();
     let word = (far as u16) as isize;
     crate::points_win::mouse(window.0, LPARAM(word | (word << 16)));
-    crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     let at = (f64::from(far), f64::from(far));
     let points = crate::points::book().take(crate::points::Kind::Mouse, at, crate::points_win::now_micros()).expect("the message's");
     let places: Vec<f64> = points.iter().map(|point| point.x).collect();

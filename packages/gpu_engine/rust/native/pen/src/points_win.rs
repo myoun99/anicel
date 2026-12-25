@@ -8,7 +8,7 @@
 //! never asks (flutter_window.cc: `GetPointerInfo` alone). A mouse's
 //! `WM_MOUSEMOVE` the same: the moves before it are `GetMouseMovePointsEx`'s,
 //! at most 64, each with its own time in milliseconds — and every one while
-//! a button is down, kept off the UI's thread (mouse_kept.rs).
+//! the mouse is over the view, kept off the UI's thread (mouse_kept.rs).
 //!
 //! Each batch is handed where the embedder hands Flutter the message's
 //! point: the message's screen pixels put in the view (`ScreenToClient`)
@@ -43,7 +43,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-use crate::mouse_kept::{self, Told};
+use crate::mouse_kept::{self, Told, Turn};
+use crate::mouse_seen;
 use crate::points::{Batch, Kind, Lost, Point, a_pixel_apart, book};
 use crate::wintab;
 
@@ -117,6 +118,9 @@ pub(crate) fn start() -> bool {
     };
     // SAFETY: the view lives till WM_NCDESTROY, where the subclass goes.
     let installed = unsafe { SetWindowSubclass(view, Some(heard), SUBCLASS, 0) }.as_bool();
+    if installed {
+        mouse_seen::watch(view);
+    }
     STARTED.store(installed, Ordering::Release);
     installed
 }
@@ -142,9 +146,15 @@ pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
     }
     // SAFETY: asked while the message is handled, as the doc requires.
     let pen = unsafe { GetMessageExtraInfo() }.0 & SIGNATURE == PEN_OR_TOUCH;
-    match mouse_kept::keeping_after(message, w, pen) {
-        Some(true) => mouse_kept::press(message_move(view, l)),
-        Some(false) => mouse_kept::release(),
+    match mouse_kept::told_by(message, w, pen) {
+        Some(Turn::Pressed) => mouse_kept::press(message_move(view, l)),
+        Some(Turn::Followed) => mouse_kept::let_go(),
+        // SAFETY: asked while the message is handled.
+        Some(Turn::Left) => mouse_kept::leave(view, unsafe { GetMessageTime() } as u32),
+        Some(Turn::Gone) => {
+            mouse_seen::unwatch();
+            mouse_kept::release();
+        }
         None => {}
     }
     match message {
@@ -376,11 +386,12 @@ fn since_message(time: u32) -> i64 {
 }
 
 /// A mouse move's points: the moves since the newest written — taken from
-/// what was kept off the UI's thread while a button is down, else from the
-/// OS's 64 (mouse_kept.rs `history_of`) —, the oldest first, each at the
-/// time it was heard where it was kept, else timed back from now by its
-/// milliseconds — and each with the tablet driver's reading of the packet
-/// at its place where a Wintab context is open ([`wintab::readings_at`]).
+/// what was kept off the UI's thread while the mouse is over the view, else
+/// from the OS's 64 (mouse_kept.rs `history_of`) —, the oldest first, each
+/// at the time it was heard where it was kept, else timed back from now by
+/// its milliseconds — and each with the tablet driver's reading of the
+/// packet at its place where a Wintab context is open
+/// ([`wintab::readings_at`]).
 ///
 /// 🚨PAIRED HERE, AT THE MOVE'S OWN POINT: a pen the OS hands over as a
 /// mouse (Windows Ink off) carries no pressure, and the driver's packet the

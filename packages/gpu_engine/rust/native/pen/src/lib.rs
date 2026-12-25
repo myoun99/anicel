@@ -29,6 +29,8 @@ mod hid_axis;
 mod ledger;
 #[cfg(windows)]
 mod mouse_kept;
+#[cfg(windows)]
+mod mouse_seen;
 // And so has the book of the points the OS saw (H56): every platform's
 // reader writes it but Linux's, where each motion is its own event
 // (`linux/runner/my_application.cc` turns GTK's compression off).
@@ -40,7 +42,7 @@ mod report;
 #[cfg(windows)]
 mod raw;
 // 🚨The one thread that receives the pen and the mouse off the UI's
-// (pen-receive-threads-are-one): raw.rs, wintab.rs and mouse_kept.rs hand
+// (pen-receive-threads-are-one): raw.rs, wintab.rs and mouse_seen.rs hand
 // their work to it.
 #[cfg(windows)]
 mod receiver;
