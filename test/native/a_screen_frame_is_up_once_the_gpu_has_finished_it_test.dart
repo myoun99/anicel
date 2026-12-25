@@ -37,6 +37,7 @@ import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/picture_writes.dart';
 import 'package:anicel/src/ui/debug/playhead_trace.dart';
+import 'package:anicel/src/ui/debug/press_trace.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
@@ -120,6 +121,10 @@ void main() {
       final (:screen, :gates, :told) = aScreen();
       final counted = ScreenTexture.upsCounted;
       final behind = ScreenTexture.upsBehindCounted;
+      // Told to the inspector's presses as it is counted (F-748).
+      var toThePresses = 0;
+      PressTrace.pictureSink = () => toThePresses += 1;
+      addTearDown(() => PressTrace.pictureSink = null);
 
       screen.present((_) {});
       expect(ScreenTexture.upsCounted, counted, reason: 'not up yet');
@@ -135,6 +140,7 @@ void main() {
       await pumpEventQueue();
 
       expect(ScreenTexture.upsCounted, counted + 1);
+      expect(toThePresses, 1);
       expect(reported, hasLength(1));
     });
 

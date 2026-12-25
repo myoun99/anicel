@@ -1,7 +1,8 @@
-import 'dart:developer' show Timeline;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/the_longest.dart';
 import '../../core/the_newest_kept.dart';
+import '../../native/pointer_stamps.dart';
 import '../../native/screen_texture.dart' show ScreenTexture;
 
 /// 🔬What the pointer packets the platform hands over cost the thread that
@@ -64,19 +65,28 @@ abstract final class PointerClock {
     ScreenTexture.longestKept,
   );
 
-  /// The longest wait [cameIn] believes: past it, a stamp is on another
-  /// clock than the frames'.
+  /// The longest wait [waited] believes: past it, a stamp is on another
+  /// clock than [pointerStampMicros].
   static const int believableWaitMicros = 60 * Duration.microsecondsPerSecond;
 
+  /// The clock a wait is read by — a test's own where it says one.
+  @visibleForTesting
+  static int Function()? debugNow;
+
+  /// How long ago the platform stamped [stampMicros] on a pointer's event
+  /// ([pointerStampMicros]) — null for a stamp on any other clock, a test's
+  /// that starts at nothing: it reads as before it or past
+  /// [believableWaitMicros].
+  static int? waited(int stampMicros) {
+    final waited = (debugNow ?? pointerStampMicros)() - stampMicros;
+    return waited < 0 || waited > believableWaitMicros ? null : waited;
+  }
+
   /// A packet whose first point the platform stamped at [stampMicros] is
-  /// being dealt with now. The engine stamps a pointer on the clock it
-  /// stamps its frames on, which [Timeline.now] reads (the resampling of
-  /// `GestureBinding` reads the two against each other). A stamp on any
-  /// other clock — a test's, which starts at nothing — reads as before it
-  /// or past [believableWaitMicros], and tells nothing.
+  /// being dealt with now.
   static void cameIn(int stampMicros) {
-    final waited = Timeline.now - stampMicros;
-    if (waited < 0 || waited > believableWaitMicros) {
+    final waited = PointerClock.waited(stampMicros);
+    if (waited == null) {
       return;
     }
     longestWaits.tell(

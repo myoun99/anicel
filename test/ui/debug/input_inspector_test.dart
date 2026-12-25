@@ -6,6 +6,7 @@ import 'package:anicel/src/native/qa_tablet_bridge.dart';
 import 'package:anicel/src/services/input/wintab_pen_service.dart';
 import 'package:anicel/src/ui/debug/debug_window.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart';
+import 'package:anicel/src/ui/debug/press_times.dart';
 
 import '../../helpers/fake_tablet_bridge.dart';
 import '../../helpers/text_finders.dart';
@@ -314,6 +315,14 @@ void main() {
       ))
         text.data!,
     ];
+    // The presses' rows are laid cell by cell, and copied line by line.
+    final cells = PressTimes.widths.length;
+    final head = shown.indexOf(PressTimes.rows().first.first);
+    final rows = [
+      for (var at = 0; at < PressTimes.rows().length; at += 1)
+        shown.skip(head + at * cells).take(cells).join('  '),
+    ];
+    shown.replaceRange(head, head + rows.length * cells, rows);
     expect(InputInspectorPanel.textLines(), shown);
     expect(shown, contains('a probe says'), reason: 'fixture premise');
   });

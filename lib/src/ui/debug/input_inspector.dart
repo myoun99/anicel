@@ -24,6 +24,7 @@ import 'key_trace.dart';
 import 'debug_type.dart';
 import 'how_a_line_lies.dart';
 import 'measurement_mode.dart';
+import 'press_times.dart';
 
 /// The cross-platform INPUT INSPECTOR (pen program, PEN-1).
 ///
@@ -45,7 +46,8 @@ abstract final class InputInspector {
   /// cannot disagree. Tests flip it and MUST tearDown-reset via [reset].
   static final ValueNotifier<bool> visible = MeasurementMode.debugWindow
     ..addListener(_watchKeys)
-    ..addListener(_watchTheOs);
+    ..addListener(_watchTheOs)
+    ..addListener(_watchPresses);
 
   /// 🗣️F-241 (유저 2026-09-29): 「컨트롤 좌우 화살표 … 됏다가 안됏다가
   /// 이상함」 — a key that sometimes does nothing, and not on the X-sheet
@@ -76,9 +78,18 @@ abstract final class InputInspector {
   static void _watchTheOs() => unawaited(
     OsInputTrace.listen(
       on: visible.value,
-      heard: (event) => _put(os, event.slot, event),
+      heard: (event) {
+        _put(os, event.slot, event);
+        if (event.handed case final handed? when visible.value) {
+          PressTimes.handed(handed);
+        }
+      },
     ),
   );
+
+  /// F-748: where each press on a control went ([PressTimes]).
+  static void _watchPresses() =>
+      PressTimes.watch(on: visible.value, changed: _bumpRevision);
 
   static bool _noteKey(KeyEvent event) {
     if (event is! KeyUpEvent) {
@@ -282,6 +293,9 @@ abstract final class InputInspector {
     if (phase == 'down' && event.kind == PointerDeviceKind.touch) {
       touchDownCount += 1;
     }
+    if (event is PointerMoveEvent) {
+      PressTimes.moved(event);
+    }
     _followStroke(event, phase);
   }
 
@@ -386,6 +400,7 @@ abstract final class InputInspector {
   /// Clears the events + peak + counters/notes (the card's ⟲).
   static void clear() {
     events.clear();
+    PressTimes.forget();
     _stroke.clear();
     _lies = null;
     os.clear();
@@ -616,6 +631,7 @@ class InputInspectorPanel extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _presses(),
                       _strip(),
                       ..._comeAndGo(colorScheme),
                     ],
@@ -734,6 +750,29 @@ class InputInspectorPanel extends StatelessWidget {
       _sidecarSaid(service.label, service.latest.value),
   ];
 
+  /// F-748: the newest presses on controls, a pen's beside a finger's, each
+  /// row in its place before it has anything to say ([PressTimes.rows]).
+  Widget _presses() => Column(
+    key: const ValueKey<String>('input-inspector-presses'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final row in PressTimes.rows())
+        Row(
+          children: [
+            for (final (at, cell) in row.indexed)
+              Expanded(
+                flex: PressTimes.widths[at],
+                child: Text(
+                  cell,
+                  textAlign: TextAlign.right,
+                  style: _line.copyWith(color: AppColors.accent),
+                ),
+              ),
+          ],
+        ),
+    ],
+  );
+
   /// PEN-10 diagnosis strip: the touch-down counter (the pen-hover
   /// palm-rejection check) and what the pointer stream lost on its way.
   Widget _strip() => Text(
@@ -850,6 +889,7 @@ class InputInspectorPanel extends StatelessWidget {
   static List<String> textLines() => [
     _titleSaid,
     ..._readoutsSaid(),
+    for (final row in PressTimes.rows()) row.join('  '),
     _stripSaid(),
     for (final said in _comeAndGoSaid()) said.text,
   ];

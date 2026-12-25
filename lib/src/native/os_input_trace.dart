@@ -8,8 +8,9 @@ import 'package:flutter/services.dart';
 /// makes a down of an Android ACTION_DOWN alone and nothing in the app makes
 /// one, so the question is what the OS sent. 관제 2026-11-25: the line's
 /// place is every platform's — the runner that speaks fills it (Android's,
-/// `OsInput.kt`), the others keep it saying `-` — and the keys go beside it
-/// (a lift of F the app never heard).
+/// `OsInput.kt`; iOS's, `OsInputWire` in AppDelegate.swift, of a touch and
+/// its lift alone), the others keep it saying `-` — and the keys go beside
+/// it (a lift of F the app never heard).
 ///
 /// The runner is told on [channel] whether to speak (`watch`, true or
 /// false) — and says each event back on it (`heard`). ⛔Not an event
@@ -21,7 +22,9 @@ import 'package:flutter/services.dart';
 /// clock the engine stamps that platform's events by, and the rest as the
 /// OS gives them — a pen's `tool`, `pressure` and the device's `least` and
 /// `most` of it, `buttons`, `flags`, `source`, `x`, `y`; a key's `key`,
-/// `repeat`, `scan`, `flags`, `meta`, `device`, `source`.
+/// `repeat`, `scan`, `flags`, `meta`, `device`, `source`. A pen's may say
+/// too when the OS `stamp`ed it and when the app was `handed` it, in
+/// microseconds on that clock ([OsHanded]).
 abstract final class OsInputTrace {
   static const MethodChannel channel = MethodChannel('anicel/os_input');
 
@@ -51,8 +54,19 @@ abstract final class OsInputTrace {
 }
 
 /// One event the OS said: which stream, the slot it keeps — one for each
-/// tool or key and action, the latest of it — and its line.
-typedef OsInputEvent = ({String stream, String slot, String line});
+/// tool or key and action, the latest of it — its line, and how long the OS
+/// kept it from the app, where the runner says.
+typedef OsInputEvent = ({
+  String stream,
+  String slot,
+  String line,
+  OsHanded? handed,
+});
+
+/// A touch or a lift the OS stamped [stamp] — the stamp the engine gives
+/// the app's own event of it — and handed the app [waited] after, both in
+/// microseconds.
+typedef OsHanded = ({int stamp, int waited});
 
 extension on Map<Object?, Object?> {
   String hex(String name) => switch (this[name]) {
@@ -84,6 +98,13 @@ OsInputEvent? osInputEventOf(Object? message) {
             ' flags=${message.hex('flags')}'
             ' src=${message.hex('source')}'
             ' (${_whole(message['x'])},${_whole(message['y'])})',
+        handed: switch ((message['stamp'], message['handed'])) {
+          (final int stamp, final int handed) => (
+            stamp: stamp,
+            waited: handed - stamp,
+          ),
+          _ => null,
+        },
       );
     case 'key':
       final who = '${message.said('key')} ${message.said('action')}';
@@ -97,6 +118,7 @@ OsInputEvent? osInputEventOf(Object? message) {
             ' meta=${message.hex('meta')}'
             ' dev=${message.said('device')}'
             ' src=${message.hex('source')}',
+        handed: null,
       );
   }
   return null;

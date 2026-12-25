@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../debug/press_trace.dart';
 import '../widgets/axis_bar_gesture.dart';
 import 'value_control_pointers.dart';
 
@@ -419,9 +420,17 @@ mixin PressClaim on RenderBox {
       return;
     }
     _mine[event.pointer] = event.position;
+    PressTrace.said(PressWord.took, event);
     if (_fireOn == PressFire.down) {
       _beforeFire?.call();
-      onPress?.call();
+      _act(event);
+    }
+  }
+
+  void _act(PointerEvent event) {
+    if (onPress case final act?) {
+      act();
+      PressTrace.said(PressWord.acted, event);
     }
   }
 
@@ -445,6 +454,7 @@ mixin PressClaim on RenderBox {
     if (_mine.remove(event.pointer) == null) {
       return;
     }
+    PressTrace.said(PressWord.lifted, event);
     // 🚨A PRESS SOMETHING TURNED INTO A DRAG VERB IS NOT A CLICK (H24,
     // 2026-09-15). The canvas takes the strong claim on the pointers it
     // makes into its own gestures — a pan, a pinch, a flip — and a claimed
@@ -458,7 +468,7 @@ mixin PressClaim on RenderBox {
     if (_fireOn != PressFire.down &&
         _releasedInside(event.position) &&
         !valueControlOwnsPointer(event.pointer)) {
-      onPress?.call();
+      _act(event);
     }
   }
 

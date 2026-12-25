@@ -48,6 +48,9 @@ import UniformTypeIdentifiers
   /// channel's sake.
   private var osClipboard: OsClipboardWire?
 
+  /// What UIKit handed the app's view, for the input inspector.
+  private(set) var osInput: OsInputWire?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -168,6 +171,9 @@ import UniformTypeIdentifiers
     let clipboardRegistrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "AnicelOsClipboard")
     osClipboard = OsClipboardWire(messenger: clipboardRegistrar!.messenger())
+    let inputRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "AnicelOsInput")
+    osInput = OsInputWire(messenger: inputRegistrar!.messenger())
     // I-103-Q1: the battery the top strip shows — the one question
     // DeviceBattery asks every platform.
     let batteryRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "AnicelBattery")
@@ -1025,6 +1031,64 @@ final class OsClipboardWire: NSObject {
   }
 }
 
+/// What UIKit handed the app's view, as UIKit stamped it, for the input
+/// inspector's OS lines and its presses (lib/src/native/os_input_trace.dart
+/// says the message): each touch and each lift, and when the view was
+/// handed it.
+///
+/// 🗣️F-748 (유저 2026-12-25): the canvas's zoom buttons answer the Pencil
+/// late on the iPad and a finger at once. A press acts at its lift, and
+/// UIKit may keep a lift from a view for as long as a gesture recognizer on
+/// it is undecided — so whether it was late before the app had it is the
+/// first thing to know, and nothing past this place can say.
+///
+/// Said only while the inspector watches ("watch", true or false): unwatched
+/// a touch costs one test.
+///
+/// UNVERIFIED-ON-DEVICE like the rest of this file.
+@MainActor
+final class OsInputWire {
+  private let channel: FlutterMethodChannel
+  private var watched = false
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(
+      name: "anicel/os_input", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "watch" {
+        self?.watched = call.arguments as? Bool == true
+        result(nil)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// `touches` came to [view] now, for `action`.
+  func say(_ touches: Set<UITouch>, _ action: String, in view: UIView?) {
+    guard watched else { return }
+    let handed = ProcessInfo.processInfo.systemUptime
+    for touch in touches {
+      let place = touch.location(in: view)
+      let event: [String: Any] = [
+        "stream": "pen",
+        "tool": touch.type == .pencil ? "pencil" : "finger",
+        "action": action,
+        "pressure": Double(touch.force),
+        "least": 0.0,
+        "most": Double(touch.maximumPossibleForce),
+        "t": Int64(touch.timestamp * 1000),
+        // As the engine stamps the app's own event of it.
+        "stamp": Int64(touch.timestamp * 1_000_000),
+        "handed": Int64(handed * 1_000_000),
+        "x": Double(place.x),
+        "y": Double(place.y),
+      ]
+      channel.invokeMethod("heard", arguments: event)
+    }
+  }
+}
+
 /// The app's Flutter view controller, subclassed for what UIKit asks a view
 /// controller alone: the home indicator, the screen's edges, the touches as
 /// they land — and what the Pencil may write in.
@@ -1176,7 +1240,13 @@ class AnicelViewController: FlutterViewController {
     }
   }
 
+  private func sayToTheInspector(_ touches: Set<UITouch>, _ action: String) {
+    (UIApplication.shared.delegate as? AppDelegate)?.osInput?
+      .say(touches, action, in: viewIfLoaded)
+  }
+
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    sayToTheInspector(touches, "DOWN")
     noteToPenLedger(touches, event)
     super.touchesBegan(touches, with: event)
   }
@@ -1187,11 +1257,13 @@ class AnicelViewController: FlutterViewController {
   }
 
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    sayToTheInspector(touches, "UP")
     noteToPenLedger(touches, event)
     super.touchesEnded(touches, with: event)
   }
 
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+    sayToTheInspector(touches, "CANCEL")
     noteToPenLedger(touches, event)
     super.touchesCancelled(touches, with: event)
   }

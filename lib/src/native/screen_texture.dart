@@ -18,6 +18,7 @@ import '../core/the_longest.dart';
 import '../core/the_newest_kept.dart';
 import '../core/ui_work_clock.dart';
 import '../ui/debug/playhead_trace.dart' show PlayheadTrace;
+import '../ui/debug/press_trace.dart' show PressTrace;
 import 'beneath_the_window.dart';
 import 'kept_on_its_engine.dart';
 import 'out_of_flutters_hands.dart';
@@ -268,6 +269,7 @@ sealed class ScreenTexture with _DrawsAhead {
 
   static void _wentUp(ScreenUp up, String Function() submits) {
     StrokeByTheSpan.did(StrokeDid.up);
+    PressTrace.pictureWentUp();
     _upsCounted += 1;
     keepTheNewest(_upMicros, up, upsKept);
     longestUps.tell(
