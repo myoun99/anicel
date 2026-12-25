@@ -6,9 +6,9 @@
 
 use super::{
     Decoded, Sounds, Span, TempFile, between_junk, decode, expect_stream_of, expect_the_same_sound, expect_window_of,
-    framed, noise, read_through_in_pieces, stream_in_pieces,
+    fixture, framed, noise, read_through_in_pieces, stream_in_pieces,
 };
-use crate::FORMAT_MOVIE_PCM;
+use crate::{FORMAT_AAC, FORMAT_MOVIE_PCM};
 
 /// How a writer stores a movie's sound: the description's type, its
 /// version and the bits it says, the bytes of a sample, and where an `enda`
@@ -438,6 +438,35 @@ fn a_sound_later_than_its_pictures_comes_after_as_much_silence() {
     expect_the_same_sound("no pictures", &alone, &sound);
     let (_, unsaid) = read("a clock not said", Layout { edits, movie_scale: 0, ..reel });
     expect_the_same_sound("a clock not said", &unsaid, &sound);
+}
+
+/// The same of a movie as a camera makes one, H.264 and AAC: the test movie,
+/// its box after its data, told that its sound comes in half a second late.
+#[test]
+fn an_aac_sound_later_than_its_pictures_comes_after_as_much_silence() {
+    let path = fixture("tone_with_video.mp4");
+    let whole = decode(&Span::whole(&path), 0, -1);
+    assert_eq!((whole.format, whole.rate), (FORMAT_AAC, 44_100));
+    let mut bytes = std::fs::read(&path).expect("the test movie");
+    let after = |bytes: &[u8], from: usize, kind: &[u8; 4]| {
+        from + bytes[from..].windows(4).position(|four| four == kind).expect("the box") - 4
+    };
+    let moov = after(&bytes, 0, b"moov");
+    let pictures = after(&bytes, moov, b"trak");
+    let sound = after(&bytes, pictures + 8, b"trak");
+    let soun = after(&bytes, sound, b"soun");
+    assert!(soun < after(&bytes, sound, b"stbl"), "the second track is the sound's");
+    // The movie's clock is 44,100 as its sound's is.
+    let list = [&be32(&[2, 22_050, u32::MAX, 0x0001_0000])[..], &be32(&[0, 0, 0x0001_0000])].concat();
+    let edts = atom(b"edts", &full(b"elst", &list));
+    for held in [moov, sound] {
+        let size = u32::from_be_bytes(bytes[held..held + 4].try_into().expect("4 bytes")) + edts.len() as u32;
+        bytes[held..held + 4].copy_from_slice(&size.to_be_bytes());
+    }
+    bytes.splice(sound + 8..sound + 8, edts);
+    let late = TempFile::new("late.mp4", &bytes);
+    let samples = [vec![0.0; 22_050 * whole.channels as usize], whole.samples.clone()].concat();
+    expect_the_same_sound("late", &decode(&Span::whole(late.path()), 0, -1), &Decoded { samples, ..whole });
 }
 
 #[test]
