@@ -241,14 +241,11 @@ void main() {
 
     test('a fill at a share of its effect opacity is the two pictures '
         'crossfaded, each by what it leaves of the alpha', () {
-      final half = fx(EffectKind.fill, {
+      final shared = fx(EffectKind.fill, {
         'fillColor': ink + 0.0,
         'fillOpacity': 50,
+        'effectOpacity': 40,
       });
-      final shared = ResolvedLayerEffect(
-        kind: EffectKind.fill,
-        values: [...half.values, 40],
-      );
       // 0.6 of the picture as it was over 0.4 of one half as there: 0.8
       // there, a quarter of it the fill's.
       expect(through([shared], 0, 200, 100), [8, 154, 91, 72]);
@@ -276,16 +273,12 @@ void main() {
   // (color_change_test), and the engine's on this one
   // (the_engine_changes_a_colour_as_the_eyedropper_reads_it_test).
   group('Change Color and Change to Color', () {
-    ResolvedLayerEffect turned({double degrees = 120, double? share}) {
-      final all = fx(EffectKind.changeColor, {
-        'colorToChange': 0xFFFF0000 + 0.0,
-        'hueTransform': degrees,
-      });
-      return ResolvedLayerEffect(
-        kind: all.kind,
-        values: [...all.values, ?share],
-      );
-    }
+    ResolvedLayerEffect turned({double degrees = 120, double? share}) =>
+        fx(EffectKind.changeColor, {
+          'colorToChange': 0xFFFF0000 + 0.0,
+          'hueTransform': degrees,
+          'effectOpacity': ?share,
+        });
 
     ({double red, double green, double blue, int alpha}) through(
       List<ResolvedLayerEffect> chain,
@@ -772,13 +765,8 @@ void main() {
   });
 
   group('Glow', () {
-    ResolvedLayerEffect glow(Map<String, double> lanes, {double? share}) {
-      final all = fx(EffectKind.glow, lanes);
-      return ResolvedLayerEffect(
-        kind: all.kind,
-        values: [...all.values, ?share],
-      );
-    }
+    ResolvedLayerEffect glow(Map<String, double> lanes, {double? share}) =>
+        fx(EffectKind.glow, {...lanes, 'effectOpacity': ?share});
 
     test('is its bright part, that blurred, and the light laid with the '
         'picture its first was handed', () {
@@ -851,14 +839,10 @@ void main() {
       Map<String, double> lanes, {
       Map<String, CanvasPoint?> points = const {},
       double? share,
-    }) {
-      final all = fx(EffectKind.gradientRamp, lanes);
-      return ResolvedLayerEffect(
-        kind: all.kind,
-        values: [...all.values, ?share],
-        points: points,
-      );
-    }
+    }) => fx(EffectKind.gradientRamp, {
+      ...lanes,
+      'effectOpacity': ?share,
+    }, points: points);
 
     // A paper that does not begin where the chain's pixels do.
     const paper = ui.Rect.fromLTWH(10, 20, 200, 100);
@@ -966,14 +950,11 @@ void main() {
       Map<String, double> lanes, {
       int? frame,
       double? share,
-    }) {
-      final all = fx(EffectKind.noise, {'noiseAmount': 40, ...lanes});
-      return ResolvedLayerEffect(
-        kind: all.kind,
-        values: [...all.values, ?share],
-        frame: frame,
-      );
-    }
+    }) => fx(EffectKind.noise, {
+      'noiseAmount': 40,
+      ...lanes,
+      'effectOpacity': ?share,
+    }, frame: frame);
 
     List<int> wordsOf(ResolvedLayerEffect of) =>
         (paintedEffectsOf([of]).first as PaintedNoise).noise.words;
@@ -1013,13 +994,8 @@ void main() {
   });
 
   group('Drop Shadow', () {
-    ResolvedLayerEffect shadow(Map<String, double> lanes, {double? share}) {
-      final all = fx(EffectKind.dropShadow, lanes);
-      return ResolvedLayerEffect(
-        kind: all.kind,
-        values: [...all.values, ?share],
-      );
-    }
+    ResolvedLayerEffect shadow(Map<String, double> lanes, {double? share}) =>
+        fx(EffectKind.dropShadow, {...lanes, 'effectOpacity': ?share});
 
     test('is what the picture casts, that blurred, and the picture its '
         'first was handed over it', () {
@@ -1127,13 +1103,10 @@ void main() {
   });
 
   group('Simple Choker', () {
-    ResolvedLayerEffect choker(double matte, {double? share}) {
-      final all = fx(EffectKind.simpleChoker, {'chokeMatte': matte});
-      return ResolvedLayerEffect(
-        kind: all.kind,
-        values: [...all.values, ?share],
-      );
-    }
+    ResolvedLayerEffect choker(double matte, {double? share}) => fx(
+      EffectKind.simpleChoker,
+      {'chokeMatte': matte, 'effectOpacity': ?share},
+    );
 
     test('is the picture blurred, and what that makes of it — mixed, at a '
         'share, with what the blur was handed', () {

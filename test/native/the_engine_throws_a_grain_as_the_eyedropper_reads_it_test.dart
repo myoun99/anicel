@@ -65,12 +65,10 @@ void main() {
         },
       );
       for (final share in [100.0, 40.0]) {
-        final of = fx(EffectKind.noise, lanes);
-        final effect = ResolvedLayerEffect(
-          kind: of.kind,
-          values: [...of.values, share],
-          frame: frame,
-        );
+        final effect = fx(EffectKind.noise, {
+          ...lanes,
+          'effectOpacity': share,
+        }, frame: frame);
         final laid = await aRowLaidOnTheEngine(composite, letters, cel, [
           effect,
         ]);

@@ -133,8 +133,8 @@ void main() {
     ],
   );
 
-  ResolvedLayerEffect blur(double radius) =>
-      fx(EffectKind.blur, {'blurriness': radius});
+  ResolvedLayerEffect blur(double radius, {double? share}) =>
+      fx(EffectKind.blur, {'blurriness': radius, 'effectOpacity': ?share});
 
   group('what it reads', () {
     final one = cel(const [(1, 1)]);
@@ -538,10 +538,7 @@ void main() {
       'one between colours, half of it laid',
       [
         fx(EffectKind.brightnessContrast, {'brightness': 30}),
-        ResolvedLayerEffect(
-          kind: EffectKind.blur,
-          values: [...blur(40).values, 50],
-        ),
+        blur(40, share: 50),
         fx(EffectKind.changeToColor, const {}),
       ],
     ),
