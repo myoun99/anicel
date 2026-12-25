@@ -95,6 +95,7 @@ void main() {
     await tester.pump();
     AppGpu.settings.value = const AppGpuSettings(
       pluginShare: FxPluginShare.tenMillion,
+      beneathTheWindow: true,
     );
     await tester.pump();
     final button = find.byKey(

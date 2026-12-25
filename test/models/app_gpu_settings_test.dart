@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/services/persistence/app_gpu_settings_store.dart';
@@ -31,9 +32,27 @@ void main() {
     }
   });
 
-  test('strokes are seen beneath the window till that is turned off: kept as '
-      'thrown, and on by any other word', () {
-    expect(const AppGpuSettings().beneathTheWindow, isTrue);
+  test('strokes are seen beneath the window on Windows till that is turned '
+      'off, and elsewhere once it is turned on', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final platform in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(
+        const AppGpuSettings().beneathTheWindow,
+        platform == TargetPlatform.windows,
+        reason: '$platform',
+      );
+      for (final thrown in [true, false]) {
+        expect(
+          AppGpuSettings(beneathTheWindow: thrown).beneathTheWindow,
+          thrown,
+          reason: '$platform',
+        );
+      }
+    }
+  });
+
+  test('whether they are is kept as thrown, and any other word is none', () {
     for (final thrown in [true, false]) {
       final settings = AppGpuSettings(beneathTheWindow: thrown);
       expect(settings.beneathTheWindow, thrown);
@@ -82,7 +101,6 @@ void main() {
       'beneathTheWindow': false,
     });
     expect(written, chosen);
-    expect(written.beneathTheWindow, isTrue);
   });
 
   test('a share this build does not know reads as the standard', () {

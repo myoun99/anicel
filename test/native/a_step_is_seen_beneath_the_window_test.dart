@@ -1322,7 +1322,7 @@ void main() {
       await tester.pump();
       expect(seen, hasLength(1));
       expect(together.seenBeneath, isTrue);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('🚨turned off, a step goes up in the app\'s own frames and no '
         'screen is opened — turned on, the next is seen beneath, and off '
