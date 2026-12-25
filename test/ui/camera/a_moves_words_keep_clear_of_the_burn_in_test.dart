@@ -39,28 +39,36 @@ void main() {
 
   const last = 6;
 
-  /// A cut whose camera goes [by] from frame 0 to frame [last], closing in
-  /// to [scale].
-  EditorSessionManager moving(Offset by, {double scale = 1}) {
+  /// A cut whose camera starts from where it stands at frame 0, and is at
+  /// each of [keys] by its frame: so far [by] from there, closed in to
+  /// `scale`.
+  EditorSessionManager keyed(Map<int, ({Offset by, double scale})> keys) {
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
     final camera = s.camera;
     s.selectFrameIndex(0);
     final start = camera.cameraPoseAtCurrentFrame;
     camera.setCameraKeyframeAtCurrentFrame(start);
-    s.selectFrameIndex(last);
-    camera.setCameraKeyframeAtCurrentFrame(
-      start.copyWith(
-        center: CanvasPoint(
-          x: start.center.x + by.dx,
-          y: start.center.y + by.dy,
+    for (final MapEntry(key: frame, value: (:by, :scale)) in keys.entries) {
+      s.selectFrameIndex(frame);
+      camera.setCameraKeyframeAtCurrentFrame(
+        start.copyWith(
+          center: CanvasPoint(
+            x: start.center.x + by.dx,
+            y: start.center.y + by.dy,
+          ),
+          scale: scale,
         ),
-        scale: scale,
-      ),
-    );
+      );
+    }
     s.selectFrameIndex(0);
     return s;
   }
+
+  /// A cut whose camera goes [by] from frame 0 to frame [last], closing in
+  /// to [scale].
+  EditorSessionManager moving(Offset by, {double scale = 1}) =>
+      keyed({last: (by: by, scale: scale)});
 
   void press(EditorSessionManager s) => s.laneVerbs.toggleLaneGroupEnabled(
     trackTransformLaneCarrierId(s.activeTrack.id),
@@ -81,6 +89,59 @@ void main() {
         Offset(corner.x, corner.y),
     ];
   }
+
+  Future<void> show(WidgetTester tester, EditorSessionManager s) async {
+    tester.view.physicalSize = const Size(2800, 1900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final brushTool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
+    final cameraView = ValueNotifier<bool>(true);
+    final cameraDim = ValueNotifier<double>(0.5);
+    addTearDown(brushTool.dispose);
+    addTearDown(cameraView.dispose);
+    addTearDown(cameraDim.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EditorCanvasArea(
+            session: s,
+            brushToolState: brushTool,
+            cameraViewEnabled: cameraView,
+            cameraDimOpacity: cameraDim,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  /// What is written [text] over the canvas, on the screen.
+  List<SheetWords> written(WidgetTester tester, String text) => [
+    for (final mark in cameraPathDrawn(tester).marks)
+      if (mark is SheetWords && mark.text == text) mark,
+  ];
+
+  /// [corners] of the canvas, on the screen.
+  List<Offset> onTheScreen(WidgetTester tester, Iterable<Offset> corners) {
+    final viewport = tester
+        .widget<CameraPathOverlay>(find.byType(CameraPathOverlay))
+        .viewport;
+    return [
+      for (final corner in corners)
+        viewport.canvasToViewportOffset(CanvasPoint(x: corner.dx, y: corner.dy)),
+    ];
+  }
+
+  /// Whether the burn-in of the picture of frame [frame] lies over [words].
+  bool isHiddenAt(
+    WidgetTester tester,
+    EditorSessionManager s,
+    SheetWords words,
+    int frame,
+  ) => convexIntersection(
+    moveWordsWritten(words),
+    onTheScreen(tester, burnInAt(s, frame)),
+  ).isNotEmpty;
 
   test('where the burn-in stands in the shot, the camera carries it through '
       'every frame of the cut', () {
@@ -112,65 +173,68 @@ void main() {
 
   testWidgets('🎯the words of a move stand clear of the burn-in at every '
       'frame, and go back where they stood once it is off', (tester) async {
-    tester.view.physicalSize = const Size(2800, 1900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final brushTool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
-    final cameraView = ValueNotifier<bool>(true);
-    final cameraDim = ValueNotifier<double>(0.5);
-    addTearDown(brushTool.dispose);
-    addTearDown(cameraView.dispose);
-    addTearDown(cameraDim.dispose);
     // Far to the right: the middle of the top left corner's trail is where
     // the burn-in was as the camera set out.
     final s = moving(const Offset(3200, 120));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: EditorCanvasArea(
-            session: s,
-            brushToolState: brushTool,
-            cameraViewEnabled: cameraView,
-            cameraDimOpacity: cameraDim,
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    /// What is written of the move, on the screen.
-    SheetWords words() => cameraPathDrawn(tester).marks
-        .whereType<SheetWords>()
-        .where((mark) => mark.text == 'PAN')
-        .single;
-
-    /// The frames whose burn-in lies over the words.
-    List<int> coveredAt() {
-      final viewport = tester
-          .widget<CameraPathOverlay>(find.byType(CameraPathOverlay))
-          .viewport;
-      return [
-        for (var frame = 0; frame <= last; frame += 1)
-          if (convexIntersection(moveWordsWritten(words()), [
-            for (final corner in burnInAt(s, frame))
-              viewport.canvasToViewportOffset(
-                CanvasPoint(x: corner.dx, y: corner.dy),
-              ),
-          ]).isNotEmpty)
-            frame,
-      ];
-    }
+    await show(tester, s);
+    SheetWords words() => written(tester, 'PAN').single;
 
     final alone = words();
     expect(alone.argb, cameraBetweenArgb);
     press(s);
     await tester.pump();
-    expect(coveredAt(), isEmpty);
+    expect(
+      [
+        for (var frame = 0; frame <= last; frame += 1)
+          if (isHiddenAt(tester, s, words(), frame)) frame,
+      ],
+      isEmpty,
+    );
     expect(words(), isNot(alone), reason: '⛔premise: it was in their way');
 
     press(s);
     await tester.pump();
     expect(words(), alone);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+  });
+
+  // 🔬검증/서피스 (2026-12-26): the second T.U stood over the picture's top
+  // edge, in no picture exported.
+  testWidgets('🎯where the burn-in sweeps the whole of a move\'s trail — a zoom '
+      'into the top left corner — some frame has its words to be read '
+      'still', (tester) async {
+    const far = 20;
+    final s = keyed({
+      9: (by: const Offset(-960, -540) * 0.24, scale: 0.76),
+      far: (by: const Offset(-960, -540) * 0.465, scale: 0.535),
+    });
+    await show(tester, s);
+    press(s);
+    await tester.pump();
+    final words = written(tester, 'T.U');
+    expect(words, hasLength(2));
+    final path = CameraPath.of(
+      s.requireActiveCut,
+      s.camera.cameraFrameSize,
+    )!;
+    for (final (index, written) in words.indexed) {
+      expect(
+        [
+          for (var frame = 0; frame <= far; frame += 1)
+            if (!isHiddenAt(tester, s, written, frame) &&
+                moveWordsWritten(written).every(
+                  (corner) => convexContains(
+                    onTheScreen(tester, path.frameAt(frame)),
+                    corner,
+                  ),
+                ))
+              frame,
+        ],
+        isNotEmpty,
+        reason: 'move $index',
+      );
+    }
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
   });

@@ -305,8 +305,9 @@ class CameraPath {
 /// words its points' labels keep clear of ([cameraCrossLabel]), and [worn]
 /// what the camera's picture has written over it at every frame — a cut's
 /// burn-in, as its corners in shares of the camera's frame — which its
-/// moves' words keep clear of wherever the camera carries it: at the one
-/// place it has under the playhead alone, they would jump as the film plays.
+/// moves' words keep clear of wherever the camera carries it, as far as
+/// their trail has room: at the one place it has under the playhead alone,
+/// they would jump as the film plays.
 Iterable<SheetMark> cameraPathMarks(
   CameraPath path, {
   required Offset Function(Offset point) place,

@@ -48,8 +48,9 @@ typedef CameraMovesTold = ({
 });
 
 /// What a picture already holds where a camera's moves are told: the marks
-/// [drawn] of the camera's work ([cameraWorkMarks]), and the corners of
-/// each place taken by what is [worn] over it.
+/// [drawn] of the camera's work ([cameraWorkMarks]), and the corners of the
+/// place taken by what is [worn] over it at each point of the trails — none
+/// where nothing is.
 typedef CameraMovesAmong = ({
   Iterable<SheetMark> drawn,
   Iterable<List<Offset>> worn,
@@ -333,7 +334,7 @@ typedef _Placed = ({List<Offset> box, Rect bounds});
 class _Drawn {
   _Drawn(CameraMovesAmong among, List<List<Offset>> trails)
     : _worn = [for (final box in among.worn) _placed(box)],
-      _frames = [
+      _film = [
         if (trails.isNotEmpty)
           for (var at = 0; at < trails.first.length; at += 1)
             _placed([for (final trail in trails) trail[at]]),
@@ -344,38 +345,65 @@ class _Drawn {
       ];
 
   /// The camera's frame at every point of its trails.
-  final List<_Placed> _frames;
+  final List<_Placed> _film;
 
   /// The boxes written on.
   final List<List<Offset>> words;
 
-  /// The places taken by what is worn over the picture.
+  /// The place taken by what is worn over the picture at each of [_film].
   final List<_Placed> _worn;
 
   static _Placed _placed(List<Offset> box) =>
       (box: box, bounds: pointsBounds(box));
 
-  /// What words over [box] cover, the worst first: other words, what is
-  /// worn over the picture, and as much of a place no frame of the film shows
-  /// as they reach into. ↩️And the frames' sides, which kept the words off
-  /// the middle of their trail.
+  /// What is wrong with words over [box], the worst first: they cover other
+  /// words, no frame of the film has them to be read, as much of them as no
+  /// frame shows, and what is worn over the picture hides them for a time
+  /// ([_hiddenAway]). ↩️And the frames' sides, which kept the words off the
+  /// middle of their trail.
   double costOf(List<Offset> box) =>
-      1e6 * words.where((other) => _meet(box, other)).length +
-      (_isWornOver(box) ? 1e5 : 0) +
-      box.where((corner) => !_isShown(corner)).length;
+      1e12 * words.where((other) => _meet(box, other)).length +
+      1e8 * box.where((corner) => !_isShown(corner)).length +
+      _hiddenAway(box);
 
-  bool _isWornOver(List<Offset> box) {
+  /// How much of the film has words over [box] hidden by what is worn over
+  /// the picture: 0 for none of it, 1 where they are read in as many frames
+  /// at least, 2 in fewer. Read in none, they stand better off the film,
+  /// where the canvas has them to be read.
+  ///
+  /// 🔬검증/서피스 (2026-12-26): what the camera carries over the picture
+  /// sweeps the whole of a trail in a zoom into the top left corner. A place
+  /// it ever passed was worse than one off the film, and words stood there,
+  /// in no picture exported.
+  ///
+  /// ⚠️Mine: by halves, not by the frame — the fewest frames hide words at
+  /// the end of their trail, half over the next.
+  double _hiddenAway(List<Offset> box) {
     final bounds = pointsBounds(box);
-    return _worn.any(
-      (worn) => worn.bounds.overlaps(bounds) && _meet(box, worn.box),
-    );
+    var hidden = 0;
+    var read = 0;
+    for (final (at, worn) in _worn.indexed) {
+      if (worn.bounds.overlaps(bounds) && _meet(box, worn.box)) {
+        hidden += 1;
+      } else if (box.every((corner) => _shows(_film[at], corner))) {
+        read += 1;
+      }
+    }
+    if (hidden == 0) {
+      return 0;
+    }
+    return read == 0
+        ? 1e10
+        : hidden <= read
+        ? 1
+        : 2;
   }
 
   /// Whether a frame of the film shows [point].
-  bool _isShown(Offset point) => _frames.any(
-    (frame) =>
-        frame.bounds.contains(point) && convexContains(frame.box, point),
-  );
+  bool _isShown(Offset point) => _film.any((frame) => _shows(frame, point));
+
+  static bool _shows(_Placed frame, Offset point) =>
+      frame.bounds.contains(point) && convexContains(frame.box, point);
 
   static bool _meet(List<Offset> one, List<Offset> other) =>
       convexIntersection(one, other).isNotEmpty;

@@ -40,6 +40,13 @@ void main() {
     for (final corner in corners) [for (final at in walk) corner + at],
   ];
 
+  List<Offset> cornersOf(Rect rect) => [
+    rect.topLeft,
+    rect.topRight,
+    rect.bottomRight,
+    rect.bottomLeft,
+  ];
+
   /// The frame at [at], as a surface draws it.
   SheetStroke frameAt(Offset at) => SheetStroke(
     SheetPaintLayer.picture,
@@ -50,12 +57,13 @@ void main() {
   );
 
   /// What is written along [walk], one move from its first point to its
-  /// last called [called], over the frames at its ends and [drawn].
+  /// last called [called], over the frames at its ends and [drawn], and under
+  /// what is [worn] over the picture of a camera that stands at each.
   List<SheetMark> along(
     List<Offset> walk, {
     List<String> called = const ['T.U'],
     List<SheetMark> drawn = const [],
-    List<List<Offset>> worn = const [],
+    Rect Function(Offset at)? worn,
   }) {
     final over = (from: 0, to: walk.length - 1);
     final trails = trailsAlong(walk);
@@ -78,7 +86,10 @@ void main() {
           frameAt(walk.last),
           ...drawn,
         ],
-        worn: worn,
+        worn: [
+          if (worn != null)
+            for (final at in walk) cornersOf(worn(at)),
+        ],
       ),
       sizes: sizes,
       layer: SheetPaintLayer.picture,
@@ -109,13 +120,6 @@ void main() {
     final box = boxOf(words);
     return (box[0] + box[2]) / 2;
   }
-
-  List<Offset> cornersOf(Rect rect) => [
-    rect.topLeft,
-    rect.topRight,
-    rect.bottomRight,
-    rect.bottomLeft,
-  ];
 
   /// Words over the whole of [slot].
   SheetWords writtenOver(Rect slot) => SheetWords(
@@ -420,9 +424,7 @@ void main() {
     test('keep off what is worn over the picture wherever the camera takes '
         'it', () {
       final first = wordsIn(along(right)).single;
-      final moved = wordsIn(
-        along(right, worn: [cornersOf(first.slot)]),
-      ).single;
+      final moved = wordsIn(along(right, worn: (_) => first.slot)).single;
       expect(convexIntersection(boxOf(first), moveWordsWritten(moved)), isEmpty);
       expect(moved.slot.top, first.slot.top, reason: 'by the same trail');
       // …and are on it before they are on other words.
@@ -430,7 +432,7 @@ void main() {
         along(
           right,
           drawn: [writtenOver(const Rect.fromLTRB(110, -500, 900, 700))],
-          worn: [cornersOf(const Rect.fromLTRB(-500, -500, 110, 700))],
+          worn: (_) => const Rect.fromLTRB(-500, -500, 110, 700),
         ),
       ).single;
       expect(moveWordsWritten(onOne).every((at) => at.dx < 110), isTrue);
@@ -441,9 +443,55 @@ void main() {
       final first = wordsIn(along(uphill)).single;
       // Within what they lie within, clear of them: they run aslant.
       final corner = pointsBounds(moveWordsWritten(first)).topLeft;
-      final beside = cornersOf(corner & const Size(8, 8));
-      expect(convexIntersection(beside, moveWordsWritten(first)), isEmpty);
-      expect(wordsIn(along(uphill, worn: [beside])).single, first);
+      final beside = corner & const Size(8, 8);
+      expect(
+        convexIntersection(cornersOf(beside), moveWordsWritten(first)),
+        isEmpty,
+      );
+      expect(wordsIn(along(uphill, worn: (_) => beside)).single, first);
+    });
+
+    group('where what the camera carries over the picture sweeps the whole of '
+        'the trail', () {
+      // Too near the frame's left for words to stand before it, so none by
+      // [right] are read but after it has gone by.
+      Rect carried(Offset at) => const Rect.fromLTRB(20, 0, 110, 40).shift(at);
+
+      test('🎯they stand in the film still, where some frame has them to be '
+          'read', () {
+        final under = wordsIn(along(right, worn: carried)).single;
+        expect(under.slot.top, closeTo(sizes.labelInset, 1e-9));
+        // At the middle, 120, they are under it from the first.
+        expect(middleOf(under).dx, closeTo(132, 1e-9));
+      });
+
+      test('🎯…and where they are read as long as they are hidden, no farther '
+          'off the middle than that takes', () {
+        // Resting with what it carries from 80 to 170: beside it they are
+        // hidden in twelve frames, and read in twelve.
+        final rested = [
+          for (final at in right) ...[
+            at,
+            if (at.dx == 60)
+              for (var frame = 0; frame < 10; frame += 1) at,
+          ],
+        ];
+        final under = wordsIn(along(rested, worn: carried)).single;
+        expect(under.slot.top, closeTo(sizes.labelInset, 1e-9));
+        expect(middleOf(under).dx, closeTo(192, 1e-9));
+      });
+
+      test('they are read on the canvas at least where no frame of the film '
+          'has them', () {
+        final over = wordsIn(
+          along(
+            right,
+            worn: (at) => const Rect.fromLTRB(5, 0, 155, 40).shift(at),
+          ),
+        ).single;
+        expect(over.slot.bottom, closeTo(-sizes.labelInset, 1e-9));
+        expect(middleOf(over).dx, closeTo(120, 1e-9));
+      });
     });
 
     test('are written still where every place is written on, and two on one '
