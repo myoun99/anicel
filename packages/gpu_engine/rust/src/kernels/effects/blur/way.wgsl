@@ -41,8 +41,9 @@ struct WayPass {
 // all along the run a line begins with. It is the short circuits, asked in
 // the loop, that it goes wrong by: `&` and `|` in their stead alone, the
 // tap still leaving at once where this says so, had every pixel right. That
-// branch went with them, a tap's cost being the same either way.
-// `ways_tests.rs` reads this file for both.
+// branch went with them, a tap's cost being the same either way — but for
+// the Gaussian's, which are put by before any is summed: it branches on this
+// (gaussian.wgsl). `ways_tests.rs` reads this file for both.
 fn way_reads(line: i32, p: i32) -> bool {
   let at = vec2<i32>(p, line);
   let first = vec2<i32>(way_.edge_first, way_.cross_first);
