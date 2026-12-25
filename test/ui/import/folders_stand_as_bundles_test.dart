@@ -1419,7 +1419,7 @@ void main() {
     );
     final list = find.descendant(
       of: find.byType(ImportFileTable),
-      matching: find.byType(ListView),
+      matching: find.bySubtype<ListView>(),
     );
     final scrolled = tester.widget<ListView>(list).controller!;
     expect(scrolled.position.maxScrollExtent, greaterThan(0));

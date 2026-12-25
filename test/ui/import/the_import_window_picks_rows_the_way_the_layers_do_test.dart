@@ -1,10 +1,11 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart' show mediaFileNameParts;
 import 'package:anicel/src/ui/import/import_file_table.dart';
 import 'package:anicel/src/ui/session/row_span_selection.dart';
+import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 
 import '../../helpers/import_rows.dart';
 
@@ -42,7 +43,11 @@ void main() {
       List<List<String>> modePicks,
     })
   >
-  pumpTable(WidgetTester tester, {List<String> selected = const []}) async {
+  pumpTable(
+    WidgetTester tester, {
+    List<String> selected = const [],
+    List<String> files = files,
+  }) async {
     final picked = RowSpanSelection<String>(ValueNotifier(selected));
     addTearDown(picked.rows.dispose);
     final stood = <String>[];
@@ -52,6 +57,8 @@ void main() {
     String? standing;
     await tester.pumpWidget(
       MaterialApp(
+        // The app's own: a mouse's drag scrolls a list there.
+        scrollBehavior: const AppScrollBehavior(),
         home: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
@@ -295,6 +302,54 @@ void main() {
         [true, false, false, false],
       );
     });
+  }
+
+  // 🚨F-475 (유저 2026-10-26): 「버튼에서 시작한 조작은 스크롤을
+  // 발동시키지않음」 — of a list longer than its window, and a hand so quick
+  // that its first step is a row and more: past every device's slop.
+  for (final kind in const [
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.touch,
+  ]) {
+    for (final cell in const ['switch', 'on/off cell']) {
+      testWidgets('🚨a quick ${kind.name} from a row\'s $cell sweeps a list '
+          'that scrolls, and scrolls nothing', (tester) async {
+        final many = [for (var i = 10; i < 40; i += 1) 'f$i.png'];
+        final table = await pumpTable(tester, files: many);
+        final list = tester
+            .widget<ListView>(find.bySubtype<ListView>())
+            .controller!;
+        expect(
+          list.position.maxScrollExtent,
+          greaterThan(0),
+          reason: '⛔premise: the list scrolls',
+        );
+        final (at, turned) = switch (cell) {
+          'switch' => (switchOf, (String file) => !table.on[pathOf(file)]!),
+          _ => (bakeOf, (String file) => table.bake[pathOf(file)]!),
+        };
+
+        final from = tester.getCenter(at('f15.png'));
+        final step = (tester.getCenter(at('f11.png')) - from) / 2;
+        expect(step.distance, greaterThan(kTouchSlop), reason: '⛔premise');
+        final hand = await tester.startGesture(from, kind: kind);
+        await tester.pump();
+        for (var i = 0; i < 2; i += 1) {
+          await hand.moveBy(step);
+          await tester.pump();
+        }
+        expect(list.offset, 0);
+        await hand.up();
+        await tester.pumpAndSettle();
+
+        expect(list.offset, 0, reason: 'nor flung as it lifts');
+        expect(
+          [for (final file in many) if (turned(file)) file],
+          ['f11.png', 'f12.png', 'f13.png', 'f14.png', 'f15.png'],
+        );
+      });
+    }
   }
 
   testWidgets('⛔a drag from a CHOICE cell neither selects nor sweeps — it '
