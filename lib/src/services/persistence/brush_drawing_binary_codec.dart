@@ -365,7 +365,11 @@ List<AnicelPhotoRecord> _photoRecordsOf(List<CelPhoto> photos) => [
 ///
 /// A worker has no engine ([EngineTileLedger.instance]), so it asks this
 /// isolate for the tiles ([onAWorkerAsking]) — read as [cel]'s, the name
-/// its painters give the cel ([BrushFrameKey.cel]).
+/// its painters give the cel ([BrushFrameKey.cel]). But one of one colour
+/// ([BitmapTile.oneColour]) is told by it, and no byte of it is read: a
+/// cel poured to its pasteboard's ends is two thousand of them, and was
+/// 131 MB copied on this isolate to say a colour or two (card
+/// a-cels-one-colour-tiles-are-written-out-whole, 2026-12-26).
 ///
 /// 🚨A BATCH AT A TIME, THROUGH ONE BLOCK [blocks] GIVES, NEVER THE CEL
 /// WHOLE: a block of every tile was 132 MiB on this isolate for a cel of
@@ -389,31 +393,51 @@ Future<T> onAWorkerWithCelCopy<T>(
 }) => _onAWorkerAskingTiles(
   cel,
   surface,
-  (parts, tileCount) =>
-      _onACopyOf(parts, tileCount, surface.pasteboardReach, job),
+  (across) => _onACopyOf(across, surface.pasteboardReach, job),
   blocks,
 );
 
-/// The job [jobOf] makes of the hot cel [surface]'s parts — each tile named
-/// by its place among those it can ask for — on a worker, which is answered
-/// as [onAWorkerWithCelCopy] says.
+/// A hot cel as it crosses to a worker: its [parts], each tile named by its
+/// place among those of one colour, told by it ([colours]), and after them
+/// the [tileCount] a worker can ask for.
+typedef _CelAcross = ({CelParts<int> parts, List<int> colours, int tileCount});
+
+/// The tiles of one colour of [cel], made on the worker it crossed to.
+List<BitmapTile> _tilesToldBy(_CelAcross cel) => [
+  for (final word in cel.colours)
+    BitmapTile.ofOneColour(size: cel.parts.tileSize, word: word),
+];
+
+/// The job [jobOf] makes of the hot cel [surface] as it crosses, on a
+/// worker, which is answered as [onAWorkerWithCelCopy] says.
 Future<T> _onAWorkerAskingTiles<T>(
   Object cel,
   BitmapSurface surface,
   FutureOr<T> Function(Future<int> Function(int first) ask) Function(
-    CelParts<int> parts,
-    int tileCount,
+    _CelAcross across,
   )
   jobOf,
   Allocator blocks,
 ) async {
   // By the tile itself: a tile's == compares, and hashes, every byte.
   final indices = Map<BitmapTile, int>.identity();
-  final parts = _partsOf(
-    surface,
-    (tile) => indices.putIfAbsent(tile, () => indices.length),
-  );
-  final tiles = [...indices.keys];
+  int placeOf(BitmapTile tile) =>
+      indices.putIfAbsent(tile, () => indices.length);
+  // Those of one colour have the first places.
+  final colours = <int>[];
+  for (final tiles in [
+    surface.tiles.values,
+    for (final text in surface.texts) text.plate.values,
+  ]) {
+    for (final tile in tiles) {
+      if (tile.oneColour case final word? when !indices.containsKey(tile)) {
+        placeOf(tile);
+        colours.add(word);
+      }
+    }
+  }
+  final parts = _partsOf(surface, placeOf);
+  final tiles = [...indices.keys.skip(colours.length)];
   final bytes = BitmapTile.bytesFor(surface.tileSize);
   // One tile's at the least: C may answer a malloc of 0 with null, which
   // package:ffi throws for.
@@ -429,7 +453,7 @@ Future<T> _onAWorkerAskingTiles<T>(
         );
         return block.address;
       },
-      jobOf(parts, tiles.length),
+      jobOf((parts: parts, colours: colours, tileCount: tiles.length)),
     );
   } finally {
     blocks.free(block);
@@ -441,8 +465,7 @@ Future<T> _onAWorkerAskingTiles<T>(
 int _batchEnd(int first, int tileCount) =>
     math.min(first + EngineTileLedger.readBatch, tileCount);
 
-/// [job] on a copy of [parts] — each tile named by its place among the
-/// [tileCount] it asks for, a tile at two places one tile there too. Each
+/// [job] on a copy of [cel] — a tile at two places one tile there too. Each
 /// answer is the address of the block holding the batch asked for, which
 /// is copied out of before the next ask.
 ///
@@ -450,18 +473,19 @@ int _batchEnd(int first, int tileCount) =>
 /// carry the surface's tiles, which no isolate message carries
 /// (`_reportingInto`).
 FutureOr<T> Function(Future<int> Function(int first) ask) _onACopyOf<T>(
-  CelParts<int> parts,
-  int tileCount,
+  _CelAcross cel,
   PasteboardReach standsBehind,
   FutureOr<T> Function(BitmapSurface copy) job,
 ) => (ask) async {
+  final (:parts, colours: _, :tileCount) = cel;
   final bytes = BitmapTile.bytesFor(parts.tileSize);
-  final tiles = <BitmapTile>[];
-  while (tiles.length < tileCount) {
-    final count = _batchEnd(tiles.length, tileCount) - tiles.length;
+  final tiles = _tilesToldBy(cel);
+  for (var first = 0; first < tileCount;) {
+    final end = _batchEnd(first, tileCount);
     final read = Pointer<Uint8>.fromAddress(
-      await ask(tiles.length),
-    ).asTypedList(count * bytes);
+      await ask(first),
+    ).asTypedList((end - first) * bytes);
+    first = end;
     // 🚨A batch's tiles weighed as one, as a cel's are ([TileWeight]): this
     // worker shares the app's heap, and its scavenges are the app's —
     // the bare VM (`--verbose_gc`, 저장 2026-11-16) logged a worker's
@@ -895,9 +919,9 @@ Future<T> onAWorkerWithCelBlob<T>(
   return _onAWorkerAskingTiles(
     key.cel,
     surface,
-    (parts, tileCount) => _pressedAsItComes(
-      _CelBlobPress(key, parts, showsSomething: showsSomething),
-      tileCount,
+    (across) => _pressedAsItComes(
+      _CelBlobPress(key, across.parts, showsSomething: showsSomething),
+      across,
       then,
     ),
     blocks,
@@ -908,10 +932,11 @@ Future<T> onAWorkerWithCelBlob<T>(
 /// (`onAWorkerReporting`'s 🚨).
 FutureOr<T> Function(Future<int> Function(int first) ask) _pressedAsItComes<T>(
   _CelBlobPress<int> blob,
-  int tileCount,
+  _CelAcross cel,
   T Function(List<Uint8List> blob) then,
 ) => (ask) async {
-  final bytes = BitmapTile.bytesFor(blob._parts.tileSize);
+  final bytes = BitmapTile.bytesFor(cel.parts.tileSize);
+  final told = _tilesToldBy(cel);
   // The batch in the block now: from which tile to which, and where it is.
   var (first, end, batch) = (0, 0, nullptr.cast<Uint8>());
   try {
@@ -919,11 +944,14 @@ FutureOr<T> Function(Future<int> Function(int first) ask) _pressedAsItComes<T>(
       switch (piece) {
         case _StreamBytes(bytes: final written):
           blob.press.add(written);
-        case _StreamPixels(pixels: final index):
+        case _StreamPixels(pixels: final place) when place < told.length:
+          told[place].readPixels((at, _) => blob.press.addAt(at, bytes));
+        case _StreamPixels(pixels: final place):
+          final index = place - told.length;
           // The next batch, or an earlier one for a tile at two places.
           if (index < first || index >= end) {
             first = index - index % EngineTileLedger.readBatch;
-            end = _batchEnd(first, tileCount);
+            end = _batchEnd(first, cel.tileCount);
             batch = Pointer.fromAddress(await ask(first));
           }
           blob.press.addAt(batch + (index - first) * bytes, bytes);

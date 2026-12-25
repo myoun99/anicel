@@ -217,7 +217,7 @@ final class _OwnBlock implements _PixelsHere {
 /// held weakly there, so the tiles are all that keep it. A colour whose
 /// last tile went is laid again by the next tile of it.
 final class _ColourBlock implements _PixelsHere, Finalizable {
-  _ColourBlock._(this.block, int tileSize, int word)
+  _ColourBlock._(this.block, int tileSize, this.word)
     : view = block.asTypedList(BitmapTile.bytesFor(tileSize)) {
     block
         .cast<Uint32>()
@@ -263,6 +263,9 @@ final class _ColourBlock implements _PixelsHere, Finalizable {
 
   @override
   final Uint8List view;
+
+  /// What every pixel of it is ([oneWordOf]'s).
+  final int word;
 
   /// Whether the colour has any alpha — what every tile of it answers
   /// [BitmapTile.hasInk] with, unread. Alpha is a pixel's fourth byte,
@@ -499,6 +502,14 @@ class BitmapTile implements Finalizable {
   /// weighed again where that happened ([timesBytesCameHere],
   /// `HotCelWeights`).
   int get ownBytes => _here is _OwnBlock ? bytesFor(size) : 0;
+
+  /// What every pixel of it is, where it is a tile of one colour
+  /// ([BitmapTile.ofOneColour] makes it again) — known without reading it,
+  /// so null of one the engine made, whatever it shows.
+  int? get oneColour => switch (_here) {
+    _ColourBlock(:final word) => word,
+    _ => null,
+  };
 
   /// Whether this tile may yet weigh more than it does ([ownBytes]): one
   /// the engine made, none of whose bytes are here.

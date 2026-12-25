@@ -25,6 +25,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed;
 
+import '../../helpers/cel_text_fixture.dart' show textOf;
 import '../../helpers/tiles_on_the_engine.dart';
 
 /// A worker has no engine, so it asks the main isolate for a hot cel's
@@ -48,6 +49,9 @@ void main() {
       pixels: Uint8List(bytes)..fillRange(0, bytes, seed),
     ),
   );
+
+  BitmapTile poured(int word) =>
+      BitmapTile.ofOneColour(size: defaultCelTileSize, word: word);
 
   BitmapSurface surfaceOf(
     List<BitmapTile> tiles, {
@@ -159,6 +163,34 @@ void main() {
     expect(twoPlaces, isTrue);
     expect(reads, [1]);
     expect(counted.asked, [bytes]);
+  });
+
+  test('🚨a tile known to be one colour crosses as it: none of its bytes is '
+      'read, and it is that colour there, at each of its places', () async {
+    final (red, blue) = (poured(0xFF0000FF), poured(0xFFFF0000));
+    final inked = tile(3);
+    final counted = _Counted();
+
+    final read = await onAWorkerWithCelCopy(
+      key.cel,
+      surfaceOf([red, inked, blue, red, inked, poured(0xFF0000FF)]),
+      (copy) => [
+        for (var x = 0; x < copy.tiles.length; x++)
+          copy.tiles[TileCoord(x: x, y: 0)]!,
+      ],
+      blocks: counted,
+    );
+
+    expect(reads, [1], reason: 'the inked one, once');
+    expect(counted.asked, [bytes]);
+    expect(
+      [for (final tile in read) tile.oneColour],
+      // The inked one's bytes are one word too, found there.
+      [0xFF0000FF, 0x03030303, 0xFFFF0000, 0xFF0000FF, 0x03030303, 0xFF0000FF],
+    );
+    expect(identical(read[0], read[3]), isTrue);
+    expect(identical(read[1], read[4]), isTrue);
+    expect(identical(read[0], read[5]), isFalse);
   });
 
   test('two tiles of the same bytes are still two tiles', () async {
@@ -283,6 +315,30 @@ void main() {
         // Its own batch again, and then the other's.
         expect(reads, [64, 36, 64, 36]);
         expect(counted.asked, [64 * bytes]);
+        expect(blob.bytes, AnicelCelBlob.ofSurface(key, surface).bytes);
+        expect(blob.toSurface(), surface);
+      });
+
+      test('tiles of one colour among the rest, a text\'s too, none of them '
+          'read, $where', () async {
+        debugWorkersRunHere = here;
+        final counted = _Counted();
+        final (red, blue) = (poured(0xFF0000FF), poured(0xFFFF0000));
+        final surface = surfaceOf([red, tile(3), blue, tile(5), red])
+            .withTexts([
+              textOf(
+                1,
+                plate: {
+                  TileCoord(x: 0, y: 0): poured(0x80402010),
+                  TileCoord(x: 1, y: 0): tile(7),
+                },
+              ),
+            ]);
+
+        final blob = await pressed(surface, counted);
+
+        expect(reads, [3]);
+        expect(counted.asked, [3 * bytes]);
         expect(blob.bytes, AnicelCelBlob.ofSurface(key, surface).bytes);
         expect(blob.toSurface(), surface);
       });
