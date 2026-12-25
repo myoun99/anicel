@@ -123,15 +123,25 @@ pub(crate) fn box_find(container: &Container, start: i64, end: i64, kind: &[u8; 
     None
 }
 
-/// A movie header's (`mvhd`) or a media header's (`mdhd`) time scale — at
-/// the same place in both: after the dates, which version 1 makes 64-bit.
-fn time_scale(container: &Container, header: &Atom) -> u32 {
-    let mut bytes = [0u8; 24];
-    if header.end - header.body < 24 || !container.read_all_at(header.body, &mut bytes) {
-        return 0;
+/// What a movie header (`mvhd`) or a media header (`mdhd`) says of its
+/// clock: its ticks a second, and how many of them it runs — each 0 where it
+/// does not say. At the same place in both: after the dates, which version 1
+/// makes 64-bit, as it makes the length.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Clock {
+    pub(crate) scale: u32,
+    lasts: u64,
+}
+
+fn clock(container: &Container, header: &Atom) -> Clock {
+    let mut bytes = [0u8; 32];
+    let have = (header.end - header.body).min(32) as usize;
+    if have < 24 || !container.read_all_at(header.body, &mut bytes[..have]) {
+        return Clock::default();
     }
-    let at = if bytes[0] == 1 { 20 } else { 12 };
-    big_endian(&bytes[at..at + 4]) as u32
+    let (scale, lasts) = if bytes[0] == 1 { (20, 24..32) } else { (12, 16..20) };
+    let lasts = if lasts.end <= have { big_endian(&bytes[lasts]) } else { 0 };
+    Clock { scale: big_endian(&bytes[scale..scale + 4]) as u32, lasts }
 }
 
 /// `value` ticks at `scale` as frames at `rate`, to the nearest frame.
@@ -187,15 +197,15 @@ pub(crate) fn past_id3(container: &Container) -> i64 {
 
 /// A movie's first sound track — the one that answers, whatever it says:
 /// its `trak` and `mdia` boxes, the media information and sample table in
-/// them (`minf` · `stbl`), the movie's and the media's time scales (0: not
-/// said), and the movie box they are in, whose user data iTunes leaves its
-/// note in.
+/// them (`minf` · `stbl`), the movie's clock and the media's time scale (0:
+/// not said), and the movie box they are in, whose user data iTunes leaves
+/// its note in.
 pub(crate) struct MovieSound {
     pub(crate) moov: Atom,
     pub(crate) trak: Atom,
     pub(crate) minf: Atom,
     pub(crate) stbl: Atom,
-    pub(crate) movie_scale: u32,
+    pub(crate) movie: Clock,
     pub(crate) media_scale: u32,
 }
 
@@ -226,8 +236,8 @@ pub(crate) fn first_sound(container: &Container, size: i64) -> Option<MovieSound
         let minf = box_find(container, mdia.body, mdia.end, b"minf")?;
         let stbl = box_find(container, minf.body, minf.end, b"stbl")?;
         let media_scale =
-            box_find(container, mdia.body, mdia.end, b"mdhd").map_or(0, |mdhd| time_scale(container, &mdhd));
-        Some(MovieSound { moov, trak, minf, stbl, movie_scale: time_scale(container, &mvhd), media_scale })
+            box_find(container, mdia.body, mdia.end, b"mdhd").map_or(0, |mdhd| clock(container, &mdhd).scale);
+        Some(MovieSound { moov, trak, minf, stbl, movie: clock(container, &mvhd), media_scale })
     })
 }
 
@@ -270,11 +280,11 @@ fn edits(container: &Container, trak: &Atom) -> impl Iterator<Item = Edit> {
 /// The edit that says it is the first that plays media; the empty ones
 /// before it say how late the sound comes in ([held_back]).
 fn sound_edit(container: &Container, sound: &MovieSound, rate: i32) -> Option<(i64, i64)> {
-    if sound.movie_scale == 0 || sound.media_scale == 0 {
+    if sound.movie.scale == 0 || sound.media_scale == 0 {
         return None;
     }
     let edit = edits(container, &sound.trak).find(|edit| edit.starts >= 0)?;
-    let keep = if edit.lasts > 0 { ticks_to_frames(edit.lasts, sound.movie_scale, rate) } else { -1 };
+    let keep = if edit.lasts > 0 { ticks_to_frames(edit.lasts, sound.movie.scale, rate) } else { -1 };
     Some((ticks_to_frames(edit.starts, sound.media_scale, rate), keep))
 }
 
@@ -296,14 +306,17 @@ fn held_back(container: &Container, trak: &Atom) -> i64 {
 /// than its sound still has them that much early: only pictures shown later
 /// would answer that, and a sound cut at its front would lose what is said
 /// there.
+///
+/// 🚨**NOT WHERE IT IS LONGER THAN THE MOVIE SAYS IT RUNS**: every frame of
+/// it is made here, of a number the file says and nothing behind it — a torn
+/// list's 41 days would be written out as silence till the disk was full. A
+/// movie that does not say how long it runs, as one written in fragments
+/// does not, is believed.
 fn late_by(container: &Container, sound: &MovieSound, rate: i32) -> i64 {
-    match tracks(container, sound.moov, b"vide").next() {
-        Some((pictures, _)) if sound.movie_scale != 0 => {
-            let late = held_back(container, &sound.trak).saturating_sub(held_back(container, &pictures));
-            ticks_to_frames(late.max(0), sound.movie_scale, rate)
-        }
-        _ => 0,
-    }
+    let Some((pictures, _)) = tracks(container, sound.moov, b"vide").next() else { return 0 };
+    let Clock { scale, lasts } = sound.movie;
+    let late = held_back(container, &sound.trak).saturating_sub(held_back(container, &pictures)).max(0);
+    if scale == 0 || (lasts > 0 && late as u64 > lasts) { 0 } else { ticks_to_frames(late, scale, rate) }
 }
 
 /// The next word of hexadecimal in `text` from `*at`, past the spaces

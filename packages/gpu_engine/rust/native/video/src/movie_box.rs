@@ -7,7 +7,7 @@
 //! when Windows' reader came to need them (card video-frame-count-two-past).
 //!
 //! ⚠️The sound decoder asks the same of a file it reads box by box (native/
-//! audio `start.rs`: `first_sound`, `time_scale`, `sound_edit`) — this
+//! audio `start.rs`: `first_sound`, `clock`, `edits`) — this
 //! crate's are one reader with two callers. A third reader is the time to
 //! make them one.
 
@@ -92,7 +92,7 @@ pub(crate) fn track(moov: &[u8], movie: &Atom, handler: &[u8; 4]) -> Option<Atom
 /// after it.
 ///
 /// ⚠️The sound decoder reads the time scale off the same layout
-/// (native/audio `start.rs`, `time_scale`). Two readers — a third is the
+/// (native/audio `start.rs`, `clock`). Two readers — a third is the
 /// time to make them one.
 pub(crate) fn length_field(bytes: &[u8], header: &Atom) -> Option<Range<usize>> {
     let wide = *bytes.get(header.body)? == 1;
@@ -161,7 +161,7 @@ pub(crate) fn edits(moov: &[u8], trak: &Atom) -> Vec<Edit> {
 /// `start.rs`, `late_by`).
 ///
 /// ⚠️The sound decoder reads the same of its track's list (native/audio
-/// `start.rs`, `sound_edit`). Two readers — a third is the time to make
+/// `start.rs`, `edits`). Two readers — a third is the time to make
 /// them one.
 ///
 /// 🔬A movie x264 wrote with its B-frames stores its first picture two

@@ -8,6 +8,7 @@ use super::{
     Decoded, Sounds, Span, TempFile, between_junk, decode, expect_stream_of, expect_the_same_sound, expect_window_of,
     fixture, framed, noise, read_through_in_pieces, stream_in_pieces,
 };
+use crate::stream::Stream;
 use crate::{FORMAT_AAC, FORMAT_MOVIE_PCM};
 
 /// How a writer stores a movie's sound: the description's type, its
@@ -40,7 +41,8 @@ const SOWT: Sound =
 /// of an iTunes note in it, in an ISO `meta` or a QuickTime one; how many
 /// runs the sample-to-chunk table says it has (None: the ones it has), and
 /// the handler of a track of something else before the sound's, with the
-/// edits of its own; whether the lists of edits are the 64-bit kind.
+/// edits of its own; whether the lists of edits are the 64-bit kind; and
+/// how long the movie says it runs (0: not said).
 #[derive(Clone)]
 struct Layout {
     chunks: Vec<usize>,
@@ -60,6 +62,7 @@ struct Layout {
     track_before: Option<&'static [u8; 4]>,
     edits_before: Vec<(i32, u32)>,
     wide_edits: bool,
+    lasts: u32,
 }
 
 impl Default for Layout {
@@ -82,6 +85,7 @@ impl Default for Layout {
             track_before: None,
             edits_before: Vec::new(),
             wide_edits: false,
+            lasts: 0,
         }
     }
 }
@@ -247,7 +251,8 @@ fn movie_naming(sound: &Sound, channels: u16, layout: &Layout, reference: u16) -
         atom(b"trak", &trak)
     };
     let moov = |offsets: &[u64]| {
-        let mvhd = header(b"mvhd", layout.long_headers, layout.movie_scale, 0, &[vec![0, 1, 0, 0], vec![0u8; 76]].concat());
+        let rest = [vec![0, 1, 0, 0], vec![0u8; 76]].concat();
+        let mvhd = header(b"mvhd", layout.long_headers, layout.movie_scale, layout.lasts, &rest);
         let mut moov = mvhd;
         if let Some(handler) = layout.track_before {
             moov.extend(trak(offsets, handler, handler, &layout.edits_before));
@@ -431,6 +436,22 @@ fn a_sound_later_than_its_pictures_comes_after_as_much_silence() {
             expect_stream_of(&what, &stream_in_pieces(&span, 33), &whole, 33);
         }
     }
+    // No later than the movie says it runs, in either kind of header.
+    for (lasts, late) in [(299, 0), (300, 24_000), (9000, 24_000)] {
+        for long_headers in [false, true] {
+            let what = format!("a movie of {lasts}, 64-bit: {long_headers}");
+            let layout = Layout { edits: vec![(-1, 300), (0, 0)], lasts, long_headers, ..reel.clone() };
+            expect_the_same_sound(&what, &read(&what, layout).1, &after(late, 0));
+        }
+    }
+    // Silence is written over what the caller's buffer held.
+    let (file, whole) = read("read over", Layout { edits: vec![(-1, 1), (0, 0)], ..reel.clone() });
+    let path = std::ffi::CString::new(file.path().to_str().expect("UTF-8")).expect("no NUL");
+    let length = std::fs::metadata(file.path()).expect("the movie").len() as i64;
+    let mut stream = Stream::open(&path, 0, length, false).expect("a sound");
+    let mut held = vec![0.5f32; 200 * 2];
+    assert_eq!(stream.pass(Some(&mut held), 200), 200);
+    assert!(held == whole.samples[..200 * 2], "80 frames of silence, then the sound");
     // With no pictures beside it, it has nothing to be late to — and a movie
     // whose clock is not said does not say how late.
     let edits = vec![(-1, 300), (0, 0)];
