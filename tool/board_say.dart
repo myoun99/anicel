@@ -110,6 +110,12 @@ String? recordRefusal(Map<String, dynamic> json, int lineNo) {
     return '$lineNo번째 줄: 「$k」 는 아무도 안 읽습니다 — 읽는 키: '
         '${kReadFields.join(' · ')}';
   }
+  for (final MapEntry(key: field, :value) in json.entries) {
+    if (shapeWanted(field, value) case final wanted?) {
+      return '$lineNo번째 줄: `$field` 에는 $wanted 만 적습니다 — '
+          '${jsonEncode(value)} 은 보드가 못 읽습니다.';
+    }
+  }
   return letterRefusal(json, lineNo);
 }
 

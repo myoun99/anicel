@@ -374,6 +374,38 @@ const kReadFields = <String>{
   'where', 'why',
 };
 
+/// What [field] has to be for this file to read it, where [value] is not
+/// that — or null. A field not named here is read in whatever shape it comes.
+///
+/// 🧪2026-12-25: `"pr":"#1259"` was taken, written, and from then on the
+/// whole board read for nobody — the fold threw on that line, and a file that
+/// is only ever added to had to be mended by hand. A worded `under` died with
+/// the reason in no language at all (관제 12-22). So it is asked twice, in
+/// one place: `board_say` refuses the line before it is written, and
+/// [readBoard] passes over one that got in some other way, as it does a line
+/// that is not JSON ([badLines]).
+String? shapeWanted(String field, Object? value) => switch (field) {
+      _ when value == null => null,
+      'pr' || 'under' => value is num ? null : '따옴표 없는 수(예: 12)',
+      'tags' => value is List ? null : '목록(예: ["가","나"])',
+      'options' => value is List && value.every((o) => o is Map)
+          ? null
+          : '{ } 의 목록(예: [{"key":"가","label":"…"}])',
+      'answerNote' ||
+      'care' ||
+      'how' ||
+      'id' ||
+      'kind' ||
+      'recommend' ||
+      'state' ||
+      'tag' ||
+      'title' ||
+      'where' ||
+      'why' =>
+        value is String ? null : '따옴표 안의 글자',
+      _ => null,
+    };
+
 /// The stage a letter stands under in its card's story when its line names
 /// no other — see [BoardLog.to].
 const kLetterStage = '전달';
@@ -807,6 +839,16 @@ class _Fold {
       stderr.writeln('board: line $lineNo is not valid JSON, skipped');
       bad.add(lineNo);
       return;
+    }
+    // A meta line carries whatever its note needs, in whatever shape.
+    if (json['kind'] != 'meta') {
+      for (final MapEntry(key: field, :value) in json.entries) {
+        if (shapeWanted(field, value) == null) continue;
+        stderr.writeln('board: line $lineNo has a $field it cannot read, '
+            'skipped');
+        bad.add(lineNo);
+        return;
+      }
     }
     lines.add(BoardLine(
       no: lineNo,
