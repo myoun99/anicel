@@ -31,6 +31,7 @@
 - **Sélectionnez une plage sur la ligne « ACTION » du panneau Conte** — Supprimez, copiez ou coupez d'un coup les textes de plusieurs cases, et collez-les sur d'autres. Faites glisser les textes sélectionnés pour les échanger avec ceux d'autres cases. Les dessins et la durée des cases ne changent pas.
 - **Le bouton Nouveau calque demande le type** — Il créait aussitôt un calque d'animation, et les autres types se trouvaient derrière la flèche à côté. Il ouvre maintenant la liste des calques à ajouter, et la flèche a disparu. Le raccourci en crée toujours un aussitôt.
 - **Les boutons de lecture se placent en colonne, à gauche du panneau** — Ils partageaient la ligne de boutons en haut de la timeline et du panneau Conte, et sur un écran étroit on ne voyait que quelques-uns des autres boutons. Ils sont maintenant au bord gauche, et la ligne du haut laisse voir davantage de boutons. La vitesse de lecture et « Afficher en feuille d'exposition » se trouvent sur la ligne d'onglets du bas, à gauche de « Réduire ».
+- **Griffonner n'écrit que dans le champ en cours de saisie (iPad)** — Une écriture manuscrite était recherchée à chaque contact de l'Apple Pencil, même sur le canevas et les boutons. Maintenant, touchez un champ pour l'ouvrir, puis écrivez-y à la main.
 
 ## Corrections
 
