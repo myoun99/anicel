@@ -81,6 +81,9 @@ void main() {
     final alone = await shot(tester);
 
     await pick(tester, 'brush');
+    // At the foot of the brush's own list, which the panel is shorter than.
+    await tester.ensureVisible(find.byKey(ValueKey<String>(_buttons.first)));
+    await tester.pumpAndSettle();
     final stood = {
       for (final key in _buttons)
         key: tester.getRect(find.byKey(ValueKey<String>(key))),
