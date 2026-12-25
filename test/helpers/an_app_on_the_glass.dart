@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -13,6 +12,8 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/native/beneath_the_window.dart';
 import 'package:anicel/src/native/screen_texture.dart';
+import 'package:anicel/src/services/persistence/versioned_settings_file.dart'
+    show removeVersionedSettings;
 import 'package:anicel/src/ui/brush/brush_hand_settings_store.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
@@ -73,12 +74,11 @@ class AppOnTheGlass {
     bool forAPhoto = false,
   }) async {
     // What a hand took up before, each brush remembers.
-    final hand = File(
-      BrushHandSettingsStore.defaultBrushHandSettingsFilePath(),
+    await tester.runAsync(
+      () => removeVersionedSettings(
+        BrushHandSettingsStore.defaultBrushHandSettingsFilePath(),
+      ),
     );
-    if (hand.existsSync()) {
-      hand.deleteSync();
-    }
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
       // Marked, it is looked at by the engine alone, and no ink is on it yet.
