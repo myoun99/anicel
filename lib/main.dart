@@ -1,7 +1,7 @@
 import 'dart:async' show unawaited;
 
 import 'package:flutter/foundation.dart'
-    show LicenseRegistry;
+    show LicenseRegistry, TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show SystemChrome, SystemUiMode, rootBundle;
@@ -16,6 +16,7 @@ import 'src/native/engine_refusals.dart';
 import 'src/native/engine_tile_ledger.dart';
 import 'src/native/launch_splash.dart';
 import 'src/native/lost_screen.dart';
+import 'src/native/qa_pen_points.dart';
 import 'src/services/persistence/app_support_path.dart';
 import 'src/services/brush_live_stroke_rasterizer.dart';
 import 'src/services/crate_licences.dart';
@@ -367,6 +368,17 @@ Future<void> main(List<String> handedAtLaunch) async {
       (_) => compileAppKernelsAhead(),
     ),
   );
+  // On Windows the reader of the OS's points is on the window before
+  // anything touches it, not from the first datum on: it is what turns off
+  // the touchpad's panning, which loses a finger's strokes to a stall
+  // (panning.rs) — and a finger's first word is its press.
+  if (defaultTargetPlatform == TargetPlatform.windows) {
+    unawaited(
+      WidgetsBinding.instance.waitUntilFirstFrameRasterized.then(
+        (_) => QaPenPoints.start(),
+      ),
+    );
+  }
 }
 
 class AnicelApp extends StatelessWidget {

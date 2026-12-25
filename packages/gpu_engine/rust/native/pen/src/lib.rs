@@ -31,6 +31,8 @@ mod ledger;
 mod mouse_kept;
 #[cfg(windows)]
 mod mouse_seen;
+#[cfg(windows)]
+mod panning;
 // And so has the book of the points the OS saw (H56): every platform's
 // reader writes it but Linux's, where each motion is its own event
 // (`linux/runner/my_application.cc` turns GTK's compression off).

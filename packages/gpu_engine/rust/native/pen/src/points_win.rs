@@ -36,15 +36,17 @@ use windows::Win32::UI::Input::Pointer::{
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetMessageExtraInfo, GetMessageTime, POINTER_INPUT_TYPE, PT_MOUSE, PT_PEN,
+    FindWindowExW, GetMessageExtraInfo, GetMessageTime, POINTER_INPUT_TYPE, PT_MOUSE, PT_PEN, PT_TOUCHPAD,
     WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
-    WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDBLCLK,
-    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WM_MOUSEMOVE, WM_NCDESTROY, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
+    WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_TIMER, WM_XBUTTONDBLCLK,
+    WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 use windows::core::w;
 
 use crate::mouse_kept::{self, Told, Turn};
 use crate::mouse_seen;
+use crate::panning;
 use crate::points::{Batch, Kind, Lost, Point, a_pixel_apart, book};
 use crate::wintab;
 
@@ -120,6 +122,7 @@ pub(crate) fn start() -> bool {
     let installed = unsafe { SetWindowSubclass(view, Some(heard), SUBCLASS, 0) }.as_bool();
     if installed {
         mouse_seen::watch(view);
+        panning::watch(view);
     }
     STARTED.store(installed, Ordering::Release);
     installed
@@ -139,14 +142,19 @@ unsafe extern "system" fn heard(
 }
 
 /// What the view's `message` writes in the book — the tablet driver's
-/// queue drained first where it presses ([`wintab::drain`]).
+/// queue drained first where it presses ([`wintab::drain`]) —, and what it
+/// says to the touchpad's panning (panning.rs).
 pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
+    let by_hand = a_pen_s_or_a_finger_s(message, w);
+    if by_hand {
+        panning::heard(view, message, w);
+    }
     if PRESSES.contains(&message) {
         wintab::drain();
     }
     // SAFETY: asked while the message is handled, as the doc requires.
     let pen = unsafe { GetMessageExtraInfo() }.0 & SIGNATURE == PEN_OR_TOUCH;
-    match mouse_kept::told_by(message, w, pen || a_pen_s_or_a_finger_s(message, w)) {
+    match mouse_kept::told_by(message, w, pen || by_hand) {
         Some(Turn::Pressed) => mouse_kept::press(message_move(view, l)),
         Some(Turn::Followed) => mouse_kept::let_go(),
         // SAFETY: asked while the message is handled.
@@ -166,11 +174,14 @@ pub(crate) fn hear(view: HWND, message: u32, w: WPARAM, l: LPARAM) {
         {
             button(l);
         }
+        WM_TIMER => panning::timer(view, w),
         WM_NCDESTROY => {
+            panning::forget();
             // SAFETY: this subclass, on the window it was set on.
             let _ = unsafe { RemoveWindowSubclass(view, Some(heard), SUBCLASS) };
             STARTED.store(false, Ordering::Release);
         }
+        _ if message == panning::told() => panning::once_quiet(view),
         _ => {}
     }
 }
@@ -242,16 +253,20 @@ fn micros_of(count: u64) -> i64 {
     (count as i128 * 1_000_000 / i128::from(frequency.max(1))) as i64
 }
 
-/// Whether `message` is a pointer's that is no mouse's — one the OS says
-/// nothing of is taken for a pen's, whose own points are read of it.
+/// Whether `message` is a pointer's that is no mouse's and no touchpad's —
+/// one the OS says nothing of is taken for a pen's, whose own points are
+/// read of it.
 fn a_pen_s_or_a_finger_s(message: u32, w: WPARAM) -> bool {
-    if !matches!(message, WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP) {
+    if !matches!(
+        message,
+        WM_POINTERENTER | WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERLEAVE
+    ) {
         return false;
     }
     let mut kind = POINTER_INPUT_TYPE::default();
     // SAFETY: a local to write; asked while the message is handled.
     let told = unsafe { GetPointerType((w.0 & 0xFFFF) as u32, &mut kind) }.is_ok();
-    !(told && kind == PT_MOUSE)
+    !(told && (kind == PT_MOUSE || kind == PT_TOUCHPAD))
 }
 
 /// A pointer message's points: its history, the oldest first

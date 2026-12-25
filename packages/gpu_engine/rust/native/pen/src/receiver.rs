@@ -9,7 +9,8 @@
 //! 절대명령 1).
 //!
 //! WHO WAKES IT, AND WHEN — the law this module is (관제 02:0x, approved):
-//! - the OS: a pen's HID report, as WM_INPUT to its window ([`crate::raw`]);
+//! - the OS: a pen's HID report, as WM_INPUT to its window, and a touchpad
+//!   that comes or goes ([`crate::raw`]);
 //! - its timer: a high-resolution waitable timer, armed only while a work
 //!   that comes round every so often lasts — a Wintab context open
 //!   ([`Work::Drain`]), a view watched for the mouse ([`Work::Keep`]) — and at the
@@ -56,7 +57,7 @@ use windows::Win32::UI::Input::HRAWINPUT;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, HWND_MESSAGE, MSG, MWMO_INPUTAVAILABLE,
     MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT,
-    RegisterClassW, SendMessageW, TranslateMessage, WM_APP, WM_INPUT, WNDCLASSW,
+    RegisterClassW, SendMessageW, TranslateMessage, WM_APP, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WNDCLASSW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -123,6 +124,9 @@ const WM_NOW: u32 = WM_APP + 1;
 /// Listens to the pen's HID reports with the `Hid` its LPARAM points at, or
 /// stops with none ([`crate::raw::listen`]): 1 where it listens.
 pub(crate) const WM_LISTEN: u32 = WM_APP + 2;
+/// Sees every touchpad that comes and goes from now on
+/// ([`crate::raw::see_pads`]): 1 where it does.
+pub(crate) const WM_SEE_PADS: u32 = WM_APP + 3;
 
 thread_local! {
     /// The works' turns, on the receiver's thread alone.
@@ -266,6 +270,11 @@ unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARA
             LRESULT(0)
         }
         WM_LISTEN => LRESULT(isize::from(crate::raw::listen(window, l))),
+        WM_SEE_PADS => LRESULT(isize::from(crate::raw::see_pads(window))),
+        WM_INPUT_DEVICE_CHANGE => {
+            crate::raw::look_for_pads();
+            LRESULT(0)
+        }
         _ => {
             if message == WM_INPUT {
                 crate::raw::take(HRAWINPUT(l.0 as *mut c_void));

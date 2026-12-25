@@ -52,9 +52,9 @@ use std::time::Instant;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::Input::{
-    GetRawInputData, GetRawInputDeviceInfoW, HRAWINPUT, RAWHID, RAWINPUT, RAWINPUTDEVICE,
-    RAWINPUTDEVICE_FLAGS, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK, RIDEV_REMOVE,
-    RIDI_PREPARSEDDATA, RIM_TYPEHID, RegisterRawInputDevices,
+    GetRawInputData, GetRawInputDeviceInfoW, GetRawInputDeviceList, HRAWINPUT, RAWHID, RAWINPUT,
+    RAWINPUTDEVICE, RAWINPUTDEVICE_FLAGS, RAWINPUTDEVICELIST, RAWINPUTHEADER, RID_DEVICE_INFO,
+    RID_INPUT, RIDEV_DEVNOTIFY, RIDEV_INPUTSINK, RIDEV_REMOVE, RIDI_DEVICEINFO, RIDI_PREPARSEDDATA, RIM_TYPEHID, RegisterRawInputDevices,
 };
 use windows::core::{PCSTR, s, w};
 
@@ -362,14 +362,70 @@ pub(crate) fn listen(window: HWND, hid: LPARAM) -> bool {
     listened
 }
 
+/// On the receiver's thread: its `window` told of every touchpad that comes
+/// or goes for as long as it lives (WM_INPUT_DEVICE_CHANGE), and those there
+/// now looked for — whether it is told.
+///
+/// ⛔Not INPUTSINK: what a pad reports is nobody's here.
+pub(crate) fn see_pads(window: HWND) -> bool {
+    let told = register(&[collection(report::USAGE_TOUCH_PAD, window, RIDEV_DEVNOTIFY)]);
+    if told {
+        look_for_pads();
+    }
+    told
+}
+
+/// Looks whether the machine has a touchpad ([`crate::panning::pads`]).
+pub(crate) fn look_for_pads() {
+    if let Some(devices) = devices() {
+        crate::panning::pads(devices.into_iter().any(a_touchpad));
+    }
+}
+
+/// Every device of the machine's; None where Windows does not say.
+fn devices() -> Option<Vec<isize>> {
+    let size = size_of::<RAWINPUTDEVICELIST>() as u32;
+    let mut count = 0u32;
+    // SAFETY: a count query, writing nothing.
+    if unsafe { GetRawInputDeviceList(None, &mut count, size) } != 0 {
+        return None;
+    }
+    // One may come between the two asks.
+    count += 8;
+    let mut list = vec![RAWINPUTDEVICELIST::default(); count as usize];
+    // SAFETY: room for `count`.
+    let got = unsafe { GetRawInputDeviceList(Some(list.as_mut_ptr()), &mut count, size) };
+    list.truncate((got != u32::MAX).then_some(got as usize)?);
+    Some(list.into_iter().map(|device| device.hDevice.0 as isize).collect())
+}
+
 /// Both collections a pen reports through, to `window` as `flags` say.
 fn collections(window: HWND, flags: RAWINPUTDEVICE_FLAGS) -> [RAWINPUTDEVICE; 2] {
-    [report::USAGE_PEN, report::USAGE_DIGITIZER].map(|usage| RAWINPUTDEVICE {
-        usUsagePage: PAGE_DIGITIZER,
-        usUsage: usage,
-        dwFlags: flags,
-        hwndTarget: window,
-    })
+    [report::USAGE_PEN, report::USAGE_DIGITIZER].map(|usage| collection(usage, window, flags))
+}
+
+fn collection(usage: u16, window: HWND, flags: RAWINPUTDEVICE_FLAGS) -> RAWINPUTDEVICE {
+    RAWINPUTDEVICE { usUsagePage: PAGE_DIGITIZER, usUsage: usage, dwFlags: flags, hwndTarget: window }
+}
+
+/// Whether the device `handle` is a touchpad.
+fn a_touchpad(handle: isize) -> bool {
+    let mut info = RID_DEVICE_INFO { cbSize: size_of::<RID_DEVICE_INFO>() as u32, ..Default::default() };
+    let mut size = info.cbSize;
+    let device = Some(HANDLE(handle as *mut c_void));
+    // SAFETY: room for one, its size said.
+    let got = unsafe { GetRawInputDeviceInfoW(device, RIDI_DEVICEINFO, Some((&raw mut info).cast()), &mut size) };
+    if got == u32::MAX || got == 0 || info.dwType != RIM_TYPEHID {
+        return false;
+    }
+    // SAFETY: a HID device's is its `hid`.
+    let hid = unsafe { info.Anonymous.hid };
+    is_a_touchpad(hid.usUsagePage, hid.usUsage)
+}
+
+/// Whether a device whose top collection is `page` and `usage` is one.
+pub(crate) fn is_a_touchpad(page: u16, usage: u16) -> bool {
+    (page, usage) == (PAGE_DIGITIZER, report::USAGE_TOUCH_PAD)
 }
 
 /// Registers `devices` with the system: whether it took them.
@@ -449,6 +505,11 @@ pub(crate) fn hid_reports(words: &[u64], size: usize) -> Option<(isize, &[u8], u
 fn known<'a>(hid: &Hid, kept: &'a mut Option<Device>, handle: isize) -> Option<&'a Device> {
     if kept.as_ref().is_some_and(|device| device.handle == handle) {
         return kept.as_ref();
+    }
+    // A pad's tip is a finger's: the system hands its reports here too,
+    // where the app is in front ([`see_pads`]).
+    if a_touchpad(handle) {
+        return None;
     }
     let device = Some(HANDLE(handle as *mut c_void));
     let mut size = 0u32;

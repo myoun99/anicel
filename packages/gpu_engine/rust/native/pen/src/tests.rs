@@ -17,6 +17,8 @@ mod ledger;
 mod mouse_kept;
 #[cfg(windows)]
 mod mouse_seen;
+#[cfg(windows)]
+mod panning;
 mod points;
 #[cfg(windows)]
 mod points_win;

@@ -14,8 +14,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetMessageTime, MSG, PM_REMOVE, PT_PEN, PT_TOUCH,
     PeekMessageW, PostMessageW, RegisterClassW, SW_SHOWNOACTIVATE, ShowWindow, WM_CAPTURECHANGED,
     WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
-    WM_MOUSEMOVE, WM_NCDESTROY, WM_NULL, WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDBLCLK,
-    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW, WS_CHILD,
+    WM_MOUSEMOVE, WM_NCDESTROY, WM_NULL, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
+    WM_POINTERUPDATE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_TIMER, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW, WS_CHILD,
     WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
     SetMessageExtraInfo,
 };
@@ -1778,6 +1778,50 @@ fn a_pen_s_message_starts_no_keeping() {
     crate::points_win::hear(window.0, WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
     assert!(!at_the_pen_s);
     assert!(read_at.is_some_and(|at| at > 3_000), "kept from the press, what the pen did let go of");
+}
+
+// What the view hears turns the touchpad's panning (panning.rs): a pen over
+// it, a pad that came, its timer — and no more once the view is gone.
+#[test]
+fn what_the_view_hears_turns_the_touchpad_s_panning() {
+    let (_driver, _turn) = driver();
+    let _pad = super::panning::one_at_a_time();
+    let window = AppWindow::show();
+    let hear = |message, w| crate::points_win::hear(window.0, message, WPARAM(w), LPARAM(0));
+    let turned = std::rc::Rc::new(super::panning::Turned::default());
+    crate::panning::forget();
+    crate::panning::pads(false);
+    crate::panning::watch_with(window.0, turned.clone());
+    let (over, on_the_glass) = (0x0002_0007, 0x0006_0007);
+    hear(WM_MOUSEMOVE, 0);
+    assert!(turned.taken().is_empty(), "the mouse");
+    hear(WM_POINTERENTER, over);
+    assert_eq!(turned.taken(), [false], "a pen over the glass");
+
+    // The timer it was watched with, over: the next one is the pad's.
+    let mut message = MSG::default();
+    hear(WM_TIMER, crate::panning::QUIET_TIMER);
+    // SAFETY: this thread's window, and a local.
+    while unsafe { PeekMessageW(&mut message, Some(window.0), WM_TIMER, WM_TIMER, PM_REMOVE) }.as_bool() {}
+    crate::panning::pads(true);
+    hear(crate::panning::told(), 0);
+    let by = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    // SAFETY: this thread's window, and a local.
+    while !unsafe { PeekMessageW(&mut message, Some(window.0), WM_TIMER, WM_TIMER, PM_REMOVE) }.as_bool() {
+        assert!(std::time::Instant::now() < by, "LIVENESS: the timer it asked for");
+        std::thread::yield_now();
+    }
+    hear(WM_TIMER, 1);
+    assert!(turned.taken().is_empty(), "the embedder's own timer");
+    hear(WM_POINTERUPDATE, on_the_glass);
+    hear(WM_TIMER, message.wParam.0);
+    assert!(turned.taken().is_empty(), "a pen on the glass");
+    hear(WM_POINTERLEAVE, over);
+    hear(WM_TIMER, message.wParam.0);
+    assert_eq!(turned.taken(), [true], "a pad came");
+
+    hear(WM_NCDESTROY, 0);
+    assert!(!crate::panning::watches());
 }
 
 // 🚨A stop of Raw Input lets go of the pen's reports, not of the receiver:
