@@ -406,11 +406,12 @@ fn what_the_export_writes_reads_back_as_it_was_asked() {
         let even = |side: usize| (side + (side & 1)) as i32;
         let shape = (even(asked.width), even(asked.height), frames as i64);
         assert_eq!((info.0, info.1, info.2), shape, "{name}: as asked");
-        // The rate as the reader hands it: Media Foundation's, in the 100 ns
-        // it keeps a frame's time in (24000/1001 came back 10000000/417083,
-        // 2026-11-07) — so a frame lasts as asked, to that tick.
-        let lasts = |(num, den): (i32, i32)| 1e7 * f64::from(den) / f64::from(num);
-        assert!((lasts(info.3) - lasts(asked.fps)).abs() <= 1.0, "{name}: a frame lasts as asked: {:?}", info.3);
+        // ↩️To the 100 ns Media Foundation keeps a frame's time in, while the
+        // rate was its own (24000/1001 came back 10000000/417083,
+        // 2026-11-07): one a millionth slow passed, which shows a project at
+        // that rate each picture a frame late
+        // (`a_movie_at_a_pulled_rate_is_itself_from_its_first_to_its_last`).
+        assert_eq!(info.3, asked.fps, "{name}: at the rate asked");
         // -5 and then -4 are each asked as the first: an index before it is
         // clamped BEFORE 「already positioned」 is asked, or -4 would read as
         // the frame after -5's.
@@ -419,6 +420,36 @@ fn what_the_export_writes_reads_back_as_it_was_asked() {
             let frame = frame.as_ref().unwrap_or_else(|why| panic!("{name}: frame {index}: {why}"));
             let shown = shows(frame, info.0 as usize, info.1 as usize);
             assert_eq!(shown, (index, true, true), "{name}: frame {index} — its picture, the right way up, opaque");
+        }
+    }
+}
+
+// A movie this build writes at 24, 30 and 60 over 1.001 — two pictures of
+// it, a few, and more than a table's rounding hides in — is read at that very
+// rate, as long as it is, its first picture, its middle one and its last each
+// itself. Windows' writer says those rates rounded (`movie_box::rate_of`): a
+// day long every such movie was a frame longer in a project at its rate, and
+// showed it each picture a frame late (card a-movie-whose-last-picture-is-
+// held-loses-pictures, 2026-12-25).
+#[test]
+fn a_movie_at_a_pulled_rate_is_itself_from_its_first_to_its_last() {
+    let _turn = one_at_a_time();
+    for fps in [(24000, 1001), (30000, 1001), (60000, 1001)] {
+        for frames in [2, 9, 300] {
+            let name = format!("pulled-{}-{frames}", fps.0);
+            let painted = |width, height, stride, k| picture(width, height, stride, k % FRAMES);
+            let Some((path, _)) = write_movie(&name, Asked { fps, ..SILENT }, frames, 0, Feed::Nv12, painted) else {
+                return;
+            };
+            let handle = open(path.path().to_str().expect("UTF-8"));
+            assert!(handle > 0, "{name} opens: {}", error());
+            let shape = (WIDTH as i32, HEIGHT as i32, frames as i64, fps);
+            assert_eq!(info(handle), Some(shape), "{name}");
+            for index in [0, frames / 2, frames - 1] {
+                let frame = frame(handle, index as i64, WIDTH * HEIGHT * 4).expect("a picture");
+                assert_eq!(shows(&frame, WIDTH, HEIGHT).0, index % FRAMES, "{name}: picture {index}");
+            }
+            qa_video_decode_close(handle);
         }
     }
 }

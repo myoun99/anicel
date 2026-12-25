@@ -208,8 +208,16 @@ fn most_last(times: &[(u32, u32)]) -> Option<u32> {
 }
 
 /// The rate pictures of a time table's runs are shown at: the media's
-/// `scale` over how long one lasts, made as small as it goes — 24000/1001
-/// for 23.976. None of one picture, or of none that lasts.
+/// `scale` over how long one lasts — 24000/1001 for 23.976. None of one
+/// picture, or of none that lasts.
+///
+/// 🚨**A RATE A FILE SAYS ROUNDED IS THE ONE IT ROUNDED** ([`standard`]).
+/// Windows' own writer — this app's exports, on Windows — says 23.976 as a
+/// scale of 23976 and pictures of 1000 (🔬2026-12-25; 29970 and 59940 for
+/// the other two). ↩️Read as it stands for a day, that is a millionth
+/// slower than 24000/1001: a project at that rate asked every picture a
+/// hair before it came and was shown the one before it, the whole movie
+/// through, and laid it a frame longer than it is.
 ///
 /// 🚨**A PICTURE HELD IS NOT A SLOWER MOVIE.** How long one lasts is what
 /// those lasting about as long as [`most_last`] do last between them — more
@@ -223,16 +231,48 @@ fn most_last(times: &[(u32, u32)]) -> Option<u32> {
 pub(crate) fn rate_of(scale: u32, times: &[(u32, u32)]) -> Option<(i32, i32)> {
     let most = u64::from(most_last(times)?);
     let about = || times.iter().filter(|run| (most + 1..most * 3).contains(&(u64::from(run.1) * 2)));
-    if about().any(|run| u64::from(run.1) != most) {
-        let pictures: u64 = about().map(|run| u64::from(run.0)).sum();
-        let ticks: u64 = about().map(|run| u64::from(run.0) * u64::from(run.1)).sum();
-        return Some(rate_to_fraction(f64::from(scale) * pictures as f64 / ticks as f64));
+    let (per_second, lasts) = (f64::from(scale), most as f64);
+    let pictures = about().map(|run| f64::from(run.0)).sum::<f64>();
+    let ticks = about().map(|run| f64::from(run.0) * f64::from(run.1)).sum::<f64>();
+    let said = pictures * per_second / ticks;
+    let one_length = about().all(|run| u64::from(run.1) == most);
+    // Its pictures' times are whole ticks, so that what lasts between two of
+    // them is said within one — once, once more for the last one's own
+    // length, and once for each picture held between them. Past one, some
+    // picture's length says so.
+    let held = times.iter().map(|run| f64::from(run.0)).sum::<f64>() - pictures;
+    let within = if one_length { 1.0 } else { held + 2.0 };
+    let rounded = standard(said, |rate| {
+        // Or the ticks a second are the whole number, and no picture's
+        // length is.
+        (pictures * per_second / rate - ticks).abs() < within || one_length && (rate * lasts - per_second).abs() <= 0.5
+    });
+    if rounded.is_some() {
+        return rounded;
+    }
+    if !one_length {
+        return Some(rate_to_fraction(said));
     }
     let (mut a, mut b) = (u64::from(scale), most);
     while b != 0 {
         (a, b) = (b, a % b);
     }
     Some((i32::try_from(u64::from(scale) / a).ok()?, i32::try_from(most / a).ok()?))
+}
+
+/// The rate movies are made at that a file's `said` rounds — a whole number
+/// a second, or one over 1.001 — by whether it `fits` what the file says;
+/// of two that do, the nearer. None past a thousand a second.
+fn standard(said: f64, fits: impl Fn(f64) -> bool) -> Option<(i32, i32)> {
+    if said > 1000.0 {
+        return None;
+    }
+    let whole = (said.round() as i32, 1);
+    let pulled = ((said * 1.001).round() as i32 * 1000, 1001);
+    let of = |(num, den): (i32, i32)| f64::from(num) / f64::from(den);
+    let off = |rate: &(i32, i32)| (of(*rate) - said).abs();
+    let fitting = [whole, pulled].into_iter().filter(|rate| rate.0 > 0 && fits(of(*rate)));
+    fitting.min_by(|a, b| off(a).total_cmp(&off(b)))
 }
 
 /// What a movie's box says of when its pictures are shown — read of the
@@ -404,9 +444,62 @@ mod tests {
         assert_eq!(rate_of(1000, &[(1, 41), (2, 42), (1, 41), (2, 42)]), Some((24, 1)));
         assert_eq!(rate_of(90000, &[(20, 2990), (20, 3010), (20, 3000)]), Some((30, 1)));
         assert_eq!(rate_of(90000, &[(20, 2993), (1, 90000), (20, 3013), (20, 3003)]), Some((30000, 1001)));
+        assert_eq!(rate_of(u32::MAX, &[(9, 1)]), None, "more than a rate holds");
+        assert_eq!(rate_of(2_000_000_000, &[(9, 1)]), Some((2_000_000_000, 1)), "no rate a movie is made at");
+        // Neither: as the file says it.
+        assert_eq!(rate_of(12800, &[(9, 1024)]), Some((25, 2)), "12.5");
+        assert_eq!(rate_of(1000, &[(90, 400)]), Some((5, 2)), "2.5");
+        assert_eq!(rate_of(1000, &[(10, 60), (10, 61)]), Some((16545, 1001)), "none it is made at");
         assert_eq!(rate_of(1000, &[(1, 10_000)]), None, "one picture has no rate");
         assert_eq!(rate_of(1000, &[]), None, "a movie in fragments");
         assert_eq!(rate_of(1000, &[(5, 0)]), None, "no length");
+    }
+
+    /// The runs of `count` pictures at `rate`, their times whole ticks of
+    /// `scale` — cut down to one, or the nearest.
+    fn table(scale: i64, (num, den): (i64, i64), count: i64, nearest: bool) -> Vec<(u32, u32)> {
+        let half = if nearest { num / 2 } else { 0 };
+        let at = |picture: i64| (picture * scale * den + half) / num;
+        (0..count).map(|picture| (1, (at(picture + 1) - at(picture)) as u32)).collect()
+    }
+
+    const MADE_AT: [(i64, i64); 9] =
+        [(24, 1), (25, 1), (30, 1), (50, 1), (60, 1), (12, 1), (24000, 1001), (30000, 1001), (60000, 1001)];
+
+    #[test]
+    fn a_rate_said_rounded_is_the_one_it_rounded() {
+        // As Windows' own writer says them, of two pictures and of hours.
+        for (scale, rate) in [(23976, (24000, 1001)), (29970, (30000, 1001)), (59940, (60000, 1001))] {
+            for count in [2, 8, 7200, 1_000_000] {
+                assert_eq!(rate_of(scale, &[(count, 1000)]), Some(rate), "{count} at {scale}/1000");
+            }
+        }
+        assert_eq!(rate_of(2398, &[(50, 100)]), Some((24000, 1001)), "23.98");
+        assert_eq!(rate_of(2397, &[(50, 100)]), Some((2397, 100)), "past what 23.976 rounds to");
+
+        // In whole ticks too few to say them: a thousand a second, and the
+        // ones a rate is no whole count of.
+        for scale in [1000, 600, 12288, 90000, 10_000_000] {
+            for (rate, nearest) in MADE_AT.into_iter().flat_map(|rate| [(rate, false), (rate, true)]) {
+                // Long enough that 24 and 24/1.001 are told apart by it.
+                let told_apart = 3000 * rate.0 / (scale * rate.1) + 2;
+                for count in [told_apart, 240, 7200].into_iter().filter(|&count| count >= told_apart) {
+                    let times = table(scale, rate, count, nearest);
+                    let (num, den) = rate_of(scale as u32, &times).expect("a rate");
+                    assert_eq!((i64::from(num), i64::from(den)), rate, "{count} pictures in {scale}ths, nearest: {nearest}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_rate_said_in_whole_ticks_is_told_past_a_picture_held() {
+        for (rate, held_at) in MADE_AT.into_iter().flat_map(|rate| [(rate, 0), (rate, 100), (rate, 239)]) {
+            let mut times = table(1000, rate, 240, false);
+            times[held_at].1 += 5000;
+            let (num, den) = rate_of(1000, &times).expect("a rate");
+            assert_eq!((i64::from(num), i64::from(den)), rate, "picture {held_at} held");
+        }
     }
 
     // The sink writer's movie has no list on its pictures; its sound's is
