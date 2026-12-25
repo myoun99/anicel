@@ -198,61 +198,75 @@ int _workOf(Standing standing) => standing.work ?? kUnknownWork;
 
 bool _isSmall(Standing standing) => _workOf(standing) <= kSmallWork;
 
-/// The suites [standing] would take now of the [machine]'s: its share
-/// ([_shareOf]) or what the other runs in [line] leave, whichever is more —
-/// and never more than the files it names or what it [asked].
+/// The suites of the [machine]'s that are [standing]'s side of the [line]'s:
+/// a run that stands first ([Standing.first]) has two thirds of them, and
+/// every other run shares the third BETWEEN them ([wideCheckShare]) — and
+/// what the runs of one side cannot take, by the files they name, is the
+/// other's.
 ///
-/// 🗣️A SMALL RUN COUNTS BESIDE THE WIDE CHECK: 「넓은 검사 12칸 · 다른 실행
-/// 6칸」(유저 11-20, the-wide-check-takes-five-hours-Q1 c) names every other
-/// run; a small run is let off halving only a LONG run's share (유저 10-20
-/// Q6, [kSmallWork]). ↩️Until 11-21 the check did not see it either: it
-/// wanted all eighteen, stood first, and took them at every batch boundary —
-/// a one-file run waited out the whole check (타임라인/콘티 11-21 01:51,
-/// usage.tsv 「0 2」 then 「18 1」 two seconds later).
+/// 🗣️「넓은 검사가 12칸, 다른 실행이 6칸」 (유저 11-20, the-wide-check-takes-
+/// five-hours-Q1 「c 3분의 2」). ↩️Till 12-26 the third was each other run's,
+/// so three of them held the whole machine: on 12-25 from 22:56 the check
+/// stood at one suite of ten and then two for fifty-two minutes, beside
+/// lanes that held eight (card the-wide-check-gets-two-of-ten-beside-four-
+/// long-runs). It asks only as its own batch ends, and by then what the
+/// lanes had put down meanwhile was a lane's again.
 ///
-/// 🧮WHAT THE OTHERS CANNOT TAKE IS ITS TOO (card the-wide-check-leaves-
-/// suites-idle-beside-a-one-suite-run, 관제 11-30): a share is a floor, and
-/// above it a run takes what every other run's share leaves of the machine
-/// ([_shareOf] — each capped by the files it names). The check stood at
+/// 🗣️A SMALL RUN COUNTS BESIDE THE WIDE CHECK, from the third (유저 10-20
+/// Q6, [kSmallWork], lets it off halving only a LONG run's share).
+/// ↩️Until 11-21 the check did not see it: it took all eighteen at every
+/// batch boundary, and a one-file run waited out the whole check
+/// (타임라인/콘티 11-21 01:51).
+///
+/// 🧮What a side cannot take is the other's (card the-wide-check-leaves-
+/// suites-idle-beside-a-one-suite-run, 관제 11-30): the check stood at
 /// twelve beside a one-file bench that held one, and five stood free for its
-/// whole two hours; two long runs beside each other, one naming three files,
-/// left six. Each other run is still counted at its whole share, not at what
-/// its batch holds now, so a run beside the check keeps to its third while
-/// the check's batch holds few, and a run that comes waits one batch at most
-/// — the boundary hands the check its twelve again.
+/// whole two hours. By the files a run NAMES, not by what its batch holds
+/// now: a third stays a third while the check's batch holds few, so what is
+/// put down meanwhile is there for the check to take as that batch ends.
+int _sideOf(Standing standing, List<Standing> line, int machine) {
+  int most({required bool first}) => line
+      .where((o) => o.first == first)
+      .fold(0, (n, o) => n + (o.files ?? machine));
+  final kept = math.min(wideCheckShare(machine), most(first: true));
+  return standing.first
+      ? machine - math.min(machine - kept, most(first: false))
+      : machine - kept;
+}
+
+/// The suites [standing] would take now of the [machine]'s: its share
+/// ([_shareOf]) or what the other runs of its side ([_sideOf]) leave,
+/// whichever is more — and never more than the files it names or what it
+/// [asked]. A run that comes waits one batch at most: at its boundary the
+/// other takes its share again.
 int _wants(
   Standing standing,
   List<Standing> line, {
   required int machine,
   int? asked,
 }) {
-  final others = line.fold<int>(
-    0,
-    (n, o) => o.name == standing.name ? n : n + _shareOf(o, line, machine),
-  );
+  final others = _besideOf(
+    standing,
+    line,
+  ).fold<int>(0, (n, o) => n + _shareOf(o, line, machine));
   final share = math.max(
     _shareOf(standing, line, machine),
-    machine - others,
+    _sideOf(standing, line, machine) - others,
   );
   return [share, ?asked, ?standing.files].reduce(math.min);
 }
 
-/// The share of the [machine]'s suites the law gives [standing] in [line]:
-/// all alone among the long runs, half beside another, and beside the
-/// build's wide check two thirds for the check and the third for each other
-/// run ([wideCheckShare]) — never more than the files it names.
+/// The other runs of [standing]'s side of the [line] ([_sideOf]).
+Iterable<Standing> _besideOf(Standing standing, List<Standing> line) => line
+    .where((o) => o.first == standing.first && o.name != standing.name);
+
+/// The share the law gives [standing] of its side of the [line]
+/// ([_sideOf]): all of it alone among the long runs, half beside another —
+/// never more than the files it names.
 int _shareOf(Standing standing, List<Standing> line, int machine) {
-  final beside = line.where(
-    (o) => o.name != standing.name && (standing.first || !_isSmall(o)),
-  );
-  final wide = wideCheckShare(machine);
-  final share = beside.isEmpty
-      ? machine
-      : standing.first
-      ? wide
-      : beside.any((o) => o.first)
-      ? machine - wide
-      : machine ~/ 2;
+  final side = _sideOf(standing, line, machine);
+  final alone = _besideOf(standing, line).every(_isSmall);
+  final share = alone ? side : side ~/ 2;
   return [share, ?standing.files].reduce(math.min);
 }
 
@@ -369,9 +383,17 @@ int? suitesToRun(
 }) {
   if (line.any((s) => s.name == mine && s.first && s.files == 1)) return 1;
   var left = machine - line.fold<int>(0, (n, s) => n + (s.suites ?? 0));
+  // A run that does not stand first takes what is free of its side alone:
+  // the rest stands for the check to take as its batch ends.
+  final behind = line.where((s) => !s.first);
+  var leftBehind = behind.isEmpty
+      ? 0
+      : _sideOf(behind.first, line, machine) -
+            behind.fold<int>(0, (n, s) => n + (s.suites ?? 0));
   final turn = waitingInTurn(line, now ?? DateTime.now(), machine: machine);
   for (final s in turn) {
-    if (left <= 0) return null;
+    final free = s.first ? left : math.min(left, leftBehind);
+    if (free <= 0) return null;
     final isMe = s.name == mine;
     final wants = _wants(
       s,
@@ -379,11 +401,12 @@ int? suitesToRun(
       machine: machine,
       asked: isMe ? asked : null,
     );
-    final takes = wants <= left || isMe || s.takesWhatIsLeft
-        ? math.min(wants, left)
+    final takes = wants <= free || isMe || s.takesWhatIsLeft
+        ? math.min(wants, free)
         : 0;
     if (isMe) return takes;
     left -= takes;
+    if (!s.first) leftBehind -= takes;
   }
   return null;
 }

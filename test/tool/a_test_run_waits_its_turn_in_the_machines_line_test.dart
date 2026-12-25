@@ -264,15 +264,18 @@ void main() {
     });
 
     test("🗣️on the main PC's eighteen: twelve for the wide check, six for "
-        'each run beside it — and half each again once it is gone', () {
+        'the runs beside it between them — and half the machine each again '
+        'once it is gone', () {
       final line = [
         waiting('wide', work: 44000, first: true),
         waiting('a', waited: 600),
         waiting('b', waited: 300),
       ];
       expect(decide('wide', line, machine: 18), 12);
-      expect(decide('a', line, machine: 18), 6);
-      expect(decide('b', line, machine: 18), isNull);
+      // ↩️Six for 'a' and none for 'b' till 12-26: the third is shared by the
+      // law the whole machine is, half beside another long run.
+      expect(decide('a', line, machine: 18), 3);
+      expect(decide('b', line, machine: 18), 3);
       // A run beside it takes its third, not half, however much stands
       // free while the check's own batch holds few.
       final small = [
@@ -300,6 +303,87 @@ void main() {
       expect(decide('b', gone, machine: 18), 9);
       expect(wideCheckShare(18), 12);
       expect(wideCheckShare(8), 5);
+    });
+
+    test('🚨the runs beside the wide check hold the third between them, '
+        'however many they are and however few its own batch holds', () {
+      // 12-25 22:56, card the-wide-check-gets-two-of-ten-beside-four-long-
+      // runs: the check stood at two of ten for fifty minutes beside lanes
+      // that held eight — what a lane put down while its batch ran, a lane
+      // took again.
+      Standing check(int holds) =>
+          runningAt('wide', holds, files: 3900, work: 70000, first: true);
+      final starved = [
+        check(2),
+        runningAt('a', 3, work: 9000),
+        runningAt('b', 1, work: 9000),
+        waiting('c', waited: 900),
+        waiting('d', waited: 60),
+      ];
+      expect(decide('c', starved), isNull);
+      expect(decide('d', starved), isNull);
+      // They still held more than their third as it came: nobody takes what
+      // the next puts down till they hold less.
+      final over = [
+        check(1),
+        runningAt('a', 5, work: 9000),
+        waiting('c', waited: 900),
+      ];
+      expect(decide('c', over), isNull);
+      // A suite of their own put down goes to the first of them in turn —
+      // and one that comes to the one behind it.
+      final down = [
+        check(2),
+        runningAt('a', 2, work: 9000),
+        waiting('c', waited: 900),
+        waiting('d', waited: 60),
+      ];
+      expect(decide('c', down), 2);
+      expect(decide('d', down), isNull);
+      // What stood free meanwhile is the check's as its batch ends.
+      final boundary = [
+        waiting('wide', files: 3900, work: 70000, first: true),
+        runningAt('a', 3, work: 9000),
+        runningAt('b', 1, work: 9000),
+        waiting('c', waited: 900),
+      ];
+      expect(decide('wide', boundary), 6);
+      expect(decide('c', boundary), isNull);
+      // A small run takes its turn from the third too, ahead of a long one.
+      final small = [
+        check(6),
+        runningAt('a', 3, work: 9000),
+        waiting('c', waited: 60),
+        waiting('one', files: 1, work: 30, waited: 60),
+      ];
+      expect(decide('one', small), 1);
+      expect(decide('c', small), isNull);
+    });
+
+    test('a run that stands first keeps no more from the others than the '
+        'files it names', () {
+      // A release build's bake names one file; the lanes keep the rest.
+      final bake = [
+        runningAt('bake', 1, files: 1, work: 150, first: true),
+        runningAt('a', 4, work: 9000),
+        waiting('b', waited: 60),
+      ];
+      expect(decide('b', bake), 5);
+      // It is a small run, so the check beside it keeps its two thirds, and
+      // the lanes have what the two leave of their third.
+      final both = [
+        runningAt('bake', 1, files: 1, work: 150, first: true),
+        waiting('wide', files: 3900, work: 70000, first: true),
+        waiting('b', waited: 60),
+      ];
+      expect(decide('wide', both), 6);
+      expect(decide('b', both), 3);
+    });
+
+    test('on a machine of one suite two runs take turns at it', () {
+      final line = [waiting('a', waited: 60), waiting('b')];
+      expect(decide('a', line, machine: 1), 1);
+      expect(decide('b', line, machine: 1), isNull);
     });
 
     test('🚨a small run beside the wide check takes from the third — the '
