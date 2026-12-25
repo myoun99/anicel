@@ -38,6 +38,7 @@ import '../helpers/draw_on_current_frame.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/project_scratch_folder.dart';
 import '../helpers/settle_async.dart';
+import '../helpers/shared_pill.dart';
 import '../helpers/wait_window.dart';
 import '../models/import/tvpp_test_builder.dart';
 
@@ -57,6 +58,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     return tester.widget<EditorTopStrip>(find.byType(EditorTopStrip)).projects;
   }
 

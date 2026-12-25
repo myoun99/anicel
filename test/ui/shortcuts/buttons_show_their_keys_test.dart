@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
 import '../../helpers/app_shortcuts.dart';
 import '../../helpers/panel_finders.dart';
+import '../../helpers/shared_pill.dart';
 import '../../helpers/text_finders.dart';
 
 /// 🗣️I-19 (유저 2026-09-12): 「이런 버튼들 툴버튼도 그런데 툴팁으로 숏컷 키
@@ -24,6 +25,7 @@ Future<void> _pumpApp(WidgetTester tester) async {
   await tester.pumpWidget(const AnicelApp());
   await tester.pumpAndSettle();
   await useAnicelKeys(tester);
+  await openSharedPill(tester);
 }
 
 String _tooltip(WidgetTester tester, Finder face) =>

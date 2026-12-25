@@ -71,6 +71,7 @@ void main() {
       session,
       surface: const Size(800, 600),
       pixelsPerFrame: 24,
+      sharedPill: true,
     );
 
     final before = tester.widget(find.byType(TimelineActionToolbar));
@@ -130,6 +131,7 @@ void main() {
       session,
       surface: const Size(800, 600),
       pixelsPerFrame: 24,
+      sharedPill: true,
     );
     const button = ValueKey<String>('shared-auto-name-button');
 
@@ -172,6 +174,7 @@ void main() {
         createDefaultProject(),
         surface: const Size(800, 600),
         pixelsPerFrame: 24,
+        sharedPill: true,
       );
 
   Future<void> drainWarming(WidgetTester tester) async {
@@ -412,6 +415,7 @@ void main() {
       createDefaultProject(),
       surface: const Size(800, 600),
       pixelsPerFrame: 24,
+      sharedPill: true,
     );
 
     final before = tester.widget(find.byType(TimelineActionToolbar));

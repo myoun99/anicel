@@ -82,6 +82,7 @@ Future<void> _pumpHost(
     session,
     surface: const Size(800, 600),
     pixelsPerFrame: 48,
+    sharedPill: true,
   );
 }
 

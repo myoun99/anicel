@@ -110,6 +110,7 @@ import 'media/media_pool_chooser.dart';
 import 'paste_outside_picture.dart'
     show bringInTheOutsidePicture, bringTheOutsidePicture;
 import 'playback/playback_clock_mount.dart';
+import 'playback/transport_column.dart' show TransportColumn;
 import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
 import 'media/media_pool_picks.dart' show MediaPoolPicks, mediaPoolItemsApart;
@@ -206,6 +207,8 @@ import 'timeline/timeline_frame_geometry.dart' show TimelineFrameGeometryHandle;
 import 'timeline/timeline_lane_rows.dart' show TimelineLaneFrameRow;
 import 'timeline/timeline_layer_controls_row.dart'
     show TimelineLayerControlsRow;
+import 'timeline/shared_pill_scope.dart';
+import 'timeline/timeline_action_toolbar.dart' show SharedCommandPill;
 import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
 import 'timeline/layer_matte_link.dart'
     show idleLayerMatteHands, layerMatteFaceOf;
@@ -235,7 +238,7 @@ import 'shiage/shiage_cels.dart';
 import 'panels/stopwatch_panel.dart';
 import 'panels/tool_size_preset_panel.dart';
 import 'timeline/toolbar_panel_context.dart'
-    show toolbarGateNews, workingPanelContextOf;
+    show panelContextOf, toolbarGateNews, workingPanelContextOf;
 import 'storyboard_tab_host.dart';
 import 'storyboard/storyboard_rows_channel.dart';
 import '../models/canvas_viewport.dart';
@@ -1447,6 +1450,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       ..addListener(_layoutPersistence.scheduleLayoutSave)
       ..addListener(_followBar)
       ..overFloor = _brushPlaceAt;
+    // And whether the shared pill stands open.
+    _sharedPillOpen.addListener(_layoutPersistence.scheduleLayoutSave);
     _followBar();
     widget.panelsMenu?.attach(
       entriesProvider: _panelMenuEntries,
@@ -2145,6 +2150,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       ..removeListener(_followBar)
       ..removeListener(_layoutPersistence.scheduleLayoutSave);
     _ownBrushBar?.dispose();
+    _sharedPillOpen.dispose();
     _viewPillBelow.dispose();
     // After the bridge lets go: its relay listens to it.
     _railToolsOnly.dispose();
@@ -2538,6 +2544,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   late final BrushBar _brushBar =
       widget.panelsMenu?.brushBar ?? (_ownBrushBar = BrushBar());
   BrushBar? _ownBrushBar;
+
+  /// Whether the frame panels' shared pill stands open over the canvas
+  /// ([SharedPillScope]).
+  final ValueNotifier<bool> _sharedPillOpen = ValueNotifier<bool>(false);
 
   /// Whether the view pill stood below the brush's bar when it was last laid
   /// out on the floor ([CanvasFloorInsets.viewPillBelow]) — kept here, with
@@ -3024,7 +3034,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // What lies on the floor is what the floor is built from.
         _laidFloorTab,
       ]),
-      builder: (context, _) => _workspace(context),
+      builder: (context, _) => SharedPillScope(
+        open: _sharedPillOpen,
+        child: _workspace(context),
+      ),
     );
   }
 
@@ -3572,8 +3585,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 
   Positioned _floor(_WorkspaceFrame frame, Widget? floor) {
     // ⑩: the collapsed row lies ON the artwork just past the region's edge.
-    // It frames nothing, so it is not in `insets` — but what stands on that
-    // edge would be under it.
+    // It frames nothing, so it is not in `insets` — but a bar on that edge
+    // would be under it, at the top as at the bottom.
     final row = frame.hasBottomDock && _bottomDockCollapsed
         ? _collapsedRows.collapsedRowHeight()
         : 0.0;
@@ -3604,17 +3617,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           // I-34: the brush's values stand on the floor unless they stand on
           // the top strip, or nowhere.
           Positioned.fill(
-            child: SlicedListenableBuilder<(BrushBarPlace, bool)>(
-              listenable: _brushBar,
-              slice: () => (_brushBar.place, _brushBar.shown),
+            child: SlicedListenableBuilder<(BrushBarPlace, bool, bool)>(
+              listenable: Listenable.merge([_brushBar, _sharedPillOpen]),
+              slice: () => (
+                _brushBar.place,
+                _brushBar.shown,
+                _sharedPillOpen.value,
+              ),
               builder: (context, _) => CanvasFloorInsets(
                 insets: frame.floorCover,
                 strips: frame.strips,
                 overlay: overlay,
                 rightRailBand: ground.rightRailBand,
-                edgePill: _brushBar.shown
-                    ? _edgePillAt(context, ground, _brushBar.place)
-                    : null,
+                edgePills: _edgePillsOn(context, ground, frame),
                 viewPillBelow: _viewPillBelow,
                 // F-623: the view keys drive whatever lies here.
                 viewCommands: widget.canvasViewCommands,
@@ -3625,7 +3640,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           _besideTheStrips(
             frame.strips,
             key: _floorKey,
-            children: [_brushBarLanding(ground)],
+            children: [_brushBarLanding(ground, frame)],
           ),
         ],
       ),
@@ -3646,13 +3661,108 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     child: Stack(key: key, children: children),
   );
 
+  /// What stands on the canvas's edges, from the edges in: the frame panels'
+  /// shared pill, then the brush's bar.
+  CanvasEdgePills _edgePillsOn(
+    BuildContext context,
+    BrushBarGround ground,
+    _WorkspaceFrame frame,
+  ) {
+    final shared = _sharedPillsOn(context, ground, frame);
+    return shared.and(
+      _brushBar.shown
+          ? _brushPillAt(context, ground.past(shared), _brushBar.place)
+          : null,
+    );
+  }
+
+  /// The shared pill of each frame panel in front, opened ([SharedPillScope]):
+  /// on the canvas's edge that panel lies on, where the panel's buttons
+  /// begin. None while it is shut.
+  CanvasEdgePills _sharedPillsOn(
+    BuildContext context,
+    BrushBarGround ground,
+    _WorkspaceFrame frame,
+  ) {
+    var pills = CanvasEdgePills.none;
+    if (!_sharedPillOpen.value) {
+      return pills;
+    }
+    for (final tabId in _framePanelsInFront()) {
+      final (:edge, :from) = _edgeOfPanel(tabId, ground, frame);
+      final axis = edge.upright ? Axis.vertical : Axis.horizontal;
+      pills = pills.and(
+        CanvasEdgePill(
+          name: 'shared-$tabId',
+          edge: edge,
+          rect: ground
+              .past(pills)
+              .rectFrom(edge, from, SharedCommandPill.sizeAlongEdge(axis)),
+          floor: ground.size,
+          child: _sharedPillOf(context, tabId, axis),
+        ),
+      );
+    }
+    return pills;
+  }
+
+  /// The edge of the canvas the frame panel [tabId] lies on, and how far
+  /// along it its buttons begin.
+  ({CanvasEdge edge, double from}) _edgeOfPanel(
+    String tabId,
+    BrushBarGround ground,
+    _WorkspaceFrame frame,
+  ) {
+    final dockId = _layout.locateTab(tabId)!.dockId;
+    if (_rail.openRailGroups(right: false).contains(dockId)) {
+      return (edge: CanvasEdge.left, from: ground.leftRailBand!.top);
+    }
+    if (_rail.openRailGroups(right: true).contains(dockId)) {
+      return (edge: CanvasEdge.right, from: ground.rightRailBand!.top);
+    }
+    return (
+      edge: frame.onTop ? CanvasEdge.top : CanvasEdge.bottom,
+      from:
+          frame.bottomInset +
+          TransportColumn.width +
+          TimelineCommandBar.padding.left +
+          TimelineCommandBar.leadingInset,
+    );
+  }
+
+  /// The pill of the frame panel [tabId]. A press on it is a press on that
+  /// panel ([_claimPanelOf]), whose bar it was on.
+  Widget _sharedPillOf(BuildContext context, String tabId, Axis axis) =>
+      Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _claimPanelOf(tabId),
+        child: SharedCommandPill(
+          session: widget.session,
+          panelContext: panelContextOf(
+            widget.session,
+            tabId == EditorWorkspace.storyboardTabId
+                ? WorkingPanel.storyboard
+                : WorkingPanel.timeline,
+            waitIn: context,
+          ),
+          axis: axis,
+          previewAxis: tabId == EditorWorkspace.storyboardTabId
+              ? Axis.horizontal
+              : _timelineOrientation.value.axis,
+        ),
+      );
+
   /// The brush's bar in hand where it lands on [ground] ([BrushBar.carried]).
-  Widget _brushBarLanding(BrushBarGround ground) =>
+  Widget _brushBarLanding(BrushBarGround ground, _WorkspaceFrame frame) =>
       SlicedListenableBuilder<BrushBarPlace?>(
         listenable: _brushBar,
         slice: () => _brushBar.carried,
         builder: (context, carried) =>
-            switch (_edgePillAt(context, ground, carried)) {
+            switch (_brushPillAt(
+              context,
+              ground.past(_sharedPillsOn(context, ground, frame)),
+              carried,
+            )) {
               null => const SizedBox.shrink(),
               final landing => Positioned.fromRect(
                 rect: landing.rect,
@@ -3668,7 +3778,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// widget after a language switch, and is not built again — it went on
   /// speaking the old language. The panel lying on the floor is the one
   /// reader it wakes.
-  CanvasEdgePill? _edgePillAt(
+  CanvasEdgePill? _brushPillAt(
     BuildContext context,
     BrushBarGround ground,
     BrushBarPlace? place,
@@ -3679,6 +3789,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
     final sizes = BrushValuesPill.sizesIn(context);
     return CanvasEdgePill(
+      name: 'brush',
       edge: edge,
       rect: ground.rectOf(
         edge,

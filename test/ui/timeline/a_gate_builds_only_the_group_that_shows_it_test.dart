@@ -1,4 +1,5 @@
 import '../../helpers/screens_left_of_the_engine.dart';
+import '../../helpers/shared_pill.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -85,14 +86,8 @@ Set<String> _builtAgain(
   };
 }
 
-/// The keys of the controls inside the pill keyed [pillKey] on [bar].
-Set<String> _keysIn(WidgetTester tester, Finder bar, String pillKey) => {
-  for (final (key, _) in _controls(
-    tester,
-    find.descendant(of: bar, matching: find.byKey(ValueKey<String>(pillKey))),
-  ))
-    key,
-};
+/// The shared pill, over the canvas (I-228).
+final _sharedPill = find.byType(SharedCommandPill);
 
 void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
@@ -103,6 +98,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;
@@ -134,11 +130,11 @@ void main() {
     );
   }
 
-  bool headIsLit(WidgetTester tester, Finder bar) =>
+  bool headIsLit(WidgetTester tester) =>
       tester
           .widget<AppIconButton>(
             find.descendant(
-              of: bar,
+              of: _sharedPill,
               matching: find.byWidgetPredicate(
                 (w) =>
                     w is AppIconButton &&
@@ -150,32 +146,30 @@ void main() {
       null;
 
   /// The 색 편집 head lights as a drawing lands on [bar]'s panel: its group
-  /// is built again, and every other control on the bar stays.
+  /// is built again, and every other control of the shared pill and of the
+  /// bar stays.
   Future<void> expectTheHeadAlone(
     WidgetTester tester,
     EditorSessionManager s,
     Finder bar,
   ) async {
-    expect(headIsLit(tester, bar), isFalse, reason: 'premise: an empty cel');
+    expect(headIsLit(tester), isFalse, reason: 'premise: an empty cel');
     final toolbar = tester.widget(bar);
-    final before = _controls(tester, bar);
+    final before = _controls(tester, _sharedPill);
+    final onTheBar = _controls(tester, bar);
     landADrawing(s);
     await tester.pump();
-    expect(headIsLit(tester, bar), isTrue, reason: 'the head lit');
+    expect(headIsLit(tester), isTrue, reason: 'the head lit');
 
-    expect(
-      _keysIn(tester, bar, 'timeline-toolbar-shared-group'),
-      contains('shared-colour-edit-button'),
-      reason: 'premise: the head is on the shared pill',
-    );
     // 🔬Card the-shared-pill-is-first-built-on-the-first-stroke-after-launch
     // (11-20): the shared pill was one group, and the head lighting built
     // its eleven verbs again. A group is what the pill's dividers bound.
     expect(
-      _builtAgain(tester, bar, before),
+      _builtAgain(tester, _sharedPill, before),
       {'shared-colour-edit-button'},
       reason: 'the head is a group of its own — nothing beside it changed',
     );
+    expect(_builtAgain(tester, bar, onTheBar), isEmpty);
     expect(
       identical(tester.widget(bar), toolbar),
       isTrue,
@@ -186,12 +180,8 @@ void main() {
   testWidgets('the pixel board filling lights the head over a blank cel, on '
       'its own news, and builds that head alone', (tester) async {
     final s = await openOnAnEmptyCel(tester);
-    final bar = find.descendant(
-      of: find.byType(TimelineTabHost),
-      matching: find.byType(TimelineActionToolbar),
-    );
-    expect(headIsLit(tester, bar), isFalse, reason: 'premise: a blank cel');
-    final before = _controls(tester, bar);
+    expect(headIsLit(tester), isFalse, reason: 'premise: a blank cel');
+    final before = _controls(tester, _sharedPill);
 
     // I-55: a paste lands on a blank cel too, so a board that holds a piece
     // opens the head — and the board's news is no notify and no seek.
@@ -209,8 +199,10 @@ void main() {
     );
     await tester.pump();
 
-    expect(headIsLit(tester, bar), isTrue, reason: 'the head heard the board');
-    expect(_builtAgain(tester, bar, before), {'shared-colour-edit-button'});
+    expect(headIsLit(tester), isTrue, reason: 'the head heard the board');
+    expect(_builtAgain(tester, _sharedPill, before), {
+      'shared-colour-edit-button',
+    });
   });
 
   Future<Finder> openTheStoryboard(WidgetTester tester) async {
@@ -339,14 +331,10 @@ void main() {
   testWidgets('a language switch re-words a verb in every group of the '
       'shared pill', (tester) async {
     final s = await openOnAnEmptyCel(tester);
-    final bar = find.descendant(
-      of: find.byType(TimelineTabHost),
-      matching: find.byType(TimelineActionToolbar),
-    );
     String tooltipOf(String key) => tester
         .widget<AppIconButton>(
           find.descendant(
-            of: bar,
+            of: _sharedPill,
             matching: find.byWidgetPredicate(
               (w) => w is AppIconButton && w.keyValue == key,
             ),

@@ -34,6 +34,7 @@ void main() {
       session,
       surface: const Size(1600, 900),
       pixelsPerFrame: 12,
+      sharedPill: true,
     );
     return session;
   }

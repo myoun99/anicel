@@ -48,7 +48,7 @@ void main() {
     addTearDown(session.dispose);
     session.layerStack.addLayerOfKind(LayerKind.animation);
     session.selectLayer(session.requireActiveCut.layers.first.id);
-    await pumpTimelineHostOn(tester, session);
+    await pumpTimelineHostOn(tester, session, sharedPill: true);
     return session;
   }
 
@@ -251,7 +251,12 @@ void main() {
       initialProject: createDefaultProject(),
     );
     addTearDown(session.dispose);
-    await pumpTimelineHostOn(tester, session, pixelsPerFrame: 80);
+    await pumpTimelineHostOn(
+      tester,
+      session,
+      pixelsPerFrame: 80,
+      sharedPill: true,
+    );
     final row = session.activeLayerId!.value;
     final before = timelineCellCenter(tester, row, 6);
 

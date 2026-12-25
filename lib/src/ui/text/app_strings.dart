@@ -1449,6 +1449,8 @@ enum AppStrings {
   String get tlFrameCommands => _s('tlFrameCommands');
   String get tlLayer => _s('tlLayer');
   String get tlFrame => _s('tlFrame');
+  String get tlEdit => _s('tlEdit');
+  String get tlEditCommands => _s('tlEditCommands');
   String get tlKey => _s('tlKey');
   /// I-25: the link window's button, and why it is off on a linked cut's row.
   String get linkWindowUnlink => _s('linkWindowUnlink');
@@ -5033,6 +5035,8 @@ enum AppStrings {
     'tlCut': 'Cut',
     'tlLayer': 'Layer',
     'tlFrame': 'Frame',
+    'tlEdit': 'Edit',
+    'tlEditCommands': 'Edit commands',
     'tlKey': 'Key',
     'linkWindowUnlink': 'Unlink',
     'linkWindowUnlinkLinkedCut': "A linked cut's layers unlink with the cut",
@@ -7990,6 +7994,8 @@ enum AppStrings {
     'tlCut': 'カット',
     'tlLayer': 'レイヤー',
     'tlFrame': 'フレーム',
+    'tlEdit': '編集',
+    'tlEditCommands': '編集操作',
     'tlKey': 'キー',
     'shortcutAction.frame-select-row-span': '行全体を選択',
     'linkWindowUnlink': '兼用を解除',
@@ -10950,6 +10956,8 @@ enum AppStrings {
     'tlCut': '컷',
     'tlLayer': '레이어',
     'tlFrame': '프레임',
+    'tlEdit': '편집',
+    'tlEditCommands': '편집 명령',
     'tlKey': '키',
     'shortcutAction.frame-select-row-span': '행 전체 선택',
     'linkWindowUnlink': '겸용 해제',
@@ -14140,6 +14148,8 @@ enum AppStrings {
     'tlCut': 'Plan',
     'tlLayer': 'Calque',
     'tlFrame': 'Image',
+    'tlEdit': 'Édition',
+    'tlEditCommands': "Commandes d'édition",
     'tlKey': 'Clé',
     'shortcutAction.frame-select-row-span': 'Sélectionner toute la ligne',
     'linkWindowUnlink': 'Délier',
@@ -16990,6 +17000,8 @@ enum AppStrings {
     'tlCut': '镜头',
     'tlLayer': '图层',
     'tlFrame': '帧',
+    'tlEdit': '编辑',
+    'tlEditCommands': '编辑命令',
     'tlKey': '关键帧',
     'shortcutAction.frame-select-row-span': '选择整行',
     'linkWindowUnlink': '取消链接',
@@ -19792,6 +19804,8 @@ enum AppStrings {
     'tlCut': '鏡頭',
     'tlLayer': '圖層',
     'tlFrame': '影格',
+    'tlEdit': '編輯',
+    'tlEditCommands': '編輯指令',
     'tlKey': '關鍵影格',
     'shortcutAction.frame-select-row-span': '選取整列',
     'linkWindowUnlink': '取消連結',

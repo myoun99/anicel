@@ -21,13 +21,16 @@ import 'package:anicel/src/ui/timeline_tab_host.dart';
 import 'package:anicel/src/ui/widgets/drop_verdict.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
+import 'shared_pill.dart';
+
 /// THE TIMELINE TAB AS THE WORKSPACE HOSTS IT (`workspace_tabs.dart`), with
 /// nothing of the app around it: [project] opened in a session, the rail
 /// wired to it as the workspace wires it (`TabRailWiring`), over its sill
 /// (`FramePanelSill`) — the grid turned by the ⇄ there from [orientation] —
 /// at the zoom the workspace opens at, a Scale lane linked by the transform
 /// tool as the app opens it. The tab is [surface]; the sill stands under it.
-/// [folded] lays it as its region folded lays it. The session
+/// [folded] lays it as its region folded lays it, and [sharedPill] stands
+/// the pill of shared verbs over it. The session
 /// goes with the tab, as the app's goes with its page — so what it left
 /// running is stopped before the test's end looks for it.
 ///
@@ -46,6 +49,7 @@ Future<EditorSessionManager> pumpTimelineHost(
   double pixelsPerFrame = TimelineZoomLimits.referencePixelsPerFrame,
   RowPictures? pictures,
   bool folded = false,
+  bool sharedPill = false,
 }) async {
   final session = EditorSessionManager(initialProject: project);
   final tab = await _timelineTab(
@@ -56,6 +60,7 @@ Future<EditorSessionManager> pumpTimelineHost(
     pixelsPerFrame: pixelsPerFrame,
     pictures: pictures,
     folded: folded,
+    sharedPill: sharedPill,
   );
   await tester.pumpWidget(_SessionOwner(session: session, child: tab));
   await tester.pumpAndSettle();
@@ -74,6 +79,7 @@ Future<void> pumpTimelineHostOn(
   TimelineOrientation orientation = TimelineOrientation.horizontal,
   double pixelsPerFrame = TimelineZoomLimits.referencePixelsPerFrame,
   RowPictures? pictures,
+  bool sharedPill = false,
 }) async {
   await tester.pumpWidget(
     await _timelineTab(
@@ -84,6 +90,7 @@ Future<void> pumpTimelineHostOn(
       pixelsPerFrame: pixelsPerFrame,
       pictures: pictures,
       folded: false,
+      sharedPill: sharedPill,
     ),
   );
   await tester.pumpAndSettle();
@@ -97,9 +104,14 @@ Future<Widget> _timelineTab(
   required double pixelsPerFrame,
   required RowPictures? pictures,
   required bool folded,
+  required bool sharedPill,
 }) async {
   await tester.binding.setSurfaceSize(
-    surface + const Offset(0, EditorPanelTabs.stripHeight),
+    surface +
+        Offset(
+          0,
+          EditorPanelTabs.stripHeight + (sharedPill ? sharedPillRoom : 0),
+        ),
   );
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final turned = ValueNotifier(orientation);
@@ -129,6 +141,9 @@ Future<Widget> _timelineTab(
     rail: TabRailWiring.of(session, pictures: pictures),
     transformOptions: transformTool,
   );
+  Widget pilled(Widget tab) => sharedPill
+      ? underItsSharedPill(session, WorkingPanel.timeline, tab: tab)
+      : tab;
   final dropVerdict = ValueNotifier<bool?>(null);
   addTearDown(dropVerdict.dispose);
   return MaterialApp(
@@ -142,46 +157,48 @@ Future<Widget> _timelineTab(
       // under the workspace's channel of what a drop says of itself.
       body: DropVerdictScope(
         verdict: dropVerdict,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: PanelCollapsedScope(
-                collapsed: folded,
-                child: TickLayer.host(
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      turned,
-                      session.railView.drawn,
-                    ]),
-                    builder: (context, _) => SlicedListenableBuilder<Object>(
-                      listenable: session,
-                      slice: () => TimelineTabHost.printedBy(session),
-                      builder: (context, _) => tab(context, null),
+        child: pilled(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: PanelCollapsedScope(
+                  collapsed: folded,
+                  child: TickLayer.host(
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([
+                        turned,
+                        session.railView.drawn,
+                      ]),
+                      builder: (context, _) => SlicedListenableBuilder<Object>(
+                        listenable: session,
+                        slice: () => TimelineTabHost.printedBy(session),
+                        builder: (context, _) => tab(context, null),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            SizedBox(
-              height: EditorPanelTabs.stripHeight,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: FramePanelSill(
-                  session: session,
-                  panel: WorkingPanel.timeline,
-                  turn: ValueListenableBuilder<TimelineOrientation>(
-                    valueListenable: turned,
-                    builder: (context, orientation, _) =>
-                        TimelineOrientationToggle(
-                          orientation: orientation,
-                          onChanged: (next) => turned.value = next,
-                        ),
+              SizedBox(
+                height: EditorPanelTabs.stripHeight,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FramePanelSill(
+                    session: session,
+                    panel: WorkingPanel.timeline,
+                    turn: ValueListenableBuilder<TimelineOrientation>(
+                      valueListenable: turned,
+                      builder: (context, orientation, _) =>
+                          TimelineOrientationToggle(
+                            orientation: orientation,
+                            onChanged: (next) => turned.value = next,
+                          ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

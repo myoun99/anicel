@@ -18,7 +18,7 @@ import '../../helpers/rail_group_button.dart';
 /// framed its first frame without the left pill's band past the rail,
 /// which only a layout learns, and stood again a frame later: the
 /// timesheet's paper 32 px to the left of where it stood next. The floor
-/// says where its pill stands ([CanvasFloorInsets.edgePill]), so every panel
+/// says where its pill stands ([CanvasFloorInsets.edgePills]), so every panel
 /// laid there frames its first frame as it stands.
 void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
@@ -104,7 +104,10 @@ void main() {
     final floor = tester.widget<CanvasFloorInsets>(
       find.byType(CanvasFloorInsets),
     );
-    expect(floor.edgePill!.rect.left, greaterThan(floor.insets.left));
+    expect(
+      floor.edgePills.standing.single.rect.left,
+      greaterThan(floor.insets.left),
+    );
     expect(floor.insets.left, greaterThan(0), reason: '⛔premise: a rail');
   });
 }

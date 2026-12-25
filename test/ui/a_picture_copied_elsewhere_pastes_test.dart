@@ -26,6 +26,7 @@ import '../helpers/app_icon_button_probe.dart';
 import '../helpers/files_written_under.dart';
 import '../helpers/os_clipboard_stand_in.dart';
 import '../helpers/settle_async.dart';
+import '../helpers/shared_pill.dart';
 import '../helpers/solid_png_fixture.dart';
 import '../helpers/temp_dir.dart';
 
@@ -63,6 +64,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: onPaper())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     return tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

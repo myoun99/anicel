@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../input/control_press_claim.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
+import '../timeline/axis_turn.dart' show sizeAlong;
 import 'app_icon_button.dart';
 import 'grip_ink.dart';
 import 'keyboard_press.dart';
@@ -48,6 +49,7 @@ class CommandPill extends StatelessWidget {
     this.head,
     this.children = const <Widget>[],
     this.enabled = true,
+    this.on = false,
   }) : _bakedWhole = false;
 
   /// A pill whose name and verbs bake as ONE zone ([CommandGroupZone]) —
@@ -66,6 +68,7 @@ class CommandPill extends StatelessWidget {
     this.head,
     this.children = const <Widget>[],
     this.enabled = true,
+    this.on = false,
   }) : _bakedWhole = true;
 
   /// The noun's name cell — see [PillNameCell]. First, and the menu.
@@ -85,6 +88,10 @@ class CommandPill extends StatelessWidget {
   /// DIMS — it never disappears and never resizes, because the bar's law is
   /// 「자리는 못 박고 색만 죽인다」 (유저 확정).
   final bool enabled;
+
+  /// Whether what the pill switches is on ([PillNameCell.toggle]): it stands
+  /// on the fill of a control that is.
+  final bool on;
 
   /// Whether the pill lays its one zone on its sheet ([CommandPill.bakedWhole]).
   final bool _bakedWhole;
@@ -167,8 +174,8 @@ class CommandPill extends StatelessWidget {
   /// stand round three pills (9bf08eb75) — but where a capture pays
   /// ([StaticRaster.capturePays]) they never baked again, and the census
   /// caught it (the-command-group-never-bakes-on-master, 2026-11-25).
-  static SuperellipseFace _faceIn(BuildContext context) => SuperellipseFace(
-    color: AppColors.surface,
+  SuperellipseFace _faceIn(BuildContext context) => SuperellipseFace(
+    color: on ? AppColors.surfaceHigh : AppColors.surface,
     // The app's control shape at this height — never a hand-typed radius:
     // `app_shapes_coverage_test` polices exactly that, and the corner ratio
     // is a token so a future control-shape change lands here too.
@@ -256,16 +263,27 @@ class CommandGroupZone extends StatelessWidget {
       StaticRaster(debugLabel: 'command-group', child: child);
 }
 
-/// The thin rule between two groups of verbs INSIDE one pill.
+/// The thin rule between two groups of verbs INSIDE one pill, whose verbs
+/// run along [run].
 class PillDivider extends StatelessWidget {
-  const PillDivider({super.key});
+  const PillDivider({super.key, this.run = Axis.horizontal});
+
+  final Axis run;
+
+  /// What it takes of the pill's length.
+  static const double extent = 7;
+
+  static const double _thickness = 1;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 1,
-    height: 15,
-    margin: const EdgeInsets.symmetric(horizontal: 3),
-    color: AppColors.hairline,
+  Widget build(BuildContext context) => SizedBox.fromSize(
+    size: sizeAlong(run, along: extent, across: 15),
+    child: Center(
+      child: SizedBox.fromSize(
+        size: sizeAlong(run, along: _thickness, across: 15),
+        child: ColoredBox(color: AppColors.hairline),
+      ),
+    ),
   );
 }
 
@@ -293,17 +311,34 @@ class PillNameCell extends StatefulWidget {
   const PillNameCell({
     super.key,
     required this.keyValue,
-    required this.entriesBuilder,
+    required List<PanelFlyoutEntry> Function() this.entriesBuilder,
     this.label,
     this.icon,
     this.tooltip,
-  }) : assert(
+  }) : onPressed = null,
+       on = false,
+       assert(
          (label == null) != (icon == null),
          'a name cell is a word or a glyph, not both',
        );
 
+  /// A name that switches something [on] and off where the others open their
+  /// noun's menu — the shared verbs', whose buttons stand over the canvas
+  /// (`SharedPillScope`, I-228).
+  const PillNameCell.toggle({
+    super.key,
+    required this.keyValue,
+    required String this.label,
+    required this.on,
+    required this.onPressed,
+    this.tooltip,
+  }) : entriesBuilder = null,
+       icon = null;
+
   final String keyValue;
-  final List<PanelFlyoutEntry> Function() entriesBuilder;
+  final List<PanelFlyoutEntry> Function()? entriesBuilder;
+  final VoidCallback? onPressed;
+  final bool on;
   final String? label;
   final IconData? icon;
   final String? tooltip;
@@ -328,7 +363,8 @@ class PillNameCell extends StatefulWidget {
 
 class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
   @override
-  VoidCallback get keyboardPress => _open;
+  VoidCallback? get keyboardPress =>
+      widget.entriesBuilder == null ? widget.onPressed : _open;
 
   // 🚨A NAME CELL WITH NOTHING TO SHOW OPENS NOTHING. `showMenu` asserts on
   // an empty list, so a pill whose last menu item is retired used to crash
@@ -339,7 +375,7 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
   // The entries are built to ask rather than assumed empty: several of them
   // are gated per state, so "empty right now" is a live answer.
   void _open() {
-    final entries = widget.entriesBuilder();
+    final entries = widget.entriesBuilder!();
     if (entries.isEmpty) {
       return;
     }
@@ -356,7 +392,10 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
             label,
             maxLines: 1,
             softWrap: false,
-            style: TextStyle(fontSize: 11.5, color: AppColors.text),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: widget.on ? AppColors.accent : AppColors.text,
+            ),
           );
     // 🚨A name cell is a control: a press that lands here is its own,
     // scroll included — the plate IS its claim ([PressClaim]).
@@ -369,7 +408,7 @@ class _PillNameCellState extends State<PillNameCell> with KeyboardPress {
           key: ValueKey<String>(widget.keyValue),
           name: widget.keyValue,
           tooltip: widget.tooltip ?? '',
-          onPressed: _open,
+          onPressed: keyboardPress,
           focus: keyboardFocus,
           // The app's control shape, as the [InkWell]'s `customBorder` wore
           // it — never a hand-typed radius (`app_shapes_coverage_test`).

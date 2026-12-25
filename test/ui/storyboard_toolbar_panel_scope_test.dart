@@ -26,6 +26,7 @@ void main() {
         createDefaultProject(),
         surface: const Size(1600, 700),
         pixelsPerFrame: 12,
+        sharedPill: true,
       );
 
   /// The active track's conte row — where a cut's panels are stood on.
@@ -452,7 +453,6 @@ void main() {
                   panelContext: TimelineToolbarPanelContext(s),
                   onAddLayer: () {},
                   onDeleteLayer: () {},
-                  onEditInstance: () {},
                 ),
               ],
             ),

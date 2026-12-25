@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/panel_finders.dart' show visibleCanvasPoint;
+import '../helpers/shared_pill.dart';
 
 /// pen-up-dock-tail-Q2 (유저 2026-10-24): 「블록과 같이 펜을 댈 때 켜고, 획
 /// 도중에는 메뉴 줄을 막는다」.
@@ -38,11 +39,8 @@ final _sharedPill = find.byKey(
 );
 
 /// The timeline's bar, which its host keeps while it is built for the same
-/// thing — its groups hear their own gates, the head's among them.
-final _bar = find.ancestor(
-  of: _sharedPill,
-  matching: find.byType(TimelineActionToolbar),
-);
+/// thing — its groups hear their own gates.
+final _bar = find.byType(TimelineActionToolbar);
 
 void main() {
   /// The app on the bare project, standing on a cel made empty at frame 0.
@@ -53,6 +51,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

@@ -28,8 +28,10 @@ import '../ui/timeline/timeline_row_chrome_probe.dart';
 
 import '../ui/flyout_test_helpers.dart'
     show flyoutOwnerByItemKey, readCommandEnabled;
+import 'a_move_lands.dart';
 import 'app_icon_button_probe.dart';
 import 'named_finders.dart';
+import 'shared_pill.dart';
 import 'text_finders.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
@@ -42,6 +44,14 @@ Future<void> tapToolbarButton(WidgetTester tester, ValueKey<String> key) async {
     await tester.pumpAndSettle();
     await tester.tap(menuButton);
     await tester.pumpAndSettle();
+  }
+  if (key.value.startsWith('shared-')) {
+    await openSharedPill(tester);
+    // Over the canvas, which holds a press for the frame a move waits for
+    // (`PressesWaitForTheFrame`).
+    if (find.byType(EditorWorkspace).evaluate().isNotEmpty) {
+      await theMoveLands(tester, _sessionOf(tester));
+    }
   }
   final button = find.byKey(key);
   await tester.ensureVisible(button);
@@ -464,6 +474,9 @@ Future<bool> isActionButtonEnabled(
   if (flyoutOwnerByItemKey.containsKey(key.value)) {
     return readCommandEnabled(tester, key);
   }
+  if (key.value.startsWith('shared-')) {
+    await openSharedPill(tester);
+  }
   final button = find.byKey(key);
   final widget = tester.widget(button);
 
@@ -611,6 +624,7 @@ void expectTimelineActionTooltips() {
 }
 
 Future<void> expectTimelineActionKeys(WidgetTester tester) async {
+  await openSharedPill(tester);
   expect(
     find.byKey(const ValueKey<String>('new-frame-button')),
     findsOneWidget,

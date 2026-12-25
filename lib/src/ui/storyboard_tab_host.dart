@@ -692,10 +692,6 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
               onAddLayer: _session.layerStack.addLayer,
               onDeleteLayer: () =>
                   unawaited(deleteActiveLayerWithDialog(context, _session)),
-              onDeleteRowSelection: _deleteRowSelection,
-              // This panel reads left-to-right like the horizontal timeline,
-              // so its dialogs' miniatures do too.
-              onEditInstance: _editInstanceHere,
             ),
           ),
           // ⛔The storyboard's own tail is GONE (B7, 유저 2026-08-17: 「완전

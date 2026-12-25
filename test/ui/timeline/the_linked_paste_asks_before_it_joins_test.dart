@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/home_page_probes.dart';
 import '../../helpers/an_empty_drawing_row.dart';
+import '../../helpers/shared_pill.dart';
 import '../../helpers/wait_window.dart' show windowBehind;
 
 /// 🗣️I-71 (유저 2026-10-05): 「다른레이어에 붙여넣을때 … 링크붙여넣기
@@ -42,6 +43,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final s = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;
@@ -118,6 +120,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final s = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

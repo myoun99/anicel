@@ -100,6 +100,7 @@ class _WorkspaceLayoutPersistence {
         _state._regionOnTop = false;
         _state._colorView.value = ColorPickerView.wheel;
         _state._brushBar.stand(place: BrushBarPlace.home, shown: true);
+        _state._sharedPillOpen.value = false;
         _state._railToolsOnly.value = false;
       });
       _state._layout.restore(docks: _EditorWorkspaceState._defaultDocks());
@@ -150,6 +151,7 @@ class _WorkspaceLayoutPersistence {
           ColorPickerView.values.asNameMap()[payload['colorView']] ??
           ColorPickerView.wheel;
       _restoreBrushBar(payload);
+      _state._sharedPillOpen.value = payload[_sharedPillOpenKey] == true;
       _state._railToolsOnly.value = payload['railToolsOnly'] == true;
       final savedInset = payload['bottomInset'];
       if (savedInset is num && savedInset.isFinite && savedInset >= 0) {
@@ -175,6 +177,10 @@ class _WorkspaceLayoutPersistence {
     _state._brushDetailAt.value = _restoredPoint(payload[_brushDetailAtKey]);
     return true;
   }
+
+  /// The layout file's key for the shared pill standing open over the canvas
+  /// ([SharedPillScope]).
+  static const _sharedPillOpenKey = 'sharedPillOpen';
 
   void _restoreBrushBar(Map<String, Object?> payload) =>
       _state._brushBar.stand(
@@ -340,6 +346,7 @@ class _WorkspaceLayoutPersistence {
     'colorView': _state._colorView.value.name,
     'brushBar': _state._brushBar.place.toJson(),
     'brushBarHidden': !_state._brushBar.shown,
+    _sharedPillOpenKey: _state._sharedPillOpen.value,
     'railToolsOnly': _state._railToolsOnly.value,
     'brushPresetView': _state._brushPresetView.value.toJson(),
     // Absent until the window has been moved, by the rail extents' rule.

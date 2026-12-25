@@ -72,6 +72,7 @@ import 'package:anicel/src/ui/playback/transport_column.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/shared_pill_scope.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
 import 'package:anicel/src/ui/widgets/command_pill.dart' show CommandPill;
@@ -1042,6 +1043,31 @@ Future<void> bringIn(WidgetTester tester, Finder target) async {
   await tester.pump();
 }
 
+/// The shared pill opened over the canvas for [within] and put away after it:
+/// every other picture shows the canvas as the app opens it (I-228).
+Future<void> withSharedPill(
+  WidgetTester tester,
+  Future<void> Function() within,
+) async {
+  final open = SharedPillScope.maybeOf(
+    tester.element(byKey('timeline-shared-pill-button')),
+  )!;
+  open.value = true;
+  await settleReal(tester, 4);
+  await within();
+  open.value = false;
+  await settleReal(tester, 4);
+}
+
+/// Presses [key], a button of the shared pill, and puts the pill away. ⛔Not
+/// for one that asks in a window what it is to do: with the button that
+/// opened it gone, the answer does nothing (`confirmThenCommit`).
+Future<void> pressShared(WidgetTester tester, String key) =>
+    withSharedPill(tester, () async {
+      await tester.tap(byKey(key));
+      await settleReal(tester, 4);
+    });
+
 /// Each of [handles] as a picture of its own, `icon-<handle>.png` — a
 /// button's face for the table row that says what it does (law-사이트,
 /// 유저 2026-10-28: 「도구 막대 이런거 브러시 설명같은거 다 브러시 아이콘 스샷
@@ -1082,12 +1108,18 @@ Future<void> workflowIconShots(WidgetTester tester) async {
       await tester.tap(byHandle(under).first);
       await settleReal(tester, 4);
     }
-    if (byHandle(step.icon).evaluate().isEmpty) {
-      throw StateError(
-        "the workflow step ${step.id}'s face ${step.icon} is not on screen",
-      );
+    Future<void> face() async {
+      if (byHandle(step.icon).evaluate().isEmpty) {
+        throw StateError(
+          "the workflow step ${step.id}'s face ${step.icon} is not on screen",
+        );
+      }
+      await iconShots(tester, [step.icon]);
     }
-    await iconShots(tester, [step.icon]);
+
+    await (sharedPillButtons.contains(step.icon)
+        ? withSharedPill(tester, face)
+        : face());
     if (under != null) {
       await closeWindow(tester);
     }
@@ -1330,21 +1362,23 @@ const viewButtons = [
 /// menu the layer pill opens from its name — and the transport buttons
 /// beside them.
 Future<void> timelineShots(WidgetTester tester) async {
-  for (final pill in ['layer', 'frame', 'shared']) {
-    await bringIn(tester, byHandle('timeline-toolbar-$pill-group'));
-    await shot(
-      tester,
-      'pill-$pill',
-      rect: handleRect(tester, 'timeline-toolbar-$pill-group').inflate(2),
-      ratio: 2,
-    );
-  }
-  await iconShots(tester, [
-    'timeline-toolbar-add-layer-button',
-    ...framePillButtons,
-    ...sharedPillButtons,
-    ...transportButtons,
-  ]);
+  await withSharedPill(tester, () async {
+    for (final pill in ['layer', 'frame', 'shared']) {
+      await bringIn(tester, byHandle('timeline-toolbar-$pill-group'));
+      await shot(
+        tester,
+        'pill-$pill',
+        rect: handleRect(tester, 'timeline-toolbar-$pill-group').inflate(2),
+        ratio: 2,
+      );
+    }
+    await iconShots(tester, [
+      'timeline-toolbar-add-layer-button',
+      ...framePillButtons,
+      ...sharedPillButtons,
+      ...transportButtons,
+    ]);
+  });
   await barToItsStart(tester);
   await tester.tap(byKey('timeline-layer-menu-button'));
   await settleReal(tester, 4);
@@ -1617,7 +1651,7 @@ Future<void> effectsShots(WidgetTester tester) async {
   await settleReal(tester, 4);
   await tester.tap(second);
   await settleReal(tester, 4);
-  await tester.tap(byKey('shared-edit-button'));
+  await pressShared(tester, 'shared-edit-button');
   await settle(tester, 10);
   await settleReal(tester, 4);
   await shot(
@@ -2138,7 +2172,7 @@ void guideShots(AppLanguage language) {
       s.selectLayer(seLayerIdForTrack(const TrackId('default-track'), 1));
       s.selectFrameIndex(18);
       await settleReal(tester, 4);
-      await tester.tap(byKey('shared-edit-button'));
+      await pressShared(tester, 'shared-edit-button');
       // Past the window's fade in: caught early, the timeline showed
       // through it.
       await settle(tester, 10);

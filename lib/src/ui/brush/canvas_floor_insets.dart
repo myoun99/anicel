@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import '../../models/pasteboard_bounds.dart';
@@ -21,8 +22,8 @@ enum CanvasEdge {
 }
 
 /// What stands on an [edge] of the canvas's floor, where it stands
-/// ([CanvasFloorInsets.edgePill]) — the brush's values on the drawing
-/// (I-34).
+/// ([CanvasFloorInsets.edgePills]) — the brush's values on the drawing
+/// (I-34), and the verbs that act on what is selected (I-228).
 ///
 /// ★Seated before anything is laid out ([rect], `BrushBarGround.rectOf`),
 /// for framing is read before the layout: whatever panel lies on the floor
@@ -33,17 +34,21 @@ enum CanvasEdge {
 /// 🗣️the-brush-values-pill-stands-anywhere-Q1 (유저 2026-12-24): 「스크롤바나
 /// 다른 알약이랑 겹치면 그거보다 패널쪽으로 파고들어서 오른쪽세로스크롤바로
 /// 얘기하면 세로스크롤바/브러시바 가 되도록」 — so it keeps the edge, and what
-/// it would lie over steps in past it ([clearOf]).
+/// it would lie over steps in past it ([CanvasEdgePills.clearOf]).
 ///
 /// The same place round the same widget is the same pill: a floor built
 /// again with what it had tells the panel lying there nothing new.
 class CanvasEdgePill {
   const CanvasEdgePill({
+    required this.name,
     required this.edge,
     required this.rect,
     required this.floor,
     required this.child,
   });
+
+  /// Which pill it is, whatever else comes to stand on the floor or goes.
+  final String name;
 
   final CanvasEdge edge;
 
@@ -73,52 +78,8 @@ class CanvasEdgePill {
   ///
   /// ⚠️Half a pixel short of the margin: a thing standing exactly the margin
   /// away is clear, whatever its place was rounded to.
-  EdgeInsets clearOf(Rect thing) =>
+  EdgeInsets _clearOf(Rect thing) =>
       thing.inflate(_margin - 0.5).overlaps(rect) ? band : EdgeInsets.zero;
-
-  /// Where a thing [height] tall stands that would stand [own] in from the
-  /// floor's sides and up from its bottom: there, and further in where it
-  /// would lie on [pill].
-  static EdgeInsets seat(CanvasEdgePill? pill, EdgeInsets own, double height) {
-    if (pill == null) {
-      return own;
-    }
-    final foot = pill.floor.height - own.bottom;
-    final clear = pill.clearOf(
-      Rect.fromLTRB(own.left, foot - height, pill.floor.width - own.right, foot),
-    );
-    return EdgeInsets.fromLTRB(
-      math.max(own.left, clear.left),
-      0,
-      math.max(own.right, clear.right),
-      math.max(own.bottom, clear.bottom),
-    );
-  }
-
-  /// What lies on the floor's bottom edge under a transport, past what
-  /// covers that edge: the collapsed row, or the brush's bar standing there
-  /// over it.
-  static double underTransport({
-    required EdgeInsets cover,
-    required EdgeInsets overlay,
-    required CanvasEdgePill? edgePill,
-  }) => math.max(
-    overlay.bottom,
-    (edgePill?.band.bottom ?? 0) - _margin - cover.bottom,
-  );
-
-  /// How far down the floor the view pill's band starts: under what covers
-  /// the top edge and what lies over it there, the collapsed row, and under
-  /// the brush's bar where the pill stands [below] it.
-  static double overViewPill({
-    required EdgeInsets cover,
-    required EdgeInsets overlay,
-    required CanvasEdgePill? edgePill,
-    required bool below,
-  }) {
-    final top = cover.top + overlay.top;
-    return below ? math.max(top, (edgePill?.band.top ?? 0) - _margin) : top;
-  }
 
   /// The pill for the box of its [rect]: an edge shorter than the pill gets
   /// the whole pill, smaller — never one that overflows, and never one
@@ -129,17 +90,105 @@ class CanvasEdgePill {
   @override
   bool operator ==(Object other) =>
       other is CanvasEdgePill &&
+      other.name == name &&
       other.edge == edge &&
       other.rect == rect &&
       other.floor == floor &&
       other.child == child;
 
   @override
-  int get hashCode => Object.hash(edge, rect, floor, child);
+  int get hashCode => Object.hash(name, edge, rect, floor, child);
+}
+
+/// Everything that stands on the canvas's edges, from the edges in: the one
+/// told first keeps its edge, and whatever would lie on it steps in past it
+/// — the next one here as the scrollbars and the view pill do.
+///
+/// 🗣️I-228 (유저 2026-12-24): 「브러시 바나 스크롤바랑 겹치면 그보다 더 바깥쪽
+/// (패널쪽)이 되게」 — so from a panel out: the shared pill, the brush's bar,
+/// the scrollbar.
+class CanvasEdgePills {
+  const CanvasEdgePills(this.standing);
+
+  static const CanvasEdgePills none = CanvasEdgePills([]);
+
+  final List<CanvasEdgePill> standing;
+
+  static const double _margin = CanvasCapsule.margin;
+
+  /// These, and [pill] after them where there is one.
+  CanvasEdgePills and(CanvasEdgePill? pill) =>
+      pill == null ? this : CanvasEdgePills([...standing, pill]);
+
+  /// How deep of each edge they stand, together ([CanvasEdgePill.band]).
+  EdgeInsets get band =>
+      standing.fold(EdgeInsets.zero, (deep, pill) => _deeper(deep, pill.band));
+
+  /// How far in from the floor's edges a thing stands to be clear of them
+  /// all, [placed] being where it stands that far in — asked again of where
+  /// it stepped to, for stepping past one may bring it onto another.
+  EdgeInsets clearOf(Rect Function(EdgeInsets clear) placed) {
+    var clear = EdgeInsets.zero;
+    for (var step = 0; step < standing.length; step += 1) {
+      for (final pill in standing) {
+        clear = _deeper(clear, pill._clearOf(placed(clear)));
+      }
+    }
+    return clear;
+  }
+
+  /// Where a thing [height] tall stands that would stand [own] in from the
+  /// floor's sides and up from its bottom: there, and further in where it
+  /// would lie on one of these.
+  EdgeInsets seat(EdgeInsets own, double height) {
+    final floor = standing.firstOrNull?.floor;
+    if (floor == null) {
+      return own;
+    }
+    final clear = clearOf((clear) {
+      final at = _deeper(own, clear);
+      final foot = floor.height - at.bottom;
+      return Rect.fromLTRB(at.left, foot - height, floor.width - at.right, foot);
+    });
+    return _deeper(own, clear).copyWith(top: 0);
+  }
+
+  /// What lies on the floor's bottom edge under a transport, past what
+  /// covers that edge: the collapsed row, or what stands there over it.
+  double underTransport({
+    required EdgeInsets cover,
+    required EdgeInsets overlay,
+  }) => math.max(overlay.bottom, band.bottom - _margin - cover.bottom);
+
+  /// How far down the floor the view pill's band starts: under what covers
+  /// the top edge and what lies over it there, the collapsed row, and under
+  /// what stands on it where the pill stands [below] that.
+  double overViewPill({
+    required EdgeInsets cover,
+    required EdgeInsets overlay,
+    required bool below,
+  }) {
+    final top = cover.top + overlay.top;
+    return below ? math.max(top, band.top - _margin) : top;
+  }
+
+  static EdgeInsets _deeper(EdgeInsets a, EdgeInsets b) => EdgeInsets.fromLTRB(
+    math.max(a.left, b.left),
+    math.max(a.top, b.top),
+    math.max(a.right, b.right),
+    math.max(a.bottom, b.bottom),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is CanvasEdgePills && listEquals(other.standing, standing);
+
+  @override
+  int get hashCode => Object.hashAll(standing);
 }
 
 /// How much of the canvas FLOOR is covered by the panels floating on it —
-/// and what stands on one of its edges ([edgePill]).
+/// and what stands on its edges ([edgePills]).
 ///
 /// The canvas is the app's bottom layer now: it fills everything but the top
 /// strip and the two tool strips, and every panel — the always-open timeline,
@@ -170,7 +219,7 @@ class CanvasFloorInsets extends InheritedWidget {
     this.strips = EdgeInsets.zero,
     this.rightRailBand,
     this.overlay = EdgeInsets.zero,
-    this.edgePill,
+    this.edgePills = CanvasEdgePills.none,
     this.viewPillBelow,
     this.viewCommands,
     required super.child,
@@ -183,7 +232,7 @@ class CanvasFloorInsets extends InheritedWidget {
   ///
   /// The PANELS only. A panel's own capsules are added where framing reads
   /// the window (`BrushCanvasPanel._framingInsets`): the pill, the transport
-  /// and the edge pill are cover there, the panbars float on the drawing.
+  /// and the edge pills are cover there, the panbars float on the drawing.
   /// ↩️None was until 2026-09-30 — a capsule hiding a corner of the artwork
   /// was the price of not spending a strip of the screen on idle chrome.
   /// The user took that back for the pill (「판정을 알약까지 포함해서
@@ -197,7 +246,7 @@ class CanvasFloorInsets extends InheritedWidget {
   ///
   /// ★Everything that floats over the floor is laid in the box these leave,
   /// as it is laid in the whole floor beside a ground: so [insets],
-  /// [rightRailBand], [overlay] and [edgePill] are all said in
+  /// [rightRailBand], [overlay] and [edgePills] are all said in
   /// that box, and only the canvas itself, and what frames it, know of the
   /// floor past it.
   final EdgeInsets strips;
@@ -232,10 +281,11 @@ class CanvasFloorInsets extends InheritedWidget {
   /// column: where something IS, versus what the framing owes it.
   final EdgeInsets overlay;
 
-  /// What stands on an edge of whichever panel lies on the floor: the
+  /// What stands on the edges of whichever panel lies on the floor: the
   /// brush's values (I-34, 유저 2026-10-18: 「캔버스 패널의 왼쪽 중앙 알약
-  /// 만들어서 거기로 이동」), or null where the workspace stands them on the
-  /// top strip or not at all.
+  /// 만들어서 거기로 이동」), but where the workspace stands them on the top
+  /// strip or not at all — and before them the shared pill of a frame panel,
+  /// opened (I-228).
   ///
   /// 🗣️I-157 (유저 2026-11-04): 「배경에 있는 패널에선 다 브러시사이즈 알약
   /// 보이도록. 배경에 깔린 타임시트용지던 뭐던」 — so the floor says it, as it
@@ -246,9 +296,9 @@ class CanvasFloorInsets extends InheritedWidget {
   ///
   /// It is cover to framing, as the page strip that stood on the left edge
   /// was (F-346).
-  final CanvasEdgePill? edgePill;
+  final CanvasEdgePills edgePills;
 
-  /// Whether the view pill stood below [edgePill] when it was last laid out
+  /// Whether the view pill stood below [edgePills] when it was last laid out
   /// on this floor (`_ViewPillSeat`) — the floor's to keep: whichever panel
   /// lies here reads it and tells it. How wide the view pill stands is known
   /// only as it is laid out, and framing is read before that.
@@ -268,7 +318,7 @@ class CanvasFloorInsets extends InheritedWidget {
   ///
   /// 🗣️F-623 (유저 2026-11-19): 「바닥에 깔린 패널에 단축키 적용되도록 …
   /// 바닥에 깔린 타임시트패널이나 콘티패널같은데서 적용되도록」 — said once
-  /// here, as [edgePill] is, so a panel laid on the floor needs no wiring.
+  /// here, as [edgePills] is, so a panel laid on the floor needs no wiring.
   /// ↩️The editor's canvas was handed it down its constructors, wherever it
   /// stood, and nothing else on the floor had it.
   final CanvasViewCommands? viewCommands;
@@ -284,7 +334,7 @@ class CanvasFloorInsets extends InheritedWidget {
       oldWidget.strips != strips ||
       oldWidget.rightRailBand != rightRailBand ||
       oldWidget.overlay != overlay ||
-      oldWidget.edgePill != edgePill ||
+      oldWidget.edgePills != edgePills ||
       oldWidget.viewPillBelow != viewPillBelow ||
       !identical(oldWidget.viewCommands, viewCommands);
 }

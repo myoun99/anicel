@@ -190,9 +190,7 @@ void main() {
     testWidgets('🚨narrowed, the ${panel.name}\'s PILLS give way first — '
         'down to the cut pill${folded ? ', the transport kept before it' : ''} '
         '— then the right group from its START, down to the zoom fit; '
-        '${folded ? 'below that both are shown smaller, each floor whole' : 'the narrowest panel a rail holds has room for both floors'}', (
-      tester,
-    ) async {
+        'below that both are shown smaller, each floor whole', (tester) async {
       await panel.pumpTab(tester, folded: folded);
       final transport = byKey(panel.transport);
       final bar = find.byType(TimelineCommandBar);
@@ -225,9 +223,12 @@ void main() {
         moreOrLessEquals(right.width),
         reason: '⛔전제: at the app\'s size nothing gives way',
       );
-      // The transport at the bar's head and its gap: 8.
+      // The transport at the bar's head and its gap: 8. The 「편집」 pill at
+      // the pills' and its gap: 6.
       final left =
           (folded ? tester.getSize(transport).width + 8 : 0) +
+          tester.getSize(byKey('timeline-toolbar-edit-group')).width +
+          6 +
           tester.getSize(floor).width;
       final lastWidth = tester.getSize(last).width;
       final besideTheBar = appTab.width - tester.getRect(bar).width;
@@ -289,20 +290,14 @@ void main() {
         reason: '「오른쪽이 마지막에 남도록」 — hidden from its start',
       );
 
-      if (!folded) {
-        // I-228: with no transport in it the bar has room for both floors in
-        // a panel 180 wide, the column off it. (A rail goes narrower still:
-        // `every_panel_stands_in_the_narrowest_rail_test`.)
-        const narrow = 180.0;
-        expect(left + lastWidth + kept, lessThan(narrow - besideTheBar));
-        await narrowTo(narrow - besideTheBar);
-        expect(tester.getSize(last).width, moreOrLessEquals(lastWidth));
-        expect(
-          tester.getRect(floor).right,
-          lessThanOrEqualTo(tester.getRect(scrollerOn(bar)).right + 0.01),
-        );
-        return;
-      }
+      // Down to both floors, each at its own size.
+      await narrowTo(left + lastWidth + kept);
+      expect(tester.getRect(last).width, moreOrLessEquals(lastWidth));
+      expect(
+        tester.getRect(floor).right,
+        lessThanOrEqualTo(tester.getRect(scrollerOn(bar)).right + 0.01),
+      );
+
       // Below both floors, both smaller — each floor and no more.
       await narrowTo(left + lastWidth + kept - 30);
       final shownLast = tester.getRect(last);
@@ -312,10 +307,12 @@ void main() {
         reason: 'below the floors the right group is smaller too',
       );
       expect(shown(), moreOrLessEquals(shownLast.width));
-      expect(
-        tester.getRect(transport).left,
-        greaterThanOrEqualTo(tester.getRect(bar).left),
-      );
+      if (folded) {
+        expect(
+          tester.getRect(transport).left,
+          greaterThanOrEqualTo(tester.getRect(bar).left),
+        );
+      }
       expect(
         tester.getRect(floor).right,
         lessThanOrEqualTo(tester.getRect(strip).left),

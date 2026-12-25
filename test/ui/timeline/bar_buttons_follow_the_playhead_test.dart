@@ -1,4 +1,5 @@
 import '../../helpers/screens_left_of_the_engine.dart';
+import '../../helpers/shared_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
@@ -10,6 +11,8 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/panel_collapsed_scope.dart';
 import 'package:anicel/src/ui/playback/playback_transport_controls.dart';
+import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart'
+    show SharedCommandPill;
 import 'package:anicel/src/ui/timeline/timeline_command_bar.dart';
 
 /// 🚨#10 (유저 정정 2026-08-21): 「접어서 간편오버레이 상태가 됐을때,
@@ -40,13 +43,15 @@ bool _isCollapsed(WidgetTester tester) => tester
 
 /// Every keyed, enable-able widget under the command bar.
 ///
-/// The bar's and the transport's, which stands on the bar only while the
-/// panel is folded to it (I-228).
+/// The bar's, the transport's, which stands on the bar only while the panel
+/// is folded to it, and the shared verbs' the bar opens over the canvas
+/// (I-228).
 Map<String, bool> _bar(WidgetTester tester) {
   final out = <String, bool>{};
   for (final bar in [
     ...find.byType(TimelineCommandBar).evaluate(),
     ...find.byType(PlaybackTransportControls).evaluate(),
+    ...find.byType(SharedCommandPill).evaluate(),
   ]) {
     void visit(Element element) {
       final widget = element.widget;
@@ -111,7 +116,10 @@ Map<String, Color?> _barInk(WidgetTester tester) {
     return found;
   }
 
-  for (final bar in find.byType(TimelineCommandBar).evaluate()) {
+  for (final bar in [
+    ...find.byType(TimelineCommandBar).evaluate(),
+    ...find.byType(SharedCommandPill).evaluate(),
+  ]) {
     void visit(Element element) {
       final widget = element.widget;
       final key = widget.key;
@@ -134,6 +142,7 @@ Future<void> _pump(WidgetTester tester, {required bool storyboard}) async {
     MaterialApp(home: HomePage(initialProject: createDefaultProject())),
   );
   await tester.pumpAndSettle();
+  await openSharedPill(tester);
   if (storyboard) {
     await tester.tap(
       find.byKey(const ValueKey<String>('timeline-mode-storyboard-button')),

@@ -604,9 +604,11 @@ Future<void> keyShots(WidgetTester tester) async {
     tester,
     s.requireActiveCut.layers.singleWhere((layer) => layer.id == came),
   );
-  await _press(tester, 'shared-delete-button');
-  await tester.tap(byKey('delete-layer-confirm-button'));
-  await settleReal(tester, 4);
+  await withSharedPill(tester, () async {
+    await _press(tester, 'shared-delete-button');
+    await tester.tap(byKey('delete-layer-confirm-button'));
+    await settleReal(tester, 4);
+  });
   _must(
     s.requireActiveCut.layers.every((layer) => layer.id != came),
     'the row they came in is deleted',

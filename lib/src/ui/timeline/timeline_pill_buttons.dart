@@ -72,8 +72,8 @@ class TimelinePillButtons {
   );
 
   /// The shared pill's first group: Edit, then 자동 이름 지정. [context] is
-  /// where their windows open; [onEditInstance] is the host's door to Edit
-  /// (`TimelineActionToolbar.onEditInstance`) — null leaves the row dark.
+  /// where their windows open; [onEditInstance] is the panel's door to Edit
+  /// — null leaves the row dark.
   List<PillButton> sharedEditButtons(
     BuildContext context, {
     required VoidCallback? onEditInstance,

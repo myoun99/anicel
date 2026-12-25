@@ -22,6 +22,7 @@ import 'flyout_test_helpers.dart';
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/named_finders.dart';
 import '../helpers/room_for_the_pills.dart';
+import '../helpers/shared_pill.dart';
 import '../helpers/timeline_host.dart';
 import '../helpers/text_finders.dart';
 
@@ -66,6 +67,7 @@ void main() {
     await tester.pumpWidget(const AnicelApp());
 
     // The shared pill's delete is the only door left.
+    await openSharedPill(tester);
     expect(find.byKey(_deleteButtonKey), findsOneWidget);
     // ⑰ removed the menu entry first…
     expect(
@@ -245,6 +247,7 @@ Future<void> _pumpHome(
     tester,
     project ?? _project(),
     surface: timelineTabWithRoomForItsPills,
+    sharedPill: true,
   );
   onRepositoryCreated?.call(session.repository);
 }

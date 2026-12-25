@@ -1087,8 +1087,6 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
       onAddLayer: _session.layerStack.addLayer,
       onDeleteLayer: () =>
           unawaited(deleteActiveLayerWithDialog(context, _session)),
-      onDeleteRowSelection: _deleteRowSelection,
-      onEditInstance: _editActiveInstance,
       hiddenSections: widget.rail.hiddenSections,
       onToggleSection: widget.rail.toggleSection,
     ),

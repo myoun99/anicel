@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import '../../../helpers/app_icon_button_probe.dart';
 import '../../../helpers/cel_text_tool_harness.dart';
 import '../../../helpers/key_chords.dart';
+import '../../../helpers/shared_pill.dart';
 
 /// I-101 ② (유저 2026-10-15): 「텍스트 복사/붙여넣기. 텍스트를 선택한
 /// 상태(변형박스로 변한 상태)에서 복사 가능. 다른 대응가능한 곳에
@@ -239,6 +240,8 @@ void main() {
     tester,
   ) async {
     await hiHeldByItsBox(tester);
+    await openSharedPill(tester);
+    expect(textToolOf(tester).hold, CelTextHold.box, reason: '⛔전제: held');
     const paste = ValueKey<String>('shared-paste-independent-button');
     expect(
       tester.appIconButton(find.byKey(paste)).onPressed,

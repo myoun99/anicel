@@ -1474,6 +1474,8 @@ void main() {
     'tlCut': (s) => s.tlCut,
     'tlLayer': (s) => s.tlLayer,
     'tlFrame': (s) => s.tlFrame,
+    'tlEdit': (s) => s.tlEdit,
+    'tlEditCommands': (s) => s.tlEditCommands,
     'tlKey': (s) => s.tlKey,
     'linkWindowUnlink': (s) => s.linkWindowUnlink,
     'linkWindowUnlinkLinkedCut': (s) => s.linkWindowUnlinkLinkedCut,

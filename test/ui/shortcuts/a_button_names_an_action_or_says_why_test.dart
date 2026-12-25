@@ -188,9 +188,10 @@ const ledger = <String, Why>{
       Why.aSecondLevel,
   "timeline/timeline_action_toolbar.dart | 'timeline-frame-menu-button'":
       Why.aSecondLevel,
-  // The shared pill (I-188): no name cell — its buttons are rows, as the
-  // two above.
-  'timeline/timeline_action_toolbar.dart | keyless button 1': Why.notAButton,
+  // 「편집」 (I-228): the door to the shared verbs, which it shows over the
+  // canvas and puts away.
+  "timeline/timeline_action_toolbar.dart | 'timeline-shared-pill-button'":
+      Why.aSecondLevel,
   // A palette's ⋯ (I-131): it opens that palette's menu.
   "color/color_palettes.dart | 'palette-\${palette.id}-more'":
       Why.aSecondLevel,

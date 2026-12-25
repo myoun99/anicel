@@ -47,7 +47,6 @@ void main() {
               panelContext: TimelineToolbarPanelContext(session),
               onAddLayer: () {},
               onDeleteLayer: () {},
-              onEditInstance: () {},
             ),
           ),
         ),

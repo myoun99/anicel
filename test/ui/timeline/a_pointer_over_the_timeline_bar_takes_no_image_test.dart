@@ -7,11 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart'
+    show SharedCommandPill;
 import 'package:anicel/src/ui/timeline/timeline_command_bar.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/press_face.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
+
+import '../../helpers/shared_pill.dart';
 
 /// Card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again
 /// (2026-11-24), on the real workspace: the timeline's command bar lays a
@@ -134,11 +138,10 @@ void main() {
     expect(hovered, greaterThanOrEqualTo(2), reason: 'controls were hovered');
   });
 
-  testWidgets('every icon button of the timeline\'s bar lights across its '
-      'face', (
-    tester,
-  ) async {
+  testWidgets('every icon button of the timeline\'s bar and of its shared '
+      'pill lights across its face', (tester) async {
     final mouse = await pumpPage(tester);
+    await openSharedPill(tester);
 
     Future<Uint8List> shot() async {
       final boundary = tester.renderObject<RenderRepaintBoundary>(
@@ -180,18 +183,19 @@ void main() {
     // moved where it is seen, 41 to 61 — its corners — under the pill's
     // fill.
     final iconFaces = {
-      for (final element in find
-          .descendant(
-            of: find.byType(TimelineCommandBar),
-            matching: find.descendant(
-              of: find.byType(AppIconButton),
-              matching: find.byWidgetPredicate((_) => true),
-            ),
-          )
-          .evaluate())
-        if (element.renderObject case final PressFace face
-            when face.attached)
-          face,
+      for (final holder in [TimelineCommandBar, SharedCommandPill])
+        for (final element in find
+            .descendant(
+              of: find.byType(holder),
+              matching: find.descendant(
+                of: find.byType(AppIconButton),
+                matching: find.byWidgetPredicate((_) => true),
+              ),
+            )
+            .evaluate())
+          if (element.renderObject case final PressFace face
+              when face.attached)
+            face,
     };
     for (final face in iconFaces) {
       final box = face.localToGlobal(Offset.zero) & face.size;
@@ -214,5 +218,7 @@ void main() {
       await frames(tester, 2);
     }
     expect(lit, greaterThanOrEqualTo(10), reason: 'buttons were hovered');
+    // The last tooltip shuts.
+    await tester.pumpAndSettle();
   });
 }

@@ -89,8 +89,8 @@ class BrushBarPlace {
 typedef BrushBarSizes = ({Size stood, Size lying});
 
 /// The canvas's floor as the bar meets it: how large it is, what covers its
-/// edges, and so where on it a bar stands ([rectOf]) and which place a hand
-/// over it means ([placeAt]).
+/// edges and what stands on them already ([nearer]), and so where on it a bar
+/// stands ([rectOf]) and which place a hand over it means ([placeAt]).
 ///
 /// The axis law of everything that floats there (유저, R4): ALONG the edge it
 /// rides, a side panel opening moves nothing that it does not cover; ACROSS
@@ -103,6 +103,7 @@ class BrushBarGround {
     this.overlay = EdgeInsets.zero,
     this.leftRailBand,
     this.rightRailBand,
+    this.nearer = CanvasEdgePills.none,
   });
 
   final Size size;
@@ -119,6 +120,20 @@ class BrushBarGround {
   final CanvasFloorBand? leftRailBand;
   final CanvasFloorBand? rightRailBand;
 
+  /// What stands nearer the edges than the bar, which steps in past it as
+  /// the scrollbars step past the bar.
+  final CanvasEdgePills nearer;
+
+  /// This floor with [pills] standing on it.
+  BrushBarGround past(CanvasEdgePills pills) => BrushBarGround(
+    size: size,
+    cover: cover,
+    overlay: overlay,
+    leftRailBand: leftRailBand,
+    rightRailBand: rightRailBand,
+    nearer: pills,
+  );
+
   static const double _margin = CanvasCapsule.margin;
 
   double get _top => cover.top + overlay.top + _margin;
@@ -131,13 +146,39 @@ class BrushBarGround {
 
   /// Where a bar of [own] size stands at [along] of [edge] — smaller, whole,
   /// where the edge is shorter than it.
-  Rect rectOf(CanvasEdge edge, double along, Size own) => edge.upright
-      ? _upright(edge, along, own)
-      : _lying(edge, along, own);
+  Rect rectOf(CanvasEdge edge, double along, Size own) => _clear(
+    edge,
+    own,
+    (length) => math.max(0.0, _travel(edge, length)) * along,
+  );
 
-  Rect _upright(CanvasEdge edge, double along, Size own) {
-    final shown = own * _scale(_bottom - _top, own.height);
-    final top = _top + math.max(0.0, _travel(edge, shown.height)) * along;
+  /// Where a bar of [own] size stands that starts [from] the floor's own
+  /// start along [edge] — back from there where the edge ends sooner.
+  Rect rectFrom(CanvasEdge edge, double from, Size own) =>
+      _clear(edge, own, (_) => from - (edge.upright ? _top : _margin));
+
+  /// Where a bar stands that would start [startOf] its length down its run:
+  /// there, clear of what stands [nearer].
+  Rect _clear(CanvasEdge edge, Size own, double Function(double) startOf) {
+    Rect seat(EdgeInsets clear) => edge.upright
+        ? _upright(edge, own, startOf, clear)
+        : _lying(edge, own, startOf, clear);
+    return seat(nearer.clearOf(seat));
+  }
+
+  Rect _upright(
+    CanvasEdge edge,
+    Size own,
+    double Function(double length) startOf,
+    EdgeInsets clear,
+  ) {
+    final head = math.max(_top, clear.top);
+    final foot = math.min(_bottom, size.height - clear.bottom);
+    final shown = own * _scale(foot - head, own.height);
+    final top = math.max(
+      head,
+      math.min(_top + startOf(shown.height), foot - shown.height),
+    );
     final onLeft = edge == CanvasEdge.left;
     final beside = canvasFloorBandIntrudes(
       onLeft ? leftRailBand : rightRailBand,
@@ -145,14 +186,22 @@ class BrushBarGround {
       bottom: top + shown.height,
     );
     final left = onLeft
-        ? (beside ? cover.left : 0) + _margin
-        : size.width - (beside ? cover.right : 0) - _margin - shown.width;
+        ? math.max((beside ? cover.left : 0) + _margin, clear.left)
+        : size.width -
+              math.max((beside ? cover.right : 0) + _margin, clear.right) -
+              shown.width;
     return Offset(left, top) & shown;
   }
 
-  Rect _lying(CanvasEdge edge, double along, Size own) {
-    double topOf(double height) =>
-        edge == CanvasEdge.top ? _top : _bottom - height;
+  Rect _lying(
+    CanvasEdge edge,
+    Size own,
+    double Function(double length) startOf,
+    EdgeInsets clear,
+  ) {
+    double topOf(double height) => edge == CanvasEdge.top
+        ? math.max(_top, clear.top)
+        : math.min(_bottom, size.height - clear.bottom) - height;
     double sideOf(CanvasFloorBand? rail, double cover) =>
         canvasFloorBandIntrudes(
           rail,
@@ -161,10 +210,12 @@ class BrushBarGround {
         )
         ? cover + _margin
         : _margin;
-    final from = sideOf(leftRailBand, cover.left);
-    final to = size.width - sideOf(rightRailBand, cover.right);
+    final from = math.max(sideOf(leftRailBand, cover.left), clear.left);
+    final to =
+        size.width -
+        math.max(sideOf(rightRailBand, cover.right), clear.right);
     final shown = own * _scale(to - from, own.width);
-    final left = _margin + math.max(0.0, _travel(edge, shown.width)) * along;
+    final left = _margin + startOf(shown.width);
     return Offset(
           math.max(from, math.min(left, to - shown.width)),
           topOf(shown.height),

@@ -606,7 +606,7 @@ void main() {
       expect(_trackEffects(session), hasLength(2));
     });
 
-    testWidgets('on the bar: a copy over the rail\'s fx header lights the '
+    testWidgets('on the shared pill: a copy over the rail\'s fx header lights the '
         'paste beside it', (tester) async {
       final session = _session();
       await tester.binding.setSurfaceSize(const Size(2400, 200));
@@ -616,12 +616,9 @@ void main() {
           home: Material(
             child: Align(
               alignment: Alignment.topLeft,
-              child: TimelineActionToolbar(
+              child: SharedCommandPill(
                 session: session,
                 panelContext: TimelineToolbarPanelContext(session),
-                onAddLayer: () {},
-                onDeleteLayer: () {},
-                onEditInstance: () {},
               ),
             ),
           ),

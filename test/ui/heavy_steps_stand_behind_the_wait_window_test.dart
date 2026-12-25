@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
 import '../helpers/cels_parked_cold.dart';
 import '../helpers/home_page_probes.dart';
 import '../helpers/room_for_the_pills.dart';
+import '../helpers/shared_pill.dart';
 import '../helpers/wait_window.dart'
     show expectOneBar, watchTheBar, windowBehindTheTap;
 import 'timeline/timeline_cell_probe.dart' show timelineCellGlobalRect;
@@ -53,6 +54,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tapToolbarButton(tester, const ValueKey<String>('new-frame-button'));
+    await openSharedPill(tester);
     return tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session;
   }
 

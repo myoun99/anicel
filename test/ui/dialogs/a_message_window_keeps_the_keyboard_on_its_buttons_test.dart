@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart';
 
+import '../../helpers/shared_pill.dart';
 import '../flyout_test_helpers.dart';
 import '../../helpers/room_for_the_pills.dart';
 import '../../helpers/timeline_host.dart';
@@ -81,6 +82,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: project())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
 
     unawaited(
       showAppNotice(
@@ -138,6 +140,7 @@ void main() {
       tester,
       project(),
       surface: timelineTabWithRoomForItsPills,
+      sharedPill: true,
     );
     session.rowSelectionVerbs.beginRowSelection(
       LayerRowAddress(session.activeLayerId!),
@@ -294,6 +297,7 @@ void main() {
       tester,
       project(),
       surface: timelineTabWithRoomForItsPills,
+      sharedPill: true,
     );
     session.rowSelectionVerbs.beginRowSelection(
       LayerRowAddress(session.activeLayerId!),

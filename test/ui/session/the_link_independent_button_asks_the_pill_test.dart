@@ -31,6 +31,7 @@ import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import '../../helpers/app_shortcuts.dart';
 import '../../helpers/home_page_probes.dart';
 import '../../helpers/pill_row_clipboard.dart';
+import '../../helpers/shared_pill.dart';
 import '../../helpers/wait_window.dart' show waitOutTheWaitWindow;
 
 /// 🚨I-45 — THE LINK-INDEPENDENT BUTTON ASKS THE SHARED PILL'S ONE LADDER.
@@ -429,6 +430,7 @@ void main() {
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
     await tester.pumpAndSettle();
+    await openSharedPill(tester);
     final s = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;
@@ -467,6 +469,7 @@ void main() {
         MaterialApp(home: HomePage(initialProject: createDefaultProject())),
       );
       await tester.pumpAndSettle();
+      await openSharedPill(tester);
       // U is free on the registry's keys.
       await useAnicelKeys(tester);
       appShortcuts(tester).setActivators(EditorActionIds.editUnlink, const [

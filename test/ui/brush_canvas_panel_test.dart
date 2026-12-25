@@ -148,15 +148,16 @@ Widget floorPillHarness({
       ? CanvasFloorInsets(
           insets: floorCover,
           rightRailBand: floorRightRailBand,
-          edgePill: switch (leftPill) {
+          edgePills: CanvasEdgePills.none.and(switch (leftPill) {
             null => null,
             final bar => CanvasEdgePill(
+              name: 'brush',
               edge: bar.edge,
               rect: ground.rectOf(bar.edge, bar.along, bar.size),
               floor: ground.size,
               child: SizedBox.fromSize(size: bar.size),
             ),
-          },
+          }),
           child: panel,
         )
       : panel;
@@ -598,7 +599,7 @@ void main() {
         expect(band, greaterThan(30), reason: 'premise: the pill\'s band');
         // ⛔I-157: the left pill is the floor's — a docked panel stands none.
         expect(
-          find.byKey(const ValueKey<String>('canvas-edge-pill')),
+          find.byKey(const ValueKey<String>('canvas-edge-brush')),
           onFloor ? findsOneWidget : findsNothing,
         );
         final leftBand = onFloor ? leftPillBandOf(tester) : 0.0;
@@ -645,7 +646,7 @@ void main() {
         // The left pill holds the middle of its edge, as the vertical bar
         // holds the middle of its own.
         final left = tester.getRect(
-          find.byKey(const ValueKey<String>('canvas-edge-pill')),
+          find.byKey(const ValueKey<String>('canvas-edge-brush')),
         );
         final bar = tester.getRect(
           find.byKey(const ValueKey<String>('canvas-panbar-vertical')),
@@ -680,7 +681,7 @@ void main() {
     final shell = find.byKey(
       const ValueKey<String>('canvas-editor-panel-shell'),
     );
-    final leftCapsule = find.byKey(const ValueKey<String>('canvas-edge-pill'));
+    final leftCapsule = find.byKey(const ValueKey<String>('canvas-edge-brush'));
     double pillLeft(WidgetTester tester) =>
         tester.getRect(leftCapsule).left - tester.getRect(shell).left;
 
@@ -1034,7 +1035,7 @@ void main() {
       await fitWith(tester, null);
       final own = at(tester, 'canvas-panbar-vertical');
       final centre = await fitWith(tester, barOn(CanvasEdge.right, stood));
-      final bar = at(tester, 'canvas-edge-pill');
+      final bar = at(tester, 'canvas-edge-brush');
       expect(bar.right, 900 - 6);
       expect(at(tester, 'canvas-panbar-vertical').right, bar.left - 6);
       expect(at(tester, 'canvas-panbar-vertical').center.dy, own.center.dy);
@@ -1048,7 +1049,7 @@ void main() {
         tester,
         barOn(CanvasEdge.right, const Size(28, 100), along: 1),
       );
-      expect(at(tester, 'canvas-edge-pill').bottom, harnessHeight - 6);
+      expect(at(tester, 'canvas-edge-brush').bottom, harnessHeight - 6);
       expect(at(tester, 'canvas-panbar-vertical'), own);
     });
 
@@ -1061,7 +1062,7 @@ void main() {
         cover: const EdgeInsets.only(right: 200),
         rightRail: (top: 0, bottom: harnessHeight),
       );
-      final bar = at(tester, 'canvas-edge-pill');
+      final bar = at(tester, 'canvas-edge-brush');
       expect(bar.right, 900 - 200 - 6);
       expect(at(tester, 'canvas-panbar-vertical').right, bar.left - 6);
       expect(centre.dx, closeTo((bar.left - 6) / 2, 0.5));
@@ -1075,7 +1076,7 @@ void main() {
         barOn(CanvasEdge.right, const Size(28, 100), along: 1),
         panbars: CanvasPanbars.tall,
       );
-      final bar = at(tester, 'canvas-edge-pill');
+      final bar = at(tester, 'canvas-edge-brush');
       expect(at(tester, 'canvas-panbar-vertical').right, bar.left - 6);
     });
 
@@ -1084,7 +1085,7 @@ void main() {
       tester,
     ) async {
       final centre = await fitWith(tester, barOn(CanvasEdge.top, lying));
-      final bar = at(tester, 'canvas-edge-pill');
+      final bar = at(tester, 'canvas-edge-brush');
       final pill = at(tester, 'canvas-view-pill');
       expect(bar.top, 6);
       expect(bar.center.dx, 450);
@@ -1097,9 +1098,9 @@ void main() {
         tester,
         barOn(CanvasEdge.top, const Size(100, 44), along: 0),
       );
-      expect(at(tester, 'canvas-edge-pill').left, 6);
+      expect(at(tester, 'canvas-edge-brush').left, 6);
       expect(at(tester, 'canvas-view-pill').top, 6);
-      final foot = at(tester, 'canvas-edge-pill').bottom + 6;
+      final foot = at(tester, 'canvas-edge-brush').bottom + 6;
       expect(foot, greaterThan(at(tester, 'canvas-view-pill').bottom + 6));
       expect(corner.dy, closeTo(foot + (harnessHeight - foot) / 2, 0.5));
     });
@@ -1120,7 +1121,7 @@ void main() {
     testWidgets('bottom: the scroll bar, the transport and the name stand '
         'over it', (tester) async {
       final centre = await fitWith(tester, barOn(CanvasEdge.bottom, lying));
-      final bar = at(tester, 'canvas-edge-pill');
+      final bar = at(tester, 'canvas-edge-brush');
       expect(bar.bottom, harnessHeight - 6);
       expect(at(tester, 'canvas-panbar-horizontal').bottom, bar.top - 6);
       final band = pillBandOf(tester);
@@ -1137,7 +1138,7 @@ void main() {
       );
       final transport = at(tester, 'canvas-transport');
       final scroll = at(tester, 'canvas-panbar-horizontal');
-      expect(at(tester, 'canvas-edge-pill'), bar);
+      expect(at(tester, 'canvas-edge-brush'), bar);
       expect(transport.bottom, bar.top - 6);
       expect(scroll.bottom, transport.top - 6);
       expect(at(tester, 'canvas-document-name').bottom, scroll.top - 6);
@@ -1152,7 +1153,7 @@ void main() {
           barOn(edge, const Size(52, 600)),
           width: 160,
         );
-        final bar = at(tester, 'canvas-edge-pill');
+        final bar = at(tester, 'canvas-edge-brush');
         final pill = at(tester, 'canvas-view-pill');
         final scroll = at(tester, 'canvas-panbar-horizontal');
         for (final (what, name) in [(pill, 'pill'), (scroll, 'scroll bar')]) {

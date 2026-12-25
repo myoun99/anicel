@@ -41,6 +41,7 @@ import 'package:anicel/src/ui/widgets/command_pill.dart' show StrapIconButton;
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/app_shortcuts.dart';
+import '../../helpers/shared_pill.dart';
 
 const k = LogicalKeyboardKey.keyK;
 
@@ -404,6 +405,7 @@ void main() {
             row.keyValue,
       ];
       expect(duplicates, isEmpty);
+      await openSharedPill(tester);
       expect(
         find.byKey(const ValueKey<String>('shared-duplicate-button')),
         findsWidgets,

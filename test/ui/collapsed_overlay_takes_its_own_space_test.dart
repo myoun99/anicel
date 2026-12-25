@@ -122,7 +122,7 @@ void main() {
     menu.brushBar.stand(place: const BrushBarPlace.on(CanvasEdge.bottom));
     await tester.pumpAndSettle();
     final under = tester.getRect(overlay());
-    expect(at('canvas-edge-pill').bottom, lessThan(under.top));
+    expect(at('canvas-edge-brush').bottom, lessThan(under.top));
     expect(at('canvas-panbar-horizontal').bottom, lessThan(under.top));
 
     menu
@@ -130,14 +130,14 @@ void main() {
       ..brushBar.stand(place: const BrushBarPlace.on(CanvasEdge.top, 0));
     await tester.pumpAndSettle();
     final row = tester.getRect(overlay());
-    expect(at('canvas-edge-pill').top, greaterThan(row.bottom));
+    expect(at('canvas-edge-brush').top, greaterThan(row.bottom));
     expect(at('canvas-view-pill').top, greaterThan(row.bottom));
 
     menu.brushBar.stand(place: const BrushBarPlace.on(CanvasEdge.top));
     await tester.pumpAndSettle();
     expect(
       at('canvas-view-pill').top,
-      closeTo(at('canvas-edge-pill').bottom + CanvasCapsule.margin, 0.01),
+      closeTo(at('canvas-edge-brush').bottom + CanvasCapsule.margin, 0.01),
       reason: 'the bar in its way, the pill right under the bar',
     );
 

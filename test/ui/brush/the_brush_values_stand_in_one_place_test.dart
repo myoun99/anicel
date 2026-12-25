@@ -140,7 +140,7 @@ void main() {
       find.byKey(const ValueKey<String>('canvas-editor-panel-shell')).first,
     );
     final seat = tester
-        .getRect(find.byKey(const ValueKey<String>('canvas-edge-pill')))
+        .getRect(find.byKey(const ValueKey<String>('canvas-edge-brush')))
         .shift(-shell.topLeft);
     expect(
       floor.insets.left,
@@ -162,7 +162,7 @@ void main() {
   group('its grip carries it', () {
     final grip = find.byKey(const ValueKey<String>('brush-bar-grip'));
     final landing = find.byKey(const ValueKey<String>('brush-bar-landing'));
-    final edgePill = find.byKey(const ValueKey<String>('canvas-edge-pill'));
+    final edgePill = find.byKey(const ValueKey<String>('canvas-edge-brush'));
 
     BrushBar barOf(WidgetTester tester) => tester
         .widget<EditorTopStrip>(find.byType(EditorTopStrip))

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/strip_ground.dart';
+import '../timeline/axis_turn.dart' show alongBox;
 import '../widgets/live_sheet.dart';
 import '../widgets/still_raster.dart';
 import '../widgets/superellipse_clip.dart';
@@ -131,17 +132,20 @@ class CanvasCapsule extends StatelessWidget {
   }
 }
 
-/// A pill of bar controls lying on the canvas: [children] side by side in a
-/// [CanvasCapsule], as wide as they are — what a canvas verb wears
-/// (`CanvasTargetPill`), and the canvas's warning (`UnreadCelsPill`).
+/// A pill of bar controls lying on the canvas: [children] side by side along
+/// [axis] in a [CanvasCapsule], as long as they are — what a canvas verb
+/// wears (`CanvasTargetPill`), the canvas's warning (`UnreadCelsPill`), and
+/// the frame panels' shared verbs, stood up on a side edge (I-228).
 class CanvasBarPill extends StatelessWidget {
   const CanvasBarPill({
     super.key,
     required this.keyValue,
     required this.children,
+    this.axis = Axis.horizontal,
   });
 
   final String keyValue;
+  final Axis axis;
 
   /// Bar buttons (`AppIconButtonSize.bar`), the view pill's.
   final List<Widget> children;
@@ -149,13 +153,15 @@ class CanvasBarPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CanvasCapsule(
     keyValue: keyValue,
-    height: CanvasCapsule.barPillHeight,
-    child: Row(
+    width: axis == Axis.vertical ? CanvasCapsule.barPillHeight : null,
+    height: axis == Axis.horizontal ? CanvasCapsule.barPillHeight : null,
+    child: Flex(
+      direction: axis,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(width: CanvasCapsule.barPillEnd),
+        alongBox(axis, CanvasCapsule.barPillEnd),
         ...children,
-        const SizedBox(width: CanvasCapsule.barPillEnd),
+        alongBox(axis, CanvasCapsule.barPillEnd),
       ],
     ),
   );

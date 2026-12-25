@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
 import '../../helpers/room_for_the_pills.dart';
+import '../../helpers/shared_pill.dart';
 import '../../helpers/the_classic_rail.dart';
 import '../../helpers/timeline_host.dart';
 import '../flyout_test_helpers.dart';
@@ -105,6 +106,7 @@ Future<ProjectRepository> _open(WidgetTester tester) async {
     tester,
     _project(),
     surface: timelineTabWithRoomForItsPills,
+    sharedPill: true,
   );
   return session.repository;
 }
@@ -124,6 +126,7 @@ Future<ProjectRepository> _pumpHome(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
+  await openSharedPill(tester);
   return repository;
 }
 

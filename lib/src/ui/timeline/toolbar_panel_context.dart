@@ -950,7 +950,14 @@ LayerId? _layerColorRowOf(
 ToolbarPanelContext workingPanelContextOf(
   EditorSessionManager session, {
   BuildContext? waitIn,
-}) => switch (session.workingPanel) {
+}) => panelContextOf(session, session.workingPanel, waitIn: waitIn);
+
+/// [panel] as its pills' context ([workingPanelContextOf]).
+ToolbarPanelContext panelContextOf(
+  EditorSessionManager session,
+  WorkingPanel panel, {
+  BuildContext? waitIn,
+}) => switch (panel) {
   WorkingPanel.timeline => TimelineToolbarPanelContext(session, waitIn: waitIn),
   WorkingPanel.storyboard => StoryboardToolbarPanelContext(
     session,

@@ -21,6 +21,7 @@ import '../helpers/app_icon_button_probe.dart';
 import 'flyout_test_helpers.dart';
 import '../helpers/named_finders.dart';
 import '../helpers/room_for_the_pills.dart';
+import '../helpers/shared_pill.dart';
 import '../helpers/timeline_host.dart';
 import '../helpers/text_finders.dart';
 
@@ -49,10 +50,10 @@ void main() {
       'prefilled', (tester) async {
     await tester.pumpWidget(const AnicelApp());
 
-    // ① took it out of the menu; T25 took it out of the LAYER pill. It is
-    // still reachable without opening anything — which is all 「밖으로」
-    // ever asked for — but the door is the shared one now, and which noun
-    // it means comes from the selection.
+    // ① took it out of the menu; T25 took it out of the LAYER pill: the door
+    // is the shared one now, and which noun it means comes from the
+    // selection.
+    await openSharedPill(tester);
     expect(find.byKey(_renameButtonKey), findsOneWidget);
 
     await _selectActiveRow(tester);
@@ -185,6 +186,7 @@ Future<void> _pumpHome(
     tester,
     project ?? _project(),
     surface: timelineTabWithRoomForItsPills,
+    sharedPill: true,
   );
   onRepositoryCreated?.call(session.repository);
 }

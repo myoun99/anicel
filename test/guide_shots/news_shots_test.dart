@@ -520,16 +520,10 @@ Future<void> _keyPastePicture(WidgetTester tester) async {
   await settleReal(tester, 4);
   await tester.tap(first);
   await settleReal(tester, 4);
-  await tester.ensureVisible(byKey('shared-copy-button'));
-  await settleReal(tester, 4);
-  await tester.tap(byKey('shared-copy-button'));
-  await settleReal(tester, 4);
+  await pressShared(tester, 'shared-copy-button');
   s.selectFrameIndex(4);
   await settleReal(tester, 4);
-  await tester.ensureVisible(byKey('shared-paste-independent-button'));
-  await settleReal(tester, 4);
-  await tester.tap(byKey('shared-paste-independent-button'));
-  await settleReal(tester, 6);
+  await pressShared(tester, 'shared-paste-independent-button');
   // From the frames' numbers down to the pasted lane, past the cut's end.
   final dock = bottomDock(tester);
   final lane = tester.getRect(byKey('timeline-lane-key-$layer-position-4'));
@@ -612,12 +606,6 @@ Future<void> _bandPastePicture(WidgetTester tester) async {
     await penStroke(tester, ellipse(ballPath[i], 0.045, 0.08));
     await settleReal(tester, 3);
   }
-  Future<void> press(String button) async {
-    await bringIn(tester, byKey(button));
-    await settleReal(tester, 2);
-    await tester.tap(byKey(button));
-    await settleReal(tester, 4);
-  }
   s.standOnRow(const LayerRowAddress(ballLayer), frameIndex: 0);
   s.updateFrameRangeSelectionDrag(
     layerId: ballLayer,
@@ -633,13 +621,13 @@ Future<void> _bandPastePicture(WidgetTester tester) async {
     ],
   );
   await settleReal(tester, 4);
-  await press('shared-copy-button');
+  await pressShared(tester, 'shared-copy-button');
   s.clearFrameRangeSelection();
   // The range's own top row that holds cels: a paste lays the clip's rows
   // from the row stood on down.
   s.standOnRow(row(LayerKind.instruction), frameIndex: 13);
   await settleReal(tester, 4);
-  await press('shared-paste-independent-button');
+  await pressShared(tester, 'shared-paste-independent-button');
   final cut = s.requireActiveCut;
   final ball = cut.layers.firstWhere((it) => it.id == ballLayer);
   if (!s.activeTrack.transitionLayer.instructions.containsKey(13) ||
@@ -767,7 +755,7 @@ Future<void> _strengthPicture(WidgetTester tester) async {
   s.selectLayer(row.id);
   s.selectFrameIndex(13);
   await settleReal(tester, 4);
-  await tester.tap(byKey('shared-edit-button'));
+  await pressShared(tester, 'shared-edit-button');
   await settle(tester, 10);
   await settleReal(tester, 4);
   await shot(
@@ -839,7 +827,7 @@ Future<void> _soundOffsetPicture(WidgetTester tester, Words words) async {
   s.selectLayer(bounceRow);
   s.selectFrameIndex(bounceFrame);
   await settleReal(tester, 6);
-  await tester.tap(byKey('shared-edit-button'));
+  await pressShared(tester, 'shared-edit-button');
   await settle(tester, 10);
   await settleReal(tester, 6);
   final window = windowBody(tester, byKey('instance-edit-dialog'));

@@ -83,7 +83,7 @@ void main() {
       RulerMarkerHolder.cut(session.activeCutId!);
 
   Future<EditorSessionManager> pumped(WidgetTester tester) async {
-    final session = await pumpTimelineHost(tester, project());
+    final session = await pumpTimelineHost(tester, project(), sharedPill: true);
     session.rulerMarkers.setMarkers(cutOf(session), ruler);
     await tester.pump();
     return session;
