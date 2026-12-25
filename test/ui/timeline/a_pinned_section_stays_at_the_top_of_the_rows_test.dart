@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,11 +116,14 @@ void main() {
         ));
 
   /// A point across the middle of [layerId]'s cells, in the [step]th of
-  /// twelve steps along them — the first frames of the cut lie in the
-  /// first.
+  /// twelve steps along what the rows' window shows of them — the first
+  /// frames of the cut lie in the first. ↩️Along all of them, the last
+  /// steps lay past the window, on its scrollbar, once the transport stood
+  /// at the panel's left (I-228).
   Offset onCells(WidgetTester tester, String layerId, int step) {
     final box = tester.getRect(cells(layerId));
-    final pitch = box.width / 12;
+    final end = math.min(box.right, tester.getRect(viewport).right);
+    final pitch = (end - box.left) / 12;
     return Offset(box.left + pitch * step + pitch / 2, box.center.dy);
   }
 
