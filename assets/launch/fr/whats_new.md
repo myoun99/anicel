@@ -2,7 +2,21 @@
 
 ## Changé grâce à vos retours
 
+On nous a dit vouloir se passer des barres de défilement à l'écran : un réglage permet maintenant de les masquer.
+
 - **Vous pouvez masquer les barres de défilement du canevas** — Désactivez « Barres de défilement du canevas » en bas de « Préférences » › « Affichage ». Elles disparaissent du canevas, de la visionneuse, de la feuille de temps, etc., et vous pouvez dessiner à leur place. Celles de la timeline et du conte restent affichées.
+
+On nous a demandé un bouton de réduction sur chaque panneau : les panneaux ont maintenant un bouton qui les replie.
+
+- **Réduisez les panneaux à une seule ligne** — Les panneaux de gauche et de droite ont maintenant, eux aussi, le bouton « Réduire » de la timeline sur leur ligne d'onglets. Il ne laisse que les onglets ; appuyez sur un onglet de la ligne réduite pour rouvrir les panneaux. Ce que vous réduisez le reste au prochain démarrage.
+
+On nous a dit que la courbe de pression avait sa place dans les réglages du pinceau et qu'elle était difficile à régler : nous avons revu son emplacement et son apparence.
+
+- **La courbe de pression se règle dans « Réglages de l'outil »** — Son bouton se trouvait à côté des barres de taille et d'opacité. Il est maintenant au bout des lignes « Taille » et « Opacité » des « Réglages de l'outil ». Ce qui est désactivé est estompé et se règle une fois activé. Le « Mode de fusion » se choisit aussi dans « Réglages de l'outil ».
+
+On nous a signalé des traits tremblants même sans stabilisateur : nous avons revu la lecture de la position du stylet.
+
+- **La position du stylet est lue plus finement (Windows)** — Elle était lue au pixel d'écran près. Elle est maintenant lue plus finement qu'un pixel, telle que la tablette la transmet.
 
 ## Nouveau
 
@@ -11,13 +25,11 @@
 - **Les dossiers arrivent en groupes** — Chaque dossier ouvert forme un groupe dans la fenêtre d'importation, et ses dessins, sons et feuilles de temps vont dans le plan dont le numéro figure dans le nom du dossier. Si ce plan n'existe pas, il est créé à la taille des cellulos. Pour chaque groupe, vous pouvez corriger le numéro du plan ou choisir plutôt un dossier du plan actuel, un nouveau projet ou les médias. Vous pouvez aussi créer un « Groupe vide » et y faire glisser des lignes. Sous Windows, macOS et Linux, plusieurs dossiers s'ouvrent à la fois.
 - **Les mouvements de caméra s'écrivent sur le canevas** — Le long du trajet de la caméra, vous lisez de quelle clé à quelle clé elle va, et comment : par exemple « A→B PAN ». Des mouvements du même type qui se suivent s'écrivent une seule fois, « A→C PAN ». Une pointe de flèche marque chaque endroit où le trajet atteint une clé et montre dans quel sens il va. Les images exportées avec le travail de caméra portent les mêmes indications.
 - **« Incrustation » affiche le nom du plan et le temps par-dessus l'image** — Dépliez la ligne « Cut » du panneau Conte : « Incrustation » est tout en bas. Activez son fx et trois lignes apparaissent en haut à droite de l'image : le nom du plan avec le numéro de la case du conte, le temps dans le plan et le temps dans tout le film. Elles figurent aussi dans la lecture et dans l'export vidéo. Sur le canevas, vous pouvez faire glisser le tout, changer la taille, « Couleur du texte » et « Couleur de la boîte », et poser des clés.
-- **Réduisez les panneaux à une seule ligne** — Les panneaux de gauche et de droite ont maintenant, eux aussi, le bouton « Réduire » de la timeline sur leur ligne d'onglets. Il ne laisse que les onglets ; appuyez sur un onglet de la ligne réduite pour rouvrir les panneaux. Ce que vous réduisez le reste au prochain démarrage.
 
 ## Améliorations
 
 - **Les flous sont plus rapides** — Sur une image qui n'occupe qu'une partie du cadre, « Flou gaussien » et « Flou directionnel » s'affichent environ deux à trois fois plus vite. « Flou directionnel » est tout aussi accéléré sur une image qui remplit le cadre.
 - **Dessiner sur un calque flouté est plus fluide** — Avant, chaque mouvement du pinceau recalculait le flou de toute l'image du calque. Maintenant, seule la partie touchée par le pinceau est recalculée. Sur un calque tourné aussi, seule la partie touchée est redessinée.
-- **La position du stylet est lue plus finement (Windows)** — Elle était lue au pixel d'écran près. Elle est maintenant lue plus finement qu'un pixel, telle que la tablette la transmet.
 - **Les images numérotées s'importent plus vite** — Avant, chaque fichier était lu deux fois. Il n'est plus lu qu'une fois, et les TGA se décodent plus vite (Surface Pro 11, 83 fichiers TGA de 15 Mo chacun : 7 s → 2 s). Les PNG arrivent aussi environ 1,2 à 1,8 fois plus vite.
 - **Les dessins absents de la feuille sont signalés** — À l'importation d'une feuille de temps, un dessin sans cellulo sur la feuille n'est placé sur aucune image. Avant, rien ne le disait. Maintenant, l'application indique combien il y en a et dans quel calque. Les dessins restent dans leurs calques.
 - **Les nombres d'une fenêtre se modifient dans leur case** — Avant, appuyer sur une case ouvrait le pavé numérique. Maintenant, vous y tapez, sélectionnez en faisant glisser et effacez comme dans n'importe quel champ de texte. Le crayon à droite de la case ouvre le pavé. La touche Tab passe au nombre suivant. Les tailles du canevas et de la caméra, un nouveau plan, la fréquence d'images, le « Décalage » d'un son et les autres cases fonctionnent toutes ainsi.
@@ -38,7 +50,6 @@
 - Un dessin déplacé ou copié pendant un enregistrement n'est plus perdu. Si le fichier entier était en train d'être réécrit, le dessin pouvait être perdu et plus aucun enregistrement n'aboutissait.
 - L'écran ne se fige plus avec un projet placé dans un dossier synchronisé. Il pouvait se figer deux à cinq secondes quand vous dessiniez ou feuilletiez les images, au début d'un enregistrement ou un peu après, pendant que l'application de synchronisation lisait le fichier du projet.
 - Changer un réglage, un pinceau ou un panneau n'attend plus le disque. Avec un disque lent, l'écran pouvait se figer un instant.
-- L'application s'ouvre aussi sur certains appareils Android à puce MediaTek, comme la Galaxy Tab S10 Ultra. Elle se fermait dès le démarrage.
 - Un dessin copié d'un autre projet et collé reste tel quel après la fermeture de ce projet. Une fois celui-ci fermé et beaucoup d'autres dessins affichés, le dessin collé pouvait paraître vide ou ne pas s'enregistrer.
 - Des dessins de tailles différentes importés avec une feuille de temps vont tous dans leurs cellulos. Seuls ceux de la première taille y allaient ; les autres restaient sur des lignes à part.
 - Sous Windows, les raccourcis fonctionnent toujours quand vous changez la langue du clavier. Un raccourci défini sur une touche qui varie selon la langue, comme « = » et « ^ », pouvait ne plus répondre après le changement.
