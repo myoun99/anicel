@@ -740,7 +740,7 @@ pub(crate) struct Queue {
     /// The submission the last submit through here was given — what a
     /// done asked in turn behind it waits for ([`Engine::done_then`]);
     /// none before the first.
-    last: Arc<Mutex<Option<wgpu::SubmissionIndex>>>,
+    last: Arc<Mutex<Option<Submission>>>,
     /// What the bodies handed over unwaited encoded and none has submitted
     /// yet ([`Encoding`]) — submitted ahead of whatever is asked of the GPU
     /// next ([`Queue::flush_open`]).
@@ -825,8 +825,9 @@ impl Queue {
                 None => (buffers, None),
             };
             let index = queue.submit(ahead.into_iter().chain(buffers));
-            *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(index.clone());
-            uploads.gone(went.unwrap_or_default(), Some(&index));
+            let submission = Submission { index, signal: platform::signalled(&queue) };
+            *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(submission.clone());
+            uploads.gone(went.unwrap_or_default(), Some(&submission));
             if let (Some(stamps), Some((clock, took, _))) = (stamps, stamping) {
                 if let Some(clocked) = &clocked {
                     clocked.stamped();
@@ -867,7 +868,7 @@ impl Queue {
 
     /// The submission the last submit through here was given
     /// ([`Queue::submit_by`]) — none before the first.
-    fn submitted_last(&self) -> Option<wgpu::SubmissionIndex> {
+    fn submitted_last(&self) -> Option<Submission> {
         self.last.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
@@ -1442,7 +1443,7 @@ impl Engine {
     /// GPU has finished everything submitted — as long as that takes — and
     /// returns at once with what waits it out ([`Poll`]).
     fn poll(&self) -> Poll {
-        Poll::asked_of(&self.polls, &self.device)
+        Poll::asked_of(&self.polls, &self.device, &self.queue)
     }
 
     /// Whether the device is gone ([`Refusals`]): nothing made on this
@@ -2458,6 +2459,14 @@ impl Callers {
     }
 }
 
+/// What one submit put on the GPU, as whoever waits for it names it.
+#[derive(Clone)]
+pub(crate) struct Submission {
+    index: wgpu::SubmissionIndex,
+    /// Where the GPU says it is through with it ([`platform::signalled`]).
+    signal: Option<platform::Signal>,
+}
+
 /// Polls `device` till the GPU has finished submission `till` and all
 /// before it — everything submitted, where none is named — as long as that
 /// takes, or says wgpu's own word why not. ⚠️In the driver that long, so on
@@ -2488,7 +2497,24 @@ impl Callers {
 /// 「Tried to wait using a submission index (14) …」 instead, three of the
 /// app's tests of a device gone failed (a_vector_layer_whose_device_goes_…,
 /// a_frame_shot_is_shot_again_on_the_next_engine).
-fn polled(device: &wgpu::Device, till: Option<wgpu::SubmissionIndex>) -> Result<(), String> {
+///
+/// 🚨★★★WAITED OUT BY THE GPU'S OWN WORD FIRST (`signal`,
+/// [`platform::signalled`]), AND WGPU ASKED ONCE IT IS THROUGH: a poll of
+/// wgpu's that waits holds the device's `snatchable_lock` read all the
+/// while (wgpu-core 30.0.1, `Device::poll_and_return_closures`), a present
+/// takes it to write (`Queue::present`), and whoever comes to read it
+/// behind that write — whatever makes a buffer, a texture, a submit —
+/// stands behind the two (브러시/렌더링 2026-12-25, card the-line-stands-
+/// within-ten-ms-of-the-pen: a step in one submit was asked for before it
+/// was put up, and its present took what the submits saved).
+fn polled(
+    device: &wgpu::Device,
+    signal: Option<&platform::Signal>,
+    till: Option<wgpu::SubmissionIndex>,
+) -> Result<(), String> {
+    if let Some(signal) = signal {
+        signal.waited_out();
+    }
     let wait = |submission_index: Option<wgpu::SubmissionIndex>| {
         device.poll(wgpu::PollType::Wait { submission_index, timeout: None })
     };
@@ -2542,15 +2568,27 @@ impl Poll {
     /// Asks `polls` — an engine's thread for polls — to stay in the driver
     /// till the GPU has finished everything submitted on `device`
     /// ([`Engine::poll`]).
-    fn asked_of(polls: &EngineThread, device: &wgpu::Device) -> Self {
-        Self::asked_till(polls, device, None)
+    fn asked_of(polls: &EngineThread, device: &wgpu::Device, queue: &Queue) -> Self {
+        let (device, queue) = (device.clone(), queue.clone());
+        Self::asked(polls, move || {
+            let last = queue.submitted_last();
+            polled(&device, last.as_ref().and_then(|last| last.signal.as_ref()), None)
+        })
     }
 
     /// [`Poll::asked_of`], till the GPU has finished submission `till`
     /// and all before it — everything submitted, where none is named.
-    fn asked_till(polls: &EngineThread, device: &wgpu::Device, till: Option<wgpu::SubmissionIndex>) -> Self {
+    fn asked_till(polls: &EngineThread, device: &wgpu::Device, till: Option<Submission>) -> Self {
         let device = device.clone();
-        let answer = polls.asked(Location::caller(), move || polled(&device, till)).ok_or_else(last_error);
+        Self::asked(polls, move || {
+            let (index, signal) = till.map(|till| (till.index, till.signal)).unzip();
+            polled(&device, signal.flatten().as_ref(), index)
+        })
+    }
+
+    /// Asks `polls` for `poll` ([`polled`]).
+    fn asked(polls: &EngineThread, poll: impl FnOnce() -> Result<(), String> + Send + 'static) -> Self {
+        let answer = polls.asked(Location::caller(), poll).ok_or_else(last_error);
         Self { asked: Instant::now(), answer }
     }
 
@@ -5254,6 +5292,72 @@ mod tests {
         let polled_on = answered.try_recv().expect("the map answered inside the wait");
         assert_ne!(polled_on, std::thread::current().id());
         assert_ne!(polled_on, body_on, "polled where the body runs");
+    }
+
+    // 🚨A wait for the GPU holds nothing a present takes ([`super::polled`]).
+    // A present needs a window: a buffer destroyed takes the same lock, to
+    // write as it does. The GPU stands at a fence of the test's meanwhile.
+    #[cfg(windows)]
+    #[test]
+    fn a_wait_for_the_gpu_holds_nothing_a_present_takes() {
+        use std::sync::mpsc;
+        use wgpu::hal::api::Dx12;
+        use windows::Win32::Graphics::Direct3D12::{D3D12_FENCE_FLAG_NONE, ID3D12Fence};
+        /// Signalled whatever becomes of the test.
+        struct Held(ID3D12Fence);
+        impl Drop for Held {
+            fn drop(&mut self) {
+                // SAFETY: a fence of the test's own.
+                let _ = unsafe { self.0.Signal(1) };
+            }
+        }
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        // Asked in turn ([`Engine::done_then`]), and of all that was
+        // submitted ([`Engine::poll`]).
+        for in_turn in [true, false] {
+            // SAFETY: the raw device makes a fence, and the raw queue waits
+            // for it ahead of the next submit.
+            let fence: ID3D12Fence = unsafe {
+                let device = engine.device().as_hal::<Dx12>().expect("a D3D12 device");
+                device.raw_device().CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence")
+            };
+            let held = Held(fence.clone());
+            engine.on_thread(|| {
+                // SAFETY: as above.
+                let queue = unsafe { engine.queue.queue.as_hal::<Dx12>() }.expect("a D3D12 queue");
+                queue.add_wait_fence(fence, 1);
+                drop(queue);
+                engine.queue.submit([encoder(engine).finish()]);
+            });
+            let (tell, told) = mpsc::channel();
+            let poll = match in_turn {
+                true => {
+                    engine.done_then(move |done| drop(tell.send(done)));
+                    None
+                }
+                false => Some(engine.poll()),
+            };
+            let (through, went) = mpsc::channel();
+            std::thread::scope(|scope| {
+                // Over and over, for the wait to be under way in one.
+                scope.spawn(move || {
+                    for _ in 0..50 {
+                        engine.readback(4).destroy();
+                        std::thread::sleep(std::time::Duration::from_millis(2));
+                    }
+                    let _ = through.send(());
+                });
+                let held_up = went.recv_timeout(IN_TIME).is_err();
+                assert!(!in_turn || told.try_recv().is_err(), "PREMISE: the GPU stands");
+                drop(held);
+                assert!(!held_up, "in turn: {in_turn}");
+            });
+            match poll {
+                Some(poll) => poll.through(),
+                None => told.recv_timeout(IN_TIME).expect("told once the GPU is through").expect("no loss"),
+            }
+        }
     }
 
     // 🚨A wait no caller stays for holds up no body: a screen asks one of

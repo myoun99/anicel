@@ -18,6 +18,8 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::device::Submission;
+
 /// The bytes of a chunk: the words of a stroke's step over a cut of sixty
 /// rows are a small part of it.
 const CHUNK: u64 = 256 << 10;
@@ -32,7 +34,7 @@ pub(crate) struct Uploads(Arc<Mutex<Vec<wgpu::Buffer>>>);
 
 impl Uploads {
     /// What `went` leaves to do, done: it is in the submission `till`.
-    pub(crate) fn gone(&self, went: Went, till: Option<&wgpu::SubmissionIndex>) {
+    pub(crate) fn gone(&self, went: Went, till: Option<&Submission>) {
         self.come_back(went.chunks);
         for ask in went.asks {
             ask(till.cloned());
@@ -72,7 +74,7 @@ impl Uploads {
 }
 
 /// What asks for the poll of what a submission holds, once it has gone.
-pub(crate) type AsksOfIt = Box<dyn FnOnce(Option<wgpu::SubmissionIndex>) + Send>;
+pub(crate) type AsksOfIt = Box<dyn FnOnce(Option<Submission>) + Send>;
 
 /// An encoder, and the chunks what it puts goes up through.
 pub(crate) struct Recording {

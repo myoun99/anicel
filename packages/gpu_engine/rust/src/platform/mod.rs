@@ -77,6 +77,10 @@ use self::unsupported as native;
 #[cfg(windows)]
 use self::windows as native;
 
+#[cfg(not(windows))]
+pub(crate) use self::unsignalled::{Signal, signalled};
+#[cfg(windows)]
+pub(crate) use self::windows::{Signal, signalled};
 pub(crate) use native::{
     adapter_luid, asking_the_driver_of, buffer_apart, device_went_by, video_memory, views_held,
 };
@@ -87,6 +91,25 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::device::{Engine, Sent, WAIT_LIMIT, answered_within, let_go};
 use crate::fail;
+
+/// Where the GPU is waited for by wgpu alone (`windows::Signal`): no screen
+/// here is put up by a present of wgpu's, the one call of ours that a wait
+/// of its own holds up.
+#[cfg(not(windows))]
+mod unsignalled {
+    #[derive(Clone)]
+    pub(crate) enum Signal {}
+
+    impl Signal {
+        pub(crate) fn waited_out(&self) {
+            match *self {}
+        }
+    }
+
+    pub(crate) fn signalled(_: &wgpu::Queue) -> Option<Signal> {
+        None
+    }
+}
 
 /// A buffer of `desc` made by wgpu's own allocator, or none where the
 /// device refuses it for want of memory: [`buffer_apart`] where wgpu's own

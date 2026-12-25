@@ -27,7 +27,8 @@ use windows::Win32::Graphics::Direct3D12::{
     D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_BUFFER, D3D12_RESOURCE_DIMENSION_TEXTURE2D,
     D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS,
     D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON,
-    D3D12_TEXTURE_LAYOUT_ROW_MAJOR, D3D12_TEXTURE_LAYOUT_UNKNOWN, ID3D12Device, ID3D12Resource,
+    D3D12_TEXTURE_LAYOUT_ROW_MAJOR, D3D12_TEXTURE_LAYOUT_UNKNOWN, ID3D12Device, ID3D12Fence,
+    ID3D12Resource,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_UNKNOWN,
@@ -167,6 +168,32 @@ pub fn create(
         )
     };
     Ok((texture, shared))
+}
+
+/// Where the GPU says it is through with a submission: wgpu's own fence, at
+/// the value that submission signals.
+#[derive(Clone)]
+pub(crate) struct Signal {
+    fence: ID3D12Fence,
+    value: u64,
+}
+
+impl Signal {
+    /// Stands till the GPU is through — or the device is gone, which ends
+    /// every wait for a fence of its.
+    pub(crate) fn waited_out(&self) {
+        // SAFETY: a fence held here; no event named, the call itself stands
+        // till the fence is there (MS docs, SetEventOnCompletion).
+        let _ = unsafe { self.fence.SetEventOnCompletion(self.value, HANDLE::default()) };
+    }
+}
+
+/// What the GPU signals once it is through with what `queue` submitted
+/// last.
+pub(crate) fn signalled(queue: &wgpu::Queue) -> Option<Signal> {
+    // SAFETY: the raw queue is only read.
+    let (fence, value) = unsafe { queue.as_hal::<Dx12>() }?.signalled()?;
+    Some(Signal { fence, value })
 }
 
 /// A buffer of `desc` that the GPU alone reads and writes — no map —, made
