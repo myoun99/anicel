@@ -23,6 +23,7 @@ ProcessRow row(
   name: name,
   bytes: gb << 30,
   cpu: 0,
+  priority: 0,
 );
 
 /// A watch that looks only when it is told to, cutting into [cuts].

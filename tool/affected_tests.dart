@@ -1840,7 +1840,8 @@ final _ownClock = RegExp(r'^(\d+):(\d\d) [+~-]\d', multiLine: true);
 
 /// What a batch of [wall] spent of the CPU, beside what the rest of the
 /// machine of [processors] spent then ([CpuWatch]) — each side with the
-/// five that spent most by name.
+/// five that spent most by name, and before them what of the machine's whole
+/// was spent at all, where that is known.
 String cpuSaid(CpuSpent spent, Duration wall, int processors) {
   String side(List<(String, Duration)> named) {
     final most = [
@@ -1850,7 +1851,10 @@ String cpuSaid(CpuSpent spent, Duration wall, int processors) {
         '${most.isEmpty ? '' : ' (${most.join(' · ')})'}';
   }
 
-  return 'CPU of the machine\'s ${spanOf(wall * processors)}: its own '
+  final busy = spent.busy == Duration.zero
+      ? ''
+      : ', ${spanOf(spent.busy)} spent';
+  return 'CPU of the machine\'s ${spanOf(wall * processors)}$busy: its own '
       '${side(spent.ours)}, beside it ${side(spent.others)}';
 }
 
