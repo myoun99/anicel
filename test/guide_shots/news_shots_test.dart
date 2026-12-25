@@ -73,54 +73,49 @@ void main() {
   });
 
   for (final language in AppLanguage.values) {
-    testWidgets(
+    pictureScene(
       'what the effects draw, ${language.name}',
       (tester) async {
         await _open(tester, language, _plain(sampleProject(language)));
         await _opacityPictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'what a blur reads past the paper, ${language.name}',
       (tester) async {
         await _open(tester, language, _plain(sampleProject(language)));
         await _borderPictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       "a mask, and another row's shape, ${language.name}",
       (tester) async {
         await _open(tester, language, _plain(sampleProject(language)));
         await _maskPictures(tester);
         await _mattePictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'the effects menu and the keys, ${language.name}',
       (tester) async {
         await _open(tester, language, _plain(sampleProject(language)));
         await _menuPicture(tester);
         await _keyPastePicture(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'a range pasted with all it holds, ${language.name}',
       (tester) async {
         await _open(tester, language, _aShortStart(sampleProject(language)));
         await _bandPastePicture(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'the windows and menus that are new, ${language.name}',
       (tester) async {
         await _open(tester, language, _withADirection(sampleProject(language)));
@@ -129,10 +124,9 @@ void main() {
         await _modifierPicture(tester);
         await _timesheetExportPicture(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'the panels on the left, ${language.name}',
       (tester) async {
         await _open(tester, language, sampleProject(language));
@@ -144,25 +138,22 @@ void main() {
         );
         await _narrowLibraryPictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       "a sound's offset, ${language.name}",
       (tester) async {
         await _open(tester, language, sampleProject(language));
         await _soundOffsetPicture(tester, wordsFor(language));
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    testWidgets(
+    pictureScene(
       'the conte paper at the playhead, ${language.name}',
       (tester) async {
         await _open(tester, language, sampleProject(language));
         await _contePictures(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
   }
 }
@@ -492,10 +483,7 @@ Future<void> _menuPicture(WidgetTester tester) async {
   await shot(
     tester,
     'effects-menu',
-    rect: keyed(
-      tester,
-      ['timeline-effects-button', 'fx-', 'add-effect-'],
-    ).inflate(12),
+    rect: openMenus(tester, 'timeline-effects-button'),
     ratio: 2,
   );
   await closeWindow(tester);
@@ -925,7 +913,7 @@ Future<void> _railPicture(WidgetTester tester) async {
     'left-rail',
     rect: keyed(tester, [
       for (final id in ['rail-L3', 'rail-L4', 'rail-L5']) railGroupButtonKey(id),
-    ]).inflate(6).intersect(Offset.zero & window),
+    ]).inflate(6),
     ratio: 3,
   );
 }

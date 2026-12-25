@@ -836,7 +836,7 @@ void guideMaterialShots(AppLanguage language) {
     ('the keys at work', keyShots),
     ('the sheet at work', (tester) => sheetShots(tester, language)),
   ]) {
-    testWidgets(
+    pictureScene(
       '$name, ${language.name}',
       (tester) async {
         outDir = '$outRoot/${language.name}/img';
@@ -844,7 +844,6 @@ void guideMaterialShots(AppLanguage language) {
         await pumpApp(tester, createDefaultProject(), language);
         await scene(tester);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
   }
 }
