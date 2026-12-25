@@ -433,19 +433,21 @@ sealed class ScreenTexture with _DrawsAhead {
   /// The app's own screen on [surfaces], each shown by the texture of its
   /// place in [textures]: no `flutter test` registers one. [more] makes
   /// what it draws on besides, once a frame of its is seen beneath the
-  /// window.
+  /// window, and [oneMore] once one lacked a read.
   @visibleForTesting
   factory ScreenTexture.debugAlternated(
     List<GpuSurface> surfaces,
     List<SharedTexture> textures,
     GpuEngine engine, {
     Future<ScreenSurfaces> Function()? more,
+    Future<ScreenSurfaces> Function()? oneMore,
   }) => _AlternatedTextures._(
     (surfaces: surfaces, textures: textures),
     surfaces.first.width,
     surfaces.first.height,
     engine,
     more: more,
+    oneMore: oneMore,
   );
 
   final int width;
@@ -1196,6 +1198,7 @@ final class _AlternatedTextures extends ScreenTexture {
       height,
       engine,
       more: more == 0 ? null : () => made(more),
+      oneMore: () => made(1),
     );
   }
 
@@ -1229,15 +1232,10 @@ final class _AlternatedTextures extends ScreenTexture {
     int height,
     GpuEngine engine, {
     required Future<ScreenSurfaces> Function()? more,
+    required Future<ScreenSurfaces> Function()? oneMore,
   }) : _more = more,
+      _oneMore = oneMore,
       _shown = ValueNotifier(_on.textures.first.id),
-      _turns = ScreenTurns(
-        _on.surfaces.length,
-        unread: (surface) =>
-            _on.textures[surface].unread + _on.surfaces[surface].unreadBeneath,
-        micros: () => _clock.elapsedMicroseconds,
-        counted: ScreenTexture.surfaceWaits,
-      ),
       super(
         width,
         height,
@@ -1277,6 +1275,23 @@ final class _AlternatedTextures extends ScreenTexture {
     }
   }
 
+  /// How the one is made that it draws on besides once a frame of its lacked
+  /// a read alone ([ScreenTurns.lacksARead]): none once it is.
+  ///
+  /// 🗣️관제 2026-12-24 (card a-fast-scrub-shows-pictures-of-frames-ahead):
+  /// 「묻고, 다 읽힌 것에만 그리고, 모자랄 때만 한 장 더」. ⛔Not from the start:
+  /// a screen whose reader is never behind has no use of it. ⛔And not a wait
+  /// for the reader, by the app or on the GPU's queue: under load a stroke
+  /// went up 12 times a second by the one, not 30.
+  Future<ScreenSurfaces> Function()? _oneMore;
+
+  void _lacked() {
+    if (_oneMore case final oneMore? when _turns.lacksARead) {
+      _oneMore = null;
+      unawaited(_drawsOnMore(oneMore()));
+    }
+  }
+
   Future<void> _drawsOnMore(Future<ScreenSurfaces> more) async {
     final ScreenSurfaces made;
     try {
@@ -1296,7 +1311,29 @@ final class _AlternatedTextures extends ScreenTexture {
     _holdsMore(surfaces.length);
   }
 
-  final ScreenTurns _turns;
+  late final ScreenTurns _turns = ScreenTurns(
+    _on.surfaces.length,
+    unread: (surface) =>
+        _on.textures[surface].unread +
+        _on.surfaces[surface].unreadBeneath +
+        (_isReadByFlutter(surface) ? 1 : 0),
+    micros: () => _clock.elapsedMicroseconds,
+    counted: ScreenTexture.surfaceWaits,
+  );
+
+  /// Whether Flutter's GPU may still read [surface] by the last of its frames
+  /// that shows it ([FluttersFrames], Windows'): submitted, and under load
+  /// still to be drawn. Drawn over then, that frame showed a picture some
+  /// frames later in its place (card
+  /// a-fast-scrub-shows-pictures-of-frames-ahead). One whose last such frame
+  /// has yet to begin is held back by the frames alone, whatever this says
+  /// ([ScreenTurns.take]).
+  bool _isReadByFlutter(int surface) => switch (_turns.submittedBy(surface)) {
+    null => false,
+    final frame => !_engine!.isThroughWithFlutters(
+      _drawnAsFramesBegan.by(frame),
+    ),
+  };
 
   /// The surface the next frame is drawn on ([_surfaceTaken]).
   int _next = 0;
@@ -1314,6 +1351,7 @@ final class _AlternatedTextures extends ScreenTexture {
       _next = surface;
       return true;
     }
+    _lacked();
     if (_waiting.add(this)) {
       SchedulerBinding.instance.scheduleFrame();
     }
@@ -1385,6 +1423,9 @@ final class _AlternatedTextures extends ScreenTexture {
   /// screen has opened but a hot reload's, in a debug build.
   static int _framesBegun = 0;
 
+  /// What of Flutter's was drawn as each of them began ([_isReadByFlutter]).
+  static final DrawnAsFramesBegan _drawnAsFramesBegan = DrawnAsFramesBegan();
+
   /// Whether a frame of the app's is being made: from its begin
   /// ([_framesBegun]) till its post-frame callbacks, its paint done — a
   /// frame put up meanwhile is laid by its paint, one put up between
@@ -1412,6 +1453,7 @@ final class _AlternatedTextures extends ScreenTexture {
   static void _ticked(Duration _) {
     _tick = null;
     _framesBegun += 1;
+    _drawnAsFramesBegan.began(_framesBegun, FluttersFrames.drawn);
     _framing = true;
     SchedulerBinding.instance.addPostFrameCallback(_framed);
     for (final screen in [..._waiting]) {

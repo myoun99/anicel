@@ -66,16 +66,14 @@ FLUTTER_PLUGIN_EXPORT void gpu_engine_texture_unregister_told(
     int64_t texture_id,
     void (*done)(int64_t));
 
-// Whether the Flutter that loaded this plugin tells a GPU surface's reads
-// (Anicel's patch 0008, FlutterDesktopTextureRegistrarTellsReads) -- asked
-// for by name, so a stock flutter_windows.dll answers false.
-FLUTTER_PLUGIN_EXPORT bool gpu_engine_flutter_tells_reads(void);
+// The NT handle of the fence that passes each of Flutter's frames once its
+// GPU has drawn it (Anicel's patch 0015): Flutter's own, not to be closed.
+// Asked for by name, so a stock flutter_windows.dll answers null.
+FLUTTER_PLUGIN_EXPORT void* gpu_engine_flutters_frames_fence(void);
 
-// Who every texture registered from now on tells its paints to: |signal|
-// (texture id, kind -- 0 submitted, 1 read --, count), on Flutter's raster
-// thread (rust/src/screen_reads.rs).
-FLUTTER_PLUGIN_EXPORT void gpu_engine_texture_reads_told_to(
-    void (*signal)(int64_t, int32_t, uint64_t));
+// The number of the frame Flutter drew last, its commands with the GPU -- 0
+// where there is no such fence.
+FLUTTER_PLUGIN_EXPORT uint64_t gpu_engine_flutters_frames_drawn(void);
 
 // Opens |handle| on a D3D11 device of Flutter's adapter -- as ANGLE will --
 // and reports what ANGLE sees: DXGI format, bind flags, misc flags.

@@ -91,6 +91,10 @@ pub struct Engine {
     /// What stands in the place of a page a pool gave back
     /// ([`Engine::no_page`]).
     no_page: wgpu::Buffer,
+    /// Flutter's frames, as its GPU is through with each
+    /// ([`platform::flutters_frames`]).
+    #[cfg(windows)]
+    pub(crate) flutters_frames: Arc<platform::flutters_frames::FramesFence>,
     /// Every kernel the engine has compiled ([`Kernels`]).
     pub(crate) kernels: Kernels,
     /// What its compiler made, counted ([`Compiles`]).
@@ -1385,6 +1389,8 @@ impl Engine {
             compiling,
             pages,
             no_page,
+            #[cfg(windows)]
+            flutters_frames: Arc::default(),
             kernels: Kernels::default(),
             compiles: Compiles::told_of(&device),
             apart: Apart::default(),

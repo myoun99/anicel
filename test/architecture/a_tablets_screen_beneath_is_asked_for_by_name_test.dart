@@ -40,7 +40,7 @@ void main() {
       read('lib/src/native/screen_texture.dart').replaceAll(RegExp(r'\s'), ''),
       contains(
         'unread:(surface)=>_on.textures[surface].unread+'
-        '_on.surfaces[surface].unreadBeneath,',
+        '_on.surfaces[surface].unreadBeneath+',
       ),
     );
   });

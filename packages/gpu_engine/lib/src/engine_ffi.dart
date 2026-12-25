@@ -455,6 +455,11 @@ external Pointer<Void> surfaceHandle(Pointer<Surface> surface);
 )
 external Pointer<Texture> surfaceTexture(Pointer<Surface> surface);
 
+@Native<Int64 Function(Pointer<Engine>, Pointer<Void>)>(
+  symbol: 'gpu_engine_flutters_frame_through',
+)
+external int fluttersFrameThrough(Pointer<Engine> engine, Pointer<Void> fence);
+
 @Native<Void Function(Pointer<Engine>, Pointer<Surface>, Pointer<Uint32>)>(
   symbol: 'gpu_engine_surface_settle',
 )

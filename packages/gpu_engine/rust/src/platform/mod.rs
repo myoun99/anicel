@@ -31,9 +31,9 @@
 //! - Android: Anicel's Flutter, patches 0007 (Vulkan, by an empty submit)
 //!   and 0008 (GL, by a fence behind the frame) — the texture tells its paints
 //!   submitted and read.
-//! - Windows: patch 0008 too, where the Flutter that runs is Anicel's —
-//!   the shim hands a surface descriptor who is told
-//!   (windows/gpu_engine_plugin_c_api.cpp).
+//! - Windows: patch 0015, where the Flutter that runs is Anicel's — a fence
+//!   passes each of its frames, and the app asks it of the last that may read
+//!   the buffer ([`flutters_frames`]).
 //! - Linux, iOS and macOS: nothing says it yet, and the frames alone
 //!   answer (the card's table of what each could tell it by, and why not
 //!   where it cannot).
@@ -42,6 +42,7 @@
 mod android;
 #[cfg(target_vendor = "apple")]
 mod apple;
+pub(crate) mod flutters_frames;
 #[cfg(target_os = "linux")]
 mod linux;
 pub(crate) mod under;

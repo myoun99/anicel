@@ -897,6 +897,18 @@ class GpuEngine {
     return ended.future;
   }
 
+  /// Whether Flutter's GPU is through with its frame numbered [frame]
+  /// ([FluttersFrames.drawn]) — asked before a surface that frame may read is
+  /// drawn over, and waited for by nobody. True where Flutter numbers none.
+  bool isThroughWithFlutters(int frame) {
+    if (FluttersFrames.debugFrames case final frames?) {
+      return frames.through() >= frame;
+    }
+    return _closed ||
+        !FluttersFrames.told ||
+        rust.fluttersFrameThrough(_engine, FluttersFrames._fence) >= frame;
+  }
+
   /// What [hands] answers, all it hands the engine — and, [tillTheTurnsEnd],
   /// what the microtasks it asks for hand it — in one submit to the GPU
   /// (rust/src/device.rs, `Engine::together`): sent once the last of it is
@@ -8803,14 +8815,6 @@ class SharedTexture {
       }
       return SharedTexture._(id!);
     }
-    if (Platform.isWindows) {
-      // Told on as Android's are: a stock engine never calls it.
-      shim.textureReadsToldTo(
-        Native.addressOf<NativeFunction<Void Function(Int64, Int32, Uint64)>>(
-          rust.screenRead,
-        ),
-      );
-    }
     final id = shim.textureRegister(
       front._handle,
       back?._handle ?? nullptr,
@@ -8835,14 +8839,15 @@ class SharedTexture {
   /// How many of this texture's paints Flutter's raster has submitted and
   /// its GPU has not yet read (rust/src/screen_reads.rs) — none where
   /// Flutter tells nothing: a stock engine, and every platform's texture
-  /// but Android's and Windows' ([untold]).
+  /// but Android's ([untold]) — Windows' tells of its frames, and not of a
+  /// texture ([FluttersFrames]).
   int get unread => rust.screenUnread(id);
 
   /// Why this platform's texture can tell no read of Flutter's GPU — [unread]
   /// is then always 0 and a screen draws by its frames alone — in the
   /// adapter's own words, for the frame statistics' `wait` line: null where
-  /// it tells: Android's by patch 0007, Windows' by patch 0008 where the
-  /// Flutter that runs is Anicel's ([shim.flutterTellsReads]).
+  /// it tells: Android's by patch 0007, Windows' by patch 0015 where the
+  /// Flutter that runs is Anicel's ([FluttersFrames.told]).
   ///
   /// 🗣️관제 2026-11-24 (card every-platform-knows-the-screen-was-read ②,
   /// 유저 11-23 「전플랫폼 최대한 통일하는방향으로」): one law, the Dart
@@ -8854,18 +8859,17 @@ class SharedTexture {
   /// here: no adapter of Android's knows which context Flutter drew by.
   static String? get untold => untoldOn(
     Platform.operatingSystem,
-    flutterTells: Platform.isWindows && shim.flutterTellsReads(),
+    flutterTells: FluttersFrames.told,
   );
 
-  /// [untold] on [os], whose Flutter tells a surface's reads where
+  /// [untold] on [os], whose Flutter tells what its GPU has read where
   /// [flutterTells] — asked of Windows' alone, the one adapter whose
   /// engine may be stock or Anicel's.
   @visibleForTesting
   static String? untoldOn(String os, {bool flutterTells = false}) =>
       switch (os) {
         'android' => null,
-        // Patch 0008: the descriptor's read_signal, told by a fence behind
-        // the frame (windows/gpu_engine_plugin_c_api.cpp).
+        // Patch 0015: its frames by their numbers, each passed by a fence.
         'windows' when flutterTells => null,
         // A stock engine's: a surface descriptor's release_callback is
         // called as it is bound, before the GPU reads it
@@ -8910,6 +8914,32 @@ class SharedTexture {
     shim.textureUnregister(id);
     return Future.value();
   }
+}
+
+/// 🚨FLUTTER'S OWN FRAMES, NUMBERED, AND A FENCE THAT PASSES EACH ONCE ITS
+/// GPU IS THROUGH WITH IT: what a screen asks before it draws over a surface
+/// one of them reads ([GpuEngine.isThroughWithFlutters]). Windows' alone,
+/// where the Flutter that runs is Anicel's — patch 0015, asked by name
+/// (windows/gpu_engine_plugin_c_api.cpp).
+abstract final class FluttersFrames {
+  /// The frames a test has Flutter draw: the number of the last, and of the
+  /// last its GPU is through with.
+  @visibleForTesting
+  static ({int Function() drawn, int Function() through})? debugFrames;
+
+  static Pointer<Void> get _fence =>
+      _asked ??= shim.fluttersFramesFence?.call() ?? nullptr;
+  static Pointer<Void>? _asked;
+
+  /// Whether there is such a fence.
+  static bool get told => debugFrames != null || _fence != nullptr;
+
+  /// The number of the frame Flutter drew last, its commands with the GPU —
+  /// 0 where none is [told].
+  static int get drawn => switch (debugFrames) {
+    final frames? => frames.drawn(),
+    null => told ? shim.fluttersFramesDrawn() : 0,
+  };
 }
 
 /// Windows' textures on their way out of Flutter's hands, each done as

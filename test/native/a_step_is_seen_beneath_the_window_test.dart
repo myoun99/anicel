@@ -53,6 +53,7 @@ import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/a_shown_surface.dart';
 import '../helpers/an_unseen_app_window.dart';
 import '../helpers/cels_kept_in_a_file.dart';
+import '../helpers/poll_until.dart';
 import '../helpers/settle_async.dart';
 
 /// A picture seen beneath the window: which surface's, where, and its pixels
@@ -180,6 +181,12 @@ void main() {
     AppGpu.debugReset();
   });
 
+  test('where no runner of the app\'s is there to tell, as here, Flutter\'s '
+      'frames are told of none', () {
+    expect(FluttersFrames.told, isFalse);
+    expect(FluttersFrames.drawn, 0);
+  });
+
   group('a screen', () {
     const shownFirst = 10;
     final reportTo = FlutterError.onError;
@@ -188,6 +195,8 @@ void main() {
 
     setUp(() {
       BeneathTheWindow.debugFind(null);
+      // Its GPU through with all it draws.
+      FluttersFrames.debugFrames = (drawn: () => 0, through: () => 0);
       reported.clear();
       FlutterError.onError = (details) => reported.add(details.exception);
       surfaces
@@ -196,6 +205,7 @@ void main() {
     });
     tearDown(() {
       FlutterError.onError = reportTo;
+      FluttersFrames.debugFrames = null;
       for (final surface in surfaces) {
         surface.free();
       }
@@ -438,11 +448,12 @@ void main() {
     });
 
     /// The app's own screen on [own], its first frame up in the app's: what
-    /// it draws on besides made by [more].
+    /// it draws on besides made by [more] and [oneMore].
     Future<ScreenTexture> anAppsScreen(
       WidgetTester tester,
       ScreenSurfaces own, {
       Future<ScreenSurfaces> Function()? more,
+      Future<ScreenSurfaces> Function()? oneMore,
     }) async {
       final (:surfaces, :textures) = own;
       final screen = ScreenTexture.debugAlternated(
@@ -450,6 +461,7 @@ void main() {
         textures,
         appGpuEngine,
         more: more,
+        oneMore: oneMore,
       );
       BeneathTheWindow.debugFind(appGpuEngine);
       drawnBy(screen);
@@ -498,6 +510,88 @@ void main() {
       // Freed once the frame it is let go in has ended.
       unawaited(screen.free());
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('and lacking no read, but frames of the app\'s alone, it makes '
+        'no more', (tester) async {
+      final made = <ScreenSurfaces>[];
+      final screen = await anAppsScreen(
+        tester,
+        madeFor(3),
+        oneMore: () async => (made..add(madeFor(1, first: 20))).last,
+      );
+      await goesUp(tester, screen, null);
+      Future<void> upInNoFrame() async {
+        drawnBy(screen);
+        final up = await tester.runAsync(
+          () => pollUntil(() {
+            turnThePumpedClock(tester);
+            return !screen.comesUp;
+          }),
+        );
+        expect(up, isTrue);
+      }
+
+      await upInNoFrame();
+      await upInNoFrame();
+      GpuSurface? drawnOn;
+      screen.present((next) => drawnOn = next);
+      expect(drawnOn, isNull, reason: 'a tree may show the two let go of yet');
+      expect(made, isEmpty);
+
+      unawaited(screen.free());
+      await tester.pumpAndSettle();
+    });
+
+    // Card a-fast-scrub-shows-pictures-of-frames-ahead: submitted is not
+    // read, and a surface drawn over then showed a picture some frames later.
+    testWidgets('🎯draws on no surface a frame Flutter\'s GPU has still to draw '
+        'may read — and lacking a read alone, on one more from then on, made '
+        'once', (tester) async {
+      var (drawn, through) = (0, 0);
+      FluttersFrames.debugFrames = (
+        // One for each of the app's.
+        drawn: () => drawn += 1,
+        through: () => through,
+      );
+      final own = madeFor(3);
+      final made = <ScreenSurfaces>[];
+      final screen = await anAppsScreen(
+        tester,
+        own,
+        oneMore: () async => (made..add(madeFor(1, first: 20))).last,
+      );
+
+      /// The surface a frame more is drawn on, up and past the frames that may
+      /// show the one before it: null where it is turned back.
+      Future<GpuSurface?> another() async {
+        GpuSurface? on;
+        screen.present((next) => on = next);
+        final drawnOn = on;
+        expect(
+          await settleAsync(tester, () => drawnOn == null || !screen.comesUp),
+          isTrue,
+        );
+        for (var n = 0; n < ScreenTurns.framesTillSubmitted; n += 1) {
+          tester.binding.scheduleFrame();
+          await tester.pump();
+        }
+        return drawnOn;
+      }
+
+      expect(await another(), same(own.surfaces[2]), reason: 'never up');
+      expect(made, isEmpty);
+      expect(await another(), isNull, reason: 'the two let go of are read yet');
+      expect(made, hasLength(1));
+      expect(await another(), same(made.single.surfaces.single));
+      expect(await another(), isNull);
+      expect(made, hasLength(1), reason: 'once');
+      through = drawn;
+      expect(await another(), same(own.surfaces[0]), reason: 'let go of first');
+
+      unawaited(screen.free());
+      await tester.pumpAndSettle();
+      expect((made.single.textures.single as _ATexture).gone, isTrue);
     });
 
     testWidgets('🎯where the compositor holds surfaces too, draws on more '
