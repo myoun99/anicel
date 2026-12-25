@@ -386,6 +386,20 @@ pub unsafe extern "C" fn qa_pen_points_placed(out: *mut u64, room: usize) -> usi
     unsafe { hand_counts(&placed, out, room) }
 }
 
+/// How many messages of a pen on its tablet were heard how late — within each
+/// of `points::LATE_WITHIN` milliseconds of the driver's stamp, then past
+/// them —, into `out`: the count written, at most `room`. Windows' alone:
+/// none is counted elsewhere.
+///
+/// # Safety
+/// `out` is null or `room` writable `u64`s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_pen_points_late(out: *mut u64, room: usize) -> usize {
+    let late = points::book().late();
+    // SAFETY: the function's contract.
+    unsafe { hand_counts(&late, out, room) }
+}
+
 /// `counts` into `out`: how many written, at most `room`.
 ///
 /// # Safety

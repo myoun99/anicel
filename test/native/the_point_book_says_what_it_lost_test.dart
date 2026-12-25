@@ -13,4 +13,8 @@ void main() {
   test('and who told the places of the points it handed — none yet', () {
     expect(QaPenPoints.placed, (byTheOs: 0, finer: 0, refused: 0));
   });
+
+  test('and how late a pen was heard, by each of its counts', () {
+    expect(QaPenPoints.late, List.filled(QaPenPoints.lateWithin.length + 1, 0));
+  });
 }

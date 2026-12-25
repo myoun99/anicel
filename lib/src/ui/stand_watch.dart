@@ -10,6 +10,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import '../core/build_stamp.dart';
 import '../native/app_stands.dart';
 import '../native/qa_display_timing.dart';
+import '../native/qa_pen_points.dart';
 import '../services/diagnostics/kept_log.dart';
 import 'held_pointer.dart';
 
@@ -36,6 +37,11 @@ import 'held_pointer.dart';
 /// ([HeldPointer]) — and the screen itself, where the compositor said of no
 /// beat of it for as long: a cursor whose place went on is not seen to go
 /// there.
+///
+/// And how late the pen itself is heard, by its driver's stamps
+/// ([penHeardLog], card the-line-stands-within-ten-ms-of-the-pen): a line is
+/// as far behind the hand before anything of the app's is begun, and no
+/// stroke a test posts waits as a hand's does (points.rs `Book::heard`).
 ///
 /// ONLY IN A BUILD NOBODY STAMPED, ON WINDOWS ([install]): one made on this
 /// machine, for the hands that found it. A release build carries it asleep
@@ -80,6 +86,19 @@ abstract final class StandWatch {
   /// How old the screen's last beat was as it was looked at last — zero
   /// while they come.
   static Duration _screenStood = Duration.zero;
+
+  /// How many of a pen's messages were heard how late, this run: the reader's
+  /// own counts, or a test's.
+  @visibleForTesting
+  static List<int> Function() penHeard = _ownPenHeard;
+  static List<int> _ownPenHeard() => QaPenPoints.late;
+
+  /// How many of them there are to be for the counts to be written again.
+  static int _heardToWrite = _heardFirst;
+
+  /// A few seconds of a stroke's.
+  // ⏳My number, not measured.
+  static const int _heardFirst = 1000;
 
   /// The pen or the mouse held down — null while none is.
   static HeldPointer? _held;
@@ -136,9 +155,13 @@ abstract final class StandWatch {
   static void _heardOfTheHeld(PointerEvent event) {
     if (event is PointerDownEvent && event.kind != PointerDeviceKind.touch) {
       _held?.lifted();
+      final before = event.kind == PointerDeviceKind.stylus ? penHeard() : null;
       _held = HeldPointer(
         event,
-        (line) => _write('a held pointer and the cursor parted', [line]),
+        (line) => _write('a held pointer and the cursor parted', [
+          if (before != null) _heardSince(before),
+          line,
+        ]),
       );
     } else if (event.pointer == _held?.pointer) {
       if (event is PointerUpEvent || event is PointerCancelEvent) {
@@ -164,6 +187,7 @@ abstract final class StandWatch {
     if (!more) {
       beats.cancel();
       _beats = null;
+      _tellHowThePenWasHeard();
     }
     _beat(more: more);
   }
@@ -204,6 +228,38 @@ abstract final class StandWatch {
     }
   }
 
+  /// Writes how late the pen was heard this run, the hand gone: again once
+  /// there are twice as many counted, so that a day's strokes are a handful
+  /// of blocks and the newest has the most of them.
+  static void _tellHowThePenWasHeard() {
+    final counts = penHeard();
+    final all = counts.fold(0, (sum, count) => sum + count);
+    if (all < _heardToWrite) {
+      return;
+    }
+    _heardToWrite = all * 2;
+    penHeardLog.writeBehind('how late the pen was heard', [
+      '$all messages',
+      for (final (index, count) in counts.indexed) _heardAt(index, count),
+    ]);
+  }
+
+  /// How late the pen was heard since [before], its press: whether the app
+  /// had the pen's word while the two were apart, or Windows had not handed
+  /// it over.
+  static String _heardSince(List<int> before) {
+    final said = [
+      for (final (index, count) in penHeard().indexed)
+        if (count > before[index]) _heardAt(index, count - before[index]),
+    ];
+    return 'the pen was heard: ${said.isEmpty ? 'not once' : said.join(', ')}';
+  }
+
+  static String _heardAt(int index, int count) =>
+      index < QaPenPoints.lateWithin.length
+      ? 'within ${QaPenPoints.lateWithin[index]} ms $count'
+      : 'later $count';
+
   static void _beat({required bool more}) {
     final told = AppStands.beat(more: more);
     if (told != null) {
@@ -228,5 +284,7 @@ abstract final class StandWatch {
     _held = null;
     display = _ownDisplay;
     _screenStood = Duration.zero;
+    penHeard = _ownPenHeard;
+    _heardToWrite = _heardFirst;
   }
 }

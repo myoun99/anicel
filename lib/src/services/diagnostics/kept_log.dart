@@ -132,3 +132,7 @@ const KeptLog standLog = KeptLog('stand-log.txt');
 /// core (2026-12-25) one did every few seconds, and the [KeptLog.kept]
 /// newest blocks were all theirs within two minutes of a stand of the app's.
 const KeptLog longJobLog = KeptLog('long-job-log.txt');
+
+/// How late the app heard the pen under a hand (`StandWatch`), in the same
+/// builds.
+const KeptLog penHeardLog = KeptLog('pen-heard-log.txt');

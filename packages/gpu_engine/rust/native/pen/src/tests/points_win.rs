@@ -2,11 +2,37 @@
 //! on answers worked out here (I-110 · F-600).
 
 use windows::Win32::Foundation::{POINT, RECT};
+use windows::Win32::UI::Input::Pointer::{
+    POINTER_FLAG_INCONTACT, POINTER_FLAG_INRANGE, POINTER_FLAGS, POINTER_INFO,
+};
+use windows::Win32::UI::WindowsAndMessaging::{POINTER_INPUT_TYPE, PT_MOUSE, PT_PEN, PT_TOUCH};
 
 use crate::points::{Lost, Point};
 use crate::points_win::{
-    Digitizer, Move, hand_on, handed_on, history_near, mouse_lost, moves_since, told_alike,
+    Digitizer, Move, hand_on, handed_on, history_near, late_by, mouse_lost, moves_since, now_micros, told_alike,
 };
+
+#[test]
+fn a_pen_on_its_tablet_is_late_by_what_passed_since_its_driver_s_stamp_and_no_other_is() {
+    let of = |kind: POINTER_INPUT_TYPE, flags: POINTER_FLAGS, stamped: u64| POINTER_INFO {
+        pointerType: kind,
+        pointerFlags: flags,
+        PerformanceCount: stamped,
+        ..POINTER_INFO::default()
+    };
+    let mut count = 0;
+    // SAFETY: a local to write.
+    unsafe { windows::Win32::System::Performance::QueryPerformanceCounter(&mut count) }.expect("the counter");
+    let (on, now) = (POINTER_FLAG_INCONTACT | POINTER_FLAG_INRANGE, now_micros());
+    let late = |kind, flags, stamped| late_by(&of(kind, flags, stamped), now + 5000);
+    let heard = late(PT_PEN, on, count as u64).expect("a pen's");
+    assert!((5000..1_005_000).contains(&heard), "{heard}: the count was read just before now");
+    assert_eq!(late(PT_PEN, POINTER_FLAG_INRANGE, count as u64), None, "over its tablet, and not on it");
+    assert_eq!(late(PT_PEN, on, 0), None, "no driver stamped it");
+    for other in [PT_TOUCH, PT_MOUSE] {
+        assert_eq!(late(other, on, count as u64), None);
+    }
+}
 
 #[test]
 fn a_digitizer_s_hundredths_of_a_millimetre_are_the_screen_s_pixels_and_their_parts() {

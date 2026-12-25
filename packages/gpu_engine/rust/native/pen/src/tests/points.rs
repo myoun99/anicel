@@ -2,7 +2,8 @@
 //! batch, on answers worked out here.
 
 use crate::points::{
-    Batch, Book, Driven, Kind, LOSSES, Lost, MOST_BATCHES, PLACERS, POINT_WORDS, Placed, Point, book,
+    Batch, Book, Driven, Kind, LATE_WITHIN, LATES, LOSSES, Lost, MOST_BATCHES, PLACERS, POINT_WORDS, Placed,
+    Point, book,
 };
 
 /// A message's batch: its points at `xs` along y 0, one microsecond apart
@@ -413,6 +414,17 @@ fn a_loss_is_counted_by_its_why() {
     book.lose(Lost::Full);
     book.lose(Lost::Unread);
     assert_eq!(book.lost(), [2, 1]);
+}
+
+#[test]
+fn a_pen_s_message_is_counted_by_how_late_it_was_heard() {
+    let mut book = Book::EMPTY;
+    // Its stamp and the clock are two readings: one may lie before the other.
+    for micros in [-3, 0, 1000, 1001, 2000, 15_999, 16_000, 64_000, 64_001, 3_000_000] {
+        book.heard(micros);
+    }
+    assert_eq!(book.late(), [3, 2, 0, 0, 2, 0, 1, 2]);
+    assert_eq!((LATE_WITHIN[4], LATES), (16, 8));
 }
 
 #[test]

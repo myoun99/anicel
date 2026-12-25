@@ -32,7 +32,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Input::Pointer::{
     GetPointerDeviceRects, GetPointerInfo, GetPointerInfoHistory, GetPointerPenInfoHistory,
-    GetPointerType, POINTER_INFO, POINTER_PEN_INFO,
+    GetPointerType, POINTER_FLAG_INCONTACT, POINTER_INFO, POINTER_PEN_INFO,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -347,7 +347,7 @@ fn pointer_type(message: u32, w: WPARAM) -> Option<POINTER_INPUT_TYPE> {
 /// A pointer message's points: its history, the oldest first
 /// ([`points_of`]).
 fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
-    let id = (w.0 & 0xFFFF) as u32;
+    let (id, heard) = ((w.0 & 0xFFFF) as u32, now_micros());
     let mut info = POINTER_INFO::default();
     // SAFETY: the message's pointer, asked while the message is handled.
     if unsafe { GetPointerInfo(id, &mut info) }.is_err() {
@@ -381,8 +381,20 @@ fn pointer(view: HWND, w: WPARAM, l: LPARAM) {
     if unread {
         book.lose(Lost::Unread);
     }
+    if let Some(late) = late_by(&info, heard) {
+        book.heard(late);
+    }
     let kind = Kind::of_windows_pointer(info.pointerType.0);
     book.write(Batch { contact: u64::from(id), kind, handed, told: now_micros(), points });
+}
+
+/// How long after its driver's stamp the message of `info` was `heard` —
+/// where it is a pen's, on its tablet, and stamped ([`Book::heard`]).
+///
+/// [`Book::heard`]: crate::points::Book::heard
+pub(crate) fn late_by(info: &POINTER_INFO, heard: i64) -> Option<i64> {
+    let drawn = info.pointerType == PT_PEN && info.pointerFlags.contains(POINTER_FLAG_INCONTACT);
+    (drawn && info.PerformanceCount != 0).then(|| heard - micros_of(info.PerformanceCount))
 }
 
 /// A pointer message's `history`, the newest first, as its points, the

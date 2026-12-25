@@ -318,6 +318,11 @@ pub(crate) enum Lost {
 /// How many ways a message's points are lost ([`Lost`]).
 pub(crate) const LOSSES: usize = 2;
 
+/// How late a pen's message was heard, in milliseconds, is counted within
+/// each of these — and past them all ([`Book::heard`]).
+pub(crate) const LATE_WITHIN: [i64; 7] = [1, 2, 4, 8, 16, 32, 64];
+pub(crate) const LATES: usize = LATE_WITHIN.len() + 1;
+
 pub(crate) struct Book {
     batches: VecDeque<Batch>,
     /// The points a Runner has handed of a message it has not ended
@@ -333,6 +338,9 @@ pub(crate) struct Book {
     lost: [u64; LOSSES],
     /// The points the app took, by who told their place ([`Placed`]).
     placed: [u64; PLACERS],
+    /// The messages of a pen on its tablet, by how late they were heard
+    /// ([`LATE_WITHIN`]).
+    late: [u64; LATES],
 }
 
 static BOOK: Mutex<Book> = Mutex::new(Book::EMPTY);
@@ -349,6 +357,7 @@ impl Book {
         passed: 0,
         lost: [0; LOSSES],
         placed: [0; PLACERS],
+        late: [0; LATES],
     };
 
     /// A point of the message a Runner is handing over a point at a time:
@@ -449,6 +458,26 @@ impl Book {
     /// [`Lost`]'s order.
     pub(crate) fn lost(&self) -> [u64; LOSSES] {
         self.lost
+    }
+
+    /// Counts a pen's message heard `micros` after the driver stamped the
+    /// point it hands on.
+    ///
+    /// 🚨WHAT NO POSTED STROKE SHOWS (card the-line-stands-within-ten-ms-of-
+    /// the-pen, 2026-12-26): Windows hands a thread the messages posted to
+    /// it before a device's own, and the engine's tasks wake it by a posted
+    /// one — a pen waits behind them, a stroke a test posts goes in turn. So
+    /// the hand's own strokes are counted, where they are drawn.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn heard(&mut self, micros: i64) {
+        let within = LATE_WITHIN.iter().position(|end| micros <= end * 1000);
+        self.late[within.unwrap_or(LATE_WITHIN.len())] += 1;
+    }
+
+    /// How many messages of a pen were heard how late, in [`LATE_WITHIN`]'s
+    /// order, those past it last.
+    pub(crate) fn late(&self) -> [u64; LATES] {
+        self.late
     }
 
     /// Counts `points`, as the app takes them, by who told their place.

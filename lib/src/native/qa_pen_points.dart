@@ -61,6 +61,9 @@ external int _lost(Pointer<Uint64> out, int room);
 @Native<Size Function(Pointer<Uint64>, Size)>(symbol: 'qa_pen_points_placed')
 external int _placed(Pointer<Uint64> out, int room);
 
+@Native<Size Function(Pointer<Uint64>, Size)>(symbol: 'qa_pen_points_late')
+external int _late(Pointer<Uint64> out, int room);
+
 /// THE POINTS THE OS SAW (H56) — the book a platform's reader writes each
 /// message's points into before Flutter hears of the message, read here by
 /// where the message's datum is handed and when.
@@ -203,6 +206,14 @@ abstract final class QaPenPoints {
     final [byTheOs, finer, refused] = _counts(_placed, _placers);
     return (byTheOs: byTheOs, finer: finer, refused: refused);
   }
+
+  /// How many messages of a pen on its tablet were heard how late: within
+  /// each of [lateWithin] milliseconds of the driver's own stamp, and past
+  /// them all last (points.rs `Book::heard`). Windows' alone.
+  static List<int> get late => _counts(_late, lateWithin.length + 1);
+
+  /// points.rs `LATE_WITHIN`.
+  static const List<int> lateWithin = [1, 2, 4, 8, 16, 32, 64];
 
   /// The ways a message's points are lost (points.rs `LOSSES`), and the
   /// tellers of a point's place (`PLACERS`).

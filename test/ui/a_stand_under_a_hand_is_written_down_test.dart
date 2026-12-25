@@ -25,8 +25,9 @@ void main() {
 
   File log() => File(standLog.path);
   File jobs() => File(longJobLog.path);
+  File heardLog() => File(penHeardLog.path);
   void clear() {
-    for (final file in [log(), jobs()]) {
+    for (final file in [log(), jobs(), heardLog()]) {
       if (file.existsSync()) {
         file.deleteSync();
       }
@@ -281,6 +282,8 @@ void main() {
     var now = Duration.zero;
     HeldPointer.debugNow = () => now;
     AppStands.debugCursor = () => (x: 7, y: 7, flags: 1);
+    var late = [9, 0, 0, 0, 0, 0, 0, 1];
+    StandWatch.penHeard = () => late;
     void stroke(PointerDeviceKind kind, {bool cancelled = false}) {
       StandWatch.heard(PointerDownEvent(pointer: 4, kind: kind));
       // Another pointer's word is none of its.
@@ -288,6 +291,7 @@ void main() {
         PointerHoverEvent(kind: kind, position: const Offset(900, 0)),
       );
       now += const Duration(milliseconds: 250);
+      late = [late.first + 3, 0, 0, 0, 0, 0, 0, late.last + 1];
       StandWatch.heard(
         PointerMoveEvent(
           pointer: 4,
@@ -314,6 +318,11 @@ void main() {
     expect(
       lines.where((line) => line.startsWith('cursor ')),
       [stood('mouse'), stood('stylus')],
+    );
+    expect(
+      lines.where((line) => line.startsWith('the pen was heard')),
+      ['the pen was heard: within 1 ms 3, later 1'],
+      reason: 'the pen\'s own alone, since its press',
     );
     await handGone(tester);
   });
@@ -382,6 +391,39 @@ void main() {
     expect(lines.first, endsWith('a pen held down said nothing'));
     expect(lines.last, 'for 1000 ms');
     await handGone(tester);
+  });
+
+  testWidgets('how late the pen was heard is written once the hand is gone, '
+      'and again where twice as many were', (tester) async {
+    var late = [600, 300, 60, 30, 6, 2, 0, 1];
+    StandWatch.penHeard = () => late;
+    Future<List<String>> afterAHand() async {
+      StandWatch.heard(const PointerHoverEvent());
+      await handGone(tester);
+      return written(tester, heardLog());
+    }
+
+    expect(await afterAHand(), isEmpty, reason: '999: too few to tell by');
+    late = [601, 300, 60, 30, 6, 2, 0, 1];
+    final told = await afterAHand();
+    expect(told.first, endsWith('how late the pen was heard'));
+    expect(told.skip(2), [
+      '1000 messages',
+      'within 1 ms 601',
+      'within 2 ms 300',
+      'within 4 ms 60',
+      'within 8 ms 30',
+      'within 16 ms 6',
+      'within 32 ms 2',
+      'within 64 ms 0',
+      'later 1',
+    ]);
+
+    late = [1600, 300, 60, 30, 6, 2, 0, 1];
+    expect(await afterAHand(), told, reason: '1999');
+    late = [1601, 300, 60, 30, 6, 2, 0, 1];
+    expect((await afterAHand()).skip(told.length + 2).first, '2000 messages');
+    expect(await written(tester), isEmpty, reason: 'nothing stood');
   });
 }
 
