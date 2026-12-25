@@ -228,6 +228,10 @@ class CameraMarkSizes {
     moveSize: moveSize * factor,
   );
 
+  /// These sizes as a surface has them [printed].
+  CameraMarkSizes asPrinted(CameraMarksPrinted printed) =>
+      scaledBy(printed.lines).withWordsOf(scaledBy(printed.words));
+
   /// These sizes with [other]'s words: its labels' size and its moves', and
   /// how far they sit in from where they stand.
   CameraMarkSizes withWordsOf(CameraMarkSizes other) => CameraMarkSizes(
@@ -242,6 +246,14 @@ class CameraMarkSizes {
     moveSize: other.moveSize,
   );
 }
+
+/// How many times over its [CameraMarkSizes] a surface prints a camera's
+/// marks, at the one frame it shows: its [lines], and its [words] — what a
+/// label and a move's words are written with ([CameraMarkSizes.withWordsOf]).
+typedef CameraMarksPrinted = ({double lines, double words});
+
+/// [CameraMarkSizes] as they are.
+const CameraMarksPrinted cameraMarksAsTheyAre = (lines: 1, words: 1);
 
 /// [trails], and over them each of [keys]: its frame, its cross where
 /// [crossed] and its label — at [sizes], in [layer]. A key's frame and
@@ -308,7 +320,7 @@ Iterable<SheetMark> cameraWorkMarks({
             gap: sizes.labelInset,
             layer: layer,
           )
-        : _label(key.label, key.corners, argb, sizes, layer);
+        : cameraCornerLabel(key, sizes, layer);
   }
 }
 
@@ -490,21 +502,20 @@ double _shareOf(Rect slot, Rect words) {
   );
 }
 
-/// [label] at the top-left corner of the frame [corners] draw, inside it
-/// and turned with it — on the trail that corner draws.
-SheetWords _label(
-  String label,
-  List<Offset> corners,
-  int argb,
+/// The label of [key] at the top-left corner of its frame, inside it and
+/// turned with it — on the trail that corner draws.
+SheetWords cameraCornerLabel(
+  CameraMarkedKey key,
   CameraMarkSizes sizes,
   SheetPaintLayer layer,
 ) {
+  final corners = key.corners;
   final along = corners[1] - corners[0];
   final (:right, :down, :turn) = _frameAxes(corners);
   final at = corners[0] + (right + down) * sizes.labelInset;
   return SheetWords(
     layer,
-    text: label,
+    text: key.label,
     slot: Rect.fromLTWH(
       at.dx,
       at.dy,
@@ -512,7 +523,7 @@ SheetWords _label(
       sizes.labelSize * 1.25,
     ),
     size: sizes.labelSize,
-    argb: argb,
+    argb: cameraKeyArgb(key.role),
     bold: true,
     fit: SheetWordsFit.oneLine,
     turn: turn,

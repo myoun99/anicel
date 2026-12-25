@@ -38,31 +38,22 @@ typedef CameraTrailStretch = ({int from, int to});
 /// What is written over a stretch of the trails.
 typedef CameraMoveWords = ({CameraTrailStretch over, String text});
 
+/// Where words stand by the trails: by the one of [corner], over the point
+/// [along] their stretch of it by the share of its length, on the side of it
+/// [toward] lies.
+typedef CameraWordsPlace = ({int corner, double along, Offset toward});
+
 /// A camera's moves as a surface tells them: along the [trails] of its
 /// frame's four corners there, an arrowhead at the end of each of [moves]
-/// and the words of [said].
+/// and what is [said], each words where they have their place
+/// ([cameraWordsPlaces]).
 typedef CameraMovesTold = ({
   List<List<Offset>> trails,
   Iterable<CameraTrailStretch> moves,
-  Iterable<CameraMoveWords> said,
+  Iterable<({CameraMoveWords words, CameraWordsPlace place})> said,
 });
 
-/// What a picture already holds where a camera's moves are told: the marks
-/// [drawn] of the camera's work ([cameraWorkMarks]), and the corners of the
-/// place taken by what is [worn] over it at each point of the trails — none
-/// where nothing is.
-typedef CameraMovesAmong = ({
-  Iterable<SheetMark> drawn,
-  Iterable<List<Offset>> worn,
-});
-
-/// What is [told], in [layer], [among] what is on the picture already: the
-/// words over the middle of their stretch of the trail a key's name stands
-/// by ([_walkOf]), along it and clear of what is written there
-/// ([_placesTried]).
-///
-/// ↩️Whichever corner's trail left them the least covered had them, and
-/// where none had room for them between the keys they stood beside one.
+/// What is [told], in [layer], as large as the frame drawn has it.
 ///
 /// 🗣️관제 · 검증/메인PC (2026-12-24, card I-232): every move is called. ↩️One
 /// shorter than its words was not, nor one whose every place was written
@@ -71,7 +62,6 @@ Iterable<SheetMark> cameraMoveMarks(
   CameraMovesTold told, {
   required CameraMarkSizes sizes,
   required SheetPaintLayer layer,
-  CameraMovesAmong among = const (drawn: [], worn: []),
 }) sync* {
   final (:trails, :moves, :said) = told;
   for (final move in moves) {
@@ -90,23 +80,88 @@ Iterable<SheetMark> cameraMoveMarks(
   if (sizes.moveSize == 0) {
     return;
   }
-  final covered = _Drawn(among, trails);
-  for (final (:over, :text) in said) {
-    final place = _placeOf(text, _walkOf(trails, over, sizes), sizes, covered);
-    covered.words.add(place.box);
+  for (final (words: (:over, :text), :place) in said) {
+    final (:slot, :turn, stand: _) = _laidAt(
+      place,
+      _TrailWalk(trails[place.corner], over),
+      text,
+      sizes,
+    );
     yield SheetWords(
       layer,
       text: text,
-      slot: place.slot,
+      slot: slot,
       size: sizes.moveSize,
       argb: cameraBetweenArgb,
       bold: true,
       h: SheetAlign.center,
       v: SheetAlign.end,
       fit: SheetWordsFit.oneLine,
-      turn: place.turn,
+      turn: turn,
     );
   }
+}
+
+/// A frame of a film the camera takes, on the canvas: the corners of the
+/// [frame] it stands at, at which [scale], and of the place taken by what is
+/// [worn] over its picture — none where nothing is.
+typedef CameraPicture = ({
+  List<Offset> frame,
+  double scale,
+  List<Offset> worn,
+});
+
+/// Words on the canvas and the point [at] which they stand, the one about
+/// which they grow and shrink.
+typedef CameraWordsAt = ({Offset at, SheetWords words});
+
+/// What there already is where a camera's moves are told: what is [written],
+/// and every picture of the [film] it is told of.
+typedef CameraMovesAmong = ({
+  Iterable<CameraWordsAt> written,
+  Iterable<CameraPicture> film,
+});
+
+/// Where each of what is [said] stands, [among] what is on the canvas
+/// already: over the middle of its stretch of the trail a key's name stands
+/// by ([_cornerOf]), along it and clear of what is written there
+/// ([_placesTried]).
+///
+/// One place for the canvas and for every frame of a film, asked of the
+/// canvas and the whole of the film ([_Drawn]) in a camera's [sizes] at 1 —
+/// ⛔never of the frame drawn: a film that pulls in writes words smaller and
+/// smaller on its canvas, and a place chosen by the letters of one frame was
+/// another in the next. 🔬검증/서피스 (2026-12-26): through a zoom's ten
+/// frames the second T.U of an exported film stood at 75, 55, 50, 50, 95, 85,
+/// 75, 60, 50 and 50 % of its trail, and at 75 on the canvas.
+///
+/// ↩️Whichever corner's trail left them the least covered had them, and
+/// where none had room for them between the keys they stood beside one.
+List<CameraWordsPlace> cameraWordsPlaces(
+  Iterable<CameraMoveWords> said, {
+  required List<List<Offset>> trails,
+  required CameraMarkSizes sizes,
+  required CameraMovesAmong among,
+}) {
+  final drawn = _Drawn(among);
+  return [
+    for (final (:over, :text) in said)
+      () {
+        final corner = _cornerOf(trails, over, sizes);
+        final (:along, :stand) = _chosenFor(
+          text,
+          _TrailWalk(trails[corner], over),
+          sizes,
+          drawn,
+        );
+        drawn.write(stand);
+        return (
+          corner: corner,
+          along: along,
+          toward: (stand.box[0] + stand.box[2]) / 2,
+        );
+      }(),
+  ];
 }
 
 /// How far each side of an arrowhead leans off the way it points, in
@@ -131,21 +186,20 @@ List<Offset>? _arrowhead(_TrailWalk walk, double long) {
   return [tip + back - aside, tip, tip + back + aside];
 }
 
-/// The stretch [over] of the trail its words are written by: of the corner
-/// a key's name stands at, the top left — 🗣️「이름 쓰는곳의 궤도에」 (유저
+/// The corner by whose trail the words of its stretch [over] are written: the
+/// one a key's name stands at, the top left — 🗣️「이름 쓰는곳의 궤도에」 (유저
 /// 2026-12-25). Where that corner stands still, as it does in a zoom into it,
 /// the next one's round that has a trail to be seen (the same day, 「그렇게
 /// 하자」, to 「시계 방향으로 다음 모서리의 궤도에 같은 법으로」).
-_TrailWalk _walkOf(
+int _cornerOf(
   List<List<Offset>> trails,
   CameraTrailStretch over,
   CameraMarkSizes sizes,
 ) {
-  final walks = [for (final trail in trails) _TrailWalk(trail, over)];
-  return walks.firstWhere(
-    (walk) => walk.length > sizes.trailWidth,
-    orElse: () => walks.first,
+  final seen = trails.indexWhere(
+    (trail) => _TrailWalk(trail, over).length > sizes.trailWidth,
   );
+  return math.max(0, seen);
 }
 
 /// Where by a trail words are tried, the first that covers nothing taken:
@@ -184,32 +238,65 @@ Iterable<_Tried> get _placesTried sync* {
   }
 }
 
-/// Words set on the surface: the four corners of what they cover, and the
-/// slot and turn they are written with ([SheetWords.slot]).
-typedef _Place = ({List<Offset> box, Rect slot, double turn});
+/// Words as a camera at 1 writes them: the point [at] which they stand, and
+/// the four corners of what they cover, which come nearer it and go farther
+/// off as they are written smaller and larger ([_writtenAt]).
+typedef _Stand = ({Offset at, List<Offset> box});
 
-/// Where [text] stands by [walk]: the first of [_placesTried] that covers
-/// nothing, or the one that covers the least ([_Drawn.costOf]).
-_Place _placeOf(
+/// Words set on the surface: where they [stand], and the slot and turn they
+/// are written with ([SheetWords.slot]).
+typedef _Place = ({_Stand stand, Rect slot, double turn});
+
+/// The corners of what [stand] covers, written [scale] times over.
+List<Offset> _writtenAt(_Stand stand, double scale) => [
+  for (final corner in stand.box) _cornerAt(stand, corner, scale),
+];
+
+Offset _cornerAt(_Stand stand, Offset corner, double scale) =>
+    stand.at + (corner - stand.at) * scale;
+
+/// Where [text] stands by [walk], and how far [along] it: the first of
+/// [_placesTried] that covers nothing, or the one that covers the least
+/// ([_Drawn.costOf]).
+({double along, _Stand stand}) _chosenFor(
   String text,
   _TrailWalk walk,
   CameraMarkSizes sizes,
   _Drawn among,
 ) {
-  final width = _widthOf(text, sizes.moveSize);
-  late _Place best;
+  late ({double along, _Stand stand}) best;
   var least = double.infinity;
   for (final tried in _placesTried) {
-    final place = _placeBy(walk, tried, width, sizes);
-    final cost = among.costOf(place.box);
+    final stand = _placeBy(walk, tried, text, sizes).stand;
+    final cost = among.costOf(stand);
     if (cost < least) {
-      (best, least) = (place, cost);
+      (best, least) = ((along: tried.middle, stand: stand), cost);
     }
     if (least == 0) {
       break;
     }
   }
   return best;
+}
+
+/// [text] by [walk] where it has its [place]: on the side of it that is over
+/// it as the words read there, or under it.
+_Place _laidAt(
+  CameraWordsPlace place,
+  _TrailWalk walk,
+  String text,
+  CameraMarkSizes sizes,
+) {
+  final over = _placeBy(
+    walk,
+    (middle: place.along, under: false),
+    text,
+    sizes,
+  );
+  final [top, _, _, foot] = over.stand.box;
+  return _dot(place.toward - over.stand.at, top - foot) >= 0
+      ? over
+      : _placeBy(walk, (middle: place.along, under: true), text, sizes);
 }
 
 /// The way words along [chord] read: left to right, and up a trail that
@@ -227,8 +314,9 @@ Offset? _readAlong(Offset chord) {
 }
 
 /// Words [width] wide from [foot], the start of the line they stand on,
-/// reading [right].
+/// reading [right], by the point [at] of their trail.
 _Place _placeAt(
+  Offset at,
   Offset foot,
   Offset right,
   double width,
@@ -241,13 +329,16 @@ _Place _placeAt(
   final spare = width / 4;
   final corner = top - right * spare;
   return (
-    box: [top, top + right * width, foot + right * width, foot],
+    stand: (
+      at: at,
+      box: [top, top + right * width, foot + right * width, foot],
+    ),
     slot: Rect.fromLTWH(corner.dx, corner.dy, width + 2 * spare, height),
     turn: math.atan2(right.dy, right.dx),
   );
 }
 
-/// Words [width] wide by [walk], where [tried] has them: along the line
+/// [text] by [walk], where [tried] has it: along the line
 /// between the walk's points under their two ends, off the farthest it bends
 /// over that line, or under it — read left to right, and up a trail that runs
 /// straight up or down. A walk shorter than they are is under the middle of
@@ -255,9 +346,10 @@ _Place _placeAt(
 _Place _placeBy(
   _TrailWalk walk,
   _Tried tried,
-  double width,
+  String text,
   CameraMarkSizes sizes,
 ) {
+  final width = _widthOf(text, sizes.moveSize);
   final middle = walk.length * tried.middle;
   final from = math.max(0.0, middle - width / 2);
   final to = math.min(walk.length, middle + width / 2);
@@ -273,8 +365,9 @@ _Place _placeBy(
             sizes.labelInset -
             sizes.moveSize * _lineHeight
       : bends.reduce(math.max) + sizes.labelInset;
-  final along = _dot(walk.at(middle) - start, right) - width / 2;
-  return _placeAt(start + right * along + up * foot, right, width, sizes);
+  final at = walk.at(middle);
+  final along = _dot(at - start, right) - width / 2;
+  return _placeAt(at, start + right * along + up * foot, right, width, sizes);
 }
 
 /// A line of words' height, in letters of its size.
@@ -330,46 +423,67 @@ class _TrailWalk {
 /// length of them is asked of at every place tried.
 typedef _Placed = ({List<Offset> box, Rect bounds});
 
-/// What is already on the picture where the words go.
+/// A [CameraPicture] with what its places lie within.
+typedef _Pictured = ({_Placed frame, double scale, _Placed? worn});
+
+/// What there already is where the words go, on both of what they are read
+/// on: a film of the camera's pictures, which writes them one size on each —
+/// as large on the canvas as the camera's scale has it there — and the
+/// canvas, which writes them as a camera at 1 does. The words stand in one
+/// place on the two (🗣️유저 2026-10-11, of the canvas and what is exported:
+/// 「위치도 다 통일」).
 class _Drawn {
-  _Drawn(CameraMovesAmong among, List<List<Offset>> trails)
-    : _worn = [for (final box in among.worn) _placed(box)],
-      _film = [
-        if (trails.isNotEmpty)
-          for (var at = 0; at < trails.first.length; at += 1)
-            _placed([for (final trail in trails) trail[at]]),
-      ],
-      words = [
-        for (final mark in among.drawn)
-          if (mark is SheetWords) _boxOf(mark),
-      ];
+  _Drawn(CameraMovesAmong among)
+    : _film = [
+        for (final (:frame, :scale, :worn) in among.film)
+          (
+            frame: _placed(frame),
+            scale: scale,
+            worn: worn.isEmpty ? null : _placed(worn),
+          ),
+      ] {
+    _largest = _film.fold(1, (most, shown) => math.max(most, shown.scale));
+    for (final (:at, :words) in among.written) {
+      write((at: at, box: _boxOf(words)));
+    }
+  }
 
-  /// The camera's frame at every point of its trails.
-  final List<_Placed> _film;
+  final List<_Pictured> _film;
 
-  /// The boxes written on.
-  final List<List<Offset>> words;
+  /// The most times over any frame of the film or the canvas writes words.
+  /// Clear of each other there they are clear at every size: each shrinks
+  /// toward the point it stands at.
+  late final double _largest;
 
-  /// The place taken by what is worn over the picture at each of [_film].
-  final List<_Placed> _worn;
+  /// The boxes written on, at their [_largest].
+  final List<List<Offset>> _words = [];
 
   static _Placed _placed(List<Offset> box) =>
       (box: box, bounds: pointsBounds(box));
 
-  /// What is wrong with words over [box], the worst first: they cover other
-  /// words, no frame of the film has them to be read, as much of them as no
-  /// frame shows, and what is worn over the picture hides them for a time
-  /// ([_hiddenAway]). ↩️And the frames' sides, which kept the words off the
-  /// middle of their trail.
-  double costOf(List<Offset> box) =>
-      1e12 * words.where((other) => _meet(box, other)).length +
-      1e8 * box.where((corner) => !_isShown(corner)).length +
-      _hiddenAway(box);
+  /// Has words at [stand] written on.
+  void write(_Stand stand) => _words.add(_writtenAt(stand, _largest));
 
-  /// How much of the film has words over [box] hidden by what is worn over
-  /// the picture: 0 for none of it, 1 where they are read in as many frames
-  /// at least, 2 in fewer. Read in none, they stand better off the film,
-  /// where the canvas has them to be read.
+  /// What is wrong with words at [stand], the worst first: they cover other
+  /// words, no frame of the film has them to be read, as much of them as no
+  /// frame shows, and what is worn over the picture hides them for a time, on
+  /// the canvas or in the film ([_hiddenAway]). ↩️And the frames' sides,
+  /// which kept the words off the middle of their trail.
+  double costOf(_Stand stand) {
+    final box = _writtenAt(stand, _largest);
+    return 1e12 * _words.where((other) => _meet(box, other)).length +
+        1e8 * stand.box.where((corner) => !_isShown(stand, corner)).length +
+        math.max(
+          _hiddenAway(stand, inTheFilm: true),
+          _hiddenAway(stand, inTheFilm: false),
+        );
+  }
+
+  /// How much of the film — or of the canvas as it plays — has words at
+  /// [stand] hidden by what is worn over the picture: 0 for none of it, 1
+  /// where they are read in as many frames at least, 2 in fewer. Read in
+  /// none, they stand better off the film, where the canvas has them to be
+  /// read.
   ///
   /// 🔬검증/서피스 (2026-12-26): what the camera carries over the picture
   /// sweeps the whole of a trail in a zoom into the top left corner. A place
@@ -378,14 +492,26 @@ class _Drawn {
   ///
   /// ⚠️Mine: by halves, not by the frame — the fewest frames hide words at
   /// the end of their trail, half over the next.
-  double _hiddenAway(List<Offset> box) {
-    final bounds = pointsBounds(box);
+  double _hiddenAway(_Stand stand, {required bool inTheFilm}) {
+    final about = pointsBounds(stand.box).shift(-stand.at);
     var hidden = 0;
     var read = 0;
-    for (final (at, worn) in _worn.indexed) {
-      if (worn.bounds.overlaps(bounds) && _meet(box, worn.box)) {
+    for (final (:frame, :scale, :worn) in _film) {
+      if (worn == null) {
+        continue;
+      }
+      final by = inTheFilm ? scale : 1.0;
+      final bounds = Rect.fromLTRB(
+        about.left * by,
+        about.top * by,
+        about.right * by,
+        about.bottom * by,
+      ).shift(stand.at);
+      if (worn.bounds.overlaps(bounds) &&
+          _meet(_writtenAt(stand, by), worn.box)) {
         hidden += 1;
-      } else if (box.every((corner) => _shows(_film[at], corner))) {
+      } else if (!inTheFilm ||
+          _writtenAt(stand, by).every((corner) => _shows(frame, corner))) {
         read += 1;
       }
     }
@@ -399,8 +525,10 @@ class _Drawn {
         : 2;
   }
 
-  /// Whether a frame of the film shows [point].
-  bool _isShown(Offset point) => _film.any((frame) => _shows(frame, point));
+  /// Whether a frame of the film shows the [corner] of what [stand] covers.
+  bool _isShown(_Stand stand, Offset corner) => _film.any(
+    (shown) => _shows(shown.frame, _cornerAt(stand, corner, shown.scale)),
+  );
 
   static bool _shows(_Placed frame, Offset point) =>
       frame.bounds.contains(point) && convexContains(frame.box, point);

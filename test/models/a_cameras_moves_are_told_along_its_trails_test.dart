@@ -47,53 +47,77 @@ void main() {
     rect.bottomLeft,
   ];
 
-  /// The frame at [at], as a surface draws it.
-  SheetStroke frameAt(Offset at) => SheetStroke(
-    SheetPaintLayer.picture,
-    points: [for (final corner in corners) corner + at],
-    argb: 0xFF000000,
-    width: 1,
-    closed: true,
-  );
-
-  /// What is written along [walk], one move from its first point to its
-  /// last called [called], over the frames at its ends and [drawn], and under
-  /// what is [worn] over the picture of a camera that stands at each.
-  List<SheetMark> along(
-    List<Offset> walk, {
-    List<String> called = const ['T.U'],
-    List<SheetMark> drawn = const [],
-    Rect Function(Offset at)? worn,
+  /// What a surface has of [moves] and of what is [said] along [trails],
+  /// where there is [drawn] already: the words placed once, among [film] — a
+  /// camera at 1 at every point of the trails where none is handed — and all
+  /// of it as it is [printed].
+  List<SheetMark> told(
+    List<List<Offset>> trails, {
+    List<CameraTrailStretch> moves = const [],
+    List<CameraMoveWords> said = const [],
+    List<SheetWords> drawn = const [],
+    List<CameraPicture>? film,
+    double printed = 1,
   }) {
-    final over = (from: 0, to: walk.length - 1);
-    final trails = trailsAlong(walk);
+    final places = cameraWordsPlaces(
+      said,
+      trails: trails,
+      sizes: sizes,
+      among: (
+        written: [
+          for (final words in drawn) (at: words.slot.topLeft, words: words),
+        ],
+        film:
+            film ??
+            [
+              for (var at = 0; at < trails.first.length; at += 1)
+                (
+                  frame: [for (final trail in trails) trail[at]],
+                  scale: 1,
+                  worn: const [],
+                ),
+            ],
+      ),
+    );
     return cameraMoveMarks(
       (
         trails: trails,
-        moves: [over],
-        said: [for (final text in called) (over: over, text: text)],
-      ),
-      among: (
-        drawn: [
-          for (final trail in trails)
-            SheetStroke(
-              SheetPaintLayer.picture,
-              points: trail,
-              argb: cameraTrailArgb,
-              width: 1,
-            ),
-          frameAt(walk.first),
-          frameAt(walk.last),
-          ...drawn,
-        ],
-        worn: [
-          if (worn != null)
-            for (final at in walk) cornersOf(worn(at)),
+        moves: moves,
+        said: [
+          for (final (index, words) in said.indexed)
+            (words: words, place: places[index]),
         ],
       ),
-      sizes: sizes,
+      sizes: sizes.scaledBy(printed),
       layer: SheetPaintLayer.picture,
     ).toList();
+  }
+
+  /// What is written along [walk], one move from its first point to its
+  /// last called [called], where there is [drawn] already, and under what is
+  /// [worn] over the picture of a camera that stands at each, at [scale].
+  List<SheetMark> along(
+    List<Offset> walk, {
+    List<String> called = const ['T.U'],
+    List<SheetWords> drawn = const [],
+    Rect Function(Offset at)? worn,
+    double scale = 1,
+  }) {
+    final over = (from: 0, to: walk.length - 1);
+    return told(
+      trailsAlong(walk),
+      moves: [over],
+      said: [for (final text in called) (over: over, text: text)],
+      drawn: drawn,
+      film: [
+        for (final at in walk)
+          (
+            frame: [for (final corner in corners) corner + at],
+            scale: scale,
+            worn: worn == null ? const [] : cornersOf(worn(at)),
+          ),
+      ],
+    );
   }
 
   List<SheetStroke> headsIn(List<SheetMark> marks) =>
@@ -258,18 +282,13 @@ void main() {
     test('🎯where the top left corner stands still they are by the next one\'s '
         'round that moves', () {
       SheetWords by(List<Offset> goes) => wordsIn(
-        cameraMoveMarks(
-          (
-            trails: [
-              for (final (index, corner) in corners.indexed)
-                [corner, corner + goes[index]],
-            ],
-            moves: const [],
-            said: const [(over: (from: 0, to: 1), text: 'T.U')],
-          ),
-          sizes: sizes,
-          layer: SheetPaintLayer.picture,
-        ).toList(),
+        told(
+          [
+            for (final (index, corner) in corners.indexed)
+              [corner, corner + goes[index]],
+          ],
+          said: const [(over: (from: 0, to: 1), text: 'T.U')],
+        ),
       ).single;
       // A zoom into the top left corner.
       final intoIt = by(const [
@@ -307,20 +326,15 @@ void main() {
       // Up to a corner and down again, where the camera has shown what is
       // over it: the turn stands ten over the line between the words' ends.
       final over = wordsIn(
-        cameraMoveMarks(
-          (
-            trails: trailsAlong(const [
-              Offset(-60, -70),
-              Offset.zero,
-              Offset(20, -30),
-              Offset(40, 0),
-            ]),
-            moves: const [],
-            said: const [(over: (from: 1, to: 3), text: 'T.U')],
-          ),
-          sizes: sizes,
-          layer: SheetPaintLayer.picture,
-        ).toList(),
+        told(
+          trailsAlong(const [
+            Offset(-60, -70),
+            Offset.zero,
+            Offset(20, -30),
+            Offset(40, 0),
+          ]),
+          said: const [(over: (from: 1, to: 3), text: 'T.U')],
+        ),
       ).single;
       expect(middleOf(over).dx, closeTo(20, 1e-9));
       expect(middleOf(over).dy, closeTo(-30 - overTheLine, 1e-9));
@@ -348,12 +362,16 @@ void main() {
     });
 
     test('are none on a surface that calls its moves elsewhere', () {
-      final trails = trailsAlong(right);
       final marks = cameraMoveMarks(
         (
-          trails: trails,
+          trails: trailsAlong(right),
           moves: const [(from: 0, to: 24)],
-          said: const [(over: (from: 0, to: 24), text: 'T.U')],
+          said: const [
+            (
+              words: (over: (from: 0, to: 24), text: 'T.U'),
+              place: (corner: 0, along: 0.5, toward: Offset(120, -10)),
+            ),
+          ],
         ),
         sizes: const CameraMarkSizes(
           frameWidth: 1.8,
@@ -492,6 +510,129 @@ void main() {
         expect(over.slot.bottom, closeTo(-sizes.labelInset, 1e-9));
         expect(middleOf(over).dx, closeTo(120, 1e-9));
       });
+    });
+
+    // 🔬검증/서피스 (2026-12-26): in an exported film the second T.U of a zoom
+    // went from place to place along its trail as the frames went by.
+    group('where a film writes them one size on every frame, so smaller and '
+        'smaller on the canvas as it pulls in', () {
+      /// The scale of each of twenty-four frames, pulling in to half of the
+      /// first by its top left corner.
+      final scales = [
+        for (var frame = 0; frame <= 24; frame += 1) 1 - frame / 48,
+      ];
+
+      /// The words by the trail its top right corner draws, with something
+      /// worn over the picture near there, in a film that writes them [by]
+      /// what the frame's scale says.
+      SheetWords inAZoom({
+        double printed = 1,
+        double Function(double scale)? by,
+      }) => wordsIn(
+        told(
+          [
+            for (final corner in corners)
+              [for (final scale in scales) corner * scale],
+          ],
+          said: const [(over: (from: 0, to: 24), text: 'T.U')],
+          film: [
+            for (final scale in scales)
+              (
+                frame: [for (final corner in corners) corner * scale],
+                scale: by == null ? scale : by(scale),
+                worn: [
+                  for (final corner in cornersOf(
+                    const Rect.fromLTRB(112, 0, 152, 27),
+                  ))
+                    corner * scale,
+                ],
+              ),
+          ],
+          printed: printed,
+        ),
+      ).single;
+
+      test('🎯they stand at one point of the trail on every frame, and on the '
+          'canvas', () {
+        final onTheCanvas = inAZoom();
+        expect(onTheCanvas.slot.top, closeTo(sizes.labelInset, 1e-9));
+        for (final scale in scales) {
+          final inTheFilm = inAZoom(printed: scale);
+          expect(
+            middleOf(inTheFilm).dx,
+            closeTo(middleOf(onTheCanvas).dx, 1e-9),
+          );
+          expect(inTheFilm.size, closeTo(sizes.moveSize * scale, 1e-9));
+          expect(
+            inTheFilm.slot.top,
+            closeTo(sizes.labelInset * scale, 1e-9),
+            reason: 'as far under the line of the picture as on the canvas',
+          );
+        }
+      });
+    });
+
+    test('keep off what they would cover where the film writes them larger '
+        'than the canvas does', () {
+      final first = wordsIn(along(right)).single;
+      // Clear of them by less than as much again as they are.
+      final label = SheetWords(
+        SheetPaintLayer.picture,
+        text: 'A',
+        slot: Rect.fromLTWH(
+          pointsBounds(moveWordsWritten(first)).right + 6,
+          first.slot.top,
+          20,
+          first.slot.height,
+        ),
+        size: 10,
+        argb: 0xFF000000,
+      );
+      expect(wordsIn(along(right, drawn: [label])).single, first);
+      final wide = wordsIn(along(right, drawn: [label], scale: 2)).single;
+      expect(middleOf(wide).dx, lessThan(middleOf(first).dx));
+
+      Rect beside(Offset at) => label.slot;
+      expect(wordsIn(along(right, worn: beside)).single, first);
+      final off = wordsIn(along(right, worn: beside, scale: 2)).single;
+      expect(middleOf(off).dx, lessThan(middleOf(first).dx));
+    });
+
+    test('keep off what is worn where the canvas writes them larger than the '
+        'film does', () {
+      final first = wordsIn(along(right)).single;
+      // Over the end of them alone.
+      final end = pointsBounds(moveWordsWritten(first)).centerRight;
+      final moved = wordsIn(
+        along(
+          right,
+          worn: (_) => Rect.fromCenter(center: end, width: 2, height: 2),
+          scale: 0.5,
+        ),
+      ).single;
+      expect(middleOf(moved).dx, isNot(closeTo(middleOf(first).dx, 1)));
+    });
+
+    test('are shown by a frame that has room for them as large as the film '
+        'writes them', () {
+      // The camera has shown ten over the trail before it goes along it.
+      const walk = [Offset(0, -10), Offset.zero, Offset(100, 0)];
+      SheetWords by(double scale) => wordsIn(
+        told(
+          trailsAlong(walk),
+          said: const [(over: (from: 1, to: 2), text: 'T.U')],
+          film: [
+            for (final at in walk)
+              (
+                frame: [for (final corner in corners) corner + at],
+                scale: scale,
+                worn: const [],
+              ),
+          ],
+        ),
+      ).single;
+      expect(by(1).slot.top, greaterThan(0), reason: 'they need nineteen');
+      expect(by(0.5).slot.bottom, lessThan(0));
     });
 
     test('are written still where every place is written on, and two on one '

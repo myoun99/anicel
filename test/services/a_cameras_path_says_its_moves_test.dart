@@ -41,11 +41,12 @@ void main() {
     moveSize: 12,
   );
 
-  /// The path of a 160×90 camera standing at each of [keys], those in
+  /// The path of a camera of [frame] standing at each of [keys], those in
   /// [names] called so.
   CameraPath pathOf(
     Map<int, CameraPose> keys, {
     Map<int, String> names = const {0: 'A', 12: 'B', 24: 'C', 36: 'D'},
+    CanvasSize frame = const CanvasSize(width: 160, height: 90),
   }) {
     var camera = CutCamera(keyframes: keys);
     for (final frame in keys.keys) {
@@ -67,7 +68,7 @@ void main() {
         canvasSize: const CanvasSize(width: 640, height: 360),
         camera: camera,
       ),
-      const CanvasSize(width: 160, height: 90),
+      frame,
     )!;
   }
 
@@ -167,11 +168,15 @@ void main() {
       center: CanvasPoint(x: x, y: y),
       scale: scale,
     );
-    final path = pathOf({
-      0: framing(960, 540, 12),
-      9: framing(944, 645, 11.41),
-      20: framing(961, 540, 10.68),
-    }, names: const {});
+    final path = pathOf(
+      {
+        0: framing(960, 540, 1),
+        9: framing(944, 645, 0.951),
+        20: framing(961, 540, 0.89),
+      },
+      names: const {},
+      frame: const CanvasSize(width: 1920, height: 1080),
+    );
     final words = saidIn(marksOf(path));
     expect([for (final one in words) one.text], ['T.U', 'T.U']);
     final [first, second, third] = [
@@ -196,6 +201,147 @@ void main() {
         closeTo(sizes.labelInset + sizes.moveSize * 1.25 / 2, 1),
       );
     }
+  });
+
+  group('a zoom into the top left corner, with something the camera carries '
+      'over the trail its words are by', () {
+    const worn = [
+      Offset(0.7, 0),
+      Offset(0.95, 0),
+      Offset(0.95, 0.3),
+      Offset(0.7, 0.3),
+    ];
+    CameraPath zoom() => pathOf({
+      0: at(100),
+      12: CameraPose(center: CanvasPoint(x: 60, y: 157.5), scale: 0.5),
+    }, names: const {});
+
+    SheetWords words(
+      CameraPath path, {
+      double printed = 1,
+      Offset Function(Offset point)? place,
+    }) => [
+      for (final mark in cameraPathMarks(
+        path,
+        place: place ?? (point) => point,
+        sizes: sizes,
+        printed: (lines: printed, words: printed),
+        layer: SheetPaintLayer.picture,
+        defById: CameraInstructionSet.standard.defById,
+        worn: worn,
+      ))
+        if (mark is SheetWords && mark.text == 'T.U') mark,
+    ].single;
+
+    Offset middleOf(SheetWords words) {
+      final right = Offset.fromDirection(words.turn);
+      return words.slot.topLeft +
+          right * (words.slot.width / 2) +
+          Offset(-right.dy, right.dx) * (words.slot.height / 2);
+    }
+
+    test('the film has every frame at its scale, and what is worn over it '
+        'where the camera carries it', () {
+      final film = zoom().filmBetween(0, 12, worn: worn).toList();
+      expect(film, hasLength(13));
+      for (final (index, (:frame, :scale, worn: over)) in film.indexed) {
+        expect(frame, zoom().frameAt(index));
+        expect(scale, closeTo(1 - index / 24, 1e-9));
+        expect((over.first - frame.first).dx, closeTo(112 * scale, 1e-6));
+        expect((over[2] - frame.first).dy, closeTo(27 * scale, 1e-6));
+      }
+      expect(
+        [for (final picture in zoom().filmBetween(-3, 1)) picture.worn],
+        [isEmpty, isEmpty],
+        reason: 'as far as the path goes, and none where nothing is worn',
+      );
+    });
+
+    // 🔬검증/서피스 (2026-12-26), of an exported film: 「둘째 T.U 의 자리가
+    // 프레임마다 바뀐다」.
+    test('🎯its words stand at one point of the trail on the canvas and in '
+        'every frame of a film, whichever is asked first', () {
+      final path = zoom();
+      final onTheCanvas = words(path);
+      expect(onTheCanvas.size, sizes.moveSize);
+      for (final (:scale, frame: _, worn: _) in path.filmBetween(0, 12)) {
+        for (final inTheFilm in [
+          words(path, printed: scale),
+          words(zoom(), printed: scale),
+        ]) {
+          expect(
+            middleOf(inTheFilm).dx,
+            closeTo(middleOf(onTheCanvas).dx, 1e-9),
+          );
+          expect(inTheFilm.size, closeTo(sizes.moveSize * scale, 1e-9));
+        }
+      }
+    });
+
+    test('on a canvas turned about or mirrored they are where they were on '
+        'the picture, and read left to right still', () {
+      final path = zoom();
+      final upright = words(path);
+      for (final (what, place) in [
+        ('turned about', (Offset point) => -point),
+        ('mirrored', (Offset point) => Offset(-point.dx, point.dy)),
+      ]) {
+        final laid = words(path, place: place);
+        expect(
+          (middleOf(laid) - place(middleOf(upright))).distance,
+          lessThan(1e-9),
+          reason: what,
+        );
+        expect(laid.turn, closeTo(0, 1e-9), reason: what);
+      }
+    });
+
+    test('a path asked of something else places them again, as one never '
+        'asked before does', () {
+      SheetWords by(
+        CameraPath path, {
+        String term = 'T.U',
+        int? from,
+        int? to,
+        List<Offset> worn = worn,
+        CameraMarkSizes sizes = sizes,
+      }) => [
+        for (final mark in cameraPathMarks(
+          path,
+          place: (point) => point,
+          sizes: sizes,
+          layer: SheetPaintLayer.picture,
+          defById: (id) => CameraInstructionDef(
+            id: id,
+            name: term,
+            iconKey: 'pan',
+          ),
+          from: from,
+          to: to,
+          worn: worn,
+        ))
+          if (mark is SheetWords && mark.text == term) mark,
+      ].single;
+      final first = by(zoom());
+      for (final (what, asked) in <(String, SheetWords Function(CameraPath))>[
+        ('another term', (path) => by(path, term: 'とても長い指示')),
+        ('fewer frames at the end', (path) => by(path, to: 6)),
+        ('fewer frames at the start', (path) => by(path, from: 6)),
+        ('nothing worn', (path) => by(path, worn: const [])),
+        ('other sizes', (path) => by(path, sizes: sizes.scaledBy(2))),
+      ]) {
+        final path = zoom();
+        expect(by(path), first);
+        final fresh = asked(zoom());
+        expect(
+          (middleOf(fresh).dx - middleOf(first).dx).abs(),
+          greaterThan(1),
+          reason: '⛔premise: $what is another place',
+        );
+        expect(asked(path), fresh, reason: what);
+        expect(by(path), first, reason: 'and back from $what');
+      }
+    });
   });
 
   test('the frames a move only touches hold none of it', () {
