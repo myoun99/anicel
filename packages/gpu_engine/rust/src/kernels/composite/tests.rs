@@ -53,14 +53,21 @@ impl Rig {
 /// picture's (kernels/flood), as the app opens one device (blend's tests
 /// have why).
 pub(crate) fn rig() -> &'static Rig {
-    static RIG: OnceLock<Rig> = OnceLock::new();
     RIG.get_or_init(Rig::new)
+}
+
+static RIG: OnceLock<Rig> = OnceLock::new();
+
+/// Whether `composite` is the shared rig's ([`rig`]), whose passes no test
+/// waits for ([`Composite::settle`]).
+pub(super) fn is_shared(composite: &Composite) -> bool {
+    RIG.get().is_some_and(|rig| std::ptr::eq(&rig.composite, composite))
 }
 
 /// A composite of its own, on the one device, for the tests that wait for
 /// the passes it compiles apart: its thread then has only theirs to get
 /// through, where the shared rig's has every other test's plans.
-fn apart() -> &'static Rig {
+pub(super) fn apart() -> &'static Rig {
     static APART: OnceLock<Rig> = OnceLock::new();
     APART.get_or_init(Rig::new)
 }

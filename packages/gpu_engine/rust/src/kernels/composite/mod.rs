@@ -2125,8 +2125,16 @@ impl Composite {
     /// Waits for the thread compiling passes apart to end — and fails
     /// saying what it said, where it ended under a panic
     /// ([`Passes::broke`]).
+    ///
+    /// 🚨NEVER THE SHARED RIG'S: its thread ends once no test's plan has a
+    /// pass to come, the latest asked made first, and a test that waited
+    /// for it in the crate's whole run went red after its 600 s (관제
+    /// 2026-12-25, in release alone: card a-tall-wave-warp-is-refused-by-
+    /// the-engine-and-blanks-the-canvas). 🔬Surface Pro 11: compiling for
+    /// 131 s of the 147 the composite's tests took. Told here at once.
     #[cfg(test)]
     pub(crate) fn settle(&self) {
+        assert!(!tests::is_shared(self), "every test asks the shared rig for passes: wait on `apart()`");
         // Only a thread that never ends should fail here, never a slow one.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
         while self.passes.compiling() {

@@ -11,7 +11,7 @@ use super::held::HeldChains;
 use super::kept::Kept;
 use super::kept::tests::{kept_bytes, kept_bytes_on};
 use super::parts::{Asked, TOGETHER, in_halves, parts_of, within};
-use super::tests::{chained, pose, rig, row, surface, with_map};
+use super::tests::{Rig, apart, chained, pose, rig, row, surface, with_map};
 use super::{Budget, Composite, NO_EDGE, Over, Step, TILE, TILE_BYTES, WHOLE, runs_of};
 use crate::device::{Engine, gpu_engine_waits_here};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
@@ -151,7 +151,7 @@ fn an_output_whose_chains_a_page_does_not_hold_is_laid_a_run_at_a_time() {
 #[test]
 fn a_run_at_a_time_lands_where_all_at_once_does() {
     let laying = laying();
-    let (engine, composite) = (rig().engine, &rig().composite);
+    let Rig { engine, composite } = apart();
     let chains = [unheld(across())];
     let steps = [row(0, (0, 0), WHOLE, NORMAL), chained(row(1, (0, 0), 50000, MULTIPLY), 0)];
     let plan = laying.plan(&chains, &steps, None);

@@ -43,7 +43,7 @@ use crate::last_error;
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::kept::Kept;
 use crate::kernels::composite::still::MOST;
-use crate::kernels::composite::tests::{Rig, rig, row, texel, with_map};
+use crate::kernels::composite::tests::{Rig, apart, rig, row, texel, with_map};
 use crate::kernels::composite::{
     Compiled, Composite, DEPTH, Placed, Plan, Step, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE,
 };
@@ -300,7 +300,7 @@ struct Scene<'a> {
 #[test]
 #[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
 fn what_a_picture_made_at_the_canvas_costs() {
-    let Rig { engine, composite } = rig();
+    let Rig { engine, composite } = apart();
     // As the app's is before it shows anything: not measured, a walk goes in
     // small submits (mod.rs's `Composite::a_submit`).
     composite.paced(engine).unwrap_or_else(|| panic!("the pace: {}", last_error()));
@@ -465,7 +465,7 @@ const DRAG_WARMS: usize = 8;
 #[test]
 #[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
 fn what_a_step_of_a_drag_costs() {
-    let Rig { engine, composite } = rig();
+    let Rig { engine, composite } = apart();
     composite.paced(engine).unwrap_or_else(|| panic!("the pace: {}", last_error()));
     let info = engine.adapter.get_info();
     println!("drag cost: {} ({:?}), {} × {}, {DRAG_ROWS} rows", info.name, info.backend, CANVAS.0, CANVAS.1);
