@@ -288,21 +288,23 @@ final class UnreadCelsOfAnEdit {
 /// The window's one sentence of why [misses] would not read: of the cel
 /// that says the most — ⚠️공통's choice (12-16): 「gone」 over 「busy」, as a
 /// file that is gone does not come back by waiting, and a sentence of
-/// 「busy」 would let the person wait for it — the first of them, and the
-/// file it was kept in (브러시/렌더링, `CelKeptIn`, 12-17).
+/// 「busy」 would let the person wait for it, 「torn」 over it for the same —
+/// the first of them, and the file it was kept in (브러시/렌더링,
+/// `CelKeptIn`, 12-17).
 String unreadCelWhyWords(Iterable<CelUnreadableNow> misses) {
-  final said = misses.firstWhere(
-    (miss) => miss.why == CelReadMiss.gone,
-    orElse: () => misses.first,
-  );
+  CelUnreadableNow? first(CelReadMiss why) =>
+      misses.where((miss) => miss.why == why).firstOrNull;
+  final said =
+      first(CelReadMiss.gone) ?? first(CelReadMiss.torn) ?? misses.first;
   final strings = AppText.strings;
   return switch ((said.keptIn, said.why)) {
     (CelKeptIn.projectFile, CelReadMiss.gone) => strings.unreadCelFileGone,
     (CelKeptIn.projectFile, CelReadMiss.busy) => strings.unreadCelFileBusy,
+    (CelKeptIn.projectFile, CelReadMiss.torn) => strings.unreadCelFileTorn,
     (CelKeptIn.runsRoom, CelReadMiss.gone) => strings.unreadCelRoomGone,
-    (CelKeptIn.runsRoom, CelReadMiss.busy) => strings.unreadCelRoomBusy,
+    (CelKeptIn.runsRoom, _) => strings.unreadCelRoomBusy,
     (CelKeptIn.movie, CelReadMiss.gone) => strings.unreadCelMovieGone,
-    (CelKeptIn.movie, CelReadMiss.busy) => strings.unreadCelMovieUnread,
+    (CelKeptIn.movie, _) => strings.unreadCelMovieUnread,
   };
 }
 

@@ -957,16 +957,22 @@ const int _anicelCelBlobVersion = 4;
 /// payload is already deflated) — so an untouched cel saves with zero
 /// re-encode and a project opens without decoding a single pixel.
 class AnicelCelBlob {
+  /// The cel [bytes] hold. Throws a [FormatException] where they are no
+  /// cel's: torn, or cut short in the head.
   AnicelCelBlob(this.bytes) {
     final reader = _ByteReader(bytes);
-    final head = _headOf(reader);
-    key = head.key;
-    canvasSize = head.canvasSize;
-    tileSize = head.tileSize;
-    codec = head.follows.codec;
-    showsSomething = head.follows.showsSomething;
-    photoPaths = reader.celPhotoIndex();
-    _deflatedOffset = reader.offset;
+    try {
+      final head = _headOf(reader);
+      key = head.key;
+      canvasSize = head.canvasSize;
+      tileSize = head.tileSize;
+      codec = head.follows.codec;
+      showsSomething = head.follows.showsSomething;
+      photoPaths = reader.celPhotoIndex();
+      _deflatedOffset = reader.offset;
+    } on RangeError catch (past) {
+      throw FormatException('A cel cut short in its head: $past');
+    }
   }
 
   /// How many bytes the header of the blob that starts with [head] takes,
@@ -985,12 +991,24 @@ class AnicelCelBlob {
   /// whether it shows anything, its photo index. Told in the entry's
   /// directory record, so the open reads no cel (card
   /// a-cold-open-of-the-1500-cut-file-reads-every-cel-twice).
-  Uint8List get summary =>
+  Uint8List get summary => summaryOf(head);
+
+  /// [head] as a directory record tells it ([summary]).
+  static Uint8List summaryOf(AnicelCelSummary head) =>
       (_ByteWriter()
-            ..celGeometry(canvasSize, tileSize)
-            ..u8(showsSomething ? 1 : 0)
-            ..celPhotoIndex(photoPaths))
+            ..celGeometry(head.canvasSize, head.tileSize)
+            ..u8(head.showsSomething ? 1 : 0)
+            ..celPhotoIndex(head.photoPaths))
           .takeBytes();
+
+  /// This blob's head besides its key: what a ref keeps of a cel
+  /// (`AnicelCelFileRef.head`).
+  AnicelCelSummary get head => (
+    canvasSize: canvasSize,
+    tileSize: tileSize,
+    showsSomething: showsSomething,
+    photoPaths: photoPaths,
+  );
 
   /// A [summary], read.
   static AnicelCelSummary summaryRead(Uint8List summary) {

@@ -1130,6 +1130,15 @@ typedef AnicelReaders = ({
   Set<String> holding,
 });
 
+/// What the directory is to tell of a cel whose own bytes tell nothing
+/// ([anicelEntrySummaryOf]), by its entry's name: one torn, carried as it
+/// lies (`AnicelCelBlob.summaryOf`). ⛔Written without, its head is read by
+/// the next open, which then refuses the whole project.
+///
+/// Asked once an entry is pulled, so a writer pulling lazily may be handed
+/// a map its entries fill.
+typedef AnicelEntryTells = Map<String, Uint8List>;
+
 /// Appends [newEntries] ({name: raw bytes, STORE'd}) and [streamedEntries]
 /// to the .anicel at [path], IN PLACE: the new locals and a fresh central
 /// directory (old actives minus shadowed names minus [removeNames], plus
@@ -1147,6 +1156,7 @@ typedef AnicelReaders = ({
 AnicelZipLayout appendAnicelEntries({
   required String path,
   required Map<String, Uint8List> newEntries,
+  AnicelEntryTells tells = const {},
   Set<String> removeNames = const {},
   List<AnicelStreamedEntry> streamedEntries = const [],
 
@@ -1192,7 +1202,8 @@ AnicelZipLayout appendAnicelEntries({
         dataOffset: writeOffset + header.length,
         length: entry.value.length,
         crc32: crc,
-        summary: anicelEntrySummaryOf(entry.key, entry.value),
+        summary:
+            anicelEntrySummaryOf(entry.key, entry.value) ?? tells[entry.key],
       ),
     );
     locals.add((header, entry.value));
@@ -1839,6 +1850,7 @@ AnicelWrittenSpans? get _writesBeingRecorded =>
 AnicelZipLayout writeAnicelArchiveFile({
   required String path,
   required Iterable<({String name, Uint8List bytes})> entries,
+  AnicelEntryTells tells = const {},
   Iterable<AnicelStreamedEntry> streamedEntries = const [],
 }) {
   final written = <AnicelZipEntry>[];
@@ -1857,7 +1869,9 @@ AnicelZipLayout writeAnicelArchiveFile({
           dataOffset: offset + header.length,
           length: entry.bytes.length,
           crc32: crc,
-          summary: anicelEntrySummaryOf(entry.name, entry.bytes),
+          summary:
+              anicelEntrySummaryOf(entry.name, entry.bytes) ??
+              tells[entry.name],
         ),
       );
       offset += header.length + entry.bytes.length;

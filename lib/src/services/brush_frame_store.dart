@@ -138,13 +138,21 @@ enum CelReadMiss {
 
   /// The file, or the place it was, is not there any more: no read brings
   /// the picture back from it.
-  gone;
+  gone,
+
+  /// The file read, and what lies where the picture was kept is no cel's
+  /// ([AnicelCelBlob]): only a file read wrong this once brings it back.
+  torn;
 
   /// Why a read of the file at [path] was refused: held this moment where
   /// the file stands, gone where it does not — the one judgment a save's
   /// read and the hand's read again ask ([BusyFile.stands]).
   static CelReadMiss of(String path) => BusyFile.stands(path) ? busy : gone;
 }
+
+/// Where a cel's bytes would not read from, and whether they read as no
+/// cel's ([CelReadMiss.torn]) rather than not at all.
+typedef _Refused = ({AnicelCelFileRef ref, CelKeptIn keptIn, bool torn});
 
 /// A cel that keeps a picture whose bytes would not read this moment — its
 /// park in the run's room or its stretch of the project file, a volume
@@ -2355,9 +2363,21 @@ class BrushFrameStore {
       _readThisMoment(key);
       return read;
     } on FileSystemException {
-      _refusedThisMoment(key, kept);
-      throw _unread(key, kept);
+      throw _refusedOfItsOwn(key, kept, torn: false);
+    } on FormatException {
+      throw _refusedOfItsOwn(key, kept, torn: true);
     }
+  }
+
+  /// [key]'s own bytes, [kept], told refused ([celsRefusedThisMoment]).
+  CelUnreadableNow _refusedOfItsOwn(
+    BrushFrameKey key,
+    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept, {
+    required bool torn,
+  }) {
+    final refused = (ref: kept.ref, keptIn: kept.keptIn, torn: torn);
+    _refusedThisMoment(key, refused);
+    return _unread(key, refused);
   }
 
   /// The cels whose kept bytes would not read the last time they were
@@ -2380,8 +2400,7 @@ class BrushFrameStore {
   /// Each with the bytes that would not read: a cel drawn on is kept
   /// nowhere, so what it was refused for is not to be asked of it
   /// ([unreadNow]). Null where they are kept nowhere any more ([_lost]).
-  final Map<BrushFrameKey, ({AnicelCelFileRef ref, CelKeptIn keptIn})?>
-  _refusedNow = {};
+  final Map<BrushFrameKey, _Refused?> _refusedNow = {};
 
   /// Whether [key]'s kept bytes would not read the last time they were
   /// read ([celsRefusedThisMoment]).
@@ -2399,10 +2418,7 @@ class BrushFrameStore {
   ValueListenable<int> get refusedThisMomentMoved => _refusedNowMoved;
   final ValueNotifier<int> _refusedNowMoved = ValueNotifier<int>(0);
 
-  void _refusedThisMoment(
-    BrushFrameKey key,
-    ({AnicelCelFileRef ref, CelKeptIn keptIn})? kept,
-  ) {
+  void _refusedThisMoment(BrushFrameKey key, _Refused? kept) {
     final told = _refusedNow.containsKey(key);
     _refusedNow[key] = kept;
     if (!told) {
@@ -2417,18 +2433,18 @@ class BrushFrameStore {
     }
   }
 
-  /// [key], kept as [kept], said unread: why, as its file is asked
+  /// [key], kept as [kept], said unread: torn, or why as its file is asked
   /// ([CelReadMiss.of]) — the one refusal of kept bytes, thrown where they
   /// are read ([_keptBlob]) and answered where a read took them for none
   /// ([unreadNow]).
-  CelUnreadableNow _unread(
-    BrushFrameKey key,
-    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept,
-  ) => CelUnreadableNow(
-    key,
-    why: CelReadMiss.of(kept.ref.filePath),
-    keptIn: kept.keptIn,
-  );
+  CelUnreadableNow _unread(BrushFrameKey key, _Refused kept) =>
+      CelUnreadableNow(
+        key,
+        why: kept.torn
+            ? CelReadMiss.torn
+            : CelReadMiss.of(kept.ref.filePath),
+        keptIn: kept.keptIn,
+      );
 
   /// The refusal of [key]'s picture where no file keeps its bytes any more:
   /// gone, from the run's room — where the app held them
@@ -2509,6 +2525,8 @@ class BrushFrameStore {
         () => _read(kept),
       );
     } on FileSystemException {
+      return false;
+    } on FormatException {
       return false;
     }
     if (!identical(_kept(key)?.ref, kept.ref)) {
@@ -2834,8 +2852,15 @@ class BrushFrameStore {
           : identical(_keptBytes[from.key], from)
           ? _asKeptReadBy(from.key, _keptBlob)
           : null;
-    } on CelUnreadableNow {
-      _refusedWhereItWaits(from, kept);
+    } on CelUnreadableNow catch (unread) {
+      _refusedWhereItWaits(from, switch (kept) {
+        (:final ref, :final keptIn) => (
+          ref: ref,
+          keptIn: keptIn,
+          torn: unread.why == CelReadMiss.torn,
+        ),
+        null => null,
+      });
       rethrow;
     }
     if (surface == null || surface.canvasSize != canvasSize) {
@@ -2852,7 +2877,10 @@ class BrushFrameStore {
   /// file would not read: bytes held on in the run's room.
   BitmapSurface _readHeldOrRefused(BrushFrameKey key, AnicelCelFileRef held) =>
       _readHeld(held) ??
-      (throw _unread(key, (ref: held, keptIn: CelKeptIn.runsRoom)));
+      (throw _unread(
+        key,
+        (ref: held, keptIn: CelKeptIn.runsRoom, torn: false),
+      ));
 
   /// 🚨THE CELS WHOSE PICTURE NOW WAITS IN THE BYTES OF [from] ARE TOLD
   /// REFUSED FOR [kept] ([celsRefusedThisMoment]) — or, null, for bytes kept
@@ -2868,10 +2896,7 @@ class BrushFrameStore {
   /// (검증/서피스 2026-12-23: a cel pasted, then the room held).
   /// ⛔Not one the engine holds whole: only a step back waits, and the cel
   /// shows.
-  void _refusedWhereItWaits(
-    _KeptBytes from,
-    ({AnicelCelFileRef ref, CelKeptIn keptIn})? kept,
-  ) {
+  void _refusedWhereItWaits(_KeptBytes from, _Refused? kept) {
     final waiting = [
       for (final MapEntry(key: cel, value: now) in _bakedSurfaces.entries)
         if (from.waitsIn(now) && !_celShells.isWhole(now)) cel,
@@ -3934,8 +3959,16 @@ class BrushFrameStore {
     if (_movieCelsRefused[cel] case final refused?) {
       return CelUnreadableNow(key, why: refused, keptIn: CelKeptIn.movie);
     }
-    final kept = _refusedNow[cel] ?? _kept(cel);
-    return kept == null ? _lost(key) : _unread(key, kept);
+    if (_refusedNow[cel] case final refused?) {
+      return _unread(key, refused);
+    }
+    return switch (_kept(cel)) {
+      (:final ref, :final keptIn) => _unread(
+        key,
+        (ref: ref, keptIn: keptIn, torn: false),
+      ),
+      null => _lost(key),
+    };
   }
 
   /// Whether [key]'s pixels at [canvasSize] are only its kept bytes — none
@@ -5400,6 +5433,14 @@ class AnicelCelFileRef {
   /// says (`AnicelCelBlob.showsSomething`) — what a cel's block asks of a
   /// cel that is not hot ([BrushFrameStore.celHasRenderableContent]).
   final bool showsSomething;
+
+  /// What this ref keeps of the cel's head ([AnicelCelBlob.head]).
+  AnicelCelSummary get head => (
+    canvasSize: canvasSize,
+    tileSize: tileSize,
+    showsSomething: showsSomething,
+    photoPaths: photoPaths,
+  );
 }
 
 /// A picture a move of the pasteboard's wall cut from a cel, as it was, and

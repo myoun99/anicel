@@ -1,0 +1,359 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/persistence/anicel_file_service.dart';
+import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
+import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_picture_kept_nowhere.dart';
+import '../../helpers/a_project_showing_its_cels.dart';
+import '../../helpers/shells_with_no_bytes.dart';
+import '../../helpers/temp_dir.dart';
+
+/// 관제 2026-12-25: 「까닭이 무엇이든 한 그림 때문에 나머지 전부를 못
+/// 저장하는 일은 없어야 한다」. A picture whose bytes in the project file are
+/// no cel's any more — a disk that rotted, a copy cut short — stops a save
+/// as any picture that would not read does, named; saved without, the rest
+/// is in the file, the torn one as it lay, and the file opens.
+///
+/// ↩️Each whole write of such a project threw a raw FormatException, naming
+/// nothing, and nothing of it could be saved.
+void main() {
+  const service = AnicelFileService();
+  const canvas = CanvasSize(
+    width: defaultCelTileSize,
+    height: defaultCelTileSize,
+  );
+  final origin = TileCoord(x: 0, y: 0);
+
+  BrushFrameKey key(String frame) => BrushFrameKey(
+    projectId: const ProjectId('p'),
+    trackId: const TrackId('t'),
+    cutId: const CutId('c'),
+    layerId: const LayerId('l'),
+    frameId: FrameId(frame),
+  );
+  // Written in this order: the torn one between two that read.
+  final before = key('before');
+  final torn = key('torn');
+  final after = key('after');
+  final moved = key('moved');
+
+  BitmapSurface ink(int seed) => aCelOfManyColours(canvas, seed);
+  Uint8List pixelsOf(BitmapSurface surface) => surface.tiles[origin]!
+      .readPixels((_, pixels) => Uint8List.fromList(pixels));
+
+  late Directory directory;
+  late String path;
+  late String elsewhere;
+  late Project project;
+  late BrushFrameStore store;
+  late List<CelUnreadableNow> leftOut;
+
+  setUp(() {
+    leftOut = [];
+    directory = Directory.systemTemp.createTempSync('anicel-torn');
+    path = '${directory.path}/project.anicel';
+    elsewhere = '${directory.path}/elsewhere.anicel';
+    project = showingCels(createDefaultProject(), [
+      before,
+      torn,
+      after,
+      moved,
+    ]);
+  });
+
+  tearDown(() => deleteTempQuietly(directory));
+
+  Future<Map<BrushFrameKey, CelKeptIn>> save(
+    String filePath, {
+    bool goingWithout = false,
+    bool rewriteWhole = false,
+    void Function(AnicelWrittenSpans wrote)? onWrote,
+  }) => service.save(
+    project: project,
+    brushFrameStore: store,
+    filePath: filePath,
+    rewriteWhole: rewriteWhole,
+    onLeftOut: goingWithout ? leftOut.add : null,
+    lastSavedIn: path,
+    onWrote: onWrote,
+  );
+
+  Future<BrushFrameStore> opened(String filePath) async {
+    final cels = (await service.open(filePath: filePath)).cels;
+    return BrushFrameStore()..restoreFromFile(cels);
+  }
+
+  AnicelZipEntry entryOf(String filePath, BrushFrameKey cel) =>
+      parseAnicelZipLayoutFile(filePath).entryNamed(anicelCelEntryName(cel))!;
+
+  Uint8List bytesOf(String filePath, BrushFrameKey cel) {
+    final entry = entryOf(filePath, cel);
+    return Uint8List.sublistView(
+      File(filePath).readAsBytesSync(),
+      entry.dataOffset,
+      entry.dataOffset + entry.length,
+    );
+  }
+
+  /// [bytes] put where [cel]'s lie in the file at [filePath].
+  void lay(String filePath, BrushFrameKey cel, Uint8List bytes) {
+    final entry = entryOf(filePath, cel);
+    expect(bytes.length, entry.length, reason: '⛔premise');
+    final raf = File(filePath).openSync(mode: FileMode.append);
+    raf
+      ..setPositionSync(entry.dataOffset)
+      ..writeFromSync(bytes)
+      ..closeSync();
+  }
+
+  /// The three saved in [path] and opened from it, [torn]'s head written
+  /// over since: what it was before.
+  Future<Uint8List> openedWithOneTorn() async {
+    store = BrushFrameStore()
+      ..storeBakedSurface(before, ink(1))
+      ..storeBakedSurface(torn, ink(2))
+      ..storeBakedSurface(after, ink(3));
+    await save(path);
+    final whole = Uint8List.fromList(bytesOf(path, torn));
+    lay(path, torn, Uint8List.fromList(whole)..fillRange(0, 64, 0xEE));
+    store = await opened(path);
+    return whole;
+  }
+
+  Matcher unreadAs(BrushFrameKey cel) => throwsA(
+    isA<CelUnreadableNow>()
+        .having((miss) => miss.cel, 'cel', cel)
+        .having((miss) => miss.why, 'why', CelReadMiss.torn)
+        .having((miss) => miss.keptIn, 'keptIn', CelKeptIn.projectFile),
+  );
+
+  test('bytes that are no cel\'s, and a head cut short anywhere, read as one '
+      'thing', () {
+    final whole = AnicelCelBlob.ofSurface(torn, ink(2)).bytes;
+    final head = AnicelCelBlob.headerLengthOf(whole);
+    // ⛔Mutation: a cut head let through as the reader's own RangeError →
+    // an error no reader of a cel catches.
+    for (var length = 0; length < head; length += 1) {
+      expect(
+        () => AnicelCelBlob(Uint8List.sublistView(whole, 0, length)),
+        throwsFormatException,
+        reason: 'cut at $length of $head',
+      );
+    }
+    expect(AnicelCelBlob(whole).key, torn);
+  });
+
+  test('🚨a look at it says it is torn, and the file it is kept in — till '
+      'its bytes read', () async {
+    final whole = await openedWithOneTorn();
+
+    expect(() => store.bakedSurfaceOrNone(torn), unreadAs(torn));
+    expect(store.celsRefusedThisMoment, [torn]);
+    // ⛔Mutation: its file asked why → 「busy」, and the person waits for it.
+    expect(store.unreadNow(torn).why, CelReadMiss.torn);
+    expect(await store.readAgain(torn), isFalse);
+    expect(pixelsOf(store.bakedSurfaceOrNull(after)!), pixelsOf(ink(3)));
+
+    lay(path, torn, whole);
+    expect(await store.readAgain(torn), isTrue);
+    expect(store.celsRefusedThisMoment, isEmpty);
+    expect(pixelsOf(store.bakedSurfaceOrNull(torn)!), pixelsOf(ink(2)));
+  });
+
+  test('so does one shown by the engine alone, its bytes waiting in the '
+      'file', () async {
+    final whole = await openedWithOneTorn();
+    lay(path, torn, whole);
+    final engine = ShellsWithNoBytes();
+    store = BrushFrameStore(shells: engine)
+      ..restoreFromFile((await service.open(filePath: path)).cels);
+    expect(store.bakedSurfaceOrNull(torn), isNotNull);
+    store.letGoOfBytesTheEngineHolds();
+    engine
+      ..slots = false
+      ..whole = false;
+    lay(path, torn, Uint8List.fromList(whole)..fillRange(0, 64, 0xEE));
+
+    final shell = store.bakedSnapshotForSave().hot[torn]!;
+    expect(() => pixelsOf(shell), unreadAs(torn));
+
+    expect(store.celsRefusedThisMoment, [torn]);
+    expect(store.unreadNow(torn).why, CelReadMiss.torn);
+  });
+
+  test('🚨a whole write stops at it, named, and no file comes of it', () async {
+    await openedWithOneTorn();
+
+    await expectLater(save(elsewhere), unreadAs(torn));
+
+    expect(File(elsewhere).existsSync(), isFalse);
+  });
+
+  for (final (:to, :rewriteWhole) in [
+    (to: 'another file', rewriteWhole: false),
+    (to: 'its own file', rewriteWhole: true),
+  ]) {
+    test('🚨saved without it to $to, the rest is there and the file opens; '
+        'the torn one lies there as it was, and its cel follows it', () async {
+      final whole = await openedWithOneTorn();
+      final asItLay = Uint8List.fromList(bytesOf(path, torn));
+      final filePath = rewriteWhole ? path : elsewhere;
+      store.storeBakedSurface(before, ink(4));
+
+      final lost = await save(
+        filePath,
+        goingWithout: true,
+        rewriteWhole: rewriteWhole,
+      );
+
+      expect(lost, isEmpty);
+      expect([for (final miss in leftOut) miss.cel], [torn]);
+      // ⛔Mutation: its record told nothing → the open refuses the project.
+      final again = await opened(filePath);
+      expect(pixelsOf(again.bakedSurfaceOrNull(before)!), pixelsOf(ink(4)));
+      expect(pixelsOf(again.bakedSurfaceOrNull(after)!), pixelsOf(ink(3)));
+      expect(bytesOf(filePath, torn), asItLay);
+      expect(() => again.bakedSurfaceOrNone(torn), unreadAs(torn));
+
+      // ⛔Mutation: its cel left with the ref it had → what lies there now,
+      // another cel's picture, shown as its own.
+      expect(() => store.bakedSurfaceOrNone(torn), unreadAs(torn));
+      lay(filePath, torn, whole);
+      expect(pixelsOf(store.bakedSurfaceOrNull(torn)!), pixelsOf(ink(2)));
+      // It is in the file: the next save has nothing to ask of it.
+      expect(store.dirtyCelKeysSinceSave, isEmpty);
+      leftOut.clear();
+      store.storeBakedSurface(after, ink(5));
+      await save(filePath);
+      expect(
+        pixelsOf((await opened(filePath)).bakedSurfaceOrNull(torn)!),
+        pixelsOf(ink(2)),
+      );
+    });
+  }
+
+  test('🚨moved to another row, a save in place stops at it too — and made '
+      'without it, carries it to its new name', () async {
+    await openedWithOneTorn();
+    final asItLay = Uint8List.fromList(bytesOf(path, torn));
+    store
+      ..rekeyFrames([(torn, moved)])
+      ..storeBakedSurface(before, ink(4));
+
+    await expectLater(save(path), unreadAs(moved));
+
+    AnicelWrittenSpans? inPlace;
+    // ⛔Mutation: left out with no entry of its own → the push-down has no
+    // place to send its ref to, and the save throws.
+    final lost = await save(
+      path,
+      goingWithout: true,
+      onWrote: (wrote) => inPlace = wrote,
+    );
+
+    expect(inPlace, isNotNull, reason: '⛔premise: it saved in place');
+    expect(lost, isEmpty);
+    expect([for (final miss in leftOut) miss.cel], [moved]);
+    expect(bytesOf(path, moved), asItLay);
+    expect(store.dirtyCelKeysSinceSave, isEmpty);
+    expect(() => store.bakedSurfaceOrNone(moved), unreadAs(moved));
+    final again = await opened(path);
+    expect(again.isCelFileBacked(moved), isTrue);
+    expect(again.isCelFileBacked(torn), isFalse);
+    expect(pixelsOf(again.bakedSurfaceOrNull(before)!), pixelsOf(ink(4)));
+    expect(pixelsOf(again.bakedSurfaceOrNull(after)!), pixelsOf(ink(3)));
+  });
+
+  test('🚨a cel left out whose last saved picture is the torn one: the file '
+      'keeps that as it lay', () async {
+    await openedWithOneTorn();
+    final asItLay = Uint8List.fromList(bytesOf(path, torn));
+    store.storeBakedSurface(torn, aPictureKeptNowhere(ink(6)));
+
+    // ⛔Mutation: read as a cel first → dropped from the new file, where the
+    // window said the last saved one stays.
+    await save(elsewhere, goingWithout: true);
+
+    expect([for (final miss in leftOut) miss.why], [CelReadMiss.gone]);
+    expect(bytesOf(elsewhere, torn), asItLay);
+    final again = await opened(elsewhere);
+    expect(pixelsOf(again.bakedSurfaceOrNull(after)!), pixelsOf(ink(3)));
+    expect(store.dirtyCelKeysSinceSave, {torn});
+  });
+
+  test('⛔a copy torn in the run\'s room is left out, never written over what '
+      'the file last held', () async {
+    store = BrushFrameStore()
+      ..storeBakedSurface(torn, ink(1))
+      ..storeBakedSurface(after, ink(3));
+    await save(path);
+    store
+      ..storeBakedSurface(torn, ink(2))
+      ..storeBakedSurface(after, ink(4))
+      ..hotCelByteBudget = 0
+      ..coolToBudget();
+    await store.drainCooling();
+    final parked = store.bakedSnapshotForSave().cold[torn]!;
+    final park = File(parked.filePath);
+    park.writeAsBytesSync(
+      Uint8List.fromList(park.readAsBytesSync())..fillRange(0, 64, 0xEE),
+    );
+
+    for (final to in [path, elsewhere]) {
+      leftOut.clear();
+      await save(to, goingWithout: true);
+
+      expect([for (final miss in leftOut) miss.cel], [torn], reason: to);
+      expect(leftOut.single.why, CelReadMiss.torn);
+      expect(leftOut.single.keptIn, CelKeptIn.runsRoom);
+      expect(
+        pixelsOf((await opened(to)).bakedSurfaceOrNull(torn)!),
+        pixelsOf(ink(1)),
+        reason: to,
+      );
+      expect(store.dirtyCelKeysSinceSave, {torn});
+    }
+  });
+
+  test('⛔one whose record tells nothing either is not carried: an open reads '
+      'its head, and would refuse the whole project', () async {
+    await openedWithOneTorn();
+    final asItLay = Uint8List.fromList(bytesOf(path, torn));
+    store.storeBakedSurface(torn, aPictureKeptNowhere(ink(6)));
+    final untold = '${directory.path}/untold.anicel';
+    writeAnicelArchiveFile(
+      path: untold,
+      entries: [(name: anicelCelEntryName(torn), bytes: asItLay)],
+    );
+    expect(entryOf(untold, torn).summary, isNull, reason: '⛔premise');
+
+    await service.save(
+      project: project,
+      brushFrameStore: store,
+      filePath: elsewhere,
+      onLeftOut: leftOut.add,
+      lastSavedIn: untold,
+    );
+
+    final again = await opened(elsewhere);
+    expect(again.isCelFileBacked(torn), isFalse);
+    expect(pixelsOf(again.bakedSurfaceOrNull(after)!), pixelsOf(ink(3)));
+  });
+}

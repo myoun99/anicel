@@ -986,6 +986,7 @@ enum AppStrings {
       _s('unreadCelsOnTheCanvasTemplate');
   String get unreadCelFileGone => _s('unreadCelFileGone');
   String get unreadCelFileBusy => _s('unreadCelFileBusy');
+  String get unreadCelFileTorn => _s('unreadCelFileTorn');
   String get unreadCelRoomGone => _s('unreadCelRoomGone');
   String get unreadCelRoomBusy => _s('unreadCelRoomBusy');
   String get unreadCelMovieGone => _s('unreadCelMovieGone');
@@ -3659,6 +3660,9 @@ enum AppStrings {
     'unreadCelFileBusy':
         'The project file this drawing is kept in is there, but it does not '
         'read, even read again.',
+    'unreadCelFileTorn':
+        'The data of this drawing inside the project file is damaged — it '
+        'does not read, even read again.',
     'unreadCelRoomGone':
         'The copy of this drawing the app had set aside in its own working '
         'folder while memory was full is no longer there.',
@@ -5682,6 +5686,7 @@ enum AppStrings {
     'unreadCelsOnTheCanvasTemplate': '読めなかった絵 {count}',
     'unreadCelFileGone': 'この絵が入っているプロジェクトファイルがありません — 削除されたか移動されました。',
     'unreadCelFileBusy': 'この絵が入っているプロジェクトファイルはありますが、読み直しても読めません。',
+    'unreadCelFileTorn': 'プロジェクトファイルの中にあるこの絵のデータが壊れていて、読み直しても読めません。',
     'unreadCelRoomGone':
         'メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたこの絵のコピーがありません。',
     'unreadCelRoomBusy':
@@ -8620,6 +8625,7 @@ enum AppStrings {
     'unreadCelsOnTheCanvasTemplate': '읽지 못한 그림 {count}',
     'unreadCelFileGone': '이 그림이 들어 있는 프로젝트 파일이 없습니다 — 지워지거나 옮겨졌습니다.',
     'unreadCelFileBusy': '이 그림이 들어 있는 프로젝트 파일은 있지만, 다시 읽어도 읽히지 않습니다.',
+    'unreadCelFileTorn': '프로젝트 파일 안에 있는 이 그림의 데이터가 깨져서, 다시 읽어도 읽히지 않습니다.',
     'unreadCelRoomGone': '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본이 없습니다.',
     'unreadCelRoomBusy':
         '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본은 있지만, 다시 읽어도 읽히지 않습니다.',
@@ -11631,6 +11637,9 @@ enum AppStrings {
     'unreadCelFileBusy':
         'Le fichier de projet qui contient ce dessin est là, mais il ne se '
         'lit pas, même relu.',
+    'unreadCelFileTorn':
+        'Les données de ce dessin dans le fichier de projet sont '
+        'endommagées : il ne se lit pas, même relu.',
     'unreadCelRoomGone':
         "La copie de ce dessin que l'application avait mise de côté dans son "
         "propre dossier de travail quand la mémoire était pleine n'est plus "
@@ -14746,6 +14755,7 @@ enum AppStrings {
     'unreadCelsOnTheCanvasTemplate': '未能读取的画面 {count}',
     'unreadCelFileGone': '存放此画面的项目文件已不存在——已被删除或移动。',
     'unreadCelFileBusy': '存放此画面的项目文件仍在，但重新读取也无法读取。',
+    'unreadCelFileTorn': '项目文件中此画面的数据已损坏，重新读取也无法读取。',
     'unreadCelRoomGone': '内存不足时应用移到自己工作文件夹里的此画面的副本已不存在。',
     'unreadCelRoomBusy': '内存不足时应用移到自己工作文件夹里的此画面的副本仍在，但重新读取也无法读取。',
     'unreadCelMovieGone': '此画面是影片中的一帧，但该影片文件已不存在——已被删除或移动。',
@@ -17550,6 +17560,7 @@ enum AppStrings {
     'unreadCelsOnTheCanvasTemplate': '未能讀取的畫面 {count}',
     'unreadCelFileGone': '存放此畫面的專案檔案已不存在——已被刪除或移動。',
     'unreadCelFileBusy': '存放此畫面的專案檔案仍在，但重新讀取也無法讀取。',
+    'unreadCelFileTorn': '專案檔案中此畫面的資料已損毀，重新讀取也無法讀取。',
     'unreadCelRoomGone': '記憶體不足時應用程式移到自己工作資料夾裡的此畫面的副本已不存在。',
     'unreadCelRoomBusy': '記憶體不足時應用程式移到自己工作資料夾裡的此畫面的副本仍在，但重新讀取也無法讀取。',
     'unreadCelMovieGone': '此畫面是影片中的一格，但該影片檔案已不存在 — 已被刪除或移動。',
