@@ -31,6 +31,10 @@ We heard that the line trails the pen a little, and made a new way for it to rea
 
 - **The line stays closer to the pen (Windows)** — The line you are drawing now goes straight to the screen instead of by way of the app's window.
 
+We heard that it was a bother that the buttons under a selection showed only with the "Select" tool, and made them stay for as long as something is selected.
+
+- **The buttons under a selection stay with every tool** — They used to show only with the "Select" tool. Now they stay when you change to the brush or the eraser, so you can deselect or invert the selection without changing tools again. With the "Transform" tool, its own buttons take their place.
+
 ## New
 
 - **Glow** — Makes the bright parts of a picture shine and spread into what is around them. Add "Glow" from the "Effects" menu › "Video" › "Stylize". Set how bright a part has to be to shine ("Glow Threshold"), how far it spreads ("Glow Radius") and how strong it is ("Glow Intensity"), or tint it in two colors with "A & B Colors". It is made to match the Glow in After Effects, and carries over as it is when you export with the AE script.
