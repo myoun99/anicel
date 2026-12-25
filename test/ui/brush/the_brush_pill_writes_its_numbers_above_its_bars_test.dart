@@ -495,23 +495,31 @@ void main() {
       }
     });
 
-    testWidgets('a press right at the pill\'s edge is the step\'s', (
-      tester,
-    ) async {
-      final brushTool = await pumpPill(tester);
+    // ↩️Right at the pill's edge, till every icon button was pressed on the
+    // circle one sees of it (F-750-Q3, 유저 2026-12-25: 「눌리는자리도 원으로
+    // 하라고」).
+    testWidgets('a press at the side of a step\'s circle is the step\'s, and '
+        'one past it steps nothing and reaches no drawing', (tester) async {
+      final floor = <Offset>[];
+      final brushTool = await pumpPill(tester, floor: floor);
       double size() => brushTool.value.activeSize;
+      Offset beside(Rect cell, double by) =>
+          cell.center + Offset(cell.shortestSide / 2 + by, 0);
+      final up = cell(tester, 'size', 'up');
       final before = size();
 
-      await tester.tapAt(
-        cell(tester, 'size', 'up').centerRight - const Offset(1, 0),
-      );
+      await tester.tapAt(beside(up, -1));
       await tester.pump();
       final stepped = size();
       expect(stepped, greaterThan(before));
 
-      await tester.tapAt(
-        cell(tester, 'size', 'down').centerLeft + const Offset(1, 0),
-      );
+      expect(beside(up, 1).dx, lessThan(up.right), reason: '⛔premise');
+      await tester.tapAt(beside(up, 1));
+      await tester.pump();
+      expect(size(), stepped);
+      expect(floor, isEmpty);
+
+      await tester.tapAt(beside(cell(tester, 'size', 'down'), -1));
       await tester.pump();
       expect(size(), lessThan(stepped));
     });
