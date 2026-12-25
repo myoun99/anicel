@@ -18,10 +18,15 @@ mod fse;
 mod huffman;
 mod lazy;
 mod literals;
+mod press;
 mod stream;
 
 #[cfg(test)]
 mod tests;
+
+use std::ops::Range;
+
+pub use press::Press;
 
 use entropy::{Entropy, Store};
 use lazy::{Finder, START};
@@ -170,7 +175,7 @@ impl Compressor {
     /// its coded size, or 0 to store it, or 1 when it is the byte at
     /// `out[0]` repeated. A block too small to parse is stored, never
     /// sent as its byte repeated (the C's `goto out`).
-    fn block(&mut self, out: &mut [u8], src: &[u8], range: std::ops::Range<usize>, first: bool) -> Option<usize> {
+    fn block(&mut self, out: &mut [u8], src: &[u8], range: Range<usize>, first: bool) -> Option<usize> {
         let block = &src[range.clone()];
         if block.len() < MIN_BLOCK {
             return Some(0);
@@ -195,51 +200,101 @@ impl Compressor {
     }
 }
 
-/// `src` compressed at level 9 into `dst`: the bytes written, or None when
-/// they do not fit (`qa_zstd_compress_bound` is room enough) — or `src` is
-/// empty, or past what this port takes ([`CURRENT_MAX`]).
-pub(crate) fn compress(dst: &mut [u8], src: &[u8]) -> Option<usize> {
-    if src.is_empty() || src.len() + START as usize > CURRENT_MAX {
-        return None;
-    }
-    let params = Params::new(src.len());
-    let mut op = write_header(dst, params.window_log, src.len())?;
-    let block_size = BLOCK_SIZE_MAX.min((1 << params.window_log).min(src.len()));
-    let mut compressor = Compressor {
-        finder: Finder::new(&params),
-        store: Store::new(block_size),
-        previous: Block::new(),
-        next: Block::new(),
-    };
-    let mut start = 0;
-    while start < src.len() {
-        if dst.len() - op < BLOCK_ROOM {
+/// One frame as it is written, a block at a time — each read off `src`:
+/// the input, or what is kept of one that comes a piece at a time
+/// ([`Press`]).
+struct Frame {
+    /// The input's length, which the frame states.
+    size: usize,
+    window_log: u32,
+    block_size: usize,
+    /// How much of the input is written, and how much of that is no longer
+    /// in `src` ([`Frame::let_go`]).
+    done: usize,
+    gone: usize,
+    compressor: Compressor,
+}
+
+impl Frame {
+    /// The frame of an input of `size` bytes, or None where it is empty or
+    /// past what this port takes ([`CURRENT_MAX`]).
+    fn new(size: usize) -> Option<Self> {
+        if size == 0 || size + START as usize > CURRENT_MAX {
             return None;
         }
-        let end = src.len().min(start + block_size);
-        let last = end == src.len();
-        compressor.finder.enter_block(start);
-        let out = &mut dst[op..];
-        op += match compressor.block(&mut out[BLOCK_HEADER..], src, start..end, start == 0)? {
+        let params = Params::new(size);
+        let window_log = params.window_log;
+        let block_size = BLOCK_SIZE_MAX.min((1 << window_log).min(size));
+        let compressor = Compressor {
+            finder: Finder::new(&params),
+            store: Store::new(block_size),
+            previous: Block::new(),
+            next: Block::new(),
+        };
+        Some(Frame { size, window_log, block_size, done: 0, gone: 0, compressor })
+    }
+
+    fn header(&self, out: &mut [u8]) -> Option<usize> {
+        write_header(out, self.window_log, self.size)
+    }
+
+    /// Where in `src` the next block lies, or None past the last.
+    fn next(&self) -> Option<Range<usize>> {
+        let start = self.done - self.gone;
+        let length = self.block_size.min(self.size - self.done);
+        (length > 0).then_some(start..start + length)
+    }
+
+    /// The block at `range` of `src` ([`Frame::next`]'s) into `out`: the
+    /// bytes written, or None when they do not fit.
+    fn block(&mut self, out: &mut [u8], src: &[u8], range: Range<usize>) -> Option<usize> {
+        if out.len() < BLOCK_ROOM {
+            return None;
+        }
+        let first = self.done == 0;
+        self.done += range.len();
+        let last = self.done == self.size;
+        self.compressor.finder.enter_block(range.start);
+        let length = range.len();
+        Some(match self.compressor.block(&mut out[BLOCK_HEADER..], src, range.clone(), first)? {
             0 => {
-                let length = end - start;
                 if BLOCK_HEADER + length > out.len() {
                     return None;
                 }
                 write_block_header(out, last, BLOCK_RAW, length);
-                out[BLOCK_HEADER..BLOCK_HEADER + length].copy_from_slice(&src[start..end]);
+                out[BLOCK_HEADER..BLOCK_HEADER + length].copy_from_slice(&src[range]);
                 BLOCK_HEADER + length
             }
             1 => {
-                write_block_header(out, last, BLOCK_RLE, end - start);
+                write_block_header(out, last, BLOCK_RLE, length);
                 BLOCK_HEADER + 1
             }
             size => {
                 write_block_header(out, last, BLOCK_COMPRESSED, size);
                 BLOCK_HEADER + size
             }
-        };
-        start = end;
+        })
+    }
+
+    /// How many bytes at the front of `src` no block to come may read — all
+    /// but the window behind the next one — let go of: the caller's to take
+    /// off it.
+    fn let_go(&mut self) -> usize {
+        let gone = self.done.saturating_sub(1 << self.window_log) - self.gone;
+        self.gone += gone;
+        self.compressor.finder.let_go(gone);
+        gone
+    }
+}
+
+/// `src` compressed at level 9 into `dst`: the bytes written, or None when
+/// they do not fit (`qa_zstd_compress_bound` is room enough) — or there is
+/// no frame of it ([`Frame::new`]).
+pub(crate) fn compress(dst: &mut [u8], src: &[u8]) -> Option<usize> {
+    let mut frame = Frame::new(src.len())?;
+    let mut op = frame.header(dst)?;
+    while let Some(range) = frame.next() {
+        op += frame.block(&mut dst[op..], src, range)?;
     }
     Some(op)
 }

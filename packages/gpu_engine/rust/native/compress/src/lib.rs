@@ -54,6 +54,8 @@ pub mod pcm16;
 mod sequences;
 mod xxhash;
 
+pub use encode::Press;
+
 /// A frame that cannot be decoded, for whatever reason: the C's error
 /// codes all come out of the exports as the same 0.
 #[derive(Debug, PartialEq, Eq)]
@@ -184,6 +186,65 @@ pub unsafe extern "C" fn qa_zstd_compress(dst: *mut u8, dst_capacity: i64, src: 
         (std::slice::from_raw_parts_mut(dst, dst_capacity as usize), std::slice::from_raw_parts(src, src_size as usize))
     };
     compress(dst, src).map_or(0, |written| written as i64)
+}
+
+/// A frame of `size` bytes that come a piece at a time
+/// ([`qa_zstd_press_push`]) — the bytes [`qa_zstd_compress`] writes of them
+/// held whole ([`encode::Press`], which says what is held instead) — or null
+/// where there is no frame of so many. [`qa_zstd_press_close`]'s to free.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_zstd_press_open(size: i64) -> *mut Press {
+    let press = usize::try_from(size).ok().and_then(Press::new);
+    press.map_or(std::ptr::null_mut(), |press| Box::into_raw(Box::new(press)))
+}
+
+/// The next `size` bytes of the input: how many of the frame are written
+/// and not taken yet ([`qa_zstd_press_take`]), or -1, nothing read, when
+/// they are more than the input has left.
+///
+/// # Safety
+/// `press` is [`qa_zstd_press_open`]'s, not closed, and in no other call;
+/// `src` holds `size` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_zstd_press_push(press: *mut Press, src: *const u8, size: i64) -> i64 {
+    if press.is_null() || src.is_null() || size <= 0 {
+        return -1;
+    }
+    // SAFETY: the caller's contract.
+    let (press, src) = unsafe { (&mut *press, std::slice::from_raw_parts(src, size as usize)) };
+    press.push(src).map_or(-1, |written| written as i64)
+}
+
+/// What is written of the frame and not taken yet, into `dst`: as many bytes
+/// as the last [`qa_zstd_press_push`] answered.
+///
+/// # Safety
+/// `press` as [`qa_zstd_press_push`] asks; `dst` holds that many bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_zstd_press_take(press: *mut Press, dst: *mut u8) {
+    if press.is_null() || dst.is_null() {
+        return;
+    }
+    // SAFETY: the caller's contract.
+    unsafe {
+        let written = (*press).written();
+        std::ptr::copy_nonoverlapping(written.as_ptr(), dst, written.len());
+        (*press).take();
+    }
+}
+
+/// `press` freed: 1 when every byte of its input had come and the frame is
+/// whole, else 0.
+///
+/// # Safety
+/// `press` as [`qa_zstd_press_push`] asks; it is gone after this.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_zstd_press_close(press: *mut Press) -> i64 {
+    if press.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller's contract.
+    i64::from(unsafe { Box::from_raw(press) }.whole())
 }
 
 /// The `size` bytes at `data`, predicted in place as 16-bit PCM of
