@@ -11,7 +11,9 @@ use super::mix::{Laying, PUT_WGSL, laid_against};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
-use crate::kernels::effects::{GLOW_WORDS, MATTE_WORDS, glow_words, matte_words};
+use crate::kernels::effects::{
+    APART_WORDS, GLOW_WORDS, MATTE_WORDS, TAKEN_WORDS, apart_words, glow_words, matte_words, taken_words,
+};
 
 /// A law by which what an op put is laid with what an op before it was
 /// handed.
@@ -25,6 +27,12 @@ pub(crate) enum Lays {
     /// (`effects::matte_words`): fx Simple Choker's, by itself blurred, and
     /// a feathered wipe's.
     Matte([u32; MATTE_WORDS]),
+    /// The picture carried on away from what was put, itself blurred
+    /// (`effects::apart_words`): fx Unsharp Mask.
+    Apart([u32; APART_WORDS]),
+    /// Some of its colours those of what was put
+    /// (`effects::taken_words`): fx Channel Blur.
+    Taken([u32; TAKEN_WORDS]),
 }
 
 impl Lays {
@@ -36,6 +44,8 @@ impl Lays {
         let (name, read) = match law {
             0 => ("a glow", read(words, glow_words, Self::Glow)),
             1 => ("a matte", read(words, matte_words, Self::Matte)),
+            2 => ("a carrying on", read(words, apart_words, Self::Apart)),
+            3 => ("a taking of colours", read(words, taken_words, Self::Taken)),
             _ => return fail(format!("no law {law} that lays")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))
@@ -47,6 +57,8 @@ impl Lays {
         match self {
             Self::Glow(words) => (0, words),
             Self::Matte(words) => (1, words),
+            Self::Apart(words) => (2, words),
+            Self::Taken(words) => (3, words),
         }
     }
 }
@@ -62,8 +74,12 @@ fn read<const GIVEN: usize>(
 }
 
 /// Every law's file and where it is entered.
-const KERNELS: [(&str, &str); 2] =
-    [(include_str!("glow.wgsl"), "glow_run"), (include_str!("matte.wgsl"), "matte_run")];
+const KERNELS: [(&str, &str); 4] = [
+    (include_str!("glow.wgsl"), "glow_run"),
+    (include_str!("matte.wgsl"), "matte_run"),
+    (include_str!("apart.wgsl"), "apart_run"),
+    (include_str!("taken.wgsl"), "taken_run"),
+];
 
 pub(crate) struct LaysPass(Vec<wgpu::ComputePipeline>);
 

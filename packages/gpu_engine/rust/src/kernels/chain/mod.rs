@@ -44,6 +44,8 @@ mod glow_tests;
 #[cfg(test)]
 mod gradient_tests;
 #[cfg(test)]
+mod lays_tests;
+#[cfg(test)]
 mod noise_tests;
 pub(crate) mod part;
 #[cfg(test)]

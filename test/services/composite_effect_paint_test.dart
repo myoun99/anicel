@@ -1257,6 +1257,142 @@ void main() {
   });
 
 
+  group('Channel Blur', () {
+    /// What each op of it is, by the lanes named: a blur as it is told, and
+    /// what is laid of it.
+    List<Object> laidBy(Iterable<PaintedEffect> painted) => [
+      for (final each in painted)
+        switch (each) {
+          GaussianBlur(:final reachX, :final reachY, :final edge) => (
+            reachX,
+            reachY,
+            edge,
+          ),
+          PaintedChoke(:final choke) => (choke.low, choke.high),
+          PaintedTaken(:final colours, :final onThePaper) => (
+            colours: colours,
+            onThePaper: onThePaper,
+          ),
+          _ => each,
+        },
+    ];
+    const of10 = (10.0, 10.0, BlurEdge.black);
+
+    test('is the alpha blurred and the picture under it, then the colours of '
+        'each radius', () {
+      final painted = paintedEffectsOf([
+        fx(EffectKind.channelBlur, const {
+          'redBlurriness': 10,
+          'greenBlurriness': 2,
+          'blueBlurriness': 10,
+          'alphaBlurriness': 20,
+        }),
+      ]);
+      expect(laidBy(painted), [
+        (20.0, 20.0, BlurEdge.black),
+        (0, 255),
+        of10,
+        (colours: 5, onThePaper: false),
+        (2.0, 2.0, BlurEdge.black),
+        (colours: 2, onThePaper: false),
+      ]);
+    });
+
+    test('blurs none of what has no radius', () {
+      List<Object> of(Map<String, double> lanes) =>
+          laidBy(paintedEffectsOf([fx(EffectKind.channelBlur, lanes)]));
+      expect(of(const {'blueBlurriness': 10}), [
+        of10,
+        (colours: 4, onThePaper: false),
+      ]);
+      expect(of(const {'alphaBlurriness': 10}), [of10, (0, 255)]);
+      expect(of(const {}), isEmpty);
+      expect(of(const {'blurDimensions': 1}), isEmpty);
+      expect(
+        planOf([
+          fx(EffectKind.channelBlur, const {'repeatEdgePixels': 1}),
+        ]).preSteps,
+        isEmpty,
+        reason: 'no paper is cut for a blur of none',
+      );
+    });
+
+    test('goes the way it is told, as far as any blur of that radius', () {
+      GaussianBlur along(double dimensions) => paintedEffectsOf([
+        fx(EffectKind.channelBlur, {
+          'greenBlurriness': 6,
+          'blurDimensions': dimensions,
+        }),
+      ]).whereType<GaussianBlur>().single;
+      for (final (dimensions, x, y) in [(0.0, 6, 6), (1.0, 6, 0), (2.0, 0, 6)]) {
+        final blur = along(dimensions);
+        expect((blur.reachX, blur.reachY), (x, y), reason: '$dimensions');
+        expect((blur.sigmaX, blur.sigmaY), (x / 3, y / 3));
+      }
+    });
+
+    test('that reads past the paper is a step of its own, on the paper', () {
+      final plan = planOf([
+        fx(EffectKind.channelBlur, const {
+          'greenBlurriness': 10,
+          'repeatEdgePixels': 1,
+        }),
+      ]);
+      final lead = plan.preSteps.single.lead! as PaperEdgeEffect;
+      expect(laidBy(lead.made), [
+        (10.0, 10.0, BlurEdge.replicate),
+        (colours: 2, onThePaper: true),
+      ]);
+      expect(plan.finalEffects, isEmpty);
+
+      ui.Rect past(Map<String, double> lanes) => planOf([
+        fx(EffectKind.channelBlur, {...lanes, 'repeatEdgePixels': 1}),
+      ]).preSteps.single.lead!.past(const ui.Rect.fromLTRB(30, 20, 34, 24));
+      final wide = past(const {'greenBlurriness': 10});
+      expect(wide.left, 20);
+      expect(
+        past(const {
+          'redBlurriness': 1,
+          'greenBlurriness': 10,
+        }).expandToInclude(wide),
+        past(const {'redBlurriness': 1, 'greenBlurriness': 10}),
+        reason: 'as far as the widest of its colours goes',
+      );
+    });
+  });
+
+  group('Unsharp Mask', () {
+    ResolvedLayerEffect unsharp(Map<String, double> lanes) =>
+        fx(EffectKind.unsharpMask, lanes);
+
+    test('is the picture blurred by its radius, and carried on away from '
+        'that', () {
+      final [blur, apart] = paintedEffectsOf([
+        unsharp(const {
+          'unsharpAmount': 250,
+          'unsharpRadius': 5,
+          'unsharpThreshold': 51,
+        }),
+      ]);
+      expect((blur as GaussianBlur).reachX, 5);
+      expect((blur.reachY, blur.edge), (5, BlurEdge.black));
+      expect((apart as PaintedApart).words, [2, 32768, 13107]);
+      expect(
+        (paintedEffectsOf([unsharp(const {'unsharpAmount': 1})]).first
+                as GaussianBlur)
+            .sigmaX,
+        1,
+        reason: 'as it is added',
+      );
+    });
+
+    test('of no amount is none', () {
+      expect(unsharp(const {}).isNoOp, isTrue);
+      expect(unsharp(const {'unsharpRadius': 9}).isNoOp, isTrue);
+      expect(unsharp(const {'unsharpAmount': 100}).isNoOp, isFalse);
+    });
+  });
+
   test('a box of less than its 64th of a pixel is none', () {
     for (final (radius, draws) in [(0.0, false), (0.007, false), (0.01, true)]) {
       expect(
@@ -1428,7 +1564,7 @@ void main() {
         minimax(const {'minimaxOperation': 3, 'dontShrinkEdges': 1}),
       ]);
       final lead = kept.preSteps.single.lead! as PaperEdgeEffect;
-      expect(lead.blurs.single.edge, BlurEdge.replicate);
+      expect((lead.made.single as WayBlur).edge, BlurEdge.replicate);
       expect(kept.past(drawn), drawn.inflate(6));
       expect(
         kept.past(const ui.Rect.fromLTRB(0, 0, 10, 10)),

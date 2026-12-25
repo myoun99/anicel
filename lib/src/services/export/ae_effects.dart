@@ -138,6 +138,8 @@ AeEffect? aeEffectOf(
     EffectKind.unmult => kin.unmult(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.fastBoxBlur => kin.fastBoxBlur(),
+    EffectKind.channelBlur => kin.channelBlur(),
+    EffectKind.unsharpMask => kin.unsharpMask(),
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
     EffectKind.cameraLensBlur => kin.cameraLensBlur(),
@@ -563,6 +565,21 @@ class _AeKin {
     '0003': _menu('blurDimensions'),
     '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
+
+  AeEffect channelBlur() => _ae('ADBE Channel Blur', {
+    '0001': _same('redBlurriness'),
+    '0002': _same('greenBlurriness'),
+    '0003': _same('blueBlurriness'),
+    '0004': _same('alphaBlurriness'),
+    '0005': _repeatEdgePixels(),
+    '0006': _menu('blurDimensions'),
+  }, nearer: _edgeNearer());
+
+  AeEffect unsharpMask() => _ae('ADBE Unsharp Mask2', {
+    '0001': _same('unsharpAmount'),
+    '0002': _same('unsharpRadius'),
+    '0003': _byte('unsharpThreshold'),
+  });
 
   AeEffect findEdges() => _ae('ADBE Find Edges', {
     '0001': _flag('invertEdges'),

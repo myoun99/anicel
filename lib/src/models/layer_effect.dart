@@ -2702,6 +2702,108 @@ enum EffectKind {
     category: EffectCategory.blurAndSharpen,
   ),
 
+  /// Channel Blur: the red, the green, the blue and the alpha each blurred
+  /// by a blurriness of its own (`_channelBlurPart`) — as far as the other
+  /// blurs' here. Its names, ranges and first values are AE's.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」 — of its sixth bundle, with Unsharp Mask.
+  channelBlur(
+    'channelBlur',
+    label: 'Channel Blur',
+    parameters: [
+      EffectParameterSpec(
+        id: 'redBlurriness',
+        label: 'Red Blurriness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'greenBlurriness',
+        label: 'Green Blurriness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'blueBlurriness',
+        label: 'Blue Blurriness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'alphaBlurriness',
+        label: 'Alpha Blurriness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      _blurDimensionsSpec,
+      blurEdgeSpec,
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
+  /// Unsharp Mask: every colour carried on, away from what the picture
+  /// blurred is there, by its Amount of what the two are apart
+  /// (`PaintedApart`). Its names and ranges are AE's, but its Amount ends at
+  /// 0, where AE's goes on under it to no other picture; its Threshold is of
+  /// 255, as AE shows its. Its Radius is as far as its blur goes, as every
+  /// blur's here is — and so 3 as it is added, a Gaussian whose sigma is a
+  /// pixel: of 1 the blur hardly reads the pixels beside.
+  unsharpMask(
+    'unsharpMask',
+    label: 'Unsharp Mask',
+    parameters: [
+      EffectParameterSpec(
+        id: 'unsharpAmount',
+        label: 'Amount',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 500,
+      ),
+      EffectParameterSpec(
+        id: 'unsharpRadius',
+        label: 'Radius',
+        defaultValue: 3,
+        minimum: 0.1,
+        maximum: 500,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: 'unsharpThreshold',
+        label: 'Threshold',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'unsharpAmount',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
+  ),
+
   /// AE's Sharpen: every pixel taken from the four beside it
   /// (`RoundLaw.sharpen`).
   ///
@@ -4102,6 +4204,7 @@ enum EffectKind {
     posterize || shiftChannels || threshold || unmult => true,
     blackAndWhite || photoFilter || vibrance => true,
     blur || directionalBlur || radialBlur || fastBoxBlur => true,
+    channelBlur || unsharpMask => true,
     cameraLensBlur || sharpen || colorEmboss || emboss || findEdges => true,
     minimax || mosaic || motionTile => true,
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
@@ -4133,6 +4236,7 @@ enum EffectKind {
     posterize || shiftChannels || threshold => false,
     blackAndWhite || photoFilter || vibrance => false,
     blur || directionalBlur || radialBlur || fastBoxBlur => false,
+    channelBlur || unsharpMask => false,
     sharpen || colorEmboss || emboss || findEdges => false,
     minimax || mosaic || motionTile => false,
     cornerPin || magnify || mirror || offset || polarCoordinates => false,

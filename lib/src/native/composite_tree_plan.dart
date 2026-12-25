@@ -35,6 +35,7 @@ import '../services/composite_effect_paint.dart'
         KeyRun,
         MosaicEffect,
         MovedEffect,
+        PaintedApart,
         PaintedBand,
         PaintedBright,
         PaintedByPixel,
@@ -54,6 +55,7 @@ import '../services/composite_effect_paint.dart'
         PaintedRound,
         PaintedShift,
         PaintedTables,
+        PaintedTaken,
         PaintedUnmult,
         PaintedWipe,
         PaperEdgeEffect,
@@ -1308,6 +1310,13 @@ class _TreePlan {
       [choke.low, choke.high, 0],
       back: 1,
     ),
+    PaintedApart(:final words) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.apart, words, back: 1),
+    PaintedTaken(:final colours, :final onThePaper) => (chain) =>
+        plan.chainLays(chain, GpuLaysLaw.taken, [
+          colours,
+          ...onThePaper ? _paperWords : _everywhere,
+        ], back: 1),
     PaintedMatteAlone(:final matte) => (chain) {
       final (law, words) = _lawOf(matte, alone: true);
       plan.chainColour(chain, law, words);
@@ -1399,6 +1408,14 @@ class _TreePlan {
     final (left, top, right, bottom) = _pixelsOf(paperOnWholePixels(paper));
     return [left, top, right, bottom];
   }
+
+  /// A rectangle that holds every pixel, as [_paperWords] says one.
+  static const _everywhere = [
+    -0x80000000,
+    -0x80000000,
+    0x7fffffff,
+    0x7fffffff,
+  ];
 
   /// [blur] on [chain] — the Gaussian itself over the whole pixels each way
   /// reaches, its boxes, or the most or the least of its square — reading
@@ -1496,8 +1513,12 @@ class _TreePlan {
         ),
       ],
     },
-    PaperEdgeEffect(:final blurs) => [
-      for (final blur in blurs) (chain) => _onThePaper(chain, blur, picture),
+    PaperEdgeEffect(:final made) => [
+      for (final each in made)
+        if (each is WayBlur)
+          (chain) => _onThePaper(chain, each, picture)
+        else
+          _paintedOp(each, reads: picture, puts: picture),
     ],
     MosaicEffect(:final across, :final down, :final sharp) => [
       (chain) => plan.chainMosaic(

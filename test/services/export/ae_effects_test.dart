@@ -536,6 +536,29 @@ void main() {
     );
   });
 
+  test('a Channel Blur and an Unsharp Mask take the values as they are, a '
+      'threshold a share of the whole there', () {
+    expect(
+      all(EffectKind.channelBlur, {
+        'redBlurriness': 1,
+        'greenBlurriness': 2.5,
+        'blueBlurriness': 3,
+        'alphaBlurriness': 4,
+        'blurDimensions': 2,
+        'repeatEdgePixels': 1,
+      }, 'ADBE Channel Blur'),
+      [1, 2.5, 3, 4, 1, 3],
+    );
+    expect(
+      all(EffectKind.unsharpMask, {
+        'unsharpAmount': 150,
+        'unsharpRadius': 2.5,
+        'unsharpThreshold': 51,
+      }, 'ADBE Unsharp Mask2'),
+      [150, 2.5, 0.2],
+    );
+  });
+
   // 🗣️I-226-Q4 A: AE has but Repeat Edge Pixels — Black off, the rest
   // on, Reflect and Wrap Around as the nearest it has.
   test('a blur\'s Border Type is AE\'s Repeat Edge Pixels, off for Black '
@@ -544,6 +567,7 @@ void main() {
       (EffectKind.blur, '0004'),
       (EffectKind.cameraLensBlur, '0021'),
       (EffectKind.fastBoxBlur, '0004'),
+      (EffectKind.channelBlur, '0005'),
     ]) {
       final ae = [
         for (var word = 0; word < 4; word++)

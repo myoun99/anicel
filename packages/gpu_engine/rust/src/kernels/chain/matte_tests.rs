@@ -19,9 +19,12 @@ fn ink(x: i32, y: i32) -> u32 {
     rgba((x & 255) as u32, (y & 255) as u32, 77, ALPHAS[(x * 3 + y).rem_euclid(4) as usize])
 }
 
+/// What a cast here is of: red, green and blue all told apart.
+const CASTS: u32 = 200 | 90 << 8 | 30 << 16;
+
 /// Casts `right` of what it reads, `share` of its alpha.
 fn cast(share: u32, right: i32) -> Op<'static> {
-    Op::Colour(Colour::Cast(cast_words([0xffffff, share, right as u32, 0]).expect("a cast")))
+    Op::Colour(Colour::Cast(cast_words([CASTS, share, right as u32, 0]).expect("a cast")))
 }
 
 fn matte(low: u32, high: u32, cuts: u32) -> Op<'static> {
@@ -57,24 +60,24 @@ fn a_matte_is_as_opaque_as_its_blur_lies_between_two_levels() {
     }
 }
 
-/// Past what is drawn the matte is black, whatever colour lies under a
-/// clear pixel; and it is the blurred picture's alone: what the pixel shows
-/// of itself says nothing.
+/// Past what is drawn the matte has the colour that falls there, whatever
+/// lies under a clear pixel; and how much shows is the blurred picture's
+/// alone: what the pixel shows of itself says nothing.
 #[test]
-fn a_matte_past_what_is_drawn_is_black() {
+fn a_matte_past_what_is_drawn_has_the_colour_that_falls_there() {
     let ops = [cast(WHOLE, 1), choke(0, 255)];
     let out = held(&chained(tiles(ink), &ops).expect("chain"));
-    let mut black = 0;
+    let mut fallen = 0;
     for (at, (x, y)) in pixels().enumerate() {
         // What falls here is the pixel's to the left; none does past the grid.
         let alpha = if x == -128 { 0 } else { ALPHAS[((x - 1) * 3 + y).rem_euclid(4) as usize] };
         let shows = ink(x, y) >> 24 > 0;
-        let colour = if shows { ink(x, y) & 0xffffff } else { 0 };
+        let colour = if shows { ink(x, y) & 0xffffff } else { CASTS };
         let want = if alpha == 0 { 0 } else { colour | alpha << 24 };
         assert_eq!(out[at], want, "({x}, {y})");
-        black += usize::from(!shows && alpha > 0);
+        fallen += usize::from(!shows && alpha > 0);
     }
-    assert!(black > 384 * 256 / 5, "⛔premise: {black} clear pixels it falls on");
+    assert!(fallen > 384 * 256 / 5, "⛔premise: {fallen} clear pixels it falls on");
 }
 
 /// It reads the blur unrounded (I-226-Q1 「fx 사이 16bit 이상」): 64 of the

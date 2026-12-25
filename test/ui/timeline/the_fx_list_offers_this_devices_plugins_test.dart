@@ -297,6 +297,8 @@ void main() {
           'add-effect-radialBlur',
           'add-effect-cameraLensBlur',
           'add-effect-fastBoxBlur',
+          'add-effect-channelBlur',
+          'add-effect-unsharpMask',
           'add-effect-sharpen',
         ],
         'fx-category-channel': [

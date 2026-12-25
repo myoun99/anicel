@@ -133,12 +133,15 @@ void main() {
     });
   }
 
-  test('what is left keeps its colour, and what it grows is black', () async {
+  // ↩️What it grew was black, as After Effects has it, till 2026-12-26 (card
+  // effects-made-our-own-way).
+  test('what is left keeps its colour, and what it grows is of the ink it '
+      'grows from', () async {
     final shrunk = await choked(5);
     expect(shrunk(40, 32), [...ink, 255]);
     final grown = await choked(-20);
     expect(grown(63, 32), [...ink, 255]);
-    expect(grown(66, 32), [0, 0, 0, 255]);
+    expect(grown(66, 32), [...ink, 255]);
     expect(grown(100, 96), [...ink, 255], reason: 'the half of it, whole');
   });
 
@@ -159,7 +162,7 @@ void main() {
       List<int> past(int far) =>
           at(x - (dx.sign * far).toInt(), y - (dy.sign * far).toInt());
       expect(past(0), [...ink, 255], reason: 'its last pixel');
-      expect(past(5), [0, 0, 0, 255], reason: 'grown, ($dx, $dy)');
+      expect(past(5), [...ink, 255], reason: 'grown, ($dx, $dy)');
       expect(past(10), [0, 0, 0, 0], reason: 'and no more, ($dx, $dy)');
     }
   });

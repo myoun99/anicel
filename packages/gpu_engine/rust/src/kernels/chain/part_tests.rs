@@ -220,6 +220,14 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
             decal(near),
             Op::Laid { lays: Lays::Glow(GLOW), against: back(2) },
         ]),
+        ("an unsharp mask's".into(), vec![
+            decal(near),
+            Op::Laid { lays: Lays::Apart([3, 9000, 700]), against: back(1) },
+        ]),
+        ("a channel blur's".into(), vec![
+            decal(near),
+            Op::Laid { lays: Lays::Taken([5, -70i32 as u32, 9, 170, 201]), against: back(1) },
+        ]),
     ];
     for edge in EDGES {
         chains.push((format!("a Gaussian on the paper, {edge:?}"), vec![on_the_paper(near, edge)]));

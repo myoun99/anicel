@@ -1339,43 +1339,57 @@ void main() {
   // is no part of the edge it repeats. The walk's camera shows the paper
   // alone, and blurs nearly as near the edge whatever it reads past it, so
   // the engine is held to the law by itself.
-  test('a Gaussian repeating the paper\'s edge puts nothing on the '
-      'pasteboard, nor reads it', () {
-    const paper = ui.Rect.fromLTWH(0, 0, 128, 128);
-    List<CompositeNode<CutFrameCompositeLayer>> nodes(
-      List<ResolvedLayerEffect> effects,
-    ) => [
-      row(1, effects: effects),
-      CompositeGroup(
-        children: [
-          row(2, columns: [0], placement: moved(140, 0)),
-        ],
-        opacity: 1,
-        blendMode: LayerBlendMode.normal,
-        effects: effects,
-      ),
-    ];
-    int inkPast(Uint8List pixels, int x) {
-      var ink = 0;
-      for (var at = 0; at < pixels.length; at += 4) {
-        if ((at ~/ 4) % canvas.width >= x && pixels[at + 3] > 0) {
-          ink += 1;
+  // A Channel Blur's colours, each taken from a blur of its own, stay on it
+  // too — and off, past the paper what it was handed goes on.
+  for (final (name, blur) in [
+    ('Gaussian', ({required bool repeats}) => gaussian(10, repeats: repeats)),
+    (
+      'Channel Blur',
+      ({required bool repeats}) => fx(EffectKind.channelBlur, {
+        'greenBlurriness': 10,
+        'repeatEdgePixels': repeats ? 1 : 0,
+      }),
+    ),
+  ]) {
+    test('a $name repeating the paper\'s edge puts nothing on the '
+        'pasteboard, nor reads it', () {
+      const paper = ui.Rect.fromLTWH(0, 0, 128, 128);
+      List<CompositeNode<CutFrameCompositeLayer>> nodes(
+        List<ResolvedLayerEffect> effects,
+      ) => [
+        row(1, effects: effects),
+        CompositeGroup(
+          children: [
+            row(2, columns: [0], placement: moved(140, 0)),
+          ],
+          opacity: 1,
+          blendMode: LayerBlendMode.normal,
+          effects: effects,
+        ),
+      ];
+      int inkPast(List<ResolvedLayerEffect> effects, int x) {
+        final pixels = laid(nodes(effects), clear, paper: paper);
+        var ink = 0;
+        for (var at = 0; at < pixels.length; at += 4) {
+          if ((at ~/ 4) % canvas.width >= x && pixels[at + 3] > 0) {
+            ink += 1;
+          }
         }
+        return ink;
       }
-      return ink;
-    }
 
-    final edge = [gaussian(10, repeats: true)];
-    final repeating = laid(nodes(edge), clear, paper: paper);
-    expect(inkPast(laid(nodes(const []), clear, paper: paper), 128), isNot(0));
-    expect(inkPast(repeating, 0), isNot(0));
-    expect(inkPast(repeating, 128), 0);
-    expect(
-      laid([row(1, columns: [-1, 0, 1], effects: edge)], clear),
-      laid([row(1, effects: edge)], clear),
-      reason: 'the ink left of the paper is no part of its edge',
-    );
-  });
+      final edge = [blur(repeats: true)];
+      expect(inkPast(const [], 128), isNot(0));
+      expect(inkPast([blur(repeats: false)], 128), isNot(0));
+      expect(inkPast(edge, 0), isNot(0));
+      expect(inkPast(edge, 128), 0);
+      expect(
+        laid([row(1, columns: [-1, 0, 1], effects: edge)], clear),
+        laid([row(1, effects: edge)], clear),
+        reason: 'the ink left of the paper is no part of its edge',
+      );
+    });
+  }
 
   // 🚨A CEL NUMBER (cel-number-on-the-engine-letters): the walk lays the
   // app's plate of the letters (`celNumberPlate`), the engine its own
