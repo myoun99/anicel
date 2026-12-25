@@ -23,7 +23,7 @@
 - **A window's number is edited in its own box** — Pressing a number box used to open the number pad. Now you type in it, select by dragging and delete, as in any text box. The pencil at the right of the box opens the pad. Tab takes you to the next number. The canvas and camera sizes, a new cut, the frame rate, a sound's "Offset" and the rest all work the same way.
 - **The camera's "Scale" is the size of its frame** — The number used to grow as you made the frame smaller. Now a smaller frame has a smaller number, as with the transform of any other layer. Files you made before open looking just as they did.
 - **A camera move that goes on is written in one line** — A move that continues through a key, such as "A→B T.U" and "B→C T.U", is written once, as "A→C T.U", on the timesheet, in the conte, on the timeline's camera row and in digital timesheets too. A pan that goes and comes back, and a rotation that turns the other way, are written as two, and the canvas says the same.
-- **Small buttons are easier to press** — In the pills on the canvas and the timeline, the playback bar and the page row, a press just above, below or between the buttons goes to the nearest one. They look the same size as before. Quick presses of + and − and of the page buttons, some of which were lost when the screen was slow, now all count.
+- **Quick presses in a row all count** — On a slow screen, pressing + and − or the page buttons quickly could lose a few of the presses. Now each one counts.
 - **"Fill Beyond Canvas" fills what nothing closes, too** — An area that nothing closed outside the canvas used to be refused with a notice. Now it is filled up to the pasteboard's edge.
 - **You are told what a paste had no place for** — When you copy several rows and paste them low down, or paste keys of a row this cut does not have, whatever has nowhere to go is left out. It used to happen without a word. Now you are told how many were not pasted.
 - **"Convert to linked cut" shows everything it changes** — It used to list only the drawings and effects that would change. Now the layer settings, such as blend mode and opacity, and the keys are listed in the window too, before you convert.
@@ -34,7 +34,8 @@
 
 ## Fixed
 
-- In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could a little after a save, while the sync app was reading the project file.
+- A drawing you move or copy while a save is running is no longer lost. If that save was writing the whole file anew, the drawing could be lost, and no save after it went through.
+- In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
 - The app now opens on Android devices with certain MediaTek chips too, such as the Galaxy Tab S10 Ultra. It used to close as soon as it started.
 - A picture copied from another project and pasted now stays as it is after you close that project. Once you had closed it and looked through many other pictures, the pasted one could look empty or fail to save.
