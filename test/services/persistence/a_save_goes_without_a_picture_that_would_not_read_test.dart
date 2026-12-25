@@ -342,8 +342,8 @@ void main() {
     expect(await opened(elsewhere, pasted), pixelsOf(ink(1)));
   }, skip: nothingIsHeldHere);
 
-  test('one whose file is gone, is no archive, or holds no picture where '
-      'the cel\'s was has nothing to carry over', () async {
+  test('one whose file is gone, or is no archive, has nothing to carry over '
+      '— and one torn there is carried as it lies, told torn', () async {
     await savedThenPastedOver();
     final noArchive = File('${directory.path}/none.anicel')
       ..writeAsStringSync('no archive');
@@ -357,13 +357,28 @@ void main() {
     for (final (index, last) in [
       '${directory.path}/gone.anicel',
       noArchive.path,
-      torn.path,
     ].indexed) {
       final to = '${directory.path}/to$index.anicel';
       await save(to, goingWithout: true, lastSavedIn: last);
       expect(await opened(to, pasted), isNull);
       expect(await opened(to, drawn), pixelsOf(ink(3)));
     }
+
+    // Card a-torn-picture-in-the-project-file-stops-every-save: whether
+    // its bytes come back is not this save's to say.
+    final to = '${directory.path}/of-torn.anicel';
+    await save(to, goingWithout: true, lastSavedIn: torn.path);
+    expect(await opened(to, drawn), pixelsOf(ink(3)));
+    await expectLater(
+      opened(to, pasted),
+      throwsA(
+        isA<CelUnreadableNow>().having(
+          (miss) => miss.why,
+          'why',
+          CelReadMiss.torn,
+        ),
+      ),
+    );
   });
 
   /// [drawn] saved in [path] and opened from it, its picture handed to the
