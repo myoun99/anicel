@@ -5,14 +5,23 @@
 On nous a dit vouloir se passer des barres de défilement à l'écran : un réglage permet maintenant de les masquer.
 
 - **Vous pouvez masquer les barres de défilement du canevas** — Désactivez « Barres de défilement du canevas » en bas de « Préférences » › « Affichage ». Elles disparaissent du canevas, de la visionneuse, de la feuille de temps, etc., et vous pouvez dessiner à leur place. Celles de la timeline et du conte restent affichées.
+  ![Activées](scrollbars-shown.png)
+  ![Désactivées](scrollbars-hidden.png)
 
 On nous a demandé un bouton de réduction sur chaque panneau : les panneaux ont maintenant un bouton qui les replie.
 
 - **Réduisez les panneaux à une seule ligne** — Les panneaux de gauche et de droite ont maintenant, eux aussi, le bouton « Réduire » de la timeline sur leur ligne d'onglets. Il ne laisse que les onglets ; appuyez sur un onglet de la ligne réduite pour rouvrir les panneaux. Ce que vous réduisez le reste au prochain démarrage.
+  ![Déplié](panel-open.png)
+  ![Le panneau du haut replié](panel-folded.png)
 
 On nous a dit que la courbe de pression avait sa place dans les réglages du pinceau et qu'elle était difficile à régler : nous avons revu son emplacement et son apparence.
 
-- **La courbe de pression se règle dans « Réglages de l'outil »** — Son bouton se trouvait à côté des barres de taille et d'opacité. Il est maintenant au bout des lignes « Taille » et « Opacité » des « Réglages de l'outil ». Ce qui est désactivé est estompé et se règle une fois activé. Le « Mode de fusion » se choisit aussi dans « Réglages de l'outil ».
+- **La courbe de pression se règle dans « Réglages de l'outil »** — Son bouton se trouvait à côté des barres de taille et d'opacité. Il est maintenant au bout des lignes « Taille » et « Opacité » des « Réglages de l'outil ». Ce qui est désactivé est estompé et se règle une fois activé. Le « Mode de fusion » se choisit aussi dans « Réglages de l'outil ». S'il n'apparaît pas pour un pinceau, activez son œil dans « Détails du pinceau ».
+  ![Le bouton au bout de la ligne « Taille »](pressure-curve.png)
+
+On nous a demandé de pouvoir placer ailleurs la barre de taille du pinceau : elle se pose maintenant où vous voulez.
+
+- **Placez la barre du pinceau où vous voulez** — Elle ne pouvait se trouver qu'au milieu du bord gauche du canevas ou dans le bandeau du haut. Faites-la maintenant glisser par les points à son extrémité, n'importe où le long des quatre bords du canevas ou à une place libre du bandeau du haut. Près du milieu d'un bord, elle s'y aligne. Pour la masquer, désactivez « Barre du pinceau » dans « Paramètres » › « Panneaux ».
 
 On nous a signalé des traits tremblants même sans stabilisateur : nous avons revu la lecture de la position du stylet.
 
@@ -25,10 +34,21 @@ On nous a dit que le trait suivait le stylet avec un léger retard : nous lui av
 ## Nouveau
 
 - **Lueur diffuse** — Fait briller les parties claires d'une image et les laisse rayonner autour d'elles. Ajoutez « Lueur diffuse » depuis le menu « Effets » › « Vidéo » › « Esthétiques ». Réglez à partir de quelle clarté elle apparaît (« Seuil »), jusqu'où elle s'étend (« Rayon ») et sa force (« Intensité »), ou teintez-la de deux couleurs avec « A et B ». Elle est faite pour correspondre à la Lueur diffuse d'After Effects et se transmet telle quelle à l'export avec le script AE.
+  ![Avant](glow-before.png)
+  ![Avec « Lueur diffuse »](glow.png)
 - **Près de 50 nouveaux effets** — « Minimax » et « Dilaté-érodé simple » épaississent ou affinent les traits ; « Volet linéaire », « Volet radial », « Volet en diaphragme en x » et « Store vénitien » effacent ou découvrent l'image peu à peu ; « Ombre portée », « Mosaïque », « Estampage » et « Bruit » arrivent aussi. « Gamme des dégradés », « Dégradé 4 couleurs », « Damier », « Grille » et « Cercle » dessinent des motifs, « Incrustation Luminance » détoure selon la luminosité et « Unmult » détache l'image d'un fond noir ou blanc. Corrigez les couleurs avec « Niveaux », « Exposition », « Balance des couleurs », « Trichrome », « Inversion », « Noir et blanc » et d'autres, et déformez l'image avec « Quatre coins », « Renflement », « Ondulation », « Onde progressive », « Coordonnées polaires », « Compensation optique » et d'autres. Les ondes d'« Ondulation » et d'« Onde progressive » avancent sans aucune clé. Ils sont dans le menu « Effets » › « Vidéo », rangés comme dans After Effects, et leurs valeurs se transmettent telles quelles à l'export avec le script AE.
+  ![Avant](effect-none.png)
+  ![Minimax](effect-minimax.png)
+  ![Ombre portée](effect-drop-shadow.png)
+  ![Onde progressive](effect-wave-warp.png)
+  ![Mosaïque](effect-mosaic.png)
+  ![Store vénitien](effect-venetian-blinds.png)
 - **Les dossiers arrivent en groupes** — Chaque dossier ouvert forme un groupe dans la fenêtre d'importation, et ses dessins, sons et feuilles de temps vont dans le plan dont le numéro figure dans le nom du dossier. Si ce plan n'existe pas, il est créé à la taille des cellulos. Pour chaque groupe, vous pouvez corriger le numéro du plan ou choisir plutôt un dossier du plan actuel, un nouveau projet ou les médias. Vous pouvez aussi créer un « Groupe vide » et y faire glisser des lignes. Sous Windows, macOS et Linux, plusieurs dossiers s'ouvrent à la fois.
+  ![Deux dossiers de plan ouverts](import-bundles.png)
 - **Les mouvements de caméra s'écrivent sur le canevas** — Entre deux clés, vous lisez maintenant « PAN », « T.U », etc., le long du trajet que suit le coin supérieur gauche de la caméra, celui où se trouve le nom de la clé. Une pointe de flèche marque chaque endroit où le trajet atteint une clé et montre dans quel sens il va. Les images exportées avec le travail de caméra portent les mêmes indications.
+  ![Une caméra qui va vers la droite](camera-path.png)
 - **« Incrustation » affiche le nom du plan et le temps par-dessus l'image** — Dépliez la ligne « Cut » du panneau Conte : « Incrustation » est tout en bas. Activez son fx et trois lignes apparaissent en haut à droite de l'image : le nom du plan avec le numéro de la case du conte, le temps dans le plan et le temps dans tout le film. Elles figurent aussi dans la lecture et dans l'export vidéo. Sur le canevas, vous pouvez faire glisser le tout, changer la taille, « Couleur du texte » et « Couleur de la boîte », et poser des clés.
+  ![Les trois lignes en haut à droite](burn-in.png)
 
 ## Améliorations
 
@@ -43,10 +63,17 @@ On nous a dit que le trait suivait le stylet avec un léger retard : nous lui av
 - **« Remplir au-delà du canevas » remplit aussi ce que rien ne ferme** — Avant, une zone que rien ne fermait hors du canevas était refusée avec un message. Maintenant, elle est remplie jusqu'au bord du fond qui entoure le canevas.
 - **Ce qui n'a pas trouvé de place au collage est signalé** — Si vous copiez plusieurs lignes et les collez trop bas, ou si vous collez des clés d'une ligne que ce plan n'a pas, ce qui n'a pas de place est laissé de côté. Avant, rien ne le disait. Maintenant, l'application indique combien d'éléments n'ont pas été collés.
 - **« Convertir en plan lié » montre tout ce qui change** — Avant, seuls les dessins et les effets remplacés étaient listés. Maintenant, les réglages de calque, comme le mode de fusion et l'opacité, et les clés figurent aussi dans la fenêtre, avant la conversion.
+- **Vous pouvez enregistrer même si un dessin est illisible** — Un seul dessin endommagé ou illisible bloquait tout l'enregistrement. L'application indique maintenant de quel dessin il s'agit, et vous choisissez de le relire, d'enregistrer sans lui ou d'annuler. Un dessin laissé de côté est réessayé au prochain enregistrement. La sauvegarde auto le laisse de côté et vous prévient ensuite.
 - **Le panneau Conte est plus léger dans les œuvres aux nombreux plans** — Avec un très grand nombre de plans, l'écran se figeait un instant quand vous supprimiez des plans, annuliez ou zoomiez. Seules les cases visibles sont maintenant préparées, et il se fige moins. L'image s'arrête aussi moins pendant la lecture du conte d'une très longue œuvre.
 - **Sélectionnez une plage sur la ligne « ACTION » du panneau Conte** — Supprimez, copiez ou coupez d'un coup les textes de plusieurs cases, et collez-les sur d'autres. Faites glisser les textes sélectionnés pour les échanger avec ceux d'autres cases. Les dessins et la durée des cases ne changent pas.
+- **Les dessins des lignes désactivées figurent aussi dans la liste** — Dans l'onglet « Cellulos · Feuille de temps » de la fenêtre d'export, il fallait activer une ligne pour voir ses dessins. Ils sont maintenant là dès le départ, désactivés : vous voyez ce que contient une ligne avant de l'activer, et vous pouvez n'activer qu'un seul dessin.
+- **Déplacez un panneau par son bouton** — Il fallait saisir la fine bande au-dessus du bouton. Faites maintenant glisser directement un bouton d'une bande latérale ou l'onglet d'un panneau. Si vous relâchez à l'intérieur du bouton, il est pressé, comme avant.
+- **Les boutons activés se voient d'un coup d'œil** — Seule la couleur de l'icône changeait. Dans les bandes de gauche et de droite et le bandeau du haut, un bouton activé est maintenant un cercle rempli de la couleur d'accentuation.
+- **Les barres à quelques valeurs sont plus simples** — Les barres qui n'offrent que peu de valeurs, comme « Déplier » et « Colmatage » du « Remplissage », n'ont plus les boutons ＋ － ni le crayon. Faites glisser la barre ou tournez la molette de la souris.
 - **Le bouton Nouveau calque demande le type** — Il créait aussitôt un calque d'animation, et les autres types se trouvaient derrière la flèche à côté. Il ouvre maintenant la liste des calques à ajouter, et la flèche a disparu. Le raccourci en crée toujours un aussitôt.
+  ![La liste qui s'ouvre](add-layer.png)
 - **Les boutons de lecture se placent en colonne, à gauche du panneau** — Ils partageaient la ligne de boutons en haut de la timeline et du panneau Conte, et sur un écran étroit on ne voyait que quelques-uns des autres boutons. Ils sont maintenant au bord gauche, et la ligne du haut laisse voir davantage de boutons. La vitesse de lecture et « Afficher en feuille d'exposition » se trouvent sur la ligne d'onglets du bas, à gauche de « Réduire ».
+  ![Le bord gauche de la timeline](playback-buttons.png)
 - **Griffonner n'écrit que dans le champ en cours de saisie (iPad)** — Une écriture manuscrite était recherchée à chaque contact de l'Apple Pencil, même sur le canevas et les boutons. Maintenant, touchez un champ pour l'ouvrir, puis écrivez-y à la main.
 
 ## Corrections
@@ -54,10 +81,13 @@ On nous a dit que le trait suivait le stylet avec un léger retard : nous lui av
 - Un dessin déplacé ou copié pendant un enregistrement n'est plus perdu. Si le fichier entier était en train d'être réécrit, le dessin pouvait être perdu et plus aucun enregistrement n'aboutissait.
 - L'écran ne se fige plus avec un projet placé dans un dossier synchronisé. Il pouvait se figer deux à cinq secondes quand vous dessiniez ou feuilletiez les images, au début d'un enregistrement ou un peu après, pendant que l'application de synchronisation lisait le fichier du projet.
 - Changer un réglage, un pinceau ou un panneau n'attend plus le disque. Avec un disque lent, l'écran pouvait se figer un instant.
+- Avec la sauvegarde auto, la fenêtre qui demande où enregistrer un projet jamais enregistré n'apparaît plus entre deux traits qui se suivent. Elle s'interposait, et le trait suivant n'était pas dessiné.
 - Un dessin copié d'un autre projet et collé reste tel quel après la fermeture de ce projet. Une fois celui-ci fermé et beaucoup d'autres dessins affichés, le dessin collé pouvait paraître vide ou ne pas s'enregistrer.
 - Des dessins de tailles différentes importés avec une feuille de temps vont tous dans leurs cellulos. Seuls ceux de la première taille y allaient ; les autres restaient sur des lignes à part.
+- Quand un fichier disparu est de retour, « Actualiser depuis le fichier » le retire des fichiers multimédias introuvables. Il y restait jusqu'à la réouverture du projet.
 - Sous Windows, les raccourcis fonctionnent toujours quand vous changez la langue du clavier. Un raccourci défini sur une touche qui varie selon la langue, comme « = » et « ^ », pouvait ne plus répondre après le changement.
 - Sous Windows, quand le périphérique graphique s'arrête et que vous appuyez sur « Enregistrer et redémarrer », l'application relancée s'affiche au premier plan. Elle restait cachée derrière les autres fenêtres, comme si elle s'était fermée.
+- Sous Windows, un trait tracé pendant que l'application se fige un instant garde sa forme. Il pouvait ressortir redressé ou emmêlé.
 - Un projet dont un plug-in d'effet ne termine jamais son calcul s'ouvre sans long blocage. L'application se figeait environ une seconde pour chaque image portant cet effet.
 - Quand vous utilisez « Convertir en plan lié » sur des plans faits séparément, les clés de transformation, de caméra et d'effet de même nom prennent la même valeur. Chaque plan gardait la sienne, et modifier l'une changeait soudain l'autre.
 - Sur iPhone et iPad, une courbe tracée vite au doigt est ronde dès son début. Elle commençait par une ligne droite.
@@ -66,6 +96,7 @@ On nous a dit que le trait suivait le stylet avec un léger retard : nous lui av
 - Quand vous supprimez tous les plans qui ont un conte, un nouveau conte commence avec son nom par défaut et visible. Il reprenait le nom du conte supprimé, et restait masqué si celui-ci l'était.
 - Sur un appareil Android dont la première langue est le chinois traditionnel et qui a une deuxième langue, l'application démarre en chinois traditionnel. Elle démarrait dans la deuxième langue.
 - Dans la fenêtre d'importation, vous pouvez faire glisser la limite entre la liste et l'image pour changer la largeur de la liste. Cette limite ne pouvait pas être saisie.
+- Quand vous faites glisser l'onglet d'un panneau vers la partie vide de la rangée d'onglets, le repère montre l'endroit où il se posera : au bout. Il s'affichait au début, alors que l'onglet se posait au bout.
 - Avec un téléphone tenu à la verticale et la « Taille de l'interface » à 100 %, tous les onglets des Préférences sont visibles. Le dernier dépassait le bord droit de la fenêtre et ne pouvait pas être ouvert au doigt. Le résultat d'un export, dont on ne voyait qu'une lettre, se lit maintenant en entier.
 - Avec un téléphone tenu à la verticale, l'aperçu se place en haut dans la fenêtre d'importation et dans « Ajuster le papier », et la liste et les réglages occupent toute la largeur en dessous. Placés à côté de l'aperçu, ils étaient trop étroits.
 - Quand vous copiez la ligne de la caméra avec d'autres lignes et collez depuis la ligne de transition du panneau Conte, les clés de caméra vont maintenant au bon endroit du plan. À partir du deuxième plan, elles se retrouvaient après la fin du plan.
@@ -74,4 +105,6 @@ On nous a dit que le trait suivait le stylet avec un léger retard : nous lui av
 - Quand un écran étroit fait apparaître une barre de défilement sur la ligne de boutons de la timeline ou du panneau Conte, les boutons répondent sur toute leur hauteur. La barre en couvrait le bas, et celle de droite déplaçait la ligne dans le mauvais sens.
 - La fenêtre d'export s'ouvre toujours sur la plage entière et le nom du plan ou du projet. La plage réduite avec « Entrée » et « Sortie » et le nom de fichier saisi restaient pour l'export suivant, même dans un autre projet.
 - Sur Android, la durée et la cadence d'une vidéo sont lues correctement. Une vidéo pouvait finir par une image vide de trop, et une cadence de 23,976 ou 29,97 i/s être lue comme 24 ou 30.
+- Une vidéo dont les images ne sont pas espacées régulièrement, comme un enregistrement d'écran, est maintenant importée en entier. Des images manquaient, ou la fin était coupée.
+- Quand le son d'une vidéo commence après ses images, il s'entend maintenant au bon moment. Il s'entendait d'autant trop tôt.
 - Un export va jusqu'au bout même si une image n'a pas pu être dessinée. Il s'arrêtait là dès que la carte graphique échouait sur une seule image. Vous choisissez maintenant de la redessiner ou de continuer sans elle, et les plans et images laissés de côté sont indiqués à la fin.

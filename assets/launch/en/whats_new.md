@@ -5,14 +5,23 @@
 We heard that you would like the on-screen scroll bars gone, and made a setting that hides them.
 
 - **You can hide the canvas's scroll bars** — Turn off "Canvas scroll bars" at the bottom of "Preferences" › "Display". The scroll bars go from the canvas, the viewer, the timesheet and the like, and you can draw where they were. Those of the timeline and the conte stay.
+  ![On](scrollbars-shown.png)
+  ![Off](scrollbars-hidden.png)
 
 We heard that every panel should have a minimize button of its own, and gave the panels one that folds them.
 
 - **Fold panels to a single line** — The panels on the left and right now have the timeline's "Collapse" button on their tab row too. Press it and only the tabs stay; press a tab on the folded line to open the panels again. What you fold stays folded the next time you start the app.
+  ![Open](panel-open.png)
+  ![The upper panel folded](panel-folded.png)
 
 We heard that the pressure curve belongs with the brush's settings and was hard to set, and changed where it is and how it looks.
 
-- **Set the pressure curve in "Tool settings"** — Its button used to stand beside the size and opacity bars. It is now at the end of the "Size" and "Opacity" rows in "Tool settings". What is off is dimmed, and can be adjusted once you turn it on. "Blend mode" can be chosen in "Tool settings" too.
+- **Set the pressure curve in "Tool settings"** — Its button used to stand beside the size and opacity bars. It is now at the end of the "Size" and "Opacity" rows in "Tool settings". What is off is dimmed, and can be adjusted once you turn it on. "Blend mode" can be chosen in "Tool settings" too. If a brush does not show it, turn on its eye in "Brush Details".
+  ![The button at the end of the "Size" row, pressed](pressure-curve.png)
+
+We heard that you would like the brush's size bar in other places too, and made it stand where you put it.
+
+- **Put the brush bar where you want it** — It used to stand only at the middle of the canvas's left side or on the top strip. Now drag it by the dots at its end to anywhere along the four sides of the canvas, or to a free spot on the top strip. Near the middle of a side it snaps to the middle. To hide it, turn off "Brush bar" in "Settings" › "Panels".
 
 We heard that strokes look shaky even with the stabilizer off, and changed how the pen's position is read.
 
@@ -25,10 +34,21 @@ We heard that the line trails the pen a little, and made a new way for it to rea
 ## New
 
 - **Glow** — Makes the bright parts of a picture shine and spread into what is around them. Add "Glow" from the "Effects" menu › "Video" › "Stylize". Set how bright a part has to be to shine ("Glow Threshold"), how far it spreads ("Glow Radius") and how strong it is ("Glow Intensity"), or tint it in two colors with "A & B Colors". It is made to match the Glow in After Effects, and carries over as it is when you export with the AE script.
+  ![Before](glow-before.png)
+  ![With "Glow"](glow.png)
 - **Nearly 50 new effects** — "Minimax" and "Simple Choker" thicken or thin lines; "Linear Wipe", "Radial Wipe", "Iris Wipe" and "Venetian Blinds" wipe a picture away or in, little by little; and "Drop Shadow", "Mosaic", "Emboss" and "Noise" are here too. "Gradient Ramp", "4-Color Gradient", "Checkerboard", "Grid" and "Circle" draw patterns, "Luma Key" keys by brightness, and "Unmult" lifts a picture off black or white. Correct colors with "Levels", "Exposure", "Color Balance", "Tritone", "Invert", "Black & White" and more, and bend the picture with "Corner Pin", "Bulge", "Ripple", "Wave Warp", "Polar Coordinates", "Optics Compensation" and more. The waves of "Ripple" and "Wave Warp" move without any keys. They are in the "Effects" menu › "Video", grouped as in After Effects, and their values carry over as they are when you export with the AE script.
+  ![Before](effect-none.png)
+  ![Minimax](effect-minimax.png)
+  ![Drop Shadow](effect-drop-shadow.png)
+  ![Wave Warp](effect-wave-warp.png)
+  ![Mosaic](effect-mosaic.png)
+  ![Venetian Blinds](effect-venetian-blinds.png)
 - **Folders come in as bundles** — Each folder you open stands in the import window as one bundle, and the pictures, sounds and timesheets in it go into the cut whose number is in the folder's name. If there is no such cut, one is made at the size of the cels. For each bundle you can correct the cut number, or send it to a folder in the current cut, a new project or the media pool instead. You can also make an "Empty bundle" and drag rows into it. On Windows, macOS and Linux you can open several folders at once.
+  ![Two cut folders, opened](import-bundles.png)
 - **The camera's moves are written on the canvas** — Between every two keys you now read "PAN", "T.U" and the like, along the path the top left corner of the camera takes, the corner a key's name stands at. An arrowhead stands wherever the path reaches a key, so you can see which way it goes. Pictures you export with the camera work show the same.
+  ![A camera going right](camera-path.png)
 - **"Burn-In" prints the cut's name and the time over the picture** — Open the "Cut" row in the Conte panel and "Burn-In" is at the bottom. Turn on its fx and three lines appear at the top right of the picture: the cut's name with its conte panel's number, the time in the cut, and the time in the whole film. They are in playback and in video export too. On the canvas you can drag all three together, change their size, "Text Colour" and "Box Colour", and set keys.
+  ![The three lines at the top right](burn-in.png)
 
 ## Improved
 
@@ -43,10 +63,17 @@ We heard that the line trails the pen a little, and made a new way for it to rea
 - **"Fill Beyond Canvas" fills what nothing closes, too** — An area that nothing closed outside the canvas used to be refused with a notice. Now it is filled up to the pasteboard's edge.
 - **You are told what a paste had no place for** — When you copy several rows and paste them low down, or paste keys of a row this cut does not have, whatever has nowhere to go is left out. It used to happen without a word. Now you are told how many were not pasted.
 - **"Convert to linked cut" shows everything it changes** — It used to list only the drawings and effects that would change. Now the layer settings, such as blend mode and opacity, and the keys are listed in the window too, before you convert.
+- **You can save even when a picture cannot be read** — A single damaged or unreadable picture used to stop the whole save. Now you are told which picture it is, and choose whether to read it again, save without it, or cancel. A picture left out is tried again at the next save. Autosave leaves it out and tells you afterwards.
 - **The Conte panel is lighter in works with many cuts** — With a great many cuts, the screen used to stall for a moment when you deleted cuts, undid that or zoomed. Now only the panels in sight are prepared, so it stalls less. The picture also stops less while the conte of a very long work plays.
 - **Select a range on the conte panel's "ACTION" row** — Delete, copy or cut the words of several cells at once, and paste them on others. Drag the words you selected to swap them with those of other cells. The cells' pictures and lengths stay as they are.
+- **Drawings of rows that are off are listed too** — In the export window's "Cels · Timesheet" tab, a row that was off showed its drawings only once you had turned it on. They are now there from the start, turned off, so you can see what a row holds before turning it on, or turn on a single drawing.
+- **Drag a panel by its button** — You used to have to catch the thin band above the button. Now drag a button on a side strip, or a panel's tab, just as it is. Let go inside the button and it is pressed, as before.
+- **Buttons that are on stand out** — Only the icon's color used to change. On the left, right and top strips, a button that is on is now a circle filled with the accent color.
+- **Bars with only a few values are simpler** — Bars with few values to choose from, such as "Expand" and "Gap Close" of "Fill", no longer have the ＋ － buttons and the pencil. Drag the bar or turn the mouse wheel.
 - **The New Layer button asks which kind** — Pressing it used to make an animation layer at once, and the other kinds were behind the arrow beside it. It now opens a list of the layers you can add, and the arrow is gone. The shortcut still makes one at once.
+  ![The list it opens](add-layer.png)
 - **The playback buttons stand down the left of the panel** — They used to share the top row of the timeline and the Conte panel, and on a narrow screen only a few of the other buttons were in view. They are now at the left edge, and the top row shows more of the others. The playback speed and "Show X-sheet" are on the tab row at the bottom, to the left of "Collapse".
+  ![The left end of the timeline](playback-buttons.png)
 - **Scribble writes only in the box you are typing in (iPad)** — It used to look for handwriting each time Apple Pencil touched the canvas or a button too. Now tap a box to open it, then write in it by hand.
 
 ## Fixed
@@ -54,10 +81,13 @@ We heard that the line trails the pen a little, and made a new way for it to rea
 - A drawing you move or copy while a save is running is no longer lost. If that save was writing the whole file anew, the drawing could be lost, and no save after it went through.
 - In a project kept in a synced folder, the screen no longer stops for two to five seconds as you draw or flip through frames. It could as a save began, and a little after one, while the sync app was reading the project file.
 - Changing a setting, a brush or a panel no longer waits for the disk. On a slow disk, the screen could stop for a moment.
+- With autosave on, the window that asks where to save a project you have not saved yet no longer comes up between one stroke and the next. It used to get in the way, and the next stroke was not drawn.
 - A picture copied from another project and pasted now stays as it is after you close that project. Once you had closed it and looked through many other pictures, the pasted one could look empty or fail to save.
 - Pictures of different sizes brought in with a timesheet now all go into their own cels on it. Only those of the first size did, and the rest stood on rows of their own.
+- Once a file that had gone missing is back, "Refresh from file" takes it off the media files not found. It used to stay listed there until you opened the project again.
 - On Windows, shortcuts keep working when you switch the keyboard language. One set on a key that changes with the language, such as "=" and "^", could stop working after the switch.
 - On Windows, when the graphics device stops and you press "Save and restart", the restarted app comes up in front. It hid behind other windows and looked as if it had closed.
+- On Windows, a line drawn while the app stands still for a moment stays as you drew it. It could come out straightened or tangled.
 - A project with an effect plug-in that never finishes its work now opens without a long stall. It used to stall about a second for every frame under that effect.
 - When you use "Convert to linked cut" on cuts made apart, the transform, camera and effect keys of the same name now take the same value. Each cut kept its own, and editing one suddenly changed the other.
 - On iPhone and iPad, a curve drawn quickly with a finger is round from its very start. It used to start as a straight line.
@@ -66,6 +96,7 @@ We heard that the line trails the pen a little, and made a new way for it to rea
 - After you delete every cut that has a conte, a new conte starts with its default name and in sight. It used to take the deleted one's name, and to stay hidden if that one was.
 - On an Android device whose first language is Traditional Chinese and that has a second language, the app now starts in Traditional Chinese. It used to start in the second language.
 - In the import window, you can drag the edge between the list and the picture to change the width of the list. The edge could not be grabbed before.
+- When you drag a panel's tab to the empty part of a tab row, the mark now shows where it will land: at the end. It used to be shown at the front, though the tab landed at the end.
 - With a phone held upright and "Interface scale" at 100%, all the tabs of Preferences are in sight. The last one was past the window's right edge, where a finger could not open it. The result of an export, which showed one letter there, can now be read in full.
 - With a phone held upright, the preview now stands above in the import window and in "Fit the paper", and the list and settings below take the full width. They used to sit beside the preview and were too narrow.
 - When you copy the camera row together with other rows and paste while on the conte panel's transition row, the camera keys now go to their place in that cut. From the second cut on, they used to land past the cut's end.
@@ -74,4 +105,6 @@ We heard that the line trails the pen a little, and made a new way for it to rea
 - When a narrow screen puts a scrollbar on the button row of the timeline or the Conte panel, the buttons can still be pressed all the way down. The scrollbar used to cover their lower part, and dragging the one on the right moved the row the wrong way.
 - The export window always starts with the whole range and the name of the cut or project. The range you had trimmed with "In" and "Out" and the file name you had typed used to stay for the next export, even in another project.
 - On Android, a movie's length and frame rate are read right. A movie could end on one empty frame too many, and one of 23.976 or 29.97 fps could be read as 24 or 30.
+- A movie whose pictures come at uneven intervals, such as a screen recording, now comes in whole. Pictures used to go missing, or its end was cut off.
+- When a movie's sound starts later than its pictures, the sound is now heard when it should be. It used to be heard that much too early.
 - An export goes on to the end even past a frame that could not be drawn. It used to stop there when the graphics card failed on a single frame. You now choose to draw it again or to go on without it, and the cuts and frames left out are listed at the end.
