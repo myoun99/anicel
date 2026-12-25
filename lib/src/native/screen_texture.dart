@@ -466,9 +466,18 @@ sealed class ScreenTexture with _DrawsAhead {
   /// ALREADY (관제 2026-12-23: 「한 화면이 떠나는 조건은 센 프레임 수가
   /// 아니라, 다른 화면이 같은 잉크를 담고 실제로 섰다는 사실이어야 합니다」):
   /// nothing is drawn for it, and nothing waited for.
+  ///
+  /// ⚠️Up before the GPU was through with it ([_upAsItGoes]), it is waited
+  /// for here, bounded: Flutter reads it on a device of its own, in no order
+  /// with ours.
   void risesFromBeneath() {
     if (shownBeneath == null) {
       return;
+    }
+    if (_going != null) {
+      _doneWithin?.call(
+        const Duration(microseconds: ScreenTurns.readBoundMicros),
+      );
     }
     _risen = shownAsked;
     _showTheOneUp();
@@ -541,9 +550,9 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// The target the frame begun last was drawn on, null where none has
   /// been: what the next frame takes from, where its own target holds
-  /// nothing of it (`EngineStackScreen.show`'s `last`). Frames are drawn
-  /// one at a time ([_frames]): as the next is begun, the GPU has finished
-  /// this one, or it was given up and holds nothing known
+  /// nothing of it (`EngineStackScreen.show`'s `last`). As the next is
+  /// begun, the GPU has finished this one, or finishes it before that one
+  /// ([_upAsItGoes]) — or it was given up and holds nothing known
   /// ([GpuSurface.kept]).
   GpuSurface? get drawnOnLast => _drawnOnLast;
 
@@ -560,8 +569,9 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// How the done of the frame begun last went, and when — since its draw
   /// began — this isolate heard it ([ScreenFinish]). Frames are drawn one
-  /// at a time ([_frames]) and each is put up only once its done is heard,
-  /// so what is here as one is put up is its own.
+  /// at a time ([_frames]) and each is put up only once its done is heard —
+  /// but those up as they go, which keep no word here ([_upAsItGoes]) —, so
+  /// what is here as one is put up is its own.
   ({GpuWaited? waited, int heard})? _itsDone;
 
   /// 🚨★★★A FRAME IS PUT UP ONCE THE GPU HAS FINISHED IT, and the last one
@@ -598,7 +608,7 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// Since the draw of the frame begun last began, and how long that draw
   /// took ([upMicros]).
-  final Stopwatch _sinceItsDraw = Stopwatch();
+  Stopwatch _sinceItsDraw = Stopwatch();
   int _itsDrawMicros = 0;
 
   /// The frame of the app's the frame begun last was begun in
@@ -610,6 +620,14 @@ sealed class ScreenTexture with _DrawsAhead {
   /// Frames are drawn one at a time ([_frames]), so it is that frame's
   /// till the next is begun.
   GpuSurface? _drawnOnLast;
+
+  /// The frame up that the GPU has still to be through with, by its number
+  /// ([_upAsItGoes]) — null where it is through with the one up.
+  int? _going;
+
+  /// Whether the GPU was no longer about the frame heard done last than that
+  /// frame was on its way there ([_weigh]).
+  bool _gpuKeepsUp = false;
 
   /// The frame being begun: its draw, what it is drawn for, and where it is
   /// to be seen beneath the window.
@@ -660,19 +678,24 @@ sealed class ScreenTexture with _DrawsAhead {
   /// that place ([BeneathTheWindow], which says whether one can be) — from
   /// the compositor's next frame on, whatever
   /// the app's frames do. All else is as it was: one at a time, up once the
-  /// GPU has finished it, and Flutter shows the one before till then.
+  /// GPU has finished it, and Flutter shows the one before till then — but
+  /// that one drawn where the one up stands already may be up as it goes, and
+  /// [goesAhead] is told of it then ([_upAsItGoes]). Where none is named,
+  /// none is.
   void present(
     void Function(GpuSurface next) draw, {
     Object? drawnFor,
     Future<void> Function(Future<void> done)? upTogether,
     Duration? upWithin,
     PlaceBeneath? beneath,
+    void Function(Future<void> through)? goesAhead,
   }) {
     assert(
       upWithin == null || upTogether == null,
       'a frame up in its paint is up alone',
     );
     StrokeByTheSpan.did(StrokeDid.asked);
+    final overTheOneUp = beneath != null && beneath == shownBeneath;
     _beginning = (draw: draw, drawnFor: drawnFor, beneath: beneath);
     final bool began;
     try {
@@ -702,7 +725,89 @@ sealed class ScreenTexture with _DrawsAhead {
       _putUp(inItsPaint: true);
       return;
     }
+    if (overTheOneUp && _gpuKeepsUp && goesAhead != null) {
+      _upAsItGoes(done, goesAhead);
+      return;
+    }
     _putUpOnceDone(done, upTogether);
+  }
+
+  /// 🚨★★★A STEP SEEN BENEATH THE WINDOW IS UP AS IT GOES TO THE GPU, where
+  /// the one up stands there already: [present]'s road for it. The compositor
+  /// shows it once the GPU is through with it, whatever this isolate does by
+  /// then, and whatever is drawn after it comes after it on the GPU too —
+  /// nothing of it is left for this isolate to do. So the next may be drawn
+  /// meanwhile; how many go at once is [goesAhead]'s to say, told of each by
+  /// when the GPU is through with it (`PicturesUpTogether.goesAhead`).
+  ///
+  /// 🗣️유저 2026-12-25 (card the-line-stands-within-ten-ms-of-the-pen): 「펜
+  /// 따라오는거 1자리수도 가능한가? 진짜 극한으로하면」. ↩️Each was up once this
+  /// isolate had heard the GPU was through with it, and the next waited for
+  /// that: 🔬on a busy machine (2026-12-26, a cut of 63 rows, 1200 px/s) the
+  /// line stood 2.8 ± 0.6 ms further behind the pen for it.
+  ///
+  /// ⛔ONLY WHERE THE GPU KEEPS UP ([_weigh]): where it is what a step waits
+  /// for, one begun beside another only stands behind it there, holding
+  /// samples older than those it would hold begun later.
+  void _upAsItGoes(
+    Future<GpuWaited?> Function() done,
+    void Function(Future<void> through) goesAhead,
+  ) {
+    final (since, draw, on) = (_sinceItsDraw, _itsDrawMicros, _drawnOnLast);
+    final through = done();
+    goesAhead(through);
+    if (!_standsUp(inItsPaint: true)) {
+      return;
+    }
+    final asked = _going = shownAsked;
+    void isThrough() => _going = _going == asked ? null : _going;
+    unawaited(
+      through.then(
+        (waited) {
+          isThrough();
+          _weigh(draw, waited);
+          final own = since.elapsedMicroseconds - draw;
+          _tellItWentUp(
+            asked: asked,
+            inItsPaint: true,
+            up: (
+              draw: draw,
+              finish: own,
+              show: 0,
+              went: _finishWent(waited, own: own, together: 0),
+            ),
+          );
+        },
+        onError: (Object error, StackTrace stack) {
+          isThrough();
+          _failedBeneath(error, stack, on);
+          if (!_freed) {
+            // What stands there is not known: drawn again, by the app.
+            putUp?.call(behind: true);
+          }
+        },
+      ),
+    );
+  }
+
+  /// Weighs the frame heard done last, [draw] microseconds in this isolate's
+  /// hands: whether the GPU was no longer about it than it was on its way
+  /// there — in those hands, and behind what the engine's thread had before
+  /// it. A frame that says nothing of its wait is one the GPU was behind on.
+  ///
+  /// Two at once put a step up sooner while none of them stands behind the
+  /// other for long: with the GPU at no more than half of a step's way, the
+  /// next comes to it as it gets through with the one before.
+  void _weigh(int draw, GpuWaited? waited) => _gpuKeepsUp =
+      waited != null && waited.polledMicros <= draw + waited.queuedMicros;
+
+  /// A frame that was to be seen beneath the window, drawn [on] that target,
+  /// was not finished: none goes there again, and the next drawn on its
+  /// target is drawn whole — what the GPU did of it is not known.
+  void _failedBeneath(Object error, StackTrace stack, GpuSurface? on) {
+    _report(error, stack);
+    BeneathTheWindow.refused();
+    on?.kept = null;
   }
 
   /// Puts the frame begun last up once the GPU has finished it — told by
@@ -714,6 +819,7 @@ sealed class ScreenTexture with _DrawsAhead {
   ) {
     final finished = done().then((waited) {
       _itsDone = (waited: waited, heard: _sinceItsDraw.elapsedMicroseconds);
+      _weigh(_itsDrawMicros, waited);
     });
     unawaited(
       (upTogether?.call(finished) ?? finished).then(
@@ -753,9 +859,7 @@ sealed class ScreenTexture with _DrawsAhead {
     StrokeByTheSpan.did(StrokeDid.begun);
     final (:draw, :drawnFor, :beneath) = _beginning!;
     _engine?.timesItsPlaces(tookAsItWentUp != null);
-    _sinceItsDraw
-      ..reset()
-      ..start();
+    _sinceItsDraw = Stopwatch()..start();
     void drawn(GpuSurface next) {
       _drawnOnLast = next;
       draw(next);
@@ -780,28 +884,55 @@ sealed class ScreenTexture with _DrawsAhead {
   }
 
   void _putUp({required bool inItsPaint}) {
-    // Never let go of unseen: each frame is asked for by a number of its
-    // own, so what is up is never of the one asked for last.
-    if (_frames.laid() == null) {
+    final heard = _sinceItsDraw.elapsedMicroseconds;
+    if (!_standsUp(inItsPaint: inItsPaint)) {
       return;
     }
+    final itsDone = _itsDone;
+    _tellItWentUp(
+      asked: shownAsked,
+      inItsPaint: inItsPaint,
+      up: (
+        draw: _itsDrawMicros,
+        finish: heard - _itsDrawMicros,
+        show: _sinceItsDraw.elapsedMicroseconds - heard,
+        went: itsDone == null
+            ? null
+            : _finishWent(
+                itsDone.waited,
+                own: itsDone.heard - _itsDrawMicros,
+                together: heard - itsDone.heard,
+              ),
+      ),
+    );
+  }
+
+  /// The frame begun last is the one up from here on. Never let go of
+  /// unseen: each frame is asked for by a number of its own, so what is up is
+  /// never of the one asked for last.
+  bool _standsUp({required bool inItsPaint}) {
+    if (_frames.laid() == null) {
+      return false;
+    }
     ScreenFramesLate._up(_itsFrameBegun, inItsPaint: inItsPaint);
-    final heard = _sinceItsDraw.elapsedMicroseconds;
     _show();
     if (shownBeneath == null) {
       BeneathTheWindow.left(this);
     }
-    _showsAFrame = true;
-    final up = (
-      draw: _itsDrawMicros,
-      finish: heard - _itsDrawMicros,
-      show: _sinceItsDraw.elapsedMicroseconds - heard,
-      went: _finishWent(heard),
-    );
+    return _showsAFrame = true;
+  }
+
+  /// Tells of the frame [asked] for by that number, which the GPU is through
+  /// with, what it took on its way [up].
+  void _tellItWentUp({
+    required int asked,
+    required bool inItsPaint,
+    required ScreenUp up,
+  }) {
     _wentUp(up, () => _submitsOf(_engine));
     PlayheadTrace.screenWentUp(
       this,
-      asked: shownAsked,
+      asked: asked,
       inItsPaint: inItsPaint,
       took: up,
     );
@@ -811,21 +942,24 @@ sealed class ScreenTexture with _DrawsAhead {
     }
   }
 
-  /// What the finish of the frame up [heard] after its draw began went
-  /// to ([ScreenFinish]) — null where the engine kept no word of its wait.
-  ScreenFinish? _finishWent(int heard) {
-    final itsDone = _itsDone;
-    final waited = itsDone?.waited;
-    if (itsDone == null || waited == null) {
+  /// What the finish of a frame went to ([ScreenFinish]): its [own], from its
+  /// draw till its done was heard, by how the engine [waited] for it — null
+  /// where it kept no word of that — and [together], till the canvas's other
+  /// pictures were finished with it.
+  static ScreenFinish? _finishWent(
+    GpuWaited? waited, {
+    required int own,
+    required int together,
+  }) {
+    if (waited == null) {
       return null;
     }
-    final ownDone = itsDone.heard - _itsDrawMicros;
     final (:queuedMicros, :polledMicros) = waited;
     return (
       queued: queuedMicros,
       polled: polledMicros,
-      heard: ownDone - queuedMicros - polledMicros,
-      together: heard - itsDone.heard,
+      heard: own - queuedMicros - polledMicros,
+      together: together,
     );
   }
 

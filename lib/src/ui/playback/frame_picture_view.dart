@@ -3108,6 +3108,7 @@ class _RenderFrameScreen extends RenderBox
         drawnFor: _drawnFor(corner),
         upTogether: _together?.joined,
         beneath: beneath,
+        goesAhead: _together?.goesAhead,
       );
     } on CelUnreadableNow catch (unread, stack) {
       // 🚨As the engine's own refusal of a frame is, which the texture

@@ -712,7 +712,7 @@ class _InteractiveBrushEditCanvasViewState
   /// law and its measure are) and a dragged shape's ([_BrushEditShapeShow])
   /// alike.
   bool _heldForTheFramesDrawn(void Function() again) {
-    final drawn = _picturesUp?.beingDrawn;
+    final drawn = _picturesUp?.aStepWaitsFor;
     if (drawn == null) {
       return false;
     }

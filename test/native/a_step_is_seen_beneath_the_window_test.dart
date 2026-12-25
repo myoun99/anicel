@@ -201,6 +201,7 @@ void main() {
     /// A screen of three surfaces, shown by ids 10, 11 and 12.
     ScreenTexture aScreen({
       Future<GpuWaited?> Function()? done,
+      bool Function(Duration bound)? doneWithin,
       GpuEngine? engine,
     }) => ScreenTexture.debugInTurn(
       {
@@ -208,6 +209,7 @@ void main() {
           shownFirst + i: surfaces[i],
       },
       done: done,
+      doneWithin: doneWithin,
       engine: engine,
     );
 
@@ -271,6 +273,165 @@ void main() {
       expect(screen.shownBeneath, _placeAt(1, 0), reason: 'the next is up');
       await screen.free();
       await tester.pumpAndSettle();
+    });
+
+    // 🗣️유저 2026-12-25 (card the-line-stands-within-ten-ms-of-the-pen).
+    group('whose GPU keeps up with it', () {
+      const keptUp = (queuedMicros: 0, polledMicros: 0);
+      const behind = (queuedMicros: 0, polledMicros: 1 << 40);
+      late List<Completer<GpuWaited?>> gates;
+      late List<Future<void>> ahead;
+      late List<Duration> waited;
+      late List<bool> told;
+      late ScreenTexture screen;
+
+      /// A frame up beneath the window at (0, 0), heard done as [last] says.
+      Future<void> stands({GpuWaited? last = keptUp}) async {
+        (gates, ahead, waited, told) = ([], [], [], []);
+        screen = aScreen(
+          done: () => (gates..add(Completer<GpuWaited?>())).last.future,
+          doneWithin: (bound) {
+            waited.add(bound);
+            return true;
+          },
+        )..putUp = ({required behind}) => told.add(behind);
+        screen.present((_) {});
+        gates.last.complete(keptUp);
+        await pumpEventQueue();
+        screen.present(
+          (_) {},
+          beneath: _placeAt(0, 0),
+          goesAhead: ahead.add,
+        );
+        expect(screen.shownBeneath, isNull, reason: 'none stands there yet');
+        gates.last.complete(last);
+        await pumpEventQueue();
+        expect(screen.shownBeneath, _placeAt(0, 0), reason: '⛔premise');
+        expect(ahead, isEmpty);
+        told.clear();
+      }
+
+      GpuSurface step({
+        PlaceBeneath? beneath,
+        void Function(Future<void> through)? goesAhead,
+      }) {
+        late GpuSurface drawnOn;
+        screen.present(
+          (next) => drawnOn = next,
+          beneath: beneath ?? _placeAt(0, 0),
+          goesAhead: goesAhead,
+        );
+        return drawnOn;
+      }
+
+      test('🎯has each step up as it goes, the next drawn meanwhile on '
+          'another surface — and tells of each once the GPU is through with '
+          'it', () async {
+        await stands();
+        final ups = ScreenTexture.upsCounted;
+        final first = step(goesAhead: ahead.add);
+        expect(screen.comesUp, isFalse, reason: 'up as it went');
+        final second = step(goesAhead: ahead.add);
+        expect(second, isNot(same(first)));
+        expect(ahead, hasLength(2));
+        expect(seen.map((one) => one.picture).skip(1), [first, second]);
+        expect(ScreenTexture.upsCounted, ups, reason: 'seen by nobody yet');
+
+        gates[gates.length - 2].complete(keptUp);
+        await pumpEventQueue();
+        expect(ScreenTexture.upsCounted, ups + 1);
+        gates.last.complete((queuedMicros: 3, polledMicros: 5));
+        await pumpEventQueue();
+        expect(ScreenTexture.upsCounted, ups + 2);
+        final went = ScreenTexture.upMicros.last.went!;
+        expect((went.queued, went.polled, went.together), (3, 5, 0));
+        expect(told, isEmpty, reason: 'the app has nothing to show of them');
+        await screen.free();
+      });
+
+      for (final (said, last, beneath, isTold) in [
+        ('the GPU was behind with the last', behind, null, true),
+        ('nothing was said of the last', null, null, true),
+        ('it goes to another place', keptUp, _placeAt(1, 0), true),
+        ('nobody holds the next back', keptUp, null, false),
+      ]) {
+        test('🚨has it up once the GPU is through with it, where '
+            '$said', () async {
+          await stands(last: last);
+          step(beneath: beneath, goesAhead: isTold ? ahead.add : null);
+          expect(ahead, isEmpty);
+          expect(screen.comesUp, isTrue);
+          gates.last.complete(keptUp);
+          await pumpEventQueue();
+          expect(screen.comesUp, isFalse);
+          expect(told, [false]);
+          await screen.free();
+        });
+      }
+
+      test('🚨goes back to one at a time as the GPU falls behind, and to two '
+          'as it keeps up again: weighed at every step, by its own '
+          'wait', () async {
+        await stands();
+        step(goesAhead: ahead.add);
+        gates.last.complete(behind);
+        await pumpEventQueue();
+        expect(ahead, hasLength(1), reason: '⛔premise: up as it went');
+
+        step(goesAhead: ahead.add);
+        expect(ahead, hasLength(1), reason: 'the GPU was behind');
+        expect(screen.comesUp, isTrue);
+        gates.last.complete(keptUp);
+        await pumpEventQueue();
+
+        step(goesAhead: ahead.add);
+        expect(ahead, hasLength(2), reason: 'it keeps up again');
+        gates.last.complete(keptUp);
+        await screen.free();
+      });
+
+      test('🚨waits for the GPU, bounded, before Flutter shows one it is not '
+          'through with', () async {
+        await stands();
+        step(goesAhead: ahead.add);
+        final up = step(goesAhead: ahead.add);
+        // The one before it is through, and it is not.
+        gates[gates.length - 2].complete(keptUp);
+        await pumpEventQueue();
+        expect(waited, isEmpty);
+        screen.risesFromBeneath();
+        expect(waited, hasLength(1));
+        expect(waited.single, lessThan(const Duration(seconds: 1)));
+        expect(surfaces[screen.textureId.value - shownFirst], same(up));
+        gates.last.complete(keptUp);
+        await screen.free();
+      });
+
+      test('waits for nothing before Flutter shows one the GPU is through '
+          'with', () async {
+        await stands();
+        step(goesAhead: ahead.add);
+        gates.last.complete(keptUp);
+        await pumpEventQueue();
+        screen.risesFromBeneath();
+        expect(waited, isEmpty, reason: 'through with it');
+        await screen.free();
+      });
+
+      test('🚨has it drawn again by the app, whole, where the GPU did not '
+          'finish it — by name, and puts none there again', () async {
+        await stands();
+        final up = step(goesAhead: ahead.add)..kept = 'the step';
+        final failure = StateError('the GPU past its limit');
+        gates.last.completeError(failure);
+        await pumpEventQueue();
+
+        expect(reported, [failure]);
+        expect(up.kept, isNull, reason: 'what is on it is not known');
+        expect(told, [true]);
+        expect(BeneathTheWindow.takes(screen, null), isFalse);
+        await screen.free();
+      });
     });
 
     testWidgets('🚨and so on the app\'s own textures', (tester) async {
@@ -632,9 +793,9 @@ void main() {
     /// Every screen the canvas opens draws on three surfaces in turn, as the
     /// app's do, each frame up once the GPU has finished it — at once till
     /// [hold] is called, then as the test opens each frame's gate, in order,
-    /// and let go of, all of them.
+    /// and let go of, all of them. Of each it says that it was [waited] for so.
     ({List<Completer<GpuWaited?>> gates, void Function({bool on}) hold})
-    aGpu() {
+    aGpu({GpuWaited? waited}) {
       final gates = <Completer<GpuWaited?>>[];
       var holding = false;
       final opener = debugOpenEngineScreen;
@@ -649,7 +810,7 @@ void main() {
           surfaces,
           done: () => holding
               ? (gates..add(Completer<GpuWaited?>())).last.future
-              : Future.value(),
+              : Future.value(waited),
         );
       };
       void hold({bool on = true}) {
@@ -704,6 +865,52 @@ void main() {
           20 - (texture.height - shown.size.height) ~/ 2,
         ),
       );
+    });
+
+    testWidgets('🚨a step goes while the one before is on its way, and one '
+        'more waits for the first of them — each picture the one it is one '
+        'at a time', (tester) async {
+      final gpu = aGpu(waited: (queuedMicros: 0, polledMicros: 0));
+      final (clock: _, :together, :stroke, float: _, seenThrough: _) =
+          await aCanvas(tester, home: CanvasViewport());
+      stroke.to(2);
+      await tester.pumpAndSettle();
+      expect(together.seenBeneath, isTrue, reason: '⛔premise');
+      expect(together.aStepWaitsFor, isNull);
+
+      gpu.hold();
+      seen.clear();
+      stroke.to(3);
+      await tester.idle();
+      expect(together.aStepWaitsFor, isNull, reason: 'one more may go');
+      stroke.to(4);
+      await tester.idle();
+      final waitsFor = together.aStepWaitsFor;
+      expect(waitsFor, isNotNull, reason: 'two are on their way');
+      expect(seen, hasLength(2));
+      var goes = false;
+      unawaited(waitsFor!.then((_) => goes = together.aStepWaitsFor == null));
+      gpu.gates.first.complete();
+      await tester.idle();
+      expect(goes, isTrue, reason: 'the first of them is through');
+      gpu.hold(on: false);
+      await tester.idle();
+      final atOnce = [for (final one in seen) one.pixels];
+
+      // The same steps, each once the one before was through.
+      stroke.overlay.reset();
+      await tester.pumpAndSettle();
+      final (clock: _, together: _, stroke: again, float: _, seenThrough: _) =
+          await aCanvas(tester, home: CanvasViewport());
+      again.to(2);
+      await tester.pumpAndSettle();
+      seen.clear();
+      for (final at in const [3.0, 4.0]) {
+        again.to(at);
+        await tester.pumpAndSettle();
+      }
+      expect(atOnce, [for (final one in seen) one.pixels]);
+      expect(atOnce.first, isNot(atOnce.last), reason: 'LIVENESS');
     });
 
     for (final (said, change) in <(

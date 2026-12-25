@@ -323,7 +323,7 @@ abstract final class StrokeSteps {
         ),
         asked: ScreenAsked.shows == shows ? null : ScreenAsked.last,
       );
-      final drawn = together?.beingDrawn;
+      final drawn = together?.allSeen;
       if (drawn == null) {
         up(did, built);
       } else {
@@ -339,7 +339,7 @@ abstract final class StrokeSteps {
       return;
     }
     scheduleMicrotask(
-      () => together.beingDrawn == null ? afterThePaint() : begun(),
+      () => together.allSeen == null ? afterThePaint() : begun(),
     );
   }
 

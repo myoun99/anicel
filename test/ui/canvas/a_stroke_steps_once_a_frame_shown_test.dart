@@ -251,7 +251,27 @@ void main() {
       expect(overlay.moveMark.count, steps, reason: 'a frame is being drawn');
       drawn.complete();
       await tester.idle();
-      expect(overlay.moveMark.count, steps + 1, reason: 'as it goes up');
+      steps += 1;
+      expect(overlay.moveMark.count, steps, reason: 'as it goes up');
+
+      // Up as they go to the GPU ([PicturesUpTogether.goesAhead]): the next
+      // goes beside one on its way, and waits for the first of two.
+      final gates = [Completer<void>(), Completer<void>()];
+      together.goesAhead(gates.first.future);
+      pen.move(const Offset(240, 20));
+      await tester.idle();
+      steps += 1;
+      expect(overlay.moveMark.count, steps, reason: 'one is on its way');
+      together.goesAhead(gates.last.future);
+      pen.move(const Offset(280, 20));
+      await tester.idle();
+      pen.move(const Offset(320, 20));
+      await tester.idle();
+      expect(overlay.moveMark.count, steps, reason: 'two are on their way');
+      gates.first.complete();
+      await tester.idle();
+      expect(overlay.moveMark.count, steps + 1, reason: 'one of them through');
+      gates.last.complete();
 
       pen.lift(const Offset(200, 20));
       await tester.pump();

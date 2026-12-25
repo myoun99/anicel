@@ -147,14 +147,30 @@ void main() {
     await tester.idle();
     expect(StrokeSteps.upMicros, [4000]);
 
+    // Up as they go to the GPU, each is seen once that is through with it.
+    final gates = [Completer<void>(), Completer<void>()];
+    for (final gate in gates) {
+      StrokeSteps.queued();
+      StrokeSteps.stepped(1, together: together);
+      together.goesAhead(gate.future);
+      await tester.idle();
+      expect(StrokeSteps.upMicros, hasLength(1), reason: 'on its way');
+    }
+    for (final (at, gate) in gates.indexed) {
+      now += 100;
+      gate.complete();
+      await tester.idle();
+      expect(StrokeSteps.upMicros.skip(1), [100, 200].take(at + 1));
+    }
+
     now = 5000;
     StrokeSteps.queued();
     StrokeSteps.stepped(1, together: together);
     await tester.idle();
-    expect(StrokeSteps.upMicros, hasLength(1), reason: 'nothing drew it yet');
+    expect(StrokeSteps.upMicros, hasLength(3), reason: 'nothing drew it yet');
     now = 5500;
     await aFrame(tester);
-    expect(StrokeSteps.upMicros, [4000, 500]);
+    expect(StrokeSteps.upMicros.last, 500);
   });
 
   testWidgets('nothing is counted while the statistics are off, nor held '

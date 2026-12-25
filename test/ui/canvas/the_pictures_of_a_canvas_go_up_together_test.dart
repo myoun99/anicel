@@ -127,6 +127,47 @@ void main() {
     });
   });
 
+  group('a stroke\'s next step', () {
+    test('waits for a frame being drawn', () async {
+      final together = PicturesUpTogether();
+      final frame = Completer<void>();
+      unawaited(together.joined(frame.future));
+      expect(together.aStepWaitsFor, same(together.beingDrawn));
+      expect(together.allSeen, same(together.beingDrawn));
+      frame.complete();
+      await pumpEventQueue();
+      expect(together.aStepWaitsFor, isNull);
+      expect(together.allSeen, isNull);
+    });
+
+    test('🚨goes beside one gone ahead, and waits for the first of '
+        'two', () async {
+      final together = PicturesUpTogether();
+      final gates = [for (var i = 0; i < 3; i += 1) Completer<void>()];
+      together.goesAhead(gates[0].future);
+      expect(together.aStepWaitsFor, isNull);
+      together.goesAhead(gates[1].future);
+      final first = together.aStepWaitsFor!;
+
+      // Told, whoever waited finds that it goes.
+      var goes = false;
+      unawaited(first.then((_) => goes = together.aStepWaitsFor == null));
+      gates[0].complete();
+      await pumpEventQueue();
+      expect(goes, isTrue);
+
+      together.goesAhead(gates[2].future);
+      final second = together.aStepWaitsFor!;
+      final last = together.allSeen!;
+      gates[1].completeError(StateError('the GPU past its limit'));
+      expect(await isUp(second), isTrue, reason: 'one that failed is over');
+      expect(await isUp(last), isFalse, reason: 'the newest is on its way');
+      gates[2].complete();
+      expect(await isUp(last), isTrue);
+      expect(together.allSeen, isNull);
+    });
+  });
+
   test('once up, the next frame waits for none of those', () async {
     final together = PicturesUpTogether();
     final (frame, ghosts) = (Completer<void>(), Completer<void>());
