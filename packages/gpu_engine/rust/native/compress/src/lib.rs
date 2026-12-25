@@ -52,6 +52,8 @@ mod fse;
 mod huffman;
 pub mod pcm16;
 mod sequences;
+mod unpress;
+pub use unpress::Unpress;
 mod xxhash;
 
 pub use encode::Press;
@@ -126,6 +128,79 @@ pub unsafe extern "C" fn qa_zstd_decompress(dst: *mut u8, dst_capacity: i64, src
         (std::slice::from_raw_parts_mut(dst, dst_capacity as usize), std::slice::from_raw_parts(src, src_size as usize))
     };
     frame::decompress(dst, src).map_or(0, |written| written as i64)
+}
+
+/// The frame `src` is, to be decompressed a stretch at a time ([`Unpress`]):
+/// null where it is none that is read so ([`Unpress::new`]).
+/// [`qa_zstd_unpress_close`]'s to free; `src` is read before this returns.
+///
+/// # Safety
+/// `src` is null or holds `src_size` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_zstd_unpress_open(src: *const u8, src_size: i64) -> *mut Unpress {
+    if src.is_null() || src_size <= 0 {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller's contract.
+    let src = unsafe { std::slice::from_raw_parts(src, src_size as usize) };
+    Unpress::new(src).map_or(std::ptr::null_mut(), |unpress| Box::into_raw(Box::new(unpress)))
+}
+
+/// How much of what `unpress`'s frame holds is still to be decompressed.
+///
+/// # Safety
+/// `unpress` is [`qa_zstd_unpress_open`]'s, not closed, and in no other
+/// call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_zstd_unpress_left(unpress: *const Unpress) -> i64 {
+    // SAFETY: the caller's contract.
+    unsafe { unpress.as_ref() }.map_or(0, |unpress| unpress.left() as i64)
+}
+
+/// The room [`qa_zstd_unpress_fill`] is given to leave `count` bytes not
+/// read yet, where the frame holds as many ([`Unpress::room_for`]).
+///
+/// # Safety
+/// `unpress` as [`qa_zstd_unpress_left`] asks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_zstd_unpress_room(unpress: *const Unpress, count: i64) -> i64 {
+    // SAFETY: the caller's contract.
+    unsafe { unpress.as_ref() }.map_or(0, |unpress| unpress.room_for(count.max(0) as usize) as i64)
+}
+
+/// Decompresses on into the `capacity` bytes at `out` ([`Unpress::fill`]):
+/// 1, or 0 where the frame does not decode. `at` is two numbers, told and
+/// answered: how far `out` is read, and how far it is filled.
+///
+/// # Safety
+/// `unpress` as [`qa_zstd_unpress_left`] asks; `out` holds `capacity`
+/// bytes and `at` its two numbers, in no other call's hands.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_zstd_unpress_fill(unpress: *mut Unpress, out: *mut u8, capacity: i64, at: *mut [i64; 2]) -> i64 {
+    if unpress.is_null() || out.is_null() || at.is_null() || capacity < 0 {
+        return 0;
+    }
+    // SAFETY: the caller's contract.
+    let (unpress, out, at) = unsafe { (&mut *unpress, std::slice::from_raw_parts_mut(out, capacity as usize), &mut *at) };
+    // A number below nothing is one past the buffer, refused as that is.
+    let [mut read, mut have] = at.map(|number| number as usize);
+    let filled = unpress.fill(out, &mut read, &mut have).is_ok();
+    *at = [read as i64, have as i64];
+    i64::from(filled)
+}
+
+/// `unpress` freed: 1 when all it holds was decompressed and the frame was
+/// all there was, as [`qa_zstd_decompress`] asks of one it decodes, else 0.
+///
+/// # Safety
+/// `unpress` as [`qa_zstd_unpress_least`] asks; it is gone after this.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_zstd_unpress_close(unpress: *mut Unpress) -> i64 {
+    if unpress.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller's contract.
+    i64::from(unsafe { Box::from_raw(unpress) }.whole())
 }
 
 /// `src` compressed at level 9 into `dst` — the frame the C engine's

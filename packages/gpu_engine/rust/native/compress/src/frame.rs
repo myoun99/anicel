@@ -3,7 +3,7 @@
 //! does it.
 
 use crate::Corrupt;
-use crate::frame_header::{self, UNKNOWN};
+use crate::frame_header::{self, Header, UNKNOWN};
 use crate::huffman;
 use crate::sequences::{self, Entropy, Sequence};
 use crate::xxhash::xxh64;
@@ -44,12 +44,20 @@ fn place(capacity: usize, block_max: usize, size: usize) -> Place {
 
 /// What a frame keeps between its blocks (the `ZSTD_DCtx` a frame begins
 /// afresh).
-struct Frame<'s> {
+pub(crate) struct Frame {
     block_max: usize,
-    huffman: &'s mut huffman::Table,
+    huffman: huffman::Table,
     literals_repeatable: bool,
     entropy: Entropy,
-    literals: &'s mut [u8],
+    literals: Vec<u8>,
+}
+
+/// A block decoded: the bytes it `written`, those it took of the frame, and
+/// whether it is the frame's last.
+pub(crate) struct Decoded {
+    pub(crate) written: usize,
+    pub(crate) taken: usize,
+    pub(crate) last: bool,
 }
 
 /// A block's literals section, decoded.
@@ -104,10 +112,10 @@ fn literals(frame: &mut Frame, src: &[u8], capacity: usize) -> Result<Literals, 
             let out = &mut frame.literals[..size];
             let stream = &src[header..header + compressed];
             match (kind, single) {
-                (REPEAT, true) => huffman::single_with_previous_tree(out, stream, frame.huffman),
-                (REPEAT, false) => huffman::four_with_previous_tree(out, stream, frame.huffman),
-                (_, true) => huffman::single_with_new_tree(out, stream, frame.huffman),
-                (_, false) => huffman::four_with_new_tree(out, stream, frame.huffman),
+                (REPEAT, true) => huffman::single_with_previous_tree(out, stream, &frame.huffman),
+                (REPEAT, false) => huffman::four_with_previous_tree(out, stream, &frame.huffman),
+                (_, true) => huffman::single_with_new_tree(out, stream, &mut frame.huffman),
+                (_, false) => huffman::four_with_new_tree(out, stream, &mut frame.huffman),
             }?;
             frame.literals_repeatable = true;
             Ok(Literals { consumed: header + compressed, size, place, raw: None })
@@ -324,31 +332,40 @@ pub(crate) const BLOCK_RAW: usize = 0;
 pub(crate) const BLOCK_RLE: usize = 1;
 pub(crate) const BLOCK_COMPRESSED: usize = 2;
 
-/// `ZSTD_decompressFrame`: what the frame at the start of `src` decoded to
-/// in `out`, and the bytes it took.
-fn frame(out: &mut [u8], src: &[u8], huffman: &mut huffman::Table, literals: &mut [u8]) -> Result<(usize, usize), Corrupt> {
-    // The smallest frame header, and a block header.
-    if src.len() < 6 + 3 {
-        return Err(Corrupt);
-    }
-    let header_size = frame_header::size(src[4]);
-    if src.len() < header_size + 3 {
-        return Err(Corrupt);
-    }
-    let header = frame_header::read(&src[..header_size]).ok_or(Corrupt)?;
-    // No dictionary is ever loaded.
-    if header.dict_id != 0 {
-        return Err(Corrupt);
-    }
-    let block_max = header.window_size.min(BLOCK_SIZE_MAX as u64) as usize;
-    let mut frame = Frame { block_max, huffman, literals_repeatable: false, entropy: Entropy::new(), literals };
-    let mut ip = header_size;
-    let mut op = 0;
-    loop {
-        if src.len() - ip < 3 {
+impl Frame {
+    /// The frame `src` begins with, about to decode its first block: what
+    /// its header says, and where that block lies.
+    pub(crate) fn begin(src: &[u8]) -> Result<(Self, Header, usize), Corrupt> {
+        // The smallest frame header, and a block header.
+        if src.len() < 6 + 3 {
             return Err(Corrupt);
         }
-        let word = le_at(src, ip, 3);
+        let header_size = frame_header::size(src[4]);
+        if src.len() < header_size + 3 {
+            return Err(Corrupt);
+        }
+        let header = frame_header::read(&src[..header_size]).ok_or(Corrupt)?;
+        // No dictionary is ever loaded.
+        if header.dict_id != 0 {
+            return Err(Corrupt);
+        }
+        let frame = Frame {
+            block_max: header.window_size.min(BLOCK_SIZE_MAX as u64) as usize,
+            huffman: huffman::Table::new(),
+            literals_repeatable: false,
+            entropy: Entropy::new(),
+            literals: vec![0u8; BLOCK_SIZE_MAX + OVERLENGTH],
+        };
+        Ok((frame, header, header_size))
+    }
+
+    /// The block `src` begins with, decoded into `out` from `at` on, what
+    /// is before it there being what the frame decoded to last.
+    pub(crate) fn next(&mut self, out: &mut [u8], at: usize, src: &[u8]) -> Result<Decoded, Corrupt> {
+        if src.len() < 3 {
+            return Err(Corrupt);
+        }
+        let word = le_at(src, 0, 3);
         let kind = (word >> 1) & 3;
         let size = word >> 3;
         let taken = match kind {
@@ -356,29 +373,36 @@ fn frame(out: &mut [u8], src: &[u8], huffman: &mut huffman::Table, literals: &mu
             BLOCK_RAW | BLOCK_COMPRESSED => size,
             _ => return Err(Corrupt),
         };
-        ip += 3;
-        if taken > src.len() - ip {
-            return Err(Corrupt);
-        }
-        let body = &src[ip..ip + taken];
+        let body = src[3..].get(..taken).ok_or(Corrupt)?;
         let written = match kind {
-            BLOCK_COMPRESSED => block(&mut frame, out, op, body)?,
+            BLOCK_COMPRESSED => block(self, out, at, body)?,
             _ => {
                 let written = if kind == BLOCK_RAW { taken } else { size };
-                if written > out.len() - op {
+                if written > out.len() - at {
                     return Err(Corrupt);
                 }
                 if kind == BLOCK_RAW {
-                    out[op..op + written].copy_from_slice(body);
+                    out[at..at + written].copy_from_slice(body);
                 } else {
-                    out[op..op + written].fill(body[0]);
+                    out[at..at + written].fill(body[0]);
                 }
                 written
             }
         };
-        op += written;
-        ip += taken;
-        if word & 1 == 1 {
+        Ok(Decoded { written, taken: 3 + taken, last: word & 1 == 1 })
+    }
+}
+
+/// `ZSTD_decompressFrame`: what the frame at the start of `src` decoded to
+/// in `out`, and the bytes it took.
+fn frame(out: &mut [u8], src: &[u8]) -> Result<(usize, usize), Corrupt> {
+    let (mut frame, header, mut ip) = Frame::begin(src)?;
+    let mut op = 0;
+    loop {
+        let block = frame.next(out, op, &src[ip..])?;
+        op += block.written;
+        ip += block.taken;
+        if block.last {
             break;
         }
     }
@@ -397,8 +421,6 @@ fn frame(out: &mut [u8], src: &[u8], huffman: &mut huffman::Table, literals: &mu
 /// `ZSTD_decompress`: every frame in `src`, one after another into `dst`,
 /// skippable frames skipped — the bytes written.
 pub(crate) fn decompress(dst: &mut [u8], src: &[u8]) -> Result<usize, Corrupt> {
-    let mut huffman = huffman::Table::new();
-    let mut literals = vec![0u8; BLOCK_SIZE_MAX + OVERLENGTH];
     let mut ip = 0;
     let mut op = 0;
     while src.len() - ip >= frame_header::PREFIX {
@@ -419,7 +441,7 @@ pub(crate) fn decompress(dst: &mut [u8], src: &[u8]) -> Result<usize, Corrupt> {
             ip += skipped;
             continue;
         }
-        let (written, taken) = frame(&mut dst[op..], rest, &mut huffman, &mut literals)?;
+        let (written, taken) = frame(&mut dst[op..], rest)?;
         op += written;
         ip += taken;
     }
