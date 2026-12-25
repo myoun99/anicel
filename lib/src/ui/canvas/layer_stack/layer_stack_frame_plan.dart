@@ -77,17 +77,7 @@ final class _FramePlan {
     try {
       final sets = planCompositeTree(
         plan,
-        [
-          ...mapCompositeLeaves<_PaintRow, EngineRow>(
-            pass._rootNodes,
-            (row) => rows.of(
-              row,
-              (pass) => pass._engineRowOf(row, on.maskOf, on.letters),
-            ),
-            told: holds == null ? null : (node, to) => origins[to] = node,
-          ),
-          ...pass._marks(rows.of),
-        ],
+        rows.all(on, origins),
         hold: hold,
         paper: paper,
         // The world lies on the pasteboard in view, and moves on it as a hand
@@ -199,6 +189,22 @@ final class _RowsTold {
 
   /// Each place a row drawn live was told in, by what it was told as.
   final List<(EngineTiles, _DrawnLive)> live = [];
+
+  /// Every row of the frame, told to be planned on [on], and its marks over
+  /// them — each node with the frame's own that it is of in [origins], where
+  /// a chain asks for that.
+  List<CompositeNode<EngineRow>> all(
+    _PlannedOn on,
+    Map<CompositeNode<EngineRow>, CompositeNode<_PaintRow>> origins,
+  ) => [
+    ...mapCompositeLeaves<_PaintRow, EngineRow>(
+      _pass._rootNodes,
+      (row) =>
+          of(row, (pass) => pass._engineRowOf(row, on.maskOf, on.letters)),
+      told: on.holds == null ? null : (node, to) => origins[to] = node,
+    ),
+    ..._pass._marks(of),
+  ];
 
   /// What [tell] tells the engine of [row].
   EngineRow of(_PaintRow row, EngineRow Function(_FrameReading pass) tell) {
