@@ -169,7 +169,7 @@ impl<'a> Op<'a> {
         let planes = |passes: usize| 2 * passes.saturating_sub(1).min(2) as u64;
         match self {
             Op::Gaussian(blur) => planes(blur.reads().0.len()),
-            Op::Boxes(blur) => planes(blur.reads().0.len()),
+            Op::Boxes(blur) => planes(blur.passes()),
             Op::Extremes(blur) => planes(blur.reads().0.len()),
             Op::Line { passes, .. } => planes(passes.len()),
             Op::Mosaic(_) => planes(4),

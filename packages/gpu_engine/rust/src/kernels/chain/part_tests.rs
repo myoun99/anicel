@@ -80,6 +80,13 @@ fn boxes(edge: Edge, puts: Pixels) -> Op<'static> {
     Op::Boxes(Boxes { across: way(608), down: way(192), picture: PAPER, edge, puts })
 }
 
+/// Two of 61.3 both ways, wide enough to be slid one after another
+/// (`Boxes::in_one_sum`).
+fn wide_boxes(edge: Edge, puts: Pixels) -> Op<'static> {
+    let way = BoxWay { radius: 3921, times: 2 };
+    Op::Boxes(Boxes { across: way, down: way, picture: PAPER, edge, puts })
+}
+
 /// The most of all but green, 12 pixels either side across and 3 down, over
 /// [`PAPER`] by `edge`, putting `puts`.
 fn extremes(edge: Edge, puts: Pixels) -> Op<'static> {
@@ -172,6 +179,7 @@ pub(super) fn chains() -> Vec<(String, Vec<Op<'static>>)> {
         ("one of two passes a way".into(), vec![decal(far)]),
         ("a colour between two".into(), vec![decal(near), matrix(), decal(near)]),
         ("boxes putting past their picture".into(), vec![boxes(Edge::Nothing, past(PAPER))]),
+        ("wide ones".into(), vec![wide_boxes(Edge::Nothing, past(PAPER))]),
         ("the most putting past its picture".into(), vec![extremes(Edge::Nothing, past(PAPER))]),
         ("a mosaic of many blocks".into(), vec![Op::Mosaic(Mosaic { paper: PAPER, blocks: [37, 11], alone: false })]),
         ("one between two others".into(), vec![

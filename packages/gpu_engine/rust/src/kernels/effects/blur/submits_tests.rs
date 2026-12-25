@@ -1,10 +1,10 @@
 //! What of a chain's passes one submit holds ([`submits`]) — counted, no
 //! GPU: a pass that would keep a device long goes in several.
 
-use super::boxed::BoxWay;
-use super::extreme::ExtremeWay;
-use super::gaussian::Way;
-use super::ways::{Reads, Spread};
+use super::boxed::Slid;
+use super::extreme::Picked;
+use super::gaussian::Weighed;
+use super::ways::{Passes, Reads};
 use super::{Piece, SUBMIT_BUDGET, Spends, submits};
 use crate::kernels::plugin::Pace;
 
@@ -29,21 +29,21 @@ fn groups(pieces: &[Piece]) -> Vec<(usize, u64)> {
 /// pixel, what one took.
 #[test]
 fn a_pass_is_said_to_cost_what_it_was_measured_to_and_a_little_over() {
-    fn said<W: Spread>(each_side: u32) -> f64 {
-        W::spends(&Reads { down: false, each_side, stride: 1, own: 0, anew: false }).charges as f64
+    fn said<By: Passes>(each_side: u32) -> f64 {
+        By::spends(&Reads { down: false, each_side, stride: 1, own: 0, anew: false }).charges as f64
     }
     let near = |name: &str, reads: u32, said: f64, took: f64| {
         assert!((took..2.0 * took).contains(&said), "{name} of {reads}: said {said}, took {took}");
     };
     for (each_side, took) in [(2, 587.0), (30, 1602.0), (49, 2480.0), (127, 7800.0), (1023, 88000.0)] {
-        near("a Gaussian", each_side, said::<Way>(each_side), took);
+        near("a Gaussian", each_side, said::<Weighed>(each_side), took);
     }
     for (each_side, took) in [(1, 490.0), (8, 2460.0)] {
-        near("the most", each_side, said::<ExtremeWay>(each_side), took);
+        near("the most", each_side, said::<Picked>(each_side), took);
     }
     // A pixel of its run.
     for (each_side, took) in [(2, 1408.0), (100, 1933.0), (500, 3247.0)] {
-        near("a box", each_side, said::<BoxWay>(each_side) / 64.0, took);
+        near("a box", each_side, said::<Slid>(each_side) / 64.0, took);
     }
     // A line's taps read four pixels each; a law of one pixel, a Wave Warp.
     for (reads, took) in [(4 * 8, 3965.0), (4 * 32, 8441.0), (16, 3744.0)] {
