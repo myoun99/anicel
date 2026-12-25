@@ -13,7 +13,8 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/panel_finders.dart' show visibleCanvasPoint;
-import '../helpers/temp_dir.dart';
+import '../helpers/project_scratch_folder.dart';
+import '../helpers/settle_async.dart';
 
 /// Card the-autosave-box-swallows-a-stroke (관제 2026-12-25): a project never
 /// saved is drawn on when the autosave clock comes due, and the window that
@@ -188,7 +189,7 @@ void main() {
   testWidgets('🚨what the clock could not save is told once the hand rests '
       'too', (tester) async {
     final folder = Directory.systemTemp.createTempSync('anicel-told-at-rest');
-    addTearDown(() => deleteTempQuietly(folder));
+    deleteAfterSessionEnds(folder);
     final session = await up(tester);
     // A folder of that name: no save lands there.
     final refusing = '${folder.path.replaceAll('\\', '/')}/held.anicel';
@@ -211,18 +212,21 @@ void main() {
       isTrue,
       reason: '⛔premise: the clock saves',
     );
-    for (var step = 0; step < 400; step += 1) {
-      await pen.moveBy(Offset(step.isEven ? 4 : -4, 0));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      await settleAsync(
+        tester,
+        () => session.projectFile.failedCopy != null,
+        step: const Duration(milliseconds: 50),
+        everyFrame: () => pen.moveBy(const Offset(1, 0)),
+      ),
+      isTrue,
+      reason: '⛔premise: the save failed, and its copy is kept',
+    );
+    for (var step = 0; step < 6; step += 1) {
+      await pen.moveBy(const Offset(4, 0));
+      await tester.pump(const Duration(seconds: 1));
       expect(notice, findsNothing);
-      if (session.projectFile.failedCopy != null && step > 60) {
-        break;
-      }
     }
-    expect(session.projectFile.failedCopy, isNotNull, reason: '⛔premise');
 
     await tester.pump(HandAtRest.rest);
     await tester.pumpAndSettle();
