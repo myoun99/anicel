@@ -652,6 +652,7 @@ void main() {
     'unreadCelFromHistoryFailed': (s) => s.unreadCelFromHistoryFailed,
     'unreadCelFileGone': (s) => s.unreadCelFileGone,
     'unreadCelFileBusy': (s) => s.unreadCelFileBusy,
+    'unreadCelFileTorn': (s) => s.unreadCelFileTorn,
     'unreadCelRoomGone': (s) => s.unreadCelRoomGone,
     'unreadCelRoomBusy': (s) => s.unreadCelRoomBusy,
     'unreadCelMovieGone': (s) => s.unreadCelMovieGone,

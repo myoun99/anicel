@@ -314,8 +314,8 @@ void main() {
     expect(
       () => BrushFrameStore()
         ..restoreBaked({k: AnicelCelBlob(bytes)})
-        ..bakedSurfaceOrNull(k),
-      throwsA(anything),
+        ..bakedSurfaceOrNone(k),
+      throwsA(isA<CelUnreadableNow>()),
       reason: 'premise: the read here refuses them too',
     );
     return BrushFrameStore()..restoreBaked({k: AnicelCelBlob(bytes)});
@@ -435,16 +435,19 @@ void main() {
       expect(looked, same(store.hotBakedSurfaceOrNull(k)));
     });
 
-    test('🚨bytes that will not decode: the look throws what the read here '
-        'throws, and the cel stays parked — its only copy', () async {
+    // ↩️It threw what the decode threw, where one whose file would not be
+    // read answered none and was told (저장 2026-12-25).
+    test('🚨bytes that will not decode: the look answers none, as the read '
+        'here does, it is told torn, and the cel stays parked — its only '
+        'copy', () async {
       final k = key('a');
       final store = storeOfBrokenBytes(k);
 
-      await expectLater(
-        store.lookAhead(k, canvasSize: canvasSize),
-        throwsA(anything),
-      );
+      expect(await store.lookAhead(k, canvasSize: canvasSize), isNull);
 
+      expect(store.bakedSurfaceOrNull(k), isNull);
+      expect(store.celsRefusedThisMoment, [k]);
+      expect(store.unreadNow(k).why, CelReadMiss.torn);
       expect(store.isCelCold(k), isTrue);
     });
   });

@@ -97,6 +97,10 @@ void main() {
       1,
       'opens what a recovery wrote',
     ),
+    'test/services/persistence/a_torn_picture_stops_no_save_test.dart': (
+      4,
+      'opens what a real save wrote, one cel of it torn since',
+    ),
     'test/services/persistence/the_project_file_disappeared_test.dart': (
       1,
       'an empty open that clears every tier',
