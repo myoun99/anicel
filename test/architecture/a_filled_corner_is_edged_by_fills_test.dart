@@ -81,6 +81,9 @@ const _strokedOnPurpose = <String, String>{
   'lib/src/ui/dialogs/instruction_set_editor_dialog.dart #1':
       'a circle (`CircleBorder`), not a superellipse — a dialog\'s, drawn '
       'live and never from an image, and a circle\'s side was not probed',
+  'lib/src/ui/widgets/strip_pill.dart #1':
+      'a rounded rectangle (`AppShapes.pill`), not a superellipse: the '
+      'framework draws its side as a ring of fills already',
 };
 
 /// Each `ShapeDecoration(` in [source] handed a colour and a side — written

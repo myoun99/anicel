@@ -6,7 +6,7 @@ import 'device_grid_safe_area.dart';
 
 /// How tall the editor's top strip stands, before the device grid lands it
 /// (`HomePage` — the window-origin chain's second link).
-const double topStripHeight = StripPill.stripExtent;
+double get topStripHeight => StripPill.stripExtent;
 
 /// The least a project's tab stands in on the top strip — what the strip
 /// keeps for its projects however narrow the window is.

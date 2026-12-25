@@ -1092,6 +1092,9 @@ enum AppStrings {
   String get colorModeLabel => _s('colorModeLabel');
   String get colorModeDark => _s('colorModeDark');
   String get colorModeLight => _s('colorModeLight');
+
+  /// Whether the strips have a ground under their pills (F-750-Q2).
+  String get stripGroundLabel => _s('stripGroundLabel');
   String get blockFrameLinesLabel => _s('blockFrameLinesLabel');
   String get unnamedMarkLabel => _s('unnamedMarkLabel');
   String get drawingCursorLabel => _s('drawingCursorLabel');
@@ -3827,6 +3830,7 @@ enum AppStrings {
     'colorModeLabel': 'Appearance',
     'colorModeDark': 'Dark',
     'colorModeLight': 'Light',
+    'stripGroundLabel': 'Toolbar background',
     'blockFrameLinesLabel': 'Frame lines inside blocks',
     'unnamedMarkLabel': 'Mark of an unnamed block',
     'drawingCursorLabel': 'Cursor',
@@ -5816,6 +5820,7 @@ enum AppStrings {
     'colorModeLabel': 'カラーモード',
     'colorModeDark': 'ダーク',
     'colorModeLight': 'ライト',
+    'stripGroundLabel': 'ツールバーの背景',
     'blockFrameLinesLabel': 'ブロック内のフレーム線',
     'unnamedMarkLabel': '名前のないブロックのマーク',
     'drawingCursorLabel': 'カーソル',
@@ -8778,6 +8783,7 @@ enum AppStrings {
     'colorModeLabel': '화면 모드',
     'colorModeDark': '다크',
     'colorModeLight': '라이트',
+    'stripGroundLabel': '툴 바 배경',
     'blockFrameLinesLabel': '블록 안 프레임선',
     'unnamedMarkLabel': '이름 없는 블록의 마크',
     'drawingCursorLabel': '커서',
@@ -14229,6 +14235,7 @@ enum AppStrings {
     'colorModeLabel': 'Apparence',
     'colorModeDark': 'Sombre',
     'colorModeLight': 'Clair',
+    'stripGroundLabel': "Fond des barres d'outils",
     'unnamedMarkLabel': "Marque d'un bloc sans nom",
     // A label chip's short form: the English ones, which an animator reads
     // the same in any language (유저 2026-08-31 「업계 용어부분쪽 관련 말고는
@@ -17069,6 +17076,7 @@ enum AppStrings {
     'colorModeLabel': '外观',
     'colorModeDark': '深色',
     'colorModeLight': '浅色',
+    'stripGroundLabel': '工具条背景',
     'unnamedMarkLabel': '无名块的标记',
     'tlLayerMarkNone': '无标记',
     'tlLayerMarkSource': '素材',
@@ -19870,6 +19878,7 @@ enum AppStrings {
     'colorModeLabel': '外觀',
     'colorModeDark': '深色',
     'colorModeLight': '淺色',
+    'stripGroundLabel': '工具列背景',
     'unnamedMarkLabel': '無名區塊的標記',
     'tlLayerMarkNone': '無標記',
     'tlLayerMarkSource': '素材',

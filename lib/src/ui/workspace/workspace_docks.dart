@@ -154,15 +154,13 @@ class _WorkspaceDocks {
       if (across && !hasTools) ..._state._rail._railGroups(right: !right),
     ];
     final emptySlot = across ? null : _emptyRailSlot(right: right);
-    if (!hasTools && groups.isEmpty && emptySlot == null) {
-      return _emptyDockZone(dockId, Axis.vertical);
-    }
+    final ground = StripGround.worn;
     final strip = Padding(
-      padding: const EdgeInsets.fromLTRB(
-        StripPill.margin,
-        StripPill.buttonGap,
-        StripPill.margin,
-        StripPill.margin,
+      padding: EdgeInsets.fromLTRB(
+        right ? ground.inner : ground.margin,
+        ground.start,
+        right ? ground.margin : ground.inner,
+        ground.margin,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -436,8 +434,7 @@ class _WorkspaceDocks {
         shape: _floatingBottomShape(
           inset: inset,
           onTop: onTop,
-          side: BorderSide(
-            color: AppColors.backdrop,
+          side: StripGround.worn.floatEdge.copyWith(
             width: _floatingRingWidth,
           ),
         ),

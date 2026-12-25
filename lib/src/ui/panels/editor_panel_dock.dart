@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../input/pen_friendly_scroll_controller.dart';
 import '../layout/device_grid.dart';
-import '../theme/app_theme.dart';
+import '../theme/strip_ground.dart';
 
 /// Which screen edge the dock is attached to.
 enum EditorPanelDockSide { left, right }
@@ -18,7 +18,7 @@ class EditorPanelDock extends StatefulWidget {
 
   /// A strip down a side of the window: [child] flush against its edges —
   /// no padding, no scroll list — on the strips' ground
-  /// ([AppColors.strip]). Unlike the list variant the width is taken as-is
+  /// ([StripGround.colour]). Unlike the list variant the width is taken as-is
   /// (slim edge docks go below the palette minimum).
   const EditorPanelDock.filled({
     super.key,
@@ -84,7 +84,12 @@ class _EditorPanelDockState extends State<EditorPanelDock> {
       // are rounded floating objects now, so what lies between and behind
       // them has to be the workspace itself.
       decoration: children == null
-          ? BoxDecoration(color: AppColors.strip)
+          ? switch (StripGround.worn.colour) {
+              final ground? => BoxDecoration(color: ground),
+              // ⛔Not a decoration of no colour: that takes the pointer, and
+              // between the pills lies the canvas.
+              null => null,
+            }
           : null,
       // ⛔No PanelScrollbar by hand. `AppScrollBehavior` gives every
       // scrollable in the app the same one, so placing it here would be

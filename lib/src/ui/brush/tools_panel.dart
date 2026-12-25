@@ -51,7 +51,7 @@ class ToolsPanel extends StatelessWidget {
   /// target to fit (the user's rule); the rail-and-strip round then handed
   /// the colour swatch to the top strip, and 42 is still the cell.
   /// 2px wider since the buttons stand in pills on the strip (F-750).
-  static const double dockWidth = StripPill.stripExtent;
+  static double get dockWidth => StripPill.stripExtent;
 
   /// How many tools the column holds — what its pill asks of a strip.
   static const int toolCount = 10;
@@ -192,7 +192,7 @@ class ToolsPanel extends StatelessWidget {
             // a-row-pick-breaks-the-timeline-dock-image, 12-19 — on the
             // Surface a pick took the whole strip again on 14 rows of 20).
             StripPill(debugLabel: 'strip:history', child: historyControls),
-            const SizedBox(height: StripPill.gap),
+            SizedBox(height: StripPill.gap),
           ],
           StripPill(
             debugLabel: 'strip:tools',

@@ -165,6 +165,7 @@ class CanvasFloorInsets extends InheritedWidget {
   const CanvasFloorInsets({
     super.key,
     required this.insets,
+    this.strips = EdgeInsets.zero,
     this.rightRailBand,
     this.bottomOverlaySpan = 0,
     this.edgePill,
@@ -187,6 +188,17 @@ class CanvasFloorInsets extends InheritedWidget {
   /// 판정」) and then for the page strip that stood on the left edge
   /// (F-346).
   final EdgeInsets insets;
+
+  /// What the window's strips lie on of the floor's edges — nothing while
+  /// they stand on a ground of their own, for the floor starts where that
+  /// ends (`StripGround`).
+  ///
+  /// ★Everything that floats over the floor is laid in the box these leave,
+  /// as it is laid in the whole floor beside a ground: so [insets],
+  /// [rightRailBand], [bottomOverlaySpan] and [edgePill] are all said in
+  /// that box, and only the canvas itself, and what frames it, know of the
+  /// floor past it.
+  final EdgeInsets strips;
 
   /// WHERE the right side column actually is, vertically.
   ///
@@ -263,6 +275,7 @@ class CanvasFloorInsets extends InheritedWidget {
   @override
   bool updateShouldNotify(CanvasFloorInsets oldWidget) =>
       oldWidget.insets != insets ||
+      oldWidget.strips != strips ||
       oldWidget.rightRailBand != rightRailBand ||
       oldWidget.bottomOverlaySpan != bottomOverlaySpan ||
       oldWidget.edgePill != edgePill ||

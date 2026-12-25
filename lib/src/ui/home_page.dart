@@ -144,15 +144,15 @@ import 'timeline/frame_pill_windows.dart' show showTimelineCommaCountDialog;
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
 import 'layout/strip_room.dart';
+import 'layout/strips_over_canvas.dart';
 import 'text/app_strings.dart';
 import 'theme/app_theme.dart' show AppColors;
+import 'theme/strip_ground.dart';
 import 'text/label_words_scope.dart';
 import 'dialogs/label_words_window.dart';
 import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
-import 'layout/device_grid.dart';
 import 'layout/device_grid_safe_area.dart';
-import 'layout/top_strip_bottom.dart';
 import 'session/app_clipboard.dart';
 import 'session/editor_app_settings.dart';
 import 'lost_screen_evidence.dart';
@@ -2055,6 +2055,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   );
 
   Widget _editor(BuildContext context) {
+    final ground = StripGround.worn;
     // PEN-11: the Android back button must never silently kill the
     // editor — back asks first and only an explicit Close exits (the
     // task-manager "close all" can't be intercepted; the autosave
@@ -2069,8 +2070,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       },
       child: Scaffold(
         // Under a tablet's status bar and a phone's cutouts lies the strips'
-        // own ground, so the strips reach the screen's edges (F-750).
-        backgroundColor: AppColors.strip,
+        // own ground, so the strips reach the screen's edges (F-750) — or
+        // the canvas, which covers the whole page.
+        backgroundColor: ground.colour ?? AppColors.backdrop,
         // PEN-8 #1: keep the editor out of the notch and the side cutouts —
         // desktop insets are zero, so this is a tablet-only effect.
         //
@@ -2087,7 +2089,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           bindings: _shortcuts,
           child: PanelKeysScope(
             keys: _panelKeys,
+            // Kept out here while the strips have a ground, and by the pills
+            // alone where the canvas runs under them ([StripsOverCanvas]).
             child: DeviceGridSafeArea(
+              left: ground == StripGround.laid,
+              top: ground == StripGround.laid,
+              right: ground == StripGround.laid,
               bottom: false,
               child: EditorKeyFunnel(
                 road: _keyRoad,
@@ -2134,108 +2141,98 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       // next to the pointer.
                       child: CursorNoticeOverlay(
                         child: InputInspectorHost(
-                          child: Column(
-                            children: [
-                              // The top strip: two popover buttons and the
-                              // work's name. The seven-menu bar it replaced
-                              // is gone — every command it carried now lives
-                              // on the surface that shows its result, and
-                              // undo/redo/export went with them. As tall as
-                              // the side strips are wide, so the buttons sit
-                              // on the same grid as the rail's.
+                          child: StripsOverCanvas(
+                            // The top strip: two popover buttons and the
+                            // work's name. The seven-menu bar it replaced
+                            // is gone — every command it carried now lives
+                            // on the surface that shows its result, and
+                            // undo/redo/export went with them. As tall as
+                            // the side strips are wide, so the buttons sit
+                            // on the same grid as the rail's.
+                            //
+                            // The SAME ground as the tool rail, because they
+                            // are the same thing: inert chrome.
+                            strip: Material(
+                              type: ground.colour == null
+                                  ? MaterialType.transparency
+                                  : MaterialType.canvas,
+                              color: ground.colour,
+                              // ↩️A hairline ended it, as one ended each side
+                              // strip (유저, R4 #1): the strips' ground is told
+                              // from the canvas by its tone now, and none of
+                              // the three has a line (F-750-Q2's drawing).
                               //
-                              // The SAME ground as the tool rail, because they
-                              // are the same thing: inert chrome.
-                              Material(
-                                color: AppColors.strip,
-                                child: SizedBox(
-                                  // The strip is the SECOND link in the
-                                  // window-origin chain: everything below it,
-                                  // including the canvas, starts at this
-                                  // height, so it is landed on the grid.
-                                  height: DeviceGrid.of(
-                                    context,
-                                  ).position(topStripHeight),
-                                  // ↩️A hairline ended it, as one ended each side
-                                  // strip (유저, R4 #1): the strips' ground is told
-                                  // from the canvas by its tone now, and none of
-                                  // the three has a line (F-750-Q2's drawing).
-                                  //
-                                  // What the strip shows of the open
-                                  // projects is their TABS. A tab opened,
-                                  // closed or brought on screen rebuilds
-                                  // this page ([_followProjectOnScreen]);
-                                  // what a PROJECT changes of its own tab
-                                  // is its name, by its own save — every
-                                  // one of them, a tab behind this one
-                                  // too. 🚨F-244: the strip rebuilt on
-                                  // every notify, and so on every commit —
-                                  // the release frame's whole build phase
-                                  // on the user's own cut. The flyouts (the
-                                  // panels' checks, the export gate) build
-                                  // their entries when they open; the floor
-                                  // switch and the brush bars hear their
-                                  // own.
-                                  child: SlicedListenableBuilder<Object>(
-                                    listenable: Listenable.merge(
-                                      _projects.sessions,
-                                    ),
-                                    slice: () => ByList([
-                                      for (final session
-                                          in _projects.sessions)
-                                        projectTabLabel(_projects, session),
-                                    ]),
-                                    // The app's menus and, on a Mac, the
-                                    // screen's: one place for both.
-                                    builder: (context, _) => MacMenuBar(
-                                      invoke: _invokeAction,
-                                      child: _topStrip(),
-                                    ),
-                                  ),
+                              // What the strip shows of the open
+                              // projects is their TABS. A tab opened,
+                              // closed or brought on screen rebuilds
+                              // this page ([_followProjectOnScreen]);
+                              // what a PROJECT changes of its own tab
+                              // is its name, by its own save — every
+                              // one of them, a tab behind this one
+                              // too. 🚨F-244: the strip rebuilt on
+                              // every notify, and so on every commit —
+                              // the release frame's whole build phase
+                              // on the user's own cut. The flyouts (the
+                              // panels' checks, the export gate) build
+                              // their entries when they open; the floor
+                              // switch and the brush bars hear their
+                              // own.
+                              child: SlicedListenableBuilder<Object>(
+                                listenable: Listenable.merge(
+                                  _projects.sessions,
+                                ),
+                                slice: () => ByList([
+                                  for (final session
+                                      in _projects.sessions)
+                                    projectTabLabel(_projects, session),
+                                ]),
+                                // The app's menus and, on a Mac, the
+                                // screen's: one place for both.
+                                builder: (context, _) => MacMenuBar(
+                                  invoke: _invokeAction,
+                                  child: _topStrip(),
                                 ),
                               ),
-                              Expanded(
-                                child: PresetShelvesScope(
-                                  shelves: _presetShelves,
-                                  child: EditorWorkspace(
-                                    key: _workspaceKey,
-                                    session: _session,
-                                    onOpenProjects: _openProjectPicks,
-                                    projects: _projects,
-                                    layoutStore: widget.layoutStore,
-                                    presetFileService: widget.presetFileService,
-                                    tipLibraryService: widget.tipLibraryService,
-                                    fontLibraryService:
-                                        widget.fontLibraryService,
-                                    keepFontFiles: _keepFontFiles,
-                                    panelsMenu: _panelsMenu,
-                                    brushTool: _brushTool,
-                                    transformOptions: _transformOptions,
-                                    colorBackground: _colorWheelBackground,
-                                    colorPalette: _colorPalette,
-                                    onColorPaletteChanged: _setColorPalette,
-                                    canvasViewCommands: _canvasViewCommands,
-                                    canvasNavigationRegionKey:
-                                        _canvasNavigationRegionKey,
-                                    canvasSelectionCommands:
-                                        _canvasSelectionCommands,
-                                    viewerSelections: _viewerSelections,
-                                    canvasTraces: _traces,
-                                    canvasTextCommands: _canvasTextCommands,
-                                    lastStroke: _lastStroke,
-                                    toolHold: _toolHold,
-                                    confirm: _confirm,
-                                    history: _history,
-                                    layerNav: _timelineLayerNav,
-                                    barCommands: _workspaceBar,
-                                    doorCommands: _workspaceDoor,
-                                    flipHud: _flipHud,
-                                    brushKeys: _brushKeys,
-                                    onInvokeAction: _invokeAction,
-                                  ),
-                                ),
+                            ),
+                            canvas: PresetShelvesScope(
+                              shelves: _presetShelves,
+                              child: EditorWorkspace(
+                                key: _workspaceKey,
+                                session: _session,
+                                onOpenProjects: _openProjectPicks,
+                                projects: _projects,
+                                layoutStore: widget.layoutStore,
+                                presetFileService: widget.presetFileService,
+                                tipLibraryService: widget.tipLibraryService,
+                                fontLibraryService:
+                                    widget.fontLibraryService,
+                                keepFontFiles: _keepFontFiles,
+                                panelsMenu: _panelsMenu,
+                                brushTool: _brushTool,
+                                transformOptions: _transformOptions,
+                                colorBackground: _colorWheelBackground,
+                                colorPalette: _colorPalette,
+                                onColorPaletteChanged: _setColorPalette,
+                                canvasViewCommands: _canvasViewCommands,
+                                canvasNavigationRegionKey:
+                                    _canvasNavigationRegionKey,
+                                canvasSelectionCommands:
+                                    _canvasSelectionCommands,
+                                viewerSelections: _viewerSelections,
+                                canvasTraces: _traces,
+                                canvasTextCommands: _canvasTextCommands,
+                                lastStroke: _lastStroke,
+                                toolHold: _toolHold,
+                                confirm: _confirm,
+                                history: _history,
+                                layerNav: _timelineLayerNav,
+                                barCommands: _workspaceBar,
+                                doorCommands: _workspaceDoor,
+                                flipHud: _flipHud,
+                                brushKeys: _brushKeys,
+                                onInvokeAction: _invokeAction,
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),

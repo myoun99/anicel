@@ -545,7 +545,7 @@ class _WorkspaceRail {
     final beside = _railGroups(right: onRight);
     return arrangeStrips(
       room: (
-        down: room.height - StripPill.buttonGap - StripPill.margin,
+        down: room.height - StripGround.worn.start - StripPill.margin,
         top:
             room.width -
             StripPill.margin * 2 -
@@ -580,7 +580,7 @@ class _WorkspaceRail {
       !arrangementIn(StripRoom.of(context)).historyOnTop
       ? const SizedBox.shrink()
       : Padding(
-          padding: const EdgeInsets.only(left: StripPill.gap),
+          padding: EdgeInsets.only(left: StripPill.gap),
           child: StripPill(
             debugLabel: 'strip:history',
             child: _railHistoryControls(axis: Axis.horizontal),
@@ -765,40 +765,51 @@ class _WorkspaceRail {
     // cannot carry a 14px corner by itself (유저, R2 #11).
     Widget group(int i, double top) {
       final railId = room.open[i];
-      return SuperellipseClip(
-        shape: AppShapes.container(AppShapes.floatingPanelRadius),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: colorScheme.surface,
-                  shape: AppShapes.container(AppShapes.floatingPanelRadius),
-                ),
-                // The edges the two grips below lie on (F-452).
-                child: DockSplitterEdges(
-                  left: room.right,
-                  right: !room.right,
-                  bottom: true,
-                  child: ScrollWindowPart(
-                    controller: controller,
-                    top: top,
-                    head: strip,
-                    floor: _state._isFolded(railId)
-                        ? _state._docks.foldedHeight(railId)
-                        : _state._verticalDockMinimumExtent(railId),
-                    child: room.hosts[railId] ?? const SizedBox.shrink(),
+      return DecoratedBox(
+        // Outside the clip, as the region's ring is ([buildBottomDock]).
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(
+          shape: AppShapes.container(
+            AppShapes.floatingPanelRadius,
+            side: StripGround.worn.panelEdge,
+          ),
+        ),
+        child: SuperellipseClip(
+          shape: AppShapes.container(AppShapes.floatingPanelRadius),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: colorScheme.surface,
+                    shape: AppShapes.container(AppShapes.floatingPanelRadius),
+                  ),
+                  // The edges the two grips below lie on (F-452).
+                  child: DockSplitterEdges(
+                    left: room.right,
+                    right: !room.right,
+                    bottom: true,
+                    child: ScrollWindowPart(
+                      controller: controller,
+                      top: top,
+                      head: strip,
+                      floor: _state._isFolded(railId)
+                          ? _state._docks.foldedHeight(railId)
+                          : _state._verticalDockMinimumExtent(railId),
+                      child: room.hosts[railId] ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),
-            ),
-            _widthGrip(railId, room),
-            // As the region has none while folded: its height is the strip's.
-            if (!_state._isFolded(railId)) ...[
-              _heightGrip(railId, railExtent),
-              _cornerGrip(railId, room, railExtent),
+              _widthGrip(railId, room),
+              // As the region has none while folded: its height is the
+              // strip's.
+              if (!_state._isFolded(railId)) ...[
+                _heightGrip(railId, railExtent),
+                _cornerGrip(railId, room, railExtent),
+              ],
             ],
-          ],
+          ),
         ),
       );
     }

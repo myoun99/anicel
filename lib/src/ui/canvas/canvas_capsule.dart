@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/strip_ground.dart';
 import '../widgets/live_sheet.dart';
 import '../widgets/still_raster.dart';
 import '../widgets/superellipse_clip.dart';
@@ -116,7 +117,7 @@ class CanvasCapsule extends StatelessWidget {
       key: ValueKey<String>(keyValue),
       decoration: SuperellipseFace(
         color: Theme.of(context).colorScheme.surface,
-        edge: shape.copyWith(side: BorderSide(color: AppColors.backdrop)),
+        edge: shape.copyWith(side: StripGround.worn.floatEdge),
       ),
       child: StillRaster(
         debugLabel: 'capsule:$keyValue',

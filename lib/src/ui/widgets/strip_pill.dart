@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../layout/device_grid.dart';
 import '../theme/app_theme.dart';
+import '../theme/strip_ground.dart';
 import '../timeline/axis_turn.dart' show alongBox;
 import 'live_sheet.dart';
 import 'still_raster.dart';
@@ -38,14 +39,13 @@ class StripPill extends StatelessWidget {
   /// Its short side: a strip's button and the [pad]s.
   static const double thickness = AppShapes.controlLarge + pad * 2;
 
-  /// Between two pills of a strip.
-  static const double gap = 6;
-
-  /// Between a pill and its strip's own edges.
-  static const double margin = 2;
+  /// See [StripGround.gap] and [StripGround.margin].
+  static double get gap => StripGround.worn.gap;
+  static double get margin => StripGround.worn.margin;
 
   /// How wide a strip is — the side strips across, the top one down.
-  static const double stripExtent = thickness + margin * 2;
+  static double get stripExtent =>
+      margin + thickness + StripGround.worn.inner;
 
   /// How long a pill of [buttons] is.
   static double extentOf(int buttons) =>
@@ -57,7 +57,10 @@ class StripPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: ShapeDecoration(color: AppColors.pill, shape: AppShapes.pill),
+    decoration: ShapeDecoration(
+      color: StripGround.worn.pill,
+      shape: AppShapes.pill(side: StripGround.worn.pillEdge),
+    ),
     child: StillRaster(
       debugLabel: debugLabel,
       child: LiveSheet(

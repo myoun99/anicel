@@ -84,6 +84,7 @@ import '../shortcuts/panel_actions.dart';
 import '../shortcuts/shortcut_settings_dialog.dart';
 import '../layout/top_strip_bottom.dart' show projectTabMinWidth;
 import '../theme/app_theme.dart';
+import '../theme/strip_ground.dart';
 
 /// The editor's top strip: two icon buttons and the work's name, the way
 /// Procreate and Callipeg do it.
@@ -735,61 +736,71 @@ class EditorTopStrip extends StatelessWidget {
     ),
   ];
 
+  /// What the app and the project on screen are set by, in one pill.
+  Widget _appPill(BuildContext context) => StripPill(
+    debugLabel: 'strip:app',
+    child: StripPillButtons(
+      children: [
+        _StripPopoverButton(
+          keyValue: 'top-strip-project-button',
+          tooltip: AppText.strings.topStripProject,
+          icon: Icons.folder_outlined,
+          entriesBuilder: () => _projectEntries(context),
+        ),
+        _StripPopoverButton(
+          keyValue: 'top-strip-settings-button',
+          tooltip: AppText.strings.topStripSettings,
+          icon: Icons.settings_outlined,
+          entriesBuilder: () => _settingsEntries(context),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const SizedBox(width: StripPill.margin),
-        StripPill(
-          debugLabel: 'strip:app',
-          child: StripPillButtons(
-            children: [
-              _StripPopoverButton(
-                keyValue: 'top-strip-project-button',
-                tooltip: AppText.strings.topStripProject,
-                icon: Icons.folder_outlined,
-                entriesBuilder: () => _projectEntries(context),
-              ),
-              _StripPopoverButton(
-                keyValue: 'top-strip-settings-button',
-                tooltip: AppText.strings.topStripSettings,
-                icon: Icons.settings_outlined,
-                entriesBuilder: () => _settingsEntries(context),
-              ),
-            ],
-          ),
-        ),
-        _FloorSwitch(panelsMenu: panelsMenu),
-        // 🗣️I-147 (유저 2026-10-30): 「상단띠에서 배경에 붙은 고정패널이랑
-        // 변동이랑 구분하기위해 사이에 세로선추가」 — the floor's own two,
-        // which nothing moves, in one pill, and the buttons whose panels lie
-        // on the floor in the next. ↩️The rule itself went as the strip's
-        // clusters took their plates (F-750).
-        ListenableBuilder(
-          listenable: panelsMenu,
-          builder: (context, _) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              panelsMenu.floorGroups(context),
-              panelsMenu.historyPill(context),
-            ],
-          ),
-        ),
-        const SizedBox(width: StripPill.gap),
-        Expanded(
-          child: _TabsAndBrushGroup(
-            tabs: (key) => _ProjectTabRow(
-              rowKey: key,
-              projects: projects,
-              onClose: onCloseProject,
+    final ground = StripGround.worn;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        ground.margin,
+        ground.margin,
+        ground.margin,
+        ground.inner,
+      ),
+      child: Row(
+        children: [
+          _appPill(context),
+          _FloorSwitch(panelsMenu: panelsMenu),
+          // 🗣️I-147 (유저 2026-10-30): 「상단띠에서 배경에 붙은 고정패널이랑
+          // 변동이랑 구분하기위해 사이에 세로선추가」 — the floor's own two,
+          // which nothing moves, in one pill, and the buttons whose panels lie
+          // on the floor in the next. ↩️The rule itself went as the strip's
+          // clusters took their plates (F-750).
+          ListenableBuilder(
+            listenable: panelsMenu,
+            builder: (context, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                panelsMenu.floorGroups(context),
+                panelsMenu.historyPill(context),
+              ],
             ),
-            brushTool: brushTool,
-            bar: panelsMenu.brushBar,
-            battery: battery,
           ),
-        ),
-        const SizedBox(width: StripPill.margin),
-      ],
+          SizedBox(width: StripPill.gap),
+          Expanded(
+            child: _TabsAndBrushGroup(
+              tabs: (key) => _ProjectTabRow(
+                rowKey: key,
+                projects: projects,
+                onClose: onCloseProject,
+              ),
+              brushTool: brushTool,
+              bar: panelsMenu.brushBar,
+              battery: battery,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1171,7 +1182,7 @@ String projectTabLabel(OpenProjects projects, EditorSessionManager session) {
 /// a control that appears under the pointer is UI this app does not make.
 ///
 /// 🗣️F-750 ④ (유저 2026-12-24): 「프로젝트 탭은 탭처럼」 — the tabs lie in one
-/// pill, and the shown one is a pill within it ([AppColors.pillShown]), its
+/// pill, and the shown one is a pill within it ([StripGround.pillShown]), its
 /// name in the ink the other names stand back from.
 /// ⛔Selection is COLOUR only: the drawing wrote the shown name bolder too,
 /// and a name that bolds moves its tab's end. The tabs share the row and shrink with it, their names cut
@@ -1298,7 +1309,7 @@ class _ProjectTab extends StatelessWidget {
       tooltip: label,
       onPressed: selected ? null : onSelected,
       shape: shape,
-      fill: selected ? AppColors.pillShown : null,
+      fill: selected ? StripGround.worn.pillShown : null,
       child: Padding(
         padding: const EdgeInsets.only(left: 18, right: 12),
         child: _nameAndClose(colorScheme),
@@ -1416,7 +1427,7 @@ class _FloorSwitch extends StatelessWidget {
         }
         final active = panelsMenu.floorTabId;
         return Padding(
-          padding: const EdgeInsets.only(left: StripPill.gap),
+          padding: EdgeInsets.only(left: StripPill.gap),
           child: StripPill(
             debugLabel: 'strip:floor',
             child: StripPillButtons(

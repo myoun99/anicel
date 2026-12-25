@@ -60,6 +60,7 @@ import 'color/color_panels.dart'
     show ColorPickerKind, ColorPickerPanel, ColorPickerView, colorViewEntries;
 import 'color/color_slot_pair.dart';
 import 'theme/app_theme.dart';
+import 'theme/strip_ground.dart';
 import 'brush/brush_hand_settings_store.dart';
 import 'brush/brush_preset_panel.dart';
 import 'brush/brush_preset_view_options.dart';
@@ -2544,8 +2545,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// (F-607 ②).
   final ValueNotifier<bool> _viewPillBelow = ValueNotifier<bool>(false);
 
-  /// The floor as it was last built, and its box — what a hand carrying the
-  /// brush's bar is over.
+  /// The floor as it was last built, and its box beside the strips — what a
+  /// hand carrying the brush's bar is over.
   BrushBarGround? _brushGround;
   final GlobalKey _floorKey = GlobalKey();
 
@@ -2656,9 +2657,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // Pulling the LEFT edge right and the RIGHT edge left both grow
     // the inset, which is what "symmetric" means from the hand's side.
     final before = _bottomInsetDragRaw ?? inset;
-    final raw = (before + (right ? -delta : delta))
-        .clamp(0.0, maxInset)
-        .toDouble();
+    final raw = _regionInset(
+      before + (right ? -delta : delta),
+      maxInset: maxInset,
+    );
     _bottomInsetDragRaw = raw;
     _bottomInsetOverride.value = _detented(raw, railSpan);
     _layoutPersistence.scheduleLayoutSave();
@@ -2669,6 +2671,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     final movedInset = raw - before;
     return right ? -movedInset : movedInset;
   };
+
+  /// The region's inset for one [wanted]: no wider than [maxInset], and
+  /// clear of the strips ([StripGround.clear]) where there is the room.
+  static double _regionInset(double wanted, {required double maxInset}) =>
+      wanted
+          .clamp(math.min(StripGround.worn.clear, maxInset), maxInset)
+          .toDouble();
 
   /// Snaps to the rail's width when the drag lands near it, so the
   /// pass-through boundary is reachable on purpose.
@@ -3048,15 +3057,23 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       rightRailHosts: rightRailHosts,
       bottomContent: bottomContent,
     );
-    return Row(
+    // The two tool strips are the only things that take space from the
+    // canvas, and that while they stand on a ground of their own
+    // ([StripGround]). Everything else LIES ON IT.
+    //
+    // ⛔One tree for either: the canvas and every panel are where they were
+    // in it, so the user's switch between the two moves them and builds none
+    // of them again.
+    final edges = StripRoom.edgesOf(context);
+    final floorFrom = StripGround.worn.besideCanvas(edges);
+    final strip = DeviceGrid.of(context).position(ToolsPanel.dockWidth);
+    return Stack(
       children: [
-        // The two tool strips are the only things that take space from
-        // the canvas. Everything else LIES ON IT.
-        _docks.buildEdgeDock(
-          EditorWorkspace.toolLeftGroupId,
-          EditorPanelDockSide.left,
-        ),
-        Expanded(
+        Positioned(
+          left: floorFrom.left,
+          top: floorFrom.top,
+          right: floorFrom.right,
+          bottom: floorFrom.bottom,
           // 🚨THE FLOOR IS A RELAYOUT BOUNDARY, which is the one job of this
           // box (F-166, 2026-09-26). The `LayoutBuilder` below owns the build
           // scope of everything on the floor, so a `setState` there that
@@ -3104,9 +3121,23 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
             ),
           ),
         ),
-        _docks.buildEdgeDock(
-          EditorWorkspace.toolRightGroupId,
-          EditorPanelDockSide.right,
+        Positioned(
+          left: edges.left - strip,
+          top: edges.top,
+          bottom: edges.bottom,
+          child: _docks.buildEdgeDock(
+            EditorWorkspace.toolLeftGroupId,
+            EditorPanelDockSide.left,
+          ),
+        ),
+        Positioned(
+          right: edges.right - strip,
+          top: edges.top,
+          bottom: edges.bottom,
+          child: _docks.buildEdgeDock(
+            EditorWorkspace.toolRightGroupId,
+            EditorPanelDockSide.right,
+          ),
         ),
       ],
     );
@@ -3119,8 +3150,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     BuildContext context,
     Widget? floor,
     _WorkspaceRoom room,
-    BoxConstraints constraints,
+    BoxConstraints whole,
   ) {
+    // The panels lie beside the strips, whichever way the floor under them
+    // runs ([CanvasFloorInsets.strips]).
+    final strips = StripGround.worn.onCanvas(StripRoom.edgesOf(context));
+    final constraints = whole.deflate(strips);
     // The side docks keep their saved extents but may never
     // squeeze the canvas out: scale both down proportionally
     // when the window can't fit them.
@@ -3183,18 +3218,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // Symmetric, and clamped against the WINDOW: the region
     // may narrow until it is a panel rather than a bar, and
     // no further.
-    final bottomInset =
-        _bottomInsetFor(constraints.maxWidth)
-            .clamp(
-              0.0,
-              math.max(
-                0.0,
-                (constraints.maxWidth -
-                        _minBottomRegionWidth) /
-                    2,
-              ),
-            )
-            .toDouble();
+    final bottomInset = _regionInset(
+      _bottomInsetFor(constraints.maxWidth),
+      maxInset: math.max(
+        0.0,
+        (constraints.maxWidth - _minBottomRegionWidth) / 2,
+      ),
+    );
     // 🚨★★★ONE VALUE PER BOUNDARY. `_detented` must aim
     // at the same number `_railPassesBottom` compares
     // against, or the pass-through state is not
@@ -3247,8 +3277,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // Which edge the region is on. Everything below reads
     // this and nothing anywhere else has to.
     final onTop = _regionOnTop;
+    final regionFrom = onTop ? grid.position(StripGround.worn.clear) : 0.0;
     final regionSpan = room.hasBottomDock
-        ? bottomHeight + DockEdgeSplitter.thickness
+        ? regionFrom + bottomHeight + DockEdgeSplitter.thickness
         : 0.0;
     // What the panels hide from the artwork. The floor reads
     // this and nothing else has to know it exists.
@@ -3278,7 +3309,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // taller fold later need no second edit (유저: 「그래야
     // 수정했을때 아무것도 안고치고 반영되니까」).
     final regionPanelSpan = room.hasBottomDock
-        ? bottomHeight +
+        ? regionFrom +
+              bottomHeight +
               math.max(
                 DockEdgeSplitter.thickness,
                 _bottomDockCollapsed
@@ -3320,6 +3352,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     final frame = _WorkspaceFrame(
       grid: grid,
       constraints: constraints,
+      strips: strips,
+      regionFrom: regionFrom,
       onTop: onTop,
       hasLeftDock: room.hasLeftDock,
       hasRightDock: room.hasRightDock,
@@ -3349,19 +3383,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // is, rather than a slab bolted to the strip.
         // Their width grips ride their own inner edges
         // inside the column.
-        _leftRailColumn(frame, room.leftRailHosts),
-        _rightRailColumn(frame, room.rightRailHosts),
-        // ★The collapsed row, over the artwork and OUTSIDE
-        // the region's clip. It has to be a sibling: the
-        // region is inside a `SuperellipseClip`, so an
-        // overlay mounted in there could never reach up
-        // onto the canvas. It also has to come BEFORE the
-        // region in this stack — the region paints over
-        // it, which is what keeps the row from spilling
-        // onto the sill when the two meet.
-        if (room.hasBottomDock && _bottomDockCollapsed)
-          _collapsedRowOverlay(frame),
-        _bottomDock(frame, room.bottomContent),
+        _besideTheStrips(
+          strips,
+          children: [
+            _leftRailColumn(frame, room.leftRailHosts),
+            _rightRailColumn(frame, room.rightRailHosts),
+            // ★The collapsed row, over the artwork and OUTSIDE
+            // the region's clip. It has to be a sibling: the
+            // region is inside a `SuperellipseClip`, so an
+            // overlay mounted in there could never reach up
+            // onto the canvas. It also has to come BEFORE the
+            // region in this stack — the region paints over
+            // it, which is what keeps the row from spilling
+            // onto the sill when the two meet.
+            if (room.hasBottomDock && _bottomDockCollapsed)
+              _collapsedRowOverlay(frame),
+            _bottomDock(frame, room.bottomContent),
+          ],
+        ),
       ],
     );
   }
@@ -3375,7 +3414,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       key: const ValueKey<String>('workspace-bottom-region'),
       left: frame.bottomInset,
       right: frame.bottomInset,
-      top: frame.onTop ? 0 : null,
+      top: frame.onTop ? frame.regionFrom : null,
       bottom: frame.onTop ? null : 0,
       height: frame.hasBottomDock ? frame.bottomHeight : null,
       child: _docks.buildBottomDock(
@@ -3467,7 +3506,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     return Positioned(
       left: frame.bottomInset,
       right: frame.bottomInset,
-      top: frame.onTop ? frame.bottomHeight : null,
+      top: frame.onTop ? frame.regionFrom + frame.bottomHeight : null,
       bottom: frame.onTop ? null : frame.bottomHeight,
       height: _collapsedRows.collapsedRowHeight(),
       child: _collapsedRows.collapsedRowOverlay(),
@@ -3568,6 +3607,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
               slice: () => (_brushBar.place, _brushBar.shown),
               builder: (context, _) => CanvasFloorInsets(
                 insets: frame.floorCover,
+                strips: frame.strips,
                 bottomOverlaySpan: overlay,
                 rightRailBand: ground.rightRailBand,
                 edgePill: _brushBar.shown
@@ -3576,15 +3616,33 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
                 viewPillBelow: _viewPillBelow,
                 // F-623: the view keys drive whatever lies here.
                 viewCommands: widget.canvasViewCommands,
-                child: KeyedSubtree(key: _floorKey, child: floor!),
+                child: floor!,
               ),
             ),
           ),
-          _brushBarLanding(ground),
+          _besideTheStrips(
+            frame.strips,
+            key: _floorKey,
+            children: [_brushBarLanding(ground)],
+          ),
         ],
       ),
     );
   }
+
+  /// [children] laid in what [strips] leave of the floor
+  /// ([CanvasFloorInsets.strips]).
+  Positioned _besideTheStrips(
+    EdgeInsets strips, {
+    Key? key,
+    required List<Widget> children,
+  }) => Positioned(
+    left: strips.left,
+    top: strips.top,
+    right: strips.right,
+    bottom: strips.bottom,
+    child: Stack(key: key, children: children),
+  );
 
   /// The brush's bar in hand where it lands on [ground] ([BrushBar.carried]).
   Widget _brushBarLanding(BrushBarGround ground) =>
@@ -3830,7 +3888,7 @@ class _RailGroupButton extends StatelessWidget {
                   onPressed: onPressed,
                   child: FaceInkWell(
                     edge: AppShapes.container(ToolsPanel.buttonExtent / 2),
-                    fill: open ? AppColors.pillShown : null,
+                    fill: open ? StripGround.worn.pillShown : null,
                     onTap: silentPress(onPressed),
                     // The same circle as every other button of the strip,
                     // the pair in the middle of it.
@@ -3911,6 +3969,8 @@ class _WorkspaceFrame {
   const _WorkspaceFrame({
     required this.grid,
     required this.constraints,
+    required this.strips,
+    required this.regionFrom,
     required this.onTop,
     required this.hasLeftDock,
     required this.hasRightDock,
@@ -3930,7 +3990,15 @@ class _WorkspaceFrame {
   });
 
   final DeviceGrid grid;
+
+  /// What the panels are laid in: the floor, less [strips].
   final BoxConstraints constraints;
+
+  /// See [CanvasFloorInsets.strips].
+  final EdgeInsets strips;
+
+  /// Where the region on the top edge starts.
+  final double regionFrom;
   final bool onTop;
   final bool hasLeftDock;
   final bool hasRightDock;

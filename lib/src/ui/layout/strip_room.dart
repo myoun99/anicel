@@ -1,7 +1,10 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/strip_ground.dart';
+import 'device_grid.dart';
 import 'device_grid_safe_area.dart';
 import 'top_strip_bottom.dart';
+import '../widgets/strip_pill.dart';
 
 /// HOW FAR THE APP'S STRIPS RUN: a side strip down ([Size.height]) and the
 /// top one across ([Size.width]) — what decides which strip a pill stands on
@@ -11,9 +14,14 @@ import 'top_strip_bottom.dart';
 /// keyboard that slides over the window takes nothing from it, so no pill
 /// moves as one is typed on.
 class StripRoom extends InheritedWidget {
-  const StripRoom._({required this.room, required super.child});
+  const StripRoom._({
+    required this.room,
+    required this.edges,
+    required super.child,
+  });
 
   final Size room;
+  final EdgeInsets edges;
 
   /// [child] told of the window it stands in. ⚠️Above the editor's safe
   /// area, which hands on no inset of what it kept.
@@ -25,8 +33,20 @@ class StripRoom extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<StripRoom>()?.room ??
       Size.infinite;
 
+  /// What the strips take of the edges of the workspace's own box: with a
+  /// ground the two side ones, for that box starts under the top strip and
+  /// inside the safe area; with none all three and the safe area too, for it
+  /// is the whole window ([StripGround]).
+  static EdgeInsets edgesOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StripRoom>()?.edges ??
+      EdgeInsets.symmetric(horizontal: _sideOf(context));
+
+  static double _sideOf(BuildContext context) =>
+      DeviceGrid.of(context).position(StripPill.stripExtent);
+
   @override
-  bool updateShouldNotify(StripRoom oldWidget) => room != oldWidget.room;
+  bool updateShouldNotify(StripRoom oldWidget) =>
+      room != oldWidget.room || edges != oldWidget.edges;
 }
 
 class _WindowStrips extends StatelessWidget {
@@ -37,11 +57,15 @@ class _WindowStrips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final window = MediaQuery.sizeOf(context);
+    final safe = deviceGridInsetsOf(context, bottom: false);
+    final top = topStripBottomOf(context);
     return StripRoom._(
-      room: Size(
-        window.width - deviceGridInsetsOf(context).horizontal,
-        window.height - topStripBottomOf(context),
-      ),
+      room: Size(window.width - safe.horizontal, window.height - top),
+      edges:
+          EdgeInsets.symmetric(horizontal: StripRoom._sideOf(context)) +
+          StripGround.worn.onCanvas(
+            EdgeInsets.fromLTRB(safe.left, top, safe.right, 0),
+          ),
       child: child,
     );
   }

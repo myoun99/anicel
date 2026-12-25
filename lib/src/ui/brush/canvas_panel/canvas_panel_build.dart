@@ -188,6 +188,12 @@ class _PanelBuild {
     ),
   );
 
+  /// The shell in the box the strips' pills leave of the panel
+  /// ([CanvasFloorInsets.strips]) — the canvas runs on under them.
+  Widget _furniture() => Positioned.fill(
+    child: Padding(padding: _state._floorStrips, child: _shell()),
+  );
+
   /// The shell's furniture over the canvas — the panbars, the left edge,
   /// the pill ([_CanvasEditorPanelShell]) — handed back while what it is
   /// laid from is the same ([keptWhileSame]).
@@ -204,7 +210,7 @@ class _PanelBuild {
   /// what the floor says, what the panel is told. The view the picture
   /// stands at builds the panbars again by itself (H108); the pill hears it
   /// by its own signal.
-  Widget _furniture() {
+  Widget _shell() {
     final state = _state;
     final bars = state._shellBars;
     final shown = bars.memoizedBars();
@@ -234,29 +240,27 @@ class _PanelBuild {
       bars._kept,
       #furniture,
       facts,
-      () => Positioned.fill(
-        child: _CanvasEditorPanelShell(
-          rightStripBar: state._onThePicture(
-            (_, _) => bars.memoizedRightStripBar(),
-          ),
-          horizontalStripBar: state._onThePicture(
-            (_, _) => bars.memoizedHorizontalStripBar(),
-          ),
-          bottomBar: facts.pill ? shown.bottom : null,
-          transport: facts.transport,
-          edgePill: facts.edgePill,
-          viewPillBelow: facts.viewPillBelow,
-          onViewPillLaidOut: state._rememberViewPillBelow,
-          documentName: facts.documentName,
-          documentAbsent: facts.documentAbsent,
-          warning: state.widget.warning,
-          cover: facts.cover,
-          onFloor: facts.onFloor,
-          lane: facts.lane,
-          panbars: facts.panbars,
-          rightRailBand: facts.rightRailBand,
-          bottomOverlaySpan: facts.bottomOverlaySpan,
+      () => _CanvasEditorPanelShell(
+        rightStripBar: state._onThePicture(
+          (_, _) => bars.memoizedRightStripBar(),
         ),
+        horizontalStripBar: state._onThePicture(
+          (_, _) => bars.memoizedHorizontalStripBar(),
+        ),
+        bottomBar: facts.pill ? shown.bottom : null,
+        transport: facts.transport,
+        edgePill: facts.edgePill,
+        viewPillBelow: facts.viewPillBelow,
+        onViewPillLaidOut: state._rememberViewPillBelow,
+        documentName: facts.documentName,
+        documentAbsent: facts.documentAbsent,
+        warning: state.widget.warning,
+        cover: facts.cover,
+        onFloor: facts.onFloor,
+        lane: facts.lane,
+        panbars: facts.panbars,
+        rightRailBand: facts.rightRailBand,
+        bottomOverlaySpan: facts.bottomOverlaySpan,
       ),
     );
   }

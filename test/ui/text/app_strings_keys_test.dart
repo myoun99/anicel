@@ -467,6 +467,7 @@ void main() {
     'colorModeLabel': (s) => s.colorModeLabel,
     'colorModeDark': (s) => s.colorModeDark,
     'colorModeLight': (s) => s.colorModeLight,
+    'stripGroundLabel': (s) => s.stripGroundLabel,
     'blockFrameLinesLabel': (s) => s.blockFrameLinesLabel,
     'unnamedMarkLabel': (s) => s.unnamedMarkLabel,
     'drawingCursorLabel': (s) => s.drawingCursorLabel,

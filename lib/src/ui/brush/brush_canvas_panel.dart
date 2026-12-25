@@ -1520,7 +1520,12 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// The edges of this panel's box that other panels are lying on — of the
   /// split [canvasVisibleRect] describes, what is not part of the window the
   /// artist looks through.
+  ///
+  /// In the box the window's strips leave of it ([_floorStrips]).
   EdgeInsets get _floorCover => _floor?.insets ?? EdgeInsets.zero;
+
+  /// See [CanvasFloorInsets.strips].
+  EdgeInsets get _floorStrips => _floor?.strips ?? EdgeInsets.zero;
 
   /// How thick this panel's bars are — the panbars and any bar inside it,
   /// which the panel tells through [AppScrollbarLaneScope].
@@ -2999,20 +3004,21 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         edgePill: floor?.edgePill,
       ),
     );
-    return EdgeInsets.fromLTRB(
-      math.max(cover.left, bar.left),
-      math.max(
-        bar.top,
-        CanvasEdgePill.overViewPill(
-              cover: cover,
-              edgePill: floor?.edgePill,
-              below: _viewPillBelow.value,
-            ) +
-            _pillBand,
-      ),
-      math.max(cover.right + lanes.right, bar.right),
-      math.max(cover.bottom + lanes.bottom + transport, bar.bottom),
-    );
+    return _floorStrips +
+        EdgeInsets.fromLTRB(
+          math.max(cover.left, bar.left),
+          math.max(
+            bar.top,
+            CanvasEdgePill.overViewPill(
+                  cover: cover,
+                  edgePill: floor?.edgePill,
+                  below: _viewPillBelow.value,
+                ) +
+                _pillBand,
+          ),
+          math.max(cover.right + lanes.right, bar.right),
+          math.max(cover.bottom + lanes.bottom + transport, bar.bottom),
+        );
   }
 
   /// The window the content is seen through, less the band its document's
@@ -4612,7 +4618,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   ///
   /// The furniture alone: the panel lays it over the ground and the canvas
   /// (`_PanelBuild._panelBox`), kept while what it is laid from is the same
-  /// (`_PanelBuild._furniture`).
+  /// (`_PanelBuild._shell`).
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
