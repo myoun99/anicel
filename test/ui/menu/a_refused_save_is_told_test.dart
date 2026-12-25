@@ -540,8 +540,13 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     final notice = find.byKey(const ValueKey<String>('save-failure-notice'));
     // A real save crosses into an isolate, which needs real time; and it
-    // takes the screen's turns between, which are the pumped clock's.
-    await settleAsync(tester, () => notice.evaluate().isNotEmpty);
+    // takes the screen's turns between, which are the pumped clock's — as
+    // the rest is that the notice waits for (`HandAtRest`).
+    await settleAsync(
+      tester,
+      () => notice.evaluate().isNotEmpty,
+      step: const Duration(milliseconds: 50),
+    );
 
     expect(notice, findsOneWidget);
     expect(session.projectFile.failedCopy, isNotNull);

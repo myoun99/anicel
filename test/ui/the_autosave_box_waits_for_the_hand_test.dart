@@ -1,0 +1,164 @@
+import 'dart:io';
+
+import 'package:anicel/src/services/persistence/app_save_settings.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/input/hand_at_rest.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/panel_finders.dart' show visibleCanvasPoint;
+import '../helpers/temp_dir.dart';
+
+/// Card the-autosave-box-swallows-a-stroke (관제 2026-12-25): a project never
+/// saved is drawn on when the autosave clock comes due, and the window that
+/// asks for its first file came up between two strokes — the next one closed
+/// it and was laid nowhere. It waits till the hand rests: every stroke of
+/// the run is laid, and then the window is up.
+void main() {
+  const box = ValueKey<String>('unsaved-autosave-dialog');
+  const later = ValueKey<String>('unsaved-autosave-later');
+
+  tearDown(() => AppSave.settings.value = const AppSaveSettings());
+
+  /// The app up on a project never saved, its clock at a minute.
+  Future<EditorSessionManager> up(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pumpAndSettle();
+    AppSave.settings.value = const AppSaveSettings(periodicSnapshotMinutes: 1);
+    return tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session;
+  }
+
+  /// A stroke laid down by [kind], [whileDown] run before its lift — a new
+  /// step of [session]'s history, or it was laid nowhere.
+  Future<void> stroke(
+    WidgetTester tester,
+    EditorSessionManager session, {
+    PointerDeviceKind kind = PointerDeviceKind.stylus,
+    Future<void> Function()? whileDown,
+  }) async {
+    final before = session.historyManager.undoCount;
+    final press = await tester.startGesture(
+      visibleCanvasPoint(tester),
+      kind: kind,
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+    for (var step = 0; step < 4; step += 1) {
+      await press.moveBy(const Offset(12, 8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await whileDown?.call();
+    await press.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      session.historyManager.undoCount,
+      before + 1,
+      reason: 'the stroke is laid',
+    );
+  }
+
+  for (final kind in [PointerDeviceKind.stylus, PointerDeviceKind.mouse]) {
+    testWidgets('🎯${kind.name}: a clock due under a stroke takes none of the '
+        'strokes after it — the window is up once the hand rests, once', (
+      tester,
+    ) async {
+      final session = await up(tester);
+      await stroke(
+        tester,
+        session,
+        kind: kind,
+        whileDown: () => tester.pump(const Duration(minutes: 1)),
+      );
+      // ⛔Mutation: the window up as the tick comes due → the next stroke
+      // closes it, and is laid nowhere.
+      for (var next = 0; next < 6; next += 1) {
+        expect(find.byKey(box), findsNothing);
+        await stroke(tester, session, kind: kind);
+        await tester.pump(const Duration(milliseconds: 700));
+      }
+
+      await tester.pump(HandAtRest.rest);
+      await tester.pumpAndSettle();
+      expect(find.byKey(box), findsOneWidget);
+
+      await tester.tap(find.byKey(later));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 3));
+      await tester.pumpAndSettle();
+      expect(find.byKey(box), findsNothing, reason: 'asked once a project');
+    });
+  }
+
+  testWidgets('a pen in the air over the canvas is no rest', (tester) async {
+    (await up(tester)).projectFile.markDirty();
+    await tester.pump(const Duration(minutes: 1));
+    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+    await pen.addPointer(location: visibleCanvasPoint(tester));
+    for (var step = 0; step < 6; step += 1) {
+      await pen.moveBy(const Offset(4, 0));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(box), findsNothing);
+    }
+    await tester.pump(HandAtRest.rest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(box), findsOneWidget);
+    await pen.removePointer();
+  });
+
+  testWidgets('🚨what the clock could not save is told once the hand rests '
+      'too', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('anicel-told-at-rest');
+    addTearDown(() => deleteTempQuietly(folder));
+    final session = await up(tester);
+    // A folder of that name: no save lands there.
+    final refusing = '${folder.path.replaceAll('\\', '/')}/held.anicel';
+    Directory(refusing).createSync();
+    session.projectFile
+      ..bindToOpenedFile(
+        refusing,
+        mediaInFile: const {},
+        fontsInFile: const {},
+        unsaved: false,
+      )
+      ..markDirty();
+    final notice = find.byKey(const ValueKey<String>('save-failure-notice'));
+    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+    await pen.addPointer(location: visibleCanvasPoint(tester));
+
+    await tester.pump(const Duration(minutes: 1));
+    expect(
+      session.projectFile.autosaveShouldStandDown,
+      isTrue,
+      reason: '⛔premise: the clock saves',
+    );
+    for (var step = 0; step < 400; step += 1) {
+      await pen.moveBy(Offset(step.isEven ? 4 : -4, 0));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(notice, findsNothing);
+      if (session.projectFile.failedCopy != null && step > 60) {
+        break;
+      }
+    }
+    expect(session.projectFile.failedCopy, isNotNull, reason: '⛔premise');
+
+    await tester.pump(HandAtRest.rest);
+    await tester.pumpAndSettle();
+    expect(notice, findsOneWidget);
+    await pen.removePointer();
+  });
+
+  testWidgets('nothing to save, nothing is asked', (tester) async {
+    await up(tester);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(HandAtRest.rest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(box), findsNothing);
+  });
+}

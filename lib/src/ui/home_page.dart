@@ -96,6 +96,7 @@ import 'color/palette_file_import.dart' show paletteShelf;
 import 'debug/debug_window.dart';
 import 'debug/input_inspector.dart';
 import 'input/contact_census.dart';
+import 'input/hand_at_rest.dart';
 import 'input/one_pointer_shows_the_cursor.dart';
 import 'input/warmer_hand.dart';
 import '../services/input/pencil_interaction_service.dart';
@@ -681,6 +682,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Whether a contact is down, and every way it learns that one is over.
   final ContactCensus _contacts = ContactCensus();
 
+  /// When the app may say what nobody asked it.
+  late final HandAtRest _handAtRest = HandAtRest(
+    anyDown: () => _contacts.anyDown,
+  );
+
   /// What the hand does, told to the warmer of the project on screen.
   late final WarmerHand _warmerHand = WarmerHand(
     () => _onScreen?.playbackRig.prerenderScheduler,
@@ -792,6 +798,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     SessionScratch.deleteFoldersOfRunsThatEnded();
     GestureBinding.instance.pointerRouter.addGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.addHandler(_warmerHand.heardKey);
+    HardwareKeyboard.instance.addHandler(_handAtRest.heardKey);
     EngineRefusals.told.addListener(_sayWhatTheEngineRefused);
     EngineRefusals.openedAnother.addListener(_sayTheDeviceStartedAgain);
     LostScreen.went.addListener(_keepTheWorkOfALostScreen);
@@ -1095,6 +1102,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return true;
   }
 
+  /// A notice or a question about [session] that no press asked for — the
+  /// clock's: once the hand rests ([HandAtRest]), and [session] is on
+  /// screen ([_sayOnScreen]).
+  void _sayAbout(EditorSessionManager session, Future<void> Function() say) =>
+      _handAtRest.say(() => _sayOnScreen(session, say));
+
   /// A notice or a question about [session], with [session] on screen.
   ///
   /// 🚨★★★A PROJECT SPEAKS WHEN IT IS ON SCREEN (I-7). A tab behind the one
@@ -1102,7 +1115,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// and a window about it over another project's canvas would leave the
   /// person guessing which one it means. So it waits for its tab, and is
   /// said the moment that tab is shown ([_followProjectOnScreen]).
-  void _sayAbout(EditorSessionManager session, Future<void> Function() say) {
+  void _sayOnScreen(EditorSessionManager session, Future<void> Function() say) {
     if (!mounted) {
       return;
     }
@@ -1118,7 +1131,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (message == null) {
       return;
     }
-    _sayAbout(
+    _sayOnScreen(
       session,
       () => showAppNotice(
         context,
@@ -1176,6 +1189,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _contacts.note(event);
     _autosaveClock.noteActivity(strokeInFlight: _contacts.anyDown);
     _warmerHand.heard(event, down: _contacts.anyDown);
+    _handAtRest.heard();
     // What the undo door will be told is down, where a screenshot can read
     // it (F-232). ⛔Built only while the inspector is shown: this runs on
     // every pointer event, a stroke's moves included.
@@ -1473,6 +1487,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     AppSave.settings.removeListener(_syncAutosaveClock);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.removeHandler(_warmerHand.heardKey);
+    HardwareKeyboard.instance.removeHandler(_handAtRest.heardKey);
     EngineRefusals.told.removeListener(_sayWhatTheEngineRefused);
     EngineRefusals.openedAnother.removeListener(_sayTheDeviceStartedAgain);
     LostScreen.went.removeListener(_keepTheWorkOfALostScreen);
@@ -1483,6 +1498,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     appEngineGetsReady.removeListener(_waitForTheEngineBehindTheWindow);
     _cursorOwner.dispose();
     _autosaveClock.dispose();
+    _handAtRest.dispose();
     _lifecycle?.dispose();
     // Every open project goes with the window — AFTER the frame, as a
     // closed tab's does ([_letGo]): the canvas lands a box left open as it
@@ -2528,7 +2544,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Asked only with that project ON SCREEN (I-7): the picker saves the
   /// project it is asked about, and a tab behind the one in front is asked
   /// at a tick after it is shown — its question is not spent meanwhile.
-  Future<void> _promptUnsavedAutosave(EditorSessionManager session) async {
+  ///
+  /// And once the hand rests ([HandAtRest]): a tick held for a stroke comes
+  /// due at its lift, and this window came up under the next one.
+  void _promptUnsavedAutosave(EditorSessionManager session) {
     // Every platform prompts. PICK-2: the Save As flow behind this is the
     // OS file dialog on Windows and Linux, and a folder grant plus a name
     // prompt on iPadOS, macOS and Android — the in-app browser it used to
@@ -2541,6 +2560,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     hooks.unsavedAutosavePromptShown = true;
+    _handAtRest.say(() => unawaited(_askForItsFirstFile(session, hooks)));
+  }
+
+  Future<void> _askForItsFirstFile(
+    EditorSessionManager session,
+    _ProjectHooks hooks,
+  ) async {
+    // What went on while the hand did not rest.
+    if (!mounted || LostScreen.hasGone) {
+      return;
+    }
+    if (!identical(session, _session)) {
+      hooks.unsavedAutosavePromptShown = false;
+      return;
+    }
+    if (session.projectFile.placeToSave != null) {
+      return;
+    }
     final save = await askConfirm(
       context,
       ConfirmQuestion(
