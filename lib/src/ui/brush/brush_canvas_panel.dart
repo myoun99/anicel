@@ -5228,15 +5228,11 @@ class _FloorHorizontalBarSeat extends SingleChildLayoutDelegate {
         height: lane,
       );
 
+  /// Centred, and as far past the centre as [stands] is further in on the
+  /// other side — both sides are as far in while nothing stands beside it.
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
-    math.max(
-      stands.left,
-      math.min(
-        (size.width - childSize.width) / 2,
-        size.width - stands.right - childSize.width,
-      ),
-    ),
+    (size.width - childSize.width) / 2 + stands.left - stands.right,
     size.height - stands.bottom - childSize.height,
   );
 

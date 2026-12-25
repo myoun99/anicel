@@ -1149,16 +1149,21 @@ void main() {
           'the top and the bottom edge stands aside from it', (tester) async {
         await fitWith(
           tester,
-          barOn(edge, const Size(28, 600)),
-          width: 260,
+          barOn(edge, const Size(52, 600)),
+          width: 160,
         );
         final bar = at(tester, 'canvas-edge-pill');
         final pill = at(tester, 'canvas-view-pill');
-        expect(pill.inflate(6 - 0.01).overlaps(bar), isFalse);
-        expect(pill.left, greaterThanOrEqualTo(6 - 0.01));
-        expect(pill.right, lessThanOrEqualTo(260 - 6 + 0.01));
         final scroll = at(tester, 'canvas-panbar-horizontal');
-        expect(scroll.overlaps(bar), isFalse);
+        for (final (what, name) in [(pill, 'pill'), (scroll, 'scroll bar')]) {
+          expect(
+            what.inflate(6 - 0.01).overlaps(bar),
+            isFalse,
+            reason: 'the $name at $what, the bar at $bar',
+          );
+          expect(what.left, greaterThanOrEqualTo(6 - 0.01), reason: name);
+          expect(what.right, lessThanOrEqualTo(160 - 6 + 0.01), reason: name);
+        }
       });
     }
   });

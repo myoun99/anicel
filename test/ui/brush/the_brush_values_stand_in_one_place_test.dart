@@ -433,10 +433,10 @@ void main() {
         (payload) => (payload['brushBar'] as Map?)?['edge'] == 'strip',
       );
       await tester.pumpWidget(const SizedBox.shrink());
-      // Written at once, not through the store: its writes go one after
-      // another, and one of the workspace that just went is on the fake
-      // clock.
-      File(store.filePath).writeAsStringSync(
+      // A file of its own: the workspace that just went writes the first
+      // one once more as it goes.
+      final older = await storeIn(tester);
+      File(older.filePath).writeAsStringSync(
         jsonEncode({
           ...payload,
           'version': WorkspaceLayoutStore.layoutVersion,
@@ -444,7 +444,7 @@ void main() {
         }..remove('brushBar')..remove('brushBarHidden')),
       );
 
-      await pumpHome(tester, store: store);
+      await pumpHome(tester, store: older);
       await settleAsync(tester, () => !tester.any(find.byKey(pill)));
       await tester.pumpAndSettle();
       expectOnTheStrip('the restored layout');
