@@ -850,6 +850,15 @@ class HistoryManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// An edit of the project that made no step — a cel mended through its
+  /// window, which no undo takes back — told as a step is: whoever hears
+  /// this has work to save. ↩️Told nowhere, a project closed after one went
+  /// without a word of it (저장 2026-12-25).
+  void noteAnEditWithNoStep() {
+    _revision += 1;
+    notifyListeners();
+  }
+
   /// 🚨[cel]'s steps let go of, each way — a cel begun again on a picture
   /// none of its steps leads back to: 🗣️an-edit-can-start-from-an-empty-
   /// cel-when-its-room-file-misses-a-read-Q4 a (유저 2026-12-18: 「초기화는

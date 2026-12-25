@@ -22,7 +22,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_move_lands.dart';
 import '../../helpers/a_picture_kept_nowhere.dart';
+import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/cels_parked_cold.dart';
 
 /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q6
@@ -100,13 +102,8 @@ void main() {
     },
   );
 
-  /// The app up on [cels], c1 drawn and parked in the run's room with its
-  /// file away a moment (a volume that blinked) — or [held] by another where
-  /// it stands —, standing on c0. Answers how to bring it back.
-  Future<void Function()> pump(
-    WidgetTester tester, {
-    bool held = false,
-  }) async {
+  /// The app up on [cels], standing on c0, nothing drawn.
+  Future<EditorSessionManager> upOnC0(WidgetTester tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.binding.setSurfaceSize(const Size(1700, 900));
@@ -121,12 +118,25 @@ void main() {
     );
     session.selectFrameIndex(0);
     await tester.pump();
+    return session;
+  }
+
+  /// c1's picture, on [session]'s canvas's paper.
+  BitmapSurface pictureOfC1(EditorSessionManager session) => inked(
+    session.pixelEditing.coordinator!.currentSurfaceOf(keyOf(session, 'c0')),
+  );
+
+  /// [upOnC0], c1 drawn and parked in the run's room with its file away a
+  /// moment (a volume that blinked) — or [held] by another where it
+  /// stands. Answers how to bring it back.
+  Future<void Function()> pump(
+    WidgetTester tester, {
+    bool held = false,
+  }) async {
+    final session = await upOnC0(tester);
     final store = session.renderCaches.brushFrameStore;
     final c1 = keyOf(session, 'c1');
-    final like = session.pixelEditing.coordinator!.currentSurfaceOf(
-      keyOf(session, 'c0'),
-    );
-    parkCold(store, {c1: inked(like)});
+    parkCold(store, {c1: pictureOfC1(session)});
     final park = File(store.bakedSnapshotForSave().cold[c1]!.filePath);
     final void Function() back;
     if (held) {
@@ -369,6 +379,149 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+
+  // 🗣️a-torn-picture-in-the-project-file-stops-every-save-Q1 (유저
+  // 2026-12-25): 「보여 주고 알린다」 — shown as it reads, the canvas saying
+  // so; pressed: keep it as it is, bring it back from the history, begin it
+  // again. No save asks of it.
+  group('one that read, and is not what was saved', () {
+    const changedPill = ValueKey<String>('changed-cels-pill');
+    const changedWords = ValueKey<String>('changed-cels-pill-words');
+    const asItIs = ValueKey<String>('unread-cel-as-it-is');
+    const reset = ValueKey<String>('unread-cel-reset');
+    const fromHistory = ValueKey<String>('unread-cel-from-history');
+    const cancel = ValueKey<String>('unread-cel-cancel');
+
+    late EditorSessionManager session;
+    late BrushFrameKey c1;
+
+    /// Up on c1, kept clean in the project's file and told changed as it is
+    /// read — its warning pressed where [pressed].
+    Future<void> onChangedC1(WidgetTester tester, {bool pressed = true}) async {
+      session = await upOnC0(tester);
+      c1 = keyOf(session, 'c1');
+      final store = session.renderCaches.brushFrameStore;
+      keepInAFile(store, {c1: pictureOfC1(session)});
+      store.tellNotAsSaved(c1);
+      await tester.pumpAndSettle();
+      expect(find.byKey(changedPill), findsNothing, reason: 'c0 stands');
+      session.selectFrameIndex(1);
+      await theMoveLands(tester, session);
+      await tester.pumpAndSettle();
+      if (pressed) {
+        await tester.tap(find.byKey(changedWords));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    List<int>? pixelsOfC1() => session.renderCaches.brushFrameStore
+        .bakedSurfaceOrNull(c1)
+        ?.tiles[TileCoord(x: 0, y: 0)]
+        ?.pixels
+        .sublist(0, 4);
+
+    testWidgets('🎯the frame it is on wears its warning, counted, the picture '
+        'on the canvas — and no other frame does', (tester) async {
+      await onChangedC1(tester, pressed: false);
+
+      expect(
+        tester.widget<Text>(find.byKey(changedWords)).data,
+        AppText.strings.changedCelsOnTheCanvasTemplate.replaceAll(
+          '{count}',
+          '1',
+        ),
+      );
+      expect(find.byKey(pill), findsNothing, reason: 'it did read');
+      expect(pixelsOfC1(), const [0x30, 0x60, 0x90, 0xFF]);
+
+      session.selectFrameIndex(0);
+      await theMoveLands(tester, session);
+      await tester.pump();
+      expect(find.byKey(changedPill), findsNothing);
+    });
+
+    testWidgets('🚨it is told as the store hears it, with nothing else '
+        'moving', (tester) async {
+      session = await upOnC0(tester);
+      final store = session.renderCaches.brushFrameStore;
+      final c0 = keyOf(session, 'c0');
+      store.storeBakedSurface(c0, pictureOfC1(session));
+      await tester.pumpAndSettle();
+      expect(find.byKey(changedPill), findsNothing, reason: '⛔premise');
+
+      // ⛔Mutation: the store's word unheard → told only once something else
+      // moves.
+      store.tellNotAsSaved(c0);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(changedPill), findsOneWidget);
+    });
+
+    testWidgets('pressed, the window names it and says why — walked away '
+        'from, nothing changes and the warning stays', (tester) async {
+      await onChangedC1(tester);
+      final strings = AppText.strings;
+      for (final said in [
+        strings.changedCelTitle,
+        strings.changedCelWhy,
+        session.unreadPictures.nameOf(c1),
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byKey(window),
+            matching: find.textContaining(said, findRichText: true),
+          ),
+          findsWidgets,
+          reason: said,
+        );
+      }
+
+      await tester.tap(find.byKey(cancel));
+      await tester.pumpAndSettle();
+      expect(find.byKey(window), findsNothing);
+      expect(find.byKey(changedPill), findsOneWidget);
+      expect(session.projectFile.hasUnsavedChanges, isFalse);
+      expect(
+        session.renderCaches.brushFrameStore.dirtyCelKeysSinceSave,
+        isEmpty,
+      );
+    });
+
+    testWidgets('🚨kept as it is, it is the cel\'s own: the warning goes, and '
+        'the project has it to save', (tester) async {
+      await onChangedC1(tester);
+      await tester.tap(find.byKey(asItIs));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(window), findsNothing);
+      expect(find.byKey(changedPill), findsNothing);
+      expect(pixelsOfC1(), const [0x30, 0x60, 0x90, 0xFF]);
+      // ⛔Mutation: told no more and written nowhere → told again the next
+      // time the project is opened.
+      expect(session.renderCaches.brushFrameStore.dirtyCelKeysSinceSave, {c1});
+      expect(session.projectFile.hasUnsavedChanges, isTrue);
+    });
+
+    testWidgets('begun again, it is empty, and the project has that to '
+        'save', (tester) async {
+      await onChangedC1(tester);
+      await tester.tap(find.byKey(reset));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(changedPill), findsNothing);
+      expect(pixelsOfC1() ?? const [0, 0, 0, 0], const [0, 0, 0, 0]);
+      expect(session.projectFile.hasUnsavedChanges, isTrue);
+    });
+
+    testWidgets('a history with no step of it greys 기록에서 되살리기',
+        (tester) async {
+      await onChangedC1(tester);
+      await tester.tap(find.byKey(fromHistory), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.byKey(window), findsOneWidget);
+      expect(find.byKey(changedPill), findsOneWidget);
     });
   });
 }

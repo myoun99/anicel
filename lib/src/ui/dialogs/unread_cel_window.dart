@@ -142,24 +142,104 @@ Future<void> _askedOfWithWindows(
   }
 }
 
-/// The cels one edit reaches whose pictures would not read, each with its
-/// refusal ([misses] — why, and which file kept it), the hand that acts on
-/// them all ([coordinator]) and the history of their steps ([history]) —
-/// what the edit's window ([askOfAnEditOfUnreadCels]) asks of, and its ways
-/// act on.
-final class UnreadCelsOfAnEdit {
-  const UnreadCelsOfAnEdit(
-    this.coordinator,
-    this.misses, {
+/// The [cels] a window asks of and its ways act on, all alike: the hand
+/// that acts on them ([coordinator]) and the history of their steps
+/// ([history]).
+abstract base class CelsAskedOf {
+  const CelsAskedOf(
+    this.coordinator, {
     this.cacheInvalidationSink,
     this.history,
-    this.projectFile,
   });
 
   final BrushFrameEditingCoordinator coordinator;
-  final Map<BrushFrameKey, CelUnreadableNow> misses;
   final CacheInvalidationSink? cacheInvalidationSink;
   final HistoryManager? history;
+
+  Iterable<BrushFrameKey> get cels;
+
+  /// A cel named as the store names it — a 겸용 row's, its group's.
+  BrushFrameKey _named(BrushFrameKey cel) =>
+      coordinator.frameStore.canonicalKeyOf(cel);
+
+  /// What 기록에서 되살리기 puts back on each: the picture its steps last
+  /// left of it, where the history holds it in RAM
+  /// ([HistoryManager.heldPictureOf]) — null unless it holds every one.
+  Map<BrushFrameKey, BitmapSurface>? get heldPictures {
+    final history = this.history;
+    if (history == null) {
+      return null;
+    }
+    final held = <BrushFrameKey, BitmapSurface>{};
+    for (final cel in cels) {
+      final picture = history.heldPictureOf(cel, canonical: _named);
+      // 🚨Held, and read now: a tile of it whose slot the engine let go
+      // reads bytes on disk, which would not read as the cel's own would
+      // not. ↩️Put back so (검증/서피스 12-18 16:24), the cel stood white
+      // and its next stroke went with no word.
+      if (picture == null ||
+          coordinator.frameStore.whyItWouldNotReadNow(cel, picture) != null) {
+        return null;
+      }
+      held[cel] = picture;
+    }
+    return held;
+  }
+
+  /// Whether the history has a step of every one — so a greyed
+  /// 기록에서 되살리기 says it holds them on disk, not that it has none.
+  bool get historyHasStepsOfThem => cels.every(
+    (cel) => history?.hasStepsOf(cel, canonical: _named) ?? false,
+  );
+
+  /// 기록에서 되살리기, of every one: true once each is its picture.
+  bool takeHeld(Map<BrushFrameKey, BitmapSurface> pictures) => _madeOf([
+    for (final MapEntry(key: cel, value: picture) in pictures.entries)
+      coordinator.takeHeldPicture(
+        cel,
+        picture,
+        cacheInvalidationSink: cacheInvalidationSink,
+      ),
+  ]);
+
+  /// Whether a way [took] of every one — the project told it has an edit to
+  /// save ([HistoryManager.noteAnEditWithNoStep]) where it took of any.
+  bool _madeOf(List<bool> took) {
+    if (took.contains(true)) {
+      history?.noteAnEditWithNoStep();
+    }
+    return !took.contains(false);
+  }
+
+  /// 초기화, of every one — and its steps let go of
+  /// ([HistoryManager.cutStepsOf]): 🗣️-Q4 a (유저 12-18: 「초기화는 그 셀
+  /// 기록을 끊음」), so no undo brings the picture back, as its tooltip
+  /// says.
+  void startBlank() {
+    for (final cel in cels) {
+      coordinator.startBlank(cel, cacheInvalidationSink: cacheInvalidationSink);
+      history?.cutStepsOf(cel, canonical: _named);
+    }
+    history?.noteAnEditWithNoStep();
+  }
+}
+
+/// The cels one edit reaches whose pictures would not read, each with its
+/// refusal ([misses] — why, and which file kept it) — what the edit's
+/// window ([askOfAnEditOfUnreadCels]) asks of, and its ways act on.
+final class UnreadCelsOfAnEdit extends CelsAskedOf {
+  const UnreadCelsOfAnEdit(
+    super.coordinator,
+    this.misses, {
+    super.cacheInvalidationSink,
+    super.history,
+    this.projectFile,
+  });
+
+  final Map<BrushFrameKey, CelUnreadableNow> misses;
+
+  @override
+  Iterable<BrushFrameKey> get cels => misses.keys;
 
   /// The project file the session last saved or opened — where
   /// 마지막 저장 판 불러오기 reads each ([lastSavedOfThem]); null where it
@@ -192,97 +272,55 @@ final class UnreadCelsOfAnEdit {
 
   /// 마지막 저장 판 불러오기, of every one ([lastSavedOfThem]): true once
   /// each is its picture.
-  Future<bool> takeLastSaved(Map<BrushFrameKey, AnicelCelFileRef> saved) =>
-      _everyOne(
-        saved,
-        (cel, ref) => coordinator.takeLastSaved(
-          cel,
-          ref,
-          cacheInvalidationSink: cacheInvalidationSink,
-        ),
-      );
-
-  /// A cel named as the store names it — a 겸용 row's, its group's.
-  BrushFrameKey _named(BrushFrameKey cel) =>
-      coordinator.frameStore.canonicalKeyOf(cel);
-
-  /// What 기록에서 되살리기 puts back on each: the picture its steps last
-  /// left of it, where the history holds it in RAM
-  /// ([HistoryManager.heldPictureOf]) — null unless it holds every one.
-  Map<BrushFrameKey, BitmapSurface>? get heldPictures {
-    final history = this.history;
-    if (history == null) {
-      return null;
-    }
-    final held = <BrushFrameKey, BitmapSurface>{};
-    for (final cel in misses.keys) {
-      final picture = history.heldPictureOf(cel, canonical: _named);
-      // 🚨Held, and read now: a tile of it whose slot the engine let go
-      // reads bytes on disk, which would not read as the cel's own would
-      // not. ↩️Put back so (검증/서피스 12-18 16:24), the cel stood white
-      // and its next stroke went with no word.
-      if (picture == null ||
-          coordinator.frameStore.whyItWouldNotReadNow(cel, picture) != null) {
-        return null;
-      }
-      held[cel] = picture;
-    }
-    return held;
-  }
-
-  /// Whether the history has a step of every one — so a greyed
-  /// 기록에서 되살리기 says it holds them on disk, not that it has none.
-  bool get historyHasStepsOfThem =>
-      misses.keys.every(
-        (cel) => history?.hasStepsOf(cel, canonical: _named) ?? false,
-      );
-
-  /// 기록에서 되살리기, of every one: true once each is its picture.
-  bool takeHeld(Map<BrushFrameKey, BitmapSurface> pictures) => [
-    for (final MapEntry(key: cel, value: picture) in pictures.entries)
-      coordinator.takeHeldPicture(
+  Future<bool> takeLastSaved(
+    Map<BrushFrameKey, AnicelCelFileRef> saved,
+  ) async => _madeOf([
+    for (final MapEntry(key: cel, value: ref) in saved.entries)
+      await coordinator.takeLastSaved(
         cel,
-        picture,
+        ref,
         cacheInvalidationSink: cacheInvalidationSink,
       ),
-  ].every((took) => took);
+  ]);
 
   /// 다시 읽기, of every one: true once all of them read.
-  Future<bool> readAgain() => _everyOne(
-    misses,
-    (cel, _) => coordinator.readAgain(
-      cel,
-      cacheInvalidationSink: cacheInvalidationSink,
-    ),
-  );
-
-  /// True once [take] took every one of [them]: each asked in turn, the
-  /// ones after one that did not too.
-  static Future<bool> _everyOne<T>(
-    Map<BrushFrameKey, T> them,
-    Future<bool> Function(BrushFrameKey cel, T it) take,
-  ) async {
-    var all = true;
-    for (final MapEntry(key: cel, value: it) in them.entries) {
-      all &= await take(cel, it);
-    }
-    return all;
-  }
-
-  /// 초기화, of every one — and its steps let go of
-  /// ([HistoryManager.cutStepsOf]): 🗣️-Q4 a (유저 12-18: 「초기화는 그 셀
-  /// 기록을 끊음」), so no undo brings the picture back, as its tooltip
-  /// says.
-  void startBlank() {
-    for (final cel in misses.keys) {
-      coordinator.startBlank(cel, cacheInvalidationSink: cacheInvalidationSink);
-      history?.cutStepsOf(cel, canonical: _named);
-    }
-  }
+  Future<bool> readAgain() async => ![
+    for (final cel in cels)
+      await coordinator.readAgain(
+        cel,
+        cacheInvalidationSink: cacheInvalidationSink,
+      ),
+  ].contains(false);
 
   /// The window's one sentence of why they would not read
   /// ([unreadCelWhyWords]).
   String get whyWords => unreadCelWhyWords(misses.values);
+}
+
+/// The [cels] of a frame whose pictures read and are not what was saved
+/// ([BrushFrameStore.isNotAsSaved]) — what [askOfCelsNotAsSaved] asks of,
+/// and its ways act on.
+final class CelsNotAsSaved extends CelsAskedOf {
+  const CelsNotAsSaved(
+    super.coordinator,
+    this.cels, {
+    super.cacheInvalidationSink,
+    super.history,
+  });
+
+  @override
+  final List<BrushFrameKey> cels;
+
+  /// 그대로 쓰기, of every one
+  /// ([BrushFrameEditingCoordinator.takeAsItReads]): true once each is the
+  /// cel's own.
+  bool takeAsTheyRead() => _madeOf([
+    for (final cel in cels)
+      coordinator.takeAsItReads(
+        cel,
+        cacheInvalidationSink: cacheInvalidationSink,
+      ),
+  ]);
 }
 
 /// The window's one sentence of why [misses] would not read: of the cel
@@ -351,6 +389,92 @@ Future<void> askOfAnEditOfUnreadCels(
   }
 }
 
+/// THE window of pictures that read and are not what was saved
+/// ([CelsNotAsSaved]), up from the canvas's warning of them
+/// (`UnreadCelsPill`): [what] they are named, and what a person can make of
+/// them — 🗣️a-torn-picture-in-the-project-file-stops-every-save-Q1 (유저
+/// 2026-12-25: 「보여 주고 알린다」): keep them as they read, bring them back
+/// from the history, or begin them again.
+Future<void> askOfCelsNotAsSaved(
+  BuildContext context, {
+  required CelsNotAsSaved cels,
+  required List<String> what,
+}) {
+  final strings = AppText.strings;
+  final held = cels.heldPictures;
+  return askOfAPicture(
+    context,
+    (
+      title: strings.changedCelTitle,
+      why: strings.changedCelWhy,
+      heading: strings.changedCelHeading,
+      what: what,
+    ),
+    [
+      UnreadCelWay(
+        label: strings.commonCancel,
+        key: const ValueKey<String>('unread-cel-cancel'),
+        tooltip: strings.changedCelCancelTip,
+        press: () async => true,
+        walksAway: true,
+      ),
+      _resetWay(cels.startBlank, tooltip: strings.changedCelResetTip),
+      _fromHistoryWay(
+        held == null ? null : () => cels.takeHeld(held),
+        historyHoldsThemOnDisk: cels.historyHasStepsOfThem,
+      ),
+      UnreadCelWay(
+        label: strings.changedCelAsItIs,
+        key: const ValueKey<String>('unread-cel-as-it-is'),
+        tooltip: strings.changedCelAsItIsTip,
+        emphasis: AppWindowActionEmphasis.primary,
+        press: () async => cels.takeAsTheyRead(),
+        failed: strings.unreadCelStillUnread,
+      ),
+    ],
+  );
+}
+
+/// 초기화, in a window of pictures. ⛔Danger, as every answer that throws
+/// work away wears it (`ConfirmChoice.emphasis`): the picture goes.
+UnreadCelWay _resetWay(
+  void Function() startBlank, {
+  required String tooltip,
+}) => UnreadCelWay(
+  label: AppText.strings.unreadCelReset,
+  key: const ValueKey<String>('unread-cel-reset'),
+  tooltip: tooltip,
+  emphasis: AppWindowActionEmphasis.danger,
+  press: () async {
+    startBlank();
+    return true;
+  },
+);
+
+/// 기록에서 되살리기, in a window of pictures — always there: [takeHeld]
+/// null where the history holds none of them in RAM, its tooltip saying
+/// whether it holds them on disk ([historyHoldsThemOnDisk]) or not at all.
+UnreadCelWay _fromHistoryWay(
+  bool Function()? takeHeld, {
+  required bool historyHoldsThemOnDisk,
+}) {
+  final strings = AppText.strings;
+  return UnreadCelWay(
+    label: strings.unreadCelFromHistory,
+    key: const ValueKey<String>('unread-cel-from-history'),
+    tooltip: switch ((takeHeld, historyHoldsThemOnDisk)) {
+      (_?, _) => strings.unreadCelFromHistoryTip,
+      (null, true) => strings.unreadCelHistoryOnDiskTip,
+      (null, false) => strings.unreadCelNoHistoryTip,
+    },
+    press: switch (takeHeld) {
+      final take? => () async => take(),
+      null => null,
+    },
+    failed: strings.unreadCelFromHistoryFailed,
+  );
+}
+
 /// Whether the window of an edit ([askOfAnEditOfUnreadCels]) is up.
 bool _anEditAsks = false;
 
@@ -379,18 +503,7 @@ List<UnreadCelWay> waysToDrawOnAnUnreadCel({
       press: () async => true,
       walksAway: true,
     ),
-    // ⛔Danger, as every answer that throws work away wears it
-    // (`ConfirmChoice.emphasis`): the picture that did not read goes.
-    UnreadCelWay(
-      label: strings.unreadCelReset,
-      key: const ValueKey<String>('unread-cel-reset'),
-      tooltip: strings.unreadCelResetTip,
-      emphasis: AppWindowActionEmphasis.danger,
-      press: () async {
-        startBlank();
-        return true;
-      },
-    ),
+    _resetWay(startBlank, tooltip: strings.unreadCelResetTip),
     // ⛔Danger too: what was done to it since its save goes.
     UnreadCelWay(
       label: strings.unreadCelLastSaved,
@@ -402,20 +515,7 @@ List<UnreadCelWay> waysToDrawOnAnUnreadCel({
       press: takeLastSaved,
       failed: strings.unreadCelLastSavedUnread,
     ),
-    UnreadCelWay(
-      label: strings.unreadCelFromHistory,
-      key: const ValueKey<String>('unread-cel-from-history'),
-      tooltip: switch ((takeHeld, historyHoldsThemOnDisk)) {
-        (_?, _) => strings.unreadCelFromHistoryTip,
-        (null, true) => strings.unreadCelHistoryOnDiskTip,
-        (null, false) => strings.unreadCelNoHistoryTip,
-      },
-      press: switch (takeHeld) {
-        final take? => () async => take(),
-        null => null,
-      },
-      failed: strings.unreadCelFromHistoryFailed,
-    ),
+    _fromHistoryWay(takeHeld, historyHoldsThemOnDisk: historyHoldsThemOnDisk),
     UnreadCelWay(
       label: strings.unreadCelReadAgain,
       key: const ValueKey<String>('unread-cel-read-again'),

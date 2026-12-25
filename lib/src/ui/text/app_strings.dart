@@ -984,6 +984,19 @@ enum AppStrings {
   /// read (`UnreadCelsPill`) — the window's heading, counted.
   String get unreadCelsOnTheCanvasTemplate =>
       _s('unreadCelsOnTheCanvasTemplate');
+  /// A picture that read and is not what was saved
+  /// (`BrushFrameStore.isNotAsSaved`): the canvas's warning of [count] of
+  /// them, the window it opens, and that window's ways.
+  String get changedCelsOnTheCanvasTemplate =>
+      _s('changedCelsOnTheCanvasTemplate');
+  String get changedCelTitle => _s('changedCelTitle');
+  String get changedCelHeading => _s('changedCelHeading');
+  String get changedCelWhy => _s('changedCelWhy');
+  String get changedCelAsItIs => _s('changedCelAsItIs');
+  String get changedCelAsItIsTip => _s('changedCelAsItIsTip');
+  String get changedCelResetTip => _s('changedCelResetTip');
+  String get changedCelCancelTip => _s('changedCelCancelTip');
+
   String get unreadCelFileGone => _s('unreadCelFileGone');
   String get unreadCelFileBusy => _s('unreadCelFileBusy');
   String get unreadCelFileTorn => _s('unreadCelFileTorn');
@@ -3654,6 +3667,21 @@ enum AppStrings {
     'unreadCelLastSavedUnread': 'Could not read the last saved one either',
     'unreadCelFromHistoryFailed': 'Could not restore it from history',
     'unreadCelsOnTheCanvasTemplate': 'Drawing not read {count}',
+    'changedCelsOnTheCanvasTemplate': 'Altered drawing {count}',
+    'changedCelTitle': 'This drawing is not as it was saved',
+    'changedCelHeading': 'Altered drawing',
+    'changedCelWhy':
+        'The data of this drawing inside the project file changed after it '
+        'was saved — a failing disk, or a copy that went wrong. It is shown '
+        'as it reads, so parts of it may differ from what was saved.',
+    'changedCelAsItIs': 'Keep it as it is',
+    'changedCelAsItIsTip':
+        'Takes the drawing as it is shown. The next save writes it anew, and '
+        'nothing more is said of it.',
+    'changedCelResetTip':
+        'Starts this drawing over, empty. The drawing shown now is lost, its '
+        'undo history is cut, and Undo does not bring it back.',
+    'changedCelCancelTip': 'Changes nothing. The notice stays.',
     'unreadCelFileGone':
         'The project file this drawing is kept in is no longer there — '
         'deleted or moved.',
@@ -5684,6 +5712,15 @@ enum AppStrings {
     'unreadCelLastSavedUnread': '最後の保存版も読めませんでした',
     'unreadCelFromHistoryFailed': '履歴から復元できませんでした',
     'unreadCelsOnTheCanvasTemplate': '読めなかった絵 {count}',
+    'changedCelsOnTheCanvasTemplate': 'データが変わった絵 {count}',
+    'changedCelTitle': '保存したときと違う絵です',
+    'changedCelHeading': 'データが変わった絵',
+    'changedCelWhy':
+        'プロジェクトファイルの中にあるこの絵のデータが、保存した後に変わっています。ディスクの不良や、正しく写せなかったコピーで起こります。読めたまま表示しているので、一部が保存したものと違うことがあります。',
+    'changedCelAsItIs': 'このまま使う',
+    'changedCelAsItIsTip': '今見えている絵をこの絵として使います。次の保存で新しく書き、もう知らせません。',
+    'changedCelResetTip': 'この絵を空の絵からやり直します。今見えている絵は失われ、この絵の取り消し履歴も切れ、元に戻すでは戻りません。',
+    'changedCelCancelTip': '何も変えません。知らせは残ります。',
     'unreadCelFileGone': 'この絵が入っているプロジェクトファイルがありません — 削除されたか移動されました。',
     'unreadCelFileBusy': 'この絵が入っているプロジェクトファイルはありますが、読み直しても読めません。',
     'unreadCelFileTorn': 'プロジェクトファイルの中にあるこの絵のデータが壊れていて、読み直しても読めません。',
@@ -8623,6 +8660,16 @@ enum AppStrings {
     'unreadCelLastSavedUnread': '마지막 저장 판도 읽지 못했습니다',
     'unreadCelFromHistoryFailed': '기록에서 되살리지 못했습니다',
     'unreadCelsOnTheCanvasTemplate': '읽지 못한 그림 {count}',
+    'changedCelsOnTheCanvasTemplate': '데이터가 바뀐 그림 {count}',
+    'changedCelTitle': '저장한 것과 다른 그림입니다',
+    'changedCelHeading': '데이터가 바뀐 그림',
+    'changedCelWhy':
+        '프로젝트 파일 안에 있는 이 그림의 데이터가 저장한 뒤에 바뀌었습니다. 디스크 불량이나 잘못 옮겨진 사본에서 생깁니다. 읽힌 그대로 보여 주고 있어, 일부가 저장한 것과 다를 수 있습니다.',
+    'changedCelAsItIs': '그대로 쓰기',
+    'changedCelAsItIsTip': '지금 보이는 그림을 이 그림으로 씁니다. 다음 저장 때 새로 적고, 더 알리지 않습니다.',
+    'changedCelResetTip':
+        '이 그림을 빈 그림에서 다시 시작합니다. 지금 보이는 그림은 사라지고, 이 그림의 실행 취소 기록도 끊겨 실행 취소로 돌아오지 않습니다.',
+    'changedCelCancelTip': '아무것도 바꾸지 않습니다. 알림은 남습니다.',
     'unreadCelFileGone': '이 그림이 들어 있는 프로젝트 파일이 없습니다 — 지워지거나 옮겨졌습니다.',
     'unreadCelFileBusy': '이 그림이 들어 있는 프로젝트 파일은 있지만, 다시 읽어도 읽히지 않습니다.',
     'unreadCelFileTorn': '프로젝트 파일 안에 있는 이 그림의 데이터가 깨져서, 다시 읽어도 읽히지 않습니다.',
@@ -11631,6 +11678,22 @@ enum AppStrings {
     'unreadCelLastSavedUnread': "L'enregistré n'a pas pu être lu non plus",
     'unreadCelFromHistoryFailed': "Impossible de le restaurer depuis l'historique",
     'unreadCelsOnTheCanvasTemplate': 'Dessin non lu {count}',
+    'changedCelsOnTheCanvasTemplate': 'Dessin altéré {count}',
+    'changedCelTitle': "Ce dessin n'est plus tel qu'il a été enregistré",
+    'changedCelHeading': 'Dessin altéré',
+    'changedCelWhy':
+        'Les données de ce dessin dans le fichier de projet ont changé après '
+        "l'enregistrement : disque défaillant ou copie mal faite. Il est "
+        "affiché tel qu'il se lit ; certaines parties peuvent différer de ce "
+        'qui a été enregistré.',
+    'changedCelAsItIs': 'Garder tel quel',
+    'changedCelAsItIsTip':
+        "Garde le dessin tel qu'il est affiché. Le prochain enregistrement "
+        "l'écrit à neuf, et il n'est plus signalé.",
+    'changedCelResetTip':
+        'Recommence ce dessin à vide. Le dessin affiché est perdu, son '
+        "historique d'annulation est coupé, et Annuler ne le ramène pas.",
+    'changedCelCancelTip': "Ne change rien. L'avis reste.",
     'unreadCelFileGone':
         "Le fichier de projet qui contient ce dessin n'est plus là — supprimé "
         'ou déplacé.',
@@ -14753,6 +14816,14 @@ enum AppStrings {
     'unreadCelLastSavedUnread': '上次保存的画面也无法读取',
     'unreadCelFromHistoryFailed': '无法从历史记录恢复',
     'unreadCelsOnTheCanvasTemplate': '未能读取的画面 {count}',
+    'changedCelsOnTheCanvasTemplate': '数据已改变的画面 {count}',
+    'changedCelTitle': '此画面与保存时不同',
+    'changedCelHeading': '数据已改变的画面',
+    'changedCelWhy': '项目文件中此画面的数据在保存后发生了改变，可能是磁盘故障或复制出错。现按读取到的内容显示，部分可能与保存时不同。',
+    'changedCelAsItIs': '照此使用',
+    'changedCelAsItIsTip': '将现在显示的画面作为此画面使用。下次保存时重新写入，不再提示。',
+    'changedCelResetTip': '将此画面从空白重新开始。现在显示的画面将丢失，此画面的撤销历史也会被切断，且撤销无法恢复。',
+    'changedCelCancelTip': '不做任何更改。提示会保留。',
     'unreadCelFileGone': '存放此画面的项目文件已不存在——已被删除或移动。',
     'unreadCelFileBusy': '存放此画面的项目文件仍在，但重新读取也无法读取。',
     'unreadCelFileTorn': '项目文件中此画面的数据已损坏，重新读取也无法读取。',
@@ -17558,6 +17629,14 @@ enum AppStrings {
     'unreadCelLastSavedUnread': '上次儲存的畫面也無法讀取',
     'unreadCelFromHistoryFailed': '無法從歷史記錄恢復',
     'unreadCelsOnTheCanvasTemplate': '未能讀取的畫面 {count}',
+    'changedCelsOnTheCanvasTemplate': '資料已改變的畫面 {count}',
+    'changedCelTitle': '此畫面與儲存時不同',
+    'changedCelHeading': '資料已改變的畫面',
+    'changedCelWhy': '專案檔案中此畫面的資料在儲存後發生了改變，可能是磁碟故障或複製出錯。現按讀取到的內容顯示，部分可能與儲存時不同。',
+    'changedCelAsItIs': '照此使用',
+    'changedCelAsItIsTip': '將現在顯示的畫面作為此畫面使用。下次儲存時重新寫入，不再提示。',
+    'changedCelResetTip': '將此畫面從空白重新開始。現在顯示的畫面將遺失，此畫面的復原歷史也會被切斷，且復原無法恢復。',
+    'changedCelCancelTip': '不做任何變更。提示會保留。',
     'unreadCelFileGone': '存放此畫面的專案檔案已不存在——已被刪除或移動。',
     'unreadCelFileBusy': '存放此畫面的專案檔案仍在，但重新讀取也無法讀取。',
     'unreadCelFileTorn': '專案檔案中此畫面的資料已損毀，重新讀取也無法讀取。',
