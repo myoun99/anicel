@@ -11,11 +11,12 @@ import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart'
     show anicelCelEntryName;
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
-    show AnicelCelBlob, encodeCelEntryFromSurface;
+    show AnicelCelBlob;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_cels_stream.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/project_scratch_folder.dart';
 
@@ -60,7 +61,7 @@ void main() {
     inkEachTileOf(s, key, canvasSize: canvas, columns: 9, rows: 8);
     final here = s.renderCaches.brushFrameStore.hotBakedSurfaceOrNull(key)!;
     expect(here.tiles, hasLength(72), reason: '⛔premise: one tile a dab');
-    final expected = encodeCelEntryFromSurface(key, here);
+    final expected = celStreamOf(key, here);
 
     final events = <String>[];
     EngineTileLedger.debugBeforeRead = (tiles) =>
@@ -103,7 +104,7 @@ void main() {
     addTearDown(file.closeSync);
     file.setPositionSync(entry.dataOffset);
     final landed = AnicelCelBlob(file.readSync(entry.length)).decoded(
-      (written) => encodeCelEntryFromSurface(
+      (written) => celStreamOf(
         key,
         written.toSurface(),
         bytesOf: readTilesInPlace,

@@ -1,28 +1,15 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
-import 'package:anicel/src/models/bitmap_surface.dart';
-import 'package:anicel/src/models/brush_frame_key.dart';
-import 'package:anicel/src/models/canvas_size.dart';
-import 'package:anicel/src/models/cut_id.dart';
-import 'package:anicel/src/models/frame_id.dart';
-import 'package:anicel/src/models/layer_id.dart';
-import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
     show parseAnicelZipLayoutFile;
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart'
     show anicelCelEntryName;
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
-    show
-        AnicelCelBlob,
-        anicelCelBinaryVersion,
-        decodeCelEntry,
-        encodeCelEntryFromSurface;
+    show AnicelCelBlob;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 
@@ -130,47 +117,20 @@ void main() {
     expect(picture.canvasSize, canvas, reason: '⛔premise: the cut\'s canvas');
   });
 
-  test('⛔and a cel stream from a newer build is refused by the one header '
-      'reader — opened or blobbed', () {
-    final payload = encodeCelEntryFromSurface(
-      const BrushFrameKey(
-        projectId: ProjectId('p'),
-        trackId: TrackId('t'),
-        cutId: CutId('c'),
-        layerId: LayerId('l'),
-        frameId: FrameId('f'),
-      ),
-      BitmapSurface(
-        canvasSize: const CanvasSize(width: 8, height: 8),
-        tileSize: 4,
-      ),
-    );
-    expect(payload.first, anicelCelBinaryVersion, reason: '⛔premise');
-    final newer = Uint8List.fromList(payload)
-      ..[0] = anicelCelBinaryVersion + 1;
-    expect(() => decodeCelEntry(newer), throwsFormatException);
-    expect(
-      () => AnicelCelBlob.ofPayload(newer, showsSomething: false),
-      throwsFormatException,
-    );
-    expect(AnicelCelBlob.ofPayload(payload, showsSomething: false).tileSize, 4);
-  });
-
   test('a cel in RAM crosses as ONE pressed blob, the parks\' road — never '
       'its stream, nor an entry of tile copies for the message to copy '
       'again', () {
     final source = File(
       'lib/src/services/persistence/anicel_file_service.dart',
     ).readAsStringSync();
-    // ↩️`encodeCelEntryFromSurface(` was called here until a hot cel's
-    // stream took one road for the save, the cooling and the park — the
-    // one that calls it now (2026-11-13). ↩️The stream crossed unpressed
+    // ↩️The cel's stream was written here until a hot cel's took one road
+    // for the save, the cooling and the park (2026-11-13). ↩️It crossed unpressed
     // and the isolate pressed it — after the save held every edited cel's
     // work (card incremental-save-holds-every-dirty-cel-at-once,
     // 2026-11-21: 2.0–2.3 GiB more over a save of 220 edited cels).
     expect(source, contains('pressedBlobOnAWorker('));
-    expect(source, isNot(contains('onAWorkerWithCelStream(')));
-    expect(source, isNot(contains('AnicelCelBlob.ofPayload(')));
+    expect(source, isNot(contains('onAWorkerWithCelBlob(')));
+    expect(source, isNot(contains('AnicelCelBlob.ofSurface(')));
     expect(source, isNot(contains('AnicelCelEntry.fromSurface(')));
   });
 }

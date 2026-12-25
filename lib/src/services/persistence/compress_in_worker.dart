@@ -1,5 +1,4 @@
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
@@ -8,8 +7,7 @@ import '../../models/brush_frame_key.dart';
 import 'brush_drawing_binary_codec.dart';
 
 /// [key]'s blob of the hot cel [surface] — its stream serialised and
-/// pressed on a worker ([onAWorkerWithCelStream], [AnicelCelBlob.ofPayload])
-/// — handed back as a [TransferableTypedData] rather than as an ordinary
+/// pressed on a worker ([onAWorkerWithCelBlob]) — handed back as a [TransferableTypedData] rather than as an ordinary
 /// message: what a cooling's park, an undo snapshot's park and a save
 /// write ([blobPressedOnAWorker] where the blob is wanted here).
 ///
@@ -48,7 +46,7 @@ import 'brush_drawing_binary_codec.dart';
 /// cannot cross at all, so the old shape had to build an `AnicelCelEntry`
 /// full of defensive pixel copies first.」 True of a tile's object, not of
 /// its bytes: a worker is handed those a batch at a time now
-/// ([onAWorkerWithCelCopy]) and serialises a copy of its own, the save's
+/// ([onAWorkerWithCelBlob]) and presses them as they come, the save's
 /// road — and this isolate holds a batch where it held the whole stream
 /// (card `the-cooling-serialises-each-hot-cel-on-the-ui-isolate`,
 /// 2026-11-13).
@@ -57,11 +55,7 @@ Future<TransferableTypedData> pressedBlobOnAWorker(
   BitmapSurface surface,
 ) {
   debugPressing?.call(key);
-  return onAWorkerWithCelStream(
-    key,
-    surface,
-    _pressedToCross(surface.showsSomething),
-  );
+  return onAWorkerWithCelBlob(key, surface, TransferableTypedData.fromList);
 }
 
 /// Test hook: told of each cel [pressedBlobOnAWorker] begins to press —
@@ -76,13 +70,3 @@ Future<AnicelCelBlob> blobPressedOnAWorker(
 ) async => AnicelCelBlob(
   (await pressedBlobOnAWorker(key, surface)).materialize().asUint8List(),
 );
-
-/// ⚠️Made HERE, of a bool alone, so the closure crosses with nothing of the
-/// surface ([onAWorkerWithCelStream]). Whether the picture shows anything
-/// rides in: the blob's head says it, and the stream holds no copy of it
-/// ([AnicelCelBlob.ofPayload]).
-TransferableTypedData Function(Uint8List stream) _pressedToCross(
-  bool showsSomething,
-) => (stream) => TransferableTypedData.fromList([
-  AnicelCelBlob.ofPayload(stream, showsSomething: showsSomething).bytes,
-]);

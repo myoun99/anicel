@@ -15,6 +15,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/persistence/anicel_payload_codec.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 
+import '../../helpers/a_cels_stream.dart';
 import '../../helpers/cel_photo_fixture.dart';
 import '../../helpers/cel_text_fixture.dart';
 
@@ -156,7 +157,7 @@ void main() {
   test('🚨a cel stream of any other version is refused — one older than '
       'v$anicelCelBinaryVersion reads as a v$anicelCelBinaryVersion one '
       'nowhere', () {
-    final today = encodeCelEntryFromSurface(key, surfaceWith(patterned(5)));
+    final today = celStreamOf(key, surfaceWith(patterned(5)));
     expect(today.first, anicelCelBinaryVersion, reason: '⛔premise');
     for (final version in [
       anicelCelBinaryVersion - 1,

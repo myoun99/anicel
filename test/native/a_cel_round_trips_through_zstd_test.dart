@@ -2,10 +2,12 @@
 library;
 
 import 'dart:ffi';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/native/native_scratch.dart' show withNativeBytes;
 import 'package:anicel/src/native/qa_cel_compressor.dart';
 
 /// The zstd doors driven against the real engine ([_compressor]): what
@@ -46,6 +48,53 @@ void main() {
       expect(frame!.length, lessThan(bytes.length));
       expect(back(frame), bytes);
     }
+  });
+
+  test('🎯come in pieces, it is the frame of the whole — past what the '
+      'engine keeps of it, too', () {
+    // Past two windows and a block (native/compress's `Press`).
+    final bytes = patterned(9 << 20, 91);
+    // Some of it pressing to nothing smaller, so there is a frame to take
+    // before the end.
+    final random = math.Random(5);
+    for (var at = 1 << 20; at < 4 << 20; at += 1) {
+      bytes[at] = random.nextInt(256);
+    }
+    final press = QaCelPress.open(bytes.length)!;
+    var at = 0;
+    for (var piece = 1; at < bytes.length; piece = piece * 3 % 300007 + 1) {
+      final next = Uint8List.sublistView(
+        bytes,
+        at,
+        math.min(at + piece, bytes.length),
+      );
+      withNativeBytes(next, (data) => press.add(data, next.length));
+      at += next.length;
+    }
+    final pieces = press.close();
+
+    expect(pieces, hasLength(greaterThan(1)), reason: '⛔premise');
+    expect(
+      [for (final piece in pieces) ...piece],
+      QaCelCompressor.compress(bytes),
+    );
+    expect(QaCelPress.debugHeld, 0);
+  });
+
+  test('🚨more than was said to come, or less, is no frame', () {
+    void add(QaCelPress press, int count) => withNativeBytes(
+      Uint8List(count),
+      (data) => press.add(data, count),
+    );
+    final over = QaCelPress.open(100)!;
+    add(over, 60);
+    expect(() => add(over, 41), throwsStateError);
+    over.letGo();
+
+    final under = QaCelPress.open(100)!;
+    add(under, 99);
+    expect(under.close, throwsStateError);
+    expect(QaCelPress.debugHeld, 0);
   });
 
   test('the last byte in is the last byte out', () {

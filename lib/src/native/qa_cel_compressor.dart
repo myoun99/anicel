@@ -7,6 +7,7 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'gpu_engine_asset.dart';
 import 'native_scratch.dart';
@@ -23,6 +24,22 @@ external int _compress(
   Pointer<Uint8> src,
   int srcSize,
 );
+
+@Native<Pointer<Void> Function(Int64)>(symbol: 'qa_zstd_press_open')
+external Pointer<Void> _pressOpen(int size);
+
+@Native<Int64 Function(Pointer<Void>, Pointer<Uint8>, Int64)>(
+  symbol: 'qa_zstd_press_push',
+)
+external int _pressPush(Pointer<Void> press, Pointer<Uint8> src, int size);
+
+@Native<Void Function(Pointer<Void>, Pointer<Uint8>)>(
+  symbol: 'qa_zstd_press_take',
+)
+external void _pressTake(Pointer<Void> press, Pointer<Uint8> dst);
+
+@Native<Int64 Function(Pointer<Void>)>(symbol: 'qa_zstd_press_close')
+external int _pressClose(Pointer<Void> press);
 
 @Native<Int64 Function(Pointer<Uint8>, Int64, Int64)>(
   symbol: 'qa_pcm16_predict',
@@ -162,6 +179,85 @@ abstract final class QaCelCompressor {
       }
       return (block: dst, length: size);
     });
+  }
+}
+
+/// One frame of bytes that come a piece at a time — what
+/// [QaCelCompressor.compress] writes of them held whole, byte for byte
+/// (native/compress's `Press`, which holds a window of them and not them
+/// all: 8 MB, however long the input is).
+final class QaCelPress {
+  QaCelPress._(this._press);
+
+  /// The frame of an input of [length] bytes, or null when the engine
+  /// refused ([QaCelCompressor.compress]).
+  static QaCelPress? open(int length) {
+    if (QaCelCompressor.debugForceRefusal) {
+      return null;
+    }
+    final press = _pressOpen(length);
+    if (press == nullptr) {
+      return null;
+    }
+    debugHeld += 1;
+    return QaCelPress._(press);
+  }
+
+  /// 🧪How many of the engine's are held and not let go, on this isolate.
+  @visibleForTesting
+  static int debugHeld = 0;
+
+  /// The engine's, till it is closed.
+  Pointer<Void> _press;
+
+  /// The frame as far as it is taken off the engine, and how much more of
+  /// it is written there.
+  final List<Uint8List> _taken = [];
+  int _written = 0;
+
+  /// How much of the frame is left with the engine before it is taken.
+  static const int _taking = 1 << 20;
+
+  /// The input's next [length] bytes, at [bytes]: read before this returns.
+  void add(Pointer<Uint8> bytes, int length) {
+    _written = _pressPush(_press, bytes, length);
+    if (_written < 0) {
+      throw StateError('more came to be pressed than was said to');
+    }
+    if (_written >= _taking) {
+      _take();
+    }
+  }
+
+  /// The frame, in the pieces it was taken in, the input having come whole.
+  List<Uint8List> close() {
+    _take();
+    if (!letGo()) {
+      throw StateError('less came to be pressed than was said to');
+    }
+    return _taken;
+  }
+
+  void _take() {
+    if (_written == 0) {
+      return;
+    }
+    final block = malloc<Uint8>(_written);
+    _pressTake(_press, block);
+    _taken.add(block.asTypedList(_written, finalizer: malloc.nativeFree));
+    _written = 0;
+  }
+
+  /// Gives the engine's part of this back, and says whether the frame was
+  /// whole. Nothing is left to give back after [close].
+  bool letGo() {
+    if (_press == nullptr) {
+      return false;
+    }
+    final whole = _pressClose(_press) != 0;
+    _press = nullptr;
+    debugHeld -= 1;
+    return whole;
   }
 }
 

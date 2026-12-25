@@ -21,6 +21,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_cels_stream.dart';
 import '../../helpers/a_picture_kept_nowhere.dart';
 import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/shells_with_no_bytes.dart';
@@ -221,7 +222,7 @@ void main() {
 
   test('a stream cut short anywhere, or a count in it torn, is one '
       'refusal', () {
-    final stream = encodeCelEntryFromSurface(torn, ink(2));
+    final stream = celStreamOf(torn, ink(2));
     for (var length = 0; length < stream.length; length += 97) {
       expect(
         () => decodeCelEntry(Uint8List.sublistView(stream, 0, length)),
