@@ -32,6 +32,7 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.emboss: 'ADBE Emboss',
   EffectKind.minimax: 'ADBE Minimax',
   EffectKind.mosaic: 'ADBE Mosaic',
+  EffectKind.median: 'ADBE Median',
   EffectKind.opticsCompensation: 'ADBE Optics Compensation',
   EffectKind.spherize: 'ADBE Spherize',
   EffectKind.twirl: 'ADBE Twirl',

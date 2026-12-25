@@ -161,6 +161,38 @@ void main() {
     }
   });
 
+  // Nine a square, by hand: rows of 10, 20, 30 … with one pixel of 250 in
+  // them, which is the middle of no square; and at an edge of the ink the
+  // squares' own colours alone.
+  test('a median is the middle of its square\'s colours, what is clear none '
+      'of them', () async {
+    List<int> rows(int x, int y) => switch ((x, y)) {
+      (60, 60) => const [250, 0, 250, 255],
+      (40, 40) || (>= 128, _) => const [0, 0, 0, 0],
+      _ => [10 * (y % 20) + 10, 40, 100 + 20 * (x % 2), 255],
+    };
+    final kept = await laid(
+      fx(EffectKind.median, {'medianRadius': 1}),
+      rows,
+    );
+    // y % 20 is 0 at 60: the rows about it hold 200, 10 and 20.
+    expect(kept(60, 60), [20, 40, 120, 255], reason: 'the speck is gone');
+    expect(kept(30, 65), [60, 40, 120, 255]);
+    expect(kept(31, 65), [60, 40, 100, 255]);
+    // Two columns of three: of six the fourth, of 120 and 100 the upper.
+    expect(kept(127, 65), [60, 40, 120, 255]);
+    expect(kept(128, 65), [0, 0, 0, 0]);
+    expect(kept(40, 40), [0, 0, 0, 0], reason: 'its alpha is kept');
+    final made = await laid(
+      fx(EffectKind.median, {'medianRadius': 2, 'operateOnAlpha': 1}),
+      rows,
+    );
+    // Three columns of five opaque a pixel in, two of five a pixel out.
+    expect(made(127, 65)[3], 255);
+    expect(made(128, 65)[3], 0);
+    expect(made(40, 40)[3], 255, reason: 'the hole is filled');
+  });
+
   test('a speck its blur spreads to nothing keeps its colours', () async {
     List<int> speck(int x, int y) =>
         x == 90 && y == 90 ? const [204, 77, 51, 255] : const [0, 0, 0, 0];

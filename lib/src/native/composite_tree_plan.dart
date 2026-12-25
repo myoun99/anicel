@@ -33,6 +33,7 @@ import '../services/composite_effect_paint.dart'
         ExtremeSquare,
         GaussianBlur,
         KeyRun,
+        MedianEffect,
         MosaicEffect,
         MovedEffect,
         PaintedApart,
@@ -1477,7 +1478,8 @@ class _TreePlan {
     final share = switch (lead) {
       ShadedEffect(:final effect) ||
       PaperEdgeEffect(:final effect) ||
-      MosaicEffect(:final effect) => effect.effectOpacity,
+      MosaicEffect(:final effect) ||
+      MedianEffect(:final effect) => effect.effectOpacity,
       MovedEffect(:final share) => share,
       _ => 1.0,
     };
@@ -1526,6 +1528,14 @@ class _TreePlan {
         _pixelsOf(paperOnWholePixels(paper)),
         blocks: (across, down),
         sharp: sharp,
+      ),
+    ],
+    MedianEffect(:final reach, :final onAlpha) => [
+      (chain) => plan.chainMedian(
+        chain,
+        _pixelsOf(paperOnWholePixels(paper)),
+        reach: reach,
+        onAlpha: onAlpha,
       ),
     ],
     MovedEffect(:final law, :final over) => [

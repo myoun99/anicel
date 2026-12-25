@@ -9,6 +9,8 @@
 //! - `boxes` — the box law, and the blur brush's boxes, which its dab runs
 //!   (kernels/dab/blur.rs).
 //! - `mosaic` — fx Mosaic: the paper in blocks of one colour each.
+//! - `median` — fx Median: the middle of the square about each pixel, found
+//!   by counts, a block of tiles at a time.
 //! - `line` — a blur along a way: fx Directional Blur and Radial Blur.
 //! - `lens` — fx Camera Lens Blur: its row sums, its light, and the mean
 //!   of each pixel's iris over them.
@@ -36,6 +38,7 @@ pub(crate) mod iris;
 pub(crate) mod lays;
 pub(crate) mod lens;
 pub(crate) mod line;
+pub(crate) mod median;
 pub(crate) mod mix;
 pub(crate) mod mosaic;
 #[cfg(test)]

@@ -15,6 +15,7 @@ use crate::kernels::effects::blur::boxed::BoxWay;
 use crate::kernels::effects::blur::extreme::ExtremeWay;
 use crate::kernels::effects::blur::gaussian::Way;
 use crate::kernels::effects::blur::line::LinePass;
+use crate::kernels::effects::blur::median::Median;
 use crate::kernels::effects::blur::ways::Blur;
 use crate::kernels::effects::blur::{Edge, SUBMIT_BUDGET, TileRect};
 use crate::kernels::effects::matrix_words;
@@ -74,7 +75,10 @@ fn a_chain_cut_into_submits_puts_what_it_puts_in_one() {
     let chains = chains().into_iter().filter(|(name, _)| !["Repeat", "Reflect"].iter().any(|edge| name.ends_with(edge)));
     for (name, ops, by) in chains.map(|(name, ops)| (name, ops, false)).chain(more) {
         let ((many, cut), (few, whole)) = (ran(&slow, by, &ops), ran(&quick, by, &ops));
-        assert!(many > 60 && few <= ops.len() as u64 + 1, "⛔premise: {name}: {many} submits, and {few}");
+        // A median by counts lays, makes each channel and puts in submits
+        // of their own, whatever the device's pace.
+        let counts = ops.iter().filter(|op| matches!(op, Op::Median(median) if median.reach > 8)).count() as u64;
+        assert!(many > 60 && few <= ops.len() as u64 + 1 + 13 * counts, "⛔premise: {name}: {many} submits, and {few}");
         let put = (RECT.tiles() * TILE_BYTES) as usize;
         assert!(cut[..put] == whole[..put], "{name}: {many} submits");
     }
@@ -137,7 +141,9 @@ fn a_chain_holds_no_more_than_it_is_said_to() {
     let rig = rig();
     let mut said = Vec::new();
     let lens = Op::Lens { picture: PAPER, lens: lens(), map: None };
-    for (name, ops) in chains().into_iter().chain([("a lens".into(), vec![lens])]) {
+    let median = Median { paper: PAPER, reach: 140, with_alpha: false };
+    let two = ("one median after another".into(), vec![Op::Median(median), Op::Median(median)]);
+    for (name, ops) in chains().into_iter().chain([two, ("a lens".into(), vec![lens])]) {
         let holds = Chained { ops: ops.clone(), rect: RECT, held: None }.holds();
         rig.engine.spares.let_go();
         rig.engine.wait().expect("idle");
@@ -147,11 +153,13 @@ fn a_chain_holds_no_more_than_it_is_said_to() {
         assert!(took * 20 <= holds * TILE_BYTES * 21, "{name}: {took} bytes, said to hold {holds} tiles");
         said.push(holds / RECT.tiles());
     }
-    let each = [4, 6, 7, 6, 6, 6, 9, 5, 7, 7, 7, 6, 7, 7, 7, 7, 7, 8, 9, 6, 6];
-    assert_eq!(said[..21], each, "for each tile, by chain");
+    let each = [4, 6, 7, 6, 6, 6, 9, 2, 74, 5, 7, 7, 7, 6, 7, 7, 7, 7, 7, 8, 9, 6, 6];
+    assert_eq!(said[..23], each, "for each tile, by chain");
     assert_eq!(said.last(), Some(&10), "a lens");
     let one = Chained { ops: vec![Op::Colour(Colour::Matrix([0; 20]))], rect: RECT, held: None };
     assert_eq!(one.holds(), 2 * RECT.tiles(), "what it takes, and what it puts");
+    let of = |medians: usize| Chained { ops: vec![Op::Median(median); medians], rect: RECT, held: None }.holds();
+    assert!(of(2) < of(1) + median.holds(RECT), "one median's own at once, and not both's");
 }
 
 /// 🔬What a pixel of each pass costs this device, in its pace's charges

@@ -4135,6 +4135,26 @@ class GpuPlan implements _OfAnEngine, Finalizable {
     ),
   );
 
+  /// Adds to effect chain [chain] fx Median: each colour the middle one of
+  /// the square [reach] pixels either way, 1 to 255 — one on [paper]
+  /// counting none past it —, and the alpha too where it runs [onAlpha].
+  void chainMedian(
+    int chain,
+    (int, int, int, int) paper, {
+    required int reach,
+    required bool onAlpha,
+  }) => _checked(
+    using(
+      (arena) => rust.planChainMedian(
+        _plan,
+        chain,
+        _rect(arena, paper),
+        reach,
+        onAlpha ? 1 : 0,
+      ),
+    ),
+  );
+
   /// Adds to effect chain [chain] fx Directional or Radial Blur's [passes]
   /// over [plate] — past it as its [edge] has it — inside the chain's
   /// tiles.

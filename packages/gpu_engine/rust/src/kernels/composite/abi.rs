@@ -27,6 +27,7 @@ use crate::kernels::effects::blur::{Edge, Paper};
 use crate::kernels::effects::blur::boxed::BoxWay;
 use crate::kernels::effects::blur::extreme::ExtremeWay;
 use crate::kernels::effects::blur::gaussian::Way;
+use crate::kernels::effects::blur::median::Median;
 use crate::kernels::effects::blur::mosaic::Mosaic;
 use crate::kernels::effects::blur::ways::Blur;
 use crate::kernels::effects::blur::colour::Colour;
@@ -1367,6 +1368,27 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_mosaic(
     // SAFETY: see the function's contract.
     let (plan, paper, blocks) = unsafe { (&mut *plan, *paper.cast::<[i32; 4]>(), *blocks.cast::<[u32; 2]>()) };
     plan.op(chain, Op::Mosaic(Mosaic { paper, blocks, alone: alone != 0 }), None)
+}
+
+/// Adds to effect chain `chain` fx Median: each channel the middle of the
+/// square `reach` pixels either way — one on `paper`, [left, top, right,
+/// bottom), counting none past it —, the alpha kept or, where `with_alpha`
+/// is not 0, made as the colours are. 0, or -1 — see
+/// `gpu_engine_plan_chain_matrix`.
+///
+/// # Safety
+/// `plan` is live, `paper` holds four words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_median(
+    plan: *mut Planned,
+    chain: u32,
+    paper: *const i32,
+    reach: u32,
+    with_alpha: u32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, paper) = unsafe { (&mut *plan, *paper.cast::<[i32; 4]>()) };
+    plan.op(chain, Op::Median(Median { paper, reach, with_alpha: with_alpha != 0 }), None)
 }
 
 /// A blur of two ways, across and down, over the `picture` it reads, past it

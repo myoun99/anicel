@@ -518,7 +518,7 @@ void main() {
     ]);
   });
 
-  test('Minimax and Mosaic are AE\'s own', () {
+  test('Minimax, Mosaic and Median are AE\'s own', () {
     expect(
       all(EffectKind.minimax, {
         'minimaxRadius': 3,
@@ -533,6 +533,13 @@ void main() {
         'sharpColors': 1,
       }, 'ADBE Mosaic'),
       [10, 7, 1],
+    );
+    expect(
+      all(EffectKind.median, {
+        'medianRadius': 4,
+        'operateOnAlpha': 1,
+      }, 'ADBE Median'),
+      [4, 1],
     );
   });
 

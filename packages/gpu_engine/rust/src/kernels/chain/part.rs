@@ -86,9 +86,13 @@ impl<'a> Chained<'a> {
     }
 
     /// The tiles the buffers it runs by take at once, at most: what it runs
-    /// on and what it puts among them ([`at_once`]).
+    /// on and what it puts among them ([`at_once`]) — and a median's passes'
+    /// own, which go by a block of its size (`Median::holds`).
     pub(crate) fn holds(&self) -> u64 {
-        self.rect.tiles() * at_once(live(&self.ops))
+        let ops = live(&self.ops);
+        // ⚠️Not among what its tiles take: it does not grow with them.
+        let blocks = ops.iter().map(|op| if let Op::Median(median) = op { median.holds(self.rect) } else { 0 });
+        self.rect.tiles() * at_once(ops) + blocks.max().unwrap_or(0)
     }
 }
 
@@ -147,6 +151,7 @@ impl<'a> Op<'a> {
             | Op::Boxes(_)
             | Op::Extremes(_)
             | Op::Mosaic(_)
+            | Op::Median(_)
             | Op::Line { .. }
             | Op::Put(Put::Landed(_)) => false,
         }
@@ -165,7 +170,8 @@ impl<'a> Op<'a> {
             Op::Line { passes, .. } => planes(passes.len()),
             Op::Mosaic(_) => planes(4),
             Op::Lens { .. } => 8,
-            Op::Colour(_) | Op::Laid { .. } | Op::Keys(_) => 0,
+            // A median's go by a block of its size: [`Chained::holds`].
+            Op::Colour(_) | Op::Laid { .. } | Op::Keys(_) | Op::Median(_) => 0,
             Op::Read { .. } | Op::Put(_) | Op::Held | Op::Mix { .. } => 0,
         }
     }
@@ -181,6 +187,7 @@ impl<'a> Op<'a> {
             Op::Boxes(blur) => blurred_from(blur, puts),
             Op::Extremes(blur) => blurred_from(blur, puts),
             Op::Mosaic(mosaic) => Some(mosaic.reads(puts)),
+            Op::Median(median) => Some(median.reads(puts)),
             Op::Line { plate, edge, passes } => {
                 let mut put = common(puts, *plate);
                 let mut reads = put;

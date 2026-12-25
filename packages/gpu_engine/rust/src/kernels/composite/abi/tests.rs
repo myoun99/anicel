@@ -472,6 +472,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain_extremes(plan, 1, [3, 0].as_ptr(), 22, repeat.as_ptr(), 1, wide.as_ptr()), 0);
         assert_eq!(gpu_engine_plan_chain_mosaic(plan, 1, repeat.as_ptr(), [70, 9].as_ptr(), 0), 0);
         assert_eq!(gpu_engine_plan_chain_mosaic(plan, 1, wide.as_ptr(), [90, 60].as_ptr(), 1), 0);
+        assert_eq!(gpu_engine_plan_chain_median(plan, 1, repeat.as_ptr(), 4, 0), 0);
+        assert_eq!(gpu_engine_plan_chain_median(plan, 1, wide.as_ptr(), 7, 1), 0);
         assert_eq!(coloured(plan, 1, BRIGHT, &bright), 0);
         assert_eq!(laid(plan, 1, GLOW, &glow, 2), 0);
         assert_eq!(coloured(plan, 1, GRADIENT, &gradient), 0);
@@ -560,6 +562,8 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
             }),
             Op::Mosaic(Mosaic { paper: repeat, blocks: [70, 9], alone: false }),
             Op::Mosaic(Mosaic { paper: wide, blocks: [90, 60], alone: true }),
+            Op::Median(Median { paper: repeat, reach: 4, with_alpha: false }),
+            Op::Median(Median { paper: wide, reach: 7, with_alpha: true }),
             Op::Colour(Colour::Bright(bright)), Op::Laid { lays: Lays::Glow(glow), against: Against::Back(2) },
             Op::Colour(Colour::Gradient(gradient_words(gradient).expect("a gradient"))),
             Op::Colour(Colour::Noise([90, 20000, 1])),

@@ -270,6 +270,14 @@ void main() {
       wave,
       fx(EffectKind.mosaic, const {'horizontalBlocks': 3, 'verticalBlocks': 2}),
     ],
+    'a median of a wave': [
+      wave,
+      fx(EffectKind.median, const {'medianRadius': 40}),
+    ],
+    'a median of a wave, its alpha too': [
+      wave,
+      fx(EffectKind.median, const {'medianRadius': 5, 'operateOnAlpha': 1}),
+    ],
     'an emboss of a wave': [
       wave,
       fx(EffectKind.emboss, const {'relief': 9}),
